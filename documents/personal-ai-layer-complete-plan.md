@@ -1,0 +1,1861 @@
+# Personal AI Layer — Complete Project Plan
+
+**Codename:** `pail` (rename freely; used throughout for the CLI)
+**Owner:** Shanmuka Vardhan
+**Hardware:** ASUS Zenbook Duo UX482 · i7-1165G7 · 16GB LPDDR4X · Iris Xe · Windows 11
+**Compute:** Free Google Colab (T4) + Kaggle (30 GPU-hr/week) · 400GB Google Drive
+**Horizon:** 12 months, part-time (~10–15 hrs/week)
+
+---
+
+## Contents
+
+**Part 0 — Orientation**
+- 0.1 What this is
+- 0.2 The real problem
+- 0.3 Honest motivation
+- 0.4 Design invariants
+- 0.5 How to read this
+
+**Part I — Core Concepts**
+- 1. The Capability abstraction
+- 2. The verifier principle
+- 3. The three execution classes
+- 4. The two flywheels
+
+**Part II — Architecture**
+- 5. System map
+- 6. Request lifecycle
+- 7. Ambient trigger layer
+- 8. Workspace and session state
+- 9. Platform layout
+
+**Part III — Execution Classes**
+- 10. TOOL
+- 11. ACTION and the automation ladder
+- 12. MODEL and the tier ladder
+- 13. COMPOSITE
+
+**Part IV — Subsystems**
+- 14. Trace store
+- 15. Capability registry and resolution
+- 16. Parameter extraction
+- 17. Planner
+- 18. Personal corpus index
+- 19. Memory, session and reference resolution
+- 20. Cache
+- 21. Verification
+- 22. Safety
+- 23. Cost governor
+- 24. Async job queue
+- 25. Capability health
+- 26. Trace explorer and observability
+- 27. Offline degradation
+- 28. Versioning and rollback
+- 29. Cold-start bootstrap
+
+**Part V — Learning**
+- 30. Custom models catalogue
+- 31. Training infrastructure
+- 32. Evaluation framework
+
+**Part VI — Build**
+- 33. Capability catalogue
+- 34. Priority categories
+- 35. Technology decision table
+- 36. Implementation plan
+- 37. Repository structure
+- 38. Data schemas
+- 39. Risks
+- 40. Research directions
+- 41. Open questions
+
+---
+
+# PART 0 — ORIENTATION
+
+## 0.1 What this is
+
+A personal AI system that decides, for every request or event, **which piece of intelligence should handle it** — deterministic code, a local operating-system action, a small local model, a cheap hosted model, your own fine-tuned specialist, or a frontier API — and then executes, verifies, and learns from the outcome.
+
+It is not a chatbot, an LLM wrapper, or a model router. Models are one of three execution backends. The system's job is resource allocation, execution, and self-extension.
+
+One sentence for the README:
+
+> *A personalised capability router over deterministic tools, OS actions, and a tiered model pool, with learned verification and two self-extension loops.*
+
+## 0.2 The real problem
+
+> **Given a task, choose among resources with wildly different cost/quality profiles, without ever observing the counterfactual.**
+
+When you route to a cheap resource and the output looks fine, you don't know whether an expensive one would have been better. Every decision destroys the information needed to evaluate it. Formally this is **learning to defer under partial feedback** — a contextual bandit, not a classification problem.
+
+Most people build a classifier, train it on proxy labels, ship it, and never discover it's wrong. This plan is structured specifically to avoid that.
+
+**Closest prior art:** FrugalGPT (cascades), RouteLLM / Not Diamond (learned routing), the learning-to-defer literature (Madras et al., Mozannar & Sontag), selective prediction and conformal prediction, off-policy evaluation for contextual bandits.
+
+## 0.3 Honest motivation
+
+At ~100 requests/day you spend $25–60/month on frontier APIs. Aggressive routing saves maybe $20/month. You will spend hundreds of hours here. **Cost savings does not justify this project.** The valid justifications, ranked:
+
+1. **Learning and portfolio surface.** Classification, calibration, distillation, retrieval, code generation, evaluation, bandits, MLOps, systems engineering — in one coherent project.
+2. **Capability you cannot buy.** Deterministic tools and OS actions do things no API can do at any price. Local execution keeps sensitive data on your machine.
+3. **Ambient operation.** A system that runs on file events and schedules works when you aren't there.
+4. **Provider independence.** Models get deprecated, priced up, or restricted.
+5. **Research contributions.** Section 40 lists six, at least two of which are genuinely unexplored.
+
+Cost reduction is a side effect, and most of it comes from caching and tool substitution — the least intellectually interesting parts. Know that going in.
+
+## 0.4 Design invariants
+
+Nine rules. Violating any of them is how this project fails.
+
+| # | Invariant |
+|---|---|
+| 1 | **Instrument before you build.** Nothing gets built before the trace store logs it |
+| 2 | **Verifier before router.** System quality is bounded by verification, not routing |
+| 3 | **Least powerful sufficient technology.** Deterministic > discriminative model > small generative > frontier |
+| 4 | **One contract for everything executable.** Tools, actions and models differ only in their handler |
+| 5 | **Nothing on the always-run path exceeds 50ms or invokes a generative model** |
+| 6 | **Every mutation is reversible or confirmed.** No exceptions, no "remember my choice" for irreversible ops |
+| 7 | **Generated code is untrusted until sandboxed, tested, and human-approved** |
+| 8 | **Measure or don't ship.** No change lands without a golden-set number |
+| 9 | **The factory generates capabilities, never core logic.** This boundary is permanent |
+
+## 0.5 How to read this
+
+Parts 0–II are the design and should be read in order. Parts III–V are reference — read the section you're currently building. Part VI is the work plan; Section 36 is what you follow week to week.
+
+---
+
+# PART I — CORE CONCEPTS
+
+## 1. The Capability abstraction
+
+Everything executable implements one contract. This is the single most important decision in the project: get it right and the system extends for years; get it wrong and you write special cases forever.
+
+```yaml
+# capabilities/specs/tools/pdf_to_docx.yaml
+id: pdf.to_docx
+version: 1.2.0
+class: TOOL                      # TOOL | ACTION | MODEL | COMPOSITE
+status: ACTIVE                   # ACTIVE | DEGRADED | DEPRECATED | QUARANTINED
+
+intent:
+  description: Convert a PDF file into an editable Word document
+  examples:                      # embedded for semantic matching
+    - convert this pdf to word
+    - make report.pdf editable
+    - turn the pdf into a docx
+  triggers:                      # exact rules, checked first
+    - regex: 'convert .*\.pdf.*(docx|word)'
+  anti_examples:                 # reduces false dispatch
+    - extract the text from this pdf
+    - summarise this pdf
+
+input_schema:
+  type: object
+  required: [source_path]
+  properties:
+    source_path:  {type: string, format: file-path, must_exist: true}
+    output_path:  {type: string, default: '<source>.docx'}
+    preserve_layout: {type: boolean, default: true}
+
+output_schema:
+  type: object
+  properties:
+    artifact:   {type: file, mime: application/vnd.openxmlformats-officedocument.wordprocessingml.document}
+    page_count: {type: integer}
+
+preconditions:
+  - file_exists: '{source_path}'
+  - binary_available: soffice
+  - disk_free_mb: 100
+
+side_effects: FILESYSTEM_WRITE   # NONE | FILESYSTEM_READ | NETWORK
+                                 # | FILESYSTEM_WRITE | APP_STATE | IRREVERSIBLE
+reversible: true
+confirmation: AUTO               # AUTO | CONFIRM | ALWAYS_CONFIRM
+requires_network: false
+requires_secrets: []
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2200
+  latency_ms_p95: 6000
+  runs_local: true
+
+verifier:
+  - file_exists
+  - docx_opens
+  - page_count_matches_source
+  - output_non_empty
+
+smoke_test:                      # weekly health check
+  fixture: tests/fixtures/three_page.pdf
+  assert: {output_exists: true, page_count: 3}
+
+handler:
+  type: python
+  entrypoint: capabilities.tools.documents:pdf_to_docx
+  sandbox: true
+  timeout_s: 120
+```
+
+**Why each field earns its place:**
+
+| Field | Purpose |
+|---|---|
+| `intent` | Makes selection a retrieval problem. Adding a capability means adding a file, never editing the router |
+| `anti_examples` | Cheapest possible fix for the most damaging failure — dispatching the wrong capability |
+| `input_schema` | The target for parameter extraction. Natural language in, typed call out |
+| `preconditions` | Fail fast with a useful message instead of a stack trace |
+| `side_effects` / `reversible` / `confirmation` | The safety boundary |
+| `cost_model` | Puts tools, actions and models on one comparable scale so the router needs no special cases |
+| `verifier` | Lets one verification engine cover all three classes |
+| `smoke_test` | Capabilities rot. This catches it before you do |
+| `handler` | The only field that differs by class |
+
+## 2. The verifier principle
+
+> **System quality is bounded by the verifier, not the router.**
+
+Given a cheap `V(task, output) → quality ∈ [0,1]`:
+
+| Capability | How V enables it |
+|---|---|
+| Routing | Try cheap, verify, escalate. No prediction required |
+| Escalation | Low V is the trigger |
+| Caching | V validates whether a cached result still applies |
+| Self-improvement | V retroactively labels your entire history |
+| Distillation | V filters frontier outputs into a clean training set |
+| Router evaluation | V scores both paths offline, giving you the counterfactual |
+
+Without V, all of those are guesswork calibrated against nothing.
+
+**Build verification before routing.** And the first verifier is not a model — it is a dispatcher of deterministic checks. Deterministic tools are the easiest thing in the system to verify, which is a further argument for pushing work into them.
+
+## 3. The three execution classes
+
+| Class | What | Cost | Latency | Verifiable | Private |
+|---|---|---|---|---|---|
+| **TOOL** | Deterministic code, built once, reused forever | $0 | 50ms–5s | Almost always | Fully |
+| **ACTION** | OS and application operations | $0 | 100ms–10s | Usually (pre/post conditions) | Fully |
+| **MODEL** | Local 1.5B / hosted small / your LoRA / frontier | $0–$0.05 | 1–20s | Sometimes | Varies |
+
+**Routing order:** cache → tool → action → local model → hosted small → your specialist → frontier.
+
+Tools and actions jump ahead of every model. Moving a task from the model tier to the tool tier improves cost, latency, reliability, reproducibility and privacy **simultaneously**. There is no trade-off to manage. This is the core economic insight of the whole design.
+
+## 4. The two flywheels
+
+### Flywheel A — Capability acquisition
+
+```
+task arrives, no matching capability
+            ↓
+handled ad hoc by frontier model (slow, expensive)
+            ↓
+logged as a capability gap
+            ↓
+gap detector clusters similar gaps
+            ↓
+cluster ≥ 3 occurrences
+            ↓
+CAPABILITY FACTORY: frontier writes code + tests + spec
+            ↓
+sandbox validation against the logged cases
+            ↓
+tests pass + you approve
+            ↓
+registered permanently
+            ↓
+that task class costs $0 and 200ms, forever
+```
+
+### Flywheel B — Model distillation
+
+```
+request escalates to frontier
+            ↓
+output passes verification
+            ↓
+added to distillation set for that task cluster
+            ↓
+cluster reaches ~500 verified examples
+            ↓
+LoRA fine-tune on Kaggle (1.5–3B)
+            ↓
+deployed as hosted adapter
+            ↓
+escalation rate on that cluster drops
+            ↓
+remaining escalations are by definition harder
+```
+
+### Triage between them
+
+| Cluster property | Route to |
+|---|---|
+| Deterministic — same input gives same output | **A** (write a tool) |
+| Needs a live application | **A** (write an action) |
+| Needs judgment, varies with context, but narrow domain | **B** (distil a model) |
+| Genuinely open-ended reasoning | Neither — stays on frontier |
+
+Flywheel A closes faster (one generation vs. 500 examples), costs less, and produces inspectable code. Flywheel B handles what code cannot. Running both, with a shared trace store, is what makes this system self-extending in two independent directions.
+
+---
+
+# PART II — ARCHITECTURE
+
+## 5. System map
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│  ENTRY POINTS                                                        │
+│  CLI · hotkey overlay · file watcher · scheduler · webhook · API     │
+└───────────────────────────────┬─────────────────────────────────────┘
+                                ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│  TRIAGE  (<50ms, parallel, no generative model)                      │
+│  cache lookup · PII/sensitivity · task type · domain · complexity    │
+│  side-effect risk · needs_capability · needs_retrieval               │
+└───────────────────────────────┬─────────────────────────────────────┘
+                                ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│  SESSION LAYER — reference resolution ("that file", "do it again")   │
+└───────────────────────────────┬─────────────────────────────────────┘
+                                ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│  CAPABILITY RESOLUTION                                               │
+│  1 exact triggers (rules)   2 bi-encoder match   3 threshold logic   │
+└───────────────────────────────┬─────────────────────────────────────┘
+             ┌──────────────────┼──────────────────┐
+   confident │        multi-step│           no match│
+             ▼                  ▼                   ▼
+     PARAM EXTRACTION       PLANNER            MODEL CASCADE
+     (1.5B → schema)     (frontier → DAG)     (plain answer)
+             └──────────────────┼──────────────────┘
+                                ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│  COST GOVERNOR — budget check, per-request cap, degrade if exceeded  │
+└───────────────────────────────┬─────────────────────────────────────┘
+                                ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│  CONFIRMATION GATE — if side_effects ≥ WRITE. Dry-run available      │
+└───────────────────────────────┬─────────────────────────────────────┘
+                                ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│  EXECUTOR            sync ──────────────┐   async ──► JOB QUEUE      │
+│  ┌────────┬─────────┬────────┐          │                            │
+│  │  TOOL  │ ACTION  │ MODEL  │          │                            │
+│  └────┬───┴────┬────┴───┬────┘          │                            │
+│       └────────┼────────┘               │                            │
+│         SHARED WORKSPACE (typed artifacts)                           │
+│         UNDO JOURNAL (written before every mutation)                 │
+└───────────────────────────────┬─────────────────────────────────────┘
+                                ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│  VERIFIER — deterministic checks first, learned quality model second │
+│  fail → REPAIR → ESCALATE → frontier                                 │
+└───────────────────────────────┬─────────────────────────────────────┘
+                                ▼
+                     RESPONSE + ARTIFACTS
+                                │
+                                ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│  TRACE STORE  (every decision, score, cost, latency, outcome)        │
+└───────────────┬─────────────────────────────────┬───────────────────┘
+                ▼                                 ▼
+      CAPABILITY GAP DETECTION            DISTILLATION DATASET
+                ▼                                 ▼
+        CAPABILITY FACTORY                  LoRA SPECIALIST
+        (Flywheel A)                        (Flywheel B)
+
+  SUPPORTING SERVICES (always running)
+  personal corpus index · capability health checks · retention/purge
+  secrets vault · offline detector · observability
+```
+
+## 6. Request lifecycle
+
+Numbered so trace records can reference stages directly.
+
+| # | Stage | Budget | Implementation |
+|---|---|---|---|
+| 1 | Intake — normalise text, attach entry-point metadata | 1ms | Rules |
+| 2 | Cache lookup — exact hash, then semantic kNN | 5ms | SQLite + sqlite-vec |
+| 3 | Triage — one embedding pass, seven linear heads | 20ms | bge-small ONNX + LR/GBT |
+| 4 | Sensitivity gate — sets max egress tier | 10ms | NER + regex + classifier |
+| 5 | Session resolution — resolve "that", "it", "again" | 5ms | Rules, model fallback |
+| 6 | Capability resolution — triggers, bi-encoder, thresholds | 10ms | Registry index |
+| 7 | Disambiguation — rerank or ask, if scores are close | 25ms–2s | Cross-encoder or small model |
+| 8 | Parameter extraction — fill input schema | 200ms–2s | LoRA 1.5B, grammar-constrained |
+| 9 | Planning — only when multi-step | 2–8s | Frontier, cached, later distilled |
+| 10 | Plan validation — schema, DAG, preconditions, side effects | 5ms | Rules |
+| 11 | Cost check — budget, per-request cap | 1ms | Governor |
+| 12 | Confirmation — if required; dry-run offered | user | Gate |
+| 13 | Execution — sync or dispatched to job queue | varies | Executor |
+| 14 | Verification — deterministic then learned | 5ms–500ms | Verifier |
+| 15 | Repair / escalate — on failure | varies | Cascade |
+| 16 | Response + artifact presentation | 5ms | Formatter |
+| 17 | Trace write — async, never blocks | 0ms | Background writer |
+
+**Fast paths:** cache hit exits at stage 2 (~5ms). Exact-trigger tool with all parameters present exits at 13 (~300ms). Neither touches a model.
+
+## 7. Ambient trigger layer
+
+The system must act on events, not only on typed requests. This is what separates a system you live with from a tool you open.
+
+### Trigger specification
+
+```yaml
+# triggers/downloads_pdf.yaml
+id: downloads.new_pdf
+source: FILE_WATCH               # FILE_WATCH | SCHEDULE | HOTKEY | WEBHOOK | MANUAL
+enabled: true
+
+config:
+  path: C:/Users/shanmuka/Downloads
+  patterns: ['*.pdf']
+  events: [created]
+  debounce_ms: 3000              # wait for the write to finish
+  ignore_if_locked: true
+
+conditions:                      # rules only, no models
+  - file_size_mb: {lt: 100}
+  - filename_not_matches: '^~\$'
+
+action:
+  capability: pdf.index_and_rename
+  params:
+    source_path: '{event.path}'
+
+autonomy: AUTO                   # NOTIFY_ONLY | CONFIRM | AUTO
+rate_limit:
+  max_per_hour: 20
+  max_per_day: 100
+loop_guard:
+  max_depth: 2                   # trigger-caused work may not re-trigger indefinitely
+  ignore_self_writes: true
+on_failure: NOTIFY               # NOTIFY | SILENT | DISABLE_TRIGGER
+```
+
+### Sources
+
+| Source | Library | Use |
+|---|---|---|
+| File watch | `watchdog` | New downloads, screenshot folder, project directories, inbox folders |
+| Schedule | Windows Task Scheduler via `schtasks`, or in-process APScheduler | Nightly corpus reindex, weekly health checks, daily digest, retention purge |
+| Hotkey | `keyboard` / AutoHotkey bridge | Global capture: "run capability on clipboard", "explain selection" |
+| Webhook | Local FastAPI on 127.0.0.1 | Editor plugins, phone access over Tailscale |
+| Manual | CLI | Everything else |
+
+### Mandatory safety properties
+
+Ambient automation that misbehaves does so repeatedly and while you're asleep.
+
+1. **Loop guard.** A trigger-initiated action writes a marker into the trace; work produced by a trigger cannot re-trigger beyond `max_depth`. Also ignore writes made by the system's own process ID.
+2. **Rate limits per trigger**, enforced before the action fires.
+3. **Global kill switch.** `pail triggers pause` stops everything. A tray icon shows active/paused state.
+4. **Autonomy defaults to NOTIFY_ONLY** for every new trigger. You promote to AUTO only after watching it behave.
+5. **No trigger may fire an IRREVERSIBLE capability in AUTO mode.** Enforced by the registry, not by convention.
+6. **Every triggered run is traced identically to a typed request**, with `entry_point: trigger` and the trigger id.
+
+### Starter triggers
+
+| Trigger | Action |
+|---|---|
+| New PDF in Downloads | Extract text, index into corpus, rename by title |
+| New file in `~/Screenshots` | OCR, index, rename by content |
+| Daily 07:00 | Corpus incremental reindex |
+| Weekly Sunday 02:00 | Capability smoke tests + health report |
+| Daily 23:00 | Retention purge, budget rollup |
+| Hotkey `Ctrl+Alt+Space` | Capability prompt on clipboard contents |
+| Project folder change | Regenerate project docs if stale (NOTIFY_ONLY) |
+
+## 8. Workspace and session state
+
+### Workspace — task-scoped
+
+```python
+@dataclass
+class Artifact:
+    name: str                  # "source_pdf", "summary", "dates_xlsx"
+    type: ArtifactType         # FILE | TEXT | JSON | DATAFRAME | IMAGE | APP_HANDLE
+    value: Any                 # path, string, dict, handle
+    schema: dict | None
+    produced_by: str           # capability id
+    step_id: str
+    size_bytes: int
+    sensitivity: str
+
+@dataclass
+class Workspace:
+    task_id: str
+    artifacts: dict[str, Artifact]
+    checkpoints: list[str]     # after each step, for resume-on-failure
+```
+
+Steps declare what they consume (`$artifact_name`) and produce. The executor resolves references, type-checks, and checkpoints after each step so a failure resumes rather than restarts.
+
+**Rule: artifacts are typed and schema'd.** Passing bare strings between steps is how multi-step systems silently corrupt data.
+
+### Session — cross-task
+
+Without this, "do that again with the other file" fails and you retype paths constantly.
+
+```python
+@dataclass
+class SessionState:
+    session_id: str
+    recent_artifacts: deque[Artifact]      # last 20, newest first
+    recent_capabilities: deque[str]        # last 10
+    entity_bindings: dict[str, Any]        # "the report" → C:/.../q3.pdf
+    active_project: str | None
+    last_plan: Plan | None
+    turn_count: int
+    started_at: datetime
+```
+
+**Reference resolution ladder:**
+
+| Level | Handles | Method |
+|---|---|---|
+| 1 | "it", "that", "this file", "the same" | Rules over `recent_artifacts` |
+| 2 | "again", "do it for X too" | Replay `last_plan` with substituted params |
+| 3 | "the report", "my slides" | Fuzzy match over `entity_bindings` + corpus index |
+| 4 | Ambiguous or nothing matches | Ask one clarifying question. Never guess a file path |
+
+**Never guess a path.** A wrong path plus a write operation equals a destroyed file.
+
+## 9. Platform layout
+
+```
+WINDOWS NATIVE                    DOCKER DESKTOP / WSL2        KAGGLE + COLAB
+┌────────────────────────────┐   ┌──────────────────────┐    ┌────────────────┐
+│ orchestrator (Python 3.11) │   │ SANDBOX              │    │ LoRA training  │
+│ capability registry        │──►│ generated tool code  │    │ cross-encoders │
+│ triage (ONNX, CPU)         │   │ untrusted execution  │    │ GBT retraining │
+│ ACTION handlers            │   │ no network           │    │ dataset gen    │
+│   pywin32 / COM / xlwings  │   │ mounted I/O only     │    │ eval batches   │
+│ trigger bus (watchdog)     │   │ mem/CPU/time caps    │    └───────┬────────┘
+│ job queue + workers        │   └──────────────────────┘            │
+│ llama.cpp (Vulkan → Xe)    │                                       │
+│ SQLite: traces, cache,     │◄────── GOOGLE DRIVE (400GB) ◄─────────┘
+│   corpus index, jobs       │        traces export, datasets,
+│ FastAPI (127.0.0.1)        │        GGUF weights, checkpoints,
+└────────────────────────────┘        capability code, manifests
+```
+
+**Orchestrator is Windows-native** because ACTIONs need COM automation, app launching and Task Scheduler. Docker/WSL2 exists solely as the sandbox for untrusted code. Do not invert this.
+
+---
+
+# PART III — EXECUTION CLASSES
+
+## 10. TOOL
+
+Deterministic code with a typed signature. No model involvement. Built once, versioned, reused forever.
+
+**Properties:** zero marginal cost · 10–1000× faster than a model · fully reproducible · trivially verifiable · completely private · works offline.
+
+### Stack
+
+| Domain | Packages |
+|---|---|
+| PDF | `pypdf`, `pdfplumber`, `PyMuPDF`, `pdf2docx` |
+| Office | `python-docx`, `openpyxl`, `python-pptx` |
+| Universal conversion | **LibreOffice headless** (`soffice --headless --convert-to`), `pandoc` |
+| Data | `pandas`, `polars`, `duckdb` |
+| Media | `ffmpeg`, `Pillow` |
+| OCR | `pytesseract` or `PaddleOCR` |
+| Web | `httpx`, `trafilatura`, `beautifulsoup4`, `playwright` (heavier) |
+| Archives | `py7zr`, `zipfile`, `tarfile` |
+| Files | `pathlib`, `shutil`, `watchdog`, `send2trash` |
+| Text | `regex`, `difflib`, `rapidfuzz` |
+| Code | `ast`, `libcst`, `ruff`, `pytest` |
+
+**LibreOffice headless is the single highest-value install.** One binary covers pdf↔docx↔odt↔xlsx↔pptx↔html↔rtf↔csv conversion more robustly than most Python libraries. Wrap it once as `doc.convert` and roughly fifteen of your intended features exist immediately.
+
+**`send2trash` over `os.remove`** for every delete. Recoverable by default.
+
+## 11. ACTION and the automation ladder
+
+The most dangerous and least reliable class. Governed by a strict ladder.
+
+### The ladder — always prefer the lowest tier
+
+| Tier | Method | Reliability | Use when |
+|---|---|---|---|
+| **1 — File level** | `openpyxl`, `python-docx`, `pandas`. App never opens | Very high | **Default.** Covers ~80% of "do this in Excel" |
+| **2 — Application API** | COM via `pywin32` / `xlwings`. App runs, fully scripted | High | Live recalculation, macros, charts, or the app must stay open |
+| **3 — Accessibility tree** | `pywinauto` UIA backend. Real UI elements | Medium | No API exists and the task is genuinely interactive |
+| **4 — Vision / coordinates** | Screenshot, click (x,y) | Low | **Banned.** Breaks on resolution, theme, version, window position |
+
+### Worked example
+
+> *"Open Excel and calculate month-over-month growth for column B"*
+
+| Tier | Implementation | Result |
+|---|---|---|
+| **1 ✅** | `openpyxl` writes formulas to column C, saves, `os.startfile()` opens it | 300ms, verifiable, no app dependency |
+| 2 | `xlwings` attaches to running Excel, writes via COM, forces recalc | 2–4s. Only if you need live values |
+| 3 | `pywinauto` locates the grid and types | 15s, breaks on the next Excel update |
+| 4 | Screenshot the ribbon, click | Don't |
+
+### The model plans, it does not click
+
+A model choosing steps is correct. A model emitting free-form GUI instructions or arbitrary VBA is not. The model outputs a **typed call against a fixed operation vocabulary**:
+
+```json
+{
+  "capability": "excel.apply_formula_column",
+  "params": {
+    "workbook": "$source_xlsx",
+    "sheet": "Sheet1",
+    "target_column": "C",
+    "formula_template": "=(B{row}-B{row_prev})/B{row_prev}",
+    "start_row": 3,
+    "header": "MoM Growth",
+    "number_format": "0.00%"
+  }
+}
+```
+
+Roughly 30 tested Excel operations, each an individually verified tool, with the model selecting and parameterising. That is reliable.
+
+### Handler inventory
+
+| Capability | Tier | Method |
+|---|---|---|
+| `app.open`, `app.open_with` | 1 | `os.startfile`, `subprocess` |
+| `fs.move`, `fs.rename`, `fs.organise` | 1 | `pathlib`, `shutil` + undo journal |
+| `fs.delete` | 1 | `send2trash` |
+| `fs.search` | 1 | `pathlib` + `ripgrep` |
+| `excel.read/write/formula/format/chart/pivot` | 1–2 | `openpyxl`, `xlwings` |
+| `word.read/write/replace/style` | 1–2 | `python-docx`, COM |
+| `clipboard.get`, `clipboard.set` | 1 | `pyperclip` |
+| `screenshot.capture` | 1 | `mss` |
+| `notify.toast` | 1 | `win11toast` |
+| `schedule.create`, `schedule.list` | 1 | `schtasks` |
+| `browser.open_url` | 1 | `webbrowser` |
+| `shell.run` | 1 | `subprocess` — **allowlist only, always confirm** |
+
+### Hard rules
+
+- Every ACTION declares `side_effects` and `reversible` honestly
+- Irreversible actions always confirm; the autonomy dial never applies to them
+- `shell.run` uses a command allowlist. Never pass model-generated shell strings unfiltered
+- Every destructive file operation writes an undo record **before** acting
+- ACTIONs never run in the sandbox (they need real system access), so they get the strictest code review
+
+## 12. MODEL and the tier ladder
+
+| Tier | Model | Cost | Speed | Use for |
+|---|---|---|---|---|
+| **Local** | Qwen2.5-1.5B-Instruct Q4_K_M, llama.cpp + Vulkan | $0 | 18–25 tok/s, 2–3s prefill on 1K | Privacy-CRITICAL only; parameter extraction; short rewriting |
+| **Hosted small** | Llama-3.1-8B / Qwen2.5-7B on Groq, Together, DeepInfra | ~$0.10–0.30/M tok | 20–100× your laptop | General cheap tier, extraction, disambiguation, plan drafting |
+| **Your specialist** | LoRA adapters on hosted base models | near base price | same | Distilled domain tasks |
+| **Frontier** | Claude / GPT class | $3–15/M tok | 1–5s TTFT | Hard reasoning, long context, planning, capability generation |
+
+### Why local generation is capped at 1.5B
+
+| Constraint | Number |
+|---|---|
+| Memory bandwidth (LPDDR4X-4266, dual channel) | ~68 GB/s theoretical, 35–45 usable |
+| Qwen2.5-1.5B Q4 | 1.0 GB, 18–25 tok/s, ~2–3s prefill on 1K |
+| Qwen2.5-3B Q4 | 2.0 GB, 9–14 tok/s, 4–7s prefill — marginal |
+| Qwen2.5-7B Q4 | 4.7 GB, 4–6 tok/s — pushes 16GB into swap |
+| Usable RAM after Windows + browser | ~6–7 GB |
+| Sustained load | Thin chassis throttles after 60–90s |
+
+**Prefill, not generation, is the bottleneck.** Keep local prompts under ~800 tokens. Anything needing long context goes to a hosted tier.
+
+**Unaffected by all of this** — every discriminative model runs comfortably on CPU: bge-small embedding ~15ms, MiniLM cross-encoder ~25ms, GBT/LR heads <1ms, small NLI ~30ms. The infrastructure that makes this project interesting is not GPU-bound.
+
+## 13. COMPOSITE
+
+A named, versioned chain of capabilities registered as one match target.
+
+```yaml
+id: project.scaffold_docs
+class: COMPOSITE
+intent:
+  description: Generate skills.md, README and structure docs for a code project
+  examples: ['create skills.md for this project', 'generate project docs']
+
+input_schema:
+  required: [repo_path]
+  properties:
+    repo_path: {type: string, format: dir-path, must_exist: true}
+    include: {type: array, default: ['skills.md', 'README.md', 'ARCHITECTURE.md']}
+
+steps:
+  - id: s1
+    capability: fs.scan_repo
+    params: {path: '$repo_path', max_depth: 4}
+    produces: repo_tree
+  - id: s2
+    capability: code.extract_symbols
+    params: {path: '$repo_path'}
+    produces: symbols
+  - id: s3
+    capability: model.generate_docs
+    params: {tree: '$repo_tree', symbols: '$symbols', targets: '$include'}
+    produces: doc_contents
+    tier_hint: frontier
+  - id: s4
+    capability: fs.write_files
+    params: {base: '$repo_path', files: '$doc_contents'}
+    produces: written_paths
+  - id: s5
+    capability: verify.markdown_valid
+    params: {paths: '$written_paths'}
+
+side_effects: FILESYSTEM_WRITE
+reversible: true
+```
+
+Composites are how the two flywheels converge: frequently co-occurring chains discovered in traces get promoted to composites, eliminating planning cost for that task class permanently.
+
+---
+
+# PART IV — SUBSYSTEMS
+
+## 14. Trace store
+
+The substrate everything learned sits on. **Build it first, before anything else.**
+
+```sql
+CREATE TABLE traces (
+  id                TEXT PRIMARY KEY,
+  parent_id         TEXT,                  -- for steps within a plan
+  session_id        TEXT,
+  ts                REAL,
+  entry_point       TEXT,                  -- cli | hotkey | trigger:<id> | api | schedule
+  raw_text          TEXT,
+  text_hash         TEXT,
+  is_bootstrap      INTEGER DEFAULT 0,     -- imported history, excluded from cost metrics
+
+  -- triage
+  task_type         TEXT,
+  domain            TEXT,
+  complexity        REAL,
+  sensitivity       TEXT,
+  side_effect_level TEXT,
+
+  -- resolution
+  matched_capability TEXT,
+  match_score        REAL,
+  match_runner_up    TEXT,
+  match_gap          REAL,
+  resolution_path    TEXT,                 -- trigger | embedding | rerank | model | planner | none
+
+  -- execution
+  plan_json         TEXT,
+  executed          TEXT,                  -- capability id or model id
+  tier              TEXT,                  -- tool | action | local | hosted | specialist | frontier
+  params_json       TEXT,
+  tokens_in         INTEGER,
+  tokens_out        INTEGER,
+  cost_usd          REAL,
+  latency_ms_total  INTEGER,
+  latency_by_stage  TEXT,                  -- JSON
+
+  -- outcome
+  verifier_score    REAL,
+  verifier_detail   TEXT,
+  escalated         INTEGER,
+  escalation_reason TEXT,
+  repaired          INTEGER,
+  error             TEXT,
+  undone            INTEGER DEFAULT 0,
+
+  -- feedback
+  explicit_feedback INTEGER,               -- -1 / 0 / +1
+  implicit_signals  TEXT,                  -- JSON: copied, re-asked, edited, reopened
+
+  output_hash       TEXT,
+  output_preview    TEXT,
+  retention_class   TEXT
+);
+
+CREATE VIRTUAL TABLE trace_vec USING vec0(trace_id TEXT, embedding FLOAT[384]);
+CREATE INDEX idx_traces_ts ON traces(ts);
+CREATE INDEX idx_traces_cap ON traces(matched_capability);
+```
+
+**Properties:** append-only, async writes (never in the latency path), embedding written on the background thread, `is_bootstrap` so imported history never pollutes cost and latency metrics.
+
+**Shadow execution:** on a sampled 5% of requests, also run the next tier up and log both. At personal scale this costs a few dollars a month and gives you honest counterfactual labels — the exact data commercial routers cannot cheaply obtain.
+
+## 15. Capability registry and resolution
+
+### Registry
+
+Loads all YAML specs at startup, validates against the meta-schema, checks handler entrypoints resolve, computes and caches embeddings for `description` + `examples` + `anti_examples`, builds the trigger regex table, and exposes filtered views (by `requires_network`, `status`, `sensitivity` ceiling).
+
+Rebuilt on spec change via file watcher. Specs are code: they live in git, get reviewed, and have tests.
+
+### Resolution — three stages
+
+**Stage 1 — exact triggers** (rules, <1ms). High precision, low recall.
+
+**Stage 2 — bi-encoder match** (<10ms). Embed query with bge-small, cosine against the capability index. At 200 capabilities this is a 200×384 matmul.
+
+**Stage 3 — thresholds**
+
+| Condition | Action |
+|---|---|
+| top > 0.80 and gap to #2 > 0.15 | Dispatch directly |
+| top > 0.80, close second | Cross-encoder rerank top-3 (~25ms) |
+| 0.55 ≤ top ≤ 0.80 | Hosted small model picks from top-5 with descriptions |
+| top < 0.55 | No capability → planner or plain model answer |
+| several strong, different domains | Likely multi-step → planner |
+
+`anti_examples` are embedded and subtracted from the score. This is the cheapest available fix for the most damaging failure mode — executing the wrong capability.
+
+## 16. Parameter extraction
+
+Turning natural language into a typed function call. One of the best small-model fits in the whole system.
+
+- **Input:** request text + session artifacts + target JSON Schema
+- **Output:** valid JSON instance
+- **Model:** LoRA on Qwen2.5-1.5B with **GBNF grammar-constrained decoding** in llama.cpp, so malformed JSON is structurally impossible
+- **Fallback:** hosted small model after two invalid attempts
+- **Training data:** free — every successful execution yields a (text, schema, params) triple. Bootstrap from frontier extractions
+
+**Rules that come before the model:**
+- File paths mentioned literally → extract by regex, verify existence
+- Artifact references (`$name`, "that file") → resolve from session, never generate
+- Defaults present in schema → don't ask the model
+- Required parameter missing with no default → **ask one clarifying question**
+
+## 17. Planner
+
+When no single capability matches but several partially do.
+
+### Plan format
+
+```json
+{
+  "goal": "summarise contract and extract key dates to a spreadsheet",
+  "steps": [
+    {"id":"s1","capability":"pdf.extract_text",
+     "params":{"source_path":"contract.pdf"},
+     "produces":"contract_text","depends_on":[]},
+    {"id":"s2","capability":"model.summarise",
+     "params":{"text":"$contract_text","max_words":300},
+     "produces":"summary","depends_on":["s1"],"tier_hint":"hosted"},
+    {"id":"s3","capability":"model.extract_structured",
+     "params":{"text":"$contract_text","schema":"date_obligations"},
+     "produces":"dates","depends_on":["s1"],"tier_hint":"hosted"},
+    {"id":"s4","capability":"xlsx.from_json",
+     "params":{"data":"$dates","output":"contract_dates.xlsx"},
+     "produces":"dates_xlsx","depends_on":["s3"]}
+  ],
+  "estimated_cost_usd": 0.008,
+  "estimated_latency_ms": 9000,
+  "aggregate_side_effects": "FILESYSTEM_WRITE"
+}
+```
+
+### Staged implementation
+
+| Stage | Approach |
+|---|---|
+| 1 | Frontier only. Full capability catalogue in the prompt, constrained JSON output |
+| 2 | Plan cache keyed by request template. Most multi-step tasks repeat verbatim |
+| 3 | Benchmark **native function calling** (hand the catalogue to the frontier model as tools and let it orchestrate) against the custom planner. Less code, less control, better on novel compositions. Pick on measured results, not preference |
+| 4 | Distil the planner to a hosted small model on cached frontier plans |
+| 5 | Promote frequent plans to COMPOSITE capabilities — planning eliminated for those |
+
+### Validation before execution (rules, not a model)
+
+Every capability exists at the declared version and is ACTIVE · all required params present and type-correct · artifact references resolve · DAG is acyclic · preconditions satisfiable · aggregate side-effect level computed · estimated cost within budget.
+
+### Execution
+
+Topological sort, parallel independent branches, checkpoint the workspace after each step. On failure: repair the failed node, then replan from that node, never restart from zero.
+
+## 18. Personal corpus index
+
+Retrieval is meaningless without something to retrieve from. This is what makes the system personal rather than generic, and it is the one thing no API can replicate.
+
+### Sources
+
+| Source | Notes |
+|---|---|
+| Documents folder | pdf, docx, xlsx, pptx, md, txt |
+| Code repositories | Respect `.gitignore`; index by symbol, not by line |
+| Notes | Obsidian vault, markdown directories |
+| Trace history | Your own past requests and outputs |
+| Screenshots | Via OCR |
+| Bookmarks / saved articles | Optional |
+
+### Pipeline
+
+```
+file event or nightly scan
+        ↓
+  changed-file detection (mtime + content hash)
+        ↓
+  extract text (per-type tool)
+        ↓
+  structure-aware chunking
+    markdown → by heading
+    code     → by function/class (ast / libcst)
+    pdf      → by page, then by paragraph
+    xlsx     → by sheet + named range
+        ↓
+  embed (bge-small ONNX, batched, CPU)
+        ↓
+  store: sqlite-vec (dense) + FTS5 (BM25)
+        ↓
+  index manifest: path, hash, chunk count, indexed_at, sensitivity
+```
+
+### Sizing on your machine
+
+| Quantity | Estimate |
+|---|---|
+| 50,000 chunks × 384 dims × 4 bytes | ~77 MB |
+| bge-small throughput, batched, CPU | 50–100 chunks/sec |
+| Full cold index of 50k chunks | 10–15 minutes |
+| Incremental nightly | Seconds |
+
+Entirely comfortable. Run the cold index once overnight.
+
+### Retrieval
+
+Hybrid always: BM25 (FTS5) and dense (sqlite-vec) in parallel, reciprocal rank fusion, then `bge-reranker-base` cross-encoder on the top 20 → top 5. **Do not train your own reranker.** BM25 alone beats dense alone more often than people expect, which is why you run both.
+
+### Access control
+
+Directories can be marked `never_index` or `local_only`. `local_only` chunks may be retrieved but never included in a prompt sent off-machine. Enforced in context assembly, not by convention.
+
+### Context assembly (additive only)
+
+The valuable operation is **adding** what the API cannot know: retrieved corpus chunks, your stated preferences, active project state, prior decisions on this topic, extracted constraints.
+
+**Do not rewrite the user's words with a small model before sending to a frontier model.** Frontier models handle messy input well; a 1.5B rewrite drops implicit context, commits to one interpretation, and invents requirements. Compression when you must exceed context limits should be **extractive** (sentence scoring and selection), because extractive compression cannot hallucinate.
+
+## 19. Memory, session and reference resolution
+
+Three stores, each with a defined query it serves. Nothing else.
+
+| Store | Contents | Query it answers |
+|---|---|---|
+| **Conversation buffer** | Last N turns + rolling summary | "What were we just doing?" |
+| **Preference store** | Structured KV of stated preferences | "How does he like output formatted?" |
+| **Project state** | Per-project facts, decisions, paths, conventions | "What are the constraints on this project?" |
+| **Trace index** | Embedded history | "Have I asked something like this before?" |
+
+Deliberately excluded: episodic/semantic/procedural memory taxonomies, memory consolidation, learned forgetting, knowledge graphs. Each is cognitive vocabulary without an engineering specification. If you cannot state the query a store serves, it is not a component.
+
+**Forgetting is TTL plus explicit delete.** That is the real requirement (privacy), and it needs no model.
+
+Reference resolution ladder as in Section 8.
+
+## 20. Cache
+
+| Tier | Method | Threshold |
+|---|---|---|
+| 1 | Exact hash on normalised text | exact |
+| 2 | Semantic kNN over query embeddings | start 0.95, tune on traces |
+| 3 | Cross-encoder confirmation for the 0.88–0.95 grey zone | — |
+
+**Staleness is the hard part.** "Current price of X" must never hit cache; "explain how B-trees work" can hit forever. Start with rules over temporal markers, entity types and task type; upgrade to a learned volatility predictor once traces accumulate.
+
+**Measure false-hit rate, not just hit rate.** Serving a stale answer is much worse than missing a hit. The loss is asymmetric and the metric must reflect that.
+
+Cache tool outputs too, keyed on input file hash plus parameters. Converting the same PDF twice should be free.
+
+## 21. Verification
+
+| Class | Checks |
+|---|---|
+| **TOOL** | Output exists · opens without error · schema conforms · invariants hold (page count, row count, non-empty) · idempotent where claimed |
+| **ACTION** | Precondition→postcondition assertion · mtime changed · process running · undo record written |
+| **MODEL — structured** | JSON schema validity · required fields · type and range checks |
+| **MODEL — code** | Compiles · imports resolve · generated tests pass · no banned calls · runs in sandbox |
+| **MODEL — grounded** | Every claim entailed by retrieved context (NLI) · citations resolve to real spans |
+| **MODEL — open-ended** | Learned quality model · self-consistency (API tier only, k samples) |
+
+**On failure:** repair with the specific failure reason fed back (cheap, works well for format and syntax) → escalate one tier → surface to you with the diagnosis, never a bare error.
+
+**Sandbox for code execution:** Docker container, no network, only an explicit input/output mount, memory cap 2GB, CPU cap 2 cores, wall-clock timeout 120s.
+
+## 22. Safety
+
+### Side-effect classification
+
+| Level | Examples | Default gate |
+|---|---|---|
+| `NONE` | classify, summarise, compute | none |
+| `FILESYSTEM_READ` | read pdf, list dir, search | none |
+| `NETWORK` | fetch URL, API call | PII gate only |
+| `FILESYSTEM_WRITE` | create docx, save xlsx | confirm if overwriting |
+| `APP_STATE` | open Excel, modify open workbook | confirm |
+| `IRREVERSIBLE` | delete outside trash, overwrite without backup, send email, git push, shell command | **always confirm, never remembered** |
+
+A calibrated classifier predicts the level during triage, so the gate can fire before resolution completes. Rules cover clear cases. **Bias hard toward over-classification.**
+
+### Confirmation gate and dry-run
+
+Show the plan, the exact files touched, estimated cost, and what is reversible. For multi-step plans offer `--dry-run`: execute everything at `FILESYSTEM_READ` level and report what *would* happen.
+
+### Autonomy dial
+
+Static confirmation gates become either annoying or unsafe. Learn per-capability thresholds from your approve/reject history:
+
+```python
+autonomy_score[capability] = f(
+    approvals, rejections, undos, verifier_pass_rate, executions
+)
+# promote AUTO when approvals ≥ 10, rejections = 0, undos = 0
+# demote to CONFIRM on any undo or rejection
+```
+
+**The dial never applies to `IRREVERSIBLE`.** That level always confirms, permanently, regardless of history.
+
+### Undo journal
+
+```sql
+CREATE TABLE undo_journal (
+  id INTEGER PRIMARY KEY,
+  trace_id TEXT, ts REAL,
+  operation TEXT,          -- write | overwrite | move | rename | delete | app_state
+  target_path TEXT,
+  backup_path TEXT,        -- copy taken before mutation
+  prior_state TEXT,        -- JSON, for non-file state
+  reversible INTEGER,
+  reversed INTEGER DEFAULT 0
+);
+```
+
+Written **before** every mutation. `pail undo` reverses the last operation; `pail undo --last 5` reverses five; `pail undo --trace <id>` reverses one task. Backups garbage-collect after 30 days.
+
+This is roughly 80 lines of code and it will save you at least once.
+
+### Sandboxing
+
+- Generated code: Docker, no network, mounted I/O only, resource caps
+- Registered tools: outside the sandbox only after tests pass **and** you approve
+- ACTIONs: never sandboxed (they need real access), therefore strictest review
+- `shell.run`: allowlist of permitted commands, never raw model output
+
+### Secrets vault
+
+Capabilities need credentials. Never in spec files, never in traces, never in git.
+
+- Storage: Windows Credential Manager via `keyring`
+- Reference in specs: `requires_secrets: [openai_api_key]`, injected at handler invocation
+- **Redaction filter on every trace write**, matching known secret values and common patterns (API key formats, bearer tokens)
+- `pail secrets set/list/rm`; `list` shows names only
+
+### Data lifecycle
+
+Your privacy story is incomplete if you gate egress carefully and then store everything in plaintext forever.
+
+| Sensitivity | Retention | Storage | Drive sync |
+|---|---|---|---|
+| CRITICAL | 30 days | Encrypted (SQLCipher, key in Credential Manager) | Never |
+| HIGH | 180 days | Encrypted | Never |
+| NORMAL | Indefinite | Plaintext | Yes |
+| Artifacts | 90 days then prune large files | As above | Selective |
+
+Commands: `pail purge --before <date>`, `pail purge --topic <query>` (semantic match), `pail export --format jsonl`, `pail forget --trace <id>` (removes trace, embedding, cache entries and derived training rows).
+
+Nightly retention job runs from the trigger layer.
+
+### Sensitivity / PII gate
+
+NER (`presidio` or spaCy) + regex for structured PII (emails, phones, IDs, card numbers, API keys) + a calibrated topical classifier (health, finance, legal, personal).
+
+- **Recall on CRITICAL must approach 1.0.** Precision is secondary. A false negative is permanent and unrecoverable
+- **Redaction is not a substitute for local execution.** Placeholder substitution leaks structure and is frequently reversible from context
+- The gate lives in the egress path itself, not in the router, so no routing bug can bypass it
+- Per-session sensitivity accumulation: individually innocuous turns can become identifying together
+
+## 23. Cost governor
+
+Prediction without enforcement is not a budget.
+
+```yaml
+budget:
+  monthly_usd_cap: 20.00
+  per_request_usd_cap: 0.15
+  warn_at_pct: 70
+  hard_stop_action: LOCAL_ONLY      # LOCAL_ONLY | ASK | REFUSE
+  per_capability_caps:
+    model.generate_docs: 0.30
+    planner.frontier: 0.05
+  reset_day: 1
+```
+
+- Pre-flight check at stage 11 using the output-length predictor
+- Warning at 70%, degraded mode at 100% (frontier disabled, tools/actions/local/hosted-small still work)
+- `pail cost` shows month-to-date by capability, tier and day
+- **Frontier prompt caching:** both major providers support it. Repeated system prompts and capability catalogues (which is most of your planner traffic) get 50–90% discounts for near-zero implementation effort. Enable it on day one of frontier usage
+
+## 24. Async job queue
+
+Video conversion, corpus reindexing, paper drafting and batch operations take minutes. Blocking on them makes the system unusable.
+
+```sql
+CREATE TABLE jobs (
+  id TEXT PRIMARY KEY, trace_id TEXT, created_at REAL, started_at REAL, finished_at REAL,
+  state TEXT,              -- PENDING | RUNNING | DONE | FAILED | CANCELLED
+  capability TEXT, params_json TEXT, plan_json TEXT,
+  progress_pct REAL, progress_msg TEXT,
+  result_json TEXT, error TEXT, priority INTEGER DEFAULT 5
+);
+```
+
+- SQLite-backed, 2 worker threads (your CPU has 8 logical cores; leave headroom)
+- Capabilities declare `async_threshold_ms`; anything predicted above it auto-queues
+- `pail jobs`, `pail jobs --watch`, `pail cancel <id>`
+- Toast notification on completion via `notify.toast`
+- Jobs survive restart: PENDING and RUNNING states are recovered on startup
+
+## 25. Capability health
+
+Capabilities rot silently. LibreOffice updates, a package breaks, Excel changes a COM interface, a path moves.
+
+- Every capability declares a `smoke_test` with a fixture and assertions
+- Weekly job (Sunday 02:00) runs all smoke tests
+- Failure → `status: DEGRADED`, resolver excludes it, notification with the error
+- `pail health` runs on demand; `pail health --fix` reinstalls missing binaries where it can
+- Precondition failures at runtime also mark DEGRADED after three consecutive failures
+
+Without this, the resolver confidently dispatches into a broken capability and you debug the router instead of the package.
+
+## 26. Trace explorer and observability
+
+Not a dashboard. A CLI that replays one decision.
+
+```
+$ pail trace 8f3a2b --explain
+
+REQUEST  "convert the contract to word and pull out the dates"
+ENTRY    cli · session 4a1f · 2026-03-14 09:22:11
+
+TRIAGE                                                        18ms
+  task_type      DOCUMENT_PROCESSING   0.91
+  domain         LEGAL                 0.74
+  complexity     0.62
+  sensitivity    HIGH  → egress ceiling: hosted_small
+  side_effects   FILESYSTEM_WRITE
+  cache          MISS (best 0.71, below 0.95)
+
+SESSION                                                        4ms
+  "the contract" → C:/docs/acme_msa.pdf  (recent_artifacts[1])
+
+RESOLUTION                                                     9ms
+  1  doc.convert            0.83
+  2  pdf.extract_text       0.71
+  3  contract.analyse       0.68
+  multi-strong → PLANNER
+
+PLANNER                                        frontier   3.2s  $0.0041
+  4 steps · est $0.008 · est 9s · FILESYSTEM_WRITE
+
+CONFIRM  auto (autonomy score 0.94, no undos in 23 runs)
+
+EXECUTION
+  s1 doc.convert          TOOL     2.1s   $0      PASS
+  s2 pdf.extract_text     TOOL     0.6s   $0      PASS
+  s3 model.extract_dates  HOSTED   1.9s   $0.0018 PASS (schema valid, 7 dates)
+  s4 xlsx.from_json       TOOL     0.3s   $0      PASS
+
+VERIFY   all deterministic checks passed
+TOTAL    8.1s · $0.0059 · undo available (2 files)
+```
+
+`pail trace --failures --last 7d`, `pail trace --capability doc.convert --stats`, `pail replay <id> --policy new_router` for offline policy comparison.
+
+Build this at Phase 4, not month nine. Debugging a multi-stage system blind is miserable.
+
+## 27. Offline degradation
+
+Explicit mode rather than per-request failures.
+
+- Auto-detect network loss; also `pail --offline`
+- Registry filters out `requires_network: true` capabilities
+- Cascade drops to local 1.5B only
+- Corpus retrieval, all tools and all actions continue working normally
+- On invocation of an unavailable capability: state clearly that it needs network and offer the nearest offline alternative
+- Queue frontier-requiring jobs for when connectivity returns
+
+A meaningful share of your capability set works fully offline. That is worth surfacing rather than hiding.
+
+## 28. Versioning and rollback
+
+Every promotion — a capability, a spec change, a model adapter — writes a manifest:
+
+```json
+{
+  "artifact": "capability:doc.convert",
+  "from_version": "1.1.0",
+  "to_version": "1.2.0",
+  "promoted_at": "2026-04-02T14:11:00",
+  "reason": "generated by factory, gap cluster #17",
+  "eval_delta": {"success_rate": "+0.04", "latency_p50": "-180ms"},
+  "approved_by": "user",
+  "previous_artifact_path": "capabilities/.versions/doc.convert-1.1.0/"
+}
+```
+
+`pail rollback capability doc.convert` restores the previous version, re-embeds the registry, and logs the rollback. Same for model adapters. Keep the last three versions of everything.
+
+## 29. Cold-start bootstrap
+
+The system is uselessly generic for its first month. Fix that on day one by importing history.
+
+1. Export your existing ChatGPT / Claude conversation history (both support JSON export)
+2. Parse into synthetic traces with `is_bootstrap = 1`
+3. Embed and store
+4. Use them to: seed triage training labels (frontier-label 1000, hand-correct), run the gap detector immediately to find your real recurring tasks, size the golden set, and estimate tool coverage before writing a single capability
+
+**Critical:** bootstrap traces are excluded from cost, latency and escalation metrics. They have no execution data. They are label sources and gap evidence only.
+
+This converts a month of cold-start into an afternoon of parsing, and it tells you which twelve capabilities to actually build.
+
+---
+
+# PART V — LEARNING
+
+## 30. Custom models catalogue
+
+Ranked by (value × feasibility) ÷ effort. Every one runs on CPU at inference; every one trains within free-tier limits.
+
+**1. Capability Matcher** — most-invoked model in the system
+- In: query → Out: ranked capability ids with scores
+- Arch: bge-small bi-encoder over spec text; MiniLM cross-encoder rerank on top-3
+- Train: none initially. Fine-tune the bi-encoder on confirmed matches after ~2K traces
+- Eval: recall@1, recall@3, **false-dispatch rate** (weight heavily — wrong capability executing is worse than no match)
+- Latency: <10ms
+
+**2. Parameter Extractor** — the natural-language → function-call bridge
+- In: request + session + JSON Schema → Out: valid JSON instance
+- Arch: LoRA on Qwen2.5-1.5B, GBNF grammar-constrained decoding
+- Train: free triples from every successful execution; bootstrap from frontier
+- Eval: schema validity rate, slot F1, end-to-end execution success
+
+**3. Side-Effect / Risk Classifier** — safety-critical
+- In: request + candidate capability → Out: level, reversibility, confirm decision
+- Arch: rules + calibrated logistic regression on embeddings
+- Eval: **recall on IRREVERSIBLE ≈ 1.0**. Precision secondary
+
+**4. Triage Bundle** — one embedding pass, seven heads
+- Heads: task_type, domain, complexity, sensitivity, needs_capability, needs_retrieval, expected_format
+- Arch: bge-small (frozen) → calibrated LR/GBT per head
+- Train: 1000 frontier-labelled traces, hand-corrected. ~4 hours of work, the highest-leverage manual labour in the project
+- Eval: per-head macro-F1, expected calibration error, end-to-end ablation
+- **Why frozen embeddings over fine-tuned DeBERTa:** 5× cheaper training, 5× cheaper inference, instant retraining, interpretable coefficients, and only 2–4% accuracy behind. Fine-tune a head only when it demonstrably plateaus
+
+**5. Sensitivity / PII Classifier** — NER + regex + topical head, high-recall thresholding. Recall on CRITICAL ≈ 1.0
+
+**6. Per-Capability Success Predictor**
+- In: query embedding + capability + params + context → Out: calibrated P(success)
+- Arch: LightGBM per capability + isotonic calibration
+- Train: execution outcomes. **Requires ε-greedy exploration and IPS weighting** — you only observe outcomes for capabilities you chose, so naive self-training reinforces blind spots invisibly. This is the most commonly botched part of self-improving routers
+- Eval: AUC, ECE, Brier; ultimately cost saved at fixed quality vs. always-frontier
+
+**7. Capability Gap Detector** — drives Flywheel A and generates your roadmap
+- In: unmatched or expensively-handled traces → Out: clusters ranked by frequency × cost, each triaged to tool / action / model
+- Arch: HDBSCAN over embeddings + small model for naming and triage
+- Eval: qualitative — do the clusters name tasks you'd actually want automated?
+
+**8. Answer Quality / Reward Model**
+- In: (query, answer, context) → Out: quality + dimensions + `would_escalation_help`
+- Arch: MiniLM or DeBERTa-small cross-encoder, pairwise Bradley-Terry objective
+- Train: shadow-run pairs ranked by a frontier judge in bulk, plus your own rankings as gold. Pairwise is far more sample-efficient than absolute scoring
+- The `would_escalation_help` head matters more than the quality score: the question is never "is this good" but "is the expected gain worth the cost"
+
+**9. Plan Validity Predictor** — rules for structure, GBT on plan features for success probability. Catches bad plans before they touch the filesystem
+
+**10. Groundedness Scorer** — DeBERTa fine-tuned from an MNLI checkpoint. Per-class F1
+
+**11. Cache Staleness Predictor** — GBT regression on volatility features. Asymmetric loss (false hits cost much more than misses)
+
+**12. Ambiguity Detector** — classifier plus entropy over k sampled interpretations. Free weak labels from traces where you followed up with a correction. **Weight precision over recall** — asking unnecessarily is expensive
+
+**13. Composite Miner** — frequent-sequence mining over plan traces; proposes COMPOSITE registration for chains occurring ≥5 times
+
+**14. Domain-Distilled Specialist** — LoRA 1.5–3B, hosted. Needs ≥500 verified examples in one cluster
+
+**15. Retrieval-Necessity Classifier** — LR on embeddings, trained on ablation runs. Skips retrieval on the majority of requests
+
+**16. Extractive Context Compressor** — cross-encoder sentence scorer plus budgeted greedy selection. Cannot hallucinate by construction
+
+**17. Repair-vs-Escalate Classifier** — GBT on failure-type features. Cheap wins on format and syntax failures
+
+**18. Output-Length Predictor** — GBT, free labels from traces. Powers cost prediction and async thresholds
+
+**19. Output Format Classifier** — linear head; feeds verifier and prompt constraints
+
+**20. Test Generator** — LoRA on a small code model; mutation score as the metric. Makes the capability factory safe
+
+**21. Personal Style Model** — score first, generate only if scoring proves useful. Trains on your accepted-vs-edited outputs
+
+**22. Self-Consistency Scorer** — k samples, pairwise agreement. **Hosted/API tier only** on your hardware
+
+### Free training signals you already collect
+
+| Signal | Trains |
+|---|---|
+| Successful execution | Parameter extractor, capability matcher |
+| Escalation | Success predictor, distillation set |
+| **Undo** | Success predictor (strong negative), confirmation classifier, autonomy dial |
+| Follow-up correction | Ambiguity detector |
+| Copy / re-ask / edit | Quality model, style model |
+| Shadow-run pairs | Reward model, off-policy evaluation |
+| Cache re-ask after N days | Staleness predictor |
+
+Undo is the most underrated of these. It is an unambiguous, unsolicited negative label, and you get it for free from a subsystem you're building anyway.
+
+## 31. Training infrastructure
+
+### Where things run
+
+| Job | Platform | Time |
+|---|---|---|
+| Linear/GBT heads | Laptop CPU | seconds |
+| Cross-encoder (22–100M) | Kaggle T4 | 20–40 min |
+| NLI fine-tune | Kaggle T4 | 30–60 min |
+| LoRA 1.5B | Kaggle T4 | 30–60 min per 1–2K examples |
+| QLoRA 3B, 1024 ctx | Kaggle T4 | 1–2 hr per 1K examples |
+| Anything larger | Rented GPU | $0.30–0.80/hr |
+
+**Use Kaggle for batch training**, not free Colab: 30 GPU-hours/week, 9-hour sessions, and background execution that survives closing the tab. Free Colab caps around 4 hours with idle disconnects. Use Colab for interactive exploration.
+
+### T4-specific gotchas that will break your first run
+
+| Issue | Fix |
+|---|---|
+| Turing has **no bf16**; Qwen2.5/Llama-3 are bf16-trained → NaN loss in fp16 | NF4 4-bit base weights, LoRA params in fp32 |
+| **No FlashAttention-2** (needs sm_80+) | `attn_implementation="sdpa"` or xformers; cap seq len at 1024 |
+| Drive mount I/O is slow | Copy datasets to local Colab disk at job start |
+| Session preemption | Checkpoint every N steps to Drive; resume on restart |
+
+### Job harness (mandatory)
+
+Deterministic seeds · checkpoint-to-Drive every N steps · resume-from-checkpoint · run manifest recording dataset version, hyperparameters, git SHA, resulting metrics. Preemption is the normal case on free tiers, not an edge case.
+
+### Model export pipeline (mandatory)
+
+```
+LoRA adapter (Kaggle)
+    → merge into base
+    → convert to GGUF (llama.cpp convert script)
+    → quantize Q4_K_M
+    → PARITY CHECK against fp16 on a held-out set
+    → version + manifest + push to Drive
+    → register in model registry
+```
+
+**The parity check is not optional.** Without it you will ship a quantization that silently degraded output quality and spend a week blaming the router.
+
+## 32. Evaluation framework
+
+Public benchmarks are useless here. MMLU tells you nothing about whether the system handles your requests.
+
+### Golden set
+
+200–400 real requests sampled from your traces, stratified across capability classes and task types. Reference outputs from the best available frontier model, hand-corrected by you. Budget one full day. Version it in git. Maintain a **held-out slice you never inspect** to catch overfitting.
+
+### Metrics
+
+| Metric | Scope | Why |
+|---|---|---|
+| Capability recall@1 · **false-dispatch rate** | Resolution | Wrong execution is worse than no match |
+| Parameter validity · slot F1 | Extraction | Invalid params equal failed execution |
+| **End-to-end task success** | All | The only metric you feel day to day |
+| Cost per request · month-to-date | All | The optimisation target |
+| Latency p50 / **p95** | All | p95 determines whether you keep using it |
+| **Tool coverage %** | Flywheel A | Share of requests handled with zero model calls. **Headline number** |
+| Gap closure rate | Flywheel A | Gaps detected → capabilities shipped |
+| Escalation rate by cluster | Flywheel B | Should decline monotonically on a fixed distribution |
+| Cache hit rate · **false-hit rate** | Cache | Hit rate alone is a vanity metric |
+| Verifier precision / recall | Verification | Everything downstream depends on it |
+| Calibration error (ECE) | All probabilistic outputs | Thresholding uncalibrated scores is meaningless |
+| **Undo rate** | Safety | High undo rate means the confirmation gate is mis-tuned |
+| Trigger precision | Ambient | Fired usefully vs. fired noisily |
+
+### Replay harness
+
+Re-run historical traces against a candidate policy offline before deploying it. This is how you evaluate a router change without risking live behaviour, and it is the mechanism behind the off-policy evaluation research direction.
+
+---
+
+# PART VI — BUILD
+
+## 33. Capability catalogue
+
+### Starter set — build exactly these twelve
+
+Resist building more until the gap detector has evidence.
+
+| # | Capability | Class | Stack |
+|---|---|---|---|
+| 1 | `doc.convert` — universal format conversion | TOOL | LibreOffice headless + pandoc. **Highest value per hour in the entire project** |
+| 2 | `pdf.extract_text` | TOOL | `pdfplumber` / `PyMuPDF` |
+| 3 | `pdf.merge_split_rotate` | TOOL | `pypdf` |
+| 4 | `fs.organise` — move/rename by pattern, date, type | ACTION-1 | `pathlib`, `shutil`, undo journal |
+| 5 | `fs.search` — name, content, date | TOOL | `pathlib` + `ripgrep` |
+| 6 | `app.open` / `app.open_with` | ACTION-1 | `os.startfile` |
+| 7 | `xlsx.read` / `write` / `apply_formula` | ACTION-1 | `openpyxl` |
+| 8 | `docx.create_from_markdown` | TOOL | `pandoc` |
+| 9 | `web.fetch_clean` — URL to clean text | TOOL | `httpx` + `trafilatura` |
+| 10 | `project.scaffold_docs` — skills.md, README, architecture | COMPOSITE | scan → model → write → verify |
+| 11 | `media.convert` — image/audio/video | TOOL | `ffmpeg`, `Pillow` |
+| 12 | `text.diff_and_merge` | TOOL | `difflib` |
+
+Your two named examples: **PDF→DOC** is #1, pure tool, zero model, ~2s, verified by opening the output and comparing page counts. **skills.md generation** is #10, a composite where all three classes cooperate through the workspace.
+
+### Second wave (gap-detector-driven, roughly months 3–6)
+
+`pdf.ocr` · `xlsx.pivot` · `xlsx.chart` · `word.find_replace_styled` · `code.extract_symbols` · `fs.dedupe` · `fs.batch_rename_pattern` · `web.monitor_page` · `email.draft` · `calendar.create_event` · `git.summarise_diff` · `data.clean_csv` · `notes.append` · `screenshot.ocr_index`
+
+### Large composites (month 6+)
+
+**`research.write_paper`** — `retrieval.search` → `model.outline` → `model.draft_sections` → `tool.bibtex_format` → `tool.latex_compile` → `verify.compiles` → `model.review_pass`. Build after the composite machinery is proven on something simpler.
+
+**`project.weekly_digest`** — scheduled trigger → `git.summarise_diff` → `trace.summarise_week` → `model.write_digest` → `notify.toast`.
+
+## 34. Priority categories
+
+### CATEGORY A — CORE
+
+Trace store · capability registry + spec loader · resolver · tool execution layer · shared workspace · session state + reference resolution · side-effect classifier · confirmation gate · undo journal · sandbox · secrets vault · deterministic verifier suite · sensitivity/PII gate · two-stage cache · triage bundle · model cascade + circuit breaker · parameter extractor · cost governor · **trigger bus** · **job queue** · **personal corpus index** · **data lifecycle + encryption** · starter twelve capabilities · eval harness + golden set · feedback capture · trace explorer · **cold-start bootstrap**
+
+### CATEGORY B — HIGH VALUE
+
+Planner + validator + plan cache · native function-calling benchmark · capability gap detector · per-capability success predictor · capability health checks · hybrid retrieval + reranking · context assembly · ambiguity detector · preference and project state · failure clustering · distillation pipeline · composite miner · autonomy dial · version rollback · offline mode · citation/groundedness verification · ACTION tier 2 (COM/xlwings)
+
+### CATEGORY C — ADVANCED
+
+Capability factory · learned answer quality model · parameter-extractor LoRA · first domain specialist · plan distillation · active learning loop · conformal escalation thresholds · dry-run simulation for multi-step plans · speculative parallel execution · proactive capability suggestions · phone access (FastAPI + Tailscale)
+
+### CATEGORY D — RESEARCH
+
+Deterministic-vs-learned allocation prediction · dual-flywheel longitudinal measurement · off-policy evaluation of capability routing · personalised reward modelling · value-of-information escalation · unbiased self-improving routing with IPS correction · learned capability composition
+
+### CATEGORY E — DO NOT BUILD
+
+| Idea | Why not |
+|---|---|
+| **Vision-based GUI agent** | Tier 4 automation. Breaks on resolution, theme, version, window position. Every hour here is wasted |
+| **Autonomous capability registration** | Generated code promoted to trusted without review is how you get a silent `rm -rf` |
+| **Self-modifying orchestrator core** | The factory generates capabilities, never core logic. Permanent boundary |
+| **General workflow DSL** | You will rebuild LangGraph worse |
+| **Knowledge graph** | Extraction unreliable, schemas drift, maintenance continuous. Hybrid retrieval answers the queries you'd actually pose |
+| **Episodic/semantic memory taxonomy** | Cognitive vocabulary, not an engineering spec |
+| **Memory consolidation / learned forgetting** | Solves a scale problem you won't have. TTL and explicit delete cover the real need |
+| **Continual / online weight learning** | Silent corruption with weeks-long detection lag |
+| **Custom embedding model, tokenizer, or reranker** | Months of work to underperform off-the-shelf. Never |
+| **Building 50 capabilities up front** | Build 12, log traffic, let the gap detector pick the rest |
+| **Multi-agent debate / default ensembles** | 3–5× cost, marginal inconsistent gains, hard to debug |
+| **Dashboards before data** | sqlite3 and a notebook until the queries stabilise |
+| **Local 3B/7B general tier** | Hardware. See Section 12 |
+| **Prompt rewriting before frontier calls** | A weak model rewriting input for a strong one is usually net-negative |
+| **Multi-user / team features** | Single-user overfitting is your entire advantage. Don't dilute it |
+
+## 35. Technology decision table
+
+**Governing rule: the least powerful technology that clears the quality bar.**
+
+| Task | Level | Why not higher |
+|---|---|---|
+| Format conversion, file ops, media, archives | **TOOL** | Deterministic. A model is slower, costlier, and can fail |
+| Launching apps, scheduling, notifications | **ACTION-1** | An OS API call |
+| Spreadsheet / document manipulation | **ACTION-1** (file-level) | Never open the app when you can edit the file |
+| Normalisation, hashing, dedup, format checks | **Rules** | Deterministic problems have deterministic solutions |
+| Input token / cost estimation | **Rules** | Tokenizers count exactly. Predicting a computable number is absurd |
+| Structured PII | **Rules + off-the-shelf NER** | Regex for card numbers is 100% precise |
+| Capability selection | **Bi-encoder + rules** | 200 descriptions, one matmul. An LLM here is absurd |
+| Triage, complexity, risk, format | **Frozen embeddings + linear heads** | The embedding already encodes semantics |
+| Success prediction, staleness, length | **GBT + calibration** | Tabular, mixed features, thousands of rows. GBTs dominate this regime |
+| Semantic similarity, cache, retrieval | **Off-the-shelf embeddings** | Solved problem |
+| Reranking | **Off-the-shelf cross-encoder** | bge-reranker is strong and free |
+| Answer quality scoring | **Small fine-tuned cross-encoder** | Needs joint attention, but it's scoring not generation — 22–100M suffices |
+| Groundedness | **Fine-tuned NLI** | Purpose-built, tiny, fast |
+| Parameter extraction, query rewriting | **LoRA 1.5B + grammar constraints** | Generative but narrow and short |
+| Domain-specialised generation | **LoRA 1.5–3B, hosted** | Where distillation pays off |
+| Planning, tool-code generation, hard reasoning | **Frontier** | What they're for. One-time generation cost amortises forever |
+
+**The heuristic:** discriminative task (classify, score, rank, match) → small model on frozen features. Generative task → small LLM minimum. Deterministic task → no model at all. The most common architectural mistake in systems like this is using generation where a function call would do.
+
+## 36. Implementation plan
+
+Assumes 10–15 hrs/week. Each phase has an exit criterion; do not advance without meeting it.
+
+### Phase 0 — Weeks 1–2 · Foundation
+
+| Deliverable | Detail |
+|---|---|
+| Repo scaffold | Windows-native Python 3.11, venv, ruff, pytest, pre-commit, git |
+| **Trace store** | SQLite + sqlite-vec, full schema (Section 14), async writer |
+| Instrumentation wrapper | Wrap whatever API you use today. Start logging immediately |
+| Secrets vault | `keyring` → Windows Credential Manager, redaction filter on trace writes |
+| Docker sandbox | No network, mounted I/O, 2GB/2core/120s caps |
+| **Cold-start bootstrap** | Import ChatGPT/Claude history, embed, mark `is_bootstrap` |
+
+**Exit:** every request you make from now on is logged, and you have a corpus of historical requests to analyse.
+
+**First analysis:** cluster the bootstrap traces. This tells you your real task mix and which capabilities to prioritise. Do this before Phase 1.
+
+### Phase 1 — Weeks 3–5 · Capability spine
+
+| Deliverable | Detail |
+|---|---|
+| CapabilitySpec schema + loader | YAML, meta-schema validation, entrypoint resolution |
+| Registry | Embedding index, trigger table, filtered views, hot reload |
+| Resolver | Triggers → bi-encoder → thresholds → disambiguation |
+| Tool execution layer | Typed I/O, sandbox dispatch, timeout, structured errors |
+| Shared workspace | Typed artifacts, `$ref` resolution, step checkpoints |
+| Verifier engine | Per-capability check bundles |
+| Capabilities #1, 2, 3, 5, 9, 12 | The six pure tools |
+
+**Exit:** `pail "convert report.pdf to word"` works end to end, verified, with zero model calls.
+
+### Phase 2 — Weeks 6–8 · Safety and actions
+
+| Deliverable | Detail |
+|---|---|
+| Side-effect classifier | Rules + LR head |
+| Confirmation gate + dry-run | Plan display, file list, cost, reversibility |
+| **Undo journal** | Backup-before-mutation, `pail undo` |
+| ACTION handlers tier 1 | `fs.*`, `app.open`, `xlsx.*`, `clipboard.*`, `notify.*` |
+| Capabilities #4, 6, 7, 8, 11 | Remaining starter set |
+| Sensitivity / PII gate | NER + regex + topical head, egress-path enforcement |
+| **Data lifecycle** | Retention classes, SQLCipher for CRITICAL/HIGH, `pail purge`, `pail forget` |
+
+**Exit:** `pail "organise my downloads by type and date"` works, confirms, and is fully undoable.
+
+### Phase 3 — Weeks 9–11 · Intelligence layer
+
+| Deliverable | Detail |
+|---|---|
+| Triage bundle | bge-small ONNX + seven heads; labels from bootstrap traces, hand-corrected |
+| Two-stage cache | Exact → semantic, staleness rules, false-hit tracking |
+| Model cascade + circuit breaker | Local 1.5B (llama.cpp/Vulkan) + hosted small + frontier |
+| Parameter extractor v1 | Hosted small model, schema-constrained |
+| **Cost governor** | Budget caps, degraded mode, prompt caching enabled |
+| Capability #10 | First COMPOSITE — proves all three classes cooperate |
+
+**Exit:** the system chooses correctly between tool, action and model without you specifying which.
+
+### Phase 4 — Weeks 12–15 · Ambient and async
+
+| Deliverable | Detail |
+|---|---|
+| **Trigger bus** | File watch, schedule, hotkey, webhook; loop guard, rate limits, kill switch |
+| Starter triggers | The seven in Section 7, all starting at NOTIFY_ONLY |
+| **Job queue** | SQLite-backed, 2 workers, progress, cancel, restart recovery, toast on completion |
+| **Session layer** | Recent artifacts, entity bindings, reference resolution ladder |
+| **Trace explorer** | `pail trace --explain`, failure views, per-capability stats |
+
+**Exit:** a new PDF in Downloads gets indexed and renamed without you doing anything, and you can explain exactly why any decision was made.
+
+### Phase 5 — Weeks 16–19 · Corpus and retrieval
+
+| Deliverable | Detail |
+|---|---|
+| **Personal corpus indexer** | Sources, structure-aware chunking, incremental via file watcher |
+| Cold index run | Overnight, 10–15 min for ~50k chunks |
+| Hybrid retrieval | FTS5 BM25 + sqlite-vec dense, RRF fusion |
+| Reranking | `bge-reranker-base` cross-encoder, top-20 → top-5 |
+| Context assembly | Additive only; `local_only` enforcement |
+| Retrieval-necessity classifier | Skip retrieval where it doesn't help |
+| **Offline mode** | Auto-detect, registry filtering, clear messaging |
+
+**Exit:** "what did I decide about X in that project" returns the right answer from your own files.
+
+### Phase 6 — Weeks 20–22 · Measurement
+
+| Deliverable | Detail |
+|---|---|
+| **Golden set** | 200 real requests, stratified, hand-verified |
+| Eval harness | Automated scoring, versioned results in git |
+| Replay harness | Offline policy comparison |
+| Feedback capture | Explicit keystroke + implicit signals + undo-as-label |
+| **Capability health checks** | Smoke tests, weekly job, DEGRADED status handling |
+| First metrics report | Baseline for everything that follows |
+
+**Exit:** you can answer "did that change help?" with a number, and **you know your tool coverage %**.
+
+> **This is the decisive measurement of the project.** Estimated 25–40% for a technical user with the starter twelve. Above 40% → lean hard into Flywheel A and the capability factory; the model tier becomes a genuine fallback and that is the more interesting result. Below 15% → your mix is dominated by open-ended reasoning and the model tier stays central. Either answer redirects months of work.
+
+### Phase 7 — Months 6–7 · Planner and gap detection
+
+| Deliverable | Detail |
+|---|---|
+| Planner v1 | Frontier, full catalogue, constrained JSON |
+| Plan validator | Schema, DAG, preconditions, side-effect aggregation, cost |
+| Plan cache | Template-keyed |
+| Native function-calling benchmark | Head-to-head against the custom planner on the golden set |
+| **Capability gap detector** | HDBSCAN, frequency × cost ranking, tool/action/model triage |
+| Per-capability success predictor | GBT + calibration + ε-greedy exploration |
+| **Composite miner** | Frequent-chain detection, promotion proposals |
+| **Autonomy dial** | Learned per-capability thresholds; IRREVERSIBLE exempt |
+| **Version rollback** | Manifests, `pail rollback`, last three versions retained |
+
+**Exit:** the gap detector proposes your next five capabilities and they're ones you actually want.
+
+### Phase 8 — Month 8 · Capability factory (Flywheel A closes)
+
+| Deliverable | Detail |
+|---|---|
+| Generator | Frontier writes tool code + tests + spec from gap cluster evidence |
+| Sandbox validation | Run against the logged failing cases |
+| Test generator | Auto-generate edge cases; mutation score gate |
+| Promotion flow | Quarantine → tests pass → your review → register → manifest |
+| Proactive suggestions | "You've done this three times — want a capability?" |
+
+**Exit:** a capability the system generated, tested and registered itself is in daily use.
+
+### Phase 9 — Months 9–10 · Model training (Flywheel B closes)
+
+| Deliverable | Detail |
+|---|---|
+| Job harness | Seeds, checkpoint-to-Drive, resume, manifests |
+| Export pipeline | merge → GGUF → quantize → **parity check** → version |
+| Parameter extractor LoRA | Qwen2.5-1.5B on Kaggle, grammar-constrained. ~60 min |
+| Distillation pipeline | Filter escalations by verifier score, dedupe, cluster, format |
+| First domain specialist | Largest cluster with ≥500 verified examples |
+| Answer quality model | Cross-encoder on shadow-run pairs + your rankings |
+| Conformal escalation thresholds | Distribution-free coverage guarantees |
+
+**Exit:** escalation rate on your largest cluster measurably drops after deploying a specialist.
+
+### Phase 10 — Months 11–12 · Research and release
+
+| Deliverable | Detail |
+|---|---|
+| Off-policy evaluation | IPS / doubly-robust estimators over logged traces |
+| Longitudinal analysis | Both flywheels, six months of data, fixed-distribution escalation curve |
+| Deterministic-vs-learned study | The novel question (Section 40) |
+| Speculative execution | Parallel tool+model on uncertain matches, first verified wins |
+| Phone access | FastAPI + Tailscale, read-only + job queueing |
+| Paper draft | Workshop target |
+| Open-source release | Docs, install, capability authoring guide |
+
+### Milestone summary
+
+| Week | Milestone |
+|---|---|
+| 2 | Everything logged; historical requests imported and clustered |
+| 5 | First tool works end to end, verified, zero models |
+| 8 | Actions work safely and are undoable |
+| 11 | System routes correctly across all three classes |
+| 15 | Runs on its own via triggers; long jobs are async |
+| 19 | Retrieves from your own files |
+| 22 | **Tool coverage % measured — strategic fork point** |
+| Mo 7 | Multi-step planning; gap detector proposing work |
+| Mo 8 | Flywheel A closed — system writes its own capabilities |
+| Mo 10 | Flywheel B closed — system trains its own specialists |
+| Mo 12 | Paper draft and public release |
+
+## 37. Repository structure
+
+```
+pail/
+├── core/
+│   ├── orchestrator.py       # request lifecycle, stages 1–17
+│   ├── resolver.py           # triggers → embedding → thresholds
+│   ├── workspace.py          # typed artifacts, checkpoints
+│   ├── session.py            # cross-task state, reference resolution
+│   ├── executor.py           # dispatch by class, sync/async
+│   ├── planner.py            # DAG generation
+│   ├── validator.py          # plan validation
+│   ├── cascade.py            # model tier fallback + repair
+│   └── governor.py           # cost budget enforcement
+│
+├── capabilities/
+│   ├── specs/
+│   │   ├── tools/            # YAML CapabilitySpec
+│   │   ├── actions/
+│   │   └── composites/
+│   ├── tools/
+│   │   ├── documents.py      # doc.convert, docx.*, pdf.*
+│   │   ├── media.py
+│   │   ├── web.py
+│   │   ├── data.py
+│   │   └── text.py
+│   ├── actions/              # Windows-native
+│   │   ├── filesystem.py
+│   │   ├── apps.py
+│   │   ├── office.py         # openpyxl + COM
+│   │   └── system.py         # clipboard, notify, schedule
+│   ├── generated/            # factory output, quarantined
+│   ├── .versions/            # previous versions for rollback
+│   ├── registry.py
+│   └── health.py             # smoke tests, DEGRADED handling
+│
+├── triggers/
+│   ├── specs/                # YAML TriggerSpec
+│   ├── bus.py                # dispatch, loop guard, rate limits
+│   ├── watchers.py           # watchdog
+│   ├── scheduler.py          # schtasks / APScheduler
+│   └── hotkeys.py
+│
+├── triage/
+│   ├── embed.py              # bge-small ONNX
+│   └── heads/                # one module per classifier
+│
+├── safety/
+│   ├── side_effects.py
+│   ├── confirm.py            # gate, dry-run, autonomy dial
+│   ├── undo.py               # journal + reversal
+│   ├── sensitivity.py        # PII egress gate
+│   ├── secrets.py            # keyring wrapper, redaction
+│   ├── retention.py          # lifecycle, purge, encryption
+│   └── sandbox/              # Docker runner
+│
+├── verify/
+│   ├── dispatch.py
+│   └── checks/               # file, schema, code, citation, quality
+│
+├── memory/
+│   ├── traces.py             # SQLite + sqlite-vec
+│   ├── cache.py              # exact + semantic + staleness
+│   ├── corpus/               # personal index
+│   │   ├── indexer.py
+│   │   ├── chunkers.py
+│   │   └── retrieve.py       # hybrid + rerank
+│   ├── preferences.py
+│   └── projects.py
+│
+├── jobs/
+│   ├── queue.py
+│   └── workers.py
+│
+├── factory/
+│   ├── gap_detector.py
+│   ├── generator.py
+│   ├── test_gen.py
+│   └── promote.py
+│
+├── training/                 # Kaggle/Colab notebooks + scripts
+│   ├── jobs/
+│   ├── harness.py
+│   └── export.py             # merge → GGUF → quantize → parity
+│
+├── eval/
+│   ├── golden/
+│   ├── replay.py
+│   └── report.py
+│
+├── cli/
+│   ├── main.py               # pail
+│   ├── trace.py              # pail trace --explain
+│   └── admin.py              # health, cost, purge, rollback, triggers
+│
+├── api/
+│   └── server.py             # FastAPI 127.0.0.1
+│
+├── data/                     # gitignored, synced to Drive
+├── manifests/                # version records
+└── tests/
+```
+
+## 38. Data schemas
+
+Beyond the trace, undo and job tables already given:
+
+```sql
+CREATE TABLE capability_versions (
+  capability_id TEXT, version TEXT, promoted_at REAL, reason TEXT,
+  eval_delta TEXT, approved_by TEXT, artifact_path TEXT, active INTEGER,
+  PRIMARY KEY (capability_id, version)
+);
+
+CREATE TABLE corpus_chunks (
+  id TEXT PRIMARY KEY, source_path TEXT, source_hash TEXT,
+  chunk_index INTEGER, text TEXT, chunk_type TEXT,
+  indexed_at REAL, sensitivity TEXT, local_only INTEGER
+);
+CREATE VIRTUAL TABLE corpus_vec USING vec0(chunk_id TEXT, embedding FLOAT[384]);
+CREATE VIRTUAL TABLE corpus_fts USING fts5(chunk_id, text);
+
+CREATE TABLE budget_ledger (
+  ts REAL, trace_id TEXT, capability TEXT, tier TEXT,
+  tokens_in INTEGER, tokens_out INTEGER, cost_usd REAL, cached INTEGER
+);
+
+CREATE TABLE gap_clusters (
+  id TEXT PRIMARY KEY, label TEXT, trace_count INTEGER,
+  total_cost_usd REAL, recommended_class TEXT,   -- TOOL | ACTION | MODEL
+  status TEXT,                                    -- OPEN | IN_PROGRESS | CLOSED
+  closed_by TEXT, closed_at REAL
+);
+
+CREATE TABLE trigger_runs (
+  id TEXT PRIMARY KEY, trigger_id TEXT, ts REAL, event_json TEXT,
+  trace_id TEXT, outcome TEXT, depth INTEGER
+);
+```
+
+## 39. Risks
+
+| Risk | Mitigation |
+|---|---|
+| **Building the router first, on synthetic labels, with no traces** | Most likely failure. Feels productive, unfalsifiable. Follow the phase order strictly |
+| **Building 50 capabilities up front** | Same trap. Twelve, then let the gap detector decide |
+| **Ambient trigger loop** | Loop guard, rate limits, ignore self-writes, global kill switch, NOTIFY_ONLY default |
+| **Generated code causes damage** | Sandbox + tests + human approval. Never auto-promote. Factory never touches core |
+| **ACTION destroys files** | Undo journal before every mutation; `send2trash` over `os.remove`; IRREVERSIBLE always confirms |
+| **GUI automation rabbit hole** | Tier ladder enforced; tier 4 banned |
+| **Silent capability rot** | Weekly smoke tests, DEGRADED status, resolver exclusion |
+| **Secrets leak into traces** | Redaction filter on every write; never in specs or git |
+| **Plaintext trace store as a privacy hole** | Retention classes, encryption for CRITICAL/HIGH, purge commands |
+| **Policy-induced bias in routing data** | ε-greedy exploration + IPS weighting. Naive self-training reinforces blind spots invisibly |
+| **Uncalibrated confidence** | Calibrate every probabilistic output. Raw scores are not probabilities |
+| **Quantization silently degrades a model** | Parity check in the export pipeline, always |
+| **Free-tier preemption loses runs** | Checkpoint-to-Drive + resume from day one; Kaggle over Colab for batch |
+| **fp16 NaN on T4** | NF4 base + fp32 LoRA params |
+| **Spec sprawl** | Specs are code: versioned, reviewed, tested, deprecated deliberately |
+| **You stop using it** | The real killer. If p95 latency beats calling the API directly, you abandon it. Guard latency budgets ruthlessly |
+
+**The five components you'll be most tempted to skip and most damaged by skipping:** trace store, eval harness, deterministic verifier, undo journal, trace explorer.
+
+## 40. Research directions
+
+### The asymmetry you have
+
+> **A single-user distribution, and permission to overfit to it completely.**
+
+Commercial routers must generalise across millions of users and optimise an average. Averages are exactly where specialisation loses. You optimise one distribution: your domains, your files, your recurring tasks, your quality bar. Overfitting is a failure mode when you need generalisation. **You don't need generalisation.** Almost nobody explores this, because almost nobody has both the data and the reason to.
+
+Three exploitable consequences: you can afford shadow execution (a few dollars a month for honest counterfactual labels); you can personalise the reward model (yours trains on your edits and rejections, not aggregate preference); and you can do real longitudinal evaluation (same user, stable distribution, months of data — commercial systems can't isolate this).
+
+### Practical engineering (useful, not novel)
+
+Provider abstraction · capability contract · two-stage caching · deterministic verification with escalation · privacy-gated egress · undo journal · ambient triggers · cost governance · personal eval harness
+
+### Candidate contributions
+
+| Direction | Claim | Why unexplored |
+|---|---|---|
+| **Deterministic-vs-learned capability allocation** ★ | Given a recurring task cluster, cluster properties (output variance, schema regularity, context-dependence) predict whether writing code or training a model gives better long-run value per unit effort | **Nobody has a code-generation flywheel sitting next to a distillation flywheel with a shared trace store.** This is the most novel item here |
+| **Dual-flywheel longitudinal measurement** | Escalation rate declines monotonically on a fixed distribution under closed-loop self-extension; tool coverage rises | Requires long-horizon single-user data |
+| **N-of-1 reward modelling** | A personal reward model beats an aggregate one for deferral on that user's distribution | Nobody has both the personal data and the motivation |
+| **Routing as active learning** | Deliberately escalating for training value beats pure cost-minimisation on long-run total cost | Reframes the objective; commercial routers have no reason to |
+| **Unbiased self-improving routing** | IPS/exploration correction measurably beats naive self-training | Widely ignored; naive versions fail silently |
+| **Value-of-information escalation** | Predicting *quality gain from escalating* beats predicting *quality of the current answer* | Subtle, and likely the correct formulation |
+
+Every one of these requires the trace store, the eval harness and the replay harness to be testable. **Build the unglamorous infrastructure first, or none of the interesting work is possible.**
+
+**Realistic targets:** workshop papers at NeurIPS/ICML/ICLR (efficient ML, personalisation, agents), or arXiv preprint plus a strong open-source release. A single-author main-conference systems paper from a fresh graduate is hard; a workshop paper backed by six months of real longitudinal data is achievable and rare.
+
+## 41. Open questions
+
+1. **Your real task mix.** Answered in Phase 0 by clustering imported history. Determines tool coverage, whether the local 1.5B has work to do, and which capabilities follow the starter twelve.
+2. **Windows-only, or Linux/WSL portability required?** Determines how much of the ACTION layer is throwaway if you change machines.
+3. **Primary interface** — CLI, tray + hotkey, editor plugin, or all three? Barely changes the intelligence layer, but determines which implicit feedback signals you can collect, and implicit feedback is your cheapest training data by an order of magnitude.
+4. **Dominant motivation** — portfolio, privacy, daily utility, or research output? Research-first means trace store, shadow execution and eval harness come earliest and caching work thins out.
+5. **Monthly budget ceiling** for hosted and frontier inference. Sets the governor defaults and how aggressively Flywheel B needs to run.
