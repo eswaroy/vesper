@@ -9,7 +9,11 @@ description = "Personal capability router over deterministic tools, OS actions a
 readme = "README.md"
 # Pinned to the tested interpreter (Week 0 spike). Prevents an accidental 3.14 venv.
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "sqlite-vec>=0.1.9",  # vector search inside SQLite (trace store, later cache and corpus)
+    "keyring>=25.7",      # secrets vault: Windows Credential Manager
+    "httpx>=0.27",        # provider HTTP client (streaming)
+]
 
 [project.optional-dependencies]
 # Development tooling. Every hook in .pre-commit-config.yaml runs from these.

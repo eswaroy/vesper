@@ -25,6 +25,20 @@ Non-negotiable properties:
 - **Per-session sensitivity accumulation.** Individually innocuous turns can become identifying together. Track the session's accumulated level; it only ratchets up.
 - The gate's output is a **maximum egress tier**, which the cascade may never exceed (see `model-tiering`).
 
+### Phase 0 gate (built in Step 4) — a floor, not the full gate
+
+`src/vesper/safety/sensitivity.py`, rules only (~0.1 ms):
+
+| Level | Detected |
+|---|---|
+| CRITICAL | credentials (redaction patterns + vault values), payment cards (Luhn, first digit 2-6/8), Aadhaar (Verhoeff), PAN, US SSN |
+| HIGH | email addresses, phone numbers (Indian mobile, +country code, US format) |
+
+- Called inside `core/providers.stream_chat` before any network I/O, and up front in the orchestrator. Both providers are NORMAL-only, so CRITICAL and HIGH requests are refused — **no override**, because Google's unpaid terms say "Do not submit sensitive, confidential, or personal information".
+- CRITICAL spans are masked as `[PII:<kind>]` before `raw_text` is stored, and `text_hash` is computed on the masked text (a hash of text containing a card number could be brute-forced). HIGH content is stored unmasked on local disk.
+- **Free-text personal matters (health, money, legal, relationships) are NOT detected** until the Phase 2 NER + topical classifier. Say so to the user; never imply the gate is complete.
+- `Finding`, `SensitivityResult` and `EgressBlockedError` hold kinds and positions only, never matched text.
+
 ### Redaction is not a substitute for local execution
 
 Placeholder substitution leaks structure and is frequently reversible from surrounding context. Redaction is defence in depth for logs, **not** an egress strategy. CRITICAL content runs locally or does not run.
@@ -61,6 +75,26 @@ Capabilities need credentials. **Never in spec files, never in traces, never in 
 The redaction filter must run against `raw_text`, `params_json`, `output_preview`, `error`, and `verifier_detail`. **`error` is the one people forget** — stack traces carry arguments, and arguments carry keys.
 
 Never log a secret to stdout, never put one in an exception message, never write one into a manifest or a job row.
+
+### Implementation (built in Phase 0, Step 3)
+
+| Need | Use |
+|---|---|
+| A handler's credentials | `SecretsVault().require(spec.requires_secrets)` → `dict[str, SecretValue]`; raises `MissingSecretsError` naming every missing secret and the command to fix it |
+| The raw string | `secret.reveal()` — **only** at the boundary that sends it (HTTP header, SDK client constructor) |
+| Redaction with stored values | `TraceWriter(redactor=SecretsVault().redactor())` — a snapshot; rebuild after secrets change in long-running processes |
+| User-facing commands | `vesper secrets set <name>` (hidden input, or `--stdin`), `vesper secrets list` (names only), `vesper secrets rm <name>` (confirms, or `--yes`) |
+
+Enforced by code and tests (`src/vesper/safety/secrets.py`, `src/vesper/cli/secrets.py`):
+
+- `SecretValue` masks itself in `str`, `repr`, f-strings, logging, exception text and `json.dumps(default=str)`; it refuses pickling and hashing. Never unwrap it early "for convenience".
+- **No command accepts a value as an argument** (shell history, process list) and **no command prints one** — there is deliberately no `get`.
+- Backend errors are re-raised as `VaultError` with the error *type* only; the backend's message is dropped because it can echo the value.
+- Plaintext or dummy `keyring` backends (`keyrings.alt`, `fail`, `null`) raise `InsecureBackendError`.
+- Values are stripped; empty, multi-line and >1000-character values are rejected before anything is stored.
+- Unit tests use `tests/fakes.py:InMemoryBackend` and must never touch the real store. The only real-store test is opt-in (`VESPER_TEST_CREDENTIAL_MANAGER=1`) and uses a throwaway service name.
+- `keyring` is imported lazily (~100 ms); `test_cli_startup_does_not_import_keyring` guards CLI latency.
+- `getpass` needs a real console: run `vesper secrets set` in PowerShell or the VS Code terminal, not Git Bash/mintty.
 
 ---
 
