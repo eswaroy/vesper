@@ -106,6 +106,11 @@ handler:                         # the ONLY field that differs by class
 - **`triggers` are regexes for the unambiguous case only.** High precision, low recall by design. A trigger that fires on an ambiguous request is worse than no trigger, because it skips the threshold logic entirely.
 - Before adding a capability, check the existing registry for overlap. Two capabilities with cosine > ~0.85 on their intent text will fight; merge them or sharpen both descriptions and cross-add anti_examples.
 
+**Measured on the starter twelve (2026-09-15, `documents/bootstrap-analysis.md`):** with bge-small alone, a held-out intent example picks its own capability only **54%** of the time (family: 71%); similarity to its own capability (0.748 median) is no higher than to the closest other one (0.755). So:
+
+- `anti_examples` are **mandatory** for every capability in a crowded family (documents, files), not a nicety.
+- The cross-encoder rerank of close seconds is required in Phase 1, and the plan's 0.80 "dispatch directly" threshold will rarely fire on raw examples. Re-measure after adding anti_examples; keep `STARTER_TWELVE` in `memory/bootstrap/starter_catalogue.py` in sync until specs replace it.
+
 Resolution thresholds the spec must live with:
 
 | Condition | Action |

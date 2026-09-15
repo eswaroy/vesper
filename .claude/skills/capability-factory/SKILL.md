@@ -48,6 +48,9 @@ If a request would cross either boundary, say so and stop. These are not tunable
 
 - Arch: **HDBSCAN over trace embeddings** + a small model for naming and triage. HDBSCAN because it does not require choosing k and it leaves genuine one-offs as noise rather than forcing them into a cluster.
 - Threshold: **>= 3 occurrences** before a cluster is actionable. Below that it is an anecdote.
+- **Count occurrences as distinct conversations, not messages.** In the bootstrap analysis only 14 of 56 clusters spanned ≥ 3 conversations; the rest were follow-ups inside one conversation.
+- **Prune far-from-centre members** (cosine < 0.60 to the cluster centroid). HDBSCAN attached unrelated points to a cluster in testing, inflating its conversation count and faking recurrence; its membership probability could not detect this. Implementation: `memory/bootstrap/analysis.py:_prune_outliers` — reuse it in Phase 7.
+- **Naming must stay local** while history may be private: class-based TF-IDF keywords, not a hosted model. Content-free summaries for terminals and assistants; keywords and examples only in private reports under `data/reports/`.
 - Evaluation is qualitative: **do the clusters name tasks you would actually want automated?** If they do not, the clustering is wrong, not your judgment.
 
 ```sql
