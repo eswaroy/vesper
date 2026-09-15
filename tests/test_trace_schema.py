@@ -19,7 +19,7 @@ PLANNED_COLUMNS = {
     "tokens_in", "tokens_out", "cost_usd", "latency_ms_total", "latency_by_stage",
     "verifier_score", "verifier_detail", "escalated", "escalation_reason", "repaired", "error",
     "undone", "explicit_feedback", "implicit_signals", "output_hash", "output_preview",
-    "retention_class",
+    "retention_class", "output_text",
 }  # fmt: skip
 
 
@@ -118,3 +118,46 @@ def test_wrong_embedding_dimension_is_rejected(conn):
             "INSERT INTO trace_vec(trace_id, embedding) VALUES ('t1', ?)",
             (serialize_float32([0.1] * (schema.EMBEDDING_DIM - 1)),),
         )
+
+
+def test_version_1_database_upgrades_to_the_same_schema_as_a_new_one(tmp_path):
+    old = connect(tmp_path / "old.sqlite")
+    old.execute("BEGIN")
+    for statement in schema.MIGRATIONS[0]:
+        old.execute(statement)
+    old.execute("PRAGMA user_version = 1")
+    old.execute("COMMIT")
+    old.execute(
+        "INSERT INTO traces (id, ts, entry_point, raw_text) VALUES ('kept', 1.0, 'cli', 'hi')"
+    )
+    schema.migrate(old)
+
+    new = connect(tmp_path / "new.sqlite")
+    schema.migrate(new)
+
+    def shape(conn):
+        columns = [tuple(row) for row in conn.execute("PRAGMA table_info(traces)")]
+        objects = sorted(
+            tuple(row)
+            for row in conn.execute(
+                "SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'trace_vec_%'"
+            )
+        )
+        return columns, objects
+
+    assert shape(old) == shape(new)
+    assert old.execute("SELECT raw_text FROM traces WHERE id = 'kept'").fetchone()[0] == "hi"
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        old.execute("UPDATE traces SET output_text = 'changed' WHERE id = 'kept'")
+    old.close()
+    new.close()
+
+
+def test_latest_request_lookup_uses_the_partial_index(conn):
+    plan = conn.execute(
+        "EXPLAIN QUERY PLAN SELECT * FROM traces WHERE entry_point = 'cli' "
+        "AND parent_id IS NULL AND is_bootstrap = 0 ORDER BY ts DESC LIMIT 1"
+    ).fetchall()
+    details = " ".join(row["detail"] for row in plan)
+    assert "idx_traces_requests" in details
+    assert "TEMP B-TREE" not in details

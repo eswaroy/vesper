@@ -1,0 +1,168 @@
+"""`ask` end to end against fake providers: every request is traced correctly."""
+
+import statistics
+
+import pytest
+
+from fakes import GEMINI_HOST, GROQ_HOST, Recorder, ok, status, vault_with_keys
+from vesper.core.orchestrator import REASK_WINDOW_S, SESSION_GAP_S, ask
+from vesper.core.provider_config import GEMINI, GROQ
+from vesper.memory.traces import TraceStore, TraceWriter
+from vesper.safety.sensitivity import EgressGate
+
+
+class Harness:
+    def __init__(self, db_path, routes):
+        self.vault = vault_with_keys()
+        self.gate = EgressGate(self.vault.redactor())
+        self.recorder = Recorder(routes)
+        self.writer = TraceWriter(db_path, redactor=self.gate.redactor)
+        self.store = TraceStore(db_path)
+        self.client = self.recorder.client()
+        self.now = 1_800_000_000.0
+
+    def ask(self, text, on_text=None, advance=0.0):
+        self.now += advance
+        shown = []
+        outcome = ask(
+            text,
+            providers=[GEMINI, GROQ],
+            writer=self.writer,
+            store=self.store,
+            vault=self.vault,
+            gate=self.gate,
+            client=self.client,
+            on_text=on_text or shown.append,
+            clock=lambda: self.now,
+        )
+        self.writer.flush()
+        return outcome, "".join(shown)
+
+    def close(self):
+        self.client.close()
+        self.writer.close()
+        self.store.close()
+
+
+@pytest.fixture
+def harness(db_path):
+    h = Harness(
+        db_path, {GEMINI_HOST: ok("A B-tree ", "is a balanced tree."), GROQ_HOST: ok("groq")}
+    )
+    yield h
+    h.close()
+
+
+def test_answered_request_is_fully_traced(harness):
+    outcome, shown = harness.ask("what is a b-tree")
+    assert outcome.status == "answered" and shown == "A B-tree is a balanced tree."
+
+    parent = harness.store.get(outcome.trace_id)
+    assert parent["entry_point"] == "cli"
+    assert parent["parent_id"] is None
+    assert parent["raw_text"] == "what is a b-tree"
+    assert parent["executed"] == "gemini/gemini-3.5-flash-lite"
+    assert parent["tier"] == "hosted"
+    assert (parent["tokens_in"], parent["tokens_out"], parent["cost_usd"]) == (5, 7, 0.0)
+    assert parent["output_text"] == "A B-tree is a balanced tree."
+    assert parent["output_preview"] == "A B-tree is a balanced tree."
+    assert parent["output_hash"] and parent["text_hash"]
+    assert parent["propensity"] == 1.0
+    assert parent["resolution_path"] == "none"
+    assert parent["sensitivity"] == parent["retention_class"] == "NORMAL"
+    assert parent["error"] is None
+    assert set(parent["latency_by_stage"]) == {
+        "4_sensitivity", "5_session", "13_execution", "13_first_word",
+    }  # fmt: skip
+
+    (attempt,) = harness.store.children(outcome.trace_id)
+    assert attempt["executed"] == "gemini/gemini-3.5-flash-lite"
+    assert attempt["error"] is None
+    assert attempt["tokens_in"] is None and attempt["cost_usd"] is None  # no double counting
+
+
+def test_failover_records_every_attempt(db_path):
+    h = Harness(db_path, {GEMINI_HOST: status(429), GROQ_HOST: ok("from groq")})
+    try:
+        outcome, shown = h.ask("what is a b-tree")
+        assert shown == "from groq"
+        assert h.store.get(outcome.trace_id)["executed"] == "groq/openai/gpt-oss-120b"
+        attempts = h.store.children(outcome.trace_id)
+        assert [a["executed"].split("/")[0] for a in attempts] == ["gemini", "groq"]
+        assert "429" in attempts[0]["error"] and attempts[1]["error"] is None
+    finally:
+        h.close()
+
+
+def test_critical_request_is_refused_masked_and_never_sent(harness, db_path):
+    outcome, shown = harness.ask("is 4111 1111 1111 1111 still valid?")
+    assert outcome.status == "blocked" and shown == ""
+    assert harness.recorder.requests == []
+    parent = harness.store.get(outcome.trace_id)
+    assert parent["raw_text"] == "is [PII:payment_card] still valid?"
+    assert parent["sensitivity"] == "CRITICAL"
+    assert "gemini accepts NORMAL" in parent["error"] and "groq accepts NORMAL" in parent["error"]
+    assert harness.store.children(outcome.trace_id) == []
+    harness.writer.flush()
+    assert b"4111 1111 1111 1111" not in db_path.read_bytes()
+
+
+def test_high_request_is_refused_but_kept_locally(harness):
+    outcome, _ = harness.ask("draft a reply to priya@example.com")
+    assert outcome.status == "blocked"
+    parent = harness.store.get(outcome.trace_id)
+    assert parent["sensitivity"] == "HIGH"
+    assert parent["raw_text"] == "draft a reply to priya@example.com"  # local disk only
+
+
+def test_secret_in_a_question_never_leaves_or_lands_on_disk(harness, db_path):
+    outcome, _ = harness.ask("why does fake-groq-key-000222 fail?")
+    assert outcome.status == "blocked"
+    assert harness.recorder.requests == []
+    assert b"fake-groq-key-000222" not in db_path.read_bytes()
+
+
+def test_follow_up_within_the_session_signals_the_previous_request(harness):
+    first, _ = harness.ask("what is a b-tree")
+    second, _ = harness.ask("how is it different from a binary tree", advance=90)
+    assert second.session_id == first.session_id
+    signals = harness.store.get(first.trace_id)["implicit_signals"]
+    assert signals == {"next_request_after_s": 90.0}
+
+
+def test_same_question_again_is_a_re_ask(harness):
+    first, _ = harness.ask("What is a B-tree?")
+    harness.ask("what is a  b-tree?", advance=REASK_WINDOW_S - 1)
+    assert harness.store.get(first.trace_id)["implicit_signals"]["re_asked"] is True
+
+
+def test_long_gap_starts_a_new_session_without_signals(harness):
+    first, _ = harness.ask("what is a b-tree")
+    second, _ = harness.ask("what is a b-tree", advance=SESSION_GAP_S + 1)
+    assert second.session_id != first.session_id
+    assert harness.store.get(first.trace_id)["implicit_signals"] is None
+
+
+def test_ctrl_c_mid_answer_keeps_partial_text_and_signal(harness):
+    def interrupt_after_first_piece(piece):
+        raise KeyboardInterrupt
+
+    outcome, _ = harness.ask("what is a b-tree", on_text=interrupt_after_first_piece)
+    assert outcome.status == "cancelled"
+    parent = harness.store.get(outcome.trace_id)
+    assert parent["error"] == "cancelled by user"
+    assert parent["implicit_signals"] == {"cancelled": True}
+
+
+def test_session_lookup_fits_the_stage_5_budget(harness):
+    for i in range(6):
+        harness.ask(f"question number {i}", advance=5)
+    rows = (
+        harness.store._conn()
+        .execute("SELECT latency_by_stage FROM traces WHERE parent_id IS NULL ORDER BY ts")
+        .fetchall()
+    )
+    import json
+
+    session_ms = [json.loads(row[0])["5_session"] for row in rows[1:]]  # skip the first
+    assert statistics.median(session_ms) < 5, session_ms

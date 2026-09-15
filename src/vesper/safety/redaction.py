@@ -62,6 +62,22 @@ class Redactor:
         # Longest first, so a secret containing another secret is replaced whole.
         self._known = sorted(usable, key=lambda pair: len(pair[1]), reverse=True)
 
+    def find(self, text: str) -> list[tuple[str, int, int]]:
+        """Locations of secrets as (name, start, end). Never returns the matched text."""
+        spans: list[tuple[str, int, int]] = []
+        for name, value in self._known:
+            start = text.find(value)
+            while start != -1:
+                spans.append((name, start, start + len(value)))
+                start = text.find(value, start + 1)
+        for name, pattern in _PATTERNS:
+            spans.extend((name, match.start(), match.end()) for match in pattern.finditer(text))
+        spans.extend(
+            ("connection_password", match.start(), match.end())
+            for match in _CONNECTION_PASSWORD.finditer(text)
+        )
+        return spans
+
     def redact(self, text: str) -> str:
         for name, value in self._known:
             text = text.replace(value, _marker(name))

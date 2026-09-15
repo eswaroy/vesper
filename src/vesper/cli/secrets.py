@@ -8,17 +8,23 @@ import argparse
 import getpass
 import sys
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from vesper.safety.secrets import SecretsVault, VaultError
+if TYPE_CHECKING:
+    from vesper.safety.secrets import SecretsVault
+
+# The secrets module (logging, hmac, json, dataclasses) costs ~30 ms to import, so it
+# is imported only when a command that needs it runs, never at CLI startup.
 
 
-def _default_vault() -> SecretsVault:
+def _default_vault() -> "SecretsVault":
+    from vesper.safety.secrets import SecretsVault
+
     return SecretsVault()
 
 
 # Tests replace this with an in-memory vault; nothing else should.
-vault_factory: Callable[[], SecretsVault] = _default_vault
+vault_factory: Callable[[], "SecretsVault"] = _default_vault
 
 
 def register(subparsers: Any) -> None:
@@ -53,6 +59,8 @@ def register(subparsers: Any) -> None:
 
 
 def cmd_set(args: argparse.Namespace) -> int:
+    from vesper.safety.secrets import VaultError
+
     try:
         vault = vault_factory()
         if args.stdin:
@@ -71,6 +79,8 @@ def cmd_set(args: argparse.Namespace) -> int:
 
 
 def cmd_list(args: argparse.Namespace) -> int:
+    from vesper.safety.secrets import VaultError
+
     try:
         infos = vault_factory().names()
     except VaultError as exc:
@@ -91,6 +101,8 @@ def cmd_list(args: argparse.Namespace) -> int:
 
 
 def cmd_rm(args: argparse.Namespace) -> int:
+    from vesper.safety.secrets import VaultError
+
     try:
         vault = vault_factory()
         if not vault.has(args.name):
