@@ -62,6 +62,26 @@ The redaction filter must run against `raw_text`, `params_json`, `output_preview
 
 Never log a secret to stdout, never put one in an exception message, never write one into a manifest or a job row.
 
+### Implementation (built in Phase 0, Step 3)
+
+| Need | Use |
+|---|---|
+| A handler's credentials | `SecretsVault().require(spec.requires_secrets)` → `dict[str, SecretValue]`; raises `MissingSecretsError` naming every missing secret and the command to fix it |
+| The raw string | `secret.reveal()` — **only** at the boundary that sends it (HTTP header, SDK client constructor) |
+| Redaction with stored values | `TraceWriter(redactor=SecretsVault().redactor())` — a snapshot; rebuild after secrets change in long-running processes |
+| User-facing commands | `vesper secrets set <name>` (hidden input, or `--stdin`), `vesper secrets list` (names only), `vesper secrets rm <name>` (confirms, or `--yes`) |
+
+Enforced by code and tests (`src/vesper/safety/secrets.py`, `src/vesper/cli/secrets.py`):
+
+- `SecretValue` masks itself in `str`, `repr`, f-strings, logging, exception text and `json.dumps(default=str)`; it refuses pickling and hashing. Never unwrap it early "for convenience".
+- **No command accepts a value as an argument** (shell history, process list) and **no command prints one** — there is deliberately no `get`.
+- Backend errors are re-raised as `VaultError` with the error *type* only; the backend's message is dropped because it can echo the value.
+- Plaintext or dummy `keyring` backends (`keyrings.alt`, `fail`, `null`) raise `InsecureBackendError`.
+- Values are stripped; empty, multi-line and >1000-character values are rejected before anything is stored.
+- Unit tests use `tests/fakes.py:InMemoryBackend` and must never touch the real store. The only real-store test is opt-in (`VESPER_TEST_CREDENTIAL_MANAGER=1`) and uses a throwaway service name.
+- `keyring` is imported lazily (~100 ms); `test_cli_startup_does_not_import_keyring` guards CLI latency.
+- `getpass` needs a real console: run `vesper secrets set` in PowerShell or the VS Code terminal, not Git Bash/mintty.
+
 ---
 
 ## 3. Data lifecycle

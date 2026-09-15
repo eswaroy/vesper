@@ -29,3 +29,26 @@ class FakeEmbedder:
 class BrokenEmbedder(FakeEmbedder):
     def embed(self, texts):
         raise RuntimeError("model crashed")
+
+
+class InMemoryBackend:
+    """Stands in for Windows Credential Manager. Never touches the real store."""
+
+    def __init__(self) -> None:
+        self.entries: dict[tuple[str, str], str] = {}
+
+    def get_password(self, service, username):
+        return self.entries.get((service, username))
+
+    def set_password(self, service, username, password):
+        self.entries[(service, username)] = password
+
+    def delete_password(self, service, username):
+        del self.entries[(service, username)]
+
+
+class FailingBackend(InMemoryBackend):
+    """A credential store that rejects writes, echoing the value in its own error."""
+
+    def set_password(self, service, username, password):
+        raise OSError(f"access denied while writing {password}")
