@@ -51,6 +51,14 @@ Put the claude.ai data export in `exported_data/claude/` (gitignored), then:
 .venv\Scripts\vesper.exe import claude             # import + embed on this machine
 ```
 
+Then see what you actually ask for:
+
+```powershell
+.venv\Scripts\vesper.exe analyze tasks   # counts on screen; keywords + examples in a private report
+```
+
+The private report is written to `data/reports/` and never committed.
+
 Everything stays local: the embedding model (bge-small-en-v1.5, 127 MB, downloaded once to `tools/models/` and hash-verified) runs on the CPU. Only counts are printed. Re-running is safe — nothing is imported twice.
 
 ## Everyday commands
