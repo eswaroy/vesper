@@ -31,12 +31,22 @@ It carries the nine invariants, the banned-work list, phase-order discipline, la
 - Docker/WSL2 exists **only** as the sandbox for untrusted code — do not invert this
 - SQLite + sqlite-vec + FTS5 for traces, cache, corpus, jobs
 - `ruff`, `pytest`, `pre-commit`
+- **All dependencies are project-local**: Python packages in `.venv/` (always run `.venv/Scripts/python.exe`), standalone programs in `tools/` (LibreOffice at `tools/libreoffice/`). Never install system-wide. FFmpeg and pandoc come from `.venv/` packages, not `PATH`
+- **AI providers:** Google AI Studio (Gemini API) primary, Groq fallback — free tiers, therefore NORMAL-sensitivity content only (see `privacy-egress`)
+- `exported_data/` holds private chat-history exports: gitignored, never read into prompts, never sent to any API
+- Week 0 measurements and tool findings: `documents/week0-spike-results.md`
 - Training on free Kaggle T4 (30 GPU-hr/week); Colab for interactive only
 - `data/` is gitignored and stays on local disk: live SQLite files never sit in a Drive- or OneDrive-synced folder (sync corrupts databases mid-write); Drive receives snapshots only. Secrets live in Windows Credential Manager via `keyring`, never in specs, traces, or git
 
 ## Repo layout
 
 Fixed in section 37 of the plan: `core/` `capabilities/` `triggers/` `triage/` `safety/` `verify/` `memory/` `jobs/` `factory/` `training/` `eval/` `cli/` `api/`. New subsystems go inside this tree, not beside it.
+
+- **Python code lives under `src/vesper/`** (src layout): the section 37 folders are subpackages, e.g. `src/vesper/memory/traces.py`. `tests/`, `documents/`, `data/`, `manifests/` stay at the repo root.
+- **Create a folder only when the current phase needs it.** Phase 0 has `core/ memory/ safety/ cli/`.
+- **Run:** `.venv/Scripts/python.exe -m pytest` · `.venv/Scripts/ruff.exe check .` · `.venv/Scripts/pre-commit.exe run --all-files`
+- **Ruff encodes guardrails** (`pyproject.toml`): banned `os.remove`/`shutil.rmtree` (use send2trash), `os.system`, `shell=True`, `eval`, programs resolved from `PATH`, `print` outside `cli/`, Windows-only modules outside `capabilities/actions/`. Never silence one with `noqa` without a written reason on the same line.
+- **Pre-commit blocks** Google AI Studio and Groq API keys, private keys, files over 500 KB, and anything under `exported_data/ data/ tools/ .venv/`.
 
 ## Three reflexes
 

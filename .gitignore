@@ -1,0 +1,22 @@
+# Python virtual environment
+.venv/
+
+# Live data: local disk only, never Drive-synced, never committed
+data/
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Private chat-history exports (bootstrap input): never committed
+exported_data/
+
+# Project-local third-party programs (e.g. LibreOffice)
+tools/
+
+# Build and tool caches
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/

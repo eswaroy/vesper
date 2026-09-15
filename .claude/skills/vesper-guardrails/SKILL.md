@@ -146,7 +146,8 @@ Do not guess on these. Ask one clear question.
 - Windows-native Python 3.12, `ruff`, `pytest`, `pre-commit`. The orchestrator is **not** in WSL — ACTIONs need COM, app launching, and Task Scheduler. Docker/WSL2 exists **only** as the sandbox for untrusted code. Do not invert this.
 - Specs are code: versioned in git, reviewed, tested, deprecated deliberately.
 - `data/` is gitignored and stays on local disk: live SQLite files never sit in a synced folder (sync corrupts databases mid-write); Drive receives snapshots only. Secrets never enter git, specs, or traces.
-- Layout is fixed in section 37 of the plan. New subsystems go inside the existing tree, not beside it.
+- Layout is fixed in section 37 of the plan. New subsystems go inside the existing tree, not beside it. Python code lives under `src/vesper/` (src layout); create a section 37 folder only when the current phase needs it.
+- Lint bans in `pyproject.toml` and the pre-commit hooks enforce parts of this constitution mechanically. Do not weaken them, and never add a `noqa` without a written reason on the same line.
 - CLI surface is `vesper`: `trace`, `undo`, `jobs`, `cost`, `health`, `purge`, `forget`, `export`, `rollback`, `triggers`, `secrets`, `replay`.
 
 ---
