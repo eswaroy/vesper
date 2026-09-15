@@ -1,0 +1,118 @@
+---
+name: privacy-egress
+description: The vesper privacy boundary — sensitivity/PII classification and the egress gate, the secrets vault and trace redaction, retention classes with encryption for CRITICAL/HIGH data, local_only corpus enforcement, and the purge/forget/export commands. Load before writing anything under safety/sensitivity.py, safety/secrets.py or safety/retention.py, before any code that sends data off-machine, before adding a capability with requires_secrets or requires_network, and when handling data classification, encryption, deletion or GDPR-style erasure.
+---
+
+# Privacy, secrets and egress
+
+Two independent failure modes live here:
+
+1. **Egress** — sensitive content leaving the machine. Permanent and unrecoverable.
+2. **At-rest** — a plaintext trace store that accumulates everything forever.
+
+Your privacy story is incomplete if you gate egress carefully and then store everything in plaintext forever. Both must hold.
+
+---
+
+## 1. The sensitivity gate
+
+**Composition:** NER (`presidio` or spaCy) + regex for structured PII (emails, phones, IDs, card numbers, API keys) + a calibrated topical classifier (health, finance, legal, personal).
+
+Non-negotiable properties:
+
+- **Recall on CRITICAL must approach 1.0. Precision is secondary.** A false negative is permanent and unrecoverable; a false positive costs you one local execution. Threshold accordingly and re-check the threshold whenever the classifier is retrained.
+- **The gate lives in the egress path itself, not in the router.** Any provider client call passes through it. This way no routing bug, no planner mistake, and no new entry point can bypass it. A gate that only the router calls is a gate with a hole in it.
+- **Per-session sensitivity accumulation.** Individually innocuous turns can become identifying together. Track the session's accumulated level; it only ratchets up.
+- The gate's output is a **maximum egress tier**, which the cascade may never exceed (see `model-tiering`).
+
+### Redaction is not a substitute for local execution
+
+Placeholder substitution leaks structure and is frequently reversible from surrounding context. Redaction is defence in depth for logs, **not** an egress strategy. CRITICAL content runs locally or does not run.
+
+| Sensitivity | Max egress tier |
+|---|---|
+| CRITICAL | local only — never leaves the machine |
+| HIGH | hosted small (if the provider has an acceptable retention policy) or local |
+| NORMAL | any tier |
+
+**Before the local tier exists** (it is evidence-gated to Phase 5), a CRITICAL request that needs a model has *no* permitted tier. Refuse it with a clear message naming the reason. Never relax the ceiling because no local model is available.
+
+---
+
+## 2. Secrets vault
+
+Capabilities need credentials. **Never in spec files, never in traces, never in git.**
+
+- **Storage:** Windows Credential Manager via `keyring`
+- **Reference in specs:** `requires_secrets: [openai_api_key]` — names only
+- **Injection at handler invocation**, never at spec load, never into the workspace, never into `params_json`
+- **Redaction filter on every trace write**, matching known secret values and common patterns (API key formats, bearer tokens, private key headers, connection strings)
+- `vesper secrets set / list / rm`; `list` shows **names only**
+
+The redaction filter must run against `raw_text`, `params_json`, `output_preview`, `error`, and `verifier_detail`. **`error` is the one people forget** — stack traces carry arguments, and arguments carry keys.
+
+Never log a secret to stdout, never put one in an exception message, never write one into a manifest or a job row.
+
+---
+
+## 3. Data lifecycle
+
+| Sensitivity | Retention | Storage | Drive sync |
+|---|---|---|---|
+| CRITICAL | 30 days | Encrypted (SQLCipher, key in Credential Manager) | **Never** |
+| HIGH | 180 days | Encrypted | **Never** |
+| NORMAL | Indefinite | Plaintext | Yes |
+| Artifacts | 90 days, then prune large files | As above | Selective |
+
+- `retention_class` is written on every trace at stage 4, alongside `sensitivity`.
+- The nightly retention job runs from the trigger layer (daily 23:00), together with the budget rollup.
+- **Backups from the undo journal inherit the sensitivity of their source.** A backup copy of a CRITICAL document in `data/backups/` under a 30-day plaintext policy is a hole.
+- `data/` is gitignored. Drive sync excludes CRITICAL and HIGH by class, not by folder convention — folder conventions drift.
+
+### Commands
+
+| Command | Behaviour |
+|---|---|
+| `vesper purge --before <date>` | Time-based deletion |
+| `vesper purge --topic <query>` | Semantic match, then delete |
+| `vesper export --format jsonl` | Full export, for portability |
+| `vesper forget --trace <id>` | Removes the trace, **its embedding, cache entries, and derived training rows** |
+
+**`vesper forget` must be transitive.** Deleting the trace row while leaving its embedding in `trace_vec`, its answer in the cache, and its example in a distillation set is not forgetting. Every derived store needs a documented back-reference so erasure can reach it. Design this in when you add a derived store, not afterwards.
+
+---
+
+## 4. Corpus access control
+
+Directories can be marked `never_index` or `local_only`.
+
+- `never_index` — never read, never chunked, never embedded
+- `local_only` — chunks may be retrieved and used locally, but **never included in a prompt sent off-machine**
+
+**Enforced in context assembly, not by convention.** The assembler checks the `local_only` flag on every chunk it is about to include and drops it — with a visible note in the response — when the target tier is off-machine. The `corpus_chunks` table carries `sensitivity` and `local_only` columns precisely so this check is a column read, not a path-prefix guess.
+
+See `retrieval-corpus` for the indexing side.
+
+---
+
+## 5. Encryption notes
+
+- SQLCipher for the CRITICAL/HIGH store; key in Windows Credential Manager, never on disk, never in an env var committed anywhere.
+- Consider a separate database file per retention class rather than row-level encryption. Simpler, and it makes "never sync this file" a filesystem-level guarantee.
+- Encryption at rest does nothing while the process is running. It protects against a stolen laptop and a synced backup, which are the actual threats here.
+
+---
+
+## 6. Guardrails
+
+- Recall on CRITICAL approaching 1.0; precision secondary
+- The gate sits in the egress path, not the router
+- CRITICAL never leaves the machine, regardless of cascade exhaustion or budget state
+- Redaction is never treated as an egress strategy
+- Secrets: vault only — never in specs, traces, git, logs, exceptions, manifests or job rows
+- Redaction runs on every trace write, including `error`
+- Retention classes enforced by a nightly job, with undo backups inheriting source sensitivity
+- `vesper forget` reaches every derived store
+- `local_only` enforced in context assembly by column read
+- Session sensitivity ratchets up, never down
+- **When in doubt, classify higher.** The asymmetry is total: over-classification costs a local execution, under-classification is permanent

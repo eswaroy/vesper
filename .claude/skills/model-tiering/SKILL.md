@@ -1,0 +1,171 @@
+---
+name: model-tiering
+description: Decide whether a vesper task needs a model at all, and if so which tier — the least-powerful-sufficient-technology rule, the technology decision table, the local/hosted-small/specialist/frontier ladder, the model cascade and circuit breaker, hardware limits on local inference, and the cost governor with budget caps and prompt caching. Load whenever a design would add an LLM call, pick a model or tier, set a tier_hint, write a prompt, touch core/cascade.py or core/governor.py, or when asked how to make something cheaper or faster.
+---
+
+# Model tiering and cost
+
+**Governing rule: the least powerful technology that clears the quality bar.**
+
+Invariant 3. The most common architectural mistake in systems like this is **using generation where a function call would do**.
+
+---
+
+## 1. First question: does this need a model at all?
+
+| Task | Correct level | Why not higher |
+|---|---|---|
+| Format conversion, file ops, media, archives | **TOOL** | Deterministic. A model is slower, costlier, and can fail |
+| Launching apps, scheduling, notifications | **ACTION-1** | It is an OS API call |
+| Spreadsheet / document manipulation | **ACTION-1** file-level | Never open the app when you can edit the file |
+| Normalisation, hashing, dedup, format checks | **Rules** | Deterministic problems have deterministic solutions |
+| Input token / cost estimation | **Rules** | Tokenizers count exactly. Predicting a computable number is absurd |
+| Structured PII | **Rules + off-the-shelf NER** | Regex for card numbers is 100% precise |
+| Capability selection | **Bi-encoder + rules** | 200 descriptions, one matmul. An LLM here is absurd |
+| Triage, complexity, risk, format | **Frozen embeddings + linear heads** | The embedding already encodes the semantics |
+| Success prediction, staleness, length | **GBT + calibration** | Tabular, mixed features, thousands of rows. GBTs dominate this regime |
+| Semantic similarity, cache, retrieval | **Off-the-shelf embeddings** | Solved problem |
+| Reranking | **Off-the-shelf cross-encoder** | bge-reranker is strong and free |
+| Answer quality scoring | **Small fine-tuned cross-encoder** | Needs joint attention, but it is scoring not generation; 22-100M suffices |
+| Groundedness | **Fine-tuned NLI** | Purpose-built, tiny, fast |
+| Parameter extraction, query rewriting | **LoRA 1.5B + grammar constraints** | Generative but narrow and short |
+| Domain-specialised generation | **LoRA 1.5-3B, hosted** | Where distillation pays off |
+| Planning, tool-code generation, hard reasoning | **Frontier** | What they are for. One-time generation cost amortises forever |
+
+**The heuristic:**
+- Discriminative task (classify, score, rank, match) -> small model on frozen features
+- Generative task -> small LLM minimum
+- Deterministic task -> **no model at all**
+
+---
+
+## 2. The economic insight that drives everything
+
+Moving a task from the model tier to the tool tier improves **cost, latency, reliability, reproducibility and privacy simultaneously**. There is no trade-off to manage.
+
+That is why routing order is:
+
+```
+cache -> tool -> action -> local model -> hosted small -> your specialist -> frontier
+```
+
+Tools and actions jump ahead of every model. When a recurring task could be a tool, the right answer is almost never "route it to a cheaper model" — it is "write the tool" (see `capability-factory`).
+
+**Tool coverage %** — the share of requests handled with zero model calls — is the project's headline metric, not cost saved.
+
+---
+
+## 3. The model tier ladder
+
+| Tier | Model | Cost | Speed | Use for |
+|---|---|---|---|---|
+| **Local** | Qwen2.5-1.5B-Instruct Q4_K_M, llama.cpp + Vulkan | $0 | 18-25 tok/s, 2-3s prefill on 1K | Privacy-CRITICAL only; parameter extraction; short rewriting |
+| **Hosted small** | Llama-3.1-8B / Qwen2.5-7B on Groq, Together, DeepInfra | ~$0.10-0.30/M tok | 20-100x the laptop | General cheap tier, extraction, disambiguation, plan drafting |
+| **Your specialist** | LoRA adapters on hosted base models | near base price | same | Distilled domain tasks |
+| **Frontier** | Claude / GPT class | $3-15/M tok | 1-5s TTFT | Hard reasoning, long context, planning, capability generation |
+
+### Local inference is capped at 1.5B — this is hardware, not preference
+
+| Constraint | Number |
+|---|---|
+| Memory bandwidth (LPDDR4X-4266, dual channel) | ~68 GB/s theoretical, 35-45 usable |
+| Qwen2.5-1.5B Q4 | 1.0 GB, 18-25 tok/s, ~2-3s prefill on 1K |
+| Qwen2.5-3B Q4 | 2.0 GB, 9-14 tok/s, 4-7s prefill — marginal |
+| Qwen2.5-7B Q4 | 4.7 GB, 4-6 tok/s — pushes 16GB into swap |
+| Usable RAM after Windows + browser | ~6-7 GB |
+| Sustained load | Thin chassis throttles after 60-90s |
+
+**Prefill, not generation, is the bottleneck. Keep local prompts under ~800 tokens.** Anything needing long context goes hosted. A local 3B/7B general tier is on the banned list.
+
+### The local tier is evidence-gated (plan Revision 2)
+
+- **Not built in Phase 3.** The Phase 3 cascade is hosted small + frontier; the Phase 3 parameter extractor is hosted.
+- **Decided in Phase 5**: build llama.cpp + Vulkan only if traces show privacy-CRITICAL requests that genuinely need a model. Otherwise skip it.
+- **Until a local tier exists, a CRITICAL request that needs a model is refused with a clear message.** It is never escalated off-machine to "make it work". Tools, actions and retrieval still serve CRITICAL data.
+
+**Unaffected by any of this:** every discriminative model runs comfortably on CPU — bge-small embedding ~15ms, MiniLM cross-encoder ~25ms, GBT/LR heads <1ms, small NLI ~30ms. The infrastructure that makes this project interesting is not GPU-bound.
+
+---
+
+## 4. Cascade and circuit breaker
+
+```
+try tier N -> verify -> pass? done
+                     -> fail, repairable? repair once or twice at tier N
+                     -> fail? escalate to tier N+1
+                     -> exhausted? surface with diagnosis
+```
+
+- **Escalate exactly one tier at a time.** Jumping to frontier on any failure destroys the cost model and hides which tier was actually sufficient.
+- **Circuit breaker per provider:** consecutive failures or timeouts open the breaker, the provider is skipped for a cooldown, and the cascade drops to the next available tier. A dead provider must degrade the system, not hang it.
+- Every escalation writes `escalated` and `escalation_reason` to the trace. This is free training data for the success predictor and the distillation set.
+- Escalation rate per cluster should **decline monotonically** on a fixed distribution as Flywheel B runs. If it does not, the specialist is not helping — see `evaluation`.
+
+### The sensitivity ceiling overrides the ladder
+
+The sensitivity gate sets a **maximum egress tier** for the request. The cascade may never escalate past it, even if every tier below fails. On exhaustion at the ceiling, surface the result with a note — never silently escalate off-machine. See `privacy-egress`.
+
+---
+
+## 5. Cost governor — prediction without enforcement is not a budget
+
+```yaml
+budget:
+  monthly_usd_cap: 20.00
+  per_request_usd_cap: 0.15
+  warn_at_pct: 70
+  hard_stop_action: LOCAL_ONLY      # LOCAL_ONLY | ASK | REFUSE
+  per_capability_caps:
+    model.generate_docs: 0.30
+    planner.frontier: 0.05
+  reset_day: 1
+```
+
+- Pre-flight check at stage 11, using the **output-length predictor** (a GBT with free labels from traces).
+- Warning at 70%. Degraded mode at 100%: frontier disabled; tools, actions, local and hosted-small keep working. A large share of the capability set is unaffected — surface that rather than failing.
+- `vesper cost` shows month-to-date by capability, tier and day. Every call writes to `budget_ledger`.
+- Shadow-execution spend counts against the budget.
+
+### Enable prompt caching on day one of frontier usage
+
+Both major providers support it. Repeated system prompts and capability catalogues — which is most planner traffic — get **50-90% discounts for near-zero implementation effort**. Structure prompts so the stable prefix (system prompt, capability catalogue) comes first and the variable part last.
+
+For current model IDs, pricing, caching semantics and parameters, **load the `claude-api` skill rather than answering from memory** — that information changes.
+
+---
+
+## 6. Prompt construction rules
+
+- **Additive context only.** Add what the API cannot know: retrieved corpus chunks, stated preferences, active project state, prior decisions, extracted constraints.
+- **Never rewrite the user's words with a small model before sending to a frontier model.** Frontier models handle messy input well; a 1.5B rewrite drops implicit context, commits to one interpretation, and invents requirements. This is on the banned list.
+- When you must compress to fit context, compression is **extractive** (sentence scoring and budgeted selection), because extractive compression cannot hallucinate.
+- Constrain output structurally wherever possible: JSON schema / grammar constraints, not "please respond in JSON". For local models use **GBNF grammar-constrained decoding** so malformed JSON is structurally impossible.
+- Prompts are versioned code, stored with the handler. A prompt change is a capability version bump and needs a golden-set number like any other change.
+
+---
+
+## 7. Offline mode
+
+Explicit mode, not per-request failures.
+
+- Auto-detect network loss; also `vesper --offline`
+- Registry filters out `requires_network: true` capabilities
+- Cascade drops to the local 1.5B tier if it has been built; otherwise model-requiring requests are queued or refused with a clear message
+- Corpus retrieval, all tools and all actions continue working normally
+- On invoking an unavailable capability: say clearly that it needs network, and offer the nearest offline alternative
+- Queue frontier-requiring jobs for when connectivity returns
+
+---
+
+## 8. Guardrails
+
+- No generative model on stages 1-6 or 10-11 of the lifecycle (invariant 5)
+- No local model above 1.5B
+- No prompt rewriting before a frontier call
+- No multi-agent debate, no default ensembles
+- Escalate one tier at a time, never straight to frontier
+- Never escalate past the sensitivity ceiling
+- Circuit-break failing providers rather than hanging
+- Enforce the budget, do not merely predict it
+- Prompt caching on from the first frontier call
+- Before adding any model call, state which row of the decision table justifies it. If no row does, it is a tool, a rule, or a linear head
