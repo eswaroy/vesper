@@ -157,7 +157,13 @@ def pdf_to_docx(source_path: str, output_path: str | None = None,
 
 PDF `pypdf` `pdfplumber` `PyMuPDF` `pdf2docx` · Office `python-docx` `openpyxl` `python-pptx` · **Universal conversion: LibreOffice headless (`soffice --headless --convert-to`) and `pandoc`** · Data `pandas` `polars` `duckdb` · Media `ffmpeg` `Pillow` · OCR `pytesseract`/`PaddleOCR` · Web `httpx` `trafilatura` `beautifulsoup4` · Archives `py7zr` · Files `pathlib` `shutil` `watchdog` `send2trash` · Text `regex` `difflib` `rapidfuzz` · Code `ast` `libcst` `ruff` `pytest`
 
-**LibreOffice headless is the single highest-value install.** Wrap it once as `doc.convert` and roughly fifteen intended features exist immediately. Check whether a request is already covered by `doc.convert` before writing a new converter.
+**LibreOffice headless is the single highest-value install.** Wrap it once as `doc.convert` and roughly fifteen intended features exist immediately.
+
+Measured in the Week 0 spike (`documents/week0-spike-results.md`) — follow these:
+- **Never use LibreOffice for PDF → DOCX.** It loses tables (text boxes, not editable content). Use `pdf2docx`.
+- **Never spawn a new LibreOffice process per conversion** (~4.9 s startup). Use one persistent headless process with restart-on-failure.
+- LibreOffice lives at `tools/libreoffice/program/soffice.com`, always called with `-env:UserInstallation` pointing at `tools/libreoffice-profile`. FFmpeg and pandoc live in `.venv/` — resolve them via `imageio_ffmpeg.get_ffmpeg_exe()` and `pypandoc.get_pandoc_path()`, never from `PATH`.
+- `cost_model` latencies come from measurement, and the spike's numbers are the starting values. Check whether a request is already covered by `doc.convert` before writing a new converter.
 
 ---
 
