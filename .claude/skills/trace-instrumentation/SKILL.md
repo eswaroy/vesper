@@ -246,6 +246,18 @@ Added in Step 4:
 - **Implicit signals written by `vesper ask`**: `next_request_after_s` and `re_asked` on the previous request (30-minute session gap, 10-minute re-ask window), `cancelled` on Ctrl+C. Explicit: `vesper rate good|bad` → `explicit_feedback`.
 - `TraceStore` holds one connection opened at construction: a lazy first open inside stage 5 cost 17-30 ms; eager open measures 0.3-0.5 ms.
 
+Added in Step 5 (bootstrap import, `src/vesper/memory/bootstrap/`):
+
+- `vesper import claude` parses the export (pure, `claude.py`), then writes traces (`importer.py`): parent rows with `entry_point = import:claude`, `is_bootstrap = 1`, `session_id` per conversation, final reply as `output_text`; **one child row per tool the assistant used** (`executed = claude/tool/<name>`, error flag only).
+- **Trace ids are `uuid5` of the export's own message ids** — re-importing (or a ChatGPT export later) never duplicates. A new source adds a parser that yields `ImportedRequest`; the importer is shared.
+- Signals come from the conversation **tree** (`parent_message_uuid`): `regenerated` (answer rejected), `edited` + `edited_after_s` (wording replaced), `unanswered`, `next_request_after_s`, `re_asked`. Same names as live `vesper ask` signals.
+- Never kept: `thinking` blocks, tool inputs/outputs, attachment contents, file names, conversation titles. Attachments become `[attached: N files: <types>]`.
+- CRITICAL values are masked in question **and** answer by the egress gate, locally; stored vault secrets are redacted exactly.
+- Embeddings: `src/vesper/triage/embed.py`, bge-small-en-v1.5 pinned to revision `5c38ec7c…`, SHA-256/blob-hash verified, in `tools/models/`. `trace_embeddings.model` records the revision. **English-only**: non-English text clusters poorly.
+- First real import (2026-09-15): 144 conversations → 615 questions + 922 tool rows; signals edited 80, re_asked 9, regenerated 3, unanswered 30; 616 embedded in ~85 s (~7 texts/s — real messages are long).
+
+Lesson: **derive signals from the user's words, never from synthetic text.** File-only messages share an identical `[attached: …]` note; comparing that note flagged 73 false re-asks out of 82.
+
 Gotchas already hit:
 
 - **Never JOIN against `trace_vec`** (vec0 virtual table): LEFT JOIN silently returns wrong rows. Use `trace_embeddings` for membership.

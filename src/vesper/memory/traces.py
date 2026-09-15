@@ -27,7 +27,7 @@ import time
 import unicodedata
 import uuid
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -535,24 +535,43 @@ class TraceStore:
         )
         return [(row["trace_id"], row["distance"]) for row in rows]
 
-    def embed_pending(self, embedder: Embedder, batch_size: int = 64) -> int:
-        """Embed traces that have text but no vector yet. Returns how many were embedded."""
+    _PENDING_EMBEDDINGS = (
+        "FROM traces t LEFT JOIN trace_embeddings e ON e.trace_id = t.id "
+        "WHERE e.trace_id IS NULL AND t.raw_text IS NOT NULL AND t.raw_text != ''"
+    )
+
+    def pending_embedding_count(self) -> int:
+        return self._conn().execute(f"SELECT count(*) {self._PENDING_EMBEDDINGS}").fetchone()[0]  # noqa: S608 - constant
+
+    def ids_for_entry_point(self, entry_point: str) -> set[str]:
+        rows = self._conn().execute("SELECT id FROM traces WHERE entry_point = ?", (entry_point,))
+        return {row["id"] for row in rows}
+
+    def embed_pending(
+        self,
+        embedder: Embedder,
+        batch_size: int = 64,
+        on_progress: Callable[[int], None] | None = None,
+    ) -> int:
+        """Embed traces that have text but no vector yet. Returns how many were embedded.
+
+        Resumable: an interrupted run leaves committed batches in place.
+        """
         if embedder.dim != EMBEDDING_DIM:
             raise ValueError(f"embedder dim {embedder.dim} != trace store dim {EMBEDDING_DIM}")
         conn = self._conn()
         total = 0
         while True:
             rows = conn.execute(
-                "SELECT t.id, t.raw_text FROM traces t "
-                "LEFT JOIN trace_embeddings e ON e.trace_id = t.id "
-                "WHERE e.trace_id IS NULL AND t.raw_text IS NOT NULL AND t.raw_text != '' "
-                "ORDER BY t.ts LIMIT ?",
+                f"SELECT t.id, t.raw_text {self._PENDING_EMBEDDINGS} ORDER BY t.ts LIMIT ?",  # noqa: S608 - constant
                 (batch_size,),
             ).fetchall()
             if not rows:
                 return total
             _store_embeddings(conn, embedder, [(row["id"], row["raw_text"]) for row in rows])
             total += len(rows)
+            if on_progress is not None:
+                on_progress(total)
 
     def forget(self, trace_id: str) -> int:
         """Delete a trace, its descendants and all derived data. Returns rows deleted.
