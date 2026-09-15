@@ -1,0 +1,544 @@
+"""The trace store: an append-only record of every decision vesper makes.
+
+Write path, never in a request's latency path::
+
+    request thread : TraceRecord assembled in memory -> TraceWriter.submit()   (a queue put)
+    writer thread  : redact -> batched INSERT -> embed raw_text -> INSERT vector
+
+Guarantees (trace-instrumentation skill):
+
+- ``submit`` never blocks and never raises for storage problems. A full queue drops
+  the record and counts it; losing the tail beats stalling a request.
+- Nothing reaches disk unredacted, including ``error`` and every JSON column.
+- One bad record never loses the rest of its batch.
+- Rows are append-only; the database itself rejects other updates.
+
+Reads, embedding backfill and deletion go through ``TraceStore``.
+"""
+
+import atexit
+import hashlib
+import json
+import logging
+import queue
+import sqlite3
+import threading
+import time
+import unicodedata
+import uuid
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any, Protocol
+
+from sqlite_vec import serialize_float32
+
+from vesper.core import paths
+from vesper.core.enums import (
+    ResolutionPath,
+    RetentionClass,
+    Sensitivity,
+    SideEffectLevel,
+    Tier,
+    validate_entry_point,
+)
+from vesper.memory.schema import EMBEDDING_DIM, JSON_COLUMNS, TRACE_COLUMN_NAMES, migrate
+from vesper.memory.sqlite import connect, transaction
+from vesper.safety.redaction import Redactor
+
+logger = logging.getLogger(__name__)
+
+TRACE_DB_FILENAME = "traces.sqlite"
+OUTPUT_PREVIEW_CHARS = 500
+
+_BOOL_COLUMNS = frozenset({"is_bootstrap", "is_shadow", "escalated", "repaired", "undone"})
+_ENUM_FIELDS: dict[str, type] = {
+    "sensitivity": Sensitivity,
+    "side_effect_level": SideEffectLevel,
+    "resolution_path": ResolutionPath,
+    "tier": Tier,
+    "retention_class": RetentionClass,
+}
+_PROBABILITY_FIELDS = ("propensity", "verifier_score")
+_NON_NEGATIVE_FIELDS = ("tokens_in", "tokens_out", "cost_usd", "latency_ms_total")
+
+# Column names come from the schema module, never from input.
+_INSERT_SQL = (
+    f"INSERT INTO traces ({', '.join(TRACE_COLUMN_NAMES)}) "  # noqa: S608 - constant column names
+    f"VALUES ({', '.join(':' + name for name in TRACE_COLUMN_NAMES)})"
+)
+
+
+def default_db_path() -> Path:
+    return paths.data_dir() / TRACE_DB_FILENAME
+
+
+def new_trace_id() -> str:
+    """Random 32-hex id. Random prefixes keep short ids unambiguous in `vesper trace`."""
+    return uuid.uuid4().hex
+
+
+def normalize_request(text: str) -> str:
+    """Canonical form used for exact-match hashing: NFKC, case-folded, single spaces."""
+    return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+
+
+def request_hash(text: str, redactor: Redactor) -> str:
+    """Hash of the redacted, normalized request. Secrets never feed a hash."""
+    return hashlib.sha256(normalize_request(redactor.redact(text)).encode("utf-8")).hexdigest()
+
+
+class Embedder(Protocol):
+    """Anything that turns texts into fixed-size vectors (bge-small arrives in Step 5)."""
+
+    model_name: str
+    dim: int
+
+    def embed(self, texts: Sequence[str]) -> Sequence[Sequence[float]]: ...
+
+
+@dataclass(slots=True, kw_only=True)
+class TraceRecord:
+    """One row of the trace store. Field names match the schema exactly.
+
+    Invalid values raise ValueError at construction: that is a programming error,
+    caught by tests, and never a storage failure hidden from the request.
+    """
+
+    entry_point: str
+    raw_text: str | None = None
+    id: str = field(default_factory=new_trace_id)
+    parent_id: str | None = None
+    session_id: str | None = None
+    ts: float = field(default_factory=time.time)
+    text_hash: str | None = None
+    is_bootstrap: bool = False
+    is_shadow: bool = False
+    # triage
+    task_type: str | None = None
+    domain: str | None = None
+    complexity: float | None = None
+    sensitivity: Sensitivity | str | None = None
+    side_effect_level: SideEffectLevel | str | None = None
+    # resolution
+    matched_capability: str | None = None
+    match_score: float | None = None
+    match_runner_up: str | None = None
+    match_gap: float | None = None
+    propensity: float | None = None
+    resolution_path: ResolutionPath | str | None = None
+    # execution
+    plan_json: dict[str, Any] | list[Any] | None = None
+    executed: str | None = None
+    tier: Tier | str | None = None
+    params_json: dict[str, Any] | None = None
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+    cost_usd: float | None = None
+    latency_ms_total: int | None = None
+    latency_by_stage: dict[str, float] | None = None
+    # outcome
+    verifier_score: float | None = None
+    verifier_detail: dict[str, Any] | list[Any] | None = None
+    escalated: bool | None = None
+    escalation_reason: str | None = None
+    repaired: bool | None = None
+    error: str | None = None
+    undone: bool = False
+    # feedback
+    explicit_feedback: int | None = None
+    implicit_signals: dict[str, Any] | None = None
+    output_hash: str | None = None
+    output_preview: str | None = None
+    retention_class: RetentionClass | str | None = None
+
+    def __post_init__(self) -> None:
+        validate_entry_point(self.entry_point)
+        for name, enum_type in _ENUM_FIELDS.items():
+            value = getattr(self, name)
+            if value is not None:
+                setattr(self, name, enum_type(value))  # raises ValueError on unknown values
+        for name in _PROBABILITY_FIELDS:
+            value = getattr(self, name)
+            if value is not None and not 0.0 <= value <= 1.0:
+                raise ValueError(f"{name} must be within [0, 1], got {value}")
+        for name in _NON_NEGATIVE_FIELDS:
+            value = getattr(self, name)
+            if value is not None and value < 0:
+                raise ValueError(f"{name} must be >= 0, got {value}")
+        if self.explicit_feedback not in (None, -1, 0, 1):
+            raise ValueError(f"explicit_feedback must be -1, 0 or 1, got {self.explicit_feedback}")
+
+    def add_stage_latency(self, stage: str, milliseconds: float) -> None:
+        """Record one lifecycle stage's latency, e.g. ``add_stage_latency("3_triage", 18.2)``."""
+        if self.latency_by_stage is None:
+            self.latency_by_stage = {}
+        self.latency_by_stage[stage] = round(milliseconds, 3)
+
+    def to_row(self, redactor: Redactor) -> dict[str, Any]:
+        """Redacted, SQLite-ready values. Redaction happens before truncation and hashing."""
+        row: dict[str, Any] = {}
+        for name, value in asdict(self).items():
+            if value is None:
+                row[name] = None
+            elif name in JSON_COLUMNS:
+                encoded = json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
+                row[name] = redactor.redact(encoded)
+            elif name in _BOOL_COLUMNS:
+                row[name] = int(value)
+            elif isinstance(value, str):
+                row[name] = redactor.redact(str(value))  # also unwraps StrEnum members
+            else:
+                row[name] = value
+        if row["output_preview"] is not None:
+            row["output_preview"] = row["output_preview"][:OUTPUT_PREVIEW_CHARS]
+        if row["text_hash"] is None and row["raw_text"] is not None:
+            row["text_hash"] = request_hash(row["raw_text"], redactor)
+        return row
+
+
+class _Kind:
+    INSERT = "insert"
+    FEEDBACK = "feedback"
+    FLUSH = "flush"
+    STOP = "stop"
+
+
+class TraceWriter:
+    """Asynchronous, batched, redacting writer. One per process."""
+
+    def __init__(
+        self,
+        db_path: Path | str | None = None,
+        *,
+        redactor: Redactor | None = None,
+        embedder: Embedder | None = None,
+        max_queue: int = 10_000,
+        batch_size: int = 256,
+    ) -> None:
+        if embedder is not None and embedder.dim != EMBEDDING_DIM:
+            raise ValueError(f"embedder dim {embedder.dim} != trace store dim {EMBEDDING_DIM}")
+        self.db_path = Path(db_path) if db_path is not None else default_db_path()
+        self._redactor = redactor or Redactor()
+        self._embedder = embedder
+        self._batch_size = batch_size
+        self._queue: queue.Queue[tuple[Any, ...]] = queue.Queue(maxsize=max_queue)
+        self._stats: Counter[str] = Counter()
+        self._stats_lock = threading.Lock()
+        self._closed = False
+
+        _ensure_schema(self.db_path)  # startup only, before any request is traced
+        self._thread = threading.Thread(target=self._run, name="vesper-trace-writer", daemon=True)
+        self._thread.start()
+        atexit.register(self.close)
+
+    # ------------------------------------------------------------ request side
+    def submit(self, record: TraceRecord) -> bool:
+        """Queue a trace. Never blocks. Returns False if the record was dropped."""
+        return self._enqueue((_Kind.INSERT, record))
+
+    def record_feedback(
+        self,
+        trace_id: str,
+        *,
+        undone: bool | None = None,
+        explicit_feedback: int | None = None,
+        implicit_signals: dict[str, Any] | None = None,
+    ) -> bool:
+        """Queue a post-hoc update. ``implicit_signals`` is merged into existing signals."""
+        if explicit_feedback not in (None, -1, 0, 1):
+            raise ValueError(f"explicit_feedback must be -1, 0 or 1, got {explicit_feedback}")
+        return self._enqueue(
+            (_Kind.FEEDBACK, trace_id, undone, explicit_feedback, implicit_signals)
+        )
+
+    def flush(self, timeout: float = 30.0) -> bool:
+        """Block until everything queued so far is written. For tests and shutdown only."""
+        done = threading.Event()
+        try:
+            self._queue.put((_Kind.FLUSH, done), timeout=timeout)
+        except queue.Full:
+            return False
+        return done.wait(timeout)
+
+    def close(self, timeout: float = 30.0) -> None:
+        """Write what is queued, then stop. Called automatically at interpreter exit."""
+        if self._closed:
+            return
+        self._closed = True
+        atexit.unregister(self.close)
+        try:
+            self._queue.put((_Kind.STOP,), timeout=timeout)
+        except queue.Full:
+            logger.error("trace writer queue full at shutdown; queued traces may be lost")
+            return
+        self._thread.join(timeout)
+
+    def stats(self) -> dict[str, int]:
+        """Counters: submitted, written, dropped, failed, embedded, embed_failed."""
+        with self._stats_lock:
+            return dict(self._stats)
+
+    def __enter__(self) -> "TraceWriter":
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
+
+    def _enqueue(self, item: tuple[Any, ...]) -> bool:
+        if self._closed:
+            self._count("dropped")
+            return False
+        try:
+            self._queue.put_nowait(item)
+        except queue.Full:
+            dropped = self._count("dropped")
+            if dropped == 1 or dropped % 1000 == 0:
+                logger.warning("trace queue full: %d traces dropped so far", dropped)
+            return False
+        if item[0] == _Kind.INSERT:
+            self._count("submitted")
+        return True
+
+    def _count(self, name: str, amount: int = 1) -> int:
+        with self._stats_lock:
+            self._stats[name] += amount
+            return self._stats[name]
+
+    # ------------------------------------------------------------- writer thread
+    def _run(self) -> None:
+        try:
+            conn = connect(self.db_path)
+        except Exception:
+            self._closed = True  # later submits count as dropped instead of filling a dead queue
+            logger.exception("trace writer could not open %s; tracing is OFF", self.db_path)
+            return
+        try:
+            stop = False
+            while not stop:
+                batch = [self._queue.get()]
+                while len(batch) < self._batch_size:
+                    try:
+                        batch.append(self._queue.get_nowait())
+                    except queue.Empty:
+                        break
+                stop = self._process(conn, batch)
+        finally:
+            conn.close()
+
+    def _process(self, conn: sqlite3.Connection, batch: list[tuple[Any, ...]]) -> bool:
+        stop = False
+        inserts: list[TraceRecord] = []
+        for item in batch:
+            kind = item[0]
+            if kind == _Kind.INSERT:
+                inserts.append(item[1])
+                continue
+            if inserts:  # write earlier inserts first, preserving queue order
+                self._guarded(self._write_inserts, conn, inserts)
+                inserts = []
+            if kind == _Kind.FEEDBACK:
+                self._guarded(self._write_feedback, conn, *item[1:])
+            elif kind == _Kind.FLUSH:
+                item[1].set()
+            elif kind == _Kind.STOP:
+                stop = True
+        if inserts:
+            self._guarded(self._write_inserts, conn, inserts)
+        return stop
+
+    def _guarded(self, func: Any, *args: Any) -> None:
+        """The writer thread must survive anything: log, count, continue."""
+        try:
+            func(*args)
+        except Exception:
+            self._count("failed")
+            logger.exception("unexpected trace writer error")
+
+    def _write_inserts(self, conn: sqlite3.Connection, records: list[TraceRecord]) -> None:
+        if not records:
+            return
+        rows = []
+        for record in records:
+            try:
+                rows.append(record.to_row(self._redactor))
+            except Exception:
+                self._count("failed")
+                logger.exception("trace %s could not be serialized", record.id)
+        try:
+            with transaction(conn):
+                conn.executemany(_INSERT_SQL, rows)
+            written = rows
+        except sqlite3.Error:
+            written = []  # retry one by one so a single bad row costs only itself
+            for row in rows:
+                try:
+                    with transaction(conn):
+                        conn.execute(_INSERT_SQL, row)
+                    written.append(row)
+                except sqlite3.Error as exc:
+                    self._count("failed")
+                    logger.error("trace %s not written: %s", row["id"], exc)
+        self._count("written", len(written))
+        if self._embedder is not None and written:
+            self._embed(conn, [(row["id"], row["raw_text"]) for row in written])
+
+    def _embed(self, conn: sqlite3.Connection, items: list[tuple[str, str | None]]) -> None:
+        items = [(trace_id, text) for trace_id, text in items if text]
+        if not items or self._embedder is None:
+            return
+        try:
+            _store_embeddings(conn, self._embedder, items)  # texts are already redacted
+            self._count("embedded", len(items))
+        except Exception:
+            self._count("embed_failed", len(items))
+            logger.exception(
+                "embedding failed for %d traces; TraceStore.embed_pending retries", len(items)
+            )
+
+    def _write_feedback(
+        self,
+        conn: sqlite3.Connection,
+        trace_id: str,
+        undone: bool | None,
+        explicit_feedback: int | None,
+        implicit_signals: dict[str, Any] | None,
+    ) -> None:
+        assignments: list[str] = []
+        params: list[Any] = []
+        if undone is not None:
+            assignments.append("undone = ?")
+            params.append(int(undone))
+        if explicit_feedback is not None:
+            assignments.append("explicit_feedback = ?")
+            params.append(explicit_feedback)
+        if implicit_signals:
+            encoded = json.dumps(implicit_signals, ensure_ascii=False, sort_keys=True, default=str)
+            assignments.append("implicit_signals = json_patch(COALESCE(implicit_signals, '{}'), ?)")
+            params.append(self._redactor.redact(encoded))
+        if not assignments:
+            return
+        with transaction(conn):
+            cursor = conn.execute(
+                f"UPDATE traces SET {', '.join(assignments)} WHERE id = ?",  # noqa: S608 - fixed fragments
+                (*params, trace_id),
+            )
+        if cursor.rowcount == 0:
+            self._count("failed")
+            logger.warning("feedback for unknown trace %s ignored", trace_id)
+
+
+class TraceStore:
+    """Synchronous access for reads, embedding backfill and deletion."""
+
+    def __init__(self, db_path: Path | str | None = None) -> None:
+        self.db_path = Path(db_path) if db_path is not None else default_db_path()
+        _ensure_schema(self.db_path)
+
+    def get(self, trace_id: str) -> dict[str, Any] | None:
+        with _closing(connect(self.db_path)) as conn:
+            row = conn.execute("SELECT * FROM traces WHERE id = ?", (trace_id,)).fetchone()
+        return _decode(row) if row else None
+
+    def children(self, parent_id: str) -> list[dict[str, Any]]:
+        """Plan steps and shadow runs of a trace, oldest first."""
+        with _closing(connect(self.db_path)) as conn:
+            rows = conn.execute(
+                "SELECT * FROM traces WHERE parent_id = ? ORDER BY ts", (parent_id,)
+            ).fetchall()
+        return [_decode(row) for row in rows]
+
+    def nearest(self, embedding: Sequence[float], k: int = 10) -> list[tuple[str, float]]:
+        """The ``k`` most similar traces as (trace_id, cosine distance), closest first."""
+        with _closing(connect(self.db_path)) as conn:
+            rows = conn.execute(
+                "SELECT trace_id, distance FROM trace_vec WHERE embedding MATCH ? AND k = ? "
+                "ORDER BY distance",
+                (serialize_float32(list(embedding)), k),
+            ).fetchall()
+        return [(row["trace_id"], row["distance"]) for row in rows]
+
+    def embed_pending(self, embedder: Embedder, batch_size: int = 64) -> int:
+        """Embed traces that have text but no vector yet. Returns how many were embedded."""
+        if embedder.dim != EMBEDDING_DIM:
+            raise ValueError(f"embedder dim {embedder.dim} != trace store dim {EMBEDDING_DIM}")
+        total = 0
+        with _closing(connect(self.db_path)) as conn:
+            while True:
+                rows = conn.execute(
+                    "SELECT t.id, t.raw_text FROM traces t "
+                    "LEFT JOIN trace_embeddings e ON e.trace_id = t.id "
+                    "WHERE e.trace_id IS NULL AND t.raw_text IS NOT NULL AND t.raw_text != '' "
+                    "ORDER BY t.ts LIMIT ?",
+                    (batch_size,),
+                ).fetchall()
+                if not rows:
+                    return total
+                _store_embeddings(conn, embedder, [(row["id"], row["raw_text"]) for row in rows])
+                total += len(rows)
+
+    def forget(self, trace_id: str) -> int:
+        """Delete a trace, its descendants and all derived data. Returns rows deleted.
+
+        Vectors and embedding metadata go with it (database trigger). Later derived
+        stores (cache entries, training rows) must be added here when they exist.
+        """
+        # The statement must start with DELETE: sqlite3 reports rowcount -1 for WITH ...
+        with _closing(connect(self.db_path)) as conn, transaction(conn):
+            cursor = conn.execute(
+                "DELETE FROM traces WHERE id IN ("
+                " WITH RECURSIVE tree(id) AS ("
+                "  SELECT id FROM traces WHERE id = ?"
+                "  UNION ALL SELECT t.id FROM traces t JOIN tree ON t.parent_id = tree.id)"
+                " SELECT id FROM tree)",
+                (trace_id,),
+            )
+        return cursor.rowcount
+
+
+# ------------------------------------------------------------------ helpers
+def _ensure_schema(db_path: Path) -> None:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    with _closing(connect(db_path)) as conn:
+        migrate(conn)
+
+
+def _store_embeddings(
+    conn: sqlite3.Connection, embedder: Embedder, items: list[tuple[str, str]]
+) -> None:
+    vectors = embedder.embed([text for _, text in items])
+    if len(vectors) != len(items):
+        raise ValueError(f"embedder returned {len(vectors)} vectors for {len(items)} texts")
+    now = time.time()
+    with transaction(conn):
+        for (trace_id, _), vector in zip(items, vectors, strict=True):
+            conn.execute(
+                "INSERT INTO trace_vec(trace_id, embedding) VALUES (?, ?)",
+                (trace_id, serialize_float32(list(vector))),
+            )
+            conn.execute(
+                "INSERT INTO trace_embeddings(trace_id, model, embedded_at) VALUES (?, ?, ?)",
+                (trace_id, embedder.model_name, now),
+            )
+
+
+def _decode(row: sqlite3.Row) -> dict[str, Any]:
+    record = dict(row)
+    for name in JSON_COLUMNS:
+        if record.get(name) is not None:
+            record[name] = json.loads(record[name])
+    return record
+
+
+class _closing:
+    """Close a connection on exit (sqlite3's own context manager does not close)."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+
+    def __enter__(self) -> sqlite3.Connection:
+        return self.conn
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.conn.close()
