@@ -1,0 +1,169 @@
+"""Streaming chat completions over the OpenAI-compatible APIs of hosted providers.
+
+Every call passes the egress gate *before* any network I/O: this module is the
+egress path, so no caller can reach a provider without the check.
+"""
+
+import json
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+from vesper.core.provider_config import ProviderConfig
+from vesper.safety.secrets import SecretValue
+from vesper.safety.sensitivity import EgressGate
+
+Message = Mapping[str, str]
+
+
+class ProviderError(Exception):
+    """A provider call failed. ``partial_text`` is whatever was already streamed."""
+
+    def __init__(self, provider: str, kind: str, message: str, *, partial_text: str = "") -> None:
+        super().__init__(f"{provider}: {message}")
+        self.provider = provider
+        # http_<status> | timeout | connection | stream_error | bad_response | empty_response
+        self.kind = kind
+        self.partial_text = partial_text
+
+
+@dataclass(frozen=True, slots=True)
+class Completion:
+    provider: str
+    model: str
+    text: str
+    tokens_in: int | None
+    tokens_out: int | None  # includes hidden reasoning tokens, which are billed as output
+    ttft_ms: float | None
+    total_ms: float
+    finish_reason: str | None
+
+
+def stream_chat(
+    config: ProviderConfig,
+    messages: Sequence[Message],
+    *,
+    api_key: SecretValue,
+    gate: EgressGate,
+    client: httpx.Client,
+    on_text: Callable[[str], None],
+) -> Completion:
+    """Stream one completion, calling ``on_text`` for each piece of answer text.
+
+    Raises EgressBlockedError (nothing sent) or ProviderError.
+    """
+    gate.check(
+        "\n".join(message["content"] for message in messages),
+        destination=config.executed_id,
+        ceiling=config.max_sensitivity,
+    )
+    body = {
+        "model": config.model,
+        "messages": [dict(message) for message in messages],
+        "stream": True,
+        "stream_options": {"include_usage": True},
+        **config.options,
+    }
+    timeout = httpx.Timeout(connect=5.0, read=config.first_token_timeout_s, write=10.0, pool=5.0)
+    started = time.perf_counter()
+    pieces: list[str] = []
+    ttft_ms: float | None = None
+    usage: Mapping[str, Any] | None = None
+    finish_reason: str | None = None
+
+    def fail(kind: str, message: str) -> ProviderError:
+        return ProviderError(config.name, kind, message, partial_text="".join(pieces))
+
+    try:
+        with client.stream(
+            "POST",
+            f"{config.base_url}/chat/completions",
+            json=body,
+            headers={"Authorization": f"Bearer {api_key.reveal()}"},
+            timeout=timeout,
+        ) as response:
+            if response.status_code != 200:
+                raise fail(
+                    f"http_{response.status_code}",
+                    f"HTTP {response.status_code}: {_error_detail(response)}",
+                )
+            for line in response.iter_lines():
+                waited = time.perf_counter() - started
+                if ttft_ms is None and waited > config.first_token_timeout_s:
+                    raise fail("timeout", f"no answer within {config.first_token_timeout_s:g} s")
+                if not line.startswith("data:"):
+                    continue  # blank separators and ": keep-alive" comments
+                payload = line[5:].strip()
+                if payload == "[DONE]":
+                    break
+                try:
+                    event = json.loads(payload)
+                except json.JSONDecodeError:
+                    raise fail("bad_response", "unreadable stream event") from None
+                if event.get("error"):
+                    raise fail("stream_error", _message_of(event["error"]))
+                for choice in event.get("choices") or ():
+                    # Only `content` is the answer. `reasoning`, `channel` and
+                    # `extra_content` are internal and are never shown or stored as it.
+                    piece = (choice.get("delta") or {}).get("content")
+                    if piece:
+                        if ttft_ms is None:
+                            ttft_ms = (time.perf_counter() - started) * 1000
+                        pieces.append(piece)
+                        on_text(piece)
+                    finish_reason = choice.get("finish_reason") or finish_reason
+                usage = event.get("usage") or (event.get("x_groq") or {}).get("usage") or usage
+    except httpx.TimeoutException:
+        raise fail("timeout", f"timed out after {time.perf_counter() - started:.1f} s") from None
+    except httpx.HTTPError as exc:
+        raise fail("connection", f"connection failed ({type(exc).__name__})") from None
+
+    text = "".join(pieces)
+    if not text:
+        raise fail("empty_response", f"no answer text (finish_reason={finish_reason})")
+    tokens_in, tokens_out = _token_counts(usage)
+    return Completion(
+        provider=config.name,
+        model=config.model,
+        text=text,
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+        ttft_ms=ttft_ms,
+        total_ms=(time.perf_counter() - started) * 1000,
+        finish_reason=finish_reason,
+    )
+
+
+def _token_counts(usage: Mapping[str, Any] | None) -> tuple[int | None, int | None]:
+    if not usage:
+        return None, None
+    prompt = usage.get("prompt_tokens")
+    total = usage.get("total_tokens")
+    if isinstance(prompt, int) and isinstance(total, int) and total >= prompt:
+        return prompt, total - prompt  # counts hidden reasoning tokens as output
+    completion = usage.get("completion_tokens")
+    return (prompt if isinstance(prompt, int) else None), (
+        completion if isinstance(completion, int) else None
+    )
+
+
+def _error_detail(response: httpx.Response) -> str:
+    raw = response.read().decode("utf-8", errors="replace")
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return raw[:200].strip() or response.reason_phrase
+    if isinstance(parsed, list) and parsed:  # Gemini wraps errors in a list
+        parsed = parsed[0]
+    if isinstance(parsed, dict) and "error" in parsed:
+        return _message_of(parsed["error"])
+    return raw[:200].strip()
+
+
+def _message_of(error: Any) -> str:
+    if isinstance(error, dict):
+        return str(error.get("message") or error.get("status") or error)[:300]
+    return str(error)[:300]

@@ -20,6 +20,28 @@ py -3.12 -m venv .venv
 
 LibreOffice is unpacked into `tools/libreoffice/` — see the spike results for the verified install steps.
 
+## API keys
+
+Keys live in Windows Credential Manager — never in files, environment variables, or chat. Run these in **PowerShell or the VS Code terminal** (hidden input needs a real console):
+
+```powershell
+.venv\Scripts\vesper.exe secrets set gemini_api_key   # paste the key; input is hidden
+.venv\Scripts\vesper.exe secrets set groq_api_key
+.venv\Scripts\vesper.exe secrets list                 # names only, never values
+.venv\Scripts\vesper.exe secrets rm groq_api_key      # asks before deleting
+```
+
+## Asking
+
+```powershell
+.venv\Scripts\vesper.exe ask what is write-ahead logging   # answer streams; summary line on stderr
+.venv\Scripts\vesper.exe ask --provider groq "..."          # one provider, no fallback
+Get-Content notes.txt | .venv\Scripts\vesper.exe ask        # question from a pipe
+.venv\Scripts\vesper.exe rate good                          # or: rate bad [--trace <id>]
+```
+
+Your providers are **free tiers**: Google may use what you send and humans may review it. vesper refuses questions containing credentials, card/Aadhaar/PAN/SSN numbers, email addresses or phone numbers (exit code 3, nothing sent). It cannot yet recognise private matters written in plain words — don't ask about anything confidential. Every question is logged to `data/traces.sqlite` on this machine.
+
 ## Everyday commands
 
 ```powershell
