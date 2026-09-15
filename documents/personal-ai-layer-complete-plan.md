@@ -579,6 +579,8 @@ Deterministic code with a typed signature. No model involvement. Built once, ver
 
 **LibreOffice headless is the single highest-value install.** One binary covers pdf↔docx↔odt↔xlsx↔pptx↔html↔rtf↔csv conversion more robustly than most Python libraries. Wrap it once as `doc.convert` and roughly fifteen of your intended features exist immediately.
 
+**Week 0 spike correction (2026-09-15, `documents/week0-spike-results.md`):** two measured exceptions. (1) **PDF → DOCX via LibreOffice loses tables** — PDF import yields positioned text boxes, not editable content. Use `pdf2docx` for that direction (table preserved, p50 ≈ 2.0 s). (2) **Per-call LibreOffice startup costs ~4.9 s** of a ~6.5 s conversion, so `doc.convert` runs against **one persistent headless LibreOffice process**, never a new process per call.
+
 **`send2trash` over `os.remove`** for every delete. Recoverable by default.
 
 ## 11. ACTION and the automation ladder
@@ -1424,7 +1426,7 @@ Resist building more until the gap detector has evidence.
 
 | # | Capability | Class | Stack |
 |---|---|---|---|
-| 1 | `doc.convert` — universal format conversion | TOOL | LibreOffice headless + pandoc. **Highest value per hour in the entire project** |
+| 1 | `doc.convert` — universal format conversion | TOOL | LibreOffice headless (persistent process) + pandoc + `pdf2docx` for PDF → DOCX. **Highest value per hour in the entire project** |
 | 2 | `pdf.extract_text` | TOOL | `pdfplumber` / `PyMuPDF` |
 | 3 | `pdf.merge_split_rotate` | TOOL | `pypdf` |
 | 4 | `fs.organise` — move/rename by pattern, date, type | ACTION-1 | `pathlib`, `shutil`, undo journal |
@@ -1709,6 +1711,8 @@ Build order inside the phase: verifier → registry → resolver → executor.
 
 ## 37. Repository structure
 
+**Implementation note (2026-09-15):** the Python folders below live under `src/vesper/` (src layout), so imports are `vesper.core`, `vesper.memory`, and so on — generic top-level names like `core` or `cli` would collide with other packages. `tests/`, `data/` and `manifests/` stay at the repository root. Folders are created only when their phase begins.
+
 ```
 vesper/
 ├── core/
@@ -1917,3 +1921,4 @@ Every one of these requires the trace store, the eval harness and the replay har
 | 3 | **CLI first, hotkey overlay in Phase 4.** Log implicit signals the CLI can see from day one: re-asks, follow-up corrections, undo, output opened |
 | 4 | **Daily utility first, research second.** Portfolio and research both depend on months of real usage data |
 | 5 | **$20/month hard cap, $0.15 per request, warn at 70%.** Revisit after the first full month of `vesper cost` data |
+| + | **AI providers:** Google AI Studio (Gemini API) primary, Groq fallback, both free tier to start. Free-tier terms that allow training or human review make them NORMAL-sensitivity only — see `documents/week0-spike-results.md` |

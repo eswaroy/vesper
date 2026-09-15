@@ -37,6 +37,15 @@ Placeholder substitution leaks structure and is frequently reversible from surro
 
 **Before the local tier exists** (it is evidence-gated to Phase 5), a CRITICAL request that needs a model has *no* permitted tier. Refuse it with a clear message naming the reason. Never relax the ceiling because no local model is available.
 
+### Provider terms set the ceiling too
+
+Current providers (decided 2026-09-15): **Google AI Studio / Gemini API primary, Groq fallback**, both on free tiers.
+
+- **A provider whose terms allow training on submitted content or human review is a NORMAL-only destination.** Google's unpaid Gemini API terms allow this. Do not send HIGH content to it.
+- **The fallback inherits the ceiling.** If the primary fails, fall back to Groq only when Groq is also permitted for that sensitivity level. Otherwise surface the failure.
+- **Re-check provider terms before raising a ceiling**, and record the decision. A move to paid tiers can change this — it is never assumed.
+- **Chat-history exports (`exported_data/`) are bootstrap input and never sent to any API.** Bootstrap embedding and clustering run locally.
+
 ---
 
 ## 2. Secrets vault
