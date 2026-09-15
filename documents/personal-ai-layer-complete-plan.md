@@ -1,10 +1,11 @@
-# Personal AI Layer — Complete Project Plan
+# Vesper — Personal AI Layer · Complete Project Plan
 
-**Codename:** `pail` (rename freely; used throughout for the CLI)
+**Name:** `vesper` — the project, the AI model, and the CLI command
 **Owner:** Shanmuka Vardhan
 **Hardware:** ASUS Zenbook Duo UX482 · i7-1165G7 · 16GB LPDDR4X · Iris Xe · Windows 11
 **Compute:** Free Google Colab (T4) + Kaggle (30 GPU-hr/week) · 400GB Google Drive
 **Horizon:** 12 months, part-time (~10–15 hrs/week)
+**Revision:** 2 (2026-09-15) — eight corrections applied to Sections 12, 14, 22, 27, 30, 32, 33, 36, 39 and 41. Rationale in `documents/vesper-build-plan.md`, Part A
 
 ---
 
@@ -457,7 +458,7 @@ Ambient automation that misbehaves does so repeatedly and while you're asleep.
 
 1. **Loop guard.** A trigger-initiated action writes a marker into the trace; work produced by a trigger cannot re-trigger beyond `max_depth`. Also ignore writes made by the system's own process ID.
 2. **Rate limits per trigger**, enforced before the action fires.
-3. **Global kill switch.** `pail triggers pause` stops everything. A tray icon shows active/paused state.
+3. **Global kill switch.** `vesper triggers pause` stops everything. A tray icon shows active/paused state.
 4. **Autonomy defaults to NOTIFY_ONLY** for every new trigger. You promote to AUTO only after watching it behave.
 5. **No trigger may fire an IRREVERSIBLE capability in AUTO mode.** Enforced by the registry, not by convention.
 6. **Every triggered run is traced identically to a typed request**, with `entry_point: trigger` and the trigger id.
@@ -534,7 +535,7 @@ class SessionState:
 ```
 WINDOWS NATIVE                    DOCKER DESKTOP / WSL2        KAGGLE + COLAB
 ┌────────────────────────────┐   ┌──────────────────────┐    ┌────────────────┐
-│ orchestrator (Python 3.11) │   │ SANDBOX              │    │ LoRA training  │
+│ orchestrator (Python 3.12) │   │ SANDBOX              │    │ LoRA training  │
 │ capability registry        │──►│ generated tool code  │    │ cross-encoders │
 │ triage (ONNX, CPU)         │   │ untrusted execution  │    │ GBT retraining │
 │ ACTION handlers            │   │ no network           │    │ dataset gen    │
@@ -577,6 +578,8 @@ Deterministic code with a typed signature. No model involvement. Built once, ver
 | Code | `ast`, `libcst`, `ruff`, `pytest` |
 
 **LibreOffice headless is the single highest-value install.** One binary covers pdf↔docx↔odt↔xlsx↔pptx↔html↔rtf↔csv conversion more robustly than most Python libraries. Wrap it once as `doc.convert` and roughly fifteen of your intended features exist immediately.
+
+**Week 0 spike correction (2026-09-15, `documents/week0-spike-results.md`):** two measured exceptions. (1) **PDF → DOCX via LibreOffice loses tables** — PDF import yields positioned text boxes, not editable content. Use `pdf2docx` for that direction (table preserved, p50 ≈ 2.0 s). (2) **Per-call LibreOffice startup costs ~4.9 s** of a ~6.5 s conversion, so `doc.convert` runs against **one persistent headless LibreOffice process**, never a new process per call.
 
 **`send2trash` over `os.remove`** for every delete. Recoverable by default.
 
@@ -672,6 +675,8 @@ Roughly 30 tested Excel operations, each an individually verified tool, with the
 
 **Prefill, not generation, is the bottleneck.** Keep local prompts under ~800 tokens. Anything needing long context goes to a hosted tier.
 
+**When to build the local tier (rev 2).** Not in Phase 3. Its only unique job is privacy-CRITICAL requests that need a model, and you do not know that volume until the bootstrap analysis and a few months of traces exist. Decide in Phase 5: build it if CRITICAL model-needing requests show up in real numbers; otherwise skip it and let hosted small + frontier cover everything else. **Until a local tier exists, a CRITICAL request that needs a model is refused with a clear message — it is never escalated off-machine.** Tools, actions and retrieval still serve CRITICAL data normally.
+
 **Unaffected by all of this** — every discriminative model runs comfortably on CPU: bge-small embedding ~15ms, MiniLM cross-encoder ~25ms, GBT/LR heads <1ms, small NLI ~30ms. The infrastructure that makes this project interesting is not GPU-bound.
 
 ## 13. COMPOSITE
@@ -737,6 +742,7 @@ CREATE TABLE traces (
   raw_text          TEXT,
   text_hash         TEXT,
   is_bootstrap      INTEGER DEFAULT 0,     -- imported history, excluded from cost metrics
+  is_shadow         INTEGER DEFAULT 0,     -- shadow run (rev 2): excluded from success/latency metrics, counted in cost
 
   -- triage
   task_type         TEXT,
@@ -750,6 +756,7 @@ CREATE TABLE traces (
   match_score        REAL,
   match_runner_up    TEXT,
   match_gap          REAL,
+  propensity         REAL,                 -- rev 2: P(chosen action) under the policy, written at decision time
   resolution_path    TEXT,                 -- trigger | embedding | rerank | model | planner | none
 
   -- execution
@@ -789,6 +796,13 @@ CREATE INDEX idx_traces_cap ON traces(matched_capability);
 **Properties:** append-only, async writes (never in the latency path), embedding written on the background thread, `is_bootstrap` so imported history never pollutes cost and latency metrics.
 
 **Shadow execution:** on a sampled 5% of requests, also run the next tier up and log both. At personal scale this costs a few dollars a month and gives you honest counterfactual labels — the exact data commercial routers cannot cheaply obtain.
+
+**Time-dependent data — collect on schedule (rev 2).** Two kinds of data cannot be backfilled, so they start the day the model cascade exists (Phase 3), not when a model first needs them:
+
+- **Shadow runs** — written as separate rows with `parent_id` set and `is_shadow = 1`. Sample only requests whose side effects are `NETWORK` or lower, or run the shadow at `FILESYSTEM_READ` level. A shadow run never mutates anything. Its spend counts against the budget.
+- **Propensity** — the probability the routing policy gave to the action it actually took, written at decision time. Deterministic decisions record 1.0. Off-policy evaluation and IPS weighting (Sections 30, 40) are impossible without it, and it cannot be reconstructed afterwards.
+
+A model trained late is fine. A counterfactual collected late does not exist.
 
 ## 15. Capability registry and resolution
 
@@ -1035,13 +1049,14 @@ CREATE TABLE undo_journal (
 );
 ```
 
-Written **before** every mutation. `pail undo` reverses the last operation; `pail undo --last 5` reverses five; `pail undo --trace <id>` reverses one task. Backups garbage-collect after 30 days.
+Written **before** every mutation. `vesper undo` reverses the last operation; `vesper undo --last 5` reverses five; `vesper undo --trace <id>` reverses one task. Backups garbage-collect after 30 days.
 
 This is roughly 80 lines of code and it will save you at least once.
 
 ### Sandboxing
 
 - Generated code: Docker, no network, mounted I/O only, resource caps
+- **Timing (rev 2):** the sandbox *interface* exists from Phase 0 and hand-written tools dispatch through a pass-through runner. The Docker backend is built in Phase 7, before the capability factory. **No generated or untrusted code executes anywhere until the Docker backend exists** — not even "just to try it"
 - Registered tools: outside the sandbox only after tests pass **and** you approve
 - ACTIONs: never sandboxed (they need real access), therefore strictest review
 - `shell.run`: allowlist of permitted commands, never raw model output
@@ -1053,7 +1068,7 @@ Capabilities need credentials. Never in spec files, never in traces, never in gi
 - Storage: Windows Credential Manager via `keyring`
 - Reference in specs: `requires_secrets: [openai_api_key]`, injected at handler invocation
 - **Redaction filter on every trace write**, matching known secret values and common patterns (API key formats, bearer tokens)
-- `pail secrets set/list/rm`; `list` shows names only
+- `vesper secrets set/list/rm`; `list` shows names only
 
 ### Data lifecycle
 
@@ -1066,7 +1081,7 @@ Your privacy story is incomplete if you gate egress carefully and then store eve
 | NORMAL | Indefinite | Plaintext | Yes |
 | Artifacts | 90 days then prune large files | As above | Selective |
 
-Commands: `pail purge --before <date>`, `pail purge --topic <query>` (semantic match), `pail export --format jsonl`, `pail forget --trace <id>` (removes trace, embedding, cache entries and derived training rows).
+Commands: `vesper purge --before <date>`, `vesper purge --topic <query>` (semantic match), `vesper export --format jsonl`, `vesper forget --trace <id>` (removes trace, embedding, cache entries and derived training rows).
 
 Nightly retention job runs from the trigger layer.
 
@@ -1097,7 +1112,7 @@ budget:
 
 - Pre-flight check at stage 11 using the output-length predictor
 - Warning at 70%, degraded mode at 100% (frontier disabled, tools/actions/local/hosted-small still work)
-- `pail cost` shows month-to-date by capability, tier and day
+- `vesper cost` shows month-to-date by capability, tier and day
 - **Frontier prompt caching:** both major providers support it. Repeated system prompts and capability catalogues (which is most of your planner traffic) get 50–90% discounts for near-zero implementation effort. Enable it on day one of frontier usage
 
 ## 24. Async job queue
@@ -1116,7 +1131,7 @@ CREATE TABLE jobs (
 
 - SQLite-backed, 2 worker threads (your CPU has 8 logical cores; leave headroom)
 - Capabilities declare `async_threshold_ms`; anything predicted above it auto-queues
-- `pail jobs`, `pail jobs --watch`, `pail cancel <id>`
+- `vesper jobs`, `vesper jobs --watch`, `vesper cancel <id>`
 - Toast notification on completion via `notify.toast`
 - Jobs survive restart: PENDING and RUNNING states are recovered on startup
 
@@ -1127,7 +1142,7 @@ Capabilities rot silently. LibreOffice updates, a package breaks, Excel changes 
 - Every capability declares a `smoke_test` with a fixture and assertions
 - Weekly job (Sunday 02:00) runs all smoke tests
 - Failure → `status: DEGRADED`, resolver excludes it, notification with the error
-- `pail health` runs on demand; `pail health --fix` reinstalls missing binaries where it can
+- `vesper health` runs on demand; `vesper health --fix` reinstalls missing binaries where it can
 - Precondition failures at runtime also mark DEGRADED after three consecutive failures
 
 Without this, the resolver confidently dispatches into a broken capability and you debug the router instead of the package.
@@ -1137,7 +1152,7 @@ Without this, the resolver confidently dispatches into a broken capability and y
 Not a dashboard. A CLI that replays one decision.
 
 ```
-$ pail trace 8f3a2b --explain
+$ vesper trace 8f3a2b --explain
 
 REQUEST  "convert the contract to word and pull out the dates"
 ENTRY    cli · session 4a1f · 2026-03-14 09:22:11
@@ -1174,7 +1189,7 @@ VERIFY   all deterministic checks passed
 TOTAL    8.1s · $0.0059 · undo available (2 files)
 ```
 
-`pail trace --failures --last 7d`, `pail trace --capability doc.convert --stats`, `pail replay <id> --policy new_router` for offline policy comparison.
+`vesper trace --failures --last 7d`, `vesper trace --capability doc.convert --stats`, `vesper replay <id> --policy new_router` for offline policy comparison.
 
 Build this at Phase 4, not month nine. Debugging a multi-stage system blind is miserable.
 
@@ -1182,9 +1197,9 @@ Build this at Phase 4, not month nine. Debugging a multi-stage system blind is m
 
 Explicit mode rather than per-request failures.
 
-- Auto-detect network loss; also `pail --offline`
+- Auto-detect network loss; also `vesper --offline`
 - Registry filters out `requires_network: true` capabilities
-- Cascade drops to local 1.5B only
+- Cascade drops to the local 1.5B tier if it has been built (Section 12); if not, model-requiring requests are queued or refused with a clear message
 - Corpus retrieval, all tools and all actions continue working normally
 - On invocation of an unavailable capability: state clearly that it needs network and offer the nearest offline alternative
 - Queue frontier-requiring jobs for when connectivity returns
@@ -1208,7 +1223,7 @@ Every promotion — a capability, a spec change, a model adapter — writes a ma
 }
 ```
 
-`pail rollback capability doc.convert` restores the previous version, re-embeds the registry, and logs the rollback. Same for model adapters. Keep the last three versions of everything.
+`vesper rollback capability doc.convert` restores the previous version, re-embeds the registry, and logs the rollback. Same for model adapters. Keep the last three versions of everything.
 
 ## 29. Cold-start bootstrap
 
@@ -1261,7 +1276,7 @@ Ranked by (value × feasibility) ÷ effort. Every one runs on CPU at inference; 
 **6. Per-Capability Success Predictor**
 - In: query embedding + capability + params + context → Out: calibrated P(success)
 - Arch: LightGBM per capability + isotonic calibration
-- Train: execution outcomes. **Requires ε-greedy exploration and IPS weighting** — you only observe outcomes for capabilities you chose, so naive self-training reinforces blind spots invisibly. This is the most commonly botched part of self-improving routers
+- Train: execution outcomes. **Requires ε-greedy exploration and IPS weighting** — you only observe outcomes for capabilities you chose, so naive self-training reinforces blind spots invisibly. This is the most commonly botched part of self-improving routers. IPS needs the `propensity` column, which is logged from Phase 3 (rev 2)
 - Eval: AUC, ECE, Brier; ultimately cost saved at fixed quality vs. always-frontier
 
 **7. Capability Gap Detector** — drives Flywheel A and generates your roadmap
@@ -1367,6 +1382,13 @@ Public benchmarks are useless here. MMLU tells you nothing about whether the sys
 
 200–400 real requests sampled from your traces, stratified across capability classes and task types. Reference outputs from the best available frontier model, hand-corrected by you. Budget one full day. Version it in git. Maintain a **held-out slice you never inspect** to catch overfitting.
 
+**Built in two stages (rev 2).** Invariant 8 applies from the first routing decision, so a golden set cannot wait until Phase 6:
+
+| Stage | When | Size | Purpose |
+|---|---|---|---|
+| Minimal | Phase 1 | ~50 requests from bootstrap traces, hand-verified | Lets `vesper eval` score every change from week 5; makes Phase 3's "chooses correctly" measurable |
+| Full | Phase 6 | 200–400, stratified, with held-out slice | Tool coverage %, replay comparisons, the strategic fork |
+
 ### Metrics
 
 | Metric | Scope | Why |
@@ -1374,6 +1396,7 @@ Public benchmarks are useless here. MMLU tells you nothing about whether the sys
 | Capability recall@1 · **false-dispatch rate** | Resolution | Wrong execution is worse than no match |
 | Parameter validity · slot F1 | Extraction | Invalid params equal failed execution |
 | **End-to-end task success** | All | The only metric you feel day to day |
+| **Daily invocations** (rev 2) | Usage | Leading indicator of abandonment, tracked from Phase 2. Floor and stop rule in Section 39 |
 | Cost per request · month-to-date | All | The optimisation target |
 | Latency p50 / **p95** | All | p95 determines whether you keep using it |
 | **Tool coverage %** | Flywheel A | Share of requests handled with zero model calls. **Headline number** |
@@ -1399,9 +1422,11 @@ Re-run historical traces against a candidate policy offline before deploying it.
 
 Resist building more until the gap detector has evidence.
 
+**Bootstrap swaps (rev 2).** These twelve are a strong default, not a fixed list. If the Phase 0 bootstrap analysis shows a real recurring task cluster the list misses, it may replace a starter capability you never actually do — **up to four swaps, each backed by a named cluster**. Never more: the "build 50 capabilities" trap starts as "but my task mix is special." Swaps change *which* twelve, never *how many*.
+
 | # | Capability | Class | Stack |
 |---|---|---|---|
-| 1 | `doc.convert` — universal format conversion | TOOL | LibreOffice headless + pandoc. **Highest value per hour in the entire project** |
+| 1 | `doc.convert` — universal format conversion | TOOL | LibreOffice headless (persistent process) + pandoc + `pdf2docx` for PDF → DOCX. **Highest value per hour in the entire project** |
 | 2 | `pdf.extract_text` | TOOL | `pdfplumber` / `PyMuPDF` |
 | 3 | `pdf.merge_split_rotate` | TOOL | `pypdf` |
 | 4 | `fs.organise` — move/rename by pattern, date, type | ACTION-1 | `pathlib`, `shutil`, undo journal |
@@ -1493,63 +1518,84 @@ Deterministic-vs-learned allocation prediction · dual-flywheel longitudinal mea
 
 Assumes 10–15 hrs/week. Each phase has an exit criterion; do not advance without meeting it.
 
-### Phase 0 — Weeks 1–2 · Foundation
+> **Revision 2 (2026-09-15) — eight corrections applied.** Rationale for each is in `documents/vesper-build-plan.md`, Part A. Changed rows are marked *(rev 2)*.
+>
+> A1 minimal golden set moves to Phase 1 · A2 shadow execution starts in Phase 3 · A3 propensity logging starts in Phase 3 · A4 sandbox *interface* stays in Phase 0, Docker backend moves to Phase 7 · A5 local 1.5B deferred to Phase 5 and evidence-gated · A6 bootstrap analysis moves to the front of Phase 0 · A7 daily-use gate from Phase 2 · A8 Week 0 decisions and environment spike
+
+### Week 0 — Two days · Decisions and environment spike *(rev 2)*
 
 | Deliverable | Detail |
 |---|---|
-| Repo scaffold | Windows-native Python 3.11, venv, ruff, pytest, pre-commit, git |
-| **Trace store** | SQLite + sqlite-vec, full schema (Section 14), async writer |
-| Instrumentation wrapper | Wrap whatever API you use today. Start logging immediately |
-| Secrets vault | `keyring` → Windows Credential Manager, redaction filter on trace writes |
-| Docker sandbox | No network, mounted I/O, 2GB/2core/120s caps |
+| Answer the open questions | Section 41. Question 3 (primary interface) is the most urgent: it fixes which implicit feedback signals the trace store must capture from day one |
+| Environment spike | Convert a real file with each binary: `soffice --headless` (3-page PDF with a table), `pandoc`, `ffmpeg`, `tesseract`, `ripgrep`. Confirm `sqlite-vec` and FTS5 load in your Python build. Record measured p50 latencies as the first `cost_model` values |
+| Deliberately not installed | llama.cpp / Vulkan — see Phase 5 |
+
+**Exit:** the five open questions have written answers, and every binary the starter twelve depends on has converted a real file.
+
+### Phase 0 — Weeks 1–2 · Foundation and evidence
+
+| Deliverable | Detail |
+|---|---|
+| Repo scaffold | Windows-native Python 3.12, venv, ruff, pytest, pre-commit, git |
+| **Trace store** | SQLite + sqlite-vec, full schema (Section 14) including `propensity` and `is_shadow`, async writer |
+| Instrumentation wrapper | Wrap whatever API you use today. Start logging by day 2 |
 | **Cold-start bootstrap** | Import ChatGPT/Claude history, embed, mark `is_bootstrap` |
+| **Bootstrap analysis** *(rev 2)* | Cluster the bootstrap traces into a ranked list of real task clusters. Decides the starter-twelve swaps (Section 33) and whether the local tier has any work (Phase 5) |
+| Secrets vault | `keyring` → Windows Credential Manager, redaction filter on trace writes |
+| Sandbox interface *(rev 2)* | Executor contract plus a pass-through runner for hand-written tools. The Docker backend lands in Phase 7 |
 
-**Exit:** every request you make from now on is logged, and you have a corpus of historical requests to analyse.
+**Exit:** every request you make from now on is logged, **and** you have a ranked list of your real task clusters.
 
-**First analysis:** cluster the bootstrap traces. This tells you your real task mix and which capabilities to prioritise. Do this before Phase 1.
+Do the bootstrap analysis before Phase 1. It tells you your real task mix and which capabilities to prioritise.
 
-### Phase 1 — Weeks 3–5 · Capability spine
+### Phase 1 — Weeks 3–5 · Capability spine and first measurement
 
 | Deliverable | Detail |
 |---|---|
 | CapabilitySpec schema + loader | YAML, meta-schema validation, entrypoint resolution |
 | Registry | Embedding index, trigger table, filtered views, hot reload |
+| Verifier engine | Per-capability check bundles. Build before the resolver (invariant 2) |
 | Resolver | Triggers → bi-encoder → thresholds → disambiguation |
-| Tool execution layer | Typed I/O, sandbox dispatch, timeout, structured errors |
+| Tool execution layer | Typed I/O, dispatch through the sandbox interface, timeout, structured errors |
 | Shared workspace | Typed artifacts, `$ref` resolution, step checkpoints |
-| Verifier engine | Per-capability check bundles |
-| Capabilities #1, 2, 3, 5, 9, 12 | The six pure tools |
+| Capabilities #1, 2, 3, 5, 9, 12 | The six pure tools, subject to bootstrap swaps (Section 33) |
+| **Minimal golden set + eval runner** *(rev 2)* | ~50 real requests from bootstrap traces, hand-verified; `vesper eval` prints a score. Grows to 200–400 in Phase 6 |
 
-**Exit:** `pail "convert report.pdf to word"` works end to end, verified, with zero model calls.
+Build order inside the phase: verifier → registry → resolver → executor.
 
-### Phase 2 — Weeks 6–8 · Safety and actions
+**Exit:** `vesper "convert report.pdf to word"` works end to end, verified, with zero model calls — **and `vesper eval` prints a number.**
+
+### Phase 2 — Weeks 6–8 · Safety, actions and daily use
 
 | Deliverable | Detail |
 |---|---|
 | Side-effect classifier | Rules + LR head |
 | Confirmation gate + dry-run | Plan display, file list, cost, reversibility |
-| **Undo journal** | Backup-before-mutation, `pail undo` |
+| **Undo journal** | Backup-before-mutation, `vesper undo`. Lands before the first ACTION handler ships |
 | ACTION handlers tier 1 | `fs.*`, `app.open`, `xlsx.*`, `clipboard.*`, `notify.*` |
 | Capabilities #4, 6, 7, 8, 11 | Remaining starter set |
 | Sensitivity / PII gate | NER + regex + topical head, egress-path enforcement |
-| **Data lifecycle** | Retention classes, SQLCipher for CRITICAL/HIGH, `pail purge`, `pail forget` |
+| **Data lifecycle** | Retention classes, SQLCipher for CRITICAL/HIGH, `vesper purge`, `vesper forget` |
+| **Daily-use metric** *(rev 2)* | Daily invocation count, tracked from here on. Floor and stop rule in Section 39 |
 
-**Exit:** `pail "organise my downloads by type and date"` works, confirms, and is fully undoable.
+**Exit:** `vesper "organise my downloads by type and date"` works, confirms, and is fully undoable — **and vesper is your default tool for file conversion and file organisation.**
 
-### Phase 3 — Weeks 9–11 · Intelligence layer
+### Phase 3 — Weeks 9–12 · Intelligence layer and honest data
 
 | Deliverable | Detail |
 |---|---|
 | Triage bundle | bge-small ONNX + seven heads; labels from bootstrap traces, hand-corrected |
 | Two-stage cache | Exact → semantic, staleness rules, false-hit tracking |
-| Model cascade + circuit breaker | Local 1.5B (llama.cpp/Vulkan) + hosted small + frontier |
+| Model cascade + circuit breaker *(rev 2)* | Hosted small + frontier. Local 1.5B deferred to Phase 5 (Section 12) |
 | Parameter extractor v1 | Hosted small model, schema-constrained |
 | **Cost governor** | Budget caps, degraded mode, prompt caching enabled |
+| **Shadow execution** *(rev 2)* | Sampled 5%: also run the next tier up and log both (`is_shadow = 1`). Never performs side effects; spend counts against the budget |
+| **Propensity logging** *(rev 2)* | Record the probability of the chosen action on every routed decision, from the first day of the cascade. Cannot be reconstructed later |
 | Capability #10 | First COMPOSITE — proves all three classes cooperate |
 
-**Exit:** the system chooses correctly between tool, action and model without you specifying which.
+**Exit:** the system chooses correctly between tool, action and model without you specifying which, **as measured on the golden set**.
 
-### Phase 4 — Weeks 12–15 · Ambient and async
+### Phase 4 — Weeks 13–16 · Ambient and async
 
 | Deliverable | Detail |
 |---|---|
@@ -1557,11 +1603,11 @@ Assumes 10–15 hrs/week. Each phase has an exit criterion; do not advance witho
 | Starter triggers | The seven in Section 7, all starting at NOTIFY_ONLY |
 | **Job queue** | SQLite-backed, 2 workers, progress, cancel, restart recovery, toast on completion |
 | **Session layer** | Recent artifacts, entity bindings, reference resolution ladder |
-| **Trace explorer** | `pail trace --explain`, failure views, per-capability stats |
+| **Trace explorer** | `vesper trace --explain`, failure views, per-capability stats |
 
 **Exit:** a new PDF in Downloads gets indexed and renamed without you doing anything, and you can explain exactly why any decision was made.
 
-### Phase 5 — Weeks 16–19 · Corpus and retrieval
+### Phase 5 — Weeks 17–20 · Corpus and retrieval
 
 | Deliverable | Detail |
 |---|---|
@@ -1572,14 +1618,15 @@ Assumes 10–15 hrs/week. Each phase has an exit criterion; do not advance witho
 | Context assembly | Additive only; `local_only` enforcement |
 | Retrieval-necessity classifier | Skip retrieval where it doesn't help |
 | **Offline mode** | Auto-detect, registry filtering, clear messaging |
+| Local 1.5B tier *(rev 2, gated)* | llama.cpp + Vulkan — build only if trace analysis shows privacy-CRITICAL requests that need a model. Otherwise skip (Section 12) |
 
 **Exit:** "what did I decide about X in that project" returns the right answer from your own files.
 
-### Phase 6 — Weeks 20–22 · Measurement
+### Phase 6 — Weeks 21–23 · Measurement
 
 | Deliverable | Detail |
 |---|---|
-| **Golden set** | 200 real requests, stratified, hand-verified |
+| **Golden set** *(rev 2)* | Grow the Phase 1 set to 200–400 real requests, stratified, hand-verified, with a held-out slice |
 | Eval harness | Automated scoring, versioned results in git |
 | Replay harness | Offline policy comparison |
 | Feedback capture | Explicit keystroke + implicit signals + undo-as-label |
@@ -1599,10 +1646,11 @@ Assumes 10–15 hrs/week. Each phase has an exit criterion; do not advance witho
 | Plan cache | Template-keyed |
 | Native function-calling benchmark | Head-to-head against the custom planner on the golden set |
 | **Capability gap detector** | HDBSCAN, frequency × cost ranking, tool/action/model triage |
-| Per-capability success predictor | GBT + calibration + ε-greedy exploration |
+| Per-capability success predictor | GBT + calibration + ε-greedy exploration, IPS-weighted with the propensities logged since Phase 3 |
 | **Composite miner** | Frequent-chain detection, promotion proposals |
 | **Autonomy dial** | Learned per-capability thresholds; IRREVERSIBLE exempt |
-| **Version rollback** | Manifests, `pail rollback`, last three versions retained |
+| **Version rollback** | Manifests, `vesper rollback`, last three versions retained |
+| **Docker sandbox backend** *(rev 2)* | No network, mounted I/O, 2GB/2core/120s caps. Prerequisite for Phase 8 — no generated code executes before it exists |
 
 **Exit:** the gap detector proposes your next five capabilities and they're ones you actually want.
 
@@ -1627,7 +1675,7 @@ Assumes 10–15 hrs/week. Each phase has an exit criterion; do not advance witho
 | Parameter extractor LoRA | Qwen2.5-1.5B on Kaggle, grammar-constrained. ~60 min |
 | Distillation pipeline | Filter escalations by verifier score, dedupe, cluster, format |
 | First domain specialist | Largest cluster with ≥500 verified examples |
-| Answer quality model | Cross-encoder on shadow-run pairs + your rankings |
+| Answer quality model | Cross-encoder on shadow-run pairs (collected since Phase 3) + your rankings |
 | Conformal escalation thresholds | Distribution-free coverage guarantees |
 
 **Exit:** escalation rate on your largest cluster measurably drops after deploying a specialist.
@@ -1636,7 +1684,7 @@ Assumes 10–15 hrs/week. Each phase has an exit criterion; do not advance witho
 
 | Deliverable | Detail |
 |---|---|
-| Off-policy evaluation | IPS / doubly-robust estimators over logged traces |
+| Off-policy evaluation | IPS / doubly-robust estimators over logged traces and propensities |
 | Longitudinal analysis | Both flywheels, six months of data, fixed-distribution escalation curve |
 | Deterministic-vs-learned study | The novel question (Section 40) |
 | Speculative execution | Parallel tool+model on uncertain matches, first verified wins |
@@ -1648,22 +1696,25 @@ Assumes 10–15 hrs/week. Each phase has an exit criterion; do not advance witho
 
 | Week | Milestone |
 |---|---|
-| 2 | Everything logged; historical requests imported and clustered |
-| 5 | First tool works end to end, verified, zero models |
-| 8 | Actions work safely and are undoable |
-| 11 | System routes correctly across all three classes |
-| 15 | Runs on its own via triggers; long jobs are async |
-| 19 | Retrieves from your own files |
-| 22 | **Tool coverage % measured — strategic fork point** |
-| Mo 7 | Multi-step planning; gap detector proposing work |
+| 0 | Open questions answered; binaries verified *(rev 2)* |
+| 2 | Everything logged; historical requests imported and clustered into a ranked task list |
+| 5 | First tool works end to end, verified, zero models; **golden-set score exists** *(rev 2)* |
+| 8 | Actions work safely and are undoable; **vesper is in daily use** *(rev 2)* |
+| 12 | System routes correctly across all three classes; **shadow and propensity data accumulating** *(rev 2)* |
+| 16 | Runs on its own via triggers; long jobs are async |
+| 20 | Retrieves from your own files |
+| 23 | **Tool coverage % measured — strategic fork point** |
+| Mo 7 | Multi-step planning; gap detector proposing work; Docker sandbox ready |
 | Mo 8 | Flywheel A closed — system writes its own capabilities |
 | Mo 10 | Flywheel B closed — system trains its own specialists |
 | Mo 12 | Paper draft and public release |
 
 ## 37. Repository structure
 
+**Implementation note (2026-09-15):** the Python folders below live under `src/vesper/` (src layout), so imports are `vesper.core`, `vesper.memory`, and so on — generic top-level names like `core` or `cli` would collide with other packages. `tests/`, `data/` and `manifests/` stay at the repository root. Folders are created only when their phase begins.
+
 ```
-pail/
+vesper/
 ├── core/
 │   ├── orchestrator.py       # request lifecycle, stages 1–17
 │   ├── resolver.py           # triggers → embedding → thresholds
@@ -1751,14 +1802,14 @@ pail/
 │   └── report.py
 │
 ├── cli/
-│   ├── main.py               # pail
-│   ├── trace.py              # pail trace --explain
+│   ├── main.py               # vesper
+│   ├── trace.py              # vesper trace --explain
 │   └── admin.py              # health, cost, purge, rollback, triggers
 │
 ├── api/
 │   └── server.py             # FastAPI 127.0.0.1
 │
-├── data/                     # gitignored, synced to Drive
+├── data/                     # gitignored, local disk only; snapshots copied to Drive
 ├── manifests/                # version records
 └── tests/
 ```
@@ -1813,13 +1864,14 @@ CREATE TABLE trigger_runs (
 | **Silent capability rot** | Weekly smoke tests, DEGRADED status, resolver exclusion |
 | **Secrets leak into traces** | Redaction filter on every write; never in specs or git |
 | **Plaintext trace store as a privacy hole** | Retention classes, encryption for CRITICAL/HIGH, purge commands |
-| **Policy-induced bias in routing data** | ε-greedy exploration + IPS weighting. Naive self-training reinforces blind spots invisibly |
+| **Policy-induced bias in routing data** | ε-greedy exploration + IPS weighting, using propensities logged at decision time from Phase 3. Naive self-training reinforces blind spots invisibly |
+| **Time-dependent data collected too late** (rev 2) | Shadow runs and propensities start the day the cascade exists (Phase 3). Neither can be backfilled; a counterfactual collected late does not exist |
 | **Uncalibrated confidence** | Calibrate every probabilistic output. Raw scores are not probabilities |
 | **Quantization silently degrades a model** | Parity check in the export pipeline, always |
 | **Free-tier preemption loses runs** | Checkpoint-to-Drive + resume from day one; Kaggle over Colab for batch |
 | **fp16 NaN on T4** | NF4 base + fp32 LoRA params |
 | **Spec sprawl** | Specs are code: versioned, reviewed, tested, deprecated deliberately |
-| **You stop using it** | The real killer. If p95 latency beats calling the API directly, you abandon it. Guard latency budgets ruthlessly |
+| **You stop using it** | The real killer. If p95 latency beats calling the API directly, you abandon it. Guard latency budgets ruthlessly. **Rev 2 stop rule:** daily invocations are tracked from Phase 2; if usage falls for two consecutive weeks, stop feature work and fix latency and reliability until it recovers |
 
 **The five components you'll be most tempted to skip and most damaged by skipping:** trace store, eval harness, deterministic verifier, undo journal, trace explorer.
 
@@ -1859,3 +1911,14 @@ Every one of these requires the trace store, the eval harness and the replay har
 3. **Primary interface** — CLI, tray + hotkey, editor plugin, or all three? Barely changes the intelligence layer, but determines which implicit feedback signals you can collect, and implicit feedback is your cheapest training data by an order of magnitude.
 4. **Dominant motivation** — portfolio, privacy, daily utility, or research output? Research-first means trace store, shadow execution and eval harness come earliest and caching work thins out.
 5. **Monthly budget ceiling** for hosted and frontier inference. Sets the governor defaults and how aggressively Flywheel B needs to run.
+
+**Decided (2026-09-15).** All five recommended defaults accepted. Plain-language explanations are in `documents/vesper-build-plan.md`, Part B.
+
+| # | Decision |
+|---|---|
+| 1 | Not a choice — export your ChatGPT and Claude history and let the Phase 0 bootstrap answer it |
+| 2 | **Windows-first, portable core.** Windows-only code lives only under `capabilities/actions/`; everything else avoids `pywin32` and uses `pathlib` |
+| 3 | **CLI first, hotkey overlay in Phase 4.** Log implicit signals the CLI can see from day one: re-asks, follow-up corrections, undo, output opened |
+| 4 | **Daily utility first, research second.** Portfolio and research both depend on months of real usage data |
+| 5 | **$20/month hard cap, $0.15 per request, warn at 70%.** Revisit after the first full month of `vesper cost` data |
+| + | **AI providers:** Google AI Studio (Gemini API) primary, Groq fallback, both free tier to start. Free-tier terms that allow training or human review make them NORMAL-sensitivity only — see `documents/week0-spike-results.md` |

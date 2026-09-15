@@ -1,0 +1,88 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vesper"
+dynamic = ["version"]
+description = "Personal capability router over deterministic tools, OS actions and a tiered model pool"
+readme = "README.md"
+# Pinned to the tested interpreter (Week 0 spike). Prevents an accidental 3.14 venv.
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[project.optional-dependencies]
+# Development tooling. Every hook in .pre-commit-config.yaml runs from these.
+dev = [
+    "ruff>=0.6",
+    "pytest>=8.0",
+    "pre-commit>=3.7",
+    "pre-commit-hooks>=4.6",
+]
+# Conversion backends verified in the Week 0 spike. Used from Phase 1.
+tools = [
+    "imageio-ffmpeg>=0.6",   # FFmpeg binary inside .venv
+    "pypandoc_binary>=1.17", # pandoc binary inside .venv
+    "pdf2docx>=0.5.13",      # PDF -> DOCX (LibreOffice loses tables). Pulls PyMuPDF (AGPL)
+]
+
+[project.scripts]
+vesper = "vesper.cli.main:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "vesper.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+# Code snippets in the plan and skills are illustrative; never reformat documentation.
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F",  # pycodestyle, pyflakes
+    "I",            # import order
+    "B",            # bugbear
+    "UP",           # modern syntax
+    "SIM",          # simplifications
+    "S",            # security: eval/exec, shell=True, pickle, partial executable paths
+    "PTH",          # pathlib everywhere (action-safety)
+    "T20",          # no print() outside the CLI (handlers never print)
+    "TID",          # banned APIs below
+]
+ignore = [
+    "S603",  # flags every subprocess call; shell=True is still caught by S602/S604
+]
+
+[tool.ruff.lint.per-file-ignores]
+"src/vesper/cli/**" = ["T20"]
+"tests/**" = ["S101", "S603", "S607", "T20", "TID251"]
+
+# Guardrails enforced mechanically. Justify any exception with `# noqa: TID251  <reason>`.
+# When src/vesper/capabilities/actions/ is created (Phase 1-2), give it a nested ruff.toml
+# that extends this file and removes ONLY the Windows-module bans.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"os.remove".msg = "Deletion must be recoverable: use send2trash (action-safety skill)."
+"os.unlink".msg = "Deletion must be recoverable: use send2trash (action-safety skill)."
+"shutil.rmtree".msg = "Deletion must be recoverable: use send2trash (action-safety skill)."
+"os.system".msg = "Shell execution is banned. Use subprocess with an argument list (action-safety skill)."
+"os.popen".msg = "Shell execution is banned. Use subprocess with an argument list (action-safety skill)."
+"pickle.loads".msg = "Never unpickle untrusted input."
+"win32api".msg = "Windows-only modules belong only in capabilities/actions/ (portable-core decision)."
+"win32con".msg = "Windows-only modules belong only in capabilities/actions/ (portable-core decision)."
+"win32com".msg = "Windows-only modules belong only in capabilities/actions/ (portable-core decision)."
+"win32com.client".msg = "Windows-only modules belong only in capabilities/actions/ (portable-core decision)."
+"pythoncom".msg = "Windows-only modules belong only in capabilities/actions/ (portable-core decision)."
+"pywintypes".msg = "Windows-only modules belong only in capabilities/actions/ (portable-core decision)."
+"xlwings".msg = "Windows-only modules belong only in capabilities/actions/ (portable-core decision)."
+"pywinauto".msg = "Windows-only modules belong only in capabilities/actions/ (portable-core decision)."
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"

@@ -1,0 +1,73 @@
+# Every hook runs from the project's .venv (all dependencies project-local).
+# Nothing is downloaded into a global pre-commit cache.
+# Install once:  .venv/Scripts/pre-commit.exe install
+repos:
+  - repo: local
+    hooks:
+      # --- privacy: these must never reach git, even with `git add -f` ---
+      - id: block-private-folders
+        name: block exported_data/, data/, tools/, .venv/
+        entry: private chat exports, live data, local programs and the venv are never committed
+        language: fail
+        files: ^(exported_data|data|tools|\.venv)/
+
+      - id: block-api-keys
+        name: block Google AI Studio and Groq API keys
+        entry: '(AIza[0-9A-Za-z_\-]{35}|gsk_[0-9A-Za-z]{20,})'
+        language: pygrep
+        types: [text]
+
+      - id: detect-private-key
+        name: detect private keys
+        entry: .venv/Scripts/detect-private-key.exe
+        language: unsupported_script
+        types: [text]
+
+      - id: check-added-large-files
+        name: block files over 500 KB
+        entry: .venv/Scripts/check-added-large-files.exe --maxkb=500
+        language: unsupported_script
+
+      # --- code quality ---
+      - id: ruff-check
+        name: ruff check
+        entry: .venv/Scripts/ruff.exe check --fix
+        language: unsupported_script
+        types: [python]
+
+      - id: ruff-format
+        name: ruff format
+        entry: .venv/Scripts/ruff.exe format
+        language: unsupported_script
+        types: [python]
+
+      # --- file hygiene ---
+      - id: check-merge-conflict
+        name: check for merge conflict markers
+        entry: .venv/Scripts/check-merge-conflict.exe
+        language: unsupported_script
+        types: [text]
+
+      - id: check-toml
+        name: check TOML
+        entry: .venv/Scripts/check-toml.exe
+        language: unsupported_script
+        types: [toml]
+
+      - id: check-yaml
+        name: check YAML
+        entry: .venv/Scripts/check-yaml.exe
+        language: unsupported_script
+        types: [yaml]
+
+      - id: end-of-file-fixer
+        name: fix end of files
+        entry: .venv/Scripts/end-of-file-fixer.exe
+        language: unsupported_script
+        types: [text]
+
+      - id: trailing-whitespace
+        name: trim trailing whitespace
+        entry: .venv/Scripts/trailing-whitespace-fixer.exe
+        language: unsupported_script
+        types: [text]
