@@ -157,7 +157,24 @@ Explicit mode, not per-request failures.
 
 ---
 
-## 8. Guardrails
+## 8. Implementation (built in Phase 0, Step 4)
+
+| Piece | Where | Rule |
+|---|---|---|
+| Provider config | `core/provider_config.py` | Exact model ids, measured (`documents/provider-benchmarks.md`). No httpx import, so the CLI stays fast |
+| Streaming client | `core/providers.py:stream_chat` | The only way to call a provider. Runs the egress gate first; shows only `delta.content`, never `reasoning` |
+| Fallback | `core/cascade.py:run_cascade` | Fail over on any error before the first word, including the 10 s first-word timeout. **Never after text was shown** |
+| Request lifecycle | `core/orchestrator.py:ask` | Stages 1, 4, 5, 13, 16, 17; parent trace + one child row per attempt |
+
+Measured realities that shaped this — do not "simplify" them away:
+
+- On the free tier, `gemini-3.8-flash` and `gemini-3.5-flash` take **17-20 s to the first word** even with `reasoning_effort=none`. The first-word timeout exists because of this.
+- Models appear in `/models` that are not usable (`gemini-2.5-flash` → 404). Verify with a real request before configuring a model.
+- `tokens_out = total_tokens - prompt_tokens`: hidden reasoning is billed as output and must be counted.
+- Provider failover is **not** escalation: `escalated` stays empty. Escalation means a quality-driven move up a tier (Phase 3).
+- Phase 0 cost is `0.0` because both providers are free tiers. Before any paid key is used, add pricing to `ProviderConfig` and the Phase 3 governor.
+
+## 9. Guardrails
 
 - No generative model on stages 1-6 or 10-11 of the lifecycle (invariant 5)
 - No local model above 1.5B

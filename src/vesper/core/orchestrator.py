@@ -1,0 +1,195 @@
+"""Request lifecycle (plan section 6), Phase 0 subset for `vesper ask`.
+
+Stages implemented: 1 intake, 4 sensitivity, 5 session, 13 execution (provider
+fallback), 16 response, 17 trace. Triage, cache, resolution and verification
+arrive in later phases; their columns stay empty rather than being guessed.
+
+Trace layout for one request:
+- parent row: the request and its outcome (tokens, cost, full answer, signals)
+- one child row per provider attempt: executed, latency, error. Child rows carry no
+  tokens or cost, so summing cost over all rows never double counts.
+Request-level metrics must therefore filter ``parent_id IS NULL``.
+"""
+
+import hashlib
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import Literal
+
+import httpx
+
+from vesper.core.cascade import CascadeResult, run_cascade
+from vesper.core.enums import ResolutionPath, RetentionClass, SideEffectLevel
+from vesper.core.provider_config import ProviderConfig
+from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter, request_hash
+from vesper.safety.secrets import SecretsVault
+from vesper.safety.sensitivity import EgressGate, SensitivityResult, exceeds
+
+ENTRY_POINT = "cli"
+SESSION_GAP_S = 30 * 60  # a new session starts after 30 idle minutes
+REASK_WINDOW_S = 10 * 60  # the same question again within 10 minutes = re-ask signal
+
+Status = Literal["answered", "failed", "blocked", "cancelled"]
+
+
+@dataclass(frozen=True, slots=True)
+class AskOutcome:
+    status: Status
+    trace_id: str
+    session_id: str
+    sensitivity: SensitivityResult
+    cascade: CascadeResult | None
+
+
+def ask(
+    text: str,
+    *,
+    providers: Sequence[ProviderConfig],
+    writer: TraceWriter,
+    store: TraceStore,
+    vault: SecretsVault,
+    gate: EgressGate,
+    client: httpx.Client,
+    on_text: Callable[[str], None],
+    clock: Callable[[], float] = time.time,
+) -> AskOutcome:
+    # Stage 1: intake
+    started_at = clock()
+    started = time.perf_counter()
+    record = TraceRecord(
+        entry_point=ENTRY_POINT,
+        ts=started_at,
+        resolution_path=ResolutionPath.NONE,  # no capability resolution yet: plain answer
+        side_effect_level=SideEffectLevel.NONE,
+        propensity=1.0,  # the provider order is deterministic
+    )
+
+    # Stage 4: sensitivity (the providers re-check inside the egress path)
+    stage = time.perf_counter()
+    sensitivity = gate.classify(text)
+    record.add_stage_latency("4_sensitivity", (time.perf_counter() - stage) * 1000)
+    record.sensitivity = sensitivity.level
+    record.retention_class = RetentionClass(sensitivity.level.value)
+    record.raw_text = sensitivity.mask_critical(text)  # CRITICAL values are never stored
+
+    # Stage 5: session and implicit signals about the previous request
+    stage = time.perf_counter()
+    # Hash the masked text: a hash of text containing a card number could be brute-forced.
+    record.session_id = _session_and_signals(
+        record, writer, store, request_hash(record.raw_text, gate.redactor), started_at
+    )
+    record.add_stage_latency("5_session", (time.perf_counter() - stage) * 1000)
+
+    # Stage 13: execution
+    shown: list[str] = []
+
+    def show(piece: str) -> None:
+        shown.append(piece)
+        on_text(piece)
+
+    stage = time.perf_counter()
+    cascade: CascadeResult | None = None
+    status: Status
+    if all(exceeds(sensitivity.level, p.max_sensitivity) for p in providers):
+        # Refuse up front: no vault read, no network. The providers' own gate check
+        # remains as defence in depth for every other caller.
+        status = "blocked"
+        ceilings = ", ".join(f"{p.name} accepts {p.max_sensitivity}" for p in providers)
+        record.error = (
+            f"not sent: request is {sensitivity.level} ({', '.join(sensitivity.kinds)}); {ceilings}"
+        )
+    else:
+        try:
+            cascade = run_cascade(
+                providers, [{"role": "user", "content": text}],
+                vault=vault, gate=gate, client=client, on_text=show,
+            )  # fmt: skip
+            if cascade.answered:
+                status = "answered"
+            elif cascade.blocked is not None and not cascade.attempts:
+                status = "blocked"
+            else:
+                status = "failed"
+        except KeyboardInterrupt:
+            status = "cancelled"
+    record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
+
+    # Stages 16-17: outcome into the trace
+    _fill_outcome(record, status, cascade, "".join(shown))
+    record.latency_ms_total = round((time.perf_counter() - started) * 1000)
+    writer.submit(record)
+    for attempt_record in _attempt_records(record, cascade):
+        writer.submit(attempt_record)
+
+    return AskOutcome(status, record.id, record.session_id or "", sensitivity, cascade)
+
+
+def _session_and_signals(
+    record: TraceRecord, writer: TraceWriter, store: TraceStore, text_hash: str, now: float
+) -> str:
+    record.text_hash = text_hash
+    previous = store.latest_request(ENTRY_POINT)
+    if previous is None or now - previous["ts"] > SESSION_GAP_S:
+        return record.id  # a new session is named after its first request
+    gap = round(now - previous["ts"], 1)
+    signals: dict[str, object] = {"next_request_after_s": gap}
+    if previous["text_hash"] == text_hash and gap <= REASK_WINDOW_S:
+        signals["re_asked"] = True  # the earlier answer probably did not satisfy
+    writer.record_feedback(previous["id"], implicit_signals=signals)
+    return previous["session_id"] or previous["id"]
+
+
+def _fill_outcome(
+    record: TraceRecord, status: Status, cascade: CascadeResult | None, shown: str
+) -> None:
+    completion = cascade.completion if cascade else None
+    if completion is not None:
+        config_executed = f"{completion.provider}/{completion.model}"
+        record.executed = config_executed
+        record.tier = next(a.tier for a in cascade.attempts if a.error_kind is None)
+        record.tokens_in = completion.tokens_in
+        record.tokens_out = completion.tokens_out
+        record.cost_usd = 0.0  # free tiers (provider_config.free_tier); Phase 3 adds pricing
+        record.add_stage_latency("13_first_word", completion.ttft_ms or 0.0)
+        output = completion.text
+    else:
+        output = shown or (cascade.partial_text if cascade else "")
+
+    if output:
+        record.output_text = output
+        record.output_preview = output
+        record.output_hash = hashlib.sha256(output.encode("utf-8")).hexdigest()
+
+    if status == "cancelled":
+        record.error = "cancelled by user"
+        record.implicit_signals = {"cancelled": True}
+    elif status == "blocked" and record.error is None and cascade and cascade.blocked:
+        record.error = f"not sent: {cascade.blocked}"
+    elif status == "failed" and cascade:
+        record.error = cascade.error
+
+
+def _attempt_records(parent: TraceRecord, cascade: CascadeResult | None) -> list[TraceRecord]:
+    if cascade is None:
+        return []
+    return [
+        TraceRecord(
+            entry_point=ENTRY_POINT,
+            parent_id=parent.id,
+            session_id=parent.session_id,
+            ts=attempt.started_at,
+            resolution_path=ResolutionPath.NONE,
+            propensity=1.0,
+            executed=f"{attempt.provider}/{attempt.model}",
+            tier=attempt.tier,
+            latency_ms_total=round(attempt.latency_ms),
+            latency_by_stage=(
+                {"13_first_word": round(attempt.ttft_ms, 3)} if attempt.ttft_ms else None
+            ),
+            error=attempt.error,
+            sensitivity=parent.sensitivity,
+            retention_class=parent.retention_class,
+        )
+        for attempt in cascade.attempts
+    ]
