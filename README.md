@@ -42,6 +42,17 @@ Get-Content notes.txt | .venv\Scripts\vesper.exe ask        # question from a pi
 
 Your providers are **free tiers**: Google may use what you send and humans may review it. vesper refuses questions containing credentials, card/Aadhaar/PAN/SSN numbers, email addresses or phone numbers (exit code 3, nothing sent). It cannot yet recognise private matters written in plain words — don't ask about anything confidential. Every question is logged to `data/traces.sqlite` on this machine.
 
+## Importing past chats
+
+Put the claude.ai data export in `exported_data/claude/` (gitignored), then:
+
+```powershell
+.venv\Scripts\vesper.exe import claude --dry-run   # counts only, writes nothing
+.venv\Scripts\vesper.exe import claude             # import + embed on this machine
+```
+
+Everything stays local: the embedding model (bge-small-en-v1.5, 127 MB, downloaded once to `tools/models/` and hash-verified) runs on the CPU. Only counts are printed. Re-running is safe — nothing is imported twice.
+
 ## Everyday commands
 
 ```powershell
