@@ -1,0 +1,223 @@
+---
+name: capability-authoring
+description: Author, modify, version, or deprecate a vesper CapabilitySpec YAML and its handler for any class (TOOL, ACTION, MODEL, COMPOSITE). Use when adding a new capability, editing anything under capabilities/specs/**, writing intent examples or anti_examples, defining input_schema/output_schema, preconditions, cost_model, verifier lists, smoke_test fixtures, or handler entrypoints — and when a capability needs a version bump, DEGRADED/DEPRECATED status change, or registry re-embedding.
+---
+
+# Authoring a CapabilitySpec
+
+The capability contract is **the single most important decision in the project**. Get it right and the system extends for years; get it wrong and you write special cases forever.
+
+**Adding a capability means adding a file. It never means editing the router.** If a change requires touching `core/resolver.py` to make one capability work, the spec is wrong, not the resolver.
+
+Load `vesper-guardrails` first. For ACTION-class handlers also load `action-safety`. For verifier lists load `verifier-authoring`.
+
+---
+
+## 1. The contract — annotated template
+
+```yaml
+# capabilities/specs/tools/pdf_to_docx.yaml
+id: pdf.to_docx                  # <domain>.<verb_object>, lowercase, stable forever
+version: 1.2.0                   # semver, see section 5
+class: TOOL                      # TOOL | ACTION | MODEL | COMPOSITE
+status: ACTIVE                   # ACTIVE | DEGRADED | DEPRECATED | QUARANTINED
+
+intent:
+  description: Convert a PDF file into an editable Word document
+  examples:                      # embedded for semantic matching — write 5-10
+    - convert this pdf to word
+    - make report.pdf editable
+    - turn the pdf into a docx
+  triggers:                      # exact rules, checked first, <1ms
+    - regex: 'convert .*\.pdf.*(docx|word)'
+  anti_examples:                 # embedded and SUBTRACTED from the score
+    - extract the text from this pdf
+    - summarise this pdf
+
+input_schema:                    # the target for parameter extraction
+  type: object
+  required: [source_path]
+  properties:
+    source_path:  {type: string, format: file-path, must_exist: true}
+    output_path:  {type: string, default: '<source>.docx'}
+    preserve_layout: {type: boolean, default: true}
+
+output_schema:
+  type: object
+  properties:
+    artifact:   {type: file, mime: application/vnd.openxmlformats-officedocument.wordprocessingml.document}
+    page_count: {type: integer}
+
+preconditions:                   # fail fast with a useful message, not a stack trace
+  - file_exists: '{source_path}'
+  - binary_available: soffice
+  - disk_free_mb: 100
+
+side_effects: FILESYSTEM_WRITE   # NONE | FILESYSTEM_READ | NETWORK
+                                 # | FILESYSTEM_WRITE | APP_STATE | IRREVERSIBLE
+reversible: true
+confirmation: AUTO               # AUTO | CONFIRM | ALWAYS_CONFIRM
+requires_network: false
+requires_secrets: []             # names only, resolved from the vault at invocation
+
+cost_model:                      # puts tools, actions and models on ONE scale
+  money_usd: 0.0
+  latency_ms_p50: 2200
+  latency_ms_p95: 6000
+  runs_local: true
+
+verifier:                        # names resolved by verify/dispatch.py
+  - file_exists
+  - docx_opens
+  - page_count_matches_source
+  - output_non_empty
+
+smoke_test:                      # weekly health check — capabilities rot
+  fixture: tests/fixtures/three_page.pdf
+  assert: {output_exists: true, page_count: 3}
+
+handler:                         # the ONLY field that differs by class
+  type: python
+  entrypoint: capabilities.tools.documents:pdf_to_docx
+  sandbox: true
+  timeout_s: 120
+```
+
+### Why each field earns its place
+
+| Field | Purpose |
+|---|---|
+| `intent` | Makes selection a retrieval problem instead of a routing problem |
+| `anti_examples` | Cheapest fix for the most damaging failure — dispatching the wrong capability |
+| `input_schema` | Natural language in, typed call out |
+| `preconditions` | Fail fast, usefully |
+| `side_effects` / `reversible` / `confirmation` | The safety boundary |
+| `cost_model` | One comparable scale, so the router needs no special cases |
+| `verifier` | One verification engine covers all three classes |
+| `smoke_test` | Catches rot before you do |
+| `handler` | The only class-dependent field |
+
+---
+
+## 2. Writing `intent` well — this is where matching succeeds or fails
+
+- **`examples`: 5-10, in your own phrasing.** Write how *you* would actually ask, including terse forms ("pdf to word", "make this editable"). These get embedded; generic marketing phrasing matches nothing.
+- **`anti_examples` are mandatory for any capability with a near neighbour.** Anything in the same domain that does a *different* thing. `pdf.to_docx` must anti-example `pdf.extract_text` and `model.summarise`. This is the cheapest available protection against the worst failure mode.
+- **`triggers` are regexes for the unambiguous case only.** High precision, low recall by design. A trigger that fires on an ambiguous request is worse than no trigger, because it skips the threshold logic entirely.
+- Before adding a capability, check the existing registry for overlap. Two capabilities with cosine > ~0.85 on their intent text will fight; merge them or sharpen both descriptions and cross-add anti_examples.
+
+Resolution thresholds the spec must live with:
+
+| Condition | Action |
+|---|---|
+| top > 0.80, gap to #2 > 0.15 | Dispatch directly |
+| top > 0.80, close second | Cross-encoder rerank top-3 (~25ms) |
+| 0.55 <= top <= 0.80 | Hosted small model picks from top-5 |
+| top < 0.55 | No capability: planner or plain answer |
+| Several strong, different domains | Likely multi-step: planner |
+
+---
+
+## 3. Schemas
+
+- `input_schema` is what the parameter extractor targets and what GBNF grammar constrains. Keep it **flat and typed**. Deep nesting makes extraction and grammar generation much harder.
+- Every optional field gets a `default`. If a field has a default, the extractor never asks for it.
+- A required field with no default and no literal mention in the request means **ask one clarifying question** — never invent a value.
+- Use `format:` hints (`file-path`, `dir-path`, `url`, `date`) — the rules layer extracts these by regex before any model runs.
+- `must_exist: true` on input paths turns a class of runtime crashes into a precondition failure with a clear message.
+- `output_schema` is the verifier's contract. If the output cannot be described, the capability cannot be verified, which means invariant 2 blocks it.
+
+---
+
+## 4. Class-specific handler rules
+
+| Class | Handler rules |
+|---|---|
+| **TOOL** | Pure, deterministic, no model. Typed in, typed out. `sandbox: true` unless it needs real filesystem breadth (dispatches through the sandbox interface; a pass-through runner until the Docker backend lands in Phase 7 — acceptable only for hand-written, reviewed code). Cache on input-file hash + params — converting the same PDF twice should be free. |
+| **ACTION** | Windows-native, never sandboxed, therefore strictest review. Automation ladder tier 1 by default. Undo record written *before* mutation. Load `action-safety`. |
+| **MODEL** | Declares `tier_hint`, honest `cost_model.money_usd`, and a `requires_network` flag. Prompt lives with the handler, versioned. Load `model-tiering`. |
+| **COMPOSITE** | No `handler` — a `steps` list instead. Load `orchestration`. |
+
+### Handler signature convention
+
+```python
+def pdf_to_docx(source_path: str, output_path: str | None = None,
+                preserve_layout: bool = True) -> dict:
+    """Returns a dict matching output_schema. Raises PreconditionError or
+    CapabilityError — never a bare exception, never sys.exit."""
+```
+
+- Parameters match `input_schema` property names exactly. The executor calls with keyword arguments.
+- Return a dict matching `output_schema`. File outputs return the path; the executor wraps it into a typed `Artifact`.
+- Raise `PreconditionError` for "cannot run", `CapabilityError` for "ran and failed". The cascade treats these differently: preconditions do not escalate, failures do.
+- Never print. Never prompt. Never call `input()`. The handler is called from workers and triggers with no TTY.
+- Honour `timeout_s` — long work belongs in the job queue, not a blocked handler.
+
+### The TOOL stack — reach for these before writing new code
+
+PDF `pypdf` `pdfplumber` `PyMuPDF` `pdf2docx` · Office `python-docx` `openpyxl` `python-pptx` · **Universal conversion: LibreOffice headless (`soffice --headless --convert-to`) and `pandoc`** · Data `pandas` `polars` `duckdb` · Media `ffmpeg` `Pillow` · OCR `pytesseract`/`PaddleOCR` · Web `httpx` `trafilatura` `beautifulsoup4` · Archives `py7zr` · Files `pathlib` `shutil` `watchdog` `send2trash` · Text `regex` `difflib` `rapidfuzz` · Code `ast` `libcst` `ruff` `pytest`
+
+**LibreOffice headless is the single highest-value install.** Wrap it once as `doc.convert` and roughly fifteen intended features exist immediately. Check whether a request is already covered by `doc.convert` before writing a new converter.
+
+---
+
+## 5. Versioning
+
+Semver, and it is enforced by the registry:
+
+- **Major** — any breaking `input_schema` change (removed or renamed required field, narrowed type), or a change to `side_effects` that raises the level.
+- **Minor** — new optional field, new verifier check, improved implementation with identical contract.
+- **Patch** — bug fix, no contract change.
+
+Every promotion writes a manifest to `manifests/` and a row in `capability_versions`. The previous version is copied to `capabilities/.versions/<id>-<version>/`. **Keep the last three versions.** `vesper rollback capability <id>` restores, re-embeds the registry, and logs the rollback.
+
+`status` transitions:
+- `ACTIVE` → `DEGRADED` automatically on smoke-test failure or three consecutive runtime precondition failures. The resolver excludes DEGRADED capabilities.
+- `DEPRECATED` keeps it loadable for existing plans but excluded from new matches.
+- `QUARANTINED` is factory output pending review — never resolvable.
+
+---
+
+## 6. Checklist before registering
+
+- [ ] `id` follows `<domain>.<verb_object>` and does not collide
+- [ ] 5-10 realistic `examples` in your own phrasing
+- [ ] `anti_examples` cover every near neighbour in the registry
+- [ ] Cosine against existing specs checked for conflicts (> 0.85 = fix it)
+- [ ] `input_schema` flat, typed, defaults on every optional field
+- [ ] `output_schema` describes something the verifier can check
+- [ ] `preconditions` cover missing files, missing binaries, disk space
+- [ ] `side_effects` set **honestly**, biased toward over-classification
+- [ ] `reversible` is true only if an undo record can actually reverse it
+- [ ] `confirmation: ALWAYS_CONFIRM` if `side_effects: IRREVERSIBLE`
+- [ ] `cost_model` latencies measured, not guessed
+- [ ] `verifier` has at least one deterministic check
+- [ ] `smoke_test` has a committed fixture under `tests/fixtures/`
+- [ ] `handler.entrypoint` resolves; registry startup validation passes
+- [ ] Unit tests exist under `tests/` — specs are code
+- [ ] Registry reloaded and embeddings recomputed
+
+---
+
+## 7. The starter twelve — build exactly these, then stop
+
+Resist building more until the gap detector has evidence.
+
+| # | Capability | Class | Stack |
+|---|---|---|---|
+| 1 | `doc.convert` universal conversion | TOOL | LibreOffice headless + pandoc. **Highest value per hour in the project** |
+| 2 | `pdf.extract_text` | TOOL | `pdfplumber` / `PyMuPDF` |
+| 3 | `pdf.merge_split_rotate` | TOOL | `pypdf` |
+| 4 | `fs.organise` | ACTION-1 | `pathlib`, `shutil`, undo journal |
+| 5 | `fs.search` | TOOL | `pathlib` + ripgrep |
+| 6 | `app.open` / `app.open_with` | ACTION-1 | `os.startfile` |
+| 7 | `xlsx.read/write/apply_formula` | ACTION-1 | `openpyxl` |
+| 8 | `docx.create_from_markdown` | TOOL | `pandoc` |
+| 9 | `web.fetch_clean` | TOOL | `httpx` + `trafilatura` |
+| 10 | `project.scaffold_docs` | COMPOSITE | scan, model, write, verify |
+| 11 | `media.convert` | TOOL | `ffmpeg`, `Pillow` |
+| 12 | `text.diff_and_merge` | TOOL | `difflib` |
+
+**Bootstrap swaps (plan Revision 2):** the Phase 0 bootstrap analysis may replace **up to four** of these with capabilities for real recurring clusters the list misses — each swap names its cluster. Swaps change which twelve, never how many.
+
+New capabilities beyond these need **gap-detector evidence: a cluster of >= 3 real traces**. "I might want this" is not evidence. Point at the cluster id.
