@@ -16,6 +16,7 @@ dependencies = [
     "onnxruntime>=1.18",  # local embeddings (bge-small-en-v1.5), CPU only
     "tokenizers>=0.19",   # tokenizer for the embedding model
     "numpy>=1.26",
+    "scikit-learn>=1.5",  # HDBSCAN clustering and c-TF-IDF keywords (task analysis)
 ]
 
 [project.optional-dependencies]

@@ -39,6 +39,7 @@ It carries the nine invariants, the banned-work list, phase-order discipline, la
 - `exported_data/` holds private chat-history exports: gitignored, never read into prompts, never sent to any API. **Never print their content** — inspect structure with counts, keys and types only. Tests use `tests/bootstrap_fixtures.py`, never real exports
 - **History is imported** with `vesper import claude` (615 questions so far). Imported traces are `is_bootstrap = 1`: label sources and gap evidence, never part of live metrics
 - **Embeddings are local**: `vesper.triage.embed.BgeSmallEmbedder` (bge-small-en-v1.5, pinned revision, hash-verified, `tools/models/`). English-only
+- **Task analysis:** `vesper analyze tasks` prints content-free numbers; keywords and example questions go only to `data/reports/` (private, gitignored). **Do not read those reports or run `--show-keywords` unless the user asks** — content-free findings live in `documents/bootstrap-analysis.md`
 - Week 0 measurements and tool findings: `documents/week0-spike-results.md`
 - Training on free Kaggle T4 (30 GPU-hr/week); Colab for interactive only
 - `data/` is gitignored and stays on local disk: live SQLite files never sit in a Drive- or OneDrive-synced folder (sync corrupts databases mid-write); Drive receives snapshots only. Secrets live in Windows Credential Manager via `keyring`, never in specs, traces, or git
