@@ -223,7 +223,30 @@ Also: `vesper trace --failures --last 7d`, `vesper trace --capability doc.conver
 
 ---
 
-## 9. Guardrails
+## 9. Implementation (built in Phase 0, Step 2)
+
+| Need | Use |
+|---|---|
+| Record a trace | `TraceRecord(...)` then `TraceWriter.submit(record)`. Never write to `traces` any other way |
+| Post-hoc feedback | `TraceWriter.record_feedback(trace_id, undone=, explicit_feedback=, implicit_signals=)` (signals merge) |
+| Read one trace / plan steps | `TraceStore.get(id)`, `TraceStore.children(id)` |
+| Similar traces | `TraceStore.nearest(vector, k)` |
+| Missing embeddings | `TraceStore.embed_pending(embedder)` |
+| Delete (forget) | `TraceStore.forget(id)` — also removes descendants, vectors, embedding metadata |
+| **Aggregates** | Query the views: **`traces_live`** (success, latency, escalation) and **`traces_costed`** (cost). Never aggregate over `traces` directly |
+
+Modules: `src/vesper/memory/schema.py` (columns, migrations, append-only trigger), `memory/traces.py`, `memory/sqlite.py`, `safety/redaction.py`, `core/enums.py`.
+
+Measured (10k realistic records): `submit()` p50 1.3 µs, p99 3.9 µs; 5,649 traces/s durable without embedding.
+
+Gotchas already hit:
+
+- **Never JOIN against `trace_vec`** (vec0 virtual table): LEFT JOIN silently returns wrong rows. Use `trace_embeddings` for membership.
+- **`cursor.rowcount` is -1 for statements starting with `WITH`** — put the CTE inside `DELETE ... WHERE id IN (WITH ... SELECT)`.
+- **A new column needs a new migration** that also recreates `traces_append_only`; `test_every_other_column_is_append_only` fails if you forget.
+- **Enums are stored verbatim** — add members, never rename them.
+
+## 10. Guardrails
 
 - Never block a request on a trace write, an embedding, or a redaction pass
 - Never write an unredacted secret; `error` and `params_json` are the common leaks
