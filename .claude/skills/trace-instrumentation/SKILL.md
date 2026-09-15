@@ -239,6 +239,13 @@ Modules: `src/vesper/memory/schema.py` (columns, migrations, append-only trigger
 
 Measured (10k realistic records): `submit()` p50 1.3 µs, p99 3.9 µs; 5,649 traces/s durable without embedding.
 
+Added in Step 4:
+
+- **Migration 2**: `output_text` (full answer, redacted, capped at 200k chars) — golden-set references and distillation examples need full answers, which cannot be collected later. Also `idx_traces_requests`, a partial index for `TraceStore.latest_request`.
+- **Trace layout for a request**: parent row = request + outcome (tokens, cost, `output_text`, signals); **one child row per provider attempt** (executed, latency, error — no tokens or cost). **Request metrics filter `parent_id IS NULL`**; summing cost over all rows is safe because only parents carry cost.
+- **Implicit signals written by `vesper ask`**: `next_request_after_s` and `re_asked` on the previous request (30-minute session gap, 10-minute re-ask window), `cancelled` on Ctrl+C. Explicit: `vesper rate good|bad` → `explicit_feedback`.
+- `TraceStore` holds one connection opened at construction: a lazy first open inside stage 5 cost 17-30 ms; eager open measures 0.3-0.5 ms.
+
 Gotchas already hit:
 
 - **Never JOIN against `trace_vec`** (vec0 virtual table): LEFT JOIN silently returns wrong rows. Use `trace_embeddings` for membership.

@@ -51,6 +51,8 @@ logger = logging.getLogger(__name__)
 
 TRACE_DB_FILENAME = "traces.sqlite"
 OUTPUT_PREVIEW_CHARS = 500
+MAX_OUTPUT_TEXT_CHARS = 200_000  # bounds the database; far above any normal answer
+MIN_TRACE_PREFIX = 4
 
 _BOOL_COLUMNS = frozenset({"is_bootstrap", "is_shadow", "escalated", "repaired", "undone"})
 _ENUM_FIELDS: dict[str, type] = {
@@ -152,6 +154,7 @@ class TraceRecord:
     output_hash: str | None = None
     output_preview: str | None = None
     retention_class: RetentionClass | str | None = None
+    output_text: str | None = None  # full answer (schema migration 2)
 
     def __post_init__(self) -> None:
         validate_entry_point(self.entry_point)
@@ -193,6 +196,8 @@ class TraceRecord:
                 row[name] = value
         if row["output_preview"] is not None:
             row["output_preview"] = row["output_preview"][:OUTPUT_PREVIEW_CHARS]
+        if row["output_text"] is not None:
+            row["output_text"] = row["output_text"][:MAX_OUTPUT_TEXT_CHARS]
         if row["text_hash"] is None and row["raw_text"] is not None:
             row["text_hash"] = request_hash(row["raw_text"], redactor)
         return row
@@ -429,54 +434,125 @@ class TraceWriter:
             logger.warning("feedback for unknown trace %s ignored", trace_id)
 
 
+class AmbiguousTraceIdError(ValueError):
+    """A trace id prefix matches more than one trace."""
+
+
 class TraceStore:
-    """Synchronous access for reads, embedding backfill and deletion."""
+    """Synchronous access for reads, embedding backfill and deletion.
+
+    Holds one connection, opened on first use and reused: opening a connection costs
+    ~2 ms, which the 5 ms session-resolution budget cannot absorb per call. Use a
+    TraceStore only from the thread that created it (sqlite3 enforces this).
+    """
 
     def __init__(self, db_path: Path | str | None = None) -> None:
         self.db_path = Path(db_path) if db_path is not None else default_db_path()
-        _ensure_schema(self.db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        # Open eagerly, at construction: the first connection in a process also loads
+        # sqlite-vec from disk, and that cost must not land inside a request stage.
+        self._connection: sqlite3.Connection | None = connect(self.db_path)
+        migrate(self._connection)
+
+    def _conn(self) -> sqlite3.Connection:
+        if self._connection is None:  # reopened after close()
+            self._connection = connect(self.db_path)
+        return self._connection
+
+    def close(self) -> None:
+        if self._connection is not None:
+            self._connection.close()
+            self._connection = None
+
+    def __enter__(self) -> "TraceStore":
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
 
     def get(self, trace_id: str) -> dict[str, Any] | None:
-        with _closing(connect(self.db_path)) as conn:
-            row = conn.execute("SELECT * FROM traces WHERE id = ?", (trace_id,)).fetchone()
+        row = self._conn().execute("SELECT * FROM traces WHERE id = ?", (trace_id,)).fetchone()
         return _decode(row) if row else None
 
+    def latest_request(self, entry_point: str) -> dict[str, Any] | None:
+        """The most recent top-level, non-imported request from ``entry_point``.
+
+        The WHERE clause must match the partial index idx_traces_requests exactly,
+        or SQLite sorts every request instead of reading one index entry.
+        """
+        row = (
+            self._conn()
+            .execute(
+                "SELECT * FROM traces WHERE entry_point = ? AND parent_id IS NULL "
+                "AND is_bootstrap = 0 ORDER BY ts DESC LIMIT 1",
+                (entry_point,),
+            )
+            .fetchone()
+        )
+        return _decode(row) if row else None
+
+    def find_by_prefix(self, prefix: str) -> dict[str, Any] | None:
+        """Find a trace by the first characters of its id, as shown by `vesper ask`."""
+        prefix = prefix.strip().lower()
+        if len(prefix) < MIN_TRACE_PREFIX or any(c not in "0123456789abcdef" for c in prefix):
+            raise ValueError(
+                f"trace id must be at least {MIN_TRACE_PREFIX} hexadecimal characters, "
+                f"got {prefix!r}"
+            )
+        rows = (
+            self._conn()
+            .execute(
+                "SELECT * FROM traces WHERE id >= ? AND id < ? ORDER BY ts DESC LIMIT 2",
+                (prefix, prefix + "g"),  # range scan on the primary key; "g" sorts after "f"
+            )
+            .fetchall()
+        )
+        if len(rows) > 1:
+            raise AmbiguousTraceIdError(
+                f"more than one trace starts with {prefix}; use more characters"
+            )
+        return _decode(rows[0]) if rows else None
+
     def children(self, parent_id: str) -> list[dict[str, Any]]:
-        """Plan steps and shadow runs of a trace, oldest first."""
-        with _closing(connect(self.db_path)) as conn:
-            rows = conn.execute(
-                "SELECT * FROM traces WHERE parent_id = ? ORDER BY ts", (parent_id,)
-            ).fetchall()
+        """Plan steps, provider attempts and shadow runs of a trace, oldest first."""
+        rows = (
+            self._conn()
+            .execute("SELECT * FROM traces WHERE parent_id = ? ORDER BY ts", (parent_id,))
+            .fetchall()
+        )
         return [_decode(row) for row in rows]
 
     def nearest(self, embedding: Sequence[float], k: int = 10) -> list[tuple[str, float]]:
         """The ``k`` most similar traces as (trace_id, cosine distance), closest first."""
-        with _closing(connect(self.db_path)) as conn:
-            rows = conn.execute(
+        rows = (
+            self._conn()
+            .execute(
                 "SELECT trace_id, distance FROM trace_vec WHERE embedding MATCH ? AND k = ? "
                 "ORDER BY distance",
                 (serialize_float32(list(embedding)), k),
-            ).fetchall()
+            )
+            .fetchall()
+        )
         return [(row["trace_id"], row["distance"]) for row in rows]
 
     def embed_pending(self, embedder: Embedder, batch_size: int = 64) -> int:
         """Embed traces that have text but no vector yet. Returns how many were embedded."""
         if embedder.dim != EMBEDDING_DIM:
             raise ValueError(f"embedder dim {embedder.dim} != trace store dim {EMBEDDING_DIM}")
+        conn = self._conn()
         total = 0
-        with _closing(connect(self.db_path)) as conn:
-            while True:
-                rows = conn.execute(
-                    "SELECT t.id, t.raw_text FROM traces t "
-                    "LEFT JOIN trace_embeddings e ON e.trace_id = t.id "
-                    "WHERE e.trace_id IS NULL AND t.raw_text IS NOT NULL AND t.raw_text != '' "
-                    "ORDER BY t.ts LIMIT ?",
-                    (batch_size,),
-                ).fetchall()
-                if not rows:
-                    return total
-                _store_embeddings(conn, embedder, [(row["id"], row["raw_text"]) for row in rows])
-                total += len(rows)
+        while True:
+            rows = conn.execute(
+                "SELECT t.id, t.raw_text FROM traces t "
+                "LEFT JOIN trace_embeddings e ON e.trace_id = t.id "
+                "WHERE e.trace_id IS NULL AND t.raw_text IS NOT NULL AND t.raw_text != '' "
+                "ORDER BY t.ts LIMIT ?",
+                (batch_size,),
+            ).fetchall()
+            if not rows:
+                return total
+            _store_embeddings(conn, embedder, [(row["id"], row["raw_text"]) for row in rows])
+            total += len(rows)
 
     def forget(self, trace_id: str) -> int:
         """Delete a trace, its descendants and all derived data. Returns rows deleted.
@@ -484,8 +560,9 @@ class TraceStore:
         Vectors and embedding metadata go with it (database trigger). Later derived
         stores (cache entries, training rows) must be added here when they exist.
         """
+        conn = self._conn()
         # The statement must start with DELETE: sqlite3 reports rowcount -1 for WITH ...
-        with _closing(connect(self.db_path)) as conn, transaction(conn):
+        with transaction(conn):
             cursor = conn.execute(
                 "DELETE FROM traces WHERE id IN ("
                 " WITH RECURSIVE tree(id) AS ("

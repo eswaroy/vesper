@@ -9,6 +9,7 @@ import argparse
 import sys
 
 from vesper import __version__
+from vesper.cli import ask as ask_cli
 from vesper.cli import secrets as secrets_cli
 
 
@@ -19,6 +20,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=f"vesper {__version__}")
     subparsers = parser.add_subparsers(dest="command", metavar="<command>")
+    ask_cli.register(subparsers)
     secrets_cli.register(subparsers)
     return parser
 

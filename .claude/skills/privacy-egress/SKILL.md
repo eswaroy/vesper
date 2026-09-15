@@ -25,6 +25,20 @@ Non-negotiable properties:
 - **Per-session sensitivity accumulation.** Individually innocuous turns can become identifying together. Track the session's accumulated level; it only ratchets up.
 - The gate's output is a **maximum egress tier**, which the cascade may never exceed (see `model-tiering`).
 
+### Phase 0 gate (built in Step 4) — a floor, not the full gate
+
+`src/vesper/safety/sensitivity.py`, rules only (~0.1 ms):
+
+| Level | Detected |
+|---|---|
+| CRITICAL | credentials (redaction patterns + vault values), payment cards (Luhn, first digit 2-6/8), Aadhaar (Verhoeff), PAN, US SSN |
+| HIGH | email addresses, phone numbers (Indian mobile, +country code, US format) |
+
+- Called inside `core/providers.stream_chat` before any network I/O, and up front in the orchestrator. Both providers are NORMAL-only, so CRITICAL and HIGH requests are refused — **no override**, because Google's unpaid terms say "Do not submit sensitive, confidential, or personal information".
+- CRITICAL spans are masked as `[PII:<kind>]` before `raw_text` is stored, and `text_hash` is computed on the masked text (a hash of text containing a card number could be brute-forced). HIGH content is stored unmasked on local disk.
+- **Free-text personal matters (health, money, legal, relationships) are NOT detected** until the Phase 2 NER + topical classifier. Say so to the user; never imply the gate is complete.
+- `Finding`, `SensitivityResult` and `EgressBlockedError` hold kinds and positions only, never matched text.
+
 ### Redaction is not a substitute for local execution
 
 Placeholder substitution leaks structure and is frequently reversible from surrounding context. Redaction is defence in depth for logs, **not** an egress strategy. CRITICAL content runs locally or does not run.

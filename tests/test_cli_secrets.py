@@ -141,11 +141,11 @@ def test_secrets_requires_an_action():
     assert exc.value.code == 2
 
 
-def test_cli_startup_does_not_import_keyring():
-    # keyring costs ~100 ms to import; commands that do not use secrets must not pay it.
+def test_cli_startup_does_not_import_keyring_or_httpx():
+    # keyring (~100 ms) and httpx are loaded only by the commands that use them.
     code = (
         "import sys; from vesper.cli.main import build_parser; "
-        "build_parser(); print('keyring' in sys.modules)"
+        "build_parser(); print('keyring' in sys.modules or 'httpx' in sys.modules)"
     )
     result = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, check=True

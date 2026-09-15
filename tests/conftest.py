@@ -16,4 +16,5 @@ def writer(db_path):
 
 @pytest.fixture
 def store(db_path):
-    return TraceStore(db_path)
+    with TraceStore(db_path) as trace_store:
+        yield trace_store
