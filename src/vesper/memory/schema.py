@@ -17,7 +17,10 @@ EMBEDDING_DIM = 384  # bge-small-en-v1.5 (plan section 18)
 # (name, SQL type and constraints). Order is the table's column order.
 # Constraints encode only invariants that can never change; categorical values
 # (tier, entry_point, ...) are validated in Python so vocabularies can grow.
-TRACE_COLUMNS: tuple[tuple[str, str], ...] = (
+#
+# _V1_COLUMNS is frozen: it is exactly what migration 1 created. New columns go in
+# a new tuple with its own migration.
+_V1_COLUMNS: tuple[tuple[str, str], ...] = (
     ("id", "TEXT PRIMARY KEY"),
     ("parent_id", "TEXT"),  # plan steps and shadow runs point at their parent
     ("session_id", "TEXT"),
@@ -69,6 +72,12 @@ TRACE_COLUMNS: tuple[tuple[str, str], ...] = (
     ("retention_class", "TEXT"),
 )
 
+# Migration 2: the full answer. A 500-character preview cannot become a golden-set
+# reference or a distillation example later (plan sections 4 and 32), and answers
+# cannot be collected retroactively.
+_V2_COLUMNS: tuple[tuple[str, str], ...] = (("output_text", "TEXT"),)
+
+TRACE_COLUMNS: tuple[tuple[str, str], ...] = _V1_COLUMNS + _V2_COLUMNS
 TRACE_COLUMN_NAMES: tuple[str, ...] = tuple(name for name, _ in TRACE_COLUMNS)
 
 # The only columns that may change after insert: they arrive after the fact by design.
@@ -79,8 +88,12 @@ JSON_COLUMNS = frozenset(
 )
 
 
-def append_only_trigger_sql() -> str:
-    immutable = [name for name in TRACE_COLUMN_NAMES if name not in MUTABLE_COLUMNS]
+def _names(columns: tuple[tuple[str, str], ...]) -> tuple[str, ...]:
+    return tuple(name for name, _ in columns)
+
+
+def append_only_trigger_sql(column_names: tuple[str, ...] = TRACE_COLUMN_NAMES) -> str:
+    immutable = [name for name in column_names if name not in MUTABLE_COLUMNS]
     changed = " OR ".join(f"NEW.{name} IS NOT OLD.{name}" for name in immutable)
     return (
         "CREATE TRIGGER traces_append_only BEFORE UPDATE ON traces "
@@ -90,18 +103,18 @@ def append_only_trigger_sql() -> str:
     )
 
 
-def _create_traces_sql() -> str:
-    columns = ",\n  ".join(f"{name} {spec}" for name, spec in TRACE_COLUMNS)
-    return f"CREATE TABLE traces (\n  {columns}\n)"
+def _create_traces_sql(columns: tuple[tuple[str, str], ...]) -> str:
+    body = ",\n  ".join(f"{name} {spec}" for name, spec in columns)
+    return f"CREATE TABLE traces (\n  {body}\n)"
 
 
 _MIGRATION_1: tuple[str, ...] = (
-    _create_traces_sql(),
+    _create_traces_sql(_V1_COLUMNS),
     "CREATE INDEX idx_traces_ts ON traces(ts)",
     "CREATE INDEX idx_traces_cap ON traces(matched_capability)",
     "CREATE INDEX idx_traces_parent ON traces(parent_id)",
     "CREATE INDEX idx_traces_session ON traces(session_id)",
-    append_only_trigger_sql(),
+    append_only_trigger_sql(_names(_V1_COLUMNS)),
     # Vectors. Cosine distance: bge embeddings are compared by angle.
     "CREATE VIRTUAL TABLE trace_vec USING vec0("
     f"trace_id TEXT PRIMARY KEY, embedding FLOAT[{EMBEDDING_DIM}] distance_metric=cosine)",
@@ -120,7 +133,18 @@ _MIGRATION_1: tuple[str, ...] = (
     "CREATE VIEW traces_costed AS SELECT * FROM traces WHERE is_bootstrap = 0",
 )
 
-MIGRATIONS: tuple[tuple[str, ...], ...] = (_MIGRATION_1,)
+_MIGRATION_2: tuple[str, ...] = (
+    "ALTER TABLE traces ADD COLUMN output_text TEXT",
+    # "Latest request" lookup (stage 5): one index entry instead of sorting every
+    # request, which matters once thousands of bootstrap traces exist.
+    "CREATE INDEX idx_traces_requests ON traces(entry_point, ts) "
+    "WHERE parent_id IS NULL AND is_bootstrap = 0",
+    # The new column must be protected too: rebuild the trigger over all columns.
+    "DROP TRIGGER traces_append_only",
+    append_only_trigger_sql(_names(_V1_COLUMNS + _V2_COLUMNS)),
+)
+
+MIGRATIONS: tuple[tuple[str, ...], ...] = (_MIGRATION_1, _MIGRATION_2)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 
