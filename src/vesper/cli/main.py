@@ -2,12 +2,14 @@
 
 Uses argparse (standard library) so startup stays fast: every CLI invocation
 pays import time, and p95 latency decides whether vesper gets used at all.
+Heavy dependencies (keyring, models) are imported only by the commands that need them.
 """
 
 import argparse
 import sys
 
 from vesper import __version__
+from vesper.cli import secrets as secrets_cli
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -16,14 +18,19 @@ def build_parser() -> argparse.ArgumentParser:
         description="Personal capability router over tools, OS actions and models.",
     )
     parser.add_argument("--version", action="version", version=f"vesper {__version__}")
+    subparsers = parser.add_subparsers(dest="command", metavar="<command>")
+    secrets_cli.register(subparsers)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
-    parser.parse_args(argv)
-    parser.print_help()
-    return 0
+    args = parser.parse_args(argv)
+    handler = getattr(args, "handler", None)
+    if handler is None:
+        parser.print_help()
+        return 0
+    return handler(args)
 
 
 if __name__ == "__main__":

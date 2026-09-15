@@ -20,6 +20,17 @@ py -3.12 -m venv .venv
 
 LibreOffice is unpacked into `tools/libreoffice/` — see the spike results for the verified install steps.
 
+## API keys
+
+Keys live in Windows Credential Manager — never in files, environment variables, or chat. Run these in **PowerShell or the VS Code terminal** (hidden input needs a real console):
+
+```powershell
+.venv\Scripts\vesper.exe secrets set gemini_api_key   # paste the key; input is hidden
+.venv\Scripts\vesper.exe secrets set groq_api_key
+.venv\Scripts\vesper.exe secrets list                 # names only, never values
+.venv\Scripts\vesper.exe secrets rm groq_api_key      # asks before deleting
+```
+
 ## Everyday commands
 
 ```powershell

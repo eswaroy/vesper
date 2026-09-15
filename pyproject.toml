@@ -11,6 +11,7 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "sqlite-vec>=0.1.9",  # vector search inside SQLite (trace store, later cache and corpus)
+    "keyring>=25.7",      # secrets vault: Windows Credential Manager
 ]
 
 [project.optional-dependencies]

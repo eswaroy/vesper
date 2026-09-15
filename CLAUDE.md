@@ -33,6 +33,7 @@ It carries the nine invariants, the banned-work list, phase-order discipline, la
 - `ruff`, `pytest`, `pre-commit`
 - **All dependencies are project-local**: Python packages in `.venv/` (always run `.venv/Scripts/python.exe`), standalone programs in `tools/` (LibreOffice at `tools/libreoffice/`). Never install system-wide. FFmpeg and pandoc come from `.venv/` packages, not `PATH`
 - **AI providers:** Google AI Studio (Gemini API) primary, Groq fallback — free tiers, therefore NORMAL-sensitivity content only (see `privacy-egress`)
+- **Secret names:** `gemini_api_key` (Google AI Studio) and `groq_api_key`. Stored with `vesper secrets set <name>` in Windows Credential Manager. Code gets them only via `SecretsVault.require([...])` as `SecretValue` objects — call `.reveal()` only at the HTTP-client boundary. Never read keys from env vars, files or arguments, and never ask the user to paste a key into chat
 - `exported_data/` holds private chat-history exports: gitignored, never read into prompts, never sent to any API
 - Week 0 measurements and tool findings: `documents/week0-spike-results.md`
 - Training on free Kaggle T4 (30 GPU-hr/week); Colab for interactive only
