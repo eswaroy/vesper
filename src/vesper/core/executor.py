@@ -3,8 +3,8 @@
 Given a resolved capability and its parameters, the executor
 
 1. **refuses** what Phase 1 must not run: ACTIONs (the undo journal lands first, in
-   Phase 2), MODEL capabilities (the cascade is Phase 3) and COMPOSITEs (they need
-   the workspace, step 6);
+   Phase 2), MODEL capabilities (the cascade is Phase 3) and COMPOSITEs (they run
+   step by step through ``core.composite.CompositeRunner``);
 2. **validates the parameters** against the input schema — types, defaults, and
    paths that must be absolute and must exist. A relative path is refused rather
    than resolved against some working directory: a guessed path plus a write is a
@@ -388,7 +388,7 @@ def _refusal(spec: CapabilitySpec) -> str | None:
     if spec.capability_class is CapabilityClass.MODEL:
         return f"{spec.id} is a MODEL capability; model dispatch arrives with the cascade (Phase 3)"
     if spec.capability_class is CapabilityClass.COMPOSITE:
-        return f"{spec.id} is a COMPOSITE; running steps needs the workspace (Phase 1 step 6)"
+        return f"{spec.id} is a COMPOSITE; run it with core.composite.CompositeRunner"
     if spec.handler is None:
         return f"{spec.id} has no handler"
     if not spec.handler.sandbox and _declared_file_outputs(spec):

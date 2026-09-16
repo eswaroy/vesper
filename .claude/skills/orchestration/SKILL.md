@@ -32,6 +32,20 @@ class Workspace:
 
 **Rule: artifacts are typed and schema'd. Passing bare strings between steps is how multi-step systems silently corrupt data.**
 
+### As built (Phase 1 step 6): `core/workspace.py` and `core/composite.py`
+
+- **Artifact types** come from the producing capability's output schema: `file`→FILE, `string`→TEXT, `integer`/`number`→NUMBER, `boolean`→BOOLEAN, `array`/`object`→JSON. A composite input declared `format: file-path` with `must_exist` is a FILE, so it is hashed and a changed input is detected on resume. A `string` parameter accepts a FILE artifact (it receives the path); nothing else converts implicitly.
+- **Names are bound once.** Rebinding is refused. A reference is a whole value (`"$name"`); `"costs $5"` or a path containing `$` is left alone.
+- **What a step binds:** if the capability has exactly one output field, `produces: [name]` binds it under that name. Otherwise every name in `produces` must *be* an output field name. A produced name may not shadow a composite input or be produced twice.
+- **`plan_composite(spec, registry, sensitivity=)` validates everything before anything runs** and reports every problem together: capabilities exist and are ACTIVE, Phase 1 steps are TOOLs, each step may see the request's sensitivity, every `$ref` resolves to an input or an earlier output of the right type, no step refers to its own output, no cycle, required step parameters present, every composite output produced, and **declared `side_effects` at least the steps' maximum**. A composite may not understate what it does. On any problem, nothing runs and no task directory is created.
+- **`CompositeRunner(executor, registry).run(spec, params, task_id=, sensitivity=)`** runs steps in dependency order (not declared order), writes an atomic checkpoint to `data/tasks/<task id>/checkpoint.json` after every step, and verifies the **composite's own `verifier` list** on the final result. Step runs live under the task directory.
+- **Resume, never restart:** running the same `task_id` again skips completed steps whose outputs still hash the same. A step whose output file changed or vanished reruns, and so does everything downstream of it. **Resuming is refused** if the call's inputs differ from the task's, or if an input file changed since the task started; both would mix two tasks' results.
+- **Sensitivity rises through the chain**: a produced artifact takes the maximum of the request sensitivity and every artifact the step consumed.
+- **`deliver(source, destination_dir, name=)`** copies a file to a folder the person chose and **never overwrites**. A taken name becomes `name (1).ext`, and the copy uses exclusive creation, so a file appearing at the same moment is not clobbered. The returned `Delivery` record is what Phase 2's undo journal will reverse.
+- **Checkpoints hold real, unredacted values**, since a resumed task needs them. They sit under gitignored `data/tasks/` next to the output files holding the same content. TEXT and JSON values over 256 KB spill to their own files.
+- **Traces:** `CompositeRun.as_trace_fields()` fills the parent row with `plan_json` (steps, statuses, reuse, aggregate side effects), and `step_records(parent)` adds one row per step *executed in this run*, with its attempts beneath. Reused steps are not traced again.
+- Measured: plan validation p50 0.014 ms, a checkpoint p50 0.85 ms; the runner adds **11 ms** to a two-step composite beyond the steps' own execution. Steps run one at a time. Parallel branches wait for a composite that needs them.
+
 - Steps declare what they consume (`$artifact_name`) and what they produce.
 - The executor **resolves references, type-checks, and checkpoints after each step**, so a failure resumes rather than restarts.
 - `sensitivity` propagates: an artifact derived from a CRITICAL source is CRITICAL. The egress gate reads this (see `privacy-egress`).

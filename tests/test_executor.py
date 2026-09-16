@@ -224,11 +224,11 @@ def test_a_model_capability_is_refused_in_phase_1(executor, source):
     assert "cascade" in executor.execute(model, {"source_path": str(source)}).reason
 
 
-def test_a_composite_waits_for_the_workspace(executor):
+def test_a_composite_is_sent_to_the_composite_runner(executor):
     spec = CapabilitySpec.from_mapping(composite(), source="c.yaml")
     run = executor.execute(spec, {"repo_path": "C:/x"})
     assert run.status is ExecutionStatus.REFUSED
-    assert "workspace" in run.reason
+    assert "CompositeRunner" in run.reason
 
 
 def test_a_deprecated_capability_is_not_run(executor, source):
