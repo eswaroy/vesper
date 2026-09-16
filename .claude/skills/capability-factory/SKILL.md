@@ -101,7 +101,7 @@ Output lands in `capabilities/generated/` with `status: QUARANTINED`. **Quaranti
 
 ## 4. Sandbox validation
 
-**Prerequisite:** the Docker sandbox backend, built in Phase 7 (plan Revision 2). The pass-through runner used for hand-written tools is never acceptable for generated code. If the Docker backend does not exist yet, the factory does not run.
+**Prerequisite:** the Docker sandbox backend, built in Phase 7 (plan Revision 2). It plugs into the existing contract in `src/vesper/safety/sandbox/` as a backend with `isolation = CONTAINER`; generated code is submitted with `trust=CodeTrust.UNTRUSTED` from `capabilities/generated/`, and `select_backend` already refuses to run it anywhere weaker. The pass-through runner used for hand-written tools is never acceptable for generated code. If the Docker backend does not exist yet, the factory does not run.
 
 Runs before a human ever looks at it:
 

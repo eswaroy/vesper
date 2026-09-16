@@ -102,6 +102,18 @@ Later: a GBT on failure-type features decides repair vs escalate directly. Until
 
 **Timing (plan Revision 2):** the sandbox *interface* exists from Phase 0 with a pass-through runner for hand-written tools; the Docker backend is built in Phase 7. **Until the Docker backend exists, generated or model-written code is not executed at all** — not on the host, not "just once to see".
 
+**Implementation (built in Phase 0, Step 7):** `src/vesper/safety/sandbox/`.
+
+| Use | How |
+|---|---|
+| Run capability code out of process | `run_in_sandbox(SandboxRequest(entrypoint, params, trust, inputs, output_dir, limits))` |
+| Trust | `CodeTrust.REVIEWED` (hand-written, approved) or `CodeTrust.UNTRUSTED` (generated). Anything under a `generated` package is treated as untrusted regardless |
+| Backend choice | `select_backend` picks the least-isolated backend that is isolated enough, or raises `SandboxRefusedError` **without executing anything** |
+| Today's backend | `PassThroughBackend`: separate process, `-I`, minimal environment, allowlisted packages (`vesper.capabilities.` only), real timeout with process-tree kill. **Enforces timeout only** — not memory, CPU, network or filesystem — and every `SandboxResult.enforced` says so |
+| Phase 7 | Add a Docker backend with `isolation = CONTAINER` to `default_backends()`; UNTRUSTED requests route to it automatically, callers do not change |
+
+Measured: ~94 ms per pass-through call (37 ms is Python start-up). The child script must stay standard-library only (a test enforces it). Outcomes: `ok`, `raised` (including non-JSON return values), `timeout`, `crashed`.
+
 Generated or model-written code is verified **only inside the sandbox**:
 
 - Docker container, **no network**

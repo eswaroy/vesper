@@ -1,0 +1,53 @@
+"""Hand-written demo 'capabilities' that exercise every sandbox outcome. Tests only."""
+
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+
+def add(a, b):
+    return {"sum": a + b}
+
+
+def write_report(name, text):
+    Path(name).write_text(text, encoding="utf-8")  # the working directory is output_dir
+    return {"written": name}
+
+
+def boom():
+    raise ValueError("the tool failed on purpose")
+
+
+def sleepy(seconds):
+    time.sleep(seconds)
+    return {"slept": seconds}
+
+
+def spawn_and_sleep(pid_file):
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    Path(pid_file).write_text(str(child.pid), encoding="utf-8")
+    time.sleep(60)
+
+
+def hard_crash():
+    os._exit(7)
+
+
+def returns_object():
+    return object()
+
+
+def noisy():
+    print("x" * 10_000)
+    print("warning on stderr", file=sys.stderr)
+    return {"ok": True}
+
+
+def environment_keys():
+    return sorted(os.environ)
+
+
+def working_directory():
+    return str(Path.cwd())
