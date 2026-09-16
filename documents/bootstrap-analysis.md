@@ -13,14 +13,16 @@ This document holds **content-free numbers only**. Cluster keywords and example 
 | Span | 18 months | **32 months** |
 | Clustered | 289 (57%) in 56 clusters | 2,207 (53%) in 469 clusters |
 | **Recurring tasks** (≥ 3 conversations) | 14 clusters, 89 questions | **139 clusters, 780 questions** |
-| **Tool-shaped share** (≥ 0.70) | 41 (8%) → 81 (16%) after the swaps | **586 (14%)**; ≥ 0.75: 118 (3%) |
-| Tool-shaped by family | — | notes 173, documents 164, **code 127**, project docs 58, files 46, web 18 |
+| **Tool-shaped share** (≥ 0.70) | 41 (8%) → 81 (16%) after the swaps | 586 (14%) → **678 (16%)** after the fourth swap; ≥ 0.75: 153 (4%) |
+| Tool-shaped by family (final twelve) | — | documents 251, notes 169, **code 116**, project docs 59, **environment 43**, files 22, web 18 |
 | Starter capabilities with no match at all | 3 → 1 | **none** |
 | CRITICAL / HIGH | 2 / 8 of 616 | 25 / 50 of 4,368 |
 
 **The three starter-twelve swaps are confirmed by a second, independent corpus.** `notes.compose` (173) and `code.context_bundle` (127 in the code family) are the two largest tool-shaped families in data the swaps were not chosen from, and `paper.fetch`, which had no match at all in the Claude-only run, now does.
 
-**Tool coverage settles at 14–16%**, still at or below the plan's 15% line, on 6.8× the evidence. The selection-bias caveat below is unchanged, and Phase 6 still measures the real number from live use.
+**The fourth and last swap, `app.open` → `env.diagnose_error`, came from this corpus**: 126 questions in 42 separate conversations carry an environment-error signature, a theme no starter capability covered. The embedding count above (43) understates it, because pasted tracebacks embed poorly; deterministic triggers are that capability's primary route. Record: `documents/starter-twelve-swaps.md`.
+
+**Tool coverage settles at 16%**, at the plan's 15% line, on 6.8× the evidence. The selection-bias caveat below is unchanged, and Phase 6 still measures the real number from live use.
 
 CRITICAL content is 0.6% of requests. The Phase 5 gate on the local tier stays shut.
 

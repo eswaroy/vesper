@@ -119,7 +119,12 @@ def ranked_ids(out: str) -> list[str]:
     """The capability ids from the ranked block, best first."""
     lines = out.splitlines()
     start = next(i for i, line in enumerate(lines) if line.strip().startswith("capability")) + 1
-    return [line.split()[0] for line in lines[start:] if line.strip()]
+    ranked = []
+    for line in lines[start:]:
+        if not line.strip():
+            break  # the table ends at the first blank line
+        ranked.append(line.split()[0])
+    return ranked
 
 
 def test_match_shows_triggers_and_ranked_scores(matchable, capsys):
@@ -148,3 +153,9 @@ def test_match_says_so_when_nothing_is_registered(specs, monkeypatch, tmp_path, 
     monkeypatch.setattr(capabilities_cli, "embedder_factory", WordEmbedder)
     assert run(["capabilities", "match", "anything"], specs) == 0
     assert "No capabilities registered yet." in capsys.readouterr().out
+
+
+def test_match_prints_the_resolver_decision_without_executing(matchable, capsys):
+    assert run(["capabilities", "match", "convert report.pdf to word"], matchable) == 0
+    out = capsys.readouterr().out
+    assert "Decision: dispatch doc.convert via trigger" in out

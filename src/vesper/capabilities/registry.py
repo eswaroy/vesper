@@ -15,6 +15,7 @@ The index is built lazily. ``vesper capabilities list`` must not pay 1.3 s of
 ONNX session start-up to print twelve lines.
 """
 
+import hashlib
 from collections.abc import Container, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -44,9 +45,15 @@ class RegistryError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class _Fingerprint:
-    """What the spec files looked like when they were loaded."""
+    """What the spec files contained when they were loaded.
 
-    entries: tuple[tuple[str, int, int], ...]  # path, mtime_ns, size
+    By content hash, not modification time and size: an edit such as ``1.2.0`` ->
+    ``2.0.0`` keeps the size, and a quick rewrite can land in the same timestamp tick,
+    so mtime and size together missed a real edit under test load. Spec files are a
+    few kilobytes each; hashing them is cheap.
+    """
+
+    entries: tuple[tuple[str, str], ...]  # path, sha256 of the content
 
 
 class Registry:
@@ -219,8 +226,8 @@ def default_cache() -> VectorCache:
 
 
 def _fingerprint(root: Path) -> _Fingerprint:
-    entries = []
-    for path in loader.spec_files(root):
-        stat = path.stat()
-        entries.append((str(path.relative_to(root)), stat.st_mtime_ns, stat.st_size))
+    entries = [
+        (str(path.relative_to(root)), hashlib.sha256(path.read_bytes()).hexdigest())
+        for path in loader.spec_files(root)
+    ]
     return _Fingerprint(tuple(sorted(entries)))
