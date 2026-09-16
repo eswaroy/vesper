@@ -11,7 +11,8 @@ values (credentials, card, Aadhaar, PAN, SSN) are masked before anything is stor
 both the question and the answer. Nothing is sent anywhere.
 
 Re-running an import is safe: trace ids derive from the export's own message ids, and
-traces that already exist are skipped.
+traces that already exist are skipped. Two requests in one run that reduce to the same
+id are counted and reported, never silently merged.
 """
 
 import hashlib
@@ -32,6 +33,7 @@ class ImportReport:
     requests_found: int = 0
     imported: int = 0
     already_present: int = 0
+    duplicate_ids: int = 0
     tool_calls: int = 0
     failed: int = 0
     first_ts: float | None = None
@@ -59,6 +61,7 @@ def import_requests(
     started = time.perf_counter()
     report = ImportReport(source=source)
     existing = store.ids_for_entry_point(entry_point_for(source)) if store else set()
+    seen: set[str] = set()
 
     for request in requests:
         report.requests_found += 1
@@ -72,6 +75,12 @@ def import_requests(
         if parent.id in existing:
             report.already_present += 1
             continue
+        if parent.id in seen:
+            # Two requests that reduce to one id would silently become one trace, and
+            # the second would look like it had already been imported. Say so instead.
+            report.duplicate_ids += 1
+            continue
+        seen.add(parent.id)
         report.imported += 1
         report.tool_calls += len(records) - 1
         if not dry_run and writer is not None:

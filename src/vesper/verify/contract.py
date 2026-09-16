@@ -18,9 +18,10 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from vesper.capabilities.spec import CapabilitySpec
+if TYPE_CHECKING:  # typing only, so capabilities may depend on verify and not the reverse
+    from vesper.capabilities.spec import CapabilitySpec
 
 
 class CheckOutcome(StrEnum):
@@ -71,7 +72,7 @@ class CheckContext:
     that lands, and checks must not assume it.
     """
 
-    spec: CapabilitySpec
+    spec: "CapabilitySpec"
     workspace: Any = None
 
     def file_outputs(self, result: Mapping[str, Any]) -> tuple[Path, ...]:
