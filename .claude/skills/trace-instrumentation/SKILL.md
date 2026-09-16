@@ -40,7 +40,7 @@ CREATE TABLE traces (
   match_runner_up    TEXT,
   match_gap          REAL,
   propensity         REAL,   -- P(chosen action) under the policy; 1.0 if deterministic
-  resolution_path    TEXT,   -- trigger | embedding | rerank | model | planner | none
+  resolution_path    TEXT,   -- cache | trigger | embedding | rerank | model | planner | clarify | unavailable | none
 
   -- execution
   plan_json         TEXT,
@@ -242,6 +242,7 @@ Measured (10k realistic records): `submit()` p50 1.3 µs, p99 3.9 µs; 5,649 tra
 Added in Step 4:
 
 - **Migration 2**: `output_text` (full answer, redacted, capped at 200k chars) — golden-set references and distillation examples need full answers, which cannot be collected later. Also `idx_traces_requests`, a partial index for `TraceStore.latest_request`.
+- **Capability executions** follow the same layout: `Execution.as_trace_fields()` fills the parent (`executed = <id>@<version>`, `tier = tool`, `params_json`, `verifier_score`, `verifier_detail` as a structure, `repaired`, `escalated = false`, `error` = the diagnosis, and the result as `output_text`), and `Execution.attempt_records(parent)` adds **one child row per attempt**, whose `params_json` holds the attempt's metadata (`attempt`, `status`, `backend`, `timeout_enforced`) rather than the call's parameters. JSON columns take structures, never pre-encoded strings — the store encodes them, and a string would be stored double-encoded.
 - **Trace layout for a request**: parent row = request + outcome (tokens, cost, `output_text`, signals); **one child row per provider attempt** (executed, latency, error — no tokens or cost). **Request metrics filter `parent_id IS NULL`**; summing cost over all rows is safe because only parents carry cost.
 - **Implicit signals written by `vesper ask`**: `next_request_after_s` and `re_asked` on the previous request (30-minute session gap, 10-minute re-ask window), `cancelled` on Ctrl+C. Explicit: `vesper rate good|bad` → `explicit_feedback`.
 - `TraceStore` holds one connection opened at construction: a lazy first open inside stage 5 cost 17-30 ms; eager open measures 0.3-0.5 ms.

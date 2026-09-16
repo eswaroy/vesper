@@ -43,6 +43,28 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 # scheme://user:PASSWORD@host -> keep scheme and user, redact the password.
 _CONNECTION_PASSWORD = re.compile(r"(?i)\b([a-z][a-z0-9+.\-]*://[^\s:/@]+:)[^\s@/]+@")
 
+# ADMIN_PASSWORD=value, "client_secret": "value", export API_TOKEN='value' -> keep the
+# name, redact the value. Found in real imported history: an env file pasted into a chat
+# carried a password no key-format pattern recognises.
+#
+# - The name must END in the secret word, so `tokenizer = ...` and `max_tokens=512` in
+#   pasted code are left alone.
+# - After "=" any value counts (env files, shell). After ":" only a quoted value does, so
+#   type annotations such as `password: str` or `token: Mapped[str]` are not redacted.
+# - References to where a secret lives (os.getenv, ${VAR}, <placeholder>, None) are kept.
+_CREDENTIAL_WORDS = (
+    r"(?:password|passwd|pwd|secret|secret[_-]?key|client[_-]?secret|token|"
+    r"api[_-]?key|access[_-]?key|auth[_-]?key)"
+)
+_ASSIGNED_SECRET = re.compile(
+    r"(?i)(?<![A-Za-z0-9])"
+    r"(['\"]?[A-Za-z0-9_.\-]*" + _CREDENTIAL_WORDS + r"\d*['\"]?\s*(?:=\s*|:\s*(?=['\"])))"
+    # An existing [REDACTED:...] marker is not a value: without this, find() reports
+    # already-masked text as a live secret.
+    r"(?!['\"]?(?:\[REDACTED:|\$\{|\$[A-Za-z_]|<|\*{3}|None\b|null\b|os\.|getenv|process\.env))"
+    r"(['\"]?)([^\s'\",;#]{6,})\2"
+)
+
 # Known values shorter than this are ignored: redacting a 4-character "secret"
 # everywhere would corrupt ordinary text.
 MIN_KNOWN_SECRET_LENGTH = 8
@@ -76,6 +98,10 @@ class Redactor:
             ("connection_password", match.start(), match.end())
             for match in _CONNECTION_PASSWORD.finditer(text)
         )
+        spans.extend(
+            ("assigned_secret", match.start(3), match.end(3))
+            for match in _ASSIGNED_SECRET.finditer(text)
+        )
         return spans
 
     def redact(self, text: str) -> str:
@@ -83,7 +109,8 @@ class Redactor:
             text = text.replace(value, _marker(name))
         for name, pattern in _PATTERNS:
             text = pattern.sub(_marker(name), text)
-        return _CONNECTION_PASSWORD.sub(r"\1" + _marker("connection_password") + "@", text)
+        text = _CONNECTION_PASSWORD.sub(r"\1" + _marker("connection_password") + "@", text)
+        return _ASSIGNED_SECRET.sub(r"\1\2" + _marker("assigned_secret") + r"\2", text)
 
     def redact_value(self, value: Any) -> Any:
         """Redact every string inside nested dicts, lists and tuples."""

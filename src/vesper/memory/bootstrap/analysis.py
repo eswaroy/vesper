@@ -52,7 +52,7 @@ FAMILY = {
     "text.diff_and_merge": "documents",
     "fs.organise": "files",
     "fs.search": "files",
-    "app.open": "files",
+    "env.diagnose_error": "environment",
     "code.context_bundle": "code",
     "web.fetch_clean": "web",
     "project.scaffold_docs": "project docs",
