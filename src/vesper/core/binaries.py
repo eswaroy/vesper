@@ -1,0 +1,59 @@
+"""Where vesper's external programs live. Never ``PATH``.
+
+All dependencies are project-local (CLAUDE.md): LibreOffice is unpacked under
+``tools/``, FFmpeg and pandoc ship inside ``.venv`` packages. Resolving a program by
+bare name would run whatever happens to be first on ``PATH`` — a different version
+at best, a planted binary at worst — so a spec's ``binary_available`` precondition
+names a program from this table and nothing else.
+
+Adding a program means adding a row here, with its project-local location.
+"""
+
+from collections.abc import Callable
+from pathlib import Path
+
+from vesper.core.paths import tools_dir
+
+
+def _soffice() -> Path:
+    return tools_dir() / "libreoffice" / "program" / "soffice.com"
+
+
+def _ffmpeg() -> Path:
+    import imageio_ffmpeg  # the FFmpeg binary shipped inside .venv
+
+    return Path(imageio_ffmpeg.get_ffmpeg_exe())
+
+
+def _pandoc() -> Path:
+    import pypandoc  # pypandoc_binary ships pandoc inside .venv
+
+    return Path(pypandoc.get_pandoc_path())
+
+
+KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
+    "soffice": _soffice,
+    "ffmpeg": _ffmpeg,
+    "pandoc": _pandoc,
+}
+
+
+class BinaryUnavailableError(LookupError):
+    """A program is unknown to vesper or not installed where it should be."""
+
+
+def resolve_binary(name: str) -> Path:
+    """The absolute path of a known program, or BinaryUnavailableError saying why."""
+    locate = KNOWN_BINARIES.get(name)
+    if locate is None:
+        raise BinaryUnavailableError(
+            f"{name!r} is not a known program; add it to KNOWN_BINARIES with its "
+            f"project-local location (known: {', '.join(sorted(KNOWN_BINARIES))})"
+        )
+    try:
+        path = locate()
+    except (ImportError, OSError, RuntimeError) as error:
+        raise BinaryUnavailableError(f"{name} is not installed in this project ({error})") from None
+    if not path.is_file():
+        raise BinaryUnavailableError(f"{name} is not installed: expected it at {path}")
+    return path

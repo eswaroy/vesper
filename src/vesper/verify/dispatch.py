@@ -11,7 +11,6 @@ distillation set, mislabels the success predictor and ships a broken result;
 a false FAIL costs one escalation. The asymmetry decides every default here.
 """
 
-import json
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -111,17 +110,18 @@ class Verification:
         Successes are written too: without the pass distribution nothing downstream
         can be calibrated, and a capability that passes 100% forever is how you
         discover a vacuous check bundle.
+
+        ``verifier_detail`` is returned as a structure, not a JSON string: the trace
+        store encodes JSON columns itself, and a pre-encoded string would be stored
+        double-encoded.
         """
         return {
             "verifier_score": round(self.score, 4),
-            "verifier_detail": json.dumps(
-                {
-                    "outcome": str(self.outcome),
-                    "duration_ms": round(self.duration_ms, 3),
-                    "checks": [run.as_dict() for run in self.runs],
-                },
-                ensure_ascii=False,
-            ),
+            "verifier_detail": {
+                "outcome": str(self.outcome),
+                "duration_ms": round(self.duration_ms, 3),
+                "checks": [run.as_dict() for run in self.runs],
+            },
         }
 
 
