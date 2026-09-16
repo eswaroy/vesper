@@ -51,7 +51,7 @@ VALID_TOOL: dict[str, Any] = {
         "latency_ms_p95": 6000,
         "runs_local": True,
     },
-    "verifier": ["file_exists", "docx_opens", "output_non_empty"],
+    "verifier": ["file_exists", "output_non_empty", "output_matches_schema"],
     "handler": {
         "type": "python",
         "entrypoint": "vesper.capabilities.tools.documents:pdf_to_docx",

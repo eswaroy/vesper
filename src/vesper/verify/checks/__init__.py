@@ -1,0 +1,14 @@
+"""The deterministic check library.
+
+Importing this package registers every check. ``vesper.verify`` imports it, so the
+registry is populated before any spec is validated against it.
+
+**A check lands when a capability needs it**, not in anticipation. Checks that
+need a library the project has not installed yet (``docx_opens``,
+``page_count_matches_source``) arrive in the same commit as the capability that
+lists them.
+"""
+
+from vesper.verify.checks import files, schema
+
+__all__ = ["files", "schema"]

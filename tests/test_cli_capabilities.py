@@ -66,6 +66,13 @@ def test_a_malformed_spec_is_reported_with_its_file_and_exits_nonzero(specs, cap
     assert "a.yaml" in out and "invariant 2" in out
 
 
+def test_check_fails_when_a_spec_names_a_check_nothing_registers(specs, capsys):
+    write(specs, "tools/a.yaml", tool(verifier=["file_exists", "page_count_matches_source"]))
+    assert run(["capabilities", "check"], specs) == 1
+    out = capsys.readouterr().out
+    assert "verifier names no such check: page_count_matches_source" in out
+
+
 def test_a_missing_specs_directory_is_reported(tmp_path, capsys):
     assert main(["capabilities", "list", "--specs", str(tmp_path / "nope")]) == 1
     assert "does not exist" in capsys.readouterr().out
