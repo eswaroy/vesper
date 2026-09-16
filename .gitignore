@@ -2,17 +2,18 @@
 .venv/
 
 # Live data: local disk only, never Drive-synced, never committed
-data/
+/data/
 
 # Python caches
 __pycache__/
 *.pyc
 
 # Private chat-history exports (bootstrap input): never committed
-exported_data/
+/exported_data/
 
-# Project-local third-party programs (e.g. LibreOffice)
-tools/
+# Project-local third-party programs (e.g. LibreOffice).
+# Anchored: src/vesper/capabilities/tools/ holds TOOL handlers and must be committed.
+/tools/
 
 # Build and tool caches
 *.egg-info/

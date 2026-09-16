@@ -18,7 +18,7 @@ class TopicEmbedder:
 
     model_name = "topic-fake"
     dim = 384
-    TOPICS = {"pdf": 1, "spreadsheet": 2, "trip": 3}
+    TOPICS = {"pdf": 1, "bundle": 2, "trip": 3}
 
     def embed(self, texts):
         vectors = []
@@ -38,7 +38,7 @@ QUESTION_TEXTS = []
 
 
 def build_store(db_path):
-    """pdf: 8 questions / 4 conversations; trip: 5 / 3; spreadsheet: 6 / 1; 6 one-offs."""
+    """pdf: 8 questions / 4 conversations; trip: 5 / 3; bundle: 6 / 1; 6 one-offs."""
     records = []
 
     def ask(text, session, minute, entry="import:claude", **extra):
@@ -68,7 +68,7 @@ def build_store(db_path):
         signals = {"edited": True, "edited_after_s": 30.0} if i == 0 else None
         ask(f"plan my trip itinerary day {i}", f"s-trip-{i % 3}", 100 + i, implicit_signals=signals)
     for i in range(6):
-        ask(f"update the spreadsheet totals row {i}", "s-sheet", 200 + i)
+        ask(f"bundle the project archive batch {i}", "s-bundle", 200 + i)
     for i, word in enumerate(("zebra", "quantum", "violin", "glacier", "saffron")):
         ask(f"{word} musings {word} {i}", f"s-noise-{i}", 300 + i)
     ask("orchid thoughts", "s-cli", 400, entry="cli")
@@ -123,9 +123,9 @@ def test_ranking_is_by_distinct_conversations(result):
 
 
 def test_far_away_points_are_not_absorbed_into_clusters(result, db_path):
-    # HDBSCAN attached two unrelated points to the one-conversation spreadsheet cluster,
+    # HDBSCAN attached two unrelated points to the one-conversation bundle cluster,
     # faking recurrence; the centroid-similarity floor must return them to noise.
-    sheet = by_keyword(result, "spreadsheet")
+    sheet = by_keyword(result, "bundle")
     assert (sheet.size, sheet.conversations) == (6, 1)
     assert not sheet.recurring
 
@@ -151,20 +151,20 @@ def test_tools_files_and_signals_per_cluster(result):
 
 def test_starter_capability_estimates(result):
     pdf, trip = by_keyword(result, "pdf"), by_keyword(result, "trip")
-    sheet = by_keyword(result, "spreadsheet")
+    sheet = by_keyword(result, "bundle")
     assert pdf.tool_shaped_share == 1.0
     assert analysis.FAMILY[pdf.nearest_capability] == "documents"
-    assert sheet.nearest_capability == "xlsx.read_write_formula"
+    assert sheet.nearest_capability == "code.context_bundle"
     assert trip.tool_shaped_share == 0.0 and trip.nearest_capability is None
     assert result.tool_shaped == 14
-    assert result.capability_counts["media.convert"] == 0
+    assert result.capability_counts["notes.compose"] == 0
 
 
 def test_summary_is_content_free(result):
     text = "\n".join(analysis.summary_lines(result))
     for question in QUESTION_TEXTS:
         assert question.split("\n")[0] not in text
-    for word in ("trip", "totals", "zebra", "itinerary"):  # "spreadsheets" is a family label
+    for word in ("trip", "archive", "zebra", "itinerary"):  # "code" is a family label
         assert word not in text
 
 
@@ -178,7 +178,7 @@ def test_private_report_has_keywords_examples_and_decisions(result):
     assert "plan my trip itinerary" in report  # example questions live only here
     gap_section = report.split("### Starter-twelve swaps")[1].split("### Local model tier")[0]
     assert "trip" in gap_section and "pdf" not in gap_section
-    assert "`media.convert`" in report
+    assert "`notes.compose`" in report
     assert "CRITICAL requests: 1 of 29" in report
 
 
