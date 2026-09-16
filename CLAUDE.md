@@ -40,6 +40,7 @@ It carries the nine invariants, the banned-work list, phase-order discipline, la
 - **History is imported** with `vesper import claude` (615 questions so far). Imported traces are `is_bootstrap = 1`: label sources and gap evidence, never part of live metrics
 - **Embeddings are local**: `vesper.triage.embed.BgeSmallEmbedder` (bge-small-en-v1.5, pinned revision, hash-verified, `tools/models/`). English-only
 - **Task analysis:** `vesper analyze tasks` prints content-free numbers; keywords and example questions go only to `data/reports/` (private, gitignored). **Do not read those reports or run `--show-keywords` unless the user asks** — content-free findings live in `documents/bootstrap-analysis.md`
+- **Sandbox:** capability code runs out of process only through `vesper.safety.sandbox.run_in_sandbox`. Untrusted or `generated` code is refused until the Phase 7 Docker backend exists; the pass-through backend runs reviewed `vesper.capabilities.` code with a timeout and is **not** a security boundary. Never bypass it with a direct `subprocess` call for capability code
 - Week 0 measurements and tool findings: `documents/week0-spike-results.md`
 - Training on free Kaggle T4 (30 GPU-hr/week); Colab for interactive only
 - `data/` is gitignored and stays on local disk: live SQLite files never sit in a Drive- or OneDrive-synced folder (sync corrupts databases mid-write); Drive receives snapshots only. Secrets live in Windows Credential Manager via `keyring`, never in specs, traces, or git
