@@ -1,4 +1,4 @@
-"""``vesper import claude`` — load chat history as bootstrap traces, then embed it.
+"""``vesper import <source>`` — load chat history as bootstrap traces, then embed it.
 
 Prints counts only. Message content is never shown: terminal output ends up in
 scrollback, screenshots and shared logs.
@@ -12,6 +12,10 @@ from pathlib import Path
 from typing import Any
 
 from vesper.cli import secrets as secrets_cli
+
+# Each parser exposes find_export_files, load_conversations, parse_conversations and
+# count_empty_user_messages. Everything after parsing is shared.
+PARSER_NAMES = ("claude", "chatgpt")
 
 
 def _default_embedder() -> Any:
@@ -39,7 +43,7 @@ def register(subparsers: Any) -> None:
         description="Import a chat-history export into the local trace store and embed it on "
         "this machine. Only counts are printed; message content is never shown.",
     )
-    parser.add_argument("source", choices=["claude"], help="which export to import")
+    parser.add_argument("source", choices=PARSER_NAMES, help="which export to import")
     parser.add_argument(
         "--path",
         type=Path,
@@ -56,19 +60,19 @@ def register(subparsers: Any) -> None:
 
 def cmd_import(args: argparse.Namespace) -> int:
     from vesper.core import paths
-    from vesper.memory.bootstrap import claude
     from vesper.memory.bootstrap.importer import embed_imported, import_requests
     from vesper.memory.traces import TraceStore, TraceWriter, default_db_path
     from vesper.safety.secrets import VaultError
     from vesper.safety.sensitivity import EgressGate
 
-    folder = args.path or paths.exports_dir() / args.source
-    files = claude.find_export_files(folder) if folder.is_dir() else []
+    parser = _parser_for(args.source)
+    folder = args.path or _export_folder(paths.exports_dir(), args.source)
+    files = parser.find_export_files(folder) if folder.is_dir() else []
     if not files:
         print(f"error: no conversations*.json found under {folder}", file=sys.stderr)
         return 1
     try:
-        conversations = claude.load_conversations(files)
+        conversations = parser.load_conversations(files)
     except (OSError, ValueError) as exc:
         print(f"error: could not read the export: {exc}", file=sys.stderr)
         return 1
@@ -80,8 +84,8 @@ def cmd_import(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
-    requests = claude.parse_conversations(conversations)
-    empty = claude.count_empty_user_messages(conversations)
+    requests = parser.parse_conversations(conversations)
+    empty = parser.count_empty_user_messages(conversations)
 
     if args.dry_run:
         # Truly read-only: compare against an existing store, never create one.
@@ -118,6 +122,23 @@ def cmd_import(args: argparse.Namespace) -> int:
     return 0 if report.failed == 0 else 1
 
 
+def _parser_for(source: str) -> Any:
+    from vesper.memory.bootstrap import chatgpt, claude
+
+    return {"claude": claude, "chatgpt": chatgpt}[source]
+
+
+def _export_folder(exports_dir: Path, source: str) -> Path:
+    """``exported_data/<source>``, matching the folder name however it is capitalised."""
+    exact = exports_dir / source
+    if exact.is_dir() or not exports_dir.is_dir():
+        return exact
+    for candidate in sorted(exports_dir.iterdir()):
+        if candidate.is_dir() and candidate.name.lower() == source.lower():
+            return candidate
+    return exact
+
+
 def _print_report(report: Any, conversations: int, empty: int, dry_run: bool) -> None:
     def day(ts: float | None) -> str:
         return datetime.fromtimestamp(ts).strftime("%Y-%m-%d") if ts else "-"
@@ -128,6 +149,8 @@ def _print_report(report: Any, conversations: int, empty: int, dry_run: bool) ->
     print(f"Questions found:    {report.requests_found}  ({empty} empty messages skipped)")
     print(f"Imported now:       {report.imported}  (+{report.tool_calls} tool-call rows)")
     print(f"Already present:    {report.already_present}")
+    if report.duplicate_ids:
+        print(f"Duplicate ids:      {report.duplicate_ids}  (skipped, not merged)")
     print(f"Date range:         {day(report.first_ts)} to {day(report.last_ts)}")
     levels = ", ".join(f"{level} {count}" for level, count in sorted(report.sensitivity.items()))
     print(f"Sensitivity:        {levels or '-'}  (CRITICAL values are masked)")
