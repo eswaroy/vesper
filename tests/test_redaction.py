@@ -134,3 +134,11 @@ def test_assigned_secrets_are_found_without_returning_the_value():
     ((name, start, end),) = Redactor().find(text)
     assert name == "assigned_secret"
     assert text[start:end] == FAKE_PASSWORD  # the span covers the value, not the name
+
+
+def test_an_already_masked_assignment_is_not_reported_as_a_secret():
+    # Found while verifying a cleanup: the mask itself looked like a 26-character value.
+    redactor = Redactor()
+    once = redactor.redact(f"APP_DB_PASSWORD={FAKE_PASSWORD}")
+    assert redactor.find(once) == []
+    assert redactor.redact(once) == once
