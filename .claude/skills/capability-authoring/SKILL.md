@@ -231,27 +231,29 @@ Every promotion writes a manifest to `manifests/` and a row in `capability_versi
 
 Resist building more until the gap detector has evidence.
 
-**Three swaps were taken on 2026-09-16** from the Phase 0 bootstrap evidence (record and re-measurement: `documents/starter-twelve-swaps.md`). This table is the current twelve — the plan's §33 list is superseded by it.
+**All four allowed swaps were taken on 2026-09-16** from the bootstrap evidence — three from the Claude history, the fourth from the combined Claude and ChatGPT corpus of 4,154 questions (record, spec rules and re-measurement: `documents/starter-twelve-swaps.md`). This table is the current twelve; the plan's §33 list is superseded by it.
 
 | # | Capability | Class | Phase | Stack |
 |---|---|---|---|---|
 | 1 | `doc.convert` universal conversion | TOOL | 1 | LibreOffice headless + pandoc. **Highest value per hour in the project** |
-| 2 | `pdf.extract_text` | TOOL | 1 | `pdfplumber` / `PyMuPDF` |
+| 2 | `pdf.extract_text` | TOOL | 1 | `pdfplumber` / `PyMuPDF` — text **and form fields with their pages** |
 | 3 | **`code.context_bundle`** ⟵ *swapped in* | TOOL | 1 | `pathlib`, `ast`, `pathspec` — gather repo source into one typed bundle |
 | 4 | `docx.create_from_markdown` | TOOL | 1 | `pandoc` |
-| 5 | `web.fetch_clean` | TOOL | 1 | `httpx` + `trafilatura` |
-| 6 | `text.diff_and_merge` | TOOL | 1 | `difflib` |
+| 5 | **`env.diagnose_error`** ⟵ *swapped in* | TOOL | 1 | error-signature rules + read-only local facts (interpreter, venv, `pip show`, `PATH`, port owner, `git status`) |
+| 6 | `text.diff_and_merge` | TOOL | 1 | `difflib` — old vs new version of a file, merge a corrected file back |
 | 7 | `fs.search` | TOOL | 2 | `pathlib` + ripgrep |
-| 8 | **`paper.fetch`** ⟵ *swapped in* | TOOL | 2 | `httpx` + `PyMuPDF` — paper to titled sections, deterministic |
-| 9 | `fs.organise` | ACTION-1 | 2 | `pathlib`, `shutil`, undo journal |
-| 10 | `app.open` / `app.open_with` | ACTION-1 | 2 | `os.startfile` |
+| 8 | `web.fetch_clean` | TOOL | 2 | `httpx` + `trafilatura` |
+| 9 | **`paper.fetch`** ⟵ *swapped in* | TOOL | 2 | `httpx` + `PyMuPDF` — paper to titled sections, deterministic |
+| 10 | `fs.organise` | ACTION-1 | 2 | `pathlib`, `shutil`, undo journal |
 | 11 | `project.scaffold_docs` | COMPOSITE | 3 | scan, model, write, verify |
 | 12 | **`notes.compose`** ⟵ *swapped in* | COMPOSITE | 3 | model + `docx.create_from_markdown` + corpus store |
 
-Swapped out, with reasons in the record: `pdf.merge_split_rotate`, `xlsx.read_write_formula`, `media.convert` — each had zero or one matching request in 615. **The fourth allowed swap is deliberately unspent**; no remaining candidate cleared ≥ 3 separate conversations.
+Swapped out, with reasons in the record: `pdf.merge_split_rotate`, `xlsx.read_write_formula`, `media.convert` (zero or one matching request in 615) and `app.open` (zero genuine matches in 4,154). **No swaps remain**: a thirteenth idea is a gap-detector candidate, and the record keeps a ranked watch list (`web.check_links`, `sql.run_scratch`, `math.compute`).
+
+**`env.diagnose_error` has binding spec rules in the record — read them before writing its spec.** In short: triggers on error signatures are its primary route (pasted tracebacks embed poorly — 126 trigger matches against 43 embedding matches); it diagnoses and never fixes (read-only, returns fix commands, never runs `pip install` or `git fetch`); `sandbox: false` with the written reason that the sandbox strips the very environment being diagnosed; `max_sensitivity: CRITICAL`.
 
 **`notes.compose` is a matching magnet** — it is the nearest starter capability for 9 of the top 14 clusters, many of which are not notes work. It does not ship without `anti_examples` for every neighbour and a trigger requiring an artifact word ("notes", "guide", "write it up"). Its examples already push a generic control question to 0.676 against the 0.70 floor; re-measure that margin whenever they change.
 
-**Bootstrap swaps (plan Revision 2):** up to four replacements, each naming its cluster. Swaps change which twelve, never how many. One remains available — spend it only on gap-detector evidence.
+**Bootstrap swaps (plan Revision 2):** up to four replacements, each naming its cluster. Swaps change which twelve, never how many. All four are spent.
 
 New capabilities beyond these need **gap-detector evidence: a cluster of >= 3 real traces**. "I might want this" is not evidence. Point at the cluster id.
