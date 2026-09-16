@@ -59,7 +59,9 @@ _CREDENTIAL_WORDS = (
 _ASSIGNED_SECRET = re.compile(
     r"(?i)(?<![A-Za-z0-9])"
     r"(['\"]?[A-Za-z0-9_.\-]*" + _CREDENTIAL_WORDS + r"\d*['\"]?\s*(?:=\s*|:\s*(?=['\"])))"
-    r"(?!['\"]?(?:\$\{|\$[A-Za-z_]|<|\*{3}|None\b|null\b|os\.|getenv|process\.env))"
+    # An existing [REDACTED:...] marker is not a value: without this, find() reports
+    # already-masked text as a live secret.
+    r"(?!['\"]?(?:\[REDACTED:|\$\{|\$[A-Za-z_]|<|\*{3}|None\b|null\b|os\.|getenv|process\.env))"
     r"(['\"]?)([^\s'\",;#]{6,})\2"
 )
 
