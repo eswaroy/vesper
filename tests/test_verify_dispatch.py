@@ -5,8 +5,6 @@ distillation set, mislabels the success predictor and ships a broken result. A
 false FAIL costs one escalation.
 """
 
-import json
-
 import pytest
 
 from capability_fixtures import tool
@@ -159,7 +157,7 @@ def test_trace_fields_are_written_for_successes_too():
     fields = dispatch.verify(spec(verifier=["a"]), {}, {}).as_trace_fields()
 
     assert fields["verifier_score"] == 1.0
-    detail = json.loads(fields["verifier_detail"])
+    detail = fields["verifier_detail"]  # a structure: the store encodes JSON columns
     assert detail["outcome"] == "passed"
     assert detail["checks"][0]["check"] == "a"
     assert detail["checks"][0]["reason"] == "all good"

@@ -138,11 +138,14 @@ def _match(args: argparse.Namespace) -> int:
     else:
         print("Exact triggers: none")
 
+    from vesper.core.resolver import Resolver, Verdict
+
     embedder = embedder_factory()
     with default_cache() as cache:
         registry = Registry(registry.specs, specs_root=registry.specs_root, cache=cache)
         (vector,) = embedder.embed([args.text])
         matches = registry.index(embedder).rank(vector, limit=args.limit)
+        resolution = Resolver(registry).resolve(args.text, vector)
 
     print(f"\nIntent index (no thresholds applied):\n{'':<2}{'capability':<28} score   pos   anti")
     for match in matches:
@@ -151,6 +154,12 @@ def _match(args: argparse.Namespace) -> int:
             f"  {match.spec.id:<28} {match.score:5.3f} {match.positive:5.3f} "
             f"{match.anti:5.3f}  {_quote(match.matched_text)}{flag}"
         )
+
+    # What the resolver would do. Nothing is executed.
+    target = f" {resolution.capability.id}" if resolution.capability else ""
+    print(f"\nDecision: {resolution.verdict}{target} via {resolution.path} — {resolution.reason}")
+    if resolution.verdict is Verdict.CLARIFY:
+        print(resolution.clarification())
     return 0
 
 
