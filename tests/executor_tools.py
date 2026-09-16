@@ -70,3 +70,24 @@ def facts_slow(query):
 
 def facts_cannot(query):
     raise PreconditionError("no interpreter is active")
+
+
+# ------------------------------------------------------------------ composite steps
+def extract(source_path):
+    Path("text.txt").write_text(
+        Path(source_path).read_text(encoding="utf-8").upper(), encoding="utf-8"
+    )
+    return {"artifact": "text.txt"}
+
+
+def count_words(text_path):
+    return {"words": len(Path(text_path).read_text(encoding="utf-8").split())}
+
+
+def count_words_after_marker(text_path, marker_path):
+    """Fails until the marker file exists: lets a test fail a run, fix it, and resume."""
+    if not Path(marker_path).exists():
+        from vesper.capabilities.errors import CapabilityError
+
+        raise CapabilityError("the marker is not there yet")
+    return {"words": len(Path(text_path).read_text(encoding="utf-8").split())}
