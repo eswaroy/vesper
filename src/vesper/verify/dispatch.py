@@ -15,9 +15,8 @@ import json
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from vesper.capabilities.spec import CapabilitySpec
 from vesper.verify.contract import (
     CheckContext,
     CheckOutcome,
@@ -26,6 +25,9 @@ from vesper.verify.contract import (
     get_check,
     registered_checks,
 )
+
+if TYPE_CHECKING:  # typing only: verify must not import capabilities at run time
+    from vesper.capabilities.spec import CapabilitySpec
 
 # The whole bundle, not one check. Deterministic checks that need longer than this
 # belong in a job, not on the request path (guardrails section 4).
@@ -124,7 +126,7 @@ class Verification:
 
 
 def verify(
-    spec: CapabilitySpec,
+    spec: "CapabilitySpec",
     result: Mapping[str, Any],
     params: Mapping[str, Any],
     *,
@@ -212,7 +214,7 @@ def _aggregate_score(runs: Sequence[CheckRun]) -> float:
     return sum(scored) / len(scored) if scored else 0.0
 
 
-def unknown_checks(spec: CapabilitySpec) -> list[str]:
+def unknown_checks(spec: "CapabilitySpec") -> list[str]:
     """Check names the spec references that no module registers.
 
     Called at registry startup so a typo fails then, not mid-request when the

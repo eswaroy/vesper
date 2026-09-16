@@ -111,6 +111,21 @@ handler:                         # the ONLY field that differs by class
 - `anti_examples` are **mandatory** for every capability in a crowded family (documents, files), not a nicety.
 - The cross-encoder rerank of close seconds is required in Phase 1, and the plan's 0.80 "dispatch directly" threshold will rarely fire on raw examples. Re-measure after adding anti_examples; keep `STARTER_TWELVE` in `memory/bootstrap/starter_catalogue.py` in sync until specs replace it.
 
+### What `anti_examples` actually buy (measured 2026-09-16, real bge-small)
+
+On `doc.convert` versus `pdf.extract_text`, adding anti_examples **did not change which capability won** — it changed the **gap to the runner-up**:
+
+| Request | Winner | Runner-up, no anti_examples | With anti_examples |
+|---|---|---|---|
+| "make this pdf editable in word" | `doc.convert` 0.869 | 0.750 (gap 0.119) | **0.664 (gap 0.205)** |
+| "get the text of this pdf as a txt file" | `pdf.extract_text` 0.871 | 0.786 (gap 0.085) | **0.709 (gap 0.162)** |
+
+That gap is exactly what the stage-3 table below keys on: under 0.15 it costs a cross-encoder rerank, over it the request dispatches directly. **So write anti_examples against your nearest neighbour to buy latency, not only correctness.** They do nothing for a request the capability clearly owns — the penalty only applies when the request looks more like the anti-examples than the examples, by design.
+
+Also measured: **no pair in the starter twelve exceeds cosine 0.85.** The 52% top-1 is not duplicate capabilities fighting; it is the resolution limit of the encoder, which is why the rerank is not optional.
+
+`vesper capabilities match "<request>"` prints this table for any request — triggers that fire, then the ranked scores with the positive and anti components, no thresholds applied. It is the instrument for both problems.
+
 Resolution thresholds the spec must live with:
 
 | Condition | Action |
