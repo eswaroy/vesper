@@ -1,0 +1,128 @@
+"""The sandbox contract: one request/result shape for every backend.
+
+Shaped for the Docker backend (Phase 7) from day one — JSON in, JSON out, explicit
+inputs and a single output directory, resource limits — so adding container isolation
+later changes which backend runs, not how callers call it.
+
+Every result states which limits were *actually* enforced. A pass-through run that
+enforced only the timeout says so, and the trace will show it.
+"""
+
+import re
+import uuid
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from enum import IntEnum, StrEnum
+from pathlib import Path
+from typing import Any, Protocol
+
+
+class CodeTrust(StrEnum):
+    """Who wrote the code. Invariant 7: generated code is untrusted until reviewed."""
+
+    REVIEWED = "reviewed"  # hand-written or human-approved, registered capability code
+    UNTRUSTED = "untrusted"  # generated, quarantined, or of unknown origin
+
+
+class Isolation(IntEnum):
+    """How strongly a backend separates code from the machine. Ordered: higher is stronger."""
+
+    PROCESS = 1  # separate process: timeout and crash isolation only, NOT a security boundary
+    CONTAINER = 2  # container: no network, mounted I/O only, memory/CPU caps (Phase 7)
+
+
+class Outcome(StrEnum):
+    OK = "ok"
+    RAISED = "raised"  # the code raised, or returned something that is not JSON
+    TIMEOUT = "timeout"  # killed, with every process it started
+    CRASHED = "crashed"  # the process died without producing a result
+
+
+@dataclass(frozen=True, slots=True)
+class ResourceLimits:
+    """Plan section 21 defaults: 120 s, 2 GB, 2 cores, no network."""
+
+    timeout_s: float = 120.0
+    memory_mb: int = 2048
+    cpus: float = 2.0
+    network: bool = False
+
+
+DEFAULT_LIMITS = ResourceLimits()
+
+_ENTRYPOINT = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*:[A-Za-z_]\w*")
+
+
+@dataclass(frozen=True, slots=True)
+class SandboxRequest:
+    entrypoint: str  # "package.module:function"
+    params: Mapping[str, Any]  # keyword arguments; must be JSON-serialisable
+    trust: CodeTrust
+    inputs: tuple[Path, ...] = ()  # files the code may read
+    output_dir: Path | None = None  # the only place the code may write; also its working dir
+    limits: ResourceLimits = DEFAULT_LIMITS
+    run_id: str = field(default_factory=lambda: uuid.uuid4().hex)
+
+    @property
+    def module(self) -> str:
+        return self.entrypoint.split(":", 1)[0]
+
+    def validate(self) -> None:
+        if not _ENTRYPOINT.fullmatch(self.entrypoint):
+            raise ValueError(
+                f"entrypoint must look like 'package.module:function', got {self.entrypoint!r}"
+            )
+        if self.limits.timeout_s <= 0:
+            raise ValueError("timeout_s must be positive")
+        if self.output_dir is not None and not self.output_dir.is_dir():
+            raise ValueError(f"output_dir does not exist: {self.output_dir}")
+
+
+@dataclass(frozen=True, slots=True)
+class Enforcement:
+    """What a backend genuinely enforces. Never claim a limit that is not enforced."""
+
+    timeout: bool
+    memory: bool
+    cpu: bool
+    network: bool
+    filesystem: bool
+
+
+@dataclass(frozen=True, slots=True)
+class SandboxResult:
+    run_id: str
+    outcome: Outcome
+    value: Any  # the function's JSON return value when OK
+    error_type: str | None
+    error_message: str | None
+    stdout: str  # truncated
+    stderr: str  # truncated
+    exit_code: int | None
+    duration_ms: float
+    backend: str
+    isolation: Isolation
+    enforced: Enforcement
+    outputs: tuple[Path, ...] = ()  # files written or changed in output_dir
+
+    @property
+    def ok(self) -> bool:
+        return self.outcome is Outcome.OK
+
+
+class SandboxRefusedError(Exception):
+    """No available backend may run this request. Nothing was executed."""
+
+
+class SandboxBackend(Protocol):
+    name: str
+    isolation: Isolation
+    enforced: Enforcement
+
+    def available(self) -> bool: ...
+
+    def refusal(self, request: SandboxRequest) -> str | None:
+        """Why this backend will not run ``request``, or None if it will."""
+        ...
+
+    def run(self, request: SandboxRequest) -> SandboxResult: ...
