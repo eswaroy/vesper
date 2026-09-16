@@ -216,21 +216,27 @@ Every promotion writes a manifest to `manifests/` and a row in `capability_versi
 
 Resist building more until the gap detector has evidence.
 
-| # | Capability | Class | Stack |
-|---|---|---|---|
-| 1 | `doc.convert` universal conversion | TOOL | LibreOffice headless + pandoc. **Highest value per hour in the project** |
-| 2 | `pdf.extract_text` | TOOL | `pdfplumber` / `PyMuPDF` |
-| 3 | `pdf.merge_split_rotate` | TOOL | `pypdf` |
-| 4 | `fs.organise` | ACTION-1 | `pathlib`, `shutil`, undo journal |
-| 5 | `fs.search` | TOOL | `pathlib` + ripgrep |
-| 6 | `app.open` / `app.open_with` | ACTION-1 | `os.startfile` |
-| 7 | `xlsx.read/write/apply_formula` | ACTION-1 | `openpyxl` |
-| 8 | `docx.create_from_markdown` | TOOL | `pandoc` |
-| 9 | `web.fetch_clean` | TOOL | `httpx` + `trafilatura` |
-| 10 | `project.scaffold_docs` | COMPOSITE | scan, model, write, verify |
-| 11 | `media.convert` | TOOL | `ffmpeg`, `Pillow` |
-| 12 | `text.diff_and_merge` | TOOL | `difflib` |
+**Three swaps were taken on 2026-09-16** from the Phase 0 bootstrap evidence (record and re-measurement: `documents/starter-twelve-swaps.md`). This table is the current twelve — the plan's §33 list is superseded by it.
 
-**Bootstrap swaps (plan Revision 2):** the Phase 0 bootstrap analysis may replace **up to four** of these with capabilities for real recurring clusters the list misses — each swap names its cluster. Swaps change which twelve, never how many.
+| # | Capability | Class | Phase | Stack |
+|---|---|---|---|---|
+| 1 | `doc.convert` universal conversion | TOOL | 1 | LibreOffice headless + pandoc. **Highest value per hour in the project** |
+| 2 | `pdf.extract_text` | TOOL | 1 | `pdfplumber` / `PyMuPDF` |
+| 3 | **`code.context_bundle`** ⟵ *swapped in* | TOOL | 1 | `pathlib`, `ast`, `pathspec` — gather repo source into one typed bundle |
+| 4 | `docx.create_from_markdown` | TOOL | 1 | `pandoc` |
+| 5 | `web.fetch_clean` | TOOL | 1 | `httpx` + `trafilatura` |
+| 6 | `text.diff_and_merge` | TOOL | 1 | `difflib` |
+| 7 | `fs.search` | TOOL | 2 | `pathlib` + ripgrep |
+| 8 | **`paper.fetch`** ⟵ *swapped in* | TOOL | 2 | `httpx` + `PyMuPDF` — paper to titled sections, deterministic |
+| 9 | `fs.organise` | ACTION-1 | 2 | `pathlib`, `shutil`, undo journal |
+| 10 | `app.open` / `app.open_with` | ACTION-1 | 2 | `os.startfile` |
+| 11 | `project.scaffold_docs` | COMPOSITE | 3 | scan, model, write, verify |
+| 12 | **`notes.compose`** ⟵ *swapped in* | COMPOSITE | 3 | model + `docx.create_from_markdown` + corpus store |
+
+Swapped out, with reasons in the record: `pdf.merge_split_rotate`, `xlsx.read_write_formula`, `media.convert` — each had zero or one matching request in 615. **The fourth allowed swap is deliberately unspent**; no remaining candidate cleared ≥ 3 separate conversations.
+
+**`notes.compose` is a matching magnet** — it is the nearest starter capability for 9 of the top 14 clusters, many of which are not notes work. It does not ship without `anti_examples` for every neighbour and a trigger requiring an artifact word ("notes", "guide", "write it up"). Its examples already push a generic control question to 0.676 against the 0.70 floor; re-measure that margin whenever they change.
+
+**Bootstrap swaps (plan Revision 2):** up to four replacements, each naming its cluster. Swaps change which twelve, never how many. One remains available — spend it only on gap-detector evidence.
 
 New capabilities beyond these need **gap-detector evidence: a cluster of >= 3 real traces**. "I might want this" is not evidence. Point at the cluster id.
