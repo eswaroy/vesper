@@ -29,6 +29,8 @@ class ResolutionPath(StrEnum):
     MODEL = "model"
     PLANNER = "planner"
     NONE = "none"
+    CLARIFY = "clarify"  # too close to call: the person picks from the top candidates
+    UNAVAILABLE = "unavailable"  # the right capability cannot run now (offline, ceiling, key)
 
 
 class Sensitivity(StrEnum):
