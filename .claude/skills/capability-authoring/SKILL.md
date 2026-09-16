@@ -143,6 +143,8 @@ Resolution thresholds the spec must live with:
 | **MODEL** | Declares `tier_hint`, honest `cost_model.money_usd`, and a `requires_network` flag. Prompt lives with the handler, versioned. Load `model-tiering`. |
 | **COMPOSITE** | No `handler` — a `steps` list instead. Load `orchestration`. |
 
+**`handler.sandbox: true` means** the executor calls `vesper.safety.sandbox.run_in_sandbox` with `trust=CodeTrust.REVIEWED` and the handler's `entrypoint`. Consequences for handler code: it must live under `vesper.capabilities.` (the pass-through allowlist), take JSON-serialisable keyword arguments, return a JSON-serialisable dict, and write files only into its working directory (the request's `output_dir`). Expect ~94 ms of process overhead per call.
+
 ### Handler signature convention
 
 ```python
