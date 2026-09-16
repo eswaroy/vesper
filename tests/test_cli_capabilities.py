@@ -4,6 +4,8 @@ import pytest
 import yaml
 
 from capability_fixtures import composite, tool
+from test_capability_registry import WordEmbedder, intent
+from vesper.cli import capabilities as capabilities_cli
 from vesper.cli.main import main
 
 REAL_ENTRYPOINT = "vesper.memory.schema:migrate"
@@ -76,3 +78,73 @@ def test_check_fails_when_a_spec_names_a_check_nothing_registers(specs, capsys):
 def test_a_missing_specs_directory_is_reported(tmp_path, capsys):
     assert main(["capabilities", "list", "--specs", str(tmp_path / "nope")]) == 1
     assert "does not exist" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ match
+@pytest.fixture
+def matchable(specs, monkeypatch, tmp_path):
+    """Two neighbouring capabilities, a fake embedder, and a scratch vector cache."""
+    monkeypatch.setenv("VESPER_HOME", str(tmp_path))
+    monkeypatch.setattr(capabilities_cli, "embedder_factory", WordEmbedder)
+    write(
+        specs,
+        "tools/convert.yaml",
+        tool(
+            id="doc.convert",
+            handler={"entrypoint": REAL_ENTRYPOINT},
+            intent=intent(
+                "Convert documents",
+                ["convert pdf to word", "convert the pdf", "pdf to docx"],
+                anti_examples=["extract the text from this pdf"],
+                triggers=[{"regex": "convert .*[.]pdf.*(docx|word)"}],
+            ),
+        ),
+    )
+    write(
+        specs,
+        "tools/extract.yaml",
+        tool(
+            id="pdf.extract_text",
+            handler={"entrypoint": REAL_ENTRYPOINT},
+            intent=intent(
+                "Extract text from a pdf",
+                ["extract the text from this pdf", "get the pdf text", "pdf text please"],
+            ),
+        ),
+    )
+    return specs
+
+
+def ranked_ids(out: str) -> list[str]:
+    """The capability ids from the ranked block, best first."""
+    lines = out.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip().startswith("capability")) + 1
+    return [line.split()[0] for line in lines[start:] if line.strip()]
+
+
+def test_match_shows_triggers_and_ranked_scores(matchable, capsys):
+    assert run(["capabilities", "match", "convert report.pdf to word"], matchable) == 0
+    out = capsys.readouterr().out
+    assert "Exact trigger: doc.convert" in out
+    assert "no thresholds applied" in out
+    assert ranked_ids(out) == ["doc.convert", "pdf.extract_text"]  # best first
+
+
+def test_match_reports_when_no_trigger_fires_and_marks_the_anti_example(matchable, capsys):
+    assert run(["capabilities", "match", "extract the text from this pdf"], matchable) == 0
+    out = capsys.readouterr().out
+    assert "Exact triggers: none" in out
+    assert "penalised by an anti_example" in out
+    assert ranked_ids(out)[0] == "pdf.extract_text"  # the anti_example redirected it
+
+
+def test_match_honours_the_limit(matchable, capsys):
+    assert run(["capabilities", "match", "convert this pdf", "--limit", "1"], matchable) == 0
+    assert ranked_ids(capsys.readouterr().out) == ["doc.convert"]
+
+
+def test_match_says_so_when_nothing_is_registered(specs, monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("VESPER_HOME", str(tmp_path))
+    monkeypatch.setattr(capabilities_cli, "embedder_factory", WordEmbedder)
+    assert run(["capabilities", "match", "anything"], specs) == 0
+    assert "No capabilities registered yet." in capsys.readouterr().out
