@@ -180,11 +180,23 @@ def pdf_to_docx(source_path: str, output_path: str | None = None,
     CapabilityError — never a bare exception, never sys.exit."""
 ```
 
-- Parameters match `input_schema` property names exactly. The executor calls with keyword arguments.
+- Parameters match `input_schema` property names exactly. The executor calls with keyword arguments, after filling literal defaults. **A default written as a template (`'<source>.docx'`) is not filled: the handler derives it.**
 - Return a dict matching `output_schema`. File outputs return the path; the executor wraps it into a typed `Artifact`.
-- Raise `PreconditionError` for "cannot run", `CapabilityError` for "ran and failed". The cascade treats these differently: preconditions do not escalate, failures do.
+- Raise `PreconditionError` for "cannot run", `CapabilityError` for "ran and failed", both from `vesper.capabilities.errors`. The executor recognises them by class name even across the sandbox's process boundary: a `PreconditionError` is surfaced at once and never retried; anything else raised is reported as a handler bug.
 - Never print. Never prompt. Never call `input()`. The handler is called from workers and triggers with no TTY.
 - Honour `timeout_s` — long work belongs in the job queue, not a blocked handler.
+
+### What the executor guarantees and enforces (`src/vesper/core/executor.py`, Phase 1 step 5)
+
+- **Write outputs as plain file names in the working directory.** A sandboxed handler runs with `data/runs/<run id>/attempt-<n>/` as its working directory; the executor resolves relative output paths there. **An output path outside the attempt directory fails the run.** Nothing outside vesper's run directory is created or overwritten by a tool, which is how Phase 1 keeps invariant 6 without an undo journal. Handing the result to where the person wants it is a separate, no-overwrite step.
+- **Path parameters (`format: file-path` / `dir-path`) must be absolute.** A relative path is refused with `INVALID_PARAMS`, never resolved against some working directory.
+- **`handler.sandbox: false` may not declare `type: file` outputs** — an in-process handler cannot be confined to a directory, so it is refused. Its timeout stops the *wait*, not the work (a thread cannot be killed), and the attempt records `timeout_enforced: false`. Keep in-process handlers to fast, read-only work such as `env.diagnose_error`.
+- **`binary_available: <name>` names a row of `core/binaries.KNOWN_BINARIES`** (`soffice`, `ffmpeg`, `pandoc`), each resolved to its project-local location. A name that is not in the table fails the precondition; programs are never found on `PATH`.
+- **A secret precondition fails closed** when the caller does not say which secrets exist.
+- **Repair is a retry** for a deterministic tool, taken only when every verifier failure is `repairable`, at most twice, each attempt in a fresh directory. A crash, timeout, raise or precondition failure is never retried.
+- **Phase 1 refuses** ACTIONs (undo journal first), MODEL capabilities (cascade, Phase 3) and COMPOSITEs (workspace, step 6).
+
+Measured: a sandboxed tool with a trivial handler and four checks is **p50 142 ms, p95 225 ms** end to end; in process, p50 2.6 ms. Keep handler modules' top-level imports light — every sandboxed call imports them in a fresh process (importing `vesper.capabilities.errors` alone costs ~24 ms over a bare interpreter, after making the package exports lazy cut it from 107 ms).
 
 ### The TOOL stack — reach for these before writing new code
 

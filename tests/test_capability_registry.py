@@ -451,3 +451,19 @@ def test_a_registry_built_in_memory_is_never_stale():
     assert not registry.stale()
     with pytest.raises(RegistryError, match="cannot reload"):
         registry.reload()
+
+
+def test_a_same_size_edit_in_the_same_timestamp_tick_is_still_seen(specs_root):
+    # Found under full-suite load: 1.2.0 -> 2.0.0 keeps the size, and the rewrite
+    # landed in the same mtime tick, so an mtime+size fingerprint missed the edit.
+    import os
+
+    path = write(specs_root, "tools/a.yaml", tool(handler={"entrypoint": REAL_ENTRYPOINT}))
+    before = path.stat()
+    registry = Registry.load(specs_root)
+
+    data = tool(version="2.0.0", handler={"entrypoint": REAL_ENTRYPOINT})
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))  # force the same tick
+    assert path.stat().st_size == before.st_size
+    assert registry.stale()
