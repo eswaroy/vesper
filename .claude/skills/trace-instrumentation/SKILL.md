@@ -40,7 +40,7 @@ CREATE TABLE traces (
   match_runner_up    TEXT,
   match_gap          REAL,
   propensity         REAL,   -- P(chosen action) under the policy; 1.0 if deterministic
-  resolution_path    TEXT,   -- trigger | embedding | rerank | model | planner | none
+  resolution_path    TEXT,   -- cache | trigger | embedding | rerank | model | planner | clarify | unavailable | none
 
   -- execution
   plan_json         TEXT,
