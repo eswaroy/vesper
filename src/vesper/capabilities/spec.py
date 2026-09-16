@@ -1,0 +1,653 @@
+"""The CapabilitySpec: one contract for everything executable (plan section 1).
+
+Classes differ only in their handler. Adding a capability means adding a file; it
+never means editing the router. That only holds if the contract is validated hard
+at load time, so this module refuses a malformed spec instead of letting it fail
+later inside the executor.
+
+**Every check here is structural.** Nothing in this module imports a handler,
+touches the filesystem, or runs a capability — that is the loader's job
+(``loader.resolve_entrypoint``, ``loader.check_fixtures``). Keeping parsing pure
+means specs can be validated in CI on a machine that has none of the tools
+installed.
+
+Validation reports *every* problem in a spec at once. Fixing one field at a time
+across a dozen load failures is the kind of friction that stops people writing
+specs, and the whole design depends on specs being cheap to add.
+"""
+
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any, Self
+
+from vesper.core.enums import Sensitivity, SideEffectLevel
+
+
+class CapabilityClass(StrEnum):
+    """How the capability executes. The only thing that changes the handler shape."""
+
+    TOOL = "TOOL"  # deterministic code
+    ACTION = "ACTION"  # OS and application operations, Windows-native
+    MODEL = "MODEL"  # a generative tier
+    COMPOSITE = "COMPOSITE"  # a plan over other capabilities; has steps, not a handler
+
+
+class Status(StrEnum):
+    """Lifecycle. Only ACTIVE capabilities are resolvable (plan section 15)."""
+
+    ACTIVE = "ACTIVE"
+    DEGRADED = "DEGRADED"  # smoke test failed or preconditions failed repeatedly
+    DEPRECATED = "DEPRECATED"  # loadable for existing plans, excluded from new matches
+    QUARANTINED = "QUARANTINED"  # factory output pending review; never resolvable
+
+
+class Confirmation(StrEnum):
+    """Whether the safety gate asks before executing (plan section 22)."""
+
+    AUTO = "AUTO"
+    CONFIRM = "CONFIRM"
+    ALWAYS_CONFIRM = "ALWAYS_CONFIRM"  # and never remembered, for irreversible work
+
+
+RESOLVABLE_STATUSES = frozenset({Status.ACTIVE})
+
+# A precondition is one mapping of name -> argument. Unknown names are refused at load
+# rather than ignored at runtime, because an ignored precondition is a silent hazard.
+PRECONDITION_TYPES: Mapping[str, type | tuple[type, ...]] = {
+    "file_exists": str,
+    "dir_exists": str,
+    "binary_available": str,
+    "disk_free_mb": int,
+    "network_available": bool,
+    "secret_available": str,
+}
+
+SCHEMA_TYPES = frozenset({"string", "integer", "number", "boolean", "array", "object", "file"})
+
+# Format hints drive the rules layer of parameter extraction: a literal path or URL in
+# the request is extracted by regex before any model runs (plan section 16).
+SCHEMA_FORMATS = frozenset({"file-path", "dir-path", "glob", "url", "date", "duration"})
+
+MIN_INTENT_EXAMPLES = 3  # the skill asks for 5-10; below three, matching is a coin flip
+
+_ID = re.compile(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*")
+_SEMVER = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
+_ENTRYPOINT = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*:[A-Za-z_]\w*")
+_SECRET_NAME = re.compile(r"[a-z][a-z0-9_]*")
+_PLACEHOLDER = re.compile(r"\{([a-z][a-z0-9_]*)\}")
+_STEP_ID = re.compile(r"[a-z][a-z0-9_]*")
+
+# Handlers must live where the sandbox allowlist can reach them (safety/sandbox).
+SANDBOXABLE_PREFIX = "vesper.capabilities."
+
+
+class SpecError(ValueError):
+    """A spec is malformed. Carries every problem found, not just the first."""
+
+    def __init__(self, source: str, problems: Sequence[str]) -> None:
+        self.source = source
+        self.problems = tuple(problems)
+        listed = "\n".join(f"  - {problem}" for problem in self.problems)
+        super().__init__(f"{source}: {len(self.problems)} problem(s)\n{listed}")
+
+
+class _Problems:
+    """Collects validation failures so one load reports all of them."""
+
+    def __init__(self) -> None:
+        self.items: list[str] = []
+
+    def add(self, message: str) -> None:
+        self.items.append(message)
+
+
+@dataclass(frozen=True, slots=True)
+class Trigger:
+    """An exact rule, checked before any embedding (resolution stage 1, <1 ms).
+
+    High precision, low recall by design: a trigger that fires on an ambiguous
+    request is worse than no trigger, because it skips the threshold logic.
+    """
+
+    regex: str
+
+    def __post_init__(self) -> None:
+        re.compile(self.regex)  # fail at load, never at match time
+
+    def matches(self, text: str) -> bool:
+        return re.search(self.regex, text, re.IGNORECASE) is not None
+
+
+@dataclass(frozen=True, slots=True)
+class Intent:
+    """What the capability is for, in the words a person actually uses."""
+
+    description: str
+    examples: tuple[str, ...]
+    anti_examples: tuple[str, ...] = ()
+    triggers: tuple[Trigger, ...] = ()
+
+    @property
+    def positive_texts(self) -> tuple[str, ...]:
+        """Texts the registry embeds and matches against."""
+        return (self.description, *self.examples)
+
+
+@dataclass(frozen=True, slots=True)
+class CostModel:
+    """Puts tools, actions and models on one comparable scale (plan section 1)."""
+
+    money_usd: float = 0.0
+    latency_ms_p50: int = 0
+    latency_ms_p95: int = 0
+    runs_local: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class Handler:
+    """The only field that differs by class. COMPOSITE has steps instead."""
+
+    entrypoint: str  # "module.path:function"
+    type: str = "python"
+    sandbox: bool = False
+    timeout_s: float = 120.0
+
+    @property
+    def module(self) -> str:
+        return self.entrypoint.split(":", 1)[0]
+
+    @property
+    def function(self) -> str:
+        return self.entrypoint.split(":", 1)[1]
+
+
+@dataclass(frozen=True, slots=True)
+class Step:
+    """One node of a COMPOSITE plan. Full orchestration semantics arrive in Phase 3."""
+
+    id: str
+    capability: str
+    params: Mapping[str, Any] = field(default_factory=dict)
+    produces: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class SmokeTest:
+    """Weekly health check. Capabilities rot; this catches it before you do."""
+
+    fixture: str  # repo-relative path
+    expect: Mapping[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class CapabilitySpec:
+    """One executable capability. Built only through :meth:`from_mapping`."""
+
+    id: str
+    version: str
+    capability_class: CapabilityClass
+    status: Status
+    intent: Intent
+    input_schema: Mapping[str, Any]
+    output_schema: Mapping[str, Any]
+    verifier: tuple[str, ...]
+    side_effects: SideEffectLevel
+    reversible: bool
+    confirmation: Confirmation
+    cost_model: CostModel
+    max_sensitivity: Sensitivity
+    requires_network: bool = False
+    requires_secrets: tuple[str, ...] = ()
+    preconditions: tuple[Mapping[str, Any], ...] = ()
+    handler: Handler | None = None
+    steps: tuple[Step, ...] = ()
+    smoke_test: SmokeTest | None = None
+    source: str = "<memory>"  # where it was loaded from, for error messages
+
+    # ------------------------------------------------------------------ views
+    @property
+    def resolvable(self) -> bool:
+        return self.status in RESOLVABLE_STATUSES
+
+    @property
+    def required_params(self) -> tuple[str, ...]:
+        return tuple(self.input_schema.get("required", ()))
+
+    @property
+    def param_names(self) -> tuple[str, ...]:
+        return tuple(self.input_schema.get("properties", {}))
+
+    @property
+    def defaults(self) -> dict[str, Any]:
+        return {
+            name: prop["default"]
+            for name, prop in self.input_schema.get("properties", {}).items()
+            if "default" in prop
+        }
+
+    def allows(self, sensitivity: Sensitivity) -> bool:
+        """Whether content at this sensitivity may be given to this capability."""
+        order = (Sensitivity.NORMAL, Sensitivity.HIGH, Sensitivity.CRITICAL)
+        return order.index(sensitivity) <= order.index(self.max_sensitivity)
+
+    # ------------------------------------------------------------------ parsing
+    @classmethod
+    def from_mapping(cls, data: Mapping[str, Any], source: str = "<memory>") -> Self:
+        """Validate ``data`` and build a spec, or raise SpecError listing every problem."""
+        problems = _Problems()
+        if not isinstance(data, Mapping):
+            raise SpecError(source, ["spec must be a mapping"])
+
+        unknown = set(data) - _SPEC_KEYS
+        if unknown:
+            problems.add(f"unknown field(s): {', '.join(sorted(unknown))}")
+
+        spec_id = _string(data.get("id"), "id", problems)
+        if spec_id and not _ID.fullmatch(spec_id):
+            problems.add(f"id {spec_id!r} must look like '<domain>.<verb_object>', lowercase")
+        version = _string(data.get("version"), "version", problems)
+        if version and not _SEMVER.fullmatch(version):
+            problems.add(f"version {version!r} must be semver, e.g. '1.0.0'")
+
+        capability_class = _enum(data.get("class"), CapabilityClass, "class", problems)
+        status = _enum(data.get("status", "ACTIVE"), Status, "status", problems)
+        side_effects = _enum(data.get("side_effects"), SideEffectLevel, "side_effects", problems)
+        confirmation = _enum(
+            data.get("confirmation", "AUTO"), Confirmation, "confirmation", problems
+        )
+
+        intent = _intent(data.get("intent"), problems)
+        input_schema = _schema(
+            data.get("input_schema"), "input_schema", problems, needs_defaults=True
+        )
+        output_schema = _schema(data.get("output_schema"), "output_schema", problems)
+        preconditions = _preconditions(data.get("preconditions", ()), input_schema, problems)
+        cost_model = _cost_model(data.get("cost_model", {}), problems)
+        verifier = _str_tuple(data.get("verifier", ()), "verifier", problems)
+        if not verifier:
+            problems.add("verifier must list at least one check (invariant 2)")
+
+        requires_network = _bool(data.get("requires_network", False), "requires_network", problems)
+        reversible = _bool(data.get("reversible", True), "reversible", problems)
+        secrets = _str_tuple(data.get("requires_secrets", ()), "requires_secrets", problems)
+        for name in secrets:
+            if not _SECRET_NAME.fullmatch(name):
+                problems.add(f"requires_secrets: {name!r} must be a lowercase secret name")
+
+        # Default ceiling: anything that leaves the machine is NORMAL-only until the
+        # author says otherwise, and a purely local capability may see anything.
+        fallback = Sensitivity.NORMAL if requires_network else Sensitivity.CRITICAL
+        max_sensitivity = _enum(
+            data.get("max_sensitivity", fallback.value), Sensitivity, "max_sensitivity", problems
+        )
+
+        handler, steps = _executable(data, capability_class, problems)
+        smoke_test = _smoke_test(data.get("smoke_test"), problems)
+
+        _cross_field_rules(
+            side_effects=side_effects,
+            reversible=reversible,
+            confirmation=confirmation,
+            capability_class=capability_class,
+            handler=handler,
+            requires_network=requires_network,
+            max_sensitivity=max_sensitivity,
+            problems=problems,
+        )
+
+        if problems.items:
+            raise SpecError(source, problems.items)
+
+        return cls(
+            id=spec_id,
+            version=version,
+            capability_class=capability_class,
+            status=status,
+            intent=intent,
+            input_schema=input_schema,
+            output_schema=output_schema,
+            verifier=verifier,
+            side_effects=side_effects,
+            reversible=reversible,
+            confirmation=confirmation,
+            cost_model=cost_model,
+            max_sensitivity=max_sensitivity,
+            requires_network=requires_network,
+            requires_secrets=secrets,
+            preconditions=preconditions,
+            handler=handler,
+            steps=steps,
+            smoke_test=smoke_test,
+            source=source,
+        )
+
+
+_SPEC_KEYS = frozenset({
+    "id", "version", "class", "status", "intent", "input_schema", "output_schema",
+    "preconditions", "side_effects", "reversible", "confirmation", "requires_network",
+    "requires_secrets", "max_sensitivity", "cost_model", "verifier", "smoke_test",
+    "handler", "steps",
+})  # fmt: skip
+
+
+# ---------------------------------------------------------------- field parsers
+def _string(value: Any, name: str, problems: _Problems) -> str:
+    if isinstance(value, str) and value.strip():
+        return value
+    problems.add(f"{name} is required and must be a non-empty string")
+    return ""
+
+
+def _bool(value: Any, name: str, problems: _Problems) -> bool:
+    if isinstance(value, bool):
+        return value
+    problems.add(f"{name} must be true or false, got {value!r}")
+    return False
+
+
+def _enum[E: StrEnum](value: Any, enum: type[E], name: str, problems: _Problems) -> E:
+    try:
+        return enum(value)
+    except ValueError:
+        allowed = ", ".join(member.value for member in enum)
+        problems.add(f"{name} must be one of {allowed}, got {value!r}")
+        return next(iter(enum))
+
+
+def _str_tuple(value: Any, name: str, problems: _Problems) -> tuple[str, ...]:
+    if isinstance(value, str) or not isinstance(value, Sequence):
+        problems.add(f"{name} must be a list of strings")
+        return ()
+    items = tuple(str(item) for item in value)
+    if any(not isinstance(item, str) for item in value):
+        problems.add(f"{name} must contain only strings")
+    return items
+
+
+def _intent(value: Any, problems: _Problems) -> Intent:
+    if not isinstance(value, Mapping):
+        problems.add("intent is required and must be a mapping")
+        return Intent("", ())
+
+    unknown = set(value) - {"description", "examples", "anti_examples", "triggers"}
+    if unknown:
+        problems.add(f"intent: unknown field(s): {', '.join(sorted(unknown))}")
+
+    description = _string(value.get("description"), "intent.description", problems)
+    examples = _str_tuple(value.get("examples", ()), "intent.examples", problems)
+    anti = _str_tuple(value.get("anti_examples", ()), "intent.anti_examples", problems)
+    if len(examples) < MIN_INTENT_EXAMPLES:
+        problems.add(
+            f"intent.examples: {len(examples)} given, at least {MIN_INTENT_EXAMPLES} needed "
+            "(5-10 recommended) — selection is a retrieval problem, and it needs material"
+        )
+    if len(set(examples)) != len(examples):
+        problems.add("intent.examples contains duplicates")
+    overlap = set(examples) & set(anti)
+    if overlap:
+        problems.add(f"intent: {sorted(overlap)} appear in both examples and anti_examples")
+
+    triggers: list[Trigger] = []
+    raw_triggers = value.get("triggers", ())
+    if isinstance(raw_triggers, str) or not isinstance(raw_triggers, Sequence):
+        problems.add("intent.triggers must be a list of {regex: ...} mappings")
+    else:
+        for position, item in enumerate(raw_triggers):
+            if not isinstance(item, Mapping) or set(item) != {"regex"}:
+                problems.add(f"intent.triggers[{position}] must be exactly {{regex: ...}}")
+                continue
+            try:
+                triggers.append(Trigger(str(item["regex"])))
+            except re.error as error:
+                problems.add(f"intent.triggers[{position}]: invalid regex ({error})")
+
+    return Intent(description, examples, anti, tuple(triggers))
+
+
+def _schema(
+    value: Any, name: str, problems: _Problems, *, needs_defaults: bool = False
+) -> Mapping[str, Any]:
+    if not isinstance(value, Mapping):
+        problems.add(f"{name} is required and must be a mapping")
+        return {}
+    if value.get("type") != "object":
+        problems.add(f"{name}.type must be 'object'")
+
+    properties = value.get("properties", {})
+    if not isinstance(properties, Mapping) or not properties:
+        problems.add(f"{name}.properties must be a non-empty mapping")
+        return dict(value)
+
+    required = value.get("required", [])
+    if isinstance(required, str) or not isinstance(required, Sequence):
+        problems.add(f"{name}.required must be a list of property names")
+        required = []
+    for field_name in required:
+        if field_name not in properties:
+            problems.add(f"{name}.required names {field_name!r}, which is not a property")
+
+    for prop_name, prop in properties.items():
+        where = f"{name}.properties.{prop_name}"
+        if not isinstance(prop, Mapping):
+            problems.add(f"{where} must be a mapping")
+            continue
+        if prop.get("type") not in SCHEMA_TYPES:
+            problems.add(f"{where}.type must be one of {', '.join(sorted(SCHEMA_TYPES))}")
+        prop_format = prop.get("format")
+        if prop_format is not None and prop_format not in SCHEMA_FORMATS:
+            problems.add(
+                f"{where}.format {prop_format!r} is not a known hint "
+                f"({', '.join(sorted(SCHEMA_FORMATS))}) — a typo here silently disables "
+                "rule-based extraction"
+            )
+        if prop.get("must_exist") and prop_format not in {"file-path", "dir-path"}:
+            problems.add(f"{where}.must_exist needs format file-path or dir-path")
+        # An optional field without a default forces the extractor to invent a value.
+        if needs_defaults and prop_name not in required and "default" not in prop:
+            problems.add(f"{where} is optional and has no default")
+
+    return dict(value)
+
+
+def _preconditions(
+    value: Any, input_schema: Mapping[str, Any], problems: _Problems
+) -> tuple[Mapping[str, Any], ...]:
+    if isinstance(value, str) or not isinstance(value, Sequence):
+        problems.add("preconditions must be a list")
+        return ()
+
+    parsed: list[Mapping[str, Any]] = []
+    known_params = set(input_schema.get("properties", {}))
+    for position, item in enumerate(value):
+        where = f"preconditions[{position}]"
+        if not isinstance(item, Mapping) or len(item) != 1:
+            problems.add(f"{where} must be a single-entry mapping, e.g. {{file_exists: '{{p}}'}}")
+            continue
+        ((check, argument),) = item.items()
+        expected = PRECONDITION_TYPES.get(check)
+        if expected is None:
+            problems.add(
+                f"{where}: unknown precondition {check!r} "
+                f"(known: {', '.join(sorted(PRECONDITION_TYPES))})"
+            )
+            continue
+        wrong_type = not isinstance(argument, expected) or (
+            expected is not bool and isinstance(argument, bool)
+        )
+        if wrong_type:
+            problems.add(f"{where}: {check} needs {expected.__name__}, got {argument!r}")
+            continue
+        if isinstance(argument, str):
+            for placeholder in _PLACEHOLDER.findall(argument):
+                if placeholder not in known_params:
+                    problems.add(f"{where}: {{{placeholder}}} is not an input_schema property")
+        parsed.append(dict(item))
+    return tuple(parsed)
+
+
+def _cost_model(value: Any, problems: _Problems) -> CostModel:
+    if not isinstance(value, Mapping):
+        problems.add("cost_model must be a mapping")
+        return CostModel()
+    unknown = set(value) - {"money_usd", "latency_ms_p50", "latency_ms_p95", "runs_local"}
+    if unknown:
+        problems.add(f"cost_model: unknown field(s): {', '.join(sorted(unknown))}")
+
+    money = value.get("money_usd", 0.0)
+    p50 = value.get("latency_ms_p50", 0)
+    p95 = value.get("latency_ms_p95", 0)
+    runs_local = value.get("runs_local", True)
+    if not isinstance(money, int | float) or isinstance(money, bool) or money < 0:
+        problems.add("cost_model.money_usd must be a number >= 0")
+        money = 0.0
+    for name, latency in (("latency_ms_p50", p50), ("latency_ms_p95", p95)):
+        if not isinstance(latency, int) or isinstance(latency, bool) or latency < 0:
+            problems.add(f"cost_model.{name} must be an integer >= 0 (milliseconds)")
+    if isinstance(p50, int) and isinstance(p95, int) and 0 <= p95 < p50:
+        problems.add("cost_model.latency_ms_p95 must be >= latency_ms_p50")
+    if not isinstance(runs_local, bool):
+        problems.add("cost_model.runs_local must be true or false")
+        runs_local = True
+    return CostModel(float(money), int(p50 or 0), int(p95 or 0), runs_local)
+
+
+def _executable(
+    data: Mapping[str, Any], capability_class: CapabilityClass, problems: _Problems
+) -> tuple[Handler | None, tuple[Step, ...]]:
+    """A capability has a handler or steps, never both, decided by its class."""
+    raw_handler, raw_steps = data.get("handler"), data.get("steps")
+
+    if capability_class is CapabilityClass.COMPOSITE:
+        if raw_handler is not None:
+            problems.add("a COMPOSITE has steps, not a handler")
+        return None, _steps(raw_steps, problems)
+
+    if raw_steps is not None:
+        problems.add(f"steps are only valid on a COMPOSITE, not on a {capability_class}")
+    return _handler(raw_handler, capability_class, problems), ()
+
+
+def _handler(value: Any, capability_class: CapabilityClass, problems: _Problems) -> Handler | None:
+    if not isinstance(value, Mapping):
+        problems.add("handler is required and must be a mapping")
+        return None
+    unknown = set(value) - {"type", "entrypoint", "sandbox", "timeout_s"}
+    if unknown:
+        problems.add(f"handler: unknown field(s): {', '.join(sorted(unknown))}")
+
+    handler_type = value.get("type", "python")
+    if handler_type != "python":
+        problems.add(f"handler.type must be 'python', got {handler_type!r}")
+    entrypoint = _string(value.get("entrypoint"), "handler.entrypoint", problems)
+    if entrypoint and not _ENTRYPOINT.fullmatch(entrypoint):
+        problems.add(f"handler.entrypoint {entrypoint!r} must look like 'module.path:function'")
+
+    sandbox = value.get("sandbox", False)
+    if not isinstance(sandbox, bool):
+        problems.add("handler.sandbox must be true or false")
+        sandbox = False
+    timeout = value.get("timeout_s", 120.0)
+    if not isinstance(timeout, int | float) or isinstance(timeout, bool) or timeout <= 0:
+        problems.add("handler.timeout_s must be a positive number of seconds")
+        timeout = 120.0
+
+    module = entrypoint.split(":", 1)[0] if ":" in entrypoint else ""
+    if sandbox and module and not module.startswith(SANDBOXABLE_PREFIX):
+        problems.add(
+            f"handler.sandbox is true but {module!r} is outside {SANDBOXABLE_PREFIX!r}; "
+            "the sandbox allowlist would refuse it at run time"
+        )
+    if sandbox and capability_class is CapabilityClass.ACTION:
+        problems.add(
+            "an ACTION cannot be sandboxed: it needs COM, app launching and the real "
+            "filesystem. Review it instead (action-safety)"
+        )
+    return Handler(entrypoint, str(handler_type), sandbox, float(timeout))
+
+
+def _steps(value: Any, problems: _Problems) -> tuple[Step, ...]:
+    if isinstance(value, str) or not isinstance(value, Sequence) or not value:
+        problems.add("a COMPOSITE needs a non-empty steps list")
+        return ()
+
+    steps: list[Step] = []
+    seen: set[str] = set()
+    for position, item in enumerate(value):
+        where = f"steps[{position}]"
+        if not isinstance(item, Mapping):
+            problems.add(f"{where} must be a mapping")
+            continue
+        unknown = set(item) - {"id", "capability", "params", "produces"}
+        if unknown:
+            problems.add(f"{where}: unknown field(s): {', '.join(sorted(unknown))}")
+        step_id = _string(item.get("id"), f"{where}.id", problems)
+        if step_id and not _STEP_ID.fullmatch(step_id):
+            problems.add(f"{where}.id {step_id!r} must be a lowercase identifier")
+        if step_id in seen:
+            problems.add(f"{where}.id {step_id!r} is used twice")
+        seen.add(step_id)
+        capability = _string(item.get("capability"), f"{where}.capability", problems)
+        if capability and not _ID.fullmatch(capability):
+            problems.add(f"{where}.capability {capability!r} is not a capability id")
+        params = item.get("params", {})
+        if not isinstance(params, Mapping):
+            problems.add(f"{where}.params must be a mapping")
+            params = {}
+        produces = _str_tuple(item.get("produces", ()), f"{where}.produces", problems)
+        steps.append(Step(step_id, capability, dict(params), produces))
+    return tuple(steps)
+
+
+def _smoke_test(value: Any, problems: _Problems) -> SmokeTest | None:
+    if value is None:
+        return None
+    if not isinstance(value, Mapping):
+        problems.add("smoke_test must be a mapping")
+        return None
+    unknown = set(value) - {"fixture", "expect"}
+    if unknown:
+        problems.add(f"smoke_test: unknown field(s): {', '.join(sorted(unknown))}")
+    fixture = _string(value.get("fixture"), "smoke_test.fixture", problems)
+    expect = value.get("expect")
+    if not isinstance(expect, Mapping) or not expect:
+        problems.add("smoke_test.expect must be a non-empty mapping of assertions")
+        expect = {}
+    return SmokeTest(fixture, dict(expect))
+
+
+def _cross_field_rules(
+    *,
+    side_effects: SideEffectLevel,
+    reversible: bool,
+    confirmation: Confirmation,
+    capability_class: CapabilityClass,
+    handler: Handler | None,
+    requires_network: bool,
+    max_sensitivity: Sensitivity,
+    problems: _Problems,
+) -> None:
+    """Rules between fields. These are the safety boundary, so they are hard errors."""
+    if side_effects is SideEffectLevel.IRREVERSIBLE:
+        if reversible:
+            problems.add("side_effects is IRREVERSIBLE but reversible is true")
+        if confirmation is not Confirmation.ALWAYS_CONFIRM:
+            problems.add(
+                "side_effects is IRREVERSIBLE, so confirmation must be ALWAYS_CONFIRM "
+                "(invariant 6: never a remembered choice for irreversible work)"
+            )
+    if side_effects is SideEffectLevel.NETWORK and not requires_network:
+        problems.add("side_effects is NETWORK but requires_network is false")
+    if requires_network and max_sensitivity is Sensitivity.CRITICAL:
+        problems.add(
+            "max_sensitivity CRITICAL on a networked capability sends anything anywhere; "
+            "state NORMAL or HIGH explicitly (privacy-egress)"
+        )
+    if capability_class is CapabilityClass.TOOL and side_effects in {
+        SideEffectLevel.APP_STATE,
+        SideEffectLevel.IRREVERSIBLE,
+    }:
+        problems.add(f"a TOOL may not declare side_effects {side_effects}; that is ACTION work")
+    if capability_class is CapabilityClass.MODEL and handler is not None and handler.sandbox:
+        problems.add("a MODEL handler calls a provider; it is not sandboxed code")

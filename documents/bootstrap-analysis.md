@@ -47,8 +47,7 @@ Recurring clusters are dominated by **Python attachments** and answers that need
 
 ### 2. Starter-twelve swaps (≤ 4, each backed by a named cluster)
 
-- **Swap-out candidates** (zero matching questions): `pdf.extract_text`, `pdf.merge_split_rotate`, `xlsx.read_write_formula`.
-- **Swap-in candidates:** the recurring clusters with no starter match. Naming them needs the private report — **decision pending the owner's review**.
+**Decided 2026-09-16 — see `documents/starter-twelve-swaps.md` for the record and the re-measurement.** Three of the four allowed swaps were taken: `pdf.merge_split_rotate` → `code.context_bundle`, `xlsx.read_write_formula` → `notes.compose`, `media.convert` → `paper.fetch`. `pdf.extract_text` was kept despite scoring zero, as a component of `paper.fetch`. Tool-shaped share rose from 8% to 16% on the same data.
 
 ### 3. Local model tier (Phase 5 gate)
 
