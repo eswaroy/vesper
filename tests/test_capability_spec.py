@@ -313,3 +313,20 @@ def test_smoke_test_parses():
         tool(smoke_test={"fixture": "tests/fixtures/three_page.pdf", "expect": {"page_count": 3}})
     )
     assert spec.smoke_test.expect == {"page_count": 3}
+
+
+# ------------------------------------------------------------------ enums and services
+def test_an_enum_must_be_a_non_empty_list():
+    assert "enum must be a non-empty list" in problems(
+        with_property("output_path", {"type": "string", "enum": [], "default": "a"})
+    )
+
+
+def test_an_enum_default_must_be_one_of_its_values():
+    assert "is not one of its enum values" in problems(
+        with_property("output_path", {"type": "string", "enum": ["a", "b"], "default": "c"})
+    )
+
+
+def test_a_service_precondition_is_known():
+    assert parse(tool(preconditions=[{"service_available": "office"}])).preconditions

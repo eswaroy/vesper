@@ -1,0 +1,83 @@
+# doc.convert — universal document conversion. Highest value per hour in the project.
+# Engines by measurement: pdf2docx for PDF -> DOCX (LibreOffice loses tables), pandoc
+# for Markdown, a persistent LibreOffice listener for office formats (~340 ms warm,
+# ~3,900 ms per cold start). See src/vesper/capabilities/tools/documents.py.
+id: doc.convert
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Convert a document, spreadsheet or presentation file to another file format, such as PDF to Word or Word to PDF
+  examples:
+    - convert this pdf to word
+    - turn the docx into a pdf
+    - convert my powerpoint presentation to pdf
+    - change this excel file to csv
+    - export the document as html
+    - make report.pdf editable in word
+    - save this spreadsheet as a pdf
+  anti_examples:
+    - extract the text from this pdf
+    - get the form fields out of this pdf
+    - turn this markdown text into a word document
+    - what changed between these two versions of the file
+  triggers:
+    - regex: '\bconvert\b.+\.(pdf|docx?|odt|rtf|txt|html?|xlsx?|ods|csv|pptx?|odp|md)\b.*\b(to|into)\b'
+
+input_schema:
+  type: object
+  required: [source_path, target_format]
+  properties:
+    source_path: {type: string, format: file-path, must_exist: true}
+    target_format:
+      type: string
+      enum: [pdf, docx, odt, rtf, txt, html, xlsx, ods, csv, pptx, odp]
+    output_name: {type: string, default: '<source name>.<target_format>'}
+
+output_schema:
+  type: object
+  properties:
+    artifact: {type: file}
+    engine: {type: string}
+    target_format: {type: string}
+
+preconditions:
+  - file_exists: '{source_path}'
+  - service_available: office
+  - disk_free_mb: 100
+
+side_effects: FILESYSTEM_WRITE   # only inside vesper's run directory
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-09-17, 45 runs over 9 routes, end to end through the executor (service
+# check, sandbox, seven checks): p50 509 ms, p95 789 ms. PDF -> DOCX is the slowest
+# route (p50 928 ms). The first conversion of a session also pays ~2.6 s to start the
+# LibreOffice listener.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 510
+  latency_ms_p95: 790
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - file_exists
+  - output_non_empty
+  - output_format_matches_extension
+  - document_opens
+  - output_newer_than_source
+  - output_differs_from_source
+
+smoke_test:
+  fixture: tests/fixtures/report.docx
+  expect: {target_format: pdf, engine: libreoffice-listener}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.documents:convert
+  sandbox: true
+  timeout_s: 120
