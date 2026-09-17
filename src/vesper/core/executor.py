@@ -44,6 +44,7 @@ from vesper.capabilities.spec import CapabilityClass, CapabilitySpec, SpecError,
 from vesper.core.binaries import BinaryUnavailableError, resolve_binary
 from vesper.core.enums import Tier
 from vesper.core.paths import data_dir
+from vesper.core.services import ServiceUnavailableError, ensure_service
 from vesper.memory.traces import TraceRecord
 from vesper.safety.sandbox import (
     CodeTrust,
@@ -452,7 +453,14 @@ def _check_value(name: str, prop: Mapping[str, Any], value: Any) -> str | None:
     if not type_ok:
         return f"{name} should be {expected}, got {type(value).__name__}"
 
+    choices = prop.get("enum")
+    if choices is not None and value not in choices:
+        return f"{name} must be one of {', '.join(map(str, choices))}, not {value!r}"
+
     fmt = prop.get("format")
+    # An optional path left at its empty default means "not given", not a relative path.
+    if fmt in {"file-path", "dir-path"} and value == "" and prop.get("default") == "":
+        return None
     if fmt in {"file-path", "dir-path"}:
         path = Path(value)
         if not path.is_absolute():
@@ -504,6 +512,11 @@ def check_preconditions(
                 resolve_binary(target)
             except BinaryUnavailableError as error:
                 unmet.append(str(error))
+        elif kind == "service_available":
+            try:
+                ensure_service(target)  # starts it when it is down
+            except ServiceUnavailableError as error:
+                unmet.append(f"the {target} service is unavailable: {error}")
         elif kind == "disk_free_mb":
             probe = disk_root if disk_root.exists() else disk_root.anchor or Path.cwd()
             free_mb = shutil.disk_usage(probe).free // (1024 * 1024)
