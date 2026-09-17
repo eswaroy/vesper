@@ -19,6 +19,16 @@ def _soffice() -> Path:
     return tools_dir() / "libreoffice" / "program" / "soffice.com"
 
 
+def _soffice_service() -> Path:
+    # The GUI-subsystem executable: no console window when it runs as a listener.
+    return tools_dir() / "libreoffice" / "program" / "soffice.exe"
+
+
+def _office_python() -> Path:
+    # LibreOffice's bundled Python, the only interpreter with the ``uno`` module.
+    return tools_dir() / "libreoffice" / "program" / "python.exe"
+
+
 def _ffmpeg() -> Path:
     import imageio_ffmpeg  # the FFmpeg binary shipped inside .venv
 
@@ -33,6 +43,8 @@ def _pandoc() -> Path:
 
 KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "soffice": _soffice,
+    "soffice_service": _soffice_service,
+    "office_python": _office_python,
     "ffmpeg": _ffmpeg,
     "pandoc": _pandoc,
 }
