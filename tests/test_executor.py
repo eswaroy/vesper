@@ -385,3 +385,65 @@ def test_a_failure_records_its_reason_and_no_output(executor, source):
     fields = executor.execute(spec_for("explode"), {"source_path": str(source)}).as_trace_fields()
     assert "bad arithmetic" in fields["error"]
     assert "output_text" not in fields
+
+
+# ------------------------------------------------------------------ enums, optional paths, services
+def enum_spec():
+    data = tool(
+        id="demo.pick",
+        input_schema={
+            "type": "object",
+            "required": ["mode"],
+            "properties": {
+                "mode": {"type": "string", "enum": ["fast", "careful"]},
+                "base_path": {
+                    "type": "string",
+                    "format": "file-path",
+                    "must_exist": True,
+                    "default": "",
+                },
+            },
+        },
+        output_schema={"type": "object", "properties": {"answer": {"type": "string"}}},
+        preconditions=[],
+        verifier=["output_matches_schema"],
+    )
+    return CapabilitySpec.from_mapping(data, source="pick.yaml")
+
+
+def test_a_value_outside_the_enum_is_refused():
+    assert "mode must be one of fast, careful, not 'reckless'" in params_problems(
+        enum_spec(), {"mode": "reckless"}
+    )
+
+
+def test_an_optional_path_left_empty_means_not_given():
+    assert validate_params(enum_spec(), {"mode": "fast"}) == {"mode": "fast", "base_path": ""}
+
+
+def test_an_optional_path_that_is_given_is_still_checked():
+    assert "must be a full path" in params_problems(
+        enum_spec(), {"mode": "fast", "base_path": "relative.txt"}
+    )
+
+
+def test_an_unknown_service_is_an_unmet_precondition(source, tmp_path):
+    spec = replace(spec_for("write_text"), preconditions=({"service_available": "fax"},))
+    (problem,) = check_preconditions(
+        spec, {"source_path": str(source)}, offline=False, secrets_present=[], disk_root=tmp_path
+    )
+    assert "the fax service is unavailable" in problem and "not a known service" in problem
+
+
+def test_a_service_that_cannot_start_is_an_unmet_precondition(source, tmp_path, monkeypatch):
+    from vesper.core import services
+
+    def refuse():
+        raise services.ServiceUnavailableError("LibreOffice is not installed")
+
+    monkeypatch.setitem(services.SERVICES, "office", refuse)
+    spec = replace(spec_for("write_text"), preconditions=({"service_available": "office"},))
+    (problem,) = check_preconditions(
+        spec, {"source_path": str(source)}, offline=False, secrets_present=[], disk_root=tmp_path
+    )
+    assert problem == "the office service is unavailable: LibreOffice is not installed"

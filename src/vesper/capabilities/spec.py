@@ -62,6 +62,9 @@ PRECONDITION_TYPES: Mapping[str, type | tuple[type, ...]] = {
     "disk_free_mb": int,
     "network_available": bool,
     "secret_available": str,
+    # A long-running local service the capability needs (core/services.py). Checking it
+    # starts it when it is not running: that is the whole point of the precondition.
+    "service_available": str,
 }
 
 SCHEMA_TYPES = frozenset({"string", "integer", "number", "boolean", "array", "object", "file"})
@@ -444,6 +447,12 @@ def _schema(
             )
         if prop.get("must_exist") and prop_format not in {"file-path", "dir-path"}:
             problems.add(f"{where}.must_exist needs format file-path or dir-path")
+        if "enum" in prop:
+            choices = prop["enum"]
+            if isinstance(choices, str) or not isinstance(choices, Sequence) or not choices:
+                problems.add(f"{where}.enum must be a non-empty list")
+            elif "default" in prop and prop["default"] not in choices:
+                problems.add(f"{where}.default {prop['default']!r} is not one of its enum values")
         # An optional field without a default forces the extractor to invent a value.
         if needs_defaults and prop_name not in required and "default" not in prop:
             problems.add(f"{where} is optional and has no default")
