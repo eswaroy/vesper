@@ -13,6 +13,7 @@ from vesper.cli import analyze as analyze_cli
 from vesper.cli import ask as ask_cli
 from vesper.cli import capabilities as capabilities_cli
 from vesper.cli import importer as import_cli
+from vesper.cli import office as office_cli
 from vesper.cli import secrets as secrets_cli
 
 
@@ -27,6 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask_cli.register(subparsers)
     capabilities_cli.register(subparsers)
     import_cli.register(subparsers)
+    office_cli.register(subparsers)
     secrets_cli.register(subparsers)
     return parser
 
