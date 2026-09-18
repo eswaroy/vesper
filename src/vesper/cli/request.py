@@ -79,6 +79,47 @@ class AskThePerson:
         return None
 
 
+class AskToConfirm:
+    """The confirmation gate's question, asked at the terminal.
+
+    Shows what the person is saying yes to — the reasons, the exact files read, where
+    writes go, whether and how it can be undone, the cost — then asks. With no terminal
+    (a pipe, a script, a hook) it returns None and nothing runs.
+    """
+
+    def __init__(self, input_stream: Any = None, output: Any = None) -> None:
+        self.input = input_stream or sys.stdin
+        self.output = output or sys.stdout
+
+    def __call__(self, gate: Any) -> bool | None:
+        try:
+            interactive = bool(self.input.isatty())
+        except (AttributeError, ValueError):
+            interactive = False
+        if not interactive:
+            return None
+        print_gate(gate, file=self.output)
+        print("\nGo ahead? [y/N] ", end="", file=self.output)
+        self.output.flush()
+        return (self.input.readline() or "").strip().lower() in {"y", "yes"}
+
+
+def print_gate(gate: Any, file: Any = None) -> None:
+    """The plan the gate asks about, in the person's words."""
+    out = file or sys.stdout
+    if gate.reasons:
+        print(f"{gate.capability} asks first, because:", file=out)
+        for reason in gate.reasons:
+            print(f"  - {reason}", file=out)
+    else:
+        print(f"{gate.capability} would run without asking.", file=out)
+    for label, items in (("reads", gate.reads), ("writes", gate.writes)):
+        for item in items:
+            print(f"  {label:7} {item}", file=out)
+    print(f"  {'undo':7} {gate.undo}", file=out)
+    print(f"  {'cost':7} {gate.cost}", file=out)
+
+
 def register(subparsers: Any) -> None:
     """``vesper run <request>``, the explicit form of the bare request."""
     parser = subparsers.add_parser(
@@ -101,7 +142,13 @@ def _add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="show what would run, with the parameters, and stop",
+        help="show what would run: parameters, files read and written, undo, cost; then stop",
+    )
+    parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="answer yes to the confirmation, where one may be pre-approved "
+        "(never for irreversible work, which always asks at a terminal)",
     )
     parser.set_defaults(handler=cmd_request)
 
@@ -167,6 +214,8 @@ def cmd_request(args: argparse.Namespace) -> int:
             disambiguator=AskThePerson(),
             deliver_to=deliver_to,
             journal=journal,
+            confirm=AskToConfirm(),
+            pre_approved=args.yes,
         )
     return _report(outcome, args)
 
@@ -207,17 +256,32 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
         print("Nothing was run.")
         note(f"[trace {short}]")
         return EXIT_NEEDS_INPUT
+    if outcome.status == "dry_run":
+        print(f"Would run {spec.id} ({_purpose(spec)})")
+        _print_params(outcome.extraction)
+        print()
+        print_gate(outcome.gate)
+        if outcome.gate.required:
+            print("\nIt would ask you before running.")
+        note(f"[trace {short}]")
+        return 0
+    if outcome.status == "declined":
+        if outcome.gate.always and not sys.stdin.isatty():
+            print(f"{spec.id} needs your yes at a terminal: this cannot be pre-approved.")
+        else:
+            print("Nothing was run.")
+        note(f"[trace {short}]")
+        return EXIT_NEEDS_INPUT
     if outcome.status == "needs_input":
         extraction = outcome.extraction
         if args.dry_run:
             print(f"Would run {spec.id} ({_purpose(spec)})")
             _print_params(extraction)
-            if extraction.missing:
-                print("\nStill needed:")
-                for problem in extraction.problems:
-                    print(f"  - {problem}")
+            print("\nStill needed:")
+            for problem in extraction.problems:
+                print(f"  - {problem}")
             note(f"[trace {short}]")
-            return 0 if extraction.complete else EXIT_NEEDS_INPUT
+            return EXIT_NEEDS_INPUT
         print(f"{spec.id} is the right tool, but I need more:")
         for problem in extraction.problems:
             print(f"  - {problem}")
@@ -226,6 +290,11 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
         return EXIT_NEEDS_INPUT
 
     execution = outcome.execution
+    if outcome.status == "failed" and execution.succeeded:
+        print(f"{spec.id} worked, but the result could not be copied where you asked.")
+        _print_success(outcome, spec, args)
+        note(f"[trace {short}]")
+        return EXIT_FAILED
     if outcome.status == "failed":
         print(f"{spec.id} did not work: {execution.reason}")
         note(f"[trace {short}]")
