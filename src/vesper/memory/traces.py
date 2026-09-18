@@ -239,9 +239,23 @@ class TraceWriter:
         atexit.register(self.close)
 
     # ------------------------------------------------------------ request side
-    def submit(self, record: TraceRecord) -> bool:
-        """Queue a trace. Never blocks. Returns False if the record was dropped."""
-        return self._enqueue((_Kind.INSERT, record))
+    def submit(
+        self,
+        record: TraceRecord,
+        *,
+        vector: Sequence[float] | None = None,
+        vector_model: str | None = None,
+    ) -> bool:
+        """Queue a trace. Never blocks. Returns False if the record was dropped.
+
+        ``vector`` is an embedding the caller has *already* computed — the resolver
+        embeds every request to route it, so handing that vector over makes the trace
+        searchable at once for nothing. Without it, vectors wait for the writer's own
+        embedder, or for ``TraceStore.embed_pending``.
+        """
+        if vector is not None and vector_model is None:
+            raise ValueError("a supplied vector must name the model that produced it")
+        return self._enqueue((_Kind.INSERT, record, vector, vector_model))
 
     def record_feedback(
         self,
@@ -335,22 +349,38 @@ class TraceWriter:
     def _process(self, conn: sqlite3.Connection, batch: list[tuple[Any, ...]]) -> bool:
         stop = False
         inserts: list[TraceRecord] = []
+        supplied: list[tuple[str, Sequence[float], str]] = []
+
+        def drain() -> None:
+            """Write queued inserts and their vectors together.
+
+            Both, and in this order, before anything else in the batch is handled: a
+            flush that returned while vectors were still pending would let a reader
+            (``embed_pending``) see a row as unembedded and race the writer for it.
+            """
+            nonlocal inserts, supplied
+            if inserts:
+                self._guarded(self._write_inserts, conn, inserts)
+                inserts = []
+            if supplied:
+                self._guarded(self._write_vectors, conn, supplied)
+                supplied = []
+
         for item in batch:
             kind = item[0]
             if kind == _Kind.INSERT:
                 inserts.append(item[1])
+                if len(item) > 2 and item[2] is not None:
+                    supplied.append((item[1].id, item[2], item[3]))
                 continue
-            if inserts:  # write earlier inserts first, preserving queue order
-                self._guarded(self._write_inserts, conn, inserts)
-                inserts = []
+            drain()  # preserve queue order: earlier inserts land before this item
             if kind == _Kind.FEEDBACK:
                 self._guarded(self._write_feedback, conn, *item[1:])
             elif kind == _Kind.FLUSH:
                 item[1].set()
             elif kind == _Kind.STOP:
                 stop = True
-        if inserts:
-            self._guarded(self._write_inserts, conn, inserts)
+        drain()
         return stop
 
     def _guarded(self, func: Any, *args: Any) -> None:
@@ -388,6 +418,41 @@ class TraceWriter:
         self._count("written", len(written))
         if self._embedder is not None and written:
             self._embed(conn, [(row["id"], row["raw_text"]) for row in written])
+
+    def _write_vectors(
+        self, conn: sqlite3.Connection, items: list[tuple[str, Sequence[float], str]]
+    ) -> None:
+        """Store vectors the caller computed. A duplicate is skipped, never an error."""
+        written = 0
+        with transaction(conn):
+            for trace_id, vector, model in items:
+                if len(vector) != EMBEDDING_DIM:
+                    # A caller whose embedder does not match the store. Tracing must not
+                    # fail the request over it: drop the vector, count it, carry on. The
+                    # text is still there, so embed_pending can fix it later.
+                    self._count("embed_failed")
+                    logger.error(
+                        "trace %s: vector has %d dimensions, the store holds %d",
+                        trace_id,
+                        len(vector),
+                        EMBEDDING_DIM,
+                    )
+                    continue
+                exists = conn.execute(
+                    "SELECT 1 FROM trace_embeddings WHERE trace_id = ?", (trace_id,)
+                ).fetchone()
+                if exists:
+                    continue
+                conn.execute(
+                    "INSERT INTO trace_vec(trace_id, embedding) VALUES (?, ?)",
+                    (trace_id, serialize_float32(list(vector))),
+                )
+                conn.execute(
+                    "INSERT INTO trace_embeddings(trace_id, model, embedded_at) VALUES (?, ?, ?)",
+                    (trace_id, model, time.time()),
+                )
+                written += 1
+        self._count("embedded", written)
 
     def _embed(self, conn: sqlite3.Connection, items: list[tuple[str, str | None]]) -> None:
         items = [(trace_id, text) for trace_id, text in items if text]

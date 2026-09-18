@@ -1,0 +1,76 @@
+# text.diff_and_merge — what changed between two text files, and putting two sets of
+# changes back together. With base_path it is a three-way merge; conflicts are marked,
+# never guessed.
+id: text.diff_and_merge
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Compare two text files, or merge two versions against their common ancestor
+  examples:
+    - show me what changed between these two files
+    - diff the old and new config
+    - compare these two versions of the script
+    - merge these two versions against the original
+    - do a three-way merge of my copy and theirs
+    - combine both edits and mark anything that clashes
+  anti_examples:
+    - merge these two pdfs into one file
+    - combine these spreadsheets into one sheet
+    - what does this file do
+    - resolve the merge conflict in git for me
+  triggers:
+    - regex: '\bthree[- ]way merge\b'
+
+input_schema:
+  type: object
+  required: [left_path, right_path]
+  properties:
+    left_path: {type: string, format: file-path, must_exist: true}
+    right_path: {type: string, format: file-path, must_exist: true}
+    base_path: {type: string, format: file-path, default: ''}
+
+output_schema:
+  type: object
+  properties:
+    artifact: {type: file}
+    mode: {type: string}
+    conflicts: {type: integer}
+    added_lines: {type: integer}
+    removed_lines: {type: integer}
+    identical: {type: boolean}
+
+preconditions:
+  - file_exists: '{left_path}'
+  - file_exists: '{right_path}'
+  - disk_free_mb: 20
+
+side_effects: FILESYSTEM_WRITE   # only inside vesper's run directory
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-09-18: 20 runs end to end through the executor (sandbox, four checks).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 107
+  latency_ms_p95: 131
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - file_exists
+  - output_format_matches_extension
+  - diff_or_merge_matches_its_summary
+
+smoke_test:
+  fixture: tests/fixtures/notes.md
+  expect: {mode: diff}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.text:diff_and_merge
+  sandbox: true
+  timeout_s: 60

@@ -15,7 +15,7 @@ import hashlib
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 import httpx
 
@@ -193,3 +193,119 @@ def _attempt_records(parent: TraceRecord, cascade: CascadeResult | None) -> list
         )
         for attempt in cascade.attempts
     ]
+
+
+# ---------------------------------------------------------------- capability requests
+# `vesper "convert report.pdf to word"`: the Phase 1 path, which never calls a model.
+# Stages 1 intake, 4 sensitivity, 5 session, 6 resolution, 9 parameters, 13 execution
+# (the executor verifies inside stage 13) and 17 trace.
+
+RequestStatus = Literal[
+    "executed",  # ran and verified
+    "failed",  # ran and did not verify, or could not run
+    "needs_input",  # resolved, but a parameter is missing or ambiguous
+    "ambiguous",  # two capabilities too close to choose between
+    "no_capability",  # nothing here does this
+    "unavailable",  # a capability matched but is filtered out right now
+]
+
+
+@dataclass(frozen=True, slots=True)
+class RequestOutcome:
+    status: RequestStatus
+    trace_id: str
+    resolution: Any  # vesper.core.resolver.Resolution
+    extraction: Any = None  # vesper.core.parameters.Extraction
+    execution: Any = None  # vesper.core.executor.Execution
+
+
+def run_request(
+    text: str,
+    *,
+    registry: Any,
+    embedder: Any,
+    executor: Any,
+    writer: TraceWriter,
+    store: TraceStore,
+    gate: EgressGate,
+    cwd: Any = None,
+    dry_run: bool = False,
+    disambiguator: Any = None,
+    clock: Callable[[], float] = time.time,
+) -> RequestOutcome:
+    """Resolve a typed request, fill its parameters, run it, and record all of it."""
+    from vesper.core.parameters import extract
+    from vesper.core.resolver import Resolver, Verdict
+
+    started_at = clock()
+    started = time.perf_counter()
+    record = TraceRecord(entry_point=ENTRY_POINT, ts=started_at, side_effect_level=None)
+
+    # Stage 4: sensitivity. Nothing leaves the machine on this path, but a pasted
+    # traceback can carry a credential, and the trace store must never hold one.
+    stage = time.perf_counter()
+    sensitivity = gate.classify(text)
+    record.add_stage_latency("4_sensitivity", (time.perf_counter() - stage) * 1000)
+    record.sensitivity = sensitivity.level
+    record.retention_class = RetentionClass(sensitivity.level.value)
+    record.raw_text = sensitivity.mask_critical(text)
+
+    # Stage 5: session
+    stage = time.perf_counter()
+    record.session_id = _session_and_signals(
+        record, writer, store, request_hash(record.raw_text, gate.redactor), started_at
+    )
+    record.add_stage_latency("5_session", (time.perf_counter() - stage) * 1000)
+
+    # Stage 6: resolution
+    stage = time.perf_counter()
+    vector = embedder.embed([text])[0]
+    resolver = Resolver(registry, disambiguator=disambiguator)
+    resolution = resolver.resolve(text, vector, sensitivity=sensitivity.level)
+    record.add_stage_latency("6_resolution", (time.perf_counter() - stage) * 1000)
+    for name, value in resolution.as_trace_fields().items():
+        setattr(record, name, value)
+
+    status: RequestStatus = {
+        Verdict.CLARIFY: "ambiguous",
+        Verdict.NO_CAPABILITY: "no_capability",
+        Verdict.UNAVAILABLE: "unavailable",
+        Verdict.MULTI_STEP: "no_capability",  # composites are not on this path in Phase 1
+    }.get(resolution.verdict, "executed")
+    extraction = execution = None
+
+    if resolution.verdict is Verdict.DISPATCH:
+        spec = resolution.capability
+        record.side_effect_level = spec.side_effects
+        # Stage 9: parameters, from rules only — Phase 1 makes no model calls.
+        stage = time.perf_counter()
+        extraction = extract(spec, text, cwd=cwd)
+        record.add_stage_latency("9_parameters", (time.perf_counter() - stage) * 1000)
+        record.params_json = dict(extraction.params)
+
+        if not extraction.complete:
+            status = "needs_input"
+            record.error = "missing parameter(s): " + ", ".join(extraction.missing)
+        elif dry_run:
+            status = "needs_input"  # nothing ran, and the trace must not claim otherwise
+            record.error = "dry run: not executed"
+        else:
+            # Stage 13: execution. The executor verifies before it returns.
+            stage = time.perf_counter()
+            execution = executor.execute(spec, extraction.params)
+            record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
+            for name, value in execution.as_trace_fields().items():
+                setattr(record, name, value)
+            status = "executed" if execution.succeeded else "failed"
+    elif resolution.verdict is not Verdict.DISPATCH:
+        record.error = resolution.reason
+
+    # Stage 17: trace. The vector computed for routing is handed over rather than
+    # recomputed later: the trace is searchable from the moment it is written.
+    record.latency_ms_total = round((time.perf_counter() - started) * 1000)
+    writer.submit(record, vector=vector, vector_model=getattr(embedder, "model_name", None))
+    if execution is not None:
+        for attempt in execution.attempt_records(record):
+            writer.submit(attempt)
+
+    return RequestOutcome(status, record.id, resolution, extraction, execution)

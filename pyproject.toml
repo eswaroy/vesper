@@ -18,6 +18,7 @@ dependencies = [
     "tokenizers>=0.19",   # tokenizer for the embedding model
     "numpy>=1.26",
     "scikit-learn>=1.5",  # HDBSCAN clustering and c-TF-IDF keywords (task analysis)
+    "pathspec>=1.0",      # .gitignore matching, git's own semantics (code.context_bundle)
 ]
 
 [project.optional-dependencies]
@@ -46,7 +47,11 @@ where = ["src"]
 
 # CapabilitySpec YAML ships with the package: a capability is a spec plus a handler.
 [tool.setuptools.package-data]
-vesper = ["capabilities/specs/**/*.yaml", "capabilities/specs/**/*.yml"]
+vesper = [
+    "capabilities/specs/**/*.yaml",
+    "capabilities/specs/**/*.yml",
+    "eval/golden/*.yaml",  # the golden set travels with the code it scores
+]
 
 # ---------------------------------------------------------------- ruff
 [tool.ruff]
