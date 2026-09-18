@@ -160,9 +160,13 @@ def check_composite_references(specs: Iterable[CapabilitySpec]) -> list[str]:
 
 
 def check_fixtures(specs: Iterable[CapabilitySpec], home: Path) -> list[str]:
-    """Return one message per smoke-test fixture missing from disk."""
+    """Return one message per smoke-test fixture missing from disk.
+
+    A fixture may be a directory: a capability whose input is a folder
+    (``code.context_bundle``) needs a tree to smoke-test against, not a file.
+    """
     return [
         f"{spec.id}: smoke_test fixture not found: {spec.smoke_test.fixture}"
         for spec in specs
-        if spec.smoke_test is not None and not (home / spec.smoke_test.fixture).is_file()
+        if spec.smoke_test is not None and not (home / spec.smoke_test.fixture).exists()
     ]
