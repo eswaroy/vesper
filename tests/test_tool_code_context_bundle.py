@@ -1,5 +1,6 @@
 """code.context_bundle: a pasteable project bundle that cannot carry a credential."""
 
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -25,8 +26,20 @@ def spec():
 
 @pytest.fixture
 def bundled(tmp_path, monkeypatch):
+    """The committed fixture plus the files git will not store.
+
+    ``debug.log`` and ``build/`` are ignored by the fixture's own .gitignore, so they
+    cannot be committed — and a test that depends on files missing from a fresh clone
+    passes only on the machine that wrote them. They are made here instead.
+    """
+    project = tmp_path / "sample_project"
+    shutil.copytree(SAMPLE, project)
+    (project / "debug.log").write_text("noise\n", encoding="utf-8")
+    (project / "build").mkdir()
+    (project / "build" / "out.txt").write_text("compiled\n", encoding="utf-8")
+
     monkeypatch.chdir(tmp_path)
-    result = context_bundle(str(SAMPLE))
+    result = context_bundle(str(project))
     return result, (tmp_path / result["artifact"]).read_text(encoding="utf-8")
 
 
