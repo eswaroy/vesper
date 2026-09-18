@@ -234,13 +234,16 @@ The plan estimates **$25–60/month** at about 100 requests/day *if everything w
 
 Verify each binary against a real file, not a hello-world:
 
-- [ ] `soffice --headless --convert-to docx` on a **3-page PDF with a table** — check the table survives
-- [ ] `pandoc` markdown → docx
-- [ ] `ffmpeg` a short video transcode
-- [ ] `tesseract` on a real screenshot
-- [ ] `ripgrep` over your documents folder
-- [ ] Python 3.12 venv, `ruff`, `pytest`, `pre-commit`
-- [ ] `sqlite-vec` and `FTS5` load in your Python build — **test this explicitly**, it is a common Windows snag
+- [x] `soffice --headless --convert-to docx` on a **3-page PDF with a table** — table **lost** (positioned text boxes), so PDF → DOCX uses pdf2docx instead: 2,036 ms and the table survives
+- [x] `pandoc` markdown → docx — 69 ms, table preserved
+- [x] `ffmpeg` a short video transcode — 1,059 ms
+- [ ] `tesseract` on a real screenshot — **deferred to Phase 4**, where OCR is first needed (`pdf.extract_text` refuses a scan with that reason today)
+- [ ] `ripgrep` over your documents folder — **deferred to Phase 2**, with `fs.search`
+- [x] Python 3.12 venv, `ruff`, `pytest`, `pre-commit`
+- [x] `sqlite-vec` and `FTS5` load in your Python build — both verified, including extension loading
+
+Done 2026-09-15; numbers and the decisions they forced are in `week0-spike-results.md`. The
+per-call LibreOffice cost (≈6.5 s) is what drove the listener in Phase 1: ~0.5 s warm.
 
 Record the actual p50 latency of each. These numbers become your first `cost_model` entries instead of guesses.
 
