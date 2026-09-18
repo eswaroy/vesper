@@ -1,0 +1,89 @@
+"""Formatting an evaluation. Text for a person, a dict for anything automated.
+
+The failures are printed in full, always. A score with the failing entries hidden
+behind a flag is a score nobody acts on.
+"""
+
+from vesper.eval.runner import (
+    CLARIFIED,
+    FALSE_DISPATCH,
+    MISSED,
+    WRONG_CAPABILITY,
+    EvalReport,
+)
+
+_OUTCOME_LABEL = {
+    WRONG_CAPABILITY: "wrong capability",
+    FALSE_DISPATCH: "false dispatch",
+    MISSED: "missed",
+    CLARIFIED: "asked instead",
+}
+
+
+def format_report(report: EvalReport) -> str:
+    resolve_p50, resolve_p95 = report.resolve_latency()
+    lines = [
+        f"golden set: {report.golden_source}",
+        f"{report.total} entries — {len(report.positives)} should dispatch, "
+        f"{len(report.negatives)} should not",
+        "",
+        f"  routing accuracy      {_pct(report.routing_accuracy)}   "
+        f"({_count(report.results, lambda r: r.routed_correctly)}/{report.total})",
+        f"  recall@1              {_pct(report.recall_at_1)}   "
+        f"({_count(report.positives, lambda r: r.routed_correctly)}/{len(report.positives)})",
+        f"  false dispatch        {_pct(report.false_dispatch_rate)}   "
+        "(wrong execution is worse than no match)",
+        f"  refusal accuracy      {_pct(report.refusal_accuracy)}   "
+        f"({_count(report.negatives, lambda r: r.routed_correctly)}/{len(report.negatives)})",
+        f"  asked to clarify      {_pct(report.clarify_rate)}",
+        f"  resolve latency       p50 {resolve_p50:.2f} ms   p95 {resolve_p95:.2f} ms",
+    ]
+
+    if report.execution_results:
+        execute_p50, execute_p95 = report.execution_latency()
+        succeeded = _count(report.execution_results, lambda r: bool(r.executed_correctly))
+        lines += [
+            "",
+            f"  executed              {len(report.execution_results)} entries, "
+            f"{succeeded} verified",
+            f"  end to end            {_pct(report.end_to_end_rate)}",
+            f"  execution latency     p50 {execute_p50:.0f} ms   p95 {execute_p95:.0f} ms",
+        ]
+    lines += ["", "  model calls           0"]
+
+    if report.failures:
+        asked = len(report.failures) - len(report.regressions)
+        lines += [
+            "",
+            f"failures ({len(report.failures)}): {len(report.regressions)} wrong, "
+            f"{asked} asked instead of deciding (safe, and not a gate failure)",
+        ]
+        for result in report.failures:
+            expected = result.entry.capability or result.entry.verdict
+            got = result.capability or result.verdict
+            label = _OUTCOME_LABEL.get(result.outcome, result.outcome)
+            if result.executed_correctly is False:
+                label = f"execution {result.execution_status}"
+            lines.append(f"  {result.entry.id:10} {label:18} expected {expected}, got {got}")
+            lines.append(f"             {_first_line(result.reason)}")
+            lines.append(f"             request: {_clip(result.entry.request, 88)}")
+    else:
+        lines += ["", "no failures"]
+    return "\n".join(lines)
+
+
+def _pct(value: float) -> str:
+    return f"{value * 100:5.1f}%"
+
+
+def _count(results, predicate) -> int:
+    return sum(1 for result in results if predicate(result))
+
+
+def _first_line(reason: str) -> str:
+    return _clip(reason.strip().splitlines()[0] if reason.strip() else "-", 88)
+
+
+def _clip(text: str, width: int) -> str:
+    flat = " ".join(text.split())
+    return flat if len(flat) <= width else flat[: width - 1] + "…"
