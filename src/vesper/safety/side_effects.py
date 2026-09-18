@@ -688,7 +688,11 @@ def assess(text: str, declared: SideEffectLevel | None = None) -> SideEffectAsse
     Effective level = max(declared, predicted). The request can raise a capability's
     level and can never lower it.
     """
-    result = classify(text)
+    return combine(classify(text), declared)
+
+
+def combine(result: RuleResult, declared: SideEffectLevel | None) -> SideEffectAssessment:
+    """An already-classified request against a capability's declared level."""
     return SideEffectAssessment(
         level=highest(declared, result.level),
         declared=declared,
