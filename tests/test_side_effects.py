@@ -14,6 +14,7 @@ from vesper.core.enums import SideEffectLevel as L
 from vesper.safety.side_effects import (
     RULES,
     RULES_VERSION,
+    Mood,
     assess,
     classify,
     highest,
@@ -65,16 +66,89 @@ def test_when_rules_disagree_the_higher_level_wins():
     assert "move" in result.signals
 
 
+@pytest.mark.parametrize("text", ["don't delete anything", "never send this to anyone"])
+def test_negation_is_not_parsed(text):
+    assert classify(text).level is L.IRREVERSIBLE
+
+
+# ------------------------------------------------------------------ mood (v2)
 @pytest.mark.parametrize(
     "text",
     [
-        "don't delete anything",  # negation is not parsed
-        "how do I delete a git branch",  # a question is not told apart from an order
-        "never send this to anyone",
+        "how do I delete a git branch",  # a how-to question asks for words
+        "what does git push --force do",
+        "should I uninstall the old version first?",
+        "I installed it with pip but I still get ModuleNotFoundError",  # a report
+        "I will move the project to the cloud myself",  # the person's own plan
+        "explain how to kill a process on a port",  # a request for text
+        "give me the code to delete files older than a week",
+        "replace foo with bar in the above code and return the whole code",
+        "Question 5 Which of these execute instructions? 1 point",  # a pasted quiz
     ],
 )
-def test_negation_and_questions_still_over_classify(text):
+def test_questions_reports_and_requests_for_text_change_nothing(text):
+    assert classify(text).level is L.NONE
+
+
+@pytest.mark.parametrize(
+    ("text", "level"),
+    [
+        ("where is my resume", L.FILESYSTEM_READ),  # answering can require looking
+        ("what is on https://example.org", L.NETWORK),
+        ("direct links to download the dataset", L.NETWORK),  # links need fetching
+        ("give it in pdf format", L.FILESYSTEM_WRITE),  # a file is not text
+        ("write the report to notes.docx", L.FILESYSTEM_WRITE),
+    ],
+)
+def test_questions_and_text_requests_still_count_looking_and_files(text, level):
+    assert classify(text).level is level
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "write the mail and send it to the team",  # a new instruction inside a text request
+        "if the folder is empty, delete it",  # a condition, then an instruction
+        "how much space is left? delete the temp folder",
+        "how do I free up space, please delete the temp folder",
+        "the build folder is huge, remove it",
+        "I need to go back to the previous version",
+    ],
+)
+def test_an_instruction_inside_another_mood_still_counts(text):
     assert classify(text).level is L.IRREVERSIBLE
+
+
+def test_a_verb_list_inside_a_how_to_question_stays_a_question():
+    result = classify("how do I delete, move and rename files")
+    assert result.level is L.NONE
+    assert set(result.moods) == {Mood.QUESTION}
+
+
+def test_pasted_transcripts_and_code_are_not_the_request():
+    transcript = (
+        "C:\\project>git push -u origin main\n"
+        "To https://example.org/repo.git\n"
+        " ! [rejected]        main -> main (fetch first)\n"
+        "error: failed to push some refs\n"
+        "\n"
+        "why does this happen"
+    )
+    assert classify(transcript).level is L.NONE
+    code = "import shutil\nshutil.rmtree(path)  # delete everything\n\nexplain this code"
+    assert classify(code).level is L.NONE
+
+
+def test_a_bare_command_is_an_instruction():
+    assert classify("rm -rf build").level is L.IRREVERSIBLE
+
+
+def test_mood_lowers_the_words_never_the_spec():
+    # A pasted push error sent to a read-only diagnosis: the spec is the floor.
+    assessment = assess("! [rejected] main -> main\nerror: failed to push", L.FILESYSTEM_READ)
+    assert assessment.level is L.FILESYSTEM_READ
+    # And a question about deleting, sent to a capability that deletes, still confirms.
+    assert assess("how do I delete these", L.IRREVERSIBLE).level is L.IRREVERSIBLE
 
 
 def test_nothing_fires_on_plain_questions():
@@ -98,7 +172,9 @@ CANONICAL = {
     "database": "drop table users",
     "payment": "pay the invoice",
     "account": "change my password",
+    "revert": "roll back to the previous version",
     "open_app": "launch excel",
+    "close_app": "close the browser",
     "in_app": "show it in file explorer",
     "system_state": "remind me at five",
     "move": "rename the photos",
@@ -106,6 +182,7 @@ CANONICAL = {
     "create_file": "make a new folder called archive",
     "save": "save it as notes",
     "transform_file": "unzip the archive",
+    "produce_file": "give it in pdf format",
     "edit_file": "update the readme",
     "download": "download the dataset",
     "version_control": "commit everything",
@@ -114,6 +191,7 @@ CANONICAL = {
     "web": "look it up online",
     "find": "where is my resume",
     "local_file": r"what is in C:\projects\notes.txt",
+    "machine_state": "list the saved wifi passwords",
 }
 
 
@@ -138,6 +216,17 @@ def test_each_rule_fires_on_its_canonical_instruction(rule):
         ("empty my downloads", L.IRREVERSIBLE),
         ("make some space on this drive", L.IRREVERSIBLE),
         ("dedupe my photos", L.IRREVERSIBLE),
+        # v2 categories: the five v1 missed on its held-out sample
+        ("close google", L.APP_STATE),
+        ("save the file and exit", L.APP_STATE),
+        ("join two excel files in access", L.APP_STATE),
+        ("do it in the photo editor app", L.APP_STATE),
+        ("generate images for the loan example", L.FILESYSTEM_WRITE),
+        ("return them in pdf format", L.FILESYSTEM_WRITE),
+        ("wifi passwords saved on my device", L.FILESYSTEM_READ),
+        ("use the core file for reference", L.FILESYSTEM_READ),
+        ("@web search the documents required", L.NETWORK),
+        ("take it back to the previous state", L.IRREVERSIBLE),
         ("open source licences explained", L.NONE),  # "open source" is not opening anything
         ("does my core file cover this", L.FILESYSTEM_READ),  # words between: still a file
         ("answer from the above pdf", L.FILESYSTEM_READ),
@@ -164,6 +253,7 @@ def test_trace_detail_names_the_rules_version():
         "effective": "IRREVERSIBLE",
         "raised": True,
         "signals": ["delete"],
+        "moods": ["instruction"],
         "rules_version": RULES_VERSION,
     }
     assert re.fullmatch(r"[0-9a-f]{12}", RULES_VERSION)

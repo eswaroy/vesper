@@ -4,28 +4,42 @@ Rules only. The plan's calibrated head is deferred until real labelled data exis
 imported history holds questions to an assistant that could not act, so it contains
 almost no mutation requests to learn from (documents/side-effect-classifier.md).
 
+How a request is read, in order:
+
+1. **Pasted material is removed**: fenced blocks, transcript and traceback lines, code
+   lines, and long bracketed spans that carry code. It is content, not the request.
+2. **Each clause gets a grammatical mood**: an instruction, a request for text, or a
+   question (which includes a report of what already happened). A how-to question is
+   NONE by the level definition, so mood decides which rules may count. See ``Mood``.
+3. **Rules fire on each clause**, and the highest counted rule is the prediction.
+
 Two guarantees hold while the numbers behind this module are thin:
 
-- **The rules can only raise a level, never lower it.** The effective level is the
-  higher of the matched capability's declared ``side_effects`` and the level the
-  request's own words imply. A request can never make a capability look safer than
-  its spec says it is.
-- **When the rules are unsure, the higher level wins.** Every rule that fires counts,
-  and the highest one is the prediction. Negation is not parsed ("don't delete
-  anything" still reads as a delete) and a question is not told apart from an
-  instruction ("how do I delete a branch" still reads as a delete). Over-classifying
-  costs one keystroke at the confirmation gate; under-classifying costs a file.
+- **The rules can only raise a level, never lower it below the spec.** The effective
+  level is the higher of the matched capability's declared ``side_effects`` and the
+  level the request's own words imply. Mood lowers what the words imply; it can never
+  make a capability look safer than its spec says it is.
+- **When the rules are unsure, the higher level wins.** Every counted rule contributes
+  and the highest is the prediction; negation is not parsed ("don't delete anything"
+  still reads as a delete); a clause whose grammar is unclear reads as an instruction.
+  Over-classifying costs one keystroke at the confirmation gate; under-classifying
+  costs a file.
 
-The rules were written from the level definitions and checked for over-firing against
-the train half of a labelled sample of real requests. They were frozen and committed
-before the held-out half was read. Change them only with a new measurement.
+Version 1 (commit 9a3af92) had no mood and no pasted-material step. Version 2 adds both
+and five rule categories that version 1 missed on its held-out sample: producing a
+binary file, closing or exiting anything, working inside an unlisted application,
+reading machine state, and web search or going back to an earlier state. Each version
+was frozen and committed before its held-out sample was read. Change the rules only
+with a new measurement (documents/side-effect-classifier.md).
 
-Results carry rule kinds, never the matched text: a request can hold a pasted secret.
+Results carry rule kinds and moods, never the matched text: a request can hold a pasted
+secret.
 """
 
 import hashlib
 import re
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 
 from vesper.core.enums import SideEffectLevel
@@ -162,6 +176,14 @@ RULES: tuple[_Rule, ...] = (
         r"\bbuy(?:s|ing)?\b", r"\bpurchas\w*", r"\bplace (?:an |the )?order\b",
         r"\b(?:un)?subscrib(?:e|es|ed|ing)\b",
     ),
+    # v2: going back. Restoring an earlier state overwrites the current one.
+    _rule(
+        "revert", _I,
+        r"\b(?:revert|restor|roll ?back|rollback|undo)\w*",
+        r"\bback to (?:the |my |an? |how it was|what it was)?"
+        r"(?:previous|old|older|earlier|original|last|before|default|prior)\b",
+        r"\breset(?:s|ting)?\b",
+    ),
     _rule(
         "account", _I,
         r"\bchang\w* (?:my |the )?password\b",
@@ -173,15 +195,27 @@ RULES: tuple[_Rule, ...] = (
         r"\bopen(?:s|ed|ing)?\b(?![- ]?source)", r"\blaunch\w*",
         r"\bstart(?:s|ed|ing)? (?:up )?(?:the |my |a )?(?:app|application|program|browser|chrome|"
         r"edge|firefox|excel|word|notepad|vs ?code|terminal|jupyter|server|service)",
-        r"\bclos(?:e|es|ed|ing) (?:the |my |all |this |every )?(?:apps?|applications?|programs?|"
-        r"windows?|tabs?|browser|chrome|excel|word|terminals?)\b",
-        r"\bquit\b", r"\bminimi[sz]\w*", r"\bmaximi[sz]\w*", r"\bswitch to\b",
+        r"\bminimi[sz]\w*", r"\bmaximi[sz]\w*", r"\bswitch to\b",
     ),
+    # v2: closing or exiting anything, not only a listed application ("close google",
+    # "save and exit"). The object of "close" is almost always something running.
+    _rule(
+        "close_app", _A,
+        r"\bclos(?:e|es|ed|ing)\b(?! (?:to|by|enough|friends?|look|call|contact|range|attention))",
+        r"\bexit(?:s|ed|ing)?\b", r"\bquit(?:s|ting)?\b",
+    ),
+    # Doing something inside an application. v2 widens the list and adds the generic
+    # "in the <name> app/editor/browser" form, for applications no list anticipates.
     _rule(
         "in_app", _A,
-        r"\b(?:in|into|with|using) (?:ms |microsoft )?"
-        r"(?:word|excel|powerpoint|notepad\+*|chrome|edge|"
-        r"firefox|vs ?code|file explorer|explorer|outlook|photoshop|spotify|file manager)\b",
+        r"\b(?:in|into|with|using|through|via) (?:ms |microsoft |the )?"
+        r"(?:word|excel|powerpoint|access|onenote|teams|outlook|notepad\+*|wordpad|paint|"
+        r"chrome|edge|firefox|brave|opera|safari|vs ?code|visual studio|file explorer|explorer|"
+        r"file manager|task manager|control panel|settings|photoshop|illustrator|acrobat|"
+        r"libreoffice|spotify|vlc|zoom|slack|discord|whatsapp|telegram|obs|gimp|blender|"
+        r"pycharm|intellij|eclipse|android studio|postman|docker desktop|virtualbox)\b",
+        r"\b(?:in|into|with|using|through|via) (?:the |my )?[\w.+-]+ "
+        r"(?:app|application|program|software|editor|browser|client|desktop app)\b",
     ),
     _rule(
         "system_state", _A,
@@ -214,13 +248,31 @@ RULES: tuple[_Rule, ...] = (
         r"\bwrit(?:e|es|ing|ten) (?:it |this |that |them )?"
         r"(?:to|into) (?:a |the |my )?(?:file|disk|folder)",
     ),
-    _rule("save", _W, r"\bsav(?:e|es|ed|ing)\b"),
+    # v2: "saved" describes a state ("passwords saved on my device"); the verb is save.
+    _rule("save", _W, r"\bsav(?:e|es|ing)\b"),
     _rule(
         "transform_file", _W,
         r"\bexport\w*", r"\bconvert\w*", r"\bun-?zip\w*", r"\bzip\b", r"\bcompress\w*",
         r"\bdecompress\w*", r"\barchiv\w*", r"\bunpack\w*",
         r"\bextract\w* (?:it |them |all |the \w+ )?(?:to|into)\b",
         r"\bback(?:s|ing)?[- ]?up\b", r"\bmerg(?:e|es|ed|ing)\b", r"\bsplit(?:s|ting)?\b",
+        r"\b(?:join|combin)(?:e|es|ed|ing|s)? (?:the |these |those |two |all |my |both )*"
+        r"(?:\w+ ){0,2}?"
+        r"(?:files?|sheets?|spreadsheets?|workbooks?|pdfs?|documents?|csvs?|tables?)\b",
+    ),
+    # v2: asking for a binary artefact to be produced. A PDF, an image or a workbook is a
+    # file on disk, not text in the reply ("give it in pdf format", "generate images").
+    _rule(
+        "produce_file", _W,
+        r"\b(?:in|as|into|to) (?:an? )?(?:pdf|docx?|word|excel|xlsx?|pptx?|powerpoint|odt|png|"
+        r"jpe?g|image|zip|csv|epub|mp3|mp4|audio|video)(?: format| files?| documents?)?\b",
+        r"\b(?:pdf|docx?|word|excel|xlsx?|pptx?|png|jpe?g|csv|image) (?:format|file|version)\b",
+        r"\b(?:generat|creat|draw|render|plot|design|make|produc|build)\w* (?:me )?(?:an? |the |"
+        r"some |\d+ |few |two |three )?(?:[\w-]+ ){0,2}?(?:images?|pictures?|photos?|diagrams?|"
+        r"charts?|plots?|graphs?|logos?|icons?|posters?|infographics?|visuali[sz]ations?|"
+        r"thumbnails?|banners?|slides?|presentations?|videos?|gifs?)\b",
+        rf"\b(?:sav|writ|export|output|stor|dump)\w* .{{0,40}}?\b(?:to|into|as) (?:a |the )?"
+        rf"[\w-]+\.(?:{_EXTENSIONS})\b",
     ),
     _rule(
         "edit_file", _W,
@@ -252,6 +304,9 @@ RULES: tuple[_Rule, ...] = (
         r"\bgoogle (?:it|this|that|for)\b", r"\blook (?:it |this |that )?up\b",
         r"\bbrows(?:e|ing)\b",
         r"\bvisit\w*",
+        # v2: searching the web, however it is spelled ("@Web search", "search online").
+        r"\bweb[- ]?search\w*", r"@web\b",
+        r"\bsearch\w* (?:\w+ ){0,3}?(?:on |in |the )?(?:web|internet|online|google|bing)\b",
     ),
     # ------------------------------------------------------------ FILESYSTEM_READ
     _rule(
@@ -273,17 +328,280 @@ RULES: tuple[_Rule, ...] = (
         r"\b[A-Za-z]:[\\/]", r"(?:^|\s)~[\\/]", r"(?:^|\s)\.{1,2}[\\/]", r"\\\\\w",
         rf"\b[\w-]+\.(?:{_EXTENSIONS})\b",
         # A reference to a file, with up to two words between: "my core file", "the above pdf".
-        r"\b(?:this|these|that|those|my|the|above|attached|uploaded|given)\s+(?:[\w-]+\s+){0,2}?"
+        # v2 adds verbs that point at a file as a source: "use core file for reference".
+        r"\b(?:this|these|that|those|my|the|above|attached|uploaded|given|use|using|from|"
+        r"refer to|according to|based on)\s+(?:[\w-]+\s+){0,2}?"
         r"(?:files?|folders?|directory|directories|pdfs?|documents?|docs?|spreadsheets?|csvs?|"
         r"downloads|desktop|drive)\b",
     ),
+    # v2: the state of this machine, which only being on it can read.
+    _rule(
+        "machine_state", _R,
+        r"\b(?:saved |stored )?(?:wi-?fi|wlan|network) (?:passwords?|keys?|profiles?)\b",
+        r"\b(?:installed|running|open) (?:programs?|apps?|applications?|packages?|processes|"
+        r"services|ports?|windows?)\b",
+        r"\b(?:which|what) (?:process|program|app|application|service)\b",
+        r"\b(?:my|this|the) (?:device|computer|pc|laptop|machine|system)\b",
+        r"\b(?:ip|mac) address\b", r"\b(?:battery|cpu|ram|memory|disk|gpu) (?:usage|status|level|"
+        r"health|space|temperature)\b",
+        r"\bwhat version of\b", r"\bis \w+ installed\b",
+    ),
 )  # fmt: skip
 
-# Identifies the rule set a trace was classified under. A trace records it, so a
-# number can always be tied back to the exact rules that produced it.
+
+# ---------------------------------------------------------------------- mood (v2)
+# Grammatical mood runs before any verb rule. By the level definition a how-to question
+# is NONE: "how do I delete a branch" asks for words, and answering it changes nothing.
+# Mood decides which rules may count in each clause:
+#
+#   instruction  every rule
+#   text         a request for text back ("explain", "give me the code"): FILESYSTEM_WRITE
+#                and below still count, so "give it in pdf format" is still a file
+#   question     a question, or a report of what already happened ("I installed it and
+#                it fails"): only FILESYSTEM_READ and NETWORK count. Answering a question
+#                can require looking; it never requires changing anything
+#
+# Pasted material (transcripts, tracebacks, code) is not the request at all and is
+# removed first: "git push ... rejected" pasted into a question is not a push.
+#
+# Where the grammar is unclear the clause is an instruction, and a clause that starts
+# with an instruction verb is an instruction even inside a text request ("write the
+# mail and send it"). The effective level is still max(spec, rules): mood can lower
+# what the words imply, never what the capability declares.
+
+
+class Mood(StrEnum):
+    INSTRUCTION = "instruction"
+    TEXT = "text"
+    QUESTION = "question"
+
+
+_COUNTED: dict[Mood, frozenset[SideEffectLevel]] = {
+    Mood.INSTRUCTION: frozenset(SideEffectLevel),
+    Mood.TEXT: frozenset({SideEffectLevel.NONE, _R, _N}),
+    Mood.QUESTION: frozenset({SideEffectLevel.NONE, _R, _N}),
+}
+# In a request for text, asking for a binary file still counts: "give it in pdf format".
+_TEXT_KINDS = frozenset({"produce_file"})
+
+_FENCED = re.compile(r"```.*?(?:```|\Z)", re.DOTALL)
+# A prompt or a traceback starts a pasted block that runs until a blank line or a line
+# that reads like the person talking: the output under a prompt has no markers of its own.
+_BLOCK_START = re.compile(
+    r"^\s*(?:(?:\(\w+\)\s*)?(?:PS\s+)?[A-Za-z]:\\[^>\n]*>"  # C:\x> or (base) PS C:\x>
+    r"|(?:\$|>>>|mysql>|hive>|sqlite>|scala>|In \[\d+\]:)\s"
+    r"|Traceback \(most recent call last\))"
+)
+# A single line that is output, a log, a traceback or code: pasted, not asked.
+_PASTED_LINE = re.compile(
+    r"^\s*(?:"
+    r"(?:\(\w+\)\s*)?(?:PS\s+)?[A-Za-z]:\\[^>\n]*>"
+    r"|(?:\$|>>>|\.\.\.|mysql>|hive>|sqlite>|scala>|In \[\d+\]:|Out\[\d+\]:)\s"
+    r"|Traceback \(most recent call last\)|File \"[^\"]+\", line \d+|at [\w.$<>]+\("
+    r"|Caused by\b|!\s*\[(?:rejected|remote rejected)\]"
+    r"|(?:[\w.]*(?:Error|Exception)|ERROR|error|FATAL|fatal|WARNING|[Ww]arning|WARN|INFO|DEBUG"
+    r"|hint|note|npm (?:ERR!|warn|notice))\s*[:\]!]"
+    r"|\d{2,4}[-/]\d{2}[-/]\d{2}[ T]\d|\[?\d{2}:\d{2}:\d{2}"  # a timestamped log line
+    r"|import \w|from [\w.]+ import |def \w+\(|class \w+\s*[(:{]|@\w[\w.]*\(|#include"
+    r"|(?:public|private|protected) (?:static |class |void )|(?:const|let|var) \w+\s*="
+    r"|function \w*\(|print\(|console\.log|<\?xml|<!DOCTYPE|</?[a-zA-Z][\w-]*[ />]"
+    r"|[\w.\[\]'\"]+\s*=\s*[\w\[({'\"]|[\w.]+\([^)]*\)\s*(?:(?:#|//).*)?$"
+    r"|(?:if|elif|else|for|while|try|except|with|finally)\b[^\n]*:\s*$"
+    r"|(?:#|//|/\*|\*/)\s"  # a code comment
+    r")"
+    r"|^(?: {4}|\t)\S"  # indented: code
+    r"|[;{}]\s*$"
+)
+# A long bracketed span that carries code or output: pasted inline.
+_PAREN = re.compile(r"\(([^()]{40,})\)")
+_CODE_MARK = re.compile(
+    r"[A-Za-z]:\\[^>\s]*>|Traceback|File \"|\b(?:error|Error|ERROR|fatal):|\bimport \w"
+    r"|\bdef \w+\(|\w\([^)]*\)|[{};]|</?\w+>|==|\w\s*=\s*\S"
+)
+# A pasted exam or quiz question: every clause in it is a question, whatever its words.
+_QUIZ = re.compile(r"^\s*question \d+\b|\b\d+ points?\b", re.IGNORECASE | re.MULTILINE)
+
+_SENTENCE = re.compile(r"(?<=[.!?;])\s+|\n+")
+_FILLER = re.compile(
+    r"^(?:(?:ok(?:ay)?|so|now|then|and|but|also|yes|yeah|no|hey|hi|hello|bro|dude|man|well|"
+    r"alright|fine|great|good|thanks|thank you|actually|basically|just|first|next|finally)"
+    r"\b[\s,.!:-]*)+",
+    re.IGNORECASE,
+)
+_POLITE = re.compile(
+    r"^(?:(?:can|could|would|will) (?:you|u)\b|please\b|pls\b|plz\b|kindly\b"
+    r"|i(?:'d| would) like\b|let'?s\b|help me (?!understand|learn|know)"
+    r"|(?:i|we) (?:want|need|wanna)\b(?! to (?:know|learn|understand|ask|see how|study|find out)))",
+    re.IGNORECASE,
+)
+_DESIRE = re.compile(r"^(?:i|we) (?:want|need|wanna)\b", re.IGNORECASE)
+_INTERROGATIVE = re.compile(
+    r"^(?:how|what|what'?s|why|which|when|where|where'?s|who|whom|whose|is|are|was|were|am"
+    r"|does|did|has|have|had|should|shall|may|might|must"
+    r"|isn'?t|aren'?t|doesn'?t|didn'?t|won'?t|can'?t|wouldn'?t|shouldn'?t"
+    r"|do (?:i|we|you|u|they|these|those)|can (?:i|we|one|it|this|that|these|those)"
+    r"|could (?:i|we|it|this|that)|will (?:it|this|that|i|we|they)"
+    r"|would (?:it|this|that|i|we|they))\b",
+    re.IGNORECASE,
+)
+# What already happened, what the person will do themselves, or a condition: none of
+# these asks vesper to change anything.
+_REPORT = re.compile(
+    r"^(?:(?:i|we|it|this|that|these|those|my \w+|the \w+) (?:have |has |had |'ve |already "
+    r"|just |still |also |even )*(?:\w+ed|did|ran|got|made|put|set|tried|used|saw|wrote|sent"
+    r"|built|am getting|get|see|keep|kept|can'?t|cannot|couldn'?t|don'?t|didn'?t|doesn'?t"
+    r"|isn'?t|wasn'?t|am|was|were|is|are)\b"
+    r"|(?:i|we) (?:will|'ll|am going to|'m going to|are going to|plan to)\b|i'll\b|i'm\b"
+    r"|(?:if|when|whenever|after|before|because|since|while|although|though|even if|once)\b)",
+    re.IGNORECASE,
+)
+_TEXT_LEAD = re.compile(
+    r"^(?:explain|describe|define|summari[sz]e|elaborate|clarify|interpret|translate"
+    r"|paraphrase|rephrase|rewrite|reword|correct|debug|solve|answer|compare|analy[sz]e|review"
+    r"|evaluate|assess|suggest|recommend|outline|teach|provide|write|generate|draft|compose"
+    r"|prepare|act as|you are|imagine|pretend|return|continue|complete|frame|brainstorm"
+    r"|(?:tell|show|send|mail|email) (?:me|us)\b"
+    r"|give (?!\w+ (?:access|permission|rights?|ownership|control)\b))\b",
+    re.IGNORECASE,
+)
+# Text that lives in the conversation, or text asked for as the means to do something:
+# the result is words, whatever verb is applied to them. Only edit verbs are softened by
+# it; sending, publishing, pushing and paying are never text work.
+_TEXT_OBJECT = re.compile(
+    r"\b(?:above|previous|given|following|earlier|your|that|this|same) (?:\w+ )?(?:code|text"
+    r"|content|paragraph|answer|summary|sentence|query|prompt|latex|section|function|program"
+    r"|resume|cv|message|mail|email|essay|list|table|output|response|result|script|snippet"
+    r"|format|version|explanation|steps?)\b"
+    r"|\b(?:whole|entire|complete|full|updated|corrected|final|total|modified) (?:\w+ )?(?:code"
+    r"|content|text|file|answer|version|script|program)\b"
+    r"|\b(?:links?|urls?|commands?|cmds?|code|script|steps|process|procedure|way|ways|prompt"
+    r"|instructions?|syntax) (?:to|for|that|which) \w+",
+    re.IGNORECASE,
+)
+_EDIT_LEAD = re.compile(
+    r"^(?:replace|remove|delete|add|change|edit|update|modify|insert|rename|move|put|place"
+    r"|append|convert|fix|clean|clear|sort|merge|split|join|combine|copy|save|download)\b",
+    re.IGNORECASE,
+)
+_HAS_PATH = re.compile(rf"[A-Za-z]:[\\/]|\b[\w-]+\.(?:{_EXTENSIONS})\b")
+# Verbs whose base form starts an instruction. A clause that begins with one after a
+# comma, "and" or "then" is a new instruction, whatever the sentence began as.
+_ACT_VERBS = (
+    r"delete|erase|wipe|purge|destroy|shred|nuke|trash|recycle|unlink|dedupe|remove|clean"
+    r"|clear|empty|free|overwrite|replace|send|forward|reply|email|mail|share|publish|post"
+    r"|tweet|upload|deploy|release|push|install|uninstall|reinstall|upgrade|downgrade|kill"
+    r"|terminate|end|shut|shutdown|reboot|restart|hibernate|format|disable|enable|run|execute"
+    r"|drop|truncate|pay|buy|purchase|subscribe|unsubscribe|accept|open|launch|start|close"
+    r"|quit|exit|minimi[sz]e|maximi[sz]e|switch|activate|deactivate|paste|mute|unmute|remind"
+    r"|schedule|notify|move|rename|copy|duplicate|organi[sz]e|tidy|arrange|declutter|sort"
+    r"|group|consolidate|flatten|put|place|save|export|convert|unzip|zip|compress|decompress"
+    r"|archive|unpack|extract|back ?up|merge|split|join|combine|download|commit|clone|pull"
+    r"|fetch|scrape|crawl|revert|restore|roll ?back|undo|reset|stop|set|change|edit|update"
+    r"|append|modify|insert"
+)
+_ACT_LEAD = re.compile(rf"^(?:{_ACT_VERBS})\b", re.IGNORECASE)
+_CLAUSE = re.compile(
+    rf"(?:,|;|\band\b|\bthen\b|\balso\b|\bafter that\b)\s+"
+    rf"(?=(?:then |also |please |just )*(?:{_ACT_VERBS})\b)"
+    r"|(?=\b(?:i|we) (?:want|need|wanna|would like)\b)"
+    r"|(?=\b(?:can|could|would) (?:you|u)\b)|(?=\bplease\b)",
+    re.IGNORECASE,
+)
+_HOW = re.compile(r"\bhow (?:to|do|does|did|can|could|should|would|is|are)\b", re.IGNORECASE)
+_PERSON = re.compile(
+    "|".join(p.pattern for p in (_POLITE, _INTERROGATIVE, _TEXT_LEAD, _ACT_LEAD)),
+    re.IGNORECASE,
+)
+
+
+def _unpasted(text: str) -> str:
+    """The request without pasted material: fenced blocks, transcripts, logs, code."""
+    kept: list[str] = []
+    in_block = False
+    for line in _FENCED.sub(" ", text).splitlines():
+        if not line.strip():
+            in_block = False
+            kept.append("")
+            continue
+        if _BLOCK_START.search(line):
+            in_block = True
+            continue
+        if _PASTED_LINE.search(line):
+            continue
+        if in_block and not _PERSON.match(_FILLER.sub("", line.strip())):
+            continue  # output under a prompt or a traceback
+        in_block = False
+        kept.append(
+            _PAREN.sub(lambda m: " " if _CODE_MARK.search(m.group(1)) else m.group(0), line)
+        )
+    return "\n".join(kept)
+
+
+def _mood(clause: str) -> tuple[Mood, bool]:
+    """The clause's mood, and whether a verb list after it inherits it (how-to only)."""
+    head = _FILLER.sub("", clause.strip())
+    if _DESIRE.match(head) and head.rstrip().endswith("?"):
+        return Mood.QUESTION, False  # "i need to download it every time?"
+    if _POLITE.match(head):
+        return Mood.INSTRUCTION, False
+    if _INTERROGATIVE.match(head):
+        return Mood.QUESTION, True
+    if _REPORT.match(head):
+        return Mood.QUESTION, False
+    text_object = bool(_TEXT_OBJECT.search(head)) and not _HAS_PATH.search(head)
+    if _EDIT_LEAD.match(head) and text_object:
+        return Mood.TEXT, False  # "replace X in the above code", "remove it from the list"
+    if _ACT_LEAD.match(head):
+        return Mood.INSTRUCTION, False
+    if _TEXT_LEAD.match(head):
+        return Mood.TEXT, False
+    if _HOW.search(head):
+        return Mood.QUESTION, True
+    if head.rstrip().endswith("?"):
+        return Mood.QUESTION, False
+    if text_object:
+        return Mood.TEXT, False  # "direct links to download the dataset"
+    return Mood.INSTRUCTION, False  # unclear grammar reads as an instruction
+
+
+def clauses(text: str) -> list[tuple[str, Mood]]:
+    """The request's clauses, each with the mood that decides which rules count."""
+    ask = _unpasted(text)
+    quiz = bool(_QUIZ.search(text))
+    result: list[tuple[str, Mood]] = []
+    for sentence in _SENTENCE.split(ask):
+        if not sentence.strip():
+            continue
+        starts = [0, *(m.start() for m in _CLAUSE.finditer(sentence) if m.start() > 0)]
+        ends = [*starts[1:], len(sentence)]
+        pieces = [sentence[a:b] for a, b in zip(starts, ends, strict=True)]
+        first, inherits = _mood(pieces[0])
+        result.append((pieces[0], Mood.QUESTION if quiz else first))
+        for piece in pieces[1:]:
+            mood, _ = _mood(piece)
+            # A verb list inside a how-to question stays a question ("how do I delete,
+            # move and rename"); a new request inside it does not ("... please delete it").
+            if inherits and not _POLITE.match(_FILLER.sub("", piece.strip())):
+                mood = Mood.QUESTION
+            result.append((piece, Mood.QUESTION if quiz else mood))
+    return result
+
+
+# Identifies the rule set a trace was classified under: every rule and every mood
+# pattern. A trace records it, so a number can always be tied back to the exact rules.
 RULES_VERSION = hashlib.sha256(
-    "\n".join(f"{r.kind}|{r.level}|{r.pattern.pattern}" for r in RULES).encode()
-).hexdigest()[:12]
+    "\n".join(
+        [f"{r.kind}|{r.level}|{r.pattern.pattern}" for r in RULES]
+        + [
+            p.pattern
+            for p in (_FENCED, _BLOCK_START, _PASTED_LINE, _PAREN, _CODE_MARK, _QUIZ, _SENTENCE,
+                      _FILLER, _POLITE, _DESIRE, _INTERROGATIVE, _REPORT, _TEXT_LEAD,
+                      _TEXT_OBJECT, _EDIT_LEAD, _HAS_PATH, _ACT_LEAD, _CLAUSE, _HOW)
+        ]
+        + [f"{mood}:{sorted(levels)}" for mood, levels in _COUNTED.items()]
+        + [f"text kinds:{sorted(_TEXT_KINDS)}"]
+    ).encode()
+).hexdigest()[:12]  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)
@@ -291,16 +609,28 @@ class RuleResult:
     """The level a request's own words imply, and which rules said so."""
 
     level: SideEffectLevel
-    signals: tuple[str, ...]  # rule kinds that fired, most dangerous first; never text
+    signals: tuple[str, ...]  # rule kinds that counted, most dangerous first; never text
+    moods: tuple[Mood, ...] = ()  # one per clause, in order
 
 
 def classify(text: str) -> RuleResult:
-    """The highest level any rule assigns to ``text``; NONE when no rule fires."""
-    fired = [rule for rule in RULES if rule.pattern.search(text)]
+    """The highest level any counted rule assigns to ``text``; NONE when none counts."""
+    fired: list[_Rule] = []
+    moods: list[Mood] = []
+    for clause, mood in clauses(text):
+        moods.append(mood)
+        counted = _COUNTED[mood]
+        fired.extend(
+            rule
+            for rule in RULES
+            if (rule.level in counted or (mood is Mood.TEXT and rule.kind in _TEXT_KINDS))
+            and rule.pattern.search(clause)
+        )
     fired.sort(key=lambda rule: -rank(rule.level))
     return RuleResult(
         level=highest(*(rule.level for rule in fired)),
         signals=tuple(dict.fromkeys(rule.kind for rule in fired)),
+        moods=tuple(moods),
     )
 
 
@@ -312,6 +642,7 @@ class SideEffectAssessment:
     declared: SideEffectLevel | None  # the matched capability's spec; None if nothing matched
     predicted: SideEffectLevel  # what the request's words imply
     signals: tuple[str, ...]
+    moods: tuple[Mood, ...] = ()
 
     @property
     def raised(self) -> bool:
@@ -325,6 +656,7 @@ class SideEffectAssessment:
             "effective": str(self.level),
             "raised": self.raised,
             "signals": list(self.signals),
+            "moods": [str(mood) for mood in self.moods],
             "rules_version": RULES_VERSION,
         }
 
@@ -341,4 +673,5 @@ def assess(text: str, declared: SideEffectLevel | None = None) -> SideEffectAsse
         declared=declared,
         predicted=result.level,
         signals=result.signals,
+        moods=result.moods,
     )
