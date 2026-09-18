@@ -91,7 +91,7 @@ handler:                         # the ONLY field that differs by class
 | `anti_examples` | Cheapest fix for the most damaging failure — dispatching the wrong capability |
 | `input_schema` | Natural language in, typed call out |
 | `preconditions` | Fail fast, usefully |
-| `side_effects` / `reversible` / `confirmation` | The safety boundary |
+| `side_effects` / `reversible` / `confirmation` | The safety boundary. **All three are required for every class** — none has a default, because a forgotten field used to mean "reversible, never ask" |
 | `cost_model` | One comparable scale, so the router needs no special cases |
 | `verifier` | One verification engine covers all three classes |
 | `smoke_test` | Catches rot before you do |
@@ -241,6 +241,7 @@ Every promotion writes a manifest to `manifests/` and a row in `capability_versi
 - [ ] `side_effects` set **honestly**, biased toward over-classification
 - [ ] `reversible` is true only if an undo record can actually reverse it
 - [ ] `confirmation: ALWAYS_CONFIRM` if `side_effects: IRREVERSIBLE`
+- [ ] `confirmation` is not `AUTO` if `side_effects: APP_STATE` (the loader refuses it)
 - [ ] `cost_model` latencies measured, not guessed
 - [ ] `verifier` has at least one deterministic check
 - [ ] `smoke_test` has a committed fixture under `tests/fixtures/`
