@@ -181,6 +181,139 @@ def test_a_request_that_asks_for_more_than_its_capability_raises_the_level(
     assert outcome.side_effects.raised
 
 
+# ------------------------------------------------------------------ --out (Phase 2 step 2)
+@pytest.fixture
+def journal(tmp_path):
+    from vesper.safety.undo import UndoJournal
+
+    recycled = tmp_path / "recycle-bin"
+    recycled.mkdir()
+    with UndoJournal(tmp_path / "undo", trash=lambda p: p.rename(recycled / p.name)) as opened:
+        yield opened
+
+
+def deliver_request(text, destination, *, registry, traces, work, tmp_path, journal):
+    writer, store = traces
+    return run_request(
+        text,
+        registry=registry,
+        embedder=RealisticEmbedder(),
+        executor=Executor(runs_root=tmp_path / "runs"),
+        writer=writer,
+        store=store,
+        gate=EgressGate(Redactor()),
+        cwd=work,
+        deliver_to=destination,
+        journal=journal,
+    )
+
+
+def test_out_copies_through_the_journal_and_undo_takes_the_copy_back(
+    registry, traces, work, tmp_path, journal
+):
+    out = tmp_path / "chosen folder"
+    out.mkdir()
+    outcome = deliver_request(
+        "convert report.pdf to word", out, registry=registry, traces=traces, work=work,
+        tmp_path=tmp_path, journal=journal,
+    )  # fmt: skip
+    assert outcome.status == "executed", outcome.resolution.reason
+    [delivery] = outcome.deliveries
+    assert delivery.destination == out / "report.docx" and delivery.destination.is_file()
+
+    [child] = [c for c in child_rows(traces, outcome) if c["executed"] == "workspace.deliver"]
+    assert child["params_json"]["undo_ids"] == [delivery.undo_id]
+    assert child["side_effect_level"] == "FILESYSTEM_WRITE" and child["error"] is None
+
+    [result] = journal.undo(outcome.trace_id)
+    assert result.reversed and not delivery.destination.exists()
+
+
+def test_a_missing_out_folder_is_asked_about_before_anything_runs(
+    registry, traces, work, tmp_path, journal
+):
+    missing = tmp_path / "typo-folder"
+    outcome = deliver_request(
+        "convert report.pdf to word", missing, registry=registry, traces=traces, work=work,
+        tmp_path=tmp_path, journal=journal,
+    )  # fmt: skip
+    assert outcome.status == "needs_input"
+    assert "does not exist" in outcome.question
+    assert outcome.execution is None  # the tool never ran
+    assert not missing.exists()  # and the folder was not created
+
+
+def test_delivery_without_the_journal_is_refused(registry, traces, work, tmp_path):
+    writer, store = traces
+    with pytest.raises(ValueError, match="undo journal"):
+        run_request(
+            "convert report.pdf to word", registry=registry, embedder=RealisticEmbedder(),
+            executor=Executor(runs_root=tmp_path / "runs"), writer=writer, store=store,
+            gate=EgressGate(Redactor()), cwd=work, deliver_to=tmp_path,
+        )  # fmt: skip
+
+
+# ------------------------------------------------------------------ vesper undo
+def undo_with(journal, traces, operations, *, answer):
+    from vesper.core.orchestrator import run_undo
+
+    writer, _ = traces
+    return run_undo(
+        operations, journal=journal, writer=writer, text="vesper undo", confirm=lambda plan: answer
+    )
+
+
+def seed_operation(traces, journal, home):
+    """A request that made two changes, with its own trace row."""
+    from vesper.memory.traces import TraceRecord
+
+    writer, _ = traces
+    request = TraceRecord(entry_point="cli", raw_text="organise it")
+    writer.submit(request)
+    (home / "a.pdf").write_bytes(b"a")
+    journal.make_dir(request.id, home / "PDF")
+    journal.move(request.id, home / "a.pdf", home / "PDF" / "a.pdf")
+    return request.id
+
+
+def test_undo_reverses_the_operation_and_marks_its_trace_undone(traces, journal, tmp_path):
+    operation = seed_operation(traces, journal, tmp_path)
+    outcome = undo_with(journal, traces, [operation], answer=True)
+    assert outcome.status == "undone" and not outcome.left
+    assert (tmp_path / "a.pdf").exists() and not (tmp_path / "PDF").exists()
+
+    writer, store = traces
+    writer.flush()
+    assert store.get(operation)["undone"] == 1  # the autonomy dial reads this
+    row = store.get(outcome.trace_id)
+    assert row["executed"] == "vesper.undo"
+    assert row["params_json"] == {
+        "operations": [operation], "changes": 2, "reversed": 2, "outcome": "undone",
+    }  # fmt: skip
+
+
+def test_undo_that_is_not_confirmed_changes_nothing(traces, journal, tmp_path):
+    operation = seed_operation(traces, journal, tmp_path)
+    outcome = undo_with(journal, traces, [operation], answer=False)
+    assert outcome.status == "declined"
+    assert (tmp_path / "PDF" / "a.pdf").exists()
+    assert journal.undoable() == [operation]
+
+
+def test_a_partial_undo_is_recorded_as_an_error_with_counts(traces, journal, tmp_path):
+    operation = seed_operation(traces, journal, tmp_path)
+    (tmp_path / "a.pdf").write_bytes(b"a new file with the old name")
+    outcome = undo_with(journal, traces, [operation], answer=True)
+    assert outcome.status == "partial" and len(outcome.left) == 2  # the move, then the folder
+    writer, store = traces
+    writer.flush()
+    assert store.get(outcome.trace_id)["error"] == "2 of 2 changes could not be undone"
+
+
+def test_undo_with_nothing_to_undo_says_so(traces, journal):
+    assert undo_with(journal, traces, [], answer=True).status == "nothing"
+
+
 def test_a_credential_in_a_pasted_error_never_reaches_the_trace_store(
     registry, traces, work, tmp_path
 ):
@@ -409,6 +542,7 @@ def test_a_diagnosis_is_printed_as_prose_facts_and_commands(capsys):
 
     class FakeOutcome:
         execution = FakeExecution()
+        deliveries = ()
 
     _print_success(FakeOutcome(), spec, argparse.Namespace(out=None))
     printed = capsys.readouterr().out

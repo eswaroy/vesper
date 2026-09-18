@@ -16,7 +16,8 @@ bare strings. Four rules carry the design:
 
 ``deliver`` hands a file to the place the person chose and never overwrites: an
 existing name gets a numbered sibling, and the file is created with exclusive
-creation, so even a file appearing at the same moment is not clobbered.
+creation, so even a file appearing at the same moment is not clobbered. Every
+delivery goes through the undo journal, which it requires: ``vesper undo`` takes it back.
 
 Checkpoints hold real values, unredacted, because a resumed task needs them. They
 live under ``data/tasks/`` (local, gitignored), next to the output files that hold
@@ -282,22 +283,34 @@ class Workspace:
 # ---------------------------------------------------------------------- delivery
 @dataclass(frozen=True, slots=True)
 class Delivery:
-    """A file handed to the person. Recorded so Phase 2's undo journal can remove it."""
+    """A file handed to the person, recorded in the undo journal before it was written."""
 
     source: Path
     destination: Path
     sha256: str
+    undo_id: int  # the journal row: `vesper undo` takes the copy back
     created: bool = True  # always a new file: delivery never overwrites
 
 
-def deliver(source: Path, destination_dir: Path, name: str | None = None) -> Delivery:
+def deliver(
+    source: Path,
+    destination_dir: Path,
+    name: str | None = None,
+    *,
+    journal: Any,
+    trace_id: str,
+) -> Delivery:
     """Copy a file artifact into a folder the person chose, never overwriting.
 
-    ``destination_dir`` must be an existing absolute folder. If the name is taken,
-    ``report.docx`` becomes ``report (1).docx``, ``report (2).docx`` and so on. The
-    file is opened with exclusive creation, so a file appearing between the check
-    and the write is still not overwritten.
+    ``destination_dir`` must be an existing absolute folder: a missing one is a question
+    for the person, never created here. If the name is taken, ``report.docx`` becomes
+    ``report (1).docx``, ``report (2).docx`` and so on. Every copy goes through the undo
+    journal (``journal.create_file``), which records it before writing and creates the
+    file exclusively, so ``vesper undo`` can take it back and a file appearing between
+    the check and the write is still not overwritten.
     """
+    from vesper.safety.undo import UndoError
+
     source = Path(source)
     destination_dir = Path(destination_dir)
     if not destination_dir.is_absolute():
@@ -311,17 +324,24 @@ def deliver(source: Path, destination_dir: Path, name: str | None = None) -> Del
     if base.name != str(base):
         raise WorkspaceError([f"delivery name must be a plain file name, not {name!r}"])
 
+    def copy(target: Any) -> None:
+        with source.open("rb") as origin:
+            while chunk := origin.read(_HASH_CHUNK):
+                target.write(chunk)
+
     for number in range(10_000):
         candidate = destination_dir / (
             base.name if number == 0 else f"{base.stem} ({number}){base.suffix}"
         )
-        try:
-            with candidate.open("xb") as target, source.open("rb") as origin:
-                while chunk := origin.read(_HASH_CHUNK):
-                    target.write(chunk)
-        except FileExistsError:
+        if candidate.exists():
             continue
-        return Delivery(source=source, destination=candidate, sha256=_sha256(candidate))
+        try:
+            entry = journal.create_file(trace_id, candidate, copy)
+        except UndoError:
+            continue  # taken between the check and the write: try the next name
+        return Delivery(
+            source=source, destination=candidate, sha256=entry.after_sha256, undo_id=entry.id
+        )
     raise WorkspaceError([f"could not find a free name for {base.name} in {destination_dir}"])
 
 
