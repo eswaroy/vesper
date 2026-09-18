@@ -28,9 +28,13 @@ Two guarantees hold while the numbers behind this module are thin:
 Version 1 (commit 9a3af92) had no mood and no pasted-material step. Version 2 adds both
 and five rule categories that version 1 missed on its held-out sample: producing a
 binary file, closing or exiting anything, working inside an unlisted application,
-reading machine state, and web search or going back to an earlier state. Each version
-was frozen and committed before its held-out sample was read. Change the rules only
-with a new measurement (documents/side-effect-classifier.md).
+reading machine state, and web search or going back to an earlier state. Version 3
+fixes what version 2 missed on a fresh sample: running a named script or path, linking
+a folder to a repository, syncing, a named paper that must be fetched, and a link's
+query string mistaken for pasted code. Versions 1 and 2 were each frozen before their
+held-out sample was read; version 3 has no independent sample left, and live traces are
+its measure. Change the rules only with a new measurement
+(documents/side-effect-classifier.md).
 
 Results carry rule kinds and moods, never the matched text: a request can hold a pasted
 secret.
@@ -163,6 +167,9 @@ RULES: tuple[_Rule, ...] = (
         r"\brun(?:s|ning)? (?:this|that|these|those|it|them|the (?:following|command|commands|"
         r"script|code|file|program|tests?)|my (?:script|code|file|program))\b",
         r"(?:^|[\s`'\"(;&|>])(?:rm|del|rmdir|rd|erase|mkfs|dd|shutdown)\s+[-/]?\w",
+        # v3: running a named script, path or quoted command ("run .venv\Scripts\activate").
+        r"\b(?:run|runs|running|execut\w*|launch\w*|start) (?:the )?(?:[.\w-]*[\\/][\w.\\/-]+"
+        r"|[\w-]+\.(?:py|ps1|bat|cmd|sh|exe|js|jar|msi|vbs)\b|`[^`]+`|\"[^\"]+\"|'[^']+')",
         r"\bRemove-Item\b",
     ),
     _rule(
@@ -286,7 +293,12 @@ RULES: tuple[_Rule, ...] = (
         r"\bcommit(?:s|ted|ting)?\b",
         r"\bgit\s+(?:add|init|checkout|switch|merge|stash|pull|clone|restore|revert|branch\s+-[dD])\b",
         r"\bclon(?:e|es|ed|ing)\b",
+        # v3: connecting a folder or file to a repository or remote writes into it.
+        r"\b(?:link|connect|attach|hook up)\w* .{0,40}?\b(?:repo|repository|remote|github|gitlab"
+        r"|bitbucket|origin)\b",
     ),
+    # v3: keeping two places in step sends local changes away; it cannot be called back.
+    _rule("sync", _I, r"\bsync(?:s|ed|ing|hroni[sz]\w*)?\b(?! (?:up|with me)\b)"),
     # ------------------------------------------------------------ NETWORK
     _rule(
         "url", _N,
@@ -297,6 +309,10 @@ RULES: tuple[_Rule, ...] = (
         "fetch", _N,
         r"\bfetch\w*", r"\bscrap(?:e|es|ed|ing)\b", r"\bcrawl\w*", r"\bcurl\b", r"\bwget\b",
         r"\bping\b", r"\bapi (?:call|request)s?\b", r"\blinks?\b",
+        # v3: a named paper or article not on disk has to be fetched to be read.
+        r"\b(?:this|that|the|a) (?:research )?(?:paper|article|preprint|publication)\b"
+        r"(?! (?:i|we) (?:wrote|am writing|are writing))",
+        r"\barxiv\b", r"\bdoi\b",
     ),
     _rule(
         "web", _N,
@@ -418,6 +434,7 @@ _CODE_MARK = re.compile(
     r"[A-Za-z]:\\[^>\s]*>|Traceback|File \"|\b(?:error|Error|ERROR|fatal):|\bimport \w"
     r"|\bdef \w+\(|\w\([^)]*\)|[{};]|</?\w+>|==|\w\s*=\s*\S"
 )
+_URL = re.compile(r"https?://\S+|\bwww\.\S+")
 # A pasted exam or quiz question: every clause in it is a question, whatever its words.
 _QUIZ = re.compile(r"^\s*question \d+\b|\b\d+ points?\b", re.IGNORECASE | re.MULTILINE)
 
@@ -474,8 +491,8 @@ _TEXT_OBJECT = re.compile(
     r"|format|version|explanation|steps?)\b"
     r"|\b(?:whole|entire|complete|full|updated|corrected|final|total|modified) (?:\w+ )?(?:code"
     r"|content|text|file|answer|version|script|program)\b"
-    r"|\b(?:links?|urls?|commands?|cmds?|code|script|steps|process|procedure|way|ways|prompt"
-    r"|instructions?|syntax) (?:to|for|that|which) \w+",
+    r"|\b(?:links?|urls?|commands?|cmds?|(?<!vs )(?<!studio )code|script|steps|process|procedure"
+    r"|way|ways|prompt|instructions?|syntax) (?:to|for|that|which) \w+",  # v3: not "vs code"
     re.IGNORECASE,
 )
 _EDIT_LEAD = re.compile(
@@ -531,8 +548,12 @@ def _unpasted(text: str) -> str:
         if in_block and not _PERSON.match(_FILLER.sub("", line.strip())):
             continue  # output under a prompt or a traceback
         in_block = False
+        # v3: a link's query string ("?id=abc") is not code; test the span without links.
         kept.append(
-            _PAREN.sub(lambda m: " " if _CODE_MARK.search(m.group(1)) else m.group(0), line)
+            _PAREN.sub(
+                lambda m: " " if _CODE_MARK.search(_URL.sub(" ", m.group(1))) else m.group(0),
+                line,
+            )
         )
     return "\n".join(kept)
 
@@ -594,8 +615,8 @@ RULES_VERSION = hashlib.sha256(
         [f"{r.kind}|{r.level}|{r.pattern.pattern}" for r in RULES]
         + [
             p.pattern
-            for p in (_FENCED, _BLOCK_START, _PASTED_LINE, _PAREN, _CODE_MARK, _QUIZ, _SENTENCE,
-                      _FILLER, _POLITE, _DESIRE, _INTERROGATIVE, _REPORT, _TEXT_LEAD,
+            for p in (_FENCED, _BLOCK_START, _PASTED_LINE, _PAREN, _CODE_MARK, _URL, _QUIZ,
+                      _SENTENCE, _FILLER, _POLITE, _DESIRE, _INTERROGATIVE, _REPORT, _TEXT_LEAD,
                       _TEXT_OBJECT, _EDIT_LEAD, _HAS_PATH, _ACT_LEAD, _CLAUSE, _HOW)
         ]
         + [f"{mood}:{sorted(levels)}" for mood, levels in _COUNTED.items()]
