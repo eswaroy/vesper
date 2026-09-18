@@ -41,7 +41,12 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 # scheme://user:PASSWORD@host -> keep scheme and user, redact the password.
-_CONNECTION_PASSWORD = re.compile(r"(?i)\b([a-z][a-z0-9+.\-]*://[^\s:/@]+:)[^\s@/]+@")
+# The lookahead skips a password already replaced by a marker: without it `find` reports
+# its own output as an unredacted secret, and anything auditing redacted text (a context
+# bundle, a trace store) fails on text that is in fact clean.
+_CONNECTION_PASSWORD = re.compile(
+    r"(?i)\b([a-z][a-z0-9+.\-]*://[^\s:/@]+:)(?!\[REDACTED:)[^\s@/]+@"
+)
 
 # ADMIN_PASSWORD=value, "client_secret": "value", export API_TOKEN='value' -> keep the
 # name, redact the value. Found in real imported history: an env file pasted into a chat

@@ -1,0 +1,80 @@
+# code.context_bundle — a whole project as one pasteable markdown file.
+# Swapped into the starter twelve on 2026-09-16 (see documents/starter-twelve-swaps.md):
+# the coding questions in the imported history overwhelmingly begin by pasting files
+# one at a time. .gitignore decides what is in; credentials never are.
+id: code.context_bundle
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Bundle a project's source files into one markdown file for pasting into a chat
+  examples:
+    - bundle this project so I can paste it into a chat
+    - put all the source files of this repo into one file
+    - give me the whole codebase as one markdown document
+    - collect my project files for sharing with an assistant
+    - make a context bundle of this directory
+  anti_examples:
+    - search my files for the word invoice
+    - zip this folder
+    - explain what this project does
+    - organise these files into folders
+  triggers:
+    - regex: '\bcontext bundle\b'
+
+input_schema:
+  type: object
+  required: [root_path]
+  properties:
+    root_path: {type: string, format: dir-path, must_exist: true}
+    output_name: {type: string, default: context-bundle.md}
+
+output_schema:
+  type: object
+  properties:
+    artifact: {type: file}
+    files_included: {type: integer}
+    files_skipped: {type: integer}
+    skipped_reasons: {type: object}
+    characters: {type: integer}
+    redactions: {type: integer}
+
+preconditions:
+  - dir_exists: '{root_path}'
+  - disk_free_mb: 50
+
+side_effects: FILESYSTEM_WRITE   # only inside vesper's run directory
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+
+# The bundle is made to be pasted elsewhere, so it is read at the highest sensitivity
+# its files carry and never leaves the machine by itself.
+max_sensitivity: CRITICAL
+
+# Measured 2026-09-18: 20 runs over src/vesper (64 files, 385 KB of text, 5 secrets
+# masked) end to end through the executor, five checks: p50 723 ms, p95 812 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 725
+  latency_ms_p95: 815
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - file_exists
+  - output_non_empty
+  - bundle_contains_no_secrets
+  - bundle_lists_every_file_it_contains
+
+smoke_test:
+  fixture: tests/fixtures/sample_project
+  expect: {files_included: 4, redactions: 2}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.code:context_bundle
+  sandbox: true
+  timeout_s: 120
