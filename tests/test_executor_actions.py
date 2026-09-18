@@ -153,5 +153,8 @@ def test_the_result_reads_as_changes_not_a_dict_dump(executor, folder, journal, 
     _print_success(SimpleNamespace(execution=execution, deliveries=()), spec, argparse.Namespace())
     shown = capsys.readouterr().out
     assert "Changed (7; vesper undo puts them back):" in shown
-    assert f"move {folder / 'a.pdf'} -> {folder / 'PDF' / 'a.pdf'}" in shown
+    assert f"in {folder}" in shown  # the folder once...
+    assert (
+        "move a.pdf -> PDF\\a.pdf" in shown or "move a.pdf -> PDF/a.pdf" in shown
+    )  # ...then relative
     assert "journal" not in shown and "{'operation'" not in shown

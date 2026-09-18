@@ -1,0 +1,101 @@
+# fs.organise — the Phase 2 exit criterion, and the only ACTION in the starter twelve
+# (documents/starter-twelve-swaps.md). Built on the undo journal (step 2), the
+# confirmation gate (step 3) and the file operations (step 4).
+#
+# It moves the files at the top of a folder into subfolders by fixed rules, and nothing
+# else: subfolders, hidden and system files, downloads still in progress and Office lock
+# files are left alone; a taken name gets a number, never an overwrite. Every move is
+# journalled before it happens and `vesper undo` reverses the whole request. It always
+# asks first (CONFIRM), showing every move; the autonomy dial is not built.
+id: fs.organise
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Organise the files in a folder into subfolders by file type, by date, or by type and then date
+  # "how should I organise my downloads" asks for words and changes nothing (a how-to is
+  # NONE by the side-effect level definition), so it must not move a single file. The
+  # resolver offers fs.organise only when the request contains an instruction.
+  mood: instruction
+  examples:
+    - organise my downloads
+    - organise my downloads by type and date
+    - sort the files in this folder into folders by type
+    - tidy up my desktop
+    - clean up my downloads folder by putting files into folders
+    - group the files in this folder into folders by month
+    - put the pdfs and images in my downloads into their own folders
+    - arrange my downloads by file type
+  triggers:
+    - regex: '\b(?:organi[sz]e|tidy(?:\s+up)?|declutter|sort\s+out)\b.{0,40}\b(?:downloads|desktop|folder|documents)\b'
+    # The verb followed directly by a written folder path: a long path pushes any folder
+    # word out of reach of the rule above, and dilutes the embedding (like path-03).
+    - regex: '\b(?:organi[sz]e|tidy(?:\s+up)?|declutter)\s+(?:"[A-Za-z]:[\\/][^"]*"|[A-Za-z]:[\\/]\S*)'
+  anti_examples:
+    - find the pdf I downloaded last week
+    - search my downloads for the invoice
+    - delete the old files in my downloads
+    - convert all the pdfs in this folder to word
+    - bundle this project folder into one file I can paste
+    - list what is in my downloads
+
+input_schema:
+  type: object
+  required: [folder]
+  properties:
+    folder:
+      type: string
+      format: dir-path
+      must_exist: true
+      source: folder_in_request  # a written path, or "my downloads" located by Windows
+    by:
+      type: string
+      enum: [type, date, type_and_date]
+      default: type
+      source: choice_in_request  # "by type and date" is one choice, not two
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    applied: {type: array, display: changes}
+    skipped: {type: array, display: skipped}
+    journal: {type: string, display: hidden}
+    moved: {type: integer}
+    folders_created: {type: integer}
+
+preconditions:
+  - dir_exists: '{folder}'
+
+side_effects: FILESYSTEM_WRITE  # moves and new folders only: nothing is deleted or overwritten
+reversible: true                # every move journalled; `vesper undo` reverses the request
+confirmation: CONFIRM           # always shows every move and asks; no autonomy dial yet
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-09-18: plan + journalled apply + verification through the executor, on
+# a 50-file folder of mixed types, by type_and_date, 20 runs. Grows with the file count:
+# 306 changes took 0.48 s to plan and 1.2 s to apply (documents/action-handlers.md).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 188
+  latency_ms_p95: 213
+  runs_local: true
+
+verifier:
+  - changes_are_journalled
+  - changes_took_effect
+  - every_planned_change_applied
+  - organised_by_rule
+
+# A smoke run must work on a COPY of this folder: organising changes it.
+smoke_test:
+  fixture: tests/fixtures/organise_sample
+  expect: {moved: 6, left_alone: [movie.mp4.crdownload]}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.organise:organise
+  sandbox: false  # an ACTION needs the real filesystem; reviewed instead (action-safety)
+  timeout_s: 120
