@@ -5,6 +5,7 @@ A personal capability router over deterministic tools, OS actions and a tiered m
 - **Design:** [`documents/personal-ai-layer-complete-plan.md`](documents/personal-ai-layer-complete-plan.md)
 - **Execution plan:** [`documents/vesper-build-plan.md`](documents/vesper-build-plan.md)
 - **Environment findings:** [`documents/week0-spike-results.md`](documents/week0-spike-results.md)
+- **State of the build:** [`documents/phase-0-1-state-of-the-build.md`](documents/phase-0-1-state-of-the-build.md) — what Phases 0 and 1 shipped, every measurement, and the decisions behind them
 
 **Status:** Phase 1 complete — the capability spine works end to end.
 
@@ -12,7 +13,7 @@ A personal capability router over deterministic tools, OS actions and a tiered m
 .venv\Scripts\vesper.exe "convert report.pdf to word"
 ```
 
-resolves the request, fills the parameters from it, runs the tool, verifies the result and records the whole decision — **with no model call anywhere on that path**. `vesper eval` scores it against a hand-verified golden set: routing accuracy 90.2%, false dispatch 0.0% ([the baseline](documents/golden-set-phase-1.md)).
+resolves the request, fills the parameters from it, runs the tool, verifies the result and records the whole decision — **with no model call anywhere on that path**. `vesper eval` scores it against a hand-verified golden set: routing accuracy 92.7%, false dispatch 0.0% ([the baseline](documents/golden-set-phase-1.md)).
 
 ## Setup (Windows)
 
