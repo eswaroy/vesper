@@ -45,7 +45,16 @@ from vesper.core.enums import ResolutionPath, Sensitivity
 class Thresholds:
     """Decision boundaries on the anti-example-adjusted score. See the module docstring."""
 
-    floor: float = 0.70  # below this, no capability: a plain answer
+    # Raised from 0.70 to 0.76 on 2026-09-18, on evidence from outside the golden set:
+    # 400 random questions from the imported history, resolved at each floor. At 0.70,
+    # **18.5% of ordinary questions produced a clarification** — one in five, for requests
+    # no capability handles. 0.76 brings that to 4.2% and costs nothing measurable: the
+    # dispatch rate on that sample is unchanged, and golden-set recall@1 is unchanged at
+    # every floor because the low-scoring true positives arrive by trigger, not embedding.
+    # 0.78 and 0.80 score better still on the golden set and were rejected: they collapse
+    # the clarification band into nothing, and asking is the behaviour that makes a close
+    # call safe. Change this only with a new measurement on both distributions.
+    floor: float = 0.76  # below this, no capability: a plain answer
     direct: float = 0.80  # at or above this, with a clear gap, dispatch directly
     gap: float = 0.05  # the lead over the runner-up that counts as clear
     candidates: int = 3  # how many to offer when asking
