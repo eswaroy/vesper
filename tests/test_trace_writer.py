@@ -7,7 +7,8 @@ import time
 import pytest
 
 from fakes import BrokenEmbedder, FakeEmbedder
-from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter
+from vesper.memory.traces import EMBEDDING_DIM, TraceRecord, TraceStore, TraceWriter
+from vesper.safety.redaction import Redactor
 
 GROQ = "gsk_" + "c" * 40
 
@@ -159,3 +160,43 @@ def test_embedder_with_wrong_dimension_is_rejected(db_path):
     embedder.dim = 768
     with pytest.raises(ValueError, match="dim"):
         TraceWriter(db_path, embedder=embedder)
+
+
+# ------------------------------------------------------------------ supplied vectors
+def test_a_caller_can_hand_over_a_vector_it_already_computed(tmp_path):
+    """The resolver embeds every request to route it; recomputing that is waste."""
+    db = tmp_path / "traces.sqlite"
+    with TraceWriter(db, redactor=Redactor()) as writer:
+        record = TraceRecord(entry_point="cli", raw_text="convert report.pdf to word")
+        writer.submit(record, vector=[0.1] * EMBEDDING_DIM, vector_model="bge-small-test")
+        writer.flush()
+        assert writer.stats()["embedded"] == 1
+
+    with TraceStore(db) as store:
+        # flush covers the vector too, so a backfill straight afterwards finds nothing
+        assert store.pending_embedding_count() == 0
+
+
+def test_a_vector_without_its_model_name_is_refused(tmp_path):
+    with (
+        TraceWriter(tmp_path / "t.sqlite", redactor=Redactor()) as writer,
+        pytest.raises(ValueError, match="must name the model"),
+    ):
+        writer.submit(TraceRecord(entry_point="cli"), vector=[0.1] * EMBEDDING_DIM)
+
+
+def test_a_vector_of_the_wrong_width_is_dropped_rather_than_failing_the_trace(tmp_path, caplog):
+    """Tracing must never break the request it is recording."""
+    db = tmp_path / "traces.sqlite"
+    with TraceWriter(db, redactor=Redactor()) as writer:
+        writer.submit(
+            TraceRecord(entry_point="cli", raw_text="hello"),
+            vector=[0.1] * 7,
+            vector_model="wrong",
+        )
+        writer.flush()
+        assert writer.stats()["embed_failed"] == 1
+        assert writer.stats()["written"] == 1  # the row itself still landed
+
+    with TraceStore(db) as store:
+        assert store.pending_embedding_count() == 1  # and a backfill can still fix it

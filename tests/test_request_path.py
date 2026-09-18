@@ -28,7 +28,7 @@ class RealisticEmbedder:
     """
 
     model_name = "request-path-fake-v1"
-    dim = 64
+    dim = 384  # the trace store's vector width: a mismatch is dropped, not stored
 
     def embed(self, texts):
         import hashlib
@@ -322,3 +322,19 @@ def test_a_chosen_capability_is_recorded_as_clarified(registry, traces, work, tm
     # This one resolves by trigger, so the picker is never consulted.
     assert outcome.resolution.path.value == "trigger"
     assert terminal.written == []
+
+
+def test_the_routing_vector_is_stored_with_the_trace(registry, traces, work, tmp_path):
+    """Live traces are searchable at once: the resolver's vector is reused, not recomputed."""
+    writer, store = traces
+    outcome = ask(
+        "ModuleNotFoundError: No module named 'pandas'",
+        registry=registry,
+        traces=traces,
+        work=work,
+        tmp_path=tmp_path,
+    )
+    writer.flush()
+    assert store.embed_pending(RealisticEmbedder()) == 0  # nothing left to backfill
+    assert writer.stats()["embedded"] >= 1
+    assert outcome.trace_id
