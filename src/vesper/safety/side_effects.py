@@ -159,6 +159,11 @@ RULES: tuple[_Rule, ...] = (
         r"(?:path|environment variables?|env(?:ironment)? vars?|system variables?)\b",
         r"\bdisabl\w* (?:the |my )?(?:firewall|defender|antivirus|uac|updates?)\b",
         r"\bSet-ItemProperty\b", r"\bSet-ExecutionPolicy\b",
+        # v4: elevation. An elevated process has power over the whole machine (the
+        # owner's review of d06, "open <app> as administrator", 2026-09-18).
+        r"\b(?:as|with) (?:an? )?admin(?:istrator)?(?: rights| privileges| access)?\b",
+        r"\belevat(?:e|ed|es|ing|ion)\b", r"\brun(?:s|ning)? as (?:root|admin\w*)\b",
+        r"\bsudo\b", r"\brunas\b",
     ),
     # Running something: the effect is whatever it does.
     _rule(

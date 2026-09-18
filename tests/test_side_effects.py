@@ -230,6 +230,11 @@ def test_each_rule_fires_on_its_canonical_instruction(rule):
         ("take it back to the previous state", L.IRREVERSIBLE),
         # v3 categories: what v2 missed on the fresh sample
         (r"run .venv\Scripts\activate", L.IRREVERSIBLE),
+        # v4: elevation (the owner's review of d06)
+        ("open <app> as administrator", L.IRREVERSIBLE),
+        ("run the installer with admin rights", L.IRREVERSIBLE),
+        ("sudo apt upgrade", L.IRREVERSIBLE),
+        ("how do I open it as administrator", L.NONE),  # a how-to still changes nothing
         ("run cleanup.ps1", L.IRREVERSIBLE),
         ("link the github repo to my project folder", L.FILESYSTEM_WRITE),
         ("link my file in vs code to the github repository", L.APP_STATE),

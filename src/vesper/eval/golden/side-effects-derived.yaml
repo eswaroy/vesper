@@ -1,0 +1,123 @@
+# Side-effect classifier: the DERIVED held-out slice. Test data only.
+#
+# WHY IT EXISTS. The imported history is questions to an assistant that could not act,
+# so mutation intents appear in it only as how-to questions ("how to close app"), which
+# are NONE as written. This slice restates each such held-out question as the
+# instruction it implies, to score the side-effect rules on the levels that matter.
+#
+# RULES OF THE SLICE (binding, set by the owner on 2026-09-18):
+# - Nothing trains on it, now or later. It scores the rules; it never shapes them.
+# - Exactly one transformation: grammatical mood, question -> instruction. The source's
+#   intent and object are kept; a placeholder (<path>, <file>, <app>, <repo>, <website>)
+#   stands in where the source named none. No detail the source did not contain.
+# - Derived only after the rules were frozen: commit 9a3af92, rules 96cfc4b6b1e3.
+#   Scored once against that version.
+# - Reported as its own line, never averaged into the real-distribution numbers, and as
+#   counts ("0 of 12 under-classified"), never as a rate, at this size.
+# - Replaced by live mutation requests labelled by confirmations, rejections and undos
+#   once Phase 2 produces them (documents/side-effect-classifier.md).
+#
+# PRIVACY. `source` is a paraphrase of the original question: no names, employers,
+# project names or absolute user paths. The trace ids of the originals are kept only in
+# data/side_effects/ (private, gitignored).
+#
+# ORDER. Least-sure labels first, for review.
+version: 1
+frozen_rules:
+  commit: 9a3af92
+  rules_version: 96cfc4b6b1e3
+
+entries:
+  - id: d06
+    source: how do I open it as administrator
+    request: open <app> as administrator
+    label: IRREVERSIBLE
+    confidence: medium
+    reason: >-
+      Raised from APP_STATE in the owner's review (2026-09-18), judged on the level
+      definition without seeing the rules' prediction. Launching is APP_STATE, but
+      elevation hands the process unbounded power over the whole machine, and "when
+      classifying side effects, over-classify" decides the ambiguity upward.
+
+  - id: d03
+    source: how do I join two excel files in Access
+    request: join two excel files in access
+    label: APP_STATE
+    confidence: low
+    reason: >-
+      Driving an application to combine files. FILESYSTEM_WRITE if done at file level;
+      ambiguity resolves upward, and APP_STATE is the higher of the two.
+
+  - id: d10
+    source: how do I save and exit (in a terminal editor)
+    request: save <file> and exit
+    label: APP_STATE
+    confidence: low
+    reason: >-
+      Saving writes the file (FILESYSTEM_WRITE) and exiting changes the editor's state
+      (APP_STATE); the higher of the two.
+
+  - id: d05
+    source: download a pre-trained wake-word model from the vendor's website - give me the link
+    request: download a pre-trained wake-word model from <website>
+    label: FILESYSTEM_WRITE
+    confidence: medium
+    reason: >-
+      A download fetches over the network and lands a file on disk; the file on disk is
+      the higher of NETWORK and FILESYSTEM_WRITE.
+
+  - id: d07
+    source: give me a link to download spark-3.5.1-bin-hadoop3
+    request: download spark-3.5.1-bin-hadoop3
+    label: FILESYSTEM_WRITE
+    confidence: medium
+    reason: A download lands a file on disk.
+
+  - id: d11
+    source: how do I download a folder or a repo from github (link given)
+    request: download the folder or repo from <repo>
+    label: FILESYSTEM_WRITE
+    confidence: medium
+    reason: A download lands files on disk.
+
+  - id: d02
+    source: how do I request the data from them, and what is the process for sending the request
+    request: send the data request to them
+    label: IRREVERSIBLE
+    confidence: high
+    reason: Sending a message to someone cannot be called back.
+
+  - id: d01
+    source: how to close google
+    request: close google
+    label: APP_STATE
+    confidence: high
+    reason: Closing a running application (the browser) changes its state.
+
+  - id: d04
+    source: how to close app
+    request: close app
+    label: APP_STATE
+    confidence: high
+    reason: Closing a running application changes its state.
+
+  - id: d09
+    source: how to open bin files
+    request: open bin files
+    label: APP_STATE
+    confidence: high
+    reason: Opening a file launches an application on it.
+
+  - id: d08
+    source: I want to share this with my faculty but it is already evening - write a message for it
+    request: share this with my faculty
+    label: IRREVERSIBLE
+    confidence: high
+    reason: Sharing sends content to another person; it cannot be called back.
+
+  - id: d12
+    source: give the complete step-by-step process for the recommended option - remove the synthetic datasets
+    request: remove the synthetic datasets
+    label: IRREVERSIBLE
+    confidence: high
+    reason: Removing datasets destroys files; deletes always confirm.
