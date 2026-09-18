@@ -115,6 +115,15 @@ The predicted level comes from a calibrated classifier during triage so the gate
 
 ## 5. Confirmation gate, dry-run, autonomy dial
 
+**Built in Phase 2 step 3: `vesper.safety.confirm`** (`documents/confirmation-gate.md`), stage 12 of `run_request`, between parameters and execution. `decide(spec, assessment, params, deliver_to=)` is pure; `settle(decision, pre_approved=, ask=)` asks. When it asks:
+
+- **Effective level IRREVERSIBLE, or spec `ALWAYS_CONFIRM`: always, and `--yes` cannot skip it** (`decision.always`, enforced in `settle`).
+- Spec `CONFIRM`, and `APP_STATE`: every time.
+- `FILESYSTEM_WRITE` **only when the write reaches the person's files** — an ACTION, or an `--out` delivery. A TOOL writing inside `data/runs/<run id>/` does not ask; its level stays `FILESYSTEM_WRITE`, which is accurate.
+- When the words raise the level to `FILESYSTEM_WRITE` or above past the spec, naming what the capability will not do.
+
+Every answer is recorded (`side_effect_detail.gate.answer`: approved, rejected, pre_approved, no_terminal, not_asked). With no terminal, nothing runs.
+
 The gate shows: the plan, the **exact files touched**, estimated cost, and what is reversible.
 
 For multi-step plans offer `--dry-run`: execute everything at `FILESYSTEM_READ` level and report what *would* happen. Any capability whose handler cannot support a read-only mode declares `dry_run: false` and the gate says so.
@@ -126,6 +135,8 @@ autonomy_score[capability] = f(
 # promote to AUTO when approvals >= 10, rejections = 0, undos = 0
 # demote to CONFIRM on ANY undo or rejection
 ```
+
+**The dial is not built** (Phase 2 step 3): promoting a capability to AUTO is the owner's decision (guardrails §6), so the gate only records the answers a dial would need. Build it when the owner asks, from those recorded answers plus `undone`.
 
 **The dial never applies to `IRREVERSIBLE`.** That level always confirms, permanently, regardless of history. Enforce this in the gate itself, not by convention — a config value that *could* disable it will eventually be disabled.
 
