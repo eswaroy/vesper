@@ -35,7 +35,7 @@ def bundled(tmp_path, monkeypatch):
     project = tmp_path / "sample_project"
     shutil.copytree(SAMPLE, project)
     (project / "debug.log").write_text("noise\n", encoding="utf-8")
-    (project / "build").mkdir()
+    (project / "build").mkdir(exist_ok=True)  # present in a working copy, absent in a clone
     (project / "build" / "out.txt").write_text("compiled\n", encoding="utf-8")
 
     monkeypatch.chdir(tmp_path)
