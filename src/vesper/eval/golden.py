@@ -1,0 +1,212 @@
+"""The golden set: what a correct answer to a request looks like.
+
+One YAML file of hand-verified entries, each an expected *verdict* rather than an
+expected output. At Phase 1 that is the honest unit: the resolver decides, and a
+wrong decision is the failure that matters. An entry may also carry ``execute``
+parameters, and then the tool is run for real and its verifier must pass.
+
+The loader is strict, because a golden set that quietly skips a malformed entry
+reports a better number than the system deserves. Every problem is collected and
+reported together, the way :mod:`vesper.capabilities.spec` does it.
+"""
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+GOLDEN_DIR = Path(__file__).parent / "golden"
+DEFAULT_GOLDEN = GOLDEN_DIR / "phase-1.yaml"
+FIXTURE_PREFIX = "fixture:"
+VERDICTS = frozenset({"dispatch", "clarify", "no_capability"})
+
+
+class GoldenSetError(ValueError):
+    """The golden set itself is wrong. Never raised for a failing entry."""
+
+    def __init__(self, problems: list[str]) -> None:
+        self.problems = problems
+        super().__init__(
+            f"{len(problems)} problem(s) in the golden set:\n  - " + "\n  - ".join(problems)
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class GoldenEntry:
+    """One hand-verified request and the decision it should produce."""
+
+    id: str
+    request: str
+    verdict: str
+    capability: str | None = None
+    params: dict[str, Any] | None = None  # present only when the entry is executed
+    provenance: str = ""
+    note: str = ""
+
+    @property
+    def executes(self) -> bool:
+        return self.params is not None
+
+    @property
+    def is_positive(self) -> bool:
+        return self.verdict == "dispatch"
+
+
+@dataclass(frozen=True, slots=True)
+class GoldenSet:
+    entries: tuple[GoldenEntry, ...]
+    source: Path
+    version: int = 1
+    capabilities: tuple[str, ...] = field(default_factory=tuple)
+
+    def __len__(self) -> int:
+        return len(self.entries)
+
+    def matching(self, prefix: str) -> "GoldenSet":
+        """The subset whose ids start with ``prefix``; ``vesper eval --only env``."""
+        kept = tuple(entry for entry in self.entries if entry.id.startswith(prefix))
+        return GoldenSet(kept, self.source, self.version, self.capabilities)
+
+
+def load_golden(path: Path | str = DEFAULT_GOLDEN, *, home: Path | None = None) -> GoldenSet:
+    """Parse and validate the golden set. Raises :class:`GoldenSetError` on any problem."""
+    source = Path(path)
+    home = home or _repo_root()
+    try:
+        document = yaml.safe_load(source.read_text(encoding="utf-8"))
+    except OSError as error:
+        raise GoldenSetError([f"cannot read {source}: {error}"]) from None
+    except yaml.YAMLError as error:
+        raise GoldenSetError([f"{source} is not valid YAML: {error}"]) from None
+
+    if not isinstance(document, dict):
+        raise GoldenSetError([f"{source} must be a mapping with an 'entries' list"])
+    raw_entries = document.get("entries")
+    if not isinstance(raw_entries, list) or not raw_entries:
+        raise GoldenSetError([f"{source} has no entries"])
+
+    problems: list[str] = []
+    entries: list[GoldenEntry] = []
+    seen: set[str] = set()
+    for position, raw in enumerate(raw_entries, start=1):
+        entry, entry_problems = _parse_entry(raw, position, home)
+        problems.extend(entry_problems)
+        if entry is None:
+            continue
+        if entry.id in seen:
+            problems.append(f"entry {entry.id!r} appears more than once")
+            continue
+        seen.add(entry.id)
+        entries.append(entry)
+
+    if problems:
+        raise GoldenSetError(problems)
+    return GoldenSet(
+        entries=tuple(entries),
+        source=source,
+        version=int(document.get("version", 1)),
+        capabilities=tuple(document.get("capabilities_at_time_of_writing") or ()),
+    )
+
+
+def check_against_registry(golden: GoldenSet, registry) -> list[str]:
+    """Problems only the registry can see: an entry naming a capability that is gone.
+
+    Kept separate from loading so the golden set can be read and linted without
+    building a registry, which is what the tests and the CLI's ``--no-execute`` do.
+    """
+    known = {spec.id for spec in registry.specs}
+    problems = []
+    for entry in golden.entries:
+        if entry.capability and entry.capability not in known:
+            problems.append(f"{entry.id}: expects {entry.capability}, which is not registered")
+            continue
+        if not entry.executes or entry.capability is None:
+            continue
+        spec = registry.get(entry.capability)
+        allowed = set(spec.input_schema.get("properties", {}))
+        unknown = sorted(set(entry.params or {}) - allowed)
+        if unknown:
+            problems.append(
+                f"{entry.id}: execute params {unknown} are not in {entry.capability}'s input schema"
+            )
+        missing = sorted(set(spec.input_schema.get("required", [])) - set(entry.params or {}))
+        if missing:
+            problems.append(f"{entry.id}: execute is missing required param(s) {missing}")
+    return problems
+
+
+# ------------------------------------------------------------------ parsing
+def _parse_entry(raw: Any, position: int, home: Path) -> tuple[GoldenEntry | None, list[str]]:
+    where = f"entry {position}"
+    if not isinstance(raw, dict):
+        return None, [f"{where} is not a mapping"]
+    identifier = raw.get("id")
+    if not isinstance(identifier, str) or not identifier.strip():
+        return None, [f"{where} has no id"]
+    where = f"entry {identifier!r}"
+
+    problems: list[str] = []
+    request = raw.get("request")
+    if not isinstance(request, str) or not request.strip():
+        problems.append(f"{where} has no request text")
+
+    expect = raw.get("expect")
+    if not isinstance(expect, dict):
+        problems.append(f"{where} has no expect block")
+        return None, problems
+    verdict = expect.get("verdict")
+    if verdict not in VERDICTS:
+        problems.append(f"{where}: verdict must be one of {sorted(VERDICTS)}, got {verdict!r}")
+    capability = expect.get("capability")
+    if verdict == "dispatch" and not capability:
+        problems.append(f"{where}: a dispatch entry must name the capability it should reach")
+    if verdict == "no_capability" and capability:
+        problems.append(f"{where}: a no_capability entry must not name a capability")
+
+    params, param_problems = _parse_execute(raw.get("execute"), where, verdict, home)
+    problems.extend(param_problems)
+    if problems:
+        return None, problems
+    return (
+        GoldenEntry(
+            id=identifier,
+            request=request,
+            verdict=verdict,
+            capability=capability,
+            params=params,
+            provenance=str(raw.get("provenance", "")),
+            note=str(raw.get("note", "")),
+        ),
+        [],
+    )
+
+
+def _parse_execute(
+    raw: Any, where: str, verdict: Any, home: Path
+) -> tuple[dict[str, Any] | None, list[str]]:
+    if raw is None:
+        return None, []
+    if verdict != "dispatch":
+        return None, [f"{where}: only a dispatch entry can be executed"]
+    if not isinstance(raw, dict) or not isinstance(raw.get("params"), dict):
+        return None, [f"{where}: execute needs a params mapping"]
+
+    problems: list[str] = []
+    params: dict[str, Any] = {}
+    for name, value in raw["params"].items():
+        if isinstance(value, str) and value.startswith(FIXTURE_PREFIX):
+            relative = value[len(FIXTURE_PREFIX) :]
+            resolved = (home / relative).resolve()
+            if not resolved.exists():
+                problems.append(f"{where}: fixture {relative} does not exist")
+            params[name] = str(resolved)  # absolute: the executor requires it
+        else:
+            params[name] = value
+    return (params if not problems else None), problems
+
+
+def _repo_root() -> Path:
+    """The directory fixture paths are relative to: the repository, not the package."""
+    return Path(__file__).resolve().parents[3]
