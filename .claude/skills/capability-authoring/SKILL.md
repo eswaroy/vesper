@@ -109,17 +109,43 @@ handler:                         # the ONLY field that differs by class
 **Measured on the starter twelve (2026-09-15, `documents/bootstrap-analysis.md`):** with bge-small alone, a held-out intent example picks its own capability only **54%** of the time (family: 71%); similarity to its own capability (0.748 median) is no higher than to the closest other one (0.755). So:
 
 - `anti_examples` are **mandatory** for every capability in a crowded family (documents, files), not a nicety.
-- The cross-encoder rerank of close seconds is required in Phase 1, and the plan's 0.80 "dispatch directly" threshold will rarely fire on raw examples. Re-measure after adding anti_examples; keep `STARTER_TWELVE` in `memory/bootstrap/starter_catalogue.py` in sync until specs replace it.
+- Close calls must never be guessed. The resolver asks the person to pick from the top three (the right capability is among them 90% of the time) until a disambiguator beats that on the golden set. Keep `STARTER_TWELVE` in `memory/bootstrap/starter_catalogue.py` in sync until specs replace it.
 
-Resolution thresholds the spec must live with:
+### What `anti_examples` actually buy (measured 2026-09-16, real bge-small)
 
-| Condition | Action |
+On `doc.convert` versus `pdf.extract_text`, adding anti_examples **did not change which capability won** — it changed the **gap to the runner-up**:
+
+| Request | Winner | Runner-up, no anti_examples | With anti_examples |
+|---|---|---|---|
+| "make this pdf editable in word" | `doc.convert` 0.869 | 0.750 (gap 0.119) | **0.664 (gap 0.205)** |
+| "get the text of this pdf as a txt file" | `pdf.extract_text` 0.871 | 0.786 (gap 0.085) | **0.709 (gap 0.162)** |
+
+That gap is exactly what the stage-3 table below keys on: under the gap threshold the person is asked to choose, over it the request dispatches directly. **So write anti_examples against your nearest neighbour to buy latency, not only correctness.** They do nothing for a request the capability clearly owns — the penalty only applies when the request looks more like the anti-examples than the examples, by design.
+
+Also measured: **no pair in the starter twelve exceeds cosine 0.85.** The 52% top-1 is not duplicate capabilities fighting; it is the resolution limit of the encoder, which is why close calls go to the person (or, later, a disambiguator that earns its place) and are never guessed.
+
+`vesper capabilities match "<request>"` prints this table for any request — triggers that fire, then the ranked scores with the positive and anti components, no thresholds applied. It is the instrument for both problems.
+
+Resolution thresholds the spec must live with — **measured, not the plan's** (`src/vesper/core/resolver.py`, built in Phase 1 step 4). Scores are after the anti_example penalty:
+
+| Condition | Verdict |
 |---|---|
-| top > 0.80, gap to #2 > 0.15 | Dispatch directly |
-| top > 0.80, close second | Cross-encoder rerank top-3 (~25ms) |
-| 0.55 <= top <= 0.80 | Hosted small model picks from top-5 |
-| top < 0.55 | No capability: planner or plain answer |
-| Several strong, different domains | Likely multi-step: planner |
+| Exactly one trigger fires | DISPATCH via trigger (two firing: neither is trusted) |
+| top ≥ **0.80** and lead over #2 ≥ **0.05** | DISPATCH via embedding |
+| top and #2 both ≥ 0.80, **different domains** (id prefix), lead < 0.05 | MULTI_STEP → planner (Phase 7) |
+| **0.70** ≤ top, not dispatched | CLARIFY: the person picks from up to three candidates above 0.70 (a disambiguator may decide first) |
+| top < **0.70** | NO_CAPABILITY → plain answer |
+| The best match overall is excluded by offline, sensitivity ceiling or a missing key | UNAVAILABLE, saying which and why — never silently rerouted to a worse capability |
+
+Why the numbers moved, measured with each catalogue example held out of its own capability (57 requests, 8 generic control questions):
+
+| Plan | Measured | Why |
+|---|---|---|
+| floor 0.55 | **0.70** | bge-small compresses similarities: all 8 generic questions score 0.58–0.68, so 0.55 would offer capabilities for "explain how b-trees work". At 0.70, 8 of 8 fall through |
+| gap 0.15 | **0.05** | A right top-1 leads by a median 0.054; a wrong one never led by more than 0.081. At 0.15 the plan's 0.80 threshold dispatched 1 request in 57 |
+| direct 0.80 | 0.80 | With gap 0.05: 13 direct dispatches, 0 wrong |
+
+They are **provisional** — thirteen dispatches is not a precision estimate to lean on — and live in one `Thresholds` dataclass so step 8's golden set can move them without touching logic. Consequences for spec authors: a capability dispatches directly only by leading its nearest neighbour by 0.05, and anti_examples against that neighbour are what buy the lead. Measured latency: `resolve()` p50 0.13 ms over 12 capabilities, 2.1 ms over 200, against a 10 ms budget.
 
 ---
 
@@ -154,11 +180,23 @@ def pdf_to_docx(source_path: str, output_path: str | None = None,
     CapabilityError — never a bare exception, never sys.exit."""
 ```
 
-- Parameters match `input_schema` property names exactly. The executor calls with keyword arguments.
+- Parameters match `input_schema` property names exactly. The executor calls with keyword arguments, after filling literal defaults. **A default written as a template (`'<source>.docx'`) is not filled: the handler derives it.**
 - Return a dict matching `output_schema`. File outputs return the path; the executor wraps it into a typed `Artifact`.
-- Raise `PreconditionError` for "cannot run", `CapabilityError` for "ran and failed". The cascade treats these differently: preconditions do not escalate, failures do.
+- Raise `PreconditionError` for "cannot run", `CapabilityError` for "ran and failed", both from `vesper.capabilities.errors`. The executor recognises them by class name even across the sandbox's process boundary: a `PreconditionError` is surfaced at once and never retried; anything else raised is reported as a handler bug.
 - Never print. Never prompt. Never call `input()`. The handler is called from workers and triggers with no TTY.
 - Honour `timeout_s` — long work belongs in the job queue, not a blocked handler.
+
+### What the executor guarantees and enforces (`src/vesper/core/executor.py`, Phase 1 step 5)
+
+- **Write outputs as plain file names in the working directory.** A sandboxed handler runs with `data/runs/<run id>/attempt-<n>/` as its working directory; the executor resolves relative output paths there. **An output path outside the attempt directory fails the run.** Nothing outside vesper's run directory is created or overwritten by a tool, which is how Phase 1 keeps invariant 6 without an undo journal. Handing the result to where the person wants it is a separate, no-overwrite step.
+- **Path parameters (`format: file-path` / `dir-path`) must be absolute.** A relative path is refused with `INVALID_PARAMS`, never resolved against some working directory.
+- **`handler.sandbox: false` may not declare `type: file` outputs** — an in-process handler cannot be confined to a directory, so it is refused. Its timeout stops the *wait*, not the work (a thread cannot be killed), and the attempt records `timeout_enforced: false`. Keep in-process handlers to fast, read-only work such as `env.diagnose_error`.
+- **`binary_available: <name>` names a row of `core/binaries.KNOWN_BINARIES`** (`soffice`, `ffmpeg`, `pandoc`), each resolved to its project-local location. A name that is not in the table fails the precondition; programs are never found on `PATH`.
+- **A secret precondition fails closed** when the caller does not say which secrets exist.
+- **Repair is a retry** for a deterministic tool, taken only when every verifier failure is `repairable`, at most twice, each attempt in a fresh directory. A crash, timeout, raise or precondition failure is never retried.
+- **Phase 1 refuses** ACTIONs (undo journal first), MODEL capabilities (cascade, Phase 3) and COMPOSITEs (workspace, step 6).
+
+Measured: a sandboxed tool with a trivial handler and four checks is **p50 142 ms, p95 225 ms** end to end; in process, p50 2.6 ms. Keep handler modules' top-level imports light — every sandboxed call imports them in a fresh process (importing `vesper.capabilities.errors` alone costs ~24 ms over a bare interpreter, after making the package exports lazy cut it from 107 ms).
 
 ### The TOOL stack — reach for these before writing new code
 
@@ -216,21 +254,29 @@ Every promotion writes a manifest to `manifests/` and a row in `capability_versi
 
 Resist building more until the gap detector has evidence.
 
-| # | Capability | Class | Stack |
-|---|---|---|---|
-| 1 | `doc.convert` universal conversion | TOOL | LibreOffice headless + pandoc. **Highest value per hour in the project** |
-| 2 | `pdf.extract_text` | TOOL | `pdfplumber` / `PyMuPDF` |
-| 3 | `pdf.merge_split_rotate` | TOOL | `pypdf` |
-| 4 | `fs.organise` | ACTION-1 | `pathlib`, `shutil`, undo journal |
-| 5 | `fs.search` | TOOL | `pathlib` + ripgrep |
-| 6 | `app.open` / `app.open_with` | ACTION-1 | `os.startfile` |
-| 7 | `xlsx.read/write/apply_formula` | ACTION-1 | `openpyxl` |
-| 8 | `docx.create_from_markdown` | TOOL | `pandoc` |
-| 9 | `web.fetch_clean` | TOOL | `httpx` + `trafilatura` |
-| 10 | `project.scaffold_docs` | COMPOSITE | scan, model, write, verify |
-| 11 | `media.convert` | TOOL | `ffmpeg`, `Pillow` |
-| 12 | `text.diff_and_merge` | TOOL | `difflib` |
+**All four allowed swaps were taken on 2026-09-16** from the bootstrap evidence — three from the Claude history, the fourth from the combined Claude and ChatGPT corpus of 4,154 questions (record, spec rules and re-measurement: `documents/starter-twelve-swaps.md`). This table is the current twelve; the plan's §33 list is superseded by it.
 
-**Bootstrap swaps (plan Revision 2):** the Phase 0 bootstrap analysis may replace **up to four** of these with capabilities for real recurring clusters the list misses — each swap names its cluster. Swaps change which twelve, never how many.
+| # | Capability | Class | Phase | Stack |
+|---|---|---|---|---|
+| 1 | `doc.convert` universal conversion | TOOL | 1 | LibreOffice headless + pandoc. **Highest value per hour in the project** |
+| 2 | `pdf.extract_text` | TOOL | 1 | `pdfplumber` / `PyMuPDF` — text **and form fields with their pages** |
+| 3 | **`code.context_bundle`** ⟵ *swapped in* | TOOL | 1 | `pathlib`, `ast`, `pathspec` — gather repo source into one typed bundle |
+| 4 | `docx.create_from_markdown` | TOOL | 1 | `pandoc` |
+| 5 | **`env.diagnose_error`** ⟵ *swapped in* | TOOL | 1 | error-signature rules + read-only local facts (interpreter, venv, `pip show`, `PATH`, port owner, `git status`) |
+| 6 | `text.diff_and_merge` | TOOL | 1 | `difflib` — old vs new version of a file, merge a corrected file back |
+| 7 | `fs.search` | TOOL | 2 | `pathlib` + ripgrep |
+| 8 | `web.fetch_clean` | TOOL | 2 | `httpx` + `trafilatura` |
+| 9 | **`paper.fetch`** ⟵ *swapped in* | TOOL | 2 | `httpx` + `PyMuPDF` — paper to titled sections, deterministic |
+| 10 | `fs.organise` | ACTION-1 | 2 | `pathlib`, `shutil`, undo journal |
+| 11 | `project.scaffold_docs` | COMPOSITE | 3 | scan, model, write, verify |
+| 12 | **`notes.compose`** ⟵ *swapped in* | COMPOSITE | 3 | model + `docx.create_from_markdown` + corpus store |
+
+Swapped out, with reasons in the record: `pdf.merge_split_rotate`, `xlsx.read_write_formula`, `media.convert` (zero or one matching request in 615) and `app.open` (zero genuine matches in 4,154). **No swaps remain**: a thirteenth idea is a gap-detector candidate, and the record keeps a ranked watch list (`web.check_links`, `sql.run_scratch`, `math.compute`).
+
+**`env.diagnose_error` has binding spec rules in the record — read them before writing its spec.** In short: triggers on error signatures are its primary route (pasted tracebacks embed poorly — 126 trigger matches against 43 embedding matches); it diagnoses and never fixes (read-only, returns fix commands, never runs `pip install` or `git fetch`); `sandbox: false` with the written reason that the sandbox strips the very environment being diagnosed; `max_sensitivity: CRITICAL`.
+
+**`notes.compose` is a matching magnet** — it is the nearest starter capability for 9 of the top 14 clusters, many of which are not notes work. It does not ship without `anti_examples` for every neighbour and a trigger requiring an artifact word ("notes", "guide", "write it up"). Its examples already push a generic control question to 0.676 against the 0.70 floor; re-measure that margin whenever they change.
+
+**Bootstrap swaps (plan Revision 2):** up to four replacements, each naming its cluster. Swaps change which twelve, never how many. All four are spent.
 
 New capabilities beyond these need **gap-detector evidence: a cluster of >= 3 real traces**. "I might want this" is not evidence. Point at the cluster id.

@@ -84,3 +84,85 @@ def test_redact_value_walks_nested_structures():
         "headers": {"auth": "[REDACTED:groq_key]"},
         "args": ["[REDACTED:google_api_key]", 3],
     }
+
+
+# ------------------------------------------------------------------ secret-named assignments
+# Found in real imported history: an env file pasted into a chat carried an admin password
+# that no key-format pattern recognised. Values are assembled at runtime so no
+# credential-shaped literal sits in this file.
+FAKE_PASSWORD = "Hunter" + "2secret" + "@123"
+
+
+@pytest.mark.parametrize(
+    ("line", "kept"),
+    [
+        (f"APP_DB_PASSWORD={FAKE_PASSWORD} # comment", "APP_DB_PASSWORD="),
+        (f"export API_TOKEN='{FAKE_PASSWORD}'", "export API_TOKEN='"),
+        (f'"client_secret": "{FAKE_PASSWORD}"', '"client_secret": "'),
+        (f"db_password: '{FAKE_PASSWORD}'", "db_password: '"),
+        (f"SECRET_KEY = {FAKE_PASSWORD}", "SECRET_KEY = "),
+        (f"aws_access_key={FAKE_PASSWORD}", "aws_access_key="),
+    ],
+)
+def test_secret_named_assignments_keep_the_name_and_lose_the_value(line, kept):
+    redacted = Redactor().redact(line)
+    assert FAKE_PASSWORD not in redacted
+    assert kept in redacted
+    assert "[REDACTED:assigned_secret]" in redacted
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "tokenizer = AutoTokenizer.from_pretrained('bert-base-uncased')",
+        "outputs = model.generate(max_new_tokens=512)",
+        "password: str = Field(min_length=12)",
+        "token: Mapped[str] = mapped_column(String(64))",
+        'password = os.getenv("ADMIN_PASSWORD")',
+        "API_KEY=${GEMINI_API_KEY}",
+        "token = None",
+        "PASSWORD=<your-password-here>",
+        "pwd=abc",  # too short to be worth a false positive
+    ],
+)
+def test_code_that_merely_mentions_a_secret_is_left_alone(code):
+    assert Redactor().redact(code) == code
+
+
+def test_assigned_secrets_are_found_without_returning_the_value():
+    text = f"ADMIN_PASSWORD={FAKE_PASSWORD}"
+    ((name, start, end),) = Redactor().find(text)
+    assert name == "assigned_secret"
+    assert text[start:end] == FAKE_PASSWORD  # the span covers the value, not the name
+
+
+def test_an_already_masked_assignment_is_not_reported_as_a_secret():
+    # Found while verifying a cleanup: the mask itself looked like a 26-character value.
+    redactor = Redactor()
+    once = redactor.redact(f"APP_DB_PASSWORD={FAKE_PASSWORD}")
+    assert redactor.find(once) == []
+    assert redactor.redact(once) == once
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "DATABASE_URL = postgres://user:s3cret-value@localhost:5432/app",
+        "mongodb+srv://admin:another-one@cluster0.example.net/db",
+        "Authorization: Bearer abcdefghijklmnopqrstuvwxyz012345",
+        'ADMIN_PASSWORD="hunter2-not-real"',
+        '"client_secret": "abc123def456ghi789"',
+    ],
+)
+def test_redaction_is_idempotent_for_every_pattern(text):
+    """Redacting twice changes nothing, and find() never reports its own markers.
+
+    Found by code.context_bundle: the connection-string pattern matched the marker it
+    had just written, so a bundle that was in fact clean failed its no-secrets check.
+    Anything that audits already-redacted text depends on this.
+    """
+    redactor = Redactor()
+    once = redactor.redact(text)
+    assert once != text  # the sample really does carry a secret
+    assert redactor.find(once) == []
+    assert redactor.redact(once) == once

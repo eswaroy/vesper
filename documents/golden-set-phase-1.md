@@ -1,0 +1,175 @@
+# The minimal golden set — Phase 1 baseline
+
+*Established 2026-09-18, Phase 1 step 8. Re-run with `vesper eval`.*
+
+Invariant 8 says no change lands without a golden-set number. This is that number, and
+this document is what it means.
+
+## What the set is
+
+55 hand-verified requests in `src/vesper/eval/golden/phase-1.yaml`, drawn from the
+owner's imported history (4,367 questions, Jan 2024 – Sep 2026) and **paraphrased**.
+
+**Provenance policy.** Every entry keeps the routing-relevant shape of a real request —
+its wording, its error signature, the file type, the way the ask is framed — and drops
+every private detail. Names, employers, project names, absolute user paths and domain
+specifics are not in the file, because the file is committed to a public repository.
+Each entry carries a content-free `provenance` tag naming the cluster it came from,
+never a trace id. Nothing from `exported_data/` or `data/reports/` is quoted.
+
+| Slice | Entries | Why this size |
+|---|---|---|
+| Should dispatch | 41 | Six or fewer per capability, covering the phrasings the corpus actually uses |
+| Should not dispatch | 14 | The near-misses: requests to *write* something, ACTIONs, Phase 2 capabilities |
+| Executed for real | 16 | Entries naming a committed fixture; the tool runs and its verifier must pass |
+| Typed as a person types | 4 | `from_request`: the request alone must yield every parameter, so routing, extraction, execution and verification are all on the hook |
+
+The negatives carry more weight than their count suggests. Two thirds of the corpus's
+near-misses are asks to generate — "give me the whole corrected code", "compare these
+two versions and tell me which is better" — which look like a tool from a keyword's
+distance and are not. Wrong execution is worse than no match.
+
+## Baseline
+
+| Metric | Result |
+|---|---|
+| **Routing accuracy** | **92.7%** (51/55) |
+| Recall@1 | 95.1% (39/41) |
+| **False dispatch** | **0.0%** |
+| Refusal accuracy | 85.7% (12/14) |
+| Asked to clarify | 5.5% |
+| Resolve latency | p50 0.07 ms · p95 0.19 ms |
+| Executed and verified | 14/14 |
+| **Parameters filled from the request alone** | **100%** (3 of 3 that reached execution) |
+| End to end | 100% |
+| Execution latency | p50 287 ms · p95 746 ms |
+| **Model calls** | **0** |
+
+*(The first baseline, before the typed-path entries were added, was 90.2% over 51
+entries. The four new entries are harder by design — they name real paths — so the
+headline fell while the thing measured grew.)*
+
+Five of the six failures are the same thing: the resolver **asked instead of
+deciding**, in the band between the floor (0.70) and the direct threshold (0.80).
+Nothing was routed or executed wrongly. `vesper eval` therefore exits 0 on a cautious
+failure and 1 only on a wrong one — a gate that goes red for designed behaviour is a
+gate people switch off.
+
+The sixth is a **recorded known miss**, `path-03`:
+
+> `diff tests/fixtures/notes.md against tests/fixtures/sheet.csv` → 0.684, under the
+> floor, although this is `text.diff_and_merge`'s canonical invocation.
+
+Two file paths in one request dilute the embedding. The fix is a trigger for
+"diff A against B", and a trigger must be justified by the corpus rather than by this
+file — so the entry is listed under `known_misses`, stays in every number above, is
+printed on every run, and does not fail the command. If it starts passing, the report
+says so and asks for the list to be shortened. Working around a failure by deleting
+the entry is the one thing a golden set must never allow.
+
+## What the first run found
+
+The set paid for itself on the first run, at 82.4%. Four failures were a real coverage
+gap rather than a scoring artefact: `env.diagnose_error` claimed signatures whose
+**shapes in the corpus its rules did not match**.
+
+| Missed shape | Fixed by |
+|---|---|
+| `The term 'pkl' is not recognized as the name of a cmdlet` | Trigger widened to cmdlet form |
+| `/bin/bash: line 1: nvidia-smi: command not found` | Trigger added; the handler already had it |
+| `FileNotFoundError: [WinError 2] The system cannot find the file specified` | `WinError 2` added to trigger and rule; the no-path branch now returns facts and commands |
+| `java.io.FileNotFoundException: ... (Access is denied)` | Bare `(Access is denied)` added; the Java and Hadoop form |
+
+Those four fixes took routing accuracy from 82.4% to 90.2% and recall@1 from 86.5% to
+97.3%. This is the loop the golden set exists to drive.
+
+## The threshold decision — settled 2026-09-18, floor 0.70 → 0.76
+
+The section below is the reasoning as it stood when the floor was left alone, and the
+conclusion it reached was **wrong in one respect**: it weighed the change only against
+this file. The deciding evidence had to come from outside it.
+
+**The measurement.** 400 random questions from the imported history (the real
+distribution: almost none of them are tool requests), resolved at each floor. Counts
+only; no content left the machine.
+
+| Floor | Dispatch | **Clarify** | No capability |
+|---|---|---|---|
+| 0.70 | 0.5% | **18.5%** | 81.0% |
+| 0.72 | 0.5% | 10.0% | 89.5% |
+| 0.74 | 0.5% | 7.8% | 91.8% |
+| **0.76** | **0.5%** | **4.2%** | **95.3%** |
+| 0.78 | 0.5% | 0.8% | 99.0% |
+| 0.80 | 0.5% | 0.0% | 99.5% |
+
+At 0.70, **nearly one ordinary question in five came back as "did you mean one of
+these three?"** — for requests no capability handles. That is not a close call being
+handled carefully; it is noise, and it is the fastest way to teach someone to stop
+typing requests.
+
+The rule was fixed before the numbers were looked at: raise to the lowest floor that
+brings the clarify rate under about 5% without costing dispatches. That is **0.76**.
+
+**What it cost.** Nothing measurable. The dispatch rate on those 400 questions is
+unchanged, and golden-set recall@1 is unchanged (95.1%) at every floor tested, because
+the true positives scoring below 0.80 arrive by *trigger*, not by embedding. On the
+golden set the change is an improvement: routing 89.1% → 92.7%, refusal accuracy
+71.4% → 85.7%, clarify 9.1% → 5.5%, false dispatch still 0.0%.
+
+**Why not 0.78 or 0.80**, which score better again on the golden set: they collapse the
+clarification band into nothing. Asking is what makes a genuine request phrased
+unusually recoverable — step 4 measured the right capability inside the top three 90%
+of the time — and a router with no way to ask has to guess or refuse. 0.76 keeps a real
+band (0.76–0.80, plus the gap rule) while removing the noise.
+
+The two thresholds either side of it are unchanged and remain measured: direct 0.80,
+gap 0.05.
+
+## The earlier reasoning, kept as the record
+
+The four negatives that now produce a clarification score **0.751 – 0.783**, above the
+0.70 floor. Step 4 set that floor after measuring generic control questions at
+0.58 – 0.68; those controls contained no near-misses, so the floor was calibrated
+against the wrong distribution.
+
+Floor sweep over this set (direct 0.80 and gap 0.05 held):
+
+| Floor | Routing | Recall@1 | False dispatch | Refusal | Clarify |
+|---|---|---|---|---|---|
+| 0.70 (current) | 90.2% | 97.3% | 0.0% | 71.4% | 9.8% |
+| 0.74 | 90.2% | 97.3% | 0.0% | 71.4% | 9.8% |
+| 0.76 | 94.1% | 97.3% | 0.0% | 85.7% | 5.9% |
+| 0.78 | 96.1% | 97.3% | 0.0% | 92.9% | 2.0% |
+| 0.80 | 98.0% | 97.3% | 0.0% | 100% | 0.0% |
+
+**The floor was left at 0.70.** Three reasons:
+
+1. **Recall@1 does not move.** The positives scoring below 0.80 reach their capability
+   by *trigger*, not by embedding — the four lowest correct matches score 0.637 – 0.700.
+   Raising the floor buys refusal accuracy and costs nothing measurable here only
+   because triggers are carrying those requests. That is a property of the current six
+   capabilities, not a law.
+2. **0.80 scores best by deleting a feature.** With the floor at the direct threshold
+   the clarification band vanishes: a genuine request phrased unusually is refused
+   rather than asked about. Step 4 measured that the right capability is in the top
+   three 90% of the time, which is exactly what makes asking worth doing.
+3. **51 entries, no held-out slice.** Moving a measured threshold on the evidence of
+   four data points, using the same set the change is scored against, is the
+   overfitting the plan warns about. The full set (200–400, with a held-out slice)
+   arrives in Phase 6; this table is the standing evidence for revisiting the floor
+   then, or sooner if the near-miss band grows.
+
+The cost of the current setting is one needless question per ~3.6 near-miss requests.
+The cost of getting it wrong the other way is silently refusing real work.
+
+## Running it
+
+```
+vesper eval                  # the score, with every failure
+vesper eval --json           # the same, machine-readable
+vesper eval --no-execute     # routing only, no tools run
+vesper eval --only env       # one family
+```
+
+Adding an entry: paraphrase first, then name the expected verdict, then run. An entry
+whose expectation is "whatever the system currently does" is worth nothing.
