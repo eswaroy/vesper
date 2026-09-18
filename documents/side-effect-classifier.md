@@ -1,6 +1,6 @@
 # Side-effect classifier — Phase 2, step 1
 
-*2026-09-18. Rules v3 (`14a6a9764854`, commit `dafa19b`). Code: `src/vesper/safety/side_effects.py`;
+*2026-09-18. Rules v4 (`8ba35a5ec401`; v3 `14a6a9764854` at `dafa19b`, plus elevation). Code: `src/vesper/safety/side_effects.py`;
 scoring: `src/vesper/eval/side_effects.py`; derived slices: `src/vesper/eval/golden/side-effects-derived*.yaml`.*
 
 ## What it does
@@ -165,6 +165,18 @@ Both are by design: the words ask for more than the capability does.
   words that the task analysis clusters — and is used correctly by the analysis documents
   and the swap record. Only CLAUDE.md and the handover document attached the per-source
   import counts (615 + 3,752 = 4,367) to it; those two are corrected.
+
+## Version 4 — elevation (2026-09-18)
+
+The owner reviewed the first derived slice and raised `d06` ("open <app> as
+administrator") from APP_STATE to IRREVERSIBLE, judged on the level definition without
+seeing the rules' prediction: an elevated process has power over the whole machine. v3
+read it as APP_STATE, so `vesper eval` failed on it. v4 (`8ba35a5ec401`) adds elevation as
+a category — "as administrator", "with admin rights", "elevated", "run as root", `sudo`,
+`runas` — to the IRREVERSIBLE system rule. After fitting, not independent: under-classified
+0 on every sample and both slices; over-classified unchanged on train (60) and the first
+held-out (65), 58 → 59 on the second sample (to IRREVERSIBLE 28 → 29). A how-to ("how do
+I open it as administrator") stays NONE.
 
 ## The measure from here on
 
