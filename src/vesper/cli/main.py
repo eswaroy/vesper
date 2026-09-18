@@ -15,6 +15,7 @@ from vesper.cli import capabilities as capabilities_cli
 from vesper.cli import eval as eval_cli
 from vesper.cli import importer as import_cli
 from vesper.cli import office as office_cli
+from vesper.cli import request as request_cli
 from vesper.cli import secrets as secrets_cli
 
 
@@ -31,18 +32,40 @@ def build_parser() -> argparse.ArgumentParser:
     eval_cli.register(subparsers)
     import_cli.register(subparsers)
     office_cli.register(subparsers)
+    request_cli.register(subparsers)
     secrets_cli.register(subparsers)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
     parser = build_parser()
+    if _is_bare_request(parser, argv):
+        # `vesper "convert report.pdf to word"`: no subcommand, because the request is
+        # the point. Anything argparse knows about still reaches its own command.
+        request_parser = request_cli.build_request_parser()
+        return request_cli.cmd_request(request_parser.parse_args(argv))
     args = parser.parse_args(argv)
     handler = getattr(args, "handler", None)
     if handler is None:
         parser.print_help()
         return 0
     return handler(args)
+
+
+def _is_bare_request(parser: argparse.ArgumentParser, argv: list[str]) -> bool:
+    """True when this is a request rather than a command.
+
+    Anything that is not a known command is one — including ``vesper --dry-run "..."``,
+    whose options belong to the request parser, not to this one.
+    """
+    if not argv or argv[0] in {"-h", "--help", "--version"}:
+        return False
+    commands = next(
+        (action.choices for action in parser._subparsers._group_actions if action.choices),  # noqa: SLF001  argparse exposes subcommands no other way
+        {},
+    )
+    return argv[0] not in commands
 
 
 if __name__ == "__main__":

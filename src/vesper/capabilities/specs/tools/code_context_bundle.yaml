@@ -27,7 +27,7 @@ input_schema:
   type: object
   required: [root_path]
   properties:
-    root_path: {type: string, format: dir-path, must_exist: true}
+    root_path: {type: string, format: dir-path, must_exist: true, source: working_directory}
     output_name: {type: string, default: context-bundle.md}
 
 output_schema:

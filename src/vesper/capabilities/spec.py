@@ -72,6 +72,12 @@ SCHEMA_TYPES = frozenset({"string", "integer", "number", "boolean", "array", "ob
 # Format hints drive the rules layer of parameter extraction: a literal path or URL in
 # the request is extracted by regex before any model runs (plan section 16).
 SCHEMA_FORMATS = frozenset({"file-path", "dir-path", "glob", "url", "date", "duration"})
+# Where a parameter's value comes from when a person types a bare request. Absent, the
+# extractor infers a rule from `format` and `enum`; naming one is for the cases no
+# inference can reach — the whole request text, or the directory the person is in.
+SCHEMA_SOURCES = frozenset(
+    {"request_text", "working_directory", "path_in_request", "format_in_request"}
+)
 
 MIN_INTENT_EXAMPLES = 3  # the skill asks for 5-10; below three, matching is a coin flip
 
@@ -443,6 +449,13 @@ def _schema(
             problems.add(
                 f"{where}.format {prop_format!r} is not a known hint "
                 f"({', '.join(sorted(SCHEMA_FORMATS))}) — a typo here silently disables "
+                "rule-based extraction"
+            )
+        prop_source = prop.get("source")
+        if prop_source is not None and prop_source not in SCHEMA_SOURCES:
+            problems.add(
+                f"{where}.source {prop_source!r} is not a known source "
+                f"({', '.join(sorted(SCHEMA_SOURCES))}) — a typo here silently disables "
                 "rule-based extraction"
             )
         if prop.get("must_exist") and prop_format not in {"file-path", "dir-path"}:
