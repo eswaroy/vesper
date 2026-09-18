@@ -300,9 +300,10 @@ def run_request(
     elif resolution.verdict is not Verdict.DISPATCH:
         record.error = resolution.reason
 
-    # Stage 17: trace
+    # Stage 17: trace. The vector computed for routing is handed over rather than
+    # recomputed later: the trace is searchable from the moment it is written.
     record.latency_ms_total = round((time.perf_counter() - started) * 1000)
-    writer.submit(record)
+    writer.submit(record, vector=vector, vector_model=getattr(embedder, "model_name", None))
     if execution is not None:
         for attempt in execution.attempt_records(record):
             writer.submit(attempt)
