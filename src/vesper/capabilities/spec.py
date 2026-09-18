@@ -80,7 +80,9 @@ SCHEMA_SOURCES = frozenset(
 )
 # How an output field reads when a person is shown the result. A capability whose
 # answer is prose, facts and suggested commands should not be printed as a dict dump.
-SCHEMA_DISPLAYS = frozenset({"paragraph", "statements", "commands"})
+# `changes` and `skipped` are an ACTION's applied and skipped changes (Phase 2); `hidden`
+# is bookkeeping a person need not read, such as where the undo journal lives.
+SCHEMA_DISPLAYS = frozenset({"paragraph", "statements", "commands", "changes", "skipped", "hidden"})
 
 MIN_INTENT_EXAMPLES = 3  # the skill asks for 5-10; below three, matching is a coin flip
 

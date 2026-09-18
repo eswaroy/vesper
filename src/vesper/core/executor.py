@@ -2,9 +2,8 @@
 
 Given a resolved capability and its parameters, the executor
 
-1. **refuses** what Phase 1 must not run: ACTIONs (the undo journal lands first, in
-   Phase 2), MODEL capabilities (the cascade is Phase 3) and COMPOSITEs (they run
-   step by step through ``core.composite.CompositeRunner``);
+1. **refuses** what it must not run: MODEL capabilities (the cascade is Phase 3) and
+   COMPOSITEs (they run step by step through ``core.composite.CompositeRunner``);
 2. **validates the parameters** against the input schema — types, defaults, and
    paths that must be absolute and must exist. A relative path is refused rather
    than resolved against some working directory: a guessed path plus a write is a
@@ -25,6 +24,15 @@ cannot be confined to a directory — may not declare file outputs at all.
 
 Every attempt is kept: the parent trace row summarises the execution and one child
 row per attempt records what each try did (``attempt_records``).
+
+**ACTIONs** (Phase 2) change the person's files, so they follow a different path through
+the same contract. ``plan_action`` runs the handler's read-only phase and returns the
+exact list of changes — what the confirmation gate shows. ``execute`` then applies
+*that* plan, once, in process (an ACTION needs the real filesystem, never the sandbox),
+and only with the undo journal and a trace id: every change is journalled before it is
+made. There are no repair retries — moving files again is not a repair — and no
+timeout thread: a batch stopped halfway by a timeout would leave a worse state than one
+that finishes, and everything it does is journalled either way.
 """
 
 import hashlib
@@ -34,7 +42,7 @@ import threading
 import time
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -105,6 +113,7 @@ class Execution:
     attempts: tuple[Attempt, ...]
     reason: str  # one sentence a person can act on; never a bare error
     duration_ms: float = 0.0
+    tier: Tier = Tier.TOOL  # ACTION for capabilities that change the person's files
 
     @property
     def succeeded(self) -> bool:
@@ -123,7 +132,7 @@ class Execution:
         """The execution columns of the request's parent trace row."""
         fields: dict[str, Any] = {
             "executed": f"{self.capability_id}@{self.capability_version}",
-            "tier": Tier.TOOL,
+            "tier": self.tier,
             "params_json": dict(self.params),
             "latency_ms_total": int(self.duration_ms),
             "repaired": self.succeeded and len(self.attempts) > 1,
@@ -156,7 +165,7 @@ class Execution:
                 sensitivity=parent.sensitivity,
                 retention_class=parent.retention_class,
                 executed=f"{self.capability_id}@{self.capability_version}",
-                tier=Tier.TOOL,
+                tier=self.tier,
                 latency_ms_total=int(attempt.duration_ms),
                 params_json={
                     "attempt": attempt.number,
@@ -179,6 +188,37 @@ class ParameterError(ValueError):
         super().__init__("; ".join(self.problems))
 
 
+@dataclass(frozen=True, slots=True)
+class ActionPlan:
+    """An ACTION's read-only phase: what it would change, or why it cannot."""
+
+    status: ExecutionStatus  # SUCCEEDED means a plan exists; nothing has been changed
+    reason: str
+    plan: Any  # the handler's plan (a FilePlan for file actions), or None
+    params: Mapping[str, Any]
+
+    @property
+    def planned(self) -> bool:
+        return self.status is ExecutionStatus.SUCCEEDED and self.plan is not None
+
+    @property
+    def changes(self) -> tuple[Any, ...]:
+        return tuple(getattr(self.plan, "changes", ()) or ())
+
+
+def _action_handler(spec: CapabilitySpec) -> Any:
+    """The ACTION's handler object: calling it plans, ``apply`` makes the plan."""
+    handler = resolve_entrypoint(spec)
+    if not callable(getattr(handler, "plan", None)) or not callable(
+        getattr(handler, "apply", None)
+    ):
+        raise SpecError(
+            spec.source,
+            [f"{spec.id}: an ACTION handler needs plan() and apply() (capabilities.actions)"],
+        )
+    return handler
+
+
 @dataclass(slots=True)
 class Executor:
     """Runs TOOL capabilities. One instance per process is enough; it holds no request state."""
@@ -190,7 +230,14 @@ class Executor:
     _clock: Any = field(default=time.perf_counter, repr=False)
 
     def execute(
-        self, spec: CapabilitySpec, params: Mapping[str, Any], *, run_id: str | None = None
+        self,
+        spec: CapabilitySpec,
+        params: Mapping[str, Any],
+        *,
+        run_id: str | None = None,
+        journal: Any = None,
+        trace_id: str | None = None,
+        plan: Any = None,
     ) -> Execution:
         started = self._clock()
         run_id = run_id or uuid.uuid4().hex
@@ -236,6 +283,24 @@ class Executor:
                 ExecutionStatus.PRECONDITION_FAILED,
                 f"{spec.id} cannot run: " + "; ".join(unmet),
                 clean=clean,
+            )
+
+        if spec.capability_class is CapabilityClass.ACTION:
+            if journal is None or trace_id is None or plan is None:
+                return finish(
+                    ExecutionStatus.REFUSED,
+                    f"{spec.id} is an ACTION: it runs only a confirmed plan, with the undo "
+                    "journal and a trace id",
+                    clean=clean,
+                )
+            attempt = self._apply_action(spec, clean, plan, journal, trace_id)
+            reason = (
+                f"{spec.id} succeeded"
+                if attempt.status is ExecutionStatus.SUCCEEDED
+                else attempt.error or str(attempt.status)
+            )
+            return replace(
+                finish(attempt.status, reason, clean=clean, attempts=[attempt]), tier=Tier.ACTION
             )
 
         run_directory = root / run_id
@@ -328,6 +393,95 @@ class Executor:
             final_error, verification, decision, backend, enforced,
         )  # fmt: skip
 
+    # ------------------------------------------------------------------ actions
+    def plan_action(self, spec: CapabilitySpec, params: Mapping[str, Any]) -> "ActionPlan":
+        """An ACTION's read-only phase: the exact changes it would make. Changes nothing."""
+        if spec.capability_class is not CapabilityClass.ACTION:
+            return ActionPlan(ExecutionStatus.REFUSED, f"{spec.id} is not an ACTION", None, {})
+        refusal = _refusal(spec)
+        if refusal is not None:
+            return ActionPlan(ExecutionStatus.REFUSED, refusal, None, dict(params))
+        try:
+            clean = validate_params(spec, params)
+        except ParameterError as error:
+            return ActionPlan(
+                ExecutionStatus.INVALID_PARAMS,
+                f"{spec.id} was called with parameters it cannot use: {error}",
+                None,
+                dict(params),
+            )
+        unmet = check_preconditions(
+            spec, clean, offline=self.offline, secrets_present=self.secrets_present,
+            disk_root=self.runs_root or data_dir() / "runs",
+        )  # fmt: skip
+        if unmet:
+            return ActionPlan(
+                ExecutionStatus.PRECONDITION_FAILED,
+                f"{spec.id} cannot run: " + "; ".join(unmet),
+                None,
+                clean,
+            )
+        try:
+            handler = _action_handler(spec)
+            plan = handler.plan(**clean)
+        except SpecError as error:
+            return ActionPlan(ExecutionStatus.FAILED, "; ".join(error.problems), None, clean)
+        except Exception as error:  # noqa: BLE001  a handler's refusal or bug, reported as such
+            if type(error).__name__ == PRECONDITION_ERROR:
+                return ActionPlan(
+                    ExecutionStatus.PRECONDITION_FAILED,
+                    f"{spec.id} cannot run on this input: {error}",
+                    None,
+                    clean,
+                )
+            return ActionPlan(
+                ExecutionStatus.FAILED,
+                f"{spec.id} could not plan: {type(error).__name__}: {error}",
+                None,
+                clean,
+            )
+        return ActionPlan(ExecutionStatus.SUCCEEDED, f"{spec.id} planned", plan, clean)
+
+    def _apply_action(
+        self, spec: CapabilitySpec, params: Mapping[str, Any], plan: Any, journal: Any,
+        trace_id: str,
+    ) -> Attempt:  # fmt: skip
+        started = self._clock()
+
+        def attempt(status: ExecutionStatus, error: str, **found: Any) -> Attempt:
+            return Attempt(
+                1, status, (self._clock() - started) * 1000, None, error=error,
+                backend="in-process", **found,
+            )  # fmt: skip
+
+        try:
+            handler = _action_handler(spec)
+            value = handler.apply(plan, journal=journal, trace_id=trace_id)
+        except SpecError as error:
+            return attempt(ExecutionStatus.FAILED, "; ".join(error.problems))
+        except Exception as error:  # noqa: BLE001  reported as a structured failure
+            return attempt(
+                ExecutionStatus.FAILED, f"{spec.id} failed: {type(error).__name__}: {error}"
+            )
+        if not isinstance(value, Mapping):
+            return attempt(
+                ExecutionStatus.FAILED,
+                f"{spec.id} returned {type(value).__name__}, not a mapping of output fields",
+            )
+        verification = verify(spec, value, params)
+        # No repairs: running a file action again is not a repair. Nothing to escalate to.
+        decision = next_action(verification, repairs_so_far=MAX_REPAIRS, can_escalate=False)
+        if decision.action is Action.ACCEPT:
+            status, error = ExecutionStatus.SUCCEEDED, None
+        elif verification.broken and not verification.failures:
+            status, error = ExecutionStatus.UNVERIFIED, verification.diagnosis()
+        else:
+            status, error = ExecutionStatus.VERIFICATION_FAILED, verification.diagnosis()
+        return Attempt(
+            1, status, (self._clock() - started) * 1000, None, value, error, verification,
+            decision, "in-process", False,
+        )  # fmt: skip
+
     def _run_sandboxed(
         self, spec: CapabilitySpec, params: Mapping[str, Any], directory: Path
     ) -> tuple[ExecutionStatus, Any, str | None, str | None, bool]:
@@ -381,11 +535,6 @@ class Executor:
 def _refusal(spec: CapabilitySpec) -> str | None:
     if spec.status is not Status.ACTIVE:
         return f"{spec.id} is {spec.status} and is not run"
-    if spec.capability_class is CapabilityClass.ACTION:
-        return (
-            f"{spec.id} is an ACTION; actions run only once the undo journal and the "
-            "confirmation gate exist (Phase 2)"
-        )
     if spec.capability_class is CapabilityClass.MODEL:
         return f"{spec.id} is a MODEL capability; model dispatch arrives with the cascade (Phase 3)"
     if spec.capability_class is CapabilityClass.COMPOSITE:

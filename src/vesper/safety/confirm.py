@@ -26,6 +26,7 @@ is not built: promotion to AUTO is a decision for the owner, and the answers it 
 need are recorded on every trace (``side_effect_detail.gate.answer``) from now on.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -71,8 +72,13 @@ def decide(
     params: dict[str, Any],
     *,
     deliver_to: Any = None,
+    changes: Sequence[Any] = (),
 ) -> GateDecision:
-    """The gate's decision for running ``spec`` with ``params``. Pure: touches nothing."""
+    """The gate's decision for running ``spec`` with ``params``. Pure: touches nothing.
+
+    ``changes`` is an ACTION's plan: the exact changes it will make, which the person
+    sees and which are then made exactly (``capabilities.actions``).
+    """
     level = assessment.level
     declared = spec.side_effects
     is_action = str(spec.capability_class) == "ACTION"
@@ -124,7 +130,7 @@ def decide(
         if spec.input_schema.get("properties", {}).get(name, {}).get("format") in _PATH_FORMATS
         and spec.input_schema["properties"][name].get("must_exist")
     )
-    writes: list[str] = []
+    writes: list[str] = [change.describe() for change in changes]
     if rank(declared) >= rank(SideEffectLevel.FILESYSTEM_WRITE) and not is_action:
         writes.append("a new folder of its own under data/runs/ (nothing of yours changes)")
     if deliver_to is not None:

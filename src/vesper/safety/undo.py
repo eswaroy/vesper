@@ -246,6 +246,10 @@ class UndoJournal:
         return self._done(entry_id, backup_path=backup, after_sha256=_sha256(path))
 
     # ------------------------------------------------------------- reading
+    def entry(self, entry_id: int) -> Entry | None:
+        row = self._db.execute("SELECT * FROM undo_journal WHERE id = ?", (entry_id,)).fetchone()
+        return Entry.from_row(row) if row is not None else None
+
     def entries(self, trace_id: str) -> list[Entry]:
         rows = self._db.execute(
             "SELECT * FROM undo_journal WHERE trace_id = ? ORDER BY id", (trace_id,)

@@ -81,7 +81,7 @@ class Outcome(StrEnum):
     CANCELLED = "cancelled"  # the person interrupted
     UNDONE = "undone"  # vesper undo: everything put back
     PARTLY_UNDONE = "partly_undone"  # vesper undo: some changes could not be put back
-    NOTHING_TO_DO = "nothing_to_do"
+    NOTHING_TO_DO = "nothing_to_do"  # vesper undo, or an ACTION whose plan changes nothing
 
 
 FIXED_ENTRY_POINTS = frozenset({"cli", "hotkey", "api", "schedule"})
