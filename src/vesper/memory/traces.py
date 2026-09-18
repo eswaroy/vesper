@@ -123,6 +123,7 @@ class TraceRecord:
     complexity: float | None = None
     sensitivity: Sensitivity | str | None = None
     side_effect_level: SideEffectLevel | str | None = None
+    side_effect_detail: dict[str, Any] | None = None  # how the level was reached (migration 3)
     # resolution
     matched_capability: str | None = None
     match_score: float | None = None
