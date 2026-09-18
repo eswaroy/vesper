@@ -16,9 +16,11 @@ What it will not do matters as much:
 
 import argparse
 import sys
+import textwrap
 from pathlib import Path
 from typing import Any
 
+from vesper.cli.console import tolerant_stdout
 from vesper.core.enums import ResolutionPath
 
 EXIT_FAILED = 1
@@ -110,6 +112,7 @@ def build_request_parser() -> argparse.ArgumentParser:
 
 
 def cmd_request(args: argparse.Namespace) -> int:
+    tolerant_stdout()
     text = " ".join(args.text).strip()
     if not text:
         print('error: nothing to do. Usage: vesper "convert report.pdf to word"', file=sys.stderr)
@@ -218,18 +221,50 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
 def _print_success(outcome: Any, spec: Any, args: argparse.Namespace) -> None:
     execution = outcome.execution
     result = execution.result or {}
+    properties = spec.output_schema.get("properties", {})
     print(f"Done: {_purpose(spec).lower()}")
 
     files = _files_in(spec, result)
     for path in files:
         print(f"  {path}")
+
+    shown = {str(path) for path in files}
     for name, value in result.items():
-        if name in {"artifact"} or isinstance(value, str) and str(value) in {str(p) for p in files}:
+        if name in shown or (isinstance(value, str) and value in shown):
             continue
-        print(f"  {name}: {_short(value)}")
+        display = properties.get(name, {}).get("display")
+        if display and value:
+            _print_displayed(display, value)
+        elif not display:
+            print(f"  {name}: {_short(value)}")
 
     if args.out and files:
         _deliver(files, args.out)
+
+
+def _print_displayed(display: str, value: Any) -> None:
+    """Render an output field the way its spec says it reads.
+
+    A diagnosis is prose, facts and commands someone has to act on; printed as a dict
+    dump clipped at 70 characters it is useless, which is exactly how it looked first.
+    """
+    if display == "paragraph":
+        print()
+        for line in textwrap.wrap(str(value), width=88):
+            print(f"  {line}")
+        return
+    if display == "statements":
+        print("\n  What is true on this machine:")
+        for item in value:
+            statement = item.get("statement") if isinstance(item, dict) else str(item)
+            if statement:
+                print(f"    - {statement}")
+        return
+    if display == "commands":
+        # Never run, only shown: a capability that diagnoses does not also fix.
+        print("\n  What would fix it (nothing here has been run):")
+        for command in value:
+            print(f"    {command}")
 
 
 def _deliver(files: list[Path], destination: Path) -> None:
@@ -281,4 +316,4 @@ def _purpose(spec: Any) -> str:
 
 def _short(value: Any) -> str:
     text = str(value)
-    return text if len(text) <= 70 else text[:69] + "…"
+    return text if len(text) <= 70 else text[:67] + "..."

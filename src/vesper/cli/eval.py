@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from vesper.capabilities.registry import Registry, RegistryError, default_cache
+from vesper.cli.console import tolerant_stdout
 from vesper.eval import (
     DEFAULT_GOLDEN,
     GoldenSetError,
@@ -48,6 +49,7 @@ def register(subparsers: Any) -> None:
 
 
 def _run(args: argparse.Namespace) -> int:
+    tolerant_stdout()
     try:
         golden = load_golden(args.golden)
     except GoldenSetError as error:

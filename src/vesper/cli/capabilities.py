@@ -18,6 +18,7 @@ from typing import Any
 
 from vesper.capabilities import loader
 from vesper.capabilities.registry import Registry, RegistryError, default_cache
+from vesper.cli.console import tolerant_stdout
 
 
 def _default_embedder() -> Any:
@@ -82,6 +83,7 @@ def _load(args: argparse.Namespace, *, validate: bool = True) -> Registry | None
 
 
 def _list(args: argparse.Namespace) -> int:
+    tolerant_stdout()
     # Listing does not validate: you want to see a broken capability, not be
     # refused the listing because of it. `check` is what judges.
     registry = _load(args, validate=False)
@@ -102,6 +104,7 @@ def _list(args: argparse.Namespace) -> int:
 
 
 def _check(args: argparse.Namespace) -> int:
+    tolerant_stdout()
     try:
         Registry.load(args.specs)
     except RegistryError as error:
@@ -124,6 +127,7 @@ def _check(args: argparse.Namespace) -> int:
 
 
 def _match(args: argparse.Namespace) -> int:
+    tolerant_stdout()
     registry = _load(args)
     if registry is None:
         return 1
@@ -164,5 +168,5 @@ def _match(args: argparse.Namespace) -> int:
 
 
 def _quote(text: str, width: int = 44) -> str:
-    shortened = text if len(text) <= width else text[: width - 1] + "…"
+    shortened = text if len(text) <= width else text[: width - 3] + "..."
     return f'"{shortened}"'
