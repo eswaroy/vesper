@@ -142,3 +142,27 @@ def test_an_already_masked_assignment_is_not_reported_as_a_secret():
     once = redactor.redact(f"APP_DB_PASSWORD={FAKE_PASSWORD}")
     assert redactor.find(once) == []
     assert redactor.redact(once) == once
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "DATABASE_URL = postgres://user:s3cret-value@localhost:5432/app",
+        "mongodb+srv://admin:another-one@cluster0.example.net/db",
+        "Authorization: Bearer abcdefghijklmnopqrstuvwxyz012345",
+        'ADMIN_PASSWORD="hunter2-not-real"',
+        '"client_secret": "abc123def456ghi789"',
+    ],
+)
+def test_redaction_is_idempotent_for_every_pattern(text):
+    """Redacting twice changes nothing, and find() never reports its own markers.
+
+    Found by code.context_bundle: the connection-string pattern matched the marker it
+    had just written, so a bundle that was in fact clean failed its no-secrets check.
+    Anything that audits already-redacted text depends on this.
+    """
+    redactor = Redactor()
+    once = redactor.redact(text)
+    assert once != text  # the sample really does carry a secret
+    assert redactor.find(once) == []
+    assert redactor.redact(once) == once
