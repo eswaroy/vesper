@@ -258,6 +258,23 @@ def test_a_batch_can_be_undone_partially_and_says_what_it_left(journal, home):
     assert not (home / "Images").exists()
 
 
+def test_the_preview_counts_the_steps_before_each_one(journal, home):
+    """A folder is empty by the time it is removed: the preview must not say otherwise."""
+    organise(journal, home)
+    assert all(step.possible for step in journal.plan("t1"))
+
+
+def test_the_preview_follows_a_chain_of_renames(journal, home):
+    (home / "a.txt").write_text("a", encoding="utf-8")
+    (home / "b.txt").write_text("b", encoding="utf-8")
+    journal.move("t1", home / "a.txt", home / "c.txt")
+    journal.move("t1", home / "b.txt", home / "a.txt")  # a.txt is taken by b's content now
+    assert all(step.possible for step in journal.plan("t1"))
+    assert all(result.reversed for result in journal.undo("t1"))
+    assert (home / "a.txt").read_text(encoding="utf-8") == "a"
+    assert (home / "b.txt").read_text(encoding="utf-8") == "b"
+
+
 def test_an_operation_is_undone_once(journal, home):
     organise(journal, home)
     journal.undo("t1")

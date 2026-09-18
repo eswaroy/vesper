@@ -98,6 +98,36 @@ def every_planned_change_applied(
     return CheckResult.ok(f"all {planned} planned change(s) were made")
 
 
+@check("organised_by_rule")
+def organised_by_rule(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """fs.organise: every moved file sits where its rule says, and came from the top level.
+
+    The destination is re-derived from the moved file itself (its extension and its
+    modification month, which a move keeps), never read back from the plan.
+    """
+    from vesper.capabilities.actions.organise import (
+        IN_PROGRESS,
+        destination_folder,
+    )
+
+    root, by = Path(str(params.get("folder"))), params.get("by", "type")
+    moves = [c for c in result.get("applied", []) if c.get("operation") == "move"]
+    wrong = []
+    for change in moves:
+        target, source = Path(str(change.get("target"))), Path(str(change.get("source")))
+        if source.parent != root:
+            wrong.append(f"{source} was not at the top of {root}")
+        elif source.suffix.lower() in IN_PROGRESS or source.name.startswith("~$"):
+            wrong.append(f"{source.name} should have been left alone")
+        elif target.exists() and target.parent != destination_folder(root, target, by):
+            wrong.append(f"{target.name} is in {target.parent.name}, not where '{by}' puts it")
+    if wrong:
+        return CheckResult.failed(f"{len(wrong)} move(s) break the rule: " + "; ".join(wrong[:3]))
+    return CheckResult.ok(f"all {len(moves)} move(s) follow the '{by}' rule")
+
+
 def _postcondition(change: Mapping[str, Any], *, ignore: set[str]) -> str | None:
     """What does not hold for ``change``, skipping paths a later change decided."""
     operation = change.get("operation")

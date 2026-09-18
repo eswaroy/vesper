@@ -56,6 +56,9 @@ DESTINATION_WORDS = ("into", "to", "as", "in")
 # "convert this to word or pdf" offers two destinations and must be asked about, so a
 # conjunction after a destination keeps counting as one.
 CONJUNCTIONS = ("or", "and", "or,", "and,", ",")
+# Every ambiguity is reported with this prefix, and a default never papers over one: a
+# default applies when the request says nothing, not when it says two things.
+AMBIGUOUS = "the request names more than one"
 _PATH_LIKE = re.compile(r"""["']([^"']+)["']|(\S*[/\\]\S+|\S+\.[A-Za-z0-9]{1,6})""")
 _TRAILING = ".,;:!?)]}"
 
@@ -96,9 +99,9 @@ def extract(spec, text: str, *, cwd: Path | None = None) -> Extraction:
             params[name] = value
             notes.append(note)
             continue
-        if "default" in prop and name not in required:
+        if "default" in prop and name not in required and not problem.startswith(AMBIGUOUS):
             continue  # the spec already says what to do without it
-        if name in required:
+        if name in required or problem.startswith(AMBIGUOUS):
             missing.append(name)
             problems.append(problem or f"{name} was not in the request")
 
@@ -131,16 +134,70 @@ def _value_for(
             return None, "", f"the request names no {kind} for {name}"
         return str(candidate), f"{name}: {candidate}", ""
 
+    if source == "folder_in_request":
+        # A folder written out wins; otherwise a known folder named in words ("my
+        # downloads"), located by Windows itself, never assumed to be ~/Downloads.
+        candidate = paths.take(directory=True)
+        if candidate is not None:
+            return str(candidate), f"{name}: {candidate}", ""
+        from vesper.capabilities.actions import known_folders
+
+        named = known_folders.named_in(text)
+        if len(named) > 1:
+            return None, "", f"{AMBIGUOUS} folder ({', '.join(named)})"
+        if named:
+            located = known_folders.location(named[0])
+            if located is None:
+                return None, "", f"Windows does not say where your {named[0]} folder is"
+            return str(located), f"{name}: your {named[0]} folder ({located})", ""
+        if paths.rejected:
+            return None, "", f"{paths.rejected[0]} is not a folder in {cwd}"
+        return None, "", f"the request names no folder for {name}"
+
+    if source == "choice_in_request":
+        return _choice(name, prop, text)
+
     if source == "format_in_request":
         allowed = [str(choice) for choice in prop.get("enum", [])]
         usable = [value for value in formats.values if not allowed or value in allowed]
         if not usable:
             return None, "", f"the request does not say which format for {name}"
         if len(set(usable)) > 1:
-            return None, "", f"the request names more than one format ({', '.join(usable)})"
+            return None, "", f"{AMBIGUOUS} format ({', '.join(usable)})"
         return usable[0], f"{name}: {usable[0]} (from {formats.word_for(usable[0])})", ""
 
     return None, "", ""
+
+
+def _choice(name: str, prop: dict, text: str) -> tuple[Any, str, str]:
+    """An enum value written as words: ``type_and_date`` is "type and date".
+
+    The longest phrase wins where one contains another, so "by type and date" is one
+    choice, not "type" and "date"; ``x_and_y`` also matches "y and x". Two distinct
+    choices ("by type or date") are a question, and no choice leaves the default.
+    """
+    lowered = text.lower()
+    spans: list[tuple[int, int, str]] = []
+    for value in prop.get("enum", []):
+        words = str(value).replace("_", " ")
+        phrases = {words}
+        if " and " in words:
+            first, second = words.split(" and ", 1)
+            phrases.add(f"{second} and {first}")
+        for phrase in phrases:
+            for match in re.finditer(rf"(?<![\w]){re.escape(phrase)}(?![\w])", lowered):
+                spans.append((match.start(), match.end(), str(value)))
+    kept = {
+        value
+        for start, end, value in spans
+        if not any((s <= start and end <= e) and (e - s) > (end - start) for s, e, _ in spans)
+    }
+    if not kept:
+        return None, "", f"the request does not say which {name}"
+    if len(kept) > 1:
+        return None, "", f"{AMBIGUOUS} {name} ({', '.join(sorted(kept))})"
+    value = kept.pop()
+    return value, f"{name}: {value}", ""
 
 
 def _infer_source(prop: dict) -> str | None:

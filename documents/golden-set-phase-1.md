@@ -67,6 +67,18 @@ printed on every run, and does not fail the command. If it starts passing, the r
 says so and asks for the list to be shortened. Working around a failure by deleting
 the entry is the one thing a golden set must never allow.
 
+## Version 2 — 2026-09-18, Phase 2 step 5 (a changed instrument)
+
+`neg-13` ("organise my downloads folder by type and date") expected no capability
+because `fs.organise` did not exist; it is now the Phase 2 exit request and expects a
+dispatch to `fs.organise` (dispatch only, never executed). `neg-15` ("how should I
+organise my downloads folder", owner-supplied: the history holds no organising how-to)
+was added so the refusal slice keeps 14 entries; it passes because `fs.organise`
+declares `intent.mood: instruction`. **Numbers before and after this change are not a
+like-for-like comparison.** Version 2: 56 entries (42 dispatch, 14 not) — routing
+92.9% (52/56), recall@1 95.2% (40/42), false dispatch 0.0%, refusal 85.7% (12/14),
+clarify 5.4%, 14/14 executed and verified, 0 model calls.
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage

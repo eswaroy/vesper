@@ -1,0 +1,13 @@
+# ACTION handlers are the one place Windows-only modules may be imported
+# (pyproject.toml: "give it a nested ruff.toml that extends this file and removes ONLY
+# the Windows-module bans"). Every other ban still applies here: deletion stays
+# recoverable, shell execution stays banned, untrusted input is never unpickled.
+extend = "../../../../pyproject.toml"
+
+[lint.flake8-tidy-imports.banned-api]
+"os.remove".msg = "Deletion must be recoverable: use send2trash (action-safety skill)."
+"os.unlink".msg = "Deletion must be recoverable: use send2trash (action-safety skill)."
+"shutil.rmtree".msg = "Deletion must be recoverable: use send2trash (action-safety skill)."
+"os.system".msg = "Shell execution is banned. Use subprocess with an argument list (action-safety skill)."
+"os.popen".msg = "Shell execution is banned. Use subprocess with an argument list (action-safety skill)."
+"pickle.loads".msg = "Never unpickle untrusted input."

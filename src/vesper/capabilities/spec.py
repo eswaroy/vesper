@@ -75,14 +75,26 @@ SCHEMA_FORMATS = frozenset({"file-path", "dir-path", "glob", "url", "date", "dur
 # Where a parameter's value comes from when a person types a bare request. Absent, the
 # extractor infers a rule from `format` and `enum`; naming one is for the cases no
 # inference can reach — the whole request text, or the directory the person is in.
+# `folder_in_request` also accepts a Windows known folder named in words ("my downloads");
+# `choice_in_request` reads an enum value written as a phrase ("by type and date").
 SCHEMA_SOURCES = frozenset(
-    {"request_text", "working_directory", "path_in_request", "format_in_request"}
+    {
+        "request_text",
+        "working_directory",
+        "path_in_request",
+        "format_in_request",
+        "folder_in_request",
+        "choice_in_request",
+    }
 )
 # How an output field reads when a person is shown the result. A capability whose
 # answer is prose, facts and suggested commands should not be printed as a dict dump.
 # `changes` and `skipped` are an ACTION's applied and skipped changes (Phase 2); `hidden`
 # is bookkeeping a person need not read, such as where the undo journal lives.
 SCHEMA_DISPLAYS = frozenset({"paragraph", "statements", "commands", "changes", "skipped", "hidden"})
+
+# Which requests a capability is offered for (see Intent.mood).
+INTENT_MOODS = frozenset({"any", "instruction"})
 
 MIN_INTENT_EXAMPLES = 3  # the skill asks for 5-10; below three, matching is a coin flip
 
@@ -142,6 +154,10 @@ class Intent:
     examples: tuple[str, ...]
     anti_examples: tuple[str, ...] = ()
     triggers: tuple[Trigger, ...] = ()
+    # "instruction": a question or a report about this is not a request for it, so the
+    # resolver offers the capability only when the request contains an instruction
+    # (the side-effect module's mood reader). "any": the default, every request.
+    mood: str = "any"
 
     @property
     def positive_texts(self) -> tuple[str, ...]:
@@ -402,7 +418,7 @@ def _intent(value: Any, problems: _Problems) -> Intent:
         problems.add("intent is required and must be a mapping")
         return Intent("", ())
 
-    unknown = set(value) - {"description", "examples", "anti_examples", "triggers"}
+    unknown = set(value) - {"description", "examples", "anti_examples", "triggers", "mood"}
     if unknown:
         problems.add(f"intent: unknown field(s): {', '.join(sorted(unknown))}")
 
@@ -434,7 +450,11 @@ def _intent(value: Any, problems: _Problems) -> Intent:
             except re.error as error:
                 problems.add(f"intent.triggers[{position}]: invalid regex ({error})")
 
-    return Intent(description, examples, anti, tuple(triggers))
+    mood = value.get("mood", "any")
+    if mood not in INTENT_MOODS:
+        problems.add(f"intent.mood must be one of {', '.join(sorted(INTENT_MOODS))}, not {mood!r}")
+        mood = "any"
+    return Intent(description, examples, anti, tuple(triggers), mood)
 
 
 def _schema(
