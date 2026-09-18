@@ -20,6 +20,7 @@ from typing import Any, Literal
 
 import httpx
 
+from vesper.capabilities.spec import CapabilityClass
 from vesper.core.cascade import CascadeResult, run_cascade
 from vesper.core.enums import Outcome, ResolutionPath, RetentionClass, SideEffectLevel
 from vesper.core.provider_config import ProviderConfig
@@ -218,6 +219,7 @@ RequestStatus = Literal[
     "unavailable",  # a capability matched but is filtered out right now
     "dry_run",  # decided and stopped on purpose: nothing ran
     "declined",  # the confirmation gate asked and the answer was no (or nobody to ask)
+    "nothing_to_do",  # an ACTION planned and found nothing to change
 ]
 
 
@@ -232,6 +234,7 @@ class RequestOutcome:
     deliveries: tuple[Any, ...] = ()  # vesper.core.workspace.Delivery, one per file copied out
     question: str | None = None  # what the person must answer before anything runs
     gate: Any = None  # vesper.safety.confirm.GateDecision, once parameters are complete
+    reason: str | None = None  # why it ended this way: the error, or the outcome's reason
 
 
 def run_request(
@@ -327,8 +330,19 @@ def run_request(
         extraction = extract(spec, text, cwd=cwd)
         record.add_stage_latency("9_parameters", (time.perf_counter() - stage) * 1000)
         record.params_json = dict(extraction.params)
+        action_plan = None
+        if extraction.complete and spec.capability_class is CapabilityClass.ACTION:
+            if journal is None:
+                raise ValueError(f"{spec.id} is an ACTION: it runs only with the undo journal")
+            # Stage 10: the ACTION's read-only plan, the exact changes the gate will show.
+            stage = time.perf_counter()
+            action_plan = executor.plan_action(spec, extraction.params)
+            record.add_stage_latency("10_plan", (time.perf_counter() - stage) * 1000)
         if extraction.complete:
-            gate = decide_gate(spec, side_effects, dict(extraction.params), deliver_to=deliver_to)
+            gate = decide_gate(
+                spec, side_effects, dict(extraction.params), deliver_to=deliver_to,
+                changes=action_plan.changes if action_plan is not None else (),
+            )  # fmt: skip
 
         if not extraction.complete:
             status = "needs_input"
@@ -344,6 +358,12 @@ def run_request(
                 "or choose another with --out"
             )
             reason = question
+        elif action_plan is not None and not action_plan.planned:
+            status = "failed"  # refused while planning, as a tool's precondition would be
+            record.error = action_plan.reason
+        elif action_plan is not None and not action_plan.changes:
+            status = "nothing_to_do"
+            reason = "the plan has nothing to change"
         elif dry_run:
             status = "dry_run"  # decided, shown, stopped: nothing ran
             reason = "dry run: not executed"
@@ -362,7 +382,14 @@ def run_request(
             else:
                 # Stage 13: execution. The executor verifies before it returns.
                 stage = time.perf_counter()
-                execution = executor.execute(spec, extraction.params)
+                if action_plan is not None:
+                    # Exactly the plan the person saw and confirmed, journalled change by change.
+                    execution = executor.execute(
+                        spec, extraction.params, journal=journal, trace_id=record.id,
+                        plan=action_plan.plan,
+                    )  # fmt: skip
+                else:
+                    execution = executor.execute(spec, extraction.params)
                 record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
                 for name, value in execution.as_trace_fields().items():
                     setattr(record, name, value)
@@ -406,6 +433,7 @@ def run_request(
         deliveries,
         question,
         gate,
+        record.error or record.outcome_reason,
     )
 
 

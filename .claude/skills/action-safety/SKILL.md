@@ -170,6 +170,8 @@ Banned calls inside any ACTION handler: `eval`, `exec`, `compile`, `os.system`, 
 
 ## 8. Verification for ACTIONs
 
+**Built for file ACTIONs in Phase 2 step 4** (`verify/checks/actions.py`): `changes_are_journalled` (every applied change has its own `done` journal row), `changes_took_effect` (each path judged by the last change that touched it), `every_planned_change_applied` (a partial run fails, and says what it left). None is repairable: running a file action again is not a repair, so the executor never retries an ACTION. A file ACTION's handler is a `FileAction` (`capabilities/actions/filesystem.py`): calling it plans, `apply` makes exactly that plan; its output schema marks `applied` as `display: changes`, `skipped` as `display: skipped`, `journal` as `display: hidden`.
+
 ACTIONs verify by **precondition to postcondition assertion**:
 
 - Target `mtime` changed as expected

@@ -29,6 +29,7 @@ EXIT_FAILED = 1
 EXIT_NEEDS_INPUT = 2
 EXIT_NOTHING_MATCHED = 4
 MAX_TRIES = 3
+CONFIRM_LIST_LIMIT = 30  # changes shown before asking
 
 
 class AskThePerson:
@@ -98,14 +99,18 @@ class AskToConfirm:
             interactive = False
         if not interactive:
             return None
-        print_gate(gate, file=self.output)
+        print_gate(gate, file=self.output, limit=CONFIRM_LIST_LIMIT)
         print("\nGo ahead? [y/N] ", end="", file=self.output)
         self.output.flush()
         return (self.input.readline() or "").strip().lower() in {"y", "yes"}
 
 
-def print_gate(gate: Any, file: Any = None) -> None:
-    """The plan the gate asks about, in the person's words."""
+def print_gate(gate: Any, file: Any = None, limit: int | None = None) -> None:
+    """The plan the gate asks about, in the person's words.
+
+    ``limit`` caps a long list of changes and says how many more there are; a dry run
+    passes none and shows every one.
+    """
     out = file or sys.stdout
     if gate.reasons:
         print(f"{gate.capability} asks first, because:", file=out)
@@ -114,8 +119,14 @@ def print_gate(gate: Any, file: Any = None) -> None:
     else:
         print(f"{gate.capability} would run without asking.", file=out)
     for label, items in (("reads", gate.reads), ("writes", gate.writes)):
-        for item in items:
+        shown = items if limit is None else items[:limit]
+        for item in shown:
             print(f"  {label:7} {item}", file=out)
+        if len(items) > len(shown):
+            print(
+                f"  {'':7} ... and {len(items) - len(shown)} more (--dry-run lists every one)",
+                file=out,
+            )
     print(f"  {'undo':7} {gate.undo}", file=out)
     print(f"  {'cost':7} {gate.cost}", file=out)
 
@@ -289,7 +300,15 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
         note(f"[trace {short}]")
         return EXIT_NEEDS_INPUT
 
+    if outcome.status == "nothing_to_do":
+        print(f"Nothing to change: {spec.id} found nothing to do.")
+        note(f"[trace {short}]")
+        return 0
     execution = outcome.execution
+    if outcome.status == "failed" and execution is None:
+        print(f"{spec.id} cannot run: {outcome.reason}")
+        note(f"[trace {short}]")
+        return EXIT_FAILED
     if outcome.status == "failed" and execution.succeeded:
         print(f"{spec.id} worked, but the result could not be copied where you asked.")
         _print_success(outcome, spec, args)
@@ -320,6 +339,8 @@ def _print_success(outcome: Any, spec: Any, args: argparse.Namespace) -> None:
         if name in shown or (isinstance(value, str) and value in shown):
             continue
         display = properties.get(name, {}).get("display")
+        if display == "hidden":
+            continue
         if display and value:
             _print_displayed(display, value)
         elif not display:
@@ -359,6 +380,25 @@ def _print_displayed(display: str, value: Any) -> None:
         print("\n  What would fix it (nothing here has been run):")
         for command in value:
             print(f"    {command}")
+        return
+    if display == "changes":
+        from vesper.capabilities.actions.filesystem import Change
+
+        print(f"\n  Changed ({len(value)}; vesper undo puts them back):")
+        for item in value[:CONFIRM_LIST_LIMIT]:
+            change = Change(
+                item["operation"],
+                Path(item["target"]),
+                Path(item["source"]) if item.get("source") else None,
+            )
+            print(f"    {change.describe()}")
+        if len(value) > CONFIRM_LIST_LIMIT:
+            print(f"    ... and {len(value) - CONFIRM_LIST_LIMIT} more (vesper undo --list)")
+        return
+    if display == "skipped":
+        print(f"\n  Not changed ({len(value)}):")
+        for item in value[:CONFIRM_LIST_LIMIT]:
+            print(f"    {item.get('target')}: {item.get('reason')}")
 
 
 def _files_in(spec: Any, result: dict) -> list[Path]:
