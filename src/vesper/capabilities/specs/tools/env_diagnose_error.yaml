@@ -45,8 +45,8 @@ input_schema:
   type: object
   required: [error_text]
   properties:
-    error_text: {type: string}
-    project_path: {type: string, format: dir-path, default: ''}
+    error_text: {type: string, source: request_text}
+    project_path: {type: string, format: dir-path, source: working_directory, default: ''}
 
 output_schema:
   type: object
