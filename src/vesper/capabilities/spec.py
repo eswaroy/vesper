@@ -78,6 +78,9 @@ SCHEMA_FORMATS = frozenset({"file-path", "dir-path", "glob", "url", "date", "dur
 SCHEMA_SOURCES = frozenset(
     {"request_text", "working_directory", "path_in_request", "format_in_request"}
 )
+# How an output field reads when a person is shown the result. A capability whose
+# answer is prose, facts and suggested commands should not be printed as a dict dump.
+SCHEMA_DISPLAYS = frozenset({"paragraph", "statements", "commands"})
 
 MIN_INTENT_EXAMPLES = 3  # the skill asks for 5-10; below three, matching is a coin flip
 
@@ -450,6 +453,12 @@ def _schema(
                 f"{where}.format {prop_format!r} is not a known hint "
                 f"({', '.join(sorted(SCHEMA_FORMATS))}) — a typo here silently disables "
                 "rule-based extraction"
+            )
+        prop_display = prop.get("display")
+        if prop_display is not None and prop_display not in SCHEMA_DISPLAYS:
+            problems.add(
+                f"{where}.display {prop_display!r} is not a known form "
+                f"({', '.join(sorted(SCHEMA_DISPLAYS))})"
             )
         prop_source = prop.get("source")
         if prop_source is not None and prop_source not in SCHEMA_SOURCES:

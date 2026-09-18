@@ -12,6 +12,7 @@ from typing import Any
 
 from vesper import __version__
 from vesper.cli import secrets as secrets_cli
+from vesper.cli.console import tolerant_stdout
 from vesper.core.provider_config import DEFAULT_ORDER, PROVIDERS
 
 EXIT_FAILED = 1
@@ -75,7 +76,7 @@ def cmd_ask(args: argparse.Namespace) -> int:
     from vesper.safety.secrets import VaultError
     from vesper.safety.sensitivity import EgressGate
 
-    _tolerant_stdout()
+    tolerant_stdout()
     names = [args.provider] if args.provider else list(DEFAULT_ORDER)
     try:
         vault = secrets_cli.vault_factory()
@@ -160,19 +161,3 @@ def _summary(cascade: Any, short_id: str) -> str:
 def _print_piece(piece: str) -> None:
     sys.stdout.write(piece)
     sys.stdout.flush()
-
-
-def _tolerant_stdout() -> None:
-    """Keep every character when output is piped or redirected.
-
-    A Windows console already receives Unicode, but a pipe or file falls back to a
-    legacy code page that turns Telugu, Hindi or emoji into "?". Use UTF-8 there.
-    """
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if reconfigure is None:
-            continue
-        if stream.isatty():
-            reconfigure(errors="replace")
-        else:
-            reconfigure(encoding="utf-8", errors="replace")
