@@ -296,11 +296,23 @@ class UndoJournal:
 
     # ------------------------------------------------------------- undo
     def plan(self, trace_id: str) -> list[UndoStep]:
-        """What undoing an operation would do, newest change first. Changes nothing."""
+        """What undoing an operation would do, newest change first. Changes nothing.
+
+        The preview accounts for the steps before each one: a folder vesper made is
+        empty by the time it is removed once the files moved into it have gone back,
+        and a name is free once the file holding it has moved away. Judging each step
+        against the disk as it is now showed "cannot" for steps that then succeeded.
+        """
         steps = []
+        leaving: set[Path] = set()  # paths earlier steps will empty
+        arriving: set[Path] = set()  # paths earlier steps will fill
         for entry in reversed(self.entries(trace_id)):
-            if entry.status == "done" and entry.reversible:
-                steps.append(_plan_step(entry))
+            if entry.status != "done" or not entry.reversible:
+                continue
+            step = _plan_step(entry, leaving=leaving, arriving=arriving)
+            steps.append(step)
+            if step.possible:
+                _simulate(entry, leaving, arriving)
         return steps
 
     def undo(self, trace_id: str) -> list[UndoResult]:
@@ -411,8 +423,34 @@ class UndoJournal:
 
 
 # ---------------------------------------------------------------- undo steps
-def _plan_step(entry: Entry) -> UndoStep:
+def _simulate(entry: Entry, leaving: set[Path], arriving: set[Path]) -> None:
+    """Record what reversing ``entry`` will do to the disk, for the steps after it."""
     target = entry.target_path
+    if entry.operation in {Operation.CREATE, Operation.MKDIR}:
+        leaving.add(target)
+        arriving.discard(target)
+    elif entry.operation is Operation.MOVE and entry.source_path is not None:
+        leaving.add(target)
+        arriving.discard(target)
+        arriving.add(entry.source_path)
+        leaving.discard(entry.source_path)
+    elif entry.operation is Operation.TRASH:
+        arriving.add(target)
+        leaving.discard(target)
+
+
+def _plan_step(
+    entry: Entry,
+    *,
+    leaving: frozenset[Path] | set[Path] = frozenset(),
+    arriving: frozenset[Path] | set[Path] = frozenset(),
+) -> UndoStep:
+    """Whether ``entry`` can be reversed, given what earlier steps will empty and fill."""
+    target = entry.target_path
+
+    def taken(path: Path) -> bool:
+        return path in arriving or (path.exists() and path not in leaving)
+
     match entry.operation:
         case Operation.CREATE:
             if not target.exists():
@@ -426,7 +464,7 @@ def _plan_step(entry: Entry) -> UndoStep:
                 )
             return UndoStep(entry, "move to the Recycle Bin", True, "")
         case Operation.MKDIR:
-            if target.exists() and any(target.iterdir()):
+            if target.exists() and any(child not in leaving for child in target.iterdir()):
                 return UndoStep(
                     entry, "remove the empty folder", False, f"{target} is no longer empty"
                 )
@@ -436,7 +474,7 @@ def _plan_step(entry: Entry) -> UndoStep:
                 raise UndoError(f"journal row {entry.id} has no source path")
             if not target.exists():
                 return UndoStep(entry, "move back", False, f"{target} is no longer there")
-            if entry.source_path.exists():
+            if taken(entry.source_path):
                 return UndoStep(entry, "move back", False, f"{entry.source_path} is taken again")
             if not entry.source_path.parent.is_dir():
                 return UndoStep(
@@ -446,7 +484,7 @@ def _plan_step(entry: Entry) -> UndoStep:
         case Operation.TRASH:
             if entry.backup_path is None or not entry.backup_path.exists():
                 return UndoStep(entry, "restore from backup", False, "the backup is gone")
-            if target.exists():
+            if taken(target):
                 return UndoStep(entry, "restore from backup", False, f"{target} is taken again")
             return UndoStep(entry, "restore from backup", True, "")
         case Operation.OVERWRITE:

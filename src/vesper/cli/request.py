@@ -118,10 +118,17 @@ def print_gate(gate: Any, file: Any = None, limit: int | None = None) -> None:
             print(f"  - {reason}", file=out)
     else:
         print(f"{gate.capability} would run without asking.", file=out)
+    # When everything happens inside one folder the person named, say the folder once and
+    # write each change relative to it: exactly the same files, and readable.
+    base = _common_folder(gate)
+    if base is not None:
+        print(f"  {'in':7} {base}", file=out)
     for label, items in (("reads", gate.reads), ("writes", gate.writes)):
+        if base is not None and label == "reads":
+            continue  # the folder itself, already shown
         shown = items if limit is None else items[:limit]
         for item in shown:
-            print(f"  {label:7} {item}", file=out)
+            print(f"  {label:7} {_relative_to(item, base)}", file=out)
         if len(items) > len(shown):
             print(
                 f"  {'':7} ... and {len(items) - len(shown)} more (--dry-run lists every one)",
@@ -129,6 +136,38 @@ def print_gate(gate: Any, file: Any = None, limit: int | None = None) -> None:
             )
     print(f"  {'undo':7} {gate.undo}", file=out)
     print(f"  {'cost':7} {gate.cost}", file=out)
+
+
+def _common_folder(gate: Any) -> str | None:
+    """The single folder read, when it is a folder and every write sits inside it."""
+    if len(gate.reads) != 1 or not Path(gate.reads[0]).is_dir() or not gate.writes:
+        return None
+    base = str(Path(gate.reads[0]))
+    prefix = base.rstrip("\\/") + ("\\" if "\\" in base else "/")
+    return base if all(prefix in item for item in gate.writes) else None
+
+
+def _changes_folder(changes: list[Any]) -> str | None:
+    """The folder every change happens under, when there is one: say it once."""
+    import os
+
+    paths = [str(p) for c in changes for p in (c.target, c.source) if p is not None]
+    if len(changes) < 2 or not paths:
+        return None
+    try:
+        common = Path(os.path.commonpath(paths))
+    except ValueError:  # different drives
+        return None
+    if common == Path(common.anchor) or common in {c.target for c in changes}:
+        return None
+    return str(common)
+
+
+def _relative_to(item: str, base: str | None) -> str:
+    if base is None:
+        return item
+    prefix = base.rstrip("\\/") + ("\\" if "\\" in base else "/")
+    return item.replace(prefix, "")
 
 
 def register(subparsers: Any) -> None:
@@ -384,14 +423,20 @@ def _print_displayed(display: str, value: Any) -> None:
     if display == "changes":
         from vesper.capabilities.actions.filesystem import Change
 
-        print(f"\n  Changed ({len(value)}; vesper undo puts them back):")
-        for item in value[:CONFIRM_LIST_LIMIT]:
-            change = Change(
+        changes = [
+            Change(
                 item["operation"],
                 Path(item["target"]),
                 Path(item["source"]) if item.get("source") else None,
             )
-            print(f"    {change.describe()}")
+            for item in value
+        ]
+        base = _changes_folder(changes)
+        print(f"\n  Changed ({len(value)}; vesper undo puts them back):")
+        if base is not None:
+            print(f"    in {base}")
+        for change in changes[:CONFIRM_LIST_LIMIT]:
+            print(f"    {_relative_to(change.describe(), base)}")
         if len(value) > CONFIRM_LIST_LIMIT:
             print(f"    ... and {len(value) - CONFIRM_LIST_LIMIT} more (vesper undo --list)")
         return
