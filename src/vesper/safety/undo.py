@@ -1,0 +1,528 @@
+"""The undo journal: every change to the person's files is written down BEFORE it happens.
+
+Invariant 6 — every mutation is reversible or confirmed. This module makes the first
+half mechanical. Handlers never touch a person's files directly: they call the
+primitives here (``create_file``, ``make_dir``, ``move``, ``trash``, ``overwrite``),
+and each one
+
+1. writes its journal row and commits it (``status = pending``),
+2. takes a real backup copy first when the change destroys content (trash, overwrite),
+3. performs the change,
+4. marks the row ``done`` with what it left behind (a content hash where it matters).
+
+If the process dies between 1 and 4 the row stays ``pending``: a spurious undo record,
+which is harmless — undo checks the disk before acting. The reverse order would lose
+the ability to undo, which is not harmless.
+
+Undo is per operation, and an operation is one request (one ``trace_id``): organising a
+folder is one operation of many moves, and ``vesper undo`` reverses all of them, newest
+first. A batch journals one row per file, so undo can also succeed partially and says
+exactly which files it could not put back and why. It never overwrites anything to
+undo: a file changed since vesper wrote it, or a path taken since vesper vacated it, is
+reported and left alone.
+
+Deletion is always recoverable: ``send2trash`` (the Recycle Bin) plus a backup copy
+under ``data/undo/backups/``, never an unlink. Backups are kept 30 days
+(``prune``), after which the row is marked expired and can no longer be undone.
+
+The journal lives in ``data/undo/`` — its own database and backup folder, never
+``data/backups/``, which holds trace-store snapshots that pruning must never touch.
+"""
+
+import hashlib
+import json
+import shutil
+import sqlite3
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
+from typing import Any, BinaryIO
+
+from send2trash import send2trash
+
+from vesper.core.paths import data_dir
+
+BACKUP_DAYS = 30
+_CHUNK = 1 << 20
+
+_SCHEMA = (
+    "CREATE TABLE IF NOT EXISTS undo_journal ("
+    " id INTEGER PRIMARY KEY,"
+    " trace_id TEXT NOT NULL,"
+    " ts REAL NOT NULL,"
+    " operation TEXT NOT NULL CHECK (operation IN"
+    "   ('create', 'mkdir', 'move', 'trash', 'overwrite', 'app_state')),"
+    " target_path TEXT NOT NULL,"  # the path as the operation leaves it
+    " source_path TEXT,"  # move: where it came from
+    " backup_path TEXT,"  # trash, overwrite: the copy taken BEFORE the change
+    " prior_state TEXT,"  # JSON, for state that is not a file
+    " after_sha256 TEXT,"  # create, overwrite: what vesper wrote, to detect later edits
+    " reversible INTEGER NOT NULL CHECK (reversible IN (0, 1)),"
+    " status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN"
+    "   ('pending', 'done', 'failed', 'reversed', 'expired')),"
+    " detail TEXT,"  # why a row failed, or could not be reversed
+    " reversed_at REAL)",
+    "CREATE INDEX IF NOT EXISTS idx_undo_trace ON undo_journal(trace_id, id)",
+)
+
+
+class Operation(StrEnum):
+    CREATE = "create"
+    MKDIR = "mkdir"
+    MOVE = "move"
+    TRASH = "trash"
+    OVERWRITE = "overwrite"
+    APP_STATE = "app_state"
+
+
+class UndoError(Exception):
+    """A change was refused before anything happened. Nothing was changed."""
+
+
+@dataclass(frozen=True, slots=True)
+class Entry:
+    id: int
+    trace_id: str
+    ts: float
+    operation: Operation
+    target_path: Path
+    source_path: Path | None
+    backup_path: Path | None
+    after_sha256: str | None
+    reversible: bool
+    status: str
+    detail: str | None
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> "Entry":
+        return cls(
+            id=row["id"],
+            trace_id=row["trace_id"],
+            ts=row["ts"],
+            operation=Operation(row["operation"]),
+            target_path=Path(row["target_path"]),
+            source_path=Path(row["source_path"]) if row["source_path"] else None,
+            backup_path=Path(row["backup_path"]) if row["backup_path"] else None,
+            after_sha256=row["after_sha256"],
+            reversible=bool(row["reversible"]),
+            status=row["status"],
+            detail=row["detail"],
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class OperationSummary:
+    """One request's changes, as ``vesper undo --list`` shows them."""
+
+    trace_id: str
+    started: float
+    changes: int
+    reversible: int
+    status: str  # done | partly reversed | reversed | expired | failed
+
+
+@dataclass(frozen=True, slots=True)
+class UndoStep:
+    """What undoing one journal row would do, and whether it can."""
+
+    entry: Entry
+    action: str  # "move back", "move to the Recycle Bin", "restore from backup", ...
+    possible: bool
+    reason: str  # why not, when it is not possible; empty otherwise
+
+
+@dataclass(frozen=True, slots=True)
+class UndoResult:
+    step: UndoStep
+    reversed: bool
+    reason: str
+
+
+def default_journal_dir() -> Path:
+    return data_dir() / "undo"
+
+
+class UndoJournal:
+    """The journal and its backups. One per process; safe to open on every request."""
+
+    def __init__(
+        self,
+        directory: Path | str | None = None,
+        *,
+        clock: Callable[[], float] = time.time,
+        trash: Callable[[Path], None] | None = None,
+    ):
+        self.directory = Path(directory) if directory is not None else default_journal_dir()
+        self.backups = self.directory / "backups"
+        self._clock = clock
+        # The Recycle Bin by default; tests pass a folder so they never fill the real one.
+        self._trash = trash or _recycle
+        self.directory.mkdir(parents=True, exist_ok=True)
+        self._db = sqlite3.connect(self.directory / "journal.sqlite", isolation_level=None)
+        self._db.row_factory = sqlite3.Row
+        # A journal row must be on disk before the change it describes: full sync.
+        self._db.execute("PRAGMA journal_mode=WAL")
+        self._db.execute("PRAGMA synchronous=FULL")
+        for statement in _SCHEMA:
+            self._db.execute(statement)
+
+    def close(self) -> None:
+        self._db.close()
+
+    def __enter__(self) -> "UndoJournal":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    # ------------------------------------------------------------- the primitives
+    def create_file(self, trace_id: str, path: Path, write: Callable[[BinaryIO], None]) -> Entry:
+        """Create a NEW file at ``path`` (never overwriting) and fill it with ``write``."""
+        path = _absolute(path)
+        _parent_must_exist(path)
+        if path.exists():
+            raise UndoError(f"{path} already exists; creating never overwrites")
+        entry_id = self._record(trace_id, Operation.CREATE, path, reversible=True)
+        with self._performing(entry_id):
+            try:
+                with path.open("xb") as handle:
+                    write(handle)
+            except FileExistsError as error:
+                raise UndoError(f"{path} appeared before it could be created") from error
+        return self._done(entry_id, after_sha256=_sha256(path))
+
+    def make_dir(self, trace_id: str, path: Path) -> Entry:
+        """Create one new folder. Its parent must exist: a missing parent is a question."""
+        path = _absolute(path)
+        _parent_must_exist(path)
+        if path.exists():
+            raise UndoError(f"{path} already exists")
+        entry_id = self._record(trace_id, Operation.MKDIR, path, reversible=True)
+        with self._performing(entry_id):
+            path.mkdir()
+        return self._done(entry_id)
+
+    def move(self, trace_id: str, source: Path, destination: Path) -> Entry:
+        """Move or rename a file or folder. Never onto something that exists."""
+        source, destination = _absolute(source), _absolute(destination)
+        if not source.exists():
+            raise UndoError(f"nothing to move: {source} does not exist")
+        _parent_must_exist(destination)
+        if destination.exists():
+            raise UndoError(f"{destination} already exists; a move never overwrites")
+        entry_id = self._record(
+            trace_id, Operation.MOVE, destination, source_path=source, reversible=True
+        )
+        with self._performing(entry_id):
+            _move(source, destination, self._trash)
+        return self._done(entry_id)
+
+    def trash(self, trace_id: str, path: Path) -> Entry:
+        """Send a file or folder to the Recycle Bin, keeping a backup copy first."""
+        path = _absolute(path)
+        if not path.exists():
+            raise UndoError(f"nothing to delete: {path} does not exist")
+        entry_id = self._record(trace_id, Operation.TRASH, path, reversible=True)
+        with self._performing(entry_id):
+            backup = self._backup(entry_id, path)
+            self._trash(path)
+        return self._done(entry_id, backup_path=backup)
+
+    def overwrite(self, trace_id: str, path: Path, write: Callable[[BinaryIO], None]) -> Entry:
+        """Replace an existing file's content, keeping a backup copy of the old one."""
+        path = _absolute(path)
+        if not path.is_file():
+            raise UndoError(f"nothing to overwrite: {path} is not a file")
+        entry_id = self._record(trace_id, Operation.OVERWRITE, path, reversible=True)
+        with self._performing(entry_id):
+            backup = self._backup(entry_id, path)
+            temporary = path.with_name(f".{path.name}.vesper-{entry_id}.tmp")
+            with temporary.open("xb") as handle:
+                write(handle)
+            temporary.replace(path)
+        return self._done(entry_id, backup_path=backup, after_sha256=_sha256(path))
+
+    # ------------------------------------------------------------- reading
+    def entries(self, trace_id: str) -> list[Entry]:
+        rows = self._db.execute(
+            "SELECT * FROM undo_journal WHERE trace_id = ? ORDER BY id", (trace_id,)
+        )
+        return [Entry.from_row(row) for row in rows]
+
+    def operations(self, limit: int = 20) -> list[OperationSummary]:
+        """Recent operations, newest first. Failed-only operations are included."""
+        rows = self._db.execute(
+            "SELECT trace_id, min(ts) AS started, count(*) AS changes,"
+            " sum(status = 'done' AND reversible = 1) AS open,"
+            " sum(status = 'reversed') AS undone, sum(status = 'expired') AS expired,"
+            " sum(status IN ('done', 'reversed', 'expired')) AS happened"
+            " FROM undo_journal GROUP BY trace_id ORDER BY max(id) DESC LIMIT ?",
+            (limit,),
+        )
+        summaries = []
+        for row in rows:
+            if row["happened"] == 0:
+                status = "failed"
+            elif row["open"] == 0 and row["undone"]:
+                status = "reversed"
+            elif row["open"] == 0 and row["expired"]:
+                status = "expired"
+            elif row["undone"]:
+                status = "partly reversed"
+            else:
+                status = "done"
+            summaries.append(
+                OperationSummary(
+                    row["trace_id"], row["started"], row["changes"], row["open"], status
+                )
+            )
+        return summaries
+
+    def undoable(self, limit: int = 1) -> list[str]:
+        """The newest ``limit`` operations with anything left to undo, newest first."""
+        rows = self._db.execute(
+            "SELECT trace_id FROM undo_journal WHERE status = 'done' AND reversible = 1"
+            " GROUP BY trace_id ORDER BY max(id) DESC LIMIT ?",
+            (limit,),
+        )
+        return [row["trace_id"] for row in rows]
+
+    # ------------------------------------------------------------- undo
+    def plan(self, trace_id: str) -> list[UndoStep]:
+        """What undoing an operation would do, newest change first. Changes nothing."""
+        steps = []
+        for entry in reversed(self.entries(trace_id)):
+            if entry.status == "done" and entry.reversible:
+                steps.append(_plan_step(entry))
+        return steps
+
+    def undo(self, trace_id: str) -> list[UndoResult]:
+        """Reverse an operation, newest change first. Partial success is reported."""
+        results = []
+        for step in self.plan(trace_id):
+            fresh = _plan_step(step.entry)  # the disk may have changed since planning
+            if not fresh.possible:
+                self._note(step.entry.id, fresh.reason)
+                results.append(UndoResult(fresh, reversed=False, reason=fresh.reason))
+                continue
+            try:
+                _reverse(fresh.entry, self._trash)
+            except OSError as error:
+                reason = f"could not {fresh.action}: {error.strerror or error}"
+                self._note(step.entry.id, reason)
+                results.append(UndoResult(fresh, reversed=False, reason=reason))
+                continue
+            self._db.execute(
+                "UPDATE undo_journal SET status = 'reversed', reversed_at = ? WHERE id = ?",
+                (self._clock(), step.entry.id),
+            )
+            results.append(UndoResult(fresh, reversed=True, reason=""))
+        return results
+
+    def prune(self, days: int = BACKUP_DAYS) -> int:
+        """Move backups older than ``days`` to the Recycle Bin; their rows expire."""
+        cutoff = self._clock() - days * 86_400
+        rows = self._db.execute(
+            "SELECT id, backup_path FROM undo_journal WHERE backup_path IS NOT NULL"
+            " AND status IN ('done', 'reversed') AND ts < ?",
+            (cutoff,),
+        ).fetchall()
+        for row in rows:
+            folder = Path(row["backup_path"]).parent
+            if folder.exists() and folder.parent == self.backups:
+                self._trash(folder)
+            self._db.execute(
+                "UPDATE undo_journal SET status = CASE status WHEN 'done' THEN 'expired'"
+                " ELSE status END, reversible = 0, detail = 'backup pruned' WHERE id = ?",
+                (row["id"],),
+            )
+        return len(rows)
+
+    # ------------------------------------------------------------- internals
+    def _record(
+        self,
+        trace_id: str,
+        operation: Operation,
+        target: Path,
+        *,
+        source_path: Path | None = None,
+        reversible: bool,
+        prior_state: dict[str, Any] | None = None,
+    ) -> int:
+        cursor = self._db.execute(
+            "INSERT INTO undo_journal (trace_id, ts, operation, target_path, source_path,"
+            " prior_state, reversible) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                trace_id,
+                self._clock(),
+                str(operation),
+                str(target),
+                str(source_path) if source_path else None,
+                json.dumps(prior_state) if prior_state is not None else None,
+                int(reversible),
+            ),
+        )  # autocommit: durable before the caller touches anything
+        return int(cursor.lastrowid)
+
+    @contextmanager
+    def _performing(self, entry_id: int) -> Iterator[None]:
+        try:
+            yield
+        except BaseException as error:
+            self._db.execute(
+                "UPDATE undo_journal SET status = 'failed', detail = ? WHERE id = ?",
+                (f"{type(error).__name__}: {error}", entry_id),
+            )
+            raise
+
+    def _done(
+        self, entry_id: int, *, backup_path: Path | None = None, after_sha256: str | None = None
+    ) -> Entry:
+        self._db.execute(
+            "UPDATE undo_journal SET status = 'done', backup_path = ?, after_sha256 = ?"
+            " WHERE id = ?",
+            (str(backup_path) if backup_path else None, after_sha256, entry_id),
+        )
+        row = self._db.execute("SELECT * FROM undo_journal WHERE id = ?", (entry_id,)).fetchone()
+        return Entry.from_row(row)
+
+    def _note(self, entry_id: int, reason: str) -> None:
+        self._db.execute("UPDATE undo_journal SET detail = ? WHERE id = ?", (reason, entry_id))
+
+    def _backup(self, entry_id: int, path: Path) -> Path:
+        folder = self.backups / str(entry_id)
+        folder.mkdir(parents=True)
+        backup = folder / path.name
+        if path.is_dir():
+            shutil.copytree(path, backup, symlinks=True)
+        else:
+            shutil.copy2(path, backup)
+        self._db.execute(
+            "UPDATE undo_journal SET backup_path = ? WHERE id = ?", (str(backup), entry_id)
+        )  # recorded before the destructive step, so a crash still leaves the copy findable
+        return backup
+
+
+# ---------------------------------------------------------------- undo steps
+def _plan_step(entry: Entry) -> UndoStep:
+    target = entry.target_path
+    match entry.operation:
+        case Operation.CREATE:
+            if not target.exists():
+                return UndoStep(entry, "move to the Recycle Bin", True, "")  # already gone
+            if _sha256(target) != entry.after_sha256:
+                return UndoStep(
+                    entry,
+                    "move to the Recycle Bin",
+                    False,
+                    f"{target} was changed after vesper created it",
+                )
+            return UndoStep(entry, "move to the Recycle Bin", True, "")
+        case Operation.MKDIR:
+            if target.exists() and any(target.iterdir()):
+                return UndoStep(
+                    entry, "remove the empty folder", False, f"{target} is no longer empty"
+                )
+            return UndoStep(entry, "remove the empty folder", True, "")
+        case Operation.MOVE:
+            if entry.source_path is None:
+                raise UndoError(f"journal row {entry.id} has no source path")
+            if not target.exists():
+                return UndoStep(entry, "move back", False, f"{target} is no longer there")
+            if entry.source_path.exists():
+                return UndoStep(entry, "move back", False, f"{entry.source_path} is taken again")
+            if not entry.source_path.parent.is_dir():
+                return UndoStep(
+                    entry, "move back", False, f"{entry.source_path.parent} no longer exists"
+                )
+            return UndoStep(entry, "move back", True, "")
+        case Operation.TRASH:
+            if entry.backup_path is None or not entry.backup_path.exists():
+                return UndoStep(entry, "restore from backup", False, "the backup is gone")
+            if target.exists():
+                return UndoStep(entry, "restore from backup", False, f"{target} is taken again")
+            return UndoStep(entry, "restore from backup", True, "")
+        case Operation.OVERWRITE:
+            if entry.backup_path is None or not entry.backup_path.exists():
+                return UndoStep(entry, "restore the previous version", False, "the backup is gone")
+            if target.exists() and _sha256(target) != entry.after_sha256:
+                return UndoStep(
+                    entry,
+                    "restore the previous version",
+                    False,
+                    f"{target} was changed after vesper wrote it",
+                )
+            return UndoStep(entry, "restore the previous version", True, "")
+        case _:
+            return UndoStep(entry, "restore application state", False, "not supported yet")
+
+
+def _reverse(entry: Entry, trash: Callable[[Path], None]) -> None:
+    target = entry.target_path
+    match entry.operation:
+        case Operation.CREATE:
+            if target.exists():
+                trash(target)
+        case Operation.MKDIR:
+            if target.exists():
+                target.rmdir()  # only ever an empty folder: checked in _plan_step
+        case Operation.MOVE:
+            if entry.source_path is None:
+                raise UndoError(f"journal row {entry.id} has no source path")
+            _move(target, entry.source_path, trash)
+        case Operation.TRASH:
+            if entry.backup_path is None:
+                raise UndoError(f"journal row {entry.id} has no backup path")
+            _copy(entry.backup_path, target)
+        case Operation.OVERWRITE:
+            if entry.backup_path is None:
+                raise UndoError(f"journal row {entry.id} has no backup path")
+            if target.exists():
+                trash(target)  # vesper's version stays recoverable too
+            _copy(entry.backup_path, target)
+
+
+# ---------------------------------------------------------------- helpers
+def _absolute(path: Path) -> Path:
+    path = Path(path)
+    if not path.is_absolute():
+        raise UndoError(f"{path} is not a full path; vesper never guesses where a file is")
+    return path
+
+
+def _parent_must_exist(path: Path) -> None:
+    if not path.parent.is_dir():
+        raise UndoError(f"folder {path.parent} does not exist; vesper does not create it silently")
+
+
+def _move(source: Path, destination: Path, trash: Callable[[Path], None]) -> None:
+    try:
+        source.rename(destination)  # same volume: atomic
+    except OSError:
+        # Another volume: copy, then send the original to the Recycle Bin, never unlink.
+        _copy(source, destination)
+        trash(source)
+
+
+def _recycle(path: Path) -> None:
+    send2trash(str(path))
+
+
+def _copy(source: Path, destination: Path) -> None:
+    if source.is_dir():
+        shutil.copytree(source, destination, symlinks=True)
+    else:
+        shutil.copy2(source, destination)
+
+
+def _sha256(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(_CHUNK):
+            digest.update(chunk)
+    return digest.hexdigest()

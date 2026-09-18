@@ -177,43 +177,67 @@ def test_discarding_a_step_forgets_only_its_outputs(workspace):
 
 
 # ------------------------------------------------------------------ delivery
-def test_delivery_copies_into_the_chosen_folder(report, tmp_path):
+@pytest.fixture
+def journal(tmp_path):
+    from vesper.safety.undo import UndoJournal
+
+    recycled = tmp_path / "recycle-bin"
+    recycled.mkdir()
+    with UndoJournal(tmp_path / "undo", trash=lambda p: p.rename(recycled / p.name)) as opened:
+        yield opened
+
+
+def test_a_delivery_is_journalled_and_undoable(report, tmp_path, journal):
     folder = tmp_path / "out"
     folder.mkdir()
-    delivered = deliver(report, folder)
+    delivered = deliver(report, folder, journal=journal, trace_id="t1")
+    assert [e.id for e in journal.entries("t1")] == [delivered.undo_id]
+    [result] = journal.undo("t1")
+    assert result.reversed and not delivered.destination.exists()
+
+
+def test_delivery_copies_into_the_chosen_folder(report, tmp_path, journal):
+    folder = tmp_path / "out"
+    folder.mkdir()
+    delivered = deliver(report, folder, journal=journal, trace_id="t1")
     assert delivered.destination == folder / "report.txt"
     assert delivered.destination.read_text(encoding="utf-8") == "three pages"
     assert delivered.created and len(delivered.sha256) == 64
 
 
-def test_delivery_never_overwrites(report, tmp_path):
+def test_delivery_never_overwrites(report, tmp_path, journal):
     folder = tmp_path / "out"
     folder.mkdir()
     (folder / "report.txt").write_text("someone else's work", encoding="utf-8")
     (folder / "report (1).txt").write_text("also theirs", encoding="utf-8")
 
-    delivered = deliver(report, folder)
+    delivered = deliver(report, folder, journal=journal, trace_id="t1")
     assert delivered.destination.name == "report (2).txt"
     assert (folder / "report.txt").read_text(encoding="utf-8") == "someone else's work"
     assert (folder / "report (1).txt").read_text(encoding="utf-8") == "also theirs"
 
 
-def test_delivery_can_rename_but_only_to_a_plain_name(report, tmp_path):
-    assert deliver(report, tmp_path, name="final.txt").destination.name == "final.txt"
+def test_delivery_can_rename_but_only_to_a_plain_name(report, tmp_path, journal):
+    assert (
+        deliver(report, tmp_path, name="final.txt", journal=journal, trace_id="t1").destination.name
+        == "final.txt"
+    )
     with pytest.raises(WorkspaceError, match="plain file name"):
-        deliver(report, tmp_path, name="../escape.txt")
+        deliver(report, tmp_path, name="../escape.txt", journal=journal, trace_id="t1")
 
 
 @pytest.mark.parametrize(
     ("destination", "message"),
     [("relative/folder", "full path"), (None, "does not exist")],
 )
-def test_delivery_needs_an_existing_absolute_folder(report, tmp_path, destination, message):
+def test_delivery_needs_an_existing_absolute_folder(
+    report, tmp_path, journal, destination, message
+):
     target = destination or tmp_path / "missing"
     with pytest.raises(WorkspaceError, match=message):
-        deliver(report, target)
+        deliver(report, target, journal=journal, trace_id="t1")
 
 
-def test_there_must_be_something_to_deliver(tmp_path):
+def test_there_must_be_something_to_deliver(tmp_path, journal):
     with pytest.raises(WorkspaceError, match="not a file"):
-        deliver(tmp_path / "nothing.txt", tmp_path)
+        deliver(tmp_path / "nothing.txt", tmp_path, journal=journal, trace_id="t1")
