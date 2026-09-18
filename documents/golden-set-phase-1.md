@@ -33,11 +33,11 @@ distance and are not. Wrong execution is worse than no match.
 
 | Metric | Result |
 |---|---|
-| **Routing accuracy** | **89.1%** (49/55) |
+| **Routing accuracy** | **92.7%** (51/55) |
 | Recall@1 | 95.1% (39/41) |
 | **False dispatch** | **0.0%** |
-| Refusal accuracy | 71.4% (10/14) |
-| Asked to clarify | 9.1% |
+| Refusal accuracy | 85.7% (12/14) |
+| Asked to clarify | 5.5% |
 | Resolve latency | p50 0.07 ms · p95 0.19 ms |
 | Executed and verified | 14/14 |
 | **Parameters filled from the request alone** | **100%** (3 of 3 that reached execution) |
@@ -83,7 +83,49 @@ gap rather than a scoring artefact: `env.diagnose_error` claimed signatures whos
 Those four fixes took routing accuracy from 82.4% to 90.2% and recall@1 from 86.5% to
 97.3%. This is the loop the golden set exists to drive.
 
-## The threshold finding, and why nothing was changed
+## The threshold decision — settled 2026-09-18, floor 0.70 → 0.76
+
+The section below is the reasoning as it stood when the floor was left alone, and the
+conclusion it reached was **wrong in one respect**: it weighed the change only against
+this file. The deciding evidence had to come from outside it.
+
+**The measurement.** 400 random questions from the imported history (the real
+distribution: almost none of them are tool requests), resolved at each floor. Counts
+only; no content left the machine.
+
+| Floor | Dispatch | **Clarify** | No capability |
+|---|---|---|---|
+| 0.70 | 0.5% | **18.5%** | 81.0% |
+| 0.72 | 0.5% | 10.0% | 89.5% |
+| 0.74 | 0.5% | 7.8% | 91.8% |
+| **0.76** | **0.5%** | **4.2%** | **95.3%** |
+| 0.78 | 0.5% | 0.8% | 99.0% |
+| 0.80 | 0.5% | 0.0% | 99.5% |
+
+At 0.70, **nearly one ordinary question in five came back as "did you mean one of
+these three?"** — for requests no capability handles. That is not a close call being
+handled carefully; it is noise, and it is the fastest way to teach someone to stop
+typing requests.
+
+The rule was fixed before the numbers were looked at: raise to the lowest floor that
+brings the clarify rate under about 5% without costing dispatches. That is **0.76**.
+
+**What it cost.** Nothing measurable. The dispatch rate on those 400 questions is
+unchanged, and golden-set recall@1 is unchanged (95.1%) at every floor tested, because
+the true positives scoring below 0.80 arrive by *trigger*, not by embedding. On the
+golden set the change is an improvement: routing 89.1% → 92.7%, refusal accuracy
+71.4% → 85.7%, clarify 9.1% → 5.5%, false dispatch still 0.0%.
+
+**Why not 0.78 or 0.80**, which score better again on the golden set: they collapse the
+clarification band into nothing. Asking is what makes a genuine request phrased
+unusually recoverable — step 4 measured the right capability inside the top three 90%
+of the time — and a router with no way to ask has to guess or refuse. 0.76 keeps a real
+band (0.76–0.80, plus the gap rule) while removing the noise.
+
+The two thresholds either side of it are unchanged and remain measured: direct 0.80,
+gap 0.05.
+
+## The earlier reasoning, kept as the record
 
 The four negatives that now produce a clarification score **0.751 – 0.783**, above the
 0.70 floor. Step 4 set that floor after measuring generic control questions at

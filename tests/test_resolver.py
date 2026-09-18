@@ -103,7 +103,11 @@ def test_a_lead_just_under_the_gap_asks(resolver):
 
 
 def test_a_single_candidate_short_of_direct_is_confirmed_not_assumed(resolver):
-    result = resolver.resolve("x", request(pdf__extract_text=0.75))
+    # Expressed against the thresholds, not a literal: the floor is a measured number
+    # and has moved once already (0.70 -> 0.76 on 2026-09-18). The rule is what is fixed.
+    limits = Thresholds()
+    midway = (limits.floor + limits.direct) / 2
+    result = resolver.resolve("x", request(pdf__extract_text=midway))
     assert result.verdict is Verdict.CLARIFY
     assert [m.spec.id for m in result.candidates] == ["pdf.extract_text"]
 
@@ -112,14 +116,21 @@ def test_only_candidates_above_the_floor_are_offered_and_at_most_three(specs):
     extra = [make("pdf.merge"), make("pdf.split")]
     all_specs = specs + extra
     registry = ScoredRegistry(all_specs)
-    resolver = Resolver(registry, Thresholds(candidates=3))
-    # pdf.merge and pdf.split score 0 and must not be offered.
+    limits = Thresholds(candidates=3)
+    resolver = Resolver(registry, limits)
+    # Three candidates packed just above the floor; pdf.merge and pdf.split score 0
+    # and must not be offered however few there are.
     result = resolver.resolve(
-        "x", request(pdf__extract_text=0.78, pdf__to_docx=0.77, doc__convert=0.71)
+        "x",
+        request(
+            pdf__extract_text=limits.floor + 0.02,
+            pdf__to_docx=limits.floor + 0.01,
+            doc__convert=limits.floor + 0.005,
+        ),
     )
     assert result.verdict is Verdict.CLARIFY
     assert len(result.candidates) == 3
-    assert all(m.score >= 0.70 for m in result.candidates)
+    assert all(m.score >= limits.floor for m in result.candidates)
 
 
 def test_strong_matches_in_different_domains_mean_several_steps(resolver):
