@@ -323,6 +323,98 @@ def test_out_without_anyone_to_ask_is_declined(registry, traces, work, tmp_path,
     assert outcome.status == "declined" and list(out.iterdir()) == []
 
 
+# ------------------------------------------------------------------ ACTIONs (Phase 2 step 4)
+@pytest.fixture
+def action_registry(tmp_path):
+    import yaml
+
+    from test_executor_actions import ACTION_SPEC
+
+    specs = tmp_path / "specs" / "actions"
+    specs.mkdir(parents=True)
+    (specs / "test_sort.yaml").write_text(yaml.safe_dump(ACTION_SPEC), encoding="utf-8")
+    return Registry.load(tmp_path / "specs", embedder=RealisticEmbedder())
+
+
+@pytest.fixture
+def messy(tmp_path):
+    folder = tmp_path / "messy"
+    folder.mkdir()
+    for name in ("a.pdf", "b.pdf", "c.jpg"):
+        (folder / name).write_bytes(name.encode())
+    return folder
+
+
+def act(text, registry, traces, tmp_path, journal, **kw):
+    writer, store = traces
+    return run_request(
+        text, registry=registry, embedder=RealisticEmbedder(),
+        executor=Executor(runs_root=tmp_path / "runs"), writer=writer, store=store,
+        gate=EgressGate(Redactor()), cwd=tmp_path, journal=journal, **kw,
+    )  # fmt: skip
+
+
+def test_an_action_shows_its_exact_plan_and_runs_only_when_confirmed(
+    action_registry, traces, tmp_path, journal, messy
+):
+    shown = []
+    outcome = act(
+        f"sort this folder by extension {messy}", action_registry, traces, tmp_path, journal,
+        confirm=lambda gate: shown.append(gate) or True,
+    )  # fmt: skip
+    assert outcome.status == "executed", outcome.execution and outcome.execution.reason
+    [gate] = shown
+    assert f"move {messy / 'a.pdf'} -> {messy / 'PDF' / 'a.pdf'}" in gate.writes
+    assert f"make folder {messy / 'JPG'}" in gate.writes
+    assert (messy / "PDF" / "b.pdf").exists() and (messy / "JPG" / "c.jpg").exists()
+
+    parent = parent_row(traces, outcome)
+    assert parent["tier"] == "action" and parent["outcome"] == "executed"
+    assert "10_plan" in parent["latency_by_stage"]
+    assert parent["side_effect_detail"]["gate"]["answer"] == "approved"
+    assert journal.undoable() == [outcome.trace_id]  # the operation is this request
+
+
+def test_an_action_that_is_not_confirmed_changes_nothing(
+    action_registry, traces, tmp_path, journal, messy
+):
+    outcome = act(
+        f"sort this folder by extension {messy}", action_registry, traces, tmp_path, journal,
+        confirm=lambda gate: None,
+    )  # fmt: skip
+    assert outcome.status == "declined" and outcome.execution is None
+    assert sorted(p.name for p in messy.iterdir()) == ["a.pdf", "b.pdf", "c.jpg"]
+    assert journal.undoable() == []
+
+
+def test_a_dry_run_of_an_action_lists_every_change_and_changes_nothing(
+    action_registry, traces, tmp_path, journal, messy
+):
+    outcome = act(
+        f"sort this folder by extension {messy}", action_registry, traces, tmp_path, journal,
+        dry_run=True,
+    )  # fmt: skip
+    assert outcome.status == "dry_run"
+    assert len(outcome.gate.writes) == 5  # two folders, three moves
+    assert sorted(p.name for p in messy.iterdir()) == ["a.pdf", "b.pdf", "c.jpg"]
+
+
+def test_an_action_with_nothing_to_change_asks_nothing(action_registry, traces, tmp_path, journal):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    outcome = act(
+        f"sort this folder by extension {empty}", action_registry, traces, tmp_path, journal,
+        confirm=lambda gate: pytest.fail("nothing to change, so nothing to ask"),
+    )  # fmt: skip
+    assert outcome.status == "nothing_to_do"
+    assert parent_row(traces, outcome)["outcome"] == "nothing_to_do"
+
+
+def test_an_action_never_runs_without_the_journal(action_registry, traces, tmp_path, messy):
+    with pytest.raises(ValueError, match="undo journal"):
+        act(f"sort this folder by extension {messy}", action_registry, traces, tmp_path, None)
+
+
 # ------------------------------------------------------------------ vesper undo
 def undo_with(journal, traces, operations, *, answer):
     from vesper.core.orchestrator import run_undo

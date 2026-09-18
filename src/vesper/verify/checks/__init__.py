@@ -10,6 +10,7 @@ lists them.
 """
 
 from vesper.verify.checks import (
+    actions,
     authoring,
     code,
     documents,
@@ -21,6 +22,7 @@ from vesper.verify.checks import (
 )
 
 __all__ = [
+    "actions",
     "authoring",
     "code",
     "documents",
