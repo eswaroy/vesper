@@ -192,7 +192,9 @@ def journal(tmp_path):
         yield opened
 
 
-def deliver_request(text, destination, *, registry, traces, work, tmp_path, journal):
+def deliver_request(
+    text, destination, *, registry, traces, work, tmp_path, journal, confirm=lambda gate: True
+):
     writer, store = traces
     return run_request(
         text,
@@ -205,6 +207,7 @@ def deliver_request(text, destination, *, registry, traces, work, tmp_path, jour
         cwd=work,
         deliver_to=destination,
         journal=journal,
+        confirm=confirm,
     )
 
 
@@ -251,6 +254,73 @@ def test_delivery_without_the_journal_is_refused(registry, traces, work, tmp_pat
             executor=Executor(runs_root=tmp_path / "runs"), writer=writer, store=store,
             gate=EgressGate(Redactor()), cwd=work, deliver_to=tmp_path,
         )  # fmt: skip
+
+
+# ------------------------------------------------------------------ the gate (Phase 2 step 3)
+def gated(text, *, registry, traces, work, tmp_path, confirm=None, pre_approved=False):
+    writer, store = traces
+    return run_request(
+        text, registry=registry, embedder=RealisticEmbedder(),
+        executor=Executor(runs_root=tmp_path / "runs"), writer=writer, store=store,
+        gate=EgressGate(Redactor()), cwd=work, confirm=confirm, pre_approved=pre_approved,
+    )  # fmt: skip
+
+
+RAISED = "convert report.pdf to word and then delete report.pdf"
+
+
+def test_a_plain_conversion_runs_without_asking(registry, traces, work, tmp_path):
+    asked = []
+    outcome = gated(
+        "convert report.pdf to word", registry=registry, traces=traces, work=work,
+        tmp_path=tmp_path, confirm=lambda gate: asked.append(gate) or True,
+    )  # fmt: skip
+    assert outcome.status == "executed" and asked == []
+    assert parent_row(traces, outcome)["side_effect_detail"]["gate"]["answer"] == "not_asked"
+
+
+def test_irreversible_words_are_never_pre_approved(registry, traces, work, tmp_path):
+    outcome = gated(
+        RAISED, registry=registry, traces=traces, work=work, tmp_path=tmp_path,
+        pre_approved=True,
+    )  # fmt: skip
+    assert outcome.status == "declined" and outcome.execution is None
+    parent = parent_row(traces, outcome)
+    assert parent["outcome"] == "declined" and parent["error"] is None
+    assert "no terminal" in parent["outcome_reason"]
+    assert parent["side_effect_detail"]["gate"]["always"] is True
+    assert (work / "report.pdf").exists()
+
+
+def test_a_refusal_at_the_gate_runs_nothing_and_is_recorded(registry, traces, work, tmp_path):
+    outcome = gated(
+        RAISED, registry=registry, traces=traces, work=work, tmp_path=tmp_path,
+        confirm=lambda gate: False,
+    )  # fmt: skip
+    assert outcome.status == "declined" and outcome.execution is None
+    assert parent_row(traces, outcome)["side_effect_detail"]["gate"]["answer"] == "rejected"
+
+
+def test_an_approved_run_does_only_what_the_capability_does(registry, traces, work, tmp_path):
+    outcome = gated(
+        RAISED, registry=registry, traces=traces, work=work, tmp_path=tmp_path,
+        confirm=lambda gate: True,
+    )  # fmt: skip
+    assert outcome.status == "executed"
+    assert (work / "report.pdf").exists()  # doc.convert converts; it never deletes
+    parent = parent_row(traces, outcome)
+    assert parent["side_effect_detail"]["gate"]["answer"] == "approved"
+    assert "12_confirmation" in parent["latency_by_stage"]
+
+
+def test_out_without_anyone_to_ask_is_declined(registry, traces, work, tmp_path, journal):
+    out = tmp_path / "chosen"
+    out.mkdir()
+    outcome = deliver_request(
+        "convert report.pdf to word", out, registry=registry, traces=traces, work=work,
+        tmp_path=tmp_path, journal=journal, confirm=lambda gate: None,
+    )  # fmt: skip
+    assert outcome.status == "declined" and list(out.iterdir()) == []
 
 
 # ------------------------------------------------------------------ vesper undo
@@ -346,7 +416,8 @@ def test_a_missing_parameter_stops_before_execution(registry, traces, work, tmp_
     assert outcome.extraction.missing == ("source_path",)
     parent = parent_row(traces, outcome)
     assert parent["executed"] is None  # nothing ran, and the trace says so
-    assert "missing parameter" in parent["error"]
+    assert parent["outcome"] == "needs_input" and parent["error"] is None  # a question
+    assert "missing parameter" in parent["outcome_reason"]
 
 
 def test_a_dry_run_decides_and_stops(registry, traces, work, tmp_path):
@@ -358,10 +429,11 @@ def test_a_dry_run_decides_and_stops(registry, traces, work, tmp_path):
         tmp_path=tmp_path,
         dry_run=True,
     )
-    assert outcome.status == "needs_input" and outcome.execution is None
+    assert outcome.status == "dry_run" and outcome.execution is None
     assert outcome.extraction.complete  # it knew what to do; it just did not do it
     parent = parent_row(traces, outcome)
-    assert parent["executed"] is None and parent["error"] == "dry run: not executed"
+    assert parent["executed"] is None and parent["error"] is None
+    assert parent["outcome"] == "dry_run"
 
 
 def test_a_request_nothing_handles_is_refused(registry, traces, work, tmp_path):
@@ -375,7 +447,8 @@ def test_a_request_nothing_handles_is_refused(registry, traces, work, tmp_path):
     assert outcome.status == "no_capability"
     assert outcome.execution is None and outcome.extraction is None
     parent = parent_row(traces, outcome)
-    assert parent["executed"] is None and parent["error"]
+    assert parent["executed"] is None and parent["error"] is None  # not a failure
+    assert parent["outcome"] == "no_capability" and parent["outcome_reason"]
 
 
 # ------------------------------------------------------------------ the CLI around it

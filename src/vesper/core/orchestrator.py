@@ -21,9 +21,12 @@ from typing import Any, Literal
 import httpx
 
 from vesper.core.cascade import CascadeResult, run_cascade
-from vesper.core.enums import ResolutionPath, RetentionClass, SideEffectLevel
+from vesper.core.enums import Outcome, ResolutionPath, RetentionClass, SideEffectLevel
 from vesper.core.provider_config import ProviderConfig
 from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter, request_hash
+from vesper.safety.confirm import NO_TERMINAL, NOT_ASKED, REJECTED
+from vesper.safety.confirm import decide as decide_gate
+from vesper.safety.confirm import settle as settle_gate
 from vesper.safety.secrets import SecretsVault
 from vesper.safety.sensitivity import EgressGate, SensitivityResult, exceeds
 from vesper.safety.side_effects import classify as classify_side_effects
@@ -99,7 +102,7 @@ def ask(
         # remains as defence in depth for every other caller.
         status = "blocked"
         ceilings = ", ".join(f"{p.name} accepts {p.max_sensitivity}" for p in providers)
-        record.error = (
+        record.outcome_reason = (
             f"not sent: request is {sensitivity.level} ({', '.join(sensitivity.kinds)}); {ceilings}"
         )
     else:
@@ -164,11 +167,14 @@ def _fill_outcome(
         record.output_preview = output
         record.output_hash = hashlib.sha256(output.encode("utf-8")).hexdigest()
 
+    # `error` holds real failures only: a refusal by the egress gate and a cancellation
+    # are designed outcomes, recorded as such (schema migration 4).
+    record.outcome = Outcome(status)
     if status == "cancelled":
-        record.error = "cancelled by user"
+        record.outcome_reason = "cancelled by user"
         record.implicit_signals = {"cancelled": True}
-    elif status == "blocked" and record.error is None and cascade and cascade.blocked:
-        record.error = f"not sent: {cascade.blocked}"
+    elif status == "blocked" and record.outcome_reason is None and cascade and cascade.blocked:
+        record.outcome_reason = f"not sent: {cascade.blocked}"
     elif status == "failed" and cascade:
         record.error = cascade.error
 
@@ -210,6 +216,8 @@ RequestStatus = Literal[
     "ambiguous",  # two capabilities too close to choose between
     "no_capability",  # nothing here does this
     "unavailable",  # a capability matched but is filtered out right now
+    "dry_run",  # decided and stopped on purpose: nothing ran
+    "declined",  # the confirmation gate asked and the answer was no (or nobody to ask)
 ]
 
 
@@ -223,6 +231,7 @@ class RequestOutcome:
     side_effects: Any = None  # vesper.safety.side_effects.SideEffectAssessment
     deliveries: tuple[Any, ...] = ()  # vesper.core.workspace.Delivery, one per file copied out
     question: str | None = None  # what the person must answer before anything runs
+    gate: Any = None  # vesper.safety.confirm.GateDecision, once parameters are complete
 
 
 def run_request(
@@ -239,6 +248,8 @@ def run_request(
     disambiguator: Any = None,
     deliver_to: Path | None = None,
     journal: Any = None,
+    confirm: Any = None,
+    pre_approved: bool = False,
     clock: Callable[[], float] = time.time,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
@@ -246,6 +257,10 @@ def run_request(
     ``deliver_to`` copies the result's files into a folder the person chose, through
     the undo ``journal``. The folder must already exist: a missing one is a question,
     asked before anything runs, never a folder created silently.
+
+    Stage 12, the confirmation gate, runs between parameters and execution. ``confirm``
+    asks the person (True, False, or None when nobody can be asked); ``pre_approved``
+    (--yes) covers what it may, and never an IRREVERSIBLE or ALWAYS_CONFIRM run.
     """
     if deliver_to is not None and journal is None:
         raise ValueError("delivering files needs the undo journal: every copy must be undoable")
@@ -295,10 +310,14 @@ def run_request(
         Verdict.UNAVAILABLE: "unavailable",
         Verdict.MULTI_STEP: "no_capability",  # composites are not on this path in Phase 1
     }.get(resolution.verdict, "executed")
-    extraction = execution = None
+    # `error` holds real failures only. Everything else a request can end as is an
+    # outcome, and why it ended that way goes to `outcome_reason` (schema migration 4).
+    reason: str | None = None
+    extraction = execution = gate = None
     deliveries: tuple[Any, ...] = ()
     question: str | None = None
     delivery_record: TraceRecord | None = None
+    answer = NOT_ASKED
 
     if resolution.verdict is Verdict.DISPATCH:
         spec = resolution.capability
@@ -308,10 +327,12 @@ def run_request(
         extraction = extract(spec, text, cwd=cwd)
         record.add_stage_latency("9_parameters", (time.perf_counter() - stage) * 1000)
         record.params_json = dict(extraction.params)
+        if extraction.complete:
+            gate = decide_gate(spec, side_effects, dict(extraction.params), deliver_to=deliver_to)
 
         if not extraction.complete:
             status = "needs_input"
-            record.error = "missing parameter(s): " + ", ".join(extraction.missing)
+            reason = "missing parameter(s): " + ", ".join(extraction.missing)
         elif deliver_to is not None and not (
             Path(deliver_to).is_absolute() and Path(deliver_to).is_dir()
         ):
@@ -322,29 +343,48 @@ def run_request(
                 f"the folder {deliver_to} does not exist. Create it first, "
                 "or choose another with --out"
             )
-            record.error = question
+            reason = question
         elif dry_run:
-            status = "needs_input"  # nothing ran, and the trace must not claim otherwise
-            record.error = "dry run: not executed"
+            status = "dry_run"  # decided, shown, stopped: nothing ran
+            reason = "dry run: not executed"
         else:
-            # Stage 13: execution. The executor verifies before it returns.
+            # Stage 12: confirmation. The person's time is recorded, never budgeted.
             stage = time.perf_counter()
-            execution = executor.execute(spec, extraction.params)
-            record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
-            for name, value in execution.as_trace_fields().items():
-                setattr(record, name, value)
-            status = "executed" if execution.succeeded else "failed"
-            if execution.succeeded and deliver_to is not None:
-                deliveries, delivery_record = _deliver_outputs(
-                    spec, execution.result or {}, Path(deliver_to), journal, record
-                )
-    elif resolution.verdict is not Verdict.DISPATCH:
-        record.error = resolution.reason
+            proceed, answer = settle_gate(gate, pre_approved=pre_approved, ask=confirm)
+            if gate.required:
+                record.add_stage_latency("12_confirmation", (time.perf_counter() - stage) * 1000)
+            if not proceed:
+                status = "declined"
+                reason = {
+                    REJECTED: "the person said no at the confirmation gate",
+                    NO_TERMINAL: "confirmation needed and there was no terminal to ask in",
+                }[answer]
+            else:
+                # Stage 13: execution. The executor verifies before it returns.
+                stage = time.perf_counter()
+                execution = executor.execute(spec, extraction.params)
+                record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
+                for name, value in execution.as_trace_fields().items():
+                    setattr(record, name, value)
+                status = "executed" if execution.succeeded else "failed"
+                if execution.succeeded and deliver_to is not None:
+                    deliveries, delivery_record = _deliver_outputs(
+                        spec, execution.result or {}, Path(deliver_to), journal, record
+                    )
+                    if delivery_record.error:
+                        status = "failed"  # the person asked for the copy and did not get it
+                        record.error = f"result not copied: {delivery_record.error}"
+    else:
+        reason = resolution.reason
 
     # With no dispatch nothing runs, and the level recorded is what the words imply:
     # the live measure of the classifier needs it for every request, not only executions.
     record.side_effect_level = side_effects.level
-    record.side_effect_detail = side_effects.as_trace_detail()
+    record.side_effect_detail = side_effects.as_trace_detail() | (
+        {"gate": gate.as_trace_detail(answer)} if gate is not None else {}
+    )
+    record.outcome = Outcome(status)
+    record.outcome_reason = reason
 
     # Stage 17: trace. The vector computed for routing is handed over rather than
     # recomputed later: the trace is searchable from the moment it is written.
@@ -357,7 +397,15 @@ def run_request(
         writer.submit(delivery_record)
 
     return RequestOutcome(
-        status, record.id, resolution, extraction, execution, side_effects, deliveries, question
+        status,
+        record.id,
+        resolution,
+        extraction,
+        execution,
+        side_effects,
+        deliveries,
+        question,
+        gate,
     )
 
 
@@ -474,6 +522,12 @@ def run_undo(
         "reversed": sum(1 for result in results if result.reversed),
         "outcome": status,
     }
+    record.outcome = {
+        "undone": Outcome.UNDONE,
+        "partial": Outcome.PARTLY_UNDONE,  # `error` too: some changes could not be put back
+        "declined": Outcome.DECLINED,
+        "nothing": Outcome.NOTHING_TO_DO,
+    }[status]
     record.latency_ms_total = round((time.perf_counter() - started) * 1000)
     writer.submit(record)
     return UndoOutcome(status, record.id, plan, results)

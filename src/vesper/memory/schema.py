@@ -83,7 +83,14 @@ _V2_COLUMNS: tuple[tuple[str, str], ...] = (("output_text", "TEXT"),)
 # classifier needs all of that. Rule kinds and moods only, never matched text.
 _V3_COLUMNS: tuple[tuple[str, str], ...] = (("side_effect_detail", "TEXT"),)
 
-TRACE_COLUMNS: tuple[tuple[str, str], ...] = _V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS
+# Migration 4: how the request ended, apart from whether it failed (Phase 2 step 3).
+# `error` used to be written for "nothing matched", "missing parameter" and dry runs,
+# so any failure metric counted designed outcomes as failures. `error` now holds real
+# failures only; `outcome` says how every request ended and `outcome_reason` why.
+# Rows written before migration 4 have outcome NULL and the old meaning of `error`.
+_V4_COLUMNS: tuple[tuple[str, str], ...] = (("outcome", "TEXT"), ("outcome_reason", "TEXT"))
+
+TRACE_COLUMNS: tuple[tuple[str, str], ...] = _V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS
 TRACE_COLUMN_NAMES: tuple[str, ...] = tuple(name for name, _ in TRACE_COLUMNS)
 
 # The only columns that may change after insert: they arrive after the fact by design.
@@ -163,7 +170,14 @@ _MIGRATION_3: tuple[str, ...] = (
     append_only_trigger_sql(_names(_V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS)),
 )
 
-MIGRATIONS: tuple[tuple[str, ...], ...] = (_MIGRATION_1, _MIGRATION_2, _MIGRATION_3)
+_MIGRATION_4: tuple[str, ...] = (
+    "ALTER TABLE traces ADD COLUMN outcome TEXT",
+    "ALTER TABLE traces ADD COLUMN outcome_reason TEXT",
+    "DROP TRIGGER traces_append_only",
+    append_only_trigger_sql(_names(TRACE_COLUMNS)),
+)
+
+MIGRATIONS: tuple[tuple[str, ...], ...] = (_MIGRATION_1, _MIGRATION_2, _MIGRATION_3, _MIGRATION_4)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

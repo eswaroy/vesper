@@ -1,0 +1,213 @@
+"""The confirmation gate (plan section 22, stage 12): whether to ask before running.
+
+Invariant 6 — every mutation is reversible or confirmed. The undo journal makes changes
+reversible; this gate decides when the person must still say yes, and shows them what
+they are saying yes to: the plan, the exact files read, where writes go, whether it can
+be undone and how, and the cost.
+
+When it asks:
+
+- **IRREVERSIBLE, always, and never skipped.** The effective level (spec and words,
+  whichever is higher) is IRREVERSIBLE, or the spec says ALWAYS_CONFIRM. Nothing can
+  pre-approve it — not ``--yes``, not a trigger, not a remembered choice. This is
+  enforced here, in code, because a config value that could disable it eventually will.
+- **CONFIRM specs and APP_STATE**, every time for now.
+- **FILESYSTEM_WRITE only when the write reaches the person's files**: an ACTION, or an
+  ``--out`` delivery. A TOOL writes only inside vesper's own run folder
+  (``data/runs/<run id>/``), which changes nothing of the person's, so converting a
+  file does not ask. The level stays FILESYSTEM_WRITE, which is accurate; the gate
+  decides on *where* the write goes.
+- **When the request's words ask for more than the capability does** — raised to
+  FILESYSTEM_WRITE or above — so the person sees that the capability will not do the
+  extra ("your request mentions deleting; doc.convert only converts").
+
+The autonomy dial (promoting a capability to run without asking after enough approvals)
+is not built: promotion to AUTO is a decision for the owner, and the answers it would
+need are recorded on every trace (``side_effect_detail.gate.answer``) from now on.
+"""
+
+from dataclasses import dataclass
+from typing import Any
+
+from vesper.core.enums import SideEffectLevel
+from vesper.safety.side_effects import RULES, rank
+
+# How a person can answer, as recorded on the trace. The dial reads these later.
+APPROVED = "approved"
+REJECTED = "rejected"
+PRE_APPROVED = "pre_approved"  # --yes, for what it is allowed to cover
+NO_TERMINAL = "no_terminal"  # nobody to ask: declined
+NOT_ASKED = "not_asked"  # the gate did not require an answer
+
+_PATH_FORMATS = frozenset({"file-path", "dir-path"})
+
+
+@dataclass(frozen=True, slots=True)
+class GateDecision:
+    capability: str
+    required: bool  # must the person say yes before it runs
+    always: bool  # nothing may pre-approve it: IRREVERSIBLE or ALWAYS_CONFIRM
+    level: SideEffectLevel  # effective
+    declared: SideEffectLevel
+    reasons: tuple[str, ...]  # why it asks, in the person's words
+    reads: tuple[str, ...]  # exact paths the capability reads
+    writes: tuple[str, ...]  # where it writes, exactly as far as it is known before running
+    reversible: bool
+    undo: str  # how to take it back, in words
+    cost: str  # latency and money, from the spec's measured cost_model
+
+    def as_trace_detail(self, answer: str) -> dict[str, Any]:
+        return {
+            "required": self.required,
+            "always": self.always,
+            "reasons": list(self.reasons),
+            "answer": answer,
+        }
+
+
+def decide(
+    spec: Any,
+    assessment: Any,
+    params: dict[str, Any],
+    *,
+    deliver_to: Any = None,
+) -> GateDecision:
+    """The gate's decision for running ``spec`` with ``params``. Pure: touches nothing."""
+    level = assessment.level
+    declared = spec.side_effects
+    is_action = str(spec.capability_class) == "ACTION"
+    reasons: list[str] = []
+
+    # What the words ask for beyond the capability, in the person's words. Only rules
+    # above the declared level count: "convert" is what doc.convert does, "delete" is not.
+    beyond = [
+        _WORDS.get(kind, kind)
+        for kind in assessment.signals
+        if rank(_RULE_LEVELS.get(kind, SideEffectLevel.NONE)) > rank(declared)
+    ]
+    raised = assessment.raised and rank(assessment.predicted) >= rank(
+        SideEffectLevel.FILESYSTEM_WRITE
+    )
+
+    always = False
+    if level is SideEffectLevel.IRREVERSIBLE:
+        always = True  # declared or raised by the words: either way, never pre-approved
+        if not raised:
+            reasons.append("it cannot be fully undone, so it is always confirmed")
+    if str(spec.confirmation) == "ALWAYS_CONFIRM":
+        always = True
+        reasons.append(f"{spec.id} always asks first")
+    elif str(spec.confirmation) == "CONFIRM":
+        reasons.append(f"{spec.id} asks first")
+    if level is SideEffectLevel.APP_STATE:
+        reasons.append("it changes a running application")
+    if rank(level) >= rank(SideEffectLevel.FILESYSTEM_WRITE):
+        if is_action:
+            reasons.append("it changes your files")
+        if deliver_to is not None:
+            reasons.append(f"it copies the result into {deliver_to}")
+    if raised:
+        mentions = " and ".join(beyond[:3]) or "more than it does"
+        always_note = (
+            ", which always asks first"
+            if assessment.predicted is SideEffectLevel.IRREVERSIBLE
+            else ""
+        )
+        reasons.append(
+            f"your request mentions {mentions}{always_note}; {spec.id} itself only does "
+            f"{_describe(declared)} and will not do that"
+        )
+
+    reads = tuple(
+        str(value)
+        for name, value in params.items()
+        if spec.input_schema.get("properties", {}).get(name, {}).get("format") in _PATH_FORMATS
+        and spec.input_schema["properties"][name].get("must_exist")
+    )
+    writes: list[str] = []
+    if rank(declared) >= rank(SideEffectLevel.FILESYSTEM_WRITE) and not is_action:
+        writes.append("a new folder of its own under data/runs/ (nothing of yours changes)")
+    if deliver_to is not None:
+        writes.append(f"copies into {deliver_to} (never overwriting: a taken name gets a number)")
+
+    journalled = is_action or deliver_to is not None
+    if journalled:
+        undo = "vesper undo puts it back"
+    elif rank(declared) >= rank(SideEffectLevel.FILESYSTEM_WRITE):
+        undo = "nothing of yours changes; its output stays in vesper's run folder"
+    else:
+        undo = "nothing to undo: it changes nothing"
+    if level is SideEffectLevel.IRREVERSIBLE and not assessment.raised:
+        undo = "some of it cannot be undone"
+
+    return GateDecision(
+        capability=spec.id,
+        required=bool(reasons),
+        always=always,
+        level=level,
+        declared=declared,
+        reasons=tuple(reasons),
+        reads=reads,
+        writes=tuple(writes),
+        # What the capability does, not what the words asked for: it will not do the rest.
+        reversible=bool(spec.reversible) and declared is not SideEffectLevel.IRREVERSIBLE,
+        undo=undo,
+        cost=_cost(spec),
+    )
+
+
+def settle(decision: GateDecision, *, pre_approved: bool, ask: Any) -> tuple[bool, str]:
+    """(go ahead, answer) — asking the person when the decision requires it.
+
+    ``ask(decision)`` returns True, False, or None when there is nobody to ask.
+    ``pre_approved`` (--yes) covers what it may: never an ``always`` decision.
+    """
+    if not decision.required:
+        return True, NOT_ASKED
+    if pre_approved and not decision.always:
+        return True, PRE_APPROVED
+    answer = ask(decision) if ask is not None else None
+    if answer is None:
+        return False, NO_TERMINAL
+    return (True, APPROVED) if answer else (False, REJECTED)
+
+
+_RULE_LEVELS = {rule.kind: rule.level for rule in RULES}
+# Rule kinds as a person would say them. A kind missing here is shown as its name.
+_WORDS = {
+    "delete": "deleting", "remove": "removing", "overwrite": "overwriting",
+    "permanent": "permanent deletion", "send": "sending", "publish": "publishing",
+    "push": "pushing", "install": "installing", "process": "stopping processes",
+    "system": "changing system settings", "execute": "running commands",
+    "database": "changing a database", "payment": "paying", "account": "changing an account",
+    "revert": "going back to an earlier state", "sync": "syncing",
+    "open_app": "opening an application", "close_app": "closing an application",
+    "in_app": "working in an application", "system_state": "changing system state",
+    "move": "moving or renaming files", "organise": "organising files",
+    "create_file": "creating files or folders", "save": "saving",
+    "transform_file": "converting or archiving files", "produce_file": "producing a file",
+    "edit_file": "editing files", "download": "downloading",
+    "version_control": "version control", "url": "a web address", "fetch": "fetching",
+    "web": "the web", "find": "searching", "local_file": "your files",
+    "machine_state": "this machine's state",
+}  # fmt: skip
+
+
+def _describe(level: SideEffectLevel) -> str:
+    return {
+        SideEffectLevel.NONE: "nothing to your files",
+        SideEffectLevel.FILESYSTEM_READ: "reading",
+        SideEffectLevel.NETWORK: "fetching",
+        SideEffectLevel.FILESYSTEM_WRITE: "writing new files",
+        SideEffectLevel.APP_STATE: "changing an application",
+        SideEffectLevel.IRREVERSIBLE: "irreversible work",
+    }[level]
+
+
+def _cost(spec: Any) -> str:
+    model = spec.cost_model
+    p50, p95 = getattr(model, "latency_ms_p50", None), getattr(model, "latency_ms_p95", None)
+    money = getattr(model, "money_usd", 0) or 0
+    timing = f"about {p50:.0f} ms (p95 {p95:.0f} ms)" if p50 and p95 else "latency not measured"
+    where = "on this machine" if getattr(model, "runs_local", True) else "off this machine"
+    return f"{timing}, {where}, ${money:.2f}"

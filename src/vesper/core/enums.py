@@ -60,6 +60,30 @@ class SideEffectLevel(StrEnum):
     IRREVERSIBLE = "IRREVERSIBLE"
 
 
+class Outcome(StrEnum):
+    """How a request ended (trace column ``outcome``, schema migration 4).
+
+    ``error`` holds real failures only. "Nothing here does that", "I need more", a dry
+    run and a refusal at the confirmation gate are designed outcomes, not failures, and
+    a metric computed as ``error IS NOT NULL`` must not count them.
+    """
+
+    EXECUTED = "executed"  # ran and verified
+    FAILED = "failed"  # tried to run and did not work: `error` says why
+    NEEDS_INPUT = "needs_input"  # a parameter or a destination is missing: a question
+    AMBIGUOUS = "ambiguous"  # capabilities too close to choose between
+    NO_CAPABILITY = "no_capability"
+    UNAVAILABLE = "unavailable"  # the right capability cannot run now
+    DRY_RUN = "dry_run"  # decided and stopped on purpose
+    DECLINED = "declined"  # the person said no at the confirmation gate
+    ANSWERED = "answered"  # vesper ask: a model answered
+    BLOCKED = "blocked"  # vesper ask: the egress gate refused to send
+    CANCELLED = "cancelled"  # the person interrupted
+    UNDONE = "undone"  # vesper undo: everything put back
+    PARTLY_UNDONE = "partly_undone"  # vesper undo: some changes could not be put back
+    NOTHING_TO_DO = "nothing_to_do"
+
+
 FIXED_ENTRY_POINTS = frozenset({"cli", "hotkey", "api", "schedule"})
 _PREFIXED_ENTRY_POINT = re.compile(r"(trigger|import):[a-z0-9][a-z0-9._-]*")
 
