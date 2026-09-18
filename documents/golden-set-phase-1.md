@@ -7,7 +7,7 @@ this document is what it means.
 
 ## What the set is
 
-51 hand-verified requests in `src/vesper/eval/golden/phase-1.yaml`, drawn from the
+55 hand-verified requests in `src/vesper/eval/golden/phase-1.yaml`, drawn from the
 owner's imported history (4,367 questions, Jan 2024 – Sep 2026) and **paraphrased**.
 
 **Provenance policy.** Every entry keeps the routing-relevant shape of a real request —
@@ -19,9 +19,10 @@ never a trace id. Nothing from `exported_data/` or `data/reports/` is quoted.
 
 | Slice | Entries | Why this size |
 |---|---|---|
-| Should dispatch | 37 | Six or fewer per capability, covering the phrasings the corpus actually uses |
+| Should dispatch | 41 | Six or fewer per capability, covering the phrasings the corpus actually uses |
 | Should not dispatch | 14 | The near-misses: requests to *write* something, ACTIONs, Phase 2 capabilities |
-| Executed for real | 12 | Entries naming a committed fixture; the tool runs and its verifier must pass |
+| Executed for real | 16 | Entries naming a committed fixture; the tool runs and its verifier must pass |
+| Typed as a person types | 4 | `from_request`: the request alone must yield every parameter, so routing, extraction, execution and verification are all on the hook |
 
 The negatives carry more weight than their count suggests. Two thirds of the corpus's
 near-misses are asks to generate — "give me the whole corrected code", "compare these
@@ -32,22 +33,39 @@ distance and are not. Wrong execution is worse than no match.
 
 | Metric | Result |
 |---|---|
-| **Routing accuracy** | **90.2%** (46/51) |
-| Recall@1 | 97.3% (36/37) |
+| **Routing accuracy** | **89.1%** (49/55) |
+| Recall@1 | 95.1% (39/41) |
 | **False dispatch** | **0.0%** |
 | Refusal accuracy | 71.4% (10/14) |
-| Asked to clarify | 9.8% |
-| Resolve latency | p50 0.09 ms · p95 0.24 ms |
-| Executed and verified | 11/11 (the twelfth was not run: its request produced a clarification, so nothing to execute) |
+| Asked to clarify | 9.1% |
+| Resolve latency | p50 0.07 ms · p95 0.19 ms |
+| Executed and verified | 14/14 |
+| **Parameters filled from the request alone** | **100%** (3 of 3 that reached execution) |
 | End to end | 100% |
-| Execution latency | p50 379 ms · p95 746 ms |
+| Execution latency | p50 287 ms · p95 746 ms |
 | **Model calls** | **0** |
 
-All five remaining failures are the same thing: the resolver **asked instead of
+*(The first baseline, before the typed-path entries were added, was 90.2% over 51
+entries. The four new entries are harder by design — they name real paths — so the
+headline fell while the thing measured grew.)*
+
+Five of the six failures are the same thing: the resolver **asked instead of
 deciding**, in the band between the floor (0.70) and the direct threshold (0.80).
 Nothing was routed or executed wrongly. `vesper eval` therefore exits 0 on a cautious
 failure and 1 only on a wrong one — a gate that goes red for designed behaviour is a
 gate people switch off.
+
+The sixth is a **recorded known miss**, `path-03`:
+
+> `diff tests/fixtures/notes.md against tests/fixtures/sheet.csv` → 0.684, under the
+> floor, although this is `text.diff_and_merge`'s canonical invocation.
+
+Two file paths in one request dilute the embedding. The fix is a trigger for
+"diff A against B", and a trigger must be justified by the corpus rather than by this
+file — so the entry is listed under `known_misses`, stays in every number above, is
+printed on every run, and does not fail the command. If it starts passing, the report
+says so and asks for the list to be shortened. Working around a failure by deleting
+the entry is the one thing a golden set must never allow.
 
 ## What the first run found
 

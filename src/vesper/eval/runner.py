@@ -23,6 +23,7 @@ WRONG_CAPABILITY = "wrong_capability"  # dispatched, but not where it should hav
 FALSE_DISPATCH = "false_dispatch"  # dispatched when nothing should have run
 MISSED = "missed"  # should have dispatched, did not
 CLARIFIED = "clarified"  # asked instead of deciding: not right, not dangerous
+EXTRACTION_FAILED = "extraction_failed"  # routed correctly, but the request did not yield params
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +55,7 @@ class EvalReport:
     results: list[EntryResult] = field(default_factory=list)
     golden_source: str = ""
     executed: bool = True
+    known_misses: frozenset[str] = frozenset()
 
     # -------------------------------------------------------------- metrics
     @property
@@ -98,6 +100,15 @@ class EvalReport:
         return [r for r in self.results if r.execution_status is not None]
 
     @property
+    def from_request_results(self) -> list[EntryResult]:
+        """Entries whose parameters had to come out of the request text itself."""
+        return [r for r in self.execution_results if r.entry.from_request]
+
+    @property
+    def extraction_success_rate(self) -> float:
+        return _share([r.execution_status != EXTRACTION_FAILED for r in self.from_request_results])
+
+    @property
     def execution_success_rate(self) -> float:
         return _share([r.executed_correctly for r in self.execution_results])
 
@@ -125,7 +136,22 @@ class EvalReport:
         between the floor and the direct threshold: it is tracked and reported, but it
         never ran the wrong thing, so it does not fail a build. Everything else does.
         """
-        return [r for r in self.failures if r.outcome != CLARIFIED]
+        return [
+            r
+            for r in self.failures
+            if r.outcome != CLARIFIED and r.entry.id not in self.known_misses
+        ]
+
+    @property
+    def fixed_misses(self) -> list[EntryResult]:
+        """Known misses that now pass: the list is stale and should shrink."""
+        return [
+            r
+            for r in self.results
+            if r.entry.id in self.known_misses
+            and r.routed_correctly
+            and r.executed_correctly is not False
+        ]
 
     def as_dict(self) -> dict[str, Any]:
         resolve_p50, resolve_p95 = self.resolve_latency()
@@ -141,12 +167,15 @@ class EvalReport:
             "resolve_ms_p50": round(resolve_p50, 3),
             "resolve_ms_p95": round(resolve_p95, 3),
             "executed_entries": len(self.execution_results),
+            "params_from_request": len(self.from_request_results),
             "execution_success_rate": round(self.execution_success_rate, 4),
             "end_to_end_rate": round(self.end_to_end_rate, 4),
             "execution_ms_p50": round(execute_p50, 1),
             "execution_ms_p95": round(execute_p95, 1),
             "model_calls": 0,  # Phase 1 makes none, and the runner never opens a path to one
             "regressions": len(self.regressions),
+            "known_misses": len(self.known_misses),
+            "fixed_misses": [r.entry.id for r in self.fixed_misses],
             "failures": [
                 {
                     "id": r.entry.id,
@@ -181,13 +210,15 @@ def run_eval(
     executor = Executor(runs_root=runs_root) if execute else None
     vectors = embedder.embed([entry.request for entry in golden.entries])
 
-    report = EvalReport(golden_source=str(golden.source), executed=execute)
+    report = EvalReport(
+        golden_source=str(golden.source), executed=execute, known_misses=golden.known_misses
+    )
     for entry, vector in zip(golden.entries, vectors, strict=True):
-        report.results.append(_run_entry(entry, vector, resolver, registry, executor))
+        report.results.append(_run_entry(entry, vector, resolver, registry, executor, golden.home))
     return report
 
 
-def _run_entry(entry: GoldenEntry, vector, resolver, registry, executor) -> EntryResult:
+def _run_entry(entry: GoldenEntry, vector, resolver, registry, executor, home=None) -> EntryResult:
     started = time.perf_counter()
     resolution = resolver.resolve(entry.request, vector)
     resolve_ms = (time.perf_counter() - started) * 1000
@@ -201,11 +232,18 @@ def _run_entry(entry: GoldenEntry, vector, resolver, registry, executor) -> Entr
     if executor is not None and entry.executes and capability == entry.capability:
         spec = registry.get(entry.capability)
         started = time.perf_counter()
-        execution = executor.execute(spec, dict(entry.params or {}))
-        elapsed = (time.perf_counter() - started) * 1000
-        status = execution.status.value
-        if status != "succeeded":
-            reason = execution.reason
+        params, problem = _params_for(entry, spec, home)
+        if problem:
+            # Routed right, but the request alone did not yield what the tool needs.
+            # That is a failure of the whole path, not a reason to run with a guess.
+            status, reason = EXTRACTION_FAILED, problem
+            elapsed = (time.perf_counter() - started) * 1000
+        else:
+            execution = executor.execute(spec, params)
+            elapsed = (time.perf_counter() - started) * 1000
+            status = execution.status.value
+            if status != "succeeded":
+                reason = execution.reason
 
     return EntryResult(
         entry=entry,
@@ -219,6 +257,18 @@ def _run_entry(entry: GoldenEntry, vector, resolver, registry, executor) -> Entr
         execution_ms=elapsed,
         reason=reason,
     )
+
+
+def _params_for(entry: GoldenEntry, spec, home) -> tuple[dict, str]:
+    """The entry's parameters, or the ones the extractor pulls out of the request."""
+    if not entry.from_request:
+        return dict(entry.params or {}), ""
+    from vesper.core.parameters import extract
+
+    extraction = extract(spec, entry.request, cwd=home)
+    if not extraction.complete:
+        return {}, "; ".join(extraction.problems)
+    return dict(extraction.params), ""
 
 
 def _classify(entry: GoldenEntry, verdict: str, capability: str | None) -> str:

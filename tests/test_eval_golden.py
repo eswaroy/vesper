@@ -158,3 +158,39 @@ def test_execute_params_are_checked_against_the_input_schema(tmp_path):
     problems = check_against_registry(golden, Registry.load())
     assert any("not in pdf.extract_text's input schema" in problem for problem in problems)
     assert any("missing required param(s) ['source_path']" in problem for problem in problems)
+
+
+# ------------------------------------------------------------------ known misses
+def test_a_known_miss_must_name_a_real_entry(tmp_path):
+    document = yaml.safe_load(yaml.safe_dump(VALID))
+    document["known_misses"] = ["a-01", "does-not-exist"]
+    with pytest.raises(GoldenSetError, match="which is not an entry"):
+        load_golden(write(tmp_path, document), home=tmp_path)
+
+
+def test_known_misses_are_loaded(tmp_path):
+    document = yaml.safe_load(yaml.safe_dump(VALID))
+    document["known_misses"] = ["a-01"]
+    assert load_golden(write(tmp_path, document), home=tmp_path).known_misses == {"a-01"}
+
+
+def test_from_request_replaces_params(tmp_path):
+    document = yaml.safe_load(yaml.safe_dump(VALID))
+    document["entries"][0]["execute"] = {"from_request": True}
+    entry = load_golden(write(tmp_path, document), home=tmp_path).entries[0]
+    assert entry.executes and entry.from_request and entry.params is None
+
+
+def test_from_request_and_params_together_are_refused(tmp_path):
+    document = yaml.safe_load(yaml.safe_dump(VALID))
+    document["entries"][0]["execute"] = {"from_request": True, "params": {"a": 1}}
+    with pytest.raises(GoldenSetError, match="alternatives"):
+        load_golden(write(tmp_path, document), home=tmp_path)
+
+
+def test_the_committed_set_exercises_the_whole_typed_path():
+    """Some entries must be typed the way a person types them, paths and all."""
+    golden = load_golden(DEFAULT_GOLDEN)
+    typed = [entry for entry in golden.entries if entry.from_request]
+    assert len(typed) >= 3
+    assert all(entry.params is None for entry in typed)

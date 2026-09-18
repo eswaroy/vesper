@@ -270,3 +270,72 @@ def test_asking_instead_of_deciding_is_reported_but_is_not_a_regression():
     assert [r.entry.id for r in report.regressions] == ["wrong"]
     assert report.as_dict()["regressions"] == 1
     assert "1 wrong, 1 asked instead" in format_report(report)
+
+
+# ------------------------------------------------------------------ known misses
+def golden_with(entries, known):
+    return GoldenSet(entries=tuple(entries), source=Path("g.yaml"), known_misses=frozenset(known))
+
+
+def test_a_known_miss_is_counted_and_printed_but_does_not_fail_the_command():
+    entries = [entry("miss", "dispatch", "doc.convert"), entry("other", "dispatch", "doc.convert")]
+    resolver = FakeResolver(
+        {"request miss": ("no_capability", None), "request other": ("dispatch", "doc.convert")}
+    )
+    report = run_eval(
+        golden_with(entries, ["miss"]), None, FakeEmbedder(), resolver=resolver, execute=False
+    )
+    assert report.recall_at_1 == 0.5  # the number stays honest
+    assert [r.entry.id for r in report.failures] == ["miss"]
+    assert report.regressions == []  # but the gate stays green
+    assert "1 known and recorded" in format_report(report)
+    assert "(known)" in format_report(report)
+
+
+def test_a_known_miss_that_starts_passing_is_reported_as_stale():
+    entries = [entry("miss", "dispatch", "doc.convert")]
+    resolver = FakeResolver({"request miss": ("dispatch", "doc.convert")})
+    report = run_eval(
+        golden_with(entries, ["miss"]), None, FakeEmbedder(), resolver=resolver, execute=False
+    )
+    assert [r.entry.id for r in report.fixed_misses] == ["miss"]
+    assert "remove them from known_misses" in format_report(report)
+
+
+def test_a_request_that_yields_no_parameters_fails_without_running_anything(monkeypatch):
+    """Routed right, but the request alone did not say enough: never run on a guess."""
+    from vesper.capabilities.registry import Registry
+    from vesper.eval.runner import EXTRACTION_FAILED
+
+    ran = []
+
+    class FakeExecutor:
+        def __init__(self, runs_root=None):
+            pass
+
+        def execute(self, spec, params):
+            ran.append(params)
+            raise AssertionError("must not run")
+
+    monkeypatch.setattr("vesper.core.executor.Executor", FakeExecutor)
+    registry = Registry.load()
+    entries = [
+        GoldenEntry(
+            id="typed",
+            request="convert a file that is not named anywhere to word",
+            verdict="dispatch",
+            capability="doc.convert",
+            from_request=True,
+        )
+    ]
+    resolver = FakeResolver({entries[0].request: ("dispatch", "doc.convert")})
+    report = run_eval(
+        GoldenSet(entries=tuple(entries), source=Path("g.yaml"), home=Path.cwd()),
+        registry,
+        FakeEmbedder(),
+        resolver=resolver,
+    )
+    assert ran == []
+    assert report.results[0].execution_status == EXTRACTION_FAILED
+    assert report.extraction_success_rate == 0.0
+    assert "no parameters" in format_report(report)
