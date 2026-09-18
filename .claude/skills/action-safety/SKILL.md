@@ -60,52 +60,35 @@ Roughly 30 tested Excel operations, each an individually verified tool, with the
 
 ## 3. The undo journal — write BEFORE you mutate
 
-```sql
-CREATE TABLE undo_journal (
-  id INTEGER PRIMARY KEY,
-  trace_id TEXT, ts REAL,
-  operation TEXT,          -- write | overwrite | move | rename | delete | app_state
-  target_path TEXT,
-  backup_path TEXT,        -- copy taken BEFORE mutation
-  prior_state TEXT,        -- JSON, for non-file state
-  reversible INTEGER,
-  reversed INTEGER DEFAULT 0
-);
-```
+**Built in Phase 2 step 2: `vesper.safety.undo.UndoJournal`** (`documents/undo-journal.md`). It lives in **`data/undo/`** — its own `journal.sqlite` and `backups/` folder. **Never `data/backups/`**: that folder holds trace-store snapshots, and pruning undo backups must never be able to reach them.
 
-The mandatory pattern for every mutating handler:
+**A handler never touches a person's files directly.** It calls the journal's primitives, each of which records and commits its row, takes a backup where content is destroyed, performs the change, then marks the row done. The ordering is enforced by the API, not by convention:
+
+| Primitive | Does | Undo does |
+|---|---|---|
+| `create_file(trace_id, path, write)` | a NEW file, exclusive create, never overwrites | Recycle Bin, only if unchanged since (sha256) |
+| `make_dir(trace_id, path)` | one folder; its parent must exist | removes it, only if empty |
+| `move(trace_id, source, destination)` | move or rename; never onto something that exists | moves back, only if the old path is free |
+| `trash(trace_id, path)` | backup copy, then `send2trash` | restores the backup, only if the path is free |
+| `overwrite(trace_id, path, write)` | backup copy, then atomic replace | restores the backup, only if unchanged since |
 
 ```python
-from safety.undo import journal
-
-def fs_rename(source_path: str, new_name: str, trace_id: str) -> dict:
+def fs_rename(source_path: str, new_name: str, *, journal, trace_id: str) -> dict:
     src = Path(source_path)
-    dst = src.with_name(new_name)
-
-    if dst.exists():                      # overwrite is a different operation
-        raise PreconditionError(f"{dst} already exists")
-
-    # 1. journal BEFORE touching anything; commit before proceeding
-    undo_id = journal.record(
-        trace_id=trace_id, operation="rename",
-        target_path=str(dst), prior_state=json.dumps({"was": str(src)}),
-        reversible=True,
-    )
-    # 2. mutate
-    src.rename(dst)
-    # 3. return
-    return {"path": str(dst), "undo_id": undo_id}
+    entry = journal.move(trace_id, src, src.with_name(new_name))  # refuses if taken
+    return {"path": str(entry.target_path), "undo_id": entry.id}
 ```
 
 Rules:
 
-- **Journal first, commit the journal row, then mutate.** If the process dies between them, you have a spurious undo record — harmless. The reverse ordering loses the ability to undo — not harmless.
-- **Overwrite and delete take a real backup copy** to `data/backups/` and set `backup_path`. A journal row with no backup cannot reverse an overwrite.
-- Batch operations journal **one row per file**, not one row per batch. `vesper undo` must be able to reverse partially.
-- Backups garbage-collect after 30 days.
-- `vesper undo` reverses the last operation, `--last 5` reverses five, `--trace <id>` reverses one task.
-
-This is roughly 80 lines of code and it will save you at least once.
+- **Journal first, commit the journal row, then mutate.** If the process dies between them, the row stays `pending` — a spurious record, harmless, and never undone. The reverse ordering loses the ability to undo — not harmless.
+- **Trash and overwrite take a real backup copy** to `data/undo/backups/<row id>/` before the change.
+- Batch operations journal **one row per file**. Undo is per *operation* — one request, one `trace_id` — newest change first, and it succeeds partially and says what it left.
+- **Undo never overwrites.** A file changed since vesper wrote it, or a path taken since vesper vacated it, is reported and left alone.
+- **A missing folder is a question**, never created silently (`make_dir` needs its parent; `deliver` needs its destination).
+- Backups are pruned after 30 days with `vesper undo --prune`; those rows expire.
+- `vesper undo` reverses the last operation, `--last 5` five, `--trace <id>` one; `--list`, `--dry-run`. It shows the exact changes and confirms first; with no terminal it declines unless `--yes`. Every undo writes a trace row and marks the undone request's row `undone`.
+- `workspace.deliver` **requires** the journal: every file vesper copies to a person's folder is undoable.
 
 ### Deletion
 

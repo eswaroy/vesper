@@ -15,6 +15,7 @@ import hashlib
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Literal
 
 import httpx
@@ -220,6 +221,8 @@ class RequestOutcome:
     extraction: Any = None  # vesper.core.parameters.Extraction
     execution: Any = None  # vesper.core.executor.Execution
     side_effects: Any = None  # vesper.safety.side_effects.SideEffectAssessment
+    deliveries: tuple[Any, ...] = ()  # vesper.core.workspace.Delivery, one per file copied out
+    question: str | None = None  # what the person must answer before anything runs
 
 
 def run_request(
@@ -234,9 +237,18 @@ def run_request(
     cwd: Any = None,
     dry_run: bool = False,
     disambiguator: Any = None,
+    deliver_to: Path | None = None,
+    journal: Any = None,
     clock: Callable[[], float] = time.time,
 ) -> RequestOutcome:
-    """Resolve a typed request, fill its parameters, run it, and record all of it."""
+    """Resolve a typed request, fill its parameters, run it, and record all of it.
+
+    ``deliver_to`` copies the result's files into a folder the person chose, through
+    the undo ``journal``. The folder must already exist: a missing one is a question,
+    asked before anything runs, never a folder created silently.
+    """
+    if deliver_to is not None and journal is None:
+        raise ValueError("delivering files needs the undo journal: every copy must be undoable")
     from vesper.core.parameters import extract
     from vesper.core.resolver import Resolver, Verdict
 
@@ -284,6 +296,9 @@ def run_request(
         Verdict.MULTI_STEP: "no_capability",  # composites are not on this path in Phase 1
     }.get(resolution.verdict, "executed")
     extraction = execution = None
+    deliveries: tuple[Any, ...] = ()
+    question: str | None = None
+    delivery_record: TraceRecord | None = None
 
     if resolution.verdict is Verdict.DISPATCH:
         spec = resolution.capability
@@ -297,6 +312,17 @@ def run_request(
         if not extraction.complete:
             status = "needs_input"
             record.error = "missing parameter(s): " + ", ".join(extraction.missing)
+        elif deliver_to is not None and not (
+            Path(deliver_to).is_absolute() and Path(deliver_to).is_dir()
+        ):
+            # Asked before the tool runs: a result with nowhere to go is wasted work, and
+            # creating the folder would be guessing at a path the person may have mistyped.
+            status = "needs_input"
+            question = (
+                f"the folder {deliver_to} does not exist. Create it first, "
+                "or choose another with --out"
+            )
+            record.error = question
         elif dry_run:
             status = "needs_input"  # nothing ran, and the trace must not claim otherwise
             record.error = "dry run: not executed"
@@ -308,6 +334,10 @@ def run_request(
             for name, value in execution.as_trace_fields().items():
                 setattr(record, name, value)
             status = "executed" if execution.succeeded else "failed"
+            if execution.succeeded and deliver_to is not None:
+                deliveries, delivery_record = _deliver_outputs(
+                    spec, execution.result or {}, Path(deliver_to), journal, record
+                )
     elif resolution.verdict is not Verdict.DISPATCH:
         record.error = resolution.reason
 
@@ -323,5 +353,127 @@ def run_request(
     if execution is not None:
         for attempt in execution.attempt_records(record):
             writer.submit(attempt)
+    if delivery_record is not None:
+        writer.submit(delivery_record)
 
-    return RequestOutcome(status, record.id, resolution, extraction, execution, side_effects)
+    return RequestOutcome(
+        status, record.id, resolution, extraction, execution, side_effects, deliveries, question
+    )
+
+
+def _deliver_outputs(
+    spec: Any, result: dict[str, Any], destination: Path, journal: Any, parent: TraceRecord
+) -> tuple[tuple[Any, ...], TraceRecord]:
+    """Copy every file the result names into ``destination``, journalled; one child row."""
+    from vesper.core.workspace import WorkspaceError, deliver
+
+    started = time.perf_counter()
+    names = [
+        name
+        for name, prop in spec.output_schema.get("properties", {}).items()
+        if prop.get("type") == "file" and isinstance(result.get(name), str)
+    ]
+    deliveries, problems = [], []
+    for name in names:
+        try:
+            deliveries.append(
+                deliver(Path(result[name]), destination, journal=journal, trace_id=parent.id)
+            )
+        except WorkspaceError as error:
+            problems.append(f"{Path(result[name]).name}: {error}")
+    child = TraceRecord(
+        entry_point=parent.entry_point,
+        parent_id=parent.id,
+        session_id=parent.session_id,
+        resolution_path=ResolutionPath.NONE,
+        propensity=1.0,
+        executed="workspace.deliver",
+        side_effect_level=SideEffectLevel.FILESYSTEM_WRITE,  # outside vesper's run directory
+        params_json={
+            "destination": str(destination),
+            "files": [d.destination.name for d in deliveries],
+            "undo_ids": [d.undo_id for d in deliveries],
+        },
+        error="; ".join(problems) or None,
+        latency_ms_total=round((time.perf_counter() - started) * 1000),
+        sensitivity=parent.sensitivity,
+        retention_class=parent.retention_class,
+    )
+    return tuple(deliveries), child
+
+
+# ---------------------------------------------------------------- vesper undo
+# Reverses operations from the undo journal. Undoing is itself a change to the person's
+# files, so it is confirmed like any other: the exact steps are shown first, and with
+# nobody to ask (a pipe, a script) it declines unless told to go ahead.
+
+UndoStatus = Literal["undone", "partial", "declined", "nothing"]
+
+
+@dataclass(frozen=True, slots=True)
+class UndoOutcome:
+    status: UndoStatus
+    trace_id: str
+    plan: dict[str, list[Any]]  # operation trace id -> [UndoStep], newest change first
+    results: list[Any]  # [UndoResult]
+
+    @property
+    def left(self) -> list[Any]:
+        return [result for result in self.results if not result.reversed]
+
+
+def run_undo(
+    operations: Sequence[str],
+    *,
+    journal: Any,
+    writer: TraceWriter,
+    text: str,
+    confirm: Callable[[dict[str, list[Any]]], bool],
+    clock: Callable[[], float] = time.time,
+) -> UndoOutcome:
+    """Plan, confirm and reverse ``operations`` (trace ids), and trace all of it."""
+    started_at = clock()
+    started = time.perf_counter()
+    plan = {trace_id: journal.plan(trace_id) for trace_id in operations}
+    steps = [step for planned in plan.values() for step in planned]
+    # Undoing a created file sends it to the Recycle Bin: a delete, and at that level.
+    level = (
+        SideEffectLevel.IRREVERSIBLE
+        if any(step.action == "move to the Recycle Bin" for step in steps)
+        else SideEffectLevel.FILESYSTEM_WRITE
+    )
+    record = TraceRecord(
+        entry_point=ENTRY_POINT,
+        ts=started_at,
+        raw_text=text,
+        resolution_path=ResolutionPath.NONE,  # a command, not a resolved request
+        propensity=1.0,
+        executed="vesper.undo",
+        side_effect_level=level if steps else SideEffectLevel.NONE,
+    )
+
+    results: list[Any] = []
+    if not steps:
+        status: UndoStatus = "nothing"
+    elif not confirm(plan):
+        status = "declined"
+    else:
+        for trace_id in operations:
+            done = journal.undo(trace_id)
+            results.extend(done)
+            if any(result.reversed for result in done):
+                writer.record_feedback(trace_id, undone=True)  # the autonomy dial reads this
+        status = "partial" if any(not result.reversed for result in results) else "undone"
+        left = sum(1 for result in results if not result.reversed)
+        if left:
+            record.error = f"{left} of {len(results)} changes could not be undone"
+
+    record.params_json = {
+        "operations": list(operations),
+        "changes": len(steps),
+        "reversed": sum(1 for result in results if result.reversed),
+        "outcome": status,
+    }
+    record.latency_ms_total = round((time.perf_counter() - started) * 1000)
+    writer.submit(record)
+    return UndoOutcome(status, record.id, plan, results)

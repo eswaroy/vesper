@@ -11,7 +11,9 @@ What it will not do matters as much:
   names two target formats, comes back as a question.
 - It never picks between two capabilities that scored too closely. It shows both.
 - It writes into ``data/runs/<run id>/`` and tells you where. ``--out`` copies the
-  result somewhere you chose, and never overwrites anything there.
+  result into a folder you chose: the folder must already exist (a missing one is a
+  question, asked before anything runs), nothing there is ever overwritten, and every
+  copy goes through the undo journal, so ``vesper undo`` takes it back.
 """
 
 import argparse
@@ -94,7 +96,7 @@ def _add_arguments(parser: argparse.ArgumentParser) -> None:
         "--out",
         type=Path,
         metavar="DIR",
-        help="also copy the result into this folder (never overwrites)",
+        help="also copy the result into this existing folder (never overwrites; undoable)",
     )
     parser.add_argument(
         "--dry-run",
@@ -142,7 +144,16 @@ def cmd_request(args: argparse.Namespace) -> int:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED
 
-    with TraceWriter(redactor=gate.redactor) as writer, TraceStore(writer.db_path) as store:
+    from vesper.safety.undo import UndoJournal
+
+    # The person typed --out, so resolving it against the working folder is reading what
+    # they said, not guessing. Whether it exists is run_request's question to ask.
+    deliver_to = (Path.cwd() / args.out.expanduser()).resolve() if args.out else None
+    with (
+        TraceWriter(redactor=gate.redactor) as writer,
+        TraceStore(writer.db_path) as store,
+        UndoJournal() as journal,
+    ):
         outcome = run_request(
             text,
             registry=registry,
@@ -154,6 +165,8 @@ def cmd_request(args: argparse.Namespace) -> int:
             cwd=Path.cwd(),
             dry_run=args.dry_run,
             disambiguator=AskThePerson(),
+            deliver_to=deliver_to,
+            journal=journal,
         )
     return _report(outcome, args)
 
@@ -189,6 +202,11 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
         return EXIT_NEEDS_INPUT
 
     spec = resolution.capability
+    if outcome.status == "needs_input" and outcome.question:
+        print(f"{spec.id} is ready, but {outcome.question}.")
+        print("Nothing was run.")
+        note(f"[trace {short}]")
+        return EXIT_NEEDS_INPUT
     if outcome.status == "needs_input":
         extraction = outcome.extraction
         if args.dry_run:
@@ -238,8 +256,15 @@ def _print_success(outcome: Any, spec: Any, args: argparse.Namespace) -> None:
         elif not display:
             print(f"  {name}: {_short(value)}")
 
-    if args.out and files:
-        _deliver(files, args.out)
+    if outcome.deliveries:
+        print(f"\nCopied into {outcome.deliveries[0].destination.parent}:")
+        for delivery in outcome.deliveries:
+            renamed = delivery.destination.name != delivery.source.name
+            print(
+                f"  {delivery.destination.name}"
+                f"{'  (renamed: that name was taken)' if renamed else ''}"
+            )
+        print("  vesper undo takes the copies back.")
 
 
 def _print_displayed(display: str, value: Any) -> None:
@@ -265,25 +290,6 @@ def _print_displayed(display: str, value: Any) -> None:
         print("\n  What would fix it (nothing here has been run):")
         for command in value:
             print(f"    {command}")
-
-
-def _deliver(files: list[Path], destination: Path) -> None:
-    from vesper.core.workspace import WorkspaceError, deliver
-
-    destination = destination.expanduser().resolve()
-    destination.mkdir(parents=True, exist_ok=True)
-    print(f"\nCopied into {destination}:")
-    for path in files:
-        try:
-            delivery = deliver(path, destination)
-        except WorkspaceError as error:
-            print(f"  could not copy {path.name}: {error}", file=sys.stderr)
-            continue
-        # deliver never overwrites: a taken name becomes "report (1).txt".
-        renamed = delivery.destination.name != path.name
-        print(
-            f"  {delivery.destination.name}{'  (renamed: that name was taken)' if renamed else ''}"
-        )
 
 
 def _files_in(spec: Any, result: dict) -> list[Path]:
