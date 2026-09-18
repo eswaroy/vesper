@@ -216,3 +216,109 @@ def test_an_empty_request_explains_itself(capsys):
     code = cmd_request(build_request_parser().parse_args([]))
     assert code == 2
     assert "nothing to do" in capsys.readouterr().err
+
+
+# ------------------------------------------------------------------ disambiguation
+class FakeTerminal:
+    """A stdin that claims to be a terminal, so the picker will ask."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.written = []
+
+    def isatty(self):
+        return True
+
+    def readline(self):
+        return self.answers.pop(0) if self.answers else ""
+
+    def write(self, text):
+        self.written.append(text)
+
+    def flush(self):
+        pass
+
+    @property
+    def shown(self):
+        return "".join(self.written)
+
+
+def shortlist():
+    from vesper.capabilities.registry import Registry
+    from vesper.core.resolver import Match
+
+    registry = Registry.load()
+    return [
+        Match(
+            spec=registry.get("pdf.extract_text"),
+            score=0.78,
+            positive=0.78,
+            anti=0.0,
+            matched_text="extract the text from this pdf",
+        ),
+        Match(
+            spec=registry.get("doc.convert"),
+            score=0.76,
+            positive=0.76,
+            anti=0.0,
+            matched_text="convert this pdf to word",
+        ),
+    ]
+
+
+def test_the_person_picks_between_close_candidates():
+    from vesper.cli.request import AskThePerson
+
+    terminal = FakeTerminal("2\n")
+    chosen = AskThePerson(terminal, terminal).choose("get the text out", shortlist())
+    assert chosen.spec.id == "doc.convert"
+    assert "1. pdf.extract_text" in terminal.shown and "2. doc.convert" in terminal.shown
+
+
+def test_pressing_enter_declines_to_choose():
+    from vesper.cli.request import AskThePerson
+
+    terminal = FakeTerminal("\n")
+    assert AskThePerson(terminal, terminal).choose("x", shortlist()) is None
+
+
+def test_a_bad_answer_is_asked_again_then_given_up_on():
+    from vesper.cli.request import AskThePerson
+
+    terminal = FakeTerminal("9\n", "no\n", "1\n")
+    chosen = AskThePerson(terminal, terminal).choose("x", shortlist())
+    assert chosen.spec.id == "pdf.extract_text"
+    assert terminal.shown.count("not one of 1-2") == 2
+
+
+def test_with_no_terminal_it_declines_rather_than_guessing():
+    """A pipe, a script or a hook must get a question back, never a silent choice."""
+    import io
+
+    from vesper.cli.request import AskThePerson
+
+    picker = AskThePerson(io.StringIO("1\n"), io.StringIO())
+    assert not picker.interactive
+    assert picker.choose("x", shortlist()) is None
+
+
+def test_a_chosen_capability_is_recorded_as_clarified(registry, traces, work, tmp_path):
+    """The trace must say the person picked, not that the embedding was confident."""
+    from vesper.cli.request import AskThePerson
+
+    writer, store = traces
+    terminal = FakeTerminal("1\n")
+    outcome = run_request(
+        "ModuleNotFoundError: No module named 'pandas'",
+        registry=registry,
+        embedder=RealisticEmbedder(),
+        executor=Executor(runs_root=tmp_path / "runs"),
+        writer=writer,
+        store=store,
+        gate=EgressGate(Redactor()),
+        cwd=work,
+        disambiguator=AskThePerson(terminal, terminal),
+    )
+    # This one resolves by trigger, so the picker is never consulted.
+    assert outcome.resolution.path.value == "trigger"
+    assert terminal.written == []

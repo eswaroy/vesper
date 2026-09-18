@@ -6,7 +6,13 @@ A personal capability router over deterministic tools, OS actions and a tiered m
 - **Execution plan:** [`documents/vesper-build-plan.md`](documents/vesper-build-plan.md)
 - **Environment findings:** [`documents/week0-spike-results.md`](documents/week0-spike-results.md)
 
-**Status:** Phase 0 — foundation.
+**Status:** Phase 1 complete — the capability spine works end to end.
+
+```powershell
+.venv\Scripts\vesper.exe "convert report.pdf to word"
+```
+
+resolves the request, fills the parameters from it, runs the tool, verifies the result and records the whole decision — **with no model call anywhere on that path**. `vesper eval` scores it against a hand-verified golden set: routing accuracy 90.2%, false dispatch 0.0% ([the baseline](documents/golden-set-phase-1.md)).
 
 ## Setup (Windows)
 
@@ -31,7 +37,33 @@ Keys live in Windows Credential Manager — never in files, environment variable
 .venv\Scripts\vesper.exe secrets rm groq_api_key      # asks before deleting
 ```
 
-## Asking
+## Doing things
+
+Type what you want. No subcommand, because the request is the point.
+
+```powershell
+.venv\Scripts\vesper.exe "convert report.pdf to word"        # relative paths are fine
+.venv\Scripts\vesper.exe "extract the text from report.pdf"
+.venv\Scripts\vesper.exe --dry-run "bundle this project"     # decide, show, stop
+.venv\Scripts\vesper.exe --out . "convert notes.md to docx"  # copy the result here too
+```
+
+Six tools exist so far: `doc.convert`, `pdf.extract_text`, `docx.create_from_markdown`,
+`text.diff_and_merge`, `code.context_bundle` and `env.diagnose_error` — paste a
+terminal error at that last one and it reads *this machine* to tell you what is wrong.
+
+It asks rather than guesses. A file the request names that is not on disk, a request
+that offers two target formats, or two capabilities that score too closely all come
+back as a question. Results are written under `data/runs/` and reported by path;
+`--out` copies them where you ask and never overwrites.
+
+```powershell
+.venv\Scripts\vesper.exe capabilities list          # what it can do
+.venv\Scripts\vesper.exe capabilities match "..."   # why it chose that, scores and all
+.venv\Scripts\vesper.exe eval                       # the golden-set score
+```
+
+## Asking a model
 
 ```powershell
 .venv\Scripts\vesper.exe ask what is write-ahead logging   # answer streams; summary line on stderr
