@@ -1,0 +1,74 @@
+# pdf.extract_text — the text and form fields of a PDF, with the page each field sits on.
+# Scans are refused with a reason until OCR lands in Phase 4. Kept in the starter twelve
+# despite a weak chat-history score: paper.fetch and the certificate/form clusters need it.
+id: pdf.extract_text
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Extract the text and form fields from a PDF file into plain text
+  examples:
+    - extract the text from this pdf
+    - get all the text out of the pdf file
+    - copy the contents of this pdf as plain text
+    - pull the text out of these pdf pages
+    - extract the form fields and their values from this certificate pdf
+    - which pages of this pdf contain form fields
+  anti_examples:
+    - convert this pdf to word
+    - make report.pdf editable in word
+    - summarise this pdf
+    - download this arxiv paper and pull out its sections
+  triggers:
+    - regex: '\bextract\b.*\b(text|form fields)\b.*\.pdf\b'
+
+input_schema:
+  type: object
+  required: [source_path]
+  properties:
+    source_path: {type: string, format: file-path, must_exist: true}
+    include_fields: {type: boolean, default: true}
+
+output_schema:
+  type: object
+  properties:
+    artifact: {type: file}
+    page_count: {type: integer}
+    characters: {type: integer}
+    scanned_pages: {type: array}
+    form_fields: {type: array}
+
+preconditions:
+  - file_exists: '{source_path}'
+  - disk_free_mb: 20
+
+side_effects: FILESYSTEM_WRITE   # only inside vesper's run directory
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-09-17: 20 runs on tests/fixtures/three_page.pdf, end to end through the
+# executor (sandbox, four checks): p50 264 ms, p95 298 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 265
+  latency_ms_p95: 300
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - file_exists
+  - output_format_matches_extension
+  - extraction_matches_its_summary
+
+smoke_test:
+  fixture: tests/fixtures/three_page.pdf
+  expect: {page_count: 3, form_fields: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.pdf:extract_text
+  sandbox: true
+  timeout_s: 120

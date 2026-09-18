@@ -9,6 +9,6 @@ need a library the project has not installed yet (``docx_opens``,
 lists them.
 """
 
-from vesper.verify.checks import documents, files, schema
+from vesper.verify.checks import documents, extraction, files, schema
 
-__all__ = ["documents", "files", "schema"]
+__all__ = ["documents", "extraction", "files", "schema"]
