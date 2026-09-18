@@ -47,7 +47,11 @@ where = ["src"]
 
 # CapabilitySpec YAML ships with the package: a capability is a spec plus a handler.
 [tool.setuptools.package-data]
-vesper = ["capabilities/specs/**/*.yaml", "capabilities/specs/**/*.yml"]
+vesper = [
+    "capabilities/specs/**/*.yaml",
+    "capabilities/specs/**/*.yml",
+    "eval/golden/*.yaml",  # the golden set travels with the code it scores
+]
 
 # ---------------------------------------------------------------- ruff
 [tool.ruff]

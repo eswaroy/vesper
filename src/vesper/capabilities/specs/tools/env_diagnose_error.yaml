@@ -31,12 +31,13 @@ intent:
   # every other capability's examples by the startup collision check.
   triggers:
     - regex: '(?:ModuleNotFoundError|ImportError):\s*No module named'
-    - regex: 'is not recognized as (?:an|the name of a) internal or external command'
+    - regex: 'is not recognized as (?:an|the name of a) (?:internal or external command|cmdlet)'
+    - regex: ':\s*command not found'
     - regex: '(?:Address already in use|EADDRINUSE|Only one usage of each socket address)'
     - regex: '!\s*\[rejected\]|Updates were rejected because|failed to push some refs'
     - regex: "'unicodeescape' codec can't decode"
-    - regex: 'FileNotFoundError:\s*\[Errno 2\]'
-    - regex: 'PermissionError:\s*\[Errno 13\]|\[WinError 5\]\s*Access is denied'
+    - regex: 'FileNotFoundError:\s*\[(?:Errno 2|WinError 2)\]'
+    - regex: 'PermissionError:\s*\[Errno 13\]|\[WinError 5\]\s*Access is denied|\(Access is denied\)'
     - regex: 'JAVA_HOME is not set|JAVA_HOME environment variable is not (?:set|defined)'
     - regex: 'cannot be loaded because running scripts is disabled on this system'
 
