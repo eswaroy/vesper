@@ -305,7 +305,15 @@ def _path_escape(match: re.Match, project: Path, interpreter: Path) -> tuple:
 def _file_not_found(match: re.Match, project: Path, interpreter: Path) -> tuple:
     raw = _first(match, "path", "path2").strip().strip("'\"")
     if not raw:
-        return ("A file the program opened does not exist.", [], [])
+        return (
+            "A file the program opened does not exist, and the error does not name it. A "
+            f"relative path is resolved from the working directory, which is {project}.",
+            [_directory_fact(project)],
+            [
+                f"dir {_quote(project)}" if WINDOWS else f"ls -la {_quote(project)}",
+                "# print the path just before opening it, and pass an absolute one",
+            ],
+        )
     target = Path(raw)
     resolved = target if target.is_absolute() else (project / target)
     exists = resolved.exists()
@@ -333,9 +341,12 @@ def _file_not_found(match: re.Match, project: Path, interpreter: Path) -> tuple:
 
 def _permission(match: re.Match, project: Path, interpreter: Path) -> tuple:
     raw = _first(match, "path", "path2").strip().strip("'\"")
-    facts = []
-    summary = "Access to the file was denied."
-    fixes = []
+    facts = [_directory_fact(project)]
+    summary = (
+        "Access was denied. On Windows that is usually another program holding the file "
+        "open, or a path that needs an elevated terminal — rarely file permissions."
+    )
+    fixes = ["# close any program holding the file, then try again"]
     if raw:
         target = Path(raw)
         resolved = target if target.is_absolute() else (project / target)
@@ -461,6 +472,8 @@ _RULES: tuple[tuple[str, re.Pattern[str], object], ...] = (
         re.compile(
             r"FileNotFoundError:\s*\[Errno 2\][^:]*:\s*['\"](?P<path>[^'\"]+)['\"]"
             r"|No such file or directory:\s*['\"](?P<path2>[^'\"]+)['\"]"
+            # The corpus's commonest form names no path at all.
+            r"|FileNotFoundError:\s*\[WinError 2\]|The system cannot find the file specified"
         ),
         _file_not_found,
     ),
@@ -468,7 +481,9 @@ _RULES: tuple[tuple[str, re.Pattern[str], object], ...] = (
         "permission",
         re.compile(
             r"PermissionError:\s*\[Errno 13\][^:]*(?::\s*['\"](?P<path>[^'\"]+)['\"])?"
-            r"|\[WinError 5\]\s*Access is denied[^:]*(?::\s*['\"](?P<path2>[^'\"]+)['\"])?",
+            r"|\[WinError 5\]\s*Access is denied[^:]*(?::\s*['\"](?P<path2>[^'\"]+)['\"])?"
+            # Java and Hadoop report it bare, in brackets, with the path before it.
+            r"|\(Access is denied\)",
             re.IGNORECASE,
         ),
         _permission,
@@ -501,6 +516,15 @@ def _first(match: re.Match, *names: str) -> str:
     """The first of several alternative capture groups that matched; "" if none did."""
     groups = match.groupdict()
     return next((groups[name] for name in names if groups.get(name)), "")
+
+
+def _directory_fact(project: Path) -> dict:
+    exists = project.is_dir()
+    return {
+        "kind": "path_present" if exists else "path_missing",
+        "subject": str(project),
+        "statement": f"the working directory is {project}",
+    }
 
 
 def _interpreter_fact(interpreter: Path) -> dict:

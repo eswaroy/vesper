@@ -53,6 +53,13 @@ def test_the_spec_keeps_the_rules_the_swap_record_set(spec):
         ("SyntaxError: (unicode error) 'unicodeescape' codec can't decode bytes", "path_escape"),
         ("FileNotFoundError: [Errno 2] No such file or directory: 'report.pdf'", "file_not_found"),
         ("PermissionError: [Errno 13] Permission denied: 'book.xlsx'", "permission"),
+        # Shapes the golden set found missing on its first run, 2026-09-18.
+        (
+            "FileNotFoundError: [WinError 2] The system cannot find the file specified",
+            "file_not_found",
+        ),
+        (r"java.io.FileNotFoundException: C:\hadoop\VERSION (Access is denied)", "permission"),
+        ("pkl : The term 'pkl' is not recognized as the name of a cmdlet", "not_recognized"),
         ("Error: JAVA_HOME is not set and no 'java' command could be found", "java_env"),
         (
             "Activate.ps1 cannot be loaded because running scripts is disabled on this system",
@@ -127,6 +134,18 @@ def test_a_file_that_does_exist_points_at_the_working_directory(tmp_path):
     )
     assert any(f["kind"] == "path_present" for f in result["facts"])
     assert "different working directory" in result["summary"]
+
+
+def test_an_error_that_names_no_path_still_says_something_useful(tmp_path):
+    """A recognised signature with no fix commands fails diagnosis_is_actionable."""
+    for text in (
+        "FileNotFoundError: [WinError 2] The system cannot find the file specified",
+        "java.io.FileNotFoundException: VERSION (Access is denied)",
+    ):
+        result = diagnose_error(text, str(tmp_path))
+        assert result["fix_commands"], text
+        assert result["facts"], text
+        assert str(tmp_path) in result["summary"] or result["facts"][0]["subject"] == str(tmp_path)
 
 
 # ------------------------------------------------------------- git, without running git
