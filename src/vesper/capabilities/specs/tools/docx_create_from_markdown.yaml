@@ -1,0 +1,74 @@
+# docx.create_from_markdown — a Word document from markdown *text*, not a file.
+# The sibling of doc.convert: that one needs a file on disk, this one takes the
+# markdown straight from the request, which is how most "...as a Word document"
+# asks actually arrive.
+id: docx.create_from_markdown
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Write a Word (.docx) document from markdown text
+  examples:
+    - turn this markdown into a word document
+    - make a docx out of the notes above
+    - write this up as a word file I can send
+    - save this markdown as a .docx
+    - create a word document with these headings and this table
+  anti_examples:
+    - convert notes.md to word
+    - convert this pdf to word
+    - write me a project plan
+    - open this document in word
+  triggers:
+    # Narrow on purpose: a trigger skips every threshold, so it fires only when the
+    # request names markdown as the source and Word as the destination. The first
+    # draft also caught doc.convert's "turn the docx into a pdf", which the startup
+    # collision check refused.
+    - regex: '(?<![.\w])markdown\b[^\n]{0,60}\b(as|in|into|to)\b[^\n]{0,20}\b(word document|word file|docx)\b'
+
+input_schema:
+  type: object
+  required: [markdown]
+  properties:
+    markdown: {type: string}
+    file_name: {type: string, default: document.docx}
+
+output_schema:
+  type: object
+  properties:
+    artifact: {type: file}
+    words: {type: integer}
+    headings: {type: integer}
+
+preconditions:
+  - disk_free_mb: 20
+
+side_effects: FILESYSTEM_WRITE   # only inside vesper's run directory
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-09-18: 20 runs end to end through the executor (sandbox, four checks).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 490
+  latency_ms_p95: 700
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - file_exists
+  - output_format_matches_extension
+  - docx_matches_its_markdown
+
+smoke_test:
+  fixture: tests/fixtures/notes.md
+  expect: {headings: 1, words: 29}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.authoring:create_from_markdown
+  sandbox: true
+  timeout_s: 60

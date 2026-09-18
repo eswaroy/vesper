@@ -1,0 +1,351 @@
+"""Capability resolution: triggers, then the intent index, then thresholds.
+
+Plan section 15, stages 1-3, with the thresholds re-measured instead of assumed.
+
+**Dispatching the wrong capability is the most damaging failure in the system**, so
+every rule here trades coverage for precision. When the index cannot separate the
+top candidates, the resolver does not guess: it asks the person to pick from the top
+three. That costs one keystroke and no model call, and on held-out requests the
+right capability is among those three 90% of the time.
+
+Measured on the starter twelve with bge-small (2026-09-16, each example held out
+of its own capability, 57 requests plus 8 generic control questions):
+
+- **Floor 0.70, not the plan's 0.55.** bge-small compresses similarities: all eight
+  generic questions score 0.58-0.68, so a 0.55 floor would offer capabilities for
+  "explain how b-trees work". At 0.70 all eight fall through to a plain answer.
+- **Gap 0.05, not 0.15.** When the top candidate is right the median gap to the
+  runner-up is 0.054; when it is wrong the gap never exceeded 0.081. A 0.15 gap
+  almost never fires.
+- **Direct 0.80, as planned.** With gap 0.05: 13 direct dispatches, none wrong.
+
+These are **provisional**. Thirteen correct dispatches is not a precision estimate
+to rely on, and catalogue examples are cleaner than real requests. Step 8's golden
+set re-measures them; until then they live in one dataclass so that measurement can
+change them without touching logic.
+
+A disambiguator (a cross-encoder in Phase 1-3, a hosted model in Phase 3) plugs in
+where the resolver would otherwise ask. None ships yet: one earns its place only by
+beating "ask the person" on the golden set.
+"""
+
+import time
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Any, Protocol
+
+from vesper.capabilities.index import Match
+from vesper.capabilities.registry import Registry
+from vesper.capabilities.spec import CapabilitySpec, Status
+from vesper.core.enums import ResolutionPath, Sensitivity
+
+
+@dataclass(frozen=True, slots=True)
+class Thresholds:
+    """Decision boundaries on the anti-example-adjusted score. See the module docstring."""
+
+    # Raised from 0.70 to 0.76 on 2026-09-18, on evidence from outside the golden set:
+    # 400 random questions from the imported history, resolved at each floor. At 0.70,
+    # **18.5% of ordinary questions produced a clarification** — one in five, for requests
+    # no capability handles. 0.76 brings that to 4.2% and costs nothing measurable: the
+    # dispatch rate on that sample is unchanged, and golden-set recall@1 is unchanged at
+    # every floor because the low-scoring true positives arrive by trigger, not embedding.
+    # 0.78 and 0.80 score better still on the golden set and were rejected: they collapse
+    # the clarification band into nothing, and asking is the behaviour that makes a close
+    # call safe. Change this only with a new measurement on both distributions.
+    floor: float = 0.76  # below this, no capability: a plain answer
+    direct: float = 0.80  # at or above this, with a clear gap, dispatch directly
+    gap: float = 0.05  # the lead over the runner-up that counts as clear
+    candidates: int = 3  # how many to offer when asking
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.floor <= self.direct <= 1.0:
+            raise ValueError("thresholds must satisfy 0 <= floor <= direct <= 1")
+        if self.gap < 0 or self.candidates < 2:
+            raise ValueError("gap must be >= 0 and at least two candidates must be offered")
+
+
+class Verdict(StrEnum):
+    DISPATCH = "dispatch"  # run this capability
+    CLARIFY = "clarify"  # ask the person to choose between close candidates
+    MULTI_STEP = "multi_step"  # strong matches in different domains: a plan (Phase 7)
+    NO_CAPABILITY = "no_capability"  # nothing fits: a plain model answer
+    UNAVAILABLE = "unavailable"  # the right capability exists but cannot run now
+
+
+@dataclass(frozen=True, slots=True)
+class Resolution:
+    verdict: Verdict
+    path: ResolutionPath
+    reason: str
+    capability: CapabilitySpec | None = None
+    candidates: tuple[Match, ...] = ()  # best first, anti-example-adjusted
+    duration_ms: float = 0.0
+
+    @property
+    def top(self) -> Match | None:
+        return self.candidates[0] if self.candidates else None
+
+    @property
+    def runner_up(self) -> Match | None:
+        return self.candidates[1] if len(self.candidates) > 1 else None
+
+    @property
+    def gap(self) -> float | None:
+        if self.top is None or self.runner_up is None:
+            return None
+        return self.top.score - self.runner_up.score
+
+    def clarification(self) -> str | None:
+        """The one question to ask when the verdict is CLARIFY."""
+        if self.verdict is not Verdict.CLARIFY:
+            return None
+        options = "\n".join(
+            f"  {number}. {match.spec.intent.description} ({match.spec.id})"
+            for number, match in enumerate(self.candidates, start=1)
+        )
+        return f"Which of these did you mean?\n{options}"
+
+    def as_trace_fields(self) -> dict[str, Any]:
+        """The resolution columns of the trace row.
+
+        ``matched_capability`` holds the index's top candidate whenever there is one,
+        dispatched or not: a below-floor or clarified request is exactly the data that
+        calibrates the thresholds. Per-capability usage must therefore filter on
+        ``resolution_path``. ``propensity`` is 1.0 because this policy is deterministic;
+        it becomes a real probability when exploration starts (Phase 3).
+        """
+        chosen = self.capability or (self.top.spec if self.top else None)
+        return {
+            "matched_capability": chosen.id if chosen else None,
+            "match_score": round(self.top.score, 4) if self.top else None,
+            "match_runner_up": self.runner_up.spec.id if self.runner_up else None,
+            "match_gap": round(self.gap, 4) if self.gap is not None else None,
+            "resolution_path": self.path,
+            "propensity": 1.0,
+        }
+
+
+class Disambiguator(Protocol):
+    """Picks between close candidates, or returns None to fall back to asking."""
+
+    path: ResolutionPath  # RERANK for a cross-encoder, MODEL for a hosted model
+
+    def choose(self, text: str, candidates: Sequence[Match]) -> Match | None: ...
+
+
+class Resolver:
+    def __init__(
+        self,
+        registry: Registry,
+        thresholds: Thresholds | None = None,
+        disambiguator: Disambiguator | None = None,
+    ) -> None:
+        self.registry = registry
+        self.thresholds = thresholds or Thresholds()
+        self.disambiguator = disambiguator
+
+    def resolve(
+        self,
+        text: str,
+        vector: Sequence[float] | None,
+        *,
+        offline: bool = False,
+        sensitivity: Sensitivity | None = None,
+        secrets_present: Iterable[str] | None = None,
+    ) -> Resolution:
+        """Decide what a request should run. Never raises for an unmatched request.
+
+        ``vector`` is the request embedding from triage; without it only exact
+        triggers can resolve.
+        """
+        started = time.perf_counter()
+        secrets = None if secrets_present is None else frozenset(secrets_present)
+        available = self.registry.available(
+            offline=offline, sensitivity=sensitivity, secrets_present=secrets
+        )
+        available_ids = {spec.id for spec in available}
+        ranked = self._rank(vector, available)
+
+        resolution = self._decide(
+            text, vector, ranked, available_ids, offline, sensitivity, secrets
+        )
+        return _with_duration(resolution, started)
+
+    # ------------------------------------------------------------------ stages
+    def _decide(
+        self,
+        text: str,
+        vector: Sequence[float] | None,
+        ranked: tuple[Match, ...],
+        available_ids: set[str],
+        offline: bool,
+        sensitivity: Sensitivity | None,
+        secrets: frozenset[str] | None,
+    ) -> Resolution:
+        limits = self.thresholds
+        fired = self.registry.triggers(text)
+        trigger_note = ""
+
+        # Stage 1: exact triggers. One trigger is a decision; two are a bug in the specs.
+        if len(fired) == 1:
+            (spec,) = fired
+            if spec.id not in available_ids:
+                return Resolution(
+                    Verdict.UNAVAILABLE,
+                    ResolutionPath.UNAVAILABLE,
+                    f"{spec.id} matched exactly but "
+                    f"{_why_unavailable(spec, offline, sensitivity, secrets)}",
+                    candidates=ranked,
+                )
+            return Resolution(
+                Verdict.DISPATCH,
+                ResolutionPath.TRIGGER,
+                f"exact trigger for {spec.id}",
+                capability=spec,
+                candidates=ranked,
+            )
+        if len(fired) > 1:
+            trigger_note = (
+                f" (triggers of {', '.join(s.id for s in fired)} all fired, so none was trusted)"
+            )
+
+        # Stage 2 needs the request embedding.
+        if vector is None:
+            return Resolution(
+                Verdict.NO_CAPABILITY,
+                ResolutionPath.NONE,
+                "no trigger fired and the request was not embedded" + trigger_note,
+            )
+
+        # The best match overall may be one that cannot run right now. Say so rather
+        # than silently routing to a worse capability that can.
+        blocked = self._best_unavailable(vector, available_ids)
+        if blocked is not None and (not ranked or blocked.score > ranked[0].score):
+            return Resolution(
+                Verdict.UNAVAILABLE,
+                ResolutionPath.UNAVAILABLE,
+                f"{blocked.spec.id} fits best but "
+                f"{_why_unavailable(blocked.spec, offline, sensitivity, secrets)}" + trigger_note,
+                candidates=(blocked, *ranked),
+            )
+
+        if not ranked or ranked[0].score < limits.floor:
+            best = f" (best {ranked[0].spec.id} at {ranked[0].score:.3f})" if ranked else ""
+            return Resolution(
+                Verdict.NO_CAPABILITY,
+                ResolutionPath.NONE,
+                f"no capability scored {limits.floor:.2f} or more{best}" + trigger_note,
+                candidates=ranked,
+            )
+
+        top = ranked[0]
+        runner_up = ranked[1] if len(ranked) > 1 else None
+        lead = top.score - runner_up.score if runner_up else 1.0
+
+        # Stage 3: thresholds.
+        if top.score >= limits.direct and lead >= limits.gap:
+            return Resolution(
+                Verdict.DISPATCH,
+                ResolutionPath.EMBEDDING,
+                f"{top.spec.id} scored {top.score:.3f}, {lead:.3f} ahead of the next"
+                + trigger_note,
+                capability=top.spec,
+                candidates=ranked,
+            )
+
+        if (
+            runner_up is not None
+            and runner_up.score >= limits.direct
+            and _domain(top.spec) != _domain(runner_up.spec)
+        ):
+            return Resolution(
+                Verdict.MULTI_STEP,
+                ResolutionPath.PLANNER,
+                f"{top.spec.id} and {runner_up.spec.id} both fit strongly and do different "
+                "things; this is likely a request with several steps" + trigger_note,
+                candidates=ranked,
+            )
+
+        close = tuple(match for match in ranked if match.score >= limits.floor)
+        close = close[: limits.candidates]
+
+        if self.disambiguator is not None and len(close) > 1:
+            choice = self.disambiguator.choose(text, close)
+            if choice is not None:
+                return Resolution(
+                    Verdict.DISPATCH,
+                    self.disambiguator.path,
+                    f"{choice.spec.id} chosen by {self.disambiguator.path} from "
+                    f"{len(close)} close candidates" + trigger_note,
+                    capability=choice.spec,
+                    candidates=ranked,
+                )
+
+        # A single candidate above the floor but short of "direct" is asked about too:
+        # confirming one option is still a question, not a guess.
+        return Resolution(
+            Verdict.CLARIFY,
+            ResolutionPath.CLARIFY,
+            f"top score {top.score:.3f} with a lead of {lead:.3f} is too close to dispatch "
+            f"(needs {limits.direct:.2f} and {limits.gap:.2f})" + trigger_note,
+            candidates=close,
+        )
+
+    def _rank(
+        self, vector: Sequence[float] | None, available: Sequence[CapabilitySpec]
+    ) -> tuple[Match, ...]:
+        if vector is None or not available:
+            return ()
+        return self.registry.match(vector, limit=len(available), among=available)
+
+    def _best_unavailable(self, vector: Sequence[float], available_ids: set[str]) -> Match | None:
+        """The strongest ACTIVE capability excluded by the current conditions, if it
+        would have dispatched."""
+        excluded = [
+            spec
+            for spec in self.registry.specs
+            if spec.status is Status.ACTIVE and spec.id not in available_ids
+        ]
+        if not excluded:
+            return None
+        matches = self.registry.match(vector, limit=1, among=excluded)
+        if not matches or matches[0].score < self.thresholds.direct:
+            return None
+        return matches[0]
+
+
+def _domain(spec: CapabilitySpec) -> str:
+    return spec.id.split(".", 1)[0]
+
+
+def _why_unavailable(
+    spec: CapabilitySpec,
+    offline: bool,
+    sensitivity: Sensitivity | None,
+    secrets: frozenset[str] | None,
+) -> str:
+    if offline and spec.requires_network:
+        return "it needs the network and vesper is offline"
+    if sensitivity is not None and not spec.allows(sensitivity):
+        return (
+            f"this content is {sensitivity} and {spec.id} may only see "
+            f"{spec.max_sensitivity} or lower"
+        )
+    if secrets is not None:
+        missing = [name for name in spec.requires_secrets if name not in secrets]
+        if missing:
+            return f"it needs {', '.join(missing)}; add it with `vesper secrets set`"
+    return f"it is {spec.status}"
+
+
+def _with_duration(resolution: Resolution, started: float) -> Resolution:
+    return Resolution(
+        verdict=resolution.verdict,
+        path=resolution.path,
+        reason=resolution.reason,
+        capability=resolution.capability,
+        candidates=resolution.candidates,
+        duration_ms=(time.perf_counter() - started) * 1000,
+    )

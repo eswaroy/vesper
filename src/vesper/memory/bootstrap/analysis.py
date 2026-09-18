@@ -47,16 +47,16 @@ MIN_CENTROID_SIMILARITY = 0.60
 FAMILY = {
     "doc.convert": "documents",
     "pdf.extract_text": "documents",
-    "pdf.merge_split_rotate": "documents",
+    "paper.fetch": "documents",
     "docx.create_from_markdown": "documents",
     "text.diff_and_merge": "documents",
     "fs.organise": "files",
     "fs.search": "files",
-    "app.open": "files",
-    "xlsx.read_write_formula": "spreadsheets",
+    "env.diagnose_error": "environment",
+    "code.context_bundle": "code",
     "web.fetch_clean": "web",
     "project.scaffold_docs": "project docs",
-    "media.convert": "media",
+    "notes.compose": "notes",
 }
 
 _ATTACHMENT_NOTE = re.compile(r"\[attached: \d+ files?: ([^\]]+)\]")
