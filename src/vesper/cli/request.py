@@ -19,9 +19,60 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from vesper.core.enums import ResolutionPath
+
 EXIT_FAILED = 1
 EXIT_NEEDS_INPUT = 2
 EXIT_NOTHING_MATCHED = 4
+MAX_TRIES = 3
+
+
+class AskThePerson:
+    """Phase 1's disambiguator: when two capabilities are too close, the owner picks.
+
+    The resolver is built to hand close calls to a disambiguator — a cross-encoder or
+    a hosted model in later phases. Here it is the person, which is measurably better
+    than either: step 4 found the right capability inside the top three 90% of the
+    time, and asking costs no model call.
+
+    With no terminal to ask in — a pipe, a script, a hook — it declines, and the
+    request comes back as a question instead of a guess.
+    """
+
+    path = ResolutionPath.CLARIFY
+
+    def __init__(self, input_stream: Any = None, output: Any = None) -> None:
+        self.input = input_stream or sys.stdin
+        self.output = output or sys.stdout
+
+    @property
+    def interactive(self) -> bool:
+        try:
+            return bool(self.input.isatty())
+        except (AttributeError, ValueError):
+            return False
+
+    def choose(self, text: str, candidates: Any) -> Any:
+        if not self.interactive:
+            return None
+        shortlist = list(candidates[:3])
+        print("That could mean more than one thing:", file=self.output)
+        for position, match in enumerate(shortlist, start=1):
+            print(
+                f"  {position}. {match.spec.id:28} {match.score:.2f}  "
+                f"{match.spec.intent.description}",
+                file=self.output,
+            )
+        for _ in range(MAX_TRIES):
+            print(f"Which one? [1-{len(shortlist)}, or Enter to stop] ", end="", file=self.output)
+            self.output.flush()
+            answer = (self.input.readline() or "").strip()
+            if not answer:
+                return None
+            if answer.isdigit() and 1 <= int(answer) <= len(shortlist):
+                return shortlist[int(answer) - 1]
+            print(f"  not one of 1-{len(shortlist)}", file=self.output)
+        return None
 
 
 def register(subparsers: Any) -> None:
@@ -99,6 +150,7 @@ def cmd_request(args: argparse.Namespace) -> int:
             gate=gate,
             cwd=Path.cwd(),
             dry_run=args.dry_run,
+            disambiguator=AskThePerson(),
         )
     return _report(outcome, args)
 

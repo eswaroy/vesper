@@ -230,6 +230,7 @@ def run_request(
     gate: EgressGate,
     cwd: Any = None,
     dry_run: bool = False,
+    disambiguator: Any = None,
     clock: Callable[[], float] = time.time,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it."""
@@ -259,7 +260,8 @@ def run_request(
     # Stage 6: resolution
     stage = time.perf_counter()
     vector = embedder.embed([text])[0]
-    resolution = Resolver(registry).resolve(text, vector, sensitivity=sensitivity.level)
+    resolver = Resolver(registry, disambiguator=disambiguator)
+    resolution = resolver.resolve(text, vector, sensitivity=sensitivity.level)
     record.add_stage_latency("6_resolution", (time.perf_counter() - stage) * 1000)
     for name, value in resolution.as_trace_fields().items():
         setattr(record, name, value)
