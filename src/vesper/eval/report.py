@@ -6,12 +6,14 @@ behind a flag is a score nobody acts on.
 
 from vesper.eval.runner import (
     CLARIFIED,
+    EXTRACTION_FAILED,
     FALSE_DISPATCH,
     MISSED,
     WRONG_CAPABILITY,
     EvalReport,
 )
 
+_STATUS_LABEL = {EXTRACTION_FAILED: "no parameters"}
 _OUTCOME_LABEL = {
     WRONG_CAPABILITY: "wrong capability",
     FALSE_DISPATCH: "false dispatch",
@@ -47,28 +49,38 @@ def format_report(report: EvalReport) -> str:
             f"  executed              {len(report.execution_results)} entries, "
             f"{succeeded} verified",
             f"  end to end            {_pct(report.end_to_end_rate)}",
+            f"  parameters from text  {_pct(report.extraction_success_rate)}   "
+            f"({len(report.from_request_results)} entries typed as a person would)",
             f"  execution latency     p50 {execute_p50:.0f} ms   p95 {execute_p95:.0f} ms",
         ]
     lines += ["", "  model calls           0"]
 
     if report.failures:
-        asked = len(report.failures) - len(report.regressions)
+        known = sum(1 for r in report.failures if r.entry.id in report.known_misses)
+        asked = len(report.failures) - len(report.regressions) - known
         lines += [
             "",
             f"failures ({len(report.failures)}): {len(report.regressions)} wrong, "
-            f"{asked} asked instead of deciding (safe, and not a gate failure)",
+            f"{asked} asked instead of deciding, {known} known and recorded",
         ]
         for result in report.failures:
             expected = result.entry.capability or result.entry.verdict
             got = result.capability or result.verdict
             label = _OUTCOME_LABEL.get(result.outcome, result.outcome)
+            if result.entry.id in report.known_misses:
+                label = f"{label} (known)"
             if result.executed_correctly is False:
-                label = f"execution {result.execution_status}"
+                label = _STATUS_LABEL.get(
+                    result.execution_status, f"execution {result.execution_status}"
+                )
             lines.append(f"  {result.entry.id:10} {label:18} expected {expected}, got {got}")
             lines.append(f"             {_first_line(result.reason)}")
             lines.append(f"             request: {_clip(result.entry.request, 88)}")
     else:
         lines += ["", "no failures"]
+    if report.fixed_misses:
+        fixed = ", ".join(result.entry.id for result in report.fixed_misses)
+        lines += ["", f"known misses that now pass: {fixed} — remove them from known_misses"]
     return "\n".join(lines)
 
 
