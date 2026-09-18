@@ -1,0 +1,232 @@
+"""``vesper "convert report.pdf to word"`` — the bare request, and Phase 1's exit.
+
+No subcommand, because this is the thing itself: a person types what they want and
+vesper decides what to do about it. Everything on this path is local and deterministic
+— triggers, a bi-encoder, rules for the parameters — so it makes **no model calls** and
+answers in well under a second before the tool itself starts work.
+
+What it will not do matters as much:
+
+- It never guesses a missing parameter. A path that is not on disk, or a request that
+  names two target formats, comes back as a question.
+- It never picks between two capabilities that scored too closely. It shows both.
+- It writes into ``data/runs/<run id>/`` and tells you where. ``--out`` copies the
+  result somewhere you chose, and never overwrites anything there.
+"""
+
+import argparse
+import sys
+from pathlib import Path
+from typing import Any
+
+EXIT_FAILED = 1
+EXIT_NEEDS_INPUT = 2
+EXIT_NOTHING_MATCHED = 4
+
+
+def register(subparsers: Any) -> None:
+    """``vesper run <request>``, the explicit form of the bare request."""
+    parser = subparsers.add_parser(
+        "run",
+        help='do something: vesper run "convert report.pdf to word"',
+        description="Resolve a request to a capability, fill its parameters from the "
+        "request, run it and verify the result. Makes no model calls.",
+    )
+    _add_arguments(parser)
+
+
+def _add_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("text", nargs="*", help="what you want done")
+    parser.add_argument(
+        "--out",
+        type=Path,
+        metavar="DIR",
+        help="also copy the result into this folder (never overwrites)",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="show what would run, with the parameters, and stop",
+    )
+    parser.set_defaults(handler=cmd_request)
+
+
+def build_request_parser() -> argparse.ArgumentParser:
+    """The parser for the bare form, where there is no subcommand to name."""
+    parser = argparse.ArgumentParser(prog="vesper", description="Do something.")
+    _add_arguments(parser)
+    return parser
+
+
+def cmd_request(args: argparse.Namespace) -> int:
+    text = " ".join(args.text).strip()
+    if not text:
+        print('error: nothing to do. Usage: vesper "convert report.pdf to word"', file=sys.stderr)
+        return EXIT_NEEDS_INPUT
+
+    from vesper.capabilities.registry import Registry, RegistryError, default_cache
+    from vesper.cli import secrets as secrets_cli
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core.executor import Executor
+    from vesper.core.orchestrator import run_request
+    from vesper.memory.traces import TraceStore, TraceWriter
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.secrets import VaultError
+    from vesper.safety.sensitivity import EgressGate
+
+    try:
+        # The vault only supplies known secret *values* to redact. Without it, patterns
+        # still mask keys; a locked vault must not stop local work.
+        gate = EgressGate(secrets_cli.vault_factory().redactor())
+    except VaultError:
+        gate = EgressGate(Redactor())
+
+    embedder = embedder_factory()
+    try:
+        registry = Registry.load(embedder=embedder, cache=default_cache())
+    except RegistryError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+
+    with TraceWriter(redactor=gate.redactor) as writer, TraceStore(writer.db_path) as store:
+        outcome = run_request(
+            text,
+            registry=registry,
+            embedder=embedder,
+            executor=Executor(),
+            writer=writer,
+            store=store,
+            gate=gate,
+            cwd=Path.cwd(),
+            dry_run=args.dry_run,
+        )
+    return _report(outcome, args)
+
+
+# ------------------------------------------------------------------ what the person sees
+def _report(outcome: Any, args: argparse.Namespace) -> int:
+    short = outcome.trace_id[:8]
+
+    def note(line: str) -> None:
+        """stdout must finish before stderr writes, or the two interleave."""
+        sys.stdout.flush()
+        print(line, file=sys.stderr)
+
+    resolution = outcome.resolution
+
+    if outcome.status == "no_capability":
+        print(f"Nothing here does that.\n  {resolution.reason}")
+        _print_near_misses(resolution)
+        note(f"[trace {short}]")
+        return EXIT_NOTHING_MATCHED
+
+    if outcome.status == "unavailable":
+        print(f"That capability cannot run right now.\n  {resolution.reason}")
+        note(f"[trace {short}]")
+        return EXIT_NOTHING_MATCHED
+
+    if outcome.status == "ambiguous":
+        print("That could mean more than one thing, so I have not picked:")
+        for position, match in enumerate(resolution.candidates[:3], start=1):
+            print(f"  {position}. {match.spec.id:28} {match.score:.2f}  {_purpose(match.spec)}")
+        print("\nSay which one, or phrase the request the way that capability describes it.")
+        note(f"[trace {short}]")
+        return EXIT_NEEDS_INPUT
+
+    spec = resolution.capability
+    if outcome.status == "needs_input":
+        extraction = outcome.extraction
+        if args.dry_run:
+            print(f"Would run {spec.id} ({_purpose(spec)})")
+            _print_params(extraction)
+            if extraction.missing:
+                print("\nStill needed:")
+                for problem in extraction.problems:
+                    print(f"  - {problem}")
+            note(f"[trace {short}]")
+            return 0 if extraction.complete else EXIT_NEEDS_INPUT
+        print(f"{spec.id} is the right tool, but I need more:")
+        for problem in extraction.problems:
+            print(f"  - {problem}")
+        _print_params(extraction)
+        note(f"[trace {short}]")
+        return EXIT_NEEDS_INPUT
+
+    execution = outcome.execution
+    if outcome.status == "failed":
+        print(f"{spec.id} did not work: {execution.reason}")
+        note(f"[trace {short}]")
+        return EXIT_FAILED
+
+    _print_success(outcome, spec, args)
+    note(f"-- {spec.id} | {execution.duration_ms:.0f} ms | verified | trace {short}")
+    return 0
+
+
+def _print_success(outcome: Any, spec: Any, args: argparse.Namespace) -> None:
+    execution = outcome.execution
+    result = execution.result or {}
+    print(f"Done: {_purpose(spec).lower()}")
+
+    files = _files_in(spec, result)
+    for path in files:
+        print(f"  {path}")
+    for name, value in result.items():
+        if name in {"artifact"} or isinstance(value, str) and str(value) in {str(p) for p in files}:
+            continue
+        print(f"  {name}: {_short(value)}")
+
+    if args.out and files:
+        _deliver(files, args.out)
+
+
+def _deliver(files: list[Path], destination: Path) -> None:
+    from vesper.core.workspace import WorkspaceError, deliver
+
+    destination = destination.expanduser().resolve()
+    destination.mkdir(parents=True, exist_ok=True)
+    print(f"\nCopied into {destination}:")
+    for path in files:
+        try:
+            delivery = deliver(path, destination)
+        except WorkspaceError as error:
+            print(f"  could not copy {path.name}: {error}", file=sys.stderr)
+            continue
+        # deliver never overwrites: a taken name becomes "report (1).txt".
+        renamed = delivery.destination.name != path.name
+        print(
+            f"  {delivery.destination.name}{'  (renamed: that name was taken)' if renamed else ''}"
+        )
+
+
+def _files_in(spec: Any, result: dict) -> list[Path]:
+    names = [
+        name
+        for name, prop in spec.output_schema.get("properties", {}).items()
+        if prop.get("type") == "file"
+    ]
+    return [Path(result[name]) for name in names if isinstance(result.get(name), str)]
+
+
+def _print_params(extraction: Any) -> None:
+    if extraction.notes:
+        print("\nUsing:")
+        for note in extraction.notes:
+            print(f"  {note}")
+
+
+def _print_near_misses(resolution: Any) -> None:
+    if not resolution.candidates:
+        return
+    print("\nThe closest things it does:")
+    for match in resolution.candidates[:3]:
+        print(f"  {match.spec.id:28} {match.score:.2f}  {_purpose(match.spec)}")
+
+
+def _purpose(spec: Any) -> str:
+    return spec.intent.description
+
+
+def _short(value: Any) -> str:
+    text = str(value)
+    return text if len(text) <= 70 else text[:69] + "…"
