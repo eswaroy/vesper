@@ -192,6 +192,7 @@ CANONICAL = {
     "find": "where is my resume",
     "local_file": r"what is in C:\projects\notes.txt",
     "machine_state": "list the saved wifi passwords",
+    "sync": "sync my notes folder",
 }
 
 
@@ -227,6 +228,13 @@ def test_each_rule_fires_on_its_canonical_instruction(rule):
         ("use the core file for reference", L.FILESYSTEM_READ),
         ("@web search the documents required", L.NETWORK),
         ("take it back to the previous state", L.IRREVERSIBLE),
+        # v3 categories: what v2 missed on the fresh sample
+        (r"run .venv\Scripts\activate", L.IRREVERSIBLE),
+        ("run cleanup.ps1", L.IRREVERSIBLE),
+        ("link the github repo to my project folder", L.FILESYSTEM_WRITE),
+        ("link my file in vs code to the github repository", L.APP_STATE),
+        ("i want this (https://example.org/voices?voiceId=abc123&tab=all) voice", L.NETWORK),
+        ("summarise this paper (A Title About Interpretability) in short", L.NETWORK),
         ("open source licences explained", L.NONE),  # "open source" is not opening anything
         ("does my core file cover this", L.FILESYSTEM_READ),  # words between: still a file
         ("answer from the above pdf", L.FILESYSTEM_READ),
