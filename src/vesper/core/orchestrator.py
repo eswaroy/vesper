@@ -25,6 +25,8 @@ from vesper.core.provider_config import ProviderConfig
 from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter, request_hash
 from vesper.safety.secrets import SecretsVault
 from vesper.safety.sensitivity import EgressGate, SensitivityResult, exceeds
+from vesper.safety.side_effects import classify as classify_side_effects
+from vesper.safety.side_effects import combine as combine_side_effects
 
 ENTRY_POINT = "cli"
 SESSION_GAP_S = 30 * 60  # a new session starts after 30 idle minutes
@@ -197,8 +199,8 @@ def _attempt_records(parent: TraceRecord, cascade: CascadeResult | None) -> list
 
 # ---------------------------------------------------------------- capability requests
 # `vesper "convert report.pdf to word"`: the Phase 1 path, which never calls a model.
-# Stages 1 intake, 4 sensitivity, 5 session, 6 resolution, 9 parameters, 13 execution
-# (the executor verifies inside stage 13) and 17 trace.
+# Stages 1 intake, 3 triage (side effects), 4 sensitivity, 5 session, 6 resolution,
+# 9 parameters, 13 execution (the executor verifies inside stage 13) and 17 trace.
 
 RequestStatus = Literal[
     "executed",  # ran and verified
@@ -217,6 +219,7 @@ class RequestOutcome:
     resolution: Any  # vesper.core.resolver.Resolution
     extraction: Any = None  # vesper.core.parameters.Extraction
     execution: Any = None  # vesper.core.executor.Execution
+    side_effects: Any = None  # vesper.safety.side_effects.SideEffectAssessment
 
 
 def run_request(
@@ -240,6 +243,14 @@ def run_request(
     started_at = clock()
     started = time.perf_counter()
     record = TraceRecord(entry_point=ENTRY_POINT, ts=started_at, side_effect_level=None)
+
+    # Stage 3: triage. One head so far: what the request's own words could change. It
+    # runs before resolution so the level exists whether or not anything matches; on a
+    # dispatch it is combined with the spec's level, which it can raise and never lower.
+    stage = time.perf_counter()
+    words = classify_side_effects(text)
+    record.add_stage_latency("3_side_effects", (time.perf_counter() - stage) * 1000)
+    side_effects = combine_side_effects(words, None)
 
     # Stage 4: sensitivity. Nothing leaves the machine on this path, but a pasted
     # traceback can carry a credential, and the trace store must never hold one.
@@ -276,7 +287,7 @@ def run_request(
 
     if resolution.verdict is Verdict.DISPATCH:
         spec = resolution.capability
-        record.side_effect_level = spec.side_effects
+        side_effects = combine_side_effects(words, spec.side_effects)
         # Stage 9: parameters, from rules only — Phase 1 makes no model calls.
         stage = time.perf_counter()
         extraction = extract(spec, text, cwd=cwd)
@@ -300,6 +311,11 @@ def run_request(
     elif resolution.verdict is not Verdict.DISPATCH:
         record.error = resolution.reason
 
+    # With no dispatch nothing runs, and the level recorded is what the words imply:
+    # the live measure of the classifier needs it for every request, not only executions.
+    record.side_effect_level = side_effects.level
+    record.side_effect_detail = side_effects.as_trace_detail()
+
     # Stage 17: trace. The vector computed for routing is handed over rather than
     # recomputed later: the trace is searchable from the moment it is written.
     record.latency_ms_total = round((time.perf_counter() - started) * 1000)
@@ -308,4 +324,4 @@ def run_request(
         for attempt in execution.attempt_records(record):
             writer.submit(attempt)
 
-    return RequestOutcome(status, record.id, resolution, extraction, execution)
+    return RequestOutcome(status, record.id, resolution, extraction, execution, side_effects)

@@ -77,14 +77,27 @@ _V1_COLUMNS: tuple[tuple[str, str], ...] = (
 # cannot be collected retroactively.
 _V2_COLUMNS: tuple[tuple[str, str], ...] = (("output_text", "TEXT"),)
 
-TRACE_COLUMNS: tuple[tuple[str, str], ...] = _V1_COLUMNS + _V2_COLUMNS
+# Migration 3: how the side-effect level was reached (Phase 2 step 1). The level alone
+# cannot say whether the capability's spec or the request's own words set it, which
+# rules counted, or under which rules version; the live-trace measure of the
+# classifier needs all of that. Rule kinds and moods only, never matched text.
+_V3_COLUMNS: tuple[tuple[str, str], ...] = (("side_effect_detail", "TEXT"),)
+
+TRACE_COLUMNS: tuple[tuple[str, str], ...] = _V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS
 TRACE_COLUMN_NAMES: tuple[str, ...] = tuple(name for name, _ in TRACE_COLUMNS)
 
 # The only columns that may change after insert: they arrive after the fact by design.
 MUTABLE_COLUMNS = frozenset({"undone", "explicit_feedback", "implicit_signals"})
 
 JSON_COLUMNS = frozenset(
-    {"plan_json", "params_json", "latency_by_stage", "verifier_detail", "implicit_signals"}
+    {
+        "plan_json",
+        "params_json",
+        "latency_by_stage",
+        "verifier_detail",
+        "implicit_signals",
+        "side_effect_detail",
+    }
 )
 
 
@@ -144,7 +157,13 @@ _MIGRATION_2: tuple[str, ...] = (
     append_only_trigger_sql(_names(_V1_COLUMNS + _V2_COLUMNS)),
 )
 
-MIGRATIONS: tuple[tuple[str, ...], ...] = (_MIGRATION_1, _MIGRATION_2)
+_MIGRATION_3: tuple[str, ...] = (
+    "ALTER TABLE traces ADD COLUMN side_effect_detail TEXT",
+    "DROP TRIGGER traces_append_only",
+    append_only_trigger_sql(_names(_V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS)),
+)
+
+MIGRATIONS: tuple[tuple[str, ...], ...] = (_MIGRATION_1, _MIGRATION_2, _MIGRATION_3)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

@@ -133,6 +133,54 @@ def test_the_whole_decision_and_its_outcome_land_in_one_trace_row(registry, trac
     assert len(child_rows(traces, outcome)) == len(outcome.execution.attempts) == 1
 
 
+# ------------------------------------------------------------------ side effects (Phase 2)
+def test_the_trace_records_how_the_side_effect_level_was_reached(registry, traces, work, tmp_path):
+    outcome = ask(
+        "ModuleNotFoundError: No module named 'pandas'",
+        registry=registry,
+        traces=traces,
+        work=work,
+        tmp_path=tmp_path,
+    )
+    parent = parent_row(traces, outcome)
+    detail = parent["side_effect_detail"]
+    assert detail["declared"] == "FILESYSTEM_READ"
+    assert detail["effective"] == parent["side_effect_level"] == outcome.side_effects.level
+    assert detail["rules_version"]
+    assert "3_side_effects" in parent["latency_by_stage"]
+
+
+def test_with_nothing_matched_the_words_level_is_recorded_and_nothing_runs(
+    registry, traces, work, tmp_path
+):
+    outcome = ask(
+        "permanently wipe every old log", registry=registry, traces=traces, work=work,
+        tmp_path=tmp_path,
+    )  # fmt: skip
+    assert outcome.execution is None
+    parent = parent_row(traces, outcome)
+    assert parent["side_effect_level"] == "IRREVERSIBLE"
+    assert parent["side_effect_detail"]["declared"] is None
+    assert parent["side_effect_detail"]["raised"] is False
+
+
+def test_a_request_that_asks_for_more_than_its_capability_raises_the_level(
+    registry, traces, work, tmp_path
+):
+    outcome = ask(
+        "convert report.pdf to word and then delete report.pdf",
+        registry=registry,
+        traces=traces,
+        work=work,
+        tmp_path=tmp_path,
+        dry_run=True,
+    )
+    assert outcome.resolution.capability.id == "doc.convert", outcome.resolution.reason
+    assert outcome.side_effects.declared.value == "FILESYSTEM_WRITE"
+    assert outcome.side_effects.level.value == "IRREVERSIBLE"
+    assert outcome.side_effects.raised
+
+
 def test_a_credential_in_a_pasted_error_never_reaches_the_trace_store(
     registry, traces, work, tmp_path
 ):
