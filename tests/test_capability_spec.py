@@ -194,6 +194,21 @@ def test_irreversible_may_not_claim_to_be_reversible():
     assert "reversible is true" in problems(broken)
 
 
+@pytest.mark.parametrize("field", ["reversible", "confirmation"])
+@pytest.mark.parametrize("base", [tool, composite])
+def test_reversibility_and_confirmation_have_no_defaults(field, base):
+    """Silence used to mean "reversible, never ask", the least safe reading of it."""
+    assert f"{field} must be stated explicitly" in problems(base(**{field: None}))
+
+
+def test_app_state_may_not_be_auto():
+    action = tool(**{"class": "ACTION"}, side_effects="APP_STATE", confirmation="AUTO")
+    action["handler"] = dict(action["handler"], sandbox=False)
+    assert "confirmation may not be AUTO" in problems(action)
+    action["confirmation"] = "CONFIRM"
+    assert parse(action).confirmation is Confirmation.CONFIRM
+
+
 def test_network_side_effect_requires_the_network_flag():
     assert "requires_network is false" in problems(
         tool(side_effects="NETWORK", requires_network=False)

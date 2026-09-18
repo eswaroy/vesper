@@ -80,6 +80,7 @@ VALID_COMPOSITE: dict[str, Any] = {
     "output_schema": {"type": "object", "properties": {"readme": {"type": "file"}}},
     "side_effects": "FILESYSTEM_WRITE",
     "reversible": True,
+    "confirmation": "AUTO",
     "verifier": ["file_exists"],
     "cost_model": {"runs_local": True},
     "steps": [

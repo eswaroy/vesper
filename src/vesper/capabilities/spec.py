@@ -266,8 +266,10 @@ class CapabilitySpec:
         capability_class = _enum(data.get("class"), CapabilityClass, "class", problems)
         status = _enum(data.get("status", "ACTIVE"), Status, "status", problems)
         side_effects = _enum(data.get("side_effects"), SideEffectLevel, "side_effects", problems)
+        # reversible and confirmation have no defaults, for every class: a forgotten
+        # field used to mean "reversible, never ask", the least safe reading of silence.
         confirmation = _enum(
-            data.get("confirmation", "AUTO"), Confirmation, "confirmation", problems
+            _stated(data, "confirmation", problems), Confirmation, "confirmation", problems
         )
 
         intent = _intent(data.get("intent"), problems)
@@ -282,7 +284,7 @@ class CapabilitySpec:
             problems.add("verifier must list at least one check (invariant 2)")
 
         requires_network = _bool(data.get("requires_network", False), "requires_network", problems)
-        reversible = _bool(data.get("reversible", True), "reversible", problems)
+        reversible = _bool(_stated(data, "reversible", problems), "reversible", problems)
         secrets = _str_tuple(data.get("requires_secrets", ()), "requires_secrets", problems)
         for name in secrets:
             if not _SECRET_NAME.fullmatch(name):
@@ -352,7 +354,20 @@ def _string(value: Any, name: str, problems: _Problems) -> str:
     return ""
 
 
+_UNSTATED = object()
+
+
+def _stated(data: Mapping[str, Any], name: str, problems: _Problems) -> Any:
+    """The value of a field that must be written out; reports it once if it is not."""
+    if name not in data:
+        problems.add(f"{name} must be stated explicitly; it has no default")
+        return _UNSTATED
+    return data[name]
+
+
 def _bool(value: Any, name: str, problems: _Problems) -> bool:
+    if value is _UNSTATED:
+        return False  # already reported by _stated
     if isinstance(value, bool):
         return value
     problems.add(f"{name} must be true or false, got {value!r}")
@@ -360,6 +375,8 @@ def _bool(value: Any, name: str, problems: _Problems) -> bool:
 
 
 def _enum[E: StrEnum](value: Any, enum: type[E], name: str, problems: _Problems) -> E:
+    if value is _UNSTATED:
+        return next(iter(enum))  # already reported by _stated; the spec will not load
     try:
         return enum(value)
     except ValueError:
@@ -668,6 +685,11 @@ def _cross_field_rules(
                 "side_effects is IRREVERSIBLE, so confirmation must be ALWAYS_CONFIRM "
                 "(invariant 6: never a remembered choice for irreversible work)"
             )
+    if side_effects is SideEffectLevel.APP_STATE and confirmation is Confirmation.AUTO:
+        problems.add(
+            "side_effects is APP_STATE, so confirmation may not be AUTO: changing a "
+            "running application's state always asks (plan section 22)"
+        )
     if side_effects is SideEffectLevel.NETWORK and not requires_network:
         problems.add("side_effects is NETWORK but requires_network is false")
     if requires_network and max_sensitivity is Sensitivity.CRITICAL:
