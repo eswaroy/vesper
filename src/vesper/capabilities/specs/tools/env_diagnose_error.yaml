@@ -1,0 +1,100 @@
+# env.diagnose_error — read the machine the error happened on and say what is wrong.
+# Swapped into the starter twelve on 2026-09-16 with the strongest evidence of any
+# capability: 126 questions across 42 conversations over 32 months carry an
+# environment-error signature (documents/starter-twelve-swaps.md).
+#
+# Binding rules from that record, all of them enforced below:
+#   - triggers first: pasted tracebacks embed far from short phrasings (43 embedding
+#     matches against 126 trigger matches), so the error signatures are the main route
+#   - diagnose, never fix: fix commands are returned as text and never executed
+#   - FILESYSTEM_READ, no network, CRITICAL: tracebacks carry usernames and paths
+id: env.diagnose_error
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Diagnose a pasted environment error using facts read from this machine
+  examples:
+    - why am I getting this error
+    - I keep getting ModuleNotFoundError even though I installed the package
+    - this command is not recognized in my terminal
+    - my push keeps getting rejected
+    - the port is already in use, what is holding it
+    - diagnose this traceback from my terminal
+  anti_examples:
+    - fix this bug in my function
+    - install pandas for me
+    - what does this code do
+    - explain what a traceback is
+  # Error signatures, matched against the pasted text itself. Each was checked against
+  # every other capability's examples by the startup collision check.
+  triggers:
+    - regex: '(?:ModuleNotFoundError|ImportError):\s*No module named'
+    - regex: 'is not recognized as (?:an|the name of a) internal or external command'
+    - regex: '(?:Address already in use|EADDRINUSE|Only one usage of each socket address)'
+    - regex: '!\s*\[rejected\]|Updates were rejected because|failed to push some refs'
+    - regex: "'unicodeescape' codec can't decode"
+    - regex: 'FileNotFoundError:\s*\[Errno 2\]'
+    - regex: 'PermissionError:\s*\[Errno 13\]|\[WinError 5\]\s*Access is denied'
+    - regex: 'JAVA_HOME is not set|JAVA_HOME environment variable is not (?:set|defined)'
+    - regex: 'cannot be loaded because running scripts is disabled on this system'
+
+input_schema:
+  type: object
+  required: [error_text]
+  properties:
+    error_text: {type: string}
+    project_path: {type: string, format: dir-path, default: ''}
+
+output_schema:
+  type: object
+  properties:
+    signature: {type: string}
+    summary: {type: string}
+    facts: {type: array}
+    fix_commands: {type: array}
+    interpreter: {type: string}
+
+preconditions: []
+
+# Reads only: an interpreter path, a find_spec probe, a PATH lookup, a socket bind that
+# is released immediately, and the contents of .git. Nothing is changed.
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+# A traceback carries usernames, absolute paths and project names, so this never leaves
+# the machine, whatever the router would otherwise allow.
+max_sensitivity: CRITICAL
+
+# Measured 2026-09-18, end to end through the executor including verification: the
+# module_not_found signature p50 86 ms, p95 95 ms (the find_spec probe under the target
+# interpreter dominates, and the verifier re-runs it); signatures that only read files,
+# such as git_rejected, p50 2 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 86
+  latency_ms_p95: 100
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - diagnosis_facts_hold
+  - diagnosis_is_actionable
+
+smoke_test:
+  fixture: tests/fixtures/errors/module_not_found.txt
+  expect: {signature: module_not_found}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.environment:diagnose_error
+  # Not sandboxed, and this is the reason: the pass-through sandbox runs the handler in
+  # a fresh process with a stripped environment, and the environment is the thing being
+  # diagnosed. PATH, JAVA_HOME and the active interpreter must be the ones the person
+  # actually has. Every external program it touches is an absolute path, and it runs
+  # nothing but a find_spec probe under an interpreter it located itself.
+  sandbox: false
+  timeout_s: 60
