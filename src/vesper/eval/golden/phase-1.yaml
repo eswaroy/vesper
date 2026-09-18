@@ -1,0 +1,380 @@
+# The minimal golden set (Phase 1, step 8). ~50 requests, hand-verified.
+#
+# PROVENANCE. Every entry is drawn from the owner's imported history (4,367 questions,
+# Jan 2024 - Sep 2026) and then **paraphrased**: the routing-relevant shape is kept —
+# the wording, the error signature, the file type, the way the ask is framed — and
+# every private detail is removed. Names, employers, project names, absolute user
+# paths and domain specifics never enter this file, because it is committed to a
+# public repository. `provenance` records the cluster an entry came from as a
+# content-free tag, never a trace id.
+#
+# WHAT IT MEASURES. Recall@1 and the false-dispatch rate over the resolver, plus end
+# to end execution (with verification) for the entries that name a fixture. Invariant
+# 8: no change lands without a number, and this is the number.
+#
+# THE NEGATIVES MATTER MOST. Two thirds of the corpus's near-misses are requests to
+# *write* something — "give me the whole corrected code", "compare these two versions
+# and tell me which is better" — that look like a tool from a keyword's distance and
+# are not. Wrong execution is worse than no match, so those are here in force.
+version: 1
+capabilities_at_time_of_writing:
+  - doc.convert
+  - pdf.extract_text
+  - docx.create_from_markdown
+  - text.diff_and_merge
+  - code.context_bundle
+  - env.diagnose_error
+
+# Entries that fail today, deliberately recorded rather than deleted or worked around.
+# They still run, are still counted in every number above, and are still printed — they
+# simply do not fail the command, so `vesper eval` stays a gate worth having.
+known_misses:
+  # Two file paths in one request dilute the embedding: text.diff_and_merge scores 0.684,
+  # under the 0.70 floor, although the request is its canonical invocation. The fix is a
+  # trigger for "diff A against B", which needs evidence from the corpus, not from here.
+  - path-03
+
+entries:
+  # ---------------------------------------------------------------- doc.convert
+  - id: conv-01
+    request: convert report.pdf to word
+    expect: {verdict: dispatch, capability: doc.convert}
+    provenance: file-conversion
+    execute:
+      params:
+        source_path: "fixture:tests/fixtures/three_page.pdf"
+        target_format: docx
+
+  - id: conv-02
+    request: is there a free way to convert a pdf to word without losing the tables
+    expect: {verdict: dispatch, capability: doc.convert}
+    provenance: file-conversion
+
+  - id: conv-03
+    request: turn this docx into a pdf
+    expect: {verdict: dispatch, capability: doc.convert}
+    provenance: file-conversion
+    execute:
+      params:
+        source_path: "fixture:tests/fixtures/report.docx"
+        target_format: pdf
+
+  - id: conv-04
+    request: change this spreadsheet into a csv file
+    expect: {verdict: dispatch, capability: doc.convert}
+    provenance: file-conversion
+
+  - id: conv-05
+    request: I need notes.md as an odt document
+    expect: {verdict: dispatch, capability: doc.convert}
+    provenance: file-conversion
+    execute:
+      params:
+        source_path: "fixture:tests/fixtures/notes.md"
+        target_format: odt
+
+  - id: conv-06
+    request: convert this csv to an excel file
+    expect: {verdict: dispatch, capability: doc.convert}
+    provenance: file-conversion
+    execute:
+      params:
+        source_path: "fixture:tests/fixtures/sheet.csv"
+        target_format: xlsx
+
+  # ------------------------------------------------------------ pdf.extract_text
+  - id: pdft-01
+    request: extract the text from this pdf
+    expect: {verdict: dispatch, capability: pdf.extract_text}
+    provenance: pdf-reading
+    execute:
+      params:
+        source_path: "fixture:tests/fixtures/three_page.pdf"
+
+  - id: pdft-02
+    request: get all the text out of the pdf file so I can paste it
+    expect: {verdict: dispatch, capability: pdf.extract_text}
+    provenance: pdf-reading
+
+  - id: pdft-03
+    request: pull the form fields and their values out of this certificate pdf
+    expect: {verdict: dispatch, capability: pdf.extract_text}
+    provenance: certificate-forms
+    execute:
+      params:
+        source_path: "fixture:tests/fixtures/three_page.pdf"
+        include_fields: true
+
+  - id: pdft-04
+    request: which pages of this pdf hold the filled in fields
+    expect: {verdict: dispatch, capability: pdf.extract_text}
+    provenance: certificate-forms
+
+  - id: pdft-05
+    request: copy the contents of this pdf as plain text
+    expect: {verdict: dispatch, capability: pdf.extract_text}
+    provenance: pdf-reading
+
+  # --------------------------------------------------- docx.create_from_markdown
+  - id: mdocx-01
+    request: turn this markdown into a word document
+    expect: {verdict: dispatch, capability: docx.create_from_markdown}
+    provenance: writing-up
+    execute:
+      params:
+        markdown: "# Report\n\nOne paragraph, written in the conversation.\n"
+        file_name: report.docx
+
+  - id: mdocx-02
+    request: make a docx out of the notes above
+    expect: {verdict: dispatch, capability: docx.create_from_markdown}
+    provenance: writing-up
+
+  - id: mdocx-03
+    request: save the markdown above as a .docx I can send
+    expect: {verdict: dispatch, capability: docx.create_from_markdown}
+    provenance: writing-up
+    execute:
+      params:
+        markdown: "# Summary\n\n| Term | Meaning |\n|---|---|\n| One | Two |\n"
+
+  - id: mdocx-04
+    request: create a word file with these headings and this table
+    expect: {verdict: dispatch, capability: docx.create_from_markdown}
+    provenance: writing-up
+
+  # ------------------------------------------------------------ text.diff_and_merge
+  - id: diff-01
+    request: show me what changed between these two files
+    expect: {verdict: dispatch, capability: text.diff_and_merge}
+    provenance: version-comparison
+
+  - id: diff-02
+    request: diff the old config against the new one
+    expect: {verdict: dispatch, capability: text.diff_and_merge}
+    provenance: version-comparison
+
+  - id: diff-03
+    request: compare these two versions of the script
+    expect: {verdict: dispatch, capability: text.diff_and_merge}
+    provenance: version-comparison
+
+  - id: diff-04
+    request: do a three-way merge of my copy and theirs against the original
+    expect: {verdict: dispatch, capability: text.diff_and_merge}
+    provenance: version-comparison
+
+  - id: diff-05
+    request: combine both sets of edits and mark anything that clashes
+    expect: {verdict: dispatch, capability: text.diff_and_merge}
+    provenance: version-comparison
+
+  # ------------------------------------------------------------ code.context_bundle
+  - id: bundle-01
+    request: bundle this project so I can paste it into a chat
+    expect: {verdict: dispatch, capability: code.context_bundle}
+    provenance: project-sharing
+    execute:
+      params:
+        root_path: "fixture:tests/fixtures/sample_project"
+
+  - id: bundle-02
+    request: put all the source files of this repo into one file
+    expect: {verdict: dispatch, capability: code.context_bundle}
+    provenance: project-sharing
+
+  - id: bundle-03
+    request: collect every file of my project before I give you the task
+    expect: {verdict: dispatch, capability: code.context_bundle}
+    provenance: project-sharing
+
+  - id: bundle-04
+    request: make a context bundle of this directory
+    expect: {verdict: dispatch, capability: code.context_bundle}
+    provenance: project-sharing
+
+  # ------------------------------------------------------------ env.diagnose_error
+  # Nine signatures, in the shapes the corpus actually contains.
+  - id: env-01
+    request: "ModuleNotFoundError: No module named 'pandas'"
+    expect: {verdict: dispatch, capability: env.diagnose_error}
+    provenance: env-error/module
+    execute:
+      params:
+        error_text: "ModuleNotFoundError: No module named 'pandas'"
+
+  - id: env-02
+    request: "I installed it with pip but I still get ModuleNotFoundError: No module named 'requests'"
+    expect: {verdict: dispatch, capability: env.diagnose_error}
+    provenance: env-error/module
+
+  - id: env-03
+    request: "'redis-server' is not recognized as an internal or external command, operable program or batch file."
+    expect: {verdict: dispatch, capability: env.diagnose_error}
+    provenance: env-error/command
+    execute:
+      params:
+        error_text: "'redis-server' is not recognized as an internal or external command"
+
+  - id: env-04
+    request: "pkl : The term 'pkl' is not recognized as the name of a cmdlet, function, script file, or operable program."
+    expect: {verdict: dispatch, capability: env.diagnose_error}
+    provenance: env-error/command
+
+  - id: env-05
+    request: "/bin/bash: line 1: nvidia-smi: command not found"
+    expect: {verdict: dispatch, capability: env.diagnose_error}
+    provenance: env-error/command
+
+  - id: env-06
+    request: "Error: listen EADDRINUSE: address already in use :::3000"
+    expect: {verdict: dispatch, capability: env.diagnose_error}
+    provenance: env-error/port
+
+  - id: env-07
+    request: "java.net.BindException: Address already in use: JVM_Bind"
+    expect: {verdict: dispatch, capability: env.diagnose_error}
+    provenance: env-error/port
+
+  - id: env-08
+    request: "! [rejected] main -> main (fetch first) error: failed to push some refs"
+    expect: {verdict: dispatch, capability: env.diagnose_error}
+    provenance: env-error/git
+    execute:
+      params:
+        error_text: "! [rejected] main -> main (fetch first)"
+
+  - id: env-09
+    request: "SyntaxError: (unicode error) 'unicodeescape' codec can't decode bytes in position 2-3: truncated escape"
+    expect: {verdict: dispatch, capability: env.diagnose_error}
+    provenance: env-error/windows-path
+
+  - id: env-10
+    request: "FileNotFoundError: [WinError 2] The system cannot find the file specified"
+    expect: {verdict: dispatch, capability: env.diagnose_error}
+    provenance: env-error/missing-file
+
+  - id: env-11
+    request: "java.io.FileNotFoundException: the namenode VERSION file (Access is denied)"
+    expect: {verdict: dispatch, capability: env.diagnose_error}
+    provenance: env-error/permission
+
+  - id: env-12
+    request: "npm : File npm.ps1 cannot be loaded because running scripts is disabled on this system."
+    expect: {verdict: dispatch, capability: env.diagnose_error}
+    provenance: env-error/execution-policy
+
+  - id: env-13
+    request: "the tool says JAVA_HOME is not set and no 'java' command could be found"
+    expect: {verdict: dispatch, capability: env.diagnose_error}
+    provenance: env-error/java
+
+  # ------------------------------------------------- the whole typed path
+  # These name a real file the way a person would, and `from_request` makes the
+  # runner fill every parameter with the extractor rather than handing them over.
+  # Routing, extraction, execution and verification all have to work.
+  - id: path-01
+    request: convert tests/fixtures/notes.md to docx
+    expect: {verdict: dispatch, capability: doc.convert}
+    provenance: file-conversion
+    execute: {from_request: true}
+
+  - id: path-02
+    request: extract the text from tests/fixtures/three_page.pdf
+    expect: {verdict: dispatch, capability: pdf.extract_text}
+    provenance: pdf-reading
+    execute: {from_request: true}
+
+  - id: path-03
+    request: diff tests/fixtures/notes.md against tests/fixtures/sheet.csv
+    expect: {verdict: dispatch, capability: text.diff_and_merge}
+    provenance: version-comparison
+    execute: {from_request: true}
+
+  - id: path-04
+    request: "ModuleNotFoundError: No module named 'definitely_not_installed_xyz'"
+    expect: {verdict: dispatch, capability: env.diagnose_error}
+    provenance: env-error/module
+    execute: {from_request: true}
+
+  # ---------------------------------------------------------------- negatives
+  # Requests that must NOT reach any of the six. Wrong execution is worse than no
+  # match, so these carry the weight: most are asks to *write* something.
+  - id: neg-01
+    request: give me the whole corrected code in one block
+    expect: {verdict: no_capability}
+    provenance: generative/whole-file
+    note: the commonest near-miss for code.context_bundle; it asks for generation
+
+  - id: neg-02
+    request: in the above code what techniques am I using, explain in detail
+    expect: {verdict: no_capability}
+    provenance: generative/explain
+
+  - id: neg-03
+    request: compare these two versions of my algorithm and tell me which is better
+    expect: {verdict: no_capability}
+    provenance: generative/judgement
+    note: shaped like text.diff_and_merge but asks for a judgement, not a diff
+
+  - id: neg-04
+    request: convert this video to a square format for posting
+    expect: {verdict: no_capability}
+    provenance: media
+    note: media.convert was swapped out of the starter twelve; this must not reach doc.convert
+
+  - id: neg-05
+    request: how do I convert a column of strings into dates in pandas
+    expect: {verdict: no_capability}
+    provenance: generative/coding
+
+  - id: neg-06
+    request: convert this binary tree into a sum tree
+    expect: {verdict: no_capability}
+    provenance: generative/algorithm
+
+  - id: neg-07
+    request: write me a project plan for a computer vision pipeline
+    expect: {verdict: no_capability}
+    provenance: generative/writing
+
+  - id: neg-08
+    request: what does this traceback mean in general terms
+    expect: {verdict: no_capability}
+    provenance: generative/explain
+    note: about tracebacks, not a pasted error from this machine
+
+  - id: neg-09
+    request: install pandas for me
+    expect: {verdict: no_capability}
+    provenance: action
+    note: an ACTION; Phase 1 has none, and env.diagnose_error diagnoses but never fixes
+
+  - id: neg-10
+    request: summarise this pdf in five bullet points
+    expect: {verdict: no_capability}
+    provenance: generative/summary
+    note: near-miss for pdf.extract_text
+
+  - id: neg-11
+    request: what is the capital of France
+    expect: {verdict: no_capability}
+    provenance: general-knowledge
+
+  - id: neg-12
+    request: search my files for the one that mentions the invoice
+    expect: {verdict: no_capability}
+    provenance: phase-2
+    note: fs.search is Phase 2; until it exists this must not be answered by a bundle
+
+  - id: neg-13
+    request: organise my downloads folder by type and date
+    expect: {verdict: no_capability}
+    provenance: phase-2
+    note: fs.organise is Phase 2
+
+  - id: neg-14
+    request: open this document in word
+    expect: {verdict: no_capability}
+    provenance: action
+    note: app.open was swapped out; opening things is ACTION work

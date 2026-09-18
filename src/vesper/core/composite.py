@@ -1,0 +1,503 @@
+"""Running a COMPOSITE: validate the whole plan, then execute step by step, resumably.
+
+A COMPOSITE is a named chain of capabilities (orchestration skill section 7). Two
+rules from that skill decide the shape of this module:
+
+- **A plan that fails validation is never partially executed.** Every check — the
+  capabilities exist and can run in this phase, every ``$ref`` resolves to an earlier
+  output of the right type, the chain has no cycle, required parameters are present,
+  the declared side effects are not understated — runs before the first step.
+- **On failure, resume; never restart.** The workspace is checkpointed after every
+  step. Running the same task again skips steps whose outputs are still intact and
+  reruns only from the failed step. Re-running a step that already succeeded wastes
+  time and, once steps have side effects, does damage.
+
+Steps run one at a time in dependency order. Parallel branches wait for a real
+composite that needs them; the plan format already allows it.
+"""
+
+import json
+import time
+import uuid
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+from vesper.capabilities.registry import Registry
+from vesper.capabilities.spec import CapabilityClass, CapabilitySpec, Status, Step
+from vesper.core.enums import Sensitivity, SideEffectLevel, Tier
+from vesper.core.executor import Execution, Executor, ParameterError, validate_params
+from vesper.core.paths import data_dir
+from vesper.core.workspace import (
+    CHECKPOINT_FILE,
+    ArtifactType,
+    Workspace,
+    WorkspaceError,
+    accepts,
+    artifact_type_for,
+    raise_sensitivity,
+    references_in,
+)
+from vesper.memory.traces import TraceRecord
+from vesper.verify import verify
+
+INPUT = "input"  # produced_by for a composite's own parameters
+_EFFECT_ORDER = tuple(SideEffectLevel)  # the enum is declared lowest to highest
+
+
+class CompositeStatus(StrEnum):
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"  # a step did not succeed; running the task again resumes there
+    INVALID = "invalid"  # the plan or the call is wrong; nothing ran
+    REFUSED = "refused"  # a resume that would be unsafe; nothing ran
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedStep:
+    step: Step
+    spec: CapabilitySpec
+    depends_on: tuple[str, ...]  # step ids
+    bindings: Mapping[str, str]  # artifact name -> output field it binds
+
+
+@dataclass(frozen=True, slots=True)
+class Plan:
+    composite: CapabilitySpec
+    steps: tuple[PlannedStep, ...]  # dependency order
+    aggregate_side_effects: SideEffectLevel
+
+
+@dataclass(frozen=True, slots=True)
+class StepRun:
+    step_id: str
+    capability_id: str
+    reused: bool  # completed in an earlier run of this task and still intact
+    execution: Execution | None = None
+
+    @property
+    def succeeded(self) -> bool:
+        return self.reused or (self.execution is not None and self.execution.succeeded)
+
+
+@dataclass(frozen=True, slots=True)
+class CompositeRun:
+    capability_id: str
+    capability_version: str
+    task_id: str
+    status: CompositeStatus
+    reason: str
+    steps: tuple[StepRun, ...] = ()
+    result: Mapping[str, Any] | None = None
+    inputs: Mapping[str, Any] | None = None
+    aggregate_side_effects: SideEffectLevel | None = None
+    task_directory: Path | None = None
+    duration_ms: float = 0.0
+
+    @property
+    def succeeded(self) -> bool:
+        return self.status is CompositeStatus.SUCCEEDED
+
+    def as_trace_fields(self) -> dict[str, Any]:
+        executed = [run for run in self.steps if run.execution is not None]
+        fields: dict[str, Any] = {
+            "executed": f"{self.capability_id}@{self.capability_version}",
+            "tier": Tier.TOOL,  # Phase 1 composites are tool-only
+            "params_json": dict(self.inputs or {}),
+            "plan_json": {
+                "task_id": self.task_id,
+                "aggregate_side_effects": (
+                    str(self.aggregate_side_effects) if self.aggregate_side_effects else None
+                ),
+                "steps": [
+                    {
+                        "id": run.step_id,
+                        "capability": run.capability_id,
+                        "reused": run.reused,
+                        "status": ("reused" if run.reused else str(run.execution.status)),
+                    }
+                    for run in self.steps
+                ],
+            },
+            "latency_ms_total": int(self.duration_ms),
+            "repaired": any(len(run.execution.attempts) > 1 for run in executed),
+            "escalated": False,
+            "error": None if self.succeeded else self.reason,
+        }
+        if self.result is not None:
+            encoded = json.dumps(self.result, ensure_ascii=False, sort_keys=True, default=str)
+            fields["output_text"] = encoded
+            fields["output_preview"] = encoded[:500]
+        return fields
+
+    def step_records(self, parent: TraceRecord) -> list[TraceRecord]:
+        """A child row per step executed in this run, each with its attempts beneath.
+
+        Reused steps get no rows: they were traced by the run that executed them.
+        """
+        records: list[TraceRecord] = []
+        for run in self.steps:
+            if run.execution is None:
+                continue
+            step_record = TraceRecord(
+                entry_point=parent.entry_point,
+                parent_id=parent.id,
+                session_id=parent.session_id,
+                sensitivity=parent.sensitivity,
+                retention_class=parent.retention_class,
+                **run.execution.as_trace_fields(),
+            )
+            records.append(step_record)
+            records.extend(run.execution.attempt_records(step_record))
+        return records
+
+
+# ---------------------------------------------------------------------- validation
+def plan_composite(
+    composite: CapabilitySpec,
+    registry: Registry,
+    *,
+    sensitivity: Sensitivity = Sensitivity.NORMAL,
+) -> tuple[Plan | None, list[str]]:
+    """Check a COMPOSITE completely. Returns (plan, []) or (None, every problem)."""
+    problems: list[str] = []
+    if composite.capability_class is not CapabilityClass.COMPOSITE:
+        return None, [f"{composite.id} is a {composite.capability_class}, not a COMPOSITE"]
+    if composite.status is not Status.ACTIVE:
+        return None, [f"{composite.id} is {composite.status} and is not run"]
+
+    input_types = {
+        name: input_artifact_type(prop)
+        for name, prop in composite.input_schema.get("properties", {}).items()
+    }
+    artifact_types: dict[str, ArtifactType] = dict(input_types)
+    producer: dict[str, str] = {}  # artifact name -> step id
+    specs: dict[str, CapabilitySpec] = {}
+    bindings: dict[str, dict[str, str]] = {}
+
+    # Pass 1: every step's capability, and what each step binds.
+    for step in composite.steps:
+        spec = registry.by_id.get(step.capability)
+        if spec is None:
+            problems.append(f"step {step.id}: no capability {step.capability}")
+            continue
+        specs[step.id] = spec
+        if spec.status is not Status.ACTIVE:
+            problems.append(f"step {step.id}: {spec.id} is {spec.status}")
+        if spec.capability_class is not CapabilityClass.TOOL:
+            problems.append(
+                f"step {step.id}: {spec.id} is a {spec.capability_class}; Phase 1 composites "
+                "run TOOL steps only"
+            )
+        if not spec.allows(sensitivity):
+            problems.append(
+                f"step {step.id}: {spec.id} may not see {sensitivity} content "
+                f"(its ceiling is {spec.max_sensitivity})"
+            )
+
+        outputs: Mapping[str, Any] = spec.output_schema.get("properties", {})
+        bound: dict[str, str] = {}
+        if len(outputs) == 1 and len(step.produces) == 1:
+            ((field_name, _),) = outputs.items()
+            bound[step.produces[0]] = field_name
+        else:
+            for name in step.produces:
+                if name in outputs:
+                    bound[name] = name
+                else:
+                    problems.append(
+                        f"step {step.id}: produces {name!r}, which is not an output of "
+                        f"{spec.id} ({', '.join(outputs) or 'none'})"
+                    )
+        for name, field_name in bound.items():
+            if name in input_types:
+                problems.append(f"step {step.id}: ${name} would shadow a composite input")
+            elif name in producer:
+                problems.append(
+                    f"step {step.id}: ${name} is also produced by step {producer[name]}"
+                )
+            else:
+                producer[name] = step.id
+                artifact_types[name] = artifact_type_for(outputs[field_name].get("type"))
+        bindings[step.id] = bound
+
+    # Pass 2: references, types, required parameters, dependencies.
+    depends: dict[str, set[str]] = {}
+    for step in composite.steps:
+        spec = specs.get(step.id)
+        if spec is None:
+            continue
+        properties: Mapping[str, Any] = spec.input_schema.get("properties", {})
+        depends[step.id] = set()
+        for parameter, value in step.params.items():
+            if parameter not in properties:
+                problems.append(f"step {step.id}: {spec.id} has no parameter {parameter}")
+                continue
+            for name in references_in(value):
+                if name not in artifact_types:
+                    problems.append(f"step {step.id}: ${name} is produced by nothing")
+                    continue
+                if name in producer:
+                    if producer[name] == step.id:
+                        problems.append(f"step {step.id}: ${name} refers to its own output")
+                        continue
+                    depends[step.id].add(producer[name])
+                whole = isinstance(value, str) and references_in(value) == [name]
+                expected = properties[parameter].get("type") if whole else None
+                if expected is not None and not accepts(expected, artifact_types[name]):
+                    problems.append(
+                        f"step {step.id}: {parameter} expects {expected} but ${name} "
+                        f"is {artifact_types[name]}"
+                    )
+        for required in spec.input_schema.get("required", ()):
+            if required not in step.params and "default" not in properties.get(required, {}):
+                problems.append(f"step {step.id}: {spec.id} needs {required}, which is not given")
+
+    for output in composite.output_schema.get("properties", {}):
+        if output not in artifact_types:
+            problems.append(f"output {output!r} is not produced by any step or given as input")
+
+    order = _dependency_order([s.id for s in composite.steps if s.id in specs], depends, problems)
+
+    aggregate = SideEffectLevel.NONE
+    for spec in specs.values():
+        if _EFFECT_ORDER.index(spec.side_effects) > _EFFECT_ORDER.index(aggregate):
+            aggregate = spec.side_effects
+    if _EFFECT_ORDER.index(composite.side_effects) < _EFFECT_ORDER.index(aggregate):
+        problems.append(
+            f"{composite.id} declares side_effects {composite.side_effects}, but its steps "
+            f"reach {aggregate}; a composite may not understate what it does"
+        )
+
+    if problems:
+        return None, problems
+    by_id = {step.id: step for step in composite.steps}
+    planned = tuple(
+        PlannedStep(by_id[i], specs[i], tuple(sorted(depends[i])), bindings[i]) for i in order
+    )
+    return Plan(composite, planned, aggregate), []
+
+
+def _dependency_order(
+    ids: list[str], depends: Mapping[str, set[str]], problems: list[str]
+) -> list[str]:
+    """Declared order where possible, dependencies first; a cycle is a problem."""
+    ordered: list[str] = []
+    state: dict[str, str] = {}
+
+    def visit(step_id: str, trail: tuple[str, ...]) -> None:
+        if state.get(step_id) == "done":
+            return
+        if state.get(step_id) == "visiting":
+            cycle = " -> ".join((*trail[trail.index(step_id) :], step_id))
+            problems.append(f"steps form a cycle: {cycle}")
+            return
+        state[step_id] = "visiting"
+        for dependency in sorted(depends.get(step_id, ())):
+            visit(dependency, (*trail, step_id))
+        state[step_id] = "done"
+        ordered.append(step_id)
+
+    for step_id in ids:
+        visit(step_id, ())
+    return ordered
+
+
+# ---------------------------------------------------------------------- execution
+@dataclass(slots=True)
+class CompositeRunner:
+    executor: Executor
+    registry: Registry
+    tasks_root: Path | None = None  # default: data/tasks
+
+    def run(
+        self,
+        composite: CapabilitySpec,
+        params: Mapping[str, Any],
+        *,
+        task_id: str | None = None,
+        sensitivity: Sensitivity = Sensitivity.NORMAL,
+    ) -> CompositeRun:
+        started = time.perf_counter()
+        task_id = task_id or uuid.uuid4().hex
+
+        def finish(status: CompositeStatus, reason: str, **extra: Any) -> CompositeRun:
+            return CompositeRun(
+                capability_id=composite.id,
+                capability_version=composite.version,
+                task_id=task_id,
+                status=status,
+                reason=reason,
+                duration_ms=(time.perf_counter() - started) * 1000,
+                **extra,
+            )
+
+        plan, problems = plan_composite(composite, self.registry, sensitivity=sensitivity)
+        if plan is None:
+            return finish(
+                CompositeStatus.INVALID, f"{composite.id} cannot run: " + "; ".join(problems)
+            )
+        try:
+            inputs = validate_params(composite, params)
+        except ParameterError as error:
+            return finish(
+                CompositeStatus.INVALID,
+                f"{composite.id} was called with parameters it cannot use: {error}",
+                aggregate_side_effects=plan.aggregate_side_effects,
+            )
+
+        task_directory = (self.tasks_root or data_dir() / "tasks") / task_id
+        common = {
+            "inputs": inputs,
+            "aggregate_side_effects": plan.aggregate_side_effects,
+            "task_directory": task_directory,
+        }
+
+        workspace, refusal = self._open_workspace(
+            plan, inputs, task_directory, task_id, sensitivity
+        )
+        if workspace is None:
+            return finish(CompositeStatus.REFUSED, refusal, **common)
+
+        executor = replace(self.executor, runs_root=task_directory / "runs")
+        runs: list[StepRun] = []
+        for planned in plan.steps:
+            step = planned.step
+            if step.id in workspace.completed:
+                runs.append(StepRun(step.id, planned.spec.id, reused=True))
+                continue
+            try:
+                resolved = workspace.resolve(step.params, planned.spec.input_schema)
+            except WorkspaceError as error:
+                return finish(
+                    CompositeStatus.FAILED,
+                    f"step {step.id} ({planned.spec.id}) could not read its inputs: {error}",
+                    steps=tuple(runs), **common,
+                )  # fmt: skip
+
+            execution = executor.execute(
+                planned.spec, resolved, run_id=f"{step.id}-{uuid.uuid4().hex[:12]}"
+            )
+            runs.append(StepRun(step.id, planned.spec.id, reused=False, execution=execution))
+            if not execution.succeeded:
+                workspace.checkpoint()
+                return finish(
+                    CompositeStatus.FAILED,
+                    f"step {step.id} ({planned.spec.id}) did not succeed: {execution.reason}. "
+                    f"Running task {task_id} again resumes from this step.",
+                    steps=tuple(runs), **common,
+                )  # fmt: skip
+
+            consumed = [name for value in step.params.values() for name in references_in(value)]
+            derived = raise_sensitivity(sensitivity, workspace.sensitivity_of(consumed))
+            outputs = planned.spec.output_schema.get("properties", {})
+            try:
+                for name, field_name in planned.bindings.items():
+                    if field_name not in execution.result:
+                        raise WorkspaceError([f"its result has no {field_name} for ${name}"])
+                    workspace.bind(
+                        name,
+                        execution.result[field_name],
+                        artifact_type=artifact_type_for(outputs[field_name].get("type")),
+                        produced_by=planned.spec.id,
+                        step_id=step.id,
+                        sensitivity=derived,
+                    )
+            except WorkspaceError as error:
+                workspace.discard_step(step.id)  # never keep half of a step's outputs
+                workspace.checkpoint()
+                return finish(
+                    CompositeStatus.FAILED,
+                    f"step {step.id} ({planned.spec.id}) succeeded but its output could not "
+                    f"be used: {error}",
+                    steps=tuple(runs), **common,
+                )  # fmt: skip
+            workspace.completed.append(step.id)
+            workspace.checkpoint()
+
+        result = {
+            name: workspace.artifacts[name].value
+            for name in composite.output_schema.get("properties", {})
+        }
+        # Every step passed its own checks; the composite's promise is checked too
+        # (invariant 2). No repair here: the steps already had theirs.
+        verification = verify(composite, result, inputs)
+        if not verification.passed:
+            return finish(
+                CompositeStatus.FAILED,
+                verification.diagnosis(),
+                steps=tuple(runs), **common,
+            )  # fmt: skip
+        reused = sum(run.reused for run in runs)
+        note = f" ({reused} step(s) reused from an earlier run)" if reused else ""
+        return finish(
+            CompositeStatus.SUCCEEDED,
+            f"{composite.id} succeeded{note}",
+            steps=tuple(runs), result=result, **common,
+        )  # fmt: skip
+
+    def _open_workspace(
+        self,
+        plan: Plan,
+        inputs: Mapping[str, Any],
+        task_directory: Path,
+        task_id: str,
+        sensitivity: Sensitivity,
+    ) -> tuple[Workspace | None, str]:
+        """A fresh workspace, or a verified resume of an earlier one."""
+        if not (task_directory / CHECKPOINT_FILE).exists():
+            workspace = Workspace(task_id, task_directory)
+            workspace.inputs = dict(inputs)
+            properties = plan.composite.input_schema.get("properties", {})
+            for name, value in inputs.items():
+                workspace.bind(
+                    name,
+                    value,
+                    artifact_type=input_artifact_type(properties[name]),
+                    produced_by=INPUT,
+                    step_id=None,
+                    sensitivity=sensitivity,
+                )
+            workspace.checkpoint()
+            return workspace, ""
+
+        workspace = Workspace.load(task_directory)
+        if workspace.inputs != dict(inputs):
+            return None, (
+                f"task {task_id} was started with different inputs; resuming it would mix "
+                "two tasks' results. Start a new task instead"
+            )
+        stale = set(workspace.stale())
+        changed_inputs = sorted(
+            name for name in stale if workspace.artifacts[name].produced_by == INPUT
+        )
+        if changed_inputs:
+            return None, (
+                f"task {task_id}: input file(s) {', '.join(changed_inputs)} changed since the "
+                "task started, so its earlier results no longer apply. Start a new task instead"
+            )
+
+        # A step whose output changed or vanished runs again, and so does everything
+        # downstream of it: their inputs are about to change.
+        invalid: set[str] = set()
+        for planned in plan.steps:
+            produced_stale = any(name in stale for name in planned.bindings)
+            upstream_invalid = any(dep in invalid for dep in planned.depends_on)
+            if planned.step.id not in workspace.completed or produced_stale or upstream_invalid:
+                invalid.add(planned.step.id)
+        for step_id in invalid:
+            workspace.discard_step(step_id)
+        workspace.checkpoint()
+        return workspace, ""
+
+
+def input_artifact_type(prop: Mapping[str, Any]) -> ArtifactType:
+    """A composite input that names an existing file is a FILE artifact.
+
+    Binding it as text would skip hashing, and a resumed task could not tell that the
+    file it started from has since changed.
+    """
+    if prop.get("format") == "file-path" and prop.get("must_exist"):
+        return ArtifactType.FILE
+    return artifact_type_for(prop.get("type"))

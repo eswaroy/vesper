@@ -1,0 +1,240 @@
+"""Filling a capability's parameters from a typed request, deterministically.
+
+"convert report.pdf to word" has to become ``{"source_path": "C:/…/report.pdf",
+"target_format": "docx"}`` before anything can run. Phase 3 gets a schema-constrained
+model for this; Phase 1 does not need one, because the parameters the starter tools
+take are paths, formats, and the request itself.
+
+Three rules keep it honest:
+
+- **Ask rather than guess.** Every value not found is *reported*, never invented. A
+  wrong path is a wrong file read or written, and the asymmetry is total.
+- **A named path must exist.** A request mentioning ``report.pdf`` when no such file
+  is in the working directory is a missing parameter, not a guess at what was meant.
+- **Ambiguity is a miss.** Two plausible target formats in one request means the
+  request is asked about, not resolved by preferring the first.
+
+Where a value comes from is declared in the spec (``source:``) or inferred from the
+property's ``format`` and ``enum``. The extractor never contains a capability id.
+"""
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+# Everyday words for file formats. Keys are what people type, values what specs use.
+FORMAT_WORDS: dict[str, str] = {
+    "word": "docx",
+    "word document": "docx",
+    "docx": "docx",
+    "doc": "doc",
+    "pdf": "pdf",
+    "excel": "xlsx",
+    "spreadsheet": "xlsx",
+    "xlsx": "xlsx",
+    "csv": "csv",
+    "powerpoint": "pptx",
+    "slides": "pptx",
+    "pptx": "pptx",
+    "markdown": "md",
+    "md": "md",
+    "text": "txt",
+    "plain text": "txt",
+    "txt": "txt",
+    "html": "html",
+    "web page": "html",
+    "odt": "odt",
+    "ods": "ods",
+    "odp": "odp",
+    "rtf": "rtf",
+    "open document": "odt",
+}
+# "convert X to word": what follows these is the destination, and wins over any other
+# format word in the sentence (which is usually the source file's own extension).
+DESTINATION_WORDS = ("into", "to", "as", "in")
+# "convert this to word or pdf" offers two destinations and must be asked about, so a
+# conjunction after a destination keeps counting as one.
+CONJUNCTIONS = ("or", "and", "or,", "and,", ",")
+_PATH_LIKE = re.compile(r"""["']([^"']+)["']|(\S*[/\\]\S+|\S+\.[A-Za-z0-9]{1,6})""")
+_TRAILING = ".,;:!?)]}"
+
+
+@dataclass(frozen=True, slots=True)
+class Extraction:
+    """What could be filled in, and what could not."""
+
+    params: dict[str, Any] = field(default_factory=dict)
+    missing: tuple[str, ...] = ()
+    problems: tuple[str, ...] = ()  # one sentence per missing value, for the person
+    notes: tuple[str, ...] = ()  # how each value was found, for the trace
+
+    @property
+    def complete(self) -> bool:
+        return not self.missing
+
+
+def extract(spec, text: str, *, cwd: Path | None = None) -> Extraction:
+    """Fill ``spec``'s parameters from ``text``. Never raises; reports instead."""
+    cwd = cwd or Path.cwd()
+    schema = spec.input_schema
+    properties: dict[str, Any] = dict(schema.get("properties", {}))
+    required = set(schema.get("required", []))
+
+    paths = _paths_in(text, cwd)
+    formats = _formats_in(text, paths.consumed)
+
+    params: dict[str, Any] = {}
+    missing: list[str] = []
+    problems: list[str] = []
+    notes: list[str] = []
+
+    for name, prop in properties.items():
+        source = prop.get("source") or _infer_source(prop)
+        value, note, problem = _value_for(name, prop, source, text, cwd, paths, formats)
+        if value is not None:
+            params[name] = value
+            notes.append(note)
+            continue
+        if "default" in prop and name not in required:
+            continue  # the spec already says what to do without it
+        if name in required:
+            missing.append(name)
+            problems.append(problem or f"{name} was not in the request")
+
+    return Extraction(
+        params=params,
+        missing=tuple(missing),
+        problems=tuple(problems),
+        notes=tuple(notes),
+    )
+
+
+# ------------------------------------------------------------------ one property
+def _value_for(
+    name: str, prop: dict, source: str | None, text: str, cwd: Path, paths, formats
+) -> tuple[Any, str, str]:
+    if source == "request_text":
+        return text, f"{name}: the request itself", ""
+
+    if source == "working_directory":
+        return str(cwd), f"{name}: the current directory ({cwd})", ""
+
+    if source == "path_in_request":
+        wants_dir = prop.get("format") == "dir-path"
+        candidate = paths.take(directory=wants_dir)
+        if candidate is None:
+            if paths.rejected:
+                rejected = paths.rejected[0]
+                return None, "", f"{rejected} is not in {cwd}"
+            kind = "folder" if wants_dir else "file"
+            return None, "", f"the request names no {kind} for {name}"
+        return str(candidate), f"{name}: {candidate}", ""
+
+    if source == "format_in_request":
+        allowed = [str(choice) for choice in prop.get("enum", [])]
+        usable = [value for value in formats.values if not allowed or value in allowed]
+        if not usable:
+            return None, "", f"the request does not say which format for {name}"
+        if len(set(usable)) > 1:
+            return None, "", f"the request names more than one format ({', '.join(usable)})"
+        return usable[0], f"{name}: {usable[0]} (from {formats.word_for(usable[0])})", ""
+
+    return None, "", ""
+
+
+def _infer_source(prop: dict) -> str | None:
+    """No ``source`` in the spec: derive one from the shape of the property."""
+    if prop.get("format") in {"file-path", "dir-path"}:
+        return "path_in_request"
+    if prop.get("enum"):
+        return "format_in_request"
+    return None
+
+
+# ------------------------------------------------------------------ paths
+@dataclass(slots=True)
+class _Paths:
+    """Paths named in the request, handed out in the order they were written."""
+
+    found: list[Path]
+    rejected: list[str]  # named, but not on disk: reported, never silently dropped
+    consumed: set[str]  # the raw text of every path-like token, for format matching
+
+    def take(self, *, directory: bool) -> Path | None:
+        for position, candidate in enumerate(self.found):
+            if candidate.is_dir() == directory:
+                return self.found.pop(position)
+        return None
+
+
+def _paths_in(text: str, cwd: Path) -> _Paths:
+    found: list[Path] = []
+    rejected: list[str] = []
+    consumed: set[str] = set()
+    for match in _PATH_LIKE.finditer(text):
+        raw = (match.group(1) or match.group(2) or "").rstrip(_TRAILING)
+        if not raw or raw in consumed:
+            continue
+        consumed.add(raw)
+        candidate = Path(raw)
+        resolved = candidate if candidate.is_absolute() else (cwd / candidate)
+        if resolved.exists():
+            found.append(resolved.resolve())
+        else:
+            rejected.append(raw)
+    return _Paths(found=found, rejected=rejected, consumed=consumed)
+
+
+# ------------------------------------------------------------------ formats
+@dataclass(slots=True)
+class _Formats:
+    values: list[str]
+    words: dict[str, str]
+
+    def word_for(self, value: str) -> str:
+        return self.words.get(value, value)
+
+
+def _formats_in(text: str, path_tokens: set[str]) -> _Formats:
+    """Format words in the request, ignoring the extensions of paths it names.
+
+    "convert report.pdf to word" mentions pdf only as the *source*, so counting it
+    would make the request look ambiguous and send a clear ask back as a question.
+    """
+    cleaned = text
+    for token in path_tokens:
+        cleaned = cleaned.replace(token, " ")
+    lowered = f" {cleaned.lower()} "
+
+    destination: list[tuple[int, str, str]] = []
+    conjoined: list[tuple[int, str, str]] = []
+    anywhere: list[tuple[int, str, str]] = []
+    for word, value in FORMAT_WORDS.items():
+        for match in re.finditer(rf"(?<![\w.]){re.escape(word)}(?![\w])", lowered):
+            before = lowered[: match.start()].rstrip()
+            preceded_by = before.rsplit(" ", 1)[-1] if before else ""
+            if preceded_by in DESTINATION_WORDS:
+                destination.append((match.start(), value, word))
+            elif preceded_by in CONJUNCTIONS:
+                conjoined.append((match.start(), value, word))
+            else:
+                anywhere.append((match.start(), value, word))
+
+    if destination:
+        first = min(position for position, _, _ in destination)
+        chosen = destination + [item for item in conjoined if item[0] > first]
+    else:
+        chosen = anywhere + conjoined
+    chosen.sort()
+    # Longest match wins at the same position: "word document" over "word".
+    values: list[str] = []
+    words: dict[str, str] = {}
+    seen_positions: set[int] = set()
+    for position, value, word in chosen:
+        if position in seen_positions:
+            continue
+        seen_positions.add(position)
+        values.append(value)
+        words.setdefault(value, word)
+    return _Formats(values=values, words=words)

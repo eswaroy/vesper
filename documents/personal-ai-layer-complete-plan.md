@@ -828,6 +828,8 @@ Rebuilt on spec change via file watcher. Specs are code: they live in git, get r
 | top < 0.55 | No capability → planner or plain model answer |
 | several strong, different domains | Likely multi-step → planner |
 
+> **Measured amendment (2026-09-16, Phase 1 step 4).** With bge-small these numbers do not hold. Generic questions score 0.58–0.68, so the 0.55 floor never fires; a right top-1 leads by a median 0.054 and a wrong one never exceeded 0.081, so a 0.15 gap almost never fires. The implemented resolver uses **floor 0.70, direct 0.80, gap 0.05**, and resolves close calls by **asking the person to pick from the top three** (right one present 90% of the time) instead of a model — keeping Phase 1 at zero model calls. A cross-encoder or hosted-model disambiguator is added only when it beats asking on the golden set. Details: `.claude/skills/capability-authoring/SKILL.md` §2 and `src/vesper/core/resolver.py`.
+
 `anti_examples` are embedded and subtracted from the score. This is the cheapest available fix for the most damaging failure mode — executing the wrong capability.
 
 ## 16. Parameter extraction
