@@ -41,12 +41,13 @@ class GoldenEntry:
     verdict: str
     capability: str | None = None
     params: dict[str, Any] | None = None  # present only when the entry is executed
+    from_request: bool = False  # parameters must come out of the request text itself
     provenance: str = ""
     note: str = ""
 
     @property
     def executes(self) -> bool:
-        return self.params is not None
+        return self.params is not None or self.from_request
 
     @property
     def is_positive(self) -> bool:
@@ -59,6 +60,8 @@ class GoldenSet:
     source: Path
     version: int = 1
     capabilities: tuple[str, ...] = field(default_factory=tuple)
+    home: Path = Path()  # what a request's relative paths are resolved against
+    known_misses: frozenset[str] = frozenset()  # entries that fail today, on purpose
 
     def __len__(self) -> int:
         return len(self.entries)
@@ -66,7 +69,9 @@ class GoldenSet:
     def matching(self, prefix: str) -> "GoldenSet":
         """The subset whose ids start with ``prefix``; ``vesper eval --only env``."""
         kept = tuple(entry for entry in self.entries if entry.id.startswith(prefix))
-        return GoldenSet(kept, self.source, self.version, self.capabilities)
+        return GoldenSet(
+            kept, self.source, self.version, self.capabilities, self.home, self.known_misses
+        )
 
 
 def load_golden(path: Path | str = DEFAULT_GOLDEN, *, home: Path | None = None) -> GoldenSet:
@@ -100,6 +105,17 @@ def load_golden(path: Path | str = DEFAULT_GOLDEN, *, home: Path | None = None) 
         seen.add(entry.id)
         entries.append(entry)
 
+    # Entries known to fail: still run, still counted, still printed — but they do not
+    # fail the command, because a gate that is permanently red is a gate people ignore.
+    # Listing one that does not exist, or that has started passing, is itself a problem.
+    known_misses = document.get("known_misses") or []
+    if not isinstance(known_misses, list):
+        problems.append("known_misses must be a list of entry ids")
+        known_misses = []
+    for identifier in known_misses:
+        if identifier not in seen:
+            problems.append(f"known_misses names {identifier!r}, which is not an entry")
+
     if problems:
         raise GoldenSetError(problems)
     return GoldenSet(
@@ -107,6 +123,8 @@ def load_golden(path: Path | str = DEFAULT_GOLDEN, *, home: Path | None = None) 
         source=source,
         version=int(document.get("version", 1)),
         capabilities=tuple(document.get("capabilities_at_time_of_writing") or ()),
+        home=home,
+        known_misses=frozenset(known_misses),
     )
 
 
@@ -122,8 +140,8 @@ def check_against_registry(golden: GoldenSet, registry) -> list[str]:
         if entry.capability and entry.capability not in known:
             problems.append(f"{entry.id}: expects {entry.capability}, which is not registered")
             continue
-        if not entry.executes or entry.capability is None:
-            continue
+        if not entry.executes or entry.capability is None or entry.from_request:
+            continue  # from_request params are checked by running the extractor
         spec = registry.get(entry.capability)
         allowed = set(spec.input_schema.get("properties", {}))
         unknown = sorted(set(entry.params or {}) - allowed)
@@ -165,7 +183,7 @@ def _parse_entry(raw: Any, position: int, home: Path) -> tuple[GoldenEntry | Non
     if verdict == "no_capability" and capability:
         problems.append(f"{where}: a no_capability entry must not name a capability")
 
-    params, param_problems = _parse_execute(raw.get("execute"), where, verdict, home)
+    params, from_request, param_problems = _parse_execute(raw.get("execute"), where, verdict, home)
     problems.extend(param_problems)
     if problems:
         return None, problems
@@ -176,6 +194,7 @@ def _parse_entry(raw: Any, position: int, home: Path) -> tuple[GoldenEntry | Non
             verdict=verdict,
             capability=capability,
             params=params,
+            from_request=from_request,
             provenance=str(raw.get("provenance", "")),
             note=str(raw.get("note", "")),
         ),
@@ -185,13 +204,21 @@ def _parse_entry(raw: Any, position: int, home: Path) -> tuple[GoldenEntry | Non
 
 def _parse_execute(
     raw: Any, where: str, verdict: Any, home: Path
-) -> tuple[dict[str, Any] | None, list[str]]:
+) -> tuple[dict[str, Any] | None, bool, list[str]]:
     if raw is None:
-        return None, []
+        return None, False, []
     if verdict != "dispatch":
-        return None, [f"{where}: only a dispatch entry can be executed"]
-    if not isinstance(raw, dict) or not isinstance(raw.get("params"), dict):
-        return None, [f"{where}: execute needs a params mapping"]
+        return None, False, [f"{where}: only a dispatch entry can be executed"]
+    if not isinstance(raw, dict):
+        return None, False, [f"{where}: execute must be a mapping"]
+    if raw.get("from_request"):
+        # The strongest form: the request alone must yield every parameter, which is
+        # what actually happens when a person types it.
+        if raw.get("params"):
+            return None, True, [f"{where}: from_request and params are alternatives"]
+        return None, True, []
+    if not isinstance(raw.get("params"), dict):
+        return None, False, [f"{where}: execute needs a params mapping, or from_request"]
 
     problems: list[str] = []
     params: dict[str, Any] = {}
@@ -204,7 +231,7 @@ def _parse_execute(
             params[name] = str(resolved)  # absolute: the executor requires it
         else:
             params[name] = value
-    return (params if not problems else None), problems
+    return (params if not problems else None), False, problems
 
 
 def _repo_root() -> Path:
