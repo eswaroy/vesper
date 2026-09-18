@@ -48,13 +48,15 @@ input_schema:
     error_text: {type: string, source: request_text}
     project_path: {type: string, format: dir-path, source: working_directory, default: ''}
 
+# `display` is how each field reads when a person is shown the answer: this
+# capability's whole output is meant to be read, not parsed.
 output_schema:
   type: object
   properties:
     signature: {type: string}
-    summary: {type: string}
-    facts: {type: array}
-    fix_commands: {type: array}
+    summary: {type: string, display: paragraph}
+    facts: {type: array, display: statements}
+    fix_commands: {type: array, display: commands}
     interpreter: {type: string}
 
 preconditions: []

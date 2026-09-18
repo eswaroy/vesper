@@ -26,7 +26,7 @@ def format_report(report: EvalReport) -> str:
     resolve_p50, resolve_p95 = report.resolve_latency()
     lines = [
         f"golden set: {report.golden_source}",
-        f"{report.total} entries — {len(report.positives)} should dispatch, "
+        f"{report.total} entries: {len(report.positives)} should dispatch, "
         f"{len(report.negatives)} should not",
         "",
         f"  routing accuracy      {_pct(report.routing_accuracy)}   "
@@ -80,7 +80,7 @@ def format_report(report: EvalReport) -> str:
         lines += ["", "no failures"]
     if report.fixed_misses:
         fixed = ", ".join(result.entry.id for result in report.fixed_misses)
-        lines += ["", f"known misses that now pass: {fixed} — remove them from known_misses"]
+        lines += ["", f"known misses that now pass: {fixed} - remove them from known_misses"]
     return "\n".join(lines)
 
 
@@ -98,4 +98,4 @@ def _first_line(reason: str) -> str:
 
 def _clip(text: str, width: int) -> str:
     flat = " ".join(text.split())
-    return flat if len(flat) <= width else flat[: width - 1] + "…"
+    return flat if len(flat) <= width else flat[: width - 3] + "..."

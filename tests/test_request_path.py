@@ -338,3 +338,57 @@ def test_the_routing_vector_is_stored_with_the_trace(registry, traces, work, tmp
     assert store.embed_pending(RealisticEmbedder()) == 0  # nothing left to backfill
     assert writer.stats()["embedded"] >= 1
     assert outcome.trace_id
+
+
+# ------------------------------------------------------------------ how a result reads
+def test_a_diagnosis_is_printed_as_prose_facts_and_commands(capsys):
+    """Spec-driven: `display:` says how each output field reads, per capability."""
+    import argparse
+
+    from vesper.capabilities.registry import Registry
+    from vesper.cli.request import _print_success
+
+    spec = Registry.load().get("env.diagnose_error")
+
+    class FakeExecution:
+        result = {
+            "signature": "module_not_found",
+            "summary": "pandas is not installed in the interpreter this project uses.",
+            "facts": [{"kind": "package_missing", "statement": "pandas is not installed"}],
+            "fix_commands": ["python.exe -m pip install pandas"],
+            "interpreter": "python.exe",
+        }
+
+    class FakeOutcome:
+        execution = FakeExecution()
+
+    _print_success(FakeOutcome(), spec, argparse.Namespace(out=None))
+    printed = capsys.readouterr().out
+    assert "pandas is not installed in the interpreter" in printed
+    assert "What is true on this machine:\n    - pandas is not installed" in printed
+    assert "nothing here has been run" in printed  # it diagnoses; it never fixes
+    assert "python.exe -m pip install pandas" in printed
+    assert "'kind'" not in printed  # not a dict dump
+
+
+def test_a_display_hint_must_be_one_the_renderer_knows():
+    """A typo would silently fall back to a dict dump, so the spec loader refuses it."""
+    from vesper.capabilities.spec import CapabilitySpec, SpecError
+
+    document = {
+        "id": "x.y",
+        "version": "1.0.0",
+        "class": "TOOL",
+        "intent": {"description": "d", "examples": ["e"]},
+        "input_schema": {"type": "object", "properties": {"a": {"type": "string"}}},
+        "output_schema": {"type": "object", "properties": {"b": {"type": "string",
+                                                                 "display": "nonsense"}}},
+        "verifier": ["output_matches_schema"],
+        "side_effects": "NONE",
+        "reversible": True,
+        "confirmation": "AUTO",
+        "handler": {"entrypoint": "vesper.memory.schema:migrate"},
+    }  # fmt: skip
+    with pytest.raises(SpecError) as raised:
+        CapabilitySpec.from_mapping(document, source="x.yaml")
+    assert any("display 'nonsense' is not a known form" in p for p in raised.value.problems)

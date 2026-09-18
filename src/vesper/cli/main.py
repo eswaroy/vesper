@@ -23,6 +23,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="vesper",
         description="Personal capability router over tools, OS actions and models.",
+        epilog=(
+            'Type a request with no command to do it:  vesper "convert report.pdf to word"\n'
+            "It resolves the request, fills the parameters from what you typed, runs the "
+            "tool and verifies\nthe result — with no model call. Add --dry-run to see the "
+            "plan first, or --out DIR to have\nthe result copied somewhere you choose.\n"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--version", action="version", version=f"vesper {__version__}")
     subparsers = parser.add_subparsers(dest="command", metavar="<command>")
