@@ -58,7 +58,7 @@ class RetentionError(RuntimeError):
 class DeletionReport:
     requests: int = 0  # top-level requests deleted
     rows: int = 0  # every row, attempts and steps included
-    by_class: dict[str, int] = field(default_factory=dict)
+    by_class: dict[tuple[str, str], int] = field(default_factory=dict)  # (class, source)
     snapshot_rows: dict[str, int] = field(default_factory=dict)  # snapshot name -> rows
     runs: list[Path] = field(default_factory=list)
     journal_entries: int = 0
@@ -69,29 +69,40 @@ class DeletionReport:
 
 
 # ------------------------------------------------------------------ what is due
-def expired_requests(conn: Any, now: float) -> dict[str, list[str]]:
-    """Top-level request ids past their retention, by class."""
-    due: dict[str, list[str]] = {}
+# Where a request came from: imported history (is_bootstrap) or live use. A retention
+# period counts from when the data came to exist (``ts``, the original chat time for
+# imported history), never from when vesper imported it.
+IMPORTED, LIVE = "imported", "live"
+# What a forgotten list entry becomes in a private labelled set (positions are kept).
+FORGOTTEN = "forgotten"
+
+
+def _source(is_bootstrap: Any) -> str:
+    return IMPORTED if is_bootstrap else LIVE
+
+
+def expired_requests(conn: Any, now: float) -> dict[tuple[str, str], list[str]]:
+    """Top-level request ids past their retention, by (class, source)."""
+    due: dict[tuple[str, str], list[str]] = {}
     for cls, days in RETENTION_DAYS.items():
-        rows = conn.execute(
-            "SELECT id FROM traces WHERE parent_id IS NULL "
+        for row in conn.execute(
+            "SELECT id, is_bootstrap FROM traces WHERE parent_id IS NULL "
             "AND coalesce(retention_class, sensitivity) = ? AND ts < ?",
             (cls, now - days * _DAY),
-        ).fetchall()
-        if rows:
-            due[cls] = [row[0] for row in rows]
+        ):
+            due.setdefault((cls, _source(row[1])), []).append(row[0])
     return due
 
 
-def requests_before(conn: Any, cutoff: float) -> dict[str, list[str]]:
-    """Top-level request ids older than ``cutoff``, by class."""
-    due: dict[str, list[str]] = {}
+def requests_before(conn: Any, cutoff: float) -> dict[tuple[str, str], list[str]]:
+    """Top-level request ids older than ``cutoff``, by (class, source)."""
+    due: dict[tuple[str, str], list[str]] = {}
     for row in conn.execute(
-        "SELECT id, coalesce(retention_class, sensitivity, 'NORMAL') FROM traces "
+        "SELECT id, coalesce(retention_class, sensitivity, 'NORMAL'), is_bootstrap FROM traces "
         "WHERE parent_id IS NULL AND ts < ?",
         (cutoff,),
     ):
-        due.setdefault(row[1], []).append(row[0])
+        due.setdefault((row[1], _source(row[2])), []).append(row[0])
     return due
 
 
@@ -163,7 +174,8 @@ def _prune_runs(runs_root: Path, now: float, trash, report) -> None:
 
 # ------------------------------------------------------------------ purge
 def plan_purge(store: Path, *, now: float, before: float | None = None, key: Any = None):
-    """What a purge would delete, by class. Reads only."""
+    """What a purge would delete, as counts by (class, source), and the ids. Reads only;
+    nothing about the requests but their counts leaves this function's caller."""
     conn = db.connect(store, key, read_only=True)
     try:
         due = requests_before(conn, before) if before is not None else expired_requests(conn, now)
@@ -313,13 +325,23 @@ def _strip(value: Any, needles: set[str]) -> tuple[Any, int]:
             removed += inner
         return out, removed
     if isinstance(value, list):
+        # Lists keep their length: other files refer to entries by position (a label per
+        # index), and removing one would move every later label onto the wrong question.
+        # The entry becomes a tombstone that names nothing; a structural "split" stays.
         out_list, removed = [], 0
         for item in value:
-            if (isinstance(item, str) and item in needles) or (
-                isinstance(item, dict)
-                and any(isinstance(x, str) and x in needles for x in item.values())
+            if isinstance(item, str) and item in needles:
+                removed += 1
+                out_list.append(FORGOTTEN)
+                continue
+            if isinstance(item, dict) and any(
+                isinstance(x, str) and x in needles for x in item.values()
             ):
                 removed += 1
+                tombstone: dict[str, Any] = {FORGOTTEN: True}
+                if isinstance(item.get("split"), str):
+                    tombstone["split"] = item["split"]
+                out_list.append(tombstone)
                 continue
             item, inner = _strip(item, needles)
             removed += inner

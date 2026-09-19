@@ -186,3 +186,43 @@ def test_import_never_replaces_a_different_key_silently(tmp_path, vault):
         import_key(other, recovery, "correct horse battery")
     import_key(other, recovery, "correct horse battery", replace=True)
     assert other.require([db.KEY_NAME])[db.KEY_NAME].reveal() == KEY
+
+
+def test_the_recovery_file_uses_scrypt_with_a_random_salt(tmp_path, vault):
+    import json
+
+    vault.set(db.KEY_NAME, KEY)
+    first, second = tmp_path / "a.recovery", tmp_path / "b.recovery"
+    export_key(vault, first, "correct horse battery")
+    export_key(vault, second, "correct horse battery")
+    a, b = (json.loads(p.read_text()) for p in (first, second))
+    assert a["kdf"]["name"] == "scrypt" and a["kdf"]["n"] == 2**17
+    assert (a["kdf"]["r"], a["kdf"]["p"]) == (8, 1)
+    assert a["cipher"]["name"] == "AES-256-GCM"
+    assert a["kdf"]["salt"] != b["kdf"]["salt"] and a["ciphertext"] != b["ciphertext"]
+
+
+def test_a_weakened_or_altered_file_fails_authentication(tmp_path, vault):
+    import json
+
+    vault.set(db.KEY_NAME, KEY)
+    recovery = tmp_path / "k.recovery"
+    export_key(vault, recovery, "correct horse battery")
+    document = json.loads(recovery.read_text())
+    document["kdf"]["n"] = 2**10  # an attacker lowering the cost
+    recovery.write_text(json.dumps(document))
+    with pytest.raises(EncryptionError, match="altered"):
+        import_key(vault, recovery, "correct horse battery")
+
+
+def test_verify_confirms_the_file_restores_this_key_and_nothing_else(tmp_path, vault):
+    vault.set(db.KEY_NAME, KEY)
+    recovery = tmp_path / "k.recovery"
+    fingerprint = export_key(vault, recovery, "correct horse battery")
+    assert encryption.verify_export(vault, recovery, "correct horse battery") == fingerprint
+    other = SecretsVault(InMemoryBackend(), service="vesper-test")
+    other.set(db.KEY_NAME, "cd" * 32)
+    with pytest.raises(EncryptionError, match="would not restore"):
+        encryption.verify_export(other, recovery, "correct horse battery")
+    with pytest.raises(EncryptionError, match="does not open"):
+        encryption.verify_export(vault, recovery, "wrong passphrase!!")
