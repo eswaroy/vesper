@@ -18,6 +18,7 @@ from vesper.verify.checks import (
     extraction,
     files,
     schema,
+    search,
     text,
 )
 
@@ -30,5 +31,6 @@ __all__ = [
     "extraction",
     "files",
     "schema",
+    "search",
     "text",
 ]

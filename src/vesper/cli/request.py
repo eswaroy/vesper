@@ -163,6 +163,19 @@ def _changes_folder(changes: list[Any]) -> str | None:
     return str(common)
 
 
+def _folder_of(paths: list[Path]) -> str | None:
+    """The folder all ``paths`` sit under, when there is a useful one."""
+    import os
+
+    if len(paths) < 2:
+        return str(paths[0].parent) if paths else None
+    try:
+        common = Path(os.path.commonpath([str(p) for p in paths]))
+    except ValueError:  # different drives
+        return None
+    return None if common == Path(common.anchor) else str(common)
+
+
 def _relative_to(item: str, base: str | None) -> str:
     if base is None:
         return item
@@ -439,6 +452,23 @@ def _print_displayed(display: str, value: Any) -> None:
             print(f"    {_relative_to(change.describe(), base)}")
         if len(value) > CONFIRM_LIST_LIMIT:
             print(f"    ... and {len(value) - CONFIRM_LIST_LIMIT} more (vesper undo --list)")
+        return
+    if display == "files":
+        base = _folder_of([Path(str(item)) for item in value])
+        print(f"\n  Files named like it ({len(value)}):")
+        if base is not None:
+            print(f"    in {base}")
+        for item in value[:CONFIRM_LIST_LIMIT]:
+            print(f"    {_relative_to(str(item), base)}")
+        return
+    if display == "lines":
+        base = _folder_of([Path(str(item.get("path"))) for item in value])
+        print(f"\n  Lines that mention it ({len(value)}):")
+        if base is not None:
+            print(f"    in {base}")
+        for item in value[:CONFIRM_LIST_LIMIT]:
+            where = _relative_to(str(item.get("path")), base)
+            print(f"    {where}:{item.get('line')}  {str(item.get('text', '')).strip()[:120]}")
         return
     if display == "skipped":
         print(f"\n  Not changed ({len(value)}):")
