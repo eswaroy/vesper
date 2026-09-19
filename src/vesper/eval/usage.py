@@ -113,6 +113,14 @@ class UsageReport:
         }
 
 
+def _kind(outcome: str | None) -> str:
+    if outcome is None:
+        return "unrecorded"
+    if outcome in DID_WORK:
+        return "did_work"
+    return "failed" if outcome in FAILED else "stopped"
+
+
 def invocations(conn: Any, since: date | None = None) -> list[tuple[float, str | None, int | None]]:
     """(ts, outcome, latency_ms) of every top-level live request. No text is read."""
     sql = (
@@ -137,15 +145,7 @@ def build_report(
         day = datetime.fromtimestamp(ts).date()
         if day < first or day > today:
             continue
-        kind = (
-            "unrecorded"
-            if outcome is None
-            else "did_work"
-            if outcome in DID_WORK
-            else "failed"
-            if outcome in FAILED
-            else "stopped"
-        )
+        kind = _kind(outcome)
         per_day.setdefault(day, Counter())[kind] += 1
         if latency is not None:
             latencies.setdefault(day, []).append(latency)
@@ -180,6 +180,140 @@ def build_report(
             )
         )
     return report
+
+
+# --------------------------------------------------------------- by capability
+# Which capability a request used, so "vesper is the default for conversion and
+# organisation" is a count rather than a judgement. `matched_capability` holds the top
+# candidate even when nothing was dispatched (the resolver keeps it to calibrate
+# thresholds), so a request counts for a capability only if it got past resolution.
+UNDO = "vesper undo"
+ASK = "vesper ask"
+NOT_DISPATCHED = "(no capability)"
+_NOT_DISPATCHED_OUTCOMES = frozenset({"ambiguous", "no_capability", "unavailable"})
+_NOT_DISPATCHED_PATHS = frozenset({"none", "unavailable"})  # rows from before outcomes
+
+# The Phase 2 exit's "conversion and organisation" (documents/phase-2-state-of-the-build.md
+# section 11): the capabilities that turn one file into another, and fs.organise.
+CONVERSION = frozenset({"doc.convert", "docx.create_from_markdown", "pdf.extract_text"})
+ORGANISATION = frozenset({"fs.organise"})
+
+
+def capability_of(
+    executed: str | None, resolution_path: str | None, matched: str | None, outcome: str | None
+) -> str:
+    """The capability a top-level request row used, from its columns alone."""
+    if executed == "vesper.undo":
+        return UNDO
+    if resolution_path is None:  # only `vesper ask` rows skip resolution
+        return ASK
+    if matched is None or outcome in _NOT_DISPATCHED_OUTCOMES:
+        return NOT_DISPATCHED
+    if outcome is None and resolution_path in _NOT_DISPATCHED_PATHS:
+        return NOT_DISPATCHED
+    return matched
+
+
+def capability_invocations(
+    conn: Any, since: date | None = None
+) -> list[tuple[float, str | None, str]]:
+    """(ts, outcome, capability) of every top-level live request. No text is read."""
+    sql = (
+        "SELECT ts, outcome, executed, resolution_path, matched_capability FROM traces_live "
+        "WHERE parent_id IS NULL AND ts >= ? ORDER BY ts"
+    )
+    start = datetime.combine(since, datetime.min.time()).timestamp() if since else 0.0
+    return [
+        (row[0], row[1], capability_of(row[2], row[3], row[4], row[1]))
+        for row in conn.execute(sql, (start,))
+    ]
+
+
+@dataclass(frozen=True, slots=True)
+class CapabilityWeek:
+    start: date  # a Monday
+    complete: bool
+    capability: str
+    uses: int
+    did_work: int
+    stopped: int
+    failed: int
+    work_days: frozenset[date]  # the days on which it did work
+
+    @property
+    def days_used(self) -> int:
+        return len(self.work_days)
+
+
+def by_capability(
+    rows: list[tuple[float, str | None, str]], *, today: date, since: date | None = None
+) -> list[CapabilityWeek]:
+    """Per week, per capability: uses, outcomes and days it did work. Pure."""
+    if not rows and since is None:
+        return []
+    first = since or datetime.fromtimestamp(rows[0][0]).date()
+    counts: dict[tuple[date, str], Counter[str]] = {}
+    work_days: dict[tuple[date, str], set[date]] = {}
+    for ts, outcome, capability in rows:
+        day = datetime.fromtimestamp(ts).date()
+        if day < first or day > today:
+            continue
+        key = (day - timedelta(days=day.weekday()), capability)
+        kind = _kind(outcome)
+        counts.setdefault(key, Counter())[kind] += 1
+        if kind == "did_work":
+            work_days.setdefault(key, set()).add(day)
+    result = []
+    for (start, capability), c in sorted(counts.items()):
+        result.append(
+            CapabilityWeek(
+                start=start,
+                # the weekly report's rule: all seven days counted, and the week over
+                complete=start >= first and start + timedelta(days=6) < today,
+                capability=capability,
+                uses=sum(c.values()),
+                did_work=c["did_work"],
+                stopped=c["stopped"],
+                failed=c["failed"],
+                work_days=frozenset(work_days.get((start, capability), ())),
+            )
+        )
+    return result
+
+
+def format_by_capability(weeks: list[CapabilityWeek]) -> str:
+    lines = ["by capability"]
+    if not weeks:
+        lines.append("  no live requests yet")
+        return "\n".join(lines)
+    lines.append(
+        f"  {'week of':10} {'capability':26} {'uses':>5} {'did work':>8} {'failed':>6} {'days':>4}"
+    )
+    current = None
+    for w in weeks:
+        if current is not None and w.start != current:
+            lines.append("")
+        current = w.start
+        flag = "" if w.complete else "  (in progress)"
+        lines.append(
+            f"  {w.start.isoformat()} {w.capability:26} {w.uses:>5} {w.did_work:>8} "
+            f"{w.failed:>6} {w.days_used:>4}{flag}"
+        )
+    lines.append("")
+    lines.append(
+        "  conversion = " + ", ".join(sorted(CONVERSION))
+        + "; organisation = " + ", ".join(sorted(ORGANISATION))
+    )  # fmt: skip
+    for start in sorted({w.start for w in weeks}):
+        week = [w for w in weeks if w.start == start]
+        chosen = [w for w in week if w.capability in CONVERSION | ORGANISATION]
+        did = sum(w.did_work for w in chosen)
+        days = len(frozenset().union(*(w.work_days for w in chosen)))
+        lines.append(
+            f"  {start.isoformat()} conversion and organisation: {did} did work on {days} "
+            f"day(s), {sum(w.failed for w in chosen)} failed"
+        )
+    return "\n".join(lines)
 
 
 def _percentile(values: list[int], share: float) -> float | None:

@@ -49,7 +49,7 @@ change it makes is shown first, confirmed and reversible.
 | **2 — Safety, actions and daily use** | **All 8 steps built; exit test is with the owner** | `vesper "organise my downloads by type and date"` works, confirms, is fully undoable, **and** vesper is the owner's default tool for conversion and file organisation |
 | 3 — Intelligence layer and honest data | **Not started. Do not start it until the owner says so** | The system chooses correctly between tool, action and model, as measured on the golden set |
 
-At the end of the Phase 2 build: **1,398 tests passing**, 4 skipped (opt-in: live
+At the end of the Phase 2 build: **1,412 tests passing**, 4 skipped (opt-in: live
 providers, the real Credential Manager, the real Recycle Bin), ruff clean, pre-commit
 clean on every file, **10 capability specs valid**, 21 verifier checks, `vesper eval` exit
 0. Branch `phase-2`, pushed to origin with an upstream; **not merged to `main`**, which
@@ -61,7 +61,7 @@ still ends at the Phase 1 merge.
 |---|---|---|---|
 | 1 | The real-store session | `documents/real-store-session.md` steps 1–12 run without a stop message; step 13 a week later | **Owner.** Nothing on the real store is run by a session |
 | 2 | Organise the real Downloads | `vesper "organise my downloads by type and date"` shows the plan and asks; after `y`, the files are where the plan said; `vesper undo` then puts back every change (`<n> of <n>` reversed, no partial undo) and Downloads is as it was | **Owner.** A dry run would print private file names into a session |
-| 3 | Daily use | `vesper usage --since <the session date>` over the first two complete Monday–Sunday weeks; the definition of passing is in section 11 | **Owner** runs it and judges the last condition; a session may read the counts if asked |
+| 3 | Daily use | `vesper usage --since <the session date> --by-capability` over the first two complete Monday–Sunday weeks; the five conditions in section 11, all numbers | **Owner** runs it; a session may read the counts if asked |
 | 4 | Merge `phase-2` into `main` | After 1–3 pass | **Owner's decision.** No session merges or pushes to `main` |
 
 ---
@@ -112,10 +112,10 @@ Everything in section 3 of the Phase 0–1 document still holds. Phase 2 added t
 .venv\Scripts\vesper.exe "..." --dry-run      # the plan, and whether it would ask
 .venv\Scripts\vesper.exe undo                  # --list, --last N, --trace ID, --dry-run
 .venv\Scripts\vesper.exe eval                  # add --side-effect-samples for the private samples
-.venv\Scripts\vesper.exe usage --since 2026-09-20
+.venv\Scripts\vesper.exe usage --since 2026-09-20 --by-capability
 .venv\Scripts\vesper.exe store status          # snapshot, encrypt, key new|export|verify|import
 .venv\Scripts\vesper.exe purge --dry-run       # and: forget --trace ID
-.venv\Scripts\python.exe -m pytest             # 1,398 tests
+.venv\Scripts\python.exe -m pytest             # 1,412 tests
 .venv\Scripts\ruff.exe check .
 .venv\Scripts\pre-commit.exe run --all-files
 ```
@@ -382,8 +382,11 @@ zeros counted. Outcomes grouped as did work (`executed`, `answered`, `undone`,
 complete weeks are judged**, the measure is mean invocations per day. **Stop rule**: the
 last three complete weeks fell twice in a row; exit code 3. Beside each week: failure
 rate and p50/p95 latency, which is what the rule says to fix. The command writes no
-trace. On 2026-09-19 the store held 41 live requests over 3 days, all development runs:
-**the baseline starts after the real-store session.**
+trace. **`--by-capability`** splits each week by the capability that ran (a request
+counts only if it got past resolution) and totals conversion and organisation, with the
+days they did work: the numbers section 11's conditions 3 and 5 read. On 2026-09-19 the
+store held 41 live requests over 3 days, all development runs: **the baseline starts
+after the real-store session.**
 
 ### 5.9 Private-path guard (after step 8) — `.pre-commit-config.yaml`
 
@@ -491,10 +494,10 @@ Section 7 of the Phase 0–1 document still applies. These are new.
 | DNS answer changing between check and connection | Accepted | The tool fetches addresses its owner typed |
 | Carried from Phase 1: trace explorer (5), Docker sandbox (7), OCR (4), model parameter extraction (3), held-out golden slice (6), propensity as a probability (3) | As listed | Unchanged |
 
-**Recorded for the owner, not changed:** `src/vesper/memory/bootstrap/__init__.py` builds
-imported trace ids from a UUID namespace string that contains the GitHub account name.
-Changing it would re-key every imported trace (and every private label that refers to
-them), so it is a data change for the owner to decide, not a text edit.
+**Known and accepted (owner, 2026-09-19):** `src/vesper/memory/bootstrap/__init__.py`
+builds imported trace ids from a UUID namespace string that contains the owner's public
+GitHub username, on their own repository. It stays: changing it would re-key every
+imported trace and every private label that refers to them, for no privacy gain.
 
 ---
 
@@ -519,25 +522,37 @@ Each step's document lists its choices with reasons; the ones that shape Phase 3
 
 ## 11. What counts as passing the daily-use criterion
 
+*Decided by the owner, 2026-09-19.*
+
 "vesper is the owner's default tool for conversion and organisation", judged with
-`vesper usage --since <the day after the session>` over **the first two complete
-Monday–Sunday weeks** from that date. The stop rule needs three complete weeks, so within
-two weeks it **cannot fire**: "no stop rule firing" is true by construction, and the
-conditions below stand in for it. Passing means all five:
 
-1. **Daily**: used on at least 5 of 7 days in each of the two weeks (the per-day rows).
-2. **Not falling**: week 2's mean invocations per day is at least week 1's. This is the
-   stop rule's first step; a fall here would be the first of the two it needs.
-3. **Useful, not just used**: at least 10 "did work" requests in each week.
-4. **Reliable**: failure rate at most 5% in each week, and each failure explained (a
-   refusal that was correct, or a bug fixed).
-5. **Default** (the owner's judgment; no metric can see it): in those two weeks, every
-   file conversion and every folder organising went through vesper, or the exceptions
-   were things vesper cannot do yet. Those exceptions are gap evidence.
+```powershell
+vesper usage --since <the day after the session> --by-capability
+```
 
-`vesper usage` does not split counts by capability; conditions 3 and 5 rely on the
-owner's judgment of which requests were conversion or organisation. A
-`--by-capability` view would be a small Phase 2 addition if the owner wants the number.
+over **the first two complete Monday–Sunday weeks** from that date. The stop rule needs
+three complete weeks, so within two weeks it **cannot fire**: "no stop rule firing" is
+true by construction, and the conditions below stand in for it. Passing means all five,
+every one of them read off that command's output:
+
+| # | Condition | Where it is read |
+|---|---|---|
+| 1 | **Daily**: used on at least 5 of 7 days in each week | the per-day rows (`--days 14`) |
+| 2 | **Not collapsing**: week 2's mean requests per day is **at least 80% of week 1's**. A single quiet week must not fail the phase | the week rows, `per day` |
+| 3 | **Useful, not just used**: at least 10 "did work" requests in each week, **at least 5 of them conversion or organisation** | the day rows; the `conversion and organisation` line of `--by-capability` |
+| 4 | **Reliable**: failure rate at most 5% in each week, and each failure explained (a correct refusal, or a bug fixed) | the week rows, `fail`; `failed` per capability |
+| 5 | **The default**: conversion and organisation did work on **at least 3 different days in each week** | the `conversion and organisation` line: `did work on N day(s)` |
+
+**Conversion** is `doc.convert`, `docx.create_from_markdown` and `pdf.extract_text`;
+**organisation** is `fs.organise` (fixed in `eval/usage.py`, `CONVERSION` and
+`ORGANISATION`). A request counts for a capability only if it got past resolution: the
+resolver records its top candidate even when it asked or matched nothing, and those
+requests are counted as `(no capability)`. `vesper undo` and `vesper ask` are counted
+under their own names.
+
+What no number can see is a conversion done outside vesper. If one happens in the two
+weeks, it is not a failure of the criterion; it is gap evidence, and worth a note.
+
 After the exit, the stop rule itself is judged from the third complete week on.
 
 ---
@@ -564,15 +579,25 @@ the golden set**.
 
 1. **Phase 2's exit passes and the owner merges it.** The real store should be encrypted
    before Phase 3 starts writing model output into it.
-2. **Settle the frontier-labelling conflict with the owner.** Deliverable 1 sends 1,000
-   imported questions to a frontier model, but the binding rules say imported history is
-   never sent to any API and the bootstrap analysis stays local. The options (label by
-   hand, label only NORMAL items with consent, or a local model) are the owner's to
-   choose. This is a stop-and-ask, not a design choice.
-3. **Golden set version 4 with MODEL routes**, owner-approved, before the resolver learns
-   to route to a model. Today every generation request expects `no_capability`; the
-   Phase 3 exit is scored on tool vs action vs model, so the set must say which requests
-   are models' first. Flips need approval and replacement negatives (section 6).
+2. **Labelling the history (owner's decision, 2026-09-19): never through Gemini or
+   Groq.** They are free tiers that may train on and human-review what they receive,
+   which is exactly what the binding rule exists to prevent. Instead:
+   - run the Phase 2 sensitivity gate over the history first, and **label only the items
+     it rates NORMAL**; HIGH and CRITICAL items are excluded from labelling entirely;
+   - label **in session**, under the same conditions as the side-effect work: the hash
+     split fixed before anything is read, raw labels only in `data/`, no per-category
+     counts, nothing sensitive paraphrased into git;
+   - **label no more than the heads need.** The plan's 1,000 is a ceiling, not a target.
+     The heads are linear on frozen bge-small vectors, calibrated; the working estimate
+     is **at least 50 examples of the rarest class of each head**, plus a calibration
+     slice. Label in batches of about 200 and stop when a learning curve on the dev
+     half flattens. The first Phase 3 session reports the NORMAL count, the rarest class
+     per head, and the number actually needed, as totals.
+3. **Golden set version 4 comes first in Phase 3, before anything can route to a model**
+   (invariant 8; owner's decision, 2026-09-19). Every existing "asks to write something"
+   negative stays, as a guard that no TOOL may take it; new entries are added whose
+   correct verdict is a model tier. Each flip or addition follows the existing rule: the
+   owner's approval, and a replacement negative that tests a real risk (section 6).
 4. **Propensity and shadow execution land with the cascade, not after it.** The shadow
    must never perform a side effect: it runs only NONE/READ capabilities or model calls,
    and it passes the same egress gate.
@@ -599,7 +624,7 @@ Paste this as the first message of a new chat:
 > in `.claude/skills/README.md` names for the task.
 >
 > **State:** Phases 0 and 1 are merged to `main`. Phase 2's eight steps are built on
-> branch `phase-2` (pushed, not merged): 1,398 tests pass, `vesper eval` exits 0 (golden
+> branch `phase-2` (pushed, not merged): 1,412 tests pass, `vesper eval` exits 0 (golden
 > set v3: routing 93.0%, false dispatch 0.0%, 0 model calls). The exit test is the
 > owner's: the real-store session (`documents/real-store-session.md`), organising the real
 > Downloads and undoing it, and two complete weeks of `vesper usage` passing the
@@ -628,9 +653,11 @@ Paste this as the first message of a new chat:
 >   details.
 >
 > **Do not start Phase 3 until the owner says Phase 2 has passed its exit.** When they
-> do, section 12 lists what must be settled first; items 2 and 3 (frontier labelling of
-> the history, and golden set v4 with MODEL routes) are the owner's decisions. Begin by
-> telling the owner what you read and what you propose for Phase 3 step 1.
+> do, section 12 lists what comes first, and records two decisions already made: the
+> history is **never** labelled through Gemini or Groq (only items the gate rates NORMAL,
+> labelled in session, no more than the heads need), and **golden set v4 with model-tier
+> entries comes before anything can route to a model**. Begin by telling the owner what
+> you read and what you propose for golden set v4.
 
 ---
 
@@ -656,7 +683,7 @@ src/vesper/
   triage/         embed.py
   cli/            main request eval capabilities ask analyze importer office secrets
                   console **undo store lifecycle usage**
-tests/            64 files, 1,398 tests; conftest.py guards the real Credential Manager
+tests/            64 files, 1,412 tests; conftest.py guards the real Credential Manager
 documents/        + side-effect-classifier, undo-journal, confirmation-gate,
                   action-handlers, starter-capabilities-phase-2, sensitivity-gate,
                   data-lifecycle, real-store-session, daily-use, this file
