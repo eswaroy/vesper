@@ -338,6 +338,24 @@ class UndoJournal:
             results.append(UndoResult(fresh, reversed=True, reason=""))
         return results
 
+    def forget(self, trace_id: str) -> int:
+        """Remove one request's entries and send their file backups to the Recycle Bin.
+
+        Part of ``vesper forget``: the entries name the request's files and the backups
+        hold their contents. After this the request can no longer be undone. Returns the
+        entries removed.
+        """
+        rows = self._db.execute(
+            "SELECT id, backup_path FROM undo_journal WHERE trace_id = ?", (trace_id,)
+        ).fetchall()
+        for row in rows:
+            if row["backup_path"]:
+                folder = Path(row["backup_path"]).parent
+                if folder.exists() and folder.parent == self.backups:
+                    self._trash(folder)
+        self._db.execute("DELETE FROM undo_journal WHERE trace_id = ?", (trace_id,))
+        return len(rows)
+
     def prune(self, days: int = BACKUP_DAYS) -> int:
         """Move backups older than ``days`` to the Recycle Bin; their rows expire."""
         cutoff = self._clock() - days * 86_400
