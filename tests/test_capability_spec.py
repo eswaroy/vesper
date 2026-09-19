@@ -194,6 +194,21 @@ def test_irreversible_may_not_claim_to_be_reversible():
     assert "reversible is true" in problems(broken)
 
 
+@pytest.mark.parametrize("field", ["reversible", "confirmation"])
+@pytest.mark.parametrize("base", [tool, composite])
+def test_reversibility_and_confirmation_have_no_defaults(field, base):
+    """Silence used to mean "reversible, never ask", the least safe reading of it."""
+    assert f"{field} must be stated explicitly" in problems(base(**{field: None}))
+
+
+def test_app_state_may_not_be_auto():
+    action = tool(**{"class": "ACTION"}, side_effects="APP_STATE", confirmation="AUTO")
+    action["handler"] = dict(action["handler"], sandbox=False)
+    assert "confirmation may not be AUTO" in problems(action)
+    action["confirmation"] = "CONFIRM"
+    assert parse(action).confirmation is Confirmation.CONFIRM
+
+
 def test_network_side_effect_requires_the_network_flag():
     assert "requires_network is false" in problems(
         tool(side_effects="NETWORK", requires_network=False)
@@ -211,10 +226,21 @@ def test_a_networked_capability_may_not_have_a_critical_ceiling():
 
 def test_sensitivity_ceiling_defaults_to_local_everything_network_normal():
     assert parse(tool()).max_sensitivity is Sensitivity.CRITICAL
-    networked = parse(tool(requires_network=True, side_effects="NETWORK"))
+    networked = parse(
+        tool(requires_network=True, side_effects="NETWORK", egress="tools.web:fetch_egress")
+    )
     assert networked.max_sensitivity is Sensitivity.NORMAL
     assert networked.allows(Sensitivity.NORMAL)
     assert not networked.allows(Sensitivity.HIGH)
+
+
+def test_a_networked_capability_must_say_what_it_sends():
+    silent = tool(requires_network=True, side_effects="NETWORK")
+    assert "egress is required when requires_network is true" in problems(silent)
+    assert "egress 'no colon'" in problems(
+        tool(requires_network=True, side_effects="NETWORK", egress="no colon")
+    )
+    assert "requires_network is false" in problems(tool(egress="tools.web:fetch_egress"))
 
 
 def test_secret_names_must_be_lowercase_identifiers():

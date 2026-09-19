@@ -19,7 +19,8 @@ PLANNED_COLUMNS = {
     "tokens_in", "tokens_out", "cost_usd", "latency_ms_total", "latency_by_stage",
     "verifier_score", "verifier_detail", "escalated", "escalation_reason", "repaired", "error",
     "undone", "explicit_feedback", "implicit_signals", "output_hash", "output_preview",
-    "retention_class", "output_text",
+    "retention_class", "output_text", "side_effect_detail", "outcome", "outcome_reason",
+    "sensitivity_detail",
 }  # fmt: skip
 
 
@@ -149,6 +150,28 @@ def test_version_1_database_upgrades_to_the_same_schema_as_a_new_one(tmp_path):
     assert old.execute("SELECT raw_text FROM traces WHERE id = 'kept'").fetchone()[0] == "hi"
     with pytest.raises(sqlite3.IntegrityError, match="append-only"):
         old.execute("UPDATE traces SET output_text = 'changed' WHERE id = 'kept'")
+    old.close()
+    new.close()
+
+
+def test_version_2_database_gains_side_effect_detail_and_keeps_it_append_only(tmp_path):
+    old = connect(tmp_path / "old.sqlite")
+    old.execute("BEGIN")
+    for statements in schema.MIGRATIONS[:2]:
+        for statement in statements:
+            old.execute(statement)
+    old.execute("PRAGMA user_version = 2")
+    old.execute("COMMIT")
+    old.execute("INSERT INTO traces (id, ts, entry_point) VALUES ('kept', 1.0, 'cli')")
+    schema.migrate(old)
+
+    new = connect(tmp_path / "new.sqlite")
+    schema.migrate(new)
+    columns = [tuple(row) for row in old.execute("PRAGMA table_info(traces)")]
+    assert columns == [tuple(row) for row in new.execute("PRAGMA table_info(traces)")]
+    assert old.execute("SELECT side_effect_detail FROM traces").fetchone()[0] is None
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        old.execute("UPDATE traces SET side_effect_detail = '{}' WHERE id = 'kept'")
     old.close()
     new.close()
 

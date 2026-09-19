@@ -101,7 +101,9 @@ def test_critical_request_is_refused_masked_and_never_sent(harness, db_path):
     parent = harness.store.get(outcome.trace_id)
     assert parent["raw_text"] == "is [PII:payment_card] still valid?"
     assert parent["sensitivity"] == "CRITICAL"
-    assert "gemini accepts NORMAL" in parent["error"] and "groq accepts NORMAL" in parent["error"]
+    reason = parent["outcome_reason"]
+    assert "gemini accepts NORMAL" in reason and "groq accepts NORMAL" in reason
+    assert parent["outcome"] == "blocked" and parent["error"] is None  # a refusal, not a failure
     assert harness.store.children(outcome.trace_id) == []
     harness.writer.flush()
     assert b"4111 1111 1111 1111" not in db_path.read_bytes()
@@ -150,7 +152,8 @@ def test_ctrl_c_mid_answer_keeps_partial_text_and_signal(harness):
     outcome, _ = harness.ask("what is a b-tree", on_text=interrupt_after_first_piece)
     assert outcome.status == "cancelled"
     parent = harness.store.get(outcome.trace_id)
-    assert parent["error"] == "cancelled by user"
+    assert parent["outcome"] == "cancelled" and parent["outcome_reason"] == "cancelled by user"
+    assert parent["error"] is None
     assert parent["implicit_signals"] == {"cancelled": True}
 
 

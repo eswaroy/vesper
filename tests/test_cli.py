@@ -28,3 +28,17 @@ def test_module_runs_as_a_program():
     )
     assert result.returncode == 0
     assert result.stdout.strip() == f"vesper {__version__}"
+
+
+def test_output_a_pipe_cannot_encode_is_replaced_never_fatal(monkeypatch):
+    import io
+
+    from vesper.cli import main as main_module
+
+    buffer = io.BytesIO()
+    piped = io.TextIOWrapper(buffer, encoding="cp1252")  # stdout when redirected on Windows
+    monkeypatch.setattr(sys, "stdout", piped)
+    main_module._printable_output()
+    print("Image Classiﬁcation")  # noqa: T201  the point is print itself
+    piped.flush()
+    assert buffer.getvalue().startswith(b"Image Classi?cation")

@@ -36,6 +36,7 @@ from sqlite_vec import serialize_float32
 
 from vesper.core import paths
 from vesper.core.enums import (
+    Outcome,
     ResolutionPath,
     RetentionClass,
     Sensitivity,
@@ -61,6 +62,7 @@ _ENUM_FIELDS: dict[str, type] = {
     "resolution_path": ResolutionPath,
     "tier": Tier,
     "retention_class": RetentionClass,
+    "outcome": Outcome,
 }
 _PROBABILITY_FIELDS = ("propensity", "verifier_score")
 _NON_NEGATIVE_FIELDS = ("tokens_in", "tokens_out", "cost_usd", "latency_ms_total")
@@ -123,6 +125,7 @@ class TraceRecord:
     complexity: float | None = None
     sensitivity: Sensitivity | str | None = None
     side_effect_level: SideEffectLevel | str | None = None
+    side_effect_detail: dict[str, Any] | None = None  # how the level was reached (migration 3)
     # resolution
     matched_capability: str | None = None
     match_score: float | None = None
@@ -155,6 +158,10 @@ class TraceRecord:
     output_preview: str | None = None
     retention_class: RetentionClass | str | None = None
     output_text: str | None = None  # full answer (schema migration 2)
+    outcome: Outcome | str | None = None  # how the request ended (schema migration 4)
+    outcome_reason: str | None = None  # why, for an outcome that is not a failure
+    # kinds found, rules version, what was sent where; never text (schema migration 5)
+    sensitivity_detail: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
         validate_entry_point(self.entry_point)

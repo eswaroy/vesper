@@ -1,0 +1,268 @@
+"""File operations for ACTION handlers: make a folder, move, rename, send to the Recycle Bin.
+
+These are the operations ``fs.organise`` needs, and only those (the owner's scope for
+Phase 2 step 4). They are handler building blocks, not capabilities of their own: the
+starter twelve holds one ACTION, ``fs.organise``, and anything beyond the twelve needs
+gap-detector evidence (``documents/starter-twelve-swaps.md``).
+
+Two phases, so what the person confirms is what runs:
+
+``FilePlan`` — read-only. Each operation is validated against the disk *and* against
+the changes planned before it: a folder planned earlier counts as existing, a file
+planned to move away counts as gone, and a name already claimed by the plan counts as
+taken. Nothing is overwritten, ever; a clash is refused while planning, when refusing
+costs nothing.
+
+``apply`` — performs the plan, in order, through the undo journal, which re-checks each
+change against the disk as it is at that moment. A change that no longer fits (a file
+deleted since planning, a name taken since) is skipped with its reason, and the rest
+continue: every applied change is journalled and ``vesper undo`` reverses them all.
+
+Refused outright, whatever the request: a drive root, Windows, Program Files,
+ProgramData, the person's home folder itself, and vesper's own folder.
+
+Tier 1 of the automation ladder: pathlib and the journal. No application is driven.
+"""
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from functools import cache
+from pathlib import Path
+from typing import Any, Literal
+
+from vesper.core import paths
+from vesper.safety.undo import UndoError
+
+Operation = Literal["mkdir", "move", "trash"]
+
+_PROTECTED_TOP = frozenset(
+    {"windows", "program files", "program files (x86)", "programdata", "$recycle.bin"}
+)
+
+
+class PreconditionError(Exception):
+    """A requested change cannot be planned safely. Nothing was planned or changed.
+
+    The executor recognises refusals by this class name and reports them as a
+    precondition the person can act on, not as a crash.
+    """
+
+
+PlanError = PreconditionError  # the name this module uses
+
+
+@dataclass(frozen=True, slots=True)
+class Change:
+    operation: Operation
+    target: Path  # mkdir: the new folder; move: the destination; trash: what goes
+    source: Path | None = None  # move only
+
+    def describe(self) -> str:
+        if self.operation == "mkdir":
+            return f"make folder {self.target}"
+        if self.operation == "trash":
+            return f"send to the Recycle Bin {self.target}"
+        source = self.source if self.source is not None else Path("?")
+        if source.parent == self.target.parent:
+            return f"rename {source} -> {self.target.name}"
+        return f"move {source} -> {self.target}"
+
+    def as_dict(self) -> dict[str, str | None]:
+        return {
+            "operation": self.operation,
+            "target": str(self.target),
+            "source": str(self.source) if self.source is not None else None,
+        }
+
+
+@dataclass(slots=True)
+class FilePlan:
+    """An ordered list of changes, validated against the disk and against itself."""
+
+    changes: list[Change] = field(default_factory=list)
+    _created: set[Path] = field(default_factory=set)  # folders the plan makes
+    _claimed: set[Path] = field(default_factory=set)  # paths the plan puts something at
+    _vacated: set[Path] = field(default_factory=set)  # paths the plan takes something from
+    _resolved: dict[Path, Path] = field(default_factory=dict)  # folder -> resolved folder
+
+    # ------------------------------------------------------------- operations
+    def make_folder(self, path: Path) -> Change:
+        path = _checked(path, self._resolved)
+        if not self.is_dir(path.parent):
+            raise PlanError(
+                f"folder {path.parent} does not exist; vesper does not create it silently"
+            )
+        if self.exists(path):
+            raise PlanError(f"{path} already exists")
+        return self._add(Change("mkdir", path), created=path)
+
+    def move(self, source: Path, destination: Path) -> Change:
+        source = _checked(source, self._resolved)
+        destination = _checked(destination, self._resolved)
+        if not self.exists(source):
+            raise PlanError(f"nothing to move: {source} does not exist")
+        if destination == source:
+            raise PlanError(f"{source} is already there")
+        if destination.is_relative_to(source):
+            raise PlanError(f"cannot move {source} into itself")
+        if not self.is_dir(destination.parent):
+            raise PlanError(
+                f"folder {destination.parent} does not exist; vesper does not create it silently"
+            )
+        if self.exists(destination):
+            raise PlanError(f"{destination} already exists; a move never overwrites")
+        return self._add(Change("move", destination, source), vacated=source)
+
+    def rename(self, path: Path, new_name: str) -> Change:
+        if not new_name or new_name in {".", ".."} or Path(new_name).name != new_name:
+            raise PlanError(f"a new name must be a plain file name, not {new_name!r}")
+        return self.move(path, Path(path).with_name(new_name))
+
+    def trash(self, path: Path) -> Change:
+        path = _checked(path, self._resolved)
+        if not self.exists(path):
+            raise PlanError(f"nothing to delete: {path} does not exist")
+        return self._add(Change("trash", path), vacated=path, claim=False)
+
+    # ------------------------------------------------------------- the plan's view of the disk
+    def exists(self, path: Path) -> bool:
+        if path in self._claimed or path in self._created:
+            return True
+        # The path, or a folder above it, planned to go away. A set lookup per ancestor:
+        # scanning every vacated path made planning quadratic (11 s for 300 files).
+        if path in self._vacated or any(parent in self._vacated for parent in path.parents):
+            return False
+        return path.exists()
+
+    def is_dir(self, path: Path) -> bool:
+        if path in self._created:
+            return True
+        return self.exists(path) and path.is_dir()
+
+    def _add(
+        self,
+        change: Change,
+        *,
+        created: Path | None = None,
+        vacated: Path | None = None,
+        claim: bool = True,
+    ) -> Change:
+        self.changes.append(change)
+        if created is not None:
+            self._created.add(created)
+        if vacated is not None:
+            self._vacated.add(vacated)
+            self._claimed.discard(vacated)
+        if claim and change.operation == "move":
+            self._claimed.add(change.target)
+        return change
+
+
+@dataclass(frozen=True, slots=True)
+class Applied:
+    change: Change
+    undo_id: int
+
+
+@dataclass(frozen=True, slots=True)
+class Skipped:
+    change: Change
+    reason: str
+
+
+def apply(plan: FilePlan, *, journal: Any, trace_id: str) -> tuple[list[Applied], list[Skipped]]:
+    """Make exactly the planned changes, in order, each through the undo journal."""
+    applied: list[Applied] = []
+    skipped: list[Skipped] = []
+    for change in plan.changes:
+        try:
+            if change.operation == "mkdir":
+                entry = journal.make_dir(trace_id, change.target)
+            elif change.operation == "move":
+                if change.source is None:
+                    raise UndoError(f"a planned move to {change.target} has no source")
+                entry = journal.move(trace_id, change.source, change.target)
+            else:
+                entry = journal.trash(trace_id, change.target)
+        except (UndoError, OSError) as error:
+            skipped.append(Skipped(change, str(error)))
+            continue
+        applied.append(Applied(change, entry.id))
+    return applied, skipped
+
+
+def result_of(
+    plan: FilePlan, applied: Sequence[Applied], skipped: Sequence[Skipped], journal: Any
+) -> dict[str, Any]:
+    """The output every file ACTION returns, which its checks re-derive from the disk."""
+    return {
+        "planned": len(plan.changes),
+        "applied": [{**a.change.as_dict(), "undo_id": a.undo_id} for a in applied],
+        "skipped": [{**s.change.as_dict(), "reason": s.reason} for s in skipped],
+        "journal": str(journal.directory),
+    }
+
+
+class FileAction:
+    """An ACTION handler built from a planning function. Calling it plans."""
+
+    def __init__(
+        self, planner: Callable[..., FilePlan], summary: Callable[..., dict] | None = None
+    ):
+        self.planner = planner
+        self.summary = summary
+
+    def __call__(self, **params: Any) -> FilePlan:
+        return self.plan(**params)
+
+    def plan(self, **params: Any) -> FilePlan:
+        return self.planner(**params)
+
+    def apply(self, plan: FilePlan, *, journal: Any, trace_id: str) -> Mapping[str, Any]:
+        applied, skipped = apply(plan, journal=journal, trace_id=trace_id)
+        result = result_of(plan, applied, skipped, journal)
+        if self.summary is not None:
+            result |= self.summary(plan=plan, applied=applied, skipped=skipped)
+        return result
+
+
+# ---------------------------------------------------------------- guards
+def _checked(path: Path, resolved_dirs: dict[Path, Path]) -> Path:
+    """``path`` if vesper may change it; PlanError naming why not otherwise.
+
+    The folder a path sits in is resolved (so a junction into a system folder is seen for
+    what it is) once per plan; the name is appended unresolved, because moving a link
+    moves the link. Resolving every path in full made planning 300 files take 2 s.
+    """
+    path = Path(path)
+    if not path.is_absolute():
+        raise PlanError(f"{path} is not a full path; vesper never guesses where a file is")
+    if path == Path(path.anchor):
+        raise PlanError(f"{path} is a drive root; vesper never reorganises a whole drive")
+    parent = resolved_dirs.get(path.parent)
+    if parent is None:
+        parent = resolved_dirs[path.parent] = path.parent.resolve()
+    resolved = parent / path.name
+    if resolved == Path(resolved.anchor):
+        raise PlanError(f"{path} is a drive root; vesper never reorganises a whole drive")
+    top = resolved.relative_to(resolved.anchor).parts[0].lower()
+    if top in _PROTECTED_TOP:
+        raise PlanError(f"{path} is inside a system folder; vesper does not touch it")
+    person_home, vesper_home = _homes()
+    if resolved == person_home:
+        raise PlanError(f"{path} is your home folder itself; choose a folder inside it")
+    if vesper_home is not None and (
+        resolved == vesper_home or resolved.is_relative_to(vesper_home)
+    ):
+        raise PlanError(f"{path} is inside vesper's own folder; vesper does not reorganise itself")
+    return path
+
+
+@cache
+def _homes() -> tuple[Path, Path | None]:
+    """The person's home folder and vesper's own, resolved once per process."""
+    try:
+        vesper_home: Path | None = paths.home().resolve()
+    except paths.VesperHomeError:
+        vesper_home = None
+    return Path.home().resolve(), vesper_home

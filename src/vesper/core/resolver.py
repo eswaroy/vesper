@@ -31,7 +31,7 @@ beating "ask the person" on the golden set.
 
 import time
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Any, Protocol
 
@@ -145,6 +145,7 @@ class Resolver:
         self.registry = registry
         self.thresholds = thresholds or Thresholds()
         self.disambiguator = disambiguator
+        self._unsuited: frozenset[str] = frozenset()  # set per request by resolve()
 
     def resolve(
         self,
@@ -162,15 +163,31 @@ class Resolver:
         """
         started = time.perf_counter()
         secrets = None if secrets_present is None else frozenset(secrets_present)
-        available = self.registry.available(
-            offline=offline, sensitivity=sensitivity, secrets_present=secrets
-        )
+        # A capability that asks for an instruction is not offered for a question about
+        # it: "how should I organise my downloads" asks for words, and by the level
+        # definition changes nothing. Excluded from triggers, ranking and the
+        # unavailable check alike, so it is neither dispatched nor reported as blocked.
+        self._unsuited = _unsuited_for(text, self.registry.specs)
+        available = [
+            spec
+            for spec in self.registry.available(
+                offline=offline, sensitivity=sensitivity, secrets_present=secrets
+            )
+            if spec.id not in self._unsuited
+        ]
         available_ids = {spec.id for spec in available}
         ranked = self._rank(vector, available)
 
         resolution = self._decide(
             text, vector, ranked, available_ids, offline, sensitivity, secrets
         )
+        if self._unsuited and resolution.verdict is not Verdict.DISPATCH:
+            resolution = replace(
+                resolution,
+                reason=resolution.reason
+                + f" ({', '.join(sorted(self._unsuited))} not offered: the request reads as a "
+                "question, not an instruction)",
+            )
         return _with_duration(resolution, started)
 
     # ------------------------------------------------------------------ stages
@@ -185,7 +202,7 @@ class Resolver:
         secrets: frozenset[str] | None,
     ) -> Resolution:
         limits = self.thresholds
-        fired = self.registry.triggers(text)
+        fired = tuple(s for s in self.registry.triggers(text) if s.id not in self._unsuited)
         trigger_note = ""
 
         # Stage 1: exact triggers. One trigger is a decision; two are a bug in the specs.
@@ -306,7 +323,9 @@ class Resolver:
         excluded = [
             spec
             for spec in self.registry.specs
-            if spec.status is Status.ACTIVE and spec.id not in available_ids
+            if spec.status is Status.ACTIVE
+            and spec.id not in available_ids
+            and spec.id not in self._unsuited
         ]
         if not excluded:
             return None
@@ -314,6 +333,18 @@ class Resolver:
         if not matches or matches[0].score < self.thresholds.direct:
             return None
         return matches[0]
+
+
+def _unsuited_for(text: str, specs: Iterable[CapabilitySpec]) -> frozenset[str]:
+    """Capabilities that want an instruction, when the request contains none."""
+    wanting = [spec.id for spec in specs if spec.intent.mood == "instruction"]
+    if not wanting:
+        return frozenset()
+    from vesper.safety.side_effects import Mood, clauses
+
+    if any(mood is Mood.INSTRUCTION for _, mood in clauses(text)):
+        return frozenset()
+    return frozenset(wanting)
 
 
 def _domain(spec: CapabilitySpec) -> str:

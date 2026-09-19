@@ -77,14 +77,44 @@ _V1_COLUMNS: tuple[tuple[str, str], ...] = (
 # cannot be collected retroactively.
 _V2_COLUMNS: tuple[tuple[str, str], ...] = (("output_text", "TEXT"),)
 
-TRACE_COLUMNS: tuple[tuple[str, str], ...] = _V1_COLUMNS + _V2_COLUMNS
+# Migration 3: how the side-effect level was reached (Phase 2 step 1). The level alone
+# cannot say whether the capability's spec or the request's own words set it, which
+# rules counted, or under which rules version; the live-trace measure of the
+# classifier needs all of that. Rule kinds and moods only, never matched text.
+_V3_COLUMNS: tuple[tuple[str, str], ...] = (("side_effect_detail", "TEXT"),)
+
+# Migration 4: how the request ended, apart from whether it failed (Phase 2 step 3).
+# `error` used to be written for "nothing matched", "missing parameter" and dry runs,
+# so any failure metric counted designed outcomes as failures. `error` now holds real
+# failures only; `outcome` says how every request ended and `outcome_reason` why.
+# Rows written before migration 4 have outcome NULL and the old meaning of `error`.
+_V4_COLUMNS: tuple[tuple[str, str], ...] = (("outcome", "TEXT"), ("outcome_reason", "TEXT"))
+
+# Migration 5: how the sensitivity level was reached, and what left the machine
+# (Phase 2 step 6). The level alone cannot say which kinds were found (a card number,
+# a health matter), under which personal-matters rules version, or where an address
+# was sent; the live measure of the gate needs all of that. Kinds, versions and
+# destination hosts only, never matched text.
+_V5_COLUMNS: tuple[tuple[str, str], ...] = (("sensitivity_detail", "TEXT"),)
+
+TRACE_COLUMNS: tuple[tuple[str, str], ...] = (
+    _V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS + _V5_COLUMNS
+)
 TRACE_COLUMN_NAMES: tuple[str, ...] = tuple(name for name, _ in TRACE_COLUMNS)
 
 # The only columns that may change after insert: they arrive after the fact by design.
 MUTABLE_COLUMNS = frozenset({"undone", "explicit_feedback", "implicit_signals"})
 
 JSON_COLUMNS = frozenset(
-    {"plan_json", "params_json", "latency_by_stage", "verifier_detail", "implicit_signals"}
+    {
+        "plan_json",
+        "params_json",
+        "latency_by_stage",
+        "verifier_detail",
+        "implicit_signals",
+        "side_effect_detail",
+        "sensitivity_detail",
+    }
 )
 
 
@@ -144,7 +174,32 @@ _MIGRATION_2: tuple[str, ...] = (
     append_only_trigger_sql(_names(_V1_COLUMNS + _V2_COLUMNS)),
 )
 
-MIGRATIONS: tuple[tuple[str, ...], ...] = (_MIGRATION_1, _MIGRATION_2)
+_MIGRATION_3: tuple[str, ...] = (
+    "ALTER TABLE traces ADD COLUMN side_effect_detail TEXT",
+    "DROP TRIGGER traces_append_only",
+    append_only_trigger_sql(_names(_V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS)),
+)
+
+_MIGRATION_4: tuple[str, ...] = (
+    "ALTER TABLE traces ADD COLUMN outcome TEXT",
+    "ALTER TABLE traces ADD COLUMN outcome_reason TEXT",
+    "DROP TRIGGER traces_append_only",
+    append_only_trigger_sql(_names(_V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS)),
+)
+
+_MIGRATION_5: tuple[str, ...] = (
+    "ALTER TABLE traces ADD COLUMN sensitivity_detail TEXT",
+    "DROP TRIGGER traces_append_only",
+    append_only_trigger_sql(_names(TRACE_COLUMNS)),
+)
+
+MIGRATIONS: tuple[tuple[str, ...], ...] = (
+    _MIGRATION_1,
+    _MIGRATION_2,
+    _MIGRATION_3,
+    _MIGRATION_4,
+    _MIGRATION_5,
+)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

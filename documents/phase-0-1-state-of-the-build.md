@@ -141,8 +141,10 @@ measurement (`documents/provider-benchmarks.md`); change them only in
 ### 4.3 Cold-start bootstrap (`memory/bootstrap/`)
 
 `vesper import claude` and `vesper import chatgpt` turn the owner's exports into traces
-with `is_bootstrap = 1`. **4,154 questions** (615 Claude, 3,752 ChatGPT), January 2024 –
-September 2026. Bootstrap traces are label sources and gap evidence; they are **never**
+with `is_bootstrap = 1`. **4,367 questions** (615 Claude, 3,752 ChatGPT), January 2024 –
+September 2026; **4,030 distinct** (the rest are exact repeats), and 4,154 carry words and
+are what the task analysis clusters. *(Corrected 2026-09-18: this line first said 4,154
+questions, which is the analysed subset, not the import.)* Bootstrap traces are label sources and gap evidence; they are **never**
 part of live metrics.
 
 Parser lessons worth keeping:

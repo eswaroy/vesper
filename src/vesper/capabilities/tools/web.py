@@ -1,0 +1,272 @@
+"""Web pages: ``web.fetch_clean`` — one page, as the text a person would read.
+
+Fetches one ``http``/``https`` address with httpx and keeps the main text with
+trafilatura (navigation, adverts, footers and scripts dropped), as Markdown in the run
+folder. Plain-text pages are kept as they are. A PDF is refused with the capability
+that reads one: this tool fetches pages, not papers.
+
+What leaves the machine is the address itself, so the address passes the egress gate
+here as well as in the orchestrator (``max_sensitivity: NORMAL``): an address carrying
+an email or a key is refused before any connection is made. Only public addresses are
+fetched — every hop of a redirect is resolved and checked, so neither the request nor a
+redirect can reach this machine, the local network or a cloud metadata address. Pages
+from a private network are more likely private than public ones, and their text would
+land in traces that may later reach a hosted model.
+
+Bounded on purpose: at most ``MAX_BYTES`` read, ``MAX_REDIRECTS`` hops, a timeout on
+every step. No cookies are kept and none are sent.
+"""
+
+import ipaddress
+import re
+import socket
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from vesper.capabilities.errors import CapabilityError, PreconditionError
+
+MAX_BYTES = 5 * 1024 * 1024
+MAX_REDIRECTS = 5
+_TIMEOUT_S = 20.0
+_HTML = ("text/html", "application/xhtml+xml")
+_TEXT = ("text/plain", "text/markdown")
+_SLUG = re.compile(r"[^A-Za-z0-9]+")
+# Some sites (Wikipedia among them) refuse any program whose User-Agent carries no contact
+# address. vesper sends none: it would identify the owner to every site they fetch.
+_REFUSED = (
+    "; the site refused the request, as some do for programs that give no contact address "
+    "(vesper gives none, so that fetching a page does not identify you)"
+)
+
+
+def fetch_clean(url: str, client=None, resolve=None) -> dict:
+    """Fetch ``url`` and write its main text to ``<slug>.md`` in the run folder.
+
+    ``client`` (an ``httpx.Client``) and ``resolve`` (host → addresses) exist for tests;
+    the executor never passes them.
+    """
+    owned = client is None
+    client = client or open_client("text/html, text/plain;q=0.9, */*;q=0.1")
+    try:
+        fetched = get(client, url, resolve=resolve, check_type=_check_type)
+    finally:
+        if owned:
+            client.close()
+    final_url, content_type, body = fetched.url, fetched.content_type, fetched.body
+
+    title, text = _clean(body, content_type, final_url)
+    body_text = text.strip()
+    first, _, rest = body_text.partition("\n")
+    if title and first.lstrip("# ").strip().casefold() == title.casefold():
+        body_text = rest.strip()  # the page's own heading repeats the title
+    if not body_text:
+        raise PreconditionError(
+            f"{_host(final_url)} returned a page with no main text to keep (it may be built "
+            "by scripts in the browser, which this tool does not run)"
+        )
+    document = f"# {title}\n\n{body_text}\n" if title else f"{body_text}\n"
+    output = Path(f"{_slug(title or _host(final_url))}.md")
+    try:
+        output.write_text(document, encoding="utf-8")
+    except OSError as error:
+        raise CapabilityError(f"could not write the page text: {error}") from None
+
+    return {
+        "artifact": output.name,
+        "title": title,
+        "url": url,
+        "final_url": final_url,
+        "content_type": content_type,
+        "characters": len(document),
+        "words": len(document.split()),
+    }
+
+
+def fetch_egress(url: str, **_: object) -> list[tuple[str, str]]:
+    """What ``fetch_clean`` sends, and where, for the gate to show: the whole address."""
+    return [(f"the address {url} (and any address it redirects to)", _host(url))]
+
+
+# ------------------------------------------------------------------ before connecting
+def _check_egress(url: str, *, redirected: bool = False) -> None:
+    """The whole address leaves the machine: it must pass the NORMAL ceiling.
+
+    Host, path and query string, as written and decoded (``EgressGate.check_address``).
+    Called for every hop: a redirect's address is sent too, to whichever host it names.
+    """
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.sensitivity import (
+        EgressBlockedError,
+        EgressGate,
+        Sensitivity,
+        address_refusal,
+    )
+
+    try:
+        EgressGate(Redactor()).check_address(
+            url, destination=_host(url), ceiling=Sensitivity.NORMAL
+        )
+    except EgressBlockedError as error:
+        which = f"the redirect to {_host(url)}" if redirected else "the address"
+        raise PreconditionError(address_refusal(error.result, which)) from None
+
+
+def _check_address(url: str, resolve) -> None:
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https"):
+        raise PreconditionError(f"only http and https addresses are fetched, not {parts.scheme!r}")
+    if not parts.hostname:
+        raise PreconditionError(f"{url} names no host")
+    if parts.username or parts.password:
+        raise PreconditionError("the address carries a user name or password; it is not fetched")
+    try:
+        addresses = resolve(parts.hostname, parts.port or (443 if parts.scheme == "https" else 80))
+    except OSError:
+        raise PreconditionError(f"{parts.hostname} could not be found") from None
+    private = [a for a in addresses if not ipaddress.ip_address(a).is_global]
+    if not addresses or private:
+        raise PreconditionError(
+            f"{parts.hostname} is not a public address (it resolves to this machine, the "
+            "local network or a reserved range); only public pages are fetched"
+        )
+
+
+def _addresses(host: str, port: int) -> list[str]:
+    return sorted({info[4][0] for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)})
+
+
+# ------------------------------------------------------------------ fetching
+@dataclass(frozen=True, slots=True)
+class Fetched:
+    url: str  # after redirects
+    content_type: str
+    body: bytes
+
+
+def open_client(accept: str):
+    """An ``httpx.Client`` for :func:`get`: redirects are followed by hand, no cookies kept."""
+    import httpx
+
+    return httpx.Client(
+        headers={"User-Agent": _user_agent(), "Accept": accept},
+        timeout=httpx.Timeout(_TIMEOUT_S, connect=10.0),
+        follow_redirects=False,
+    )
+
+
+def get(
+    client, url: str, *, check_type, resolve=None, max_bytes: int = MAX_BYTES, what: str = "page"
+) -> Fetched:
+    """The one guarded way a capability fetches from the web (``paper.fetch`` uses it too).
+
+    Every hop's whole address passes the egress gate and must be a public address before
+    it is requested; ``check_type(content_type, url)`` refuses what the caller cannot
+    read before the body is downloaded; at most ``max_bytes`` are read.
+    """
+    import httpx
+
+    try:
+        return _download(client, url, resolve or _addresses, check_type, max_bytes, what)
+    except httpx.HTTPError as error:
+        raise CapabilityError(f"could not fetch {_host(url)}: {type(error).__name__}") from None
+
+
+def _download(client, url: str, resolve, check_type, max_bytes: int, what: str) -> Fetched:
+    current = url
+    for hop in range(MAX_REDIRECTS + 1):
+        _check_egress(current, redirected=hop > 0)
+        _check_address(current, resolve)
+        with client.stream("GET", current) as response:
+            if response.is_redirect and response.next_request is not None:
+                current = str(response.next_request.url)
+                continue
+            if response.status_code >= 400:
+                why = _REFUSED if response.status_code == 403 else ""
+                raise CapabilityError(
+                    f"{_host(current)} answered {response.status_code} "
+                    f"{response.reason_phrase}{why}"
+                )
+            content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
+            check_type(content_type, current)
+            too_large = PreconditionError(
+                f"the {what} at {_host(current)} is larger than {max_bytes // (1024 * 1024)} MB"
+            )
+            declared = response.headers.get("content-length")
+            if declared and declared.isdigit() and int(declared) > max_bytes:
+                raise too_large
+            body = bytearray()
+            for chunk in response.iter_bytes():
+                body.extend(chunk)
+                if len(body) > max_bytes:
+                    raise too_large
+            return Fetched(str(response.url), content_type, bytes(body))
+    raise CapabilityError(f"{_host(url)} redirected more than {MAX_REDIRECTS} times")
+
+
+def _check_type(content_type: str, url: str) -> None:
+    if content_type in _HTML or content_type in _TEXT:
+        return
+    if content_type == "application/pdf":
+        raise PreconditionError(
+            f"{_host(url)} sent a PDF; paper.fetch reads papers and pdf.extract_text reads a "
+            "PDF on disk"
+        )
+    shown = content_type or "no stated type"
+    raise PreconditionError(f"{_host(url)} sent {shown}, not a web page")
+
+
+# ------------------------------------------------------------------ cleaning
+def _clean(body: bytes, content_type: str, url: str) -> tuple[str, str]:
+    if content_type in _TEXT:
+        return "", body.decode("utf-8", "replace")
+
+    import trafilatura
+    from trafilatura.utils import load_html
+
+    tree = load_html(body)  # detects the page's own encoding
+    if tree is None:
+        raise PreconditionError(f"{_host(url)} sent a page that is not readable HTML")
+    title = _title(tree)
+    text = trafilatura.extract(
+        tree,
+        url=url,
+        output_format="markdown",
+        include_comments=False,
+        include_tables=True,
+        include_links=False,
+        include_images=False,
+    )
+    return title, text or ""
+
+
+def _title(tree) -> str:
+    """The page's own title: ``og:title``, else ``<title>``, else the first heading.
+
+    Read directly rather than through trafilatura's metadata pass, which also hunts for
+    dates and authors: 5.8 s of a 7.7 s clean on a 267 KB documentation page.
+    """
+    candidates = [
+        *tree.xpath("//meta[@property='og:title']/@content"),
+        *(element.text_content() for element in tree.xpath("//title")),
+        *(element.text_content() for element in tree.xpath("//h1")),
+    ]
+    for candidate in candidates:
+        title = " ".join(str(candidate).split())
+        if title:
+            return title[:200]
+    return ""
+
+
+def _slug(name: str) -> str:
+    return _SLUG.sub("-", name).strip("-").lower()[:60].strip("-") or "page"
+
+
+def _host(url: str) -> str:
+    return urlsplit(url).hostname or url
+
+
+def _user_agent() -> str:
+    from vesper import __version__
+
+    return f"vesper/{__version__} (personal page fetcher)"
