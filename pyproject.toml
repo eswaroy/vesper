@@ -20,6 +20,7 @@ dependencies = [
     "scikit-learn>=1.5",  # HDBSCAN clustering and c-TF-IDF keywords (task analysis)
     "pathspec>=1.0",      # .gitignore matching, git's own semantics (code.context_bundle)
     "send2trash>=2.1",    # every deletion goes to the Recycle Bin (action-safety, undo journal)
+    "trafilatura>=2.0",   # a web page's main text (web.fetch_clean); Apache-2.0, pulls lxml
 ]
 
 [project.optional-dependencies]

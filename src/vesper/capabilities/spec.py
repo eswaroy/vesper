@@ -78,7 +78,8 @@ SCHEMA_FORMATS = frozenset({"file-path", "dir-path", "glob", "url", "date", "dur
 # `folder_in_request` also accepts a Windows known folder named in words ("my downloads");
 # `choice_in_request` reads an enum value written as a phrase ("by type and date").
 # `term_in_request` is what to look for: a quoted phrase, or the words after "mentions",
-# "named", "for" and the like.
+# "named", "for" and the like. `url_in_request` is one web address written out (inferred
+# from `format: url`); two are a question.
 SCHEMA_SOURCES = frozenset(
     {
         "request_text",
@@ -88,6 +89,7 @@ SCHEMA_SOURCES = frozenset(
         "folder_in_request",
         "choice_in_request",
         "term_in_request",
+        "url_in_request",
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
