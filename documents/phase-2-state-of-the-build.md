@@ -575,6 +575,22 @@ From `documents/vesper-build-plan.md`:
 **Exit:** the system chooses correctly between tool, action and model, **as measured on
 the golden set**.
 
+**The plan has changed since Phase 2 was planned: Revision 3** (2026-09-19, commit
+cf0dbe6; "No phase, exit criterion or built component changes"). Seven additions on
+models and adapters, marked *(rev 3)* in `documents/personal-ai-layer-complete-plan.md`
+(Sections 12, 28, 31, 34 and 35), with the reasoning in `documents/vesper-build-plan.md`
+Part A, A9–A15:
+
+| Addition | Where | What it means for Phase 3 |
+|---|---|---|
+| Model and adapter registry | §28 | Every model or adapter vesper uses is a registry entry, pinned; defined before the cascade adds one |
+| Admission gate | §28 | A model or adapter must beat the tier it would displace **on vesper's own golden slice**, not merely its bare base |
+| Third-party adapter policy | §28 | Exact base revision, safetensors only, base and training-data licences, hash-pinned; model-card numbers graded weak |
+| Decision-table rows | §35 | Tasks that tempt an adapter (constrained decoding, the resolver, Python/SymPy, scanners, execute-and-verify, a hosted vision model) already have a lower level that clears the bar |
+| Specialist venue | §12 | A paid multi-LoRA host within the budget cap, or local at ≤ 1.5B, decided when the first specialist qualifies; otherwise not built |
+| Hardware trigger | §12 | Local 3B/7B models are revisited only with a GPU of ≥ 12 GB VRAM |
+| Drive as cold storage | §31 | Drive holds snapshots; nothing runs from it |
+
 **Before any Phase 3 code:**
 
 1. **Phase 2's exit passes and the owner merges it.** The real store should be encrypted
@@ -658,6 +674,13 @@ Paste this as the first message of a new chat:
 > labelled in session, no more than the heads need), and **golden set v4 with model-tier
 > entries comes before anything can route to a model**. Begin by telling the owner what
 > you read and what you propose for golden set v4.
+>
+> **Before proposing anything that involves a model** (a tier, a provider, the cascade,
+> the triage heads, an adapter, a prompt), read **plan Revision 3**: the *(rev 3)*
+> sections of `documents/personal-ai-layer-complete-plan.md` (12, 28, 31, 34, 35) and
+> A9–A15 in `documents/vesper-build-plan.md`, summarised in section 12 of this file. A
+> proposal that adds a model must name its decision-table row and say how it passes the
+> admission gate.
 
 ---
 
