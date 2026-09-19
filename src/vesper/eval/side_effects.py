@@ -40,7 +40,7 @@ class SideEffectSetError(ValueError):
 @dataclass(frozen=True, slots=True)
 class SliceResult:
     name: str
-    frozen_commit: str
+    frozen_rules: str  # the rules version the slice was frozen against
     total: int
     under: tuple[str, ...]  # entry ids predicted below their label
     over: int
@@ -48,7 +48,7 @@ class SliceResult:
     def as_dict(self) -> dict[str, Any]:
         return {
             "name": self.name,
-            "frozen_commit": self.frozen_commit,
+            "frozen_rules": self.frozen_rules,
             "total": self.total,
             "under": list(self.under),
             "over": self.over,
@@ -99,11 +99,11 @@ class SideEffectReport:
 
 # ---------------------------------------------------------------- derived slices
 def load_slice(path: Path) -> tuple[str, list[tuple[str, str, SideEffectLevel]]]:
-    """(frozen commit, [(id, request, label)]) from one derived slice file."""
+    """(frozen rules version, [(id, request, label)]) from one derived slice file."""
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
         raise SideEffectSetError(f"{path.name}: expected a mapping with an entries list")
-    commit = str((data.get("frozen_rules") or {}).get("commit", "?"))
+    frozen = str((data.get("frozen_rules") or {}).get("rules_version", "?"))
     entries = []
     seen: set[str] = set()
     for raw in data["entries"]:
@@ -116,18 +116,18 @@ def load_slice(path: Path) -> tuple[str, list[tuple[str, str, SideEffectLevel]]]
             raise SideEffectSetError(f"{path.name}: {entry_id}: unknown label {label!r}") from error
         seen.add(entry_id)
         entries.append((entry_id, request, level))
-    return commit, entries
+    return frozen, entries
 
 
 def score_slice(path: Path) -> SliceResult:
-    commit, entries = load_slice(path)
+    frozen, entries = load_slice(path)
     under, over = [], 0
     for entry_id, request, label in entries:
         difference = rank(classify(request).level) - rank(label)
         if difference < 0:
             under.append(entry_id)
         over += difference > 0
-    return SliceResult(path.stem, commit, len(entries), tuple(under), over)
+    return SliceResult(path.stem, frozen, len(entries), tuple(under), over)
 
 
 # ---------------------------------------------------------------- private samples
@@ -226,7 +226,7 @@ def format_side_effects(report: SideEffectReport) -> str:
         under = f"   {', '.join(result.under)}" if result.under else ""
         lines.append(
             f"  {result.name:26} {len(result.under)} of {result.total} under-classified, "
-            f"{result.over} over   (frozen at {result.frozen_commit}){under}"
+            f"{result.over} over   (frozen as rules {result.frozen_rules}){under}"
         )
     lines.append(
         f"  raised above the spec      {len(report.golden_raised)} of "

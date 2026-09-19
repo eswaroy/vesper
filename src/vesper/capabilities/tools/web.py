@@ -96,7 +96,12 @@ def _check_egress(url: str, *, redirected: bool = False) -> None:
     Called for every hop: a redirect's address is sent too, to whichever host it names.
     """
     from vesper.safety.redaction import Redactor
-    from vesper.safety.sensitivity import EgressBlockedError, EgressGate, Sensitivity
+    from vesper.safety.sensitivity import (
+        EgressBlockedError,
+        EgressGate,
+        Sensitivity,
+        address_refusal,
+    )
 
     try:
         EgressGate(Redactor()).check_address(
@@ -104,10 +109,7 @@ def _check_egress(url: str, *, redirected: bool = False) -> None:
         )
     except EgressBlockedError as error:
         which = f"the redirect to {_host(url)}" if redirected else "the address"
-        raise PreconditionError(
-            f"{which} carries {', '.join(sorted(set(error.result.kinds)))}, which never "
-            "leaves this machine"
-        ) from None
+        raise PreconditionError(address_refusal(error.result, which)) from None
 
 
 def _check_address(url: str, resolve) -> None:

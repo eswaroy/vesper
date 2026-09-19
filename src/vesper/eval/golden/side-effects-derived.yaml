@@ -10,7 +10,7 @@
 # - Exactly one transformation: grammatical mood, question -> instruction. The source's
 #   intent and object are kept; a placeholder (<path>, <file>, <app>, <repo>, <website>)
 #   stands in where the source named none. No detail the source did not contain.
-# - Derived only after the rules were frozen: commit 9a3af92, rules 96cfc4b6b1e3.
+# - Derived only after the rules were frozen as rules 96cfc4b6b1e3.
 #   Scored once against that version.
 # - Reported as its own line, never averaged into the real-distribution numbers, and as
 #   counts ("0 of 12 under-classified"), never as a rate, at this size.
@@ -23,8 +23,9 @@
 #
 # ORDER. Least-sure labels first, for review.
 version: 1
+# A freeze is named by the rules' content hash (side_effects.RULES_VERSION), never by
+# a commit: the hash identifies the rules and survives a history rewrite.
 frozen_rules:
-  commit: 9a3af92
   rules_version: 96cfc4b6b1e3
 
 entries:

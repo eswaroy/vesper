@@ -235,12 +235,14 @@ def _egress(spec: Any, params: dict[str, Any]) -> list[tuple[str, str]]:
 
 def _blocked(egress_gate: EgressGate, sends: list[tuple[str, str]], ceiling: Any) -> str | None:
     """Why sending would break the capability's ceiling, in kinds only; None when it may."""
+    from vesper.safety.sensitivity import address_refusal
+
     for what, where in sends:
         result = egress_gate.classify_address(what)
         if exceeds(result.level, ceiling):
             return (
-                f"not sent: what would go to {where} is {result.level} "
-                f"({', '.join(result.kinds)}); {where} accepts {ceiling} only"
+                f"not sent to {where} (accepts {ceiling} only): "
+                f"{address_refusal(result, 'what would go there')}"
             )
     return None
 

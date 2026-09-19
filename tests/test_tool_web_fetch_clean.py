@@ -118,8 +118,8 @@ def test_an_address_carrying_personal_data_never_leaves(run_dir):
     [
         ("https://example.com/?to=someone%40example.org", "email"),  # encoded @
         ("https://example.com/?q=my+doctor+changed+my+medication", "personal:health"),
-        ("https://example.com/cb?session=8f3a9c2e4b7d1f60a5e3", "credential:url_parameter"),
-        ("https://example.com/f?sig=Zm9vYmFy&expires=123", "credential:url_parameter"),
+        ("https://example.com/cb?session=8f3a9c2e4b7d1f60a5e3", "'session'"),
+        ("https://example.com/f?sig=Zm9vYmFy&expires=123", "'sig'"),
         ("https://example.com/a?access_token=abc123def456ghi789", "credential:assigned_secret"),
     ],
 )
@@ -127,6 +127,18 @@ def test_the_whole_address_is_checked_query_string_included(run_dir, url, kind):
     site = Site({"/": html(), "/cb": html(), "/f": html(), "/a": html()})
     with pytest.raises(PreconditionError, match=kind):
         fetch_clean(url, client=site.client(), resolve=public)
+    assert site.requests == []
+
+
+def test_a_refused_parameter_is_named_with_how_to_fetch_anyway(run_dir):
+    site = Site({"/login": html()})
+    with pytest.raises(PreconditionError) as refused:
+        fetch_clean("https://example.com/login?code=4f9a2c", client=site.client(), resolve=public)
+    message = str(refused.value)
+    assert (
+        "'code'" in message and "remove it from the address and the fetch can go ahead" in message
+    )
+    assert "4f9a2c" not in message  # the value is never repeated
     assert site.requests == []
 
 
