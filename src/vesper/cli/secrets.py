@@ -108,6 +108,14 @@ def cmd_rm(args: argparse.Namespace) -> int:
         if not vault.has(args.name):
             print(f"error: no secret named {args.name}", file=sys.stderr)
             return 1
+        if _opens_the_encrypted_store(args.name):
+            # --yes does not cover this: deleting it destroys the history, not a credential.
+            print(
+                f"error: {args.name} is the only key to the encrypted trace store; deleting "
+                "it makes the history unreadable. It is never removed from here.",
+                file=sys.stderr,
+            )
+            return 1
         if not args.yes and not _confirm(args.name):
             print("Cancelled. Nothing deleted.")
             return 1
@@ -117,6 +125,13 @@ def cmd_rm(args: argparse.Namespace) -> int:
         return 1
     print(f"Deleted {args.name}.")
     return 0
+
+
+def _opens_the_encrypted_store(name: str) -> bool:
+    from vesper.memory import sqlite as db
+    from vesper.memory.traces import default_db_path
+
+    return name == db.KEY_NAME and db.is_encrypted(default_db_path())
 
 
 def _confirm(name: str) -> bool:

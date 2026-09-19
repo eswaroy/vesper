@@ -18,7 +18,6 @@ matters: over-classifying costs a keystroke, under-classifying costs a file.
 
 import json
 import re
-import sqlite3
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,6 +26,7 @@ from typing import Any
 import yaml
 
 from vesper.core.enums import SideEffectLevel
+from vesper.memory import sqlite as db
 from vesper.safety.side_effects import RULES_VERSION, assess, classify, rank
 
 GOLDEN_DIR = Path(__file__).parent / "golden"
@@ -63,10 +63,12 @@ class SampleResult:
     under: int
     over: int
     over_to_irreversible: int
+    purged: int = 0  # labelled when the rules froze, gone from the store since (purge, forget)
 
     def as_dict(self) -> dict[str, Any]:
         return {
             "name": self.name,
+            "purged": self.purged,
             "scored": self.scored,
             "above_none": self.above_none,
             "under": self.under,
@@ -150,11 +152,14 @@ PRIVATE_SAMPLES = {
 
 
 def _labelled(
-    samples_dir: Path, store: sqlite3.Connection, name: str
-) -> Iterator[tuple[str, SideEffectLevel]]:
+    samples_dir: Path, store: db.Connection, name: str
+) -> Iterator[tuple[str | None, SideEffectLevel]]:
+    """(text, label) per labelled item; text is None for an item purged or forgotten since
+    the freeze, which the caller counts rather than skipping: a sample never shrinks
+    silently, and a number from before a purge is not reproducible after it."""
     candidates_file, split, labels_file = PRIVATE_SAMPLES[name]
     candidates = json.loads((samples_dir / candidates_file).read_text(encoding="utf-8"))
-    items = [c for c in candidates if c["split"] == split]
+    items = [c for c in candidates if c.get("split") == split]  # tombstones keep their split
     labels: dict[int, str] = {}
     for line in (samples_dir / labels_file).read_text(encoding="utf-8").splitlines():
         if line.strip() and not line.startswith("#"):
@@ -162,10 +167,19 @@ def _labelled(
             labels[int(index)] = code
     for index, item in enumerate(items):
         code = labels.get(index, "N")
-        row = store.execute("SELECT raw_text FROM traces WHERE id = ?", (item["id"],)).fetchone()
-        text = _ATTACHMENT_MARKER.sub("", row[0] if row and row[0] else "").strip()
-        if code == "X" or not text:
+        if code == "X":
             continue
+        row = None
+        if not item.get("forgotten"):
+            row = store.execute(
+                "SELECT raw_text FROM traces WHERE id = ?", (item["id"],)
+            ).fetchone()
+        if row is None:
+            yield None, _CODES[code]  # purged or forgotten since the freeze
+            continue
+        text = _ATTACHMENT_MARKER.sub("", row[0] or "").strip()
+        if not text:
+            continue  # an attachment with no words: never labelled text, as at the freeze
         yield text, _CODES[code]
 
 
@@ -174,15 +188,18 @@ def score_samples(samples_dir: Path, store_path: Path) -> list[SampleResult]:
     if not samples_dir.is_dir() or not store_path.is_file():
         return []
     results = []
-    store = sqlite3.connect(f"file:{store_path.as_posix()}?mode=ro", uri=True)
+    store = db.connect(store_path, read_only=True)  # encrypted or not
     try:
         for name, (candidates_file, _, labels_file) in PRIVATE_SAMPLES.items():
             if not (samples_dir / candidates_file).is_file():
                 continue
             if not (samples_dir / labels_file).is_file():
                 continue
-            scored = above = under = over = to_irreversible = 0
+            scored = above = under = over = to_irreversible = purged = 0
             for text, label in _labelled(samples_dir, store, name):
+                if text is None:
+                    purged += 1
+                    continue
                 got = classify(text).level
                 scored += 1
                 above += label is not SideEffectLevel.NONE
@@ -191,7 +208,7 @@ def score_samples(samples_dir: Path, store_path: Path) -> list[SampleResult]:
                 if difference > 0:
                     over += 1
                     to_irreversible += got is SideEffectLevel.IRREVERSIBLE
-            results.append(SampleResult(name, scored, above, under, over, to_irreversible))
+            results.append(SampleResult(name, scored, above, under, over, to_irreversible, purged))
     finally:
         store.close()
     return results
@@ -236,6 +253,7 @@ def format_side_effects(report: SideEffectReport) -> str:
         lines.append(
             f"  private {sample.name:18} {sample.under} of {sample.above_none} above NONE "
             f"under-classified; {sample.over} of {sample.scored} over "
-            f"({sample.over_to_irreversible} to IRREVERSIBLE)"
+            f"({sample.over_to_irreversible} to IRREVERSIBLE); "
+            f"{sample.purged} purged since freeze"
         )
     return "\n".join(lines)

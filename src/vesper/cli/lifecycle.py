@@ -1,0 +1,184 @@
+"""``vesper purge`` and ``vesper forget`` — deleting history, on purpose and everywhere.
+
+    vesper purge                     delete what is past its retention class (asks first)
+    vesper purge --before 2026-01-01 delete every request older than a date
+    vesper purge --dry-run           show what would go, and stop
+    vesper forget --trace ID         forget one request, everywhere vesper keeps anything of it
+
+Both snapshot the store into ``data/backups/`` first, and both apply the deletion to that
+snapshot and every other one too (``vesper.safety.retention``): the snapshot protects the
+rest of the history if a deletion goes wrong, never the deleted rows. Neither can be
+undone; both say what they will do and ask.
+"""
+
+import argparse
+import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from vesper.cli.console import tolerant_stdout
+from vesper.cli.store import store_key
+
+EXIT_REFUSED = 1
+EXIT_NEEDS_INPUT = 2
+
+
+def register(subparsers: Any) -> None:
+    purge = subparsers.add_parser(
+        "purge",
+        help="delete history past its retention (or before a date)",
+        description="Delete requests past their retention class (CRITICAL 30 days, HIGH 180, "
+        "NORMAL kept), with their vectors, from the store and every snapshot; prune run "
+        "folders older than 90 days and snapshots older than 14. Asks first.",
+    )
+    purge.add_argument("--before", metavar="YYYY-MM-DD", help="every request older than this date")
+    purge.add_argument("--dry-run", action="store_true", help="show what would go and stop")
+    purge.add_argument("--yes", action="store_true", help="do not ask")
+    purge.set_defaults(handler=_purge)
+
+    forget = subparsers.add_parser(
+        "forget",
+        help="forget one request everywhere",
+        description="Delete one request with everything derived from it: its rows and "
+        "vectors, run folders, undo journal entries and backups, snapshots, and every "
+        "mention of it in the private labelled sets. Asks first; cannot be undone.",
+    )
+    forget.add_argument("--trace", required=True, metavar="ID", help="trace id or its prefix")
+    forget.add_argument("--yes", action="store_true", help="do not ask")
+    forget.set_defaults(handler=_forget)
+
+
+def _places() -> dict[str, Path]:
+    from vesper.core.paths import data_dir
+    from vesper.memory.traces import default_db_path
+
+    data = data_dir()
+    return {
+        "store": default_db_path(),
+        "backups": data / "backups",
+        "runs": data / "runs",
+        "side_effects": data / "side_effects",
+        "sensitivity": data / "sensitivity",
+        "reports": data / "reports",
+    }
+
+
+def _ask(question: str, args: argparse.Namespace) -> bool:
+    if args.yes:
+        return True
+    if not sys.stdin.isatty():
+        print("Nothing was done: there is no terminal to ask in (--yes to go ahead).")
+        return False
+    return input(f"{question} [y/N] ").strip().lower() in {"y", "yes"}
+
+
+def _trash() -> Any:
+    from send2trash import send2trash
+
+    return send2trash
+
+
+# ------------------------------------------------------------------ purge
+def _purge(args: argparse.Namespace) -> int:
+    tolerant_stdout()
+    from vesper.memory.encryption import snapshot
+    from vesper.safety.retention import plan_purge, purge
+
+    places = _places()
+    now = time.time()
+    before = None
+    if args.before:
+        try:
+            before = datetime.strptime(args.before, "%Y-%m-%d").replace(tzinfo=UTC).timestamp()
+        except ValueError:
+            print(f"{args.before} is not a date like 2026-01-01.")
+            return EXIT_NEEDS_INPUT
+    key = store_key(places["store"])
+    counts, _ = plan_purge(places["store"], now=now, before=before, key=key)
+    what = f"older than {args.before}" if before else "past their retention class"
+    if not counts:
+        print(f"No requests {what}. Nothing to purge.")
+    else:
+        print(f"Requests {what}, with their attempts and vectors (counts only):")
+        print(f"  {'class':9} {'imported':>9} {'live':>6}")
+        for cls in sorted({c for c, _ in counts}):
+            imported, live = counts.get((cls, "imported"), 0), counts.get((cls, "live"), 0)
+            print(f"  {cls:9} {imported:>9} {live:>6}")
+        print("A retention period counts from when a request was made; for imported history,")
+        print("that is the original conversation, not the import.")
+        print("They go from the store and from every snapshot. This cannot be undone.")
+    print("Run folders older than 90 days and snapshots older than 14 go to the Recycle Bin.")
+    if args.dry_run:
+        return 0
+    if not _ask("Purge now?", args):
+        return EXIT_NEEDS_INPUT
+    report = purge(
+        places["store"], places["backups"], places["runs"], now=now, before=before,
+        key=key, trash=_trash(),
+        take_snapshot=lambda: snapshot(places["store"], places["backups"], "before-purge", key),
+    )  # fmt: skip
+    print(f"Purged {report.requests} request(s), {report.rows} row(s).")
+    for name, rows in report.snapshot_rows.items():
+        print(f"  also from snapshot {name}: {rows} row(s)")
+    print(f"  run folders pruned: {len(report.runs)}; snapshots pruned: "
+          f"{len(report.snapshots_pruned)}")  # fmt: skip
+    return 0
+
+
+# ------------------------------------------------------------------ forget
+def _forget(args: argparse.Namespace) -> int:
+    tolerant_stdout()
+    from vesper.memory.encryption import snapshot
+    from vesper.memory.traces import TraceStore
+    from vesper.safety.retention import RetentionError, forget
+    from vesper.safety.undo import UndoJournal
+
+    places = _places()
+    try:
+        key = store_key(places["store"])
+        with TraceStore(places["store"], key=key) as store:
+            found = store.find_by_prefix(args.trace)
+    except ValueError as error:  # malformed, or more than one trace starts with it
+        print(f"Nothing was forgotten: {error}")
+        return EXIT_NEEDS_INPUT
+    if found is None:
+        print(f"No trace starts with {args.trace!r}.")
+        return EXIT_NEEDS_INPUT
+    when = datetime.fromtimestamp(found["ts"], UTC).strftime("%Y-%m-%d %H:%M")
+    print(f"Forget request {found['id'][:12]} ({when} UTC, {found.get('entry_point')}),")
+    print("with its attempts, vectors, run folders, undo entries and their backups, its rows")
+    print("in every snapshot, and every mention of it in the private labelled sets.")
+    print("It can no longer be undone, and this cannot be undone either.")
+    if not _ask("Forget it?", args):
+        return EXIT_NEEDS_INPUT
+    try:
+        with UndoJournal() as journal:
+            report = forget(
+                places["store"], found["id"], places["backups"], places["runs"],
+                [places["side_effects"], places["sensitivity"]], journal=journal,
+                key=key, trash=_trash(),
+                take_snapshot=lambda: snapshot(
+                    places["store"], places["backups"], "before-forget", key
+                ),
+                derived_sources=sorted(places["side_effects"].glob("derived*_sources.json")),
+            )  # fmt: skip
+    except RetentionError as error:
+        print(f"Nothing was forgotten: {error}")
+        return EXIT_REFUSED
+    print(f"Forgotten: {report.rows} row(s), {len(report.runs)} run folder(s), "
+          f"{report.journal_entries} undo entr(ies).")  # fmt: skip
+    for name, rows in report.snapshot_rows.items():
+        print(f"  from snapshot {name}: {rows} row(s)")
+    for path, removed in report.private_mentions.items():
+        print(f"  from {Path(path).name}: {removed} mention(s)")
+    if report.derived_slice_entries:
+        print("A committed derived slice holds a paraphrase of it: entries "
+              f"{', '.join(report.derived_slice_entries)}. Remove them if you want it gone "
+              "from the repository too.")  # fmt: skip
+    if places["reports"].is_dir():
+        print("data/reports/ may quote it as an example question: regenerate those reports "
+              "with vesper analyze tasks.")  # fmt: skip
+    print("Anything already in the Recycle Bin stays there until you empty it.")
+    return 0

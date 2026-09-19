@@ -114,7 +114,11 @@ Enforced by code and tests (`src/vesper/safety/secrets.py`, `src/vesper/cli/secr
 - **Backups from the undo journal inherit the sensitivity of their source.** A backup copy of a CRITICAL document in `data/backups/` under a 30-day plaintext policy is a hole.
 - `data/` is gitignored. Drive sync excludes CRITICAL and HIGH by class, not by folder convention — folder conventions drift.
 
-### Commands
+### As built (Phase 2 step 7)
+
+`vesper store status|snapshot|encrypt`, `vesper store key new|export|import`, `vesper purge [--before DATE] [--dry-run]`, `vesper forget --trace ID` — see `documents/data-lifecycle.md`. Whole-store SQLCipher encryption (not per-class files: one store, no second reader to forget), encrypt refused until the key is exported, every deletion applied to snapshots too. `--topic` and the nightly job are not built.
+
+### Commands (the plan)
 
 | Command | Behaviour |
 |---|---|
