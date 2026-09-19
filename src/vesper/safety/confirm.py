@@ -53,6 +53,7 @@ class GateDecision:
     reasons: tuple[str, ...]  # why it asks, in the person's words
     reads: tuple[str, ...]  # exact paths the capability reads
     writes: tuple[str, ...]  # where it writes, exactly as far as it is known before running
+    sends: tuple[str, ...]  # what leaves the machine and where (the spec's egress function)
     reversible: bool
     undo: str  # how to take it back, in words
     cost: str  # latency and money, from the spec's measured cost_model
@@ -73,11 +74,13 @@ def decide(
     *,
     deliver_to: Any = None,
     changes: Sequence[Any] = (),
+    sends: Sequence[tuple[str, str]] = (),
 ) -> GateDecision:
     """The gate's decision for running ``spec`` with ``params``. Pure: touches nothing.
 
     ``changes`` is an ACTION's plan: the exact changes it will make, which the person
-    sees and which are then made exactly (``capabilities.actions``).
+    sees and which are then made exactly (``capabilities.actions``). ``sends`` is what a
+    networked capability's egress function says leaves the machine: (what, where).
     """
     level = assessment.level
     declared = spec.side_effects
@@ -155,6 +158,7 @@ def decide(
         reasons=tuple(reasons),
         reads=reads,
         writes=tuple(writes),
+        sends=tuple(f"{what} to {where}" for what, where in sends),
         # What the capability does, not what the words asked for: it will not do the rest.
         reversible=bool(spec.reversible) and declared is not SideEffectLevel.IRREVERSIBLE,
         undo=undo,

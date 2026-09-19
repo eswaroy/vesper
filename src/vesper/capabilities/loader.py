@@ -134,14 +134,32 @@ def resolve_entrypoint(spec: CapabilitySpec) -> Callable[..., Any]:
     return target
 
 
+def resolve_egress(spec: CapabilitySpec) -> Callable[..., Any] | None:
+    """Import a spec's ``egress`` function (what leaves, and where). None if it has none."""
+    if spec.egress is None:
+        return None
+    module_name, function = spec.egress.split(":", 1)
+    try:
+        module = importlib.import_module(module_name)
+    except ImportError as error:
+        raise SpecError(
+            spec.source, [f"egress: cannot import {module_name!r} ({error})"]
+        ) from error
+    target = getattr(module, function, None)
+    if not callable(target):
+        raise SpecError(spec.source, [f"egress: {spec.egress} is not a function"])
+    return target
+
+
 def check_handlers(specs: Iterable[CapabilitySpec]) -> list[str]:
-    """Return one message per handler that cannot be imported. Empty means healthy."""
+    """Return one message per handler or egress function that cannot be imported."""
     problems: list[str] = []
     for spec in specs:
         if spec.handler is None:
             continue
         try:
             resolve_entrypoint(spec)
+            resolve_egress(spec)
         except SpecError as error:
             problems.extend(f"{spec.id}: {problem}" for problem in error.problems)
     return problems

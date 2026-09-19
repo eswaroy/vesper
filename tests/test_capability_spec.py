@@ -226,10 +226,21 @@ def test_a_networked_capability_may_not_have_a_critical_ceiling():
 
 def test_sensitivity_ceiling_defaults_to_local_everything_network_normal():
     assert parse(tool()).max_sensitivity is Sensitivity.CRITICAL
-    networked = parse(tool(requires_network=True, side_effects="NETWORK"))
+    networked = parse(
+        tool(requires_network=True, side_effects="NETWORK", egress="tools.web:fetch_egress")
+    )
     assert networked.max_sensitivity is Sensitivity.NORMAL
     assert networked.allows(Sensitivity.NORMAL)
     assert not networked.allows(Sensitivity.HIGH)
+
+
+def test_a_networked_capability_must_say_what_it_sends():
+    silent = tool(requires_network=True, side_effects="NETWORK")
+    assert "egress is required when requires_network is true" in problems(silent)
+    assert "egress 'no colon'" in problems(
+        tool(requires_network=True, side_effects="NETWORK", egress="no colon")
+    )
+    assert "requires_network is false" in problems(tool(egress="tools.web:fetch_egress"))
 
 
 def test_secret_names_must_be_lowercase_identifiers():

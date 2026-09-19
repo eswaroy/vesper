@@ -25,7 +25,7 @@ Non-negotiable properties:
 - **Per-session sensitivity accumulation.** Individually innocuous turns can become identifying together. Track the session's accumulated level; it only ratchets up.
 - The gate's output is a **maximum egress tier**, which the cascade may never exceed (see `model-tiering`).
 
-### Phase 0 gate (built in Step 4) — a floor, not the full gate
+### The gate as built (Phase 0 step 4, extended in Phase 2 step 6) — a floor, not the full gate
 
 `src/vesper/safety/sensitivity.py`, rules only (~0.1 ms):
 
@@ -36,7 +36,9 @@ Non-negotiable properties:
 
 - Called inside `core/providers.stream_chat` before any network I/O, and up front in the orchestrator. Both providers are NORMAL-only, so CRITICAL and HIGH requests are refused — **no override**, because Google's unpaid terms say "Do not submit sensitive, confidential, or personal information".
 - CRITICAL spans are masked as `[PII:<kind>]` before `raw_text` is stored, and `text_hash` is computed on the masked text (a hash of text containing a card number could be brute-forced). HIGH content is stored unmasked on local disk.
-- **Free-text personal matters (health, money, legal, relationships) are NOT detected** until the Phase 2 NER + topical classifier. Say so to the user; never imply the gate is complete.
+- **Phase 2 step 6 added free-text personal matters** (`safety/personal.py`: health, money, legal, relationships, identity → HIGH), rules not a model, each binding a category word to the first person. Held-out recall of record **3/6** — a floor, not a guarantee: say so, and never imply the gate is complete. Names of people are not detected (no NER). Numbers and method: `documents/sensitivity-gate.md`.
+- **Web addresses** go through `check_address` (whole address, decoded, credential-named query parameters) on every redirect hop; a networked spec must declare `egress: module:function`, shown as `sends` by the confirmation gate.
+- **Labelling the history for sensitivity**: raw labels only in `data/sensitivity/`; commit counts, never a paraphrase of a sensitive item (a paraphrase of a health question is still a health question about the owner). Tests use synthetic examples only.
 - `Finding`, `SensitivityResult` and `EgressBlockedError` hold kinds and positions only, never matched text.
 
 ### Redaction is not a substitute for local execution

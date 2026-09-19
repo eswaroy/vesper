@@ -123,7 +123,7 @@ def print_gate(gate: Any, file: Any = None, limit: int | None = None) -> None:
     base = _common_folder(gate)
     if base is not None:
         print(f"  {'in':7} {base}", file=out)
-    for label, items in (("reads", gate.reads), ("writes", gate.writes)):
+    for label, items in (("reads", gate.reads), ("writes", gate.writes), ("sends", gate.sends)):
         if base is not None and label == "reads":
             continue  # the folder itself, already shown
         shown = items if limit is None else items[:limit]
@@ -319,6 +319,15 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
         print("Nothing was run.")
         note(f"[trace {short}]")
         return EXIT_NEEDS_INPUT
+    if outcome.status == "blocked":
+        print(f"{spec.id} was not run, and nothing left this machine.")
+        print(f"  {outcome.reason}")
+        if outcome.gate is not None and outcome.gate.sends:
+            print("\nIt would have sent:")
+            for item in outcome.gate.sends:
+                print(f"  {item}")
+        note(f"[trace {short}]")
+        return EXIT_FAILED
     if outcome.status == "dry_run":
         print(f"Would run {spec.id} ({_purpose(spec)})")
         _print_params(outcome.extraction)

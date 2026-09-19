@@ -23,6 +23,7 @@ from vesper.eval import (
     load_golden,
     run_eval,
 )
+from vesper.eval.sensitivity import format_sensitivity, score_sensitivity
 from vesper.eval.side_effects import format_side_effects, score_side_effects
 from vesper.memory.traces import default_db_path
 
@@ -99,12 +100,24 @@ def _run(args: argparse.Namespace) -> int:
             samples_dir=data_dir() / "side_effects" if args.side_effect_samples else None,
             store_path=default_db_path() if args.side_effect_samples else None,
         )
+        sensitivity = score_sensitivity()
         if args.json:
-            print(json.dumps(report.as_dict() | {"side_effects": side_effects.as_dict()}, indent=2))
+            print(
+                json.dumps(
+                    report.as_dict()
+                    | {
+                        "side_effects": side_effects.as_dict(),
+                        "sensitivity": sensitivity.as_dict(),
+                    },
+                    indent=2,
+                )
+            )
         else:
             print(format_report(report))
             print(format_side_effects(side_effects))
+            print(format_sensitivity(sensitivity))
     # Only a wrong decision fails the command. Asking instead of deciding is reported
     # but never gates: it is what the resolver is meant to do near its threshold. A
-    # derived instruction classified below its level is a wrong decision.
-    return 1 if report.regressions or side_effects.regressions else 0
+    # derived instruction classified below its level is a wrong decision, and so is a
+    # synthetic identifier the egress gate lets through.
+    return 1 if report.regressions or side_effects.regressions or sensitivity.regressions else 0

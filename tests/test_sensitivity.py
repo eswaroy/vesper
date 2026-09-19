@@ -127,3 +127,20 @@ def test_classification_fits_the_stage_4_budget():
         GATE.classify(text)
         runs.append((time.perf_counter() - start) * 1000)
     assert statistics.median(runs) < 10, f"median {statistics.median(runs):.2f} ms for 5,000 chars"
+
+
+def test_a_number_ending_a_sentence_is_still_caught():
+    # Found by the synthetic measure: (?![\d.]) refused a card or Aadhaar number followed
+    # by a full stop. Only a "." with a digit after it (a decimal) rules a match out now.
+    for text in ("pay with 4111 1111 1111 1111.", "my aadhaar is 2345 6789 0124."):
+        result = GATE.classify(text)
+        assert result.level.value == "CRITICAL", text
+    assert GATE.classify("the total was 1234.5678901234567").level.value == "NORMAL"
+
+
+def test_the_synthetic_measure_catches_every_kind():
+    from vesper.eval.sensitivity import score_sensitivity
+
+    report = score_sensitivity(GATE)
+    assert report.regressions == ()
+    assert all(item.flagged <= 2 for item in report.lookalikes)

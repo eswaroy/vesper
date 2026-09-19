@@ -90,7 +90,16 @@ _V3_COLUMNS: tuple[tuple[str, str], ...] = (("side_effect_detail", "TEXT"),)
 # Rows written before migration 4 have outcome NULL and the old meaning of `error`.
 _V4_COLUMNS: tuple[tuple[str, str], ...] = (("outcome", "TEXT"), ("outcome_reason", "TEXT"))
 
-TRACE_COLUMNS: tuple[tuple[str, str], ...] = _V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS
+# Migration 5: how the sensitivity level was reached, and what left the machine
+# (Phase 2 step 6). The level alone cannot say which kinds were found (a card number,
+# a health matter), under which personal-matters rules version, or where an address
+# was sent; the live measure of the gate needs all of that. Kinds, versions and
+# destination hosts only, never matched text.
+_V5_COLUMNS: tuple[tuple[str, str], ...] = (("sensitivity_detail", "TEXT"),)
+
+TRACE_COLUMNS: tuple[tuple[str, str], ...] = (
+    _V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS + _V5_COLUMNS
+)
 TRACE_COLUMN_NAMES: tuple[str, ...] = tuple(name for name, _ in TRACE_COLUMNS)
 
 # The only columns that may change after insert: they arrive after the fact by design.
@@ -104,6 +113,7 @@ JSON_COLUMNS = frozenset(
         "verifier_detail",
         "implicit_signals",
         "side_effect_detail",
+        "sensitivity_detail",
     }
 )
 
@@ -174,10 +184,22 @@ _MIGRATION_4: tuple[str, ...] = (
     "ALTER TABLE traces ADD COLUMN outcome TEXT",
     "ALTER TABLE traces ADD COLUMN outcome_reason TEXT",
     "DROP TRIGGER traces_append_only",
+    append_only_trigger_sql(_names(_V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS)),
+)
+
+_MIGRATION_5: tuple[str, ...] = (
+    "ALTER TABLE traces ADD COLUMN sensitivity_detail TEXT",
+    "DROP TRIGGER traces_append_only",
     append_only_trigger_sql(_names(TRACE_COLUMNS)),
 )
 
-MIGRATIONS: tuple[tuple[str, ...], ...] = (_MIGRATION_1, _MIGRATION_2, _MIGRATION_3, _MIGRATION_4)
+MIGRATIONS: tuple[tuple[str, ...], ...] = (
+    _MIGRATION_1,
+    _MIGRATION_2,
+    _MIGRATION_3,
+    _MIGRATION_4,
+    _MIGRATION_5,
+)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 

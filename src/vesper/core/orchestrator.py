@@ -79,6 +79,7 @@ def ask(
     record.sensitivity = sensitivity.level
     record.retention_class = RetentionClass(sensitivity.level.value)
     record.raw_text = sensitivity.mask_critical(text)  # CRITICAL values are never stored
+    record.sensitivity_detail = sensitivity.as_trace_detail()
 
     # Stage 5: session and implicit signals about the previous request
     stage = time.perf_counter()
@@ -220,7 +221,28 @@ RequestStatus = Literal[
     "dry_run",  # decided and stopped on purpose: nothing ran
     "declined",  # the confirmation gate asked and the answer was no (or nobody to ask)
     "nothing_to_do",  # an ACTION planned and found nothing to change
+    "blocked",  # what it would send is more sensitive than its destination accepts
 ]
+
+
+def _egress(spec: Any, params: dict[str, Any]) -> list[tuple[str, str]]:
+    """(what, where) the capability will send, from its spec's egress function."""
+    from vesper.capabilities.loader import resolve_egress
+
+    function = resolve_egress(spec)
+    return list(function(**params)) if function is not None else []
+
+
+def _blocked(egress_gate: EgressGate, sends: list[tuple[str, str]], ceiling: Any) -> str | None:
+    """Why sending would break the capability's ceiling, in kinds only; None when it may."""
+    for what, where in sends:
+        result = egress_gate.classify_address(what)
+        if exceeds(result.level, ceiling):
+            return (
+                f"not sent: what would go to {where} is {result.level} "
+                f"({', '.join(result.kinds)}); {where} accepts {ceiling} only"
+            )
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -290,6 +312,7 @@ def run_request(
     record.sensitivity = sensitivity.level
     record.retention_class = RetentionClass(sensitivity.level.value)
     record.raw_text = sensitivity.mask_critical(text)
+    sensitivity_detail: dict[str, Any] = sensitivity.as_trace_detail()
 
     # Stage 5: session
     stage = time.perf_counter()
@@ -316,7 +339,9 @@ def run_request(
     # `error` holds real failures only. Everything else a request can end as is an
     # outcome, and why it ended that way goes to `outcome_reason` (schema migration 4).
     reason: str | None = None
+    egress_gate = gate  # `gate` is the confirmation decision from here on
     extraction = execution = gate = None
+    blocked: str | None = None  # why a networked capability would send too much
     deliveries: tuple[Any, ...] = ()
     question: str | None = None
     delivery_record: TraceRecord | None = None
@@ -339,9 +364,18 @@ def run_request(
             action_plan = executor.plan_action(spec, extraction.params)
             record.add_stage_latency("10_plan", (time.perf_counter() - stage) * 1000)
         if extraction.complete:
+            # Stage 11: egress. What a networked capability will send, and where, from
+            # its spec's egress function: shown by the gate, and checked here before the
+            # sandbox starts (the handler checks again, on every hop).
+            sends = _egress(spec, extraction.params)
+            blocked = _blocked(egress_gate, sends, spec.max_sensitivity)
+            if sends:
+                sensitivity_detail["sends_to"] = sorted({where for _, where in sends})
+            if blocked is not None:
+                sensitivity_detail["egress_blocked"] = True
             gate = decide_gate(
                 spec, side_effects, dict(extraction.params), deliver_to=deliver_to,
-                changes=action_plan.changes if action_plan is not None else (),
+                changes=action_plan.changes if action_plan is not None else (), sends=sends,
             )  # fmt: skip
 
         if not extraction.complete:
@@ -358,6 +392,9 @@ def run_request(
                 "or choose another with --out"
             )
             reason = question
+        elif blocked is not None:
+            status = "blocked"  # nothing was sent: the gate refused before the sandbox
+            reason = blocked
         elif action_plan is not None and not action_plan.planned:
             status = "failed"  # refused while planning, as a tool's precondition would be
             record.error = action_plan.reason
@@ -410,6 +447,7 @@ def run_request(
     record.side_effect_detail = side_effects.as_trace_detail() | (
         {"gate": gate.as_trace_detail(answer)} if gate is not None else {}
     )
+    record.sensitivity_detail = sensitivity_detail
     record.outcome = Outcome(status)
     record.outcome_reason = reason
 
