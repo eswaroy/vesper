@@ -85,6 +85,7 @@ def test_new_export_encrypt_then_status(home, monkeypatch, capsys):
     assert cli_main.main(["store", "status"]) == 0
     status = capsys.readouterr().out
     assert "encrypted  yes" in status and "PLAINTEXT" in status  # the pre-migration snapshot
+    assert "verified   20" in status and "encrypted  at 20" in status
     assert vault.require([db.KEY_NAME])[db.KEY_NAME].reveal() not in status
 
 

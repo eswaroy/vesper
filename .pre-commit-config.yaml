@@ -17,6 +17,17 @@ repos:
         language: pygrep
         types: [text]
 
+      # An absolute path under a real Windows account names the person (C:\Users\<name>\).
+      # Placeholders stay allowed: you, someone, ... and anything in angle brackets.
+      # Tests build real paths from tmp_path, never as literals. Checked by
+      # tests/test_precommit_user_paths.py.
+      - id: block-user-paths
+        name: block absolute user paths (C:\Users\<name>\)
+        entry: '(?i)[a-z]:(?:\\\\|\\|/)+users(?:\\\\|\\|/)+(?!(?:you|someone|\.\.\.|<[^<>\s]+>)(?:\\\\|\\|/))[^\\/\r\n"''<>]+(?:\\\\|\\|/)'
+        language: pygrep
+        types: [text]
+        exclude: ^tests/test_precommit_user_paths\.py$  # the rule's own made-up examples
+
       - id: detect-private-key
         name: detect private keys
         entry: .venv/Scripts/detect-private-key.exe
