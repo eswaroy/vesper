@@ -35,7 +35,18 @@ Beside each week, what the rule says to fix: the **failure rate** (failed ÷ rec
 vesper usage                     the last 14 days and every week since the first live use
 vesper usage --since 2026-09-20  count from a date
 vesper usage --json              machine-readable
+vesper usage --by-capability     each week split by the capability that ran
 ```
+
+**`--by-capability`** (added 2026-09-19, at the owner's request) makes the Phase 2 exit's
+"default tool for conversion and organisation" a count. Per week and capability: uses,
+did work, failed, and the days it did work. A request counts for a capability only if it
+got past resolution; the resolver records its top candidate even when it asked or
+matched nothing, and those count as `(no capability)`. `vesper undo` and `vesper ask`
+count under their own names. A last line per week totals **conversion**
+(`doc.convert`, `docx.create_from_markdown`, `pdf.extract_text`) and **organisation**
+(`fs.organise`) with the days they did work. The pass conditions are in
+`documents/phase-2-state-of-the-build.md` section 11.
 
 It exits **3** when the stop rule fires, so a script (later, the trigger layer's daily
 job) can notice. Looking at the metric is not a use: the command writes no trace.
