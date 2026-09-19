@@ -21,7 +21,8 @@ something leaves the machine:
   address, query string included, as written *and* percent-decoded (`%40` hides an email,
   `+` a sentence), plus the names of its query parameters (`?session=`, `?sig=`, `?code=`
   carry credentials the redactor cannot recognise by value). A redirect's address is
-  checked before it is requested.
+  checked before it is requested. A refusal for such a parameter **names it** and says
+  that removing it from the address lets the fetch go ahead; its value is never repeated.
 - **The request path** checks what a networked capability will send before the sandbox
   starts. A new spec field, `egress: module:function`, is **required whenever
   `requires_network` is true** (a COMPOSITE's steps each declare their own): it returns

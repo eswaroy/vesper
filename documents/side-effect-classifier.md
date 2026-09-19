@@ -1,6 +1,6 @@
 # Side-effect classifier — Phase 2, step 1
 
-*2026-09-18. Rules v4 (`8ba35a5ec401`; v3 `14a6a9764854` at `dafa19b`, plus elevation). Code: `src/vesper/safety/side_effects.py`;
+*2026-09-18. Rules v4 (`8ba35a5ec401`; v3 `14a6a9764854` plus elevation). Code: `src/vesper/safety/side_effects.py`;
 scoring: `src/vesper/eval/side_effects.py`; derived slices: `src/vesper/eval/golden/side-effects-derived*.yaml`.*
 
 ## What it does
@@ -89,8 +89,8 @@ traces supply labels** (invariant 3). The rules are the classifier.
 | Sample | Size | Drawn | Read |
 |---|---|---|---|
 | First sample, train half | 210 (197 labelled) | salt `side-effects/v1:`, 60% | before v1 |
-| First sample, held-out half | 173 (165 labelled) | same hash, 40% | after v1 froze (`9a3af92`) |
-| Second sample (fresh) | 178 (169 labelled) | seed 20260919, from the 3,647 unused distinct requests, 0 overlap | after v2 froze (`70edcb6`) |
+| First sample, held-out half | 173 (165 labelled) | same hash, 40% | after v1 froze (rules `96cfc4b6b1e3`) |
+| Second sample (fresh) | 178 (169 labelled) | seed 20260919, from the 3,647 unused distinct requests, 0 overlap | after v2 froze (rules `ddcb3e286683`) |
 
 ## Results
 
@@ -99,7 +99,7 @@ fitting, not independent*. Counts, not rates.
 
 **Under-classified** (the target is zero):
 
-| | v1 `9a3af92` | v2 `70edcb6` | v3 `dafa19b` |
+| | v1 `96cfc4b6b1e3` | v2 `ddcb3e286683` | v3 `14a6a9764854` |
 |---|---|---|---|
 | First sample, train (15 above NONE) | 0 | 0 | 0 |
 | First sample, held-out (9 above NONE) | **7** · independent | 0 | 0 |

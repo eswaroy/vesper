@@ -248,10 +248,13 @@ class EgressGate:
         findings = list(self.classify(text).findings)
         query = urlsplit(url).query
         for name, value in parse_qsl(query, keep_blank_values=False):
-            if value and _CREDENTIAL_PARAMETER.fullmatch(name.strip().lower()):
+            parameter = name.strip().lower()
+            if value and _CREDENTIAL_PARAMETER.fullmatch(parameter):
+                # The name (from the fixed vocabulary above) goes into the kind, so the
+                # refusal can say which parameter to remove; the value never does.
                 start = text.find(name)
                 findings.append(
-                    Finding("credential:url_parameter", Sensitivity.CRITICAL, start, start + 1)
+                    Finding(f"{URL_PARAMETER}:{parameter}", Sensitivity.CRITICAL, start, start + 1)
                 )
         return _result(findings)
 
@@ -263,6 +266,33 @@ class EgressGate:
         if exceeds(result.level, ceiling):
             raise EgressBlockedError(result, destination, ceiling)
         return result
+
+
+URL_PARAMETER = "credential:url_parameter"
+
+
+def address_refusal(result: SensitivityResult, which: str = "the address") -> str:
+    """Why an address may not be sent, in words that say how to fix it. Kinds only.
+
+    A credential-named query parameter is named, with what to do: removing it lets the
+    fetch go ahead (a ``?code=`` link is often innocent). Anything else is stated as
+    never leaving the machine.
+    """
+    parameters = sorted(
+        kind.split(":", 2)[2] for kind in result.kinds if kind.startswith(f"{URL_PARAMETER}:")
+    )
+    others = [kind for kind in result.kinds if not kind.startswith(URL_PARAMETER)]
+    parts = []
+    if others:
+        parts.append(f"{which} carries {', '.join(others)}, which never leaves this machine")
+    if parameters:
+        named = ", ".join(f"'{name}'" for name in parameters)
+        one = len(parameters) == 1
+        parts.append(
+            f"{which} has a parameter{'' if one else 's'} named like a credential ({named}); "
+            f"remove {'it' if one else 'them'} from the address and the fetch can go ahead"
+        )
+    return "; ".join(parts)
 
 
 # A query parameter whose name says it carries a credential, whatever its value looks like.
