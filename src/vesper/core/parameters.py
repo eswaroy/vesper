@@ -157,6 +157,12 @@ def _value_for(
     if source == "choice_in_request":
         return _choice(name, prop, text)
 
+    if source == "term_in_request":
+        term = _term(text, paths.consumed)
+        if term is None:
+            return None, "", f"the request does not say what to look for ({name})"
+        return term, f"{name}: {term!r}", ""
+
     if source == "format_in_request":
         allowed = [str(choice) for choice in prop.get("enum", [])]
         usable = [value for value in formats.values if not allowed or value in allowed]
@@ -198,6 +204,45 @@ def _choice(name: str, prop: dict, text: str) -> tuple[Any, str, str]:
         return None, "", f"{AMBIGUOUS} {name} ({', '.join(sorted(kept))})"
     value = kept.pop()
     return value, f"{name}: {value}", ""
+
+
+_QUOTED = re.compile(r"""["“]([^"”]+)["”]|'([^']+)'""")
+_TERM_MARKER = re.compile(
+    r"\b(?:mentions?|mentioning|containing|contains?|contain|with the words?|about|named|called"
+    r"|titled|for)\s+",
+    re.IGNORECASE,
+)
+# Where a term ends: "... in my downloads", "... in C:\\docs", or the end of the request.
+_TERM_END = re.compile(
+    r"\s+(?:in|inside|under|within|from)\s+(?:(?:my|the|this|that)\s+)?(?:[\w-]+\s+){0,2}?"
+    r"(?:folder|folders|downloads|desktop|documents|pictures|music|videos|files|directory|drive)\b"
+    r"|\s+(?:in|inside|under|within|from)\s+[A-Za-z]:[\\/]"
+    r"|[?.!]*\s*$",
+    re.IGNORECASE,
+)
+_TERM_FILLER = re.compile(
+    r"^(?:(?:the|a|an|any|some|word|words|term|phrase|text|string)\s+)+", re.IGNORECASE
+)
+
+
+def _term(text: str, path_tokens: set[str]) -> str | None:
+    """What to look for: a quoted phrase, else the words after the last marker word.
+
+    "search my files for the one that mentions the invoice" looks for "invoice": the last
+    marker is the most specific. A quoted phrase that is an existing path is the folder,
+    not the term. Nothing found is a question, never a guess.
+    """
+    for match in _QUOTED.finditer(text):
+        quoted = (match.group(1) or match.group(2) or "").strip()
+        if quoted and quoted not in path_tokens:
+            return quoted
+    markers = list(_TERM_MARKER.finditer(text))
+    if not markers:
+        return None
+    rest = text[markers[-1].end() :]
+    end = _TERM_END.search(rest)
+    term = _TERM_FILLER.sub("", rest[: end.start()] if end else rest).strip(" \"'")
+    return term or None
 
 
 def _infer_source(prop: dict) -> str | None:

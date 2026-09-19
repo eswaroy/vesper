@@ -72,3 +72,50 @@ version 1 (`documents/golden-set-phase-1.md`).
   labelled as sourced would break the golden set's provenance rule.
 - The real exit test on the owner's Downloads is the owner's to run: a dry run would print
   private file names into the session, and a real run moves their files.
+
+## `fs.search` — which files are called this, and which mention it
+
+*Spec `capabilities/specs/tools/fs_search.yaml`; handler `capabilities/tools/files.py`;
+check `search_results_hold`.*
+
+A read-only TOOL. One search, two answers, both from ripgrep: files whose **names**
+contain the term (`rg --files`), and **lines** that contain it (`rg --json`, fixed string,
+case-insensitive, at most 3 per file). ripgrep's defaults decide what is searched —
+hidden files, `.gitignore`d files and binary files are skipped. Results are capped at 50,
+and a capped result says so. Nothing is written, not even into the run folder. The result
+can hold lines from private files; it stays local (no network, `max_sensitivity:
+CRITICAL`). The check re-derives every claim from the disk: each named file exists and
+carries the term, each quoted line is that line of that file and contains the term.
+
+**ripgrep** is the official prebuilt 15.1.0 release in `tools/ripgrep/`, verified against
+its published SHA-256 (`SOURCE.txt`), resolved through `KNOWN_BINARIES`. The PyPI package
+has no Windows wheel: pip tried to build it from source, which pulled a Rust toolchain
+into a cache outside the repo and failed; nothing was installed that way.
+
+**From the request.** The folder is `folder_in_request` (a path or a known folder). The
+term is a new generic source, `term_in_request`: a quoted phrase, or the words after the
+**last** marker ("mentions", "containing", "named", "called", "about", "for", …), stopping
+before "in <folder>"; leading filler ("the", "word") is dropped. "search my files for the
+one that mentions the invoice" looks for "invoice" — and asks which folder, because "my
+files" names none vesper can locate. No term, or no folder, is a question.
+
+**Not restricted to instructions**, unlike `fs.organise`: "which file mentions the
+invoice?" is a request to search, and answering it means looking. A question *about*
+searching ("how do I search inside files on windows") falls below the floor through an
+anti-example.
+
+**Measured.** Sandboxed and verified through the executor, a 500-file tree (~500 KB of
+text in 10 folders, 72 files matching, capped at 50), 20 runs: p50 228 ms, p95 321 ms.
+
+**The golden set, version 3** (owner-approved). `neg-12` now expects `fs.search` (dispatch
+only). Its replacement negative, `neg-16` ("search the web for the latest python release
+notes", from a real "@Web search" request), tests the risk `fs.search` introduces: a web
+search must not become a search of the owner's files. The first candidate, "how do I find
+the file path of the jdk" (the history's only how-to about finding files), was rejected by
+the owner: it passed only by scoring 0.675, under the floor, and the design does not
+require refusing it. Version 3: routing 93.0% (53/57), recall@1 95.3% (41/43), false
+dispatch 0.0%, refusal 85.7% (12/14).
+
+**Choices made under the standing rules:** both answers from one tool rather than two
+capabilities (the twelve holds one `fs.search`); ripgrep's own skip rules rather than
+custom ones; three lines per file; a cap that is reported, not hidden.

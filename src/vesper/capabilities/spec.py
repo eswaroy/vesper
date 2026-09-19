@@ -77,6 +77,8 @@ SCHEMA_FORMATS = frozenset({"file-path", "dir-path", "glob", "url", "date", "dur
 # inference can reach — the whole request text, or the directory the person is in.
 # `folder_in_request` also accepts a Windows known folder named in words ("my downloads");
 # `choice_in_request` reads an enum value written as a phrase ("by type and date").
+# `term_in_request` is what to look for: a quoted phrase, or the words after "mentions",
+# "named", "for" and the like.
 SCHEMA_SOURCES = frozenset(
     {
         "request_text",
@@ -85,13 +87,25 @@ SCHEMA_SOURCES = frozenset(
         "format_in_request",
         "folder_in_request",
         "choice_in_request",
+        "term_in_request",
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
 # answer is prose, facts and suggested commands should not be printed as a dict dump.
 # `changes` and `skipped` are an ACTION's applied and skipped changes (Phase 2); `hidden`
 # is bookkeeping a person need not read, such as where the undo journal lives.
-SCHEMA_DISPLAYS = frozenset({"paragraph", "statements", "commands", "changes", "skipped", "hidden"})
+SCHEMA_DISPLAYS = frozenset(
+    {
+        "paragraph",
+        "statements",
+        "commands",
+        "changes",
+        "skipped",
+        "hidden",
+        "files",  # a list of paths (fs.search)
+        "lines",  # a list of {path, line, text} (fs.search)
+    }
+)
 
 # Which requests a capability is offered for (see Intent.mood).
 INTENT_MOODS = frozenset({"any", "instruction"})
