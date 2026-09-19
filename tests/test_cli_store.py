@@ -38,19 +38,45 @@ def typed(monkeypatch, *answers):
 def test_encryption_is_refused_until_the_key_is_exported(home, capsys):
     tmp_path, vault, _ = home
     assert cli_main.main(["store", "encrypt", "--yes"]) == 1
-    assert "has not been exported" in capsys.readouterr().out
+    assert "no VERIFIED recovery export" in capsys.readouterr().out
     assert cli_main.main(["store", "key", "new"]) == 0
     assert cli_main.main(["store", "encrypt", "--yes"]) == 1  # a key, but no export yet
     assert not db.is_encrypted(tmp_path / "data" / "traces.sqlite")
 
 
-def test_new_export_encrypt_then_status(home, monkeypatch, capsys):
-    tmp_path, vault, binned = home
+def ready(tmp_path, monkeypatch):
+    """Key created, exported, and the export verified: what encrypt requires."""
+    cli_main.main(["store", "key", "new"])
+    typed(monkeypatch, "correct horse battery", "correct horse battery", "correct horse battery")
+    recovery = tmp_path / "usb" / "vesper.recovery"
+    recovery.parent.mkdir(exist_ok=True)
+    assert cli_main.main(["store", "key", "export", "--to", str(recovery)]) == 0
+    assert cli_main.main(["store", "key", "verify", "--from", str(recovery)]) == 0
+    return recovery
+
+
+def test_an_export_that_was_never_verified_is_not_enough(home, monkeypatch, capsys):
+    tmp_path, _, _ = home
     cli_main.main(["store", "key", "new"])
     typed(monkeypatch, "correct horse battery", "correct horse battery")
-    recovery = tmp_path / "usb" / "vesper.recovery"
-    recovery.parent.mkdir()
-    assert cli_main.main(["store", "key", "export", "--to", str(recovery)]) == 0
+    cli_main.main(["store", "key", "export", "--to", str(tmp_path / "k.recovery")])
+    assert cli_main.main(["store", "encrypt", "--yes"]) == 1
+    assert "untested backup is not a backup" in capsys.readouterr().out
+    assert not db.is_encrypted(tmp_path / "data" / "traces.sqlite")
+
+
+def test_verify_rejects_a_file_holding_another_key(home, monkeypatch, capsys):
+    tmp_path, vault, _ = home
+    recovery = ready(tmp_path, monkeypatch)
+    vault.set(db.KEY_NAME, "cd" * 32)  # the stored key changed since the export
+    typed(monkeypatch, "correct horse battery")
+    assert cli_main.main(["store", "key", "verify", "--from", str(recovery)]) == 1
+    assert "would not restore" in capsys.readouterr().out
+
+
+def test_new_export_encrypt_then_status(home, monkeypatch, capsys):
+    tmp_path, vault, binned = home
+    ready(tmp_path, monkeypatch)
     assert cli_main.main(["store", "encrypt", "--yes"]) == 0
     out = capsys.readouterr().out
     assert "identical" in out and "Recycle Bin" in out
@@ -64,9 +90,7 @@ def test_new_export_encrypt_then_status(home, monkeypatch, capsys):
 
 def test_the_store_key_cannot_be_deleted_while_the_store_needs_it(home, monkeypatch, capsys):
     tmp_path, vault, _ = home
-    cli_main.main(["store", "key", "new"])
-    typed(monkeypatch, "correct horse battery", "correct horse battery")
-    cli_main.main(["store", "key", "export", "--to", str(tmp_path / "k.recovery")])
+    ready(tmp_path, monkeypatch)
     cli_main.main(["store", "encrypt", "--yes"])
     assert cli_main.main(["secrets", "rm", db.KEY_NAME, "--yes"]) == 1
     assert "never removed from here" in capsys.readouterr().err
@@ -111,3 +135,50 @@ def test_forget_asks_and_needs_a_terminal_or_yes(home, monkeypatch, capsys):
 def test_forget_refuses_a_bad_prefix(home, capsys):
     assert cli_main.main(["forget", "--trace", "zz", "--yes"]) == 2
     assert "Nothing was forgotten" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ cleanup-plaintext
+def encrypted_days_ago(tmp_path, days):
+    import json
+    from datetime import UTC, datetime, timedelta
+
+    marker = tmp_path / "data" / "store-key.json"
+    data = json.loads(marker.read_text())
+    data["encrypted_at"]["at"] = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+    marker.write_text(json.dumps(data))
+
+
+def test_cleanup_waits_for_seven_days_of_use(home, monkeypatch, capsys):
+    tmp_path, _, _ = home
+    recovery = ready(tmp_path, monkeypatch)
+    cli_main.main(["store", "encrypt", "--yes"])
+    assert cli_main.main(["store", "cleanup-plaintext", "--from", str(recovery), "--yes"]) == 1
+    assert "7 days of real use" in capsys.readouterr().out
+    assert any(not db.is_encrypted(p) for p in (tmp_path / "data" / "backups").glob("*.sqlite"))
+
+
+def test_cleanup_removes_only_plaintext_after_proving_the_key(home, monkeypatch, capsys):
+    tmp_path, _, binned = home
+    recovery = ready(tmp_path, monkeypatch)
+    cli_main.main(["store", "encrypt", "--yes"])
+    cli_main.main(["store", "snapshot"])  # an encrypted snapshot, which must stay
+    encrypted_days_ago(tmp_path, 8)
+    binned.clear()
+    typed(monkeypatch, "correct horse battery")
+    assert cli_main.main(["store", "cleanup-plaintext", "--from", str(recovery), "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "Empty the Recycle Bin yourself" in out and "SSD" in out and "BitLocker" in out
+    assert len(binned) == 1 and "before-encryption" in binned[0]
+    kept = [p for p in (tmp_path / "data" / "backups").glob("*.sqlite") if str(p) not in binned]
+    assert kept and all(db.is_encrypted(p) for p in kept)  # the fake bin moves nothing
+
+
+def test_cleanup_refuses_when_the_recovery_file_fails(home, monkeypatch, capsys):
+    tmp_path, _, binned = home
+    recovery = ready(tmp_path, monkeypatch)
+    cli_main.main(["store", "encrypt", "--yes"])
+    encrypted_days_ago(tmp_path, 8)
+    binned.clear()
+    typed(monkeypatch, "wrong passphrase here")
+    assert cli_main.main(["store", "cleanup-plaintext", "--from", str(recovery), "--yes"]) == 1
+    assert "does not restore the key" in capsys.readouterr().out and binned == []
