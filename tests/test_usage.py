@@ -7,7 +7,13 @@ import pytest
 from fakes import InMemoryBackend
 from vesper.cli import main as cli_main
 from vesper.cli import secrets as secrets_cli
-from vesper.eval.usage import build_report, format_usage
+from vesper.eval.usage import (
+    build_report,
+    by_capability,
+    capability_of,
+    format_by_capability,
+    format_usage,
+)
 from vesper.memory.traces import TraceRecord, TraceWriter
 from vesper.safety.secrets import SecretsVault
 
@@ -115,3 +121,84 @@ def test_looking_at_the_metric_is_not_a_use(home, capsys):
     cli_main.main(["usage"])
     cli_main.main(["usage", "--json"])
     assert home.read_bytes() == before
+
+
+# ------------------------------------------------------------------ by capability
+@pytest.mark.parametrize(
+    ("columns", "expected"),
+    [
+        (("vesper.undo", None, None, "undone"), "vesper undo"),
+        (("gemini/gemini-3.5-flash-lite", None, None, "answered"), "vesper ask"),
+        ((None, None, None, "blocked"), "vesper ask"),  # an ask refused before sending
+        (("doc.convert", "trigger", "doc.convert", "executed"), "doc.convert"),
+        ((None, "embedding", "fs.organise", "dry_run"), "fs.organise"),
+        ((None, "clarify", "doc.convert", "executed"), "doc.convert"),  # the person picked
+        # the top candidate is kept for calibration, but nothing was dispatched
+        ((None, "none", "fs.search", "no_capability"), "(no capability)"),
+        ((None, "clarify", "doc.convert", "ambiguous"), "(no capability)"),
+        ((None, "unavailable", "web.fetch_clean", "unavailable"), "(no capability)"),
+        ((None, "none", "fs.search", None), "(no capability)"),  # before outcomes existed
+    ],
+)
+def test_each_request_counts_for_the_capability_that_ran(columns, expected):
+    assert capability_of(*columns) == expected
+
+
+def test_capability_weeks_count_uses_outcomes_and_days():
+    rows = [
+        (at(MONDAY), "executed", "doc.convert"),
+        (at(MONDAY), "executed", "doc.convert"),
+        (at(MONDAY + timedelta(days=2)), "failed", "doc.convert"),
+        (at(MONDAY + timedelta(days=3)), "executed", "fs.organise"),
+        (at(MONDAY + timedelta(days=3)), "dry_run", "fs.organise"),
+        (at(MONDAY + timedelta(days=8)), "executed", "doc.convert"),
+    ]
+    weeks = by_capability(rows, today=MONDAY + timedelta(days=9))
+    first = {w.capability: w for w in weeks if w.start == MONDAY}
+    convert, organise = first["doc.convert"], first["fs.organise"]
+    assert (convert.uses, convert.did_work, convert.failed, convert.days_used) == (3, 2, 1, 1)
+    assert (organise.uses, organise.did_work, organise.stopped) == (2, 1, 1)
+    assert convert.complete
+    (second,) = [w for w in weeks if w.start != MONDAY]
+    assert not second.complete
+
+
+def test_a_partial_first_week_is_not_complete_by_capability_either():
+    rows = [(at(MONDAY + timedelta(days=3)), "executed", "doc.convert")]
+    (week,) = by_capability(
+        rows, today=MONDAY + timedelta(days=10), since=MONDAY + timedelta(days=3)
+    )
+    assert not week.complete
+
+
+def test_conversion_and_organisation_are_totalled_per_week():
+    rows = [
+        (at(MONDAY), "executed", "doc.convert"),
+        (at(MONDAY + timedelta(days=1)), "executed", "pdf.extract_text"),
+        (at(MONDAY + timedelta(days=1)), "executed", "fs.organise"),
+        (at(MONDAY + timedelta(days=2)), "executed", "fs.search"),  # neither
+        (at(MONDAY + timedelta(days=2)), "failed", "doc.convert"),
+    ]
+    text = format_by_capability(by_capability(rows, today=MONDAY + timedelta(days=7)))
+    assert "conversion and organisation: 3 did work on 2 day(s), 1 failed" in text
+
+
+def test_the_command_splits_by_capability(home, capsys):
+    import json
+
+    with TraceWriter(home) as writer:
+        writer.submit(
+            TraceRecord(
+                entry_point="cli",
+                outcome="executed",
+                resolution_path="trigger",
+                matched_capability="doc.convert",
+                executed="doc.convert",
+            )
+        )
+        writer.flush()
+    assert cli_main.main(["usage", "--by-capability"]) == 0
+    assert "doc.convert" in capsys.readouterr().out
+    assert cli_main.main(["usage", "--by-capability", "--json"]) == 0
+    (entry,) = json.loads(capsys.readouterr().out)["by_capability"]
+    assert entry["capability"] == "doc.convert" and entry["did_work"] == 1
