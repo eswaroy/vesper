@@ -79,7 +79,8 @@ SCHEMA_FORMATS = frozenset({"file-path", "dir-path", "glob", "url", "date", "dur
 # `choice_in_request` reads an enum value written as a phrase ("by type and date").
 # `term_in_request` is what to look for: a quoted phrase, or the words after "mentions",
 # "named", "for" and the like. `url_in_request` is one web address written out (inferred
-# from `format: url`); two are a question.
+# from `format: url`); two are a question. `paper_in_request` names one paper: an arXiv id or
+# address, a DOI, or a PDF's address.
 SCHEMA_SOURCES = frozenset(
     {
         "request_text",
@@ -90,6 +91,7 @@ SCHEMA_SOURCES = frozenset(
         "choice_in_request",
         "term_in_request",
         "url_in_request",
+        "paper_in_request",
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -106,6 +108,7 @@ SCHEMA_DISPLAYS = frozenset(
         "hidden",
         "files",  # a list of paths (fs.search)
         "lines",  # a list of {path, line, text} (fs.search)
+        "sections",  # a list of {title, level, page, words} (paper.fetch)
     }
 )
 

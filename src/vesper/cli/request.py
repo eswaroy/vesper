@@ -470,6 +470,13 @@ def _print_displayed(display: str, value: Any) -> None:
             where = _relative_to(str(item.get("path")), base)
             print(f"    {where}:{item.get('line')}  {str(item.get('text', '')).strip()[:120]}")
         return
+    if display == "sections":
+        print(f"\n  Sections ({len(value)}):")
+        for item in value:
+            indent = "  " * (int(item.get("level") or 1) - 1)
+            where = f"page {item.get('page')}, {item.get('words')} words"
+            print(f"    {indent}{item.get('title')}  ({where})")
+        return
     if display == "skipped":
         print(f"\n  Not changed ({len(value)}):")
         for item in value[:CONFIRM_LIST_LIMIT]:

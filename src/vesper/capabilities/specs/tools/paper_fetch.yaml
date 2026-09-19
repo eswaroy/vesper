@@ -1,0 +1,93 @@
+# paper.fetch — a paper from arXiv or a PDF address, split into titled sections. Starter
+# twelve #9, swapped in on 2026-09-16 (documents/starter-twelve-swaps.md: C44 plus C8 and
+# C45). A TOOL, not a COMPOSITE: fetching, extracting and splitting are deterministic;
+# choosing which sections to read is a model's job over this output, later.
+id: paper.fetch
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Fetch a research paper from arXiv or a PDF link and split it into its titled sections
+  examples:
+    - fetch arxiv paper 1706.03762
+    - download this arxiv paper and split it into sections
+    - get the paper at https://arxiv.org/abs/2401.00001
+    - fetch this paper and give me its sections https://example.org/paper.pdf
+    - pull the sections out of arXiv:2310.06825
+    - get me the introduction and method sections of this arxiv paper
+    - download the pdf of this research paper and break it into sections
+  anti_examples:
+    - find papers on retrieval augmented generation
+    - search arxiv for papers about diffusion models
+    - summarise this paper for me
+    - extract the text from this pdf
+    - fetch this web page and give me the clean text
+    - write a literature review on transformers
+    - cite this paper in APA format
+  triggers:
+    # An arXiv reference with an instruction verb opening the request or a sentence, like
+    # web.fetch_clean's trigger: "fetch arxiv paper 1706.03762", "get the paper at
+    # arxiv.org/abs/...". A bare number without "arxiv" does not trigger (it could be
+    # anything), nor does an address or id alone or inside a pasted log. The address of a
+    # PDF triggers too: web.fetch_clean refuses PDFs and its trigger leaves them here
+    # ("get the text of <address>.pdf" otherwise scored 0.890 against 0.849, MULTI_STEP).
+    - regex: '(?i)(?:^|[.!?;]\s+)(?:please\s+)?(?:can you\s+)?(?:fetch|get|grab|download|pull|read|split|give me)\s[^\n]{0,60}?(?:arxiv\.org/(?:abs|pdf|html)/|\barxiv:\s*\d{4}\.\d{4,5}|\barxiv\b[^\n]{0,30}?\b\d{4}\.\d{4,5}\b|https?://[^\s]*\.pdf(?:[?#\s]|$))'
+
+input_schema:
+  type: object
+  required: [paper]
+  properties:
+    paper:
+      type: string
+      source: paper_in_request  # an arXiv id or address, or a PDF's address
+
+output_schema:
+  type: object
+  required: [artifact, pdf, title, page_count, method, sections, words]
+  properties:
+    artifact: {type: file}
+    pdf: {type: file}
+    title: {type: string}
+    authors: {type: array, display: hidden}
+    source: {type: string}
+    pdf_url: {type: string, display: hidden}
+    page_count: {type: integer}
+    method: {type: string}
+    sections: {type: array, display: sections}
+    words: {type: integer}
+
+preconditions:
+  - disk_free_mb: 100
+
+side_effects: FILESYSTEM_WRITE   # the paper and its sections, only inside vesper's run directory
+reversible: true
+confirmation: AUTO
+requires_network: true
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-09-19: sandboxed and verified through the executor, four arXiv papers
+# (12-16 pages; two split by outline, two by layout), five runs each, 3 s apart as arXiv
+# asks of programs: 20 of 20 verified. Includes arXiv's own response time.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1102
+  latency_ms_p95: 1974
+  runs_local: true  # the paper is fetched; the work, and no model, runs here
+
+verifier:
+  - output_matches_schema
+  - file_exists
+  - output_format_matches_extension
+  - paper_sections_hold
+
+smoke_test:
+  fixture: tests/fixtures/paper_sample.pdf
+  expect: {method: outline, sections_at_least: 4}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.paper:fetch
+  sandbox: true
+  timeout_s: 120
