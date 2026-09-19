@@ -4,8 +4,9 @@ The whole store is encrypted with SQLCipher, not only its CRITICAL and HIGH rows
 file means no query can forget a second store, and a routing bug cannot put a personal
 row into plaintext. The key is random, 256-bit, in Credential Manager as
 ``trace_store_key``. **Lose it and the history is gone**: ``export_key`` writes it to a
-recovery file of the owner's choosing, itself encrypted with a passphrase they type,
-and ``import_key`` restores it. No command ever prints the key.
+recovery file of the owner's choosing, sealed under a passphrase they type (scrypt, then
+AES-256-GCM); ``verify_export`` proves a file restores the key, and ``import_key`` restores
+it. No command ever prints the key.
 
 Migration (``encrypt_store``), in order, nothing destroyed before it is proven:
 
@@ -23,6 +24,7 @@ A failure at any step leaves the plaintext store where it was.
 """
 
 import hashlib
+import json
 import secrets
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -37,7 +39,7 @@ from vesper.memory.schema import migrate
 _TABLES = ("traces", "trace_embeddings", "trace_vec")
 _ORDER = {"traces": "id", "trace_embeddings": "trace_id", "trace_vec": "trace_id"}
 _VEC_SHADOWS = ("trace_vec_",)  # sqlite-vec's own tables: rebuilt, never copied
-RECOVERY_VERSION = 1
+RECOVERY_VERSION = 2  # 1 was a SQLCipher file (PBKDF2): never used on real data
 MIN_PASSPHRASE = 12
 
 
@@ -71,55 +73,116 @@ def key_check(hex_key: str) -> str:
     return hashlib.sha256(("vesper-trace-store:" + hex_key).encode()).hexdigest()[:12]
 
 
+# The recovery file: scrypt (memory-hard) turns the passphrase into a 256-bit key; that
+# key seals the store key with AES-256-GCM. Parameters, salt and nonce are stored in the
+# clear and bound in as authenticated data, so none can be changed without detection.
+SCRYPT_N = 2**17  # 128 MiB of memory per guess, ~0.5 s here
+SCRYPT_R = 8
+SCRYPT_P = 1
+SALT_BYTES = 16
+NONCE_BYTES = 12
+RECOVERY_FORMAT = "vesper-trace-store-key"
+
+
+def _derive(passphrase: str, kdf: dict[str, Any]) -> bytes:
+    import base64
+
+    return hashlib.scrypt(
+        passphrase.encode("utf-8"),
+        salt=base64.b64decode(kdf["salt"]),
+        n=int(kdf["n"]),
+        r=int(kdf["r"]),
+        p=int(kdf["p"]),
+        maxmem=256 * 1024 * 1024,
+        dklen=32,
+    )
+
+
+def _header_bytes(header: dict[str, Any]) -> bytes:
+    return json.dumps(header, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
 def export_key(vault: Any, destination: Path, passphrase: str) -> str:
-    """Write the store key to ``destination``, encrypted with ``passphrase``. Returns its
-    fingerprint. Never overwrites; the file is a SQLCipher database only the passphrase
-    opens (SQLCipher's own key stretching makes guessing slow)."""
+    """Write the store key to ``destination``, sealed under ``passphrase``. Returns its
+    fingerprint. Never overwrites, never prints the key."""
+    import base64
+
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
     if len(passphrase) < MIN_PASSPHRASE:
         raise EncryptionError(f"the passphrase needs at least {MIN_PASSPHRASE} characters")
     destination = Path(destination)
     if destination.exists():
         raise EncryptionError(f"{destination} exists; a recovery file is never overwritten")
-    key = db.stored_key() if vault is None else vault.require([db.KEY_NAME])[db.KEY_NAME]
-    hex_key = key.reveal()
-    conn = db._driver.connect(str(destination))
-    try:
-        # PRAGMA does not take bound parameters: the passphrase is quoted by doubling.
-        conn.execute(f"PRAGMA key = '{passphrase.replace(chr(39), chr(39) * 2)}'")
-        conn.execute(
-            "CREATE TABLE recovery (version INTEGER, name TEXT, key TEXT, fingerprint TEXT, "
-            "exported_at TEXT)"
-        )
-        conn.execute(
-            "INSERT INTO recovery VALUES (?, ?, ?, ?, ?)",
-            (
-                RECOVERY_VERSION,
-                db.KEY_NAME,
-                hex_key,
-                key_check(hex_key),
-                datetime.now(UTC).isoformat(timespec="seconds"),
-            ),
-        )
-        conn.commit()
-    finally:
-        conn.close()
+    hex_key = vault.require([db.KEY_NAME])[db.KEY_NAME].reveal()
+    header = {
+        "format": RECOVERY_FORMAT,
+        "version": RECOVERY_VERSION,
+        "kdf": {
+            "name": "scrypt",
+            "n": SCRYPT_N,
+            "r": SCRYPT_R,
+            "p": SCRYPT_P,
+            "salt": base64.b64encode(secrets.token_bytes(SALT_BYTES)).decode(),
+        },
+        "cipher": {
+            "name": "AES-256-GCM",
+            "nonce": base64.b64encode(secrets.token_bytes(NONCE_BYTES)).decode(),
+        },
+        "exported_at": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    sealed = AESGCM(_derive(passphrase, header["kdf"])).encrypt(
+        base64.b64decode(header["cipher"]["nonce"]),
+        json.dumps({"name": db.KEY_NAME, "key": hex_key}).encode("utf-8"),
+        _header_bytes(header),
+    )
+    document = dict(header, ciphertext=base64.b64encode(sealed).decode())
+    destination.write_text(json.dumps(document, indent=2), encoding="utf-8")
     return key_check(hex_key)
 
 
 def read_recovery(source: Path, passphrase: str) -> tuple[str, str]:
-    """(key, fingerprint) from a recovery file. Raises EncryptionError on a wrong passphrase."""
-    conn = db._driver.connect(f"file:{Path(source).as_posix()}?mode=ro", uri=True)
+    """(key, fingerprint) from a recovery file. Raises EncryptionError on a wrong
+    passphrase, a damaged file, or changed parameters (all fail authentication)."""
+    import base64
+
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
     try:
-        conn.execute("PRAGMA cipher_log_level = NONE")
-        conn.execute(f"PRAGMA key = '{passphrase.replace(chr(39), chr(39) * 2)}'")
-        row = conn.execute("SELECT key, fingerprint FROM recovery").fetchone()
-    except db.DatabaseError:
-        raise EncryptionError("that passphrase does not open this recovery file") from None
-    finally:
-        conn.close()
-    if row is None or key_check(row[0]) != row[1]:
-        raise EncryptionError("the recovery file is damaged: its key fails its own check")
-    return row[0], row[1]
+        document = json.loads(Path(source).read_text(encoding="utf-8"))
+        sealed = base64.b64decode(document.pop("ciphertext"))
+        if (
+            document.get("format") != RECOVERY_FORMAT
+            or document.get("kdf", {}).get("name") != "scrypt"
+        ):
+            raise EncryptionError(f"{Path(source).name} is not a vesper key recovery file")
+        plain = AESGCM(_derive(passphrase, document["kdf"])).decrypt(
+            base64.b64decode(document["cipher"]["nonce"]), sealed, _header_bytes(document)
+        )
+    except InvalidTag:
+        raise EncryptionError(
+            "that passphrase does not open this recovery file (or the file was altered)"
+        ) from None
+    except (OSError, ValueError, KeyError, TypeError):
+        raise EncryptionError(f"{Path(source).name} is not a readable recovery file") from None
+    payload = json.loads(plain)
+    return payload["key"], key_check(payload["key"])
+
+
+def verify_export(vault: Any, source: Path, passphrase: str) -> str:
+    """Prove a recovery file restores the key in Credential Manager. Returns the
+    fingerprint; raises EncryptionError when it does not. Prints and changes nothing."""
+    if not vault.has(db.KEY_NAME):
+        raise EncryptionError(f"there is no {db.KEY_NAME} in Credential Manager to compare with")
+    _, fingerprint = read_recovery(source, passphrase)
+    current = key_check(vault.require([db.KEY_NAME])[db.KEY_NAME].reveal())
+    if fingerprint != current:
+        raise EncryptionError(
+            f"this file holds key {fingerprint}, but Credential Manager holds {current}: "
+            "it would not restore this store"
+        )
+    return fingerprint
 
 
 def import_key(vault: Any, source: Path, passphrase: str, *, replace: bool = False) -> str:

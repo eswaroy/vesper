@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from vesper.cli.console import tolerant_stdout
+from vesper.cli.store import store_key
 
 EXIT_REFUSED = 1
 EXIT_NEEDS_INPUT = 2
@@ -94,14 +95,19 @@ def _purge(args: argparse.Namespace) -> int:
         except ValueError:
             print(f"{args.before} is not a date like 2026-01-01.")
             return EXIT_NEEDS_INPUT
-    counts, _ = plan_purge(places["store"], now=now, before=before)
+    key = store_key(places["store"])
+    counts, _ = plan_purge(places["store"], now=now, before=before, key=key)
     what = f"older than {args.before}" if before else "past their retention class"
     if not counts:
         print(f"No requests {what}. Nothing to purge.")
     else:
-        print(f"Requests {what}, with their attempts and vectors:")
-        for cls, count in sorted(counts.items()):
-            print(f"  {cls:9} {count}")
+        print(f"Requests {what}, with their attempts and vectors (counts only):")
+        print(f"  {'class':9} {'imported':>9} {'live':>6}")
+        for cls in sorted({c for c, _ in counts}):
+            imported, live = counts.get((cls, "imported"), 0), counts.get((cls, "live"), 0)
+            print(f"  {cls:9} {imported:>9} {live:>6}")
+        print("A retention period counts from when a request was made; for imported history,")
+        print("that is the original conversation, not the import.")
         print("They go from the store and from every snapshot. This cannot be undone.")
     print("Run folders older than 90 days and snapshots older than 14 go to the Recycle Bin.")
     if args.dry_run:
@@ -110,8 +116,8 @@ def _purge(args: argparse.Namespace) -> int:
         return EXIT_NEEDS_INPUT
     report = purge(
         places["store"], places["backups"], places["runs"], now=now, before=before,
-        trash=_trash(),
-        take_snapshot=lambda: snapshot(places["store"], places["backups"], "before-purge"),
+        key=key, trash=_trash(),
+        take_snapshot=lambda: snapshot(places["store"], places["backups"], "before-purge", key),
     )  # fmt: skip
     print(f"Purged {report.requests} request(s), {report.rows} row(s).")
     for name, rows in report.snapshot_rows.items():
@@ -131,7 +137,8 @@ def _forget(args: argparse.Namespace) -> int:
 
     places = _places()
     try:
-        with TraceStore(places["store"]) as store:
+        key = store_key(places["store"])
+        with TraceStore(places["store"], key=key) as store:
             found = store.find_by_prefix(args.trace)
     except ValueError as error:  # malformed, or more than one trace starts with it
         print(f"Nothing was forgotten: {error}")
@@ -151,8 +158,10 @@ def _forget(args: argparse.Namespace) -> int:
             report = forget(
                 places["store"], found["id"], places["backups"], places["runs"],
                 [places["side_effects"], places["sensitivity"]], journal=journal,
-                trash=_trash(),
-                take_snapshot=lambda: snapshot(places["store"], places["backups"], "before-forget"),
+                key=key, trash=_trash(),
+                take_snapshot=lambda: snapshot(
+                    places["store"], places["backups"], "before-forget", key
+                ),
                 derived_sources=sorted(places["side_effects"].glob("derived*_sources.json")),
             )  # fmt: skip
     except RetentionError as error:

@@ -123,3 +123,31 @@ def test_private_samples_report_counts_only(tmp_path):
 
 def test_missing_private_data_is_skipped_not_an_error(tmp_path):
     assert score_samples(tmp_path / "absent", tmp_path / "absent.sqlite") == []
+
+
+def test_purged_and_forgotten_items_are_counted_never_silently_dropped(tmp_path):
+    store = tmp_path / "traces.sqlite"
+    with sqlite3.connect(store) as conn:
+        conn.execute("CREATE TABLE traces (id TEXT, raw_text TEXT)")
+        conn.executemany(
+            "INSERT INTO traces VALUES (?, ?)",
+            [("t0", "how do I delete a branch"), ("t1", "delete the old logs")],
+        )  # t2 was purged from the store; the next candidate was forgotten (a tombstone)
+    samples = tmp_path / "side_effects"
+    samples.mkdir()
+    candidates = [
+        {"id": "t0", "split": "train"},
+        {"id": "t1", "split": "train"},
+        {"id": "t2", "split": "train"},
+        {"forgotten": True, "split": "train"},
+    ]
+    (samples / "candidates.json").write_text(json.dumps(candidates), encoding="utf-8")
+    (samples / "train_labels.txt").write_text("1|I|h|x\n2|I|h|x\n3|W|h|x\n", encoding="utf-8")
+
+    (train,) = score_samples(samples, store)
+    assert (train.scored, train.purged) == (2, 2)
+    rendered = format_side_effects(
+        SimpleNamespace(rules_version="v", slices=[], golden_raised=[], golden_dispatches=0,
+                        samples=[train])
+    )  # fmt: skip
+    assert "2 purged since freeze" in rendered

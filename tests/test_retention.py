@@ -66,7 +66,7 @@ def vectors(path):
 def test_purge_deletes_what_is_past_retention_and_nothing_else(store, tmp_path):
     path, r = store
     counts, _ = plan_purge(path, now=NOW)
-    assert counts == {"CRITICAL": 1, "HIGH": 1}
+    assert counts == {("CRITICAL", "live"): 1, ("HIGH", "live"): 1}
     binned: list[str] = []
     report = purge(path, tmp_path / "backups", tmp_path / "runs", now=NOW, trash=binned.append)
     assert report.requests == 2 and report.rows == 3  # the old CRITICAL's child goes too
@@ -192,7 +192,11 @@ def test_forget_reaches_every_derived_store(world, tmp_path):
         for name in ("labels.json", "candidates.json", "scores.tsv", "derived_sources.json")
     }
     assert "FORGETME" not in (private / "labels.json").read_text()
-    assert json.loads((private / "candidates.json").read_text()) == [{"id": other.id}]
+    # a tombstone keeps the position that index-based label files refer to
+    assert json.loads((private / "candidates.json").read_text()) == [
+        {"forgotten": True},
+        {"id": other.id},
+    ]
     assert (private / "scores.tsv").read_text() == "something-else\t0\n"
     (copy,) = backups.glob("*.sqlite")
     assert target.id not in ids(copy) and other.id in ids(copy)
