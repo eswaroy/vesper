@@ -20,6 +20,7 @@ every step. No cookies are kept and none are sent.
 import ipaddress
 import re
 import socket
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -45,23 +46,14 @@ def fetch_clean(url: str, client=None, resolve=None) -> dict:
     ``client`` (an ``httpx.Client``) and ``resolve`` (host → addresses) exist for tests;
     the executor never passes them.
     """
-    import httpx
-
-    _check_egress(url)
-    resolve = resolve or _addresses
     owned = client is None
-    client = client or httpx.Client(
-        headers={"User-Agent": _user_agent(), "Accept": "text/html, text/plain;q=0.9, */*;q=0.1"},
-        timeout=httpx.Timeout(_TIMEOUT_S, connect=10.0),
-        follow_redirects=False,
-    )
+    client = client or open_client("text/html, text/plain;q=0.9, */*;q=0.1")
     try:
-        final_url, content_type, body = _download(client, url, resolve)
-    except httpx.HTTPError as error:
-        raise CapabilityError(f"could not fetch {_host(url)}: {type(error).__name__}") from None
+        fetched = get(client, url, resolve=resolve, check_type=_check_type)
     finally:
         if owned:
             client.close()
+    final_url, content_type, body = fetched.url, fetched.content_type, fetched.body
 
     title, text = _clean(body, content_type, final_url)
     body_text = text.strip()
@@ -131,7 +123,43 @@ def _addresses(host: str, port: int) -> list[str]:
 
 
 # ------------------------------------------------------------------ fetching
-def _download(client, url: str, resolve) -> tuple[str, str, bytes]:
+@dataclass(frozen=True, slots=True)
+class Fetched:
+    url: str  # after redirects
+    content_type: str
+    body: bytes
+
+
+def open_client(accept: str):
+    """An ``httpx.Client`` for :func:`get`: redirects are followed by hand, no cookies kept."""
+    import httpx
+
+    return httpx.Client(
+        headers={"User-Agent": _user_agent(), "Accept": accept},
+        timeout=httpx.Timeout(_TIMEOUT_S, connect=10.0),
+        follow_redirects=False,
+    )
+
+
+def get(
+    client, url: str, *, check_type, resolve=None, max_bytes: int = MAX_BYTES, what: str = "page"
+) -> Fetched:
+    """The one guarded way a capability fetches from the web (``paper.fetch`` uses it too).
+
+    The address passes the egress gate before anything is sent; every hop must be a
+    public address; ``check_type(content_type, url)`` refuses what the caller cannot
+    read before the body is downloaded; at most ``max_bytes`` are read.
+    """
+    import httpx
+
+    _check_egress(url)
+    try:
+        return _download(client, url, resolve or _addresses, check_type, max_bytes, what)
+    except httpx.HTTPError as error:
+        raise CapabilityError(f"could not fetch {_host(url)}: {type(error).__name__}") from None
+
+
+def _download(client, url: str, resolve, check_type, max_bytes: int, what: str) -> Fetched:
     current = url
     for _hop in range(MAX_REDIRECTS + 1):
         _check_address(current, resolve)
@@ -146,16 +174,19 @@ def _download(client, url: str, resolve) -> tuple[str, str, bytes]:
                     f"{response.reason_phrase}{why}"
                 )
             content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
-            _check_type(content_type, current)
+            check_type(content_type, current)
+            too_large = PreconditionError(
+                f"the {what} at {_host(current)} is larger than {max_bytes // (1024 * 1024)} MB"
+            )
             declared = response.headers.get("content-length")
-            if declared and declared.isdigit() and int(declared) > MAX_BYTES:
-                raise PreconditionError(_too_large(current))
+            if declared and declared.isdigit() and int(declared) > max_bytes:
+                raise too_large
             body = bytearray()
             for chunk in response.iter_bytes():
                 body.extend(chunk)
-                if len(body) > MAX_BYTES:
-                    raise PreconditionError(_too_large(current))
-            return str(response.url), content_type, bytes(body)
+                if len(body) > max_bytes:
+                    raise too_large
+            return Fetched(str(response.url), content_type, bytes(body))
     raise CapabilityError(f"{_host(url)} redirected more than {MAX_REDIRECTS} times")
 
 
@@ -169,10 +200,6 @@ def _check_type(content_type: str, url: str) -> None:
         )
     shown = content_type or "no stated type"
     raise PreconditionError(f"{_host(url)} sent {shown}, not a web page")
-
-
-def _too_large(url: str) -> str:
-    return f"the page at {_host(url)} is larger than {MAX_BYTES // (1024 * 1024)} MB"
 
 
 # ------------------------------------------------------------------ cleaning
