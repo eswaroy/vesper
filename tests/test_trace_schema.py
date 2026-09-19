@@ -1,12 +1,12 @@
 """Schema: every planned column exists, and the database enforces the invariants."""
 
-import sqlite3
 from dataclasses import fields
 
 import pytest
 from sqlite_vec import serialize_float32
 
 from vesper.memory import schema
+from vesper.memory import sqlite as db
 from vesper.memory.sqlite import connect
 from vesper.memory.traces import TraceRecord
 
@@ -71,7 +71,7 @@ def test_every_other_column_is_append_only(conn, column):
     insert(conn)
     # The new value must differ from the inserted one, or the trigger rightly does nothing.
     new_value = 1 if column in {"is_bootstrap", "is_shadow"} else 0
-    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+    with pytest.raises(db.IntegrityError, match="append-only"):
         conn.execute(f"UPDATE traces SET {column} = ? WHERE id = 't1'", (new_value,))  # noqa: S608
 
 
@@ -87,7 +87,7 @@ def test_every_other_column_is_append_only(conn, column):
     ],
 )
 def test_invariants_are_enforced_by_the_database(conn, column, bad_value):
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(db.IntegrityError):
         insert(conn, **{column: bad_value})
 
 
@@ -114,7 +114,7 @@ def test_deleting_a_trace_removes_its_vector_and_metadata(conn):
 
 
 def test_wrong_embedding_dimension_is_rejected(conn):
-    with pytest.raises(sqlite3.OperationalError, match="[Dd]imension"):
+    with pytest.raises(db.OperationalError, match="[Dd]imension"):
         conn.execute(
             "INSERT INTO trace_vec(trace_id, embedding) VALUES ('t1', ?)",
             (serialize_float32([0.1] * (schema.EMBEDDING_DIM - 1)),),
@@ -148,7 +148,7 @@ def test_version_1_database_upgrades_to_the_same_schema_as_a_new_one(tmp_path):
 
     assert shape(old) == shape(new)
     assert old.execute("SELECT raw_text FROM traces WHERE id = 'kept'").fetchone()[0] == "hi"
-    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+    with pytest.raises(db.IntegrityError, match="append-only"):
         old.execute("UPDATE traces SET output_text = 'changed' WHERE id = 'kept'")
     old.close()
     new.close()
@@ -170,7 +170,7 @@ def test_version_2_database_gains_side_effect_detail_and_keeps_it_append_only(tm
     columns = [tuple(row) for row in old.execute("PRAGMA table_info(traces)")]
     assert columns == [tuple(row) for row in new.execute("PRAGMA table_info(traces)")]
     assert old.execute("SELECT side_effect_detail FROM traces").fetchone()[0] is None
-    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+    with pytest.raises(db.IntegrityError, match="append-only"):
         old.execute("UPDATE traces SET side_effect_detail = '{}' WHERE id = 'kept'")
     old.close()
     new.close()

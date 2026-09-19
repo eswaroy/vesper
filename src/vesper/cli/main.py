@@ -17,6 +17,7 @@ from vesper.cli import importer as import_cli
 from vesper.cli import office as office_cli
 from vesper.cli import request as request_cli
 from vesper.cli import secrets as secrets_cli
+from vesper.cli import store as store_cli
 from vesper.cli import undo as undo_cli
 
 
@@ -42,6 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     office_cli.register(subparsers)
     request_cli.register(subparsers)
     secrets_cli.register(subparsers)
+    store_cli.register(subparsers)
     undo_cli.register(subparsers)
     return parser
 
