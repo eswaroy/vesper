@@ -18,7 +18,6 @@ matters: over-classifying costs a keystroke, under-classifying costs a file.
 
 import json
 import re
-import sqlite3
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,6 +26,7 @@ from typing import Any
 import yaml
 
 from vesper.core.enums import SideEffectLevel
+from vesper.memory import sqlite as db
 from vesper.safety.side_effects import RULES_VERSION, assess, classify, rank
 
 GOLDEN_DIR = Path(__file__).parent / "golden"
@@ -150,7 +150,7 @@ PRIVATE_SAMPLES = {
 
 
 def _labelled(
-    samples_dir: Path, store: sqlite3.Connection, name: str
+    samples_dir: Path, store: db.Connection, name: str
 ) -> Iterator[tuple[str, SideEffectLevel]]:
     candidates_file, split, labels_file = PRIVATE_SAMPLES[name]
     candidates = json.loads((samples_dir / candidates_file).read_text(encoding="utf-8"))
@@ -174,7 +174,7 @@ def score_samples(samples_dir: Path, store_path: Path) -> list[SampleResult]:
     if not samples_dir.is_dir() or not store_path.is_file():
         return []
     results = []
-    store = sqlite3.connect(f"file:{store_path.as_posix()}?mode=ro", uri=True)
+    store = db.connect(store_path, read_only=True)  # encrypted or not
     try:
         for name, (candidates_file, _, labels_file) in PRIVATE_SAMPLES.items():
             if not (samples_dir / candidates_file).is_file():

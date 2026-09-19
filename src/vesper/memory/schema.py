@@ -8,9 +8,7 @@ Rules for changing this file (trace-instrumentation skill):
   trigger (``append_only_trigger_sql``) so the new column is protected.
 """
 
-import sqlite3
-
-from vesper.memory.sqlite import transaction
+from vesper.memory.sqlite import Connection, transaction
 
 EMBEDDING_DIM = 384  # bge-small-en-v1.5 (plan section 18)
 
@@ -207,7 +205,7 @@ class SchemaTooNewError(RuntimeError):
     """The database was written by a newer version of vesper."""
 
 
-def migrate(conn: sqlite3.Connection) -> int:
+def migrate(conn: Connection) -> int:
     """Apply pending migrations atomically. Safe to call on every startup."""
     with transaction(conn):
         current = conn.execute("PRAGMA user_version").fetchone()[0]
