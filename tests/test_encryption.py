@@ -1,0 +1,188 @@
+"""The encrypted trace store: migration proven row for row, snapshots, key recovery.
+
+Temporary databases only. The vault is ``fakes.InMemoryBackend`` and the Recycle Bin is
+an injected list: nothing here touches Credential Manager, the real store or the bin.
+"""
+
+import pytest
+
+from fakes import FakeEmbedder, InMemoryBackend
+from vesper.memory import encryption
+from vesper.memory import sqlite as db
+from vesper.memory.encryption import EncryptionError, encrypt_store, export_key, import_key
+from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter
+from vesper.safety.secrets import SecretsVault
+
+KEY = "ab" * 32
+
+
+@pytest.fixture
+def vault():
+    return SecretsVault(InMemoryBackend(), service="vesper-test")
+
+
+def populate(path, count=5, key=None):
+    embedder = FakeEmbedder()
+    records = []
+    with TraceWriter(path, embedder=embedder, key=key) as writer:
+        for number in range(count):
+            record = TraceRecord(
+                entry_point="cli",
+                raw_text=f"request number {number} about ünïcode and pathlib",
+                sensitivity="HIGH" if number % 2 else "NORMAL",
+                sensitivity_detail={"level": "NORMAL", "kinds": []},
+            )
+            writer.submit(record, vector=embedder.embed([record.raw_text])[0], vector_model="fake")
+            records.append(record)
+        writer.flush()
+    return records
+
+
+# ------------------------------------------------------------------ the driver
+def test_a_keyed_store_is_encrypted_on_disk_and_refuses_another_key(tmp_path):
+    path = tmp_path / "traces.sqlite"
+    populate(path, key=KEY)
+    assert db.is_encrypted(path)
+    assert b"pathlib" not in path.read_bytes()
+    with pytest.raises(db.StoreLockedError, match="does not open it"):
+        db.connect(path, "cd" * 32)
+    with TraceStore(path, key=KEY) as store:
+        assert store.pending_embedding_count() == 0
+
+
+def test_an_encrypted_store_without_its_key_says_how_to_restore_it(tmp_path, monkeypatch):
+    path = tmp_path / "traces.sqlite"
+    populate(path, key=KEY)
+
+    def missing():
+        raise db.StoreLockedError("restore it from your key export")
+
+    monkeypatch.setattr(db, "stored_key", missing)  # never the real Credential Manager
+    with pytest.raises(db.StoreLockedError, match="key export"):
+        db.connect(path)
+
+
+def test_a_key_must_be_64_hex_characters(tmp_path):
+    with pytest.raises(db.StoreLockedError, match="64 hexadecimal"):
+        db.connect(tmp_path / "x.sqlite", "not-a-key")
+
+
+# ------------------------------------------------------------------ migration
+def test_encryption_keeps_every_row_and_vector_then_bins_the_plaintext(tmp_path, vault):
+    path = tmp_path / "traces.sqlite"
+    records = populate(path)
+    with TraceStore(path) as store:
+        before = {r.id: store.get(r.id)["raw_text"] for r in records}
+        nearest_before = store.nearest(FakeEmbedder().embed([records[2].raw_text])[0], k=1)
+    binned: list[str] = []
+
+    report = encrypt_store(path, vault, tmp_path / "backups", trash=binned.append)
+
+    assert db.is_encrypted(path)
+    assert [check.rows for check in report.tables] == [5, 5, 5]  # traces, embeddings, vectors
+    assert binned == [str(tmp_path / "traces.sqlite.plaintext")]
+    assert not db.is_encrypted(report.snapshot)  # the pre-migration snapshot, as it was
+    key = vault.require([db.KEY_NAME])[db.KEY_NAME]
+    with TraceStore(path, key=key) as store:
+        assert {r.id: store.get(r.id)["raw_text"] for r in records} == before
+        vector = FakeEmbedder().embed([records[2].raw_text])[0]
+        assert store.nearest(vector, k=1) == nearest_before
+    with TraceWriter(path, key=key) as writer:  # and it keeps working as a store
+        writer.submit(TraceRecord(entry_point="cli", raw_text="after encryption"))
+        writer.flush()
+
+
+def test_a_copy_that_differs_is_never_swapped_in(tmp_path, vault, monkeypatch):
+    path = tmp_path / "traces.sqlite"
+    populate(path)
+    original = path.read_bytes()
+    real_copy = encryption._copy_encrypted
+
+    def lossy(source, target, key, version):
+        real_copy(source, target, key, version)
+        with db.connect(target, key) as conn:
+            conn.execute("DELETE FROM traces WHERE rowid = 1")  # one row lost in the copy
+
+    monkeypatch.setattr(encryption, "_copy_encrypted", lossy)
+    binned: list[str] = []
+    with pytest.raises(EncryptionError, match="differs in traces"):
+        encrypt_store(path, vault, tmp_path / "backups", trash=binned.append)
+    assert path.read_bytes() == original and not db.is_encrypted(path)
+    assert binned == [str(tmp_path / "traces.sqlite.encrypting")]  # only the bad copy
+
+
+def test_a_store_with_an_unknown_table_is_refused(tmp_path, vault):
+    path = tmp_path / "traces.sqlite"
+    populate(path)
+    with db.connect(path) as conn:
+        conn.execute("CREATE TABLE something_else (x)")
+    with pytest.raises(EncryptionError, match="something_else"):
+        encrypt_store(path, vault, tmp_path / "backups", trash=lambda _: None)
+    assert not db.is_encrypted(path)
+
+
+def test_an_encrypted_store_is_not_encrypted_twice(tmp_path, vault):
+    path = tmp_path / "traces.sqlite"
+    populate(path, key=KEY)
+    with pytest.raises(EncryptionError, match="already encrypted"):
+        encrypt_store(path, vault, tmp_path / "backups", trash=lambda _: None)
+
+
+def test_the_key_is_stored_before_any_encrypted_file_exists(tmp_path, vault, monkeypatch):
+    path = tmp_path / "traces.sqlite"
+    populate(path)
+
+    def fail(*args):
+        raise RuntimeError("stopped mid-way")
+
+    monkeypatch.setattr(encryption, "_copy_encrypted", fail)
+    with pytest.raises(RuntimeError):
+        encrypt_store(path, vault, tmp_path / "backups", trash=lambda _: None)
+    assert vault.has(db.KEY_NAME)
+
+
+# ------------------------------------------------------------------ snapshots
+def test_a_snapshot_of_an_encrypted_store_is_encrypted_with_the_same_key(tmp_path):
+    path = tmp_path / "traces.sqlite"
+    records = populate(path, key=KEY)
+    copy = encryption.snapshot(path, tmp_path / "backups", "test", key=KEY)
+    assert db.is_encrypted(copy)
+    with TraceStore(copy, key=KEY) as store:
+        assert store.get(records[0].id)["raw_text"] == records[0].raw_text
+
+
+# ------------------------------------------------------------------ recovery
+def test_the_key_survives_export_and_import_and_never_appears_in_the_file(tmp_path, vault):
+    vault.set(db.KEY_NAME, KEY)
+    recovery = tmp_path / "usb" / "vesper-key.recovery"
+    recovery.parent.mkdir()
+    fingerprint = export_key(vault, recovery, "correct horse battery")
+    assert KEY.encode() not in recovery.read_bytes()
+
+    fresh = SecretsVault(InMemoryBackend(), service="vesper-test")  # a new machine
+    assert import_key(fresh, recovery, "correct horse battery") == fingerprint
+    assert fresh.require([db.KEY_NAME])[db.KEY_NAME].reveal() == KEY
+
+
+def test_recovery_refuses_a_wrong_passphrase_a_short_one_and_overwriting(tmp_path, vault):
+    vault.set(db.KEY_NAME, KEY)
+    recovery = tmp_path / "key.recovery"
+    with pytest.raises(EncryptionError, match="at least 12"):
+        export_key(vault, recovery, "short")
+    export_key(vault, recovery, "correct horse battery")
+    with pytest.raises(EncryptionError, match="never overwritten"):
+        export_key(vault, recovery, "correct horse battery")
+    with pytest.raises(EncryptionError, match="does not open"):
+        import_key(vault, recovery, "wrong passphrase!!")
+
+
+def test_import_never_replaces_a_different_key_silently(tmp_path, vault):
+    vault.set(db.KEY_NAME, KEY)
+    recovery = tmp_path / "key.recovery"
+    export_key(vault, recovery, "correct horse battery")
+    other = SecretsVault(InMemoryBackend(), service="vesper-test")
+    other.set(db.KEY_NAME, "cd" * 32)
+    with pytest.raises(EncryptionError, match="different"):
+        import_key(other, recovery, "correct horse battery")
+    import_key(other, recovery, "correct horse battery", replace=True)
+    assert other.require([db.KEY_NAME])[db.KEY_NAME].reveal() == KEY
