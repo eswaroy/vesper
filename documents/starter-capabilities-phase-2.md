@@ -119,3 +119,76 @@ dispatch 0.0%, refusal 85.7% (12/14).
 **Choices made under the standing rules:** both answers from one tool rather than two
 capabilities (the twelve holds one `fs.search`); ripgrep's own skip rules rather than
 custom ones; three lines per file; a cap that is reported, not hidden.
+
+## `web.fetch_clean` — one page, as the text a person would read
+
+*Spec `capabilities/specs/tools/web_fetch_clean.yaml`; handler
+`capabilities/tools/web.py`; check `clean_page_matches_its_summary`.*
+
+A TOOL that fetches one `http`/`https` address with httpx and keeps the main text with
+trafilatura (menus, adverts, footers, scripts and styles dropped) as Markdown in the run
+folder, the page's title as its heading. Plain-text pages are kept as they are. A PDF is
+refused with the capabilities that read one; a page built by scripts in the browser, with
+no text in its HTML, is refused as "no main text", never saved empty. trafilatura 2.2.0
+(Apache-2.0) was installed from wheels only.
+
+**What leaves the machine is the address**, so it is guarded where it leaves:
+
+- It passes `EgressGate` at the NORMAL ceiling inside the handler, as well as the
+  orchestrator's check (`max_sensitivity: NORMAL`): an address with an email or a key in
+  it is refused before any connection. `user:password@` addresses never get further.
+- **Public addresses only.** The host is resolved and every address it gives must be
+  public, on every redirect hop, before that hop is requested: this machine, the local
+  network, link-local and cloud-metadata addresses are refused. A resolver can answer
+  differently between the check and the connection; that gap is accepted for a tool that
+  fetches addresses its owner typed.
+- At most 5 MB (declared or streamed) and 5 redirects; timeouts on every step; no cookies.
+
+**From the request.** A new generic source, `url_in_request`, inferred from `format: url`:
+one written address (`https://…`, or `www.…`, which gains `https://`); sentence punctuation
+is dropped, a bracket that belongs to the address is kept (`…/Sourdough_(bread)`). Two
+addresses are a question, none is a question.
+
+**Routing.** A long address dilutes the embedding: typed requests scored 0.717–0.760 (`read
+this page <address>`, `give me the article at <address> without the ads`). A trigger
+carries them: the request (or a sentence in it) opens with "fetch/grab/scrape", or with
+"get/read/save/give me" plus a page word ("the text", "this page"), followed by an address
+that is not a PDF, arXiv or a DOI (those are `paper.fetch`'s). It fires on none of the
+4,367 imported questions. A looser first form fired on 2, both wrong (a request for the
+steps to download something from an address, and a line inside a pasted log), which is why a
+sentence may not start at a line break and `fetch(` (code) never matches. 17 hand cases,
+all as intended.
+
+**Neither web capability steals the other's requests.** `neg-16` ("search the web for the
+latest python release notes") stays refused: it scores 0.531 for `web.fetch_clean` and
+0.560 for `fs.search`. **Without either web anti-example it still scores 0.686 and 0.701**,
+under the 0.76 floor, so the anti-examples add margin but are not what holds it. "search
+online for …", "google …" and "look up … on the internet" all score under 0.70 against
+both. A web *search* is not built: nothing in the twelve does it.
+
+**Measured.** Sandboxed and verified through the executor, four public pages of 2,300–7,500
+words (the Python docs, a PEP, gnu.org, sqlite.org), five runs each: p50 1,873 ms, p95
+2,655 ms, including the sites' own response times; ~0.8 s is importing httpx and
+trafilatura. The first real run took 14.2 s: trafilatura's metadata pass hunts for dates
+and authors (5.8 s on a 267 KB page) when only the title was used. The title is now read
+from the page itself (`og:title`, `<title>`, first `<h1>`). The golden set is unchanged
+(version 3: routing 93.0%, recall@1 95.3%, false dispatch 0.0%, refusal 85.7%, 14/14
+verified, 0 model calls).
+
+**Choices made under the standing rules:**
+
+- **No contact address in the User-Agent.** Wikipedia refuses any program whose agent
+  gives no contact (tested: 403 without, 200 with). A contact would identify the owner to
+  every site they fetch, and a made-up one would be dishonest, so vesper sends
+  `vesper/<version> (personal page fetcher)` and a 403 says why. The owner can overrule
+  this.
+- Public addresses only: a page on the local network is more likely private, and its text
+  would land in traces that may later reach a hosted model.
+- trafilatura's fallback extractors stay on: fast mode gave identical text on the largest
+  page for ~15% less time.
+- `side_effects: FILESYSTEM_WRITE` (the text is written into the run folder, like
+  `pdf.extract_text`) with `requires_network: true`; the gate does not ask, because
+  nothing of the owner's changes.
+- **Noted for step 6, not built:** the gate's preview lists reads, writes, undo and cost,
+  but not what leaves the machine ("sends: the address, to docs.python.org"). That belongs
+  with the egress-path work.

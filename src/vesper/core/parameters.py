@@ -163,6 +163,14 @@ def _value_for(
             return None, "", f"the request does not say what to look for ({name})"
         return term, f"{name}: {term!r}", ""
 
+    if source == "url_in_request":
+        urls = _urls_in(text)
+        if len(urls) > 1:
+            return None, "", f"{AMBIGUOUS} address ({', '.join(urls)})"
+        if not urls:
+            return None, "", f"the request names no web address for {name}"
+        return urls[0], f"{name}: {urls[0]}", ""
+
     if source == "format_in_request":
         allowed = [str(choice) for choice in prop.get("enum", [])]
         usable = [value for value in formats.values if not allowed or value in allowed]
@@ -245,10 +253,34 @@ def _term(text: str, path_tokens: set[str]) -> str | None:
     return term or None
 
 
+# A web address written out: with a scheme, or starting "www.". Closing punctuation and
+# brackets are the sentence's, not the address's.
+_URL = re.compile(r"""\b(?:https?://|www\.)[^\s<>"'“”]+""", re.IGNORECASE)
+_URL_TRAILING = ".,;:!?)]}>'\""
+
+
+def _urls_in(text: str) -> list[str]:
+    """Every distinct web address in ``text``, in order; "www." gains ``https://``."""
+    found: list[str] = []
+    for match in _URL.finditer(text):
+        url = match.group()
+        while url and url[-1] in _URL_TRAILING:
+            if url[-1] == ")" and url.count("(") >= url.count(")"):
+                break  # ".../Python_(language)" keeps its own bracket
+            url = url[:-1]
+        if url.lower().startswith("www."):
+            url = f"https://{url}"
+        if url not in found:
+            found.append(url)
+    return found
+
+
 def _infer_source(prop: dict) -> str | None:
     """No ``source`` in the spec: derive one from the shape of the property."""
     if prop.get("format") in {"file-path", "dir-path"}:
         return "path_in_request"
+    if prop.get("format") == "url":
+        return "url_in_request"
     if prop.get("enum"):
         return "format_in_request"
     return None
