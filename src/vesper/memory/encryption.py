@@ -1,0 +1,373 @@
+"""Encrypting the trace store at rest, snapshots, and the key's recovery (Phase 2 step 7).
+
+The whole store is encrypted with SQLCipher, not only its CRITICAL and HIGH rows: one
+file means no query can forget a second store, and a routing bug cannot put a personal
+row into plaintext. The key is random, 256-bit, in Credential Manager as
+``trace_store_key``. **Lose it and the history is gone**: ``export_key`` writes it to a
+recovery file of the owner's choosing, sealed under a passphrase they type (scrypt, then
+AES-256-GCM); ``verify_export`` proves a file restores the key, and ``import_key`` restores
+it. No command ever prints the key.
+
+Migration (``encrypt_store``), in order, nothing destroyed before it is proven:
+
+1. snapshot the plaintext store into ``data/backups/`` (SQLite's backup API);
+2. build an encrypted store beside it with vesper's own schema and copy every row of
+   every table explicitly (``sqlcipher_export`` would copy sqlite-vec's shadow tables as
+   plain tables);
+3. verify it row for row: counts and a digest of every row of ``traces``,
+   ``trace_embeddings`` and ``trace_vec`` (the vectors' bytes), plus SQLCipher's own
+   integrity check;
+4. swap the files, open the result with the key and verify again;
+5. only then send the plaintext original to the Recycle Bin.
+
+A failure at any step leaves the plaintext store where it was.
+"""
+
+import hashlib
+import json
+import secrets
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from vesper.memory import sqlite as db
+from vesper.memory.schema import migrate
+
+# Every table the store may hold. Anything else is refused rather than silently dropped.
+_TABLES = ("traces", "trace_embeddings", "trace_vec")
+_ORDER = {"traces": "id", "trace_embeddings": "trace_id", "trace_vec": "trace_id"}
+_VEC_SHADOWS = ("trace_vec_",)  # sqlite-vec's own tables: rebuilt, never copied
+RECOVERY_VERSION = 2  # 1 was a SQLCipher file (PBKDF2): never used on real data
+MIN_PASSPHRASE = 12
+
+
+class EncryptionError(RuntimeError):
+    """The migration stopped. The plaintext store is untouched."""
+
+
+@dataclass(frozen=True, slots=True)
+class TableCheck:
+    table: str
+    rows: int
+    digest: str
+
+
+@dataclass(frozen=True, slots=True)
+class EncryptionReport:
+    store: Path
+    snapshot: Path
+    tables: tuple[TableCheck, ...]
+    trashed: Path
+
+
+# ------------------------------------------------------------------ keys
+def new_key() -> str:
+    """A random 256-bit key as 64 hex characters, used raw (no key stretching)."""
+    return secrets.token_hex(32)
+
+
+def key_check(hex_key: str) -> str:
+    """A short fingerprint that tells two keys apart without revealing either."""
+    return hashlib.sha256(("vesper-trace-store:" + hex_key).encode()).hexdigest()[:12]
+
+
+# The recovery file: scrypt (memory-hard) turns the passphrase into a 256-bit key; that
+# key seals the store key with AES-256-GCM. Parameters, salt and nonce are stored in the
+# clear and bound in as authenticated data, so none can be changed without detection.
+SCRYPT_N = 2**17  # 128 MiB of memory per guess, ~0.5 s here
+SCRYPT_R = 8
+SCRYPT_P = 1
+SALT_BYTES = 16
+NONCE_BYTES = 12
+RECOVERY_FORMAT = "vesper-trace-store-key"
+
+
+def _derive(passphrase: str, kdf: dict[str, Any]) -> bytes:
+    import base64
+
+    return hashlib.scrypt(
+        passphrase.encode("utf-8"),
+        salt=base64.b64decode(kdf["salt"]),
+        n=int(kdf["n"]),
+        r=int(kdf["r"]),
+        p=int(kdf["p"]),
+        maxmem=256 * 1024 * 1024,
+        dklen=32,
+    )
+
+
+def _header_bytes(header: dict[str, Any]) -> bytes:
+    return json.dumps(header, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def export_key(vault: Any, destination: Path, passphrase: str) -> str:
+    """Write the store key to ``destination``, sealed under ``passphrase``. Returns its
+    fingerprint. Never overwrites, never prints the key."""
+    import base64
+
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    if len(passphrase) < MIN_PASSPHRASE:
+        raise EncryptionError(f"the passphrase needs at least {MIN_PASSPHRASE} characters")
+    destination = Path(destination)
+    if destination.exists():
+        raise EncryptionError(f"{destination} exists; a recovery file is never overwritten")
+    hex_key = vault.require([db.KEY_NAME])[db.KEY_NAME].reveal()
+    header = {
+        "format": RECOVERY_FORMAT,
+        "version": RECOVERY_VERSION,
+        "kdf": {
+            "name": "scrypt",
+            "n": SCRYPT_N,
+            "r": SCRYPT_R,
+            "p": SCRYPT_P,
+            "salt": base64.b64encode(secrets.token_bytes(SALT_BYTES)).decode(),
+        },
+        "cipher": {
+            "name": "AES-256-GCM",
+            "nonce": base64.b64encode(secrets.token_bytes(NONCE_BYTES)).decode(),
+        },
+        "exported_at": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    sealed = AESGCM(_derive(passphrase, header["kdf"])).encrypt(
+        base64.b64decode(header["cipher"]["nonce"]),
+        json.dumps({"name": db.KEY_NAME, "key": hex_key}).encode("utf-8"),
+        _header_bytes(header),
+    )
+    document = dict(header, ciphertext=base64.b64encode(sealed).decode())
+    destination.write_text(json.dumps(document, indent=2), encoding="utf-8")
+    return key_check(hex_key)
+
+
+def read_recovery(source: Path, passphrase: str) -> tuple[str, str]:
+    """(key, fingerprint) from a recovery file. Raises EncryptionError on a wrong
+    passphrase, a damaged file, or changed parameters (all fail authentication)."""
+    import base64
+
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    try:
+        document = json.loads(Path(source).read_text(encoding="utf-8"))
+        sealed = base64.b64decode(document.pop("ciphertext"))
+        if (
+            document.get("format") != RECOVERY_FORMAT
+            or document.get("kdf", {}).get("name") != "scrypt"
+        ):
+            raise EncryptionError(f"{Path(source).name} is not a vesper key recovery file")
+        plain = AESGCM(_derive(passphrase, document["kdf"])).decrypt(
+            base64.b64decode(document["cipher"]["nonce"]), sealed, _header_bytes(document)
+        )
+    except InvalidTag:
+        raise EncryptionError(
+            "that passphrase does not open this recovery file (or the file was altered)"
+        ) from None
+    except (OSError, ValueError, KeyError, TypeError):
+        raise EncryptionError(f"{Path(source).name} is not a readable recovery file") from None
+    payload = json.loads(plain)
+    return payload["key"], key_check(payload["key"])
+
+
+def verify_export(vault: Any, source: Path, passphrase: str) -> str:
+    """Prove a recovery file restores the key in Credential Manager. Returns the
+    fingerprint; raises EncryptionError when it does not. Prints and changes nothing."""
+    if not vault.has(db.KEY_NAME):
+        raise EncryptionError(f"there is no {db.KEY_NAME} in Credential Manager to compare with")
+    _, fingerprint = read_recovery(source, passphrase)
+    current = key_check(vault.require([db.KEY_NAME])[db.KEY_NAME].reveal())
+    if fingerprint != current:
+        raise EncryptionError(
+            f"this file holds key {fingerprint}, but Credential Manager holds {current}: "
+            "it would not restore this store"
+        )
+    return fingerprint
+
+
+def import_key(vault: Any, source: Path, passphrase: str, *, replace: bool = False) -> str:
+    """Restore the store key from a recovery file into Credential Manager."""
+    hex_key, fingerprint = read_recovery(source, passphrase)
+    if vault.has(db.KEY_NAME) and not replace:
+        current = key_check(vault.require([db.KEY_NAME])[db.KEY_NAME].reveal())
+        if current == fingerprint:
+            return fingerprint  # already there
+        raise EncryptionError(
+            f"Credential Manager already holds a different {db.KEY_NAME} ({current}); "
+            "export it first, then import with --replace"
+        )
+    vault.set(db.KEY_NAME, hex_key)
+    return fingerprint
+
+
+# ------------------------------------------------------------------ snapshots
+def snapshot(store: Path, backups: Path, label: str, key: Any = None) -> Path:
+    """A consistent copy of ``store`` in ``backups`` (SQLite's backup API, WAL-safe).
+
+    An encrypted store's snapshot is encrypted with the same key; a plaintext store's
+    snapshot is plaintext. Never overwrites.
+    """
+    backups.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    target = backups / f"traces-{stamp}-{label}.sqlite"
+    if target.exists():
+        raise EncryptionError(f"{target} exists")
+    encrypted = key is not None or db.is_encrypted(store)
+    if encrypted and key is None:
+        key = db.stored_key()
+    source = db.connect(store, key)
+    destination = db._driver.connect(str(target))
+    try:
+        if encrypted:  # the backup API copies pages: both ends must share the key
+            hex_key = key.reveal() if hasattr(key, "reveal") else str(key)
+            destination.execute(f"PRAGMA key = \"x'{db._checked(hex_key)}'\"")
+        source.backup(destination)
+    finally:
+        destination.close()
+        source.close()
+    return target
+
+
+# ------------------------------------------------------------------ migration
+def table_checks(conn: Any) -> tuple[TableCheck, ...]:
+    """Row count and an order-independent-of-storage digest for every store table."""
+    checks = []
+    for table in _TABLES:
+        digest = hashlib.sha256()
+        count = 0
+        columns = "trace_id, embedding" if table == "trace_vec" else "*"
+        for row in conn.execute(f"SELECT {columns} FROM {table} ORDER BY {_ORDER[table]}"):  # noqa: S608
+            digest.update(repr(tuple(row)).encode("utf-8"))
+            count += 1
+        checks.append(TableCheck(table, count, digest.hexdigest()))
+    return tuple(checks)
+
+
+def encrypt_store(
+    store: Path,
+    vault: Any,
+    backups: Path,
+    *,
+    trash: Callable[[str], None] | None = None,
+) -> EncryptionReport:
+    """Encrypt ``store`` in place, as the module docstring describes. Refuses a store that
+    is already encrypted, or one holding a table vesper does not know."""
+    store = Path(store)
+    if not store.is_file():
+        raise EncryptionError(f"{store} does not exist")
+    if db.is_encrypted(store):
+        raise EncryptionError(f"{store.name} is already encrypted")
+    if trash is None:
+        from send2trash import send2trash as trash
+
+    # The key exists in Credential Manager before any encrypted file does.
+    if not vault.has(db.KEY_NAME):
+        vault.set(db.KEY_NAME, new_key())
+    key = vault.require([db.KEY_NAME])[db.KEY_NAME]
+
+    source = db.connect(store)
+    try:
+        _refuse_unknown_tables(source)
+        source.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        expected = table_checks(source)
+        version = source.execute("PRAGMA user_version").fetchone()[0]
+    finally:
+        source.close()
+    saved = snapshot(store, backups, "before-encryption")
+
+    staging = store.with_name(store.name + ".encrypting")
+    if staging.exists():
+        raise EncryptionError(f"{staging} exists: an earlier attempt stopped; remove it first")
+    try:
+        _copy_encrypted(store, staging, key, version)
+        _verify(staging, key, expected, version, "the encrypted copy")
+    except BaseException:
+        _discard(staging, trash)
+        raise
+
+    plaintext = store.with_name(store.name + ".plaintext")
+    if plaintext.exists():
+        raise EncryptionError(f"{plaintext} exists from an earlier run; nothing was swapped")
+    for suffix in ("-wal", "-shm"):
+        sidecar = store.with_name(store.name + suffix)
+        if sidecar.exists():
+            sidecar.rename(plaintext.with_name(plaintext.name + suffix))
+    store.rename(plaintext)
+    staging.rename(store)
+    try:
+        _verify(store, key, expected, version, "the encrypted store in place")
+    except BaseException:
+        store.rename(staging)  # put the plaintext back; keep the copy for inspection
+        plaintext.rename(store)
+        raise
+    for path in (plaintext, *(plaintext.with_name(plaintext.name + s) for s in ("-wal", "-shm"))):
+        if path.exists():
+            trash(str(path))
+    return EncryptionReport(store, saved, expected, plaintext)
+
+
+def _refuse_unknown_tables(conn: Any) -> None:
+    names = [
+        row[0]
+        for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        if not row[0].startswith(("sqlite_", *_VEC_SHADOWS))
+    ]
+    unknown = sorted(set(names) - set(_TABLES))
+    if unknown:
+        raise EncryptionError(
+            f"the store holds tables vesper does not know ({', '.join(unknown)}); "
+            "nothing was encrypted"
+        )
+
+
+def _copy_encrypted(source_path: Path, target: Path, key: Any, version: int) -> None:
+    target_conn = db.connect(target, key)
+    source = db.connect(source_path)
+    try:
+        migrate(target_conn)  # vesper's own schema, sqlite-vec tables built by sqlite-vec
+        with db.transaction(target_conn):
+            for table in _TABLES:
+                columns = (
+                    ["trace_id", "embedding"]
+                    if table == "trace_vec"
+                    else [r[1] for r in source.execute(f"PRAGMA table_info({table})")]
+                )
+                listed = ", ".join(columns)
+                marks = ", ".join("?" for _ in columns)
+                rows = source.execute(f"SELECT {listed} FROM {table}")  # noqa: S608
+                target_conn.executemany(
+                    f"INSERT INTO {table} ({listed}) VALUES ({marks})",  # noqa: S608
+                    (tuple(row) for row in rows),
+                )
+        if target_conn.execute("PRAGMA user_version").fetchone()[0] != version:
+            raise EncryptionError("the encrypted copy has a different schema version")
+    finally:
+        source.close()
+        target_conn.close()
+
+
+def _verify(path: Path, key: Any, expected: Iterable[TableCheck], version: int, what: str):
+    conn = db.connect(path, key)
+    try:
+        problems = [row[0] for row in conn.execute("PRAGMA cipher_integrity_check")]
+        if problems:
+            raise EncryptionError(f"{what} fails SQLCipher's integrity check: {problems[:3]}")
+        if conn.execute("PRAGMA user_version").fetchone()[0] != version:
+            raise EncryptionError(f"{what} has a different schema version")
+        actual = table_checks(conn)
+    finally:
+        conn.close()
+    for want, got in zip(expected, actual, strict=True):
+        if want != got:
+            raise EncryptionError(
+                f"{what} differs in {want.table}: {got.rows} rows against {want.rows}, "
+                "or the rows' contents differ"
+            )
+    if not db.is_encrypted(path):
+        raise EncryptionError(f"{what} is not encrypted on disk")
+
+
+def _discard(path: Path, trash: Callable[[str], None]) -> None:
+    for candidate in (path, path.with_name(path.name + "-wal"), path.with_name(path.name + "-shm")):
+        if candidate.exists():
+            trash(str(candidate))

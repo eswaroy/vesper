@@ -1,6 +1,23 @@
 import pytest
 
+from vesper.memory import sqlite as store_driver
 from vesper.memory.traces import TraceStore, TraceWriter
+
+
+@pytest.fixture(autouse=True)
+def never_the_real_credential_manager(monkeypatch):
+    """No test may fetch the trace store key from the real Credential Manager.
+
+    Code under test must be handed its key (or a vault built on tests/fakes.py); falling
+    back to ``stored_key()`` is a bug the suite should show, not a lookup it should make.
+    """
+
+    def refuse():
+        raise store_driver.StoreLockedError(
+            "a test reached stored_key(): pass the key or an in-memory vault instead"
+        )
+
+    monkeypatch.setattr(store_driver, "stored_key", refuse)
 
 
 @pytest.fixture

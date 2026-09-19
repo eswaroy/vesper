@@ -21,7 +21,6 @@ import hashlib
 import json
 import logging
 import queue
-import sqlite3
 import threading
 import time
 import unicodedata
@@ -45,7 +44,8 @@ from vesper.core.enums import (
     validate_entry_point,
 )
 from vesper.memory.schema import EMBEDDING_DIM, JSON_COLUMNS, TRACE_COLUMN_NAMES, migrate
-from vesper.memory.sqlite import connect, transaction
+from vesper.memory.sqlite import Connection, Row, connect, transaction
+from vesper.memory.sqlite import Error as DbError
 from vesper.safety.redaction import Redactor
 
 logger = logging.getLogger(__name__)
@@ -228,10 +228,12 @@ class TraceWriter:
         embedder: Embedder | None = None,
         max_queue: int = 10_000,
         batch_size: int = 256,
+        key: Any = None,
     ) -> None:
         if embedder is not None and embedder.dim != EMBEDDING_DIM:
             raise ValueError(f"embedder dim {embedder.dim} != trace store dim {EMBEDDING_DIM}")
         self.db_path = Path(db_path) if db_path is not None else default_db_path()
+        self._key = key  # None: plaintext, or the key from Credential Manager if encrypted
         self._redactor = redactor or Redactor()
         self._embedder = embedder
         self._batch_size = batch_size
@@ -240,7 +242,7 @@ class TraceWriter:
         self._stats_lock = threading.Lock()
         self._closed = False
 
-        _ensure_schema(self.db_path)  # startup only, before any request is traced
+        _ensure_schema(self.db_path, self._key)  # startup only, before any request is traced
         self._thread = threading.Thread(target=self._run, name="vesper-trace-writer", daemon=True)
         self._thread.start()
         atexit.register(self.close)
@@ -335,7 +337,7 @@ class TraceWriter:
     # ------------------------------------------------------------- writer thread
     def _run(self) -> None:
         try:
-            conn = connect(self.db_path)
+            conn = connect(self.db_path, self._key)
         except Exception:
             self._closed = True  # later submits count as dropped instead of filling a dead queue
             logger.exception("trace writer could not open %s; tracing is OFF", self.db_path)
@@ -353,7 +355,7 @@ class TraceWriter:
         finally:
             conn.close()
 
-    def _process(self, conn: sqlite3.Connection, batch: list[tuple[Any, ...]]) -> bool:
+    def _process(self, conn: Connection, batch: list[tuple[Any, ...]]) -> bool:
         stop = False
         inserts: list[TraceRecord] = []
         supplied: list[tuple[str, Sequence[float], str]] = []
@@ -398,7 +400,7 @@ class TraceWriter:
             self._count("failed")
             logger.exception("unexpected trace writer error")
 
-    def _write_inserts(self, conn: sqlite3.Connection, records: list[TraceRecord]) -> None:
+    def _write_inserts(self, conn: Connection, records: list[TraceRecord]) -> None:
         if not records:
             return
         rows = []
@@ -412,14 +414,14 @@ class TraceWriter:
             with transaction(conn):
                 conn.executemany(_INSERT_SQL, rows)
             written = rows
-        except sqlite3.Error:
+        except DbError:
             written = []  # retry one by one so a single bad row costs only itself
             for row in rows:
                 try:
                     with transaction(conn):
                         conn.execute(_INSERT_SQL, row)
                     written.append(row)
-                except sqlite3.Error as exc:
+                except DbError as exc:
                     self._count("failed")
                     logger.error("trace %s not written: %s", row["id"], exc)
         self._count("written", len(written))
@@ -427,7 +429,7 @@ class TraceWriter:
             self._embed(conn, [(row["id"], row["raw_text"]) for row in written])
 
     def _write_vectors(
-        self, conn: sqlite3.Connection, items: list[tuple[str, Sequence[float], str]]
+        self, conn: Connection, items: list[tuple[str, Sequence[float], str]]
     ) -> None:
         """Store vectors the caller computed. A duplicate is skipped, never an error."""
         written = 0
@@ -461,7 +463,7 @@ class TraceWriter:
                 written += 1
         self._count("embedded", written)
 
-    def _embed(self, conn: sqlite3.Connection, items: list[tuple[str, str | None]]) -> None:
+    def _embed(self, conn: Connection, items: list[tuple[str, str | None]]) -> None:
         items = [(trace_id, text) for trace_id, text in items if text]
         if not items or self._embedder is None:
             return
@@ -476,7 +478,7 @@ class TraceWriter:
 
     def _write_feedback(
         self,
-        conn: sqlite3.Connection,
+        conn: Connection,
         trace_id: str,
         undone: bool | None,
         explicit_feedback: int | None,
@@ -518,17 +520,18 @@ class TraceStore:
     TraceStore only from the thread that created it (sqlite3 enforces this).
     """
 
-    def __init__(self, db_path: Path | str | None = None) -> None:
+    def __init__(self, db_path: Path | str | None = None, *, key: Any = None) -> None:
         self.db_path = Path(db_path) if db_path is not None else default_db_path()
+        self._key = key
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         # Open eagerly, at construction: the first connection in a process also loads
         # sqlite-vec from disk, and that cost must not land inside a request stage.
-        self._connection: sqlite3.Connection | None = connect(self.db_path)
+        self._connection: Connection | None = connect(self.db_path, self._key)
         migrate(self._connection)
 
-    def _conn(self) -> sqlite3.Connection:
+    def _conn(self) -> Connection:
         if self._connection is None:  # reopened after close()
-            self._connection = connect(self.db_path)
+            self._connection = connect(self.db_path, self._key)
         return self._connection
 
     def close(self) -> None:
@@ -666,15 +669,13 @@ class TraceStore:
 
 
 # ------------------------------------------------------------------ helpers
-def _ensure_schema(db_path: Path) -> None:
+def _ensure_schema(db_path: Path, key: Any = None) -> None:
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    with _closing(connect(db_path)) as conn:
+    with _closing(connect(db_path, key)) as conn:
         migrate(conn)
 
 
-def _store_embeddings(
-    conn: sqlite3.Connection, embedder: Embedder, items: list[tuple[str, str]]
-) -> None:
+def _store_embeddings(conn: Connection, embedder: Embedder, items: list[tuple[str, str]]) -> None:
     vectors = embedder.embed([text for _, text in items])
     if len(vectors) != len(items):
         raise ValueError(f"embedder returned {len(vectors)} vectors for {len(items)} texts")
@@ -691,7 +692,7 @@ def _store_embeddings(
             )
 
 
-def _decode(row: sqlite3.Row) -> dict[str, Any]:
+def _decode(row: Row) -> dict[str, Any]:
     record = dict(row)
     for name in JSON_COLUMNS:
         if record.get(name) is not None:
@@ -702,10 +703,10 @@ def _decode(row: sqlite3.Row) -> dict[str, Any]:
 class _closing:
     """Close a connection on exit (sqlite3's own context manager does not close)."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: Connection) -> None:
         self.conn = conn
 
-    def __enter__(self) -> sqlite3.Connection:
+    def __enter__(self) -> Connection:
         return self.conn
 
     def __exit__(self, *exc_info: object) -> None:

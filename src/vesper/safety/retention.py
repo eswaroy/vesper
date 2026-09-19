@@ -1,0 +1,370 @@
+"""Retention, purge and forget (Phase 2 step 7).
+
+**Retention classes** (privacy-egress skill, plan section 22), from each request's own
+``retention_class`` (its sensitivity when it was recorded):
+
+| Class | Kept for |
+|---|---|
+| CRITICAL | 30 days |
+| HIGH | 180 days |
+| NORMAL | indefinitely |
+| run folders (``data/runs/``) | 90 days |
+| store snapshots (``data/backups/``) | 14 days |
+
+A request is deleted with everything below it (attempt rows, plan steps), and SQLite's
+trigger takes its vector and embedding row with it.
+
+**Every deletion reaches every copy.** It is applied to the store *and to every
+snapshot*: a forgotten request that survived in a snapshot would not be forgotten. The
+snapshot taken just before an operation still protects every *other* row if the
+operation deleted more than it should have. Deleted pages are overwritten
+(``secure_delete``) and the write-ahead log is truncated, so the text does not linger in
+free pages.
+
+**Forget is transitive**: the request tree, its vectors, its run folders, its undo
+journal entries and their file backups, and every mention of its id or text hash in the
+private labelled sets under ``data/`` (removed from JSON and line-based files, never
+text-matched). What cannot be reached is reported, never skipped silently: a paraphrase
+of it in a committed derived slice is named by entry id for the owner to decide.
+"""
+
+import json
+import re
+import time
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from vesper.memory import sqlite as db
+
+RETENTION_DAYS = {"CRITICAL": 30, "HIGH": 180}  # NORMAL is kept
+RUN_DAYS = 90
+SNAPSHOT_DAYS = 14
+_DAY = 86_400
+_RUN_ID = re.compile(r"runs[\\/]+([0-9a-f]{32})")
+_TREE = (
+    "WITH RECURSIVE tree(id) AS (SELECT id FROM traces WHERE id IN ({marks}) "
+    "UNION ALL SELECT t.id FROM traces t JOIN tree ON t.parent_id = tree.id) "
+    "SELECT id FROM tree"
+)
+
+
+class RetentionError(RuntimeError):
+    """A purge or forget could not be planned. Nothing was deleted."""
+
+
+@dataclass(slots=True)
+class DeletionReport:
+    requests: int = 0  # top-level requests deleted
+    rows: int = 0  # every row, attempts and steps included
+    by_class: dict[tuple[str, str], int] = field(default_factory=dict)  # (class, source)
+    snapshot_rows: dict[str, int] = field(default_factory=dict)  # snapshot name -> rows
+    runs: list[Path] = field(default_factory=list)
+    journal_entries: int = 0
+    private_mentions: dict[str, int] = field(default_factory=dict)  # file -> removed
+    derived_slice_entries: list[str] = field(default_factory=list)  # committed paraphrases
+    snapshots_pruned: list[Path] = field(default_factory=list)
+    snapshot_taken: Path | None = None
+
+
+# ------------------------------------------------------------------ what is due
+# Where a request came from: imported history (is_bootstrap) or live use. A retention
+# period counts from when the data came to exist (``ts``, the original chat time for
+# imported history), never from when vesper imported it.
+IMPORTED, LIVE = "imported", "live"
+# What a forgotten list entry becomes in a private labelled set (positions are kept).
+FORGOTTEN = "forgotten"
+
+
+def _source(is_bootstrap: Any) -> str:
+    return IMPORTED if is_bootstrap else LIVE
+
+
+def expired_requests(conn: Any, now: float) -> dict[tuple[str, str], list[str]]:
+    """Top-level request ids past their retention, by (class, source)."""
+    due: dict[tuple[str, str], list[str]] = {}
+    for cls, days in RETENTION_DAYS.items():
+        for row in conn.execute(
+            "SELECT id, is_bootstrap FROM traces WHERE parent_id IS NULL "
+            "AND coalesce(retention_class, sensitivity) = ? AND ts < ?",
+            (cls, now - days * _DAY),
+        ):
+            due.setdefault((cls, _source(row[1])), []).append(row[0])
+    return due
+
+
+def requests_before(conn: Any, cutoff: float) -> dict[tuple[str, str], list[str]]:
+    """Top-level request ids older than ``cutoff``, by (class, source)."""
+    due: dict[tuple[str, str], list[str]] = {}
+    for row in conn.execute(
+        "SELECT id, coalesce(retention_class, sensitivity, 'NORMAL'), is_bootstrap FROM traces "
+        "WHERE parent_id IS NULL AND ts < ?",
+        (cutoff,),
+    ):
+        due.setdefault((row[1], _source(row[2])), []).append(row[0])
+    return due
+
+
+def tree(conn: Any, roots: Iterable[str]) -> list[str]:
+    """Every id at or below ``roots``."""
+    roots = list(roots)
+    found: list[str] = []
+    for start in range(0, len(roots), 500):
+        chunk = roots[start : start + 500]
+        sql = _TREE.format(marks=", ".join("?" for _ in chunk))
+        found.extend(row[0] for row in conn.execute(sql, chunk))
+    return found
+
+
+def delete_rows(conn: Any, ids: list[str]) -> int:
+    """Delete ``ids`` (the trigger takes vectors along), overwrite freed pages, truncate
+    the WAL. Returns rows deleted."""
+    conn.execute("PRAGMA secure_delete = ON")
+    deleted = 0
+    with db.transaction(conn):
+        for start in range(0, len(ids), 500):
+            chunk = ids[start : start + 500]
+            cursor = conn.execute(
+                f"DELETE FROM traces WHERE id IN ({', '.join('?' for _ in chunk)})",  # noqa: S608
+                chunk,
+            )
+            deleted += cursor.rowcount
+    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    return deleted
+
+
+# ------------------------------------------------------------------ copies
+def snapshots(backups: Path) -> list[Path]:
+    return sorted(backups.glob("traces-*.sqlite")) if backups.is_dir() else []
+
+
+def _apply_to_snapshots(backups: Path, ids: list[str], key: Any, report: DeletionReport) -> None:
+    for path in snapshots(backups):
+        encrypted = db.is_encrypted(path)
+        conn = db.connect(path, key if encrypted else None)
+        try:
+            present: list[str] = []
+            for start in range(0, len(ids), 500):
+                chunk = ids[start : start + 500]
+                marks = ", ".join("?" for _ in chunk)  # placeholders only; values are bound
+                sql = f"SELECT id FROM traces WHERE id IN ({marks})"  # noqa: S608  bound values
+                present.extend(row[0] for row in conn.execute(sql, chunk))
+            if present:
+                report.snapshot_rows[path.name] = delete_rows(conn, present)
+        finally:
+            conn.close()
+
+
+def _prune_snapshots(backups: Path, now: float, keep: Path | None, trash, report) -> None:
+    for path in snapshots(backups):
+        if path != keep and path.stat().st_mtime < now - SNAPSHOT_DAYS * _DAY:
+            trash(str(path))
+            report.snapshots_pruned.append(path)
+
+
+def _prune_runs(runs_root: Path, now: float, trash, report) -> None:
+    if not runs_root.is_dir():
+        return
+    for folder in sorted(runs_root.iterdir()):
+        if folder.is_dir() and folder.stat().st_mtime < now - RUN_DAYS * _DAY:
+            trash(str(folder))
+            report.runs.append(folder)
+
+
+# ------------------------------------------------------------------ purge
+def plan_purge(store: Path, *, now: float, before: float | None = None, key: Any = None):
+    """What a purge would delete, as counts by (class, source), and the ids. Reads only;
+    nothing about the requests but their counts leaves this function's caller."""
+    conn = db.connect(store, key, read_only=True)
+    try:
+        due = requests_before(conn, before) if before is not None else expired_requests(conn, now)
+        return {cls: len(ids) for cls, ids in due.items()}, due
+    finally:
+        conn.close()
+
+
+def purge(
+    store: Path,
+    backups: Path,
+    runs_root: Path,
+    *,
+    now: float | None = None,
+    before: float | None = None,
+    key: Any = None,
+    trash: Callable[[str], None],
+    take_snapshot: Callable[[], Path] | None = None,
+) -> DeletionReport:
+    """Delete what is past retention (or older than ``before``) from the store and every
+    snapshot; prune old run folders and snapshots. Snapshots the store first."""
+    now = time.time() if now is None else now
+    report = DeletionReport()
+    counts, due = plan_purge(store, now=now, before=before, key=key)
+    report.snapshot_taken = take_snapshot() if take_snapshot is not None else None
+    conn = db.connect(store, key)
+    try:
+        ids = tree(conn, [i for group in due.values() for i in group])
+        report.rows = delete_rows(conn, ids) if ids else 0
+    finally:
+        conn.close()
+    report.requests = sum(counts.values())
+    report.by_class = counts
+    _apply_to_snapshots(backups, ids, key, report)
+    _prune_snapshots(backups, now, report.snapshot_taken, trash, report)
+    _prune_runs(runs_root, now, trash, report)
+    return report
+
+
+# ------------------------------------------------------------------ forget
+def forget(
+    store: Path,
+    trace_prefix: str,
+    backups: Path,
+    runs_root: Path,
+    private_dirs: Iterable[Path],
+    *,
+    journal: Any = None,
+    key: Any = None,
+    trash: Callable[[str], None],
+    take_snapshot: Callable[[], Path] | None = None,
+    derived_sources: Iterable[Path] = (),
+) -> DeletionReport:
+    """Forget one request, everywhere vesper keeps anything derived from it."""
+    report = DeletionReport()
+    conn = db.connect(store, key)
+    try:
+        root = _root(conn, trace_prefix)
+        ids = tree(conn, [root])
+        rows = conn.execute(
+            f"SELECT id, text_hash, output_text, output_preview, verifier_detail, params_json "  # noqa: S608
+            f"FROM traces WHERE id IN ({', '.join('?' for _ in ids)})",
+            ids,
+        ).fetchall()
+        run_ids = {m for row in rows for value in row[2:] if value for m in _RUN_ID.findall(value)}
+        hashes = {row[1] for row in rows if row[1]}
+        report.snapshot_taken = take_snapshot() if take_snapshot is not None else None
+        report.rows = delete_rows(conn, ids)
+    finally:
+        conn.close()
+    report.requests = 1
+    _apply_to_snapshots(backups, ids, key, report)
+    for run_id in sorted(run_ids):
+        folder = runs_root / run_id
+        if folder.is_dir():
+            trash(str(folder))
+            report.runs.append(folder)
+    if journal is not None:
+        report.journal_entries = journal.forget(root)
+    needles = set(ids) | hashes
+    # Committed paraphrases are found through the private source maps, so read those
+    # before the mentions are removed from them.
+    for sources in derived_sources:
+        report.derived_slice_entries.extend(_derived_entries(Path(sources), needles))
+    for directory in private_dirs:
+        for path in sorted(Path(directory).glob("*")):
+            if path.is_file() and path.suffix in {".json", ".txt", ".tsv"}:
+                removed = _remove_mentions(path, needles)
+                if removed:
+                    report.private_mentions[str(path)] = removed
+    return report
+
+
+def _root(conn: Any, prefix: str) -> str:
+    if len(prefix) < 4:
+        raise RetentionError("give at least 4 characters of the trace id")
+    matches = conn.execute(
+        "SELECT id, parent_id FROM traces WHERE id LIKE ? LIMIT 2", (prefix + "%",)
+    ).fetchall()
+    if not matches:
+        raise RetentionError(f"no trace starts with {prefix}")
+    if len(matches) > 1:
+        raise RetentionError(f"{prefix} matches more than one trace; give more of the id")
+    trace_id, parent = matches[0]
+    while parent is not None:  # a request is forgotten whole, from its top
+        trace_id, parent = conn.execute(
+            "SELECT id, parent_id FROM traces WHERE id = ?", (parent,)
+        ).fetchone()
+    return trace_id
+
+
+def _remove_mentions(path: Path, needles: set[str]) -> int:
+    """Drop every entry naming one of ``needles`` (ids, hashes) from a private data file.
+
+    JSON: dict keys and list items that are, or contain as a value, a needle. Line files:
+    whole lines containing one. Matching is exact on identifiers, never on text.
+    """
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if not any(needle in text for needle in needles):
+        return 0
+    if path.suffix == ".json":
+        data = json.loads(text)
+        cleaned, removed = _strip(data, needles)
+        path.write_text(json.dumps(cleaned), encoding="utf-8")
+        return removed
+    kept, removed = [], 0
+    for line in text.splitlines(keepends=True):
+        if any(needle in line for needle in needles):
+            removed += 1
+        else:
+            kept.append(line)
+    path.write_text("".join(kept), encoding="utf-8")
+    return removed
+
+
+def _strip(value: Any, needles: set[str]) -> tuple[Any, int]:
+    if isinstance(value, dict):
+        out, removed = {}, 0
+        for k, v in value.items():
+            if k in needles or (isinstance(v, str) and v in needles):
+                removed += 1
+                continue
+            if isinstance(v, dict) and any(isinstance(x, str) and x in needles for x in v.values()):
+                removed += 1
+                continue
+            out[k], inner = _strip(v, needles)
+            removed += inner
+        return out, removed
+    if isinstance(value, list):
+        # Lists keep their length: other files refer to entries by position (a label per
+        # index), and removing one would move every later label onto the wrong question.
+        # The entry becomes a tombstone that names nothing; a structural "split" stays.
+        out_list, removed = [], 0
+        for item in value:
+            if isinstance(item, str) and item in needles:
+                removed += 1
+                out_list.append(FORGOTTEN)
+                continue
+            if isinstance(item, dict) and any(
+                isinstance(x, str) and x in needles for x in item.values()
+            ):
+                removed += 1
+                tombstone: dict[str, Any] = {FORGOTTEN: True}
+                if isinstance(item.get("split"), str):
+                    tombstone["split"] = item["split"]
+                out_list.append(tombstone)
+                continue
+            item, inner = _strip(item, needles)
+            removed += inner
+            out_list.append(item)
+        return out_list, removed
+    return value, 0
+
+
+def _derived_entries(sources: Path, needles: set[str]) -> list[str]:
+    """Committed derived-slice entry ids whose private source is one of ``needles``."""
+    if not sources.is_file():
+        return []
+    try:
+        data = json.loads(sources.read_text(encoding="utf-8"))
+    except ValueError:
+        return []
+    pairs = data.items() if isinstance(data, dict) else []
+    return sorted(
+        str(entry)
+        for entry, source in pairs
+        if (isinstance(source, str) and source in needles)
+        or (
+            isinstance(source, dict)
+            and any(v in needles for v in source.values() if isinstance(v, str))
+        )
+    )
