@@ -22,7 +22,7 @@ source: FILE_WATCH               # FILE_WATCH | SCHEDULE | HOTKEY | WEBHOOK | MA
 enabled: true
 
 config:
-  path: C:/Users/shanmuka/Downloads
+  path: C:/Users/<you>/Downloads
   patterns: ['*.pdf']
   events: [created]
   debounce_ms: 3000              # wait for the write to finish

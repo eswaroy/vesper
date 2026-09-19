@@ -17,7 +17,7 @@ A personal capability router. A typed request is resolved to **one capability** 
 a deterministic TOOL, an OS ACTION, or a MODEL call — then executed, verified, and
 traced. Models are one of three execution backends, never the default. The system's job
 is resource allocation, execution, verification and self-extension. It runs
-Windows-native on the owner's machine (eswaroy / `eswaroy/vesper`), because the things it
+Windows-native on the owner's machine, because the things it
 does that a hosted chat cannot — reading which interpreter is active, which process holds
 a port, what is actually in a folder — require being *there*.
 

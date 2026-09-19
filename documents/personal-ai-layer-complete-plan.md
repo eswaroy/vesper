@@ -1,7 +1,7 @@
 # Vesper — Personal AI Layer · Complete Project Plan
 
 **Name:** `vesper` — the project, the AI model, and the CLI command
-**Owner:** Shanmuka Vardhan
+**Owner:** <owner>
 **Hardware:** ASUS Zenbook Duo UX482 · i7-1165G7 · 16GB LPDDR4X · Iris Xe · Windows 11
 **Compute:** Free Google Colab (T4) + Kaggle (30 GPU-hr/week) · 400GB Google Drive
 **Horizon:** 12 months, part-time (~10–15 hrs/week)
@@ -417,7 +417,7 @@ source: FILE_WATCH               # FILE_WATCH | SCHEDULE | HOTKEY | WEBHOOK | MA
 enabled: true
 
 config:
-  path: C:/Users/shanmuka/Downloads
+  path: C:/Users/<you>/Downloads
   patterns: ['*.pdf']
   events: [created]
   debounce_ms: 3000              # wait for the write to finish

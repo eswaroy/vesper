@@ -226,3 +226,23 @@ def test_verify_confirms_the_file_restores_this_key_and_nothing_else(tmp_path, v
         encryption.verify_export(other, recovery, "correct horse battery")
     with pytest.raises(EncryptionError, match="does not open"):
         encryption.verify_export(vault, recovery, "wrong passphrase!!")
+
+
+def test_a_swap_blocked_by_another_program_is_undone_and_explained(tmp_path, vault, monkeypatch):
+    path = tmp_path / "traces.sqlite"
+    populate(path)
+    original = path.read_bytes()
+    real_rename = type(path).rename
+
+    def blocked(self, target):
+        if str(self).endswith(".encrypting"):  # the new store cannot take the old one's place
+            raise PermissionError("the file is in use")
+        return real_rename(self, target)
+
+    monkeypatch.setattr(type(path), "rename", blocked)
+    binned: list[str] = []
+    with pytest.raises(EncryptionError, match="open in another program"):
+        encrypt_store(path, vault, tmp_path / "backups", trash=binned.append)
+    assert path.read_bytes() == original and not db.is_encrypted(path)
+    assert not (tmp_path / "traces.sqlite.plaintext").exists()
+    assert binned == [str(tmp_path / "traces.sqlite.encrypting")]
