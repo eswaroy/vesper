@@ -81,6 +81,61 @@ There is also a live tension: §33 says *"build exactly these twelve"* while §2
 
 The trace-store-first ordering · verifier-before-router · twelve capabilities not fifty · undo journal before ACTION handlers · tool coverage % as the headline metric · the Category E ban list · the overall phase spine. These are the plan's strongest calls.
 
+### Revision 3 (2026-09-19) — models and adapters
+
+> **Status: all seven applied** to `personal-ai-layer-complete-plan.md` as Revision 3, marked *(rev 3)*. They came from reviewing a proposal to make **base models plus community LoRA adapters** the main way vesper handles everyday tasks, with frontier models only for complex ones.
+
+**The verdict on that proposal: workable with modifications — and the modifications lead back to what the plan already says.** The idea has sound parts (one shared base with small adapters rather than many full models; every adapter compared against its base on vesper's own golden set; evidence graded rather than trusted). But as the *default* for everyday work it fails on this machine:
+
+- **Compute, not storage, is the constraint.** Iris Xe, 16 GB shared, ~6–7 GB usable: a 7B base runs at 4–6 tok/s and swaps (§12). 400 GB of Drive could store dozens of models the laptop cannot run usefully.
+- **There is nowhere to run them.** The free tiers do not serve custom LoRAs; paid multi-LoRA hosting was never budgeted.
+- **They would lower everyday quality.** The current everyday tier is a strong hosted model on a free tier; a 7B base plus a community adapter is generally weaker at coding, tool calling and structured output, and slower.
+- **Most proposed domains have a lower level that clears the bar** — constrained decoding, a tool, the deterministic resolver — which invariant 3 requires choosing first.
+
+The parts worth keeping became these seven additions. None changes a phase, an exit criterion or anything already built.
+
+### A9. The model registry is named but never defined
+
+**Found:** §31's export pipeline ends with *"register in model registry"*, and nothing describes it. Provider pins live in `core/provider_config.py`; a future LoRA would have no record of its base revision, license or evidence.
+
+**Fix:** §28 defines one record per model or adapter (base and exact revision, format, size, requirements, license, source, evidence grade, golden-slice result against the displaced tier, status). Hosted pins move into it when the first model artifact lands.
+
+### A10. No rule says an adapter must earn its place
+
+**Found:** The parity check (§31) answers *"did quantization hurt?"*. Nothing answers *"was this worth having?"*.
+
+**Fix:** An admission gate in §28 — compatibility → **beats the tier it would displace** on a golden slice (not merely the bare base, which is easy to beat) → latency and memory → failure review → production / experimental / reject. It is invariant 8 made specific to models.
+
+### A11. Third-party adapters have no policy
+
+**Found:** The plan assumes every LoRA is trained here. Published adapters bring risks the plan never names: a wrong base revision fails silently, pickle-format weights can execute code on load, licenses are inherited from base *and* training data, published benchmark scores carry leakage risk, and bases turn over about twice a year.
+
+**Fix:** §28 admits them only as `candidate`, under exact-base, safetensors-only, double-license, hash-pinned rules, with model-card numbers graded `weak` until vesper measures them.
+
+### A12. Tasks that tempt an adapter are not in the decision table
+
+**Found:** §35 covers routing, scoring and generation, but not the common temptations: structured output, tool choice, math, security review, text-to-SQL, data analysis, screenshot-to-code, teaching.
+
+**Fix:** A rev 3 sub-table in §35 gives each its lower level (constrained decoding, the resolver, Python/SymPy, deterministic scanners, execute-and-verify, a sandboxed Python loop, a hosted vision model, prompting plus retrieval), so a future session does not reach for an adapter first.
+
+### A13. The specialist tier assumes a host the budget never covers
+
+**Found:** §12 listed the specialist as *"LoRA adapters on hosted base models, near base price"*. The free tiers vesper uses do not serve custom adapters, and the $20/month cap has no line for one.
+
+**Fix:** §12 makes the venue a decision taken when the first specialist qualifies (≥ 500 verified examples): a paid multi-LoRA host whose measured cost fits the cap, or local at ≤ 1.5B — otherwise it is not built. §30 item 14 points to it.
+
+### A14. "No local 3B/7B tier" has no revisit condition
+
+**Found:** §34 bans the local 3B/7B tier *"for hardware"*, which reads as permanent. It is a fact about this laptop.
+
+**Fix:** §12 names the trigger — a GPU with ≥ 12 GB of VRAM — and what to measure then (load, adapter switch, tokens/s, RAM against the §6 budgets; one base per family; every candidate through the gate). §34 adds two bans: adapters as the default for general work, and building a catalogue of third-party adapters.
+
+### A15. Google Drive's role is easy to misread
+
+**Found:** The header lists *"400GB Google Drive"* under Compute, which invites treating it as where models live and run.
+
+**Fix:** §31 states that Drive is cold storage — checkpoints, manifests, archived weights, snapshots — and that nothing runs from it: inference loads from local disk, whose free space is the budget to watch. Storage rules: one base per family, adapters referencing it, the last three versions, quantized variants only if they passed the parity check.
+
 ---
 
 ## Part B — Week 0: before you write any Vesper code
