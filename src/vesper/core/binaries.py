@@ -29,6 +29,11 @@ def _office_python() -> Path:
     return tools_dir() / "libreoffice" / "program" / "python.exe"
 
 
+def _rg() -> Path:
+    # ripgrep's official prebuilt release, checksum-verified (tools/ripgrep/SOURCE.txt).
+    return tools_dir() / "ripgrep" / "rg.exe"
+
+
 def _ffmpeg() -> Path:
     import imageio_ffmpeg  # the FFmpeg binary shipped inside .venv
 
@@ -47,6 +52,7 @@ KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "office_python": _office_python,
     "ffmpeg": _ffmpeg,
     "pandoc": _pandoc,
+    "rg": _rg,
 }
 
 
