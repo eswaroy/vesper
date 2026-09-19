@@ -763,7 +763,7 @@ def test_an_address_hiding_personal_data_is_blocked_before_the_sandbox(
         registry=registry, traces=traces, work=work, tmp_path=tmp_path,
     )  # fmt: skip
     assert outcome.status == "blocked" and outcome.execution is None
-    assert "email" in outcome.reason and "example.com accepts NORMAL" in outcome.reason
+    assert "email" in outcome.reason and "not sent to example.com (accepts NORMAL" in outcome.reason
     row = parent_row(traces, outcome)
     assert row["outcome"] == "blocked" and row["sensitivity_detail"]["egress_blocked"] is True
     assert not (tmp_path / "runs").exists()  # nothing ran

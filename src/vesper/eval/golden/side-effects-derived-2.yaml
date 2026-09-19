@@ -3,7 +3,7 @@
 # Built exactly like side-effects-derived.yaml, from a fresh held-out sample: 178
 # requests drawn by hash from the 3,647 distinct imported requests no earlier sample
 # used, fixed before rules v2 were written. The sample was read, labelled and this slice
-# derived only after v2 was frozen at commit 70edcb6 (rules ddcb3e286683), and it is
+# derived only after v2 was frozen as rules ddcb3e286683, and it is
 # scored once against that version.
 #
 # RULES OF THE SLICE (binding, set by the owner on 2026-09-18):
@@ -18,8 +18,9 @@
 #
 # ORDER. Least-sure labels first, for review.
 version: 1
+# A freeze is named by the rules' content hash (side_effects.RULES_VERSION), never by
+# a commit: the hash identifies the rules and survives a history rewrite.
 frozen_rules:
-  commit: 70edcb6
   rules_version: ddcb3e286683
 
 entries:

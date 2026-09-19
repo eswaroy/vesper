@@ -25,7 +25,7 @@ Two guarantees hold while the numbers behind this module are thin:
   Over-classifying costs one keystroke at the confirmation gate; under-classifying
   costs a file.
 
-Version 1 (commit 9a3af92) had no mood and no pasted-material step. Version 2 adds both
+Version 1 (rules 96cfc4b6b1e3) had no mood and no pasted-material step. Version 2 adds both
 and five rule categories that version 1 missed on its held-out sample: producing a
 binary file, closing or exiting anything, working inside an unlisted application,
 reading machine state, and web search or going back to an earlier state. Version 3
