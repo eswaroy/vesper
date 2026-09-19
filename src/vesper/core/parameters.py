@@ -171,6 +171,14 @@ def _value_for(
             return None, "", f"the request names no web address for {name}"
         return urls[0], f"{name}: {urls[0]}", ""
 
+    if source == "paper_in_request":
+        papers = _papers_in(text)
+        if len(papers) > 1:
+            return None, "", f"{AMBIGUOUS} paper ({', '.join(papers)})"
+        if not papers:
+            return None, "", f"the request names no paper for {name} (an arXiv id or address)"
+        return papers[0], f"{name}: {papers[0]}", ""
+
     if source == "format_in_request":
         allowed = [str(choice) for choice in prop.get("enum", [])]
         usable = [value for value in formats.values if not allowed or value in allowed]
@@ -273,6 +281,48 @@ def _urls_in(text: str) -> list[str]:
         if url not in found:
             found.append(url)
     return found
+
+
+# A paper named by identifier: arXiv ("1706.03762", "arXiv:1706.03762v5", "hep-th/9901001")
+# or a DOI. Addresses are read first, so an id inside an arXiv address is not counted twice.
+_ARXIV_ID = re.compile(
+    r"(?<![\w./])(?:arxiv:\s*)?(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+(?:\.[A-Z]{2})?/\d{7}(?:v\d+)?)"
+    r"(?![\w.]|/)",
+    re.IGNORECASE,
+)
+_ARXIV_ADDRESS = re.compile(r"arxiv\.org/(?:abs|pdf|html)/([^\s?#]+?)(?:\.pdf)?/?$", re.IGNORECASE)
+_DOI_ID = re.compile(r"\b10\.\d{4,9}/[^\s\"'<>]+")
+
+
+def _papers_in(text: str) -> list[str]:
+    """Every distinct paper ``text`` names: arXiv ids and addresses, DOIs, other addresses.
+
+    Deliberately not a guess at a title: "the attention paper" names nothing, and a
+    question is better than the wrong paper.
+    """
+    found: list[str] = []
+    seen: set[str] = set()
+
+    def add(shown: str, key: str) -> None:
+        if key not in seen:
+            seen.add(key)
+            found.append(shown)
+
+    for url in _urls_in(text):
+        arxiv = _ARXIV_ADDRESS.search(url)
+        add(url, _arxiv_key(arxiv.group(1)) if arxiv else url)
+    rest = _URL.sub(" ", text)
+    for match in _ARXIV_ID.finditer(rest):
+        add(f"arXiv:{match.group(1)}", _arxiv_key(match.group(1)))
+    for match in _DOI_ID.finditer(rest):
+        doi = match.group().rstrip(_URL_TRAILING)
+        add(doi, doi.lower())
+    return found
+
+
+def _arxiv_key(identifier: str) -> str:
+    """One paper whatever its version: 1706.03762 and 1706.03762v5 are the same request."""
+    return "arxiv:" + re.sub(r"v\d+$", "", identifier.lower())
 
 
 def _infer_source(prop: dict) -> str | None:

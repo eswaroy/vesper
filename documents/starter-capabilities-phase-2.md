@@ -192,3 +192,89 @@ verified, 0 model calls).
 - **Noted for step 6, not built:** the gate's preview lists reads, writes, undo and cost,
   but not what leaves the machine ("sends: the address, to docs.python.org"). That belongs
   with the egress-path work.
+
+## `paper.fetch` — a paper, in the sections it really has
+
+*Spec `capabilities/specs/tools/paper_fetch.yaml`; handler `capabilities/tools/paper.py`;
+check `paper_sections_hold`.*
+
+A TOOL (the swap record says why it is not a COMPOSITE): fetch, extract, split, all
+deterministic. Choosing which sections to read is a model's job over this output, later.
+
+**Which paper.** An arXiv id (`1706.03762`, `arXiv:1706.03762v5`, the old `hep-th/9901001`
+form), an arXiv `abs`/`pdf`/`html` address, or the address of any PDF. arXiv papers come
+from `export.arxiv.org`, the host arXiv asks programs to use: title and authors from its
+API (parsed with lxml, entities and network off), the PDF from its `pdf` path. Both fetches
+go through `web.get`, the one guarded path `web.fetch_clean` also uses (egress gate, public
+addresses on every hop, a size cap: 50 MB for a PDF). The PDF and a Markdown file (title,
+authors, source, one heading per section) are written to the run folder.
+
+**Why not DOIs or titles.** In the imported history, 9 questions carry an arXiv id and 19
+say "arxiv"; **none carries a DOI**. So a DOI is refused with what to give instead, and
+resolving publishers' landing pages waits for evidence. Titles are not looked up ("the
+attention paper" is a question, never a guess): finding a paper is a search, and no
+starter capability searches.
+
+**Sections.** A PDF's own outline (bookmarks) names the sections exactly: each entry is
+found on its page (or the next), and where the same words appear twice — a figure
+labelled "Multi-Head Attention" above the section of that name — the line that looks like
+a heading (bold or larger) wins. Standalone "Abstract"/"References" lines, which outlines
+usually leave out, are added. Without an outline, the layout decides: short lines larger
+or bolder than the body text, numbered ("3.2 Training") or with a standard name, and
+letter-numbered appendices ("A. Proofs") only after the references, so a title such as
+"A Survey of …" is never a heading. The result says which (`method`: outline, layout,
+none); a paper where neither finds a heading is returned whole, as "Full text". Printed
+pieces of one row are joined first: LaTeX sets "3.1" and its title apart, and read
+separately the number looked like a page number and was dropped. Ligatures are expanded
+("Classification", not "Classiﬁcation").
+
+**The check** holds the result to its two files, without fetching again: the PDF opens with
+the pages reported, and the Markdown holds exactly the reported sections — titles, levels,
+order, word counts — on pages that exist, in page order.
+
+**From the request.** A new generic source, `paper_in_request`: arXiv addresses and ids,
+DOIs (passed on, so the refusal can say what to do) and other addresses. An id inside an
+arXiv address counts once, and two versions of one paper are one paper. Two papers are a
+question; none is a question.
+
+**Routing.** A trigger in the same shape as `web.fetch_clean`'s: an instruction verb
+opening the request or a sentence, then an arXiv reference (an address, `arXiv:<id>`, or
+"arxiv" near an id) or **the address of a PDF**. The PDF part settles the one conflict
+between the two web capabilities: `get the text of <address>.pdf` scored 0.890 for
+`web.fetch_clean` and 0.849 for `paper.fetch` (MULTI_STEP); `web.fetch_clean` refuses PDFs
+and its trigger leaves them to `paper.fetch`, which returns any PDF's text. It fires on
+none of the 4,367 imported questions; 10 hand cases, all as intended. "find papers on …",
+"search arxiv for …" and "summarise this paper" match nothing; "what does the methods
+section of arxiv 1706.03762 say" asks (0.772).
+
+**Measured.** Sandboxed and verified through the executor, four arXiv papers (12–16 pages;
+two split by outline, two by layout), five runs each, 3 s apart as arXiv asks: 20 of 20
+verified, p50 1,102 ms, p95 1,974 ms. A first attempt at the same measurement stopped on a
+`ReadTimeout` from `export.arxiv.org`; the same requests then answered in 18–1,545 ms. It
+is reported as a failure with its reason, and not retried: the executor never retries a
+handler failure. On the ResNet paper (no outline) the layout reader found all 17
+sections, including appendices A–C after the references.
+
+**Found while building it, fixed:** vesper's output **crashed when piped or redirected** on
+Windows whenever a result held a character cp1252 cannot encode (a paper's "ﬁ", a file
+name in another script from `fs.search`) — after the work had run. `vesper` now replaces
+such a character with "?" in a pipe; a console is unaffected. This predates step 5.
+
+**Choices made under the standing rules:** arXiv through `export.arxiv.org`, not the faster
+`arxiv.org`, because arXiv asks programs to; no DOI or title lookup until the history shows
+them; the PDF kept beside the Markdown (the sections are a reading aid, the PDF is the
+paper); a new display form, `sections`, so a result reads as an outline.
+
+## Step 5, all four
+
+| Capability | Class | Measured p50 / p95 | Golden set |
+|---|---|---|---|
+| `fs.organise` | ACTION | 188 / 213 ms | v2: `neg-13` flipped, `neg-15` added |
+| `fs.search` | TOOL | 228 / 321 ms | v3: `neg-12` flipped, `neg-16` added |
+| `web.fetch_clean` | TOOL | 1,873 / 2,655 ms | unchanged |
+| `paper.fetch` | TOOL | 1,102 / 1,974 ms | unchanged |
+
+Golden set version 3, after all four: routing 93.0% (53/57), recall@1 95.3% (41/43), false
+dispatch 0.0%, refusal 85.7% (12/14), clarify 5.3%, 14/14 executed and verified, 0 model
+calls. The starter twelve now has ten built; `project.scaffold_docs` and `notes.compose`
+are Phase 3 composites.
