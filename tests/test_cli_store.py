@@ -79,3 +79,35 @@ def test_a_passphrase_is_never_an_argument(home, monkeypatch, capsys):
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)
     assert cli_main.main(["store", "key", "export", "--to", str(tmp_path / "k")]) == 2
     assert "typed at a terminal" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ purge and forget
+def test_purge_dry_run_changes_nothing(home, capsys):
+    tmp_path, _, binned = home
+    store = tmp_path / "data" / "traces.sqlite"
+    before = store.read_bytes()
+    assert cli_main.main(["purge", "--dry-run"]) == 0
+    assert "Nothing to purge" in capsys.readouterr().out
+    assert store.read_bytes() == before and binned == []
+
+
+def test_forget_asks_and_needs_a_terminal_or_yes(home, monkeypatch, capsys):
+    tmp_path, _, _ = home
+    from vesper.memory.traces import TraceStore
+
+    with TraceStore(tmp_path / "data" / "traces.sqlite") as store:
+        trace_id = store._conn().execute("SELECT id FROM traces").fetchone()[0]
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+    assert cli_main.main(["forget", "--trace", trace_id[:8]]) == 2
+    assert "no terminal" in capsys.readouterr().out
+    assert cli_main.main(["forget", "--trace", trace_id[:8], "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "Forgotten: 1 row(s)" in out and "Recycle Bin" in out
+    with TraceStore(tmp_path / "data" / "traces.sqlite") as store:
+        assert store.get(trace_id) is None
+    assert list((tmp_path / "data" / "backups").glob("traces-*-before-forget.sqlite"))
+
+
+def test_forget_refuses_a_bad_prefix(home, capsys):
+    assert cli_main.main(["forget", "--trace", "zz", "--yes"]) == 2
+    assert "Nothing was forgotten" in capsys.readouterr().out
