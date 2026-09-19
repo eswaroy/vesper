@@ -10,23 +10,31 @@ lists them.
 """
 
 from vesper.verify.checks import (
+    actions,
     authoring,
     code,
     documents,
     environment,
     extraction,
     files,
+    paper,
     schema,
+    search,
     text,
+    web,
 )
 
 __all__ = [
+    "actions",
     "authoring",
     "code",
     "documents",
     "environment",
     "extraction",
     "files",
+    "paper",
     "schema",
+    "search",
     "text",
+    "web",
 ]

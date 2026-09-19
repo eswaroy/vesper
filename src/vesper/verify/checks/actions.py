@@ -1,0 +1,147 @@
+"""Checks for ACTIONs that change the person's files (action-safety §8).
+
+An ACTION verifies by postcondition: every claim in its result is re-derived from the
+disk and the undo journal, never trusted. The result shape is the one every file
+ACTION returns (``capabilities.actions.filesystem.result_of``): ``applied`` changes with
+their journal ids, ``skipped`` changes with reasons, and where the journal lives.
+
+- ``changes_are_journalled`` — every applied change has its own journal row, marked
+  done. **A missing row is a failure, not a warning**: a change nobody can undo.
+- ``changes_took_effect`` — each change's postcondition holds on the disk now.
+- ``every_planned_change_applied`` — nothing the person confirmed was left out. A
+  partial run is reported as such, never passed.
+
+None of these is repairable: running a file action again is not a repair.
+"""
+
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from vesper.verify.contract import CheckContext, CheckResult, check
+
+
+@check("changes_are_journalled")
+def changes_are_journalled(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """Every applied change is in the undo journal, done: `vesper undo` can reverse it."""
+    from vesper.safety.undo import UndoJournal
+
+    applied = result.get("applied")
+    directory = result.get("journal")
+    if not isinstance(applied, list) or not isinstance(directory, str):
+        return CheckResult.failed(
+            "the result does not say what was applied or where it was journalled"
+        )
+    if not applied:
+        return CheckResult.ok("nothing was changed, so nothing needed journalling")
+    missing = []
+    with UndoJournal(Path(directory)) as journal:
+        for change in applied:
+            entry_id = change.get("undo_id")
+            entry = journal.entry(entry_id) if isinstance(entry_id, int) else None
+            if (
+                entry is None
+                or entry.status != "done"
+                or str(entry.target_path) != change.get("target")
+            ):
+                missing.append(change.get("target", "?"))
+    if missing:
+        return CheckResult.failed(
+            f"{len(missing)} change(s) have no matching journal row and cannot be undone: "
+            + ", ".join(missing[:3])
+        )
+    return CheckResult.ok(f"all {len(applied)} change(s) are in the undo journal")
+
+
+@check("changes_took_effect")
+def changes_took_effect(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """Each applied change's postcondition holds on the disk as it is now."""
+    applied = result.get("applied")
+    if not isinstance(applied, list):
+        return CheckResult.failed("the result does not say what was applied")
+    # Each path is judged by the LAST change that touched it: "move a -> c" then
+    # "move b -> a" leaves a there, and that is correct.
+    wrong: list[str] = []
+    settled: set[str] = set()
+    for change in reversed(applied):
+        touched = {str(change.get("target")), str(change.get("source"))} - {"None"}
+        problem = _postcondition(change, ignore=settled)
+        if problem:
+            wrong.append(problem)
+        settled |= touched
+    if wrong:
+        return CheckResult.failed(
+            f"{len(wrong)} change(s) did not take effect: " + "; ".join(wrong[:3])
+        )
+    return CheckResult.ok(f"all {len(applied)} change(s) hold on disk")
+
+
+@check("every_planned_change_applied")
+def every_planned_change_applied(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """Nothing the person confirmed was left out."""
+    planned, skipped = result.get("planned"), result.get("skipped")
+    if not isinstance(planned, int) or not isinstance(skipped, list):
+        return CheckResult.failed("the result does not say what was planned and what was skipped")
+    if skipped:
+        first = skipped[0]
+        return CheckResult.failed(
+            f"{len(skipped)} of {planned} planned change(s) were not made "
+            f"(first: {first.get('target')}: {first.get('reason')}); "
+            "the rest were, and vesper undo reverses them"
+        )
+    return CheckResult.ok(f"all {planned} planned change(s) were made")
+
+
+@check("organised_by_rule")
+def organised_by_rule(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """fs.organise: every moved file sits where its rule says, and came from the top level.
+
+    The destination is re-derived from the moved file itself (its extension and its
+    modification month, which a move keeps), never read back from the plan.
+    """
+    from vesper.capabilities.actions.organise import (
+        IN_PROGRESS,
+        destination_folder,
+    )
+
+    root, by = Path(str(params.get("folder"))), params.get("by", "type")
+    moves = [c for c in result.get("applied", []) if c.get("operation") == "move"]
+    wrong = []
+    for change in moves:
+        target, source = Path(str(change.get("target"))), Path(str(change.get("source")))
+        if source.parent != root:
+            wrong.append(f"{source} was not at the top of {root}")
+        elif source.suffix.lower() in IN_PROGRESS or source.name.startswith("~$"):
+            wrong.append(f"{source.name} should have been left alone")
+        elif target.exists() and target.parent != destination_folder(root, target, by):
+            wrong.append(f"{target.name} is in {target.parent.name}, not where '{by}' puts it")
+    if wrong:
+        return CheckResult.failed(f"{len(wrong)} move(s) break the rule: " + "; ".join(wrong[:3]))
+    return CheckResult.ok(f"all {len(moves)} move(s) follow the '{by}' rule")
+
+
+def _postcondition(change: Mapping[str, Any], *, ignore: set[str]) -> str | None:
+    """What does not hold for ``change``, skipping paths a later change decided."""
+    operation = change.get("operation")
+    target = Path(str(change.get("target")))
+    source = change.get("source")
+    if operation not in {"mkdir", "move", "trash"}:
+        return f"unknown operation {operation!r}"
+    if str(target) not in ignore:
+        if operation == "mkdir" and not target.is_dir():
+            return f"folder {target} is not there"
+        if operation == "move" and not target.exists():
+            return f"{target} is not there"
+        if operation == "trash" and target.exists():
+            return f"{target} is still there"
+    if operation == "move" and source and source not in ignore and Path(source).exists():
+        return f"{source} is still there"
+    return None

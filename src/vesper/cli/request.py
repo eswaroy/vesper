@@ -11,7 +11,9 @@ What it will not do matters as much:
   names two target formats, comes back as a question.
 - It never picks between two capabilities that scored too closely. It shows both.
 - It writes into ``data/runs/<run id>/`` and tells you where. ``--out`` copies the
-  result somewhere you chose, and never overwrites anything there.
+  result into a folder you chose: the folder must already exist (a missing one is a
+  question, asked before anything runs), nothing there is ever overwritten, and every
+  copy goes through the undo journal, so ``vesper undo`` takes it back.
 """
 
 import argparse
@@ -27,6 +29,7 @@ EXIT_FAILED = 1
 EXIT_NEEDS_INPUT = 2
 EXIT_NOTHING_MATCHED = 4
 MAX_TRIES = 3
+CONFIRM_LIST_LIMIT = 30  # changes shown before asking
 
 
 class AskThePerson:
@@ -77,6 +80,109 @@ class AskThePerson:
         return None
 
 
+class AskToConfirm:
+    """The confirmation gate's question, asked at the terminal.
+
+    Shows what the person is saying yes to — the reasons, the exact files read, where
+    writes go, whether and how it can be undone, the cost — then asks. With no terminal
+    (a pipe, a script, a hook) it returns None and nothing runs.
+    """
+
+    def __init__(self, input_stream: Any = None, output: Any = None) -> None:
+        self.input = input_stream or sys.stdin
+        self.output = output or sys.stdout
+
+    def __call__(self, gate: Any) -> bool | None:
+        try:
+            interactive = bool(self.input.isatty())
+        except (AttributeError, ValueError):
+            interactive = False
+        if not interactive:
+            return None
+        print_gate(gate, file=self.output, limit=CONFIRM_LIST_LIMIT)
+        print("\nGo ahead? [y/N] ", end="", file=self.output)
+        self.output.flush()
+        return (self.input.readline() or "").strip().lower() in {"y", "yes"}
+
+
+def print_gate(gate: Any, file: Any = None, limit: int | None = None) -> None:
+    """The plan the gate asks about, in the person's words.
+
+    ``limit`` caps a long list of changes and says how many more there are; a dry run
+    passes none and shows every one.
+    """
+    out = file or sys.stdout
+    if gate.reasons:
+        print(f"{gate.capability} asks first, because:", file=out)
+        for reason in gate.reasons:
+            print(f"  - {reason}", file=out)
+    else:
+        print(f"{gate.capability} would run without asking.", file=out)
+    # When everything happens inside one folder the person named, say the folder once and
+    # write each change relative to it: exactly the same files, and readable.
+    base = _common_folder(gate)
+    if base is not None:
+        print(f"  {'in':7} {base}", file=out)
+    for label, items in (("reads", gate.reads), ("writes", gate.writes), ("sends", gate.sends)):
+        if base is not None and label == "reads":
+            continue  # the folder itself, already shown
+        shown = items if limit is None else items[:limit]
+        for item in shown:
+            print(f"  {label:7} {_relative_to(item, base)}", file=out)
+        if len(items) > len(shown):
+            print(
+                f"  {'':7} ... and {len(items) - len(shown)} more (--dry-run lists every one)",
+                file=out,
+            )
+    print(f"  {'undo':7} {gate.undo}", file=out)
+    print(f"  {'cost':7} {gate.cost}", file=out)
+
+
+def _common_folder(gate: Any) -> str | None:
+    """The single folder read, when it is a folder and every write sits inside it."""
+    if len(gate.reads) != 1 or not Path(gate.reads[0]).is_dir() or not gate.writes:
+        return None
+    base = str(Path(gate.reads[0]))
+    prefix = base.rstrip("\\/") + ("\\" if "\\" in base else "/")
+    return base if all(prefix in item for item in gate.writes) else None
+
+
+def _changes_folder(changes: list[Any]) -> str | None:
+    """The folder every change happens under, when there is one: say it once."""
+    import os
+
+    paths = [str(p) for c in changes for p in (c.target, c.source) if p is not None]
+    if len(changes) < 2 or not paths:
+        return None
+    try:
+        common = Path(os.path.commonpath(paths))
+    except ValueError:  # different drives
+        return None
+    if common == Path(common.anchor) or common in {c.target for c in changes}:
+        return None
+    return str(common)
+
+
+def _folder_of(paths: list[Path]) -> str | None:
+    """The folder all ``paths`` sit under, when there is a useful one."""
+    import os
+
+    if len(paths) < 2:
+        return str(paths[0].parent) if paths else None
+    try:
+        common = Path(os.path.commonpath([str(p) for p in paths]))
+    except ValueError:  # different drives
+        return None
+    return None if common == Path(common.anchor) else str(common)
+
+
+def _relative_to(item: str, base: str | None) -> str:
+    if base is None:
+        return item
+    prefix = base.rstrip("\\/") + ("\\" if "\\" in base else "/")
+    return item.replace(prefix, "")
+
+
 def register(subparsers: Any) -> None:
     """``vesper run <request>``, the explicit form of the bare request."""
     parser = subparsers.add_parser(
@@ -94,12 +200,18 @@ def _add_arguments(parser: argparse.ArgumentParser) -> None:
         "--out",
         type=Path,
         metavar="DIR",
-        help="also copy the result into this folder (never overwrites)",
+        help="also copy the result into this existing folder (never overwrites; undoable)",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="show what would run, with the parameters, and stop",
+        help="show what would run: parameters, files read and written, undo, cost; then stop",
+    )
+    parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="answer yes to the confirmation, where one may be pre-approved "
+        "(never for irreversible work, which always asks at a terminal)",
     )
     parser.set_defaults(handler=cmd_request)
 
@@ -142,7 +254,16 @@ def cmd_request(args: argparse.Namespace) -> int:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED
 
-    with TraceWriter(redactor=gate.redactor) as writer, TraceStore(writer.db_path) as store:
+    from vesper.safety.undo import UndoJournal
+
+    # The person typed --out, so resolving it against the working folder is reading what
+    # they said, not guessing. Whether it exists is run_request's question to ask.
+    deliver_to = (Path.cwd() / args.out.expanduser()).resolve() if args.out else None
+    with (
+        TraceWriter(redactor=gate.redactor) as writer,
+        TraceStore(writer.db_path) as store,
+        UndoJournal() as journal,
+    ):
         outcome = run_request(
             text,
             registry=registry,
@@ -154,6 +275,10 @@ def cmd_request(args: argparse.Namespace) -> int:
             cwd=Path.cwd(),
             dry_run=args.dry_run,
             disambiguator=AskThePerson(),
+            deliver_to=deliver_to,
+            journal=journal,
+            confirm=AskToConfirm(),
+            pre_approved=args.yes,
         )
     return _report(outcome, args)
 
@@ -189,17 +314,46 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
         return EXIT_NEEDS_INPUT
 
     spec = resolution.capability
+    if outcome.status == "needs_input" and outcome.question:
+        print(f"{spec.id} is ready, but {outcome.question}.")
+        print("Nothing was run.")
+        note(f"[trace {short}]")
+        return EXIT_NEEDS_INPUT
+    if outcome.status == "blocked":
+        print(f"{spec.id} was not run, and nothing left this machine.")
+        print(f"  {outcome.reason}")
+        if outcome.gate is not None and outcome.gate.sends:
+            print("\nIt would have sent:")
+            for item in outcome.gate.sends:
+                print(f"  {item}")
+        note(f"[trace {short}]")
+        return EXIT_FAILED
+    if outcome.status == "dry_run":
+        print(f"Would run {spec.id} ({_purpose(spec)})")
+        _print_params(outcome.extraction)
+        print()
+        print_gate(outcome.gate)
+        if outcome.gate.required:
+            print("\nIt would ask you before running.")
+        note(f"[trace {short}]")
+        return 0
+    if outcome.status == "declined":
+        if outcome.gate.always and not sys.stdin.isatty():
+            print(f"{spec.id} needs your yes at a terminal: this cannot be pre-approved.")
+        else:
+            print("Nothing was run.")
+        note(f"[trace {short}]")
+        return EXIT_NEEDS_INPUT
     if outcome.status == "needs_input":
         extraction = outcome.extraction
         if args.dry_run:
             print(f"Would run {spec.id} ({_purpose(spec)})")
             _print_params(extraction)
-            if extraction.missing:
-                print("\nStill needed:")
-                for problem in extraction.problems:
-                    print(f"  - {problem}")
+            print("\nStill needed:")
+            for problem in extraction.problems:
+                print(f"  - {problem}")
             note(f"[trace {short}]")
-            return 0 if extraction.complete else EXIT_NEEDS_INPUT
+            return EXIT_NEEDS_INPUT
         print(f"{spec.id} is the right tool, but I need more:")
         for problem in extraction.problems:
             print(f"  - {problem}")
@@ -207,7 +361,20 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
         note(f"[trace {short}]")
         return EXIT_NEEDS_INPUT
 
+    if outcome.status == "nothing_to_do":
+        print(f"Nothing to change: {spec.id} found nothing to do.")
+        note(f"[trace {short}]")
+        return 0
     execution = outcome.execution
+    if outcome.status == "failed" and execution is None:
+        print(f"{spec.id} cannot run: {outcome.reason}")
+        note(f"[trace {short}]")
+        return EXIT_FAILED
+    if outcome.status == "failed" and execution.succeeded:
+        print(f"{spec.id} worked, but the result could not be copied where you asked.")
+        _print_success(outcome, spec, args)
+        note(f"[trace {short}]")
+        return EXIT_FAILED
     if outcome.status == "failed":
         print(f"{spec.id} did not work: {execution.reason}")
         note(f"[trace {short}]")
@@ -233,13 +400,22 @@ def _print_success(outcome: Any, spec: Any, args: argparse.Namespace) -> None:
         if name in shown or (isinstance(value, str) and value in shown):
             continue
         display = properties.get(name, {}).get("display")
+        if display == "hidden":
+            continue
         if display and value:
             _print_displayed(display, value)
         elif not display:
             print(f"  {name}: {_short(value)}")
 
-    if args.out and files:
-        _deliver(files, args.out)
+    if outcome.deliveries:
+        print(f"\nCopied into {outcome.deliveries[0].destination.parent}:")
+        for delivery in outcome.deliveries:
+            renamed = delivery.destination.name != delivery.source.name
+            print(
+                f"  {delivery.destination.name}"
+                f"{'  (renamed: that name was taken)' if renamed else ''}"
+            )
+        print("  vesper undo takes the copies back.")
 
 
 def _print_displayed(display: str, value: Any) -> None:
@@ -265,25 +441,55 @@ def _print_displayed(display: str, value: Any) -> None:
         print("\n  What would fix it (nothing here has been run):")
         for command in value:
             print(f"    {command}")
+        return
+    if display == "changes":
+        from vesper.capabilities.actions.filesystem import Change
 
-
-def _deliver(files: list[Path], destination: Path) -> None:
-    from vesper.core.workspace import WorkspaceError, deliver
-
-    destination = destination.expanduser().resolve()
-    destination.mkdir(parents=True, exist_ok=True)
-    print(f"\nCopied into {destination}:")
-    for path in files:
-        try:
-            delivery = deliver(path, destination)
-        except WorkspaceError as error:
-            print(f"  could not copy {path.name}: {error}", file=sys.stderr)
-            continue
-        # deliver never overwrites: a taken name becomes "report (1).txt".
-        renamed = delivery.destination.name != path.name
-        print(
-            f"  {delivery.destination.name}{'  (renamed: that name was taken)' if renamed else ''}"
-        )
+        changes = [
+            Change(
+                item["operation"],
+                Path(item["target"]),
+                Path(item["source"]) if item.get("source") else None,
+            )
+            for item in value
+        ]
+        base = _changes_folder(changes)
+        print(f"\n  Changed ({len(value)}; vesper undo puts them back):")
+        if base is not None:
+            print(f"    in {base}")
+        for change in changes[:CONFIRM_LIST_LIMIT]:
+            print(f"    {_relative_to(change.describe(), base)}")
+        if len(value) > CONFIRM_LIST_LIMIT:
+            print(f"    ... and {len(value) - CONFIRM_LIST_LIMIT} more (vesper undo --list)")
+        return
+    if display == "files":
+        base = _folder_of([Path(str(item)) for item in value])
+        print(f"\n  Files named like it ({len(value)}):")
+        if base is not None:
+            print(f"    in {base}")
+        for item in value[:CONFIRM_LIST_LIMIT]:
+            print(f"    {_relative_to(str(item), base)}")
+        return
+    if display == "lines":
+        base = _folder_of([Path(str(item.get("path"))) for item in value])
+        print(f"\n  Lines that mention it ({len(value)}):")
+        if base is not None:
+            print(f"    in {base}")
+        for item in value[:CONFIRM_LIST_LIMIT]:
+            where = _relative_to(str(item.get("path")), base)
+            print(f"    {where}:{item.get('line')}  {str(item.get('text', '')).strip()[:120]}")
+        return
+    if display == "sections":
+        print(f"\n  Sections ({len(value)}):")
+        for item in value:
+            indent = "  " * (int(item.get("level") or 1) - 1)
+            where = f"page {item.get('page')}, {item.get('words')} words"
+            print(f"    {indent}{item.get('title')}  ({where})")
+        return
+    if display == "skipped":
+        print(f"\n  Not changed ({len(value)}):")
+        for item in value[:CONFIRM_LIST_LIMIT]:
+            print(f"    {item.get('target')}: {item.get('reason')}")
 
 
 def _files_in(spec: Any, result: dict) -> list[Path]:

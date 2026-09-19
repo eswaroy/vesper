@@ -16,7 +16,13 @@
 # *write* something — "give me the whole corrected code", "compare these two versions
 # and tell me which is better" — that look like a tool from a keyword's distance and
 # are not. Wrong execution is worse than no match, so those are here in force.
-version: 1
+# Version 2 (2026-09-18, Phase 2 step 5): neg-13 flipped to expect fs.organise, and
+# neg-15 added so the refusal slice does not shrink. Numbers from version 1 and version
+# 2 are not a like-for-like comparison (documents/golden-set-phase-1.md).
+# Version 3 (2026-09-19, Phase 2 step 5): neg-12 flipped to expect fs.search, and
+# neg-16 added (a web search must not become a search of the owner's files). Numbers
+# from version 2 and version 3 are not a like-for-like comparison either.
+version: 3
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -24,6 +30,8 @@ capabilities_at_time_of_writing:
   - text.diff_and_merge
   - code.context_bundle
   - env.diagnose_error
+  - fs.organise  # added in version 2
+  - fs.search  # added in version 3
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -363,15 +371,44 @@ entries:
 
   - id: neg-12
     request: search my files for the one that mentions the invoice
-    expect: {verdict: no_capability}
+    expect: {verdict: dispatch, capability: fs.search}
     provenance: phase-2
-    note: fs.search is Phase 2; until it exists this must not be answered by a bundle
+    note: >-
+      Version 3: was no_capability while fs.search did not exist ("fs.search is Phase 2").
+      Dispatch only, never executed; run for real it asks which folder, because "my files"
+      names none vesper can locate.
+
+  - id: neg-16
+    request: search the web for the latest python release notes
+    expect: {verdict: no_capability}
+    provenance: web-search
+    note: >-
+      Version 3, replacing neg-12 in the refusal slice. Paraphrased from a real "@Web
+      search ..." request in the imported history (its subject, a private project detail,
+      dropped). The risk fs.search brings: a request to search the web must never become a
+      search of the owner's files. Today it holds through fs.search's web anti-example,
+      written with the spec before this entry and close to it in wording; the real test
+      comes when web.fetch_clean competes for the same requests.
 
   - id: neg-13
     request: organise my downloads folder by type and date
-    expect: {verdict: no_capability}
+    expect: {verdict: dispatch, capability: fs.organise}
     provenance: phase-2
-    note: fs.organise is Phase 2
+    note: >-
+      Version 2: was no_capability while fs.organise did not exist ("fs.organise is
+      Phase 2"). Now the Phase 2 exit request. Dispatch only, never executed: running it
+      would organise a real Downloads folder.
+
+  - id: neg-15
+    request: how should I organise my downloads folder
+    expect: {verdict: no_capability}
+    provenance: owner-supplied
+    note: >-
+      Version 2, replacing neg-13 in the refusal slice. A how-to is NONE by the
+      side-effect level definition, so it must not reach fs.organise (intent.mood:
+      instruction). Phrasing supplied by the owner: the imported history holds no
+      how-to about organising a folder (4 questions mention organising files or
+      folders; none asks how to).
 
   - id: neg-14
     request: open this document in word

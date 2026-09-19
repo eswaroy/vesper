@@ -75,12 +75,45 @@ SCHEMA_FORMATS = frozenset({"file-path", "dir-path", "glob", "url", "date", "dur
 # Where a parameter's value comes from when a person types a bare request. Absent, the
 # extractor infers a rule from `format` and `enum`; naming one is for the cases no
 # inference can reach — the whole request text, or the directory the person is in.
+# `folder_in_request` also accepts a Windows known folder named in words ("my downloads");
+# `choice_in_request` reads an enum value written as a phrase ("by type and date").
+# `term_in_request` is what to look for: a quoted phrase, or the words after "mentions",
+# "named", "for" and the like. `url_in_request` is one web address written out (inferred
+# from `format: url`); two are a question. `paper_in_request` names one paper: an arXiv id or
+# address, a DOI, or a PDF's address.
 SCHEMA_SOURCES = frozenset(
-    {"request_text", "working_directory", "path_in_request", "format_in_request"}
+    {
+        "request_text",
+        "working_directory",
+        "path_in_request",
+        "format_in_request",
+        "folder_in_request",
+        "choice_in_request",
+        "term_in_request",
+        "url_in_request",
+        "paper_in_request",
+    }
 )
 # How an output field reads when a person is shown the result. A capability whose
 # answer is prose, facts and suggested commands should not be printed as a dict dump.
-SCHEMA_DISPLAYS = frozenset({"paragraph", "statements", "commands"})
+# `changes` and `skipped` are an ACTION's applied and skipped changes (Phase 2); `hidden`
+# is bookkeeping a person need not read, such as where the undo journal lives.
+SCHEMA_DISPLAYS = frozenset(
+    {
+        "paragraph",
+        "statements",
+        "commands",
+        "changes",
+        "skipped",
+        "hidden",
+        "files",  # a list of paths (fs.search)
+        "lines",  # a list of {path, line, text} (fs.search)
+        "sections",  # a list of {title, level, page, words} (paper.fetch)
+    }
+)
+
+# Which requests a capability is offered for (see Intent.mood).
+INTENT_MOODS = frozenset({"any", "instruction"})
 
 MIN_INTENT_EXAMPLES = 3  # the skill asks for 5-10; below three, matching is a coin flip
 
@@ -140,6 +173,10 @@ class Intent:
     examples: tuple[str, ...]
     anti_examples: tuple[str, ...] = ()
     triggers: tuple[Trigger, ...] = ()
+    # "instruction": a question or a report about this is not a request for it, so the
+    # resolver offers the capability only when the request contains an instruction
+    # (the side-effect module's mood reader). "any": the default, every request.
+    mood: str = "any"
 
     @property
     def positive_texts(self) -> tuple[str, ...]:
@@ -211,6 +248,9 @@ class CapabilitySpec:
     cost_model: CostModel
     max_sensitivity: Sensitivity
     requires_network: bool = False
+    # "module:function" returning what leaves the machine and where, from the parameters
+    # (Phase 2 step 6). Required for every networked capability that has a handler.
+    egress: str | None = None
     requires_secrets: tuple[str, ...] = ()
     preconditions: tuple[Mapping[str, Any], ...] = ()
     handler: Handler | None = None
@@ -266,8 +306,10 @@ class CapabilitySpec:
         capability_class = _enum(data.get("class"), CapabilityClass, "class", problems)
         status = _enum(data.get("status", "ACTIVE"), Status, "status", problems)
         side_effects = _enum(data.get("side_effects"), SideEffectLevel, "side_effects", problems)
+        # reversible and confirmation have no defaults, for every class: a forgotten
+        # field used to mean "reversible, never ask", the least safe reading of silence.
         confirmation = _enum(
-            data.get("confirmation", "AUTO"), Confirmation, "confirmation", problems
+            _stated(data, "confirmation", problems), Confirmation, "confirmation", problems
         )
 
         intent = _intent(data.get("intent"), problems)
@@ -282,7 +324,7 @@ class CapabilitySpec:
             problems.add("verifier must list at least one check (invariant 2)")
 
         requires_network = _bool(data.get("requires_network", False), "requires_network", problems)
-        reversible = _bool(data.get("reversible", True), "reversible", problems)
+        reversible = _bool(_stated(data, "reversible", problems), "reversible", problems)
         secrets = _str_tuple(data.get("requires_secrets", ()), "requires_secrets", problems)
         for name in secrets:
             if not _SECRET_NAME.fullmatch(name):
@@ -296,6 +338,7 @@ class CapabilitySpec:
         )
 
         handler, steps = _executable(data, capability_class, problems)
+        egress = _egress(data.get("egress"), requires_network, handler, problems)
         smoke_test = _smoke_test(data.get("smoke_test"), problems)
 
         _cross_field_rules(
@@ -327,6 +370,7 @@ class CapabilitySpec:
             cost_model=cost_model,
             max_sensitivity=max_sensitivity,
             requires_network=requires_network,
+            egress=egress,
             requires_secrets=secrets,
             preconditions=preconditions,
             handler=handler,
@@ -339,7 +383,7 @@ class CapabilitySpec:
 _SPEC_KEYS = frozenset({
     "id", "version", "class", "status", "intent", "input_schema", "output_schema",
     "preconditions", "side_effects", "reversible", "confirmation", "requires_network",
-    "requires_secrets", "max_sensitivity", "cost_model", "verifier", "smoke_test",
+    "egress", "requires_secrets", "max_sensitivity", "cost_model", "verifier", "smoke_test",
     "handler", "steps",
 })  # fmt: skip
 
@@ -352,7 +396,20 @@ def _string(value: Any, name: str, problems: _Problems) -> str:
     return ""
 
 
+_UNSTATED = object()
+
+
+def _stated(data: Mapping[str, Any], name: str, problems: _Problems) -> Any:
+    """The value of a field that must be written out; reports it once if it is not."""
+    if name not in data:
+        problems.add(f"{name} must be stated explicitly; it has no default")
+        return _UNSTATED
+    return data[name]
+
+
 def _bool(value: Any, name: str, problems: _Problems) -> bool:
+    if value is _UNSTATED:
+        return False  # already reported by _stated
     if isinstance(value, bool):
         return value
     problems.add(f"{name} must be true or false, got {value!r}")
@@ -360,6 +417,8 @@ def _bool(value: Any, name: str, problems: _Problems) -> bool:
 
 
 def _enum[E: StrEnum](value: Any, enum: type[E], name: str, problems: _Problems) -> E:
+    if value is _UNSTATED:
+        return next(iter(enum))  # already reported by _stated; the spec will not load
     try:
         return enum(value)
     except ValueError:
@@ -383,7 +442,7 @@ def _intent(value: Any, problems: _Problems) -> Intent:
         problems.add("intent is required and must be a mapping")
         return Intent("", ())
 
-    unknown = set(value) - {"description", "examples", "anti_examples", "triggers"}
+    unknown = set(value) - {"description", "examples", "anti_examples", "triggers", "mood"}
     if unknown:
         problems.add(f"intent: unknown field(s): {', '.join(sorted(unknown))}")
 
@@ -415,7 +474,11 @@ def _intent(value: Any, problems: _Problems) -> Intent:
             except re.error as error:
                 problems.add(f"intent.triggers[{position}]: invalid regex ({error})")
 
-    return Intent(description, examples, anti, tuple(triggers))
+    mood = value.get("mood", "any")
+    if mood not in INTENT_MOODS:
+        problems.add(f"intent.mood must be one of {', '.join(sorted(INTENT_MOODS))}, not {mood!r}")
+        mood = "any"
+    return Intent(description, examples, anti, tuple(triggers), mood)
 
 
 def _schema(
@@ -544,6 +607,28 @@ def _cost_model(value: Any, problems: _Problems) -> CostModel:
     return CostModel(float(money), int(p50 or 0), int(p95 or 0), runs_local)
 
 
+def _egress(value: Any, requires_network: bool, handler: Any, problems: _Problems) -> str | None:
+    """What a networked capability sends, and where: a function the gate can show.
+
+    Required whenever ``requires_network`` is true and there is a handler, so nothing
+    reaches the confirmation gate unable to say what leaves the machine. A COMPOSITE has
+    no handler; its steps each say their own.
+    """
+    if value is None:
+        if requires_network and handler is not None:
+            problems.add(
+                "egress is required when requires_network is true: name a "
+                "'module:function' that returns what leaves the machine and where"
+            )
+        return None
+    if not isinstance(value, str) or not _ENTRYPOINT.fullmatch(value):
+        problems.add(f"egress {value!r} must look like 'module.path:function'")
+        return None
+    if not requires_network:
+        problems.add("egress is declared but requires_network is false")
+    return value
+
+
 def _executable(
     data: Mapping[str, Any], capability_class: CapabilityClass, problems: _Problems
 ) -> tuple[Handler | None, tuple[Step, ...]]:
@@ -668,6 +753,11 @@ def _cross_field_rules(
                 "side_effects is IRREVERSIBLE, so confirmation must be ALWAYS_CONFIRM "
                 "(invariant 6: never a remembered choice for irreversible work)"
             )
+    if side_effects is SideEffectLevel.APP_STATE and confirmation is Confirmation.AUTO:
+        problems.add(
+            "side_effects is APP_STATE, so confirmation may not be AUTO: changing a "
+            "running application's state always asks (plan section 22)"
+        )
     if side_effects is SideEffectLevel.NETWORK and not requires_network:
         problems.add("side_effects is NETWORK but requires_network is false")
     if requires_network and max_sensitivity is Sensitivity.CRITICAL:

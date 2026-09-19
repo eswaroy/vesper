@@ -17,6 +17,7 @@ from vesper.cli import importer as import_cli
 from vesper.cli import office as office_cli
 from vesper.cli import request as request_cli
 from vesper.cli import secrets as secrets_cli
+from vesper.cli import undo as undo_cli
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -41,11 +42,13 @@ def build_parser() -> argparse.ArgumentParser:
     office_cli.register(subparsers)
     request_cli.register(subparsers)
     secrets_cli.register(subparsers)
+    undo_cli.register(subparsers)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    _printable_output()
     parser = build_parser()
     if _is_bare_request(parser, argv):
         # `vesper "convert report.pdf to word"`: no subcommand, because the request is
@@ -58,6 +61,20 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 0
     return handler(args)
+
+
+def _printable_output() -> None:
+    """Never crash printing a result that has already run.
+
+    Piped or redirected on Windows, stdout is cp1252: a paper titled with the "ﬁ" ligature
+    or a file name in another script raised ``UnicodeEncodeError`` after the work was done
+    and traced. The encoding is kept (whatever reads the pipe expects it); a character it
+    cannot hold prints as "?". A console is unaffected — Python writes to it in UTF-8.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="replace")
 
 
 def _is_bare_request(parser: argparse.ArgumentParser, argv: list[str]) -> bool:

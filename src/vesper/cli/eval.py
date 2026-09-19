@@ -14,6 +14,7 @@ from typing import Any
 
 from vesper.capabilities.registry import Registry, RegistryError, default_cache
 from vesper.cli.console import tolerant_stdout
+from vesper.core.paths import data_dir
 from vesper.eval import (
     DEFAULT_GOLDEN,
     GoldenSetError,
@@ -22,6 +23,9 @@ from vesper.eval import (
     load_golden,
     run_eval,
 )
+from vesper.eval.sensitivity import format_sensitivity, score_sensitivity
+from vesper.eval.side_effects import format_side_effects, score_side_effects
+from vesper.memory.traces import default_db_path
 
 
 def register(subparsers: Any) -> None:
@@ -45,6 +49,12 @@ def register(subparsers: Any) -> None:
         help="score routing only; do not run any tool",
     )
     parser.add_argument("--json", action="store_true", help="machine-readable output")
+    parser.add_argument(
+        "--side-effect-samples",
+        action="store_true",
+        help="also score the side-effect rules on the private labelled samples in "
+        "data/side_effects/ (counts only; reads the local trace store)",
+    )
     parser.set_defaults(handler=_run)
 
 
@@ -84,10 +94,30 @@ def _run(args: argparse.Namespace) -> int:
             execute=not args.no_execute,
             runs_root=Path(scratch) / "runs",
         )
+        side_effects = score_side_effects(
+            golden,
+            registry,
+            samples_dir=data_dir() / "side_effects" if args.side_effect_samples else None,
+            store_path=default_db_path() if args.side_effect_samples else None,
+        )
+        sensitivity = score_sensitivity()
         if args.json:
-            print(json.dumps(report.as_dict(), indent=2))
+            print(
+                json.dumps(
+                    report.as_dict()
+                    | {
+                        "side_effects": side_effects.as_dict(),
+                        "sensitivity": sensitivity.as_dict(),
+                    },
+                    indent=2,
+                )
+            )
         else:
             print(format_report(report))
+            print(format_side_effects(side_effects))
+            print(format_sensitivity(sensitivity))
     # Only a wrong decision fails the command. Asking instead of deciding is reported
-    # but never gates: it is what the resolver is meant to do near its threshold.
-    return 1 if report.regressions else 0
+    # but never gates: it is what the resolver is meant to do near its threshold. A
+    # derived instruction classified below its level is a wrong decision, and so is a
+    # synthetic identifier the egress gate lets through.
+    return 1 if report.regressions or side_effects.regressions or sensitivity.regressions else 0

@@ -56,6 +56,7 @@ def make(capability_id, *, triggers=(), **overrides) -> CapabilitySpec:
 
 NETWORKED = {
     "requires_network": True,
+    "egress": "vesper.capabilities.tools.web:fetch_egress",
     "side_effects": "NETWORK",
     "max_sensitivity": "NORMAL",
 }
@@ -322,3 +323,51 @@ def test_resolution_properties_with_no_candidates():
     empty = Resolution(Verdict.NO_CAPABILITY, ResolutionPath.NONE, "nothing")
     assert (empty.top, empty.runner_up, empty.gap) == (None, None, None)
     assert empty.as_trace_fields()["matched_capability"] is None
+
+
+# ------------------------------------------------------------------ intent.mood (Phase 2)
+def instruction_only(capability_id, **overrides):
+    spec = make(capability_id, triggers=[r"\borganise\b"], **overrides)
+    from dataclasses import replace
+
+    return replace(spec, intent=replace(spec.intent, mood="instruction"))
+
+
+@pytest.fixture
+def organiser():
+    return Resolver(ScoredRegistry([instruction_only("fs.organise"), make("doc.convert")]))
+
+
+@pytest.mark.parametrize(
+    "text", ["organise my downloads", "can you organise my downloads", "please organise it"]
+)
+def test_an_instruction_reaches_an_instruction_only_capability(organiser, text):
+    for vector in (None, request(fs__organise=0.95)):
+        result = organiser.resolve(text, vector)
+        assert result.verdict is Verdict.DISPATCH and result.capability.id == "fs.organise"
+
+
+@pytest.mark.parametrize(
+    "text", ["how should I organise my downloads", "what is the best way to organise files?"]
+)
+def test_a_question_never_reaches_it_by_trigger_or_by_embedding(organiser, text):
+    result = organiser.resolve(text, request(fs__organise=0.95))
+    assert result.verdict is Verdict.NO_CAPABILITY
+    assert "not offered: the request reads as a question" in result.reason
+
+
+def test_a_question_excluded_by_mood_is_not_reported_as_unavailable(organiser):
+    result = organiser.resolve("how do I organise my downloads", request(fs__organise=0.99))
+    assert result.verdict is not Verdict.UNAVAILABLE
+
+
+def test_other_capabilities_are_untouched_by_the_mood_of_the_request(organiser):
+    result = organiser.resolve("how do I convert this", request(doc__convert=0.95))
+    assert result.verdict is Verdict.DISPATCH and result.capability.id == "doc.convert"
+
+
+def test_an_unknown_intent_mood_is_refused():
+    from capability_fixtures import with_intent
+
+    with pytest.raises(Exception, match="intent.mood must be one of"):
+        CapabilitySpec.from_mapping(with_intent(mood="sometimes"), source="t.yaml")

@@ -1,0 +1,83 @@
+# fs.search — which files are called this, and which ones mention it. Starter twelve #7,
+# Phase 2 (capability-authoring §7): pathlib + ripgrep. Read-only; ripgrep is the official
+# prebuilt release in tools/ripgrep, checksum-verified, resolved through KNOWN_BINARIES.
+id: fs.search
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Search the files in a folder for a word or phrase, in their names and inside them
+  examples:
+    - search my downloads for invoice
+    - which file in my documents mentions the lease
+    - find files named budget in my documents
+    - find the file that mentions quarterly report
+    - search this folder for "project plan"
+    - look for files containing the word receipt in my desktop
+    - grep my notes folder for kubernetes
+  anti_examples:
+    - organise my downloads by type
+    - extract the text from this pdf
+    - bundle this project folder into one file I can paste
+    - convert this file to word
+    - search the web for python tutorials
+    - how do I search inside files on windows
+
+input_schema:
+  type: object
+  required: [query, folder]
+  properties:
+    query:
+      type: string
+      source: term_in_request  # a quoted phrase, or the words after "mentions", "named", "for"
+    folder:
+      type: string
+      format: dir-path
+      must_exist: true
+      source: folder_in_request  # a written path, or "my documents" located by Windows
+    max_results:
+      type: integer
+      default: 50
+
+output_schema:
+  type: object
+  required: [query, folder, name_matches, content_matches, truncated]
+  properties:
+    query: {type: string}
+    folder: {type: string, display: hidden}
+    name_matches: {type: array, display: files}
+    content_matches: {type: array, display: lines}
+    truncated: {type: boolean}
+
+preconditions:
+  - dir_exists: '{folder}'
+  - binary_available: rg
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-09-19: sandboxed and verified through the executor, a 500-file tree
+# (~500 KB of text in 10 folders), 72 files matching, capped at 50 results, 20 runs.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 228
+  latency_ms_p95: 321
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - search_results_hold
+
+smoke_test:
+  fixture: tests/fixtures/organise_sample
+  expect: {query: fixture, content_matches_at_least: 5}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.files:search
+  sandbox: true
+  timeout_s: 60
