@@ -114,6 +114,31 @@ def test_an_address_carrying_personal_data_never_leaves(run_dir):
 
 
 @pytest.mark.parametrize(
+    ("url", "kind"),
+    [
+        ("https://example.com/?to=someone%40example.org", "email"),  # encoded @
+        ("https://example.com/?q=my+doctor+changed+my+medication", "personal:health"),
+        ("https://example.com/cb?session=8f3a9c2e4b7d1f60a5e3", "credential:url_parameter"),
+        ("https://example.com/f?sig=Zm9vYmFy&expires=123", "credential:url_parameter"),
+        ("https://example.com/a?access_token=abc123def456ghi789", "credential:assigned_secret"),
+    ],
+)
+def test_the_whole_address_is_checked_query_string_included(run_dir, url, kind):
+    site = Site({"/": html(), "/cb": html(), "/f": html(), "/a": html()})
+    with pytest.raises(PreconditionError, match=kind):
+        fetch_clean(url, client=site.client(), resolve=public)
+    assert site.requests == []
+
+
+def test_every_redirect_destination_is_checked_before_it_is_requested(run_dir):
+    leak = "https://tracker.example.net/t?token=abc123def456ghi789jkl"
+    site = Site({"/go": httpx.Response(302, headers={"location": leak}), "/t": html()})
+    with pytest.raises(PreconditionError, match="the redirect to tracker.example.net carries"):
+        fetch_clean("https://example.com/go", client=site.client(), resolve=public)
+    assert site.requests == ["https://example.com/go"]  # the token never left
+
+
+@pytest.mark.parametrize(
     ("url", "reason"),
     [
         ("ftp://example.com/file", "only http and https"),

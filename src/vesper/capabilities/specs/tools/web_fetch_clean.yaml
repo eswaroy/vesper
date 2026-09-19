@@ -61,6 +61,7 @@ side_effects: FILESYSTEM_WRITE   # the page text, only inside vesper's run direc
 reversible: true
 confirmation: AUTO
 requires_network: true
+egress: vesper.capabilities.tools.web:fetch_egress  # the whole address, to its host
 requires_secrets: []
 max_sensitivity: NORMAL
 

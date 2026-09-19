@@ -47,7 +47,7 @@ _HEALTH_WORDS = (
 )
 _HEALTH = rf"(?:{_HEALTH_WORDS})"
 # After "my", words too generic to fire alone after "I have" ("my health", "my weight").
-_HEALTH_MY = rf"(?:{_HEALTH_WORDS}|health|weight|sleep|body|eyes?)"
+_HEALTH_MY = rf"(?:{_HEALTH_WORDS}|health|weight|sleep|body|eyes?|medical|medical records?)"
 _FAMILY = (
     r"(?:girlfriend|boyfriend|gf|bf|wife|husband|partner|spouse|fianc[eé]e?|crush|ex|"
     r"lover|parents?|mom|mother|mum|mummy|dad|father|daddy|brother|sister|siblings?|son|"
@@ -73,7 +73,9 @@ _IDENTITY = (
 )
 _I = r"(?:i|i'm|im|i've|ive|i'd|i am|i was|i have|i had|i feel|i felt|i got|i keep)"
 _AMOUNT = (
-    r"(?:\d[\d,.]*\s*(?:lakhs?|lacs?|crores?|cr|lpa|rupees|rs|inr|usd|dollars|euros?)\b"
+    # (?<!...): start only where a number starts; otherwise every digit of "0.9561" is
+    # tried again, and digit-heavy pastes cost ~3x (same matches either way).
+    r"(?:(?<![\d,.])\d[\d,.]*\s*(?:lakhs?|lacs?|crores?|cr|lpa|rupees|rs|inr|usd|dollars|euros?)\b"
     r"|(?:\brs\.?|\binr|₹|\$|€|£)\s*\d)"  # \b: "numbers 1" is not rupees
 )
 # A matter word followed by one of these is a subject of work, not the person's matter.
@@ -96,6 +98,12 @@ PATTERNS: dict[str, tuple[str, ...]] = {
         rf"(?:\w+\s+){{0,3}}?{_HEALTH}\b{_NOT_WORK}",
         r"\b(?:can'?t|cannot|couldn'?t)\s+sleep\b",
         r"\b(?:kill|hurt|harm)\s+myself\b",
+        # v2, by class: a health document or leave is almost always the writer's own,
+        # even without "my". Not "records": "health record data" and "medical records"
+        # are datasets in this history; "my medical records" is caught by the first rule.
+        r"\b(?:medical|sick|sickness|maternity|health)\s+(?:leave|certificate|report|reports|"
+        r"bills?|emergency)\b",
+        r"\bdoctor'?s?\s+(?:appointment|visit|note|prescription)\b",
     ),
     "money": (
         rf"\b(?:my|our)\s+(?:\w+\s+){{0,2}}?{_MONEY}\b{_NOT_WORK}",
@@ -141,6 +149,9 @@ PATTERNS: dict[str, tuple[str, ...]] = {
         r"\bi(?:'m|\s+am)\s+(?:gay|lesbian|bisexual|bi|queer|trans|transgender|non-binary|"
         r"asexual|muslim|hindu|christian|sikh|jain|buddhist|jewish|atheist|dalit)\b",
         r"\b(?:which|what)\s+(?:party|candidate)\s+should\s+i\s+vote\b",
+        # v2: a sexual-orientation or gender-identity word counts on its own, with no
+        # binding: rare in technical text, and a short message may give nothing to bind to.
+        r"\b(?:gay|lesbian|bisexual|transgender|queer|asexual|non-binary)\b",
     ),
 }
 
@@ -149,9 +160,37 @@ _COMPILED: dict[str, re.Pattern[str]] = {
     for category, patterns in PATTERNS.items()
 }
 
+# Only prose is read. A personal matter is written in words ("my loan is overdue"); a line
+# of JSON, a stack frame or a log line cannot carry one, and reading them made the
+# rules 25x slower on long pastes (65 of 4,367 questions over the 50 ms ceiling). The
+# identifier rules in ``sensitivity`` still read every line: a key in a log is caught.
+PROSE_SHARE = 0.75  # at least this share of a line's characters are letters or spaces
+_NOT_PROSE = re.compile(r"[^A-Za-z\s]")
+_WORDS = re.compile(r"[A-Za-z]{2,}")
+
+# Every rule starts with one of these. A line without one (nor the line before it: a match
+# may wrap) cannot start a match and is skipped: third-person prose ("Explain how indexes
+# work...") then costs one pass instead of five. It MUST cover the first token of every
+# pattern above; results with and without it were compared on all 4,367 imported
+# questions and every synthetic test (documents/sensitivity-gate.md), and a test keeps
+# that comparison for the synthetic set.
+_ANCHOR = re.compile(
+    r"\b(?:i|i'm|im|i've|ive|i'd|my|our|me|we|us|she|he|they|can'?t|cannot|couldn'?t|"
+    r"kill|hurt|harm|medical|sick|sickness|maternity|health|doctor'?s?|expect\w*|current|"
+    r"offered|negotiat\w*|in[- ]hand|take[- ]home|salary|ctc|package|arrested|sued|charged|"
+    r"fined|summoned|threaten\w*|harass\w*|cheated|scammed|evict\w*|blackmail\w*|fired|"
+    r"filed|(?:can|should|could|how (?:do|can)) i|impress|flirt|propose|ask out|date|dating|"
+    r"text|message|reply|talk|break\w*|(?:which|what) (?:party|candidate)|gay|lesbian|"
+    r"bisexual|transgender|queer|asexual|non-binary|rs|inr)\b|\d|[₹$€£]",
+    re.IGNORECASE,
+)
+
 # Identifies the rule set a trace was classified under (as side_effects.RULES_VERSION).
 RULES_VERSION = hashlib.sha256(
-    "\n".join(f"{c}:{p}" for c, ps in PATTERNS.items() for p in ps).encode()
+    (
+        "\n".join(f"{c}:{p}" for c, ps in PATTERNS.items() for p in ps)
+        + f"\nprose:{PROSE_SHARE}:words>=1\nanchor:{_ANCHOR.pattern}"
+    ).encode()
 ).hexdigest()[:12]
 
 
@@ -162,10 +201,48 @@ class Match:
     end: int
 
 
-def find(text: str) -> list[Match]:
-    """Every personal-matter span in ``text``, by category. Holds no matched text."""
+def find(text: str, *, anchored: bool = True) -> list[Match]:
+    """Every personal-matter span in ``text``, by category. Holds no matched text.
+
+    ``anchored=False`` reads every prose line; it exists to test that the anchor skips
+    nothing a rule would have found.
+    """
+    prose, regions = _prose(text, anchored=anchored)
     return [
         Match(category, match.start(), match.end())
+        for start, end in regions
         for category, pattern in _COMPILED.items()
-        for match in pattern.finditer(text)
+        for match in pattern.finditer(prose, start, end)
     ]
+
+
+def _prose(text: str, *, anchored: bool = True) -> tuple[str, list[tuple[int, int]]]:
+    """``text`` with lines that are not read blanked to spaces, and the regions to read.
+
+    A line is read when it is prose and, with ``anchored``, when it or the line before
+    holds a word a rule can start on (``_ANCHOR``). Positions are kept, so a finding's
+    span points into ``text``; only the regions are scanned, so skipped lines cost nothing.
+    """
+    kept: list[str] = []
+    regions: list[tuple[int, int]] = []
+    offset = 0
+    previous_anchored = False
+    for line in text.split("\n"):
+        stripped = line.strip()
+        is_prose = (
+            bool(stripped)
+            and len(_NOT_PROSE.findall(stripped)) <= (1 - PROSE_SHARE) * len(stripped)
+            and _WORDS.search(stripped) is not None
+        )
+        has_anchor = is_prose and anchored and _ANCHOR.search(stripped) is not None
+        keep = is_prose and (not anchored or has_anchor or previous_anchored)
+        kept.append(line if keep else " " * len(line))
+        if keep:
+            end = offset + len(line) + 1  # the newline, so a match may wrap into the next line
+            if regions and regions[-1][1] >= offset:
+                regions[-1] = (regions[-1][0], end)
+            else:
+                regions.append((offset, end))
+        offset += len(line) + 1
+        previous_anchored = has_anchor
+    return "\n".join(kept), regions

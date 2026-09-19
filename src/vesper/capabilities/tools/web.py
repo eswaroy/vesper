@@ -83,17 +83,29 @@ def fetch_clean(url: str, client=None, resolve=None) -> dict:
     }
 
 
+def fetch_egress(url: str, **_: object) -> list[tuple[str, str]]:
+    """What ``fetch_clean`` sends, and where, for the gate to show: the whole address."""
+    return [(f"the address {url} (and any address it redirects to)", _host(url))]
+
+
 # ------------------------------------------------------------------ before connecting
-def _check_egress(url: str) -> None:
-    """The address is what leaves the machine: it must pass the NORMAL ceiling."""
+def _check_egress(url: str, *, redirected: bool = False) -> None:
+    """The whole address leaves the machine: it must pass the NORMAL ceiling.
+
+    Host, path and query string, as written and decoded (``EgressGate.check_address``).
+    Called for every hop: a redirect's address is sent too, to whichever host it names.
+    """
     from vesper.safety.redaction import Redactor
     from vesper.safety.sensitivity import EgressBlockedError, EgressGate, Sensitivity
 
     try:
-        EgressGate(Redactor()).check(url, destination=_host(url), ceiling=Sensitivity.NORMAL)
+        EgressGate(Redactor()).check_address(
+            url, destination=_host(url), ceiling=Sensitivity.NORMAL
+        )
     except EgressBlockedError as error:
+        which = f"the redirect to {_host(url)}" if redirected else "the address"
         raise PreconditionError(
-            f"the address carries {', '.join(sorted(set(error.result.kinds)))}, which never "
+            f"{which} carries {', '.join(sorted(set(error.result.kinds)))}, which never "
             "leaves this machine"
         ) from None
 
@@ -146,13 +158,12 @@ def get(
 ) -> Fetched:
     """The one guarded way a capability fetches from the web (``paper.fetch`` uses it too).
 
-    The address passes the egress gate before anything is sent; every hop must be a
-    public address; ``check_type(content_type, url)`` refuses what the caller cannot
+    Every hop's whole address passes the egress gate and must be a public address before
+    it is requested; ``check_type(content_type, url)`` refuses what the caller cannot
     read before the body is downloaded; at most ``max_bytes`` are read.
     """
     import httpx
 
-    _check_egress(url)
     try:
         return _download(client, url, resolve or _addresses, check_type, max_bytes, what)
     except httpx.HTTPError as error:
@@ -161,7 +172,8 @@ def get(
 
 def _download(client, url: str, resolve, check_type, max_bytes: int, what: str) -> Fetched:
     current = url
-    for _hop in range(MAX_REDIRECTS + 1):
+    for hop in range(MAX_REDIRECTS + 1):
+        _check_egress(current, redirected=hop > 0)
         _check_address(current, resolve)
         with client.stream("GET", current) as response:
             if response.is_redirect and response.next_request is not None:

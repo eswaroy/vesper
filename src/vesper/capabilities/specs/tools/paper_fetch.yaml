@@ -64,6 +64,7 @@ side_effects: FILESYSTEM_WRITE   # the paper and its sections, only inside vespe
 reversible: true
 confirmation: AUTO
 requires_network: true
+egress: vesper.capabilities.tools.paper:fetch_egress  # an arXiv id to export.arxiv.org, or an address
 requires_secrets: []
 max_sensitivity: NORMAL
 

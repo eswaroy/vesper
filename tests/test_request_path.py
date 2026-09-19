@@ -739,3 +739,42 @@ def test_a_display_hint_must_be_one_the_renderer_knows():
     with pytest.raises(SpecError) as raised:
         CapabilitySpec.from_mapping(document, source="x.yaml")
     assert any("display 'nonsense' is not a known form" in p for p in raised.value.problems)
+
+
+# ------------------------------------------------------------------ what leaves the machine
+def test_a_dry_run_says_exactly_what_would_leave_and_where(registry, traces, work, tmp_path):
+    outcome = ask(
+        "fetch https://example.com/guide and give me the clean text",
+        registry=registry, traces=traces, work=work, tmp_path=tmp_path, dry_run=True,
+    )  # fmt: skip
+    assert outcome.status == "dry_run"
+    assert outcome.gate.sends == (
+        "the address https://example.com/guide (and any address it redirects to) to example.com",
+    )
+    detail = parent_row(traces, outcome)["sensitivity_detail"]
+    assert detail["sends_to"] == ["example.com"] and detail["level"] == "NORMAL"
+
+
+def test_an_address_hiding_personal_data_is_blocked_before_the_sandbox(
+    registry, traces, work, tmp_path
+):
+    outcome = ask(
+        "fetch https://example.com/?to=someone%40example.org",
+        registry=registry, traces=traces, work=work, tmp_path=tmp_path,
+    )  # fmt: skip
+    assert outcome.status == "blocked" and outcome.execution is None
+    assert "email" in outcome.reason and "example.com accepts NORMAL" in outcome.reason
+    row = parent_row(traces, outcome)
+    assert row["outcome"] == "blocked" and row["sensitivity_detail"]["egress_blocked"] is True
+    assert not (tmp_path / "runs").exists()  # nothing ran
+
+
+def test_a_personal_matter_never_reaches_a_networked_capability(registry, traces, work, tmp_path):
+    outcome = ask(
+        "fetch https://example.com/guide, my doctor changed my medication",
+        registry=registry, traces=traces, work=work, tmp_path=tmp_path,
+    )  # fmt: skip
+    assert outcome.status == "unavailable"
+    detail = parent_row(traces, outcome)["sensitivity_detail"]
+    assert detail["level"] == "HIGH" and detail["kinds"] == ["personal:health"]
+    assert "personal_rules_version" in detail

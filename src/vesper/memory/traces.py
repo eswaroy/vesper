@@ -160,6 +160,8 @@ class TraceRecord:
     output_text: str | None = None  # full answer (schema migration 2)
     outcome: Outcome | str | None = None  # how the request ended (schema migration 4)
     outcome_reason: str | None = None  # why, for an outcome that is not a failure
+    # kinds found, rules version, what was sent where; never text (schema migration 5)
+    sensitivity_detail: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
         validate_entry_point(self.entry_point)
