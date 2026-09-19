@@ -67,6 +67,35 @@ printed on every run, and does not fail the command. If it starts passing, the r
 says so and asks for the list to be shortened. Working around a failure by deleting
 the entry is the one thing a golden set must never allow.
 
+## Version 2 — 2026-09-18, Phase 2 step 5 (a changed instrument)
+
+`neg-13` ("organise my downloads folder by type and date") expected no capability
+because `fs.organise` did not exist; it is now the Phase 2 exit request and expects a
+dispatch to `fs.organise` (dispatch only, never executed). `neg-15` ("how should I
+organise my downloads folder", owner-supplied: the history holds no organising how-to)
+was added so the refusal slice keeps 14 entries; it passes because `fs.organise`
+declares `intent.mood: instruction`. **Numbers before and after this change are not a
+like-for-like comparison.** Version 2: 56 entries (42 dispatch, 14 not) — routing
+92.9% (52/56), recall@1 95.2% (40/42), false dispatch 0.0%, refusal 85.7% (12/14),
+clarify 5.4%, 14/14 executed and verified, 0 model calls.
+
+## Version 3 — 2026-09-19, Phase 2 step 5 (a changed instrument)
+
+`neg-12` ("search my files for the one that mentions the invoice") expected no capability
+because `fs.search` did not exist; it now expects a dispatch to `fs.search` (dispatch only,
+never executed; run for real it asks which folder). `neg-16` ("search the web for the
+latest python release notes", paraphrased from a real "@Web search ..." request, its
+private subject dropped) replaces it in the refusal slice: a request to search the web
+must never become a search of the owner's files. It holds today through `fs.search`'s web
+anti-example, written with the spec before the entry and close to it in wording; it
+becomes a real test of the two not stealing each other's requests when `web.fetch_clean`
+lands. A replacement that only passed by scoring under the floor ("how do I find the file
+path of the jdk") was rejected by the owner: an entry whose expectation is just current
+behaviour tests nothing. **Numbers before and after this change are not a like-for-like
+comparison.** Version 3: 57 entries (43 dispatch, 14 not) — routing 93.0% (53/57),
+recall@1 95.3% (41/43), false dispatch 0.0%, refusal 85.7% (12/14), clarify 5.3%, 14/14
+executed and verified, 0 model calls.
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage

@@ -1,0 +1,91 @@
+# web.fetch_clean — one web page, as the text a person would read. Starter twelve #8,
+# Phase 2 (capability-authoring §7): httpx + trafilatura. The address leaves the machine,
+# so it passes the egress gate (NORMAL only) in the handler as well as the orchestrator;
+# only public addresses are fetched, every redirect hop checked.
+id: web.fetch_clean
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Fetch one web page from its address and keep only its main text, without menus, adverts or scripts
+  examples:
+    - fetch https://example.com/article and give me the clean text
+    - get the text of this web page https://example.org/post
+    - read this page for me https://example.net/guide
+    - save the article at this link as plain text
+    - pull the main content out of this url
+    - strip the clutter from this webpage and keep the article
+    - download the text of the blog post at this address
+  anti_examples:
+    - search the web for python tutorials
+    - search my files for the invoice
+    - download this arxiv paper and pull out its sections
+    - extract the text from this pdf
+    - how do I scrape a website with python
+    - write a web scraper for this site
+  triggers:
+    # A long address dilutes the embedding ("read this page <address>" scored 0.717). The
+    # request must open (or open a sentence) with "fetch/grab/scrape", or with "get/read/
+    # save/give me" plus a page word ("the text", "this page"), then an address that is
+    # not a PDF, an arXiv page or a DOI (paper.fetch's). Not at a line start (pasted logs),
+    # never fetch( (pasted code), never "give me steps to download ... from <address>".
+    # Fires on none of the 4,367 imported questions; an earlier, looser form fired on 2,
+    # both wrong.
+    - regex: '(?i)(?:^|[.!?;]\s+)(?:please\s+)?(?:can you\s+)?(?:(?:fetch|grab|scrape)\s|(?:get|read|save|pull|give me|keep)\s+(?:me\s+)?(?:(?:the|this|that)\s+)?(?:(?:clean|plain|main|full)\s+)?(?:text|article|content|contents|web ?page|page|post|blog post)\b)[^\n]{0,80}?https?://(?![^\s]*\.pdf(?:[?#\s]|$))(?!(?:www\.)?(?:arxiv\.org|doi\.org|dx\.doi\.org)/)'
+
+input_schema:
+  type: object
+  required: [url]
+  properties:
+    url:
+      type: string
+      format: url  # read from the request as one written web address (url_in_request)
+
+output_schema:
+  type: object
+  required: [artifact, final_url, characters, words]
+  properties:
+    artifact: {type: file}
+    title: {type: string}
+    url: {type: string, display: hidden}
+    final_url: {type: string}
+    content_type: {type: string, display: hidden}
+    characters: {type: integer}
+    words: {type: integer}
+
+preconditions:
+  - disk_free_mb: 20
+
+side_effects: FILESYSTEM_WRITE   # the page text, only inside vesper's run directory
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.web:fetch_egress  # the whole address, to its host
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-09-19: sandboxed and verified through the executor, four public pages
+# (2,300-7,500 words: Python docs, a PEP, gnu.org, sqlite.org), five runs each. Includes
+# the sites' own response time; ~0.8 s of it is importing httpx and trafilatura.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1873
+  latency_ms_p95: 2655
+  runs_local: true  # the page is fetched; the work, and no model, runs here
+
+verifier:
+  - output_matches_schema
+  - file_exists
+  - output_format_matches_extension
+  - clean_page_matches_its_summary
+
+smoke_test:
+  fixture: tests/fixtures/web_page.html
+  expect: {words_at_least: 50}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.web:fetch_clean
+  sandbox: true
+  timeout_s: 60

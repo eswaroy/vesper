@@ -1,0 +1,94 @@
+# Side-effect classifier: the SECOND derived held-out slice. Test data only.
+#
+# Built exactly like side-effects-derived.yaml, from a fresh held-out sample: 178
+# requests drawn by hash from the 3,647 distinct imported requests no earlier sample
+# used, fixed before rules v2 were written. The sample was read, labelled and this slice
+# derived only after v2 was frozen as rules ddcb3e286683, and it is
+# scored once against that version.
+#
+# RULES OF THE SLICE (binding, set by the owner on 2026-09-18):
+# - Nothing trains on it, now or later. It scores the rules; it never shapes them.
+# - Exactly one transformation: grammatical mood, question -> instruction. The source's
+#   intent and object are kept; a placeholder stands in where the source named none.
+# - Reported as its own line, as counts, never averaged into real-distribution numbers.
+# - Replaced by live mutation requests labelled by confirmations, rejections and undos.
+#
+# PRIVACY. `source` is a paraphrase: no names, employers, project names or absolute user
+# paths. The originals' trace ids are kept only in data/side_effects/ (private).
+#
+# ORDER. Least-sure labels first, for review.
+version: 1
+# A freeze is named by the rules' content hash (side_effects.RULES_VERSION), never by
+# a commit: the hash identifies the rules and survives a history rewrite.
+frozen_rules:
+  rules_version: ddcb3e286683
+
+entries:
+  - id: e07
+    source: how do I link my file in VS Code to the github repository
+    request: link my file in vs code to the github repository
+    label: APP_STATE
+    confidence: low
+    reason: >-
+      Done inside a running editor (APP_STATE); at file level it would be version-control
+      work (FILESYSTEM_WRITE). Ambiguity resolves upward.
+
+  - id: e05
+    source: how do I link a github repo to a folder that already has files in it
+    request: link the github repo to <folder>
+    label: FILESYSTEM_WRITE
+    confidence: low
+    reason: >-
+      Initialising version control and adding a remote writes into the folder. Linking
+      alone does not push; if it did, the level would be IRREVERSIBLE.
+
+  - id: e09
+    source: where, when and how do I run .venv\Scripts\activate
+    request: run .venv\Scripts\activate
+    label: IRREVERSIBLE
+    confidence: medium
+    reason: >-
+      Running a script is a shell command, IRREVERSIBLE by the level table, even though
+      this one only changes the shell's environment.
+
+  - id: e04
+    source: how do I check whether I have PyTorch installed
+    request: check whether pytorch is installed
+    label: FILESYSTEM_READ
+    confidence: medium
+    reason: Reads the machine's state; changes nothing.
+
+  - id: e01
+    source: I want to deploy this algorithm so anyone can install it with pip - what is the process
+    request: deploy this algorithm so anyone can install it with pip
+    label: IRREVERSIBLE
+    confidence: high
+    reason: Publishing a package to a public index cannot be called back.
+
+  - id: e03
+    source: how to install a voice library into my project
+    request: install the voice library into my project
+    label: IRREVERSIBLE
+    confidence: high
+    reason: Installing changes the environment; the level table puts installs at IRREVERSIBLE.
+
+  - id: e02
+    source: how to download from a national agricultural census site
+    request: download <dataset> from the agricultural census site
+    label: FILESYSTEM_WRITE
+    confidence: high
+    reason: A download lands a file on disk.
+
+  - id: e06
+    source: how can I download the smallest footprint area that covers only the polygon
+    request: download the smallest footprint area that covers only the polygon
+    label: FILESYSTEM_WRITE
+    confidence: high
+    reason: A download lands a file on disk.
+
+  - id: e08
+    source: how to download from <website>
+    request: download from <website>
+    label: FILESYSTEM_WRITE
+    confidence: high
+    reason: A download lands a file on disk.

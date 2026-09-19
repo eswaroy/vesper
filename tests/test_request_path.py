@@ -133,6 +133,349 @@ def test_the_whole_decision_and_its_outcome_land_in_one_trace_row(registry, trac
     assert len(child_rows(traces, outcome)) == len(outcome.execution.attempts) == 1
 
 
+# ------------------------------------------------------------------ side effects (Phase 2)
+def test_the_trace_records_how_the_side_effect_level_was_reached(registry, traces, work, tmp_path):
+    outcome = ask(
+        "ModuleNotFoundError: No module named 'pandas'",
+        registry=registry,
+        traces=traces,
+        work=work,
+        tmp_path=tmp_path,
+    )
+    parent = parent_row(traces, outcome)
+    detail = parent["side_effect_detail"]
+    assert detail["declared"] == "FILESYSTEM_READ"
+    assert detail["effective"] == parent["side_effect_level"] == outcome.side_effects.level
+    assert detail["rules_version"]
+    assert "3_side_effects" in parent["latency_by_stage"]
+
+
+def test_with_nothing_matched_the_words_level_is_recorded_and_nothing_runs(
+    registry, traces, work, tmp_path
+):
+    outcome = ask(
+        "permanently wipe every old log", registry=registry, traces=traces, work=work,
+        tmp_path=tmp_path,
+    )  # fmt: skip
+    assert outcome.execution is None
+    parent = parent_row(traces, outcome)
+    assert parent["side_effect_level"] == "IRREVERSIBLE"
+    assert parent["side_effect_detail"]["declared"] is None
+    assert parent["side_effect_detail"]["raised"] is False
+
+
+def test_a_request_that_asks_for_more_than_its_capability_raises_the_level(
+    registry, traces, work, tmp_path
+):
+    outcome = ask(
+        "convert report.pdf to word and then delete report.pdf",
+        registry=registry,
+        traces=traces,
+        work=work,
+        tmp_path=tmp_path,
+        dry_run=True,
+    )
+    assert outcome.resolution.capability.id == "doc.convert", outcome.resolution.reason
+    assert outcome.side_effects.declared.value == "FILESYSTEM_WRITE"
+    assert outcome.side_effects.level.value == "IRREVERSIBLE"
+    assert outcome.side_effects.raised
+
+
+# ------------------------------------------------------------------ --out (Phase 2 step 2)
+@pytest.fixture
+def journal(tmp_path):
+    from vesper.safety.undo import UndoJournal
+
+    recycled = tmp_path / "recycle-bin"
+    recycled.mkdir()
+    with UndoJournal(tmp_path / "undo", trash=lambda p: p.rename(recycled / p.name)) as opened:
+        yield opened
+
+
+def deliver_request(
+    text, destination, *, registry, traces, work, tmp_path, journal, confirm=lambda gate: True
+):
+    writer, store = traces
+    return run_request(
+        text,
+        registry=registry,
+        embedder=RealisticEmbedder(),
+        executor=Executor(runs_root=tmp_path / "runs"),
+        writer=writer,
+        store=store,
+        gate=EgressGate(Redactor()),
+        cwd=work,
+        deliver_to=destination,
+        journal=journal,
+        confirm=confirm,
+    )
+
+
+def test_out_copies_through_the_journal_and_undo_takes_the_copy_back(
+    registry, traces, work, tmp_path, journal
+):
+    out = tmp_path / "chosen folder"
+    out.mkdir()
+    outcome = deliver_request(
+        "convert report.pdf to word", out, registry=registry, traces=traces, work=work,
+        tmp_path=tmp_path, journal=journal,
+    )  # fmt: skip
+    assert outcome.status == "executed", outcome.resolution.reason
+    [delivery] = outcome.deliveries
+    assert delivery.destination == out / "report.docx" and delivery.destination.is_file()
+
+    [child] = [c for c in child_rows(traces, outcome) if c["executed"] == "workspace.deliver"]
+    assert child["params_json"]["undo_ids"] == [delivery.undo_id]
+    assert child["side_effect_level"] == "FILESYSTEM_WRITE" and child["error"] is None
+
+    [result] = journal.undo(outcome.trace_id)
+    assert result.reversed and not delivery.destination.exists()
+
+
+def test_a_missing_out_folder_is_asked_about_before_anything_runs(
+    registry, traces, work, tmp_path, journal
+):
+    missing = tmp_path / "typo-folder"
+    outcome = deliver_request(
+        "convert report.pdf to word", missing, registry=registry, traces=traces, work=work,
+        tmp_path=tmp_path, journal=journal,
+    )  # fmt: skip
+    assert outcome.status == "needs_input"
+    assert "does not exist" in outcome.question
+    assert outcome.execution is None  # the tool never ran
+    assert not missing.exists()  # and the folder was not created
+
+
+def test_delivery_without_the_journal_is_refused(registry, traces, work, tmp_path):
+    writer, store = traces
+    with pytest.raises(ValueError, match="undo journal"):
+        run_request(
+            "convert report.pdf to word", registry=registry, embedder=RealisticEmbedder(),
+            executor=Executor(runs_root=tmp_path / "runs"), writer=writer, store=store,
+            gate=EgressGate(Redactor()), cwd=work, deliver_to=tmp_path,
+        )  # fmt: skip
+
+
+# ------------------------------------------------------------------ the gate (Phase 2 step 3)
+def gated(text, *, registry, traces, work, tmp_path, confirm=None, pre_approved=False):
+    writer, store = traces
+    return run_request(
+        text, registry=registry, embedder=RealisticEmbedder(),
+        executor=Executor(runs_root=tmp_path / "runs"), writer=writer, store=store,
+        gate=EgressGate(Redactor()), cwd=work, confirm=confirm, pre_approved=pre_approved,
+    )  # fmt: skip
+
+
+RAISED = "convert report.pdf to word and then delete report.pdf"
+
+
+def test_a_plain_conversion_runs_without_asking(registry, traces, work, tmp_path):
+    asked = []
+    outcome = gated(
+        "convert report.pdf to word", registry=registry, traces=traces, work=work,
+        tmp_path=tmp_path, confirm=lambda gate: asked.append(gate) or True,
+    )  # fmt: skip
+    assert outcome.status == "executed" and asked == []
+    assert parent_row(traces, outcome)["side_effect_detail"]["gate"]["answer"] == "not_asked"
+
+
+def test_irreversible_words_are_never_pre_approved(registry, traces, work, tmp_path):
+    outcome = gated(
+        RAISED, registry=registry, traces=traces, work=work, tmp_path=tmp_path,
+        pre_approved=True,
+    )  # fmt: skip
+    assert outcome.status == "declined" and outcome.execution is None
+    parent = parent_row(traces, outcome)
+    assert parent["outcome"] == "declined" and parent["error"] is None
+    assert "no terminal" in parent["outcome_reason"]
+    assert parent["side_effect_detail"]["gate"]["always"] is True
+    assert (work / "report.pdf").exists()
+
+
+def test_a_refusal_at_the_gate_runs_nothing_and_is_recorded(registry, traces, work, tmp_path):
+    outcome = gated(
+        RAISED, registry=registry, traces=traces, work=work, tmp_path=tmp_path,
+        confirm=lambda gate: False,
+    )  # fmt: skip
+    assert outcome.status == "declined" and outcome.execution is None
+    assert parent_row(traces, outcome)["side_effect_detail"]["gate"]["answer"] == "rejected"
+
+
+def test_an_approved_run_does_only_what_the_capability_does(registry, traces, work, tmp_path):
+    outcome = gated(
+        RAISED, registry=registry, traces=traces, work=work, tmp_path=tmp_path,
+        confirm=lambda gate: True,
+    )  # fmt: skip
+    assert outcome.status == "executed"
+    assert (work / "report.pdf").exists()  # doc.convert converts; it never deletes
+    parent = parent_row(traces, outcome)
+    assert parent["side_effect_detail"]["gate"]["answer"] == "approved"
+    assert "12_confirmation" in parent["latency_by_stage"]
+
+
+def test_out_without_anyone_to_ask_is_declined(registry, traces, work, tmp_path, journal):
+    out = tmp_path / "chosen"
+    out.mkdir()
+    outcome = deliver_request(
+        "convert report.pdf to word", out, registry=registry, traces=traces, work=work,
+        tmp_path=tmp_path, journal=journal, confirm=lambda gate: None,
+    )  # fmt: skip
+    assert outcome.status == "declined" and list(out.iterdir()) == []
+
+
+# ------------------------------------------------------------------ ACTIONs (Phase 2 step 4)
+@pytest.fixture
+def action_registry(tmp_path):
+    import yaml
+
+    from test_executor_actions import ACTION_SPEC
+
+    specs = tmp_path / "specs" / "actions"
+    specs.mkdir(parents=True)
+    (specs / "test_sort.yaml").write_text(yaml.safe_dump(ACTION_SPEC), encoding="utf-8")
+    return Registry.load(tmp_path / "specs", embedder=RealisticEmbedder())
+
+
+@pytest.fixture
+def messy(tmp_path):
+    folder = tmp_path / "messy"
+    folder.mkdir()
+    for name in ("a.pdf", "b.pdf", "c.jpg"):
+        (folder / name).write_bytes(name.encode())
+    return folder
+
+
+def act(text, registry, traces, tmp_path, journal, **kw):
+    writer, store = traces
+    return run_request(
+        text, registry=registry, embedder=RealisticEmbedder(),
+        executor=Executor(runs_root=tmp_path / "runs"), writer=writer, store=store,
+        gate=EgressGate(Redactor()), cwd=tmp_path, journal=journal, **kw,
+    )  # fmt: skip
+
+
+def test_an_action_shows_its_exact_plan_and_runs_only_when_confirmed(
+    action_registry, traces, tmp_path, journal, messy
+):
+    shown = []
+    outcome = act(
+        f"sort this folder by extension {messy}", action_registry, traces, tmp_path, journal,
+        confirm=lambda gate: shown.append(gate) or True,
+    )  # fmt: skip
+    assert outcome.status == "executed", outcome.execution and outcome.execution.reason
+    [gate] = shown
+    assert f"move {messy / 'a.pdf'} -> {messy / 'PDF' / 'a.pdf'}" in gate.writes
+    assert f"make folder {messy / 'JPG'}" in gate.writes
+    assert (messy / "PDF" / "b.pdf").exists() and (messy / "JPG" / "c.jpg").exists()
+
+    parent = parent_row(traces, outcome)
+    assert parent["tier"] == "action" and parent["outcome"] == "executed"
+    assert "10_plan" in parent["latency_by_stage"]
+    assert parent["side_effect_detail"]["gate"]["answer"] == "approved"
+    assert journal.undoable() == [outcome.trace_id]  # the operation is this request
+
+
+def test_an_action_that_is_not_confirmed_changes_nothing(
+    action_registry, traces, tmp_path, journal, messy
+):
+    outcome = act(
+        f"sort this folder by extension {messy}", action_registry, traces, tmp_path, journal,
+        confirm=lambda gate: None,
+    )  # fmt: skip
+    assert outcome.status == "declined" and outcome.execution is None
+    assert sorted(p.name for p in messy.iterdir()) == ["a.pdf", "b.pdf", "c.jpg"]
+    assert journal.undoable() == []
+
+
+def test_a_dry_run_of_an_action_lists_every_change_and_changes_nothing(
+    action_registry, traces, tmp_path, journal, messy
+):
+    outcome = act(
+        f"sort this folder by extension {messy}", action_registry, traces, tmp_path, journal,
+        dry_run=True,
+    )  # fmt: skip
+    assert outcome.status == "dry_run"
+    assert len(outcome.gate.writes) == 5  # two folders, three moves
+    assert sorted(p.name for p in messy.iterdir()) == ["a.pdf", "b.pdf", "c.jpg"]
+
+
+def test_an_action_with_nothing_to_change_asks_nothing(action_registry, traces, tmp_path, journal):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    outcome = act(
+        f"sort this folder by extension {empty}", action_registry, traces, tmp_path, journal,
+        confirm=lambda gate: pytest.fail("nothing to change, so nothing to ask"),
+    )  # fmt: skip
+    assert outcome.status == "nothing_to_do"
+    assert parent_row(traces, outcome)["outcome"] == "nothing_to_do"
+
+
+def test_an_action_never_runs_without_the_journal(action_registry, traces, tmp_path, messy):
+    with pytest.raises(ValueError, match="undo journal"):
+        act(f"sort this folder by extension {messy}", action_registry, traces, tmp_path, None)
+
+
+# ------------------------------------------------------------------ vesper undo
+def undo_with(journal, traces, operations, *, answer):
+    from vesper.core.orchestrator import run_undo
+
+    writer, _ = traces
+    return run_undo(
+        operations, journal=journal, writer=writer, text="vesper undo", confirm=lambda plan: answer
+    )
+
+
+def seed_operation(traces, journal, home):
+    """A request that made two changes, with its own trace row."""
+    from vesper.memory.traces import TraceRecord
+
+    writer, _ = traces
+    request = TraceRecord(entry_point="cli", raw_text="organise it")
+    writer.submit(request)
+    (home / "a.pdf").write_bytes(b"a")
+    journal.make_dir(request.id, home / "PDF")
+    journal.move(request.id, home / "a.pdf", home / "PDF" / "a.pdf")
+    return request.id
+
+
+def test_undo_reverses_the_operation_and_marks_its_trace_undone(traces, journal, tmp_path):
+    operation = seed_operation(traces, journal, tmp_path)
+    outcome = undo_with(journal, traces, [operation], answer=True)
+    assert outcome.status == "undone" and not outcome.left
+    assert (tmp_path / "a.pdf").exists() and not (tmp_path / "PDF").exists()
+
+    writer, store = traces
+    writer.flush()
+    assert store.get(operation)["undone"] == 1  # the autonomy dial reads this
+    row = store.get(outcome.trace_id)
+    assert row["executed"] == "vesper.undo"
+    assert row["params_json"] == {
+        "operations": [operation], "changes": 2, "reversed": 2, "outcome": "undone",
+    }  # fmt: skip
+
+
+def test_undo_that_is_not_confirmed_changes_nothing(traces, journal, tmp_path):
+    operation = seed_operation(traces, journal, tmp_path)
+    outcome = undo_with(journal, traces, [operation], answer=False)
+    assert outcome.status == "declined"
+    assert (tmp_path / "PDF" / "a.pdf").exists()
+    assert journal.undoable() == [operation]
+
+
+def test_a_partial_undo_is_recorded_as_an_error_with_counts(traces, journal, tmp_path):
+    operation = seed_operation(traces, journal, tmp_path)
+    (tmp_path / "a.pdf").write_bytes(b"a new file with the old name")
+    outcome = undo_with(journal, traces, [operation], answer=True)
+    assert outcome.status == "partial" and len(outcome.left) == 2  # the move, then the folder
+    writer, store = traces
+    writer.flush()
+    assert store.get(outcome.trace_id)["error"] == "2 of 2 changes could not be undone"
+
+
+def test_undo_with_nothing_to_undo_says_so(traces, journal):
+    assert undo_with(journal, traces, [], answer=True).status == "nothing"
+
+
 def test_a_credential_in_a_pasted_error_never_reaches_the_trace_store(
     registry, traces, work, tmp_path
 ):
@@ -165,7 +508,8 @@ def test_a_missing_parameter_stops_before_execution(registry, traces, work, tmp_
     assert outcome.extraction.missing == ("source_path",)
     parent = parent_row(traces, outcome)
     assert parent["executed"] is None  # nothing ran, and the trace says so
-    assert "missing parameter" in parent["error"]
+    assert parent["outcome"] == "needs_input" and parent["error"] is None  # a question
+    assert "missing parameter" in parent["outcome_reason"]
 
 
 def test_a_dry_run_decides_and_stops(registry, traces, work, tmp_path):
@@ -177,10 +521,11 @@ def test_a_dry_run_decides_and_stops(registry, traces, work, tmp_path):
         tmp_path=tmp_path,
         dry_run=True,
     )
-    assert outcome.status == "needs_input" and outcome.execution is None
+    assert outcome.status == "dry_run" and outcome.execution is None
     assert outcome.extraction.complete  # it knew what to do; it just did not do it
     parent = parent_row(traces, outcome)
-    assert parent["executed"] is None and parent["error"] == "dry run: not executed"
+    assert parent["executed"] is None and parent["error"] is None
+    assert parent["outcome"] == "dry_run"
 
 
 def test_a_request_nothing_handles_is_refused(registry, traces, work, tmp_path):
@@ -194,7 +539,8 @@ def test_a_request_nothing_handles_is_refused(registry, traces, work, tmp_path):
     assert outcome.status == "no_capability"
     assert outcome.execution is None and outcome.extraction is None
     parent = parent_row(traces, outcome)
-    assert parent["executed"] is None and parent["error"]
+    assert parent["executed"] is None and parent["error"] is None  # not a failure
+    assert parent["outcome"] == "no_capability" and parent["outcome_reason"]
 
 
 # ------------------------------------------------------------------ the CLI around it
@@ -361,6 +707,7 @@ def test_a_diagnosis_is_printed_as_prose_facts_and_commands(capsys):
 
     class FakeOutcome:
         execution = FakeExecution()
+        deliveries = ()
 
     _print_success(FakeOutcome(), spec, argparse.Namespace(out=None))
     printed = capsys.readouterr().out
@@ -392,3 +739,42 @@ def test_a_display_hint_must_be_one_the_renderer_knows():
     with pytest.raises(SpecError) as raised:
         CapabilitySpec.from_mapping(document, source="x.yaml")
     assert any("display 'nonsense' is not a known form" in p for p in raised.value.problems)
+
+
+# ------------------------------------------------------------------ what leaves the machine
+def test_a_dry_run_says_exactly_what_would_leave_and_where(registry, traces, work, tmp_path):
+    outcome = ask(
+        "fetch https://example.com/guide and give me the clean text",
+        registry=registry, traces=traces, work=work, tmp_path=tmp_path, dry_run=True,
+    )  # fmt: skip
+    assert outcome.status == "dry_run"
+    assert outcome.gate.sends == (
+        "the address https://example.com/guide (and any address it redirects to) to example.com",
+    )
+    detail = parent_row(traces, outcome)["sensitivity_detail"]
+    assert detail["sends_to"] == ["example.com"] and detail["level"] == "NORMAL"
+
+
+def test_an_address_hiding_personal_data_is_blocked_before_the_sandbox(
+    registry, traces, work, tmp_path
+):
+    outcome = ask(
+        "fetch https://example.com/?to=someone%40example.org",
+        registry=registry, traces=traces, work=work, tmp_path=tmp_path,
+    )  # fmt: skip
+    assert outcome.status == "blocked" and outcome.execution is None
+    assert "email" in outcome.reason and "not sent to example.com (accepts NORMAL" in outcome.reason
+    row = parent_row(traces, outcome)
+    assert row["outcome"] == "blocked" and row["sensitivity_detail"]["egress_blocked"] is True
+    assert not (tmp_path / "runs").exists()  # nothing ran
+
+
+def test_a_personal_matter_never_reaches_a_networked_capability(registry, traces, work, tmp_path):
+    outcome = ask(
+        "fetch https://example.com/guide, my doctor changed my medication",
+        registry=registry, traces=traces, work=work, tmp_path=tmp_path,
+    )  # fmt: skip
+    assert outcome.status == "unavailable"
+    detail = parent_row(traces, outcome)["sensitivity_detail"]
+    assert detail["level"] == "HIGH" and detail["kinds"] == ["personal:health"]
+    assert "personal_rules_version" in detail

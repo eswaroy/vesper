@@ -159,12 +159,16 @@ def test_narrow_triggers_do_not_collide():
     )
 
 
+EGRESS = "vesper.capabilities.tools.web:fetch_egress"
+
+
 # ------------------------------------------------------------------ filtered views
 def test_available_hides_everything_that_could_not_run_now():
     local = spec(id="doc.convert")
     networked = spec(
         id="web.fetch_clean",
         requires_network=True,
+        egress=EGRESS,
         side_effects="NETWORK",
         max_sensitivity="NORMAL",
     )
@@ -173,6 +177,7 @@ def test_available_hides_everything_that_could_not_run_now():
         id="model.summarise",
         requires_secrets=["gemini_api_key"],
         requires_network=True,
+        egress=EGRESS,
         side_effects="NETWORK",
         max_sensitivity="NORMAL",
     )
@@ -198,6 +203,7 @@ def test_a_critical_request_cannot_even_be_considered_for_a_networked_capability
             spec(
                 id="web.fetch_clean",
                 requires_network=True,
+                egress=EGRESS,
                 side_effects="NETWORK",
                 max_sensitivity="NORMAL",
             ),

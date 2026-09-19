@@ -1,24 +1,28 @@
-"""Phase 0 egress gate: rules for credentials and structured personal identifiers.
+"""The egress gate: rules for credentials, identifiers and personal matters.
 
-No model runs here, so it fits stage 4's 10 ms budget. The full gate (NER plus a
-topical classifier for health, finance and legal content) arrives in Phase 2.
-Until then **free-text personal matters are not detected** — this gate is a floor.
+No model runs here, so it fits stage 4's 10 ms budget (p95 over the history: ~2 ms;
+linear in length). Phase 2 step 6 added free-text personal matters
+(``vesper.safety.personal``: health, money, legal, relationships, identity) and the
+checks on a web address (``check_address``).
 
 Levels (plan section 22):
-- CRITICAL: credentials, payment cards, Aadhaar, PAN, US SSN
-- HIGH:     email addresses, phone numbers
+- CRITICAL: credentials (including a credential-named query parameter), payment cards,
+  Aadhaar, PAN, US SSN
+- HIGH:     email addresses, phone numbers, personal matters
 - NORMAL:   nothing detected
 
-The gate lives in the egress path: provider clients call ``check`` before any network
-I/O, so no routing path can skip it. Results and errors carry kinds and positions,
-never the matched text.
+The gate lives in the egress path: provider clients call ``check`` and every web fetch
+calls ``check_address`` before any network I/O, so no routing path can skip it. Results
+and errors carry kinds and positions, never the matched text.
 """
 
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
 from vesper.core.enums import Sensitivity
+from vesper.safety import personal
 from vesper.safety.redaction import Redactor
 
 _RANK = {Sensitivity.NORMAL: 0, Sensitivity.HIGH: 1, Sensitivity.CRITICAL: 2}
@@ -104,13 +108,16 @@ _RULES: tuple[_Rule, ...] = (
     _Rule(
         "payment_card",
         Sensitivity.CRITICAL,
-        re.compile(r"(?<![\d.])(?:\d[ -]?){12,18}\d(?![\d.])"),
+        # A "." next to the number only rules it out when a digit is on its other side
+        # (a decimal): "my card is 4111 1111 1111 1111." ends a sentence, and the old
+        # (?![\d.]) missed exactly that (found by the synthetic measure, Phase 2 step 6).
+        re.compile(r"(?<!\d)(?<!\d\.)(?:\d[ -]?){12,18}\d(?!\d|\.\d)"),
         _card,
     ),
     _Rule(
         "aadhaar",
         Sensitivity.CRITICAL,
-        re.compile(r"(?<![\d.])[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?![\d.])"),
+        re.compile(r"(?<!\d)(?<!\d\.)[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?!\d|\.\d)"),
         _aadhaar,
     ),
     _Rule(
@@ -161,6 +168,14 @@ class SensitivityResult:
     def kinds(self) -> list[str]:
         return sorted({finding.kind for finding in self.findings})
 
+    def as_trace_detail(self) -> dict:
+        """For ``sensitivity_detail``: the level, the kinds, the rules; never text."""
+        return {
+            "level": self.level.value,
+            "kinds": self.kinds,
+            "personal_rules_version": personal.RULES_VERSION,
+        }
+
     def mask_critical(self, text: str) -> str:
         """Replace CRITICAL spans with ``[PII:<kind>]`` so they are never stored in plaintext."""
         spans = sorted(
@@ -207,11 +222,87 @@ class EgressGate:
             for match in rule.pattern.finditer(text):
                 if rule.validate is None or rule.validate(match.group()):
                     findings.append(Finding(rule.kind, rule.level, match.start(), match.end()))
-        level = max((f.level for f in findings), key=_RANK.__getitem__, default=Sensitivity.NORMAL)
-        return SensitivityResult(level=level, findings=tuple(findings))
+        findings.extend(
+            Finding(f"personal:{match.category}", Sensitivity.HIGH, match.start, match.end)
+            for match in personal.find(text)
+        )
+        return _result(findings)
 
     def check(self, text: str, *, destination: str, ceiling: Sensitivity) -> SensitivityResult:
         result = self.classify(text)
         if exceeds(result.level, ceiling):
             raise EgressBlockedError(result, destination, ceiling)
         return result
+
+    def classify_address(self, url: str) -> SensitivityResult:
+        """A web address, whole: as written, decoded, and its query parameters' names.
+
+        Everything in it leaves the machine — the host, the path and the query string,
+        where tokens and personal details travel. Percent-encoding hides an email
+        (``%40``) or a sentence (``+``) from the rules, so the decoded form is read too;
+        a credential under a name the redactor does not know (``?session=``, ``?sig=``)
+        is caught by the parameter's name. Positions refer to ``url + "\\n" + decoded``.
+        """
+        decoded = unquote_plus(url)
+        text = url if decoded == url else f"{url}\n{decoded}"
+        findings = list(self.classify(text).findings)
+        query = urlsplit(url).query
+        for name, value in parse_qsl(query, keep_blank_values=False):
+            parameter = name.strip().lower()
+            if value and _CREDENTIAL_PARAMETER.fullmatch(parameter):
+                # The name (from the fixed vocabulary above) goes into the kind, so the
+                # refusal can say which parameter to remove; the value never does.
+                start = text.find(name)
+                findings.append(
+                    Finding(f"{URL_PARAMETER}:{parameter}", Sensitivity.CRITICAL, start, start + 1)
+                )
+        return _result(findings)
+
+    def check_address(
+        self, url: str, *, destination: str, ceiling: Sensitivity
+    ) -> SensitivityResult:
+        """``check`` for a web address: raises before anything is sent to ``destination``."""
+        result = self.classify_address(url)
+        if exceeds(result.level, ceiling):
+            raise EgressBlockedError(result, destination, ceiling)
+        return result
+
+
+URL_PARAMETER = "credential:url_parameter"
+
+
+def address_refusal(result: SensitivityResult, which: str = "the address") -> str:
+    """Why an address may not be sent, in words that say how to fix it. Kinds only.
+
+    A credential-named query parameter is named, with what to do: removing it lets the
+    fetch go ahead (a ``?code=`` link is often innocent). Anything else is stated as
+    never leaving the machine.
+    """
+    parameters = sorted(
+        kind.split(":", 2)[2] for kind in result.kinds if kind.startswith(f"{URL_PARAMETER}:")
+    )
+    others = [kind for kind in result.kinds if not kind.startswith(URL_PARAMETER)]
+    parts = []
+    if others:
+        parts.append(f"{which} carries {', '.join(others)}, which never leaves this machine")
+    if parameters:
+        named = ", ".join(f"'{name}'" for name in parameters)
+        one = len(parameters) == 1
+        parts.append(
+            f"{which} has a parameter{'' if one else 's'} named like a credential ({named}); "
+            f"remove {'it' if one else 'them'} from the address and the fetch can go ahead"
+        )
+    return "; ".join(parts)
+
+
+# A query parameter whose name says it carries a credential, whatever its value looks like.
+_CREDENTIAL_PARAMETER = re.compile(
+    r"(?:x-amz-)?(?:session(?:_?id)?|sid|sig|signature|auth|authorization|code|otp|ticket|"
+    r"jwt|bearer|key|apikey|api_key|access_?key|credential|refresh(?:_token)?|id_token|"
+    r"client_secret|passcode|pin|token|password|pwd|secret)"
+)
+
+
+def _result(findings: list[Finding]) -> SensitivityResult:
+    level = max((f.level for f in findings), key=_RANK.__getitem__, default=Sensitivity.NORMAL)
+    return SensitivityResult(level=level, findings=tuple(findings))

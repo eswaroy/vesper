@@ -56,6 +56,9 @@ DESTINATION_WORDS = ("into", "to", "as", "in")
 # "convert this to word or pdf" offers two destinations and must be asked about, so a
 # conjunction after a destination keeps counting as one.
 CONJUNCTIONS = ("or", "and", "or,", "and,", ",")
+# Every ambiguity is reported with this prefix, and a default never papers over one: a
+# default applies when the request says nothing, not when it says two things.
+AMBIGUOUS = "the request names more than one"
 _PATH_LIKE = re.compile(r"""["']([^"']+)["']|(\S*[/\\]\S+|\S+\.[A-Za-z0-9]{1,6})""")
 _TRAILING = ".,;:!?)]}"
 
@@ -96,9 +99,9 @@ def extract(spec, text: str, *, cwd: Path | None = None) -> Extraction:
             params[name] = value
             notes.append(note)
             continue
-        if "default" in prop and name not in required:
+        if "default" in prop and name not in required and not problem.startswith(AMBIGUOUS):
             continue  # the spec already says what to do without it
-        if name in required:
+        if name in required or problem.startswith(AMBIGUOUS):
             missing.append(name)
             problems.append(problem or f"{name} was not in the request")
 
@@ -131,22 +134,203 @@ def _value_for(
             return None, "", f"the request names no {kind} for {name}"
         return str(candidate), f"{name}: {candidate}", ""
 
+    if source == "folder_in_request":
+        # A folder written out wins; otherwise a known folder named in words ("my
+        # downloads"), located by Windows itself, never assumed to be ~/Downloads.
+        candidate = paths.take(directory=True)
+        if candidate is not None:
+            return str(candidate), f"{name}: {candidate}", ""
+        from vesper.capabilities.actions import known_folders
+
+        named = known_folders.named_in(text)
+        if len(named) > 1:
+            return None, "", f"{AMBIGUOUS} folder ({', '.join(named)})"
+        if named:
+            located = known_folders.location(named[0])
+            if located is None:
+                return None, "", f"Windows does not say where your {named[0]} folder is"
+            return str(located), f"{name}: your {named[0]} folder ({located})", ""
+        if paths.rejected:
+            return None, "", f"{paths.rejected[0]} is not a folder in {cwd}"
+        return None, "", f"the request names no folder for {name}"
+
+    if source == "choice_in_request":
+        return _choice(name, prop, text)
+
+    if source == "term_in_request":
+        term = _term(text, paths.consumed)
+        if term is None:
+            return None, "", f"the request does not say what to look for ({name})"
+        return term, f"{name}: {term!r}", ""
+
+    if source == "url_in_request":
+        urls = _urls_in(text)
+        if len(urls) > 1:
+            return None, "", f"{AMBIGUOUS} address ({', '.join(urls)})"
+        if not urls:
+            return None, "", f"the request names no web address for {name}"
+        return urls[0], f"{name}: {urls[0]}", ""
+
+    if source == "paper_in_request":
+        papers = _papers_in(text)
+        if len(papers) > 1:
+            return None, "", f"{AMBIGUOUS} paper ({', '.join(papers)})"
+        if not papers:
+            return None, "", f"the request names no paper for {name} (an arXiv id or address)"
+        return papers[0], f"{name}: {papers[0]}", ""
+
     if source == "format_in_request":
         allowed = [str(choice) for choice in prop.get("enum", [])]
         usable = [value for value in formats.values if not allowed or value in allowed]
         if not usable:
             return None, "", f"the request does not say which format for {name}"
         if len(set(usable)) > 1:
-            return None, "", f"the request names more than one format ({', '.join(usable)})"
+            return None, "", f"{AMBIGUOUS} format ({', '.join(usable)})"
         return usable[0], f"{name}: {usable[0]} (from {formats.word_for(usable[0])})", ""
 
     return None, "", ""
+
+
+def _choice(name: str, prop: dict, text: str) -> tuple[Any, str, str]:
+    """An enum value written as words: ``type_and_date`` is "type and date".
+
+    The longest phrase wins where one contains another, so "by type and date" is one
+    choice, not "type" and "date"; ``x_and_y`` also matches "y and x". Two distinct
+    choices ("by type or date") are a question, and no choice leaves the default.
+    """
+    lowered = text.lower()
+    spans: list[tuple[int, int, str]] = []
+    for value in prop.get("enum", []):
+        words = str(value).replace("_", " ")
+        phrases = {words}
+        if " and " in words:
+            first, second = words.split(" and ", 1)
+            phrases.add(f"{second} and {first}")
+        for phrase in phrases:
+            for match in re.finditer(rf"(?<![\w]){re.escape(phrase)}(?![\w])", lowered):
+                spans.append((match.start(), match.end(), str(value)))
+    kept = {
+        value
+        for start, end, value in spans
+        if not any((s <= start and end <= e) and (e - s) > (end - start) for s, e, _ in spans)
+    }
+    if not kept:
+        return None, "", f"the request does not say which {name}"
+    if len(kept) > 1:
+        return None, "", f"{AMBIGUOUS} {name} ({', '.join(sorted(kept))})"
+    value = kept.pop()
+    return value, f"{name}: {value}", ""
+
+
+_QUOTED = re.compile(r"""["“]([^"”]+)["”]|'([^']+)'""")
+_TERM_MARKER = re.compile(
+    r"\b(?:mentions?|mentioning|containing|contains?|contain|with the words?|about|named|called"
+    r"|titled|for)\s+",
+    re.IGNORECASE,
+)
+# Where a term ends: "... in my downloads", "... in C:\\docs", or the end of the request.
+_TERM_END = re.compile(
+    r"\s+(?:in|inside|under|within|from)\s+(?:(?:my|the|this|that)\s+)?(?:[\w-]+\s+){0,2}?"
+    r"(?:folder|folders|downloads|desktop|documents|pictures|music|videos|files|directory|drive)\b"
+    r"|\s+(?:in|inside|under|within|from)\s+[A-Za-z]:[\\/]"
+    r"|[?.!]*\s*$",
+    re.IGNORECASE,
+)
+_TERM_FILLER = re.compile(
+    r"^(?:(?:the|a|an|any|some|word|words|term|phrase|text|string)\s+)+", re.IGNORECASE
+)
+
+
+def _term(text: str, path_tokens: set[str]) -> str | None:
+    """What to look for: a quoted phrase, else the words after the last marker word.
+
+    "search my files for the one that mentions the invoice" looks for "invoice": the last
+    marker is the most specific. A quoted phrase that is an existing path is the folder,
+    not the term. Nothing found is a question, never a guess.
+    """
+    for match in _QUOTED.finditer(text):
+        quoted = (match.group(1) or match.group(2) or "").strip()
+        if quoted and quoted not in path_tokens:
+            return quoted
+    markers = list(_TERM_MARKER.finditer(text))
+    if not markers:
+        return None
+    rest = text[markers[-1].end() :]
+    end = _TERM_END.search(rest)
+    term = _TERM_FILLER.sub("", rest[: end.start()] if end else rest).strip(" \"'")
+    return term or None
+
+
+# A web address written out: with a scheme, or starting "www.". Closing punctuation and
+# brackets are the sentence's, not the address's.
+_URL = re.compile(r"""\b(?:https?://|www\.)[^\s<>"'“”]+""", re.IGNORECASE)
+_URL_TRAILING = ".,;:!?)]}>'\""
+
+
+def _urls_in(text: str) -> list[str]:
+    """Every distinct web address in ``text``, in order; "www." gains ``https://``."""
+    found: list[str] = []
+    for match in _URL.finditer(text):
+        url = match.group()
+        while url and url[-1] in _URL_TRAILING:
+            if url[-1] == ")" and url.count("(") >= url.count(")"):
+                break  # ".../Python_(language)" keeps its own bracket
+            url = url[:-1]
+        if url.lower().startswith("www."):
+            url = f"https://{url}"
+        if url not in found:
+            found.append(url)
+    return found
+
+
+# A paper named by identifier: arXiv ("1706.03762", "arXiv:1706.03762v5", "hep-th/9901001")
+# or a DOI. Addresses are read first, so an id inside an arXiv address is not counted twice.
+_ARXIV_ID = re.compile(
+    r"(?<![\w./])(?:arxiv:\s*)?(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+(?:\.[A-Z]{2})?/\d{7}(?:v\d+)?)"
+    r"(?![\w.]|/)",
+    re.IGNORECASE,
+)
+_ARXIV_ADDRESS = re.compile(r"arxiv\.org/(?:abs|pdf|html)/([^\s?#]+?)(?:\.pdf)?/?$", re.IGNORECASE)
+_DOI_ID = re.compile(r"\b10\.\d{4,9}/[^\s\"'<>]+")
+
+
+def _papers_in(text: str) -> list[str]:
+    """Every distinct paper ``text`` names: arXiv ids and addresses, DOIs, other addresses.
+
+    Deliberately not a guess at a title: "the attention paper" names nothing, and a
+    question is better than the wrong paper.
+    """
+    found: list[str] = []
+    seen: set[str] = set()
+
+    def add(shown: str, key: str) -> None:
+        if key not in seen:
+            seen.add(key)
+            found.append(shown)
+
+    for url in _urls_in(text):
+        arxiv = _ARXIV_ADDRESS.search(url)
+        add(url, _arxiv_key(arxiv.group(1)) if arxiv else url)
+    rest = _URL.sub(" ", text)
+    for match in _ARXIV_ID.finditer(rest):
+        add(f"arXiv:{match.group(1)}", _arxiv_key(match.group(1)))
+    for match in _DOI_ID.finditer(rest):
+        doi = match.group().rstrip(_URL_TRAILING)
+        add(doi, doi.lower())
+    return found
+
+
+def _arxiv_key(identifier: str) -> str:
+    """One paper whatever its version: 1706.03762 and 1706.03762v5 are the same request."""
+    return "arxiv:" + re.sub(r"v\d+$", "", identifier.lower())
 
 
 def _infer_source(prop: dict) -> str | None:
     """No ``source`` in the spec: derive one from the shape of the property."""
     if prop.get("format") in {"file-path", "dir-path"}:
         return "path_in_request"
+    if prop.get("format") == "url":
+        return "url_in_request"
     if prop.get("enum"):
         return "format_in_request"
     return None
