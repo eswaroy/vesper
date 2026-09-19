@@ -288,12 +288,28 @@ def encrypt_store(
     plaintext = store.with_name(store.name + ".plaintext")
     if plaintext.exists():
         raise EncryptionError(f"{plaintext} exists from an earlier run; nothing was swapped")
-    for suffix in ("-wal", "-shm"):
-        sidecar = store.with_name(store.name + suffix)
-        if sidecar.exists():
-            sidecar.rename(plaintext.with_name(plaintext.name + suffix))
-    store.rename(plaintext)
-    staging.rename(store)
+    # The swap either completes or is undone: on Windows a file another program holds open
+    # cannot be renamed, and a half-swapped store (or a WAL separated from its database)
+    # is the one outcome this function must never leave behind.
+    moved: list[tuple[Path, Path]] = []
+    try:
+        store.rename(plaintext)
+        moved.append((store, plaintext))
+        for suffix in ("-wal", "-shm"):
+            sidecar = store.with_name(store.name + suffix)
+            if sidecar.exists():
+                target = plaintext.with_name(plaintext.name + suffix)
+                sidecar.rename(target)
+                moved.append((sidecar, target))
+        staging.rename(store)
+    except OSError as error:
+        for original, renamed in reversed(moved):
+            renamed.rename(original)
+        _discard(staging, trash)
+        raise EncryptionError(
+            f"the store could not be swapped ({type(error).__name__}): is it open in another "
+            "program (a second vesper, a database viewer)? Close it and run encrypt again"
+        ) from None
     try:
         _verify(store, key, expected, version, "the encrypted store in place")
     except BaseException:

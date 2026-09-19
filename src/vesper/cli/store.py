@@ -168,6 +168,12 @@ def _status(args: argparse.Namespace) -> int:
         print(
             f"exported   {exported[-1] if exported else 'NEVER: vesper store key export --to FILE'}"
         )
+        verified = _marker().get("verified", {}).get(fingerprint, [])
+        never = "NEVER: vesper store key verify --from FILE"
+        print(f"verified   {verified[-1] if verified else never}")
+        encrypted_at = _marker().get("encrypted_at")
+        if encrypted_at and encrypted_at.get("fingerprint") == fingerprint:
+            print(f"encrypted  at {encrypted_at['at']}")
     snapshots = sorted(backups.glob("traces-*.sqlite")) if backups.is_dir() else []
     for path in snapshots:
         kind = "encrypted" if db.is_encrypted(path) else "PLAINTEXT"
