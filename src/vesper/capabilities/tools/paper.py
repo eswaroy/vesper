@@ -88,6 +88,17 @@ def reference(text: str) -> Reference:
     raise PreconditionError(f"{text!r} is not an arXiv id, an arXiv address or a PDF address")
 
 
+def fetch_egress(paper: str, **_: object) -> list[tuple[str, str]]:
+    """What ``fetch`` sends, and where, for the gate to show. Refusals are the handler's."""
+    try:
+        ref = reference(paper)
+    except PreconditionError:
+        return []  # nothing will be sent: the handler refuses before connecting
+    if ref.kind == "arxiv":
+        return [(f"the arXiv id {ref.value} (for its record, then its PDF)", "export.arxiv.org")]
+    return [(f"the address {ref.value} (and any address it redirects to)", web._host(ref.value))]
+
+
 def fetch(paper: str, client=None, resolve=None) -> dict:
     """Fetch ``paper`` and write it as titled sections to ``<slug>.md`` beside its PDF.
 

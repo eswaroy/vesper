@@ -56,6 +56,7 @@ def make(capability_id, *, triggers=(), **overrides) -> CapabilitySpec:
 
 NETWORKED = {
     "requires_network": True,
+    "egress": "vesper.capabilities.tools.web:fetch_egress",
     "side_effects": "NETWORK",
     "max_sensitivity": "NORMAL",
 }

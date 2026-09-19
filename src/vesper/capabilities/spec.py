@@ -248,6 +248,9 @@ class CapabilitySpec:
     cost_model: CostModel
     max_sensitivity: Sensitivity
     requires_network: bool = False
+    # "module:function" returning what leaves the machine and where, from the parameters
+    # (Phase 2 step 6). Required for every networked capability that has a handler.
+    egress: str | None = None
     requires_secrets: tuple[str, ...] = ()
     preconditions: tuple[Mapping[str, Any], ...] = ()
     handler: Handler | None = None
@@ -335,6 +338,7 @@ class CapabilitySpec:
         )
 
         handler, steps = _executable(data, capability_class, problems)
+        egress = _egress(data.get("egress"), requires_network, handler, problems)
         smoke_test = _smoke_test(data.get("smoke_test"), problems)
 
         _cross_field_rules(
@@ -366,6 +370,7 @@ class CapabilitySpec:
             cost_model=cost_model,
             max_sensitivity=max_sensitivity,
             requires_network=requires_network,
+            egress=egress,
             requires_secrets=secrets,
             preconditions=preconditions,
             handler=handler,
@@ -378,7 +383,7 @@ class CapabilitySpec:
 _SPEC_KEYS = frozenset({
     "id", "version", "class", "status", "intent", "input_schema", "output_schema",
     "preconditions", "side_effects", "reversible", "confirmation", "requires_network",
-    "requires_secrets", "max_sensitivity", "cost_model", "verifier", "smoke_test",
+    "egress", "requires_secrets", "max_sensitivity", "cost_model", "verifier", "smoke_test",
     "handler", "steps",
 })  # fmt: skip
 
@@ -600,6 +605,28 @@ def _cost_model(value: Any, problems: _Problems) -> CostModel:
         problems.add("cost_model.runs_local must be true or false")
         runs_local = True
     return CostModel(float(money), int(p50 or 0), int(p95 or 0), runs_local)
+
+
+def _egress(value: Any, requires_network: bool, handler: Any, problems: _Problems) -> str | None:
+    """What a networked capability sends, and where: a function the gate can show.
+
+    Required whenever ``requires_network`` is true and there is a handler, so nothing
+    reaches the confirmation gate unable to say what leaves the machine. A COMPOSITE has
+    no handler; its steps each say their own.
+    """
+    if value is None:
+        if requires_network and handler is not None:
+            problems.add(
+                "egress is required when requires_network is true: name a "
+                "'module:function' that returns what leaves the machine and where"
+            )
+        return None
+    if not isinstance(value, str) or not _ENTRYPOINT.fullmatch(value):
+        problems.add(f"egress {value!r} must look like 'module.path:function'")
+        return None
+    if not requires_network:
+        problems.add("egress is declared but requires_network is false")
+    return value
 
 
 def _executable(
