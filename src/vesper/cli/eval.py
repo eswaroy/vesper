@@ -12,20 +12,11 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from vesper.capabilities.registry import Registry, RegistryError, default_cache
 from vesper.cli.console import tolerant_stdout
-from vesper.core.paths import data_dir
-from vesper.eval import (
-    DEFAULT_GOLDEN,
-    GoldenSetError,
-    check_against_registry,
-    format_report,
-    load_golden,
-    run_eval,
-)
-from vesper.eval.sensitivity import format_sensitivity, score_sensitivity
-from vesper.eval.side_effects import format_side_effects, score_side_effects
-from vesper.memory.traces import default_db_path
+
+# Everything heavy (the registry, the golden-set machinery, the sensitivity and side-effect
+# scorers, the trace store) is imported inside `_run`, so building the parser costs nothing:
+# `vesper --version` and every other command used to pay about 0.55 s for this module alone.
 
 
 def register(subparsers: Any) -> None:
@@ -38,7 +29,10 @@ def register(subparsers: Any) -> None:
         "for clarification is reported but does not fail the command.",
     )
     parser.add_argument(
-        "--golden", type=Path, default=DEFAULT_GOLDEN, help="golden set file to run"
+        "--golden",
+        type=Path,
+        default=None,
+        help="golden set file to run (default: the one shipped with vesper)",
     )
     parser.add_argument(
         "--only", metavar="PREFIX", default="", help="only entries whose id starts with PREFIX"
@@ -60,8 +54,22 @@ def register(subparsers: Any) -> None:
 
 def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
+    from vesper.capabilities.registry import Registry, RegistryError, default_cache
+    from vesper.core.paths import data_dir
+    from vesper.eval import (
+        DEFAULT_GOLDEN,
+        GoldenSetError,
+        check_against_registry,
+        format_report,
+        load_golden,
+        run_eval,
+    )
+    from vesper.eval.sensitivity import format_sensitivity, score_sensitivity
+    from vesper.eval.side_effects import format_side_effects, score_side_effects
+    from vesper.memory.traces import default_db_path
+
     try:
-        golden = load_golden(args.golden)
+        golden = load_golden(args.golden or DEFAULT_GOLDEN)
     except GoldenSetError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

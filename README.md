@@ -7,7 +7,7 @@ A personal capability router over deterministic tools, OS actions and a tiered m
 - **Environment findings:** [`documents/week0-spike-results.md`](documents/week0-spike-results.md)
 - **State of the build:** [`documents/phase-0-1-state-of-the-build.md`](documents/phase-0-1-state-of-the-build.md) — what Phases 0 and 1 shipped, every measurement, and the decisions behind them
 
-**Status:** Phase 1 complete — the capability spine works end to end.
+**Status:** Phases 0-2 built and on `main` (Phase 2's exit is the owner's real-use test); eight more tier-1 capabilities added under the owner's written decision ([the record](documents/capability-expansion.md)).
 
 ```powershell
 .venv\Scripts\vesper.exe "convert report.pdf to word"
@@ -49,8 +49,8 @@ Type what you want. No subcommand, because the request is the point.
 .venv\Scripts\vesper.exe --out . "convert notes.md to docx"  # copy the result here too
 ```
 
-Two more things it does, on your say-so (each shows the change first, asks, and `vesper undo`
-puts it back):
+More things it does, on your say-so (each shows the change first and asks; `vesper undo` puts
+back everything except opening a program):
 
 ```powershell
 & $vesper "create a new folder called Projects on my desktop"
