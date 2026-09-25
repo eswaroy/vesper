@@ -450,6 +450,7 @@ def _print_displayed(display: str, value: Any) -> None:
                 item["operation"],
                 Path(item["target"]),
                 Path(item["source"]) if item.get("source") else None,
+                size=item.get("bytes"),
             )
             for item in value
         ]
