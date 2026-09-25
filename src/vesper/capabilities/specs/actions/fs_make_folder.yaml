@@ -1,0 +1,94 @@
+# fs.make_folder — make one new folder wherever the person says. Not in the plan's twelve:
+# added on the owner's written decision of 2026-09-25 (documents/capability-expansion.md).
+#
+# Tier 1 (pathlib and the undo journal). It makes a NEW folder only: one that exists is a
+# refusal, and so is a missing parent, which is named rather than built (a mistyped path
+# must not grow a tree). It asks first (CONFIRM), shows the folder, and `vesper undo`
+# removes it again (only while it is still empty).
+id: fs.make_folder
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Create a new empty folder at a path or in a named folder such as the desktop or documents
+  # "how do I create a folder in windows" asks for words and changes nothing, so it must
+  # not make one. Offered only when the request contains an instruction.
+  mood: instruction
+  examples:
+    - create a new folder called Projects on my desktop
+    - make a folder named Invoices in my documents
+    - create a folder at D:\Work\Reports
+    - make a new folder in my downloads called old stuff
+    - mkdir D:\Work\Backups
+    - add a folder called Photos 2026 in my pictures
+    - create a directory named backups on my desktop
+    - make me a new empty folder here called drafts
+  triggers:
+    # An unambiguous "make a folder" with a name or a place after it. "create a folder
+    # structure for my project" and "make a folder of ..." do not fire.
+    - regex: '\b(?:create|make|add)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?(?:new\s+)?(?:empty\s+)?(?:folder|directory)\s+(?:named|called|titled|in|on|at|inside|under|within|[A-Za-z]:[\\/]|["“''])'
+    - regex: '(?:^|\s)mkdir\s+\S'
+  anti_examples:
+    - organise my downloads by type and date
+    - tidy up my desktop
+    - search my documents for the invoice
+    - find the folder that has my tax files
+    - convert this folder of pdfs to word
+    - I need this file in a different format
+    - turn a notes file into another kind of document
+    - how do I create a folder in windows
+    - what is the difference between a folder and a directory
+    - write a note in a text file
+    - bundle this project folder into one file I can paste
+
+input_schema:
+  type: object
+  required: [path]
+  properties:
+    path:
+      type: string
+      format: dir-path  # absolute; must not exist yet, so no must_exist
+      source: new_path_in_request  # a full path, or a name plus "on my desktop" and the like
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    applied: {type: array, display: changes}
+    skipped: {type: array, display: skipped}
+    journal: {type: string, display: hidden}
+    folders_created: {type: integer}
+
+preconditions: []  # the plan checks the parent and the name against the disk, and says why
+
+side_effects: FILESYSTEM_WRITE  # a new folder only: nothing is moved, changed or deleted
+reversible: true                # journalled; `vesper undo` removes it while it is empty
+confirmation: CONFIRM           # shows the folder and asks; no autonomy dial yet
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-09-25: plan + journalled apply + verification through the executor, 30 runs
+# on a scratch folder: p50 8.6 ms, p95 10.1 ms (documents/capability-expansion.md).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 9
+  latency_ms_p95: 11
+  runs_local: true
+
+verifier:
+  - changes_are_journalled
+  - changes_took_effect
+  - every_planned_change_applied
+  - folder_created_where_asked
+
+# A smoke run must use a scratch parent: it makes a folder.
+smoke_test:
+  fixture: tests/fixtures/organise_sample
+  expect: {folders_created: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.create:make_folder
+  sandbox: false  # an ACTION needs the real filesystem; reviewed instead (action-safety)
+  timeout_s: 30

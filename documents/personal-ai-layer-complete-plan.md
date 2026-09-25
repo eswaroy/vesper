@@ -5,7 +5,7 @@
 **Hardware:** ASUS Zenbook Duo UX482 · i7-1165G7 · 16GB LPDDR4X · Iris Xe · Windows 11
 **Compute:** Free Google Colab (T4) + Kaggle (30 GPU-hr/week) · 400GB Google Drive
 **Horizon:** 12 months, part-time (~10–15 hrs/week)
-**Revision:** 2 (2026-09-15) — eight corrections applied to Sections 12, 14, 22, 27, 30, 32, 33, 36, 39 and 41. Rationale in `documents/vesper-build-plan.md`, Part A
+**Revision:** 3 (2026-09-19) — seven additions on models and adapters, to Sections 12, 28, 31, 34 and 35, marked *(rev 3)*: model & adapter registry, admission gate, community-adapter policy, technology rows, specialist serving, hardware trigger, Drive's role. Revision 2 (2026-09-15) — eight corrections to Sections 12, 14, 22, 27, 30, 32, 33, 36, 39 and 41. Rationale for both in `documents/vesper-build-plan.md`, Part A
 
 ---
 
@@ -659,7 +659,7 @@ Roughly 30 tested Excel operations, each an individually verified tool, with the
 |---|---|---|---|---|
 | **Local** | Qwen2.5-1.5B-Instruct Q4_K_M, llama.cpp + Vulkan | $0 | 18–25 tok/s, 2–3s prefill on 1K | Privacy-CRITICAL only; parameter extraction; short rewriting |
 | **Hosted small** | Llama-3.1-8B / Qwen2.5-7B on Groq, Together, DeepInfra | ~$0.10–0.30/M tok | 20–100× your laptop | General cheap tier, extraction, disambiguation, plan drafting |
-| **Your specialist** | LoRA adapters on hosted base models | near base price | same | Distilled domain tasks |
+| **Your specialist** | LoRA adapters — **where they run is decided when the first one qualifies** *(rev 3)* | see below | see below | Distilled domain tasks |
 | **Frontier** | Claude / GPT class | $3–15/M tok | 1–5s TTFT | Hard reasoning, long context, planning, capability generation |
 
 ### Why local generation is capped at 1.5B
@@ -678,6 +678,27 @@ Roughly 30 tested Excel operations, each an individually verified tool, with the
 **When to build the local tier (rev 2).** Not in Phase 3. Its only unique job is privacy-CRITICAL requests that need a model, and you do not know that volume until the bootstrap analysis and a few months of traces exist. Decide in Phase 5: build it if CRITICAL model-needing requests show up in real numbers; otherwise skip it and let hosted small + frontier cover everything else. **Until a local tier exists, a CRITICAL request that needs a model is refused with a clear message — it is never escalated off-machine.** Tools, actions and retrieval still serve CRITICAL data normally.
 
 **Unaffected by all of this** — every discriminative model runs comfortably on CPU: bge-small embedding ~15ms, MiniLM cross-encoder ~25ms, GBT/LR heads <1ms, small NLI ~30ms. The infrastructure that makes this project interesting is not GPU-bound.
+
+### Where the specialist tier runs *(rev 3)*
+
+The table above once said "LoRA adapters on hosted base models, near base price". That assumed a paid host the budget never provided for: **the free tiers vesper uses (Google AI Studio, Groq) do not serve custom LoRA adapters.** A specialist therefore runs in one of two places, chosen when the first one qualifies (≥ 500 verified examples in one cluster, Section 30 item 14) — not before:
+
+| Venue | Condition | Notes |
+|---|---|---|
+| **Paid multi-LoRA host** | Its *measured* cost for the specialist's real traffic fits inside the $20/month cap alongside everything else | Adapters on a shared base are cheap to serve; the base's hourly or per-token price is what counts |
+| **Local** | The base is ≤ 1.5B (3B only if marginal latency is acceptable) on this hardware | Same limits as the local tier above; merged-and-quantized via the export pipeline (Section 31) |
+
+If neither holds, the specialist is **not built**: hosted small and frontier keep the task, and the training data is kept for when one does. A specialist is admitted only through the admission gate (Section 28).
+
+### When to revisit local models and adapters *(rev 3)*
+
+The 1.5B cap is a fact about **this laptop**, not a design preference. Revisit the local tier — a 7–14B base, several LoRA adapters hot-swapped on one base, and third-party adapters as candidates — when **a GPU with ≥ 12 GB of VRAM becomes available** (desktop or external GPU). At that point, and only then:
+
+- measure load time, adapter-switch time, tokens/s and RAM against the per-stage latency budgets (Section 6);
+- choose one base per model family and keep adapters referencing it, never a copy of the base per adapter;
+- run every candidate through the admission gate (Section 28), against the tier it would displace.
+
+Until then, **specialisation comes from tools, rules, retrieval and constrained decoding** (Section 35), and model quality from the hosted tiers.
 
 ## 13. COMPOSITE
 
@@ -1227,6 +1248,63 @@ Every promotion — a capability, a spec change, a model adapter — writes a ma
 
 `vesper rollback capability doc.convert` restores the previous version, re-embeds the registry, and logs the rollback. Same for model adapters. Keep the last three versions of everything.
 
+### Model and adapter registry *(rev 3)*
+
+Section 31 ends with "register in model registry"; this is that registry. One record per model or adapter vesper can call — a hosted model, a local GGUF, your own LoRA, or a third-party one — so every tier is tracked the same way, and the provider pins now in `core/provider_config.py` move into it when the first model artifact lands.
+
+```yaml
+id: extractor-lora-v2
+kind: adapter                       # model | adapter
+base: Qwen/Qwen2.5-1.5B-Instruct    # adapters only
+base_revision: <exact commit hash>  # an adapter on the wrong base fails silently
+source: own                         # own | third_party | provider
+format: gguf-q4_k_m                 # safetensors | gguf-<quant> | hosted
+size_bytes: 986000000
+requires: {ram_gb: 1.5, vram_gb: 0}
+license: {weights: apache-2.0, training_data: own-traces}
+evidence: strong                    # strong | moderate | weak | unknown
+eval:                               # vesper's own golden slice, never the card's numbers
+  slice: param-extraction-v1
+  against: hosted-small             # the tier it would displace
+  delta: {accuracy: "+0.06", p95_ms: "-900", cost_per_1k: "-$0.20"}
+status: production                  # candidate | experimental | production | retired
+manifest: manifests/extractor-lora-v2.json
+```
+
+**Evidence grades** say how far a number can be trusted: *strong* — measured by vesper on its golden set; *moderate* — reproducible but self-reported; *weak* — model-card claims; *unknown* — nothing. Only *strong* can reach `production`.
+
+### The admission gate for models and adapters *(rev 3)*
+
+Nothing reaches `production` because it looks promising. Every model and adapter — your own or third-party — passes, in order:
+
+```text
+compatibility   exact base revision loads; tokenizer and chat template match
+      ↓
+golden slice    beats THE TIER IT WOULD DISPLACE on vesper's own slice
+      ↓         (not merely the bare base: beating a 1.5B base is easy, beating
+      ↓          the hosted tier that already serves the task is the bar)
+latency/memory  within the stage budget (Section 6) and the RAM left after Windows
+      ↓
+failures        every miss on the slice read and classified
+      ↓
+decision        production | experimental | reject, written to the manifest
+```
+
+For your own LoRAs the parity check (Section 31) still runs after merging and quantizing — it answers "did quantization hurt?", the gate answers "was it worth having?". Both are required.
+
+### Third-party adapters *(rev 3)*
+
+Published adapters (Hugging Face, GitHub, paper releases) are **untrusted until proven**, in the spirit of invariant 7, and enter only as `candidate`:
+
+- **Exact base match.** The base model *and revision* must be the ones the adapter was trained on.
+- **safetensors only.** Pickle-format weights can run code when loaded; they are refused.
+- **Licenses checked twice** — the base model's and the training data's. Adapters often inherit non-commercial or use-restricted terms.
+- **Benchmarks are author claims** (`evidence: weak` at best) until vesper measures them. Public text-to-SQL, coding and tool-use scores carry benchmark-leakage risk; only the golden slice decides.
+- **Pinned by content hash**, like every other artifact, so an upstream change cannot alter what runs.
+- **Obsolescence is expected.** Base families turn over roughly twice a year and adapters do not transfer between bases; a third-party adapter is retired, not ported, when its base is.
+
+**Adapters are never the default for general work.** They earn a place only for a narrow, repeated task with a fixed output format, and on this hardware only through the specialist venues in Section 12.
+
 ## 29. Cold-start bootstrap
 
 The system is uselessly generic for its first month. Fix that on day one by importing history.
@@ -1302,7 +1380,7 @@ Ranked by (value × feasibility) ÷ effort. Every one runs on CPU at inference; 
 
 **13. Composite Miner** — frequent-sequence mining over plan traces; proposes COMPOSITE registration for chains occurring ≥5 times
 
-**14. Domain-Distilled Specialist** — LoRA 1.5–3B, hosted. Needs ≥500 verified examples in one cluster
+**14. Domain-Distilled Specialist** — LoRA 1.5–3B. Needs ≥500 verified examples in one cluster. Runs on a paid multi-LoRA host within the budget cap, or locally at ≤ 1.5B; if neither fits, it is not built (Section 12, *rev 3*). Ships only through the admission gate (Section 28)
 
 **15. Retrieval-Necessity Classifier** — LR on embeddings, trained on ablation runs. Skips retrieval on the majority of requests
 
@@ -1375,6 +1453,12 @@ LoRA adapter (Kaggle)
 ```
 
 **The parity check is not optional.** Without it you will ship a quantization that silently degraded output quality and spend a week blaming the router.
+
+### What Google Drive is for *(rev 3)*
+
+Drive (400 GB) is **cold storage**: training checkpoints, run manifests, archived weights and adapters, and trace-store snapshots. **Nothing runs from it.** Inference loads weights from the laptop's local disk into RAM, and live SQLite files never sit in a synced folder (sync corrupts a database mid-write). So the constraint that shapes the model ecosystem is **compute and local disk, not Drive capacity** — 400 GB would hold dozens of 7B models this laptop cannot run usefully (Section 12).
+
+Storage rules: one base per model family, with adapters referencing it rather than a copy of the base each; the last three versions of everything (Section 28) and nothing older; quantized variants kept only if they passed the parity check; a local disk budget checked before any download, since the SSD, not Drive, fills first.
 
 ## 32. Evaluation framework
 
@@ -1487,7 +1571,9 @@ Deterministic-vs-learned allocation prediction · dual-flywheel longitudinal mea
 | **Building 50 capabilities up front** | Build 12, log traffic, let the gap detector pick the rest |
 | **Multi-agent debate / default ensembles** | 3–5× cost, marginal inconsistent gains, hard to debug |
 | **Dashboards before data** | sqlite3 and a notebook until the queries stabilise |
-| **Local 3B/7B general tier** | Hardware. See Section 12 |
+| **Local 3B/7B general tier** | Hardware. See Section 12, which also says when to revisit it *(rev 3)* |
+| **Adapters as the default for general work** *(rev 3)* | On this hardware they would run on a weaker base than the free hosted tier: lower quality *and* higher latency. Adapters are for narrow, repeated, fixed-format tasks only, through the admission gate (Section 28) |
+| **A catalogue of third-party adapters** *(rev 3)* | Surveying adapters by domain goes stale within months and invites trusting model-card numbers. Candidates enter one at a time, when a specific task and a golden slice exist |
 | **Prompt rewriting before frontier calls** | A weak model rewriting input for a strong one is usually net-negative |
 | **Multi-user / team features** | Single-user overfitting is your entire advantage. Don't dilute it |
 
@@ -1511,8 +1597,21 @@ Deterministic-vs-learned allocation prediction · dual-flywheel longitudinal mea
 | Answer quality scoring | **Small fine-tuned cross-encoder** | Needs joint attention, but it's scoring not generation — 22–100M suffices |
 | Groundedness | **Fine-tuned NLI** | Purpose-built, tiny, fast |
 | Parameter extraction, query rewriting | **LoRA 1.5B + grammar constraints** | Generative but narrow and short |
-| Domain-specialised generation | **LoRA 1.5–3B, hosted** | Where distillation pays off |
+| Domain-specialised generation | **LoRA 1.5–3B** (venue: Section 12) | Where distillation pays off — on your own verified data |
 | Planning, tool-code generation, hard reasoning | **Frontier** | What they're for. One-time generation cost amortises forever |
+
+**Tasks that tempt an adapter and should not get one** *(rev 3)* — each already has a lower level that clears the bar:
+
+| Task | Level | Why not an adapter |
+|---|---|---|
+| Structured output (JSON, YAML, typed plans, tool arguments) | **Constrained decoding** — JSON Schema / GBNF, native structured output | Malformed output becomes impossible, not just less likely |
+| Choosing which tool to call | **Bi-encoder + rules** (the resolver) | vesper's tool choice is deterministic; the model never picks tools |
+| Arithmetic, algebra, statistics | **Python / SymPy as a tool** + a reasoning model | A computed answer is exact; a tuned model is only likelier to be right |
+| Code security review | **Semgrep / Bandit / pip-audit**; a model only triages findings | Deterministic scanners are precise and explain themselves |
+| Text-to-SQL | **Execute, check against the schema, repair** | The database is the verifier; public SQL-adapter scores carry benchmark-leakage risk |
+| Data analysis, notebooks | **Sandboxed Python loop** (run → observe → repair) | The work is execution, not a style of text |
+| Screenshot or mock-up → frontend code | **Hosted vision model** | Needs a multimodal model this laptop cannot run; a text-only LoRA cannot see |
+| Teaching, explanations | **Prompting + retrieval** | Tone is cheap to prompt; an adapter adds a model to maintain |
 
 **The heuristic:** discriminative task (classify, score, rank, match) → small model on frozen features. Generative task → small LLM minimum. Deterministic task → no model at all. The most common architectural mistake in systems like this is using generation where a function call would do.
 

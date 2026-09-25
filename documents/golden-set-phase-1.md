@@ -96,6 +96,26 @@ comparison.** Version 3: 57 entries (43 dispatch, 14 not) — routing 93.0% (53/
 recall@1 95.3% (41/43), false dispatch 0.0%, refusal 85.7% (12/14), clarify 5.3%, 14/14
 executed and verified, 0 model calls.
 
+## Version 4 — 2026-09-25, capability expansion (a changed instrument)
+
+Eight entries added for `fs.make_folder` and `fs.write_text` (the owner's written decision,
+`documents/capability-expansion.md`); none of the earlier entries changed. The history holds no
+request to create a folder or a text file, so the phrasings are owner-supplied. 65 entries (48
+dispatch, 17 not) — routing 90.8% (59/65), recall@1 93.8% (45/48), false dispatch 0.0%, refusal
+82.4% (14/17), clarify 7.7%, 14/14 executed and verified, 0 model calls. **Numbers before
+and after this change are not a like-for-like comparison.** The first draft of `neg-19` tested
+the wrong thing and was replaced before it was committed; the record explains why.
+
+## Version 5 — 2026-09-25, capability expansion batch 2 (a changed instrument)
+
+`neg-14` ("open this document in word") flipped to expect `app.open` with the owner's approval
+(dispatch only; run for real it asks which document), `neg-20` ("how do I open excel from the
+start menu") added in its place in the refusal slice, and three `app.open` entries added
+(`opn-01..03`, owner-supplied: the history holds no request to open a file). 69 entries (52
+dispatch, 17 not) — routing 92.8% (64/69), recall@1 94.2% (49/52), false dispatch 0.0%,
+refusal 88.2% (15/17), clarify 5.8%, 14/14 executed and verified, 0 model calls. **Numbers
+before and after this change are not a like-for-like comparison.**
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage
