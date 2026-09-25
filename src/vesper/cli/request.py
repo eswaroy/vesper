@@ -30,6 +30,9 @@ EXIT_NEEDS_INPUT = 2
 EXIT_NOTHING_MATCHED = 4
 MAX_TRIES = 3
 CONFIRM_LIST_LIMIT = 30  # changes shown before asking
+# Said whenever a request could not be acted on, so the person knows it was not lost: it is
+# already in the trace store, and `vesper gaps` groups it with the others like it.
+WISH_NOTE = "Noted on your wish list: `vesper gaps` shows what you have asked for that I cannot do."
 
 
 class AskThePerson:
@@ -235,57 +238,60 @@ def cmd_request(args: argparse.Namespace) -> int:
         print('error: nothing to do. Usage: vesper "convert report.pdf to word"', file=sys.stderr)
         return EXIT_NEEDS_INPUT
 
-    from vesper.capabilities.registry import Registry, RegistryError, default_cache
-    from vesper.cli import secrets as secrets_cli
-    from vesper.cli.capabilities import embedder_factory
-    from vesper.core.executor import Executor
-    from vesper.core.orchestrator import run_request
-    from vesper.memory.traces import TraceStore, TraceWriter
-    from vesper.safety.redaction import Redactor
-    from vesper.safety.secrets import VaultError
-    from vesper.safety.sensitivity import EgressGate
-
-    try:
-        # The vault only supplies known secret *values* to redact. Without it, patterns
-        # still mask keys; a locked vault must not stop local work.
-        gate = EgressGate(secrets_cli.vault_factory().redactor())
-    except VaultError:
-        gate = EgressGate(Redactor())
-
-    embedder = embedder_factory()
-    try:
-        registry = Registry.load(embedder=embedder, cache=default_cache())
-    except RegistryError as error:
-        print(f"error: {error}", file=sys.stderr)
-        return EXIT_FAILED
-
-    from vesper.safety.undo import UndoJournal
+    from vesper.cli.session import SessionError, open_session
 
     # The person typed --out, so resolving it against the working folder is reading what
     # they said, not guessing. Whether it exists is run_request's question to ask.
     deliver_to = (Path.cwd() / args.out.expanduser()).resolve() if args.out else None
-    with (
-        TraceWriter(redactor=gate.redactor) as writer,
-        TraceStore(writer.db_path) as store,
-        UndoJournal() as journal,
-    ):
-        outcome = run_request(
-            text,
-            registry=registry,
-            embedder=embedder,
-            executor=Executor(),
-            writer=writer,
-            store=store,
-            gate=gate,
-            cwd=Path.cwd(),
-            dry_run=args.dry_run,
-            disambiguator=AskThePerson(),
-            deliver_to=deliver_to,
-            journal=journal,
-            confirm=AskToConfirm(),
-            pre_approved=args.yes,
-        )
+    try:
+        with open_session("cli") as session:
+            outcome = run_in_session(
+                session,
+                text,
+                dry_run=args.dry_run,
+                deliver_to=deliver_to,
+                pre_approved=args.yes,
+            )
+    except SessionError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
     return _report(outcome, args)
+
+
+def run_in_session(
+    session: Any,
+    text: str,
+    *,
+    dry_run: bool = False,
+    deliver_to: Path | None = None,
+    pre_approved: bool = False,
+    confirm: Any = None,
+    disambiguator: Any = None,
+) -> Any:
+    """Hand one request to the request path with a loaded session's parts.
+
+    The one-shot command and the interactive shell both come through here, so a request
+    means the same thing whichever way it arrived.
+    """
+    from vesper.core.orchestrator import run_request
+
+    return run_request(
+        text,
+        registry=session.registry,
+        embedder=session.embedder,
+        executor=session.executor,
+        writer=session.writer,
+        store=session.store,
+        gate=session.gate,
+        cwd=Path.cwd(),
+        dry_run=dry_run,
+        disambiguator=disambiguator or AskThePerson(),
+        deliver_to=deliver_to,
+        journal=session.journal,
+        confirm=confirm or AskToConfirm(),
+        pre_approved=pre_approved,
+        entry_point=session.entry_point,
+    )
 
 
 # ------------------------------------------------------------------ what the person sees
@@ -303,11 +309,13 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
         print(f"Nothing here does that.\n  {resolution.reason}")
         _print_near_misses(resolution)
         note(f"[trace {short}]")
+        note(WISH_NOTE)
         return EXIT_NOTHING_MATCHED
 
     if outcome.status == "unavailable":
         print(f"That capability cannot run right now.\n  {resolution.reason}")
         note(f"[trace {short}]")
+        note(WISH_NOTE)
         return EXIT_NOTHING_MATCHED
 
     if outcome.status == "ambiguous":

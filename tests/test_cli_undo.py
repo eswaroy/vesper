@@ -51,3 +51,72 @@ def test_yes_undoes_and_lists_it_as_reversed(organised, capsys):
     assert (organised / "a.pdf").exists() and not (organised / "PDF").exists()
     main(["undo", "--list"])
     assert "reversed" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ numbered undo
+@pytest.fixture
+def two_tasks(home):
+    """Task op-1 filed a.pdf into PDF; the later task op-2 made an unrelated folder."""
+    files = home / "files"
+    files.mkdir()
+    (files / "a.pdf").write_bytes(b"a")
+    with UndoJournal() as journal:
+        journal.make_dir("op-1", files / "PDF")
+        journal.move("op-1", files / "a.pdf", files / "PDF" / "a.pdf")
+        journal.make_dir("op-2", files / "Other")
+    return files
+
+
+def test_the_list_is_numbered_newest_first_and_says_what_each_did(two_tasks, capsys):
+    assert main(["undo", "--list"]) == 0
+    out = capsys.readouterr().out
+    lines = [line for line in out.splitlines() if "op-" in line]
+    assert lines[0].split()[0] == "1" and "op-2" in lines[0] and "made folder Other" in lines[0]
+    assert lines[1].split()[0] == "2" and "op-1" in lines[1] and "moved a.pdf" in lines[1]
+    assert "vesper undo --nth N" in out
+
+
+def test_nth_undoes_that_task_and_leaves_the_later_one_alone(two_tasks, capsys):
+    assert main(["undo", "--nth", "2", "--yes"]) == 0
+    assert "Undid 2 of 2 change(s)." in capsys.readouterr().out
+    assert (two_tasks / "a.pdf").exists() and not (two_tasks / "PDF").exists()
+    assert (two_tasks / "Other").exists()
+
+
+def test_nth_out_of_range_says_how_many_there_are(two_tasks, capsys):
+    assert main(["undo", "--nth", "5", "--yes"]) == 2
+    assert "There is no operation 5" in capsys.readouterr().out
+    assert (two_tasks / "PDF" / "a.pdf").exists()
+
+
+def test_nth_on_a_task_already_undone_changes_nothing(two_tasks, capsys):
+    main(["undo", "--nth", "2", "--yes"])
+    capsys.readouterr()
+    assert main(["undo", "--nth", "2", "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert "already undone" in out and "Nothing to undo." in out
+
+
+def test_nth_cannot_be_combined_with_another_selector(two_tasks):
+    with pytest.raises(SystemExit):
+        main(["undo", "--nth", "1", "--last", "2"])
+
+
+def test_undoing_an_early_task_warns_when_a_later_one_touched_its_files(home, capsys):
+    files = home / "files"
+    files.mkdir()
+    (files / "a.pdf").write_bytes(b"a")
+    with UndoJournal() as journal:
+        journal.make_dir("early", files / "PDF")
+        journal.move("early", files / "a.pdf", files / "PDF" / "a.pdf")
+        journal.make_dir("late", files / "Archive")
+        journal.move("late", files / "PDF" / "a.pdf", files / "Archive" / "a.pdf")
+    assert main(["undo", "--nth", "2", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "1 later operation(s) also changed these files: late" in out
+    assert (files / "Archive" / "a.pdf").exists()  # a dry run changed nothing
+
+
+def test_an_unrelated_later_task_raises_no_warning(two_tasks, capsys):
+    assert main(["undo", "--nth", "2", "--dry-run"]) == 0
+    assert "later operation(s)" not in capsys.readouterr().out

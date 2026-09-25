@@ -58,6 +58,15 @@ are development runs**, made while building Phase 2 (dry runs, test fetches, und
 checks), not the owner's daily use. The baseline for the stop rule should start after the
 guided real-store session: `vesper usage --since <that day>`.
 
+## The window was restarted (2026-09-25)
+
+The move to a new Windows account left vesper unusable on 2026-09-21 to 24, so the first
+complete week could not reach the 5 days of 7 the exit needs. The exit window is now the two
+complete weeks 2026-09-28 to 2026-10-04 and 2026-10-05 to 2026-10-11, judged on 2026-10-12 with
+`vesper usage --since 2026-09-28 --by-capability`. The conditions are unchanged, and the
+capabilities added since (`documents/capability-expansion.md`) count as uses but not toward the
+conversion and organisation conditions. See `documents/phase-2-state-of-the-build.md`, update.
+
 ## Choices made under the standing rules
 
 - Every live request counts, whatever its outcome: a dry run or a question asked is use.

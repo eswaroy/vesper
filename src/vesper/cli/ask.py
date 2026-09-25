@@ -71,7 +71,7 @@ def cmd_ask(args: argparse.Namespace) -> int:
         print("error: nothing to ask. Usage: vesper ask <question>", file=sys.stderr)
         return 2
 
-    from vesper.core.orchestrator import ask
+    from vesper.memory.sqlite import StoreLockedError
     from vesper.memory.traces import TraceStore, TraceWriter
     from vesper.safety.secrets import VaultError
     from vesper.safety.sensitivity import EgressGate
@@ -85,22 +85,54 @@ def cmd_ask(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_FAILED
 
-    with (
-        TraceWriter(redactor=gate.redactor) as writer,
-        TraceStore(writer.db_path) as store,
-        http_client_factory() as client,
-    ):
-        outcome = ask(
-            text,
-            providers=[PROVIDERS[name] for name in names],
-            writer=writer,
-            store=store,
-            vault=vault,
-            gate=gate,
-            client=client,
-            on_text=_print_piece,
-        )
+    try:
+        with (
+            TraceWriter(redactor=gate.redactor) as writer,
+            TraceStore(writer.db_path) as store,
+            http_client_factory() as client,
+        ):
+            return run_ask(
+                text,
+                providers=[PROVIDERS[name] for name in names],
+                writer=writer,
+                store=store,
+                vault=vault,
+                gate=gate,
+                client=client,
+            )
+    except StoreLockedError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_FAILED
 
+
+def run_ask(
+    text: str,
+    *,
+    providers: Any,
+    writer: Any,
+    store: Any,
+    vault: Any,
+    gate: Any,
+    client: Any,
+    entry_point: str = "cli",
+) -> int:
+    """Ask a model, stream the answer, print the one-line summary, return an exit code.
+
+    The one-shot command and the interactive shell both come through here.
+    """
+    from vesper.core.orchestrator import ask
+
+    outcome = ask(
+        text,
+        providers=providers,
+        writer=writer,
+        store=store,
+        vault=vault,
+        gate=gate,
+        client=client,
+        on_text=_print_piece,
+        entry_point=entry_point,
+    )
     short_id = outcome.trace_id[:8]
     cascade = outcome.cascade
     if outcome.status == "answered" and cascade and cascade.completion:
@@ -124,12 +156,19 @@ def cmd_ask(args: argparse.Namespace) -> int:
     return EXIT_FAILED
 
 
+def latest_by_you(store: Any) -> dict[str, Any] | None:
+    """Your most recent request from any surface you speak to vesper on (typed, the shell,
+    and later voice), so `vesper rate` and the shell's :good and :bad find the right one."""
+    found = [store.latest_request(entry) for entry in ("cli", "shell", "voice")]
+    return max((row for row in found if row), key=lambda row: row["ts"], default=None)
+
+
 def cmd_rate(args: argparse.Namespace) -> int:
     from vesper.memory.traces import AmbiguousTraceIdError, TraceStore, TraceWriter
 
     with TraceStore() as store:
         try:
-            target = store.find_by_prefix(args.trace) if args.trace else store.latest_request("cli")
+            target = store.find_by_prefix(args.trace) if args.trace else latest_by_you(store)
         except (ValueError, AmbiguousTraceIdError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             return EXIT_FAILED

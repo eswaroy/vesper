@@ -315,10 +315,102 @@ document; `neg-24`, rewriting text is a model's job), nothing earlier changed.
 | Model-provider switching | Not a capability (see below) |
 
 **Not a capability:** switching model providers. `vesper ask --provider groq "..."` already
-exists; what is missing is convenience. Any change of a pinned model stays a measured decision
+exists; what was missing was convenience, and a way to measure quality (added in Batch 3 as
+`vesper models` and `vesper compare`, which are commands, not capabilities). Any change of a pinned model stays a measured decision
 in `core/provider_config.py`. `gemini-3.5-flash-lite` was chosen for time to first word (1.5 s
 against 17-20 s for the full Flash models on the free tier), not for answer quality; a new
 measurement on quality as well as latency is the way to change it.
+
+## Batch 3 — the Phase-2 polish: the prompt, the wish list, numbered undo, model choice, slides (2026-09-25)
+
+**The owner's decision.** After the first eight wishes were sorted by phase, the owner said to do
+every item tagged Phase 2 and to record the rest in the plan under the phase each belongs to
+("once we reach those phases we need to implement those capabilities"). That is the written
+approval for `pptx.create_from_markdown` (a capability beyond the starter twelve, under the limits
+above) and for the four front-end pieces below, which are commands, not capabilities. The others
+are in `documents/personal-ai-layer-complete-plan.md` Revision 4 (Section 33's table): nothing in
+this batch pre-builds a Phase 3, 4 or 7 item.
+
+| Item | What it is | Class |
+|---|---|---|
+| `vesper` (no arguments, at a terminal) and `vesper shell` | An interactive prompt: one request per line, the same `run_request` path, traced as `entry_point = shell`. The embedding model and registry load once (about 0.5 s), every later request is warm. `:undo`, `:gaps`, `:good`, `:bad`, `:ask`, `:models`, `:compare` work in place. A question no tool answers is offered to a model, and **asks first** | Front end |
+| `vesper gaps` | The wish list: requests that ended `no_capability` or `unavailable`, grouped by meaning (local embeddings), most-asked first, each with the closest capability and score, whether it wants a TOOL, an ACTION or a model, and whether it is a near miss (improve, do not build). Then the capabilities that stumbled. Reads existing columns; **writes nothing and adds no column**. `--days`, `--all`, `--json`, `--export` (private, under `data/reports/`) | Read-only view |
+| `vesper undo --list` / `--nth N` / `:undo N` | The list is numbered, newest first, and says what each task did ("made folder PDF; moved a.pdf"). `--nth 4` undoes that task, whichever it was; later tasks are left alone; when a later task touched the same files the plan says so before asking | Undo journal, unchanged |
+| `vesper models`, `vesper compare` | Which models exist and whether each has a key; and a **blind, randomised comparison**: each model answers the same question, the answers are shown as A/B, you pick, and only then are the names and timings shown. The verdict is stored on each answer's trace (`implicit_signals.compare`); `vesper models --results` reads them back. Aliases (`*-latest`) are refused; the same sensitivity gate as `ask` runs before anything leaves; **no pin changes** | Measurement instrument |
+| `pptx.create_from_markdown` | A PowerPoint deck from markdown text, one slide per heading. TOOL, tier 1 (pandoc, in `.venv`), `AUTO`, writes only inside vesper's run folder | Capability |
+
+**One front door.** `entry_point` accepts `shell` and `voice` (reserved for Phase 4) beside `cli`,
+`hotkey`, `api` and `schedule` (`core/enums.FIXED_ENTRY_POINTS`). The request path, the trace, the
+gates and the wish list are the same for every one. `latest_request` is per entry point, so a line
+typed at the prompt is never signalled as a follow-up to a one-shot command, and `vesper rate` finds
+the latest request from any of them.
+
+**`pptx.create_from_markdown` — what it guarantees, and how it is checked**
+
+- pandoc decides what becomes a slide from the *whole* document (the highest heading level with
+  content under it), so an edit at the bottom can change what a heading at the top means. The
+  handler reads the markdown once with pandoc's own parser (setext headings, fenced code and a YAML
+  title block are understood, as a regex would not), works out the slide level, and passes it as
+  `--slide-level=N`. The same text always makes the same deck.
+- `pptx_matches_its_markdown` recomputes the plan from the markdown and reads the `.pptx` itself
+  (the package's XML, in presentation order; **no python-pptx dependency**): the titled slides must
+  be the plan's headings in order, and at least 90% of the source's distinct words must be on the
+  slides (speaker notes, images and raw markup are not expected there). A file that is not a
+  presentation fails without crashing. None of these failures is repairable: the same source would
+  produce the same deck.
+- What it does **not** do: write the content. "Make me a presentation about X" needs a model to
+  compose the markdown first (Phase 3, a composite over this tool), so it is an anti-example and a
+  golden negative (`neg-25`), and it lands on the wish list instead of producing an empty deck. The
+  deck is pandoc's plain default template: structure is guaranteed, design is not.
+- Like `docx.create_from_markdown`, the `markdown` parameter has no rule-based source in Phase 1, so
+  a typed request that does not supply markdown **asks**; model-assisted extraction (Phase 3) fills
+  it.
+
+**Measured** (through the executor, 20 runs of a three-slide deck, sandbox and four checks, laptop
+**on battery**, so an upper bound): p50 1,942 ms, p95 2,019 ms. Three pandoc launches make up most
+of it: one to read the plan, one to write the deck, one for the verifier's own independent read.
+
+**Golden set version 8** (89 entries: 66 should dispatch, 23 should not; not like-for-like with
+version 7): four entries (`pp-01..04`, `pp-01` executed end to end) and two negatives (`neg-25`, a
+deck about a topic is a model's job; `neg-26`, a how-to must not write a presentation), nothing
+earlier changed.
+
+| | Version 7 | Version 8 |
+|---|---|---|
+| Routing accuracy | 91.6% (76/83) | 92.1% (82/89) |
+| Recall@1 | 95.2% | 95.5% (63/66) |
+| **False dispatch** | 0.0% | **0.0%** |
+| Refusal accuracy | 81.0% | 82.6% (19/23) |
+| Executed and verified | 14/14 | 15/15 |
+| Model calls | 0 | 0 |
+
+The seven failures are the same seven as version 7 (six "asked instead of deciding", one recorded
+known miss); the new capability crowded none of them.
+
+**What building it found**
+
+- **`vesper compare` would have corrupted the re-ask signal.** It asks each model the *same text*,
+  and the orchestrator marks an earlier request `re_asked` when the same hash follows within ten
+  minutes. Left alone, every comparison would have flagged the first answer as one the person
+  rejected. `ask(..., signal_previous=False)` now skips it for the repeats (with a test), and each
+  call is flushed so all belong to one session.
+- **A typed request that nothing does now says where it went.** The one-shot command and the prompt
+  both print that it is noted on the wish list, and a test asks for something on the command line
+  and finds it in `vesper gaps --json`.
+- **My own test arithmetic was wrong twice, not the code**: a tie in the struggle ranking broken
+  alphabetically, and a horizontal rule that makes one extra slide, not two. Both were corrected in
+  the tests after checking the behaviour by hand.
+
+### Not built in this batch, on purpose
+
+| Not built | Where it goes |
+|---|---|
+| Voice (wake word, STT, TTS), hotkey, tray daemon | Phase 4. The entry point `voice` is reserved and the request path is ready for it |
+| Model fall-through (the router choosing a model) | Phase 3. Until then the prompt offers one and asks |
+| Hugging Face, GitHub and arXiv search; teaching; drafting | Phase 3; downloads and clones Phase 4. Every fetch through `web.get` |
+| Publishing to a site; the "make me popular" agent | One-platform, always-confirmed publishing is Phase 4 or later; autonomous multi-site posting is not built (Category E) |
+| Tier-2 COM automation of Office, `xlsx.chart`, `xlsx.pivot` | Phase 7, each with a written reason and gap-detector evidence |
+| A change of the default model | Only with a measurement, which `vesper compare` now produces |
 
 ## Environment note
 

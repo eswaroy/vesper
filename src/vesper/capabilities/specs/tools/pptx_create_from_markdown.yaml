@@ -1,0 +1,88 @@
+# pptx.create_from_markdown — a PowerPoint deck from markdown *text*, not a file.
+# The sibling of docx.create_from_markdown, added with the Phase 2 polish (documents/
+# capability-expansion.md, owner's decision of 2026-09-25 to do every Phase-2-tagged item).
+#
+# Tier 1 (pandoc, inside .venv). The deck is a plain one from pandoc's default template: what
+# it guarantees is *structure*, not design. Every heading at the slide level becomes a slide
+# title, the words of the source are on the slides, and the slide level is decided from the
+# markdown and passed to pandoc explicitly, so the same text always makes the same deck.
+#
+# What it does NOT do: write the content. "Make a presentation about X" needs a model to
+# compose the markdown first (Phase 3, a composite over this tool), so it is an anti-example
+# here and lands on the wish list instead of producing an empty deck.
+id: pptx.create_from_markdown
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Write a PowerPoint (.pptx) presentation from markdown text, one slide per heading
+  examples:
+    - turn this markdown into a powerpoint presentation
+    - make slides out of the markdown above
+    - save these headings and bullets as a pptx slide deck
+    - create a presentation with one slide per heading from this outline
+    - write this up as a powerpoint I can present
+  anti_examples:
+    - convert notes.md to powerpoint
+    - convert this pdf to slides
+    - make me a presentation about renewable energy
+    - give me an outline for a talk on databases
+    - open this presentation in powerpoint
+    - how do I add a slide in powerpoint
+    - turn this markdown into a word document
+    - write a speech for the annual meeting
+  triggers:
+    # Narrow on purpose: a trigger skips every threshold, so it fires only when the request
+    # names markdown *text* as the source and slides as the destination. "markdown file" is
+    # excluded: a file on disk is doc.convert's job.
+    - regex: '(?<![.\w])markdown\b(?!\s+file)[^\n]{0,60}\b(as|in|into|to)\b[^\n]{0,20}\b(powerpoint|presentation|slides?|slide deck|pptx)\b'
+
+input_schema:
+  type: object
+  required: [markdown]
+  properties:
+    markdown: {type: string}
+    file_name: {type: string, default: slides.pptx}
+
+output_schema:
+  type: object
+  properties:
+    artifact: {type: file}
+    slides: {type: integer}
+    titles: {type: array}
+
+preconditions:
+  - disk_free_mb: 20
+
+side_effects: FILESYSTEM_WRITE   # only inside vesper's run directory
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-09-25: 20 runs end to end through the executor (sandbox, four checks) on a
+# three-slide deck, with the laptop ON BATTERY (CPU throttled to about a third), so treat these
+# as an upper bound: p50 1,942 ms, p95 2,019 ms. Three pandoc launches make up most of it: one
+# to read the plan, one to write the deck, one for the verifier's own independent read.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1950
+  latency_ms_p95: 2050
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - file_exists
+  - output_format_matches_extension
+  - pptx_matches_its_markdown
+
+smoke_test:
+  fixture: tests/fixtures/slides.md
+  expect: {slides: 3}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.presentations:create_from_markdown
+  sandbox: true
+  timeout_s: 60

@@ -137,6 +137,18 @@ it is given). 83 entries (62 dispatch, 21 not) — routing 91.6% (76/83), recall
 false dispatch 0.0%, refusal 81.0% (17/21), clarify 7.2%, 14/14 executed and verified, 0 model
 calls. **Numbers before and after this change are not a like-for-like comparison.**
 
+## Version 8 — 2026-09-25, the Phase-2 polish: slides (a changed instrument)
+
+Four entries for `pptx.create_from_markdown` (`pp-01..04`, owner-supplied: the history holds no
+request for slides from markdown text; `pp-01` is executed end to end, writing only inside vesper's
+run folder) and two negatives, `neg-25` ("make me a presentation about renewable energy": composing
+the content of a deck is a model's job, and the tool must not be offered for a request that supplies
+no text) and `neg-26` ("how do I add a slide in powerpoint": a how-to must not write a
+presentation). 89 entries (66 dispatch, 23 not) — routing 92.1% (82/89), recall@1 95.5% (63/66),
+false dispatch 0.0%, refusal 82.6% (19/23), clarify 6.7%, 15/15 executed and verified, 0 model
+calls. The seven failures are the same seven as version 7. **Numbers before and after this change
+are not a like-for-like comparison.** Record: `documents/capability-expansion.md`, Batch 3.
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage

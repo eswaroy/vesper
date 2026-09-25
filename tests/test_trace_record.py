@@ -16,7 +16,16 @@ GROQ = "gsk_" + "c" * 40
 
 @pytest.mark.parametrize(
     "entry_point",
-    ["cli", "hotkey", "api", "schedule", "trigger:downloads.new_pdf", "import:claude"],
+    [
+        "cli",
+        "shell",
+        "voice",
+        "hotkey",
+        "api",
+        "schedule",
+        "trigger:downloads.new_pdf",
+        "import:claude",
+    ],
 )
 def test_valid_entry_points(entry_point):
     TraceRecord(entry_point=entry_point)
