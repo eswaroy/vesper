@@ -63,7 +63,11 @@ request (`undo`, `usage`, `store`, `secrets`, `capabilities`, `--version`, `--he
   (invariant 8), so it was left.
 - **A warm background process** that keeps the model and registry loaded would remove the ~0.5 s
   entirely, but it is a service with a lifecycle, and belongs with Phase 4's trigger bus and job
-  queue rather than being bolted on now.
+  queue rather than being bolted on now. **Update 2026-09-25:** the cheap version of the same idea
+  is built without a service: plain `vesper` opens a prompt (`vesper shell`) that loads the
+  embedding model and the registry once and answers every later request warm, for as long as the
+  terminal is open. The permanent version (a tray process that is also listening for the wake word)
+  is still Phase 4.
 - **Battery power.** A laptop on battery clocked down to a third of its speed made every request
   about twice as slow as the code is. That is a setting, not code: plug in, and check the Windows
   power mode.
