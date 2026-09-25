@@ -1,0 +1,106 @@
+# docx.replace_text — replace one piece of text with another throughout an existing Word
+# document. Not in the plan's twelve: added on the owner's written decision of 2026-09-25
+# (documents/capability-expansion.md), on python-docx.
+#
+# Tier 1: the file is edited as a file; Word never opens. Exact, case-sensitive, and it edits
+# plain text runs only: a match may span several runs (the replacement keeps the formatting of
+# the run it starts in), but a match that reaches into a picture, a field or a page break is
+# refused. Text in hyperlinks and text boxes is not reached, and the plan says how many
+# occurrences stay as they are, rather than skipping them in silence. The plan names how many
+# places change; the file is rewritten only if it is still exactly the file that was planned;
+# `vesper undo` restores the previous version and refuses to overwrite anything saved since.
+#
+# Refused, with the reason: .doc and .docm, a document open in Word, tracked changes, macros or
+# embedded objects, text that is not in the document, and a replacement with nothing in it
+# (vesper does not delete text this way).
+id: docx.replace_text
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Replace one piece of text with another throughout an existing Word document (.docx)
+  mood: instruction
+  examples:
+    - replace "colour" with "color" in report.docx
+    - change every "Acme Ltd" to "Acme Inc" in contract.docx
+    - replace the word draft with final in proposal.docx on my desktop
+    - swap "2025" for "2026" in the word document budget-plan.docx
+    - in letter.docx replace "Dear Sir" with "Dear Ms Rao"
+    - fix the spelling of "recieve" to "receive" in minutes.docx
+  triggers:
+    # Only the unmistakable form: a replace/change verb opening the request, a quoted or bare
+    # phrase, "with/to/for" and a replacement, and a .docx it applies to.
+    - regex: '^\s*(?:please\s+)?(?:replace|change|swap)\s+(?:all\s+|every\s+|each\s+)?(?:occurrences?\s+of\s+)?(?:the\s+word\s+)?(?:"[^"]+"|''[^'']+''|\S+)\s+(?:with|by|to|for)\s+.+\s+(?:in|inside|throughout|within)\s+(?:the\s+)?\S*\.docx\b'
+  anti_examples:
+    - add the line "meeting moved to friday" to report.docx
+    - append "see attached invoice" to letter.docx
+    - convert report.docx to pdf
+    - I need this file in a different format
+    - save this document as a pdf
+    - open report.docx in word
+    - find the word invoice in my documents
+    - set B3 to 45 in budget.xlsx
+    - how do I find and replace in word
+    - rewrite this paragraph to sound more formal
+
+input_schema:
+  type: object
+  required: [document, find, replace]
+  properties:
+    document:
+      type: string
+      format: file-path
+      must_exist: true
+      only: file  # never a folder
+      source: existing_path_in_request  # written out, or a file name plus "on my desktop"
+    find:
+      type: string
+      source: replace_find_in_request  # the text before "with" / "to" (quoted, or a bare word)
+    replace:
+      type: string
+      source: replace_with_in_request  # the text after "with" / "to" (quoted, or up to "in <file>")
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    applied: {type: array, display: changes}
+    skipped: {type: array, display: skipped}
+    journal: {type: string, display: hidden}
+    edited: {type: integer}
+
+preconditions:
+  - file_exists: '{document}'
+
+side_effects: FILESYSTEM_WRITE  # rewrites one existing file, with a backup taken first
+reversible: true                # journalled; `vesper undo` restores the previous version
+confirmation: CONFIRM
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-09-25: plan + journalled apply + verification (which reloads the backup and
+# compares every paragraph's XML) through the executor, 20 runs on a 200-paragraph document
+# with a table and about 480 replacements each, on battery power with the CPU at a third of
+# its clock: p50 853.2 ms, p95 1,018.1 ms, rounded up. Grows with the document's size.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 854
+  latency_ms_p95: 1019
+  runs_local: true
+
+verifier:
+  - changes_are_journalled
+  - changes_took_effect
+  - every_planned_change_applied
+  - only_the_asked_text_replaced
+
+smoke_test:
+  fixture: tests/fixtures/organise_sample
+  expect: {edited: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.wordfiles:replace_text
+  sandbox: false  # an ACTION needs the real filesystem; reviewed instead (action-safety)
+  timeout_s: 60

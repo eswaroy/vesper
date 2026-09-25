@@ -1,0 +1,86 @@
+# xlsx.create — a new, empty Excel workbook wherever the person says. Not in the plan's twelve:
+# added on the owner's written decision of 2026-09-25 (documents/capability-expansion.md).
+#
+# Tier 1: openpyxl writes the file; Excel never opens. It creates a NEW workbook only (a
+# name that is taken is a refusal, never an overwrite), with one empty sheet called Sheet1.
+# It asks first (CONFIRM), shows the file, and `vesper undo` removes it while it is
+# unedited. Putting values in it is xlsx.set_cell.
+id: xlsx.create
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Create a new empty Excel workbook (.xlsx) at a path or in a named folder such as the desktop or documents
+  mood: instruction
+  examples:
+    - create a new excel file called budget on my desktop
+    - make a new spreadsheet called sales.xlsx in my documents
+    - create an empty workbook at D:\Work\tracker.xlsx
+    - new excel workbook named expenses on my desktop
+    - make me a blank spreadsheet called inventory in my downloads
+    - create an xlsx file named results in my documents
+  triggers:
+    # A create/make verb, an Excel file word, and a name or place. "how do I create a
+    # spreadsheet in python" is a question and is filtered by intent.mood.
+    - regex: '\b(?:create|make)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:new\s+)?(?:blank\s+|empty\s+)?(?:excel\s+(?:file|workbook|spreadsheet)|spreadsheet|workbook|xlsx\s+file)\s+(?:named|called|titled|at\s+[A-Za-z]:|on\s+my|in\s+my|on\s+the|in\s+the)'
+  anti_examples:
+    - create a text file called notes.txt on my desktop saying buy milk
+    - create a new folder called Projects on my desktop
+    - set B3 to 45 in budget.xlsx
+    - open budget.xlsx
+    - show me the values in A1:C10 of budget.xlsx
+    - convert this spreadsheet to pdf
+    - how do I create a spreadsheet in excel
+    - write a python script that builds a spreadsheet
+
+input_schema:
+  type: object
+  required: [path]
+  properties:
+    path:
+      type: string
+      format: file-path  # absolute; must not exist yet, so no must_exist
+      source: new_path_in_request  # a full path, or a file name plus "on my desktop"
+      default_extension: xlsx  # "a file called budget on my desktop" is budget.xlsx
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    applied: {type: array, display: changes}
+    skipped: {type: array, display: skipped}
+    journal: {type: string, display: hidden}
+    created: {type: integer}
+
+preconditions: []  # the plan checks the folder and the name against the disk, and says why
+
+side_effects: FILESYSTEM_WRITE  # a new file only: nothing existing is changed or deleted
+reversible: true                # journalled; `vesper undo` removes it while it is unedited
+confirmation: CONFIRM
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-09-25: plan + journalled apply + verification through the executor, 30 runs
+# on a scratch folder: p50 34.4 ms, p95 45.9 ms, rounded up.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 35
+  latency_ms_p95: 46
+  runs_local: true
+
+verifier:
+  - changes_are_journalled
+  - changes_took_effect
+  - every_planned_change_applied
+  - new_workbook_opens
+
+smoke_test:
+  fixture: tests/fixtures/organise_sample
+  expect: {created: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.xlsx:create
+  sandbox: false  # an ACTION needs the real filesystem; reviewed instead (action-safety)
+  timeout_s: 30
