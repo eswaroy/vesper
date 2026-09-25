@@ -1,0 +1,99 @@
+# docx.append_text — add a paragraph of text at the end of an existing Word document. Not in the
+# plan's twelve: added on the owner's written decision of 2026-09-25
+# (documents/capability-expansion.md), on python-docx.
+#
+# Tier 1: the file is edited as a file; Word never opens. Everything already in the document is
+# left byte-for-byte as it was; new paragraphs follow it. The file is rewritten only if it is
+# still exactly the file that was planned, and the previous version is kept by the undo journal
+# (`vesper undo` restores it, and refuses to overwrite anything saved since).
+#
+# Refused, with the reason: .doc and .docm, a document open in Word (its ~$ lock file), a
+# document with tracked changes, macros or embedded objects, an empty text.
+id: docx.append_text
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Add a paragraph of text at the end of an existing Word document (.docx)
+  mood: instruction
+  examples:
+    - add the line "meeting moved to friday" to report.docx
+    - append "see attached invoice" to letter.docx
+    - write a new paragraph saying thanks for your time at the end of cover.docx
+    - add a note to the end of minutes.docx that says action items due monday
+    - put "Draft v2" at the bottom of proposal.docx
+    - insert a paragraph in the word document agenda.docx on my desktop
+  triggers:
+    # Only the unmistakable form: an add/append verb opening the request, some text, and a
+    # .docx it goes onto.
+    - regex: '^\s*(?:please\s+)?(?:add|append|insert|put)\s+.+\s+(?:to|onto|at the end of|at the bottom of|in|into)\s+(?:the\s+)?\S*\.docx\b'
+  anti_examples:
+    - replace colour with color in report.docx
+    - create a word document from this text
+    - convert report.docx to pdf
+    - I need this file in a different format
+    - save this document as a pdf
+    - open report.docx in word
+    - create a text file called notes.txt on my desktop saying buy milk
+    - write me a cover letter for a marketing job
+    - how do I add a page to a word document
+    - summarise this word document
+
+input_schema:
+  type: object
+  required: [document, text]
+  properties:
+    document:
+      type: string
+      format: file-path
+      must_exist: true
+      only: file  # never a folder
+      source: existing_path_in_request  # written out, or a file name plus "on my desktop"
+    text:
+      type: string
+      source: appended_text_in_request  # quoted, or after "saying" / "that says", or before "to <file>.docx"
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    applied: {type: array, display: changes}
+    skipped: {type: array, display: skipped}
+    journal: {type: string, display: hidden}
+    edited: {type: integer}
+
+preconditions:
+  - file_exists: '{document}'
+
+side_effects: FILESYSTEM_WRITE  # rewrites one existing file, with a backup taken first
+reversible: true                # journalled; `vesper undo` restores the previous version
+confirmation: CONFIRM
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-09-25: plan + journalled apply + verification (which reloads the backup and
+# compares every paragraph) through the executor, 20 runs on a 200-paragraph document with a
+# table, on battery power with the CPU at a third of its clock: p50 290.5 ms, p95 375.0 ms,
+# rounded up. Grows with the document's size.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 291
+  latency_ms_p95: 376
+  runs_local: true
+
+verifier:
+  - changes_are_journalled
+  - changes_took_effect
+  - every_planned_change_applied
+  - only_the_asked_paragraphs_added
+
+smoke_test:
+  fixture: tests/fixtures/organise_sample
+  expect: {edited: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.wordfiles:append_text
+  sandbox: false  # an ACTION needs the real filesystem; reviewed instead (action-safety)
+  timeout_s: 60

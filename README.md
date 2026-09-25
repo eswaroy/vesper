@@ -57,6 +57,11 @@ puts it back):
 & $vesper "create a text file called notes.txt on my desktop saying buy milk"
 & $vesper "open my downloads folder"          # opens things, so it cannot be undone (it says so)
 & $vesper "launch excel"
+& $vesper "create a new excel file called budget on my desktop"
+& $vesper "set B3 to 45 in budget.xlsx on my desktop"     # shows old and new value, asks, undoable
+& $vesper "show me A1:C10 of budget.xlsx on my desktop"
+& $vesper 'add the line "meeting moved to friday" to report.docx on my desktop'
+& $vesper 'replace "colour" with "color" in report.docx on my desktop'   # says how many places
 ```
 
 Six tools exist so far: `doc.convert`, `pdf.extract_text`, `docx.create_from_markdown`,

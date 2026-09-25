@@ -160,7 +160,28 @@ def _value_for(
         return None, "", f"the request names no folder for {name}"
 
     if source == "existing_path_in_request":
-        return _existing_path(name, text, paths, cwd)
+        return _existing_path(name, prop, text, paths, cwd)
+
+    if source == "appended_text_in_request":
+        return _appended_text(name, text)
+
+    if source == "replace_find_in_request":
+        return _replace_part(name, text, 0)
+
+    if source == "replace_with_in_request":
+        return _replace_part(name, text, 1)
+
+    if source == "cell_in_request":
+        return _cell_reference(name, text, paths)
+
+    if source == "range_in_request":
+        return _cell_range(name, text, paths)
+
+    if source == "sheet_in_request":
+        return _sheet_name(name, text)
+
+    if source == "value_in_request":
+        return _cell_value(name, text)
 
     if source == "new_path_in_request":
         return _new_path(prop, text, paths, cwd)
@@ -217,8 +238,11 @@ _POINTS_AT_A_FILE = re.compile(
 )
 
 
-def _existing_path(name: str, text: str, paths: "_Paths", cwd: Path) -> tuple[Any, str, str]:
-    for directory in (False, True):
+def _existing_path(
+    name: str, prop: dict, text: str, paths: "_Paths", cwd: Path
+) -> tuple[Any, str, str]:
+    files_only = prop.get("only") == "file"  # a workbook is a file: never offer a folder for it
+    for directory in (False,) if files_only else (False, True):
         candidate = paths.take(directory=directory)
         if candidate is not None:
             return str(candidate), f"{name}: {candidate}", ""
@@ -227,6 +251,21 @@ def _existing_path(name: str, text: str, paths: "_Paths", cwd: Path) -> tuple[An
     named = known_folders.named_in(text)
     if len(named) > 1:
         return None, "", f"{AMBIGUOUS} folder ({', '.join(named)})"
+    if files_only and named:
+        # "budget.xlsx on my desktop": a file name plus a folder the person named, located
+        # by Windows. Never the current directory, and only if that file is really there.
+        located = known_folders.location(named[0])
+        bare = [raw for raw in paths.rejected if not _ABSOLUTE.match(raw) and "/" not in raw]
+        bare = [raw for raw in bare if "\\" not in raw]
+        hits = [located / raw for raw in bare if located is not None and (located / raw).is_file()]
+        if len(hits) == 1:
+            return str(hits[0]), f"{name}: {hits[0]}", ""
+        if len(hits) > 1:
+            return None, "", f"{AMBIGUOUS} file ({', '.join(str(h) for h in hits)})"
+        if bare:
+            return None, "", f"{bare[0]} is not in your {named[0]} folder"
+    if files_only and named:
+        return None, "", f"the request names your {named[0]} folder but no file in it"
     if named:
         located = known_folders.location(named[0])
         if located is None:
@@ -374,6 +413,206 @@ def _content(name: str, text: str) -> tuple[Any, str, str]:
         if body:
             return body, f"{name}: {body!r}", ""
     return None, "", f"the request does not say what text to write ({name})"
+
+
+# ------------------------------------------------ text to add to, or replace in, a document
+# "add the line "see attached" to letter.docx", "replace "colour" with "color" in report.docx".
+# The text is what is quoted, or what sits between the verb and the file; the trailing
+# location ("at the end of cover.docx") is never part of it. Two candidates are a question.
+_DOC_LOCATION = (
+    r"(?:at\s+the\s+(?:end|bottom)\s+of|to\s+the\s+end\s+of|to|onto|in|into)\s+"
+    r"(?:the\s+)?(?:word\s+document\s+|document\s+|file\s+)?\S*\.docx\b"
+)
+_TRAILING_LOCATION = re.compile(rf"\s+{_DOC_LOCATION}.*$", re.IGNORECASE | re.DOTALL)
+_APPEND_MARKER = re.compile(
+    r"\b(?:saying|says|that\s+says|reading|that\s+reads)\s*:?\s+(.+)$", re.IGNORECASE | re.DOTALL
+)
+_APPEND_VERB = re.compile(
+    r"\b(?:add|append|insert|put)\s+(?:a\s+|the\s+|one\s+)?(?:new\s+)?"
+    r"(?:paragraph|line|sentence|note)?\s*:?\s*(.+?)\s+" + _DOC_LOCATION,
+    re.IGNORECASE | re.DOTALL,
+)
+_QUOTE_ALTERNATIVES = r"""(?:"([^"]+)"|“([^”]+)”|'([^']+)'|(\S+))"""
+_REPLACE_PAIR = re.compile(
+    r"\b(?:replace|change|swap|fix)\s+(?:all\s+|every\s+|each\s+)?(?:occurrences?\s+of\s+)?"
+    r"(?:the\s+(?:word|text|phrase|spelling\s+of)\s+|(?:the\s+)?spelling\s+of\s+)?"
+    + _QUOTE_ALTERNATIVES
+    + r"\s+(?:with|by|to|for)\s+"
+    r"""(?:"([^"]+)"|“([^”]+)”|'([^']+)'|(.+?))"""
+    r"(?=\s+(?:in|inside|throughout|within)\s+(?:the\s+)?(?:word\s+document\s+|document\s+)?"
+    r"\S*\.docx\b|\s*$)",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _appended_text(name: str, text: str) -> tuple[Any, str, str]:
+    quoted: list[str] = []
+    for match in _QUOTED.finditer(text):
+        phrase = (match.group(1) or match.group(2) or "").strip()
+        is_place = _ABSOLUTE.match(phrase) or "\\" in phrase or "/" in phrase
+        is_file = re.fullmatch(r"[^\s]+\.[A-Za-z][A-Za-z0-9]{0,5}", phrase) is not None
+        if phrase and not is_place and not is_file and phrase not in quoted:
+            quoted.append(phrase)
+    if len(quoted) > 1:
+        return None, "", f"{AMBIGUOUS} piece of text to add ({name})"
+    if quoted:
+        return quoted[0], f"{name}: {quoted[0]!r}", ""
+    for pattern in (_APPEND_MARKER, _APPEND_VERB):
+        match = pattern.search(text)
+        if match:
+            body = _TRAILING_LOCATION.sub("", match.group(1)).strip().strip("\"'“”").rstrip(".,;")
+            if body:
+                return body, f"{name}: {body!r}", ""
+    return None, "", f"the request does not say what text to add ({name})"
+
+
+def _replace_pair(text: str) -> tuple[str, str] | None | str:
+    """(find, replace) from the request; None when there is none; a sentence when it is unclear."""
+    pairs: list[tuple[str, str]] = []
+    for match in _REPLACE_PAIR.finditer(text):
+        groups = match.groups()
+        find = next((g for g in groups[:4] if g), "").strip().rstrip(".,;")
+        new = next((g for g in groups[4:] if g), "").strip().strip("\"'“”").rstrip(".,;")
+        if any(quote in find or quote in new for quote in '"“”'):
+            # "replace "a" with "b" and "c" with "d"": two replacements, or unbalanced quotes
+            return f"{AMBIGUOUS} replacement, or the quotation marks do not pair up"
+        if find and new and (find, new) not in pairs:
+            pairs.append((find, new))
+    if len(pairs) > 1:
+        return f"{AMBIGUOUS} replacement ({'; '.join(f'{a!r} -> {b!r}' for a, b in pairs)})"
+    return pairs[0] if pairs else None
+
+
+def _replace_part(name: str, text: str, index: int) -> tuple[Any, str, str]:
+    pair = _replace_pair(text)
+    if isinstance(pair, str):
+        return None, "", pair
+    if pair is None:
+        what = "what to replace" if index == 0 else "what to replace it with"
+        return None, "", f"the request does not say {what} ({name})"
+    return pair[index], f"{name}: {pair[index]!r}", ""
+
+
+# ----------------------------------------------------- a cell, a sheet and a value (Excel)
+# "set B3 to 45 in budget.xlsx", "put =SUM(B2:B10) in B11 of sales.xlsx on sheet Q1". A cell
+# reference must not be confused with a sheet called Q1, with the references inside a
+# formula, or with a file name, so those are taken out of the text before cells are looked
+# for. Two candidates are a question, never a pick.
+_CELL_REF = r"\$?[A-Za-z]{1,3}\$?[1-9][0-9]{0,6}"
+_CELL_TOKEN = re.compile(rf"(?<![\w.$:])({_CELL_REF})(?![\w(:]|\.[A-Za-z])")
+_RANGE_TOKEN = re.compile(rf"(?<![\w.$])({_CELL_REF}:{_CELL_REF})(?![\w(])")
+_FORMULA_TOKEN = re.compile(r"=[^\s]+")
+_SHEET_NAMED = re.compile(
+    r"""\bsheet\s+(?:named\s+|called\s+)?(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+))""",
+    re.IGNORECASE,
+)
+_SHEET_TAB = re.compile(
+    r"""\b(?:in|on|from)\s+(?:the\s+)?(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+))\s+(?:sheet|tab)\b""",
+    re.IGNORECASE,
+)
+_NOT_A_SHEET = frozenset({
+    "the", "this", "that", "my", "a", "an", "first", "same", "next", "new",
+    "on", "in", "of", "at", "for", "to", "and", "with", "from", "into", "by", "or",
+})  # fmt: skip
+_SET_TO = re.compile(
+    rf"\b(?:set|change|update|make)\s+(?:the\s+)?(?:cell\s+)?{_CELL_REF}\s+(?:to|as|=)\s+"
+    r"(.+?)(?=\s+(?:in|of|on|at|from|into)\s+|\s*$)",
+    re.IGNORECASE | re.DOTALL,
+)
+_PUT_IN = re.compile(
+    r"\b(?:put|write|enter|type|add|insert)\s+(.+?)\s+(?:in|into|to|at)\s+(?:the\s+)?"
+    rf"(?:cell\s+)?{_CELL_REF}\b",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _without_paths(text: str, paths: "_Paths") -> str:
+    """``text`` with every path-like token and quoted phrase blanked, so a file name or a
+    quoted value is not mistaken for a cell reference."""
+    cleaned = text
+    for token in sorted(paths.consumed, key=len, reverse=True):
+        cleaned = cleaned.replace(token, " ")
+    return cleaned
+
+
+def _sheet_phrases(text: str) -> list[str]:
+    found = []
+    for pattern in (_SHEET_NAMED, _SHEET_TAB):
+        for match in pattern.finditer(text):
+            name = next((g for g in match.groups() if g), "").strip()
+            if name and name.lower() not in _NOT_A_SHEET:
+                found.append(name)
+    return list(dict.fromkeys(found))
+
+
+def _sheet_name(name: str, text: str) -> tuple[Any, str, str]:
+    sheets = _sheet_phrases(text)
+    if len(sheets) > 1:
+        return None, "", f"{AMBIGUOUS} sheet ({', '.join(sheets)})"
+    if not sheets:
+        return None, "", ""  # the first sheet: what the spec's default says
+    return sheets[0], f"{name}: {sheets[0]!r}", ""
+
+
+def _cell_reference(name: str, text: str, paths: "_Paths") -> tuple[Any, str, str]:
+    cleaned = _FORMULA_TOKEN.sub(" ", _without_paths(text, paths))
+    for phrase in _sheet_phrases(text):  # "sheet Q1" names a sheet, not the cell Q1
+        cleaned = re.sub(rf"\b{re.escape(phrase)}\b", " ", cleaned)
+    cells = list(
+        dict.fromkeys(m.group(1).replace("$", "").upper() for m in _CELL_TOKEN.finditer(cleaned))
+    )
+    if len(cells) > 1:
+        return None, "", f"{AMBIGUOUS} cell ({', '.join(cells)})"
+    if not cells:
+        return None, "", f"the request does not say which cell ({name}), such as B3"
+    return cells[0], f"{name}: {cells[0]}", ""
+
+
+def _cell_range(name: str, text: str, paths: "_Paths") -> tuple[Any, str, str]:
+    cleaned = _without_paths(text, paths)
+    ranges = list(
+        dict.fromkeys(m.group(1).replace("$", "").upper() for m in _RANGE_TOKEN.finditer(cleaned))
+    )
+    if len(ranges) > 1:
+        return None, "", f"{AMBIGUOUS} range ({', '.join(ranges)})"
+    if not ranges:
+        cells = [m.group(1).replace("$", "").upper() for m in _CELL_TOKEN.finditer(cleaned)]
+        if len(set(cells)) == 1:
+            return cells[0], f"{name}: {cells[0]}", ""
+        return None, "", ""  # the first rows of the sheet: what the spec's default says
+    return ranges[0], f"{name}: {ranges[0]}", ""
+
+
+def _cell_value(name: str, text: str) -> tuple[Any, str, str]:
+    """What to put in the cell: a quoted phrase, else what follows "to" / precedes "in <cell>"."""
+    quoted = []
+    for match in _QUOTED.finditer(text):
+        phrase = (match.group(1) or match.group(2) or "").strip()
+        is_place = _ABSOLUTE.match(phrase) or "\\" in phrase or "/" in phrase
+        is_file = re.fullmatch(r"[^\s]+\.[A-Za-z][A-Za-z0-9]{0,5}", phrase) is not None
+        if phrase and not is_place and not is_file and phrase not in quoted:
+            quoted.append(phrase)
+    if len(quoted) > 1:
+        return None, "", f"{AMBIGUOUS} value ({', '.join(quoted)})"
+    if quoted:
+        return quoted[0], f"{name}: {quoted[0]!r}", ""
+    values = []
+    for pattern in (_SET_TO, _PUT_IN):
+        match = pattern.search(text)
+        if match:
+            value = match.group(1).strip().rstrip(".,;")
+            if value:
+                values.append(value)
+    if len(set(values)) > 1:
+        return None, "", f"{AMBIGUOUS} value ({', '.join(dict.fromkeys(values))})"
+    if values:
+        return values[0], f"{name}: {values[0]!r}", ""
+    formulas = list(dict.fromkeys(m.group().rstrip(".,;") for m in _FORMULA_TOKEN.finditer(text)))
+    if len(formulas) == 1:
+        return formulas[0], f"{name}: {formulas[0]!r}", ""
+    if len(formulas) > 1:
+        return None, "", f"{AMBIGUOUS} formula ({', '.join(formulas)})"
+    return None, "", f"the request does not say what to put in the cell ({name})"
 
 
 def _choice(name: str, prop: dict, text: str) -> tuple[Any, str, str]:

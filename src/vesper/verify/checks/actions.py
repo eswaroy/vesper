@@ -207,11 +207,17 @@ def _postcondition(change: Mapping[str, Any], *, ignore: set[str]) -> str | None
     operation = change.get("operation")
     target = Path(str(change.get("target")))
     source = change.get("source")
-    if operation not in {"mkdir", "move", "trash", "create"}:
+    if operation not in {"mkdir", "move", "trash", "create", "edit"}:
         return f"unknown operation {operation!r}"
     if str(target) not in ignore:
         if operation == "mkdir" and not target.is_dir():
             return f"folder {target} is not there"
+        if operation == "edit":
+            if not target.is_file():
+                return f"file {target} is not there"
+            expected = change.get("sha256")
+            if expected and hashlib.sha256(target.read_bytes()).hexdigest() != expected:
+                return f"{target.name} does not hold the edit that was planned"
         if operation == "create":
             if not target.is_file():
                 return f"file {target} is not there"
