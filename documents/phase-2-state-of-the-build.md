@@ -30,11 +30,23 @@ built and why, but its **status statements are out of date**:
   the provider keys must be set again (`vesper secrets set gemini_api_key` and `groq_api_key`).
   `data/` and `tools/` came across untouched. **The recovery file must not stay on this drive
   beside the store: copy it to the USB stick.**
-- **Eight capabilities exist beyond what was built for Phase 2** (all tier 1), under the owner's
+- **Nine capabilities exist beyond what was built for Phase 2** (all tier 1), under the owner's
   written decision of 2026-09-25: `fs.make_folder`, `fs.write_text`, `app.open`, `xlsx.create`,
-  `xlsx.set_cell`, `xlsx.read`, `docx.append_text` and `docx.replace_text`. The golden set is
-  at version 7. Full record, limits and every finding: `documents/capability-expansion.md`. The
-  registry holds 18 specs; 1,656 tests pass.
+  `xlsx.set_cell`, `xlsx.read`, `docx.append_text`, `docx.replace_text` and
+  `pptx.create_from_markdown`. The golden set is at version 8 (89 entries, routing 92.1%, false
+  dispatch 0.0%). Full record, limits and every finding: `documents/capability-expansion.md`. The
+  registry holds 19 specs. The last full run: 1,780 tests passed and 1 failed (the stage-4
+  classification timing test, run on battery power, which throttles the CPU to about a third; it
+  passed on AC power and is not loosened), 4 skipped (opt-in).
+- **The Phase-2 polish is built (Batch 3 of the expansion record) and the plan has Revision 4.**
+  Plain `vesper` at a terminal opens a warm prompt (`vesper shell`; entry point `shell`); `vesper
+  gaps` is the wish list (requests no capability could do, grouped by meaning, with the fix each
+  wants; it reads existing trace columns and writes nothing); `vesper undo --list` is numbered and
+  `--nth N` undoes any earlier task; `vesper models` and `vesper compare` measure which model
+  answers the owner better, blind. The owner's other wishes (voice, Hugging Face, GitHub, arXiv
+  teaching, drafting and publishing, Office tier 2) are placed in their phases in
+  `documents/personal-ai-layer-complete-plan.md` Section 33 and §0.6, **not** pre-built. Branch
+  `assistant-core` (stacked on `startup-latency`, which must merge first).
 - **Start-up latency was measured and partly fixed** (`--version` about 3x faster; a typed
   request unchanged): `documents/startup-latency.md`.
 - **Exit status, from `vesper usage` (counts, read-only):** the session ran on 2026-09-20
