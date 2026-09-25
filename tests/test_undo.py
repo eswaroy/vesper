@@ -338,3 +338,31 @@ def test_trash_uses_the_real_recycle_bin(tmp_path, home):
         assert not (home / "vesper-undo-test.txt").exists()
         journal.undo("t1")
         assert (home / "vesper-undo-test.txt").read_text(encoding="utf-8") == "safe to delete"
+
+
+# ------------------------------------------------------------------ later operations
+def test_later_touching_names_operations_that_changed_the_same_files(journal, home):
+    (home / "a.pdf").write_bytes(b"a")
+    journal.make_dir("early", home / "PDF")
+    journal.move("early", home / "a.pdf", home / "PDF" / "a.pdf")
+    journal.make_dir("unrelated", home / "Other")
+    journal.make_dir("archive-1", home / "Archive")
+    journal.move("archive-1", home / "PDF" / "a.pdf", home / "Archive" / "a.pdf")
+
+    found = journal.later_touching("early")
+    assert list(found) == ["archive-1"]  # the folder made for something else is not flagged
+    assert journal.later_touching("archive-1") == {}  # nothing came after it
+
+
+def test_later_touching_an_operation_with_no_entries_is_empty(journal):
+    assert journal.later_touching("never-happened") == {}
+
+
+def test_a_later_operation_that_was_already_undone_is_not_a_warning(journal, home):
+    (home / "a.pdf").write_bytes(b"a")
+    journal.make_dir("early", home / "PDF")
+    journal.move("early", home / "a.pdf", home / "PDF" / "a.pdf")
+    journal.make_dir("later", home / "Archive")
+    journal.move("later", home / "PDF" / "a.pdf", home / "Archive" / "a.pdf")
+    journal.undo("later")
+    assert journal.later_touching("early") == {}

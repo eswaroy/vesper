@@ -566,6 +566,71 @@ class TraceStore:
         )
         return _decode(row) if row else None
 
+    def unmet_requests(self, since: float = 0.0) -> list[dict[str, Any]]:
+        """Live requests vesper could not act on, oldest first: the wish list's raw material.
+
+        ``no_capability`` (nothing scored the floor) and ``unavailable`` (a capability fits
+        but cannot run here now). Read from ``traces_live``, so imported history and shadow
+        runs never count, and from columns already written: the closest capability and its
+        score are what the resolver recorded at the time.
+        """
+        rows = (
+            self._conn()
+            .execute(
+                "SELECT id, ts, raw_text, entry_point, matched_capability, match_score, "
+                "outcome, outcome_reason FROM traces_live "
+                "WHERE parent_id IS NULL AND outcome IN ('no_capability', 'unavailable') "
+                "AND raw_text IS NOT NULL AND raw_text != '' AND ts >= ? ORDER BY ts",
+                (since,),
+            )
+            .fetchall()
+        )
+        return [dict(row) for row in rows]
+
+    def capability_outcomes(self, since: float = 0.0) -> list[dict[str, Any]]:
+        """How each capability's live requests ended: (capability, outcome, count, undone).
+
+        For ``ambiguous`` the capability is the top candidate and ``runner_up`` the one it
+        could not be told apart from: the pair that needs a sharper anti-example.
+        """
+        rows = (
+            self._conn()
+            .execute(
+                "SELECT matched_capability AS capability, outcome, "
+                "CASE WHEN outcome = 'ambiguous' THEN match_runner_up END AS runner_up, "
+                "count(*) AS n, sum(coalesce(undone, 0)) AS undone FROM traces_live "
+                "WHERE parent_id IS NULL AND matched_capability IS NOT NULL AND ts >= ? "
+                "AND outcome IN ('executed', 'failed', 'needs_input', 'ambiguous', 'declined') "
+                "GROUP BY matched_capability, outcome, runner_up",
+                (since,),
+            )
+            .fetchall()
+        )
+        return [dict(row) for row in rows]
+
+    def compare_results(self, since: float = 0.0) -> list[dict[str, Any]]:
+        """Answers that took part in a `vesper compare`, with the person's verdict on each.
+
+        One row per answer: which model gave it, how long it took, and whether the person
+        picked it (``win``), preferred another (``loss``) or called it even (``tie``). These
+        are the person's own preference labels on their own questions, which is the
+        measurement the model choice is decided on (plan section 30, the N-of-1 reward).
+        """
+        rows = (
+            self._conn()
+            .execute(
+                "SELECT executed, latency_ms_total, "
+                "json_extract(implicit_signals, '$.compare.result') AS result, "
+                "json_extract(implicit_signals, '$.compare.id') AS compare_id "
+                "FROM traces_live WHERE parent_id IS NULL AND ts >= ? "
+                "AND json_extract(implicit_signals, '$.compare.result') IS NOT NULL "
+                "ORDER BY ts",
+                (since,),
+            )
+            .fetchall()
+        )
+        return [dict(row) for row in rows]
+
     def find_by_prefix(self, prefix: str) -> dict[str, Any] | None:
         """Find a trace by the first characters of its id, as shown by `vesper ask`."""
         prefix = prefix.strip().lower()

@@ -285,6 +285,34 @@ class UndoJournal:
             )
         return summaries
 
+    def later_touching(self, trace_id: str) -> dict[str, list[Path]]:
+        """Operations done *after* ``trace_id`` that changed a path it changed, or one inside
+        or above it: {later trace id: [those paths]}. Read-only.
+
+        Undoing an early operation while later ones built on it is allowed, and is safe:
+        every step refuses to overwrite what was changed since. But the person choosing
+        "the first of my ten tasks" should know that task 7 also touched those files, and
+        that some steps may therefore be refused until the later ones are undone first.
+        """
+        mine = self.entries(trace_id)
+        if not mine:
+            return {}
+        newest = max(entry.id for entry in mine)
+        keys = {_path_key(p) for e in mine for p in (e.target_path, e.source_path) if p}
+        rows = self._db.execute(
+            "SELECT * FROM undo_journal WHERE id > ? AND trace_id != ? AND status = 'done' "
+            "ORDER BY id",
+            (newest, trace_id),
+        )
+        found: dict[str, list[Path]] = {}
+        for row in rows:
+            entry = Entry.from_row(row)
+            for path in (entry.target_path, entry.source_path):
+                if path is not None and any(_path_related(_path_key(path), k) for k in keys):
+                    found.setdefault(entry.trace_id, []).append(path)
+                    break
+        return found
+
     def undoable(self, limit: int = 1) -> list[str]:
         """The newest ``limit`` operations with anything left to undo, newest first."""
         rows = self._db.execute(
@@ -546,6 +574,20 @@ def _reverse(entry: Entry, trash: Callable[[Path], None]) -> None:
 
 
 # ---------------------------------------------------------------- helpers
+def _path_key(path: Path) -> str:
+    """A path as a comparable string: Windows paths ignore case and slash direction."""
+    import os
+
+    return os.path.normcase(str(path)).rstrip("\\/")
+
+
+def _path_related(a: str, b: str) -> bool:
+    """The same path, or one inside the other (a folder and something in it)."""
+    import os
+
+    return a == b or a.startswith(b + os.sep) or b.startswith(a + os.sep)
+
+
 def _absolute(path: Path) -> Path:
     path = Path(path)
     if not path.is_absolute():
