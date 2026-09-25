@@ -15,6 +15,61 @@ those hold the full tables; this file holds what is needed to carry on.
 
 ---
 
+## Update — 2026-09-25 (read this first)
+
+This file was written on 2026-09-19. Everything below the line is still accurate about what was
+built and why, but its **status statements are out of date**:
+
+- **Merged.** `phase-2` is on `main` (PRs #10-#12). Plan Revision 3 and the Phase 3 pointer, and
+  the capability expansion below (PRs #13 and #14), are on `main` too. Where this document says
+  "pushed, not merged", it is now merged.
+- **The machine changed accounts.** A virtual environment records its interpreter's absolute
+  path and **Credential Manager is per Windows account**, so on the new account: the venv was
+  rebuilt (`py -3.12 -m venv .venv --clear`, then `pip install -e ".[dev,tools]"`); the trace
+  store's key was restored from the recovery file (`vesper store key import --from <file>`); and
+  the provider keys must be set again (`vesper secrets set gemini_api_key` and `groq_api_key`).
+  `data/` and `tools/` came across untouched. **The recovery file must not stay on this drive
+  beside the store: copy it to the USB stick.**
+- **Nine capabilities exist beyond what was built for Phase 2** (all tier 1), under the owner's
+  written decision of 2026-09-25: `fs.make_folder`, `fs.write_text`, `app.open`, `xlsx.create`,
+  `xlsx.set_cell`, `xlsx.read`, `docx.append_text`, `docx.replace_text` and
+  `pptx.create_from_markdown`. The golden set is at version 8 (89 entries, routing 92.1%, false
+  dispatch 0.0%). Full record, limits and every finding: `documents/capability-expansion.md`. The
+  registry holds 19 specs. The last full run: 1,780 tests passed and 1 failed (the stage-4
+  classification timing test, run on battery power, which throttles the CPU to about a third; it
+  passed on AC power and is not loosened), 4 skipped (opt-in).
+- **The Phase-2 polish is built (Batch 3 of the expansion record) and the plan has Revision 4.**
+  Plain `vesper` at a terminal opens a warm prompt (`vesper shell`; entry point `shell`); `vesper
+  gaps` is the wish list (requests no capability could do, grouped by meaning, with the fix each
+  wants; it reads existing trace columns and writes nothing); `vesper undo --list` is numbered and
+  `--nth N` undoes any earlier task; `vesper models` and `vesper compare` measure which model
+  answers the owner better, blind. The owner's other wishes (voice, Hugging Face, GitHub, arXiv
+  teaching, drafting and publishing, Office tier 2) are placed in their phases in
+  `documents/personal-ai-layer-complete-plan.md` Section 33 and §0.6, **not** pre-built. Branch
+  `assistant-core` (stacked on `startup-latency`, which must merge first).
+- **Start-up latency was measured and partly fixed** (`--version` about 3x faster; a typed
+  request unchanged): `documents/startup-latency.md`.
+- **Exit status, from `vesper usage` (counts, read-only):** the session ran on 2026-09-20
+  (encrypted at 05:25 UTC); the real-Downloads organise ran and was undone at least once;
+  in the week of 2026-09-21 there were 9 requests on one day, 2 failed (very likely `vesper ask`
+  without provider keys, not verified).
+- **The daily-use window is restarted.** The machine move left vesper unusable on 2026-09-21 to
+  24 (broken venv, missing key), so the first complete week could never reach 5 days of 7. The
+  window is now the **two complete Monday-Sunday weeks 2026-09-28 to 2026-10-04 and
+  2026-10-05 to 2026-10-11, judged on 2026-10-12** with
+  `vesper usage --since 2026-09-28 --by-capability`. The five conditions in section 11 are
+  unchanged, and **the new capabilities count as uses but not toward conditions 3 and 5**
+  (`CONVERSION` and `ORGANISATION` in `eval/usage.py` are unchanged), so the criterion still
+  needs real use of conversion and `fs.organise`. Decided 2026-09-25: the owner delegated it,
+  and the session recommended it.
+- **Still the owner's:** confirm the real-Downloads organise and undo reversed `<n> of <n>`;
+  `vesper store cleanup-plaintext --from <recovery file>` from 2026-09-27 (7 days after
+  encryption), then empty the Recycle Bin; set the provider keys; the measured fix for the
+  side-effect mood reader's blind spot (it discards a request containing `=SUM(..)` as pasted
+  code; see the expansion record); and whether Phase 2 has passed, which starts Phase 3.
+
+---
+
 ## 1. What vesper is, in one paragraph
 
 A personal capability router. A typed request is resolved to **one capability**: a

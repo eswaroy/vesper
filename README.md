@@ -7,7 +7,7 @@ A personal capability router over deterministic tools, OS actions and a tiered m
 - **Environment findings:** [`documents/week0-spike-results.md`](documents/week0-spike-results.md)
 - **State of the build:** [`documents/phase-0-1-state-of-the-build.md`](documents/phase-0-1-state-of-the-build.md) — what Phases 0 and 1 shipped, every measurement, and the decisions behind them
 
-**Status:** Phase 1 complete — the capability spine works end to end.
+**Status:** Phases 0-2 built and on `main` (Phase 2's exit is the owner's real-use test); nine more tier-1 capabilities and a prompt, a wish list, numbered undo and model comparison added under the owner's written decisions ([the record](documents/capability-expansion.md)).
 
 ```powershell
 .venv\Scripts\vesper.exe "convert report.pdf to word"
@@ -38,6 +38,45 @@ Keys live in Windows Credential Manager — never in files, environment variable
 .venv\Scripts\vesper.exe secrets rm groq_api_key      # asks before deleting
 ```
 
+## The prompt: just say what you want
+
+```powershell
+.venv\Scripts\vesper.exe          # opens the prompt; nothing to type in front of your request
+```
+
+```text
+vesper ready (19 capabilities, loaded in 0.6 s). Say what you want; :help lists the rest; :exit leaves.
+vesper> convert report.pdf to word
+vesper> set B3 to 45 in budget.xlsx on my desktop
+vesper> :undo list          what can be undone, numbered, newest first
+vesper> :undo 3             undo the 3rd one, whichever task it was
+vesper> :gaps               what you asked for that vesper cannot do yet
+```
+
+It is the same request path as typing `vesper "..."`, loaded once, so every request after the first
+starts warm. Ratings (`:good`, `:bad`), `:ask <question>` (a hosted model, free tier: nothing
+private), `:models` and `:compare <question>` work in place. A question no tool answers is offered
+to a model, and it asks first.
+
+**Nothing it cannot do is lost.** A request that no capability handles says so, is noted, and shows
+up in the wish list, whether typed as one command or at the prompt (spoken requests will land there
+too, from Phase 4):
+
+```powershell
+.venv\Scripts\vesper.exe gaps                # most-asked first, with the closest capability and what would satisfy it
+.venv\Scripts\vesper.exe gaps --days 14 --json
+.venv\Scripts\vesper.exe gaps --export       # a private markdown copy under data/reports/
+```
+
+**Undo any task, not just the last.** `vesper undo --list` numbers what can be undone and says what
+each did; `vesper undo --nth 4` undoes that one and leaves the later ones alone (and warns when a
+later task touched the same files).
+
+**Which model answers you better?** `vesper models` lists them and whether each has a key.
+`vesper compare "explain write-ahead logging"` asks each model the same question, shows the answers
+blind and in a random order, and records which you pick; `vesper models --results` shows what your
+picks say. Nothing changes the default: that stays a measured decision.
+
 ## Doing things
 
 Type what you want. No subcommand, because the request is the point.
@@ -49,8 +88,8 @@ Type what you want. No subcommand, because the request is the point.
 .venv\Scripts\vesper.exe --out . "convert notes.md to docx"  # copy the result here too
 ```
 
-Two more things it does, on your say-so (each shows the change first, asks, and `vesper undo`
-puts it back):
+More things it does, on your say-so (each shows the change first and asks; `vesper undo` puts
+back everything except opening a program):
 
 ```powershell
 & $vesper "create a new folder called Projects on my desktop"
@@ -64,8 +103,9 @@ puts it back):
 & $vesper 'replace "colour" with "color" in report.docx on my desktop'   # says how many places
 ```
 
-Six tools exist so far: `doc.convert`, `pdf.extract_text`, `docx.create_from_markdown`,
-`text.diff_and_merge`, `code.context_bundle` and `env.diagnose_error` — paste a
+Seven tools work on text and files: `doc.convert`, `pdf.extract_text`, `docx.create_from_markdown`,
+`pptx.create_from_markdown` (markdown text to a slide deck, one slide per heading, checked against
+the markdown), `text.diff_and_merge`, `code.context_bundle` and `env.diagnose_error` — paste a
 terminal error at that last one and it reads *this machine* to tell you what is wrong.
 
 It asks rather than guesses. A file the request names that is not on disk, a request

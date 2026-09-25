@@ -14,11 +14,15 @@ import argparse
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from vesper.capabilities import loader
-from vesper.capabilities.registry import Registry, RegistryError, default_cache
 from vesper.cli.console import tolerant_stdout
+
+if TYPE_CHECKING:
+    from vesper.capabilities.registry import Registry
+
+# The registry and loader are imported inside the commands that use them, so building the
+# parser (which every vesper command does) does not load them.
 
 
 def _default_embedder() -> Any:
@@ -69,8 +73,11 @@ def _add_specs_option(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--specs", type=Path, default=None, help="specs directory to read")
 
 
-def _load(args: argparse.Namespace, *, validate: bool = True) -> Registry | None:
+def _load(args: argparse.Namespace, *, validate: bool = True) -> "Registry | None":
     """Load the registry, printing every problem rather than raising at the user."""
+    from vesper.capabilities import loader
+    from vesper.capabilities.registry import Registry, RegistryError
+
     try:
         if validate:
             return Registry.load(args.specs)
@@ -105,6 +112,8 @@ def _list(args: argparse.Namespace) -> int:
 
 def _check(args: argparse.Namespace) -> int:
     tolerant_stdout()
+    from vesper.capabilities.registry import Registry, RegistryError
+
     try:
         Registry.load(args.specs)
     except RegistryError as error:
@@ -142,6 +151,7 @@ def _match(args: argparse.Namespace) -> int:
     else:
         print("Exact triggers: none")
 
+    from vesper.capabilities.registry import Registry, default_cache
     from vesper.core.resolver import Resolver, Verdict
 
     embedder = embedder_factory()
