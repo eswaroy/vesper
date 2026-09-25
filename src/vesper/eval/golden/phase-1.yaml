@@ -30,7 +30,9 @@
 # xlsx.read) and two negatives added. Nothing earlier changed. Not like-for-like with 5.
 # Version 7 (2026-09-25): four entries for the Word capabilities (docx.append_text,
 # docx.replace_text) and two negatives added. Nothing earlier changed. Not like-for-like with 6.
-version: 7
+# Version 8 (2026-09-25): four entries for pptx.create_from_markdown (the Phase-2 polish) and
+# two negatives added. Nothing earlier changed. Not like-for-like with 7.
+version: 8
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -48,6 +50,7 @@ capabilities_at_time_of_writing:
   - xlsx.read  # added in version 6
   - docx.append_text  # added in version 7
   - docx.replace_text  # added in version 7
+  - pptx.create_from_markdown  # added in version 8
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -625,3 +628,56 @@ entries:
       Version 7. Rewriting text is a model's job (Phase 3). docx.replace_text swaps one exact
       piece of text for another the person gave; it must not be offered for a request to
       compose or rephrase, which has no fixed replacement to make.
+
+  # ---------------------------------------------------------------- version 8 (2026-09-25)
+  # pptx.create_from_markdown (the Phase-2 polish). The history holds no request for slides
+  # from markdown text (asking for a deck is done in PowerPoint), so these phrasings are
+  # owner-supplied. pp-01 is executed end to end: it writes only inside vesper's run folder.
+  - id: pp-01
+    request: turn this markdown into a powerpoint presentation
+    expect: {verdict: dispatch, capability: pptx.create_from_markdown}
+    provenance: owner-supplied
+    execute:
+      params:
+        markdown: "# Results
+
+Revenue grew in every region.
+
+# Next steps
+
+Hire two engineers.
+"
+        file_name: deck.pptx
+
+  - id: pp-02
+    request: make slides out of the markdown above
+    expect: {verdict: dispatch, capability: pptx.create_from_markdown}
+    provenance: owner-supplied
+
+  - id: pp-03
+    request: save these headings and bullets as a pptx slide deck
+    expect: {verdict: dispatch, capability: pptx.create_from_markdown}
+    provenance: owner-supplied
+
+  - id: pp-04
+    request: create a presentation with one slide per heading from this outline
+    expect: {verdict: dispatch, capability: pptx.create_from_markdown}
+    provenance: owner-supplied
+
+  - id: neg-25
+    request: make me a presentation about renewable energy
+    expect: {verdict: no_capability}
+    provenance: owner-supplied
+    note: >-
+      Version 8. Composing the content of a deck is a model's job (Phase 3, a composite over
+      pptx.create_from_markdown). The tool writes the markdown it is given and nothing else,
+      so it must not be offered for a request that supplies no text: an empty deck is worse
+      than an honest "nothing does that", which lands on the wish list.
+
+  - id: neg-26
+    request: how do I add a slide in powerpoint
+    expect: {verdict: no_capability}
+    provenance: owner-supplied
+    note: >-
+      Version 8. A how-to changes nothing, so it must not write a presentation. The risk
+      pptx.create_from_markdown brings, tested through the trigger and the embedding alike.
