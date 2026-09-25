@@ -59,6 +59,10 @@ CONJUNCTIONS = ("or", "and", "or,", "and,", ",")
 # Every ambiguity is reported with this prefix, and a default never papers over one: a
 # default applies when the request says nothing, not when it says two things.
 AMBIGUOUS = "the request names more than one"
+# "open this document in word" refers to a file without naming it. A capability that needs
+# one must ask, never start something blank: unlike a value the request says nothing about,
+# this is a value the request points at, so a default does not stand in for it.
+UNSPECIFIED = "the request refers to a file or folder without saying which"
 _PATH_LIKE = re.compile(r"""["']([^"']+)["']|(\S*[/\\]\S+|\S+\.[A-Za-z0-9]{1,6})""")
 _TRAILING = ".,;:!?)]}"
 
@@ -99,9 +103,10 @@ def extract(spec, text: str, *, cwd: Path | None = None) -> Extraction:
             params[name] = value
             notes.append(note)
             continue
-        if "default" in prop and name not in required and not problem.startswith(AMBIGUOUS):
+        pointed_at = problem.startswith((AMBIGUOUS, UNSPECIFIED))
+        if "default" in prop and name not in required and not pointed_at:
             continue  # the spec already says what to do without it
-        if name in required or problem.startswith(AMBIGUOUS):
+        if name in required or pointed_at:
             missing.append(name)
             problems.append(problem or f"{name} was not in the request")
 
@@ -154,6 +159,9 @@ def _value_for(
             return None, "", f"{paths.rejected[0]} is not a folder in {cwd}"
         return None, "", f"the request names no folder for {name}"
 
+    if source == "existing_path_in_request":
+        return _existing_path(name, text, paths, cwd)
+
     if source == "new_path_in_request":
         return _new_path(prop, text, paths, cwd)
 
@@ -194,6 +202,40 @@ def _value_for(
             return None, "", f"{AMBIGUOUS} format ({', '.join(usable)})"
         return usable[0], f"{name}: {usable[0]} (from {formats.word_for(usable[0])})", ""
 
+    return None, "", ""
+
+
+# --------------------------------------------- an existing file or folder, of either kind
+# A file or folder that is already there: written out, or a Windows known folder in words
+# ("my downloads"). Nothing named is fine for an optional value; a request that points at
+# "this document" or "the spreadsheet" without naming it is a question (UNSPECIFIED).
+_POINTS_AT_A_FILE = re.compile(
+    r"\b(?:this|that|the|my|a|an)\s+(?:[\w-]+\s+){0,2}"
+    r"(?:file|files|document|doc|docx|workbook|spreadsheet|sheet|presentation|deck|slides?|"
+    r"folder|directory|pdf|report|notes|note|image|photo|picture|video|song)\b",
+    re.IGNORECASE,
+)
+
+
+def _existing_path(name: str, text: str, paths: "_Paths", cwd: Path) -> tuple[Any, str, str]:
+    for directory in (False, True):
+        candidate = paths.take(directory=directory)
+        if candidate is not None:
+            return str(candidate), f"{name}: {candidate}", ""
+    from vesper.capabilities.actions import known_folders
+
+    named = known_folders.named_in(text)
+    if len(named) > 1:
+        return None, "", f"{AMBIGUOUS} folder ({', '.join(named)})"
+    if named:
+        located = known_folders.location(named[0])
+        if located is None:
+            return None, "", f"Windows does not say where your {named[0]} folder is"
+        return str(located), f"{name}: your {named[0]} folder ({located})", ""
+    if paths.rejected:
+        return None, "", f"{UNSPECIFIED}: {paths.rejected[0]} is not in {cwd}"
+    if _POINTS_AT_A_FILE.search(text):
+        return None, "", UNSPECIFIED
     return None, "", ""
 
 

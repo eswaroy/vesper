@@ -20,7 +20,7 @@ intent:
     - make a folder named Invoices in my documents
     - create a folder at D:\Work\Reports
     - make a new folder in my downloads called old stuff
-    - mkdir D:\Work\Notes
+    - mkdir D:\Work\Backups
     - add a folder called Photos 2026 in my pictures
     - create a directory named backups on my desktop
     - make me a new empty folder here called drafts
@@ -35,6 +35,8 @@ intent:
     - search my documents for the invoice
     - find the folder that has my tax files
     - convert this folder of pdfs to word
+    - I need this file in a different format
+    - turn a notes file into another kind of document
     - how do I create a folder in windows
     - what is the difference between a folder and a directory
     - write a note in a text file

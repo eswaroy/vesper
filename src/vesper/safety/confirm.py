@@ -57,6 +57,7 @@ class GateDecision:
     reversible: bool
     undo: str  # how to take it back, in words
     cost: str  # latency and money, from the spec's measured cost_model
+    opens: tuple[str, ...] = ()  # programs and files it will start or open (app.open)
 
     def as_trace_detail(self, answer: str) -> dict[str, Any]:
         return {
@@ -133,14 +134,19 @@ def decide(
         if spec.input_schema.get("properties", {}).get(name, {}).get("format") in _PATH_FORMATS
         and spec.input_schema["properties"][name].get("must_exist")
     )
-    writes: list[str] = [change.describe() for change in changes]
+    # Starting a program is not a write to the person's files, and it has no undo: it is
+    # shown on its own line, and the undo text says so instead of promising `vesper undo`.
+    opens: list[str] = [c.describe() for c in changes if getattr(c, "operation", "") == "open"]
+    writes: list[str] = [c.describe() for c in changes if getattr(c, "operation", "") != "open"]
     if rank(declared) >= rank(SideEffectLevel.FILESYSTEM_WRITE) and not is_action:
         writes.append("a new folder of its own under data/runs/ (nothing of yours changes)")
     if deliver_to is not None:
         writes.append(f"copies into {deliver_to} (never overwriting: a taken name gets a number)")
 
-    journalled = is_action or deliver_to is not None
-    if journalled:
+    journalled = (is_action and not opens) or deliver_to is not None
+    if opens and not writes:
+        undo = "nothing on disk changes; close the program yourself to take it back"
+    elif journalled:
         undo = "vesper undo puts it back"
     elif rank(declared) >= rank(SideEffectLevel.FILESYSTEM_WRITE):
         undo = "nothing of yours changes; its output stays in vesper's run folder"
@@ -158,6 +164,7 @@ def decide(
         reasons=tuple(reasons),
         reads=reads,
         writes=tuple(writes),
+        opens=tuple(opens),
         sends=tuple(f"{what} to {where}" for what, where in sends),
         # What the capability does, not what the words asked for: it will not do the rest.
         reversible=bool(spec.reversible) and declared is not SideEffectLevel.IRREVERSIBLE,

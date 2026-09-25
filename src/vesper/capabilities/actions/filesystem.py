@@ -35,7 +35,7 @@ from typing import Any, Literal
 from vesper.core import paths
 from vesper.safety.undo import UndoError
 
-Operation = Literal["mkdir", "move", "trash", "create"]
+Operation = Literal["mkdir", "move", "trash", "create", "open"]
 
 # A file vesper writes from typed text is never one Windows runs or a shell loads by itself.
 # The text is the person's own, and the gate shows the file, but "write a batch file" is
@@ -69,6 +69,7 @@ class Change:
     source: Path | None = None  # move only
     content: bytes | None = None  # create only: exactly what is written, never overwriting
     size: int | None = None  # create only: the byte count, when the content itself is not held
+    via: str | None = None  # open only: the application named (Excel, Word...), else the default
 
     def describe(self) -> str:
         if self.operation == "mkdir":
@@ -78,6 +79,10 @@ class Change:
         if self.operation == "create":
             size = self.size if self.size is not None else len(self.content or b"")
             return f"create file {self.target} ({size} bytes)"
+        if self.operation == "open":
+            if self.target.suffix.lower() == ".exe":  # an application on its own
+                return f"start {self.via or self.target.stem} ({self.target})"
+            return f"open {self.target} with {self.via or 'its default program'}"
         source = self.source if self.source is not None else Path("?")
         if source.parent == self.target.parent:
             return f"rename {source} -> {self.target.name}"
@@ -89,6 +94,8 @@ class Change:
             "target": str(self.target),
             "source": str(self.source) if self.source is not None else None,
         }
+        if self.operation == "open":
+            entry["via"] = self.via
         if self.operation == "create" and self.content is not None:
             # What the verifier re-derives from the disk: the size and the hash written.
             entry["bytes"] = len(self.content)
