@@ -96,6 +96,16 @@ comparison.** Version 3: 57 entries (43 dispatch, 14 not) — routing 93.0% (53/
 recall@1 95.3% (41/43), false dispatch 0.0%, refusal 85.7% (12/14), clarify 5.3%, 14/14
 executed and verified, 0 model calls.
 
+## Version 4 — 2026-09-25, capability expansion (a changed instrument)
+
+Eight entries added for `fs.make_folder` and `fs.write_text` (the owner's written decision,
+`documents/capability-expansion.md`); none of the earlier entries changed. The history holds no
+request to create a folder or a text file, so the phrasings are owner-supplied. 65 entries (48
+dispatch, 17 not) — routing 90.8% (59/65), recall@1 93.8% (45/48), false dispatch 0.0%, refusal
+82.4% (14/17), clarify 7.7%, 14/14 executed and verified, 0 model calls. **Numbers before
+and after this change are not a like-for-like comparison.** The first draft of `neg-19` tested
+the wrong thing and was replaced before it was committed; the record explains why.
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage

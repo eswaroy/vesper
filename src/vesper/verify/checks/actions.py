@@ -14,6 +14,7 @@ their journal ids, ``skipped`` changes with reasons, and where the journal lives
 None of these is repairable: running a file action again is not a repair.
 """
 
+import hashlib
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -128,16 +129,67 @@ def organised_by_rule(
     return CheckResult.ok(f"all {len(moves)} move(s) follow the '{by}' rule")
 
 
+@check("folder_created_where_asked")
+def folder_created_where_asked(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """fs.make_folder: exactly the folder that was asked for exists, and holds nothing."""
+    asked = Path(str(params.get("path")))
+    made = [c for c in result.get("applied", []) if c.get("operation") == "mkdir"]
+    if len(made) != 1:
+        return CheckResult.failed(f"expected one folder to be made, {len(made)} were")
+    if Path(str(made[0].get("target"))) != asked:
+        return CheckResult.failed(f"made {made[0].get('target')}, but {asked} was asked for")
+    if not asked.is_dir():
+        return CheckResult.failed(f"folder {asked} is not there")
+    if any(asked.iterdir()):
+        return CheckResult.failed(f"folder {asked} was made empty but is not empty now")
+    return CheckResult.ok(f"{asked} exists and is empty")
+
+
+@check("text_file_matches_request")
+def text_file_matches_request(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """fs.write_text: the file at the asked path holds exactly the text that was asked for.
+
+    Compared with the request's own parameters, not with the plan's record of them: the
+    file is read back from the disk and must equal the text the person typed.
+    """
+    from vesper.capabilities.actions.create import TEXT_ENCODING
+
+    asked = Path(str(params.get("path")))
+    content = params.get("content")
+    made = [c for c in result.get("applied", []) if c.get("operation") == "create"]
+    if len(made) != 1:
+        return CheckResult.failed(f"expected one file to be created, {len(made)} were")
+    if Path(str(made[0].get("target"))) != asked:
+        return CheckResult.failed(f"created {made[0].get('target')}, but {asked} was asked for")
+    if not asked.is_file():
+        return CheckResult.failed(f"file {asked} is not there")
+    if not isinstance(content, str):
+        return CheckResult.failed("the request's text is missing, so the file cannot be checked")
+    if asked.read_bytes() != content.encode(TEXT_ENCODING):
+        return CheckResult.failed(f"{asked.name} does not hold the text that was asked for")
+    return CheckResult.ok(f"{asked.name} holds exactly the {len(content)} character(s) asked for")
+
+
 def _postcondition(change: Mapping[str, Any], *, ignore: set[str]) -> str | None:
     """What does not hold for ``change``, skipping paths a later change decided."""
     operation = change.get("operation")
     target = Path(str(change.get("target")))
     source = change.get("source")
-    if operation not in {"mkdir", "move", "trash"}:
+    if operation not in {"mkdir", "move", "trash", "create"}:
         return f"unknown operation {operation!r}"
     if str(target) not in ignore:
         if operation == "mkdir" and not target.is_dir():
             return f"folder {target} is not there"
+        if operation == "create":
+            if not target.is_file():
+                return f"file {target} is not there"
+            expected = change.get("sha256")
+            if expected and hashlib.sha256(target.read_bytes()).hexdigest() != expected:
+                return f"{target.name} does not hold what was planned"
         if operation == "move" and not target.exists():
             return f"{target} is not there"
         if operation == "trash" and target.exists():

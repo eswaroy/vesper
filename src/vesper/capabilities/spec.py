@@ -92,6 +92,8 @@ SCHEMA_SOURCES = frozenset(
         "term_in_request",
         "url_in_request",
         "paper_in_request",
+        "new_path_in_request",  # a folder or file to be created: written out, or name + folder
+        "content_in_request",  # the text to write: quoted, or after "saying" / "containing"
     }
 )
 # How an output field reads when a person is shown the result. A capability whose

@@ -22,7 +22,9 @@
 # Version 3 (2026-09-19, Phase 2 step 5): neg-12 flipped to expect fs.search, and
 # neg-16 added (a web search must not become a search of the owner's files). Numbers
 # from version 2 and version 3 are not a like-for-like comparison either.
-version: 3
+# Version 4 (2026-09-25): eight entries added for fs.make_folder and fs.write_text (owner's
+# expansion decision); none of the earlier entries changed. Not like-for-like with version 3.
+version: 4
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -32,6 +34,8 @@ capabilities_at_time_of_writing:
   - env.diagnose_error
   - fs.organise  # added in version 2
   - fs.search  # added in version 3
+  - fs.make_folder  # added in version 4
+  - fs.write_text  # added in version 4
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -415,3 +419,65 @@ entries:
     expect: {verdict: no_capability}
     provenance: action
     note: app.open was swapped out; opening things is ACTION work
+
+  # ---------------------------------------------------------------- version 4 (2026-09-25)
+  # The owner's written decision of 2026-09-25 (documents/capability-expansion.md) added
+  # fs.make_folder and fs.write_text. The imported history holds no request to create a
+  # folder or a text file (file chores are done in Explorer, never typed into a chat), so
+  # these phrasings are owner-supplied, from the owner's improvement notes and the way the
+  # requests are typed. Dispatch only, never executed: running them would write to the
+  # owner's real folders. Nothing above was changed.
+  - id: mkf-01
+    request: create a new folder called Projects on my desktop
+    expect: {verdict: dispatch, capability: fs.make_folder}
+    provenance: owner-supplied
+
+  - id: mkf-02
+    request: make a folder at D:\Work\Reports
+    expect: {verdict: dispatch, capability: fs.make_folder}
+    provenance: owner-supplied
+
+  - id: mkf-03
+    request: create a directory named backups in my documents
+    expect: {verdict: dispatch, capability: fs.make_folder}
+    provenance: owner-supplied
+
+  - id: wtx-01
+    request: create a text file called notes.txt on my desktop saying buy milk
+    expect: {verdict: dispatch, capability: fs.write_text}
+    provenance: owner-supplied
+
+  - id: wtx-02
+    request: write "meeting moved to friday" into a new file todo.txt in my documents
+    expect: {verdict: dispatch, capability: fs.write_text}
+    provenance: owner-supplied
+
+  - id: neg-17
+    request: how do I create a folder in windows
+    expect: {verdict: no_capability}
+    provenance: owner-supplied
+    note: >-
+      Version 4. A how-to changes nothing, so it must not make a folder
+      (intent.mood: instruction). The risk fs.make_folder brings, tested through the
+      trigger and the embedding alike.
+
+  - id: neg-18
+    request: write me a python script that renames files
+    expect: {verdict: no_capability}
+    provenance: owner-supplied
+    note: >-
+      Version 4. An ask to write something must never become a file write: fs.write_text
+      writes the text it is given, it does not compose any. The "asks to write something"
+      negatives stay as the guard that no capability may take them.
+
+  - id: neg-19
+    request: write a short report about last quarter's sales and save it as a text file
+    expect: {verdict: no_capability}
+    provenance: owner-supplied
+    note: >-
+      Version 4. Composing text is a model's job (Phase 3), and fs.write_text only writes
+      the text it is given. An ask to write something and save it must not become a file
+      write with invented content. (The first draft of this entry expected a docx
+      dispatch; it failed because docx.create_from_markdown and doc.convert are ambiguous
+      with each other for that phrasing, which has nothing to do with fs.write_text, so
+      it did not test the risk it was written for. Replaced before it was ever committed.)
