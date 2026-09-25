@@ -162,6 +162,15 @@ def _value_for(
     if source == "existing_path_in_request":
         return _existing_path(name, prop, text, paths, cwd)
 
+    if source == "appended_text_in_request":
+        return _appended_text(name, text)
+
+    if source == "replace_find_in_request":
+        return _replace_part(name, text, 0)
+
+    if source == "replace_with_in_request":
+        return _replace_part(name, text, 1)
+
     if source == "cell_in_request":
         return _cell_reference(name, text, paths)
 
@@ -404,6 +413,84 @@ def _content(name: str, text: str) -> tuple[Any, str, str]:
         if body:
             return body, f"{name}: {body!r}", ""
     return None, "", f"the request does not say what text to write ({name})"
+
+
+# ------------------------------------------------ text to add to, or replace in, a document
+# "add the line "see attached" to letter.docx", "replace "colour" with "color" in report.docx".
+# The text is what is quoted, or what sits between the verb and the file; the trailing
+# location ("at the end of cover.docx") is never part of it. Two candidates are a question.
+_DOC_LOCATION = (
+    r"(?:at\s+the\s+(?:end|bottom)\s+of|to\s+the\s+end\s+of|to|onto|in|into)\s+"
+    r"(?:the\s+)?(?:word\s+document\s+|document\s+|file\s+)?\S*\.docx\b"
+)
+_TRAILING_LOCATION = re.compile(rf"\s+{_DOC_LOCATION}.*$", re.IGNORECASE | re.DOTALL)
+_APPEND_MARKER = re.compile(
+    r"\b(?:saying|says|that\s+says|reading|that\s+reads)\s*:?\s+(.+)$", re.IGNORECASE | re.DOTALL
+)
+_APPEND_VERB = re.compile(
+    r"\b(?:add|append|insert|put)\s+(?:a\s+|the\s+|one\s+)?(?:new\s+)?"
+    r"(?:paragraph|line|sentence|note)?\s*:?\s*(.+?)\s+" + _DOC_LOCATION,
+    re.IGNORECASE | re.DOTALL,
+)
+_QUOTE_ALTERNATIVES = r"""(?:"([^"]+)"|“([^”]+)”|'([^']+)'|(\S+))"""
+_REPLACE_PAIR = re.compile(
+    r"\b(?:replace|change|swap|fix)\s+(?:all\s+|every\s+|each\s+)?(?:occurrences?\s+of\s+)?"
+    r"(?:the\s+(?:word|text|phrase|spelling\s+of)\s+|(?:the\s+)?spelling\s+of\s+)?"
+    + _QUOTE_ALTERNATIVES
+    + r"\s+(?:with|by|to|for)\s+"
+    r"""(?:"([^"]+)"|“([^”]+)”|'([^']+)'|(.+?))"""
+    r"(?=\s+(?:in|inside|throughout|within)\s+(?:the\s+)?(?:word\s+document\s+|document\s+)?"
+    r"\S*\.docx\b|\s*$)",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _appended_text(name: str, text: str) -> tuple[Any, str, str]:
+    quoted: list[str] = []
+    for match in _QUOTED.finditer(text):
+        phrase = (match.group(1) or match.group(2) or "").strip()
+        is_place = _ABSOLUTE.match(phrase) or "\\" in phrase or "/" in phrase
+        is_file = re.fullmatch(r"[^\s]+\.[A-Za-z][A-Za-z0-9]{0,5}", phrase) is not None
+        if phrase and not is_place and not is_file and phrase not in quoted:
+            quoted.append(phrase)
+    if len(quoted) > 1:
+        return None, "", f"{AMBIGUOUS} piece of text to add ({name})"
+    if quoted:
+        return quoted[0], f"{name}: {quoted[0]!r}", ""
+    for pattern in (_APPEND_MARKER, _APPEND_VERB):
+        match = pattern.search(text)
+        if match:
+            body = _TRAILING_LOCATION.sub("", match.group(1)).strip().strip("\"'“”").rstrip(".,;")
+            if body:
+                return body, f"{name}: {body!r}", ""
+    return None, "", f"the request does not say what text to add ({name})"
+
+
+def _replace_pair(text: str) -> tuple[str, str] | None | str:
+    """(find, replace) from the request; None when there is none; a sentence when it is unclear."""
+    pairs: list[tuple[str, str]] = []
+    for match in _REPLACE_PAIR.finditer(text):
+        groups = match.groups()
+        find = next((g for g in groups[:4] if g), "").strip().rstrip(".,;")
+        new = next((g for g in groups[4:] if g), "").strip().strip("\"'“”").rstrip(".,;")
+        if any(quote in find or quote in new for quote in '"“”'):
+            # "replace "a" with "b" and "c" with "d"": two replacements, or unbalanced quotes
+            return f"{AMBIGUOUS} replacement, or the quotation marks do not pair up"
+        if find and new and (find, new) not in pairs:
+            pairs.append((find, new))
+    if len(pairs) > 1:
+        return f"{AMBIGUOUS} replacement ({'; '.join(f'{a!r} -> {b!r}' for a, b in pairs)})"
+    return pairs[0] if pairs else None
+
+
+def _replace_part(name: str, text: str, index: int) -> tuple[Any, str, str]:
+    pair = _replace_pair(text)
+    if isinstance(pair, str):
+        return None, "", pair
+    if pair is None:
+        what = "what to replace" if index == 0 else "what to replace it with"
+        return None, "", f"the request does not say {what} ({name})"
+    return pair[index], f"{name}: {pair[index]!r}", ""
 
 
 # ----------------------------------------------------- a cell, a sheet and a value (Excel)
