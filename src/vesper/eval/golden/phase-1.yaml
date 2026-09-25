@@ -26,7 +26,9 @@
 # expansion decision); none of the earlier entries changed. Not like-for-like with version 3.
 # Version 5 (2026-09-25): neg-14 flipped to expect app.open (owner-approved), neg-20 added
 # in its place, and three app.open entries added. Not like-for-like with version 4.
-version: 5
+# Version 6 (2026-09-25): six entries for the Excel capabilities (xlsx.create, xlsx.set_cell,
+# xlsx.read) and two negatives added. Nothing earlier changed. Not like-for-like with 5.
+version: 6
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -39,6 +41,9 @@ capabilities_at_time_of_writing:
   - fs.make_folder  # added in version 4
   - fs.write_text  # added in version 4
   - app.open  # added in version 5
+  - xlsx.create  # added in version 6
+  - xlsx.set_cell  # added in version 6
+  - xlsx.read  # added in version 6
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -518,3 +523,59 @@ entries:
       Version 5, replacing neg-14 in the refusal slice. A how-to changes nothing, so it
       must not start a program (intent.mood: instruction). The risk app.open brings that
       no earlier entry tests: a question about opening something must never open it.
+
+  # ---------------------------------------------------------------- version 6 (2026-09-25)
+  # The Excel capabilities (owner's expansion decision; openpyxl approved). The history holds
+  # no request to create or edit a workbook, so these phrasings are owner-supplied. Dispatch
+  # only, never executed: running them would create or edit the owner's real workbooks.
+  - id: xls-01
+    request: create a new excel file called budget on my desktop
+    expect: {verdict: dispatch, capability: xlsx.create}
+    provenance: owner-supplied
+
+  - id: xls-02
+    request: make a spreadsheet named sales in my documents
+    expect: {verdict: dispatch, capability: xlsx.create}
+    provenance: owner-supplied
+
+  - id: xls-03
+    request: set B3 to 45 in budget.xlsx
+    expect: {verdict: dispatch, capability: xlsx.set_cell}
+    provenance: owner-supplied
+
+  - id: xls-04
+    request: put =SUM(B2:B10) in B11 of budget.xlsx
+    expect: {verdict: dispatch, capability: xlsx.set_cell}
+    provenance: owner-supplied
+    note: >-
+      A formula in the request. The side-effect mood reader discards this clause as pasted
+      code (it reads "put =SUM(..)" as an assignment), so xlsx.set_cell does not use
+      intent.mood; its trigger is anchored to the start of the request instead.
+
+  - id: xls-05
+    request: show me the values in A1:C10 of budget.xlsx
+    expect: {verdict: dispatch, capability: xlsx.read}
+    provenance: owner-supplied
+
+  - id: xls-06
+    request: what is in cell B3 of sales.xlsx
+    expect: {verdict: dispatch, capability: xlsx.read}
+    provenance: owner-supplied
+
+  - id: neg-21
+    request: how do I put a formula in a cell in excel
+    expect: {verdict: no_capability}
+    provenance: owner-supplied
+    note: >-
+      Version 6. A how-to changes nothing, so it must not edit a workbook. The risk
+      xlsx.set_cell brings, tested through the trigger (anchored to the start of the
+      request) and the embedding alike.
+
+  - id: neg-22
+    request: summarise the trends in my spreadsheet
+    expect: {verdict: no_capability}
+    provenance: owner-supplied
+    note: >-
+      Version 6. Analysing a spreadsheet is a model's job (Phase 3). xlsx.read returns the
+      values it is asked for and no analysis, so it must not be offered for this: a raw
+      grid is not a summary.

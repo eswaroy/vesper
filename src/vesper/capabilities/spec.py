@@ -95,6 +95,10 @@ SCHEMA_SOURCES = frozenset(
         "existing_path_in_request",  # a file or folder that is there: written, or "my downloads"
         "new_path_in_request",  # a folder or file to be created: written out, or name + folder
         "content_in_request",  # the text to write: quoted, or after "saying" / "containing"
+        "cell_in_request",  # one cell such as B3 (not a sheet called Q1, not a formula's own)
+        "range_in_request",  # a range such as A1:C10, or one cell
+        "sheet_in_request",  # "on sheet Budget", "in the Sales tab"
+        "value_in_request",  # what to put in a cell: quoted, a formula, or after "to"
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -113,6 +117,7 @@ SCHEMA_DISPLAYS = frozenset(
         "lines",  # a list of {path, line, text} (fs.search)
         "sections",  # a list of {title, level, page, words} (paper.fetch)
         "opened",  # a list of {target, via} that were opened (app.open)
+        "grid",  # a list of rows, each a list of cell values (xlsx.read)
     }
 )
 

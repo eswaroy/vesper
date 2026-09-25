@@ -35,7 +35,7 @@ from typing import Any, Literal
 from vesper.core import paths
 from vesper.safety.undo import UndoError
 
-Operation = Literal["mkdir", "move", "trash", "create", "open"]
+Operation = Literal["mkdir", "move", "trash", "create", "open", "edit"]
 
 # A file vesper writes from typed text is never one Windows runs or a shell loads by itself.
 # The text is the person's own, and the gate shows the file, but "write a batch file" is
@@ -45,6 +45,7 @@ EXECUTABLE_SUFFIXES = frozenset({
     ".lnk", ".reg", ".dll", ".jar", ".hta", ".cpl",
 })  # fmt: skip
 MAX_TEXT_BYTES = 200_000  # a note, not a data dump
+MAX_EDIT_BYTES = 10_000_000  # the largest file an edit will rewrite (read whole, written whole)
 
 _PROTECTED_TOP = frozenset(
     {"windows", "program files", "program files (x86)", "programdata", "$recycle.bin"}
@@ -70,6 +71,8 @@ class Change:
     content: bytes | None = None  # create only: exactly what is written, never overwriting
     size: int | None = None  # create only: the byte count, when the content itself is not held
     via: str | None = None  # open only: the application named (Excel, Word...), else the default
+    note: str | None = None  # edit only: what changes inside the file, in words
+    before_sha256: str | None = None  # edit only: the file as planned; a different file is refused
 
     def describe(self) -> str:
         if self.operation == "mkdir":
@@ -79,6 +82,8 @@ class Change:
         if self.operation == "create":
             size = self.size if self.size is not None else len(self.content or b"")
             return f"create file {self.target} ({size} bytes)"
+        if self.operation == "edit":
+            return f"change {self.target}: {self.note or 'rewrite the file'}"
         if self.operation == "open":
             if self.target.suffix.lower() == ".exe":  # an application on its own
                 return f"start {self.via or self.target.stem} ({self.target})"
@@ -96,10 +101,13 @@ class Change:
         }
         if self.operation == "open":
             entry["via"] = self.via
-        if self.operation == "create" and self.content is not None:
+        if self.operation in {"create", "edit"} and self.content is not None:
             # What the verifier re-derives from the disk: the size and the hash written.
             entry["bytes"] = len(self.content)
             entry["sha256"] = hashlib.sha256(self.content).hexdigest()
+        if self.operation == "edit":
+            entry["note"] = self.note
+            entry["before_sha256"] = self.before_sha256
         return entry
 
 
@@ -146,6 +154,29 @@ class FilePlan:
         if self.exists(path):
             raise PlanError(f"{path} already exists; creating a file never overwrites")
         return self._add(Change("create", path, content=content))
+
+    def edit_file(self, path: Path, content: bytes, *, note: str) -> Change:
+        """Replace an existing file's bytes with ``content``: this exact file, this exact edit.
+
+        The plan records the hash of the file as it is now, and applying refuses if the file
+        is a different one by then (the person saved something in Excel between the "yes" and
+        the write). The write goes through the journal's ``overwrite``: a backup copy first,
+        an atomic replace, and an undo that refuses to overwrite the person's later work.
+        """
+        path = _checked(path, self._resolved)
+        if not path.is_file():
+            raise PlanError(f"{path} is not a file; there is nothing to edit")
+        if any(change.operation == "edit" and change.target == path for change in self.changes):
+            raise PlanError(f"{path.name} is already being edited in this plan")
+        if path.stat().st_size > MAX_EDIT_BYTES or len(content) > MAX_EDIT_BYTES:
+            raise PlanError(
+                f"{path.name} is over {MAX_EDIT_BYTES:,} bytes; vesper edits files it can hold "
+                "whole, not large ones"
+            )
+        before = hashlib.sha256(path.read_bytes()).hexdigest()
+        return self._add(
+            Change("edit", path, content=content, note=note, before_sha256=before), claim=False
+        )
 
     def move(self, source: Path, destination: Path) -> Change:
         source = _checked(source, self._resolved)
@@ -235,6 +266,20 @@ def apply(plan: FilePlan, *, journal: Any, trace_id: str) -> tuple[list[Applied]
                 content = change.content
                 entry = journal.create_file(
                     trace_id, change.target, lambda handle, data=content: handle.write(data)
+                )
+            elif change.operation == "edit":
+                if change.content is None or change.before_sha256 is None:
+                    raise UndoError(f"a planned edit of {change.target} is incomplete")
+                edited = change.content
+                if not change.target.is_file():
+                    raise UndoError(f"{change.target} is gone since it was planned")
+                if hashlib.sha256(change.target.read_bytes()).hexdigest() != change.before_sha256:
+                    raise UndoError(
+                        f"{change.target.name} was changed since it was planned "
+                        "(saved elsewhere?); nothing was overwritten"
+                    )
+                entry = journal.overwrite(
+                    trace_id, change.target, lambda handle, data=edited: handle.write(data)
                 )
             elif change.operation == "move":
                 if change.source is None:

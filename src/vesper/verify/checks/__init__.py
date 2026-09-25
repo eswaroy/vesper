@@ -20,6 +20,7 @@ from vesper.verify.checks import (
     paper,
     schema,
     search,
+    spreadsheets,
     text,
     web,
 )
@@ -35,6 +36,7 @@ __all__ = [
     "paper",
     "schema",
     "search",
+    "spreadsheets",
     "text",
     "web",
 ]

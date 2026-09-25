@@ -116,6 +116,17 @@ dispatch, 17 not) — routing 92.8% (64/69), recall@1 94.2% (49/52), false dispa
 refusal 88.2% (15/17), clarify 5.8%, 14/14 executed and verified, 0 model calls. **Numbers
 before and after this change are not a like-for-like comparison.**
 
+## Version 6 — 2026-09-25, capability expansion: Excel (a changed instrument)
+
+Six entries for `xlsx.create`, `xlsx.set_cell` and `xlsx.read` (`xls-01..06`, owner-supplied: the
+history holds no request to create or edit a workbook) and two negatives, `neg-21` ("how do I put a
+formula in a cell in excel": a how-to must not edit a workbook) and `neg-22` ("summarise the trends
+in my spreadsheet": analysis is a model's job, a raw grid is not a summary). 77 entries (58
+dispatch, 19 not) — routing 90.9% (70/77), recall@1 94.8% (55/58), false dispatch 0.0%, refusal
+78.9% (15/19), clarify 7.8%, 14/14 executed and verified, 0 model calls. **Numbers before and after
+this change are not a like-for-like comparison.** `neg-21` produced a real false dispatch on the
+first run, fixed with anti-examples; see `documents/capability-expansion.md`.
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage

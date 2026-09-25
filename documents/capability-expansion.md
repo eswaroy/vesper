@@ -167,12 +167,85 @@ a how-to must not start a program) added in its place; `opn-01..03` added.
   scanned for control characters (none left). Anything containing backslashes is now
   written with the Edit or Write tool, never through a Python string.
 
-### Next: Excel and Word file operations (not built yet)
+### Excel — `xlsx.create`, `xlsx.set_cell`, `xlsx.read` (2026-09-25)
+
+Built on `openpyxl` (owner-approved). The file is edited **as a file**; Excel never opens. The
+limits are enforced in code, not hoped for:
+
+| Capability | Does | Refuses |
+|---|---|---|
+| `xlsx.create` | One new, empty workbook (one sheet, `Sheet1`), where a path or a name plus a folder says | A name that is taken (never overwrites), a missing folder, a name without `.xlsx` |
+| `xlsx.set_cell` | One value or formula in one cell of an existing `.xlsx`, optionally on a named sheet. The plan shows the old and the new value | **A workbook `openpyxl` would damage on saving**: charts, pictures, pivot tables, slicers, embedded objects, links to other workbooks, macros, form controls; `.xls` and `.xlsm`; **a workbook open in Excel** (its `~$` lock file); a protected sheet; a cell inside a merged range; a cell that already holds the value; files over 10 MB |
+| `xlsx.read` | The values in a range (or the top left, 20 rows by 15 columns) of a sheet, as a grid, saying when there is more | A range over 2,000 cells; anything that is not `.xlsx`. Read-only, local, nothing written |
+
+- **Every edit is an exact-file edit.** It is planned against the file's SHA-256 and applied
+  through the journal's `overwrite` (backup copy first, atomic replace). If the file is any
+  other file by then (saved in Excel between the "y" and the write) the edit is **refused and
+  their work is untouched**. `vesper undo` restores the previous version *to the exact bytes*
+  and refuses to overwrite anything saved since.
+- **Verified against the backup, not the plan.** `only_the_asked_cell_changed` reopens the
+  edited workbook and the journal's pre-write backup and compares **every cell of every
+  sheet**: exactly one differs, and it holds what was asked. It also checks the sheet list
+  and the merged ranges. `xlsx_read_matches_the_file` re-reads each reported value cell by
+  cell. `new_workbook_opens` checks the new file opens and is empty. None is repairable.
+- **A formula is written, not calculated.** Excel calculates it the next time the file opens.
+  `xlsx.read` shows such a cell's formula, and counts it as `uncalculated` so a formula is
+  never mistaken for its answer.
+- New generic parameter sources: `cell_in_request` (not a sheet called `Q1`, not a formula's own
+  references, not a file name), `range_in_request`, `sheet_in_request`, `value_in_request`
+  (quoted, a formula, or the words after "to"). Two cells, two ranges, two sheets or two values
+  are a question. `existing_path_in_request` gained `only: file` and resolves a bare file name
+  against a folder the person named ("budget.xlsx on my desktop"), never the current directory.
+- New file-layer operation `edit` (`Change.note`, `Change.before_sha256`), a `grid` display, and
+  `python-docx` and `openpyxl` declared in `pyproject.toml`.
+
+**Measured** (through the executor, **on battery power with the CPU throttled to about a third
+of its clock, so these are conservative**): `xlsx.create` p50 34.4 / p95 45.9 ms;
+`xlsx.set_cell` p50 279.7 / p95 315.5 ms (a 500-row, 8-column, 3-sheet workbook; it reopens the
+file and the backup to verify, so it grows with the workbook); `xlsx.read` p50 597 / p95 625 ms,
+most of it the fresh sandbox process and importing `openpyxl`.
+
+**Golden set version 6** (77 entries: 58 should dispatch, 19 should not; not like-for-like with
+version 5): six Excel entries and two negatives added, nothing earlier changed.
+
+| | Version 5 | Version 6 |
+|---|---|---|
+| Routing accuracy | 92.8% (64/69) | 90.9% (70/77) |
+| Recall@1 | 94.2% | 94.8% (55/58) |
+| **False dispatch** | 0.0% | **0.0%** |
+| Refusal accuracy | 88.2% | 78.9% (15/19) |
+| Asked to clarify | 5.8% | 7.8% |
+| Executed and verified | 14/14 | 14/14 |
+| Model calls | 0 | 0 |
+
+**What the tests and the eval caught**
+
+- **A real false dispatch** (exit 1): "how do I put a formula in a cell in excel" reached
+  `xlsx.set_cell` at 0.814 by embedding. `neg-21` was written before the result. Fixed with
+  generic how-to anti-examples on the spec, not by touching the resolver; it now asks (0.778,
+  lead 0.027) and false dispatch is back to 0.0%. `neg-20` also now asks rather than refuses:
+  new Excel neighbours crowd it, and no decision is wrong.
+- **A blind spot in the side-effect mood reader, for the owner to decide on.** It treats
+  `put =SUM(B2:B10) in B11` as pasted code (its `identifier = value` heuristic) and discards the
+  whole clause, so no `intent.mood: instruction` capability is ever offered for a request that
+  holds a formula. That module is safety code with its own measurement rules, so it was **not
+  touched**. `xlsx.set_cell` instead declares no mood and anchors its triggers to the start of
+  the request; its level is unaffected (the effective level is the higher of the spec's and the
+  words'), and it always asks. A measured fix to the reader is the proper cure.
+- **Unit tests caught four bugs of mine**: the new workbook's sheet was `Sheet`, not the `Sheet1`
+  promised (the check now verifies the name); the plan quoted numbers; "sheet on" was read as a
+  sheet named "on" (prepositions are no longer sheet names); and tools and actions raise
+  different `PreconditionError` classes (a test imported the wrong one).
+- **`test_classification_fits_the_stage_4_budget` fails on this machine right now**, and fails
+  identically on the previous commit (medians of 21-31 ms against a 10 ms budget). The cause is
+  the machine, not the code: it was on battery (54%) with the CPU at 1,006 of 2,918 MHz. It is a
+  latency guard and was not loosened; run the suite on AC power.
+
+### Next: Word file operations (not built yet)
 
 | Request | Tier-1 design | Notes |
 |---|---|---|
-| Create, read and change cells in Excel files | `openpyxl`; an existing file goes through `journal.overwrite` (backup first, undo refuses to overwrite later edits) | Workbooks holding charts, images, pivot tables, macros or external links are **refused**: `openpyxl` would silently drop them |
-| Append to and replace text in Word files | `python-docx`, the same journal path | Replacing text inside formatted runs keeps the first run's formatting; the limit is stated |
+| Append a paragraph to, and replace text in, a Word file | `python-docx`, through `edit` and `journal.overwrite` exactly like Excel | Files with tracked changes, comments, macros or embedded objects are refused; replacing text inside formatted runs keeps the first run's formatting, and the limit is stated |
 | Full COM control of a running Excel/Word | Tier 2 | Only with a written reason tier 1 cannot do it (live recalculation, macros, charts) |
 
 **Not a capability:** switching model providers. `vesper ask --provider groq "..."` already
