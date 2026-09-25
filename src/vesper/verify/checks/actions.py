@@ -129,6 +129,34 @@ def organised_by_rule(
     return CheckResult.ok(f"all {len(moves)} move(s) follow the '{by}' rule")
 
 
+@check("opened_what_was_asked")
+def opened_what_was_asked(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """app.open: what was opened is what was asked for, and it is still something allowed.
+
+    Opening cannot be observed from here (the application is another program), so this
+    checks what can be: the one thing reported opened is the file, folder or application
+    that was asked for, it is still on the disk, and the rules that allowed it still hold.
+    """
+    from vesper.capabilities.actions.apps import PlanError, plan_open
+
+    opened = result.get("opened")
+    if not isinstance(opened, list) or len(opened) != 1:
+        return CheckResult.failed(f"expected one thing to be opened, {opened!r} was reported")
+    target = Path(str(opened[0].get("target")))
+    asked = str(params.get("path") or "")
+    if asked and target != Path(asked):
+        return CheckResult.failed(f"opened {target}, but {asked} was asked for")
+    if not target.exists():
+        return CheckResult.failed(f"{target} is not there")
+    try:
+        plan_open(asked, str(params.get("application") or "none"))
+    except PlanError as error:
+        return CheckResult.failed(f"what was opened is no longer allowed: {error}")
+    return CheckResult.ok(f"{target.name} was the one thing opened, and it is still allowed")
+
+
 @check("folder_created_where_asked")
 def folder_created_where_asked(
     result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
