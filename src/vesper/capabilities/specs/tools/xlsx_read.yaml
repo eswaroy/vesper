@@ -1,0 +1,98 @@
+# xlsx.read — what is in a range of an Excel workbook, without opening Excel. Not in the plan's
+# twelve: added on the owner's written decision of 2026-09-25
+# (documents/capability-expansion.md), on openpyxl.
+#
+# A read-only TOOL: nothing is written, not even in the run folder, and the values stay on
+# this machine. Reads the top left of the first sheet unless a sheet or a range is named, and
+# says when there is more than it showed. A formula shows its calculated value when Excel
+# stored one; a workbook a program wrote and Excel never opened has formulas and no answers,
+# so those cells show the formula and are counted as uncalculated.
+id: xlsx.read
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Show the values in a range of an Excel workbook (.xlsx), such as A1:C10 or one cell, optionally on a named sheet
+  examples:
+    - show me the values in A1:C10 of budget.xlsx
+    - read the first rows of sales.xlsx
+    - what is in cell B3 of budget.xlsx
+    - show what is on sheet Summary of expenses.xlsx
+    - read the spreadsheet inventory.xlsx on my desktop
+    - list the contents of tracker.xlsx
+  triggers:
+    # A read/show/display verb opening the request and a .xlsx after it.
+    - regex: '^\s*(?:please\s+)?(?:read|show(?:\s+me)?|display|list)\b[^.\n]{0,60}\.xlsx\b'
+  anti_examples:
+    - set B3 to 45 in budget.xlsx
+    - write =SUM(B2:B10) in B11 of sales.xlsx
+    - create a new excel file called budget on my desktop
+    - open budget.xlsx
+    - convert budget.xlsx to pdf
+    - how do I read an excel file in python
+    - summarise the trends in my spreadsheet
+    - search my files for the invoice number
+
+input_schema:
+  type: object
+  required: [workbook]
+  properties:
+    workbook:
+      type: string
+      format: file-path
+      must_exist: true
+      only: file  # never a folder
+      source: existing_path_in_request  # written out, or a file name plus "on my desktop"
+    sheet:
+      type: string
+      source: sheet_in_request  # "on sheet Summary", "in the Sales tab"
+      default: ""  # the first sheet
+    cells:
+      type: string
+      source: range_in_request  # A1:C10, or one cell such as B3
+      default: ""  # the top left: 20 rows by 15 columns at most
+
+output_schema:
+  type: object
+  required: [workbook, sheet, range, rows, truncated]
+  properties:
+    workbook: {type: string, display: hidden}
+    sheet: {type: string}
+    sheets: {type: array}
+    range: {type: string}
+    rows: {type: array, display: grid}
+    truncated: {type: boolean}
+    uncalculated: {type: integer}
+
+preconditions:
+  - file_exists: '{workbook}'
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-09-25: sandboxed and verified through the executor, 20 runs reading A1:H30 of
+# a 500-row, 8-column, 3-sheet workbook: p50 597.4 ms, p95 625.4 ms, rounded up. Most of it is
+# the fresh sandbox process and importing openpyxl, not the read.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 598
+  latency_ms_p95: 626
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - xlsx_read_matches_the_file
+
+smoke_test:
+  fixture: tests/fixtures/organise_sample
+  expect: {range: A1:A1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.spreadsheets:read_range
+  sandbox: true
+  timeout_s: 60

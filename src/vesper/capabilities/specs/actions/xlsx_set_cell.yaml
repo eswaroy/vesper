@@ -1,0 +1,117 @@
+# xlsx.set_cell — put a value or a formula in ONE cell of an existing Excel workbook. Not in
+# the plan's twelve: added on the owner's written decision of 2026-09-25
+# (documents/capability-expansion.md), on openpyxl (the owner approved it as a dependency).
+#
+# Tier 1: the file is edited as a file; Excel never opens. One cell per request, from a
+# fixed vocabulary. The plan shows the old and the new value, and the file is rewritten only
+# if it is still exactly the file that was planned. The previous version is kept by the
+# undo journal (`vesper undo` restores it, and refuses to overwrite anything saved since).
+#
+# Refused, with the reason: a workbook openpyxl would damage on saving (charts, pictures,
+# pivot tables, slicers, embedded objects, links to other workbooks, macros, form controls),
+# .xls and .xlsm files, a workbook open in Excel (its ~$ lock file), a protected sheet, and
+# a cell inside a merged range. A formula is written, not calculated: Excel calculates it
+# the next time the file opens.
+id: xlsx.set_cell
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Put a value or a formula in one cell of an existing Excel workbook (.xlsx), optionally on a named sheet
+  # No `mood: instruction`, deliberately. The side-effect mood reader treats "put =SUM(..)
+  # in B11" as pasted code (an assignment) and discards the clause, so an instruction-only
+  # capability would never be offered for a formula. The triggers below are anchored to the
+  # start of the request instead, which is what excludes "how do I set B3 to ..." questions,
+  # and the capability always asks first. The reader itself is safety code and was not touched.
+  examples:
+    - set B3 to 45 in budget.xlsx
+    - put 100 in cell A1 of sales.xlsx
+    - change cell C7 to paid in expenses.xlsx on sheet Summary
+    - write =SUM(B2:B10) in B11 of budget.xlsx
+    - update cell D4 of tracker.xlsx to 3.5
+    - enter "done" in B2 of tasks.xlsx
+    - type 1200 into cell B5 of the rent spreadsheet on my desktop
+  triggers:
+    # Only the unmistakable forms: "set/change/update <cell> to <value> in <a .xlsx>" and
+    # "put/write/enter <value> in <cell> of <a .xlsx>".
+    - regex: '^\s*(?:please\s+)?(?:set|change|update)\s+(?:the\s+)?(?:cell\s+)?[A-Za-z]{1,3}[1-9][0-9]{0,6}\s+(?:to|as)\s+.+\s+(?:in|of)\s+\S*\.xlsx\b'
+    - regex: '^\s*(?:please\s+)?(?:put|write|enter|type|insert)\s+.+\s+(?:in|into|at)\s+(?:the\s+)?(?:cell\s+)?[A-Za-z]{1,3}[1-9][0-9]{0,6}\s+(?:of|in)\s+\S*\.xlsx\b'
+  anti_examples:
+    - create a new excel file called budget on my desktop
+    - open budget.xlsx
+    - show me the values in A1:C10 of budget.xlsx
+    - what is in cell B3 of sales.xlsx
+    - convert this spreadsheet to pdf
+    - how do I sum a column in excel
+    - how can I enter a formula into a spreadsheet cell
+    - how do I change a cell value in excel
+    - what is the formula to add up a column
+    - explain the sum function in excel
+    - create a text file called notes.txt on my desktop saying buy milk
+    - search my spreadsheets for the invoice number
+
+input_schema:
+  type: object
+  required: [workbook, cell, value]
+  properties:
+    workbook:
+      type: string
+      format: file-path
+      must_exist: true
+      only: file  # never a folder
+      source: existing_path_in_request  # written out, or a file name plus "on my desktop"
+    cell:
+      type: string
+      source: cell_in_request  # B3, not a sheet called Q1 and not a formula's own references
+    value:
+      type: string
+      source: value_in_request  # quoted, a formula starting with =, or the words after "to"
+    sheet:
+      type: string
+      source: sheet_in_request  # "on sheet Summary", "in the Sales tab"
+      default: ""  # the first sheet
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    applied: {type: array, display: changes}
+    skipped: {type: array, display: skipped}
+    journal: {type: string, display: hidden}
+    edited: {type: integer}
+
+preconditions:
+  - file_exists: '{workbook}'
+
+side_effects: FILESYSTEM_WRITE  # rewrites one existing file, with a backup taken first
+reversible: true                # journalled; `vesper undo` restores the previous version
+confirmation: CONFIRM           # shows the old and new value and asks; no autonomy dial yet
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-09-25: plan + journalled apply + verification (which reopens both the new file
+# and the backup and compares every cell) through the executor, 30 runs on a 500-row, 8-column,
+# 3-sheet workbook: p50 279.7 ms, p95 315.5 ms, rounded up. Grows with the workbook's size.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 280
+  latency_ms_p95: 316
+  runs_local: true
+
+verifier:
+  - changes_are_journalled
+  - changes_took_effect
+  - every_planned_change_applied
+  - only_the_asked_cell_changed
+
+# A smoke run must work on a COPY of a workbook: it edits one.
+smoke_test:
+  fixture: tests/fixtures/organise_sample
+  expect: {edited: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.xlsx:set_cell
+  sandbox: false  # an ACTION needs the real filesystem; reviewed instead (action-safety)
+  timeout_s: 60
