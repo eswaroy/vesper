@@ -60,12 +60,16 @@ def ask(
     client: httpx.Client,
     on_text: Callable[[str], None],
     clock: Callable[[], float] = time.time,
+    entry_point: str = ENTRY_POINT,
+    signal_previous: bool = True,
 ) -> AskOutcome:
+    # ``signal_previous=False`` is for `vesper compare`, which asks one question of several
+    # models on purpose: the repeats are not the person re-asking, and must not say so.
     # Stage 1: intake
     started_at = clock()
     started = time.perf_counter()
     record = TraceRecord(
-        entry_point=ENTRY_POINT,
+        entry_point=entry_point,
         ts=started_at,
         resolution_path=ResolutionPath.NONE,  # no capability resolution yet: plain answer
         side_effect_level=SideEffectLevel.NONE,
@@ -85,8 +89,9 @@ def ask(
     stage = time.perf_counter()
     # Hash the masked text: a hash of text containing a card number could be brute-forced.
     record.session_id = _session_and_signals(
-        record, writer, store, request_hash(record.raw_text, gate.redactor), started_at
-    )
+        record, writer, store, request_hash(record.raw_text, gate.redactor), started_at,
+        entry_point, signal_previous,
+    )  # fmt: skip
     record.add_stage_latency("5_session", (time.perf_counter() - stage) * 1000)
 
     # Stage 13: execution
@@ -134,12 +139,20 @@ def ask(
 
 
 def _session_and_signals(
-    record: TraceRecord, writer: TraceWriter, store: TraceStore, text_hash: str, now: float
+    record: TraceRecord,
+    writer: TraceWriter,
+    store: TraceStore,
+    text_hash: str,
+    now: float,
+    entry_point: str = ENTRY_POINT,
+    signal_previous: bool = True,
 ) -> str:
     record.text_hash = text_hash
-    previous = store.latest_request(ENTRY_POINT)
+    previous = store.latest_request(entry_point)
     if previous is None or now - previous["ts"] > SESSION_GAP_S:
         return record.id  # a new session is named after its first request
+    if not signal_previous:
+        return previous["session_id"] or previous["id"]
     gap = round(now - previous["ts"], 1)
     signals: dict[str, object] = {"next_request_after_s": gap}
     if previous["text_hash"] == text_hash and gap <= REASK_WINDOW_S:
@@ -186,7 +199,7 @@ def _attempt_records(parent: TraceRecord, cascade: CascadeResult | None) -> list
         return []
     return [
         TraceRecord(
-            entry_point=ENTRY_POINT,
+            entry_point=parent.entry_point,
             parent_id=parent.id,
             session_id=parent.session_id,
             ts=attempt.started_at,
@@ -278,6 +291,7 @@ def run_request(
     confirm: Any = None,
     pre_approved: bool = False,
     clock: Callable[[], float] = time.time,
+    entry_point: str = ENTRY_POINT,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
 
@@ -296,7 +310,7 @@ def run_request(
 
     started_at = clock()
     started = time.perf_counter()
-    record = TraceRecord(entry_point=ENTRY_POINT, ts=started_at, side_effect_level=None)
+    record = TraceRecord(entry_point=entry_point, ts=started_at, side_effect_level=None)
 
     # Stage 3: triage. One head so far: what the request's own words could change. It
     # runs before resolution so the level exists whether or not anything matches; on a
@@ -319,8 +333,9 @@ def run_request(
     # Stage 5: session
     stage = time.perf_counter()
     record.session_id = _session_and_signals(
-        record, writer, store, request_hash(record.raw_text, gate.redactor), started_at
-    )
+        record, writer, store, request_hash(record.raw_text, gate.redactor), started_at,
+        entry_point,
+    )  # fmt: skip
     record.add_stage_latency("5_session", (time.perf_counter() - stage) * 1000)
 
     # Stage 6: resolution
@@ -546,6 +561,7 @@ def run_undo(
     text: str,
     confirm: Callable[[dict[str, list[Any]]], bool],
     clock: Callable[[], float] = time.time,
+    entry_point: str = ENTRY_POINT,
 ) -> UndoOutcome:
     """Plan, confirm and reverse ``operations`` (trace ids), and trace all of it."""
     started_at = clock()
@@ -559,7 +575,7 @@ def run_undo(
         else SideEffectLevel.FILESYSTEM_WRITE
     )
     record = TraceRecord(
-        entry_point=ENTRY_POINT,
+        entry_point=entry_point,
         ts=started_at,
         raw_text=text,
         resolution_path=ResolutionPath.NONE,  # a command, not a resolved request

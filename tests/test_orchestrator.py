@@ -21,7 +21,7 @@ class Harness:
         self.client = self.recorder.client()
         self.now = 1_800_000_000.0
 
-    def ask(self, text, on_text=None, advance=0.0):
+    def ask(self, text, on_text=None, advance=0.0, **options):
         self.now += advance
         shown = []
         outcome = ask(
@@ -34,6 +34,7 @@ class Harness:
             client=self.client,
             on_text=on_text or shown.append,
             clock=lambda: self.now,
+            **options,
         )
         self.writer.flush()
         return outcome, "".join(shown)
@@ -136,6 +137,26 @@ def test_same_question_again_is_a_re_ask(harness):
     first, _ = harness.ask("What is a B-tree?")
     harness.ask("what is a  b-tree?", advance=REASK_WINDOW_S - 1)
     assert harness.store.get(first.trace_id)["implicit_signals"]["re_asked"] is True
+
+
+def test_the_same_question_put_to_several_models_on_purpose_is_not_a_re_ask(harness):
+    first, _ = harness.ask("what is a b-tree")
+    second, _ = harness.ask("what is a b-tree", advance=5, signal_previous=False)
+    assert second.session_id == first.session_id  # still one session
+    assert harness.store.get(first.trace_id)["implicit_signals"] is None
+
+
+def test_a_request_from_the_shell_is_traced_as_the_shell(harness):
+    outcome, _ = harness.ask("what is a b-tree", entry_point="shell")
+    assert harness.store.get(outcome.trace_id)["entry_point"] == "shell"
+
+
+def test_one_front_door_does_not_signal_across_another(harness):
+    """Typing at the shell after a typed command is not a follow-up to it: each surface
+    keeps its own thread, so the signals stay about one conversation."""
+    typed, _ = harness.ask("what is a b-tree")
+    harness.ask("what is a b-tree", advance=5, entry_point="shell")
+    assert harness.store.get(typed.trace_id)["implicit_signals"] is None
 
 
 def test_long_gap_starts_a_new_session_without_signals(harness):
