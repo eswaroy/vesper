@@ -1,9 +1,10 @@
 """File operations for ACTION handlers: make a folder, move, rename, send to the Recycle Bin.
 
-These are the operations ``fs.organise`` needs, and only those (the owner's scope for
-Phase 2 step 4). They are handler building blocks, not capabilities of their own: the
-starter twelve holds one ACTION, ``fs.organise``, and anything beyond the twelve needs
-gap-detector evidence (``documents/starter-twelve-swaps.md``).
+These began as the operations ``fs.organise`` needs (the owner's scope for Phase 2 step 4)
+and remain handler building blocks. Capabilities beyond the starter twelve are built on
+them only under the owner's written decision of 2026-09-25
+(``documents/capability-expansion.md``): ``fs.make_folder`` and ``fs.write_text`` use
+``make_folder`` and ``create_file``.
 
 Two phases, so what the person confirms is what runs:
 
@@ -24,6 +25,7 @@ ProgramData, the person's home folder itself, and vesper's own folder.
 Tier 1 of the automation ladder: pathlib and the journal. No application is driven.
 """
 
+import hashlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cache
@@ -33,7 +35,16 @@ from typing import Any, Literal
 from vesper.core import paths
 from vesper.safety.undo import UndoError
 
-Operation = Literal["mkdir", "move", "trash"]
+Operation = Literal["mkdir", "move", "trash", "create"]
+
+# A file vesper writes from typed text is never one Windows runs or a shell loads by itself.
+# The text is the person's own, and the gate shows the file, but "write a batch file" is
+# exactly the request a pasted instruction or a slip turns into a running program.
+EXECUTABLE_SUFFIXES = frozenset({
+    ".exe", ".com", ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe", ".wsf", ".scr", ".msi",
+    ".lnk", ".reg", ".dll", ".jar", ".hta", ".cpl",
+})  # fmt: skip
+MAX_TEXT_BYTES = 200_000  # a note, not a data dump
 
 _PROTECTED_TOP = frozenset(
     {"windows", "program files", "program files (x86)", "programdata", "$recycle.bin"}
@@ -56,23 +67,33 @@ class Change:
     operation: Operation
     target: Path  # mkdir: the new folder; move: the destination; trash: what goes
     source: Path | None = None  # move only
+    content: bytes | None = None  # create only: exactly what is written, never overwriting
+    size: int | None = None  # create only: the byte count, when the content itself is not held
 
     def describe(self) -> str:
         if self.operation == "mkdir":
             return f"make folder {self.target}"
         if self.operation == "trash":
             return f"send to the Recycle Bin {self.target}"
+        if self.operation == "create":
+            size = self.size if self.size is not None else len(self.content or b"")
+            return f"create file {self.target} ({size} bytes)"
         source = self.source if self.source is not None else Path("?")
         if source.parent == self.target.parent:
             return f"rename {source} -> {self.target.name}"
         return f"move {source} -> {self.target}"
 
-    def as_dict(self) -> dict[str, str | None]:
-        return {
+    def as_dict(self) -> dict[str, str | int | None]:
+        entry: dict[str, str | int | None] = {
             "operation": self.operation,
             "target": str(self.target),
             "source": str(self.source) if self.source is not None else None,
         }
+        if self.operation == "create" and self.content is not None:
+            # What the verifier re-derives from the disk: the size and the hash written.
+            entry["bytes"] = len(self.content)
+            entry["sha256"] = hashlib.sha256(self.content).hexdigest()
+        return entry
 
 
 @dataclass(slots=True)
@@ -95,6 +116,29 @@ class FilePlan:
         if self.exists(path):
             raise PlanError(f"{path} already exists")
         return self._add(Change("mkdir", path), created=path)
+
+    def create_file(self, path: Path, content: bytes) -> Change:
+        """A NEW file holding ``content``. Never overwrites; its folder must already exist."""
+        path = _checked(path, self._resolved)
+        if path.suffix.lower() in EXECUTABLE_SUFFIXES:
+            raise PlanError(
+                f"{path.name} would be a program or script Windows can run ({path.suffix}); "
+                "vesper writes text and notes, not things that run"
+            )
+        if any(part.lower() == "startup" for part in path.parts):
+            raise PlanError(f"{path} is in a Startup folder, where files run at every sign-in")
+        if len(content) > MAX_TEXT_BYTES:
+            raise PlanError(
+                f"the text is {len(content):,} bytes; vesper writes notes up to "
+                f"{MAX_TEXT_BYTES:,} bytes, not data dumps"
+            )
+        if not self.is_dir(path.parent):
+            raise PlanError(
+                f"folder {path.parent} does not exist; vesper does not create it silently"
+            )
+        if self.exists(path):
+            raise PlanError(f"{path} already exists; creating a file never overwrites")
+        return self._add(Change("create", path, content=content))
 
     def move(self, source: Path, destination: Path) -> Change:
         source = _checked(source, self._resolved)
@@ -153,7 +197,7 @@ class FilePlan:
         if vacated is not None:
             self._vacated.add(vacated)
             self._claimed.discard(vacated)
-        if claim and change.operation == "move":
+        if claim and change.operation in {"move", "create"}:
             self._claimed.add(change.target)
         return change
 
@@ -178,6 +222,13 @@ def apply(plan: FilePlan, *, journal: Any, trace_id: str) -> tuple[list[Applied]
         try:
             if change.operation == "mkdir":
                 entry = journal.make_dir(trace_id, change.target)
+            elif change.operation == "create":
+                if change.content is None:
+                    raise UndoError(f"a planned file {change.target} has no content")
+                content = change.content
+                entry = journal.create_file(
+                    trace_id, change.target, lambda handle, data=content: handle.write(data)
+                )
             elif change.operation == "move":
                 if change.source is None:
                     raise UndoError(f"a planned move to {change.target} has no source")

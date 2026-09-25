@@ -49,6 +49,14 @@ Type what you want. No subcommand, because the request is the point.
 .venv\Scripts\vesper.exe --out . "convert notes.md to docx"  # copy the result here too
 ```
 
+Two more things it does, on your say-so (each shows the change first, asks, and `vesper undo`
+puts it back):
+
+```powershell
+& $vesper "create a new folder called Projects on my desktop"
+& $vesper "create a text file called notes.txt on my desktop saying buy milk"
+```
+
 Six tools exist so far: `doc.convert`, `pdf.extract_text`, `docx.create_from_markdown`,
 `text.diff_and_merge`, `code.context_bundle` and `env.diagnose_error` — paste a
 terminal error at that last one and it reads *this machine* to tell you what is wrong.

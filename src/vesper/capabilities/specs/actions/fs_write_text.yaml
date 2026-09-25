@@ -1,0 +1,96 @@
+# fs.write_text — write some text into a NEW text file wherever the person says. Not in the
+# plan's twelve: added on the owner's written decision of 2026-09-25
+# (documents/capability-expansion.md).
+#
+# Tier 1 (pathlib and the undo journal). It creates a NEW file and never overwrites: a name
+# already taken is a refusal, and changing an existing file is a different capability with
+# its own gate. It writes text, not programs: .bat, .ps1, .exe and the other things Windows
+# runs are refused, and so is a Startup folder. It asks first (CONFIRM), showing the file and
+# its size; `vesper undo` removes it (only while unedited).
+id: fs.write_text
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Create a new text file containing the text you give, at a path or in a named folder such as the desktop or documents
+  mood: instruction
+  examples:
+    - create a text file called notes.txt on my desktop saying buy milk
+    - write "meeting moved to friday" into a new file todo.txt in my documents
+    - 'save this text in a file called ideas.md on my desktop: call the bank'
+    - make a new text file at D:\Work\hello.txt containing "hello world"
+    - write a note that says remember the passport into reminder.txt in my downloads
+    - put the text "server password rotated" in a new file named log.txt in my documents
+    - type this into a file on my desktop called shopping.txt "eggs and bread"
+  triggers:
+    # Only the unmistakable form: a create/write/save verb, a text or notes file, and a
+    # name or place. "write me a script" and "save this as a word document" do not fire.
+    - regex: '\b(?:create|make|write|save)\b[^.\n]{0,40}\b(?:text|txt|note|notes|markdown)\s+file\s+(?:named|called|titled|at|in|on)\b'
+  anti_examples:
+    - write me a python script that renames files
+    - write an email to my manager about the delay
+    - explain what a text file is
+    - convert this markdown to a word document
+    - convert a notes file into another document format
+    - turn my notes file into a word or pdf document
+    - create a word document from this text
+    - extract the text from this pdf
+    - create a new folder called Projects on my desktop
+    - search my files for the text hello
+    - how do I save text to a file in python
+
+input_schema:
+  type: object
+  required: [path, content]
+  properties:
+    path:
+      type: string
+      format: file-path  # absolute; must not exist yet, so no must_exist
+      source: new_path_in_request  # a full path, or a file name plus "on my desktop" and the like
+      default_extension: txt  # "a file called notes on my desktop" is notes.txt
+    content:
+      type: string
+      source: content_in_request  # quoted, or after "saying" / "containing" / ":"
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    applied: {type: array, display: changes}
+    skipped: {type: array, display: skipped}
+    journal: {type: string, display: hidden}
+    created: {type: integer}
+
+preconditions: []  # the plan checks the folder, the name and the size against the disk
+
+side_effects: FILESYSTEM_WRITE  # a new file only: nothing existing is changed or deleted
+reversible: true                # journalled; `vesper undo` removes it while it is unedited
+confirmation: CONFIRM           # shows the file and its size and asks; no autonomy dial yet
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-09-25: plan + journalled apply + verification through the executor, 30 runs
+# on a scratch folder (a 180-character note): p50 10.3 ms, p95 12.5 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 11
+  latency_ms_p95: 13
+  runs_local: true
+
+verifier:
+  - changes_are_journalled
+  - changes_took_effect
+  - every_planned_change_applied
+  - text_file_matches_request
+
+# A smoke run must use a scratch parent: it creates a file.
+smoke_test:
+  fixture: tests/fixtures/organise_sample
+  expect: {created: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.create:write_text
+  sandbox: false  # an ACTION needs the real filesystem; reviewed instead (action-safety)
+  timeout_s: 30

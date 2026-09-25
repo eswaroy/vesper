@@ -154,6 +154,12 @@ def _value_for(
             return None, "", f"{paths.rejected[0]} is not a folder in {cwd}"
         return None, "", f"the request names no folder for {name}"
 
+    if source == "new_path_in_request":
+        return _new_path(prop, text, paths, cwd)
+
+    if source == "content_in_request":
+        return _content(name, text)
+
     if source == "choice_in_request":
         return _choice(name, prop, text)
 
@@ -189,6 +195,143 @@ def _value_for(
         return usable[0], f"{name}: {usable[0]} (from {formats.word_for(usable[0])})", ""
 
     return None, "", ""
+
+
+# ------------------------------------------------------- a new file or folder, and its text
+# A location that does not exist yet: either written out in full ("C:\\Users\\you\\Notes") or a
+# name plus a folder the person named ("a folder called Projects on my desktop"). Never the
+# current directory by default and never a guess: a missing piece is a question.
+_ABSOLUTE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\)")
+_NAME_MARKER = re.compile(
+    r"""\b(?:named|called|titled|name it|name the (?:folder|file))\s+"""
+    r"""(?:"([^"]+)"|“([^”]+)”|'([^']+)'|([^\s"“”']+))""",
+    re.IGNORECASE,
+)
+_FOLDER_NAME = re.compile(r"\b(?:folder|directory)\s+([^\s\\/:*?\"<>|]+)", re.IGNORECASE)
+_FILE_TOKEN = re.compile(
+    r"""(?<![\w\\/.:-])"""  # not the tail of a longer word or a path
+    r"""([^\s"'“”\\/:*?<>|]+\.[A-Za-z][A-Za-z0-9]{0,5})"""  # name.ext
+    r"""(?![\w\\/])"""
+)
+_NOT_A_NAME = frozenset({
+    "in", "on", "at", "inside", "under", "within", "with", "and", "to", "into", "for",
+    "that", "which", "named", "called", "titled", "of", "my", "the", "a", "an", "new", "empty",
+})  # fmt: skip
+_BAD_NAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_TRAILING_PUNCT = ".,;:!?"
+
+
+def _new_path(prop: dict, text: str, paths: "_Paths", cwd: Path) -> tuple[Any, str, str]:
+    """The full path of something to be created, or why it cannot be worked out."""
+    wants_dir = prop.get("format") == "dir-path"
+    kind = "folder" if wants_dir else "file"
+    absolute = [raw for raw in paths.rejected if _ABSOLUTE.match(raw)]
+    if len(absolute) > 1:
+        return None, "", f"{AMBIGUOUS} location ({', '.join(absolute)})"
+
+    marker = _NAME_MARKER.search(text)
+    if absolute and marker is None:
+        return _with_extension(absolute[0], prop), f"path: {absolute[0]}", ""
+
+    leaf = _new_name(text, marker, wants_dir)
+    if isinstance(leaf, tuple):  # (None, problem)
+        return None, "", leaf[1]
+    if _ABSOLUTE.match(leaf):
+        return _with_extension(leaf, prop), f"path: {leaf}", ""
+    bad = _BAD_NAME_CHARS.search(leaf)
+    if bad or leaf != leaf.strip() or leaf.endswith("."):
+        return None, "", f'{leaf!r} cannot be a {kind} name on Windows (no \\ / : * ? " < > |)'
+
+    parent = paths.take(directory=True)
+    if parent is None:
+        from vesper.capabilities.actions import known_folders
+
+        named = known_folders.named_in(text)
+        if len(named) > 1:
+            return None, "", f"{AMBIGUOUS} folder ({', '.join(named)})"
+        if named:
+            parent = known_folders.location(named[0])
+            if parent is None:
+                return None, "", f"Windows does not say where your {named[0]} folder is"
+    if parent is None:
+        if absolute:
+            return None, "", f"{absolute[0]} does not exist, so {leaf} cannot go in it"
+        return None, "", f"the request does not say which folder to put {leaf!r} in"
+    return str(parent / _with_extension(leaf, prop)), f"path: {parent / leaf}", ""
+
+
+def _with_extension(leaf: str, prop: dict) -> str:
+    """``leaf`` with the spec's default extension when a file name was given without one."""
+    extension = prop.get("default_extension")
+    if extension and not Path(leaf).suffix:
+        return f"{leaf}.{str(extension).lstrip('.')}"
+    return leaf
+
+
+def _new_name(
+    text: str, marker: "re.Match[str] | None", wants_dir: bool
+) -> "str | tuple[None, str]":
+    """The last component of the new path, or ``(None, problem)``; two are a question."""
+    if marker is not None:
+        return next(group for group in marker.groups() if group).rstrip(_TRAILING_PUNCT)
+    outside_quotes = _QUOTED.sub(" ", text)
+    if wants_dir:
+        quoted = [(m.group(1) or m.group(2) or "").strip() for m in _QUOTED.finditer(text)]
+        quoted = [q for q in quoted if q and not _ABSOLUTE.match(q) and "\\" not in q]
+        if len(set(quoted)) > 1:
+            return None, f"{AMBIGUOUS} folder name ({', '.join(sorted(set(quoted)))})"
+        if quoted:
+            return quoted[0]
+        words = [
+            w.rstrip(_TRAILING_PUNCT)
+            for w in _FOLDER_NAME.findall(outside_quotes)
+            if w.lower().rstrip(_TRAILING_PUNCT) not in _NOT_A_NAME
+        ]
+        if len(set(words)) > 1:
+            return None, f"{AMBIGUOUS} folder name ({', '.join(sorted(set(words)))})"
+        if words:
+            return words[0]
+        return None, "the request does not say what to call the folder"
+    files = [f for f in _FILE_TOKEN.findall(outside_quotes) if not _ABSOLUTE.match(f)]
+    if len(set(files)) > 1:
+        return None, f"{AMBIGUOUS} file name ({', '.join(sorted(set(files)))})"
+    if files:
+        return files[0].rstrip(_TRAILING_PUNCT)
+    return None, "the request does not say what to call the file"
+
+
+_CONTENT_MARKER = re.compile(
+    r"\b(?:saying|says|that says|that reads|reading|with the text|with the content|"
+    r"with the words|containing|that contains)\s*:?\s+(.+?)\s*$",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _content(name: str, text: str) -> tuple[Any, str, str]:
+    """The text to write: a quoted phrase, else what follows "saying", "containing", …
+
+    A quoted phrase that is a path or a file name is the destination, not the text. Two
+    different quoted phrases are a question. No text is a question, never an empty file.
+    """
+    marker = _NAME_MARKER.search(text)
+    named = next((g for g in marker.groups() if g), None) if marker else None
+    candidates: list[str] = []
+    for match in _QUOTED.finditer(text):
+        quoted = (match.group(1) or match.group(2) or "").strip()
+        is_place = _ABSOLUTE.match(quoted) or "\\" in quoted or "/" in quoted
+        is_file = re.fullmatch(r"[^\s]+\.[A-Za-z][A-Za-z0-9]{0,5}", quoted) is not None
+        if quoted and quoted != named and not is_place and not is_file and quoted not in candidates:
+            candidates.append(quoted)
+    if len(candidates) > 1:
+        return None, "", f"{AMBIGUOUS} piece of text to write ({name})"
+    if candidates:
+        return candidates[0], f"{name}: {candidates[0]!r}", ""
+    said = _CONTENT_MARKER.search(text)
+    if said:
+        body = said.group(1).strip().strip("\"'“”")
+        if body:
+            return body, f"{name}: {body!r}", ""
+    return None, "", f"the request does not say what text to write ({name})"
 
 
 def _choice(name: str, prop: dict, text: str) -> tuple[Any, str, str]:
