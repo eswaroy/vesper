@@ -136,6 +136,34 @@ The parts worth keeping became these seven additions. None changes a phase, an e
 
 **Fix:** §31 states that Drive is cold storage — checkpoints, manifests, archived weights, snapshots — and that nothing runs from it: inference loads from local disk, whose free space is the budget to watch. Storage rules: one base per family, adapters referencing it, the last three versions, quantized variants only if they passed the parity check.
 
+### Revision 4 (2026-09-25) — a great assistant, and the wish list
+
+> **Status: applied** to `personal-ai-layer-complete-plan.md` as Revision 4, marked *(rev 4)*. It came from the owner's list of eight wishes (`capabilities_improvements.txt`, kept out of git) and the question "how do I make this the best assistant?". None changes an invariant, an exit criterion or anything already built; it places new work in phases and adds one new source for Flywheel A.
+
+### A16. The plan has no statement of what makes it an assistant
+
+**Found:** Parts I–VI say how the system routes, verifies and learns, but never say what using it should feel like, so nothing stops it becoming a very careful command line.
+
+**Fix:** §0.6 names four principles, each a use of existing machinery with a number attached: **one front door** (typed, spoken and hotkeyed requests share one path; only `entry_point` and the way a question is asked differ), **warm and fast** (load once; a process that stays loaded is the fix for start-up, not a cleverer start-up), **verified and honest** (proves what it did, asks on a close call, says when nothing does that), and **learns from you** (your own verdicts choose the model).
+
+### A17. A request vesper cannot do disappears
+
+**Found:** A request that ends `no_capability` is traced, but nothing reads those rows until the Phase 7 gap detector, five months on. The owner asked for exactly this: note what it cannot do, from PowerShell or voice, so new features are easy to add.
+
+**Fix:** `vesper gaps` (built) reads the existing trace columns (outcome, closest capability, score), groups by meaning locally, and says per group whether it wants a TOOL, an ACTION, a model answer, or an improvement to a near-miss capability. It adds no column and writes nothing. Every front door lands in it, tagged by `entry_point`. It is Flywheel A's first input, ahead of the detector that will automate it.
+
+### A18. The wish list has no phases
+
+**Found:** Voice, model switching, Hugging Face, GitHub, arXiv teaching, a publishing agent, Office mastery and multi-step undo were all requested, with no place in the plan and no boundary for the risky ones.
+
+**Fix:** §33 gains a table giving each wish a phase, a class and a boundary. The ones that fit Phase 2 are built (the prompt, the wish list, numbered undo, `vesper models` and `vesper compare`, `pptx.create_from_markdown`, and the Office and text tools on the earlier expansion decision). Voice and the confirmation surface, downloads and clones as jobs and one-platform publishing are Phase 4. Read-only search, teaching and drafting are Phase 3. COM automation is Phase 7. Autonomous multi-site "popularity" posting is **not built** (Category E): irreversible, public, against most platforms' terms.
+
+### A19. Who chooses the model was never measured on the person's own questions
+
+**Found:** The two pinned models were chosen by first-word latency on one afternoon (`documents/provider-benchmarks.md`). The owner reports that one is "not that efficient": a quality question the latency benchmark could not answer.
+
+**Fix:** `vesper compare` asks each model the same question, shows the answers blind and in a random order, and records the person's pick on each answer's trace; `vesper models --results` reads them back. It refuses aliases, runs the same sensitivity gate as `ask`, and changes no pin. The Phase 3 model registry and admission gate take those verdicts as their evidence, so a change of default is decided by a number from the owner's own questions.
+
 ---
 
 ## Part B — Week 0: before you write any Vesper code
@@ -363,6 +391,7 @@ Build order inside the phase matters: **verifier → registry → resolver → e
 | 6 | Sensitivity / PII gate | NER + regex + topical head, **enforced in the egress path** |
 | 7 | Data lifecycle | Retention classes, SQLCipher for CRITICAL/HIGH, `vesper purge`, `vesper forget` |
 | 8 | **Dogfooding metric** ⟵ *new* | Daily invocation count, tracked from now on (A7) |
+| 9 | **The prompt, the wish list, numbered undo, model choice** ⟵ *rev 4, built* | `vesper` opens a warm prompt; `vesper gaps` notes what it could not do (A17); `vesper undo --nth N`; `vesper models` and `vesper compare` (A19). Tier-1 tools and actions on the owner's expansion decision, including `pptx.create_from_markdown` |
 
 **Undo journal lands before the first ACTION handler ships.** Not the same week — before.
 
@@ -382,6 +411,10 @@ Build order inside the phase matters: **verifier → registry → resolver → e
 | 6 | **Shadow execution (5%)** ⟵ *new* | Sample, run next tier up, log both, never side-effect (A2) |
 | 7 | **Propensity logging** ⟵ *new* | One float per routed decision, from day one of the cascade (A3) |
 | 8 | First COMPOSITE | `project.scaffold_docs` — proves all three classes cooperate |
+| 9 | Typed requests fall through to a model ⟵ *rev 4* | The prompt offers a model today and asks first; from here the router chooses, measured on the golden set |
+| 10 | Model registry, admission gate, your verdicts ⟵ *rev 4* | §28; the cascade order comes from `vesper compare` picks (A19) |
+| 11 | Read-only search and metadata ⟵ *rev 4* | `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos`, `gh.repo_info`; every fetch through `web.get` |
+| 12 | Teaching and drafting composites ⟵ *rev 4* | `notes.compose` teaching mode (grounded, each claim tied to a section); Office composites; content drafts from your own work, never published; model-assisted parameters for Office requests |
 
 The hand-correction of 1000 labels is *"roughly four hours and the highest-leverage manual labour in the project."* Do not skip it — frontier labels alone carry systematic errors the heads will learn faithfully.
 
@@ -398,6 +431,10 @@ The hand-correction of 1000 labels is *"roughly four hours and the highest-lever
 | 3 | Job queue | SQLite-backed, 2 workers, progress, cancel, restart recovery, toast |
 | 4 | Session layer | Recent artifacts, entity bindings, reference resolution ladder |
 | 5 | **Trace explorer** | `vesper trace --explain`, failure views, per-capability stats |
+| 6 | **Voice** ⟵ *rev 4* | Wake word (the owner's `.onnx` models), local STT and TTS, entry point `voice`; **IRREVERSIBLE and ALWAYS_CONFIRM never confirmed by voice alone** |
+| 7 | Tray daemon and hotkey ⟵ *rev 4* | The warm process made permanent |
+| 8 | Downloads and clones as jobs ⟵ *rev 4* | Hugging Face models and adapters (through the admission gate), GitHub repositories |
+| 9 | Publish to one platform ⟵ *rev 4* | ALWAYS_CONFIRM ACTION; exact text and destination shown; nothing autonomous |
 
 Every number the explorer prints should come from a **column**, never a re-computation. If it has to re-run something to explain a decision, a field is missing from the schema.
 
@@ -416,6 +453,7 @@ Every number the explorer prints should come from a **column**, never a re-compu
 | 5 | Context assembly | **Additive only**, `local_only` enforced by column read |
 | 6 | Retrieval-necessity classifier | Skip retrieval where ablation shows it does not help |
 | 7 | Offline mode | Auto-detect, registry filtering, clear messaging |
+| 9 | Taught papers and your own writing ⟵ *rev 4* | Retrievable from the corpus |
 | 8 | **Local 1.5B — if justified** ⟵ *gated* | Build only if traces show privacy-CRITICAL volume (A5) |
 
 **Exit:** *"What did I decide about X in that project"* returns the right answer from your own files.
@@ -451,8 +489,8 @@ Unchanged from the reference plan except where noted. Detail decays with distanc
 
 | Phase | Months | Core | Exit |
 |---|---|---|---|
-| **7** Planner and gaps | 6–7 | Planner v1, validator, plan cache, **native function-calling benchmark**, gap detector, success predictor (ε-greedy + IPS), composite miner, autonomy dial, rollback. **+ Docker sandbox backend** (A4) | Gap detector proposes your next five capabilities and they are ones you want |
-| **8** Capability factory | 8 | Generator, sandbox validation against logged cases, test generator + mutation gate, quarantine → review → promote | A self-generated capability is in daily use — **Flywheel A closed** |
+| **7** Planner and gaps | 6–7 | Planner v1, validator, plan cache, **native function-calling benchmark**, gap detector, success predictor (ε-greedy + IPS), composite miner, autonomy dial, rollback. **+ Docker sandbox backend** (A4). *(rev 4)* The gap detector starts from the wish list's rows (A17); tier-2 COM automation for Office, each with a written reason | Gap detector proposes your next five capabilities and they are ones you want |
+| **8** Capability factory | 8 | Generator (first inputs: the top wish-list clusters, A17), sandbox validation against logged cases, test generator + mutation gate, quarantine → review → promote | A self-generated capability is in daily use — **Flywheel A closed** |
 | **9** Model training | 9–10 | Job harness, export + **parity check**, extractor LoRA, distillation pipeline, first specialist, quality model, conformal thresholds | Escalation rate on your largest cluster measurably drops — **Flywheel B closed** |
 | **10** Research and release | 11–12 | Off-policy evaluation, longitudinal analysis, deterministic-vs-learned study, speculative execution, phone access, paper draft, OSS release | Workshop submission + public release |
 

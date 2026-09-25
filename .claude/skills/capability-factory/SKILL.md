@@ -10,9 +10,9 @@ task arrives, no matching capability
             |
 handled ad hoc by frontier model (slow, expensive)
             |
-logged as a capability gap
+logged as a capability gap        (from Phase 2: the wish list, `vesper gaps`)
             |
-gap detector clusters similar gaps
+gap detector clusters similar gaps  (Phase 7)
             |
 cluster >= 3 occurrences
             |
@@ -74,6 +74,8 @@ CREATE TABLE gap_clusters (
 Flywheel A closes faster (one generation vs 500 examples), costs less, and produces inspectable code. Prefer A whenever the cluster's properties allow it.
 
 **Every new capability beyond the starter twelve needs a gap cluster id as its justification.** "I might want this" is not evidence.
+
+**Until the detector exists, the wish list is the input.** `vesper gaps` (`memory/gaps.py`) already groups the requests no capability could do, from every front door, and marks which want a TOOL, an ACTION or a model and which are near misses that need an existing capability improved. The Phase 7 detector clusters the same rows (HDBSCAN, frequency times cost); the factory starts from the top of that ranking. The owner's placed wishes (voice, Hugging Face, GitHub, arXiv teaching, publishing) are in plan Revision 4 under their phases and are not factory work. Autonomous multi-site posting is Category E: never a capability.
 
 ---
 
