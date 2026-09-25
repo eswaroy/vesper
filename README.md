@@ -55,6 +55,8 @@ puts it back):
 ```powershell
 & $vesper "create a new folder called Projects on my desktop"
 & $vesper "create a text file called notes.txt on my desktop saying buy milk"
+& $vesper "open my downloads folder"          # opens things, so it cannot be undone (it says so)
+& $vesper "launch excel"
 ```
 
 Six tools exist so far: `doc.convert`, `pdf.extract_text`, `docx.create_from_markdown`,

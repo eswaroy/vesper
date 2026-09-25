@@ -92,6 +92,7 @@ SCHEMA_SOURCES = frozenset(
         "term_in_request",
         "url_in_request",
         "paper_in_request",
+        "existing_path_in_request",  # a file or folder that is there: written, or "my downloads"
         "new_path_in_request",  # a folder or file to be created: written out, or name + folder
         "content_in_request",  # the text to write: quoted, or after "saying" / "containing"
     }
@@ -111,6 +112,7 @@ SCHEMA_DISPLAYS = frozenset(
         "files",  # a list of paths (fs.search)
         "lines",  # a list of {path, line, text} (fs.search)
         "sections",  # a list of {title, level, page, words} (paper.fetch)
+        "opened",  # a list of {target, via} that were opened (app.open)
     }
 )
 

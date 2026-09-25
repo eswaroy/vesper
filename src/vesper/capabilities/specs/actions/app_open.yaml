@@ -1,0 +1,104 @@
+# app.open — open a file or folder, or start Excel, Word, PowerPoint or Notepad. Not in the
+# plan's twelve (it was swapped out for env.diagnose_error: zero genuine matches in 4,154
+# questions); brought back on the owner's written decision of 2026-09-25
+# (documents/capability-expansion.md), who also approved flipping the golden entry neg-14.
+#
+# Tier 1, the smallest thing that works: the shell's own "open" for a file or folder, or one
+# explicit application with the file as its argument. Nothing is clicked or typed inside an
+# application. It opens documents, images, audio and video and folders; programs, scripts,
+# macro-enabled Office files, web pages and network locations are refused. APP_STATE, so it
+# always asks (CONFIRM), and it says plainly that vesper undo cannot close a program.
+id: app.open
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Open a file or a folder, or start Excel, Word, PowerPoint or Notepad, optionally opening a file in that application
+  # "how do I open a docx file without word" asks for words and opens nothing, so it must
+  # not start a program. Offered only when the request contains an instruction.
+  mood: instruction
+  examples:
+    - open budget.xlsx
+    - open my downloads folder
+    - launch excel
+    - start microsoft word
+    - open D:\Work\minutes.docx in word
+    - open the folder D:\Work\Reports
+    - open my desktop folder
+    - open report.pdf
+    - open the presentation slides.pptx in powerpoint
+  triggers:
+    # Only the unmistakable forms, each the whole request: an application by name alone, a
+    # known folder by name, a written path, or "open <something> in <application>".
+    - regex: '^\s*(?:please\s+)?(?:open|launch|start)\s+(?:up\s+)?(?:microsoft\s+|ms\s+)?(?:excel|word|powerpoint|notepad)\s*[.!]?\s*$'
+    - regex: '^\s*(?:please\s+)?open\s+(?:my|the)\s+(?:downloads|desktop|documents|pictures|music|videos)(?:\s+folder)?\s*[.!]?\s*$'
+    - regex: '^\s*(?:please\s+)?open\s+(?:"[A-Za-z]:[\\/][^"]+"|[A-Za-z]:[\\/]\S+)(?:\s+(?:in|with)\s+(?:microsoft\s+|ms\s+)?(?:excel|word|powerpoint|notepad))?\s*[.!]?\s*$'
+    - regex: '^\s*(?:please\s+)?open\s+.{1,80}?\s+(?:in|with)\s+(?:microsoft\s+|ms\s+)?(?:excel|word|powerpoint|notepad)\s*[.!]?\s*$'
+  anti_examples:
+    - organise my downloads by type and date
+    - find the file called invoice in my downloads
+    - convert this document to word
+    - I need this file in a different format
+    - save this spreadsheet as a pdf
+    - how do I open a docx file without word
+    - close excel
+    - create a new folder called Projects on my desktop
+    - install microsoft word
+    - run the setup file in my downloads
+    - change cell B2 in the spreadsheet to 50
+
+input_schema:
+  type: object
+  required: []
+  properties:
+    path:
+      type: string
+      format: file-path  # absolute; a file or a folder (the plan says which are allowed)
+      source: existing_path_in_request  # written out, or "my downloads"; "this file" is a question
+      default: ""
+    application:
+      type: string
+      enum: [none, excel, word, powerpoint, notepad]
+      source: choice_in_request  # "in word", "launch excel"; two of them are a question
+      default: none
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    opened: {type: array, display: opened}
+    skipped: {type: array, display: skipped}
+
+preconditions: []  # the plan checks the path, the type and the application, and says why
+
+side_effects: APP_STATE  # starts a program; nothing on disk changes
+reversible: false        # vesper cannot close a program: the gate says so instead of offering undo
+confirmation: CONFIRM    # APP_STATE may never be AUTO
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-09-25: plan + apply + verification through the executor with the launch
+# itself stubbed out (starting a real program is not a measurement of vesper), 30 runs:
+# p50 0.2 ms, p95 0.3 ms, rounded up to whole milliseconds. Windows then takes its own
+# time to show the window; that is not vesper's cost.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1
+  latency_ms_p95: 1
+  runs_local: true
+
+verifier:
+  - every_planned_change_applied
+  - opened_what_was_asked
+
+# A smoke run must not really open anything: it checks the plan only.
+smoke_test:
+  fixture: tests/fixtures/organise_sample
+  expect: {planned: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.apps:open_app
+  sandbox: false  # an ACTION needs the real desktop; reviewed instead (action-safety)
+  timeout_s: 30

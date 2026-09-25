@@ -1,0 +1,331 @@
+"""app.open: open a file or a folder, or start Excel, Word, PowerPoint or Notepad.
+
+No test starts a real program: the launch itself is replaced by a recorder, and the
+application lookup by a fake install, so nothing here opens a window on the machine.
+"""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+from vesper.capabilities.actions import apps, known_folders
+from vesper.capabilities.actions.apps import OPENABLE, plan_open
+from vesper.capabilities.actions.filesystem import PreconditionError
+from vesper.capabilities.registry import Registry
+from vesper.core.executor import Executor
+from vesper.core.parameters import extract
+from vesper.core.resolver import Resolver, Verdict
+from vesper.safety.confirm import decide
+from vesper.safety.side_effects import classify, combine
+from vesper.safety.undo import UndoJournal
+from vesper.verify.checks.actions import opened_what_was_asked
+
+
+@pytest.fixture
+def journal(tmp_path):
+    with UndoJournal(tmp_path / "undo", trash=lambda p: None) as opened:
+        yield opened
+
+
+@pytest.fixture
+def launched(monkeypatch):
+    """Record every launch instead of making one."""
+    calls: list[tuple[Path, Path | None, bool]] = []
+    monkeypatch.setattr(
+        apps, "_launch", lambda target, exe, *, opens_file: calls.append((target, exe, opens_file))
+    )
+    return calls
+
+
+@pytest.fixture
+def fake_office(tmp_path, monkeypatch):
+    """Excel and Word "installed"; PowerPoint and Notepad are not."""
+    installed = {}
+    for key, name in (("excel", "EXCEL.EXE"), ("word", "WINWORD.EXE")):
+        exe = tmp_path / "Office" / name
+        exe.parent.mkdir(exist_ok=True)
+        exe.write_bytes(b"MZ")
+        installed[key] = exe
+    monkeypatch.setattr(apps, "application_path", lambda key: installed.get(key))
+    return installed
+
+
+@pytest.fixture
+def docs(tmp_path):
+    folder = tmp_path / "Docs ñ"  # a space and a non-ASCII letter, as real paths have
+    folder.mkdir()
+    for name in ("budget.xlsx", "letter.docx", "slides.pptx", "notes.txt", "photo.png"):
+        (folder / name).write_bytes(b"x")
+    return folder
+
+
+@pytest.fixture(scope="module")
+def registry():
+    return Registry.load()
+
+
+# ------------------------------------------------------------------ the plan
+def test_a_file_opens_with_its_default_program(docs):
+    plan = plan_open(str(docs / "budget.xlsx"))
+    (change,) = plan.changes
+    assert change.operation == "open" and change.target == docs / "budget.xlsx"
+    assert "default program" in change.describe()
+    assert plan.launches == [(docs / "budget.xlsx", None)]
+
+
+def test_a_folder_opens_in_the_file_explorer(docs):
+    plan = plan_open(str(docs))
+    assert plan.launches == [(docs, None)]
+
+
+def test_a_file_opens_with_a_named_application(docs, fake_office):
+    plan = plan_open(str(docs / "budget.xlsx"), "excel")
+    assert plan.launches == [(docs / "budget.xlsx", fake_office["excel"])]
+    assert "with Excel" in plan.changes[0].describe()
+
+
+def test_an_application_starts_on_its_own(fake_office):
+    plan = plan_open("", "word")
+    assert plan.launches == [(fake_office["word"], None)]
+    assert plan.changes[0].describe().startswith("start Word")
+
+
+def test_an_application_that_is_not_installed_is_named(docs, fake_office):
+    with pytest.raises(PreconditionError, match="PowerPoint is not installed"):
+        plan_open("", "powerpoint")
+
+
+def test_an_application_is_not_asked_for_a_file_it_does_not_handle(docs, fake_office):
+    with pytest.raises(PreconditionError, match="Word is not asked to open .xlsx"):
+        plan_open(str(docs / "budget.xlsx"), "word")
+
+
+def test_an_application_does_not_open_a_folder(docs, fake_office):
+    with pytest.raises(PreconditionError, match="opens files, not the folder"):
+        plan_open(str(docs), "excel")
+
+
+def test_nothing_named_is_refused():
+    with pytest.raises(PreconditionError, match="say what to open"):
+        plan_open("", "none")
+
+
+def test_an_unknown_application_is_refused(docs):
+    with pytest.raises(PreconditionError, match="vesper opens excel"):
+        plan_open(str(docs / "notes.txt"), "chrome")
+
+
+@pytest.mark.parametrize("name", ["setup.exe", "run.bat", "x.ps1", "s.vbs", "link.lnk", "a.py"])
+def test_programs_and_scripts_are_refused(tmp_path, name):
+    (tmp_path / name).write_bytes(b"x")
+    with pytest.raises(PreconditionError, match="program or script"):
+        plan_open(str(tmp_path / name))
+
+
+@pytest.mark.parametrize("name", ["macros.xlsm", "report.docm", "deck.pptm"])
+def test_macro_enabled_files_are_refused(tmp_path, name):
+    (tmp_path / name).write_bytes(b"x")
+    with pytest.raises(PreconditionError, match="macros"):
+        plan_open(str(tmp_path / name))
+
+
+@pytest.mark.parametrize("name", ["page.html", "data.bin", "archive.iso", "noext", "logo.svg"])
+def test_a_type_that_is_not_listed_is_refused(tmp_path, name):
+    (tmp_path / name).write_bytes(b"x")
+    with pytest.raises(PreconditionError, match="documents, images, audio and video"):
+        plan_open(str(tmp_path / name))
+
+
+@pytest.mark.parametrize(
+    "where", ["https://example.com/a.docx", "\\\\server\\share\\a.docx", "//server/share/a.docx"]
+)
+def test_web_addresses_and_network_locations_are_refused(where):
+    with pytest.raises(PreconditionError, match="web address or a network location"):
+        plan_open(where)
+
+
+def test_a_relative_path_is_never_guessed():
+    with pytest.raises(PreconditionError, match="not a full path"):
+        plan_open("budget.xlsx")
+
+
+def test_a_file_that_is_not_there_is_refused(tmp_path):
+    with pytest.raises(PreconditionError, match="does not exist"):
+        plan_open(str(tmp_path / "gone.docx"))
+
+
+def test_the_allowlist_holds_no_program_or_script_type():
+    assert not (OPENABLE & apps._RUNS) and not (OPENABLE & apps._MACRO_TYPES)
+
+
+# ------------------------------------------------------------------ apply
+def test_apply_opens_exactly_the_plan(docs, launched, journal):
+    plan = plan_open(str(docs / "letter.docx"))
+    result = apps.open_app.apply(plan, journal=journal, trace_id="t1")
+    assert launched == [(docs / "letter.docx", None, True)]
+    assert result["planned"] == 1 and result["skipped"] == []
+    assert result["opened"][0]["target"] == str(docs / "letter.docx")
+
+
+def test_the_plan_is_checked_again_when_it_opens(docs, launched, journal):
+    """The disk can change between the person's yes and the launch."""
+    plan = plan_open(str(docs / "letter.docx"))
+    (docs / "letter.docx").unlink()
+    result = apps.open_app.apply(plan, journal=journal, trace_id="t1")
+    assert launched == [] and result["opened"] == []
+    assert "does not exist" in result["skipped"][0]["reason"]
+
+
+def test_a_launch_windows_refuses_is_reported_not_raised(docs, monkeypatch, journal):
+    def refuse(target, exe, *, opens_file):
+        raise OSError("no application is associated with this file")
+
+    monkeypatch.setattr(apps, "_launch", refuse)
+    plan = plan_open(str(docs / "letter.docx"))
+    result = apps.open_app.apply(plan, journal=journal, trace_id="t")
+    assert result["opened"] == [] and "would not open it" in result["skipped"][0]["reason"]
+
+
+# ------------------------------------------------------------------ through the executor
+def test_open_confirmed_and_verified(registry, docs, launched, journal, tmp_path):
+    spec = registry.get("app.open")
+    executor = Executor(runs_root=tmp_path / "runs")
+    params = {"path": str(docs / "budget.xlsx"), "application": "none"}
+    planned = executor.plan_action(spec, params)
+    assert planned.planned, planned.reason
+    execution = executor.execute(spec, params, journal=journal, trace_id="t1", plan=planned.plan)
+    assert execution.succeeded, execution.reason
+    assert launched == [(docs / "budget.xlsx", None, True)]
+    assert {c.name for c in execution.verification.runs} >= {"opened_what_was_asked"}
+    assert journal.entries("t1") == []  # nothing on disk changed, so nothing is journalled
+
+
+def test_a_refusal_while_planning_reaches_the_person(registry, tmp_path, journal):
+    (tmp_path / "setup.exe").write_bytes(b"MZ")
+    planned = Executor(runs_root=tmp_path / "runs").plan_action(
+        registry.get("app.open"), {"path": str(tmp_path / "setup.exe"), "application": "none"}
+    )
+    assert not planned.planned and "program or script" in planned.reason
+
+
+def test_the_check_catches_the_wrong_file_being_opened(docs):
+    result = {"planned": 1, "opened": [{"target": str(docs / "letter.docx")}], "skipped": []}
+    outcome = opened_what_was_asked(result, {"path": str(docs / "budget.xlsx")}, None)
+    assert not outcome.passed and "was asked for" in outcome.reason
+
+
+def test_the_check_catches_nothing_being_opened(docs):
+    outcome = opened_what_was_asked({"planned": 1, "opened": [], "skipped": []}, {"path": ""}, None)
+    assert not outcome.passed and "expected one thing" in outcome.reason
+
+
+# ------------------------------------------------------------------ the gate
+def test_the_gate_always_asks_and_does_not_promise_an_undo(registry, docs):
+    spec = registry.get("app.open")
+    plan = plan_open(str(docs / "budget.xlsx"))
+    words = classify("open my budget spreadsheet")
+    decision = decide(spec, combine(words, spec.side_effects), plan.params, changes=plan.changes)
+    assert decision.required and not decision.always  # asks; --yes may pre-approve a plain open
+    assert len(decision.opens) == 1 and decision.writes == ()
+    assert "vesper undo" not in decision.undo and "close the program yourself" in decision.undo
+    assert decision.reversible is False
+
+
+def test_the_spec_is_honest_about_what_it_is(registry):
+    spec = registry.get("app.open")
+    assert str(spec.side_effects) == "APP_STATE" and spec.reversible is False
+    assert str(spec.confirmation) == "CONFIRM"  # APP_STATE may never be AUTO
+
+
+# ------------------------------------------------------------------ from the request
+@pytest.fixture
+def my_folders(monkeypatch, docs):
+    monkeypatch.setattr(
+        known_folders, "location", lambda name: docs if name == "Downloads" else None
+    )
+    return docs
+
+
+def test_a_known_folder_in_words(registry, my_folders):
+    extraction = extract(registry.get("app.open"), "open my downloads folder")
+    assert extraction.complete
+    assert extraction.params == {"path": str(my_folders)}
+
+
+def test_an_application_by_name(registry):
+    extraction = extract(registry.get("app.open"), "launch excel")
+    assert extraction.params == {"application": "excel"}
+
+
+def test_a_file_written_out_and_an_application(registry, docs):
+    extraction = extract(registry.get("app.open"), f'open "{docs / "letter.docx"}" in word')
+    assert extraction.params == {"path": str(docs / "letter.docx"), "application": "word"}
+
+
+def test_this_document_without_naming_it_is_a_question_not_a_blank_word(registry):
+    extraction = extract(registry.get("app.open"), "open this document in word")
+    assert extraction.missing == ("path",)
+    assert "without saying which" in extraction.problems[0]
+
+
+def test_a_file_that_is_not_there_is_a_question(registry, tmp_path):
+    extraction = extract(registry.get("app.open"), "open budget2026.xlsx", cwd=tmp_path)
+    assert extraction.missing == ("path",)
+
+
+def test_two_applications_are_a_question(registry):
+    extraction = extract(registry.get("app.open"), "open the file in word or excel")
+    assert "application" in extraction.missing and "more than one" in extraction.problems[-1]
+
+
+# ------------------------------------------------------------------ resolution
+@pytest.mark.parametrize(
+    "text",
+    [
+        "open excel",
+        "launch word",
+        "start microsoft powerpoint",
+        "open my downloads folder",
+        "open D:\\Work\\Reports",
+        "open this document in word",
+        "open the budget in excel",
+    ],
+)
+def test_the_requests_dispatch_by_trigger(registry, text):
+    resolution = Resolver(registry).resolve(text, None)
+    assert resolution.verdict is Verdict.DISPATCH and resolution.capability.id == "app.open"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "how do I open excel from the start menu",
+        "how should I open a folder in the file explorer",
+        "what does it mean to open a file in read only mode",
+    ],
+)
+def test_a_question_about_it_opens_nothing(registry, text):
+    assert Resolver(registry).resolve(text, None).verdict is not Verdict.DISPATCH
+
+
+def test_neighbours_keep_their_own_requests(registry):
+    for text, expected in (
+        ("organise my downloads by type and date", "fs.organise"),
+        ("create a new folder called Projects on my desktop", "fs.make_folder"),
+    ):
+        assert Resolver(registry).resolve(text, None).capability.id == expected
+
+
+# ------------------------------------------------------------------ this machine
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
+def test_notepad_is_found_where_windows_keeps_it():
+    found = apps.application_path("notepad")
+    assert found is not None and found.name.lower() == "notepad.exe" and found.is_absolute()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
+@pytest.mark.parametrize("key", ["excel", "word", "powerpoint"])
+def test_office_is_found_from_the_registry_or_reported_missing(key):
+    found = apps.application_path(key)
+    assert found is None or (found.is_absolute() and found.suffix.lower() == ".exe")

@@ -282,7 +282,7 @@ def test_two_different_quoted_texts_are_a_question(registry, desktop):
     [
         ("create a new folder called Projects on my desktop", "fs.make_folder"),
         ("make a folder at D:\\Work\\Reports", "fs.make_folder"),
-        ("mkdir D:\\Work\\Notes", "fs.make_folder"),
+        ("mkdir D:\\Work\\Backups", "fs.make_folder"),
         ("create a text file called notes.txt on my desktop saying buy milk", "fs.write_text"),
     ],
 )

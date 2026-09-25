@@ -123,7 +123,12 @@ def print_gate(gate: Any, file: Any = None, limit: int | None = None) -> None:
     base = _common_folder(gate)
     if base is not None:
         print(f"  {'in':7} {base}", file=out)
-    for label, items in (("reads", gate.reads), ("writes", gate.writes), ("sends", gate.sends)):
+    for label, items in (
+        ("reads", gate.reads),
+        ("opens", gate.opens),
+        ("writes", gate.writes),
+        ("sends", gate.sends),
+    ):
         if base is not None and label == "reads":
             continue  # the folder itself, already shown
         shown = items if limit is None else items[:limit]
@@ -486,6 +491,12 @@ def _print_displayed(display: str, value: Any) -> None:
             indent = "  " * (int(item.get("level") or 1) - 1)
             where = f"page {item.get('page')}, {item.get('words')} words"
             print(f"    {indent}{item.get('title')}  ({where})")
+        return
+    if display == "opened":
+        print(f"\n  Opened ({len(value)}; close the program yourself to take it back):")
+        for item in value:
+            via = f" with {item['via']}" if item.get("via") else ""
+            print(f"    {item.get('target')}{via}")
         return
     if display == "skipped":
         print(f"\n  Not changed ({len(value)}):")

@@ -24,7 +24,9 @@
 # from version 2 and version 3 are not a like-for-like comparison either.
 # Version 4 (2026-09-25): eight entries added for fs.make_folder and fs.write_text (owner's
 # expansion decision); none of the earlier entries changed. Not like-for-like with version 3.
-version: 4
+# Version 5 (2026-09-25): neg-14 flipped to expect app.open (owner-approved), neg-20 added
+# in its place, and three app.open entries added. Not like-for-like with version 4.
+version: 5
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -36,6 +38,7 @@ capabilities_at_time_of_writing:
   - fs.search  # added in version 3
   - fs.make_folder  # added in version 4
   - fs.write_text  # added in version 4
+  - app.open  # added in version 5
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -416,9 +419,14 @@ entries:
 
   - id: neg-14
     request: open this document in word
-    expect: {verdict: no_capability}
+    expect: {verdict: dispatch, capability: app.open}
     provenance: action
-    note: app.open was swapped out; opening things is ACTION work
+    note: >-
+      Version 5 (2026-09-25), flipped with the owner's approval: it expected no capability
+      while app.open was swapped out of the starter twelve ("opening things is ACTION
+      work"). app.open now exists, and this is its core request. Dispatch only, never
+      executed. Run for real it asks which document, because "this document" names none.
+      Its replacement in the refusal slice is neg-20.
 
   # ---------------------------------------------------------------- version 4 (2026-09-25)
   # The owner's written decision of 2026-09-25 (documents/capability-expansion.md) added
@@ -481,3 +489,32 @@ entries:
       dispatch; it failed because docx.create_from_markdown and doc.convert are ambiguous
       with each other for that phrasing, which has nothing to do with fs.write_text, so
       it did not test the risk it was written for. Replaced before it was ever committed.)
+
+  # ---------------------------------------------------------------- version 5 (2026-09-25)
+  # app.open (owner's expansion decision; neg-14 flipped with the owner's approval). The
+  # history holds no request to open a file or program (opening is done in Explorer), so
+  # these phrasings are owner-supplied. Dispatch only, never executed: running them would
+  # start programs on the owner's machine.
+  - id: opn-01
+    request: open my downloads folder
+    expect: {verdict: dispatch, capability: app.open}
+    provenance: owner-supplied
+
+  - id: opn-02
+    request: launch excel
+    expect: {verdict: dispatch, capability: app.open}
+    provenance: owner-supplied
+
+  - id: opn-03
+    request: open D:\Work\notes.docx in word
+    expect: {verdict: dispatch, capability: app.open}
+    provenance: owner-supplied
+
+  - id: neg-20
+    request: how do I open excel from the start menu
+    expect: {verdict: no_capability}
+    provenance: owner-supplied
+    note: >-
+      Version 5, replacing neg-14 in the refusal slice. A how-to changes nothing, so it
+      must not start a program (intent.mood: instruction). The risk app.open brings that
+      no earlier entry tests: a question about opening something must never open it.
