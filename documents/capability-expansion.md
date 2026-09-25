@@ -241,12 +241,78 @@ version 5): six Excel entries and two negatives added, nothing earlier changed.
   the machine, not the code: it was on battery (54%) with the CPU at 1,006 of 2,918 MHz. It is a
   latency guard and was not loosened; run the suite on AC power.
 
-### Next: Word file operations (not built yet)
+### Word — `docx.append_text`, `docx.replace_text` (2026-09-25)
 
-| Request | Tier-1 design | Notes |
+Built on `python-docx`. The file is edited **as a file**; Word never opens. Same machinery as
+Excel: an exact-file edit through the journal's `overwrite`, verified against the backup.
+
+| Capability | Does | Refuses |
 |---|---|---|
-| Append a paragraph to, and replace text in, a Word file | `python-docx`, through `edit` and `journal.overwrite` exactly like Excel | Files with tracked changes, comments, macros or embedded objects are refused; replacing text inside formatted runs keeps the first run's formatting, and the limit is stated |
-| Full COM control of a running Excel/Word | Tier 2 | Only with a written reason tier 1 cannot do it (live recalculation, macros, charts) |
+| `docx.append_text` | Adds the text as new paragraphs at the end of an existing `.docx`; everything already there is left byte for byte | An empty text; over 20,000 characters |
+| `docx.replace_text` | Replaces every occurrence of one piece of text with another in the body and its tables (exact, case-sensitive); names how many places change | A replacement with nothing in it (vesper does not delete text this way); text that is not there; a match that reaches into a picture, a field or a page break |
+
+Both refuse, with the reason: `.doc` and `.docm`; **a document open in Word** (its `~$` lock
+file); **tracked changes** (text inside them is invisible to the paragraph API); macros, embedded
+objects and ActiveX parts; a file over 10 MB.
+
+- **What vesper does not edit is counted, not skipped in silence.** Text in hyperlinks and text
+  boxes is not reached; when the word is also there the plan says "N more sit in places vesper
+  does not edit and stay as they are", and a request whose only occurrences are there is refused
+  with that reason.
+- **A match may span runs** (Word splits a sentence into runs wherever the formatting changes); the
+  replacement takes the formatting of the run the match starts in, and no run is added or removed.
+  Word's `lastRenderedPageBreak` rendering hint inside a run is allowed (Word recomputes it).
+- **Verified against the backup:** `only_the_asked_paragraphs_added` (every original body element
+  byte for byte, then exactly the asked paragraphs) and `only_the_asked_text_replaced` (every
+  paragraph whose XML changed held the text, its new text equals `str.replace` on the old, no
+  run added or removed, and nothing that still holds the text was left untouched).
+- New generic sources `appended_text_in_request` (never includes the trailing "at the end of
+  x.docx"), `replace_find_in_request` and `replace_with_in_request`. Two replacements in one
+  request, or quotation marks that do not pair up, are a question, never a garbled pair.
+
+**Measured** (through the executor, on battery power with the CPU at a third of its clock, so
+conservative; a 200-paragraph document with a table): `docx.append_text` p50 290.5 / p95 375.0 ms;
+`docx.replace_text` p50 853 / p95 1,018 ms, slower because verification reloads the backup and
+compares every paragraph's XML. Both grow with the document.
+
+**Golden set version 7** (83 entries: 62 should dispatch, 21 should not; not like-for-like with
+version 6): four Word entries and two negatives added (`neg-23`, a how-to must not edit a
+document; `neg-24`, rewriting text is a model's job), nothing earlier changed.
+
+| | Version 6 | Version 7 |
+|---|---|---|
+| Routing accuracy | 90.9% (70/77) | 91.6% (76/83) |
+| Recall@1 | 94.8% | 95.2% (59/62) |
+| **False dispatch** | 0.0% | **0.0%** |
+| Refusal accuracy | 78.9% | 81.0% (17/21) |
+| Asked to clarify | 7.8% | 7.2% |
+| Executed and verified | 14/14 | 14/14 |
+| Model calls | 0 | 0 |
+
+**What measuring found**
+
+- **A real silent bug in my editor, caught by the verifier.** Merged-cell paragraphs were
+  de-duplicated by `id()` of a temporary lxml proxy; Python reuses ids once an object is freed, so
+  a different paragraph could look "already seen". On a 10-by-4 table plus 30 paragraphs the old
+  walker reached **30 of 69** paragraphs (every table cell skipped) while the fixed one reaches
+  all 69. The unit tests passed; it surfaced when the executor's verification refused an edit
+  during the latency measurement ("paragraph 221 does not hold exactly the replaced text"), and
+  the plan's own count ("1 more sit in places vesper does not edit") had already hinted at it.
+  Fixed by holding the elements themselves; two regression tests keep it.
+- **The incidental-word crowding again** (`conv-05`'s gap fell to 0.021 because an example file
+  was called `notes.docx`, and the golden request mentions `notes.md`). Fixed by renaming two
+  example file names to neutral ones (`agenda.docx`, `budget-plan.docx`), which restored the gap
+  to exactly its baseline, 0.040. **That rename was made after seeing the eval**, so it is recorded
+  here rather than presented as foresight; the lesson is to avoid content words in example paths.
+
+### Not built, deliberately
+
+| Not built | Why |
+|---|---|
+| Full COM control of a running Excel or Word | Tier 2; needs a written reason that tier 1 cannot do the job (live recalculation, macros, charts) |
+| More Excel operations (add a row, add or rename a sheet, formats, charts) and Word formatting, tables and images | Each is its own capability with its own verifier; `openpyxl` also drops charts and images on save, so charts stay in Excel |
+| Editing a workbook or document that holds what the library would lose | Refused by design, not a gap: the request is answered with the reason |
+| Model-provider switching | Not a capability (see below) |
 
 **Not a capability:** switching model providers. `vesper ask --provider groq "..."` already
 exists; what is missing is convenience. Any change of a pinned model stays a measured decision

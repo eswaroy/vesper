@@ -28,7 +28,9 @@
 # in its place, and three app.open entries added. Not like-for-like with version 4.
 # Version 6 (2026-09-25): six entries for the Excel capabilities (xlsx.create, xlsx.set_cell,
 # xlsx.read) and two negatives added. Nothing earlier changed. Not like-for-like with 5.
-version: 6
+# Version 7 (2026-09-25): four entries for the Word capabilities (docx.append_text,
+# docx.replace_text) and two negatives added. Nothing earlier changed. Not like-for-like with 6.
+version: 7
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -44,6 +46,8 @@ capabilities_at_time_of_writing:
   - xlsx.create  # added in version 6
   - xlsx.set_cell  # added in version 6
   - xlsx.read  # added in version 6
+  - docx.append_text  # added in version 7
+  - docx.replace_text  # added in version 7
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -579,3 +583,45 @@ entries:
       Version 6. Analysing a spreadsheet is a model's job (Phase 3). xlsx.read returns the
       values it is asked for and no analysis, so it must not be offered for this: a raw
       grid is not a summary.
+
+  # ---------------------------------------------------------------- version 7 (2026-09-25)
+  # The Word capabilities (owner's expansion decision; python-docx). The history holds no
+  # request to edit a Word file (it is done in Word), so these phrasings are owner-supplied.
+  # Dispatch only, never executed: running them would edit the owner's real documents.
+  - id: wrd-01
+    request: add the line "meeting moved to friday" to report.docx
+    expect: {verdict: dispatch, capability: docx.append_text}
+    provenance: owner-supplied
+
+  - id: wrd-02
+    request: append "see attached invoice" to letter.docx
+    expect: {verdict: dispatch, capability: docx.append_text}
+    provenance: owner-supplied
+
+  - id: wrd-03
+    request: replace "colour" with "color" in report.docx
+    expect: {verdict: dispatch, capability: docx.replace_text}
+    provenance: owner-supplied
+
+  - id: wrd-04
+    request: change every draft to final in proposal.docx
+    expect: {verdict: dispatch, capability: docx.replace_text}
+    provenance: owner-supplied
+
+  - id: neg-23
+    request: how do I find and replace text in word
+    expect: {verdict: no_capability}
+    provenance: owner-supplied
+    note: >-
+      Version 7. A how-to changes nothing, so it must not edit a document. The risk
+      docx.replace_text brings, tested through the trigger (anchored to the start of the
+      request) and the embedding alike.
+
+  - id: neg-24
+    request: rewrite this paragraph in the report to sound more formal
+    expect: {verdict: no_capability}
+    provenance: owner-supplied
+    note: >-
+      Version 7. Rewriting text is a model's job (Phase 3). docx.replace_text swaps one exact
+      piece of text for another the person gave; it must not be offered for a request to
+      compose or rephrase, which has no fixed replacement to make.
