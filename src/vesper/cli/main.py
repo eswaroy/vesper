@@ -12,12 +12,16 @@ from vesper import __version__
 from vesper.cli import analyze as analyze_cli
 from vesper.cli import ask as ask_cli
 from vesper.cli import capabilities as capabilities_cli
+from vesper.cli import compare as compare_cli
 from vesper.cli import eval as eval_cli
+from vesper.cli import gaps as gaps_cli
 from vesper.cli import importer as import_cli
 from vesper.cli import lifecycle as lifecycle_cli
+from vesper.cli import models as models_cli
 from vesper.cli import office as office_cli
 from vesper.cli import request as request_cli
 from vesper.cli import secrets as secrets_cli
+from vesper.cli import shell as shell_cli
 from vesper.cli import store as store_cli
 from vesper.cli import undo as undo_cli
 from vesper.cli import usage as usage_cli
@@ -40,12 +44,16 @@ def build_parser() -> argparse.ArgumentParser:
     analyze_cli.register(subparsers)
     ask_cli.register(subparsers)
     capabilities_cli.register(subparsers)
+    compare_cli.register(subparsers)
     eval_cli.register(subparsers)
+    gaps_cli.register(subparsers)
     import_cli.register(subparsers)
     lifecycle_cli.register(subparsers)
+    models_cli.register(subparsers)
     office_cli.register(subparsers)
     request_cli.register(subparsers)
     secrets_cli.register(subparsers)
+    shell_cli.register(subparsers)
     store_cli.register(subparsers)
     undo_cli.register(subparsers)
     usage_cli.register(subparsers)
@@ -55,6 +63,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     _printable_output()
+    if not argv and shell_cli.interactive():
+        # Plain `vesper` at a terminal opens the prompt: say what you want, no command to
+        # type. Anywhere else (a pipe, a script) it still prints the help.
+        return shell_cli.cmd_shell()
     parser = build_parser()
     if _is_bare_request(parser, argv):
         # `vesper "convert report.pdf to word"`: no subcommand, because the request is

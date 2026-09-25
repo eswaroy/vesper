@@ -1,0 +1,321 @@
+"""``vesper`` with no arguments: an open prompt, so you just say what you want.
+
+    $ vesper
+    vesper ready (18 capabilities). Say what you want; :help lists the rest; :exit leaves.
+    vesper> convert report.pdf to word
+    vesper> set B3 to 45 in budget.xlsx on my desktop
+    vesper> :undo 3
+
+It is the same request path as ``vesper "..."`` (documents/personal-ai-layer-complete-plan.md,
+section 0.6, "one front door"): each line goes to ``run_request`` and is traced, with
+``entry_point = shell``. What changes is what you no longer have to do:
+
+- **Type the command.** No ``& $vesper``, no quotes, no ``ask``.
+- **Wait for the model to load.** The embedding model and the registry load once, when the
+  shell starts (about half a second); every request after that starts warm.
+- **Leave the prompt to undo, rate or look at your wish list.** ``:undo``, ``:good``,
+  ``:bad`` and ``:gaps`` work in place.
+
+A request that no capability does is not lost: it is noted on your wish list (``:gaps``). If
+it is a question, the shell offers to ask a model instead, and asks you first; nothing goes to
+a model without your yes, and the same sensitivity gate as ``vesper ask`` runs before anything
+leaves the machine. From Phase 3 the router will make that choice itself; until then it is
+yours.
+
+Confirmations work exactly as they do elsewhere (an action shows its plan and asks; opening a
+program says it cannot be undone). Ctrl+C cancels what is running and stays in the shell.
+"""
+
+import argparse
+import sys
+import time
+from collections.abc import Callable
+from types import SimpleNamespace
+from typing import Any
+
+from vesper.cli.console import tolerant_stdout
+
+EXIT_NEEDS_INPUT = 2
+EXIT_FAILED = 1
+PROMPT = "vesper> "
+LEAVE = frozenset({"exit", "quit", ":exit", ":quit", ":q"})
+
+HELP = """Say what you want, in your own words:
+    convert report.pdf to word          set B3 to 45 in budget.xlsx on my desktop
+    organise my downloads by type       create a text file called notes.txt on my desktop
+
+Commands (they start with a colon, so they never get mistaken for a request):
+    :undo             put back the last thing vesper changed
+    :undo list        what can be undone, numbered, newest first
+    :undo 3           undo the 3rd one in that list, whichever task it was
+    :gaps             what you asked for that vesper cannot do yet (your wish list)
+    :good / :bad      rate the last answer or action
+    :ask <question>   ask a hosted model (free tier: nothing private, please)
+    :models           which models vesper can use and which have a key stored
+    :compare <q>      ask each model the same question, blind, and pick the better answer
+    :help             this        :exit  leave (or Ctrl+D)"""
+
+
+def register(subparsers: Any) -> None:
+    parser = subparsers.add_parser(
+        "shell",
+        help="open the vesper prompt (also what plain `vesper` does at a terminal)",
+        description="An interactive prompt: type what you want, one request per line. "
+        "Loads once, so requests after the first start warm.",
+    )
+    parser.set_defaults(handler=cmd_shell)
+
+
+def interactive() -> bool:
+    try:
+        return bool(sys.stdin.isatty())
+    except (AttributeError, ValueError):
+        return False
+
+
+def cmd_shell(args: argparse.Namespace | None = None) -> int:
+    tolerant_stdout()
+    if not interactive():
+        print('The shell needs a terminal. Use: vesper "convert report.pdf to word"')
+        return EXIT_NEEDS_INPUT
+
+    from vesper.cli.session import SessionError, open_session
+
+    started = time.perf_counter()
+    try:
+        with open_session("shell") as session:
+            loaded = time.perf_counter() - started
+            shell = Shell(session)
+            print(
+                f"vesper ready ({len(session.registry)} capabilities, loaded in {loaded:.1f} s). "
+                "Say what you want; :help lists the rest; :exit leaves."
+            )
+            try:
+                return shell.run()
+            finally:
+                shell.close()
+    except SessionError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+
+
+class Shell:
+    """The prompt loop over a loaded session. ``read`` is injected so tests can script it."""
+
+    def __init__(
+        self,
+        session: Any,
+        *,
+        read: Callable[[str], str] = input,
+        confirm: Any = None,
+        disambiguator: Any = None,
+        ask_model: Callable[[str], int] | None = None,
+    ) -> None:
+        self.session = session
+        self.read = read
+        self.confirm = confirm
+        self.disambiguator = disambiguator
+        self._ask_model = ask_model
+        self._client: Any = None
+        self.last_trace: str | None = None
+
+    # ------------------------------------------------------------------ loop
+    def run(self) -> int:
+        while True:
+            try:
+                line = self.read(PROMPT)
+            except EOFError:
+                print()
+                return 0
+            except KeyboardInterrupt:
+                print("\n(:exit or Ctrl+D leaves)")
+                continue
+            if not line.strip():
+                continue
+            try:
+                if not self.handle(line.strip()):
+                    return 0
+            except KeyboardInterrupt:
+                print("\nCancelled.")
+
+    def close(self) -> None:
+        if self._client is not None:
+            self._client.close()
+            self._client = None
+
+    def handle(self, line: str) -> bool:
+        """Do one line. False means leave the shell."""
+        lowered = line.lower()
+        if lowered in LEAVE:
+            return False
+        if lowered in {"help", "?", ":help"}:
+            print(HELP)
+            return True
+        if line.startswith(":"):
+            self._command(line)
+            return True
+        self._request(line)
+        return True
+
+    # ------------------------------------------------------------------ a request
+    def _request(self, text: str) -> None:
+        from vesper.cli.request import _report, run_in_session
+
+        outcome = run_in_session(
+            self.session,
+            text,
+            confirm=self.confirm,
+            disambiguator=self.disambiguator,
+        )
+        self.last_trace = outcome.trace_id
+        _report(outcome, SimpleNamespace(dry_run=False, out=None, yes=False, text=[text]))
+        if outcome.status == "no_capability" and _is_question(text):
+            self._offer_model(text)
+
+    def _offer_model(self, text: str) -> None:
+        """It reads as a question no tool answers: offer a model, and ask first."""
+        if self._yes("That reads as a question. Ask a model instead? [y/N] "):
+            self._answer(text)
+
+    def _answer(self, text: str) -> None:
+        run = self._ask_model or self._default_ask
+        run(text)
+        latest = self.session.store.latest_request(self.session.entry_point)
+        self.last_trace = latest["id"] if latest else self.last_trace
+
+    def _default_ask(self, text: str) -> int:
+        """Ask through the same path as `vesper ask`, with the shell's own trace writer."""
+        from vesper.cli import ask as ask_cli
+        from vesper.cli import secrets as secrets_cli
+        from vesper.core.provider_config import DEFAULT_ORDER, PROVIDERS
+        from vesper.safety.secrets import VaultError
+
+        try:
+            vault = self.session.vault or secrets_cli.vault_factory()
+        except VaultError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return EXIT_FAILED
+        if self._client is None:
+            self._client = ask_cli.http_client_factory()
+        self.session.writer.flush()  # so the shell's earlier rows are visible to the session logic
+        return ask_cli.run_ask(
+            text,
+            providers=[PROVIDERS[name] for name in DEFAULT_ORDER],
+            writer=self.session.writer,
+            store=self.session.store,
+            vault=vault,
+            gate=self.session.gate,
+            client=self._client,
+            entry_point=self.session.entry_point,
+        )
+
+    # ------------------------------------------------------------------ colon commands
+    def _command(self, line: str) -> None:
+        name, _, rest = line[1:].partition(" ")
+        name, rest = name.lower(), rest.strip()
+        if name == "undo":
+            self._undo(rest)
+        elif name == "gaps":
+            self._gaps(rest)
+        elif name in {"good", "bad"}:
+            self._rate(1 if name == "good" else -1)
+        elif name == "ask":
+            if rest:
+                self._answer(rest)
+            else:
+                print("Usage: :ask <question>")
+        elif name == "models":
+            from vesper.cli import models as models_cli
+
+            models_cli.print_models(self.session.vault)
+        elif name == "compare":
+            self._compare(rest)
+        else:
+            print(f"I do not know :{name}. :help lists what I do.")
+
+    def _undo(self, rest: str) -> None:
+        from vesper.cli import undo as undo_cli
+
+        journal = self.session.journal
+        if rest.lower() == "list":
+            undo_cli.list_operations(journal)
+            return
+        if rest:
+            if not rest.isdigit():
+                print("Usage: :undo | :undo list | :undo <number from the list>")
+                return
+            operations = undo_cli.operation_number(journal, int(rest))
+        else:
+            operations = journal.undoable(limit=1)
+        if operations is None:
+            return
+        undo_cli.undo_operations(
+            journal,
+            operations,
+            text=f"vesper undo {rest}".strip(),
+            entry_point=self.session.entry_point,
+            writer=self.session.writer,
+            ask=lambda: self._yes("Undo these changes? [y/N] "),
+        )
+
+    def _gaps(self, rest: str) -> None:
+        from vesper.cli import gaps as gaps_cli
+
+        days = int(rest) if rest.isdigit() else None
+        since = time.time() - days * 86400 if days else 0.0
+        self.session.writer.flush()
+        report = gaps_cli.build_report(
+            self.session.store.unmet_requests(since),
+            self.session.store.capability_outcomes(since),
+            days=days,
+            embed=self.session.embedder.embed,
+        )
+        print(gaps_cli.render(report))
+
+    def _rate(self, verdict: int) -> None:
+        from vesper.cli.ask import latest_by_you
+
+        target = self.last_trace
+        if target is None:
+            self.session.writer.flush()
+            found = latest_by_you(self.session.store)
+            target = found["id"] if found else None
+        if target is None:
+            print("Nothing to rate yet.")
+            return
+        self.session.writer.record_feedback(target, explicit_feedback=verdict)
+        print(f"Rated {'good' if verdict > 0 else 'bad'}  [trace {target[:8]}]")
+
+    def _compare(self, question: str) -> None:
+        if not question:
+            print("Usage: :compare <question>")
+            return
+        from vesper.cli import compare as compare_cli
+
+        if self._client is None:
+            from vesper.cli import ask as ask_cli
+
+            self._client = ask_cli.http_client_factory()
+        compare_cli.compare_in_session(self.session, question, client=self._client, read=self.read)
+
+    # ------------------------------------------------------------------ small helpers
+    def _yes(self, prompt: str) -> bool:
+        try:
+            return self.read(prompt).strip().lower() in {"y", "yes"}
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return False
+
+
+def _is_question(text: str) -> bool:
+    """A question or a request for writing, not an instruction: a model's job, not a tool's."""
+    from vesper.memory import gaps
+
+    row = {
+        "id": "",
+        "ts": 0.0,
+        "raw_text": text,
+        "entry_point": "shell",
+        "outcome": "no_capability",
+    }
+    return gaps.classify_request(row).kind == gaps.ASK
