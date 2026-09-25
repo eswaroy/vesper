@@ -456,6 +456,7 @@ def _print_displayed(display: str, value: Any) -> None:
                 Path(item["target"]),
                 Path(item["source"]) if item.get("source") else None,
                 size=item.get("bytes"),
+                note=item.get("note"),
             )
             for item in value
         ]
@@ -491,6 +492,20 @@ def _print_displayed(display: str, value: Any) -> None:
             indent = "  " * (int(item.get("level") or 1) - 1)
             where = f"page {item.get('page')}, {item.get('words')} words"
             print(f"    {indent}{item.get('title')}  ({where})")
+        return
+    if display == "grid":
+        cells = [["" if v is None else str(v) for v in row] for row in value]
+        widths = [
+            min(24, max((len(row[i]) for row in cells if i < len(row)), default=0))
+            for i in range(max((len(row) for row in cells), default=0))
+        ]
+        print()
+        for row in cells:
+            line = "  ".join(
+                (text if len(text) <= widths[i] else text[: widths[i] - 1] + "~").ljust(widths[i])
+                for i, text in enumerate(row)
+            )
+            print(f"  {line}".rstrip())
         return
     if display == "opened":
         print(f"\n  Opened ({len(value)}; close the program yourself to take it back):")
