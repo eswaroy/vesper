@@ -95,6 +95,9 @@ SCHEMA_SOURCES = frozenset(
         "existing_path_in_request",  # a file or folder that is there: written, or "my downloads"
         "new_path_in_request",  # a folder or file to be created: written out, or name + folder
         "content_in_request",  # the text to write: quoted, or after "saying" / "containing"
+        "appended_text_in_request",  # text to add to a document: quoted, or before "to <file>.docx"
+        "replace_find_in_request",  # the text to look for in "replace X with Y in <file>.docx"
+        "replace_with_in_request",  # the text that takes its place
         "cell_in_request",  # one cell such as B3 (not a sheet called Q1, not a formula's own)
         "range_in_request",  # a range such as A1:C10, or one cell
         "sheet_in_request",  # "on sheet Budget", "in the Sales tab"

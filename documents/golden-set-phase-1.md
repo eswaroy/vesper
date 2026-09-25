@@ -127,6 +127,16 @@ dispatch, 19 not) — routing 90.9% (70/77), recall@1 94.8% (55/58), false dispa
 this change are not a like-for-like comparison.** `neg-21` produced a real false dispatch on the
 first run, fixed with anti-examples; see `documents/capability-expansion.md`.
 
+## Version 7 — 2026-09-25, capability expansion: Word (a changed instrument)
+
+Four entries for `docx.append_text` and `docx.replace_text` (`wrd-01..04`, owner-supplied: the
+history holds no request to edit a Word file) and two negatives, `neg-23` ("how do I find and
+replace text in word": a how-to must not edit a document) and `neg-24` ("rewrite this paragraph in
+the report to sound more formal": rewriting is a model's job, and the tool only swaps exact text
+it is given). 83 entries (62 dispatch, 21 not) — routing 91.6% (76/83), recall@1 95.2% (59/62),
+false dispatch 0.0%, refusal 81.0% (17/21), clarify 7.2%, 14/14 executed and verified, 0 model
+calls. **Numbers before and after this change are not a like-for-like comparison.**
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage

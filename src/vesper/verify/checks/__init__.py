@@ -23,6 +23,7 @@ from vesper.verify.checks import (
     spreadsheets,
     text,
     web,
+    wordfiles,
 )
 
 __all__ = [
@@ -39,4 +40,5 @@ __all__ = [
     "spreadsheets",
     "text",
     "web",
+    "wordfiles",
 ]
