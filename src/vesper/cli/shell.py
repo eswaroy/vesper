@@ -16,11 +16,10 @@ section 0.6, "one front door"): each line goes to ``run_request`` and is traced,
 - **Leave the prompt to undo, rate or look at your wish list.** ``:undo``, ``:good``,
   ``:bad`` and ``:gaps`` work in place.
 
-A request that no capability does is not lost: it is noted on your wish list (``:gaps``). If
-it is a question, the shell offers to ask a model instead, and asks you first; nothing goes to
-a model without your yes, and the same sensitivity gate as ``vesper ask`` runs before anything
-leaves the machine. From Phase 3 the router will make that choice itself; until then it is
-yours.
+A question or a request for text that no tool answers goes to a model: the router decides
+(Phase 3, ``core/router.py``), measured on the golden set, and the same sensitivity gate and
+cost governor as ``vesper ask`` run before anything leaves the machine. An instruction that
+nothing does is never sent to a model: it is noted on your wish list (``:gaps``).
 
 Confirmations work exactly as they do elsewhere (an action shows its plan and asks; opening a
 program says it cannot be undone). Ctrl+C cancels what is running and stays in the shell.
@@ -110,11 +109,13 @@ class Shell:
         confirm: Any = None,
         disambiguator: Any = None,
         ask_model: Callable[[str], int] | None = None,
+        answerer: Any = None,
     ) -> None:
         self.session = session
         self.read = read
         self.confirm = confirm
         self.disambiguator = disambiguator
+        self.answerer = answerer  # the router's model path; None: the session's own
         self._ask_model = ask_model
         self._client: Any = None
         self._shadow: Any = None  # one shadow runner for the shell's life (core/shadow.py)
@@ -170,16 +171,10 @@ class Shell:
             text,
             confirm=self.confirm,
             disambiguator=self.disambiguator,
+            answerer=self.answerer,
         )
         self.last_trace = outcome.trace_id
         _report(outcome, SimpleNamespace(dry_run=False, out=None, yes=False, text=[text]))
-        if outcome.status == "no_capability" and _is_question(text):
-            self._offer_model(text)
-
-    def _offer_model(self, text: str) -> None:
-        """It reads as a question no tool answers: offer a model, and ask first."""
-        if self._yes("That reads as a question. Ask a model instead? [y/N] "):
-            self._answer(text)
 
     def _answer(self, text: str) -> None:
         run = self._ask_model or self._default_ask
@@ -315,17 +310,3 @@ class Shell:
         except (EOFError, KeyboardInterrupt):
             print()
             return False
-
-
-def _is_question(text: str) -> bool:
-    """A question or a request for writing, not an instruction: a model's job, not a tool's."""
-    from vesper.memory import gaps
-
-    row = {
-        "id": "",
-        "ts": 0.0,
-        "raw_text": text,
-        "entry_point": "shell",
-        "outcome": "no_capability",
-    }
-    return gaps.classify_request(row).kind == gaps.ASK

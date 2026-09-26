@@ -339,3 +339,74 @@ def test_a_request_that_yields_no_parameters_fails_without_running_anything(monk
     assert report.results[0].execution_status == EXTRACTION_FAILED
     assert report.extraction_success_rate == 0.0
     assert "no parameters" in format_report(report)
+
+
+# ------------------------------------------------------------------ routes (golden set v9)
+class RouteRegistry:
+    def get(self, capability_id):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(
+            capability_class="ACTION" if capability_id.startswith("fs.") else "TOOL"
+        )
+
+
+def routed(identifier, request, verdict="no_capability", capability=None, route=None):
+    return GoldenEntry(id=identifier, request=request, verdict=verdict, capability=capability,
+                       route=route)  # fmt: skip
+
+
+def run_routes(entries, decisions):
+    from vesper.core.resolver import Resolution, Verdict
+
+    class Resolver:
+        def resolve(self, text, vector, **kwargs):
+            verdict, capability = decisions[text]
+            spec = None
+            if capability:
+                from types import SimpleNamespace
+
+                klass = "ACTION" if capability.startswith("fs.") else "TOOL"
+                spec = SimpleNamespace(id=capability, capability_class=klass)
+            from vesper.core.enums import ResolutionPath
+
+            return Resolution(
+                Verdict(verdict), ResolutionPath.EMBEDDING, "scripted", capability=spec
+            )
+
+    golden = GoldenSet(entries=tuple(entries), source=Path("golden.yaml"))
+    return run_eval(golden, registry=RouteRegistry(), embedder=FakeEmbedder(),
+                    resolver=Resolver(), execute=False)  # fmt: skip
+
+
+def test_route_accuracy_and_its_asymmetric_counterparts():
+    from vesper.eval.runner import MODEL_ANSWERED, UNANSWERED
+
+    entries = [
+        routed("q", "what is a b-tree", route="model"),
+        routed("w", "install pandas for me", route="wish"),
+        routed("t", "convert a.pdf to word", "dispatch", "doc.convert"),
+        routed("a", "organise my downloads", "dispatch", "fs.organise"),
+        routed("mis", "explain b-trees to me", route="wish"),  # a model's answer where none belongs
+        routed("un", "install numpy for me", route="model"),  # a model's job sent to the wish list
+    ]
+    decisions = {e.request: ("no_capability", None) for e in entries}
+    decisions["convert a.pdf to word"] = ("dispatch", "doc.convert")
+    decisions["organise my downloads"] = ("dispatch", "fs.organise")
+    report = run_routes(entries, decisions)
+    by_id = {r.entry.id: r for r in report.results}
+    assert [by_id[i].route for i in ("q", "w", "t", "a")] == ["model", "wish", "tool", "action"]
+    assert by_id["mis"].route_outcome == MODEL_ANSWERED
+    assert by_id["un"].route_outcome == UNANSWERED
+    assert report.route_accuracy == 4 / 6
+    assert [r.entry.id for r in report.model_answered] == ["mis"]
+    assert {r.entry.id for r in report.regressions} == {"mis", "un"}
+    assert report.as_dict()["routes"] == {"action": 1, "model": 2, "tool": 1, "wish": 2}
+    assert "route accuracy" in format_report(report) and "model answered" in format_report(report)
+
+
+def test_asking_is_a_cautious_route_not_a_regression():
+    entries = [routed("q", "what is a b-tree", route="model")]
+    report = run_routes(entries, {"what is a b-tree": ("clarify", None)})
+    assert report.results[0].route_outcome == CLARIFIED
+    assert report.regressions == []

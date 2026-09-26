@@ -19,8 +19,8 @@ that starts a new session from this file.*
 | 1 | Cost governor, pricing, prompt-cache accounting, `vesper cost` | **done** (section 4.1) |
 | 2 | Model registry + admission gate; circuit breaker + one-rung escalation | **done** (section 4.2) |
 | 3 | Propensity + shadow execution | **done** (section 4.3) |
-| 4 | Golden set v9 (`route`) + typed requests fall through to a model | next |
-| 5 | Two-stage answer cache, staleness rules, false-hit tracking | |
+| 4 | Golden set v9 (`route`) + typed requests fall through to a model | **done** (section 4.4) |
+| 5 | Two-stage answer cache, staleness rules, false-hit tracking | next |
 | 6 | Parameter extractor v1 (hosted small, schema-checked) | |
 | 7 | `deck.compose`: MODEL class in the executor; first COMPOSITE with a model step | |
 | 8 | Read-only `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos`, `gh.repo_info` | |
@@ -179,12 +179,56 @@ Built **before** the router can send anything to a model, because neither can be
 **Measured**: exploration rate over 20,000 seeded draws within 800-1,200 of the expected
 1,000 (test). No routing change; golden set v8 unchanged.
 
+### 4.4 The router and golden set v9 (deliverable 4) — the Phase 3 exit measurement
+
+*Code: `core/router.py` (`decide_route`), `core/orchestrator.py` (`ModelAnswerer`,
+`_answer_with_model` and `_submit_answer` shared by `ask` and `run_request`; `run_request(...,
+answerer=)`), `cli/session.py` (`model_answerer`, one client and one shadow runner per
+session), `cli/request.py` (`_report_model`), `cli/shell.py` (the offer-and-ask step removed),
+`memory/gaps.py` (wording), `eval/golden.py` (`route`), `eval/runner.py` and `eval/report.py`
+(route accuracy and its counterparts), `eval/golden/phase-1.yaml` (v9). Tests: `test_router.py`,
+additions to `test_eval_runner.py`, `test_eval_golden.py`, `test_shell.py`.*
+
+**The rule** (rules only, deterministic, propensity 1.0; no model on the always-run path):
+dispatch → the capability's class; clarify → the person picks; unavailable → wish; nothing
+fits and the words are an instruction (or unclear grammar) → **wish, never a model**; nothing
+fits and the words are a question or a request for text at level NETWORK or below → **model**;
+a request for text that would also write a file → wish. The grammar comes from the side-effect
+mood reader.
+
+**On the request path**: the route is recorded on every request (`route`, migration 6), even
+when nothing runs. A model route goes through exactly the path `vesper ask` takes (sensitivity
+refusal, governor, breaker, cascade, attempt rows, 5% shadow), streams the answer, and records
+the resolver's candidates too (`matched_capability`, `match_score`): those rows calibrate the
+thresholds later. Its vector is stored with the row. With the vault locked, a model route ends
+`no_capability` and says why. `--dry-run` says a model would answer and sends nothing. A HIGH
+or CRITICAL question keeps `route = model` and ends `blocked`; nothing leaves. `vesper gaps`
+stops listing questions a model answered (their outcome is `answered`).
+
+**Measured** (golden set v9, full table in `documents/golden-set-phase-1.md`): **route
+accuracy 91.2% (93/102)**, **0 requests answered by a model that should not have been**, false
+dispatch 0.0%, 1 model's job sent to the wish list (`neg-06`, known, predicted before the run),
+7 ask instead of deciding, 15/15 executed and verified, 0 model calls in `vesper eval`.
+Router decision well under 1 ms (test). **Live check** on a scratch home (`VESPER_HOME`, the
+real store untouched): `vesper "what is the time complexity of binary search"` streamed from
+`gemini-3.5-flash-lite`, first word 1.4 s, $0.00; the row carries `route = model`,
+`propensity = 0.95` (greedy), `cost_detail` and the order tried; `--dry-run` sent nothing;
+"install pandas for me" went to the wish list and sent nothing. Warm decision time ~80 ms per
+one-shot command (first embedding in a fresh process, on battery).
+
+**Exit status**: the golden-set half of the Phase 3 exit ("chooses correctly between tool,
+action and model, as measured on the golden set") now has its number; shadow runs and
+propensities are logged from the first model answer. Whether 91.2% (0 wrong, 7 cautious, 2
+known) is good enough to call the exit met is the owner's judgement.
+
 ## 5. Mistakes made in Phase 3, and the guard each now has
 
 | # | Mistake | Guard |
 |---|---|---|
 | 1 | The first shadow runner called the governor and the circuit breaker from its background thread; both read the trace store, which is single-thread, so every background shadow would have failed | Caught in review before any test ran: the checks moved to the request thread; `test_a_background_shadow_never_touches_the_store_from_its_thread` |
 | 2 | Randomised front doors (exploration, shadow sampling) would have made existing CLI tests fail 5% of the time | `tests/conftest.py` autouse fixture: deterministic unless a test opts in |
+| 3 | Edited `cli/request.py` through a Python string in a shell heredoc: four `\n` escapes became real line breaks inside string literals (the exact failure the Phase 2 record warns about) | Found by a control-character and literal scan straight after; fixed with the Edit tool. Rule restated: **anything with a backslash is written with the Edit or Write tool** |
+| 4 | `run_request` already had a local `answer` (the confirmation gate's reply); the model answer reused the name and broke 36 tests | Renamed `model_answer`; the suite caught it before commit |
 
 ## 6. Built, but waiting for data
 

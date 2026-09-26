@@ -9,7 +9,6 @@ import pytest
 
 from test_request_path import RealisticEmbedder
 from vesper.capabilities.registry import Registry
-from vesper.cli import shell as shell_cli
 from vesper.cli.main import main
 from vesper.cli.request import WISH_NOTE
 from vesper.cli.session import Session
@@ -158,28 +157,49 @@ def test_gaps_with_days_only_reads_that_window(session, capsys):
     assert "the last 7 days" in capsys.readouterr().out
 
 
-def test_a_question_no_tool_answers_offers_a_model_and_asks_first(session, capsys):
-    asked = []
-    shell, script = make_shell(session, QUESTION, "y", ask_model=lambda text: asked.append(text))
+def model_session_answerer(recorder, shown):
+    from fakes import vault_with_keys
+    from vesper.core.model_registry import ladder
+    from vesper.core.orchestrator import ModelAnswerer
+
+    return ModelAnswerer(ladder(), vault_with_keys(), recorder.client(), shown.append)
+
+
+def test_a_question_no_tool_answers_is_answered_by_a_model(session, capsys):
+    from fakes import GEMINI_HOST, GROQ_HOST, Recorder, ok
+
+    shown = []
+    recorder = Recorder({GEMINI_HOST: ok("WAL writes changes to a log first."), GROQ_HOST: ok("x")})
+    shell = Shell(session, read=Script(QUESTION), disambiguator=NoOneToChoose(),
+                  answerer=model_session_answerer(recorder, shown))  # fmt: skip
     shell.run()
-    assert asked == [QUESTION]
-    assert any("Ask a model instead?" in prompt for prompt in script.prompts)
+    assert "".join(shown) == "WAL writes changes to a log first."
+    row = latest(session)
+    assert row["route"] == "model" and row["outcome"] == "answered"
+    assert row["executed"] == "gemini/gemini-3.5-flash-lite"
+    assert "a model answered" in capsys.readouterr().err
+    assert session.store.unmet_requests() == []  # answered, so not on the wish list
 
 
-@pytest.mark.parametrize("answer", ["n", "", "no", "maybe"])
-def test_nothing_goes_to_a_model_without_a_yes(session, answer):
-    asked = []
-    shell, _ = make_shell(session, QUESTION, answer, ask_model=lambda text: asked.append(text))
+def test_an_instruction_no_tool_does_is_never_sent_to_a_model(session, capsys):
+    from fakes import GEMINI_HOST, GROQ_HOST, Recorder, ok
+
+    recorder = Recorder({GEMINI_HOST: ok("never"), GROQ_HOST: ok("never")})
+    shell = Shell(session, read=Script(UNKNOWN_WISH), disambiguator=NoOneToChoose(),
+                  answerer=model_session_answerer(recorder, []))  # fmt: skip
     shell.run()
-    assert asked == []
+    assert recorder.requests == []
+    row = latest(session)
+    assert row["route"] == "wish" and row["outcome"] == "no_capability"
+    assert WISH_NOTE in capsys.readouterr().err
 
 
-def test_an_instruction_no_tool_does_is_not_offered_to_a_model(session):
-    asked = []
-    shell, script = make_shell(session, UNKNOWN_WISH, "y", ask_model=asked.append)
+def test_with_the_vault_locked_a_question_says_why_it_was_not_answered(session, capsys):
+    shell, _ = make_shell(session, QUESTION)  # the session has no vault
     shell.run()
-    assert asked == []
-    assert not any("Ask a model" in prompt for prompt in script.prompts)
+    row = latest(session)
+    assert row["route"] == "model" and row["outcome"] == "no_capability"
+    assert "a model would answer this, but none is available here" in row["outcome_reason"]
 
 
 def test_ask_command_goes_straight_to_a_model(session, capsys):
@@ -263,15 +283,6 @@ def test_undo_with_something_that_is_not_a_number_shows_usage(session, capsys):
     shell, _ = make_shell(session, ":undo banana")
     shell.run()
     assert "Usage: :undo" in capsys.readouterr().out
-
-
-# ------------------------------------------------------------------ what counts as a question
-@pytest.mark.parametrize(
-    ("text", "question"),
-    [(QUESTION, True), ("write me a poem about autumn", True), (UNKNOWN_WISH, False)],
-)
-def test_is_question_reads_the_grammar(text, question):
-    assert shell_cli._is_question(text) is question
 
 
 # ------------------------------------------------------------------ the command line
