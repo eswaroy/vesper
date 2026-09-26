@@ -83,7 +83,8 @@ later task touched the same files).
 **Which model answers you better?** `vesper models` lists them and whether each has a key.
 `vesper compare "explain write-ahead logging"` asks each model the same question, shows the answers
 blind and in a random order, and records which you pick; `vesper models --results` shows what your
-picks say. Nothing changes the default: that stays a measured decision.
+picks say, and `vesper compare --history` shows each past comparison: your question, every answer,
+who wrote it and which you picked (`--last N`, 0 for all). Nothing changes the default: that stays a measured decision.
 
 ## Doing things
 
@@ -134,6 +135,11 @@ limitations and a glossary, **every claim citing the section it comes from** (a 
 section the paper does not have is sent back). The short version prints at once. What leaves
 is an extract of the public paper, without its authors' contact lines; the notes say how much
 of the paper they were written from.
+
+**"Write a report on time zones as a Word document"** writes a Word file: a model composes it
+(only the topic leaves the machine), pandoc builds it, and both are checked. It never makes up
+your own figures: where a document needs your data, it says `[to fill in: ...]` and tells you how
+many such places there are. Without "Word" or ".docx" in the request, you get the answer as text.
 
 Seven tools work on text and files: `doc.convert`, `pdf.extract_text`, `docx.create_from_markdown`,
 `pptx.create_from_markdown` (markdown text to a slide deck, one slide per heading, checked against

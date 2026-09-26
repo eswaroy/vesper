@@ -51,7 +51,10 @@
 # Version 13 (2026-09-27, Phase 3): notes.compose. Four dispatch entries and four negatives (no
 # paper named, a fetch, a search, notes that are not about a paper). Nothing earlier changed.
 # Not like-for-like with 12.
-version: 13
+# Version 14 (2026-09-27, Phase 3 audit): doc.compose. Three dispatch entries and three negatives
+# (an essay with no format named, a conversion, a how-to about Word). Nothing earlier changed.
+# Not like-for-like with 13.
+version: 14
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -79,6 +82,7 @@ capabilities_at_time_of_writing:
   - project.scaffold_docs  # added in version 12
   - notes.compose  # added in version 13
   - paper.fetch  # its first entry (neg-36) in version 13; built in Phase 2
+  - doc.compose  # added in version 14
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -1022,3 +1026,42 @@ Hire two engineers.
     note: >-
       "Notes" without a paper. Neither notes.compose (no paper named) nor a file writer takes
       it: it is a request for text.
+
+  # ---------------------------------------------------------------- version 14: doc.compose
+  # A model writes the document's Markdown, pandoc writes the .docx. Offered only when the words
+  # name Word or .docx. Dispatch only here: running it calls a model (the live measurement is
+  # in documents/phase-3-state-of-the-build.md, 4.12).
+  - id: dcw-01
+    request: write a short report on the benefits of remote work as a word document
+    expect: {verdict: dispatch, capability: doc.compose}
+    provenance: phase-3-synthetic
+
+  - id: dcw-02
+    request: create a word file explaining how solar panels turn light into electricity
+    expect: {verdict: dispatch, capability: doc.compose}
+    provenance: phase-3-synthetic
+
+  - id: dcw-03
+    request: please make a docx about the history of chess
+    expect: {verdict: dispatch, capability: doc.compose}
+    provenance: phase-3-synthetic
+
+  - id: neg-39
+    request: write me an essay about the french revolution
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-3-synthetic
+    note: >-
+      No file format is named, so doc.compose is never offered (intent.needs): a request for
+      text is answered as text, never turned into a Word file nobody asked for.
+
+  - id: neg-40
+    request: convert handbook.pdf into a word document
+    expect: {verdict: dispatch, capability: doc.convert}
+    provenance: phase-3-synthetic
+    note: A conversion names its source file; composing new content must not take it.
+
+  - id: neg-41
+    request: how do I add a table of contents to a word document
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-3-synthetic
+    note: A how-to about Word names the format but asks for advice, not a document.

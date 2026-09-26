@@ -45,6 +45,9 @@ from typing import Any
 from vesper.core.provider_config import ProviderConfig
 
 MESSAGE_OVERHEAD_TOKENS = 8  # role markers and separators, per message; generous
+# A repair request (cascade.REPAIR_PROMPT with a check's reason, at most a few hundred
+# characters) plus two messages' overhead, as a byte bound: generous, as bounds here are.
+REPAIR_OVERHEAD_TOKENS = 600
 
 
 class HardStop(StrEnum):
@@ -168,19 +171,29 @@ class Governor:
         messages: Sequence[Mapping[str, str]],
         *,
         max_output_tokens: int | None = None,
+        calls_per_provider: int = 1,
     ) -> CostCheck:
+        """``calls_per_provider`` bounds a verified call (``cascade.run_verified``): the answer
+        plus its repairs on the same provider, each repair's input carrying the rejected answer
+        and the reason. The estimate is the sum over those calls, so neither the per-request
+        cap nor the month can be overrun by a repair."""
         started = time.perf_counter()
         budget = self.budget
         tokens_in = estimate_input_tokens(messages)
         tokens_out = max_output_tokens or budget.default_output_tokens
         spent = max(0.0, float(self._spend_since(period_start(self._clock(), budget.reset_day))))
         exhausted = spent >= budget.monthly_usd_cap
+        # Call i (0-based) also carries i rejected answers and i repair requests.
+        calls = [
+            tokens_in + i * (tokens_out + REPAIR_OVERHEAD_TOKENS)
+            for i in range(max(1, calls_per_provider))
+        ]
 
         allowed: list[ProviderConfig] = []
         refused: list[tuple[str, str]] = []
         estimates: dict[str, float] = {}
         for config in providers:
-            estimate = config.pricing.cost(tokens_in, tokens_out)
+            estimate = sum(config.pricing.cost(bound, tokens_out) for bound in calls)
             estimates[config.executed_id] = estimate
             why = self._refusal(config, estimate, spent, exhausted)
             if why is None:
@@ -234,4 +247,18 @@ def call_cost(config: ProviderConfig, completion: Any, estimate: float = 0.0) ->
         return 0.0 if config.pricing.free else estimate
     return config.pricing.cost(
         completion.tokens_in, completion.tokens_out, completion.cached_tokens_in or 0
+    )
+
+
+def verified_cost(result: Any, estimates_usd: Mapping[str, float]) -> float:
+    """What a verified call cost: every output it received, accepted or rejected.
+
+    A repair or an escalation is paid for twice or more; counting only the accepted output
+    would under-count spend, the failure a budget cannot afford.
+    """
+    if result is None:
+        return 0.0
+    return sum(
+        call_cost(config, completion, estimates_usd.get(config.executed_id, 0.0))
+        for config, completion in result.outputs
     )

@@ -9,7 +9,8 @@ request that was not shadowed on the day has no counterfactual, ever.
 Rules, each enforced here and tested:
 
 - **Never a side effect.** A shadow is a model call and nothing else: it is offered only for a
-  plain model answer (side-effect level NONE), and it writes nothing but its own trace row.
+  model's text answer (the router's model route, which nothing executes), and it writes
+  nothing but its own trace row.
   Tool and action requests are never shadowed: the rung above a file conversion is not a
   model, and a second run of an action is a second change to the person's files.
 - **The same gates.** It goes through ``stream_chat`` (the egress gate, the provider's

@@ -53,6 +53,12 @@ def test_a_value_must_be_the_persons_own_words_and_only_the_value(value, prop, o
 def test_numbers_and_enums():
     assert grounded(45, {"type": "integer"}, "make B3 equal 45") is None
     assert grounded(4.5, {"type": "integer"}, "make B3 equal 4.5") is not None
+    # A number must be written as a number of its own, not inside another one or a name.
+    assert grounded(1, {"type": "integer"}, "set B3 to 10 in report1.xlsx") is not None
+    assert grounded(3, {"type": "integer"}, "make B3 equal 45") is not None
+    assert grounded(2.5, {"type": "number"}, "make it 2.5.") is None
+    assert grounded(2, {"type": "number"}, "make it 2.0") is None
+    assert grounded(2, {"type": "number"}, "make it 2.5") is not None
     assert grounded("date", {"type": "string", "enum": ["type", "date"]}, "by date") is None
     assert grounded("size", {"type": "string", "enum": ["type", "date"]}, "by size") is not None
 
@@ -179,9 +185,9 @@ def test_the_model_fills_the_text_and_the_gate_shows_it_before_anything_is_writt
     rows = world.store.children(outcome.trace_id)
     summary = next(r for r in rows if r["executed"].startswith("extractor@"))
     assert summary["params_json"]["found"] == ["content"] and summary["route"] == "model"
-    assert [c["executed"] for c in world.store.children(summary["id"])] == [
-        "gemini/gemini-3.5-flash-lite"
-    ]
+    calls = world.store.children(summary["id"])
+    assert [c["executed"] for c in calls] == ["gemini/gemini-3.5-flash-lite"]
+    assert calls[0]["params_json"]["check"] == "pass"  # why the value was kept, on the call
     parent = world.store.get(outcome.trace_id)
     assert "8_extraction" in parent["latency_by_stage"]
 
