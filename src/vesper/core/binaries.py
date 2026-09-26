@@ -46,6 +46,15 @@ def _pandoc() -> Path:
     return Path(pypandoc.get_pandoc_path())
 
 
+def _powershell() -> Path:
+    # Windows PowerShell 5.1, part of Windows: from SystemRoot, never PATH. Used only to show
+    # a toast (core/notify.py), with a fixed script; nothing a person typed becomes code.
+    import os
+
+    root = Path(os.environ.get("SYSTEMROOT", "C:/Windows"))
+    return root / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+
+
 KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "soffice": _soffice,
     "soffice_service": _soffice_service,
@@ -53,6 +62,7 @@ KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "ffmpeg": _ffmpeg,
     "pandoc": _pandoc,
     "rg": _rg,
+    "powershell": _powershell,
 }
 
 

@@ -545,6 +545,11 @@ class TraceStore:
             self._connection.close()
             self._connection = None
 
+    def another(self) -> "TraceStore":
+        """The same store on a new connection, for another thread (a job worker): a connection
+        may not cross threads, and the key is never handed around separately."""
+        return TraceStore(self.db_path, key=self._key)
+
     def __enter__(self) -> "TraceStore":
         return self
 

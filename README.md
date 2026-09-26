@@ -213,6 +213,21 @@ number it prints is a stored column; nothing is re-run to explain it.
 
 At the prompt, `:why` explains the request you just made.
 
+## Long work runs as a job
+
+Anything that takes longer than its capability's threshold (downloads, clones, indexing: nothing
+built before Phase 4 is slow enough) is confirmed first and then queued. At the prompt it runs in
+the background and a Windows notification says when it is done; a one-shot command waits for it
+and shows progress (Ctrl+C stops it). A job interrupted by a crash or a shutdown is picked up again
+the next time vesper starts.
+
+```powershell
+.venv\Scripts\vesper.exe jobs              # recent jobs: state, progress, trace id
+.venv\Scripts\vesper.exe jobs --watch      # refreshed until nothing is running
+.venv\Scripts\vesper.exe jobs cancel 3f2a  # stop one
+.venv\Scripts\vesper.exe jobs work         # run what is queued, then stop
+```
+
 ## Everyday commands
 
 ```powershell
