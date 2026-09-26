@@ -20,7 +20,7 @@ PLANNED_COLUMNS = {
     "verifier_score", "verifier_detail", "escalated", "escalation_reason", "repaired", "error",
     "undone", "explicit_feedback", "implicit_signals", "output_hash", "output_preview",
     "retention_class", "output_text", "side_effect_detail", "outcome", "outcome_reason",
-    "sensitivity_detail",
+    "sensitivity_detail", "route", "cost_detail", "triage_detail",
 }  # fmt: skip
 
 
@@ -172,6 +172,29 @@ def test_version_2_database_gains_side_effect_detail_and_keeps_it_append_only(tm
     assert old.execute("SELECT side_effect_detail FROM traces").fetchone()[0] is None
     with pytest.raises(db.IntegrityError, match="append-only"):
         old.execute("UPDATE traces SET side_effect_detail = '{}' WHERE id = 'kept'")
+    old.close()
+    new.close()
+
+
+def test_version_5_database_gains_route_and_cost_detail_append_only(tmp_path):
+    old = connect(tmp_path / "old.sqlite")
+    old.execute("BEGIN")
+    for statements in schema.MIGRATIONS[:5]:
+        for statement in statements:
+            old.execute(statement)
+    old.execute("PRAGMA user_version = 5")
+    old.execute("COMMIT")
+    old.execute("INSERT INTO traces (id, ts, entry_point) VALUES ('kept', 1.0, 'cli')")
+    schema.migrate(old)
+
+    new = connect(tmp_path / "new.sqlite")
+    schema.migrate(new)
+    columns = [tuple(row) for row in old.execute("PRAGMA table_info(traces)")]
+    assert columns == [tuple(row) for row in new.execute("PRAGMA table_info(traces)")]
+    assert tuple(old.execute("SELECT route, cost_detail FROM traces").fetchone()) == (None, None)
+    for column in ("route", "cost_detail"):
+        with pytest.raises(db.IntegrityError, match="append-only"):
+            old.execute(f"UPDATE traces SET {column} = 'x' WHERE id = 'kept'")  # noqa: S608
     old.close()
     new.close()
 

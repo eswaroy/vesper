@@ -73,8 +73,13 @@ def test_answered_request_is_fully_traced(harness):
     assert parent["sensitivity"] == parent["retention_class"] == "NORMAL"
     assert parent["error"] is None
     assert set(parent["latency_by_stage"]) == {
-        "4_sensitivity", "5_session", "13_execution", "13_first_word",
+        "4_sensitivity", "5_session", "11_cost", "13_execution", "13_first_word",
     }  # fmt: skip
+    assert parent["route"] == "model"
+    assert parent["cost_detail"]["estimates_usd"] == {
+        "gemini/gemini-3.5-flash-lite": 0.0, "groq/openai/gpt-oss-120b": 0.0,
+    }  # fmt: skip
+    assert parent["cost_detail"]["refused"] == []
 
     (attempt,) = harness.store.children(outcome.trace_id)
     assert attempt["executed"] == "gemini/gemini-3.5-flash-lite"
@@ -91,6 +96,24 @@ def test_failover_records_every_attempt(db_path):
         attempts = h.store.children(outcome.trace_id)
         assert [a["executed"].split("/")[0] for a in attempts] == ["gemini", "groq"]
         assert "429" in attempts[0]["error"] and attempts[1]["error"] is None
+        # The circuit breaker reads the kind of each failure from these rows.
+        assert attempts[0]["params_json"] == {"error_kind": "http_429", "emitted_chars": 0}
+        assert attempts[1]["params_json"]["error_kind"] is None
+    finally:
+        h.close()
+
+
+def test_a_provider_failing_three_times_running_is_skipped_on_the_next_ask(db_path):
+    h = Harness(db_path, {GEMINI_HOST: status(503), GROQ_HOST: ok("from groq")})
+    try:
+        for _ in range(3):
+            h.ask("what is a b-tree", advance=60 * 60)  # separate sessions, real failures
+        before = len(h.recorder.requests)
+        outcome, shown = h.ask("what is a heap", advance=60 * 60)
+        assert shown == "from groq"
+        assert h.recorder.hosts()[before:] == [GROQ_HOST]  # gemini skipped, nothing sent
+        skipped = h.store.children(outcome.trace_id)[0]
+        assert skipped["params_json"]["error_kind"] == "circuit_open"
     finally:
         h.close()
 

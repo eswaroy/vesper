@@ -1,0 +1,84 @@
+# arxiv.search — papers on arXiv matching some words (Phase 3, plan Revision 4 wish list).
+# Read-only: it lists papers; paper.fetch fetches one, and teaching one is a later composite.
+# What leaves: the search words, to export.arxiv.org (the host arXiv asks programs to use).
+id: arxiv.search
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Search arXiv for research papers matching some words and list them
+  examples:
+    - search arxiv for papers about diffusion models
+    - find recent papers on retrieval augmented generation
+    - look up arxiv papers on graph neural networks
+    - what papers are there on speculative decoding
+    - list arxiv preprints about protein folding
+    - search for research papers on contrastive learning
+    # Added 2026-09-26 after golden v11's first run (more ways of asking):
+    - find me some new preprints about a topic
+    - any recent research papers on a subject
+  anti_examples:
+    - fetch arxiv paper 1706.03762
+    - summarise this paper for me
+    - search my files for the paper about diffusion
+    # Added 2026-09-26 after golden v11: a search of the person's own files that mentions
+    # papers scored 0.844 here. Those words must never go to arXiv.
+    - look through my documents for a paper I saved
+    - find the notes on my computer where I wrote about a paper
+    - grep my folders for research papers
+    - search github for diffusion repositories
+    - search hugging face for diffusion models
+    - write a literature review on transformers
+    - search the web for the latest python release notes
+  triggers:
+    # "search arxiv ..." opening the request, or "... papers ... on arxiv". An arXiv id is
+    # paper.fetch's; a search of the person's own files never names arxiv this way.
+    - regex: '(?i)^(?:please\s+)?(?:search|find|look\s+(?:up|for)|list)\s+(?:on\s+)?arxiv\b|\b(?:search|find|look\s+(?:up|for)|list)\b[^\n]{0,30}\b(?:papers|preprints)\b[^\n]{0,40}\bon\s+arxiv\b'
+
+input_schema:
+  type: object
+  required: [query]
+  properties:
+    query: {type: string, source: query_in_request}
+    max_results: {type: integer, default: 10}
+
+output_schema:
+  type: object
+  required: [query, source, count, results]
+  properties:
+    query: {type: string}
+    source: {type: string, display: hidden}
+    search_url: {type: string, display: hidden}
+    count: {type: integer}
+    results: {type: array, display: results}
+
+side_effects: NETWORK  # reads a public listing; changes nothing anywhere
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.lookup:arxiv_egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-09-26: 5 live runs through the executor (sandbox and checks), 3 s apart,
+# 5 of 5 verified; includes the service's own response time. p95 = the slowest of five.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1780
+  latency_ms_p95: 3170
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - listing_holds
+
+smoke_test:
+  fixture: tests/fixtures/lookup/arxiv_search.xml
+  expect: {count_at_least: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.lookup:arxiv_search
+  sandbox: true
+  timeout_s: 60

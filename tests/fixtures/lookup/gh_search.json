@@ -1,0 +1,8 @@
+{
+  "total_count": 2,
+  "incomplete_results": false,
+  "items": [
+    {"full_name": "example/fast-web", "description": "An invented web framework for a test fixture.", "stargazers_count": 5400, "language": "Rust", "license": {"spdx_id": "MIT"}, "pushed_at": "2026-09-01T12:00:00Z"},
+    {"full_name": "sample/tiny-web", "description": null, "stargazers_count": 12, "language": null, "license": null, "pushed_at": "2025-03-03T00:00:00Z"}
+  ]
+}

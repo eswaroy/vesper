@@ -1,0 +1,19 @@
+{
+  "id": "example-org/embed-small",
+  "sha": "0123456789abcdef0123456789abcdef01234567",
+  "pipeline_tag": "sentence-similarity",
+  "library_name": "sentence-transformers",
+  "downloads": 120000,
+  "likes": 340,
+  "lastModified": "2026-01-15T10:00:00.000Z",
+  "gated": false,
+  "tags": ["license:mit", "sentence-transformers"],
+  "cardData": {"license": "mit"},
+  "siblings": [
+    {"rfilename": "README.md"},
+    {"rfilename": "config.json"},
+    {"rfilename": "model.safetensors"},
+    {"rfilename": "pytorch_model.bin"},
+    {"rfilename": "onnx/model.onnx"}
+  ]
+}

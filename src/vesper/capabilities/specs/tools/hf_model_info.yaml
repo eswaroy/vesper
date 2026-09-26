@@ -1,0 +1,83 @@
+# hf.model_info — one Hugging Face model's card data (Phase 3, plan Revision 4).
+# Licence, task, downloads, revision, and the formats of its weights: what the admission gate
+# (plan section 28) asks first ("safetensors only; pickle refused"). Read-only; no trigger, so
+# only the embedding and the thresholds reach it.
+id: hf.model_info
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Show one Hugging Face model's details, licence and weight formats
+  examples:
+    - tell me about the model BAAI/bge-small-en-v1.5
+    - what license does Qwen/Qwen2.5-1.5B-Instruct have
+    - show the hugging face details for sentence-transformers/all-MiniLM-L6-v2
+    - is openai/whisper-small available as safetensors
+    - model info for google/flan-t5-base
+    # Added 2026-09-26 after golden v11's first run (more ways of asking):
+    - which license applies to the hugging face model facebook/bart-large
+    - how many downloads does distilbert/distilbert-base-uncased have
+  # Offered only when the request names an owner/name: a lookup of one named thing is
+  # not offered for "clone the flask repository" (golden v11 found it dispatched at 0.827).
+  needs: [model]
+  anti_examples:
+    - search hugging face for embedding models
+    - download BAAI/bge-small-en-v1.5
+    - tell me about the repository psf/requests on github
+    - explain how embedding models work
+    - fine tune google/flan-t5-base on my data
+
+input_schema:
+  type: object
+  required: [model]
+  properties:
+    model: {type: string, source: repo_id_in_request}
+
+output_schema:
+  type: object
+  required: [id, url, weight_formats, safetensors]
+  properties:
+    id: {type: string}
+    url: {type: string}
+    task: {type: string}
+    library: {type: string}
+    license: {type: string}
+    downloads: {type: integer}
+    likes: {type: integer}
+    updated: {type: string}
+    revision: {type: string}
+    gated: {type: boolean}
+    weight_formats: {type: array}
+    safetensors: {type: boolean}
+    files: {type: integer}
+
+side_effects: NETWORK
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.lookup:hf_info_egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-09-26: 5 live runs through the executor (sandbox and checks), 3 s apart,
+# 5 of 5 verified; includes the service's own response time. p95 = the slowest of five.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2160
+  latency_ms_p95: 2220
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - record_is_the_one_asked
+
+smoke_test:
+  fixture: tests/fixtures/lookup/hf_model.json
+  expect: {safetensors: true}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.lookup:hf_model_info
+  sandbox: true
+  timeout_s: 60

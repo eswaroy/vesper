@@ -49,6 +49,12 @@ def register(subparsers: Any) -> None:
         help="also score the side-effect rules on the private labelled samples in "
         "data/side_effects/ (counts only; reads the local trace store)",
     )
+    parser.add_argument(
+        "--live-extraction",
+        action="store_true",
+        help="also score the parameter extractor on its slice, calling the free-tier model "
+        "(NORMAL content only, $0); without it only the rules are scored",
+    )
     parser.set_defaults(handler=_run)
 
 
@@ -64,6 +70,8 @@ def _run(args: argparse.Namespace) -> int:
         load_golden,
         run_eval,
     )
+    from vesper.eval.cache import format_cache_rules, score_cache_rules
+    from vesper.eval.extraction import format_extraction, score_extraction
     from vesper.eval.sensitivity import format_sensitivity, score_sensitivity
     from vesper.eval.side_effects import format_side_effects, score_side_effects
     from vesper.memory.traces import default_db_path
@@ -109,6 +117,10 @@ def _run(args: argparse.Namespace) -> int:
             store_path=default_db_path() if args.side_effect_samples else None,
         )
         sensitivity = score_sensitivity()
+        cache_rules = score_cache_rules()
+        extraction = score_extraction(
+            registry, _live_runtime() if getattr(args, "live_extraction", False) else None
+        )
         if args.json:
             print(
                 json.dumps(
@@ -116,6 +128,8 @@ def _run(args: argparse.Namespace) -> int:
                     | {
                         "side_effects": side_effects.as_dict(),
                         "sensitivity": sensitivity.as_dict(),
+                        "cache_rules": cache_rules.as_dict(),
+                        "extraction": extraction.as_dict(),
                     },
                     indent=2,
                 )
@@ -124,8 +138,39 @@ def _run(args: argparse.Namespace) -> int:
             print(format_report(report))
             print(format_side_effects(side_effects))
             print(format_sensitivity(sensitivity))
+            print(format_cache_rules(cache_rules))
+            print(format_extraction(extraction))
     # Only a wrong decision fails the command. Asking instead of deciding is reported
     # but never gates: it is what the resolver is meant to do near its threshold. A
     # derived instruction classified below its level is a wrong decision, and so is a
     # synthetic identifier the egress gate lets through.
-    return 1 if report.regressions or side_effects.regressions or sensitivity.regressions else 0
+    # So is a time-sensitive question the answer cache would serve again, or two different
+    # questions it would give one answer.
+    wrong = (
+        report.regressions
+        or side_effects.regressions
+        or sensitivity.regressions
+        or cache_rules.regressions
+        or extraction.regressions
+    )
+    return 1 if wrong else 0
+
+
+def _live_runtime():
+    """A model runtime for --live-extraction: the vault, a client, the governor and breaker."""
+    import httpx
+
+    from vesper.cli import secrets as secrets_cli
+    from vesper.core.cascade import TraceBreaker
+    from vesper.core.governor import Governor
+    from vesper.core.model_registry import ladder
+    from vesper.core.model_runtime import ModelRuntime
+    from vesper.memory.traces import TraceStore
+    from vesper.safety.sensitivity import EgressGate
+
+    vault = secrets_cli.vault_factory()
+    store = TraceStore()
+    return ModelRuntime(
+        ladder(), vault, EgressGate(vault.redactor()), httpx.Client(timeout=30),
+        Governor(store.spend_since), TraceBreaker(store.recent_provider_attempts),
+    )  # fmt: skip

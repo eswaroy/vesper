@@ -108,3 +108,31 @@ def test_rate_with_bad_or_unknown_prefix_fails(home, monkeypatch, capsys, prefix
 def test_rate_with_no_questions_yet_fails(home, capsys):
     assert main(["rate", "good"]) == 1
     assert "no matching question" in capsys.readouterr().err
+
+
+def test_the_front_door_explores_and_shadows(home, monkeypatch, capsys):
+    from vesper.core.policy import ModelPolicy
+
+    class Always:
+        def random(self):
+            return 0.0
+
+        def randrange(self, n):
+            return 0
+
+    recorder = use_providers(monkeypatch, {GEMINI_HOST: ok("gemini said"), GROQ_HOST: ok("groq")})
+    monkeypatch.setattr(ask_cli, "policy_factory", lambda: ModelPolicy(0.05, rng=Always()))
+    monkeypatch.setattr(ask_cli, "shadow_rate", 0.0)
+    assert main(["ask", "what is a heap"]) == 0
+    row = latest(home)
+    assert row["propensity"] == 0.05 and row["executed"].startswith("groq/")
+
+    monkeypatch.setattr(ask_cli, "policy_factory", lambda: ModelPolicy(0.0))
+    monkeypatch.setattr(ask_cli, "shadow_rate", 1.0)
+    assert main(["ask", "what is a trie"]) == 0
+    with TraceStore(home / "data" / "traces.sqlite") as store:
+        parent = store.latest_request("cli")
+        shadows = [r for r in store.children(parent["id"]) if r["is_shadow"]]
+    assert parent["propensity"] == 1.0
+    assert len(shadows) == 1 and shadows[0]["executed"].startswith("groq/")
+    assert recorder.hosts()[-2:] == [GEMINI_HOST, GROQ_HOST]

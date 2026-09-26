@@ -1,18 +1,33 @@
-"""Provider fallback for plain model answers (Phase 0 form of the plan's cascade).
+"""The model cascade: provider fallback, a circuit breaker, and verified escalation.
 
-Rules:
-- Try providers in order. Fail over on any failure *before the first word is shown*.
-- Never fail over once text has been streamed: printed words cannot be taken back,
-  and a second answer spliced onto the first would be worse than an honest error.
-- Each provider applies its own sensitivity ceiling (the gate runs inside the client),
-  so a fallback can never receive content its primary refused.
+Two ways to ask, because what the person has already seen differs:
 
-Phase 3 extends this with verification, repair, escalation and circuit breakers.
+- ``run_cascade`` **streams** a plain answer as it arrives. It fails over to the next
+  provider on any failure *before the first word is shown*, and never after: printed words
+  cannot be taken back, and a second answer spliced onto the first would be worse than an
+  honest error. A failover is not an escalation (``escalated`` stays false).
+- ``run_verified`` asks for output a program will use (parameters, a document's markdown).
+  Nothing is shown until a check has passed, so it can do what streaming cannot: **repair**
+  a failure the check calls repairable (once, same model, with the reason fed back), then
+  **escalate exactly one rung** (the next model on the ladder), then surface the diagnosis.
+  Never straight to the top: that hides which rung was actually sufficient.
+
+Each provider applies its own sensitivity ceiling (the gate runs inside the client), so a
+fallback or an escalation can never receive content its predecessor refused.
+
+**Circuit breaker.** A provider whose last ``BREAKER_FAILURES`` calls all failed is skipped
+for ``BREAKER_COOLDOWN_S`` after the most recent failure, then tried again once (half-open);
+another failure restarts the cooldown. Its state is read from the provider's own attempt rows
+in the trace store (``TraceStore.recent_provider_attempts``), not kept in memory, so a
+one-shot command learns what the previous one saw. A skipped provider is recorded as an
+attempt with ``error_kind = circuit_open`` and nothing sent. A dead provider degrades the
+system to the next one; it never hangs it.
 """
 
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any, Protocol
 
 import httpx
 
@@ -21,6 +36,13 @@ from vesper.core.provider_config import ProviderConfig
 from vesper.core.providers import Completion, Message, ProviderError, stream_chat
 from vesper.safety.secrets import SecretsVault, VaultError
 from vesper.safety.sensitivity import EgressBlockedError, EgressGate
+
+BREAKER_FAILURES = 3  # consecutive failed calls that open the breaker
+BREAKER_COOLDOWN_S = 120.0  # how long an open breaker skips the provider
+CIRCUIT_OPEN = "circuit_open"
+# Not the provider's fault: a missing key is configuration, and a skip sent nothing.
+_NOT_FAILURES = frozenset({"missing_secret", CIRCUIT_OPEN})
+REPAIR_PROMPT = "That answer was rejected: {reason}. Answer again, fixing only that."
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +73,61 @@ class CascadeResult:
         return self.completion is not None
 
 
+# ------------------------------------------------------------------ circuit breaker
+class Breaker(Protocol):
+    def why_open(self, config: ProviderConfig) -> str | None:
+        """A sentence when the provider must be skipped now; None when it may be called."""
+        ...
+
+
+class TraceBreaker:
+    """A circuit breaker whose memory is the trace store's attempt rows."""
+
+    def __init__(
+        self,
+        recent: Callable[[str, int], Sequence[Mapping[str, Any]]],
+        clock: Callable[[], float] = time.time,
+        failures: int = BREAKER_FAILURES,
+        cooldown_s: float = BREAKER_COOLDOWN_S,
+    ) -> None:
+        self._recent = recent  # (executed id, limit) -> attempt rows, newest first
+        self._clock = clock
+        self.failures = failures
+        self.cooldown_s = cooldown_s
+
+    def why_open(self, config: ProviderConfig) -> str | None:
+        rows = [
+            row
+            for row in self._recent(config.executed_id, self.failures * 4)
+            if _error_kind(row) not in _NOT_FAILURES
+        ][: self.failures]
+        if len(rows) < self.failures or any(row.get("error") is None for row in rows):
+            return None
+        waited = self._clock() - float(rows[0]["ts"])
+        if waited >= self.cooldown_s:
+            return None  # half-open: one more try
+        return (
+            f"circuit open: its last {self.failures} calls failed, the latest "
+            f"{waited:.0f} s ago; skipped for {self.cooldown_s - waited:.0f} s more"
+        )
+
+
+def _error_kind(row: Mapping[str, Any]) -> str | None:
+    params = row.get("params_json")
+    return params.get("error_kind") if isinstance(params, Mapping) else None
+
+
+def _skip(config: ProviderConfig, breaker: Breaker | None) -> Attempt | None:
+    why = breaker.why_open(config) if breaker is not None else None
+    if why is None:
+        return None
+    return Attempt(
+        provider=config.name, model=config.model, tier=config.tier, started_at=time.time(),
+        latency_ms=0.0, ttft_ms=None, error_kind=CIRCUIT_OPEN, error=why, emitted_chars=0,
+    )  # fmt: skip
+
+
+# ------------------------------------------------------------------ streamed answers
 def run_cascade(
     providers: Sequence[ProviderConfig],
     messages: Sequence[Message],
@@ -59,12 +136,18 @@ def run_cascade(
     gate: EgressGate,
     client: httpx.Client,
     on_text: Callable[[str], None],
+    breaker: Breaker | None = None,
 ) -> CascadeResult:
     attempts: list[Attempt] = []
     errors: list[str] = []
     blocked: EgressBlockedError | None = None
 
     for config in providers:
+        skipped = _skip(config, breaker)
+        if skipped is not None:
+            attempts.append(skipped)
+            errors.append(f"{config.name}: {skipped.error}")
+            continue
         outcome = _try_provider(
             config, messages, vault=vault, gate=gate, client=client, on_text=on_text
         )
@@ -84,6 +167,116 @@ def run_cascade(
     return CascadeResult(None, tuple(attempts), blocked, "", "; ".join(errors) or "no providers")
 
 
+# ------------------------------------------------------------------ verified output
+@dataclass(frozen=True, slots=True)
+class Check:
+    """A verifier's verdict on one model output."""
+
+    passed: bool
+    reason: str = ""
+    repairable: bool = False  # worth asking the same model again with the reason
+    value: Any = None  # the parsed, checked output (and whatever the caller wants back)
+    # A check that could not run (BROKEN) means vesper's own code is wrong: never a pass,
+    # never escalated to another model, which could not fix it. Stop and surface.
+    final: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class VerifiedResult:
+    value: Any  # what ``check`` produced for the accepted output; None when nothing passed
+    completion: Completion | None
+    config: ProviderConfig | None  # the model whose output was accepted
+    attempts: tuple[Attempt, ...]
+    escalated: bool
+    escalation_reason: str | None
+    repaired: bool
+    blocked: EgressBlockedError | None
+    error: str | None  # why nothing passed, in a sentence
+    checks: tuple[tuple[str, str], ...] = ()  # (model, "pass" or the reason) per output
+
+    @property
+    def succeeded(self) -> bool:
+        return self.completion is not None and self.error is None
+
+
+def run_verified(
+    ladder: Sequence[ProviderConfig],
+    messages: Sequence[Message],
+    check: Callable[[str], Check],
+    *,
+    vault: SecretsVault,
+    gate: EgressGate,
+    client: httpx.Client,
+    breaker: Breaker | None = None,
+    extra: Mapping[str, Any] | None = None,
+    repairs: int = 1,
+) -> VerifiedResult:
+    """Ask the lowest rung; repair, then escalate one rung at a time, on a failed check.
+
+    ``ladder`` is lowest rung first (``model_registry.ladder``). A transport failure moves to
+    the next provider without counting as an escalation; a *check* failure that is not
+    repairable (or has used its repairs) is an escalation, with the reason recorded.
+    """
+    attempts: list[Attempt] = []
+    checks: list[tuple[str, str]] = []
+    escalated, reason, repaired = False, None, False
+    last_error = "no model is configured"
+    for config in ladder:
+        skipped = _skip(config, breaker)
+        if skipped is not None:
+            attempts.append(skipped)
+            last_error = f"{config.name}: {skipped.error}"
+            continue
+        conversation: list[Message] = list(messages)
+        for round_number in range(repairs + 1):
+            outcome = _try_provider(
+                config, conversation, vault=vault, gate=gate, client=client,
+                on_text=_discard, extra=extra,
+            )  # fmt: skip
+            if outcome.attempt is not None:
+                attempts.append(outcome.attempt)
+            if outcome.blocked is not None:
+                # Refused by the gate: no rung above has a higher ceiling to offer.
+                return VerifiedResult(
+                    None, None, None, tuple(attempts), escalated, reason, repaired,
+                    outcome.blocked, str(outcome.blocked), tuple(checks),
+                )  # fmt: skip
+            if outcome.completion is None:
+                last_error = outcome.error or f"{config.name}: no answer"
+                break  # a transport failure: the next provider, not a repair
+            verdict = check(outcome.completion.text)
+            checks.append((config.executed_id, "pass" if verdict.passed else verdict.reason))
+            if verdict.passed:
+                return VerifiedResult(
+                    verdict.value, outcome.completion, config, tuple(attempts), escalated,
+                    reason, repaired, None, None, tuple(checks),
+                )  # fmt: skip
+            last_error = f"{config.executed_id}: {verdict.reason}"
+            if verdict.final:
+                return VerifiedResult(
+                    verdict.value, None, config, tuple(attempts), escalated, reason, repaired,
+                    None, f"a check could not run ({verdict.reason})", tuple(checks),
+                )  # fmt: skip
+            if not verdict.repairable or round_number == repairs:
+                escalated, reason = True, last_error
+                break
+            conversation = [
+                *conversation,
+                {"role": "assistant", "content": outcome.completion.text},
+                {"role": "user", "content": REPAIR_PROMPT.format(reason=verdict.reason)},
+            ]
+            repaired = True
+    return VerifiedResult(
+        None, None, None, tuple(attempts), escalated, reason, repaired, None,
+        f"no model produced output that passed its check ({last_error})", tuple(checks),
+    )  # fmt: skip
+
+
+def _discard(piece: str) -> None:
+    """Verified output is shown only after its check passes, never as it streams."""
+
+
+# ------------------------------------------------------------------ one provider call
 @dataclass(frozen=True, slots=True)
 class _ProviderOutcome:
     completion: Completion | None = None
@@ -101,6 +294,7 @@ def _try_provider(
     gate: EgressGate,
     client: httpx.Client,
     on_text: Callable[[str], None],
+    extra: Mapping[str, Any] | None = None,
 ) -> _ProviderOutcome:
     started_at = time.time()
     started = time.perf_counter()
@@ -132,8 +326,9 @@ def _try_provider(
 
     try:
         completion = stream_chat(
-            config, messages, api_key=api_key, gate=gate, client=client, on_text=forward
-        )
+            config, messages, api_key=api_key, gate=gate, client=client, on_text=forward,
+            extra=extra,
+        )  # fmt: skip
     except EgressBlockedError as exc:
         # Nothing was sent, so this is not recorded as an attempt.
         return _ProviderOutcome(blocked=exc, error=str(exc))

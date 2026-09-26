@@ -14,7 +14,7 @@
 # embedded objects, text that is not in the document, and a replacement with nothing in it
 # (vesper does not delete text this way).
 id: docx.replace_text
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 
@@ -57,9 +57,11 @@ input_schema:
     find:
       type: string
       source: replace_find_in_request  # the text before "with" / "to" (quoted, or a bare word)
+      extract: model  # copied from the words by a model when the rules find no pair (Phase 3)
     replace:
       type: string
       source: replace_with_in_request  # the text after "with" / "to" (quoted, or up to "in <file>")
+      extract: model
 
 output_schema:
   type: object

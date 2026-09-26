@@ -336,9 +336,9 @@ def test_a_composite_may_not_understate_its_side_effects():
     assert "may not understate what it does" in problems_for(spec, Registry([EXTRACT, COUNT]))
 
 
-def test_phase_1_composites_run_tool_steps_only():
+def test_composites_run_tool_and_model_steps_but_never_an_action():
     action = replace(EXTRACT, capability_class=CapabilityClass.ACTION)
-    assert "Phase 1 composites run TOOL steps only" in problems_for(
+    assert "composites run TOOL and MODEL steps" in problems_for(
         pipeline(), Registry([action, COUNT])
     )
 
