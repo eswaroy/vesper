@@ -737,8 +737,10 @@ had).
 4. **The triage labelling session** (section 4.8's list): `vesper triage pool`, agree or change
    the label vocabulary, label batches in session (never through Gemini or Groq), `vesper triage
    train`, stop when the learning curve flattens.
-5. **Say whether to add a paid frontier tier** once `vesper cost` and escalation data exist (the
-   governor and pricing are ready; the decision of 2026-09-26 was free models only).
+5. ~~Say whether to add a paid frontier tier~~ **Answered 2026-09-27: free models only for now**
+   (Gemini `gemini-3.5-flash-lite`, then Groq `openai/gpt-oss-120b`); a frontier model may be
+   added later, as a new rung with its `Pricing`, when the owner asks. Nothing is built for it
+   until then (the governor and pricing are ready).
 6. Optional: new extraction-slice entries (the current ten are after fitting), and new golden
    entries in your own words for the search tools and `deck.compose`.
 
