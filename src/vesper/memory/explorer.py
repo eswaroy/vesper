@@ -250,14 +250,20 @@ class _Explainer:
             self.line("heads", "none recorded (no triage bundle installed)")
 
     def session(self) -> None:
-        self.heading("SESSION", "5_session")
+        self.heading("SESSION", "5_session", "5_references")
         self.line("session", self.row.get("session_id") or "-")
         references = (self.row.get("decision_detail") or {}).get("references")
+        params = self.row.get("params_json") or {}
+        levels = {1: "points at it", 2: "asked to repeat", 3: "named by name or type"}
         for reference in references or ():
+            name = reference.get("parameter", "-")
+            value = params.get(name) if name != "*" else "the whole last request"
             self.line(
-                "reference",
-                f"{self.text(reference.get('phrase'))} -> {self.text(reference.get('value'))}"
-                f"  ({reference.get('rung', '-')})",
+                "from session",
+                f"{name} = {self.text(value)}  ({reference.get('rung', '-')}, "
+                f"{reference.get('kind', '-')} of {str(reference.get('from_trace', '-'))[:8]}; "
+                f"level {reference.get('level', '-')}: "
+                f"{levels.get(reference.get('level'), '-')})",
             )
 
     def cache(self) -> None:
@@ -291,6 +297,8 @@ class _Explainer:
         if candidates:
             for rank, (capability, score) in enumerate(candidates, start=1):
                 self.out.append(f"  {rank}  {capability:<30} {score:.4f}")
+        elif "candidates" in detail:  # decided without ranking: a repeat, from the session
+            self.line("ranking", "none: decided from the session, not by the resolver")
         else:  # a row from before migration 10: the columns hold the top two only
             self.out.append(f"  1  {row.get('matched_capability') or '-':<30} "
                             f"{_num(row.get('match_score'))}")  # fmt: skip
@@ -572,7 +580,7 @@ def capability_stats(
         "verifier_score, verifier_detail, repaired, undone, side_effect_detail, cost_usd "
         "FROM traces_live WHERE parent_id IS NULL AND ts >= ? "
         # the paths that dispatch a capability, in every migration's rows:
-        "AND resolution_path IN ('trigger', 'embedding', 'rerank', 'model') "
+        "AND resolution_path IN ('trigger', 'embedding', 'rerank', 'model', 'session') "
         "AND matched_capability IS NOT NULL AND (? IS NULL OR matched_capability = ?)"
     )
     params: list[Any] = [since, capability, capability]

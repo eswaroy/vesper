@@ -47,14 +47,20 @@ Keys live in Windows Credential Manager — never in files, environment variable
 ```text
 vesper ready (19 capabilities, loaded in 0.6 s). Say what you want; :help lists the rest; :exit leaves.
 vesper> convert report.pdf to word
+vesper> convert it to pdf           "it": the file the last request made (shown before use)
+vesper> do the same for notes.md    the last request again, with another file
 vesper> set B3 to 45 in budget.xlsx on my desktop
+vesper> :why                what vesper decided for the last request, and why
 vesper> :undo list          what can be undone, numbered, newest first
 vesper> :undo 3             undo the 3rd one, whichever task it was
 vesper> :gaps               what you asked for that vesper cannot do yet
 ```
 
 It is the same request path as typing `vesper "..."`, loaded once, so every request after the first
-starts warm. Ratings (`:good`, `:bad`), `:ask <question>` (a hosted model, free tier: nothing
+starts warm. **"It", "that file", "the pdf", "the report" and "do it again"** refer back to what
+this session made or used (a one-shot command and the prompt share the session for 30 minutes).
+Exactly one file must fit, or vesper asks which; it never guesses a path, and anything that would
+change your files shows the file it picked and asks first, every time. Ratings (`:good`, `:bad`), `:ask <question>` (a hosted model, free tier: nothing
 private), `:models` and `:compare <question>` work in place.
 
 **A question no tool answers is answered by a model** (Phase 3): `vesper "what is the time
