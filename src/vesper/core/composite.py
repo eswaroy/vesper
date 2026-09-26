@@ -128,10 +128,26 @@ class CompositeRun:
                 ],
             },
             "latency_ms_total": int(self.duration_ms),
-            "repaired": any(len(run.execution.attempts) > 1 for run in executed),
-            "escalated": False,
-            "error": None if self.succeeded else self.reason,
+            # A model step repairs and escalates inside its cascade (Execution.model), not by
+            # retrying attempts: both count, or the request row says a repair never happened.
+            "repaired": any(
+                len(run.execution.attempts) > 1 or bool(_model(run).get("repaired"))
+                for run in executed
+            ),
+            "escalated": any(bool(_model(run).get("escalated")) for run in executed),
+            # A no at a mid-chain confirmation is a designed outcome, not a failure: `error`
+            # holds real failures only (schema migration 4), the request's outcome says declined.
+            "error": (
+                None if self.succeeded or self.status is CompositeStatus.DECLINED else self.reason
+            ),
         }
+        reasons = [
+            f"step {run.step_id}: {reason}"
+            for run in executed
+            if (reason := _model(run).get("escalation_reason"))
+        ]
+        if reasons:
+            fields["escalation_reason"] = "; ".join(reasons)
         if self.result is not None:
             encoded = json.dumps(self.result, ensure_ascii=False, sort_keys=True, default=str)
             fields["output_text"] = encoded
@@ -162,6 +178,11 @@ class CompositeRun:
             records.append(step_record)
             records.extend(run.execution.attempt_records(step_record))
         return records
+
+
+def _model(run: Any) -> Mapping[str, Any]:
+    """A step's model call record (Execution.model); empty for a tool or an action."""
+    return run.execution.model or {}
 
 
 def _highest_tier(runs: Any) -> Tier:

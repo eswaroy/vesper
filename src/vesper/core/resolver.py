@@ -190,7 +190,7 @@ class Resolver:
             if by_mood:
                 notes.append(
                     f"{', '.join(sorted(by_mood))} not offered: the request reads as a "
-                    "question, not an instruction"
+                    "question or a request for text, not an instruction"
                 )
             if unnamed:
                 notes.append(
@@ -361,15 +361,25 @@ def _unnamed_for(text: str, specs: Iterable[CapabilitySpec]) -> frozenset[str]:
 
 
 def _unsuited_for(text: str, specs: Iterable[CapabilitySpec]) -> frozenset[str]:
-    """Capabilities that want an instruction, when the request contains none."""
-    wanting = [spec.id for spec in specs if spec.intent.mood == "instruction"]
+    """Capabilities whose ``intent.mood`` the request's grammar does not meet.
+
+    ``instruction``: offered only when a clause is an instruction. ``not_question``: offered
+    unless every clause is a question (a request for text still reaches it).
+    """
+    wanting = [spec for spec in specs if spec.intent.mood in ("instruction", "not_question")]
     if not wanting:
         return frozenset()
     from vesper.safety.side_effects import Mood, clauses
 
-    if any(mood is Mood.INSTRUCTION for _, mood in clauses(text)):
-        return frozenset()
-    return frozenset(wanting)
+    moods = [mood for _, mood in clauses(text)]
+    instructed = any(mood is Mood.INSTRUCTION for mood in moods)
+    only_questions = bool(moods) and all(mood is Mood.QUESTION for mood in moods)
+    return frozenset(
+        spec.id
+        for spec in wanting
+        if (spec.intent.mood == "instruction" and not instructed)
+        or (spec.intent.mood == "not_question" and only_questions)
+    )
 
 
 def _domain(spec: CapabilitySpec) -> str:

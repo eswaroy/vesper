@@ -3,12 +3,18 @@
 # markdown straight from the request, which is how most "...as a Word document"
 # asks actually arrive.
 id: docx.create_from_markdown
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
 intent:
   description: Write a Word (.docx) document from markdown text
+  # 1.1.0 (2026-09-27, golden v14, after seeing the run): "how do I add a table of contents to
+  # a word document" dispatched here at 0.845. Not `instruction` (tried first: this tool's own
+  # requests refer to text already written, "make a docx out of the notes above", which the
+  # mood reader reads as requests for text, and two golden entries were lost): a question is
+  # what must never reach it.
+  mood: not_question
   examples:
     - turn this markdown into a word document
     - make a docx out of the notes above

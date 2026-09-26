@@ -1,13 +1,19 @@
-"""Request lifecycle (plan section 6), Phase 0 subset for `vesper ask`.
+"""Request lifecycle (plan section 6): `vesper ask` and every typed request.
 
-Stages implemented: 1 intake, 4 sensitivity, 5 session, 13 execution (provider
-fallback), 16 response, 17 trace. Triage, cache, resolution and verification
-arrive in later phases; their columns stay empty rather than being guessed.
+``ask`` sends a question straight to a model (`vesper ask`, `:ask`, `vesper compare`).
+``run_request`` is every front door's path: side effects and sensitivity (stages 3-4), session
+(5), resolution and the learned triage heads when installed (6), the router (core/router.py),
+parameters by rule then by model where a spec opts in (8-9), the ACTION's plan (10), egress
+and cost (11), confirmation (12), execution of a TOOL, ACTION, MODEL or COMPOSITE (13), and
+the trace (17). A request no capability takes goes to a model (with the answer cache first)
+or to the wish list. Stages with nothing to record leave their columns empty, never guessed.
 
 Trace layout for one request:
-- parent row: the request and its outcome (tokens, cost, full answer, signals)
-- one child row per provider attempt: executed, latency, error. Child rows carry no
-  tokens or cost, so summing cost over all rows never double counts.
+- parent row: the request and its outcome (the answer, signals; tokens and cost when a
+  model answered it directly)
+- child rows: one per provider attempt, per composite step (its own attempts beneath it)
+  and per model extraction. Cost sits on exactly one row per model call, so summing cost
+  over all rows never double counts.
 Request-level metrics must therefore filter ``parent_id IS NULL``.
 """
 
@@ -21,7 +27,13 @@ from typing import Any, Literal
 import httpx
 
 from vesper.capabilities.spec import CapabilityClass
-from vesper.core.cascade import Breaker, CascadeResult, TraceBreaker, run_cascade
+from vesper.core.cascade import (
+    Breaker,
+    CascadeResult,
+    TraceBreaker,
+    attempts_with_checks,
+    run_cascade,
+)
 from vesper.core.enums import Outcome, ResolutionPath, RetentionClass, Route, SideEffectLevel
 from vesper.core.governor import CostCheck, Governor, call_cost
 from vesper.core.model_registry import next_rung
@@ -257,13 +269,12 @@ def _extraction_records(parent: TraceRecord, model_read: Any) -> list[TraceRecor
     """One child row for the extraction (what was asked, found, and what it cost), and one
     row per provider call beneath it, as for any model call (the breaker reads those)."""
     from vesper.core.extractor import PROMPT_VERSION
-    from vesper.core.governor import call_cost
+    from vesper.core.governor import verified_cost
 
     call = model_read.call
     result = call.result
-    completion = result.completion if result is not None else None
     config = result.config if result is not None else None
-    estimate = call.cost.estimates_usd.get(config.executed_id, 0.0) if config else 0.0
+    tokens_in, tokens_out = result.tokens() if result is not None else (None, None)
     row = TraceRecord(
         entry_point=parent.entry_point,
         parent_id=parent.id,
@@ -278,9 +289,10 @@ def _extraction_records(parent: TraceRecord, model_read: Any) -> list[TraceRecor
             "found": sorted(model_read.found),
             "answered_by": config.executed_id if config else None,
         },
-        tokens_in=completion.tokens_in if completion else None,
-        tokens_out=completion.tokens_out if completion else None,
-        cost_usd=call_cost(config, completion, estimate) if config and completion else None,
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+        # Every output received was billed, rejected ones too (a repair costs two calls).
+        cost_usd=verified_cost(result, call.cost.estimates_usd) if result is not None else None,
         cost_detail=call.cost.as_trace_detail(),
         escalated=result.escalated if result is not None else None,
         escalation_reason=result.escalation_reason if result is not None else None,
@@ -301,10 +313,16 @@ def _extraction_records(parent: TraceRecord, model_read: Any) -> list[TraceRecor
             executed=f"{attempt.provider}/{attempt.model}",
             tier=attempt.tier,
             latency_ms_total=round(attempt.latency_ms),
-            params_json={"error_kind": attempt.error_kind, "emitted_chars": attempt.emitted_chars},
+            params_json={
+                "error_kind": attempt.error_kind,
+                "emitted_chars": attempt.emitted_chars,
+                "check": verdict[:300] if verdict else None,  # why it was kept or repaired
+            },
             error=attempt.error,
         )
-        for attempt in (result.attempts if result is not None else ())
+        for attempt, verdict in (
+            attempts_with_checks(result.attempts, result.checks) if result is not None else ()
+        )
     ]
     return [row, *calls]
 
@@ -453,7 +471,8 @@ def _attempt_records(parent: TraceRecord, cascade: CascadeResult | None) -> list
 
 
 # ---------------------------------------------------------------- capability requests
-# `vesper "convert report.pdf to word"`: the Phase 1 path, which never calls a model.
+# `vesper "convert report.pdf to word"`: a tool or action request never calls a model, unless
+# its spec opts a parameter in to model extraction or it is a MODEL or COMPOSITE capability.
 # Stages 1 intake, 3 triage (side effects), 4 sensitivity, 5 session, 6 resolution,
 # 9 parameters, 13 execution (the executor verifies inside stage 13) and 17 trace.
 
@@ -613,7 +632,7 @@ def run_request(
         Verdict.CLARIFY: "ambiguous",
         Verdict.NO_CAPABILITY: "no_capability",
         Verdict.UNAVAILABLE: "unavailable",
-        Verdict.MULTI_STEP: "no_capability",  # composites are not on this path in Phase 1
+        Verdict.MULTI_STEP: "no_capability",  # two strong fits in two domains: the planner, Phase 7
     }.get(resolution.verdict, "executed")
     # `error` holds real failures only. Everything else a request can end as is an
     # outcome, and why it ended that way goes to `outcome_reason` (schema migration 4).
@@ -636,7 +655,7 @@ def run_request(
     if resolution.verdict is Verdict.DISPATCH:
         spec = resolution.capability
         side_effects = combine_side_effects(words, spec.side_effects)
-        # Stage 9: parameters, from rules only — Phase 1 makes no model calls.
+        # Stage 9: parameters, by rule first (no model).
         stage = time.perf_counter()
         extraction = extract(spec, text, cwd=cwd)
         record.add_stage_latency("9_parameters", (time.perf_counter() - stage) * 1000)

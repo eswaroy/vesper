@@ -108,6 +108,15 @@ def test_bold_markup_in_a_heading_is_not_a_mismatch(spec, tmp_path, monkeypatch)
     assert run_check(spec, path, markdown).passed
 
 
+def test_smart_quotes_and_dashes_in_a_heading_are_not_a_mismatch(executor, spec):
+    # pandoc writes ' as a curly quote, -- as a dash, ... as an ellipsis: the same heading.
+    markdown = (
+        "# Our Team's Sales -- the \"Year\" in Review...\n\nbody\n\n## Q3 --- what's next\n\nx\n"
+    )
+    run = executor.execute(spec, {"markdown": markdown, "file_name": "typography.docx"})
+    assert run.status is ExecutionStatus.SUCCEEDED, run.reason
+
+
 def test_a_request_without_markdown_fails_rather_than_passing_vacuously(spec, written):
     result = docx_matches_its_markdown({"artifact": str(written)}, {}, CheckContext(spec=spec))
     assert not result.passed and "no markdown" in result.reason

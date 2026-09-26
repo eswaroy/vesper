@@ -669,6 +669,49 @@ class TraceStore:
         )
         return [dict(row) for row in rows]
 
+    def compare_history(self, limit: int | None = None) -> list[dict[str, Any]]:
+        """Each judged `vesper compare`, newest first: the question, every answer and the pick.
+
+        One entry per comparison: ``{"id", "ts", "question", "answers"}``, where ``answers``
+        are in the order the person saw them (A, B, ...), each with ``executed``, ``text``,
+        ``latency_ms_total`` and ``result`` (win, loss or tie). A skipped comparison recorded
+        no verdict and is not here. ``limit`` keeps the newest that many. Reads only.
+        """
+        rows = (
+            self._conn()
+            .execute(
+                "SELECT ts, raw_text, output_text, executed, latency_ms_total, "
+                "json_extract(implicit_signals, '$.compare.result') AS result, "
+                "json_extract(implicit_signals, '$.compare.id') AS compare_id, "
+                "json_extract(implicit_signals, '$.compare.position') AS position "
+                "FROM traces_live WHERE parent_id IS NULL "
+                "AND json_extract(implicit_signals, '$.compare.result') IS NOT NULL "
+                "ORDER BY ts"
+            )
+            .fetchall()
+        )
+        comparisons: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            entry = comparisons.setdefault(
+                row["compare_id"],
+                {"id": row["compare_id"], "ts": row["ts"], "question": row["raw_text"],
+                 "answers": []},
+            )  # fmt: skip
+            entry["ts"] = max(entry["ts"], row["ts"])
+            entry["answers"].append(
+                {
+                    "executed": row["executed"],
+                    "text": row["output_text"],
+                    "latency_ms_total": row["latency_ms_total"],
+                    "result": row["result"],
+                    "position": row["position"] if row["position"] is not None else 99,
+                }
+            )
+        history = sorted(comparisons.values(), key=lambda entry: entry["ts"], reverse=True)
+        for entry in history:
+            entry["answers"].sort(key=lambda answer: answer["position"])
+        return history[:limit] if limit else history
+
     def find_by_prefix(self, prefix: str) -> dict[str, Any] | None:
         """Find a trace by the first characters of its id, as shown by `vesper ask`."""
         prefix = prefix.strip().lower()
