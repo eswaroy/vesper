@@ -1184,6 +1184,8 @@ CREATE TABLE jobs (
 - Toast notification on completion via `notify.toast`
 - Jobs survive restart: PENDING and RUNNING states are recovered on startup
 
+**Built (Phase 4, deliverable 3, 2026-09-26):** `jobs/queue.py`, `jobs/workers.py`, `vesper jobs` (`--watch`, `cancel`, `work`; the command is `vesper jobs cancel <id>` rather than `vesper cancel`). The table is as above plus `heartbeat_at`, `attempts`, `cancel_requested`, `owner` and `record_json` (the request's trace record at confirmation). The default threshold is 30 s, above every capability measured so far, so nothing built earlier changes behaviour; only NORMAL requests are queued (the job row is plaintext), and an ACTION waits for a journalled-job design (deliverable 6). A job's trace row is the request's own, written when it ends, with `13_queue_wait`. Cancelling a running job kills its sandboxed process tree. Detail in `documents/phase-4-state-of-the-build.md`.
+
 ## 25. Capability health
 
 Capabilities rot silently. LibreOffice updates, a package breaks, Excel changes a COM interface, a path moves.

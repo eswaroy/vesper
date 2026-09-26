@@ -101,19 +101,14 @@ class PassThroughBackend:
                 stderr=subprocess.PIPE,
                 **_process_group_options(),
             )
-            timed_out = False
-            try:
-                stdout, stderr = process.communicate(timeout=request.limits.timeout_s)
-            except subprocess.TimeoutExpired:
-                timed_out = True
-                _kill_tree(process)
-                stdout, stderr = process.communicate()
+            timed_out, cancelled, stdout, stderr = _wait(process, request)
             payload = _read_result(result_path)
 
         return _result(
             request,
             backend=self,
             timed_out=timed_out,
+            cancelled=cancelled,
             exit_code=process.returncode,
             payload=payload,
             stdout=stdout,
@@ -129,13 +124,17 @@ def _result(
     backend: PassThroughBackend,
     timed_out: bool,
     exit_code: int | None,
+    cancelled: bool = False,
     payload: dict | None,
     stdout: bytes,
     stderr: bytes,
     duration_ms: float,
     outputs: tuple[Path, ...],
 ) -> SandboxResult:
-    if timed_out:
+    if cancelled:
+        outcome, value = Outcome.CANCELLED, None
+        error_type, error_message = "Cancelled", "stopped on request"
+    elif timed_out:
         outcome, value = Outcome.TIMEOUT, None
         error_type, error_message = "Timeout", f"killed after {request.limits.timeout_s:g} s"
     elif payload is None:
@@ -161,6 +160,31 @@ def _result(
         enforced=backend.enforced,
         outputs=outputs,
     )
+
+
+_STOP_POLL_S = 0.5  # how often a run that may be cancelled is asked whether to stop
+
+
+def _wait(process: subprocess.Popen, request: SandboxRequest) -> tuple[bool, bool, bytes, bytes]:
+    """(timed out, cancelled, stdout, stderr): wait for the child, killing its whole tree on a
+    timeout or a stop request. ``communicate`` keeps draining both pipes between slices (a
+    timed-out ``communicate`` may be called again), so a chatty child never blocks on a pipe.
+    Without ``should_stop`` it is exactly one wait of the whole timeout, as before.
+    """
+    deadline = time.monotonic() + request.limits.timeout_s
+    while True:
+        remaining = deadline - time.monotonic()
+        stopping = request.should_stop is not None and request.should_stop()
+        if remaining <= 0 or stopping:
+            _kill_tree(process)
+            stdout, stderr = process.communicate()
+            return not stopping, stopping, stdout, stderr
+        slice_s = remaining if request.should_stop is None else min(_STOP_POLL_S, remaining)
+        try:
+            stdout, stderr = process.communicate(timeout=slice_s)
+            return False, False, stdout, stderr
+        except subprocess.TimeoutExpired:
+            continue
 
 
 def _minimal_environment() -> dict[str, str]:

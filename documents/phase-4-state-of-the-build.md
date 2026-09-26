@@ -24,8 +24,8 @@ the same typed request does.
 |---|---|---|
 | 1 | Trace explorer: `vesper trace --explain`, failures, per-capability stats; `vesper replay`; `:why` | **done** (section 4.1) |
 | 2 | Session layer: recent artifacts, entity bindings, the reference ladder | **done** (section 4.2) |
-| 3 | Job queue: SQLite, 2 workers, progress, cancel, restart recovery, toast, `vesper jobs` | next |
-| 4 | Trigger bus (file watch, schedule, hotkey, webhook) with the six safety properties; the seven starter triggers at NOTIFY_ONLY | planned |
+| 3 | Job queue: SQLite, 2 workers, progress, cancel, restart recovery, toast, `vesper jobs` | **done** (section 4.3) |
+| 4 | Trigger bus (file watch, schedule, hotkey, webhook) with the six safety properties; the seven starter triggers at NOTIFY_ONLY | next |
 | 5 | The exit scenario: a new PDF in Downloads handled unattended | planned |
 | 6 | Hugging Face downloads and GitHub clones as jobs | planned |
 | 7 | Voice: wake word, local STT and TTS, entry point `voice` | **needs the owner's yes** on model files |
@@ -201,12 +201,70 @@ route accuracy 86.4%, 0 wrong, 0 model calls; resolve p50 0.49 / p95 1.01 ms). T
 calls the resolver directly, so the ladder cannot change its numbers; the live measure is
 `decision_detail.references` on real requests, with their outcomes and undos.
 
+### 4.3 The job queue (deliverable 3)
+
+*Code: `jobs/queue.py` (`JobStore`, `runs_as_job`, `queueable`), `jobs/workers.py`
+(`WorkerPool`, `read_progress`), `cli/jobs.py` (`vesper jobs`, `make_runner`,
+`run_in_foreground`, `start_pool`), `core/orchestrator.py` (`run_capability`, the queue hand-off,
+`run_job`), `core/executor.py` and `safety/sandbox/` (`should_stop`, `CANCELLED`),
+`core/notify.py` (the toast), `core/binaries.py` (`powershell`), `capabilities/spec.py`
+(`async_threshold_ms`), `memory/traces.py` (`TraceStore.another`), `cli/session.py`,
+`cli/request.py`, `cli/shell.py`. Tests: `test_jobs.py` (18), three in `test_sandbox.py`.*
+
+**Decisions (owner's delegation):**
+
+- **Its own store**, `data/jobs/jobs.sqlite`, plain SQLite like the undo journal, one connection
+  per call (safe from any thread or process). **Only NORMAL requests are queued**: the job row
+  holds the parameters and the request's words in plaintext, and the encrypted trace store is
+  where anything more sensitive may live; a HIGH request with a long capability runs in the
+  foreground instead.
+- **What queues**: `cost_model.latency_ms_p95` above the spec's `async_threshold_ms`, default
+  **30 s**, above every capability measured so far (the slowest p95 is 16.7 s), so nothing built
+  before Phase 4 changes behaviour. **Not an ACTION** (its confirmed plan is applied at once, and
+  a queued ACTION needs a journalled-job design, which the clone in deliverable 6 brings), and
+  not a composite with an ACTION step (it asks mid-chain, and nobody is there to ask).
+- **Traced as the request, once** (trigger-authoring property 6, the same rule): `run_request`
+  writes nothing for a queued request; the worker's `run_job` writes the request's own row (same
+  id, words, triage, resolution, gate) when the job ends, with the execution, `13_queue_wait`
+  and `plan_json.job`. A placeholder row would be append-only and wrong forever. The one
+  stage-13 function, `run_capability`, is shared by both paths (a refactor of `run_request`;
+  180 request-path tests unchanged).
+- **Restart recovery by heartbeat**: a worker beats every 5 s; a RUNNING job silent for 30 s
+  goes back to PENDING (FAILED after 3 interruptions; CANCELLED if a cancel was pending). A
+  retry gets a fresh run folder (`data/runs/<job id>-<attempt>/`); a composite resumes from its
+  checkpoint (task id = job id).
+- **Cancelling reaches the process**: the sandbox gained `should_stop`, polled every 0.5 s while
+  a handler runs (with `communicate` slices, so pipes keep draining); the process tree is killed
+  as on a timeout. A cancelled job ends `cancelled`, `error` empty (a designed outcome).
+- **Front doors**: the prompt runs two workers in the background and prints a line (and a toast)
+  when a job ends; leaving the prompt with a job running says it is picked up next time. A
+  one-shot command claims **only its own job** and waits, printing progress; Ctrl+C stops it.
+  `vesper jobs work` drains the queue (recovering first). `vesper jobs cancel ID` rather than
+  the plan's `vesper cancel`: one command for the queue.
+- **Toast without a dependency**: Windows' own toast API through Windows PowerShell 5.1 from
+  `SystemRoot` (`KNOWN_BINARIES`), the words passed as environment variables and XML-escaped
+  in the script, so nothing typed becomes code. Started and not waited for (~1 s).
+
+**Measured.** 18 job tests: claimed once (4 threads, 20 jobs, 20 distinct claims), recovery,
+repeated interruption, cancel pending and running, pruning, the pool surviving a raising job,
+cancel reaching `should_stop`, progress files, the spec field, a queued request traced as
+itself, a cancelled job, a changed capability refused, a one-shot waiting only for its own job.
+Sandbox: a stop request kills a 30 s call within its first second, and kills a grandchild
+process too (checked with `tasklist`). Live (scratch home): a submitted `pdf.extract_text` job
+run by `vesper jobs work`: DONE, row written with `13_queue_wait` 1,536 ms and execution 196 ms,
+1.8 s end to end; the toast script ran cleanly with quotes and angle brackets in its text.
+Latency: opening the job store p50 0.93 ms (added to session start); a claim p50 0.81 ms.
+**Suite**: 2,153 passed, 4 skipped, 0 failed; `vesper eval` v14 unchanged.
+
+**Not measured yet**: a real long job (none exists until deliverable 6's downloads).
+
 ## 5. Mistakes made in Phase 4, and the guard each now has
 
 | # | Mistake | Guard |
 |---|---|---|
 | 1 | A README edit went through a Python string in a heredoc: `\vesper.exe` became a vertical-tab character in six lines, the exact failure the memory notes and the Phase 3 record warn about | Found by a control-character scan of every changed file straight after; repaired with `chr()` so no backslash went through a string. **Anything with a backslash is written with the Edit or Write tool**; the scan runs before every commit |
 | 3 | An edit script's anchor (`for name, prop in spec.input_schema...`) matched as a substring of a more-indented line, so the replacement landed with broken indentation; the uniqueness assertion passed because the shorter string occurred once | Caught by reading the result straight after (the file would not have compiled); rewritten with the Edit tool. Anchors now start at a line's first character or include the previous line |
+| 5 | A job-store method named `list` shadowed the builtin inside the class body, so `list[str]` annotations below it failed at import | Caught by the first import (every test errored at collection); renamed `recent` |
 | 4 | Regex backslashes in a heredoc edit script again (the noun-phrase pattern) | The script's own assertion refused it before anything was written; regex lines are edited with the Edit tool only |
 | 2 | Migration 9 built its append-only trigger from `TRACE_COLUMNS`, which silently grows: adding migration 10's column would have made migration 9 reference a column that did not exist yet on an older store | Caught while writing migration 10; migration 9 is pinned to its own column set (its SQL is unchanged), and every later migration names its own |
 
@@ -250,11 +308,13 @@ At the prompt: `:why` (the last request) or `:why 8f3a2b`.
 
 ## 10. What the next session builds
 
-Deliverable 3, the job queue (plan section 24): SQLite-backed (`data/jobs.sqlite`, its own
-store, like the undo journal), two worker threads, progress, cancel, recovery of PENDING and
-RUNNING jobs on start, a toast on completion, and tracing identical to a typed request (the
-job's trace row is the request's). `vesper jobs`, `--watch`, `vesper jobs cancel <id>`. The
-trigger bus (deliverable 4) and the downloads (deliverable 6) run their long work on it.
+Deliverable 4, the trigger bus (plan section 7; `trigger-authoring` skill): TriggerSpec
+YAML under `triggers/specs/`, a bus with the six safety properties (loop guard, rate limits,
+global kill switch, NOTIFY_ONLY by default, no IRREVERSIBLE in AUTO enforced at load, tracing
+identical to a typed request with `entry_point = trigger:<id>`), sources for file watch,
+schedule, hotkey and webhook built and tested with fakes, and the seven starter triggers at
+NOTIFY_ONLY. **Nothing watches a real folder or registers an OS hook until the owner says
+yes.** `vesper triggers` to list, dry-run, enable, disable and pause.
 
 ## 9. Starting a new session from this file
 

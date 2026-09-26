@@ -595,7 +595,9 @@ def capability_stats(
         entry.entry_points[row["entry_point"]] += 1
         entry.paths[row.get("resolution_path") or "-"] += 1
         if row.get("outcome") == "executed" and row.get("latency_ms_total") is not None:
-            waiting = (row.get("latency_by_stage") or {}).get("12_confirmation", 0.0)
+            stages = row.get("latency_by_stage") or {}
+            # the person's time at the gate, and a job's time waiting in the queue
+            waiting = stages.get("12_confirmation", 0.0) + stages.get("13_queue_wait", 0.0)
             entry.latencies.append(max(0, round(row["latency_ms_total"] - waiting)))
         detail = row.get("verifier_detail")
         if isinstance(detail, dict) and detail.get("outcome"):
@@ -641,7 +643,8 @@ def stats_detail(entry: CapabilityStats) -> list[str]:
         f"  verified       {entry.verified} of {entry.checked} checked runs",
         f"  repaired       {entry.repaired}",
         f"  latency        p50 {_opt(entry.p(0.5))} ms, p95 {_opt(entry.p(0.95))} ms "
-        f"(executed runs, n = {len(entry.latencies)}; time at the confirmation gate excluded)",
+        f"(executed runs, n = {len(entry.latencies)}; "
+        "time at the gate and in the job queue excluded)",
         f"  confirmation   asked {entry.asked}, approved {entry.approved}",
         f"  undone         {entry.undone}",
         f"  model cost     ${entry.cost_usd:.4f}",

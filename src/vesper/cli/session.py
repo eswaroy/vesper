@@ -36,6 +36,7 @@ class Session:
     shadow: Any = None  # one shadow runner (core/shadow.py), drained before the writer closes
     cache: Any = None  # one answer cache (memory/cache.py): its semantic index loads once
     triage: Any = None  # the installed triage heads (triage/heads.py), or None: none trained
+    jobs: Any = None  # the job queue (jobs/queue.JobStore): long work waits there (Phase 4)
 
     def close_models(self) -> None:
         """Finish shadow runs, then close the HTTP client. Before the trace writer closes."""
@@ -111,6 +112,9 @@ def open_session(entry_point: str = "cli") -> Iterator[Session]:
                 registry, embedder, Executor(), writer, store, gate, journal, vault, entry_point
             )
             session.triage = _installed_heads()
+            from vesper.jobs.queue import JobStore
+
+            session.jobs = JobStore()
             try:
                 yield session
             finally:

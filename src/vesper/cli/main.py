@@ -18,6 +18,7 @@ from vesper.cli import cost as cost_cli
 from vesper.cli import eval as eval_cli
 from vesper.cli import gaps as gaps_cli
 from vesper.cli import importer as import_cli
+from vesper.cli import jobs as jobs_cli
 from vesper.cli import lifecycle as lifecycle_cli
 from vesper.cli import models as models_cli
 from vesper.cli import office as office_cli
@@ -55,6 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
     eval_cli.register(subparsers)
     gaps_cli.register(subparsers)
     import_cli.register(subparsers)
+    jobs_cli.register(subparsers)
     lifecycle_cli.register(subparsers)
     models_cli.register(subparsers)
     office_cli.register(subparsers)

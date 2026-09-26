@@ -265,3 +265,53 @@ def test_child_script_stays_standard_library_only():
         for alias in node.names
     }
     assert imported <= sys.stdlib_module_names, imported - sys.stdlib_module_names
+
+
+# ------------------------------------------------------------------ cancelling (Phase 4 jobs)
+def test_a_stop_request_kills_the_call_well_before_its_timeout(backend):
+    started = time.perf_counter()
+    asked = {"n": 0}
+
+    def should_stop():
+        asked["n"] += 1
+        return time.perf_counter() - started > 0.8
+
+    result = run(
+        backend,
+        request("sleepy", params={"seconds": 30}, limits=ResourceLimits(timeout_s=60),
+                should_stop=should_stop),
+    )  # fmt: skip
+    assert result.outcome is Outcome.CANCELLED
+    assert result.error_type == "Cancelled"
+    assert time.perf_counter() - started < 10 and asked["n"] >= 2
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="checks Windows process-tree kill")
+def test_a_stop_request_also_kills_processes_the_tool_started(backend, tmp_path):
+    pid_file = tmp_path / "grandchild.pid"
+    started = time.perf_counter()
+    result = run(
+        backend,
+        request(
+            "spawn_and_sleep",
+            params={"pid_file": str(pid_file)},
+            limits=ResourceLimits(timeout_s=60),
+            should_stop=lambda: pid_file.exists() and time.perf_counter() - started > 1.5,
+        ),
+    )
+    assert result.outcome is Outcome.CANCELLED
+    grandchild = pid_file.read_text(encoding="utf-8")
+    time.sleep(0.5)
+    tasklist = Path(os.environ["SYSTEMROOT"]) / "System32" / "tasklist.exe"
+    listing = subprocess.run(
+        [str(tasklist), "/FI", f"PID eq {grandchild}", "/NH"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+    assert grandchild not in listing, "an orphaned process survived the cancel"
+
+
+def test_a_call_nobody_stops_finishes_normally(backend):
+    result = run(backend, request("add", params={"a": 2, "b": 3}, should_stop=lambda: False))
+    assert result.ok and result.value == {"sum": 5}

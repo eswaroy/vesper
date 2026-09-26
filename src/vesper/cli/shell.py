@@ -87,6 +87,13 @@ def cmd_shell(args: argparse.Namespace | None = None) -> int:
         with open_session("shell") as session:
             loaded = time.perf_counter() - started
             shell = Shell(session)
+            from vesper.cli.jobs import start_pool
+
+            # Long work runs here while the prompt stays free (plan section 24); a job a
+            # stopped process left behind is picked up again first.
+            pool = start_pool(session, announce=True)
+            if pool.recovered:
+                print(f"Picking up {len(pool.recovered)} job(s) a stopped vesper left behind.")
             print(
                 f"vesper ready ({len(session.registry)} capabilities, loaded in {loaded:.1f} s). "
                 "Say what you want; :help lists the rest; :exit leaves."
@@ -95,6 +102,10 @@ def cmd_shell(args: argparse.Namespace | None = None) -> int:
                 return shell.run()
             finally:
                 shell.close()
+                if pool.busy():
+                    print("A job is still running: it is picked up again the next time vesper "
+                          "starts (the prompt, or vesper jobs work).")  # fmt: skip
+                pool.stop(timeout=1.0)
     except SessionError as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED
