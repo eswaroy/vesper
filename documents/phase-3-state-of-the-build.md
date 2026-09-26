@@ -20,8 +20,8 @@ that starts a new session from this file.*
 | 2 | Model registry + admission gate; circuit breaker + one-rung escalation | **done** (section 4.2) |
 | 3 | Propensity + shadow execution | **done** (section 4.3) |
 | 4 | Golden set v9 (`route`) + typed requests fall through to a model | **done** (section 4.4) |
-| 5 | Two-stage answer cache, staleness rules, false-hit tracking | next |
-| 6 | Parameter extractor v1 (hosted small, schema-checked) | |
+| 5 | Two-stage answer cache, staleness rules, false-hit tracking | **done** (section 4.5) |
+| 6 | Parameter extractor v1 (hosted small, schema-checked) | next |
 | 7 | `deck.compose`: MODEL class in the executor; first COMPOSITE with a model step | |
 | 8 | Read-only `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos`, `gh.repo_info` | |
 | 9 | Triage bundle pipeline (built and tested on synthetic data; no history read) | |
@@ -221,6 +221,47 @@ action and model, as measured on the golden set") now has its number; shadow run
 propensities are logged from the first model answer. Whether 91.2% (0 wrong, 7 cautious, 2
 known) is good enough to call the exit met is the owner's judgement.
 
+### 4.5 The two-stage answer cache (deliverable 5)
+
+*Code: `memory/cache.py` (`AnswerCache`, `volatile`, `salient`, `stats`), `memory/schema.py`
+(migration 8: two partial indexes), `core/orchestrator.py` (stage 2 on the model route,
+`_serve_from_cache`), `cli/request.py` (`--fresh`, the session's one cache), `cli/session.py`,
+`cli/cache.py` (`vesper cache`), `eval/cache.py` (the synthetic measure in `vesper eval`).
+Tests: `test_cache.py`.*
+
+- **Model answers only, and only after the router chose `model`**: a cached answer can never
+  stand in for a tool or an action.
+- **No table of its own**: the cache is a query over answered model rows already in `traces`,
+  so `forget`, `purge` and retention remove an entry exactly when they remove the answer. A
+  hit is its own row (`route = cache`, `resolution_path = cache`, `plan_json.cache = {tier,
+  source, similarity, age_s, answered_by}`) holding the answer's **hash, never its text**: a
+  test forgets the source and finds the words nowhere.
+- **Exact tier**: the normalised, redacted words' hash, served by `idx_traces_answers`.
+  **Semantic tier**: cosine ≥ **0.95** over an **in-memory index** of the last 30 days'
+  eligible answers (built on the first semantic lookup, kept for the session, extended as
+  answers arrive; every candidate's row is re-checked in the store before serving). Only for
+  requests with no pasted material, ≤ 300 characters, and **identical salient tokens**
+  (numbers, quoted text, code- and path-like words).
+- **Eligible**: route model, answered, live (not imported, not shadow), NORMAL, ≤ 30 days old,
+  not rated bad, not re-asked, not cancelled, and not the source of a **false hit** (a hit that
+  was then rated bad or re-asked). **Never served**: time-sensitive words (`volatile`: latest,
+  today, next, price, weather, news, a year...). **Bypassed**: `--fresh`, and asking the same
+  words again at once (the person just turned that answer down).
+- `vesper cache`: hits, and the **false-hit rate beside them**, by tier.
+
+**Measured**: exact lookup 0.03 ms; a sqlite-vec KNN over all 5,000 trace vectors took ~30 ms
+(over stage 2's 5 ms budget, and wasted on imported history that can never be served), which
+is why the semantic tier uses the in-memory index: **median lookup under 5 ms** with 2,500
+eligible answers among 5,000 traces (test), building the index ~110 ms once for 500 answers
+(recorded as its own stage, `2_cache_load`). **Synthetic rules measure, gating `vesper eval`**:
+time-sensitive never served **20/20**, look-alikes told apart **8/8**, timeless still cacheable
+10/10. Its first run caught a real miss ("when is the next full moon": the rule knew "next
+week" but not a bare "next"); fixed before commit, so that item is now after fitting. **Live**
+(scratch home): "what is the time complexity of a binary search" was served from the earlier
+answer to "... of binary search" by the semantic tier at 0.9966, in 0.9 ms, nothing sent.
+Golden set v9 unchanged (the cache sits after the router's decision; `vesper eval` calls no
+model).
+
 ## 5. Mistakes made in Phase 3, and the guard each now has
 
 | # | Mistake | Guard |
@@ -228,6 +269,9 @@ known) is good enough to call the exit met is the owner's judgement.
 | 1 | The first shadow runner called the governor and the circuit breaker from its background thread; both read the trace store, which is single-thread, so every background shadow would have failed | Caught in review before any test ran: the checks moved to the request thread; `test_a_background_shadow_never_touches_the_store_from_its_thread` |
 | 2 | Randomised front doors (exploration, shadow sampling) would have made existing CLI tests fail 5% of the time | `tests/conftest.py` autouse fixture: deterministic unless a test opts in |
 | 3 | Edited `cli/request.py` through a Python string in a shell heredoc: four `\n` escapes became real line breaks inside string literals (the exact failure the Phase 2 record warns about) | Found by a control-character and literal scan straight after; fixed with the Edit tool. Rule restated: **anything with a backslash is written with the Edit or Write tool** |
+| 5 | The first semantic tier used sqlite-vec KNN over every trace vector: ~30 ms, six times stage 2's budget, most of it imported history the cache can never serve | Caught by the budget test written with it; in-memory index of eligible answers, re-checked in the store before serving |
+| 6 | The first cache design copied the served answer into the hit's row, so the text would have survived `vesper forget` of its source | Caught in review before any test ran; the row holds the hash and a reference only; a test forgets the source |
+| 7 | Backslashes in a Python string again (a Windows path in a document edit became a vertical-tab character) | The edit's own assertion refused it before anything was written; the path was edited with the Edit tool |
 | 4 | `run_request` already had a local `answer` (the confirmation gate's reply); the model answer reused the name and broke 36 tests | Renamed `model_answer`; the suite caught it before commit |
 
 ## 6. Built, but waiting for data
@@ -236,6 +280,7 @@ known) is good enough to call the exit met is the owner's judgement.
 |---|---|
 | The degraded mode ever firing | A paid provider (none configured, by decision) |
 | The admission gate saying anything but `insufficient` | 20 decided `vesper compare` picks between the two models |
+| A live false-hit rate for the answer cache | Cache hits in real use (`vesper cache`) |
 
 ## 7. Deliberately not built in Phase 3
 
@@ -250,6 +295,8 @@ known) is good enough to call the exit met is the owner's judgement.
 
 ```powershell
 .venv\Scripts\vesper.exe cost            # model spend this budget month, against the budget
+.venv\Scripts\vesper.exe cache           # answer-cache hits, and the false hits beside them
+.venv\Scripts\vesper.exe --fresh "..."   # ask a model again instead of reusing an earlier answer
 ```
 
 ## 9. Starting a new session from this file
