@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from vesper.capabilities.models.markdown import spaced, unfence
+
 PROMPT_VERSION = "teach-1"
 MAX_EXTRACT_CHARS = 19_000  # ~5,000 tokens: with 2,200 out, under the 8,000 a minute of rung 2
 MIN_SECTION_CHARS = 350
@@ -150,10 +152,7 @@ class TeachPaper:
         ]
 
     def parse(self, text: str, params: Mapping[str, Any]) -> dict[str, Any]:
-        notes = text.strip()
-        fence = re.fullmatch(r"```(?:markdown|md)?\s*\n(.*?)\n```", notes, re.DOTALL)
-        if fence:
-            notes = fence.group(1).strip()
+        notes = unfence(text)
         if not notes.startswith("# "):
             raise ValueError("the notes must start with the '# Study notes: ...' title line")
         missing = [h for h in REQUIRED if not re.search(rf"^{re.escape(h)}\s*$", notes, re.M)]
@@ -166,36 +165,12 @@ class TeachPaper:
             f"text, {stats['sections']} sections). Every claim above names the section it came "
             "from; check the claims that matter against the paper itself.\n"
         )
-        notes = _spaced(notes)
+        notes = spaced(notes)
         in_short = re.search(r"^## In short\s*$(.*?)(?=^## )", notes, re.M | re.S)
         summary = " ".join((in_short.group(1) if in_short else "").split())
         if not summary:
             raise ValueError("the 'In short' section is empty")
         return {"markdown": notes + footer, "summary": summary}
-
-
-def _spaced(notes: str) -> str:
-    """A blank line around each heading and before a list that follows prose.
-
-    pandoc reads a heading or a list with no blank line before it as part of the paragraph
-    above, and models often write them that way (found by docx_matches_its_markdown).
-    """
-    out: list[str] = []
-    for line in notes.splitlines():
-        is_heading = line.startswith("#")
-        is_item = line.lstrip().startswith(("- ", "* "))
-        previous = out[-1] if out else ""
-        after_heading = previous.startswith("#")
-        prose_before = previous.strip() and not previous.lstrip().startswith(("- ", "* "))
-        if (
-            out
-            and line.strip()
-            and previous.strip()
-            and (is_heading or after_heading or (is_item and prose_before))
-        ):
-            out.append("")
-        out.append(line)
-    return "\n".join(out)
 
 
 teach_paper = TeachPaper()

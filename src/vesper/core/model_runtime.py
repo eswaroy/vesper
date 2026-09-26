@@ -17,6 +17,8 @@ from vesper.core.cascade import Check, VerifiedResult, run_verified
 from vesper.core.governor import CostCheck, Governor
 from vesper.core.provider_config import ProviderConfig
 
+REPAIRS = 1  # repairs on one provider before escalating one rung (model-tiering section 4)
+
 
 @dataclass(frozen=True, slots=True)
 class ModelCall:
@@ -46,11 +48,15 @@ class ModelRuntime:
         *,
         max_tokens: int | None = None,
     ) -> ModelCall:
-        cost = self.governor.check(self.ladder, messages, max_output_tokens=max_tokens)
+        # Budgeted as what run_verified may do on one provider: the answer and its repair.
+        cost = self.governor.check(
+            self.ladder, messages, max_output_tokens=max_tokens, calls_per_provider=REPAIRS + 1
+        )
         if not cost.allowed:
             return ModelCall(cost, None)
         result = run_verified(
             cost.allowed, messages, check, vault=self.vault, gate=self.gate, client=self.client,
             breaker=self.breaker, extra={"max_tokens": max_tokens} if max_tokens else None,
+            repairs=REPAIRS,
         )  # fmt: skip
         return ModelCall(cost, result)

@@ -119,6 +119,9 @@ def extract(spec, text: str, *, cwd: Path | None = None) -> Extraction:
 
 
 # ------------------------------------------------------------------ one property
+_FILE_NAME_TOKEN = re.compile(r"[^\s\"'`]+\.[A-Za-z0-9]{1,5}\b")
+
+
 def named_in_request(spec: Any, name: str, text: str) -> bool:
     """Does ``text`` itself name a value for ``name``? For ``intent.needs``: words only."""
     prop = spec.input_schema.get("properties", {}).get(name, {})
@@ -129,6 +132,12 @@ def named_in_request(spec: Any, name: str, text: str) -> bool:
         return bool(_urls_in(text))
     if source == "paper_in_request":  # notes.compose: an arXiv id or a paper's address
         return bool(_papers_in(text))
+    if source == "format_in_request":  # doc.compose: the file format the result must be in
+        # A file the request names is its source, not the format asked for: "report.docx"
+        # does not ask for a Word document. Words only: no disk, within the resolver's budget.
+        names = set(_FILE_NAME_TOKEN.findall(text))
+        allowed = {str(choice) for choice in prop.get("enum", [])}
+        return any(not allowed or value in allowed for value in _formats_in(text, names).values)
     return True  # not a words-only source: never used to hide a capability
 
 
@@ -727,7 +736,10 @@ _TOPIC_MARKER = re.compile(
 _TOPIC_ON = re.compile(r"\bon\s+(?!my\b|the\s+desktop\b|desktop\b)", re.IGNORECASE)
 _TOPIC_TAIL = re.compile(
     r"\s+(?:(?:and\s+)?(?:save|put|store)\b.*|(?:in|on|to)\s+(?:my\s+|the\s+)?"
-    r"(?:desktop|documents|downloads)\b.*|for\s+(?:me|my|a|an|the)\b.*|please\b.*)$",
+    r"(?:desktop|documents|downloads)\b.*|for\s+(?:me|my|a|an|the)\b.*|please\b.*"
+    # The format asked for is not the topic: "... about X as a word document".
+    r"|(?:as|into|in)\s+(?:a\s+|an\s+)?(?:ms\s+|microsoft\s+)?(?:word|docx|powerpoint|pptx)"
+    r"(?:\s+(?:document|doc|file|format|presentation|deck))?(?:\s+(?:and|then)\b.*)?[.!?]*)$",
     re.IGNORECASE | re.DOTALL,
 )
 

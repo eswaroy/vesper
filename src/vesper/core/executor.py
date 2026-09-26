@@ -177,11 +177,11 @@ class Execution:
         if self.model is not None:
             # A call that returned text was checked; its verdict is why it was accepted,
             # repaired or escalated (found missing by notes.compose's live run, 2026-09-27).
-            verdicts = iter(self.model.get("checks", ()))
-            checked = [
-                (call, next(verdicts, (None, None))[1] if call.error is None else None)
-                for call in self.model.get("calls", ())
-            ]
+            from vesper.core.cascade import attempts_with_checks
+
+            checked = attempts_with_checks(
+                self.model.get("calls", ()), self.model.get("checks", ())
+            )
             return [
                 TraceRecord(
                     entry_point=parent.entry_point,
@@ -395,7 +395,7 @@ class Executor:
     # ------------------------------------------------------------------ a MODEL
     def _run_model(self, spec: CapabilitySpec, params: Mapping[str, Any], finish: Any) -> Execution:
         from vesper.core.cascade import Check
-        from vesper.core.governor import call_cost
+        from vesper.core.governor import verified_cost
 
         if self.models is None:
             return finish(
@@ -437,10 +437,9 @@ class Executor:
             status = ExecutionStatus.VERIFICATION_FAILED
         else:
             status = ExecutionStatus.FAILED
-        cost = 0.0
-        if completion is not None and outcome.config is not None:
-            estimate = call.cost.estimates_usd.get(outcome.config.executed_id, 0.0)
-            cost = call_cost(outcome.config, completion, estimate)
+        # Every output the cascade received was billed, the rejected ones too.
+        cost = verified_cost(outcome, call.cost.estimates_usd)
+        tokens_in, tokens_out = outcome.tokens()
         attempt = Attempt(
             number=1,
             status=status,
@@ -456,8 +455,8 @@ class Executor:
             cost_detail["cached_tokens_in"] = completion.cached_tokens_in
         model = {
             "executed": outcome.config.executed_id if outcome.config else None,
-            "tokens_in": completion.tokens_in if completion else None,
-            "tokens_out": completion.tokens_out if completion else None,
+            "tokens_in": tokens_in,
+            "tokens_out": tokens_out,
             "cost_usd": cost,
             "escalated": outcome.escalated,
             "escalation_reason": outcome.escalation_reason,
