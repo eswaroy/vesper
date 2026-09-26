@@ -221,6 +221,11 @@ def _add_arguments(parser: argparse.ArgumentParser) -> None:
         help="answer yes to the confirmation, where one may be pre-approved "
         "(never for irreversible work, which always asks at a terminal)",
     )
+    parser.add_argument(
+        "--fresh",
+        action="store_true",
+        help="ask a model again rather than reuse an earlier answer from the cache",
+    )
     parser.set_defaults(handler=cmd_request)
 
 
@@ -251,6 +256,7 @@ def cmd_request(args: argparse.Namespace) -> int:
                 dry_run=args.dry_run,
                 deliver_to=deliver_to,
                 pre_approved=args.yes,
+                fresh=args.fresh,
             )
     except SessionError as error:
         print(f"error: {error}", file=sys.stderr)
@@ -268,6 +274,7 @@ def run_in_session(
     confirm: Any = None,
     disambiguator: Any = None,
     answerer: Any = None,
+    fresh: bool = False,
 ) -> Any:
     """Hand one request to the request path with a loaded session's parts.
 
@@ -278,6 +285,7 @@ def run_in_session(
     from vesper.cli.ask import _print_piece
     from vesper.cli.session import model_answerer
     from vesper.core.orchestrator import run_request
+    from vesper.memory.cache import AnswerCache
 
     if answerer is None:
         answerer = model_answerer(session, _print_piece)
@@ -299,7 +307,16 @@ def run_in_session(
         pre_approved=pre_approved,
         entry_point=session.entry_point,
         answerer=answerer,
+        cache=_session_cache(session, AnswerCache),
+        fresh=fresh,
     )
+
+
+def _session_cache(session: Any, factory: Any) -> Any:
+    """The session's one answer cache, so the shell builds its semantic index only once."""
+    if getattr(session, "cache", None) is None:
+        session.cache = factory(session.store)
+    return session.cache
 
 
 # ------------------------------------------------------------------ what the person sees
@@ -420,7 +437,7 @@ def _routed_to_a_model(outcome: Any) -> bool:
     return (
         route is not None
         and route.route is Route.MODEL
-        and (outcome.answer is not None or outcome.status == "dry_run")
+        and (outcome.answer is not None or outcome.status in {"dry_run", "answered"})
     )
 
 
@@ -429,6 +446,13 @@ def _report_model(outcome: Any, note: Any, short: str) -> int:
     from vesper.cli.ask import PRIVACY_NOTE, _summary
 
     answer = outcome.answer
+    if outcome.status == "answered" and answer is None:  # served from the answer cache
+        print(flush=True)
+        note(
+            f"-- an earlier answer, from the cache | trace {short} | "
+            "`vesper rate bad` if it no longer holds; --fresh asks a model again"
+        )
+        return 0
     if outcome.status == "dry_run":
         from vesper.core.model_registry import ladder
 

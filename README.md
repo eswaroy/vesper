@@ -61,7 +61,10 @@ private), `:models` and `:compare <question>` work in place.
 complexity of binary search"` streams the answer from the free-tier model, after the same
 sensitivity gate and cost governor as `vesper ask`. An instruction nothing does ("install pandas
 for me") is never handed to a model: it is noted on your wish list. `--dry-run` says which it
-would be and sends nothing.
+would be and sends nothing. The same question asked again later (or put another way) is
+answered from the earlier answer, instantly, unless it is time-sensitive ("latest", "today",
+prices...); `--fresh` asks the model again, and `vesper cache` shows how often a reused answer
+was wrong.
 
 **Nothing it cannot do is lost.** A request that no capability handles says so, is noted, and shows
 up in the wish list, whether typed as one command or at the prompt (spoken requests will land there

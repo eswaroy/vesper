@@ -34,6 +34,7 @@ class Session:
     entry_point: str = "cli"
     http: Any = None  # one HTTP client for model answers, made on the first one
     shadow: Any = None  # one shadow runner (core/shadow.py), drained before the writer closes
+    cache: Any = None  # one answer cache (memory/cache.py): its semantic index loads once
 
     def close_models(self) -> None:
         """Finish shadow runs, then close the HTTP client. Before the trace writer closes."""

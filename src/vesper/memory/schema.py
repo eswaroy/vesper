@@ -216,6 +216,16 @@ _MIGRATION_7: tuple[str, ...] = (
     "CREATE INDEX idx_traces_executed ON traces(executed, ts) WHERE parent_id IS NOT NULL",
 )
 
+# Migration 8: indexes only, for the answer cache (memory/cache.py), which is a query over the
+# answers already here rather than a table of its own. The exact tier looks up an answered
+# model request by its words' hash; eligibility excludes answers whose cache hits were rated
+# bad or re-asked, which needs the (few) cache-hit rows without a scan of every trace.
+_MIGRATION_8: tuple[str, ...] = (
+    "CREATE INDEX idx_traces_answers ON traces(text_hash, ts) WHERE route = 'model' "
+    "AND outcome = 'answered' AND parent_id IS NULL AND is_bootstrap = 0 AND is_shadow = 0",
+    "CREATE INDEX idx_traces_cache_hits ON traces(ts) WHERE route = 'cache'",
+)
+
 MIGRATIONS: tuple[tuple[str, ...], ...] = (
     _MIGRATION_1,
     _MIGRATION_2,
@@ -224,6 +234,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     _MIGRATION_5,
     _MIGRATION_6,
     _MIGRATION_7,
+    _MIGRATION_8,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
