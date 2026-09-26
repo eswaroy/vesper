@@ -120,6 +120,9 @@ class FilePlan:
     _claimed: set[Path] = field(default_factory=set)  # paths the plan puts something at
     _vacated: set[Path] = field(default_factory=set)  # paths the plan takes something from
     _resolved: dict[Path, Path] = field(default_factory=dict)  # folder -> resolved folder
+    # What the plan deliberately does not do, and why (fs.write_files: a file already there is
+    # left alone, never overwritten). Shown with the result; nothing here is a change.
+    left_alone: list[dict[str, str]] = field(default_factory=list)
 
     # ------------------------------------------------------------- operations
     def make_folder(self, path: Path) -> Change:

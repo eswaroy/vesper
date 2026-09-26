@@ -200,3 +200,134 @@ def _check_output_name(output_name: str) -> None:
         raise PreconditionError(f"output_name must be a plain file name, not {output_name!r}")
     if candidate.suffix.lower() != ".md":
         raise PreconditionError(f"output_name {output_name!r} must end in .md")
+
+
+# ------------------------------------------------------------------ code.outline (Phase 3)
+# The shape of a project, not its contents: what project.scaffold_docs sends to a model. Paths,
+# the names and signatures of top-level Python classes and functions, the first line of each
+# docstring, the project's own name and one-line description, and the opening of its README.
+# No function bodies. The same skip rules as the bundle (.gitignore, credentials, binaries,
+# vesper's private folders), and the same redactor over everything written.
+MAX_OUTLINE_FILES = 300
+# The whole outline, in characters (~4 per token). It must fit every rung of the ladder with the
+# drafting step's 3,500 output tokens: Groq's free tier refuses a request over 8,000 tokens a
+# minute, and a 60,000-character outline (the first limit) was refused outright on a real
+# package (measured 2026-09-27). About and the file list come first; symbols fill the rest.
+MAX_OUTLINE_CHARS = 16_000
+README_EXCERPT = 1_500
+
+
+def outline(root_path: str, output_name: str = "outline.md") -> dict:
+    root = Path(root_path)
+    if not root.is_dir():
+        raise PreconditionError(f"{root_path} is not a directory")
+    _check_output_name(output_name)
+    from vesper.safety.redaction import Redactor
+
+    ignore = _gitignore(root)
+    files: list[str] = []
+    symbols: list[str] = []
+    for path in sorted(root.rglob("*")):
+        if path.is_dir():
+            continue
+        relative = path.relative_to(root).as_posix()
+        if _skip_reason(path, relative, root, ignore):
+            continue
+        files.append(relative)
+        if path.suffix == ".py" and len(symbols) < 2_000:
+            symbols.extend(_python_symbols(path, relative))
+    if not files:
+        raise PreconditionError(f"no files to outline under {root.name}")
+
+    lines = [f"# Outline of {root.name}", ""]
+    about = _project_about(root)
+    if about:
+        lines += ["## About (from the project's own files)", "", about, ""]
+    lines += [f"## Files ({len(files)})", ""]
+    lines += [f"- {name}" for name in files[:MAX_OUTLINE_FILES]]
+    if len(files) > MAX_OUTLINE_FILES:
+        lines.append(f"- ... and {len(files) - MAX_OUTLINE_FILES} more")
+    redactor = Redactor()
+    text = redactor.redact("\n".join(lines) + "\n")
+    if len(text) > MAX_OUTLINE_CHARS:
+        text = text[:MAX_OUTLINE_CHARS] + "\n... (outline cut at its size limit)\n"
+    listed = 0
+    if symbols and len(text) < MAX_OUTLINE_CHARS:
+        heading = "\n## Python symbols (top level; no bodies)\n\n"
+        room = MAX_OUTLINE_CHARS - len(text) - len(heading) - 80
+        kept: list[str] = []
+        for symbol in symbols:
+            line = redactor.redact(symbol) + "\n"
+            if len(line) > room:
+                break
+            kept.append(line)
+            room -= len(line)
+        listed = len(kept)
+        if kept:
+            text += heading + "".join(kept)
+        if listed < len(symbols):
+            text += f"- ... and {len(symbols) - listed} more symbols, not listed (size limit)\n"
+    output = Path(output_name)
+    output.write_text(text, encoding="utf-8")
+    return {
+        "artifact": output.name,
+        "files": len(files),
+        "symbols": listed,  # the ones the outline holds, which is what a model is shown
+        "characters": len(text),
+    }
+
+
+def _python_symbols(path: Path, relative: str) -> list[str]:
+    import ast
+
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (SyntaxError, UnicodeDecodeError, OSError, ValueError):
+        return []
+    found: list[str] = []
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            kinds = ast.FunctionDef | ast.AsyncFunctionDef
+            methods = [
+                n.name for n in node.body if isinstance(n, kinds) and not n.name.startswith("_")
+            ]
+            listed = f" (methods: {', '.join(methods[:12])})" if methods else ""
+            found.append(f"- `{relative}` class `{node.name}`{_doc(node)}{listed}")
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and not node.name.startswith(
+            "_"
+        ):
+            arguments = ", ".join(a.arg for a in node.args.args)
+            found.append(f"- `{relative}` def `{node.name}({arguments})`{_doc(node)}")
+    return found
+
+
+def _doc(node) -> str:
+    import ast
+
+    doc = ast.get_docstring(node) or ""
+    first = doc.strip().splitlines()[0] if doc.strip() else ""
+    return f": {first[:160]}" if first else ""
+
+
+def _project_about(root: Path) -> str:
+    parts: list[str] = []
+    pyproject = root / "pyproject.toml"
+    if pyproject.is_file():
+        import tomllib
+
+        try:
+            project = tomllib.loads(pyproject.read_text(encoding="utf-8")).get("project", {})
+        except (tomllib.TOMLDecodeError, OSError, UnicodeDecodeError):
+            project = {}
+        if project.get("name"):
+            parts.append(f"Name: {project['name']}. {project.get('description', '')}".strip())
+    for name in ("README.md", "README.rst", "README.txt", "README"):
+        readme = root / name
+        if readme.is_file():
+            try:
+                excerpt = readme.read_text(encoding="utf-8")[:README_EXCERPT]
+            except (OSError, UnicodeDecodeError):
+                break
+            parts.append(f"README ({name}), opening:\n\n{excerpt.strip()}")
+            break
+    return "\n\n".join(parts)

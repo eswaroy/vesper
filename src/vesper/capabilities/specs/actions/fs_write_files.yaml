@@ -1,0 +1,66 @@
+# fs.write_files — several NEW documents in one existing folder (Phase 3, a step of
+# project.scaffold_docs). Step-only: fs.write_text serves "write this text to a file" requests.
+# Documents only (.md .txt .rst), plain names inside the folder, at most 10; a file already
+# there is left alone and reported, never overwritten. Planned read-only, shown mid-chain with
+# every full path, applied through the undo journal: `vesper undo` removes what it made.
+id: fs.write_files
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Create several new document files in one folder, never overwriting
+  step_only: true
+  examples:
+    - write these new documents into the project folder
+    - save the drafted files next to the code
+    - create the documentation files in this folder
+
+input_schema:
+  type: object
+  required: [folder, files]
+  properties:
+    folder: {type: string, format: dir-path, must_exist: true}
+    files: {type: object}  # file name -> text
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    applied: {type: array, display: changes}
+    skipped: {type: array, display: skipped}
+    left_alone: {type: array, display: skipped}
+    journal: {type: string, display: hidden}
+    created: {type: integer}
+    paths: {type: array, display: hidden}
+
+preconditions: []  # the plan checks the folder, each name and each size against the disk
+
+side_effects: FILESYSTEM_WRITE  # new files only: nothing existing is changed or deleted
+reversible: true                # journalled; `vesper undo` removes them while they are unedited
+confirmation: CONFIRM           # shows every path and size and asks
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-09-27 (5 live runs on public packages): see documents/phase-3-state-of-the-build.md, 4.10.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 80
+  latency_ms_p95: 95  # the slowest of 5 live runs
+  runs_local: true
+
+verifier:
+  - changes_are_journalled
+  - changes_took_effect
+  - every_planned_change_applied
+  - written_files_match_request
+
+smoke_test:
+  fixture: tests/fixtures/organise_sample
+  expect: {created: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.create:write_files
+  sandbox: false  # an ACTION needs the real filesystem; reviewed instead (action-safety)
+  timeout_s: 30
