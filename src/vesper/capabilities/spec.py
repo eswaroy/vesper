@@ -90,6 +90,7 @@ SCHEMA_SOURCES = frozenset(
         "folder_in_request",
         "choice_in_request",
         "term_in_request",
+        "topic_in_request",  # what a composed document is about: quoted, or after "about"/"on"
         "url_in_request",
         "paper_in_request",
         "existing_path_in_request",  # a file or folder that is there: written, or "my downloads"
@@ -189,6 +190,9 @@ class Intent:
     # resolver offers the capability only when the request contains an instruction
     # (the side-effect module's mood reader). "any": the default, every request.
     mood: str = "any"
+    # True: reachable only as a step of a COMPOSITE, never offered to a request on its own
+    # (Phase 3). A MODEL step that writes a deck's markdown must not take "write me a plan".
+    step_only: bool = False
 
     @property
     def positive_texts(self) -> tuple[str, ...]:
@@ -273,7 +277,8 @@ class CapabilitySpec:
     # ------------------------------------------------------------------ views
     @property
     def resolvable(self) -> bool:
-        return self.status in RESOLVABLE_STATUSES
+        """Can a request reach it? Never a step-only capability, whatever its status."""
+        return self.status in RESOLVABLE_STATUSES and not self.intent.step_only
 
     @property
     def required_params(self) -> tuple[str, ...]:
@@ -454,7 +459,9 @@ def _intent(value: Any, problems: _Problems) -> Intent:
         problems.add("intent is required and must be a mapping")
         return Intent("", ())
 
-    unknown = set(value) - {"description", "examples", "anti_examples", "triggers", "mood"}
+    unknown = set(value) - {
+        "description", "examples", "anti_examples", "triggers", "mood", "step_only",
+    }  # fmt: skip
     if unknown:
         problems.add(f"intent: unknown field(s): {', '.join(sorted(unknown))}")
 
@@ -490,7 +497,13 @@ def _intent(value: Any, problems: _Problems) -> Intent:
     if mood not in INTENT_MOODS:
         problems.add(f"intent.mood must be one of {', '.join(sorted(INTENT_MOODS))}, not {mood!r}")
         mood = "any"
-    return Intent(description, examples, anti, tuple(triggers), mood)
+    step_only = value.get("step_only", False)
+    if not isinstance(step_only, bool):
+        problems.add("intent.step_only must be true or false")
+        step_only = False
+    if step_only and triggers:
+        problems.add("intent: a step_only capability cannot have triggers (nothing requests it)")
+    return Intent(description, examples, anti, tuple(triggers), mood, step_only)
 
 
 def _schema(

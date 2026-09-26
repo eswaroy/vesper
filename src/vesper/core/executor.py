@@ -2,8 +2,8 @@
 
 Given a resolved capability and its parameters, the executor
 
-1. **refuses** what it must not run: MODEL capabilities (the cascade is Phase 3) and
-   COMPOSITEs (they run step by step through ``core.composite.CompositeRunner``);
+1. **refuses** what it must not run: COMPOSITEs (they run step by step through
+   ``core.composite.CompositeRunner``), and a MODEL capability without a model runtime;
 2. **validates the parameters** against the input schema — types, defaults, and
    paths that must be absolute and must exist. A relative path is refused rather
    than resolved against some working directory: a guessed path plus a write is a
@@ -24,6 +24,16 @@ cannot be confined to a directory — may not declare file outputs at all.
 
 Every attempt is kept: the parent trace row summarises the execution and one child
 row per attempt records what each try did (``attempt_records``).
+
+**MODELs** (Phase 3) run in process, never in the sandbox (a model call is not untrusted
+code), and only with a ``ModelRuntime`` (``core/model_runtime.py``). The handler is an object
+with ``messages(params)`` (stable instructions first, the request's part last, for the
+providers' prompt caches), ``parse(text, params)`` (the answer as the output schema's
+dictionary; ``ValueError`` is a repairable failure) and ``max_tokens``. The spec's own verifier
+list is the cascade's check, so a model's output is judged by the same engine as a tool's: a
+repairable failure is repaired once at the same rung, anything else escalates one rung, and a
+BROKEN check stops. One child row per provider call, like `vesper ask`'s, so the circuit
+breaker learns from them.
 
 **ACTIONs** (Phase 2) change the person's files, so they follow a different path through
 the same contract. ``plan_action`` runs the handler's read-only phase and returns the
@@ -114,6 +124,8 @@ class Execution:
     reason: str  # one sentence a person can act on; never a bare error
     duration_ms: float = 0.0
     tier: Tier = Tier.TOOL  # ACTION for capabilities that change the person's files
+    # A MODEL capability's call: executed model, tokens, cost, escalation, provider attempts.
+    model: Mapping[str, Any] | None = None
 
     @property
     def succeeded(self) -> bool:
@@ -141,6 +153,13 @@ class Execution:
         }
         if self.verification is not None:
             fields |= self.verification.as_trace_fields()
+        if self.model is not None:
+            keys = (
+                "tokens_in", "tokens_out", "cost_usd", "escalated", "escalation_reason",
+                "cost_detail",
+            )  # fmt: skip
+            fields |= {key: self.model[key] for key in keys if self.model.get(key) is not None}
+            fields["repaired"] = bool(self.model.get("repaired"))
         if self.result is not None:
             encoded = json.dumps(self.result, ensure_ascii=False, sort_keys=True, default=str)
             fields["output_text"] = encoded
@@ -155,6 +174,27 @@ class Execution:
         backend, whether the timeout was enforced, status), not the call's parameters,
         which live on the parent.
         """
+        if self.model is not None:
+            return [
+                TraceRecord(
+                    entry_point=parent.entry_point,
+                    parent_id=parent.id,
+                    session_id=parent.session_id,
+                    is_bootstrap=parent.is_bootstrap,
+                    sensitivity=parent.sensitivity,
+                    retention_class=parent.retention_class,
+                    ts=call.started_at,
+                    executed=f"{call.provider}/{call.model}",
+                    tier=call.tier,
+                    latency_ms_total=round(call.latency_ms),
+                    params_json={
+                        "error_kind": call.error_kind,
+                        "emitted_chars": call.emitted_chars,
+                    },
+                    error=call.error,
+                )
+                for call in self.model.get("calls", ())
+            ]
         records = []
         for attempt in self.attempts:
             record = TraceRecord(
@@ -227,6 +267,7 @@ class Executor:
     backends: Sequence[SandboxBackend] | None = None  # default: the sandbox's own list
     offline: bool = False
     secrets_present: frozenset[str] | None = None  # None means "unknown": fail closed
+    models: Any = None  # core.model_runtime.ModelRuntime: MODEL capabilities run only with one
     _clock: Any = field(default=time.perf_counter, repr=False)
 
     def execute(
@@ -285,6 +326,9 @@ class Executor:
                 clean=clean,
             )
 
+        if spec.capability_class is CapabilityClass.MODEL:
+            return self._run_model(spec, clean, finish)
+
         if spec.capability_class is CapabilityClass.ACTION:
             if journal is None or trace_id is None or plan is None:
                 return finish(
@@ -339,6 +383,85 @@ class Executor:
             else final.error or str(final.status)
         )
         return finish(final.status, reason, clean=clean, attempts=attempts, directory=run_directory)
+
+    # ------------------------------------------------------------------ a MODEL
+    def _run_model(self, spec: CapabilitySpec, params: Mapping[str, Any], finish: Any) -> Execution:
+        from vesper.core.cascade import Check
+        from vesper.core.governor import call_cost
+
+        if self.models is None:
+            return finish(
+                ExecutionStatus.REFUSED,
+                f"{spec.id} is a MODEL capability: it runs only with a model runtime",
+                clean=params,
+            )
+        handler = resolve_entrypoint(spec)
+        started = self._clock()
+        verifications: list[Verification] = []
+
+        def check(text: str) -> Check:
+            try:
+                result = handler.parse(text, params)
+            except ValueError as error:
+                return Check(False, f"unusable answer: {error}", repairable=True)
+            verification = verify(spec, result, params)
+            verifications.append(verification)
+            if verification.broken:
+                return Check(False, verification.diagnosis(), final=True, value=result)
+            return Check(
+                verification.passed, verification.diagnosis(), verification.repairable, result
+            )
+
+        call = self.models.complete(handler.messages(params), check, max_tokens=handler.max_tokens)
+        if call.result is None:
+            return finish(
+                ExecutionStatus.REFUSED, f"{spec.id} was not run: {call.refused}", clean=params
+            )
+        verification = verifications[-1] if verifications else None
+        outcome = call.result
+        completion = outcome.completion
+        succeeded = outcome.succeeded
+        if succeeded:
+            status = ExecutionStatus.SUCCEEDED
+        elif verification is not None and verification.broken:
+            status = ExecutionStatus.UNVERIFIED
+        elif verification is not None:
+            status = ExecutionStatus.VERIFICATION_FAILED
+        else:
+            status = ExecutionStatus.FAILED
+        cost = 0.0
+        if completion is not None and outcome.config is not None:
+            estimate = call.cost.estimates_usd.get(outcome.config.executed_id, 0.0)
+            cost = call_cost(outcome.config, completion, estimate)
+        attempt = Attempt(
+            number=1,
+            status=status,
+            duration_ms=(self._clock() - started) * 1000,
+            directory=None,
+            value=outcome.value if succeeded else None,
+            error=None if succeeded else outcome.error,
+            verification=verification,
+            backend=f"model:{outcome.config.executed_id}" if outcome.config else "model",
+        )
+        cost_detail = call.cost.as_trace_detail()
+        if completion is not None and completion.cached_tokens_in is not None:
+            cost_detail["cached_tokens_in"] = completion.cached_tokens_in
+        model = {
+            "executed": outcome.config.executed_id if outcome.config else None,
+            "tokens_in": completion.tokens_in if completion else None,
+            "tokens_out": completion.tokens_out if completion else None,
+            "cost_usd": cost,
+            "escalated": outcome.escalated,
+            "escalation_reason": outcome.escalation_reason,
+            "repaired": outcome.repaired,
+            "cost_detail": cost_detail,
+            "calls": outcome.attempts,
+        }
+        reason = f"{spec.id} succeeded" if succeeded else (outcome.error or str(status))
+        tier = outcome.config.tier if outcome.config else Tier.HOSTED
+        return replace(
+            finish(status, reason, clean=params, attempts=[attempt]), tier=tier, model=model
+        )
 
     # ------------------------------------------------------------------ one attempt
     def _attempt(
@@ -535,8 +658,6 @@ class Executor:
 def _refusal(spec: CapabilitySpec) -> str | None:
     if spec.status is not Status.ACTIVE:
         return f"{spec.id} is {spec.status} and is not run"
-    if spec.capability_class is CapabilityClass.MODEL:
-        return f"{spec.id} is a MODEL capability; model dispatch arrives with the cascade (Phase 3)"
     if spec.capability_class is CapabilityClass.COMPOSITE:
         return f"{spec.id} is a COMPOSITE; run it with core.composite.CompositeRunner"
     if spec.handler is None:

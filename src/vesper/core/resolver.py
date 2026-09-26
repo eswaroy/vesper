@@ -324,6 +324,7 @@ class Resolver:
             spec
             for spec in self.registry.specs
             if spec.status is Status.ACTIVE
+            and not spec.intent.step_only
             and spec.id not in available_ids
             and spec.id not in self._unsuited
         ]

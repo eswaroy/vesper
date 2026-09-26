@@ -175,7 +175,10 @@ class Check:
     passed: bool
     reason: str = ""
     repairable: bool = False  # worth asking the same model again with the reason
-    value: Any = None  # the parsed, checked output when it passed
+    value: Any = None  # the parsed, checked output (and whatever the caller wants back)
+    # A check that could not run (BROKEN) means vesper's own code is wrong: never a pass,
+    # never escalated to another model, which could not fix it. Stop and surface.
+    final: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -249,6 +252,11 @@ def run_verified(
                     reason, repaired, None, None, tuple(checks),
                 )  # fmt: skip
             last_error = f"{config.executed_id}: {verdict.reason}"
+            if verdict.final:
+                return VerifiedResult(
+                    verdict.value, None, config, tuple(attempts), escalated, reason, repaired,
+                    None, f"a check could not run ({verdict.reason})", tuple(checks),
+                )  # fmt: skip
             if not verdict.repairable or round_number == repairs:
                 escalated, reason = True, last_error
                 break
