@@ -25,7 +25,7 @@ that starts a new session from this file.*
 | 7 | `deck.compose`: MODEL class in the executor; first COMPOSITE with a model step | **done** (section 4.6) |
 | 8 | Read-only `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos`, `gh.repo_info` | **done** (section 4.9) |
 | 9 | Triage bundle pipeline (built and tested on synthetic data; no history read) | **done, waiting for labels** (section 4.8) |
-| — | `project.scaffold_docs`, teaching and drafting composites | after 7, if scope allows |
+| 10 | `project.scaffold_docs` (starter twelve #11), `notes.compose` teaching mode (#12), content drafts | **next**: not started (section 10) |
 
 **Exit criterion:** the system chooses correctly between tool, action and model without being
 told which, **as measured on the golden set**; shadow runs and propensities are being logged.
@@ -35,6 +35,29 @@ owner declared Phase 2 passed; on 2026-09-26 the owner instructed Phase 3 to beg
 daily-use window (2026-09-28 to 2026-10-11, judged 2026-10-12) is unchanged, and nothing in
 Phase 3 changes how it is judged (`eval/usage.py`'s `CONVERSION` and `ORGANISATION` are
 untouched).
+
+## 1a. State at the end of the first Phase 3 session (2026-09-26, `e63915a`)
+
+| Check | Result |
+|---|---|
+| `pytest` | 1,994 passed, 4 skipped; the stage-4 sensitivity timing test fails **on battery only** (it passed on AC earlier the same day); no `safety/` code changed |
+| `ruff check .`, pre-commit | clean |
+| `vesper capabilities check` | **26 specs valid** (19 + `model.compose_slides`, `deck.compose`, five search tools) |
+| `vesper eval` (golden set **v11**) | 120 entries; routing 87.5%, recall@1 90.0%, **false dispatch 0.0%**, **route accuracy 86.7% (104/120)**, 0 requests wrongly answered by a model, 0 wrong decisions, 15/15 executed and verified, **0 model calls**; cache rules 20/20 and 8/8; extraction slice rules 3/10, 0 wrong values; exit 0 |
+| Live measurements (scratch `VESPER_HOME`, never the real store) | model route answers; 5/5 verified decks; extraction 10/10 with 0 wrong values in 8 of 8 repeated runs (after fitting); 25/25 verified searches |
+| Spend | $0.00 (both providers free tiers) |
+
+Commits on `phase-3`, one per deliverable: `65db468` (1), `a7498de` (2), `aee978f` (3),
+`5af01ca` (4), `45752c7` (5), `327b774` (7), `5304db1` (6), `dfbf631` (9), `e63915a` (8).
+
+**The exit, honestly.** "The system chooses correctly between tool, action and model without
+being told which, as measured on the golden set; shadow runs and propensities are being
+logged." The router exists and is measured (route accuracy 86.7%, 0 wrong decisions, the misses
+all cautious or recorded), and shadows and propensities are written from the first model answer.
+Whether 86.7% with 0 wrong decisions passes the exit is the owner's judgement, and **no live
+traffic has flowed through Phase 3 code on the real store yet**: every live number above comes
+from a scratch home. The real store gains migrations 6-9 (columns and indexes only) the first
+time the owner runs this branch.
 
 ## 2. Baseline before any Phase 3 change (2026-09-26, `8b435ee`, laptop on battery)
 
@@ -501,10 +524,50 @@ the safety rules were not changed).
 ## 8. Commands added in Phase 3
 
 ```powershell
+.venv\Scripts\vesper.exe "what is a b-tree"      # no tool does it: a model answers (the router)
+.venv\Scripts\vesper.exe "make me a presentation about the water cycle"   # deck.compose
+.venv\Scripts\vesper.exe "search github for note taking apps"             # read-only search
+.venv\Scripts\vesper.exe eval --live-extraction  # also score the extractor live (free tier)
+.venv\Scripts\vesper.exe triage pool             # the labelling pool, totals only (owner)
 .venv\Scripts\vesper.exe cost            # model spend this budget month, against the budget
 .venv\Scripts\vesper.exe cache           # answer-cache hits, and the false hits beside them
 .venv\Scripts\vesper.exe --fresh "..."   # ask a model again instead of reusing an earlier answer
 ```
+
+## 9a. What only the owner can do next
+
+1. **Decide whether to merge `phase-3`** (it is based on `main`; nothing to reconcile). Running
+   it the first time applies trace-store migrations 6-9 to the real store (new columns and
+   indexes, nothing rewritten); the recovery file should be current before that.
+2. **Phase 2's exit is still open**: the daily-use window is 2026-09-28 to 2026-10-11, judged on
+   2026-10-12 (`vesper usage --since 2026-09-28 --by-capability`). From this branch, questions
+   typed to `vesper` are answered by a model, which counts as use.
+3. **Make 20 `vesper compare` picks** on your own questions: the admission gate needs them to say
+   anything about which free model should answer first.
+4. **The triage labelling session** (section 4.8's list): `vesper triage pool`, agree or change
+   the label vocabulary, label batches in session (never through Gemini or Groq), `vesper triage
+   train`, stop when the learning curve flattens.
+5. **Say whether to add a paid frontier tier** once `vesper cost` and escalation data exist (the
+   governor and pricing are ready; the decision of 2026-09-26 was free models only).
+6. Optional: new extraction-slice entries (the current ten are after fitting), and new golden
+   entries in your own words for the search tools and `deck.compose`.
+
+## 10. What the next session builds
+
+`project.scaffold_docs` and `notes.compose` (starter twelve #11 and #12, both COMPOSITEs), then
+drafting from the owner's own work (plan §33 rev 4; never published). The machinery exists:
+MODEL steps (`intent.step_only`), composites dispatched by the request path with their steps'
+egress checked first, `deck.compose` as the worked example. What they need that is not built:
+
+- **An ACTION step inside a composite** (scaffold_docs writes files into the repository): the
+  step's plan must be shown and confirmed inside the chain, through the undo journal. This is a
+  design decision to make with the owner first (orchestration skill); `composite.STEP_CLASSES`
+  refuses ACTION steps until then.
+- **Privacy**: scaffold_docs would send a repository's code to a free-tier model. Owner's
+  answer on 2026-09-26: limit it to repositories the owner confirms are public.
+- `notes.compose` is a "matching magnet" (capability-authoring §7): anti-examples for every
+  neighbour and an artifact-word trigger before it ships; teaching mode ties each claim to a
+  section of the paper (groundedness check proper arrives with Phase 5).
 
 ## 9. Starting a new session from this file
 
@@ -514,6 +577,8 @@ the safety rules were not changed).
 > then the skill the routing table in `.claude/skills/README.md` names for the next
 > deliverable. Verify the baseline yourself (`pytest`, `ruff check .`, `vesper capabilities
 > check`, `vesper eval`) before changing anything, and continue with the first deliverable in
-> section 1 not marked done. Commit as `eswaroy <rangaeswar890@gmail.com>` with explicit paths
+> section 1 not marked done (section 10 says what it needs, and what to ask the owner first).
+> Section 1a is the state to reproduce; section 9a is what only the owner can do, so do not wait
+> on it. Commit as `eswaroy <rangaeswar890@gmail.com>` with explicit paths
 > only, never stage `capabilities_improvements.txt`, `cap's and their (commands)`, `run.txt` or
 > `wakeupword/`, no `Co-Authored-By` trailer, and push `phase-3` after each deliverable.
