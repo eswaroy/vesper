@@ -716,6 +716,7 @@ had).
 .venv\Scripts\vesper.exe "search github for note taking apps"             # read-only search
 .venv\Scripts\vesper.exe "create skills.md for this project"   # in a code project: new README, ARCHITECTURE, skills.md
 .venv\Scripts\vesper.exe "make study notes from arXiv 1706.03762"   # teaching notes, each claim citing a section
+.venv\Scripts\vesper.exe compare --history --last 10   # past comparisons: question, both answers, who wrote which, your pick
 .venv\Scripts\vesper.exe eval --live-extraction  # also score the extractor live (free tier)
 .venv\Scripts\vesper.exe triage pool             # the labelling pool, totals only (owner)
 .venv\Scripts\vesper.exe cost            # model spend this budget month, against the budget

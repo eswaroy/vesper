@@ -3,6 +3,7 @@
     vesper compare "explain write-ahead logging"
     vesper compare --with groq:openai/gpt-oss-20b --with gemini:gemini-3.5-flash-lite "..."
     vesper models --results        what your picks say so far
+    vesper compare --history       your past comparisons: questions, answers, picks
 
 Which model to use should be decided by your own judgement of its answers to your own
 questions, not by a benchmark or by whichever was fastest on one afternoon. So each answer is
@@ -31,6 +32,7 @@ EXIT_FAILED = 1
 EXIT_NEEDS_INPUT = 2
 MAX_MODELS = 4
 LETTERS = "ABCD"
+HISTORY_DEFAULT = 5
 
 
 def register(subparsers: Any) -> None:
@@ -48,6 +50,18 @@ def register(subparsers: Any) -> None:
         action="append",
         metavar="PROVIDER[:MODEL]",
         help="a model to include, by exact id (repeat for more; default: each pinned model)",
+    )
+    parser.add_argument(
+        "--history",
+        action="store_true",
+        help="show your past comparisons: the question, each answer, who wrote it, your pick",
+    )
+    parser.add_argument(
+        "--last",
+        type=int,
+        default=HISTORY_DEFAULT,
+        metavar="N",
+        help=f"with --history: the newest N comparisons (default {HISTORY_DEFAULT}; 0 = all)",
     )
     parser.set_defaults(handler=cmd_compare)
 
@@ -80,6 +94,14 @@ def parse_models(specs: list[str] | None) -> list[Any]:
 def cmd_compare(args: argparse.Namespace) -> int:
     tolerant_stdout()
     text = " ".join(args.text).strip()
+    if args.history:
+        if text:
+            print("error: --history shows past comparisons; it takes no question", file=sys.stderr)
+            return EXIT_NEEDS_INPUT
+        if args.last < 0:
+            print("error: --last must be 0 (all) or more", file=sys.stderr)
+            return EXIT_NEEDS_INPUT
+        return print_history(args.last)
     if not text:
         print('error: nothing to ask. Usage: vesper compare "your question"', file=sys.stderr)
         return EXIT_NEEDS_INPUT
@@ -239,3 +261,49 @@ def _reveal(answers: list[dict[str, Any]], pick: str | None) -> None:
             f"  {letter}: {config.name}/{config.model}  first word {answer['first_word_s']:.1f} s, "
             f"total {answer['total_s']:.1f} s{mark}"
         )
+
+
+# ------------------------------------------------------------------ --history
+_MARKS = {"win": "your pick", "loss": "not picked", "tie": "about the same"}
+
+
+def print_history(last: int) -> int:
+    """Past comparisons, newest first: the question, each answer as you saw it, your pick."""
+    from vesper.memory.sqlite import StoreLockedError
+    from vesper.memory.traces import TraceStore
+
+    try:
+        with TraceStore() as store:
+            history = store.compare_history(limit=last or None)
+            total = len(store.compare_history()) if last else len(history)
+    except StoreLockedError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    if not history:
+        print('No judged comparisons yet. Try:  vesper compare "explain write-ahead logging"')
+        return 0
+    print(format_history(history, total))
+    return 0
+
+
+def format_history(history: list[dict[str, Any]], total: int) -> str:
+    """Text for ``--history``; ``total`` is how many judged comparisons exist in all."""
+    from datetime import datetime
+
+    lines = [
+        f"Your comparisons, newest first ({len(history)} of {total}; "
+        "skipped ones recorded no verdict and are not kept as comparisons):"
+    ]
+    for number, entry in enumerate(history, start=1):
+        when = datetime.fromtimestamp(entry["ts"]).strftime("%Y-%m-%d %H:%M")
+        picked = [a["executed"] for a in entry["answers"] if a["result"] == "win"]
+        verdict = f"you picked {picked[0]}" if picked else "you called them about the same"
+        lines += ["", "=" * 78, f"#{number}  {when}  {verdict}", "", "Question:"]
+        lines.append(f"  {(entry['question'] or '(question not stored)').strip()}")
+        for letter, answer in zip(LETTERS, entry["answers"], strict=False):
+            seconds = (answer["latency_ms_total"] or 0) / 1000
+            mark = _MARKS.get(answer["result"], answer["result"])
+            lines += ["", f"--- Answer {letter}: {answer['executed']}  ({seconds:.1f} s)  {mark}"]
+            text = answer["text"]
+            lines.append(text.strip() if text else "(this answer's text was not stored)")
+    return "\n".join(lines)
