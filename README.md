@@ -83,7 +83,8 @@ later task touched the same files).
 **Which model answers you better?** `vesper models` lists them and whether each has a key.
 `vesper compare "explain write-ahead logging"` asks each model the same question, shows the answers
 blind and in a random order, and records which you pick; `vesper models --results` shows what your
-picks say. Nothing changes the default: that stays a measured decision.
+picks say, and `vesper compare --history` shows each past comparison: your question, every answer,
+who wrote it and which you picked (`--last N`, 0 for all). Nothing changes the default: that stays a measured decision.
 
 ## Doing things
 

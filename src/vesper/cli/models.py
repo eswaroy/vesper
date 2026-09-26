@@ -95,6 +95,8 @@ def print_results() -> int:
     print(summarise(rows))
     print()
     print(gate_report(rows))
+    if rows:
+        print("Each question, both answers and your pick: vesper compare --history")
     return 0
 
 
