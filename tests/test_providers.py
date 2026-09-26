@@ -79,6 +79,29 @@ def test_groq_usage_in_x_groq_is_read():
     assert (completion.tokens_in, completion.tokens_out) == (78, 35)
 
 
+def test_prompt_cache_hits_are_read_from_usage():
+    usage = {
+        "prompt_tokens": 900, "total_tokens": 950, "prompt_tokens_details": {"cached_tokens": 768},
+    }  # fmt: skip
+    recorder = Recorder({GEMINI_HOST: ok("ok", usage=usage)})
+    completion, _ = call(recorder)
+    assert completion.cached_tokens_in == 768
+    plain, _ = call(Recorder({GEMINI_HOST: ok("ok")}))
+    assert plain.cached_tokens_in is None  # not reported is not zero
+
+
+def test_per_call_fields_are_sent_but_never_replace_the_fixed_ones():
+    recorder = Recorder({GROQ_HOST: ok("hi")})
+    with recorder.client() as client:
+        stream_chat(
+            GROQ, QUESTION, api_key=KEY, gate=GATE, client=client, on_text=lambda p: None,
+            extra={"max_tokens": 64, "model": "something-else", "stream": False},
+        )  # fmt: skip
+    body = json.loads(recorder.requests[0].content)
+    assert body["max_tokens"] == 64
+    assert body["model"] == GROQ.model and body["stream"] is True
+
+
 def test_missing_usage_leaves_tokens_unknown_not_guessed():
     body = sse(*text_events("ok"))
     recorder = Recorder({GEMINI_HOST: lambda r: httpx.Response(200, content=body)})

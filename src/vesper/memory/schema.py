@@ -95,8 +95,22 @@ _V4_COLUMNS: tuple[tuple[str, str], ...] = (("outcome", "TEXT"), ("outcome_reaso
 # destination hosts only, never matched text.
 _V5_COLUMNS: tuple[tuple[str, str], ...] = (("sensitivity_detail", "TEXT"),)
 
+# Migration 6: the Phase 3 routing decision and the cost governor's verdict. From Phase 3
+# the router chooses between a tool, an action, a model answer, a question back to the
+# person and the wish list (`route`); `propensity` is the probability of *that* choice, so
+# it must be recorded beside it, at decision time, or off-policy evaluation has nothing to
+# weight. `cost_detail` is what the governor saw and decided before any model call (the
+# estimate, month-to-date spend, the caps, cached input tokens): numbers only, never text.
+_V6_COLUMNS: tuple[tuple[str, str], ...] = (("route", "TEXT"), ("cost_detail", "TEXT"))
+
+# Migration 9: what the triage heads said (Phase 3). `task_type`, `domain` and `complexity`
+# exist since migration 1; the heads' calibrated probabilities, the other two heads and the
+# bundle that produced them (label schema, labels hash) need a column, or a prediction could
+# never be traced to the model that made it. Labels and numbers only, never text.
+_V9_COLUMNS: tuple[tuple[str, str], ...] = (("triage_detail", "TEXT"),)
+
 TRACE_COLUMNS: tuple[tuple[str, str], ...] = (
-    _V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS + _V5_COLUMNS
+    _V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS + _V5_COLUMNS + _V6_COLUMNS + _V9_COLUMNS
 )
 TRACE_COLUMN_NAMES: tuple[str, ...] = tuple(name for name, _ in TRACE_COLUMNS)
 
@@ -112,6 +126,8 @@ JSON_COLUMNS = frozenset(
         "implicit_signals",
         "side_effect_detail",
         "sensitivity_detail",
+        "cost_detail",
+        "triage_detail",
     }
 )
 
@@ -188,6 +204,40 @@ _MIGRATION_4: tuple[str, ...] = (
 _MIGRATION_5: tuple[str, ...] = (
     "ALTER TABLE traces ADD COLUMN sensitivity_detail TEXT",
     "DROP TRIGGER traces_append_only",
+    append_only_trigger_sql(
+        _names(_V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS + _V5_COLUMNS)
+    ),
+)
+
+_MIGRATION_6: tuple[str, ...] = (
+    "ALTER TABLE traces ADD COLUMN route TEXT",
+    "ALTER TABLE traces ADD COLUMN cost_detail TEXT",
+    "DROP TRIGGER traces_append_only",
+    append_only_trigger_sql(
+        _names(_V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS + _V5_COLUMNS + _V6_COLUMNS)
+    ),
+)
+
+# Migration 7: an index only. The circuit breaker reads a provider's latest attempt rows
+# before every model call (`TraceStore.recent_provider_attempts`); without an index that is
+# a scan of the whole table inside the request, growing with every trace.
+_MIGRATION_7: tuple[str, ...] = (
+    "CREATE INDEX idx_traces_executed ON traces(executed, ts) WHERE parent_id IS NOT NULL",
+)
+
+# Migration 8: indexes only, for the answer cache (memory/cache.py), which is a query over the
+# answers already here rather than a table of its own. The exact tier looks up an answered
+# model request by its words' hash; eligibility excludes answers whose cache hits were rated
+# bad or re-asked, which needs the (few) cache-hit rows without a scan of every trace.
+_MIGRATION_8: tuple[str, ...] = (
+    "CREATE INDEX idx_traces_answers ON traces(text_hash, ts) WHERE route = 'model' "
+    "AND outcome = 'answered' AND parent_id IS NULL AND is_bootstrap = 0 AND is_shadow = 0",
+    "CREATE INDEX idx_traces_cache_hits ON traces(ts) WHERE route = 'cache'",
+)
+
+_MIGRATION_9: tuple[str, ...] = (
+    "ALTER TABLE traces ADD COLUMN triage_detail TEXT",
+    "DROP TRIGGER traces_append_only",
     append_only_trigger_sql(_names(TRACE_COLUMNS)),
 )
 
@@ -197,6 +247,10 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     _MIGRATION_3,
     _MIGRATION_4,
     _MIGRATION_5,
+    _MIGRATION_6,
+    _MIGRATION_7,
+    _MIGRATION_8,
+    _MIGRATION_9,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 

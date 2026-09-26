@@ -1295,6 +1295,8 @@ status: production                  # candidate | experimental | production | re
 manifest: manifests/extractor-lora-v2.json
 ```
 
+> **Implemented (Phase 3, 2026-09-26).** `src/vesper/core/model_registry.py` holds one record per pinned model (the pins themselves stay in `core/provider_config.py`, and a test keeps the two in step). For hosted models the gate's "golden slice" is the owner's own blind `vesper compare` verdicts: at least 20 decided head-to-head picks against the incumbent, a one-sided sign test at p ≤ 0.05, and a median answer time no worse than 2× the incumbent's. The gate recommends; the owner changes the pin. Details: `documents/phase-3-state-of-the-build.md` §4.2.
+
 **Evidence grades** say how far a number can be trusted: *strong* — measured by vesper on its golden set; *moderate* — reproducible but self-reported; *weak* — model-card claims; *unknown* — nothing. Only *strong* can reach `production`.
 
 ### The admission gate for models and adapters *(rev 3)*
@@ -1738,9 +1740,9 @@ Build order inside the phase: verifier → registry → resolver → executor.
 | **Shadow execution** *(rev 2)* | Sampled 5%: also run the next tier up and log both (`is_shadow = 1`). Never performs side effects; spend counts against the budget |
 | **Propensity logging** *(rev 2)* | Record the probability of the chosen action on every routed decision, from the first day of the cascade. Cannot be reconstructed later |
 | Capability #10 | First COMPOSITE — proves all three classes cooperate |
-| **Typed requests fall through to a model** *(rev 4)* | Until here the prompt *offers* a model for a question no tool answers, and asks first. From here the router makes that choice, measured on the golden set, and `vesper gaps` stops listing the requests a model now answers |
+| **Typed requests fall through to a model** *(rev 4)* | Until here the prompt *offers* a model for a question no tool answers, and asks first. From here the router makes that choice, measured on the golden set, and `vesper gaps` stops listing the requests a model now answers. **Built 2026-09-26** (`core/router.py`; golden set v9: route accuracy 91.2%, 0 requests wrongly answered by a model) |
 | **Model registry, admission gate, your verdicts** *(rev 4)* | Section 28. The cascade order comes from `vesper compare` picks, not from one afternoon's latency |
-| **Read-only search and metadata** *(rev 4)* | `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos`, `gh.repo_info`: TOOLs (NETWORK), every fetch through `web.get` |
+| **Read-only search and metadata** *(rev 4)* | `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos`, `gh.repo_info`: TOOLs (NETWORK), every fetch through `web.get`. **Built 2026-09-26** (golden v11; live 25/25 verified) |
 | **Teaching and drafting composites** *(rev 4)* | `notes.compose` teaching mode for papers (findings, techniques, limitations, glossary, each claim tied to a section); Office composites (a model writes the markdown, a tool writes the file); content drafts from your own work, never published; model-assisted parameter extraction for Office requests |
 
 **Exit:** the system chooses correctly between tool, action and model without you specifying which, **as measured on the golden set**.

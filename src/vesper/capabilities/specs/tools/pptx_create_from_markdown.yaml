@@ -11,12 +11,18 @@
 # compose the markdown first (Phase 3, a composite over this tool), so it is an anti-example
 # here and lands on the wish list instead of producing an empty deck.
 id: pptx.create_from_markdown
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
 intent:
   description: Write a PowerPoint (.pptx) presentation from markdown text, one slide per heading
+  # Writing a file is an instruction's job (as for fs.organise): a question or a request for
+  # text is never offered it. Added 2026-09-26: golden set v10 found "summarise the key points
+  # of the slides in deck.pptx" dispatched here at 0.832, a false dispatch that anti-examples
+  # could not reach without copying the entry (they subtract only when closer than the best
+  # example, which is 0.832 here).
+  mood: instruction
   examples:
     - turn this markdown into a powerpoint presentation
     - make slides out of the markdown above

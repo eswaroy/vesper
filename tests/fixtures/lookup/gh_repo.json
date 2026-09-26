@@ -1,0 +1,13 @@
+{
+  "full_name": "example/fast-web",
+  "description": "An invented web framework for a test fixture.",
+  "stargazers_count": 5400,
+  "forks_count": 300,
+  "open_issues_count": 42,
+  "language": "Rust",
+  "license": {"spdx_id": "MIT"},
+  "default_branch": "main",
+  "pushed_at": "2026-09-01T12:00:00Z",
+  "archived": false,
+  "topics": ["web", "framework"]
+}

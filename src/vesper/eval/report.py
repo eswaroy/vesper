@@ -9,7 +9,10 @@ from vesper.eval.runner import (
     EXTRACTION_FAILED,
     FALSE_DISPATCH,
     MISSED,
+    MODEL_ANSWERED,
+    UNANSWERED,
     WRONG_CAPABILITY,
+    WRONG_ROUTE,
     EvalReport,
 )
 
@@ -19,6 +22,9 @@ _OUTCOME_LABEL = {
     FALSE_DISPATCH: "false dispatch",
     MISSED: "missed",
     CLARIFIED: "asked instead",
+    MODEL_ANSWERED: "model answered",
+    UNANSWERED: "not answered",
+    WRONG_ROUTE: "wrong route",
 }
 
 
@@ -38,6 +44,20 @@ def format_report(report: EvalReport) -> str:
         f"  refusal accuracy      {_pct(report.refusal_accuracy)}   "
         f"({_count(report.negatives, lambda r: r.routed_correctly)}/{len(report.negatives)})",
         f"  asked to clarify      {_pct(report.clarify_rate)}",
+    ]
+    if report.route_results:
+        routes = ", ".join(f"{name} {n}" for name, n in sorted(report.route_counts().items()))
+        lines += [
+            "",
+            f"  route accuracy        {_pct(report.route_accuracy)}   "
+            f"({_count(report.route_results, lambda r: bool(r.route_correct))}"
+            f"/{len(report.route_results)})   tool, action, model, clarify or the wish list",
+            f"  routes chosen         {routes}",
+            f"  model answered wrongly {len(report.model_answered):3}   "
+            "(a model answering a tool's, an action's or the wish list's request)",
+            f"  model's job unanswered {len(report.unanswered):3}   (sent to the wish list)",
+        ]
+    lines += [
         f"  resolve latency       p50 {resolve_p50:.2f} ms   p95 {resolve_p95:.2f} ms",
     ]
 
@@ -67,6 +87,9 @@ def format_report(report: EvalReport) -> str:
             expected = result.entry.capability or result.entry.verdict
             got = result.capability or result.verdict
             label = _OUTCOME_LABEL.get(result.outcome, result.outcome)
+            if result.routed_correctly and result.route_correct is False:
+                label = _OUTCOME_LABEL.get(result.route_outcome, result.route_outcome)
+                expected, got = f"route {result.expected_route}", f"route {result.route}"
             if result.entry.id in report.known_misses:
                 label = f"{label} (known)"
             if result.executed_correctly is False:

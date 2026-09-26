@@ -13,7 +13,9 @@ first, plainest form, so the owner can see what to build next from day one.
 Three kinds of thing are told apart, because they are fixed differently:
 
 - **do** — an instruction vesper has no capability for: a tool or an action to build.
-- **ask** — a question or a request for text: a model's job (Phase 3), not a tool.
+- **ask** — a question or a request for text: a model's job. From Phase 3 the router sends
+  these to a model, so they end ``answered`` and leave the list; the ones still here were
+  asked before that, or with no key to answer them.
 - **blocked** — a capability fits but cannot run here now (offline, sensitivity, a key).
 
 And two signals say what kind of fix it is: a *near miss* (the closest capability scored
@@ -34,7 +36,7 @@ TEXT_PREVIEW = 100
 DO, ASK, BLOCKED = "do", "ask", "blocked"
 KIND_TITLES = {
     DO: "Things you asked for that vesper cannot do yet",
-    ASK: "Questions and writing requests with no tool (a model's job, from Phase 3)",
+    ASK: "Questions and writing requests: a model's job, but none answered (no key, or older)",
     BLOCKED: "Capabilities that exist but could not run",
 }
 
@@ -140,7 +142,7 @@ def suggest(text: str, kind: str) -> str:
     from vesper.safety.side_effects import classify, rank
 
     if kind == ASK:
-        return "MODEL: a plain answer (needs the Phase 3 cascade)"
+        return "MODEL: a plain answer (the router sends these to a model from Phase 3)"
     if kind == BLOCKED:
         return "no new capability: something stops an existing one running here"
     level = classify(text).level

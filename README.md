@@ -55,8 +55,16 @@ vesper> :gaps               what you asked for that vesper cannot do yet
 
 It is the same request path as typing `vesper "..."`, loaded once, so every request after the first
 starts warm. Ratings (`:good`, `:bad`), `:ask <question>` (a hosted model, free tier: nothing
-private), `:models` and `:compare <question>` work in place. A question no tool answers is offered
-to a model, and it asks first.
+private), `:models` and `:compare <question>` work in place.
+
+**A question no tool answers is answered by a model** (Phase 3): `vesper "what is the time
+complexity of binary search"` streams the answer from the free-tier model, after the same
+sensitivity gate and cost governor as `vesper ask`. An instruction nothing does ("install pandas
+for me") is never handed to a model: it is noted on your wish list. `--dry-run` says which it
+would be and sends nothing. The same question asked again later (or put another way) is
+answered from the earlier answer, instantly, unless it is time-sensitive ("latest", "today",
+prices...); `--fresh` asks the model again, and `vesper cache` shows how often a reused answer
+was wrong.
 
 **Nothing it cannot do is lost.** A request that no capability handles says so, is noted, and shows
 up in the wish list, whether typed as one command or at the prompt (spoken requests will land there
@@ -103,6 +111,15 @@ back everything except opening a program):
 & $vesper 'replace "colour" with "color" in report.docx on my desktop'   # says how many places
 ```
 
+**"Make me a presentation about the water cycle"** writes a real deck (Phase 3): a model
+composes the slides' text (only the topic leaves the machine), pandoc builds the `.pptx`, and
+both are checked before you see it. `--out .` copies it where you are.
+
+**Search, read-only**: "search arxiv for papers about speculative decoding", "search github for
+note taking apps", "find embedding models on hugging face", "tell me about pallets/flask on
+github", "is BAAI/bge-small-en-v1.5 available as safetensors". Only your search words leave the
+machine; nothing is downloaded or cloned.
+
 Seven tools work on text and files: `doc.convert`, `pdf.extract_text`, `docx.create_from_markdown`,
 `pptx.create_from_markdown` (markdown text to a slide deck, one slide per heading, checked against
 the markdown), `text.diff_and_merge`, `code.context_bundle` and `env.diagnose_error` — paste a
@@ -127,6 +144,10 @@ back as a question. Results are written under `data/runs/` and reported by path;
 Get-Content notes.txt | .venv\Scripts\vesper.exe ask        # question from a pipe
 .venv\Scripts\vesper.exe rate good                          # or: rate bad [--trace <id>]
 ```
+
+Every model call passes a cost governor first ($20 a month, $0.15 a request; both providers are
+free tiers today, so it has nothing to refuse yet). `vesper cost` shows this month's spend
+against the budget, by tier, model and day.
 
 Your providers are **free tiers**: Google may use what you send and humans may review it. vesper refuses questions containing credentials, card/Aadhaar/PAN/SSN numbers, email addresses or phone numbers (exit code 3, nothing sent). It cannot yet recognise private matters written in plain words — don't ask about anything confidential. Every question is logged to `data/traces.sqlite` on this machine.
 

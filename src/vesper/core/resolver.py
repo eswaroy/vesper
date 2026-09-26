@@ -167,7 +167,11 @@ class Resolver:
         # it: "how should I organise my downloads" asks for words, and by the level
         # definition changes nothing. Excluded from triggers, ranking and the
         # unavailable check alike, so it is neither dispatched nor reported as blocked.
-        self._unsuited = _unsuited_for(text, self.registry.specs)
+        # A capability that needs a named thing (intent.needs: "psf/requests") is not offered
+        # for a request that names none ("clone the flask repository").
+        by_mood = _unsuited_for(text, self.registry.specs)
+        unnamed = _unnamed_for(text, self.registry.specs)
+        self._unsuited = by_mood | unnamed
         available = [
             spec
             for spec in self.registry.available(
@@ -182,12 +186,18 @@ class Resolver:
             text, vector, ranked, available_ids, offline, sensitivity, secrets
         )
         if self._unsuited and resolution.verdict is not Verdict.DISPATCH:
-            resolution = replace(
-                resolution,
-                reason=resolution.reason
-                + f" ({', '.join(sorted(self._unsuited))} not offered: the request reads as a "
-                "question, not an instruction)",
-            )
+            notes = []
+            if by_mood:
+                notes.append(
+                    f"{', '.join(sorted(by_mood))} not offered: the request reads as a "
+                    "question, not an instruction"
+                )
+            if unnamed:
+                notes.append(
+                    f"{', '.join(sorted(unnamed))} not offered: the request names no "
+                    "owner/name or address for it"
+                )
+            resolution = replace(resolution, reason=resolution.reason + f" ({'; '.join(notes)})")
         return _with_duration(resolution, started)
 
     # ------------------------------------------------------------------ stages
@@ -324,6 +334,7 @@ class Resolver:
             spec
             for spec in self.registry.specs
             if spec.status is Status.ACTIVE
+            and not spec.intent.step_only
             and spec.id not in available_ids
             and spec.id not in self._unsuited
         ]
@@ -333,6 +344,20 @@ class Resolver:
         if not matches or matches[0].score < self.thresholds.direct:
             return None
         return matches[0]
+
+
+def _unnamed_for(text: str, specs: Iterable[CapabilitySpec]) -> frozenset[str]:
+    """Capabilities whose ``intent.needs`` the request does not name (rules, under 1 ms)."""
+    wanting = [spec for spec in specs if spec.intent.needs]
+    if not wanting:
+        return frozenset()
+    from vesper.core.parameters import named_in_request
+
+    return frozenset(
+        spec.id
+        for spec in wanting
+        if not all(named_in_request(spec, name, text) for name in spec.intent.needs)
+    )
 
 
 def _unsuited_for(text: str, specs: Iterable[CapabilitySpec]) -> frozenset[str]:

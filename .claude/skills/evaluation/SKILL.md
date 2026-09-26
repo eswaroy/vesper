@@ -154,6 +154,12 @@ These require the trace store, the eval harness and the replay harness to exist 
 
 ---
 
+## 8a. Phase 3: route accuracy (golden set v9)
+
+From version 9 every golden entry the resolver should not dispatch names its **`route`**: `model` (a question or a request for text) or `wish` (an instruction nothing does: never a model). A dispatch entry's route is its capability's class. `vesper eval` prints **route accuracy** (the Phase 3 exit number) with its asymmetric counterpart, **"model answered wrongly"** (a model answering a tool's, an action's or the wish list's request: a regression), and "model's job unanswered" (sent to the wish list: counted, cautious). Asking to clarify stays cautious, never a regression. Scoring the router makes no model call: `core/router.decide_route` is rules. Results: `documents/golden-set-phase-1.md`, version 9.
+
+**Answer cache (Phase 3):** `vesper cache` reports hits with the false-hit rate beside them (a hit then rated bad or re-asked); `vesper eval` gates on a synthetic measure of the staleness rules (`eval/cache.py`: every time-sensitive question refused, every number/quote/identifier look-alike pair told apart). Cache hits are `route = cache`, never counted as tool coverage.
+
 ## 9. Guardrails
 
 - No behavioural change ships without a golden-set number

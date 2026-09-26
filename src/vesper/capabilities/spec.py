@@ -90,6 +90,9 @@ SCHEMA_SOURCES = frozenset(
         "folder_in_request",
         "choice_in_request",
         "term_in_request",
+        "topic_in_request",  # what a composed document is about: quoted, or after "about"/"on"
+        "query_in_request",  # what to search for: quoted, or after "for"/"about"/"on"
+        "repo_id_in_request",  # an owner/name, written or read from a github/huggingface address
         "url_in_request",
         "paper_in_request",
         "existing_path_in_request",  # a file or folder that is there: written, or "my downloads"
@@ -110,6 +113,7 @@ SCHEMA_SOURCES = frozenset(
 # is bookkeeping a person need not read, such as where the undo journal lives.
 SCHEMA_DISPLAYS = frozenset(
     {
+        "results",  # search listings: title, link, one line of detail (Phase 3)
         "paragraph",
         "statements",
         "commands",
@@ -126,6 +130,9 @@ SCHEMA_DISPLAYS = frozenset(
 
 # Which requests a capability is offered for (see Intent.mood).
 INTENT_MOODS = frozenset({"any", "instruction"})
+# Sources `intent.needs` may use: they read the request's words alone (no disk, no session),
+# so the resolver can ask them within its budget.
+NEEDS_SOURCES = frozenset({"repo_id_in_request", "url_in_request"})
 
 MIN_INTENT_EXAMPLES = 3  # the skill asks for 5-10; below three, matching is a coin flip
 
@@ -189,6 +196,13 @@ class Intent:
     # resolver offers the capability only when the request contains an instruction
     # (the side-effect module's mood reader). "any": the default, every request.
     mood: str = "any"
+    # True: reachable only as a step of a COMPOSITE, never offered to a request on its own
+    # (Phase 3). A MODEL step that writes a deck's markdown must not take "write me a plan".
+    step_only: bool = False
+    # Parameters the request itself must name before the capability is offered (Phase 3):
+    # a lookup of one named thing ("psf/requests") is not offered for "clone the flask repo",
+    # which names none. Each must have a text-only rule source (NEEDS_SOURCES).
+    needs: tuple[str, ...] = ()
 
     @property
     def positive_texts(self) -> tuple[str, ...]:
@@ -273,7 +287,8 @@ class CapabilitySpec:
     # ------------------------------------------------------------------ views
     @property
     def resolvable(self) -> bool:
-        return self.status in RESOLVABLE_STATUSES
+        """Can a request reach it? Never a step-only capability, whatever its status."""
+        return self.status in RESOLVABLE_STATUSES and not self.intent.step_only
 
     @property
     def required_params(self) -> tuple[str, ...]:
@@ -348,6 +363,17 @@ class CapabilitySpec:
         max_sensitivity = _enum(
             data.get("max_sensitivity", fallback.value), Sensitivity, "max_sensitivity", problems
         )
+
+        properties = input_schema.get("properties", {}) if isinstance(input_schema, Mapping) else {}
+        for name in intent.needs:
+            source = (properties.get(name) or {}).get("source") or (
+                "url_in_request" if (properties.get(name) or {}).get("format") == "url" else None
+            )
+            if source not in NEEDS_SOURCES:
+                problems.add(
+                    f"intent.needs: {name!r} must be a parameter read from the words alone "
+                    f"({', '.join(sorted(NEEDS_SOURCES))})"
+                )
 
         handler, steps = _executable(data, capability_class, problems)
         egress = _egress(data.get("egress"), requires_network, handler, problems)
@@ -454,7 +480,9 @@ def _intent(value: Any, problems: _Problems) -> Intent:
         problems.add("intent is required and must be a mapping")
         return Intent("", ())
 
-    unknown = set(value) - {"description", "examples", "anti_examples", "triggers", "mood"}
+    unknown = set(value) - {
+        "description", "examples", "anti_examples", "triggers", "mood", "step_only", "needs",
+    }  # fmt: skip
     if unknown:
         problems.add(f"intent: unknown field(s): {', '.join(sorted(unknown))}")
 
@@ -490,7 +518,14 @@ def _intent(value: Any, problems: _Problems) -> Intent:
     if mood not in INTENT_MOODS:
         problems.add(f"intent.mood must be one of {', '.join(sorted(INTENT_MOODS))}, not {mood!r}")
         mood = "any"
-    return Intent(description, examples, anti, tuple(triggers), mood)
+    step_only = value.get("step_only", False)
+    if not isinstance(step_only, bool):
+        problems.add("intent.step_only must be true or false")
+        step_only = False
+    if step_only and triggers:
+        problems.add("intent: a step_only capability cannot have triggers (nothing requests it)")
+    needs = _str_tuple(value.get("needs", ()), "intent.needs", problems)
+    return Intent(description, examples, anti, tuple(triggers), mood, step_only, needs)
 
 
 def _schema(
@@ -542,6 +577,17 @@ def _schema(
                 f"({', '.join(sorted(SCHEMA_SOURCES))}) — a typo here silently disables "
                 "rule-based extraction"
             )
+        prop_extract = prop.get("extract")
+        if prop_extract is not None:
+            from vesper.core.extractor import EXTRACT_MODEL, model_extractable
+
+            if prop_extract != EXTRACT_MODEL:
+                problems.add(f"{where}.extract must be {EXTRACT_MODEL!r}, not {prop_extract!r}")
+            elif not model_extractable(prop):
+                problems.add(
+                    f"{where}.extract: a model may never read a path, a folder or an address, "
+                    "and only text or numbers"
+                )
         if prop.get("must_exist") and prop_format not in {"file-path", "dir-path"}:
             problems.add(f"{where}.must_exist needs format file-path or dir-path")
         if "enum" in prop:

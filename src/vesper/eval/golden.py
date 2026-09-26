@@ -20,6 +20,11 @@ GOLDEN_DIR = Path(__file__).parent / "golden"
 DEFAULT_GOLDEN = GOLDEN_DIR / "phase-1.yaml"
 FIXTURE_PREFIX = "fixture:"
 VERDICTS = frozenset({"dispatch", "clarify", "no_capability"})
+# Where the router should send a request (core/enums.Route, core/router.py). From version 9 every
+# entry the resolver should not dispatch names one; a dispatch entry's route is its capability's
+# class and is not written out.
+ROUTES = frozenset({"model", "wish", "clarify"})
+ROUTE_REQUIRED_FROM = 9
 
 
 class GoldenSetError(ValueError):
@@ -44,6 +49,7 @@ class GoldenEntry:
     from_request: bool = False  # parameters must come out of the request text itself
     provenance: str = ""
     note: str = ""
+    route: str | None = None  # model | wish | clarify, for entries nothing should dispatch
 
     @property
     def executes(self) -> bool:
@@ -94,8 +100,9 @@ def load_golden(path: Path | str = DEFAULT_GOLDEN, *, home: Path | None = None) 
     problems: list[str] = []
     entries: list[GoldenEntry] = []
     seen: set[str] = set()
+    version = int(document.get("version", 1))
     for position, raw in enumerate(raw_entries, start=1):
-        entry, entry_problems = _parse_entry(raw, position, home)
+        entry, entry_problems = _parse_entry(raw, position, home, version)
         problems.extend(entry_problems)
         if entry is None:
             continue
@@ -121,7 +128,7 @@ def load_golden(path: Path | str = DEFAULT_GOLDEN, *, home: Path | None = None) 
     return GoldenSet(
         entries=tuple(entries),
         source=source,
-        version=int(document.get("version", 1)),
+        version=version,
         capabilities=tuple(document.get("capabilities_at_time_of_writing") or ()),
         home=home,
         known_misses=frozenset(known_misses),
@@ -156,7 +163,9 @@ def check_against_registry(golden: GoldenSet, registry) -> list[str]:
 
 
 # ------------------------------------------------------------------ parsing
-def _parse_entry(raw: Any, position: int, home: Path) -> tuple[GoldenEntry | None, list[str]]:
+def _parse_entry(
+    raw: Any, position: int, home: Path, version: int = 1
+) -> tuple[GoldenEntry | None, list[str]]:
     where = f"entry {position}"
     if not isinstance(raw, dict):
         return None, [f"{where} is not a mapping"]
@@ -182,6 +191,13 @@ def _parse_entry(raw: Any, position: int, home: Path) -> tuple[GoldenEntry | Non
         problems.append(f"{where}: a dispatch entry must name the capability it should reach")
     if verdict == "no_capability" and capability:
         problems.append(f"{where}: a no_capability entry must not name a capability")
+    route = expect.get("route")
+    if route is not None and route not in ROUTES:
+        problems.append(f"{where}: route must be one of {sorted(ROUTES)}, got {route!r}")
+    if route is not None and verdict == "dispatch":
+        problems.append(f"{where}: a dispatch entry's route is its capability's class")
+    if route is None and verdict != "dispatch" and version >= ROUTE_REQUIRED_FROM:
+        problems.append(f"{where}: from version {ROUTE_REQUIRED_FROM} every entry names its route")
 
     params, from_request, param_problems = _parse_execute(raw.get("execute"), where, verdict, home)
     problems.extend(param_problems)
@@ -197,6 +213,7 @@ def _parse_entry(raw: Any, position: int, home: Path) -> tuple[GoldenEntry | Non
             from_request=from_request,
             provenance=str(raw.get("provenance", "")),
             note=str(raw.get("note", "")),
+            route=route,
         ),
         [],
     )

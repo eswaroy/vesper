@@ -11,8 +11,10 @@ import sys
 from vesper import __version__
 from vesper.cli import analyze as analyze_cli
 from vesper.cli import ask as ask_cli
+from vesper.cli import cache as cache_cli
 from vesper.cli import capabilities as capabilities_cli
 from vesper.cli import compare as compare_cli
+from vesper.cli import cost as cost_cli
 from vesper.cli import eval as eval_cli
 from vesper.cli import gaps as gaps_cli
 from vesper.cli import importer as import_cli
@@ -23,6 +25,7 @@ from vesper.cli import request as request_cli
 from vesper.cli import secrets as secrets_cli
 from vesper.cli import shell as shell_cli
 from vesper.cli import store as store_cli
+from vesper.cli import triage as triage_cli
 from vesper.cli import undo as undo_cli
 from vesper.cli import usage as usage_cli
 
@@ -43,8 +46,10 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", metavar="<command>")
     analyze_cli.register(subparsers)
     ask_cli.register(subparsers)
+    cache_cli.register(subparsers)
     capabilities_cli.register(subparsers)
     compare_cli.register(subparsers)
+    cost_cli.register(subparsers)
     eval_cli.register(subparsers)
     gaps_cli.register(subparsers)
     import_cli.register(subparsers)
@@ -55,6 +60,7 @@ def build_parser() -> argparse.ArgumentParser:
     secrets_cli.register(subparsers)
     shell_cli.register(subparsers)
     store_cli.register(subparsers)
+    triage_cli.register(subparsers)
     undo_cli.register(subparsers)
     usage_cli.register(subparsers)
     return parser
