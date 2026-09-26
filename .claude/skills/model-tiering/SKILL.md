@@ -174,6 +174,23 @@ Measured realities that shaped this — do not "simplify" them away:
 - Provider failover is **not** escalation: `escalated` stays empty. Escalation means a quality-driven move up a tier (Phase 3).
 - Phase 0 cost is `0.0` because both providers are free tiers. Before any paid key is used, add pricing to `ProviderConfig` and the Phase 3 governor.
 
+### Phase 3 additions
+
+| Piece | Where | Rule |
+|---|---|---|
+| Pricing | `ProviderConfig.pricing` (`Pricing`: input, cached input, output, $/M tokens) | Both providers are `FREE`. A paid provider with no prices is refused at construction |
+| Cost governor | `core/governor.py`, stage 11 of `orchestrator.ask` | Runs before every model call. Input estimate = UTF-8 bytes + 8/message (an upper bound: byte-level BPE), output = the call's `max_tokens` or 2,048. Month-to-date = `TraceStore.spend_since` over `traces_costed` (one ledger, no second table). `LOCAL_ONLY` at 100% turns paid providers off; `REFUSE` stops all model calls; `ASK` is not built. Verdict in `cost_detail` |
+| Prompt caching | `Completion.cached_tokens_in`, from `usage.prompt_tokens_details.cached_tokens` | The providers cache prefixes themselves; vesper orders prompts stable-first and bills cached tokens at the cached price |
+| `vesper cost` | `cli/cost.py` | Month-to-date by tier, model and day; read-only, counts and dollars only |
+| Model registry | `core/model_registry.py` (`MODELS`, `ladder`, `next_rung`) | One record per model: rung, evidence grade, status. Pins stay in `provider_config.py`; `check_consistent()` keeps them in step. Ladder: flash-lite (1), gpt-oss-120b (2) |
+| Admission gate | `model_registry.admit` | The owner's `vesper compare` verdicts: ≥ 20 decided head-to-head, one-sided sign test p ≤ 0.05, median time ≤ 2× the incumbent's. **Recommends only**; the owner changes the pin |
+| Circuit breaker | `cascade.TraceBreaker` | 3 consecutive failed calls → skipped for 120 s, then half-open. Memory = attempt rows (`error_kind` in `params_json`), so it survives between one-shot commands |
+| Verified cascade | `cascade.run_verified(ladder, messages, check)` | For output a program uses: nothing shown until `check` passes; repair once at the same rung, then escalate exactly one rung; transport failures are failover, not escalation |
+
+**The router** (`core/router.py`, Phase 3) is where a typed request becomes a model call at all: only a question or a request for text that no capability takes, at level NETWORK or below. An instruction nothing does is never answered by a model. The model path is `orchestrator._answer_with_model`, shared by `vesper ask`, the one-shot request and the shell, so every model answer passes the same sensitivity refusal, governor, breaker, policy and shadow sampling.
+
+**Owner's decision (2026-09-26): no paid frontier yet.** The Phase 3 cascade is the two free models, `gemini-3.5-flash-lite` escalating one rung to `openai/gpt-oss-120b`. A paid frontier is added only when escalation data shows the free upper tier falls short, and needs the owner's yes.
+
 ## 9. Guardrails
 
 - No generative model on stages 1-6 or 10-11 of the lifecycle (invariant 5)

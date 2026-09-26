@@ -194,3 +194,35 @@ def test_the_committed_set_exercises_the_whole_typed_path():
     typed = [entry for entry in golden.entries if entry.from_request]
     assert len(typed) >= 3
     assert all(entry.params is None for entry in typed)
+
+
+def test_from_version_9_every_non_dispatch_entry_names_its_route(tmp_path):
+    document = {**VALID, "version": 9}
+    with pytest.raises(GoldenSetError, match="names its route"):
+        load_golden(write(tmp_path, document), home=tmp_path)
+    document["entries"][1] = {**VALID["entries"][1],
+                              "expect": {"verdict": "no_capability", "route": "model"}}  # fmt: skip
+    assert load_golden(write(tmp_path, document), home=tmp_path).entries[1].route == "model"
+
+
+@pytest.mark.parametrize(
+    ("expect", "message"),
+    [
+        ({"verdict": "no_capability", "route": "maybe"}, "route must be one of"),
+        ({"verdict": "dispatch", "capability": "doc.convert", "route": "tool"},
+         "route is its capability's class"),
+    ],
+)  # fmt: skip
+def test_a_bad_route_is_refused(tmp_path, expect, message):
+    document = {"version": 9, "entries": [{"id": "x", "request": "r", "expect": expect}]}
+    with pytest.raises(GoldenSetError, match=message):
+        load_golden(write(tmp_path, document), home=tmp_path)
+
+
+def test_the_committed_set_names_a_route_for_every_entry_nothing_should_dispatch():
+    golden = load_golden(DEFAULT_GOLDEN)
+    assert golden.version >= 9
+    negatives = [e for e in golden.entries if not e.is_positive]
+    assert negatives and all(e.route in {"model", "wish"} for e in negatives)
+    assert sum(e.route == "model" for e in negatives) >= 20
+    assert sum(e.route == "wish" for e in negatives) >= 8

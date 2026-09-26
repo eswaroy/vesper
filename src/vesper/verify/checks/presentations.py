@@ -64,3 +64,43 @@ def pptx_matches_its_markdown(
 def _normalise(text: str) -> str:
     """Compare meaning, not markup."""
     return " ".join(_EMPHASIS.sub("", text).split())
+
+
+MIN_SLIDES, MAX_SLIDES = 3, 12
+
+
+@check("slide_outline_is_usable")
+def slide_outline_is_usable(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """A model's slide markdown, before a deck is written from it (model.compose_slides).
+
+    Read with pandoc's own parser, as the deck will be: a title and 3 to 12 slides, and the
+    topic's own words somewhere in it (a deck about something else is not this deck). Every
+    failure is repairable: the model is told what was wrong and asked once more.
+    """
+    from vesper.capabilities.errors import CapabilityError
+    from vesper.capabilities.models.slides import topic_words
+    from vesper.capabilities.tools.presentations import plan_slides
+
+    markdown = result.get("markdown")
+    if not isinstance(markdown, str) or not markdown.strip():
+        return CheckResult.failed("no markdown came back", repairable=True)
+    try:
+        plan = plan_slides(markdown)
+    except CapabilityError as error:
+        return CheckResult.failed(str(error), repairable=True)
+    slides = max(0, len(plan.titles) - 1)  # the first title is the deck's own
+    if not MIN_SLIDES <= slides <= MAX_SLIDES:
+        return CheckResult.failed(
+            f"it makes {slides} slide(s); a deck needs {MIN_SLIDES} to {MAX_SLIDES}, each a "
+            "'## ' heading with bullet points",
+            repairable=True,
+        )
+    wanted = topic_words(str(params.get("topic", "")))
+    if wanted and not wanted & plan.words:
+        return CheckResult.failed(
+            f"none of the topic's words ({', '.join(sorted(wanted))}) appear in the slides",
+            repairable=True,
+        )
+    return CheckResult.ok(f"a title and {slides} slides, on the topic")

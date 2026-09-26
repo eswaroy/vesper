@@ -221,6 +221,11 @@ def _add_arguments(parser: argparse.ArgumentParser) -> None:
         help="answer yes to the confirmation, where one may be pre-approved "
         "(never for irreversible work, which always asks at a terminal)",
     )
+    parser.add_argument(
+        "--fresh",
+        action="store_true",
+        help="ask a model again rather than reuse an earlier answer from the cache",
+    )
     parser.set_defaults(handler=cmd_request)
 
 
@@ -251,6 +256,7 @@ def cmd_request(args: argparse.Namespace) -> int:
                 dry_run=args.dry_run,
                 deliver_to=deliver_to,
                 pre_approved=args.yes,
+                fresh=args.fresh,
             )
     except SessionError as error:
         print(f"error: {error}", file=sys.stderr)
@@ -267,13 +273,22 @@ def run_in_session(
     pre_approved: bool = False,
     confirm: Any = None,
     disambiguator: Any = None,
+    answerer: Any = None,
+    fresh: bool = False,
 ) -> Any:
     """Hand one request to the request path with a loaded session's parts.
 
     The one-shot command and the interactive shell both come through here, so a request
-    means the same thing whichever way it arrived.
+    means the same thing whichever way it arrived. A question no tool answers goes to a
+    model (the router decides, Phase 3); its answer streams to the terminal as it arrives.
     """
+    from vesper.cli.ask import _print_piece
+    from vesper.cli.session import model_answerer
     from vesper.core.orchestrator import run_request
+    from vesper.memory.cache import AnswerCache
+
+    if answerer is None:
+        answerer = model_answerer(session, _print_piece)
 
     return run_request(
         text,
@@ -291,7 +306,18 @@ def run_in_session(
         confirm=confirm or AskToConfirm(),
         pre_approved=pre_approved,
         entry_point=session.entry_point,
+        answerer=answerer,
+        cache=_session_cache(session, AnswerCache),
+        fresh=fresh,
+        triage=getattr(session, "triage", None),
     )
+
+
+def _session_cache(session: Any, factory: Any) -> Any:
+    """The session's one answer cache, so the shell builds its semantic index only once."""
+    if getattr(session, "cache", None) is None:
+        session.cache = factory(session.store)
+    return session.cache
 
 
 # ------------------------------------------------------------------ what the person sees
@@ -304,6 +330,9 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
         print(line, file=sys.stderr)
 
     resolution = outcome.resolution
+
+    if _routed_to_a_model(outcome):
+        return _report_model(outcome, note, short)
 
     if outcome.status == "no_capability":
         print(f"Nothing here does that.\n  {resolution.reason}")
@@ -396,6 +425,57 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
     _print_success(outcome, spec, args)
     note(f"-- {spec.id} | {execution.duration_ms:.0f} ms | verified | trace {short}")
     return 0
+
+
+EXIT_BLOCKED = 3
+EXIT_CANCELLED = 130
+
+
+def _routed_to_a_model(outcome: Any) -> bool:
+    from vesper.core.enums import Route
+
+    route = getattr(outcome, "route", None)
+    return (
+        route is not None
+        and route.route is Route.MODEL
+        and (outcome.answer is not None or outcome.status in {"dry_run", "answered"})
+    )
+
+
+def _report_model(outcome: Any, note: Any, short: str) -> int:
+    """A request the router sent to a model: the answer has already streamed."""
+    from vesper.cli.ask import PRIVACY_NOTE, _summary
+
+    answer = outcome.answer
+    if outcome.status == "answered" and answer is None:  # served from the answer cache
+        print(flush=True)
+        note(
+            f"-- an earlier answer, from the cache | trace {short} | "
+            "`vesper rate bad` if it no longer holds; --fresh asks a model again"
+        )
+        return 0
+    if outcome.status == "dry_run":
+        from vesper.core.model_registry import ladder
+
+        order = " -> ".join(c.executed_id for c in ladder())
+        print(f"No tool does this, so a model would answer it ({order}). Nothing was sent.")
+        note(f"[trace {short}]")
+        return 0
+    cascade = answer.cascade
+    if outcome.status == "answered" and cascade and cascade.completion:
+        if not cascade.completion.text.endswith("\n"):
+            print(flush=True)
+        note(_summary(cascade, short) + " | no tool does this, so a model answered")
+        return 0
+    if outcome.status == "blocked":
+        note(f"Not sent to any model: {outcome.reason}\n{PRIVACY_NOTE}  [trace {short}]")
+        return EXIT_BLOCKED
+    if outcome.status == "cancelled":
+        note(f"\nCancelled.  [trace {short}]")
+        return EXIT_CANCELLED
+    error = outcome.reason or (cascade.error if cascade else "no provider answered")
+    note(f"\nerror: no model answered. {error}  [trace {short}]")
+    return EXIT_FAILED
 
 
 def _print_success(outcome: Any, spec: Any, args: argparse.Namespace) -> None:
@@ -520,6 +600,14 @@ def _print_displayed(display: str, value: Any) -> None:
         for item in value:
             via = f" with {item['via']}" if item.get("via") else ""
             print(f"    {item.get('target')}{via}")
+        return
+    if display == "results":
+        print(f"\n  Found {len(value)}:" if value else "\n  Nothing found.")
+        for number, item in enumerate(value, start=1):
+            print(f"  {number:>2}. {item.get('title')}")
+            if item.get("detail"):
+                print(f"      {item.get('detail')}")
+            print(f"      {item.get('url')}")
         return
     if display == "skipped":
         print(f"\n  Not changed ({len(value)}):")

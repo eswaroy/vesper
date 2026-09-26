@@ -10,7 +10,7 @@
 # Refused, with the reason: .doc and .docm, a document open in Word (its ~$ lock file), a
 # document with tracked changes, macros or embedded objects, an empty text.
 id: docx.append_text
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 
@@ -53,6 +53,7 @@ input_schema:
     text:
       type: string
       source: appended_text_in_request  # quoted, or after "saying" / "that says", or before "to <file>.docx"
+      extract: model  # when the rules find no text, a model may copy it from the words (Phase 3)
 
 output_schema:
   type: object

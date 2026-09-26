@@ -173,6 +173,10 @@ The triage bundle's labels come from **1000 frontier-labelled traces, hand-corre
 
 ---
 
+## 8a. As built: the triage heads (Phase 3)
+
+`triage/heads.py`: multinomial logistic regression per head on the frozen bge-small vectors already in the trace store; **temperature scaling** on a separate calibration split (a single scalar per head, fitted by NLL); dev-split accuracy, macro-F1, ECE before and after calibration, and the rarest class against a minimum of 50; a learning curve by batches of 200 decides when to stop labelling. Saved as **JSON weights, never a pickle**, with schema, labels hash and commit. The split (`triage/pool.py`) is fixed by the text hash and a frozen salt before any text is read; the held-out split is refused by `train`. Pool members are NORMAL only.
+
 ## 9. Guardrails
 
 - Frozen embeddings + linear/GBT head is the default; justify anything heavier with an ablation

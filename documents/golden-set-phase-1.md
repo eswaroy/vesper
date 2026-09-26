@@ -149,6 +149,116 @@ false dispatch 0.0%, refusal 82.6% (19/23), clarify 6.7%, 15/15 executed and ver
 calls. The seven failures are the same seven as version 7. **Numbers before and after this change
 are not a like-for-like comparison.** Record: `documents/capability-expansion.md`, Batch 3.
 
+## Version 9 — 2026-09-26, Phase 3: the router (a changed instrument)
+
+Phase 3's exit is that vesper chooses between a tool, an action and a model without being told
+which, so the golden set now scores that choice. **Every entry nothing should dispatch names
+its `route`**: `model` (a question or a request for text: a model answers it) or `wish` (an
+instruction nothing here does: noted on the wish list, **never** answered by a model). A
+dispatch entry's route is its capability's class (`tool`, `action`) and is not written out.
+The verdicts did not change: no TOOL may take a `model` entry. The design was approved by the
+owner on 2026-09-26; every expectation was written before the first run.
+
+| Change | Entries |
+|---|---|
+| `route: model` added to existing negatives | `neg-01 02 03 05 06 07 08 10 11 15 17 18 20 21 22 23 24 26` |
+| `route: wish` added to existing negatives | `neg-04 09 16 19 25` |
+| New model-route entries (generic phrasings, not from the history) | `mdl-01..08` |
+| New wish-route negatives | `wsh-01..05` (delete temp files, email a report, shut down, play music, empty the Recycle Bin) |
+| New known miss | `neg-06`, predicted before the run (below) |
+
+102 entries (66 dispatch, 36 not). **Numbers before and after this change are not a
+like-for-like comparison.**
+
+| | Version 8 | Version 9 |
+|---|---|---|
+| Routing accuracy (capability verdicts) | 92.1% (82/89) | 92.2% (94/102) |
+| Recall@1 | 95.5% (63/66) | 95.5% (63/66) |
+| **False dispatch** | 0.0% | **0.0%** |
+| Refusal accuracy | 82.6% (19/23) | 86.1% (31/36) |
+| Asked to clarify | 6.7% | 6.9% |
+| **Route accuracy** (the Phase 3 exit number) | 95.5% (63/66, dispatch entries only) | **91.2% (93/102)** |
+| **A model answered what it should not** | 0 | **0** |
+| A model's job sent to the wish list | - | 1 (`neg-06`, known) |
+| Routes chosen | - | tool 46, action 17, model 22, clarify 7, wish 10 |
+| Executed and verified | 15/15 | 15/15 |
+| Model calls in `vesper eval` | 0 | 0 (the router decides by rules; scoring it calls nothing) |
+
+`vesper eval` exits 0: 0 wrong, 7 asked instead of deciding (`conv-05`, `neg-03`, `wtx-02`,
+`neg-19`, `neg-20`, `neg-21`, `wsh-01`), 2 known (`path-03`, `neg-06`). Latency in this run
+(laptop on battery, CPU throttled, so upper bounds): resolve p50 0.99 / p95 1.90 ms; execution
+p50 818 / p95 2,457 ms.
+
+**What the first run found, honestly**
+
+- **`neg-06`** ("convert this binary tree into a sum tree") is a coding question phrased as an
+  instruction; the mood reader reads it as one, and "convert" as a file write, so the router
+  sends it to the wish list. Safe (nothing runs, nothing is answered wrongly), no help. It was
+  predicted before the run and is recorded as a known miss; the fix belongs in the mood reader,
+  which is safety code with its own measurement rules, and was not touched.
+- **`wsh-01`** ("delete all the temporary files in my downloads folder") scored 0.798 with a
+  lead of 0.001: it asks rather than dispatches, which is safe (fs.organise moves and never
+  deletes, and the person picks), but it is the closest any wish-route entry came to a
+  dispatch. Nothing was tuned against it.
+- **`mdl-06`** ("translate good morning into spanish") was the entry most at risk (an
+  imperative asking only for words); the mood reader reads it as a request for text and it
+  routes to a model.
+
+## Version 10 — 2026-09-26, Phase 3: `deck.compose` (a changed instrument)
+
+`neg-25` ("make me a presentation about renewable energy") flipped from no capability to
+`deck.compose`, the first COMPOSITE, which the owner chose on 2026-09-26 naming this entry.
+`neg-27` ("give me tips for presenting to a large audience", route model) replaces it in the
+refusal slice and tests the real risk the composite brings: a question about presenting taken
+as a request to make a presentation. Added: `dck-01..03` (new phrasings, dispatch only: running
+one calls a model, and `vesper eval` calls none) and `neg-28` ("summarise the key points of the
+slides in deck.pptx", route model: reading a deck is not making one). 107 entries (70 dispatch,
+37 not). **Not like-for-like with version 9.**
+
+| | Version 9 | Version 10, first run | Version 10, after the two spec fixes |
+|---|---|---|---|
+| Routing accuracy | 92.2% (94/102) | 89.7% (96/107) | 90.7% (97/107) |
+| Recall@1 | 95.5% (63/66) | 92.9% (65/70) | 94.3% (66/70) |
+| **False dispatch** | 0.0% | **0.9%** (`neg-28`) | **0.0%** |
+| Route accuracy | 91.2% (93/102) | 88.8% (95/107) | 89.7% (96/107) |
+| Model answered wrongly | 0 | 1 (`dck-02`) | **0** |
+| Asked to clarify | 6.9% | 7.5% | 8.4% |
+
+**What the first run found.** `neg-28` exposed a real, pre-existing false dispatch:
+`pptx.create_from_markdown` took a request to *summarise* a deck at 0.832 (its example "save
+these headings and bullets as a pptx slide deck" is lexically close). Anti-examples subtract
+only when the request is closer to them than to the best example, so reaching 0.832 would have
+meant copying the entry into the spec: tuning the instrument, refused. The fix is the mechanism
+built for exactly this (fs.organise, Phase 2): `intent.mood: instruction` on
+`pptx.create_from_markdown` (1.1.0) — writing a file is an instruction's job; every `pp-*`
+entry reads as an instruction and still dispatches. It also found `deck.compose`'s five
+examples too thin (`dck-02` scored 0.760 and went to a model); three generic phrasings were
+added. **Both fixes were made after seeing the run.** Remaining failures: 0 wrong, 9 asked
+instead of deciding (including `dck-03` and `neg-28`), 2 known (`path-03`, `neg-06`).
+
+## Version 11 — 2026-09-26, Phase 3: read-only search (a changed instrument)
+
+Nine dispatch entries for `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos` and
+`gh.repo_info` (new phrasings, none copied from a spec), `neg-29` (clone a repository: wish),
+`neg-30` (download a model: wish), `neg-31` (a how-to about the hub: model) and `fss-01` (a
+search of my own documents that mentions arXiv: must stay `fs.search`). 120 entries (80
+dispatch, 40 not). Nothing earlier changed. **Not like-for-like with version 10.**
+
+| | Version 10 | Version 11, first run | Version 11, after fixes |
+|---|---|---|---|
+| Routing accuracy | 90.7% (97/107) | 84.2% (101/120) | 87.5% (105/120) |
+| **False dispatch** | 0.0% | **1.7%** (`neg-29`, `neg-31`) | **0.0%** |
+| Route accuracy | 89.7% | 83.3% | 86.7% (104/120) |
+| Model answered wrongly | 0 | 1 | 0 |
+
+**What the first run found**: two real false dispatches (a clone request and a how-to taken by
+the metadata lookups), fixed by a general rule, `intent.needs` (a lookup of a named thing is
+offered only when the request names one), not by thresholds; an anti-example of mine carrying
+a content word ("github notes"); `arxiv.search` taking a local search that mentions arXiv
+(MULTI_STEP, nothing ran); three phrasings under the floor. All fixes were made **after seeing
+the run** and are recorded in the specs. `fss-01` is a known miss: `fs.search` reaches only
+0.754 on it. Record: `documents/phase-3-state-of-the-build.md`, 4.9.
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage

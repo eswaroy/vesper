@@ -8,7 +8,7 @@
 # runs are refused, and so is a Startup folder. It asks first (CONFIRM), showing the file and
 # its size; `vesper undo` removes it (only while unedited).
 id: fs.write_text
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 
@@ -52,6 +52,7 @@ input_schema:
     content:
       type: string
       source: content_in_request  # quoted, or after "saying" / "containing" / ":"
+      extract: model  # when the rules find no text, a model may copy it from the words (Phase 3)
 
 output_schema:
   type: object

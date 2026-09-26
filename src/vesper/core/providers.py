@@ -17,6 +17,7 @@ from vesper.safety.secrets import SecretValue
 from vesper.safety.sensitivity import EgressGate
 
 Message = Mapping[str, str]
+_FIXED_FIELDS = frozenset({"model", "messages", "stream", "stream_options"})
 
 
 class ProviderError(Exception):
@@ -40,6 +41,9 @@ class Completion:
     ttft_ms: float | None
     total_ms: float
     finish_reason: str | None
+    # Input tokens served from the provider's prompt cache (part of ``tokens_in``), from
+    # ``usage.prompt_tokens_details.cached_tokens``; None when the provider does not say.
+    cached_tokens_in: int | None = None
 
 
 def stream_chat(
@@ -50,8 +54,12 @@ def stream_chat(
     gate: EgressGate,
     client: httpx.Client,
     on_text: Callable[[str], None],
+    extra: Mapping[str, Any] | None = None,
 ) -> Completion:
     """Stream one completion, calling ``on_text`` for each piece of answer text.
+
+    ``extra`` adds request fields for one call (``max_tokens``, ``response_format``); it
+    can never replace the model, the messages or streaming.
 
     Raises EgressBlockedError (nothing sent) or ProviderError.
     """
@@ -66,6 +74,7 @@ def stream_chat(
         "stream": True,
         "stream_options": {"include_usage": True},
         **config.options,
+        **{k: v for k, v in (extra or {}).items() if k not in _FIXED_FIELDS},
     }
     timeout = httpx.Timeout(connect=5.0, read=config.first_token_timeout_s, write=10.0, pool=5.0)
     started = time.perf_counter()
@@ -125,6 +134,7 @@ def stream_chat(
     if not text:
         raise fail("empty_response", f"no answer text (finish_reason={finish_reason})")
     tokens_in, tokens_out = _token_counts(usage)
+    cached = ((usage or {}).get("prompt_tokens_details") or {}).get("cached_tokens")
     return Completion(
         provider=config.name,
         model=config.model,
@@ -134,6 +144,7 @@ def stream_chat(
         ttft_ms=ttft_ms,
         total_ms=(time.perf_counter() - started) * 1000,
         finish_reason=finish_reason,
+        cached_tokens_in=cached if isinstance(cached, int) and cached >= 0 else None,
     )
 
 

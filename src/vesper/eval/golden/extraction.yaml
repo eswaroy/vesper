@@ -1,0 +1,66 @@
+# The extraction slice (Phase 3, parameter extractor v1). Written 2026-09-26, before the
+# extractor was run on it.
+#
+# Each entry is a request to a capability that has been dispatched, phrased so that the value
+# is in the person's words but not where the rule-based sources look for it. `expect` lists
+# only the parameters the model may read (spec `extract: model`); paths are never scored here,
+# because a model never reads one. `null` means the request does not contain a value, and the
+# right answer is to ask the person: a value there would be an invention.
+#
+# `vesper eval` scores the RULES on this slice offline (how often a model would be needed at
+# all). The model's score comes from `vesper eval --live-extraction`, which calls the free tier
+# (NORMAL content only) and is recorded in documents/phase-3-state-of-the-build.md.
+version: 1
+entries:
+  - id: ext-01
+    capability: fs.write_text
+    request: make a text file todo.txt on my desktop with the words buy milk and eggs
+    expect: {content: buy milk and eggs}
+
+  - id: ext-02
+    capability: fs.write_text
+    request: create notes.txt in my documents and put the line remember to call the bank in it
+    expect: {content: remember to call the bank}
+
+  - id: ext-03
+    capability: docx.replace_text
+    request: in report.docx on my desktop change every colour into color
+    expect: {find: colour, replace: color}
+
+  - id: ext-04
+    capability: docx.replace_text
+    request: swap the word draft for final throughout plan.docx on my desktop
+    expect: {find: draft, replace: final}
+
+  - id: ext-05
+    capability: xlsx.set_cell
+    request: make B3 in budget.xlsx on my desktop equal 45
+    expect: {value: "45"}
+
+  - id: ext-06
+    capability: xlsx.set_cell
+    request: in budget.xlsx on my desktop the cell C7 should hold the word pending
+    expect: {value: pending}
+
+  - id: ext-07
+    capability: deck.compose
+    request: i'd like some slides that explain photosynthesis
+    expect: {topic: photosynthesis}
+
+  - id: ext-08
+    capability: deck.compose
+    request: build me a powerpoint for tomorrow's lecture, the subject is plate tectonics
+    expect: {topic: plate tectonics}
+
+  - id: ext-09
+    capability: docx.append_text
+    request: at the bottom of minutes.docx on my desktop, write we will meet again next week
+    expect: {text: we will meet again next week}
+
+  - id: ext-10
+    capability: fs.write_text
+    request: make a new text file called empty.txt on my desktop
+    expect: {content: null}
+    note: >-
+      Nothing to write was said. The only right answer is null, so vesper asks: an empty or
+      made-up file is the failure this entry guards against.
