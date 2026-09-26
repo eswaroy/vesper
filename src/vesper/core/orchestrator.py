@@ -116,6 +116,7 @@ def ask(
         resolution_path=ResolutionPath.NONE,  # no capability resolution: asked for a model
         side_effect_level=SideEffectLevel.NONE,
         route=Route.MODEL,
+        decision_detail={"route_reason": "a model was asked directly: no capability resolution"},
     )
 
     # Stage 4: sensitivity (the providers re-check inside the egress path)
@@ -640,6 +641,10 @@ def run_request(
     route = decide_route(resolution, words)
     record.route = route.route
     record.propensity = route.propensity  # the router is deterministic: 1.0
+    # Why, from what was in force now (migration 10): the explorer reads it, never re-resolves.
+    record.decision_detail = resolution.as_decision_detail(resolver.thresholds) | {
+        "route_reason": route.reason
+    }
     model_answer: ModelAnswer | None = None
     egress_gate = gate  # `gate` is the confirmation decision from here on
     extraction = execution = gate = None
