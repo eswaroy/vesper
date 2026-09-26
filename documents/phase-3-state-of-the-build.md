@@ -24,7 +24,7 @@ that starts a new session from this file.*
 | 6 | Parameter extractor v1 (hosted small, schema-checked) | **done** (section 4.7) |
 | 7 | `deck.compose`: MODEL class in the executor; first COMPOSITE with a model step | **done** (section 4.6) |
 | 8 | Read-only `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos`, `gh.repo_info` | next |
-| 9 | Triage bundle pipeline (built and tested on synthetic data; no history read) | |
+| 9 | Triage bundle pipeline (built and tested on synthetic data; no history read) | **done, waiting for labels** (section 4.8) |
 | — | `project.scaffold_docs`, teaching and drafting composites | after 7, if scope allows |
 
 **Exit criterion:** the system chooses correctly between tool, action and model without being
@@ -366,6 +366,55 @@ Both are now grounding rules and the prompt is `extract-2`; **after that, 8 of 8
 10/10, 0 wrong values, the one `null` entry correctly left for the person.** The slice is
 **after fitting** from here: the next honest number needs new entries.
 
+### 4.8 The triage pipeline, built and waiting for labels (deliverable 9)
+
+*Code: `triage/labels.py` (schema), `triage/pool.py` (pool and split), `triage/heads.py`
+(training, calibration, metrics, bundle), `cli/triage.py` (`vesper triage pool | batch | train
+| status`), `memory/schema.py` (migration 9, `triage_detail`), `core/orchestrator.py` (stage 3),
+`cli/session.py` (loads an installed bundle once). Tests: `test_triage.py` (synthetic only).*
+
+**Owner's decision (2026-09-26): build the pipeline, label later.** Nothing here has read the
+imported history: every test is synthetic, and `vesper triage pool` has **not** been run on the
+real store. The next step is the owner's labelling session.
+
+- **Heads with labels**: `task_type`, `domain`, `complexity` (ordinal → a number in [0, 1]),
+  `needs_retrieval`, `expected_format` (`triage/labels.py`, schema `triage-labels-1`). The plan's
+  other two stay rules (sensitivity; side effects), and `needs_capability` is the router's own
+  decision. **The vocabulary is a proposal**: kept small so the rarest class can reach ~50
+  examples without over-labelling; the owner may change it before the first label, after which
+  a change is a new schema version.
+- **The pool** (`vesper triage pool`): imported questions only, **NORMAL only** (the sensitivity
+  gate, locally), exact repeats dropped, and **split by the text hash with a frozen salt before
+  any text is read**: train 60 / dev 15 / calibration 15 / held-out 10. Each split is ordered
+  into **batches of 200**. The manifest (`data/triage/pool.json`) holds ids, hashes, splits and
+  batches, never text; the command prints totals.
+- **Labelling** (`vesper triage batch train 1`): writes one batch's questions to a private file
+  under `data/triage/` for the session; labels go in `data/triage/labels*.jsonl` as
+  `{text_hash, labels}`, validated against the schema. **Never through Gemini or Groq**
+  (2026-09-19). Held-out labels are set aside by `train`, never used.
+- **Training** (`vesper triage train`): per head a multinomial logistic regression on the frozen
+  bge-small vectors already in the store (no re-embedding), class-balanced; **temperature
+  scaling** fitted on the calibration split; reported on dev: accuracy, **macro-F1, ECE before
+  and after calibration**, and the rarest class's count against the minimum of 50; plus a
+  **learning curve** of dev macro-F1 by training batches, the signal to stop labelling.
+  `--install` saves `data/triage/heads.json`: **plain JSON weights, never a pickle** (loading
+  runs no code), with the schema, a hash of the labels and the commit.
+- **Stage 3**: with a bundle installed, every request records `task_type`, `domain`,
+  `complexity` and `triage_detail` (every head's label and calibrated probability, the schema,
+  the labels hash) from the vector already computed for routing. **Nothing routes on them**
+  until a measurement shows they help; without a bundle the columns stay empty, not guessed.
+
+**Measured** (synthetic, the only data allowed so far): a head separates four clusters at
+macro-F1 > 0.8, calibration never makes ECE worse, prediction well under 1 ms for all heads,
+save and load give the same predictions. **No real number exists yet**; it arrives with the
+first labelled batches.
+
+**What the owner's labelling session needs to do** (in order): `vesper triage pool` (totals
+only); agree or change the vocabulary in `triage/labels.py`; `vesper triage batch train 1`
+(and dev 1, calibration 1); label in session (not through Gemini or Groq), hand-correct;
+`vesper triage train`; repeat by batches until the dev learning curve flattens and every rarest
+class reaches 50; then `--install`; score the held-out split once, at the end.
+
 ## 5. Mistakes made in Phase 3, and the guard each now has
 
 | # | Mistake | Guard |
@@ -387,6 +436,7 @@ Both are now grounding rules and the prompt is `extract-2`; **after that, 8 of 8
 | The degraded mode ever firing | A paid provider (none configured, by decision) |
 | The admission gate saying anything but `insufficient` | 20 decided `vesper compare` picks between the two models |
 | A live false-hit rate for the answer cache | Cache hits in real use (`vesper cache`) |
+| Any real triage number | The owner's labelling session (section 4.8) |
 
 ## 7. Deliberately not built in Phase 3
 
