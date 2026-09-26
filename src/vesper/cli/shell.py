@@ -117,6 +117,7 @@ class Shell:
         self.disambiguator = disambiguator
         self._ask_model = ask_model
         self._client: Any = None
+        self._shadow: Any = None  # one shadow runner for the shell's life (core/shadow.py)
         self.last_trace: str | None = None
 
     # ------------------------------------------------------------------ loop
@@ -139,6 +140,9 @@ class Shell:
                 print("\nCancelled.")
 
     def close(self) -> None:
+        if self._shadow is not None:
+            self._shadow.drain()  # shadows finish before the trace writer closes
+            self._shadow = None
         if self._client is not None:
             self._client.close()
             self._client = None
@@ -197,6 +201,11 @@ class Shell:
             return EXIT_FAILED
         if self._client is None:
             self._client = ask_cli.http_client_factory()
+        if self._shadow is None:
+            self._shadow = ask_cli.shadow_runner(
+                vault=vault, gate=self.session.gate, client=self._client,
+                writer=self.session.writer, store=self.session.store,
+            )  # fmt: skip
         self.session.writer.flush()  # so the shell's earlier rows are visible to the session logic
         return ask_cli.run_ask(
             text,
@@ -207,6 +216,7 @@ class Shell:
             gate=self.session.gate,
             client=self._client,
             entry_point=self.session.entry_point,
+            shadow=self._shadow,
         )
 
     # ------------------------------------------------------------------ colon commands
