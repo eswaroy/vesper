@@ -25,6 +25,7 @@ from vesper.cli import request as request_cli
 from vesper.cli import secrets as secrets_cli
 from vesper.cli import shell as shell_cli
 from vesper.cli import store as store_cli
+from vesper.cli import triage as triage_cli
 from vesper.cli import undo as undo_cli
 from vesper.cli import usage as usage_cli
 
@@ -59,6 +60,7 @@ def build_parser() -> argparse.ArgumentParser:
     secrets_cli.register(subparsers)
     shell_cli.register(subparsers)
     store_cli.register(subparsers)
+    triage_cli.register(subparsers)
     undo_cli.register(subparsers)
     usage_cli.register(subparsers)
     return parser

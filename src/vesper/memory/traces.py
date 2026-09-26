@@ -166,6 +166,7 @@ class TraceRecord:
     sensitivity_detail: dict[str, Any] | None = None
     route: Route | str | None = None  # what the router decided (schema migration 6)
     cost_detail: dict[str, Any] | None = None  # the cost governor's verdict (migration 6)
+    triage_detail: dict[str, Any] | None = None  # the triage heads' verdicts (migration 9)
 
     def __post_init__(self) -> None:
         validate_entry_point(self.entry_point)

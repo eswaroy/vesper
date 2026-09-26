@@ -20,7 +20,7 @@ PLANNED_COLUMNS = {
     "verifier_score", "verifier_detail", "escalated", "escalation_reason", "repaired", "error",
     "undone", "explicit_feedback", "implicit_signals", "output_hash", "output_preview",
     "retention_class", "output_text", "side_effect_detail", "outcome", "outcome_reason",
-    "sensitivity_detail", "route", "cost_detail",
+    "sensitivity_detail", "route", "cost_detail", "triage_detail",
 }  # fmt: skip
 
 

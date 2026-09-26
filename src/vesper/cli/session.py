@@ -35,6 +35,7 @@ class Session:
     http: Any = None  # one HTTP client for model answers, made on the first one
     shadow: Any = None  # one shadow runner (core/shadow.py), drained before the writer closes
     cache: Any = None  # one answer cache (memory/cache.py): its semantic index loads once
+    triage: Any = None  # the installed triage heads (triage/heads.py), or None: none trained
 
     def close_models(self) -> None:
         """Finish shadow runs, then close the HTTP client. Before the trace writer closes."""
@@ -109,9 +110,25 @@ def open_session(entry_point: str = "cli") -> Iterator[Session]:
             session = Session(
                 registry, embedder, Executor(), writer, store, gate, journal, vault, entry_point
             )
+            session.triage = _installed_heads()
             try:
                 yield session
             finally:
                 session.close_models()
     except StoreLockedError as error:
         raise SessionError(str(error)) from error
+
+
+def _installed_heads() -> Any:
+    """The heads `vesper triage train --install` saved, or None. A bad file never stops vesper."""
+    from vesper.cli.triage import bundle_path
+
+    path = bundle_path()
+    if not path.is_file():
+        return None
+    from vesper.triage.heads import Bundle
+
+    try:
+        return Bundle.load(path)
+    except (OSError, ValueError, KeyError):
+        return None

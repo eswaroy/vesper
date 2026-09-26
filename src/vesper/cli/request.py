@@ -309,6 +309,7 @@ def run_in_session(
         answerer=answerer,
         cache=_session_cache(session, AnswerCache),
         fresh=fresh,
+        triage=getattr(session, "triage", None),
     )
 
 
