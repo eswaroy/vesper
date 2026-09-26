@@ -93,6 +93,18 @@ class SessionState:
 
 Resolution is rules-first with a model fallback, budgeted at 5ms (invariant 5). Resolved references are recorded in the trace so `vesper trace --explain` can show `"the contract" -> C:/docs/acme_msa.pdf (recent_artifacts[1])`.
 
+### As built (Phase 4, deliverable 2): `core/session.py`
+
+- **No second store.** `load_session(store, session_id, registry)` rebuilds `SessionState` from the trace store: the session's last ten live, top-level requests that dispatched a capability and ended `executed` or `dry_run` (`TraceStore.session_requests`, served by `idx_traces_session`). Artifacts per request come from its spec: inputs from `params_json` (path formats), outputs from the result in `output_text` (`type: file` or a path format; executed requests only), copies from `workspace.deliver` child rows (`delivered_copies`). A copy stands in for the output it copies. `recent_artifacts` is newest first, one per path, at most 20. `forget` of a request removes it from the session; the prompt and one-shot commands share the trace session.
+- **Model fallback: not built.** Rules resolve every case measured; the plan's "model fallback" would put a generative model on stage 5 (invariant 5).
+- **Level 1** (`_POINTER`: it, this, that, the same, the result, ...): the newest request with anything that fits; its copies, then outputs, then inputs; exactly one → bound; two → question.
+- **Level 3** (`_NOUN_PHRASE`: "the/my/that ..." read up to the first word that describes nothing): a file matches when one phrase describes it fully, each word its type (`TYPE_WORDS`, a folder word = a directory) or a word of its name. One match → bound; more → question. The corpus half of level 3 is Phase 5.
+- **Level 2** (`_REPEAT`, the whole request, anchored: "do it again", "again", "do the same for X", "do it for X too", "do it" after a dry run): the last request's capability and parameters, X substituted into its single existing-path slot; `ResolutionPath.SESSION`, the resolver is not asked. Questions: nothing to repeat, the capability is not ACTIVE, a stored value was masked (`[REDACTED`, `[PII:`), an input has gone, X is not on disk, or the capability takes more than one file.
+- **Level 4 everywhere**: only existing-path parameters whose problem is "the request names no ..." or UNSPECIFIED; a path the person named that is not on disk is never replaced; a path that no longer exists is never offered.
+- **The gate**: `decide(..., references=)`; for an ACTION (or `--out`), a value from the session sets `always` and a reason naming it. A TOOL prints "from your session: ..." with its result.
+- **Trace**: `decision_detail.references` = `[{parameter, level, rung, from_trace, kind}]` (the value is in `params_json`); stage `5_references`. `vesper replay` skips `session` rows (decided from the session, not the resolver).
+- **Measured**: cue check ~17 µs on every request; `load_session` p50 0.80 / p95 1.41 ms among 3,000 rows (battery). Known limit: specs do not declare accepted file types, so "it" can bind a file the capability then refuses with its reason; an `accepts:` property field is the fix if live traces show it.
+
 ---
 
 ## 3. Memory stores — four, each with a stated query

@@ -23,8 +23,8 @@ the same typed request does.
 | # | Deliverable (plan section 36 Phase 4, with Revision 4) | Status |
 |---|---|---|
 | 1 | Trace explorer: `vesper trace --explain`, failures, per-capability stats; `vesper replay`; `:why` | **done** (section 4.1) |
-| 2 | Session layer: recent artifacts, entity bindings, the reference ladder | next |
-| 3 | Job queue: SQLite, 2 workers, progress, cancel, restart recovery, toast, `vesper jobs` | planned |
+| 2 | Session layer: recent artifacts, entity bindings, the reference ladder | **done** (section 4.2) |
+| 3 | Job queue: SQLite, 2 workers, progress, cancel, restart recovery, toast, `vesper jobs` | next |
 | 4 | Trigger bus (file watch, schedule, hotkey, webhook) with the six safety properties; the seven starter triggers at NOTIFY_ONLY | planned |
 | 5 | The exit scenario: a new PDF in Downloads handled unattended | planned |
 | 6 | Hugging Face downloads and GitHub clones as jobs | planned |
@@ -149,11 +149,65 @@ the baseline**: routing 87.1%, false dispatch 0.0%, route accuracy 86.4%, 0 wron
 model calls. The resolver records more and decides nothing differently. Its latency printed p50
 2.49 / p95 3.84 ms against 0.61 / 1.03 ms at baseline: the same throttling (an upper bound).
 
+### 4.2 The session layer and the reference ladder (deliverable 2)
+
+*Code: `core/session.py` (`load_session`, `resolve_references`, `repeat_request`, `Binding`),
+`memory/traces.py` (`session_requests`, `delivered_copies`), `core/orchestrator.py` (the flush,
+level 2 before resolution, levels 1 and 3 after the rules), `core/enums.py`
+(`ResolutionPath.SESSION`), `safety/confirm.py` (`decide(references=)`), `cli/request.py`
+(the question and "from your session" lines), `memory/explorer.py` (shows the bindings),
+`eval/replay.py` (skips repeats). Tests: `test_session.py` (26).*
+
+**Decisions (owner's delegation):**
+
+- **No second store: the session is read from the trace store.** A request's rows already say
+  what it read (`params_json`), made (the result in `output_text`) and copied (`workspace.deliver`
+  rows). A separate `SessionState` store would be a second record that could disagree with the
+  traces, would not survive a one-shot command, and would need its own `forget`. Read this way,
+  a one-shot command and the prompt share the session (the trace session: same entry point,
+  gaps under 30 minutes), and `vesper forget` removes a request from it.
+- **Never a pick.** A reference binds only when exactly one existing path fits; two are a
+  question listing them; a path that has gone is not offered; a named path that is not on disk
+  is never replaced by a session value; a masked value (`[REDACTED`, `[PII:`) is never repeated.
+- **A value from the session always makes an ACTION ask**, and `--yes` cannot cover it (`always`):
+  the person sees the exact path before anything of theirs changes. A TOOL writes only into
+  vesper's run folder, so it does not ask; it prints "from your session: ...".
+- **The model fallback is not built.** The plan allows one at stage 5; it would put a generative
+  model on the always-run path (invariant 5), and the rules resolve every case measured.
+- **Level 2 is the whole request, anchored** ("do it again", "do the same for notes.md", "do it"
+  after a `--dry-run`): "convert it again as pdf" is a new request and goes through the resolver
+  (level 1 fills "it"). A repeat is dispatched without the resolver (`resolution_path =
+  session`, "ranking: none" in the explorer) and goes through every gate as usual.
+- **Deferred with a reason: accepted file types.** Specs do not declare which extensions a path
+  parameter accepts, so "extract the text from it" after a conversion binds the newest output,
+  which the capability may refuse ("cannot run on this input"). Safe (a refusal, or for an
+  ACTION the gate shows the path first), but a wasted turn. An `accepts:` property field is the
+  fix, added when live `decision_detail.references` rows show it happening.
+
+**Measured.** 26 tests, written with the code (not a held-out measure): levels 1-3 bind the one
+fitting file, prefer the copy the person has, skip a file that has gone, and ask on two; repeats
+substitute, and ask in each of five cases; the gate asks for an ACTION with a session value. Live
+on the scratch home: "convert it to pdf" after a conversion bound the output
+(`recent_artifacts[1]`), "do it again" repeated it (`resolution_path = session`), "do the same
+for slides.md" repeated with the new file (and `doc.convert` refused md to pdf, its own rule).
+"convert the word document to odt" and "convert the notes to rtf" never reached the ladder: the
+resolver asked, or found nothing above the floor, its designed caution. Latency (battery):
+cue check ~17 µs on every request; `load_session` p50 0.80 / p95 1.41 ms among 3,000 rows;
+stage 5 in full 1.1-3.6 ms live, inside its 5 ms budget.
+
+**Suite and golden set**: `pytest` **2,132 passed, 4 skipped, 0 failed** (the stage-4 timing test
+passed this run); `vesper eval` v14 identical to baseline (routing 87.1%, false dispatch 0.0%,
+route accuracy 86.4%, 0 wrong, 0 model calls; resolve p50 0.49 / p95 1.01 ms). The golden runner
+calls the resolver directly, so the ladder cannot change its numbers; the live measure is
+`decision_detail.references` on real requests, with their outcomes and undos.
+
 ## 5. Mistakes made in Phase 4, and the guard each now has
 
 | # | Mistake | Guard |
 |---|---|---|
 | 1 | A README edit went through a Python string in a heredoc: `\vesper.exe` became a vertical-tab character in six lines, the exact failure the memory notes and the Phase 3 record warn about | Found by a control-character scan of every changed file straight after; repaired with `chr()` so no backslash went through a string. **Anything with a backslash is written with the Edit or Write tool**; the scan runs before every commit |
+| 3 | An edit script's anchor (`for name, prop in spec.input_schema...`) matched as a substring of a more-indented line, so the replacement landed with broken indentation; the uniqueness assertion passed because the shorter string occurred once | Caught by reading the result straight after (the file would not have compiled); rewritten with the Edit tool. Anchors now start at a line's first character or include the previous line |
+| 4 | Regex backslashes in a heredoc edit script again (the noun-phrase pattern) | The script's own assertion refused it before anything was written; regex lines are edited with the Edit tool only |
 | 2 | Migration 9 built its append-only trigger from `TRACE_COLUMNS`, which silently grows: adding migration 10's column would have made migration 9 reference a column that did not exist yet on an older store | Caught while writing migration 10; migration 9 is pinned to its own column set (its SQL is unchanged), and every later migration names its own |
 
 ## 6. Built, but waiting for data
@@ -196,10 +250,11 @@ At the prompt: `:why` (the last request) or `:why 8f3a2b`.
 
 ## 10. What the next session builds
 
-Deliverable 2, the session layer (plan sections 8 and 19; `orchestration` skill): recent
-artifacts, entity bindings, and the reference ladder ("that file", "do it again"), rules only,
-under stage 5's 5 ms budget; ambiguity is a question, never a guessed path. Each binding it
-uses is written into `decision_detail.references`, which the explorer already prints.
+Deliverable 3, the job queue (plan section 24): SQLite-backed (`data/jobs.sqlite`, its own
+store, like the undo journal), two worker threads, progress, cancel, recovery of PENDING and
+RUNNING jobs on start, a toast on completion, and tracing identical to a typed request (the
+job's trace row is the request's). `vesper jobs`, `--watch`, `vesper jobs cancel <id>`. The
+trigger bus (deliverable 4) and the downloads (deliverable 6) run their long work on it.
 
 ## 9. Starting a new session from this file
 
