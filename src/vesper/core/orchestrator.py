@@ -520,6 +520,7 @@ def run_request(
     answerer: ModelAnswerer | None = None,
     cache: Any = None,
     fresh: bool = False,
+    triage: Any = None,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
 
@@ -581,6 +582,20 @@ def run_request(
     record.add_stage_latency("6_resolution", (time.perf_counter() - stage) * 1000)
     for name, value in resolution.as_trace_fields().items():
         setattr(record, name, value)
+    if triage is not None:
+        # Stage 3, the learned heads (triage/heads.py), on the vector just computed: no second
+        # embedding. Recorded only; nothing routes on them until a measurement says they help.
+        stage = time.perf_counter()
+        verdicts = triage.predict(vector)
+        record.add_stage_latency("3_triage", (time.perf_counter() - stage) * 1000)
+        record.task_type = verdicts.get("task_type", {}).get("label")
+        record.domain = verdicts.get("domain", {}).get("label")
+        record.complexity = verdicts.get("complexity", {}).get("value")
+        record.triage_detail = {
+            "heads": verdicts,
+            "schema": triage.manifest.get("schema"),
+            "labels_hash": triage.manifest.get("labels_hash"),
+        }
 
     status: RequestStatus = {
         Verdict.CLARIFY: "ambiguous",

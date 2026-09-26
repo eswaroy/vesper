@@ -103,8 +103,14 @@ _V5_COLUMNS: tuple[tuple[str, str], ...] = (("sensitivity_detail", "TEXT"),)
 # estimate, month-to-date spend, the caps, cached input tokens): numbers only, never text.
 _V6_COLUMNS: tuple[tuple[str, str], ...] = (("route", "TEXT"), ("cost_detail", "TEXT"))
 
+# Migration 9: what the triage heads said (Phase 3). `task_type`, `domain` and `complexity`
+# exist since migration 1; the heads' calibrated probabilities, the other two heads and the
+# bundle that produced them (label schema, labels hash) need a column, or a prediction could
+# never be traced to the model that made it. Labels and numbers only, never text.
+_V9_COLUMNS: tuple[tuple[str, str], ...] = (("triage_detail", "TEXT"),)
+
 TRACE_COLUMNS: tuple[tuple[str, str], ...] = (
-    _V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS + _V5_COLUMNS + _V6_COLUMNS
+    _V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS + _V5_COLUMNS + _V6_COLUMNS + _V9_COLUMNS
 )
 TRACE_COLUMN_NAMES: tuple[str, ...] = tuple(name for name, _ in TRACE_COLUMNS)
 
@@ -121,6 +127,7 @@ JSON_COLUMNS = frozenset(
         "side_effect_detail",
         "sensitivity_detail",
         "cost_detail",
+        "triage_detail",
     }
 )
 
@@ -206,7 +213,9 @@ _MIGRATION_6: tuple[str, ...] = (
     "ALTER TABLE traces ADD COLUMN route TEXT",
     "ALTER TABLE traces ADD COLUMN cost_detail TEXT",
     "DROP TRIGGER traces_append_only",
-    append_only_trigger_sql(_names(TRACE_COLUMNS)),
+    append_only_trigger_sql(
+        _names(_V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS + _V5_COLUMNS + _V6_COLUMNS)
+    ),
 )
 
 # Migration 7: an index only. The circuit breaker reads a provider's latest attempt rows
@@ -226,6 +235,12 @@ _MIGRATION_8: tuple[str, ...] = (
     "CREATE INDEX idx_traces_cache_hits ON traces(ts) WHERE route = 'cache'",
 )
 
+_MIGRATION_9: tuple[str, ...] = (
+    "ALTER TABLE traces ADD COLUMN triage_detail TEXT",
+    "DROP TRIGGER traces_append_only",
+    append_only_trigger_sql(_names(TRACE_COLUMNS)),
+)
+
 MIGRATIONS: tuple[tuple[str, ...], ...] = (
     _MIGRATION_1,
     _MIGRATION_2,
@@ -235,6 +250,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     _MIGRATION_6,
     _MIGRATION_7,
     _MIGRATION_8,
+    _MIGRATION_9,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
