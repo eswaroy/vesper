@@ -95,8 +95,16 @@ _V4_COLUMNS: tuple[tuple[str, str], ...] = (("outcome", "TEXT"), ("outcome_reaso
 # destination hosts only, never matched text.
 _V5_COLUMNS: tuple[tuple[str, str], ...] = (("sensitivity_detail", "TEXT"),)
 
+# Migration 6: the Phase 3 routing decision and the cost governor's verdict. From Phase 3
+# the router chooses between a tool, an action, a model answer, a question back to the
+# person and the wish list (`route`); `propensity` is the probability of *that* choice, so
+# it must be recorded beside it, at decision time, or off-policy evaluation has nothing to
+# weight. `cost_detail` is what the governor saw and decided before any model call (the
+# estimate, month-to-date spend, the caps, cached input tokens): numbers only, never text.
+_V6_COLUMNS: tuple[tuple[str, str], ...] = (("route", "TEXT"), ("cost_detail", "TEXT"))
+
 TRACE_COLUMNS: tuple[tuple[str, str], ...] = (
-    _V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS + _V5_COLUMNS
+    _V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS + _V5_COLUMNS + _V6_COLUMNS
 )
 TRACE_COLUMN_NAMES: tuple[str, ...] = tuple(name for name, _ in TRACE_COLUMNS)
 
@@ -112,6 +120,7 @@ JSON_COLUMNS = frozenset(
         "implicit_signals",
         "side_effect_detail",
         "sensitivity_detail",
+        "cost_detail",
     }
 )
 
@@ -188,6 +197,15 @@ _MIGRATION_4: tuple[str, ...] = (
 _MIGRATION_5: tuple[str, ...] = (
     "ALTER TABLE traces ADD COLUMN sensitivity_detail TEXT",
     "DROP TRIGGER traces_append_only",
+    append_only_trigger_sql(
+        _names(_V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS + _V5_COLUMNS)
+    ),
+)
+
+_MIGRATION_6: tuple[str, ...] = (
+    "ALTER TABLE traces ADD COLUMN route TEXT",
+    "ALTER TABLE traces ADD COLUMN cost_detail TEXT",
+    "DROP TRIGGER traces_append_only",
     append_only_trigger_sql(_names(TRACE_COLUMNS)),
 )
 
@@ -197,6 +215,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     _MIGRATION_3,
     _MIGRATION_4,
     _MIGRATION_5,
+    _MIGRATION_6,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 

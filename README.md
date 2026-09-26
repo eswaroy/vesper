@@ -128,6 +128,10 @@ Get-Content notes.txt | .venv\Scripts\vesper.exe ask        # question from a pi
 .venv\Scripts\vesper.exe rate good                          # or: rate bad [--trace <id>]
 ```
 
+Every model call passes a cost governor first ($20 a month, $0.15 a request; both providers are
+free tiers today, so it has nothing to refuse yet). `vesper cost` shows this month's spend
+against the budget, by tier, model and day.
+
 Your providers are **free tiers**: Google may use what you send and humans may review it. vesper refuses questions containing credentials, card/Aadhaar/PAN/SSN numbers, email addresses or phone numbers (exit code 3, nothing sent). It cannot yet recognise private matters written in plain words — don't ask about anything confidential. Every question is logged to `data/traces.sqlite` on this machine.
 
 ## Importing past chats

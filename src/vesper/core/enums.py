@@ -33,6 +33,23 @@ class ResolutionPath(StrEnum):
     UNAVAILABLE = "unavailable"  # the right capability cannot run now (offline, ceiling, key)
 
 
+class Route(StrEnum):
+    """What the router decided to do with a request (trace column ``route``, migration 6).
+
+    Phase 3's question is exactly this choice, and ``propensity`` is the probability of it.
+    ``tier`` says which executor *ran*; ``route`` says what was *decided*, which is recorded
+    even when nothing ran (a model answer refused by the egress gate is still route MODEL).
+    """
+
+    TOOL = "tool"  # a deterministic capability
+    ACTION = "action"  # a capability that changes the person's files or applications
+    COMPOSITE = "composite"  # a named chain of capabilities
+    MODEL = "model"  # a plain model answer: a question or a request for text
+    CACHE = "cache"  # an earlier model answer served again (stage 2)
+    CLARIFY = "clarify"  # capabilities too close to call: the person picks
+    WISH = "wish"  # an instruction nothing here does: noted on the wish list, never a model
+
+
 class Sensitivity(StrEnum):
     """Sensitivity of the request content (plan section 22)."""
 

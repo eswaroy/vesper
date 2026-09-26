@@ -1,0 +1,142 @@
+# vesper — state of the build during Phase 3
+
+*Started 2026-09-26. Written incrementally, one section per deliverable as it lands, so that a
+new session can resume from this file alone. Read it with `CLAUDE.md` (the standing rules,
+which win wherever the two differ), `.claude/skills/vesper-guardrails/SKILL.md`, and
+`documents/phase-2-state-of-the-build.md` (everything before Phase 3). Section 9 is a prompt
+that starts a new session from this file.*
+
+---
+
+## 1. Where Phase 3 stands
+
+**Branch `phase-3`**, created from `origin/main` at `8b435ee` (PR #15 had already merged
+`assistant-core`, and with it `startup-latency`, into `main`; the trees were identical). It is
+**based on `main`**; nothing needs reconciling. Pushed to `origin` after each deliverable.
+
+| # | Deliverable (build plan, Phase 3, with Revision 4) | Status |
+|---|---|---|
+| 1 | Cost governor, pricing, prompt-cache accounting, `vesper cost` | **done** (section 4.1) |
+| 2 | Model registry + admission gate; circuit breaker + one-rung escalation | next |
+| 3 | Propensity + shadow execution | |
+| 4 | Golden set v9 (`route`) + typed requests fall through to a model | |
+| 5 | Two-stage answer cache, staleness rules, false-hit tracking | |
+| 6 | Parameter extractor v1 (hosted small, schema-checked) | |
+| 7 | `deck.compose`: MODEL class in the executor; first COMPOSITE with a model step | |
+| 8 | Read-only `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos`, `gh.repo_info` | |
+| 9 | Triage bundle pipeline (built and tested on synthetic data; no history read) | |
+| — | `project.scaffold_docs`, teaching and drafting composites | after 7, if scope allows |
+
+**Exit criterion:** the system chooses correctly between tool, action and model without being
+told which, **as measured on the golden set**; shadow runs and propensities are being logged.
+
+**Phase 2's exit is still open.** The Phase 2 handover said not to start Phase 3 until the
+owner declared Phase 2 passed; on 2026-09-26 the owner instructed Phase 3 to begin. The
+daily-use window (2026-09-28 to 2026-10-11, judged 2026-10-12) is unchanged, and nothing in
+Phase 3 changes how it is judged (`eval/usage.py`'s `CONVERSION` and `ORGANISATION` are
+untouched).
+
+## 2. Baseline before any Phase 3 change (2026-09-26, `8b435ee`, laptop on battery)
+
+| Check | Result |
+|---|---|
+| `pytest` | 1,781 passed, 4 skipped (opt-in), **0 failed** (the stage-4 timing test passed this time) |
+| `ruff check .` | clean |
+| `vesper capabilities check` | 19 specs valid |
+| `vesper eval` (golden set v8) | 89 entries; routing 92.1% (82/89), recall@1 95.5% (63/66), **false dispatch 0.0%**, refusal 82.6% (19/23), clarify 6.7%, 15/15 executed and verified, parameters from text 100%, **0 model calls**; resolve p50 0.25 / p95 0.54 ms |
+| `vesper secrets list` | `gemini_api_key`, `groq_api_key`, `trace_store_key` present |
+| `vesper models --results` | **0 comparisons recorded**: there is no preference evidence yet |
+
+## 3. The owner's decisions for Phase 3 (2026-09-26)
+
+| Question | Decision | What it means |
+|---|---|---|
+| Frontier tier | **Free models only for now** | The cascade is `gemini-3.5-flash-lite`, escalating one rung to `openai/gpt-oss-120b`; $0 spend. The governor, pricing and prompt-cache accounting are built and tested so a paid frontier is one config entry, added when escalation data shows the free upper tier falls short. Both stay NORMAL-only |
+| Triage labels | **Build the pipeline, label later** | Hash split, NORMAL filter, label schema, head training and calibration, tested on synthetic data. **Stop before reading any history text.** The owner schedules the labelling session (still never through Gemini or Groq, per 2026-09-19) |
+| Golden set v9 | **Approved as proposed** | A `route` expectation (tool, action, model, clarify, wish). Existing "write/explain something" and how-to negatives keep `verdict: no_capability` and gain `route: model`; new model-route entries; instructions nothing does get `route: wish` (never a model) |
+| First COMPOSITE | **`deck.compose` first** | "Make me a presentation about X": a model writes the markdown, `pptx.create_from_markdown` builds the deck, the verifier checks it; only the typed topic leaves the machine. Covers `neg-25`. `project.scaffold_docs` second |
+
+Standing from earlier sessions and still binding: history is never labelled through Gemini or
+Groq; a placeholder negative flips only with the owner's approval and gets a replacement that
+tests a real risk; no session runs anything on the real trace store beyond ordinary requests
+and read-only counts; pins change only in `core/provider_config.py`, with a measurement.
+
+## 4. What each deliverable built, and its numbers
+
+### 4.1 Cost governor (deliverable 1)
+
+*Code: `core/governor.py`, `core/provider_config.py` (`Pricing`), `core/providers.py`
+(`cached_tokens_in`, per-call `extra`), `memory/schema.py` (migration 6),
+`memory/traces.py` (`spend_since`), `cli/cost.py`. Tests: `test_governor.py`,
+`test_cli_cost.py`, additions to `test_providers.py`, `test_trace_schema.py`,
+`test_orchestrator.py`.*
+
+- **Stage 11 runs before every model call** in `orchestrator.ask`, after the sensitivity
+  refusal and before the cascade. It estimates each provider's cost for this call, reads
+  month-to-date spend, and removes what the budget does not allow. Nothing allowed means
+  `outcome = blocked` with the reason, and nothing is sent.
+- **Estimates bound from above, never predict**: input tokens are the UTF-8 byte count plus 8
+  per message (every tokenizer in use is byte-level BPE, so a token is at least one byte);
+  output is the call's `max_tokens` or 2,048. An over-estimate is the safe direction.
+- **One ledger**: month-to-date spend is `SUM(cost_usd)` over `traces_costed` (live and shadow
+  rows, never imported), `TraceStore.spend_since`. No `budget_ledger` table (plan §38): a
+  second record of spend could drift from the traces. Consequence, accepted: `purge` or
+  `forget` of a costed row this month lowers the month's figure.
+- **Budget** (plan §41 q5): $20/month, $0.15/request, warn at 70%, `LOCAL_ONLY` at 100% (paid
+  off; free tiers, tools, actions on). `REFUSE` stops all model calls. The plan's `ASK` is not
+  built. Reset on day 1, local midnight.
+- **Pricing on `ProviderConfig`**; both providers are `FREE`. A paid provider without prices
+  is refused at construction. A paid call whose provider reports no usage is charged its
+  estimate, never zero.
+- **Prompt caching**: Gemini and Groq cache repeated prefixes on their own; `stream_chat` now
+  reads `usage.prompt_tokens_details.cached_tokens` into `Completion.cached_tokens_in`, it is
+  recorded in `cost_detail.cached_tokens_in`, and `Pricing.cost` bills it at the cached price.
+  vesper's part is prompt order: stable instructions first, the request last.
+- **Migration 6** adds `route` (the Phase 3 decision; `core/enums.Route`: tool, action,
+  composite, model, cache, clarify, wish) and `cost_detail` (numbers and provider ids only).
+  `vesper ask` rows now carry `route = model`.
+- **`vesper cost`** (`--json`): month-to-date against the budget, by tier, model and day; read
+  only, no text, writes no trace.
+
+**Measured**: the check's median is well under the 1 ms stage budget (test asserts < 1 ms over
+200 runs, three providers). Golden set: unchanged (the governor changes no routing): v8 as in
+section 2. Cost to date: $0.00 (both free tiers).
+
+## 5. Mistakes made in Phase 3, and the guard each now has
+
+| # | Mistake | Guard |
+|---|---|---|
+| | *(none yet)* | |
+
+## 6. Built, but waiting for data
+
+| Thing | Waiting for |
+|---|---|
+| The degraded mode ever firing | A paid provider (none configured, by decision) |
+
+## 7. Deliberately not built in Phase 3
+
+| Thing | Why |
+|---|---|
+| A paid frontier tier | Owner's decision 2026-09-26: free models only until escalation data says otherwise |
+| `budget_ledger` table | One ledger: spend is read from the traces (section 4.1) |
+| Governor `ASK` hard-stop | Nothing on the model path asks about money yet; `LOCAL_ONLY` and `REFUSE` cover the need |
+| Output-length predictor | A GBT on traces; there are too few model traces to train it. The bound is `max_tokens` |
+
+## 8. Commands added in Phase 3
+
+```powershell
+.venv\Scripts\vesper.exe cost            # model spend this budget month, against the budget
+```
+
+## 9. Starting a new session from this file
+
+> You are continuing **vesper** Phase 3 on branch `phase-3` (Windows 11, Python 3.12, `.venv`).
+> Read, in order: `documents/phase-3-state-of-the-build.md` (this file: what is done, the
+> owner's four Phase 3 decisions, what is next), `CLAUDE.md`, the `vesper-guardrails` skill,
+> then the skill the routing table in `.claude/skills/README.md` names for the next
+> deliverable. Verify the baseline yourself (`pytest`, `ruff check .`, `vesper capabilities
+> check`, `vesper eval`) before changing anything, and continue with the first deliverable in
+> section 1 not marked done. Commit as `eswaroy <rangaeswar890@gmail.com>` with explicit paths
+> only, never stage `capabilities_improvements.txt`, `cap's and their (commands)`, `run.txt` or
+> `wakeupword/`, no `Co-Authored-By` trailer, and push `phase-3` after each deliverable.

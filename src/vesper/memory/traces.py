@@ -38,6 +38,7 @@ from vesper.core.enums import (
     Outcome,
     ResolutionPath,
     RetentionClass,
+    Route,
     Sensitivity,
     SideEffectLevel,
     Tier,
@@ -63,6 +64,7 @@ _ENUM_FIELDS: dict[str, type] = {
     "tier": Tier,
     "retention_class": RetentionClass,
     "outcome": Outcome,
+    "route": Route,
 }
 _PROBABILITY_FIELDS = ("propensity", "verifier_score")
 _NON_NEGATIVE_FIELDS = ("tokens_in", "tokens_out", "cost_usd", "latency_ms_total")
@@ -162,6 +164,8 @@ class TraceRecord:
     outcome_reason: str | None = None  # why, for an outcome that is not a failure
     # kinds found, rules version, what was sent where; never text (schema migration 5)
     sensitivity_detail: dict[str, Any] | None = None
+    route: Route | str | None = None  # what the router decided (schema migration 6)
+    cost_detail: dict[str, Any] | None = None  # the cost governor's verdict (migration 6)
 
     def __post_init__(self) -> None:
         validate_entry_point(self.entry_point)
@@ -607,6 +611,22 @@ class TraceStore:
             .fetchall()
         )
         return [dict(row) for row in rows]
+
+    def spend_since(self, since: float) -> float:
+        """Dollars spent since ``since``: live and shadow rows, never imported history.
+
+        Read from ``traces_costed`` because shadow runs are real spend. Only rows that made
+        a call carry ``cost_usd`` (a request's parent row, a shadow row), so summing every
+        row never counts one call twice. This is the cost governor's month-to-date figure.
+        """
+        row = (
+            self._conn()
+            .execute(
+                "SELECT coalesce(sum(cost_usd), 0.0) FROM traces_costed WHERE ts >= ?", (since,)
+            )
+            .fetchone()
+        )
+        return float(row[0])
 
     def compare_results(self, since: float = 0.0) -> list[dict[str, Any]]:
         """Answers that took part in a `vesper compare`, with the person's verdict on each.
