@@ -129,10 +129,12 @@ SCHEMA_DISPLAYS = frozenset(
 )
 
 # Which requests a capability is offered for (see Intent.mood).
-INTENT_MOODS = frozenset({"any", "instruction"})
+INTENT_MOODS = frozenset({"any", "instruction", "not_question"})
 # Sources `intent.needs` may use: they read the request's words alone (no disk, no session),
 # so the resolver can ask them within its budget.
-NEEDS_SOURCES = frozenset({"repo_id_in_request", "url_in_request", "paper_in_request"})
+NEEDS_SOURCES = frozenset(
+    {"repo_id_in_request", "url_in_request", "paper_in_request", "format_in_request"}
+)
 
 MIN_INTENT_EXAMPLES = 3  # the skill asks for 5-10; below three, matching is a coin flip
 
@@ -194,7 +196,10 @@ class Intent:
     triggers: tuple[Trigger, ...] = ()
     # "instruction": a question or a report about this is not a request for it, so the
     # resolver offers the capability only when the request contains an instruction
-    # (the side-effect module's mood reader). "any": the default, every request.
+    # (the side-effect module's mood reader). "not_question": offered unless every clause
+    # is a question; a request for text still reaches it ("make a docx out of the notes
+    # above" reads as text, "how do I add a table of contents in word" as a question).
+    # "any": the default, every request.
     mood: str = "any"
     # True: reachable only as a step of a COMPOSITE, never offered to a request on its own
     # (Phase 3). A MODEL step that writes a deck's markdown must not take "write me a plan".

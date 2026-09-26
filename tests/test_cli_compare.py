@@ -269,3 +269,63 @@ def test_models_results_with_nothing_judged_yet(home, capsys):
         writer.submit(TraceRecord(entry_point="cli", raw_text="hi"))
     assert main(["models", "--results"]) == 0
     assert "No comparisons yet" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ --history
+def test_history_groups_each_comparison_newest_first_in_the_order_seen(parts, capsys):
+    compare(parts, capsys, "A")  # Reverse: A is groq's answer
+    compare(parts, capsys, "T", question="what is a b-tree")
+    history = parts.store.compare_history()
+    assert [entry["question"] for entry in history] == ["what is a b-tree", QUESTION]
+    first = history[1]
+    assert [a["executed"].split("/")[0] for a in first["answers"]] == ["groq", "gemini"]
+    assert [a["text"] for a in first["answers"]] == ["a terse explanation", "a careful explanation"]
+    assert [a["result"] for a in first["answers"]] == ["win", "loss"]
+    assert {a["result"] for a in history[0]["answers"]} == {"tie"}
+    assert parts.store.compare_history(limit=1) == history[:1]
+
+
+def test_a_skipped_comparison_is_not_in_the_history(parts, capsys):
+    compare(parts, capsys, "")
+    assert parts.store.compare_history() == []
+
+
+def test_history_text_names_the_pick_and_each_answers_author():
+    history = [
+        {"id": "c1", "ts": 1_790_000_000.0, "question": QUESTION, "answers": [
+            {"executed": "groq/x", "text": "terse", "latency_ms_total": 6000, "result": "win"},
+            {"executed": "gemini/y", "text": None, "latency_ms_total": 12100, "result": "loss"},
+        ]},
+    ]  # fmt: skip
+    text = compare_cli.format_history(history, total=23)
+    assert "(1 of 23;" in text and "you picked groq/x" in text
+    assert "--- Answer A: groq/x  (6.0 s)  your pick\nterse" in text
+    assert "--- Answer B: gemini/y  (12.1 s)  not picked" in text
+    assert "(this answer's text was not stored)" in text
+
+
+def test_compare_history_end_to_end_reads_only(home, monkeypatch, capsys):
+    at_a_terminal(monkeypatch)
+    recorder = Recorder({GEMINI_HOST: ok("one answer"), GROQ_HOST: ok("another answer")})
+    monkeypatch.setattr(ask_cli, "http_client_factory", recorder.client)
+    monkeypatch.setattr("builtins.input", lambda prompt="": "a")
+    assert main(["compare", QUESTION]) == 0
+    capsys.readouterr()
+    with TraceStore(home / "data" / "traces.sqlite") as store:
+        rows_before = len(store.ids_for_entry_point("cli"))
+    assert main(["compare", "--history"]) == 0
+    out = capsys.readouterr().out
+    assert QUESTION in out and "one answer" in out and "another answer" in out
+    assert "your pick" in out and "not picked" in out
+    with TraceStore(home / "data" / "traces.sqlite") as store:
+        assert len(store.ids_for_entry_point("cli")) == rows_before  # nothing written
+    assert main(["models", "--results"]) == 0
+    assert "vesper compare --history" in capsys.readouterr().out
+
+
+def test_history_takes_no_question_and_says_how_to_start(home, capsys):
+    assert main(["compare", "--history", QUESTION]) == 2
+    assert "takes no question" in capsys.readouterr().err
+    assert main(["compare", "--history", "--last", "-1"]) == 2
+    assert main(["compare", "--history"]) == 0
+    assert "No judged comparisons yet" in capsys.readouterr().out
