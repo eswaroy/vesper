@@ -1,0 +1,73 @@
+# hf.search — models on the Hugging Face hub matching some words (Phase 3, plan Revision 4).
+# Read-only. Downloading a model is a Phase 4 job, and only through the admission gate.
+# What leaves: the search words, to huggingface.co. The huggingface_hub client is not used: it
+# has its own HTTP stack, and every fetch here goes through web.get and the egress gate.
+id: hf.search
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Search the Hugging Face hub for models matching some words and list them
+  examples:
+    - search hugging face for sentence embedding models
+    - find speech to text models on the hugging face hub
+    - what models are on hugging face for text classification
+    - look for small language models on huggingface
+    - list popular image generation models on hugging face
+  anti_examples:
+    - download the llama model from hugging face
+    - tell me about the model BAAI/bge-small-en-v1.5
+    - search arxiv for papers about embeddings
+    - search github for embedding libraries
+    - how do I upload a model to hugging face
+    - fine tune a model for me
+  triggers:
+    - regex: '(?i)^(?:please\s+)?(?:search|find|look\s+for|list)\s+(?:on\s+)?(?:the\s+)?(?:hugging\s*face|huggingface)(?:\s+hub)?\b|\b(?:search|find|look\s+for|list)\b[^\n]{0,30}\bmodels?\b[^\n]{0,40}\bon\s+(?:the\s+)?(?:hugging\s*face|huggingface)(?:\s+hub)?\b'
+
+input_schema:
+  type: object
+  required: [query]
+  properties:
+    query: {type: string, source: query_in_request}
+    max_results: {type: integer, default: 10}
+
+output_schema:
+  type: object
+  required: [query, source, count, results]
+  properties:
+    query: {type: string}
+    source: {type: string, display: hidden}
+    search_url: {type: string, display: hidden}
+    count: {type: integer}
+    results: {type: array, display: results}
+
+side_effects: NETWORK
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.lookup:hf_search_egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-09-26: 5 live runs through the executor (sandbox and checks), 3 s apart,
+# 5 of 5 verified; includes the service's own response time. p95 = the slowest of five.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2150
+  latency_ms_p95: 2300
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - listing_holds
+
+smoke_test:
+  fixture: tests/fixtures/lookup/hf_search.json
+  expect: {count_at_least: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.lookup:hf_search
+  sandbox: true
+  timeout_s: 60

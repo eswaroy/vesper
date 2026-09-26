@@ -236,6 +236,29 @@ examples too thin (`dck-02` scored 0.760 and went to a model); three generic phr
 added. **Both fixes were made after seeing the run.** Remaining failures: 0 wrong, 9 asked
 instead of deciding (including `dck-03` and `neg-28`), 2 known (`path-03`, `neg-06`).
 
+## Version 11 — 2026-09-26, Phase 3: read-only search (a changed instrument)
+
+Nine dispatch entries for `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos` and
+`gh.repo_info` (new phrasings, none copied from a spec), `neg-29` (clone a repository: wish),
+`neg-30` (download a model: wish), `neg-31` (a how-to about the hub: model) and `fss-01` (a
+search of my own documents that mentions arXiv: must stay `fs.search`). 120 entries (80
+dispatch, 40 not). Nothing earlier changed. **Not like-for-like with version 10.**
+
+| | Version 10 | Version 11, first run | Version 11, after fixes |
+|---|---|---|---|
+| Routing accuracy | 90.7% (97/107) | 84.2% (101/120) | 87.5% (105/120) |
+| **False dispatch** | 0.0% | **1.7%** (`neg-29`, `neg-31`) | **0.0%** |
+| Route accuracy | 89.7% | 83.3% | 86.7% (104/120) |
+| Model answered wrongly | 0 | 1 | 0 |
+
+**What the first run found**: two real false dispatches (a clone request and a how-to taken by
+the metadata lookups), fixed by a general rule, `intent.needs` (a lookup of a named thing is
+offered only when the request names one), not by thresholds; an anti-example of mine carrying
+a content word ("github notes"); `arxiv.search` taking a local search that mentions arXiv
+(MULTI_STEP, nothing ran); three phrasings under the floor. All fixes were made **after seeing
+the run** and are recorded in the specs. `fss-01` is a known miss: `fs.search` reaches only
+0.754 on it. Record: `documents/phase-3-state-of-the-build.md`, 4.9.
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage

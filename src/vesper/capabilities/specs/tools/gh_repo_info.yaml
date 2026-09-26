@@ -1,0 +1,78 @@
+# gh.repo_info — one public GitHub repository's metadata (Phase 3, plan Revision 4).
+# Read-only. Nothing in the repository is fetched, run or followed: its contents are untrusted
+# input (plan section 33). No trigger: only the embedding and the thresholds reach it.
+id: gh.repo_info
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Show one public GitHub repository's details, stars, licence and activity
+  examples:
+    - tell me about psf/requests on github
+    - show me the github repo info for pallets/flask
+    - how many stars does rust-lang/rust have on github
+    - what license does the github repo tiangolo/fastapi use
+    - is the github repository numpy/numpy still maintained
+  # Offered only when the request names an owner/name: a lookup of one named thing is
+  # not offered for "clone the flask repository" (golden v11 found it dispatched at 0.827).
+  needs: [repo]
+  anti_examples:
+    - clone psf/requests
+    - search github for http libraries
+    - tell me about the model BAAI/bge-small-en-v1.5
+    - download the source code of pallets/flask
+    - how do I fork a repository on github
+
+input_schema:
+  type: object
+  required: [repo]
+  properties:
+    repo: {type: string, source: repo_id_in_request}
+
+output_schema:
+  type: object
+  required: [id, url]
+  properties:
+    id: {type: string}
+    url: {type: string}
+    description: {type: string}
+    stars: {type: integer}
+    forks: {type: integer}
+    open_issues: {type: integer}
+    language: {type: string}
+    license: {type: string}
+    default_branch: {type: string}
+    updated: {type: string}
+    archived: {type: boolean}
+    topics: {type: array}
+
+side_effects: NETWORK
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.lookup:gh_info_egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-09-26: 5 live runs through the executor (sandbox and checks), 3 s apart,
+# 5 of 5 verified; includes the service's own response time. p95 = the slowest of five.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1980
+  latency_ms_p95: 2090
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - record_is_the_one_asked
+
+smoke_test:
+  fixture: tests/fixtures/lookup/gh_repo.json
+  expect: {stars_at_least: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.lookup:gh_repo_info
+  sandbox: true
+  timeout_s: 60

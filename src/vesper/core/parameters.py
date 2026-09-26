@@ -119,6 +119,17 @@ def extract(spec, text: str, *, cwd: Path | None = None) -> Extraction:
 
 
 # ------------------------------------------------------------------ one property
+def named_in_request(spec: Any, name: str, text: str) -> bool:
+    """Does ``text`` itself name a value for ``name``? For ``intent.needs``: words only."""
+    prop = spec.input_schema.get("properties", {}).get(name, {})
+    source = prop.get("source") or _infer_source(prop)
+    if source == "repo_id_in_request":
+        return bool(_repo_ids(text))
+    if source == "url_in_request":
+        return bool(_urls_in(text))
+    return True  # not a words-only source: never used to hide a capability
+
+
 def _value_for(
     name: str, prop: dict, source: str | None, text: str, cwd: Path, paths, formats
 ) -> tuple[Any, str, str]:
@@ -191,6 +202,20 @@ def _value_for(
 
     if source == "choice_in_request":
         return _choice(name, prop, text)
+
+    if source == "query_in_request":
+        query = _query(text)
+        if query is None:
+            return None, "", f"the request does not say what to search for ({name})"
+        return query, f"{name}: {query!r}", ""
+
+    if source == "repo_id_in_request":
+        found = _repo_ids(text)
+        if len(found) > 1:
+            return None, "", f"{AMBIGUOUS} repository or model ({', '.join(found)}); say which"
+        if not found:
+            return None, "", f"the request names no owner/name ({name})"
+        return found[0], f"{name}: {found[0]}", ""
 
     if source == "topic_in_request":
         topic = _topic(text)
@@ -716,6 +741,77 @@ def _topic(text: str) -> str | None:
         return None
     rest = _TOPIC_TAIL.sub("", text[markers[-1].end() :]).strip(" .,;:!?\"'")
     return rest or None
+
+
+# What to search for (arxiv.search, hf.search, gh.search_repos): a quoted phrase, else the
+# words after the last "for / about / on / named / called / matching / related to". Where to
+# search ("on github", "in hugging face") and what kind of thing ("repos", "papers") at the
+# end are not part of the query.
+_QUERY_MARKER = re.compile(
+    r"\b(?:for|about|on|named|called|matching|regarding|covering|related\s+to)\s+", re.IGNORECASE
+)
+_PLATFORM = r"(?:arxiv|github|git\s*hub|hugging\s*face|huggingface|the\s+hub|hf)"
+_QUERY_TAIL = re.compile(
+    rf"\s+(?:(?:on|in|from|at|using)\s+(?:the\s+)?{_PLATFORM}(?:\s+hub)?\b.*"
+    r"|(?:please|for\s+me)\b.*)$|[?.!]+\s*$",
+    re.IGNORECASE | re.DOTALL,
+)
+_QUERY_FILLER = re.compile(
+    rf"^(?:(?:the|a|an|some|any|good|popular|best|top|{_PLATFORM})\s+)+", re.IGNORECASE
+)
+
+
+def _query(text: str) -> str | None:
+    """What to search for. Nothing found is a question, never a guess."""
+    for match in _QUOTED.finditer(text):
+        quoted = (match.group(1) or match.group(2) or "").strip()
+        if quoted:
+            return quoted
+    markers = [
+        m for m in _QUERY_MARKER.finditer(text)
+        if not re.match(rf"{_PLATFORM}\b", text[m.end():], re.IGNORECASE)
+    ]  # fmt: skip
+    if not markers:
+        return None
+    rest = _QUERY_TAIL.sub("", text[markers[0].end() :]).strip(" .,;:!?\"'")
+    rest = _QUERY_KIND.sub("", _QUERY_FILLER.sub("", rest)).strip()
+    return rest or None
+
+
+# "papers about X", "repos on X", "models for X": the kind of thing is not the query.
+_QUERY_KIND = re.compile(
+    r"^(?:(?:papers?|preprints?|articles?|repos?|repositories|projects?|models?|datasets?"
+    r"|libraries|library|code)\s+(?:about|on|for|related\s+to|matching|covering|regarding)\s+)",
+    re.IGNORECASE,
+)
+
+
+# An owner/name (a GitHub repository, a Hugging Face model): written out, or read from a
+# github.com or huggingface.co address. A file path ("docs/readme.md") is not one.
+_REPO_URL = re.compile(
+    r"https?://(?:www\.)?(?:github\.com|huggingface\.co)/([\w.-]+)/([\w.-]+)", re.IGNORECASE
+)
+_REPO_TOKEN = re.compile(
+    r"(?<![\w./\\:-])([A-Za-z0-9][\w.-]{0,38})/([A-Za-z0-9][\w.-]{0,99})(?![\w/\\])"
+)
+_FILE_ENDING = re.compile(
+    r"\.(?:md|txt|py|js|ts|json|ya?ml|toml|pdf|docx?|xlsx?|pptx?|csv|html?|png|jpe?g|zip)$",
+    re.IGNORECASE,
+)
+
+
+def _repo_ids(text: str) -> list[str]:
+    found: list[str] = []
+    for match in _REPO_URL.finditer(text):
+        name = match.group(2).removesuffix(".git")
+        found.append(f"{match.group(1)}/{name}")
+    without_urls = _REPO_URL.sub(" ", _URL.sub(" ", text))
+    for match in _REPO_TOKEN.finditer(without_urls):
+        owner, name = match.group(1), match.group(2).rstrip(".")
+        if _FILE_ENDING.search(name) or owner.lower() in {"and", "or", "either"}:
+            continue
+        found.append(f"{owner}/{name}")
+    return list(dict.fromkeys(found))
 
 
 # A web address written out: with a scheme, or starting "www.". Closing punctuation and
