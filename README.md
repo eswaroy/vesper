@@ -115,6 +115,11 @@ back everything except opening a program):
 composes the slides' text (only the topic leaves the machine), pandoc builds the `.pptx`, and
 both are checked before you see it. `--out .` copies it where you are.
 
+**Search, read-only**: "search arxiv for papers about speculative decoding", "search github for
+note taking apps", "find embedding models on hugging face", "tell me about pallets/flask on
+github", "is BAAI/bge-small-en-v1.5 available as safetensors". Only your search words leave the
+machine; nothing is downloaded or cloned.
+
 Seven tools work on text and files: `doc.convert`, `pdf.extract_text`, `docx.create_from_markdown`,
 `pptx.create_from_markdown` (markdown text to a slide deck, one slide per heading, checked against
 the markdown), `text.diff_and_merge`, `code.context_bundle` and `env.diagnose_error` — paste a

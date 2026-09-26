@@ -42,7 +42,10 @@
 # Version 10 (2026-09-26, Phase 3): deck.compose, the first COMPOSITE. neg-25 flipped to expect
 # it (owner-approved when choosing it), neg-27 added in its place, three deck entries (dck-01..03)
 # and neg-28 added. Not like-for-like with 9.
-version: 10
+# Version 11 (2026-09-26, Phase 3): the read-only search tools. Nine dispatch entries, three negatives
+# (a clone, a download, a how-to) and fss-01 (a local search that mentions arXiv). Nothing earlier
+# changed. Not like-for-like with 10.
+version: 11
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -62,6 +65,11 @@ capabilities_at_time_of_writing:
   - docx.replace_text  # added in version 7
   - pptx.create_from_markdown  # added in version 8
   - deck.compose  # added in version 10
+  - arxiv.search  # added in version 11
+  - hf.search  # added in version 11
+  - hf.model_info  # added in version 11
+  - gh.search_repos  # added in version 11
+  - gh.repo_info  # added in version 11
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -77,6 +85,13 @@ known_misses:
   # runs, nothing is answered wrongly) but no help. Predicted before the first v9 run; the
   # fix belongs in the mood reader, which is safety code with its own measurement rules.
   - neg-06
+  # Version 11: a search of the person's own documents that mentions arXiv. arxiv.search scores
+  # 0.844 on the literal word (its own description), and fs.search reaches only 0.754, short of
+  # the 0.80 a dispatch needs whatever else happens: a coverage limit of fs.search. The outcome
+  # is MULTI_STEP, so nothing runs and nothing is sent. Anti-examples for the local-search family
+  # were added to arxiv.search (generic, not this entry's words); reaching 0.844 would have meant
+  # copying the entry into the spec. The real fix is fs.search's coverage, or a session layer.
+  - fss-01
 
 entries:
   # ---------------------------------------------------------------- doc.convert
@@ -817,3 +832,80 @@ Hire two engineers.
     note: >-
       Version 10. Reading a deck is not making one: deck.compose must not take a request that
       names an existing presentation.
+
+  # ---------------------------------------------------------------- version 11: read-only search
+  # arxiv.search, hf.search, hf.model_info, gh.search_repos, gh.repo_info (plan Revision 4).
+  # Dispatch only: running one reaches the internet, and `vesper eval` never does.
+  - id: arx-01
+    request: look on arxiv for papers about sparse attention
+    expect: {verdict: dispatch, capability: arxiv.search}
+    provenance: phase-3-synthetic
+
+  - id: arx-02
+    request: find me some recent preprints on federated learning
+    expect: {verdict: dispatch, capability: arxiv.search}
+    provenance: phase-3-synthetic
+
+  - id: hfs-01
+    request: search the hugging face hub for small translation models
+    expect: {verdict: dispatch, capability: hf.search}
+    provenance: phase-3-synthetic
+
+  - id: hfs-02
+    request: which text to speech models are on hugging face
+    expect: {verdict: dispatch, capability: hf.search}
+    provenance: phase-3-synthetic
+
+  - id: hfi-01
+    request: what license does mistralai/Mistral-7B-v0.1 use on hugging face
+    expect: {verdict: dispatch, capability: hf.model_info}
+    provenance: phase-3-synthetic
+
+  - id: ghs-01
+    request: search github for markdown to pdf converters
+    expect: {verdict: dispatch, capability: gh.search_repos}
+    provenance: phase-3-synthetic
+
+  - id: ghs-02
+    request: find popular open source note taking apps on github
+    expect: {verdict: dispatch, capability: gh.search_repos}
+    provenance: phase-3-synthetic
+
+  - id: ghi-01
+    request: how active is the github repo django/django
+    expect: {verdict: dispatch, capability: gh.repo_info}
+    provenance: phase-3-synthetic
+
+  - id: ghi-02
+    request: give me the stars and license of pallets/click on github
+    expect: {verdict: dispatch, capability: gh.repo_info}
+    provenance: phase-3-synthetic
+
+  - id: neg-29
+    request: clone the flask repository from github
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-3-synthetic
+    note: >-
+      Cloning is a Phase 4 ACTION into a folder the person chose. A read-only lookup must not
+      take it, and nothing must answer it with text.
+
+  - id: neg-30
+    request: download the whisper model from hugging face
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-3-synthetic
+    note: Downloads are Phase 4 jobs through the admission gate; a search must not take one.
+
+  - id: neg-31
+    request: how do I publish my model on hugging face
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-3-synthetic
+    note: A how-to is a model's answer, not a search of the hub.
+
+  - id: fss-01
+    request: search my documents for notes about arxiv papers
+    expect: {verdict: dispatch, capability: fs.search}
+    provenance: phase-3-synthetic
+    note: >-
+      A search of the person's own files that mentions arXiv stays a local search: arxiv.search
+      must never take it (and nothing leaves the machine). Dispatch only; run for real it asks
+      which folder if "my documents" cannot be found.

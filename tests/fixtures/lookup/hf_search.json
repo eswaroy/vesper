@@ -1,0 +1,5 @@
+[
+  {"id": "example-org/embed-small", "pipeline_tag": "sentence-similarity", "library_name": "sentence-transformers", "downloads": 120000, "likes": 340},
+  {"id": "another-org/embed-base", "pipeline_tag": "feature-extraction", "library_name": "transformers", "downloads": 45000, "likes": 90},
+  {"id": "not a valid id", "downloads": 1}
+]
