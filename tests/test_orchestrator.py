@@ -73,8 +73,13 @@ def test_answered_request_is_fully_traced(harness):
     assert parent["sensitivity"] == parent["retention_class"] == "NORMAL"
     assert parent["error"] is None
     assert set(parent["latency_by_stage"]) == {
-        "4_sensitivity", "5_session", "13_execution", "13_first_word",
+        "4_sensitivity", "5_session", "11_cost", "13_execution", "13_first_word",
     }  # fmt: skip
+    assert parent["route"] == "model"
+    assert parent["cost_detail"]["estimates_usd"] == {
+        "gemini/gemini-3.5-flash-lite": 0.0, "groq/openai/gpt-oss-120b": 0.0,
+    }  # fmt: skip
+    assert parent["cost_detail"]["refused"] == []
 
     (attempt,) = harness.store.children(outcome.trace_id)
     assert attempt["executed"] == "gemini/gemini-3.5-flash-lite"
