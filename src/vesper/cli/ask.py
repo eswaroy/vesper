@@ -34,8 +34,17 @@ def _default_http_client() -> Any:
     return httpx.Client(headers={"User-Agent": f"vesper/{__version__}"})
 
 
-# Tests replace this; nothing else should.
+def _default_policy() -> Any:
+    from vesper.core.policy import ModelPolicy
+
+    return ModelPolicy()
+
+
+# Tests replace these; nothing else should. `tests/conftest.py` makes every test
+# deterministic (no exploration, no shadows) unless a test opts back in.
 http_client_factory: Callable[[], Any] = _default_http_client
+policy_factory: Callable[[], Any] = _default_policy
+shadow_rate: float = 0.05  # core/shadow.SHADOW_RATE
 
 
 def register(subparsers: Any) -> None:
@@ -115,24 +124,36 @@ def run_ask(
     gate: Any,
     client: Any,
     entry_point: str = "cli",
+    shadow: Any = None,
 ) -> int:
     """Ask a model, stream the answer, print the one-line summary, return an exit code.
 
-    The one-shot command and the interactive shell both come through here.
+    The one-shot command and the interactive shell both come through here. Both explore
+    (``core/policy.py``) and shadow (``core/shadow.py``): the shell passes its own runner,
+    which lives as long as the shell; otherwise one is made here and drained before return.
     """
     from vesper.core.orchestrator import ask
 
-    outcome = ask(
-        text,
-        providers=providers,
-        writer=writer,
-        store=store,
-        vault=vault,
-        gate=gate,
-        client=client,
-        on_text=_print_piece,
-        entry_point=entry_point,
-    )
+    own_shadow = shadow is None
+    runner = shadow or shadow_runner(vault=vault, gate=gate, client=client, writer=writer,
+                                     store=store)  # fmt: skip
+    try:
+        outcome = ask(
+            text,
+            providers=providers,
+            writer=writer,
+            store=store,
+            vault=vault,
+            gate=gate,
+            client=client,
+            on_text=_print_piece,
+            entry_point=entry_point,
+            policy=policy_factory(),
+            shadow=runner,
+        )
+    finally:
+        if own_shadow:
+            runner.drain()
     short_id = outcome.trace_id[:8]
     cascade = outcome.cascade
     if outcome.status == "answered" and cascade and cascade.completion:
@@ -154,6 +175,19 @@ def run_ask(
     print(f"\nerror: no provider answered. {cascade.error if cascade else ''}", file=sys.stderr)
     print(f"[trace {short_id}]", file=sys.stderr)
     return EXIT_FAILED
+
+
+def shadow_runner(*, vault: Any, gate: Any, client: Any, writer: Any, store: Any) -> Any:
+    """A shadow runner over the trace store's governor and circuit breaker."""
+    from vesper.core.cascade import TraceBreaker
+    from vesper.core.governor import Governor
+    from vesper.core.shadow import ShadowRunner
+
+    return ShadowRunner(
+        vault=vault, gate=gate, client=client, writer=writer,
+        governor=Governor(store.spend_since), breaker=TraceBreaker(store.recent_provider_attempts),
+        rate=shadow_rate,
+    )  # fmt: skip
 
 
 def latest_by_you(store: Any) -> dict[str, Any] | None:

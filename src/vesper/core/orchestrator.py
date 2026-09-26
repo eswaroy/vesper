@@ -24,7 +24,10 @@ from vesper.capabilities.spec import CapabilityClass
 from vesper.core.cascade import Breaker, CascadeResult, TraceBreaker, run_cascade
 from vesper.core.enums import Outcome, ResolutionPath, RetentionClass, Route, SideEffectLevel
 from vesper.core.governor import CostCheck, Governor, call_cost
+from vesper.core.model_registry import next_rung
+from vesper.core.policy import DETERMINISTIC, ModelPolicy
 from vesper.core.provider_config import ProviderConfig
+from vesper.core.shadow import ShadowRunner
 from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter, request_hash
 from vesper.safety.confirm import NO_TERMINAL, NOT_ASKED, REJECTED
 from vesper.safety.confirm import decide as decide_gate
@@ -65,7 +68,16 @@ def ask(
     signal_previous: bool = True,
     governor: Governor | None = None,
     breaker: Breaker | None = None,
+    policy: ModelPolicy = DETERMINISTIC,
+    shadow: ShadowRunner | None = None,
 ) -> AskOutcome:
+    """Answer ``text`` with a model, and trace all of it.
+
+    ``policy`` chooses which provider goes first and records the probability of that choice
+    (``propensity``); ``shadow`` samples the answer for a shadow run one rung up. Both default
+    to off so a library caller is reproducible; the front doors (`vesper ask`, the router)
+    pass the real ones.
+    """
     # ``signal_previous=False`` is for `vesper compare`, which asks one question of several
     # models on purpose: the repeats are not the person re-asking, and must not say so.
     # Stage 1: intake
@@ -76,11 +88,18 @@ def ask(
         ts=started_at,
         resolution_path=ResolutionPath.NONE,  # no capability resolution yet: plain answer
         side_effect_level=SideEffectLevel.NONE,
-        propensity=1.0,  # the provider order is deterministic
         route=Route.MODEL,
     )
     governor = governor or Governor(store.spend_since)
     breaker = breaker or TraceBreaker(store.recent_provider_attempts, clock=time.time)
+    choice = policy.choose(providers)
+    providers = choice.order
+    record.propensity = choice.propensity  # written at decision time; never reconstructed
+    record.plan_json = {
+        "order": [p.executed_id for p in providers],
+        "explored": choice.explored,
+        "epsilon": policy.epsilon,
+    }
 
     # Stage 4: sensitivity (the providers re-check inside the egress path)
     stage = time.perf_counter()
@@ -150,6 +169,9 @@ def ask(
     writer.submit(record)
     for attempt_record in _attempt_records(record, cascade):
         writer.submit(attempt_record)
+    if shadow is not None and status == "answered" and cascade and cascade.completion:
+        answered_by = next(p for p in providers if p.executed_id == record.executed)
+        shadow.maybe_shadow(record, messages, answered_by, next_rung)
 
     return AskOutcome(status, record.id, record.session_id or "", sensitivity, cascade)
 

@@ -18,8 +18,8 @@ that starts a new session from this file.*
 |---|---|---|
 | 1 | Cost governor, pricing, prompt-cache accounting, `vesper cost` | **done** (section 4.1) |
 | 2 | Model registry + admission gate; circuit breaker + one-rung escalation | **done** (section 4.2) |
-| 3 | Propensity + shadow execution | next |
-| 4 | Golden set v9 (`route`) + typed requests fall through to a model | |
+| 3 | Propensity + shadow execution | **done** (section 4.3) |
+| 4 | Golden set v9 (`route`) + typed requests fall through to a model | next |
 | 5 | Two-stage answer cache, staleness rules, false-hit tracking | |
 | 6 | Parameter extractor v1 (hosted small, schema-checked) | |
 | 7 | `deck.compose`: MODEL class in the executor; first COMPOSITE with a model step | |
@@ -146,11 +146,45 @@ section 2. Cost to date: $0.00 (both free tiers).
 **Measured**: no routing change; golden set v8 unchanged. The breaker's lookup uses the index
 (asserted by a query-plan test).
 
+### 4.3 Propensity and shadow execution (deliverable 3)
+
+*Code: `core/policy.py`, `core/shadow.py`, `core/orchestrator.py` (`ask(..., policy=,
+shadow=)`), `cli/ask.py` (`policy_factory`, `shadow_rate`, `shadow_runner`), `cli/shell.py`
+(one runner for the shell's life). Tests: `test_policy_shadow.py`, additions to
+`test_cli_ask.py`; `tests/conftest.py` makes every test deterministic unless it opts in.*
+
+Built **before** the router can send anything to a model, because neither can be backfilled.
+
+- **Propensity on every model answer**, written at decision time: `ModelPolicy` is
+  epsilon-greedy over *which production model answers first*, **ε = 0.05**: greedy
+  propensity 0.95, an explored rung 0.05 (split evenly when there are more rungs); 1.0 with
+  one provider or ε = 0. `plan_json` records the order tried, `explored`, and ε.
+- **Exploration is confined to that one choice** (both models free, both in production, the
+  person gets an answer either way). Tool-versus-action-versus-model is deterministic,
+  propensity 1.0: exploring it would mean executing the wrong thing on purpose.
+- **Shadow execution**, `ShadowRunner`, **5%** of model answers: the model one rung above the
+  one that answered is asked the same messages, off the request thread, never shown. Its row:
+  `is_shadow = 1`, `parent_id` = the answer, `route = model`, full `output_text`, tokens,
+  cost, latency; `params_json = {shadow_of, rung_above, sample_rate}`. Out of `traces_live`,
+  in `traces_costed`. **The governor and the breaker are consulted on the request thread**
+  (they read the trace store, which is single-thread); only the network call runs in the
+  background. A refused or failed shadow is a row with an `error`, never an error the person
+  sees. Nothing above the top rung, so an answer from gpt-oss-120b has no shadow.
+- **Never a side effect**: only plain model answers (level NONE) are sampled; tool and action
+  requests never are.
+- **Wiring**: `vesper ask` makes a runner per command and drains it before the trace writer
+  closes; the shell keeps one for its life and drains on exit, so a shadow never delays the
+  prompt. `vesper compare` does neither (it already asks every model, blind, on purpose).
+
+**Measured**: exploration rate over 20,000 seeded draws within 800-1,200 of the expected
+1,000 (test). No routing change; golden set v8 unchanged.
+
 ## 5. Mistakes made in Phase 3, and the guard each now has
 
 | # | Mistake | Guard |
 |---|---|---|
-| | *(none yet)* | |
+| 1 | The first shadow runner called the governor and the circuit breaker from its background thread; both read the trace store, which is single-thread, so every background shadow would have failed | Caught in review before any test ran: the checks moved to the request thread; `test_a_background_shadow_never_touches_the_store_from_its_thread` |
+| 2 | Randomised front doors (exploration, shadow sampling) would have made existing CLI tests fail 5% of the time | `tests/conftest.py` autouse fixture: deterministic unless a test opts in |
 
 ## 6. Built, but waiting for data
 

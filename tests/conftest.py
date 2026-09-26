@@ -20,6 +20,20 @@ def never_the_real_credential_manager(monkeypatch):
     monkeypatch.setattr(store_driver, "stored_key", refuse)
 
 
+@pytest.fixture(autouse=True)
+def reproducible_model_choices(monkeypatch):
+    """No exploration and no shadow runs unless a test asks for them.
+
+    The front doors explore the model rung 5% of the time and shadow 5% of answers
+    (core/policy.py, core/shadow.py). A test that did either by chance would fail by chance.
+    """
+    from vesper.cli import ask as ask_cli
+    from vesper.core.policy import DETERMINISTIC
+
+    monkeypatch.setattr(ask_cli, "policy_factory", lambda: DETERMINISTIC)
+    monkeypatch.setattr(ask_cli, "shadow_rate", 0.0)
+
+
 @pytest.fixture
 def db_path(tmp_path):
     return tmp_path / "traces.sqlite"
