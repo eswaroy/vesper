@@ -231,3 +231,31 @@ def _postcondition(change: Mapping[str, Any], *, ignore: set[str]) -> str | None
     if operation == "move" and source and source not in ignore and Path(source).exists():
         return f"{source} is still there"
     return None
+
+
+@check("written_files_match_request")
+def written_files_match_request(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """fs.write_files: each new file holds exactly its text; every file is written or kept."""
+    wanted = params.get("files") or {}
+    folder = Path(str(params.get("folder", "")))
+    written = {Path(a["target"]).name: Path(a["target"]) for a in result.get("applied", [])
+               if a.get("operation") == "create"}  # fmt: skip
+    kept = {Path(k["target"]).name for k in result.get("left_alone", [])}
+    problems = []
+    for name, text in wanted.items():
+        if name in written:
+            path = written[name]
+            if path.parent != folder:
+                problems.append(f"{name} was written outside {folder}")
+            elif not path.is_file() or path.read_bytes() != str(text).encode("utf-8"):
+                problems.append(f"{name} does not hold the text it was given")
+        elif name not in kept:
+            problems.append(f"{name} was neither written nor left alone with a reason")
+    unexpected = sorted(set(written) - set(wanted))
+    if unexpected:
+        problems.append(f"files nobody asked for: {', '.join(unexpected)}")
+    if problems:
+        return CheckResult.failed("; ".join(problems), repairable=False)
+    return CheckResult.ok(f"{len(written)} written exactly, {len(kept)} already there and kept")

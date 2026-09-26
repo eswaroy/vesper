@@ -1,0 +1,87 @@
+# notes.compose — teaching mode: study notes from a research paper (Phase 3, starter twelve #12).
+# paper.fetch (the paper, split into its sections) -> model.teach_paper (findings, techniques,
+# limitations, glossary; every claim cites a section) -> docx.create_from_markdown (a Word
+# document in vesper's run folder; --out copies it where the person says, undoably).
+#
+# A matching magnet by nature ("explain", "notes", "paper" are everywhere), so it is gated three
+# ways (decisions 2026-09-27, owner's delegation): `intent.needs: [paper]` offers it only when
+# the request itself names a paper (an arXiv id or a paper's address), anti-examples for every
+# neighbour, and a trigger only for an instruction naming the artifact ("make notes on arXiv
+# ..."). Only an extract of a public paper leaves, not the owner's words beyond the reference.
+id: notes.compose
+version: 1.0.0
+class: COMPOSITE
+status: ACTIVE
+
+intent:
+  description: Teach me a research paper by writing study notes on its findings and methods
+  needs: [paper]
+  examples:
+    - make study notes from arXiv 1706.03762
+    - teach me the paper at arxiv.org/abs/2106.09685
+    - help me understand this paper https://arxiv.org/abs/2005.14165
+    - explain the key ideas and methods of arxiv 1810.04805
+    - write notes that teach me arXiv:2203.02155
+    - I want to learn what this paper found https://example.org/paper.pdf
+    - break down the findings and limitations of arxiv paper 2307.09288
+  anti_examples:
+    - fetch arxiv paper 1706.03762 and split it into sections
+    - download the pdf of this arxiv paper
+    - search arxiv for papers about diffusion models
+    - find papers on retrieval augmented generation
+    - make me a presentation about transformers
+    - explain how attention works in transformers
+    - cite this paper in APA format
+  triggers:
+    # An instruction to make notes or a study guide, or "teach me", naming an arXiv paper.
+    # "give me study notes on arXiv ..." also fires paper.fetch's trigger ("give me"): two
+    # firing are trusted by neither, and the embedding decides (notes.compose, 0.90).
+    - regex: '(?i)^(?:please\s+)?(?:(?:make|write|create|prepare|draft|give\s+me)\b[^\n]{0,30}\b(?:study\s+notes|notes|a\s+study\s+guide)\b|teach\s+me\b)[^\n]{0,60}?(?:arxiv\.org/(?:abs|pdf)/|\barxiv:?\s*(?:paper\s+)?\d{4}\.\d{4,5})'
+
+input_schema:
+  type: object
+  required: [paper]
+  properties:
+    paper: {type: string, source: paper_in_request}
+    file_name: {type: string, default: study-notes.docx}
+
+output_schema:
+  type: object
+  properties:
+    artifact: {type: file}
+    title: {type: string}
+    summary: {type: string, display: paragraph}  # the notes' "In short", printed at once
+    headings: {type: integer}
+
+steps:
+  - id: fetch
+    capability: paper.fetch
+    params: {paper: $paper}
+    produces: [paper_text=artifact, title]
+  - id: teach
+    capability: model.teach_paper
+    params: {paper: $paper_text}
+    produces: [markdown, summary]
+  - id: write
+    capability: docx.create_from_markdown
+    params: {markdown: $markdown, file_name: $file_name}
+    produces: [artifact, headings]
+
+side_effects: FILESYSTEM_WRITE  # the notes and the paper, inside vesper's run folder
+reversible: true
+confirmation: AUTO              # like deck.compose: nothing of the person's changes, and what
+                                # leaves (the reference, then a public paper's extract) is shown
+requires_network: true
+max_sensitivity: NORMAL
+
+# Measured 2026-09-27 (5 live runs on public arXiv papers): see documents/phase-3-state-of-the-build.md, 4.11.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 9700
+  latency_ms_p95: 15800  # the slowest of 5 live runs
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+  - file_exists
+  - output_format_matches_extension

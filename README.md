@@ -120,6 +120,21 @@ note taking apps", "find embedding models on hugging face", "tell me about palle
 github", "is BAAI/bge-small-en-v1.5 available as safetensors". Only your search words leave the
 machine; nothing is downloaded or cloned.
 
+**"Create skills.md for this project"**, run inside a code project, writes a `README.md`,
+`ARCHITECTURE.md` and `skills.md` for it (Phase 3). Only an **outline** leaves the machine
+(file paths, top-level names and signatures, first docstring lines, the README's opening; never
+code bodies, never credential files), and it asks first. A model drafts the documents and is
+held to the outline: a document that names a file the project does not have is sent back.
+Then it shows the exact files it will create and **asks again**. It writes new files only: a
+document already there is left as it is and listed. `vesper undo` removes what it wrote.
+
+**"Make study notes from arXiv 1706.03762"** (or "teach me <a paper's address>") fetches the
+paper and writes Word study notes that teach it: the idea in short, key findings, techniques,
+limitations and a glossary, **every claim citing the section it comes from** (a citation of a
+section the paper does not have is sent back). The short version prints at once. What leaves
+is an extract of the public paper, without its authors' contact lines; the notes say how much
+of the paper they were written from.
+
 Seven tools work on text and files: `doc.convert`, `pdf.extract_text`, `docx.create_from_markdown`,
 `pptx.create_from_markdown` (markdown text to a slide deck, one slide per heading, checked against
 the markdown), `text.diff_and_merge`, `code.context_bundle` and `env.diagnose_error` — paste a

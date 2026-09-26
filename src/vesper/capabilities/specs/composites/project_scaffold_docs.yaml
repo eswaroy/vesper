@@ -1,0 +1,79 @@
+# project.scaffold_docs — README, ARCHITECTURE and skills.md for a code project (Phase 3).
+# Starter twelve #11. Three classes cooperating: a TOOL outlines the project (no code leaves),
+# a MODEL drafts the documents from the outline and is held to it (every file it names must
+# exist), an ACTION writes only NEW files, shown with every full path and asked about before
+# anything is written, and undoable. A document that already exists is left as it is.
+#
+# Decisions (2026-09-27, owner's delegation): the model sees the outline, never source code;
+# the folder is the one the person is working in (like code.context_bundle), which is not a
+# guess because the mid-chain gate shows every full path first; CONFIRM up front because the
+# outline of a private project leaves the machine (to free tiers: NORMAL content only).
+id: project.scaffold_docs
+version: 1.0.0
+class: COMPOSITE
+status: ACTIVE
+
+intent:
+  description: Write README, ARCHITECTURE and skills.md documents for this code project
+  mood: instruction  # writing files is an instruction's job; "what does this project do" is not
+  examples:
+    - create skills.md for this project
+    - generate the project docs for this repository
+    - write an architecture document for this codebase
+    - document this code project for me
+    - scaffold the documentation files for this repo
+  anti_examples:
+    - make a context bundle of this project
+    - explain what this project does
+    - zip this folder
+    - convert readme.md to word
+    - organise these files into folders
+    - write a short readme section about installing python
+  triggers:
+    # An explicit ask for the skills.md file, as an instruction opening the request.
+    - regex: '(?i)^(?:please\s+)?(?:create|generate|write|make|scaffold)\b[^\n]{0,30}\bskills\.md\b'
+
+input_schema:
+  type: object
+  required: [repo_path]
+  properties:
+    repo_path: {type: string, format: dir-path, must_exist: true, source: working_directory}
+    targets: {type: array, default: [README.md, ARCHITECTURE.md, skills.md]}
+
+output_schema:
+  type: object
+  properties:
+    created: {type: integer}
+    applied: {type: array, display: changes}    # every new file, with its size
+    left_alone: {type: array, display: skipped}  # documents already there, kept as they are
+    paths: {type: array, display: hidden}
+
+steps:
+  - id: outline
+    capability: code.outline
+    params: {root_path: $repo_path}
+    produces: [artifact]
+  - id: draft
+    capability: model.compose_project_docs
+    params: {outline: $artifact, targets: $targets}
+    produces: [files]
+  - id: save
+    capability: fs.write_files
+    params: {folder: $repo_path, files: $files}
+    produces: [created, applied, left_alone, paths]
+
+side_effects: FILESYSTEM_WRITE  # new documents in the project folder, after a second yes
+reversible: true
+confirmation: CONFIRM           # the project's outline leaves the machine: ask first
+requires_network: true
+max_sensitivity: NORMAL
+
+# Measured 2026-09-27 (5 live runs on public packages): see documents/phase-3-state-of-the-build.md, 4.10.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 15500
+  latency_ms_p95: 16700  # the slowest of 5 live runs
+  runs_local: false
+
+verifier:
+  - output_matches_schema
