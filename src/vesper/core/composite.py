@@ -250,12 +250,18 @@ def plan_composite(
             ((field_name, _),) = outputs.items()
             bound[step.produces[0]] = field_name
         else:
-            for name in step.produces:
-                if name in outputs:
-                    bound[name] = name
+            for entry in step.produces:
+                # "name=field" binds an output under another name: two steps may both call
+                # their file `artifact` (notes.compose: the fetched paper, then the document).
+                name, _, field_name = entry.partition("=")
+                name, field_name = name.strip(), (field_name or name).strip()
+                if not name.isidentifier():
+                    problems.append(f"step {step.id}: produces {entry!r}, not a usable name")
+                elif field_name in outputs:
+                    bound[name] = field_name
                 else:
                     problems.append(
-                        f"step {step.id}: produces {name!r}, which is not an output of "
+                        f"step {step.id}: produces {field_name!r}, which is not an output of "
                         f"{spec.id} ({', '.join(outputs) or 'none'})"
                     )
         for name, field_name in bound.items():

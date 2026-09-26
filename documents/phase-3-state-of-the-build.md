@@ -26,7 +26,7 @@ that starts a new session from this file.*
 | 8 | Read-only `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos`, `gh.repo_info` | **done** (section 4.9) |
 | 9 | Triage bundle pipeline (built and tested on synthetic data; no history read) | **done, waiting for labels** (section 4.8) |
 | 10a | `project.scaffold_docs` (starter twelve #11); ACTION steps inside a composite | **done** (section 4.10) |
-| 10b | `notes.compose` teaching mode (starter twelve #12) | **next** (section 10) |
+| 10b | `notes.compose` teaching mode (starter twelve #12) | **done** (section 4.11) |
 | 10c | Drafting from the owner's own work | **deferred to Phase 5** (section 10): it needs the corpus |
 
 **Exit criterion:** the system chooses correctly between tool, action and model without being
@@ -61,18 +61,18 @@ traffic has flowed through Phase 3 code on the real store yet**: every live numb
 from a scratch home. The real store gains migrations 6-9 (columns and indexes only) the first
 time the owner runs this branch.
 
-## 1b. State after deliverable 10a (2026-09-27, `project.scaffold_docs`)
+## 1b. State after deliverables 10a and 10b (2026-09-27)
 
 | Check | Result |
 |---|---|
-| `pytest` | 2,028 passed, 4 skipped (the battery-sensitive timing test passed this run) |
+| `pytest` | see the commit message of the latest deliverable (all passing, 4 skipped) |
 | `ruff check .`, `ruff format --check .` | clean |
-| `vesper capabilities check` | **30 specs valid** (26 + `code.outline`, `model.compose_project_docs`, `fs.write_files`, `project.scaffold_docs`) |
-| `vesper eval` (golden set **v12**) | 126 entries; routing 86.5%, recall@1 88.0%, **false dispatch 0.0%**, route accuracy 85.7% (108/126), 0 wrong decisions, known misses `path-03`, `neg-06`, `fss-01`, `psd-01`; 15/15 executed and verified; 0 model calls; exit 0 |
-| Live (scratch home) | `project.scaffold_docs` 5/5 verified on public packages, 0 invented paths of 233, p50 15.5 s (section 4.10) |
+| `vesper capabilities check` | **32 specs valid** (26 + `code.outline`, `model.compose_project_docs`, `fs.write_files`, `project.scaffold_docs`, `model.teach_paper`, `notes.compose`) |
+| `vesper eval` (golden set **v13**) | 134 entries; routing 86.6%, recall@1 88.8%, **false dispatch 0.0%**, route accuracy 85.8% (115/134), 0 wrong decisions, known misses `path-03`, `neg-06`, `fss-01`, `psd-01`; 15/15 executed and verified; 0 model calls; exit 0 |
+| Live (scratch home) | `project.scaffold_docs` 5/5 on public packages (4.10); `notes.compose` 5/5 on public arXiv papers (4.11) |
 | Spend | $0.00 |
 
-Section 1a is the state to reproduce with this row's changes on top; this table wins where they
+Section 1a is the state to reproduce with these changes on top; this table wins where they
 differ.
 
 ## 2. Baseline before any Phase 3 change (2026-09-26, `8b435ee`, laptop on battery)
@@ -174,7 +174,8 @@ section 2. Cost to date: $0.00 (both free tiers).
   index `idx_traces_executed`, migration 7), so a one-shot command learns what the last one
   saw. A missing key and a skip are not counted as provider failures. A skip is an attempt row
   with `error_kind = circuit_open`, nothing sent. Attempt rows now carry
-  `params_json = {error_kind, emitted_chars}`, like a tool attempt's metadata.
+  `params_json = {error_kind, emitted_chars}`, like a tool attempt's metadata (and, from 4.11,
+  `check`: what that output's check found, so a repair's reason is in the trace).
 - **Verified output** (`run_verified`) is the cascade for output a program uses (parameters,
   a document's markdown): nothing is shown until a `Check` passes; a repairable failure is
   repaired **once at the same rung** with the reason fed back; any other failure **escalates
@@ -587,6 +588,87 @@ accuracy 85.7% (108/126), 0 wrong decisions, the v11 entries unchanged. **Known 
 request for text in the mood reader, so a model answers without seeing the repository. Safe, but
 weaker; the fix belongs in the mood reader, with its own measurement.
 
+### 4.11 `notes.compose`: teaching mode (deliverable 10b)
+
+*Code: `capabilities/models/teaching.py` (`extract`, `TeachPaper`, `citation_problems`),
+`verify/checks/authoring.py` (`notes_cite_the_paper`), `core/composite.py` (`produces:
+[name=field]`), `core/parameters.py` and `capabilities/spec.py` (`paper_in_request` as an
+`intent.needs` source), `capabilities/tools/paper.py` (file names at most 40 characters),
+`core/executor.py` (each provider call's check in its trace row). Specs `model_teach_paper`,
+`notes_compose`, `paper_fetch` 1.1.0. Tests: `test_notes_compose.py` (25), a stand-in
+`paper.fetch` in `executor_tools.fake_paper` (no network in tests).*
+
+"make study notes from arXiv 1512.03385" → `paper.fetch` (the paper, split into sections) →
+`model.teach_paper` (step-only MODEL: *In short*, *Key findings*, *Techniques*, *Limitations*,
+*Glossary*; **every bullet cites a section** as `[§ Title]`) → `docx.create_from_markdown` (a
+Word document in the run folder; `--out` copies it, undoably). The *In short* paragraph is
+printed at once, so a question about a paper gets its answer on screen too.
+
+**Decisions** (owner's delegation, recorded in the specs):
+
+- **A matching magnet, gated three ways**: `intent.needs: [paper]` (offered only when the
+  request names a paper: an arXiv id or address, or a PDF's address; `paper_in_request` joins
+  the words-only needs sources, read by `_papers_in` in `parameters.py`, so the resolver
+  imports nothing new), anti-examples for every neighbour, and a trigger only for an
+  instruction naming the artifact ("make/write/give me ... notes / a study guide ... arXiv",
+  "teach me ... arXiv").
+- **What leaves is an extract**, not the paper: each section's opening sentences, a share of
+  a 19,000-character budget in proportion to the section's length (at least 350 characters
+  each), so prompt plus notes fit the smallest rung (Groq's 8,000 tokens a minute, learned in
+  4.10). Extractive, so it cannot invent (model-tiering §6). **Any line the egress gate rates
+  above NORMAL is left out** and counted: author emails are on most first pages, and the gate
+  would otherwise refuse the whole call. The notes end with how much of the paper they were
+  written from.
+- **The check** (`notes_cite_the_paper`, repairable): every claim cites a section, and every
+  cited section exists (case, numbering and spacing ignored; a section's own number, `§ 4.1`,
+  counts). It does **not** prove a claim is in the section it cites: that is Phase 5's
+  groundedness model (NLI), and the notes say so ("check the claims that matter").
+- **`paper.fetch` 1.1.0**: `intent.mood: instruction` (a question about a paper wants its
+  content: offered both, the resolver saw two strong fits in two domains and nothing ran), its
+  trigger no longer fires on a request for notes (two firing triggers are a bug in the specs),
+  and file names are at most 40 characters (below).
+- **`produces: [name=field]`** (general, `core/composite.py`): two steps may both call their
+  file `artifact`; the fetched paper is bound as `paper_text=artifact`.
+- AUTO, like `deck.compose`: nothing of the person's changes, and what leaves is a public
+  paper's reference and extract.
+
+**Live** (scratch home, `vesper "make study notes from arXiv <id>"`, five public papers: ResNet
+1512.03385, the Transformer 1706.03762, RAG 2005.11401, chain-of-thought 2201.11903, Bahdanau
+attention 1409.0473; 25 s apart). **Three faults found and fixed before the final run**:
+
+1. **Windows' 260-character path limit**: inside a composite the run folder is nested under the
+   task's, and a long title as the PDF's name broke 3 of 5 fetches on the scratch home ("could
+   not write the paper"). `paper.fetch` names are now at most 40 characters. On the real home
+   the path is ~170 characters, so this would have been rare there, and baffling.
+2. **A repair's reason was not in the trace**: the cascade kept each output's check verdict
+   (`VerifiedResult.checks`) but the executor never wrote it, so 2 repairs could not be
+   explained afterwards (an invariant-1 gap from deliverable 2). Each provider call's row now
+   holds `params_json.check` ("pass" or the reason, at most 300 characters), tested.
+3. **Citations by section number** (`§ 4.1` for "4.1. ImageNet Classification") were refused,
+   costing a repair on 2 of 5 papers; the number of a real section now counts, and a number
+   that is no section still fails (tested both ways).
+
+| Final run (after the fixes) | |
+|---|---|
+| Executed and verified | **5 of 5** |
+| Repairs / escalations | 1 repair (an uncited claim written as "[§ Not stated ...]": a fair catch), 0 escalations; 1 failover (Gemini's 10 s first-word timeout; Groq wrote those notes, so the extract fits rung 2) |
+| End to end (request row) | p50 **9.7 s**, slowest 15.8 s; fetch 0.8-1.2 s, notes 6.2-14.2 s, document 0.35-0.42 s |
+| Extract | 10-39% of each paper's text (17-39 sections); 0-8 contact lines left out |
+| Citations (independent re-check against each fetched paper) | **49, all naming a real section** |
+
+One set of notes was read for quality (Bahdanau et al.: the attention mechanism, the
+bidirectional encoder, the BLEU comparison with Moses, long-sentence behaviour, each with its
+section). **Not measured**: whether each claim is true of its section (Phase 5), and papers
+with no text layer (refused by `paper.fetch`, OCR is Phase 4).
+
+**Golden set v13** (134 entries; `documents/golden-set-phase-1.md`): four dispatch entries
+(`ntc-01..04`, including a question about a paper), four negatives (`neg-35` no paper named →
+model, `neg-36` download a paper → `paper.fetch`, `neg-37` a search → `arxiv.search`, `neg-38`
+notes about a meeting → model). The first run found `ntc-04` going MULTI_STEP (the mood fix
+above, made **after seeing the run**). Result: **false dispatch 0.0%**, route accuracy 85.8%
+(115/134), 0 wrong decisions; `neg-38` asks (0.772 for `deck.compose`, a weakness it already
+had).
+
 ## 5. Mistakes made in Phase 3, and the guard each now has
 
 | # | Mistake | Guard |
@@ -604,6 +686,8 @@ weaker; the fix belongs in the mood reader, with its own measurement.
 | 12 | `project_docs_are_grounded` first required a cited path to be written in full, so a real file named by its last parts (`_urls.py`) counted as invented: 3 of 5 live runs failed correct documents | Found by the first live run on real packages; a path is known if it ends a path in the outline (`is_known`), tested both ways; live measurement repeated |
 | 13 | The outline's first size limit (60,000 characters) could never fit rung 2: Groq's free tier refuses more than 8,000 tokens a minute, so every escalation failed | Found by the same run; a 16,000-character budget sized to the smallest rung, symbols last and counted |
 | 14 | Python `write_text` in edit scripts wrote CRLF line endings into five files; and a Windows path (`.venv\Scripts\vesper.exe`) inside a Python string became `\S` and a vertical tab, three times | Caught by git's line-ending warning and by each script's own assertion before it wrote anything; files restored byte for byte; backslash edits through the Edit tool, script edits read and write bytes |
+| 15 | Nested composite run folders plus a 60-character paper name broke Windows' 260-character path limit on 3 of 5 live fetches | Found by the live run; names at most 40 characters; the real home's paths are shorter still |
+| 16 | The executor dropped each model output's check verdict, so a repair could not be explained from the trace (since deliverable 2) | Found when the live run's repairs could not be explained; `params_json.check` on every provider-call row, tested |
 | 4 | `run_request` already had a local `answer` (the confirmation gate's reply); the model answer reused the name and broke 36 tests | Renamed `model_answer`; the suite caught it before commit |
 
 ## 6. Built, but waiting for data
@@ -631,6 +715,7 @@ weaker; the fix belongs in the mood reader, with its own measurement.
 .venv\Scripts\vesper.exe "make me a presentation about the water cycle"   # deck.compose
 .venv\Scripts\vesper.exe "search github for note taking apps"             # read-only search
 .venv\Scripts\vesper.exe "create skills.md for this project"   # in a code project: new README, ARCHITECTURE, skills.md
+.venv\Scripts\vesper.exe "make study notes from arXiv 1706.03762"   # teaching notes, each claim citing a section
 .venv\Scripts\vesper.exe eval --live-extraction  # also score the extractor live (free tier)
 .venv\Scripts\vesper.exe triage pool             # the labelling pool, totals only (owner)
 .venv\Scripts\vesper.exe cost            # model spend this budget month, against the budget
@@ -658,25 +743,20 @@ weaker; the fix belongs in the mood reader, with its own measurement.
 
 ## 10. What the next session builds
 
-**`notes.compose`, teaching mode** (starter twelve #12): "teach me this paper" / "make study
-notes from arXiv 2401.00001" → `paper.fetch` (sections, already built) → a step-only MODEL
-`model.teach_paper` (findings, techniques, limitations, a glossary; **every claim cites a
-section**, and a repairable check that each cited section exists in the fetched paper) →
-`docx.create_from_markdown`. Gating, because it is a matching magnet (capability-authoring §7):
-`intent.needs: [paper]` (a paper named in the request: add `paper_in_request` to
-`named_in_request`, keeping the paper module's import out of the resolver's path), anti-examples
-for every neighbour (`paper.fetch`, `arxiv.search`, `deck.compose`, a plain "explain X"), a
-trigger with an artifact word ("notes"), golden entries written before the run, and a live
-measurement on public arXiv papers. The groundedness check proper (NLI) arrives with Phase 5.
+Every deliverable of the Phase 3 build list is done or deliberately deferred. What remains is
+the **exit judgement**, which is the owner's (section 9a), and work that waits for evidence:
 
-**Drafting from the owner's own work** (plan §33 rev 4) is **deferred to Phase 5**: a draft "in
-my voice, from what I have written" needs the corpus and retrieval (Phase 5's exit), and
-without it a model would write generically while claiming otherwise. Never published by vesper
-(Category E).
-
-**From 4.10, worth doing when evidence says so**: the mood reader reading "generate a readme for
-this repo" as a file request (`psd-01`; safety code, its own measurement), and a
-`project.scaffold_docs` run on the owner's own projects once this branch is in use.
+- **Drafting from the owner's own work** (plan §33 rev 4) is **deferred to Phase 5**: a draft
+  "in my voice, from what I have written" needs the corpus and retrieval (Phase 5's exit), and
+  without it a model would write generically while claiming otherwise. Never published by
+  vesper (Category E).
+- **The mood reader** reading "generate a readme for this repo" as a request for a file
+  (`psd-01`): safety code, changed only with its own measurement.
+- **Runs on the owner's own material** once this branch is in use: `project.scaffold_docs` on
+  their projects, `notes.compose` on papers they read. Every live number so far is from a
+  scratch home and public material.
+- **Phase 5 groundedness**: `notes.compose` checks that each claim cites a real section, not
+  that the section says it; an NLI check is the named next step.
 
 ## 9. Starting a new session from this file
 
@@ -686,8 +766,9 @@ this repo" as a file request (`psd-01`; safety code, its own measurement), and a
 > then the skill the routing table in `.claude/skills/README.md` names for the next
 > deliverable. Verify the baseline yourself (`pytest`, `ruff check .`, `vesper capabilities
 > check`, `vesper eval`) before changing anything, and continue with the first deliverable in
-> section 1 not marked done (section 10 says what it needs, and what to ask the owner first).
-> Section 1a is the state to reproduce; section 9a is what only the owner can do, so do not wait
+> section 1 not marked done (section 10 says what it needs, and what to ask the owner first;
+> when every one is done or deferred, section 10 lists what waits for evidence).
+> Section 1b is the state to reproduce; section 9a is what only the owner can do, so do not wait
 > on it. Commit as `eswaroy <rangaeswar890@gmail.com>` with explicit paths
 > only, never stage `capabilities_improvements.txt`, `cap's and their (commands)`, `run.txt` or
 > `wakeupword/`, no `Co-Authored-By` trailer, and push `phase-3` after each deliverable.

@@ -127,6 +127,8 @@ def named_in_request(spec: Any, name: str, text: str) -> bool:
         return bool(_repo_ids(text))
     if source == "url_in_request":
         return bool(_urls_in(text))
+    if source == "paper_in_request":  # notes.compose: an arXiv id or a paper's address
+        return bool(_papers_in(text))
     return True  # not a words-only source: never used to hide a capability
 
 

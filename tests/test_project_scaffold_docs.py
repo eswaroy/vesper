@@ -373,6 +373,11 @@ def test_an_invented_path_is_repaired_on_the_same_rung(registry, project, db_pat
     assert recorder.hosts() == [GEMINI_HOST, GEMINI_HOST]  # repaired, not escalated
     repair = json.loads(recorder.requests[1].content)["messages"][-1]["content"]
     assert "src/settings/loader.py" in repair
+    # Each provider call's row says what its output's check found: why it was repaired.
+    parent = SimpleNamespace(entry_point="cli", id="p", session_id="s", is_bootstrap=False,
+                             sensitivity="NORMAL", retention_class="NORMAL")  # fmt: skip
+    checks = [row.params_json["check"] for row in run.attempt_records(parent)]
+    assert "src/settings/loader.py" in checks[0] and checks[1] == "pass"
 
 
 # ------------------------------------------------------------------ the whole request
