@@ -55,8 +55,13 @@ vesper> :gaps               what you asked for that vesper cannot do yet
 
 It is the same request path as typing `vesper "..."`, loaded once, so every request after the first
 starts warm. Ratings (`:good`, `:bad`), `:ask <question>` (a hosted model, free tier: nothing
-private), `:models` and `:compare <question>` work in place. A question no tool answers is offered
-to a model, and it asks first.
+private), `:models` and `:compare <question>` work in place.
+
+**A question no tool answers is answered by a model** (Phase 3): `vesper "what is the time
+complexity of binary search"` streams the answer from the free-tier model, after the same
+sensitivity gate and cost governor as `vesper ask`. An instruction nothing does ("install pandas
+for me") is never handed to a model: it is noted on your wish list. `--dry-run` says which it
+would be and sends nothing.
 
 **Nothing it cannot do is lost.** A request that no capability handles says so, is noted, and shows
 up in the wish list, whether typed as one command or at the prompt (spoken requests will land there

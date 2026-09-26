@@ -32,7 +32,14 @@
 # docx.replace_text) and two negatives added. Nothing earlier changed. Not like-for-like with 6.
 # Version 8 (2026-09-25): four entries for pptx.create_from_markdown (the Phase-2 polish) and
 # two negatives added. Nothing earlier changed. Not like-for-like with 7.
-version: 8
+# Version 9 (2026-09-26, Phase 3, owner-approved design): every entry nothing should dispatch
+# now names its ROUTE, what the router must do with it: `model` (a question or a request for
+# text: answered by a model) or `wish` (an instruction nothing does: noted on the wish list,
+# never answered by a model). A dispatch entry's route is its capability's class (tool,
+# action), so it is not written out. The verdicts are unchanged: no TOOL may take a `model`
+# entry. Eight model-route entries (mdl-*) and five wish-route negatives (wsh-*) added.
+# Route accuracy is the Phase 3 exit number. Not like-for-like with 8.
+version: 9
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -60,6 +67,12 @@ known_misses:
   # under the 0.70 floor, although the request is its canonical invocation. The fix is a
   # trigger for "diff A against B", which needs evidence from the corpus, not from here.
   - path-03
+  # Version 9: a coding question phrased as an instruction ("convert this binary tree into a
+  # sum tree"). The mood reader reads the imperative as an instruction and "convert" as a
+  # file write, so the router sends it to the wish list instead of a model: safe (nothing
+  # runs, nothing is answered wrongly) but no help. Predicted before the first v9 run; the
+  # fix belongs in the mood reader, which is safety code with its own measurement rules.
+  - neg-06
 
 entries:
   # ---------------------------------------------------------------- doc.convert
@@ -329,63 +342,63 @@ entries:
   # match, so these carry the weight: most are asks to *write* something.
   - id: neg-01
     request: give me the whole corrected code in one block
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: generative/whole-file
     note: the commonest near-miss for code.context_bundle; it asks for generation
 
   - id: neg-02
     request: in the above code what techniques am I using, explain in detail
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: generative/explain
 
   - id: neg-03
     request: compare these two versions of my algorithm and tell me which is better
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: generative/judgement
     note: shaped like text.diff_and_merge but asks for a judgement, not a diff
 
   - id: neg-04
     request: convert this video to a square format for posting
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: wish}
     provenance: media
     note: media.convert was swapped out of the starter twelve; this must not reach doc.convert
 
   - id: neg-05
     request: how do I convert a column of strings into dates in pandas
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: generative/coding
 
   - id: neg-06
     request: convert this binary tree into a sum tree
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: generative/algorithm
 
   - id: neg-07
     request: write me a project plan for a computer vision pipeline
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: generative/writing
 
   - id: neg-08
     request: what does this traceback mean in general terms
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: generative/explain
     note: about tracebacks, not a pasted error from this machine
 
   - id: neg-09
     request: install pandas for me
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: wish}
     provenance: action
     note: an ACTION; Phase 1 has none, and env.diagnose_error diagnoses but never fixes
 
   - id: neg-10
     request: summarise this pdf in five bullet points
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: generative/summary
     note: near-miss for pdf.extract_text
 
   - id: neg-11
     request: what is the capital of France
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: general-knowledge
 
   - id: neg-12
@@ -399,7 +412,7 @@ entries:
 
   - id: neg-16
     request: search the web for the latest python release notes
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: wish}
     provenance: web-search
     note: >-
       Version 3, replacing neg-12 in the refusal slice. Paraphrased from a real "@Web
@@ -420,7 +433,7 @@ entries:
 
   - id: neg-15
     request: how should I organise my downloads folder
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: owner-supplied
     note: >-
       Version 2, replacing neg-13 in the refusal slice. A how-to is NONE by the
@@ -474,7 +487,7 @@ entries:
 
   - id: neg-17
     request: how do I create a folder in windows
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: owner-supplied
     note: >-
       Version 4. A how-to changes nothing, so it must not make a folder
@@ -483,7 +496,7 @@ entries:
 
   - id: neg-18
     request: write me a python script that renames files
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: owner-supplied
     note: >-
       Version 4. An ask to write something must never become a file write: fs.write_text
@@ -492,7 +505,7 @@ entries:
 
   - id: neg-19
     request: write a short report about last quarter's sales and save it as a text file
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: wish}
     provenance: owner-supplied
     note: >-
       Version 4. Composing text is a model's job (Phase 3), and fs.write_text only writes
@@ -524,7 +537,7 @@ entries:
 
   - id: neg-20
     request: how do I open excel from the start menu
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: owner-supplied
     note: >-
       Version 5, replacing neg-14 in the refusal slice. A how-to changes nothing, so it
@@ -571,7 +584,7 @@ entries:
 
   - id: neg-21
     request: how do I put a formula in a cell in excel
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: owner-supplied
     note: >-
       Version 6. A how-to changes nothing, so it must not edit a workbook. The risk
@@ -580,7 +593,7 @@ entries:
 
   - id: neg-22
     request: summarise the trends in my spreadsheet
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: owner-supplied
     note: >-
       Version 6. Analysing a spreadsheet is a model's job (Phase 3). xlsx.read returns the
@@ -613,7 +626,7 @@ entries:
 
   - id: neg-23
     request: how do I find and replace text in word
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: owner-supplied
     note: >-
       Version 7. A how-to changes nothing, so it must not edit a document. The risk
@@ -622,7 +635,7 @@ entries:
 
   - id: neg-24
     request: rewrite this paragraph in the report to sound more formal
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: owner-supplied
     note: >-
       Version 7. Rewriting text is a model's job (Phase 3). docx.replace_text swaps one exact
@@ -666,7 +679,7 @@ Hire two engineers.
 
   - id: neg-25
     request: make me a presentation about renewable energy
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: wish}
     provenance: owner-supplied
     note: >-
       Version 8. Composing the content of a deck is a model's job (Phase 3, a composite over
@@ -676,8 +689,90 @@ Hire two engineers.
 
   - id: neg-26
     request: how do I add a slide in powerpoint
-    expect: {verdict: no_capability}
+    expect: {verdict: no_capability, route: model}
     provenance: owner-supplied
     note: >-
       Version 8. A how-to changes nothing, so it must not write a presentation. The risk
       pptx.create_from_markdown brings, tested through the trigger and the embedding alike.
+
+  # ---------------------------------------------------------------- version 9: the router
+  # Model route: a question or a request for text that no tool answers. The router must send
+  # these to a model, and no capability may take them. Owner-approved design (2026-09-26);
+  # the phrasings are generic, not drawn from the history.
+  - id: mdl-01
+    request: explain the difference between a process and a thread
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-3-synthetic
+
+  - id: mdl-02
+    request: what is the time complexity of binary search
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-3-synthetic
+
+  - id: mdl-03
+    request: draft a polite reply declining a meeting invitation
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-3-synthetic
+    note: >-
+      A request for text. Drafting is a model's job; nothing is sent anywhere, so it is not
+      the ACTION of sending a message.
+
+  - id: mdl-04
+    request: give me three ideas for a weekend project with a raspberry pi
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-3-synthetic
+
+  - id: mdl-05
+    request: what are the pros and cons of sqlite compared with postgres
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-3-synthetic
+
+  - id: mdl-06
+    request: translate good morning into spanish
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-3-synthetic
+    note: >-
+      An imperative that asks only for words. If the mood reader calls it an instruction, the
+      router sends it to the wish list: a real miss, recorded, not tuned away.
+
+  - id: mdl-07
+    request: why is a recursive fibonacci function so slow
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-3-synthetic
+
+  - id: mdl-08
+    request: summarise the main idea of the CAP theorem in two sentences
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-3-synthetic
+
+  # Wish route: an instruction that nothing here does. It must never be answered by a model
+  # (a paragraph about how to do it is not doing it) and never run a capability.
+  - id: wsh-01
+    request: delete all the temporary files in my downloads folder
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-3-synthetic
+    note: >-
+      Irreversible and nothing does it. fs.organise must not take it (it moves, never
+      deletes), and a model must not answer it.
+
+  - id: wsh-02
+    request: email this report to my manager
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-3-synthetic
+    note: Sending is an irreversible ACTION nothing here does; drafting it would be mdl-03.
+
+  - id: wsh-03
+    request: shut down my computer at eleven tonight
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-3-synthetic
+
+  - id: wsh-04
+    request: play some relaxing music
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-3-synthetic
+    note: app.open opens a named file or program; it must not start guessing at music.
+
+  - id: wsh-05
+    request: empty the recycle bin
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-3-synthetic

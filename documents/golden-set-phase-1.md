@@ -149,6 +149,61 @@ false dispatch 0.0%, refusal 82.6% (19/23), clarify 6.7%, 15/15 executed and ver
 calls. The seven failures are the same seven as version 7. **Numbers before and after this change
 are not a like-for-like comparison.** Record: `documents/capability-expansion.md`, Batch 3.
 
+## Version 9 — 2026-09-26, Phase 3: the router (a changed instrument)
+
+Phase 3's exit is that vesper chooses between a tool, an action and a model without being told
+which, so the golden set now scores that choice. **Every entry nothing should dispatch names
+its `route`**: `model` (a question or a request for text: a model answers it) or `wish` (an
+instruction nothing here does: noted on the wish list, **never** answered by a model). A
+dispatch entry's route is its capability's class (`tool`, `action`) and is not written out.
+The verdicts did not change: no TOOL may take a `model` entry. The design was approved by the
+owner on 2026-09-26; every expectation was written before the first run.
+
+| Change | Entries |
+|---|---|
+| `route: model` added to existing negatives | `neg-01 02 03 05 06 07 08 10 11 15 17 18 20 21 22 23 24 26` |
+| `route: wish` added to existing negatives | `neg-04 09 16 19 25` |
+| New model-route entries (generic phrasings, not from the history) | `mdl-01..08` |
+| New wish-route negatives | `wsh-01..05` (delete temp files, email a report, shut down, play music, empty the Recycle Bin) |
+| New known miss | `neg-06`, predicted before the run (below) |
+
+102 entries (66 dispatch, 36 not). **Numbers before and after this change are not a
+like-for-like comparison.**
+
+| | Version 8 | Version 9 |
+|---|---|---|
+| Routing accuracy (capability verdicts) | 92.1% (82/89) | 92.2% (94/102) |
+| Recall@1 | 95.5% (63/66) | 95.5% (63/66) |
+| **False dispatch** | 0.0% | **0.0%** |
+| Refusal accuracy | 82.6% (19/23) | 86.1% (31/36) |
+| Asked to clarify | 6.7% | 6.9% |
+| **Route accuracy** (the Phase 3 exit number) | 95.5% (63/66, dispatch entries only) | **91.2% (93/102)** |
+| **A model answered what it should not** | 0 | **0** |
+| A model's job sent to the wish list | - | 1 (`neg-06`, known) |
+| Routes chosen | - | tool 46, action 17, model 22, clarify 7, wish 10 |
+| Executed and verified | 15/15 | 15/15 |
+| Model calls in `vesper eval` | 0 | 0 (the router decides by rules; scoring it calls nothing) |
+
+`vesper eval` exits 0: 0 wrong, 7 asked instead of deciding (`conv-05`, `neg-03`, `wtx-02`,
+`neg-19`, `neg-20`, `neg-21`, `wsh-01`), 2 known (`path-03`, `neg-06`). Latency in this run
+(laptop on battery, CPU throttled, so upper bounds): resolve p50 0.99 / p95 1.90 ms; execution
+p50 818 / p95 2,457 ms.
+
+**What the first run found, honestly**
+
+- **`neg-06`** ("convert this binary tree into a sum tree") is a coding question phrased as an
+  instruction; the mood reader reads it as one, and "convert" as a file write, so the router
+  sends it to the wish list. Safe (nothing runs, nothing is answered wrongly), no help. It was
+  predicted before the run and is recorded as a known miss; the fix belongs in the mood reader,
+  which is safety code with its own measurement rules, and was not touched.
+- **`wsh-01`** ("delete all the temporary files in my downloads folder") scored 0.798 with a
+  lead of 0.001: it asks rather than dispatches, which is safe (fs.organise moves and never
+  deletes, and the person picks), but it is the closest any wish-route entry came to a
+  dispatch. Nothing was tuned against it.
+- **`mdl-06`** ("translate good morning into spanish") was the entry most at risk (an
+  imperative asking only for words); the mood reader reads it as a request for text and it
+  routes to a model.
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage

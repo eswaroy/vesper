@@ -187,6 +187,8 @@ Measured realities that shaped this — do not "simplify" them away:
 | Circuit breaker | `cascade.TraceBreaker` | 3 consecutive failed calls → skipped for 120 s, then half-open. Memory = attempt rows (`error_kind` in `params_json`), so it survives between one-shot commands |
 | Verified cascade | `cascade.run_verified(ladder, messages, check)` | For output a program uses: nothing shown until `check` passes; repair once at the same rung, then escalate exactly one rung; transport failures are failover, not escalation |
 
+**The router** (`core/router.py`, Phase 3) is where a typed request becomes a model call at all: only a question or a request for text that no capability takes, at level NETWORK or below. An instruction nothing does is never answered by a model. The model path is `orchestrator._answer_with_model`, shared by `vesper ask`, the one-shot request and the shell, so every model answer passes the same sensitivity refusal, governor, breaker, policy and shadow sampling.
+
 **Owner's decision (2026-09-26): no paid frontier yet.** The Phase 3 cascade is the two free models, `gemini-3.5-flash-lite` escalating one rung to `openai/gpt-oss-120b`. A paid frontier is added only when escalation data shows the free upper tier falls short, and needs the owner's yes.
 
 ## 9. Guardrails

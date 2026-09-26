@@ -411,7 +411,7 @@ Build order inside the phase matters: **verifier → registry → resolver → e
 | 6 | **Shadow execution (5%)** ⟵ *new* | Sample, run next tier up, log both, never side-effect (A2) |
 | 7 | **Propensity logging** ⟵ *new* | One float per routed decision, from day one of the cascade (A3) |
 | 8 | First COMPOSITE | `project.scaffold_docs` — proves all three classes cooperate |
-| 9 | Typed requests fall through to a model ⟵ *rev 4* | The prompt offers a model today and asks first; from here the router chooses, measured on the golden set |
+| 9 | Typed requests fall through to a model ⟵ *rev 4* | **Built 2026-09-26**: the router chooses (`core/router.py`); golden set v9 route accuracy 91.2%, 0 wrong model answers. Progress for the whole phase: `documents/phase-3-state-of-the-build.md` |
 | 10 | Model registry, admission gate, your verdicts ⟵ *rev 4* | §28; the cascade order comes from `vesper compare` picks (A19) |
 | 11 | Read-only search and metadata ⟵ *rev 4* | `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos`, `gh.repo_info`; every fetch through `web.get` |
 | 12 | Teaching and drafting composites ⟵ *rev 4* | `notes.compose` teaching mode (grounded, each claim tied to a section); Office composites; content drafts from your own work, never published; model-assisted parameters for Office requests |
