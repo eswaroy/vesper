@@ -90,6 +90,7 @@ class ExecutionStatus(StrEnum):
     TIMED_OUT = "timed_out"
     CRASHED = "crashed"  # the process died without a result
     REFUSED = "refused"  # not executable here (class, status, sandbox policy)
+    CANCELLED = "cancelled"  # stopped on request (a cancelled job): nothing to verify
 
 
 # Only these statuses ever produce a result a caller may use.
@@ -287,7 +288,10 @@ class Executor:
         journal: Any = None,
         trace_id: str | None = None,
         plan: Any = None,
+        should_stop: Any = None,
     ) -> Execution:
+        """``should_stop`` (a job's cancel check) is asked before each attempt and, for a
+        sandboxed handler, while it runs; True stops it and kills its process tree."""
         started = self._clock()
         run_id = run_id or uuid.uuid4().hex
 
@@ -366,7 +370,14 @@ class Executor:
             )
         attempts: list[Attempt] = []
         for number in range(1, MAX_REPAIRS + 2):
-            attempt = self._attempt(spec, clean, run_directory / f"attempt-{number}", number)
+            if should_stop is not None and should_stop():
+                return finish(
+                    ExecutionStatus.CANCELLED, f"{spec.id} was stopped on request",
+                    clean=clean, attempts=attempts, directory=run_directory,
+                )  # fmt: skip
+            attempt = self._attempt(
+                spec, clean, run_directory / f"attempt-{number}", number, should_stop
+            )
             attempts.append(attempt)
             if attempt.status is not ExecutionStatus.SUCCEEDED and attempt.decision is None:
                 # Did not produce an output to verify: raised, timed out, crashed,
@@ -473,7 +484,12 @@ class Executor:
 
     # ------------------------------------------------------------------ one attempt
     def _attempt(
-        self, spec: CapabilitySpec, params: Mapping[str, Any], directory: Path, number: int
+        self,
+        spec: CapabilitySpec,
+        params: Mapping[str, Any],
+        directory: Path,
+        number: int,
+        should_stop: Any = None,
     ) -> Attempt:
         directory.mkdir(parents=True, exist_ok=False)
         started = self._clock()
@@ -482,7 +498,7 @@ class Executor:
             raise RuntimeError(f"{spec.id} reached execution without a handler")
 
         if handler.sandbox:
-            outcome = self._run_sandboxed(spec, params, directory)
+            outcome = self._run_sandboxed(spec, params, directory, should_stop)
         else:
             outcome = _run_in_process(spec, params, handler.timeout_s)
 
@@ -614,7 +630,11 @@ class Executor:
         )  # fmt: skip
 
     def _run_sandboxed(
-        self, spec: CapabilitySpec, params: Mapping[str, Any], directory: Path
+        self,
+        spec: CapabilitySpec,
+        params: Mapping[str, Any],
+        directory: Path,
+        should_stop: Any = None,
     ) -> tuple[ExecutionStatus, Any, str | None, str | None, bool]:
         handler = spec.handler
         if handler is None:
@@ -626,6 +646,7 @@ class Executor:
             inputs=tuple(_input_paths(spec, params)),
             output_dir=directory,
             limits=ResourceLimits(timeout_s=handler.timeout_s),
+            should_stop=should_stop,
         )
         try:
             result = run_in_sandbox(request, self.backends)
@@ -637,6 +658,11 @@ class Executor:
         enforced = result.enforced.timeout
         if result.outcome is Outcome.OK:
             return ExecutionStatus.SUCCEEDED, result.value, None, result.backend, enforced
+        if result.outcome is Outcome.CANCELLED:
+            return (
+                ExecutionStatus.CANCELLED, None, f"{spec.id} was stopped on request",
+                result.backend, enforced,
+            )  # fmt: skip
         if result.outcome is Outcome.TIMEOUT:
             return (
                 ExecutionStatus.TIMED_OUT, None,
