@@ -91,3 +91,43 @@ def count_words_after_marker(text_path, marker_path):
 
         raise CapabilityError("the marker is not there yet")
     return {"words": len(Path(text_path).read_text(encoding="utf-8").split())}
+
+
+PAPER_MD = """# Counting Sheep at Scale
+
+A. Researcher, B. Scientist
+
+Source: arXiv:2401.00001
+
+## Abstract
+
+We count sheep with a new method. It is faster than counting by hand.
+Contact: sheep@example.org
+
+## 1 Introduction
+
+Counting sheep is slow. Farmers need a better way. We propose flock hashing.
+
+## 2 Method
+
+Flock hashing assigns each sheep a number. The numbers are summed in one pass.
+
+## 3 Results
+
+Flock hashing counts a thousand sheep in one second. Hand counting takes an hour.
+
+## 4 Limitations
+
+It needs every sheep to stand still.
+"""
+
+
+def fake_paper(paper):
+    """paper.fetch's output shape, from a fixed paper, with no network (notes.compose tests)."""
+    Path("paper.md").write_text(PAPER_MD, encoding="utf-8")
+    Path("paper.pdf").write_bytes(b"%PDF-1.4 stand-in\n")
+    return {
+        "artifact": "paper.md", "pdf": "paper.pdf", "title": "Counting Sheep at Scale",
+        "authors": [], "source": "arXiv:2401.00001", "pdf_url": "", "page_count": 1,
+        "method": "outline", "sections": [], "words": 70,
+    }  # fmt: skip
