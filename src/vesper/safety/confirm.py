@@ -77,6 +77,7 @@ def decide(
     changes: Sequence[Any] = (),
     sends: Sequence[tuple[str, str]] = (),
     step_actions: Sequence[str] = (),
+    references: Sequence[str] = (),
 ) -> GateDecision:
     """The gate's decision for running ``spec`` with ``params``. Pure: touches nothing.
 
@@ -86,6 +87,8 @@ def decide(
     ``step_actions`` names a COMPOSITE's ACTION steps: their changes exist only once the
     steps before them have run, so each is shown and asked about again, mid-chain, before it
     changes anything; this upfront plan says so instead of "nothing of yours changes".
+    ``references`` are values vesper took from the session ("open it", "do it again"): for
+    anything that changes the person's files they are shown and asked about every time.
     """
     level = assessment.level
     declared = spec.side_effects
@@ -120,6 +123,11 @@ def decide(
             reasons.append("it changes your files")
         if deliver_to is not None:
             reasons.append(f"it copies the result into {deliver_to}")
+    if references and (is_action or deliver_to is not None):
+        # A path vesper took from the session is never used unseen: shown, and asked about
+        # every time; --yes cannot cover it (plan section 8: never guess a path).
+        always = True
+        reasons.extend(f"vesper picked this from your session: {ref}" for ref in references)
     if raised:
         mentions = " and ".join(beyond[:3]) or "more than it does"
         always_note = (

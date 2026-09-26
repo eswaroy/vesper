@@ -438,6 +438,8 @@ The hand-correction of 1000 labels is *"roughly four hours and the highest-lever
 
 Every number the explorer prints should come from a **column**, never a re-computation. If it has to re-run something to explain a decision, a field is missing from the schema.
 
+**Progress** (branch `phase-4`, running handover `documents/phase-4-state-of-the-build.md`): deliverable 5, the trace explorer, is built first because every later deliverable is debugged with it; it found one missing field (migration 10, `decision_detail`). Deliverable 4, the session layer, is built (read from the trace store; no model fallback). Deliverable 3, the job queue, is built (2 workers, recovery, cancel down to the sandbox, toast).
+
 **Exit:** A new PDF in Downloads is handled unattended, and you can explain exactly why any decision was made.
 
 ### Phase 5 — Weeks 17–20 · Corpus and retrieval

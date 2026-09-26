@@ -42,6 +42,7 @@ LEAVE = frozenset({"exit", "quit", ":exit", ":quit", ":q"})
 HELP = """Say what you want, in your own words:
     convert report.pdf to word          set B3 to 45 in budget.xlsx on my desktop
     organise my downloads by type       create a text file called notes.txt on my desktop
+    convert it to pdf                   do the same for notes.md        (it, that, again)
 
 Commands (they start with a colon, so they never get mistaken for a request):
     :undo             put back the last thing vesper changed
@@ -49,6 +50,7 @@ Commands (they start with a colon, so they never get mistaken for a request):
     :undo 3           undo the 3rd one in that list, whichever task it was
     :gaps             what you asked for that vesper cannot do yet (your wish list)
     :good / :bad      rate the last answer or action
+    :why [id]         why the last request (or that trace) went the way it did
     :ask <question>   ask a hosted model (free tier: nothing private, please)
     :models           which models vesper can use and which have a key stored
     :compare <q>      ask each model the same question, blind, and pick the better answer
@@ -85,6 +87,13 @@ def cmd_shell(args: argparse.Namespace | None = None) -> int:
         with open_session("shell") as session:
             loaded = time.perf_counter() - started
             shell = Shell(session)
+            from vesper.cli.jobs import start_pool
+
+            # Long work runs here while the prompt stays free (plan section 24); a job a
+            # stopped process left behind is picked up again first.
+            pool = start_pool(session, announce=True)
+            if pool.recovered:
+                print(f"Picking up {len(pool.recovered)} job(s) a stopped vesper left behind.")
             print(
                 f"vesper ready ({len(session.registry)} capabilities, loaded in {loaded:.1f} s). "
                 "Say what you want; :help lists the rest; :exit leaves."
@@ -93,6 +102,10 @@ def cmd_shell(args: argparse.Namespace | None = None) -> int:
                 return shell.run()
             finally:
                 shell.close()
+                if pool.busy():
+                    print("A job is still running: it is picked up again the next time vesper "
+                          "starts (the prompt, or vesper jobs work).")  # fmt: skip
+                pool.stop(timeout=1.0)
     except SessionError as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED
@@ -235,8 +248,25 @@ class Shell:
             models_cli.print_models(self.session.vault)
         elif name == "compare":
             self._compare(rest)
+        elif name == "why":
+            self._why(rest)
         else:
             print(f"I do not know :{name}. :help lists what I do.")
+
+    def _why(self, rest: str) -> None:
+        """The last request explained from its trace (memory/explorer.py): stored values only."""
+        from vesper.cli.trace import open_read_only, print_explanation
+
+        target = rest or self.last_trace
+        if not target:
+            print("Nothing to explain yet: make a request first, or give a trace id.")
+            return
+        self.session.writer.flush()  # the request just made must be on disk to be read
+        conn = open_read_only(self.session.store.db_path)
+        try:
+            print_explanation(conn, target, self.session.journal.directory / "journal.sqlite")
+        finally:
+            conn.close()
 
     def _undo(self, rest: str) -> None:
         from vesper.cli import undo as undo_cli

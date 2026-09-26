@@ -258,10 +258,43 @@ def cmd_request(args: argparse.Namespace) -> int:
                 pre_approved=args.yes,
                 fresh=args.fresh,
             )
+            if outcome.status == "queued":
+                # Long work, queued once confirmed: this command waits for it in the
+                # foreground (the prompt would run it in the background instead).
+                from vesper.cli.jobs import run_in_foreground
+
+                print(
+                    f"{outcome.resolution.capability.id} takes a while: running it as job "
+                    f"{outcome.job.id[:8]} (Ctrl+C stops it).",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                return _report_job(run_in_foreground(session, outcome.job))
     except SessionError as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED
     return _report(outcome, args)
+
+
+def _report_job(job: Any) -> int:
+    """A job's end, as a one-shot command reports it. Its trace row is written already."""
+    from vesper.jobs.queue import State
+
+    result = (job.result or {}).get("result") or {}
+    trace = job.trace_id[:8]
+    if job.state is State.DONE:
+        print(f"Done: {job.capability}")
+        for name, value in result.items():
+            print(f"  {name}: {_short(value)}")
+        print(f"-- job {job.id[:8]} | verified | trace {trace}", file=sys.stderr)
+        return 0
+    if job.state is State.CANCELLED:
+        print(f"Stopped: {job.capability} was cancelled. Nothing was kept from it.")
+        print(f"[trace {trace}]", file=sys.stderr)
+        return EXIT_NEEDS_INPUT
+    print(f"{job.capability} did not work: {job.error or job.state}")
+    print(f"[trace {trace}]", file=sys.stderr)
+    return EXIT_FAILED
 
 
 def run_in_session(
@@ -310,6 +343,7 @@ def run_in_session(
         cache=_session_cache(session, AnswerCache),
         fresh=fresh,
         triage=getattr(session, "triage", None),
+        jobs=getattr(session, "jobs", None),
     )
 
 
@@ -356,6 +390,17 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
         return EXIT_NEEDS_INPUT
 
     spec = resolution.capability
+    if outcome.status == "queued":  # at the prompt: the pool runs it in the background
+        print(
+            f"{spec.id} takes a while: queued as job {outcome.job.id[:8]}. It runs in the "
+            "background; I will say when it is done (vesper jobs shows its progress)."
+        )
+        note(f"[trace {short}, written when it ends]")
+        return 0
+    if spec is None and outcome.question:  # "do it again" with nothing that can be repeated
+        print(f"Nothing was run: {outcome.question}.")
+        note(f"[trace {short}]")
+        return EXIT_NEEDS_INPUT
     if outcome.status == "needs_input" and outcome.question:
         print(f"{spec.id} is ready, but {outcome.question}.")
         print("Nothing was run.")
@@ -483,6 +528,8 @@ def _print_success(outcome: Any, spec: Any, args: argparse.Namespace) -> None:
     result = execution.result or {}
     properties = spec.output_schema.get("properties", {})
     print(f"Done: {_purpose(spec).lower()}")
+    for binding in getattr(outcome, "references", ()):
+        print(f"  from your session: {binding.describe()}")
 
     files = _files_in(spec, result)
     for path in files:

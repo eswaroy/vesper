@@ -10,7 +10,7 @@ enforced only the timeout says so, and the trace will show it.
 
 import re
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import IntEnum, StrEnum
 from pathlib import Path
@@ -36,6 +36,7 @@ class Outcome(StrEnum):
     RAISED = "raised"  # the code raised, or returned something that is not JSON
     TIMEOUT = "timeout"  # killed, with every process it started
     CRASHED = "crashed"  # the process died without producing a result
+    CANCELLED = "cancelled"  # stopped on request (a cancelled job), with every process it started
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +63,8 @@ class SandboxRequest:
     output_dir: Path | None = None  # the only place the code may write; also its working dir
     limits: ResourceLimits = DEFAULT_LIMITS
     run_id: str = field(default_factory=lambda: uuid.uuid4().hex)
+    # Asked between slices of waiting (a cancelled job): True stops the run and kills its tree.
+    should_stop: Callable[[], bool] | None = field(default=None, compare=False, repr=False)
 
     @property
     def module(self) -> str:
