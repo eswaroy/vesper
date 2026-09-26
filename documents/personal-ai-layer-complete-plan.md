@@ -1240,6 +1240,8 @@ TOTAL    8.1s · $0.0059 · undo available (2 files)
 
 Build this at Phase 4, not month nine. Debugging a multi-stage system blind is miserable.
 
+**Built (Phase 4, deliverable 1, 2026-09-26):** `vesper trace` with `--explain`, `--failures`, `--stats` and `--capability`, `:why` at the prompt, and `vesper replay` (the candidate policy is the code being run; nothing executes). Building it found the first missing column: the resolver's verdict, full ranking, thresholds in force, held-back capabilities and the router's rule were not stored, so **migration 10 adds `decision_detail`**. Capability latency is reported without the person's time at the confirmation gate. Detail in `documents/phase-4-state-of-the-build.md`.
+
 ## 27. Offline degradation
 
 Explicit mode rather than per-request failures.

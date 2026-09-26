@@ -82,6 +82,9 @@ class Resolution:
     capability: CapabilitySpec | None = None
     candidates: tuple[Match, ...] = ()  # best first, anti-example-adjusted
     duration_ms: float = 0.0
+    triggers: tuple[str, ...] = ()  # capabilities whose exact trigger fired
+    held_back_by_mood: tuple[str, ...] = ()  # intent.mood the request's grammar did not meet
+    held_back_by_needs: tuple[str, ...] = ()  # intent.needs the request did not name
 
     @property
     def top(self) -> Match | None:
@@ -126,6 +129,36 @@ class Resolution:
             "propensity": 1.0,
         }
 
+    def as_decision_detail(self, thresholds: "Thresholds") -> dict[str, Any]:
+        """For ``decision_detail`` (migration 10): everything the verdict was decided from.
+
+        The explorer prints this instead of re-resolving: a re-run explains today's registry
+        and thresholds, not the ones in force when the request was made. Capability ids,
+        scores and the resolver's own wording only (which names capabilities and numbers,
+        never the request).
+        """
+        return {
+            "verdict": str(self.verdict),
+            "reason": self.reason,
+            "candidates": [
+                [match.spec.id, round(match.score, 4)] for match in self.candidates[:_KEPT]
+            ],
+            "thresholds": {
+                "floor": thresholds.floor,
+                "direct": thresholds.direct,
+                "gap": thresholds.gap,
+            },
+            "triggers": list(self.triggers),
+            "held_back": {
+                "mood": list(self.held_back_by_mood),
+                "needs": list(self.held_back_by_needs),
+            },
+            "resolve_ms": round(self.duration_ms, 3),
+        }
+
+
+_KEPT = 5  # candidates kept in decision_detail: enough to see what nearly won
+
 
 class Disambiguator(Protocol):
     """Picks between close candidates, or returns None to fall back to asking."""
@@ -146,6 +179,7 @@ class Resolver:
         self.thresholds = thresholds or Thresholds()
         self.disambiguator = disambiguator
         self._unsuited: frozenset[str] = frozenset()  # set per request by resolve()
+        self._fired: tuple[str, ...] = ()  # set per request by _decide()
 
     def resolve(
         self,
@@ -198,6 +232,12 @@ class Resolver:
                     "owner/name or address for it"
                 )
             resolution = replace(resolution, reason=resolution.reason + f" ({'; '.join(notes)})")
+        resolution = replace(
+            resolution,
+            triggers=self._fired,
+            held_back_by_mood=tuple(sorted(by_mood)),
+            held_back_by_needs=tuple(sorted(unnamed)),
+        )
         return _with_duration(resolution, started)
 
     # ------------------------------------------------------------------ stages
@@ -213,6 +253,7 @@ class Resolver:
     ) -> Resolution:
         limits = self.thresholds
         fired = tuple(s for s in self.registry.triggers(text) if s.id not in self._unsuited)
+        self._fired = tuple(spec.id for spec in fired)
         trigger_note = ""
 
         # Stage 1: exact triggers. One trigger is a decision; two are a bug in the specs.
@@ -407,11 +448,4 @@ def _why_unavailable(
 
 
 def _with_duration(resolution: Resolution, started: float) -> Resolution:
-    return Resolution(
-        verdict=resolution.verdict,
-        path=resolution.path,
-        reason=resolution.reason,
-        capability=resolution.capability,
-        candidates=resolution.candidates,
-        duration_ms=(time.perf_counter() - started) * 1000,
-    )
+    return replace(resolution, duration_ms=(time.perf_counter() - started) * 1000)
