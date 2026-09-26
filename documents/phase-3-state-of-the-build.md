@@ -28,6 +28,7 @@ that starts a new session from this file.*
 | 10a | `project.scaffold_docs` (starter twelve #11); ACTION steps inside a composite | **done** (section 4.10) |
 | 10b | `notes.compose` teaching mode (starter twelve #12) | **done** (section 4.11) |
 | 10c | Drafting from the owner's own work | **deferred to Phase 5** (section 10): it needs the corpus |
+| 11 | The Phase 3 audit; `doc.compose` (the plan's Word composite) | **done** (section 4.12) |
 
 **Exit criterion:** the system chooses correctly between tool, action and model without being
 told which, **as measured on the golden set**; shadow runs and propensities are being logged.
@@ -61,15 +62,15 @@ traffic has flowed through Phase 3 code on the real store yet**: every live numb
 from a scratch home. The real store gains migrations 6-9 (columns and indexes only) the first
 time the owner runs this branch.
 
-## 1b. State after deliverables 10a and 10b (2026-09-27)
+## 1b. State after the Phase 3 audit (2026-09-27)
 
 | Check | Result |
 |---|---|
-| `pytest` | see the commit message of the latest deliverable (all passing, 4 skipped) |
+| `pytest` | all passing, 4 skipped (the count is in the audit commit's message) |
 | `ruff check .`, `ruff format --check .` | clean |
-| `vesper capabilities check` | **32 specs valid** (26 + `code.outline`, `model.compose_project_docs`, `fs.write_files`, `project.scaffold_docs`, `model.teach_paper`, `notes.compose`) |
-| `vesper eval` (golden set **v13**) | 134 entries; routing 86.6%, recall@1 88.8%, **false dispatch 0.0%**, route accuracy 85.8% (115/134), 0 wrong decisions, known misses `path-03`, `neg-06`, `fss-01`, `psd-01`; 15/15 executed and verified; 0 model calls; exit 0 |
-| Live (scratch home) | `project.scaffold_docs` 5/5 on public packages (4.10); `notes.compose` 5/5 on public arXiv papers (4.11) |
+| `vesper capabilities check` | **34 specs valid** (26 + `code.outline`, `model.compose_project_docs`, `fs.write_files`, `project.scaffold_docs`, `model.teach_paper`, `notes.compose`, `model.compose_document`, `doc.compose`) |
+| `vesper eval` (golden set **v14**) | 140 entries; routing 87.1%, **false dispatch 0.0%**, route accuracy 86.4% (121/140), 0 wrong decisions, known misses `path-03`, `neg-06`, `fss-01`, `psd-01`; 15/15 executed and verified; 0 model calls; exit 0 |
+| Live (scratch home) | `project.scaffold_docs` 5/5 (4.10); `notes.compose` 5/5 (4.11); `doc.compose` 6/6 (4.12); extraction slice 10/10, 0 wrong values, three runs |
 | Spend | $0.00 |
 
 Section 1a is the state to reproduce with these changes on top; this table wins where they
@@ -669,6 +670,76 @@ above, made **after seeing the run**). Result: **false dispatch 0.0%**, route ac
 (115/134), 0 wrong decisions; `neg-38` asks (0.772 for `deck.compose`, a weakness it already
 had).
 
+### 4.12 The Phase 3 audit (2026-09-27), and `doc.compose`
+
+The owner asked for all of Phase 3 to be checked and made right. The audit read every Phase 3
+module against the plan's Phase 3 table and against its own claims, then fixed what it found.
+Each fix has a test; the live runs are on a scratch home only.
+
+**Faults found and fixed:**
+
+| # | Where | Fault | Fix |
+|---|---|---|---|
+| 1 | `core/executor.py` (MODEL), `core/orchestrator.py` (extraction rows) | Only the *accepted* output was charged: a repaired or escalated call's rejected outputs were billed by the provider and never counted, and a call where nothing passed recorded $0. Free today, but the first paid model would have under-counted spend and under-protected the budget | `run_verified` keeps every output (`VerifiedResult.outputs`); cost (`governor.verified_cost`) and tokens (`VerifiedResult.tokens()`) are summed over all of them |
+| 2 | `core/governor.py`, `core/model_runtime.py` | The governor budgeted one call, but a verified call can make two on the same provider (the answer, then a repair carrying the rejected answer), so the per-request cap could be overrun by a repair | `check(..., calls_per_provider=)`; `ModelRuntime` budgets `REPAIRS + 1` calls, each repair's input bounded with the rejected answer and the reason |
+| 3 | `core/composite.py` | A no at a mid-chain confirmation wrote its refusal into `error`, so failure metrics would have counted declines (migration 4: `error` holds real failures only) | `error` is empty for `DECLINED`; the outcome says declined |
+| 4 | `core/composite.py` | The request row of a composite said `repaired = false` and `escalated = false` even when its model step repaired or escalated (those happen inside the cascade, not as attempts) | Both read each step's model record; `escalation_reason` names the step |
+| 5 | `core/orchestrator.py` | The extractor's provider-call rows lacked the check verdict (fixed for MODEL steps in 4.11, missed here), so an extraction repair could not be explained | `cascade.attempts_with_checks`, one helper for both |
+| 6 | `core/extractor.py` | A number was "written in the request" by substring, so a model's `1` passed on "10" or "report1" | A number must stand on its own; tested |
+| 7 | `verify/checks/authoring.py` (`docx_matches_its_markdown`, Phase 1) | pandoc's smart typography turns `'` into `’`, `--` into a dash; the check compared headings literally, so **every heading with an apostrophe failed**, in `docx.create_from_markdown` and every composite that uses it. Found by `doc.compose`'s live run ("Our Team's Sales") | Both sides mapped to one plain form; tested with quotes, dashes and an ellipsis |
+| 8 | `docx.create_from_markdown` (Phase 1) | "how do I add a table of contents to a word document" dispatched it at 0.845: a false dispatch, found by golden v14's new negative | `intent.mood: not_question` (below), 1.1.0 |
+| 9 | Docs | CLAUDE.md said only `fs.organise` declares `mood: instruction`; the starter-twelve table described #11 and #12 as planned, not as built; `orchestrator.py`'s docstring said "Phase 0 subset"; the router's table omitted MULTI_STEP; the shadow docstring claimed level NONE only | Corrected |
+
+**`intent.mood: not_question`** (new, general, `core/resolver.py`): offered unless every
+clause of the request is a question. `instruction` was tried first on `docx.create_from_markdown`
+and was too blunt: that tool's own requests refer to text already written ("make a docx out of
+the notes above", "create a word file with these headings and this table"), which the mood
+reader rightly reads as requests for text, and two golden entries were lost (`mdocx-04`, and
+`wtx-02` fell from a clarification to a model answer). `not_question` keeps them and still
+refuses the how-to.
+
+**`doc.compose`: the missing Office composite.** The plan's Phase 3 table lists "Office
+composites (a model writes the markdown, a tool writes the file)"; only the slides one existed.
+"write a report on X as a Word document" → `model.compose_document` (step-only MODEL, prompt
+`document-2`; `document_draft_is_usable`: a title, 2-10 sections, at least 150 words, the
+topic's own words; repairable) → `docx.create_from_markdown`. Decisions (owner's delegation):
+
+- **Offered only when the words name Word or `.docx`**: `intent.needs: [target_format]`, with
+  `format_in_request` now a words-only needs source (a file the request names is its source,
+  not the format asked for: "summarise report.docx" does not ask for a Word document). "write
+  me an essay about X" stays a model's text answer.
+- **Never invents the person's own facts**: the model cannot see their files or data, so where
+  a topic needs them ("our team's sales last quarter") it writes `[to fill in: ...]`, counted
+  in `placeholders` and shown with the result. Prompt `document-2` limits the mark to the
+  reader's own facts; an uncertain public detail is left out.
+- Two triggers (format first, or topic first and "as a word document" last); the topic reader
+  now drops a trailing "as a word document / as a powerpoint", which also helps `deck.compose`.
+- `produces` and the Markdown clean-up (`capabilities/models/markdown.py`: `unfence`,
+  `spaced`) are shared with `notes.compose`.
+
+**Live** (scratch home, the front door, 25 s apart): the first run found fault 7 and the
+topic-first phrasing one hundredth under a direct dispatch (fixed by the second trigger), and
+placeholders used for public facts the model was unsure of (prompt `document-2`). Final: **6 of
+6 verified**, 0 repairs, 0 escalations (Gemini's first-word timeout twice, Groq answered: a
+failover); the report on "our team's sales last quarter" came back with **9 placeholders and
+no invented money or percentage figures**; end to end p50 10.5 s, slowest 15.3 s.
+
+**Golden set v14** (140 entries): `dcw-01..03`, `neg-39` (an essay, no format named → model),
+`neg-40` (a conversion → `doc.convert`), `neg-41` (a how-to about Word → model). The first run
+found fault 8 (a false dispatch that predates this work); after the fix and the live run's
+second trigger: **false dispatch 0.0%**, routing 87.1% (122/140), route accuracy 86.4%
+(121/140), 0 wrong decisions.
+
+**Re-measured after the audit**: the extraction slice live, three runs, **10/10 with 0 wrong
+values each** (after the stricter number rule).
+
+**Checked and found sound**: the cost governor's bounds and period, the circuit breaker, the
+cascade's failover and escalation, the propensity policy and shadow runner (thread safety,
+spend, never a side effect), the router's rules, the answer cache (eligibility re-checked
+before every hit, false hits disqualify their source), the admission gate's sign test (9-14
+over 23 gives p = 0.895, as `vesper models --results` prints), the triage heads' temperature
+scaling and ECE, and the search tools' egress (words checked before they become an address).
+
 ## 5. Mistakes made in Phase 3, and the guard each now has
 
 | # | Mistake | Guard |
@@ -688,6 +759,8 @@ had).
 | 14 | Python `write_text` in edit scripts wrote CRLF line endings into five files; and a Windows path (`.venv\Scripts\vesper.exe`) inside a Python string became `\S` and a vertical tab, three times | Caught by git's line-ending warning and by each script's own assertion before it wrote anything; files restored byte for byte; backslash edits through the Edit tool, script edits read and write bytes |
 | 15 | Nested composite run folders plus a 60-character paper name broke Windows' 260-character path limit on 3 of 5 live fetches | Found by the live run; names at most 40 characters; the real home's paths are shorter still |
 | 16 | The executor dropped each model output's check verdict, so a repair could not be explained from the trace (since deliverable 2) | Found when the live run's repairs could not be explained; `params_json.check` on every provider-call row, tested |
+| 17 | A model call's cost counted only the accepted output, and the governor budgeted one call where a verified call may make two (since deliverables 2 and 7) | Found by the audit; every output counted, repairs budgeted, tests with a paid-priced provider |
+| 18 | `docx_matches_its_markdown` compared headings literally, so pandoc's curly apostrophe failed every heading with one (since Phase 1) | Found by `doc.compose`'s live run; typography-insensitive comparison, tested |
 | 4 | `run_request` already had a local `answer` (the confirmation gate's reply); the model answer reused the name and broke 36 tests | Renamed `model_answer`; the suite caught it before commit |
 
 ## 6. Built, but waiting for data
@@ -716,6 +789,7 @@ had).
 .venv\Scripts\vesper.exe "search github for note taking apps"             # read-only search
 .venv\Scripts\vesper.exe "create skills.md for this project"   # in a code project: new README, ARCHITECTURE, skills.md
 .venv\Scripts\vesper.exe "make study notes from arXiv 1706.03762"   # teaching notes, each claim citing a section
+.venv\Scripts\vesper.exe "write a report on time zones as a word document"   # doc.compose
 .venv\Scripts\vesper.exe compare --history --last 10   # past comparisons: question, both answers, who wrote which, your pick
 .venv\Scripts\vesper.exe eval --live-extraction  # also score the extractor live (free tier)
 .venv\Scripts\vesper.exe triage pool             # the labelling pool, totals only (owner)

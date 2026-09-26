@@ -1,0 +1,92 @@
+# doc.compose — "write a report about X as a Word document" (Phase 3).
+#
+# The Word half of the plan's Phase 3 "Office composites (a model writes the markdown, a tool
+# writes the file)"; deck.compose is the slides half. A MODEL step writes the Markdown
+# (model.compose_document), a TOOL writes and checks the .docx (docx.create_from_markdown),
+# the result is a file in vesper's run folder (`--out` copies it where the person says,
+# undoably). Only the topic leaves the machine.
+#
+# Decisions (2026-09-27, owner's delegation, found missing by the Phase 3 audit):
+# - Offered only when the request itself names Word or .docx (`intent.needs:
+#   [target_format]`, read from the words by format_in_request; a file the request names is
+#   its source, not the format asked for). "write me an essay about X" stays a model's text
+#   answer, and "convert report.pdf to word" stays doc.convert's (anti-examples, and the
+#   file name is not a format asked for).
+# - No mood gate: "write a report about X as a word document" opens with "write", which the
+#   mood reader calls a request for text; the named format is what makes it a file.
+# - The model never invents the person's own figures: placeholders instead, counted.
+id: doc.compose
+version: 1.0.0
+class: COMPOSITE
+status: ACTIVE
+
+intent:
+  description: Write a new Word document about a topic, composing its content
+  needs: [target_format]
+  examples:
+    - write a report about renewable energy as a word document
+    - make a word document explaining how vaccines work
+    - create a docx about the history of the printing press
+    - draft a short word document on time management tips
+    - I need a word file introducing a new onboarding process
+    - prepare a docx summarising the causes of the first world war
+  anti_examples:
+    - convert report.pdf to word
+    - turn this markdown into a word document
+    - make a word document out of this text
+    - add a paragraph to report.docx
+    - replace colour with color in report.docx
+    - open this document in word
+    - make me a presentation about renewable energy
+    - make study notes from arXiv 1706.03762
+  triggers:
+    # An instruction that names a Word document and a topic, and no file of its own (a file
+    # named in the request is something to convert or edit, not a topic to write about).
+    - regex: '(?i)^(?![^\n]*[^\s"''`]+\.[a-z0-9]{2,5}\b)(?![^\n]*\b(?:from|out\s+of|convert|this|these|the\s+above)\b)(?:please\s+)?(?:write|make|create|draft|prepare|compose)\b[^\n]{0,30}\b(?:word\s+(?:document|doc|file)|docx)\b[^\n]{0,20}?\b(?:about|on|explaining|covering|regarding|introducing)\s+\S'
+    # The same ask with the topic first and the format last: "write a report on X as a word
+    # document" (the first live run found it one hundredth under a direct dispatch).
+    - regex: '(?i)^(?![^\n]*[^\s"''`]+\.[a-z0-9]{2,5}\b)(?![^\n]*\b(?:from|out\s+of|convert|this|these|the\s+above)\b)(?:please\s+)?(?:write|make|create|draft|prepare|compose)\b[^\n]{0,40}?\b(?:about|on|explaining|covering|regarding|introducing)\s+[^\n]{2,120}?\s+(?:as|in|into)\s+(?:a\s+|an\s+)?(?:word\s+(?:document|doc|file)|docx)\s*[.!?]*$'
+
+input_schema:
+  type: object
+  required: [topic, target_format]
+  properties:
+    topic: {type: string, source: topic_in_request, extract: model}
+    # Not passed to a step: it records that the words asked for a Word file (intent.needs).
+    target_format: {type: string, enum: [docx], source: format_in_request}
+    file_name: {type: string, default: document.docx}
+
+output_schema:
+  type: object
+  properties:
+    artifact: {type: file}
+    words: {type: integer}
+    placeholders: {type: integer}
+
+steps:
+  - id: write
+    capability: model.compose_document
+    params: {topic: $topic}
+    produces: [markdown, placeholders]
+  - id: build
+    capability: docx.create_from_markdown
+    params: {markdown: $markdown, file_name: $file_name}
+    produces: [artifact, words]
+
+side_effects: FILESYSTEM_WRITE  # the document, inside vesper's run folder; the topic is sent too
+reversible: true
+confirmation: AUTO
+requires_network: true
+max_sensitivity: NORMAL
+
+# Measured 2026-09-27 (6 live runs, prompt document-2): see documents/phase-3-state-of-the-build.md, 4.12.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 10500
+  latency_ms_p95: 15300  # the slowest of 6 live runs
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+  - file_exists
+  - output_format_matches_extension

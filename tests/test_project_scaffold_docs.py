@@ -444,6 +444,7 @@ def test_saying_no_to_the_files_writes_nothing(world, registry, project, journal
     outcome, row = request(world, registry, project, journal, recorder,
                            lambda gate: next(answers), monkeypatch)  # fmt: skip
     assert outcome.status == "declined" and row["outcome"] == "declined"
+    assert row["error"] is None  # a no is an outcome, not a failure (migration 4)
     assert not (project / "skills.md").exists() and journal.entries(outcome.trace_id) == []
     assert detail(row)["step_gates"][0]["answer"] == "rejected"
 

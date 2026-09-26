@@ -111,7 +111,9 @@ def grounded(value: Any, prop: Mapping[str, Any], request: str) -> str | None:
         if kind == "integer" and not float(value).is_integer():
             return f"{value!r} is not a whole number"
         written = str(int(value)) if float(value).is_integer() else str(value)
-        return None if written in words else f"{value!r} is not written in the request"
+        # As a number of its own: 1 is not written in "10" or "report1".
+        standalone = rf"(?<![\w.]){re.escape(written)}(?:\.0+)?(?![\w]|\.\d)"
+        return None if re.search(standalone, words) else f"{value!r} is not written in the request"
     if not isinstance(value, str) or not value.strip():
         return f"{value!r} is not text"
     normal = _normal(value)
