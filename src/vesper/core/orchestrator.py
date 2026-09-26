@@ -21,7 +21,7 @@ from typing import Any, Literal
 import httpx
 
 from vesper.capabilities.spec import CapabilityClass
-from vesper.core.cascade import CascadeResult, run_cascade
+from vesper.core.cascade import Breaker, CascadeResult, TraceBreaker, run_cascade
 from vesper.core.enums import Outcome, ResolutionPath, RetentionClass, Route, SideEffectLevel
 from vesper.core.governor import CostCheck, Governor, call_cost
 from vesper.core.provider_config import ProviderConfig
@@ -64,6 +64,7 @@ def ask(
     entry_point: str = ENTRY_POINT,
     signal_previous: bool = True,
     governor: Governor | None = None,
+    breaker: Breaker | None = None,
 ) -> AskOutcome:
     # ``signal_previous=False`` is for `vesper compare`, which asks one question of several
     # models on purpose: the repeats are not the person re-asking, and must not say so.
@@ -79,6 +80,7 @@ def ask(
         route=Route.MODEL,
     )
     governor = governor or Governor(store.spend_since)
+    breaker = breaker or TraceBreaker(store.recent_provider_attempts, clock=time.time)
 
     # Stage 4: sensitivity (the providers re-check inside the egress path)
     stage = time.perf_counter()
@@ -130,7 +132,7 @@ def ask(
         try:
             cascade = run_cascade(
                 cost_check.allowed, messages,
-                vault=vault, gate=gate, client=client, on_text=show,
+                vault=vault, gate=gate, client=client, on_text=show, breaker=breaker,
             )  # fmt: skip
             if cascade.answered:
                 status = "answered"
@@ -230,6 +232,9 @@ def _attempt_records(parent: TraceRecord, cascade: CascadeResult | None) -> list
             propensity=1.0,
             executed=f"{attempt.provider}/{attempt.model}",
             tier=attempt.tier,
+            # The attempt's metadata, as on a tool attempt's row: the circuit breaker reads
+            # `error_kind` (a skipped provider, `circuit_open`, sent nothing).
+            params_json={"error_kind": attempt.error_kind, "emitted_chars": attempt.emitted_chars},
             latency_ms_total=round(attempt.latency_ms),
             latency_by_stage=(
                 {"13_first_word": round(attempt.ttft_ms, 3)} if attempt.ttft_ms else None
