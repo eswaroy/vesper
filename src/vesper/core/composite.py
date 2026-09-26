@@ -44,9 +44,11 @@ from vesper.memory.traces import TraceRecord
 from vesper.verify import verify
 
 INPUT = "input"  # produced_by for a composite's own parameters
-# What a step may be. MODEL from Phase 3 (deck.compose); an ACTION step would need its plan
-# shown and confirmed inside the chain, which is not built, so a composite cannot hold one.
-STEP_CLASSES = frozenset({CapabilityClass.TOOL, CapabilityClass.MODEL})
+# What a step may be. MODEL from Phase 3 (deck.compose). ACTION from Phase 3 too
+# (project.scaffold_docs): its changes exist only once the steps before it have run, so the
+# runner plans it read-only, asks `confirm_step` with the exact changes, and applies exactly
+# that plan through the undo journal under the request's trace id. No journal, no ACTION.
+STEP_CLASSES = frozenset({CapabilityClass.TOOL, CapabilityClass.MODEL, CapabilityClass.ACTION})
 _EFFECT_ORDER = tuple(SideEffectLevel)  # the enum is declared lowest to highest
 
 
@@ -55,6 +57,7 @@ class CompositeStatus(StrEnum):
     FAILED = "failed"  # a step did not succeed; running the task again resumes there
     INVALID = "invalid"  # the plan or the call is wrong; nothing ran
     REFUSED = "refused"  # a resume that would be unsafe; nothing ran
+    DECLINED = "declined"  # an ACTION step was shown and the person said no; resumable
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,8 +235,8 @@ def plan_composite(
             problems.append(f"step {step.id}: {spec.id} is {spec.status}")
         if spec.capability_class not in STEP_CLASSES:
             problems.append(
-                f"step {step.id}: {spec.id} is a {spec.capability_class}; composites run TOOL "
-                "and MODEL steps (an ACTION step needs its own confirmation, not built yet)"
+                f"step {step.id}: {spec.id} is a {spec.capability_class}; composites run TOOL, "
+                "MODEL and ACTION steps"
             )
         if not spec.allows(sensitivity):
             problems.append(
@@ -247,12 +250,18 @@ def plan_composite(
             ((field_name, _),) = outputs.items()
             bound[step.produces[0]] = field_name
         else:
-            for name in step.produces:
-                if name in outputs:
-                    bound[name] = name
+            for entry in step.produces:
+                # "name=field" binds an output under another name: two steps may both call
+                # their file `artifact` (notes.compose: the fetched paper, then the document).
+                name, _, field_name = entry.partition("=")
+                name, field_name = name.strip(), (field_name or name).strip()
+                if not name.isidentifier():
+                    problems.append(f"step {step.id}: produces {entry!r}, not a usable name")
+                elif field_name in outputs:
+                    bound[name] = field_name
                 else:
                     problems.append(
-                        f"step {step.id}: produces {name!r}, which is not an output of "
+                        f"step {step.id}: produces {field_name!r}, which is not an output of "
                         f"{spec.id} ({', '.join(outputs) or 'none'})"
                     )
         for name, field_name in bound.items():
@@ -363,7 +372,13 @@ class CompositeRunner:
         *,
         task_id: str | None = None,
         sensitivity: Sensitivity = Sensitivity.NORMAL,
+        journal: Any = None,
+        trace_id: str | None = None,
+        confirm_step: Any = None,
     ) -> CompositeRun:
+        """Run ``composite``. An ACTION step needs ``journal`` and ``trace_id`` (every change
+        journalled under the request) and ``confirm_step(spec, params, action_plan) -> bool``,
+        which shows the exact changes and asks; without an answer of yes nothing is changed."""
         started = time.perf_counter()
         task_id = task_id or uuid.uuid4().hex
 
@@ -421,9 +436,39 @@ class CompositeRunner:
                     steps=tuple(runs), **common,
                 )  # fmt: skip
 
-            execution = executor.execute(
-                planned.spec, resolved, run_id=f"{step.id}-{uuid.uuid4().hex[:12]}"
-            )
+            if planned.spec.capability_class is CapabilityClass.ACTION:
+                if journal is None or trace_id is None or confirm_step is None:
+                    return finish(
+                        CompositeStatus.REFUSED,
+                        f"step {step.id} ({planned.spec.id}) changes files and needs the undo "
+                        "journal and a confirmation; nothing was changed",
+                        steps=tuple(runs), **common,
+                    )  # fmt: skip
+                action_plan = executor.plan_action(planned.spec, resolved)
+                if not action_plan.planned:
+                    workspace.checkpoint()
+                    return finish(
+                        CompositeStatus.FAILED,
+                        f"step {step.id} ({planned.spec.id}) cannot be planned: "
+                        f"{action_plan.reason}",
+                        steps=tuple(runs), **common,
+                    )  # fmt: skip
+                if not confirm_step(planned.spec, resolved, action_plan):
+                    workspace.checkpoint()
+                    return finish(
+                        CompositeStatus.DECLINED,
+                        f"step {step.id} ({planned.spec.id}) was shown and not approved; "
+                        f"nothing was changed. Running task {task_id} again resumes here.",
+                        steps=tuple(runs), **common,
+                    )  # fmt: skip
+                execution = executor.execute(
+                    planned.spec, resolved, journal=journal, trace_id=trace_id,
+                    plan=action_plan.plan,
+                )  # fmt: skip
+            else:
+                execution = executor.execute(
+                    planned.spec, resolved, run_id=f"{step.id}-{uuid.uuid4().hex[:12]}"
+                )
             runs.append(StepRun(step.id, planned.spec.id, reused=False, execution=execution))
             if not execution.succeeded:
                 workspace.checkpoint()

@@ -1,0 +1,54 @@
+# model.teach_paper — study notes that teach a fetched paper (Phase 3, a step of notes.compose).
+# Step-only. Findings, techniques, limitations and a glossary; every claim cites a section by
+# its title, and notes_cite_the_paper refuses a citation of a section the paper does not have
+# (repairable). What leaves is an extract sized for every rung, without contact lines. Prompt
+# version teach-1, in the handler.
+id: model.teach_paper
+version: 1.0.0
+class: MODEL
+status: ACTIVE
+
+intent:
+  description: Write study notes that teach a fetched research paper, citing its sections
+  step_only: true
+  examples:
+    - write study notes that teach this paper
+    - explain the findings and methods of this fetched paper section by section
+    - make a study guide from the paper's sections
+
+input_schema:
+  type: object
+  required: [paper]
+  properties:
+    paper: {type: string}  # the fetched paper's Markdown (a FILE artifact from paper.fetch)
+
+output_schema:
+  type: object
+  properties:
+    markdown: {type: string}
+    summary: {type: string}  # the "In short" paragraph, printed at once for a question
+
+side_effects: NETWORK  # the extract goes to a hosted model; nothing is written anywhere
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.models.teaching:egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-09-27 (5 live runs on public arXiv papers): see documents/phase-3-state-of-the-build.md, 4.11.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 8050
+  latency_ms_p95: 14200  # the slowest of 5 live runs
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+  - notes_cite_the_paper
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.models.teaching:teach_paper
+  sandbox: false
+  timeout_s: 90

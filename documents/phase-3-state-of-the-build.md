@@ -25,7 +25,9 @@ that starts a new session from this file.*
 | 7 | `deck.compose`: MODEL class in the executor; first COMPOSITE with a model step | **done** (section 4.6) |
 | 8 | Read-only `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos`, `gh.repo_info` | **done** (section 4.9) |
 | 9 | Triage bundle pipeline (built and tested on synthetic data; no history read) | **done, waiting for labels** (section 4.8) |
-| 10 | `project.scaffold_docs` (starter twelve #11), `notes.compose` teaching mode (#12), content drafts | **next**: not started (section 10) |
+| 10a | `project.scaffold_docs` (starter twelve #11); ACTION steps inside a composite | **done** (section 4.10) |
+| 10b | `notes.compose` teaching mode (starter twelve #12) | **done** (section 4.11) |
+| 10c | Drafting from the owner's own work | **deferred to Phase 5** (section 10): it needs the corpus |
 
 **Exit criterion:** the system chooses correctly between tool, action and model without being
 told which, **as measured on the golden set**; shadow runs and propensities are being logged.
@@ -58,6 +60,20 @@ Whether 86.7% with 0 wrong decisions passes the exit is the owner's judgement, a
 traffic has flowed through Phase 3 code on the real store yet**: every live number above comes
 from a scratch home. The real store gains migrations 6-9 (columns and indexes only) the first
 time the owner runs this branch.
+
+## 1b. State after deliverables 10a and 10b (2026-09-27)
+
+| Check | Result |
+|---|---|
+| `pytest` | see the commit message of the latest deliverable (all passing, 4 skipped) |
+| `ruff check .`, `ruff format --check .` | clean |
+| `vesper capabilities check` | **32 specs valid** (26 + `code.outline`, `model.compose_project_docs`, `fs.write_files`, `project.scaffold_docs`, `model.teach_paper`, `notes.compose`) |
+| `vesper eval` (golden set **v13**) | 134 entries; routing 86.6%, recall@1 88.8%, **false dispatch 0.0%**, route accuracy 85.8% (115/134), 0 wrong decisions, known misses `path-03`, `neg-06`, `fss-01`, `psd-01`; 15/15 executed and verified; 0 model calls; exit 0 |
+| Live (scratch home) | `project.scaffold_docs` 5/5 on public packages (4.10); `notes.compose` 5/5 on public arXiv papers (4.11) |
+| Spend | $0.00 |
+
+Section 1a is the state to reproduce with these changes on top; this table wins where they
+differ.
 
 ## 2. Baseline before any Phase 3 change (2026-09-26, `8b435ee`, laptop on battery)
 
@@ -158,7 +174,8 @@ section 2. Cost to date: $0.00 (both free tiers).
   index `idx_traces_executed`, migration 7), so a one-shot command learns what the last one
   saw. A missing key and a skip are not counted as provider failures. A skip is an attempt row
   with `error_kind = circuit_open`, nothing sent. Attempt rows now carry
-  `params_json = {error_kind, emitted_chars}`, like a tool attempt's metadata.
+  `params_json = {error_kind, emitted_chars}`, like a tool attempt's metadata (and, from 4.11,
+  `check`: what that output's check found, so a repair's reason is in the trace).
 - **Verified output** (`run_verified`) is the cascade for output a program uses (parameters,
   a document's markdown): nothing is shown until a `Check` passes; a repairable failure is
   repaired **once at the same rung** with the reason fed back; any other failure **escalates
@@ -317,8 +334,8 @@ offered), `core/parameters.py` (`_topic`), `verify/checks/presentations.py`
 - **`deck.compose`** (COMPOSITE): `write` (model.compose_slides) → `build`
   (pptx.create_from_markdown); `topic` from `topic_in_request` (quoted, else after
   "about/covering/regarding/...", else "on"; where to save it and "please" are not the topic;
-  none found is a question). Composites now run **TOOL and MODEL steps** (never an ACTION: its
-  plan would need confirming inside the chain). A composite's **egress is its steps'**
+  none found is a question). Composites now run **TOOL and MODEL steps** (ACTION steps came
+  later, in 4.10). A composite's **egress is its steps'**
   (`composite_egress`, inputs filled in), shown by the gate and checked against each step's
   ceiling **before the first step runs**: a personal topic ("... about my divorce settlement")
   ends `blocked` and nothing is sent. The request row: `route = composite`, `tier = hosted`
@@ -487,6 +504,171 @@ p50 / slowest: `arxiv.search` 1,780 / 3,167 ms, `hf.search` 2,148 / 2,302,
 side-effect rules read "converters" as converting files (their designed over-classification;
 the safety rules were not changed).
 
+### 4.10 `project.scaffold_docs`: an ACTION step inside a composite (deliverable 10a)
+
+*Code: `core/composite.py` (ACTION steps), `core/orchestrator.py` (`confirm_step`,
+`_action_steps`, `side_effect_detail.step_gates`), `safety/confirm.py` (`decide(step_actions=)`),
+`capabilities/tools/code.py` (`outline`), `capabilities/models/project_docs.py`,
+`capabilities/actions/create.py` (`plan_write_files`, `write_files`),
+`capabilities/actions/filesystem.py` (`FilePlan.left_alone`), `verify/checks/authoring.py`
+(`project_docs_are_grounded`), `verify/checks/actions.py` (`written_files_match_request`). Specs
+`code_outline`, `model_compose_project_docs`, `fs_write_files`, `project_scaffold_docs`. Tests:
+`test_project_scaffold_docs.py` (33).*
+
+**Decisions made in this session under the owner's delegation** ("if there are any decisions
+need to make, do it by yourself to make vesper the best"), each recorded in the specs:
+
+- **An ACTION step inside a composite** (the design the first session left for the owner): the
+  runner plans it read-only once the steps before it have run, shows the **exact changes**
+  through the same gate (`decide` + `settle`), and applies exactly that plan through the undo
+  journal **under the request's own trace id**, so `vesper undo` of the request reverses it.
+  No journal, trace id or confirmation: REFUSED before anything runs. A plan that cannot be
+  made: FAILED before asking. A no: the request ends `declined`, nothing is changed, and the
+  task resumes at that step. The upfront gate is told there is an ACTION step and says the
+  files are asked about later, instead of "nothing of yours changes". Every step answer is in
+  `side_effect_detail.step_gates`. `--yes` covers a CONFIRM step, never an ALWAYS_CONFIRM one.
+- **Privacy**: the first session's handover wrote "limit it to repositories the owner confirms
+  are public" as the owner's answer; it was an option I had offered, not an answer, and is
+  corrected here. The decision: **no source code leaves at all**. The model sees an
+  **outline** (`code.outline`: file paths, top-level Python names and signatures, first
+  docstring lines, the project's name and description, the README's opening; the same skip
+  rules and redactor as `code.context_bundle`, so `.env` and credential files are never read),
+  the gate shows exactly that as what leaves, CONFIRM upfront, NORMAL ceiling. That makes it
+  safe for private projects without a public/private list to maintain.
+- **Writes new files only** (`fs.write_files`: `.md .txt .rst`, plain names in the one folder,
+  at most 10). A document that already exists is **left alone and listed**, never overwritten
+  (an existing README is the common case: the other two are still written).
+- **The folder is the working directory** (source `working_directory`, as for
+  `code.context_bundle`). Not a guessed path: the mid-chain gate shows every full path before
+  anything is written, and every write is undoable.
+- **Why a model** (plan §35): prose explaining a codebase is generation. Everything around it is
+  deterministic: the outline is a tool, the files are written by an ACTION, and the check
+  `project_docs_are_grounded` refuses a document that names a file the project does not have
+  (repairable: the model is told which). Output is `<<<FILE name>>> ... <<<END>>>` blocks, not
+  JSON, because long markdown inside JSON strings is where small models break escaping.
+- `intent.mood: instruction` (writing into a project is an instruction's job); the three steps
+  are step-only; trigger for an explicit "create/generate/write/make ... skills.md".
+
+**Live** (scratch home, the real front door `vesper --yes "create skills.md for this project"`,
+five public packages copied out of `.venv` as projects: send2trash, platformdirs, keyring,
+httpx, trafilatura; 25 s apart). **The first run found two real faults**, both fixed before
+the numbers below:
+
+| | First run (prompt `project-docs-1`) | After the fixes (`project-docs-2`) |
+|---|---|---|
+| Executed and verified | **2 of 5** | **5 of 5** |
+| Repaired / escalated | 5 of 5 repaired, 3 escalated | **0 / 0** (one model call each) |
+| End to end (request row) | 25.5 and 28.1 s where it worked | p50 15.5 s, slowest 16.7 s |
+| Steps | | outline 161-510 ms, draft 12.9-16.2 s, write 60-92 ms |
+| Cited paths not in the real file tree (independent re-check) | | **0 of 233** |
+
+1. **The grounding check was too strict**: writers name files by their last parts (`_urls.py`
+   for `httpx/_urls.py`), and the check called real files invented. Every run was sent back to
+   repair a correct document. Fix: a cited path is known if it is in the outline or is the
+   **tail of a path that is** (`is_known`); a name that ends no path still fails (tests for
+   both). The prompt also asks for paths as the file list writes them (`project-docs-2`).
+2. **The outline could not fit rung 2**: at 60,000 characters (the first limit) plus 3,500
+   output tokens, Groq's free tier refused the escalation outright (HTTP 413, 10,310 tokens
+   against an 8,000-a-minute limit) or rate-limited it (429). Fix: a 16,000-character budget
+   (`MAX_OUTLINE_CHARS`): the About section and file list first, symbols fill the rest, and
+   the outline says how many it left out (tested on a 1,441-symbol project).
+
+The re-check reads each document's cited paths against the project's **real** file tree, not
+the outline the check used. One `skills.md` was read by me for quality (keyring's: where things
+live, the backend class hierarchy, what to check before changing code; every claim traceable to
+the outline). **Not measured**: on the owner's own projects (the real store is untouched), and
+the known miss `psd-01` below.
+
+**Golden set v12** (126 entries; `documents/golden-set-phase-1.md`): three dispatch entries,
+`neg-32` (explain what this repository does → model), `neg-33` (advice on a README → model),
+`neg-34` (update the readme → wish: an edit must never reach a composite that only writes new
+files). Written before the run, nothing changed after it. **False dispatch 0.0%**, route
+accuracy 85.7% (108/126), 0 wrong decisions, the v11 entries unchanged. **Known miss `psd-01`**:
+"generate a readme and an architecture doc for this repo" scores 0.833, but "generate" opens a
+request for text in the mood reader, so a model answers without seeing the repository. Safe, but
+weaker; the fix belongs in the mood reader, with its own measurement.
+
+### 4.11 `notes.compose`: teaching mode (deliverable 10b)
+
+*Code: `capabilities/models/teaching.py` (`extract`, `TeachPaper`, `citation_problems`),
+`verify/checks/authoring.py` (`notes_cite_the_paper`), `core/composite.py` (`produces:
+[name=field]`), `core/parameters.py` and `capabilities/spec.py` (`paper_in_request` as an
+`intent.needs` source), `capabilities/tools/paper.py` (file names at most 40 characters),
+`core/executor.py` (each provider call's check in its trace row). Specs `model_teach_paper`,
+`notes_compose`, `paper_fetch` 1.1.0. Tests: `test_notes_compose.py` (25), a stand-in
+`paper.fetch` in `executor_tools.fake_paper` (no network in tests).*
+
+"make study notes from arXiv 1512.03385" → `paper.fetch` (the paper, split into sections) →
+`model.teach_paper` (step-only MODEL: *In short*, *Key findings*, *Techniques*, *Limitations*,
+*Glossary*; **every bullet cites a section** as `[§ Title]`) → `docx.create_from_markdown` (a
+Word document in the run folder; `--out` copies it, undoably). The *In short* paragraph is
+printed at once, so a question about a paper gets its answer on screen too.
+
+**Decisions** (owner's delegation, recorded in the specs):
+
+- **A matching magnet, gated three ways**: `intent.needs: [paper]` (offered only when the
+  request names a paper: an arXiv id or address, or a PDF's address; `paper_in_request` joins
+  the words-only needs sources, read by `_papers_in` in `parameters.py`, so the resolver
+  imports nothing new), anti-examples for every neighbour, and a trigger only for an
+  instruction naming the artifact ("make/write/give me ... notes / a study guide ... arXiv",
+  "teach me ... arXiv").
+- **What leaves is an extract**, not the paper: each section's opening sentences, a share of
+  a 19,000-character budget in proportion to the section's length (at least 350 characters
+  each), so prompt plus notes fit the smallest rung (Groq's 8,000 tokens a minute, learned in
+  4.10). Extractive, so it cannot invent (model-tiering §6). **Any line the egress gate rates
+  above NORMAL is left out** and counted: author emails are on most first pages, and the gate
+  would otherwise refuse the whole call. The notes end with how much of the paper they were
+  written from.
+- **The check** (`notes_cite_the_paper`, repairable): every claim cites a section, and every
+  cited section exists (case, numbering and spacing ignored; a section's own number, `§ 4.1`,
+  counts). It does **not** prove a claim is in the section it cites: that is Phase 5's
+  groundedness model (NLI), and the notes say so ("check the claims that matter").
+- **`paper.fetch` 1.1.0**: `intent.mood: instruction` (a question about a paper wants its
+  content: offered both, the resolver saw two strong fits in two domains and nothing ran), its
+  trigger no longer fires on a request for notes (two firing triggers are a bug in the specs),
+  and file names are at most 40 characters (below).
+- **`produces: [name=field]`** (general, `core/composite.py`): two steps may both call their
+  file `artifact`; the fetched paper is bound as `paper_text=artifact`.
+- AUTO, like `deck.compose`: nothing of the person's changes, and what leaves is a public
+  paper's reference and extract.
+
+**Live** (scratch home, `vesper "make study notes from arXiv <id>"`, five public papers: ResNet
+1512.03385, the Transformer 1706.03762, RAG 2005.11401, chain-of-thought 2201.11903, Bahdanau
+attention 1409.0473; 25 s apart). **Three faults found and fixed before the final run**:
+
+1. **Windows' 260-character path limit**: inside a composite the run folder is nested under the
+   task's, and a long title as the PDF's name broke 3 of 5 fetches on the scratch home ("could
+   not write the paper"). `paper.fetch` names are now at most 40 characters. On the real home
+   the path is ~170 characters, so this would have been rare there, and baffling.
+2. **A repair's reason was not in the trace**: the cascade kept each output's check verdict
+   (`VerifiedResult.checks`) but the executor never wrote it, so 2 repairs could not be
+   explained afterwards (an invariant-1 gap from deliverable 2). Each provider call's row now
+   holds `params_json.check` ("pass" or the reason, at most 300 characters), tested.
+3. **Citations by section number** (`§ 4.1` for "4.1. ImageNet Classification") were refused,
+   costing a repair on 2 of 5 papers; the number of a real section now counts, and a number
+   that is no section still fails (tested both ways).
+
+| Final run (after the fixes) | |
+|---|---|
+| Executed and verified | **5 of 5** |
+| Repairs / escalations | 1 repair (an uncited claim written as "[§ Not stated ...]": a fair catch), 0 escalations; 1 failover (Gemini's 10 s first-word timeout; Groq wrote those notes, so the extract fits rung 2) |
+| End to end (request row) | p50 **9.7 s**, slowest 15.8 s; fetch 0.8-1.2 s, notes 6.2-14.2 s, document 0.35-0.42 s |
+| Extract | 10-39% of each paper's text (17-39 sections); 0-8 contact lines left out |
+| Citations (independent re-check against each fetched paper) | **49, all naming a real section** |
+
+One set of notes was read for quality (Bahdanau et al.: the attention mechanism, the
+bidirectional encoder, the BLEU comparison with Moses, long-sentence behaviour, each with its
+section). **Not measured**: whether each claim is true of its section (Phase 5), and papers
+with no text layer (refused by `paper.fetch`, OCR is Phase 4).
+
+**Golden set v13** (134 entries; `documents/golden-set-phase-1.md`): four dispatch entries
+(`ntc-01..04`, including a question about a paper), four negatives (`neg-35` no paper named →
+model, `neg-36` download a paper → `paper.fetch`, `neg-37` a search → `arxiv.search`, `neg-38`
+notes about a meeting → model). The first run found `ntc-04` going MULTI_STEP (the mood fix
+above, made **after seeing the run**). Result: **false dispatch 0.0%**, route accuracy 85.8%
+(115/134), 0 wrong decisions; `neg-38` asks (0.772 for `deck.compose`, a weakness it already
+had).
+
 ## 5. Mistakes made in Phase 3, and the guard each now has
 
 | # | Mistake | Guard |
@@ -501,6 +683,11 @@ the safety rules were not changed).
 | 9 | Grounding a model's value as "in the request's words" alone: the whole request passes that test, so a file could have been written holding the request itself | Found by repeating the live extraction measurement (the first run was clean); three structural rules and a test per rule; the live measure is now repeated, not run once |
 | 10 | A search handler turned the query into terms before any check, so an email's pieces could have left without the gate seeing an email | Found by a test; the typed words pass the gate first (`_check_words`) |
 | 11 | Two metadata lookups were offered for requests that named nothing to look up (a clone, a how-to): false dispatches in golden v11's first run | `intent.needs`, a general rule, not a threshold |
+| 12 | `project_docs_are_grounded` first required a cited path to be written in full, so a real file named by its last parts (`_urls.py`) counted as invented: 3 of 5 live runs failed correct documents | Found by the first live run on real packages; a path is known if it ends a path in the outline (`is_known`), tested both ways; live measurement repeated |
+| 13 | The outline's first size limit (60,000 characters) could never fit rung 2: Groq's free tier refuses more than 8,000 tokens a minute, so every escalation failed | Found by the same run; a 16,000-character budget sized to the smallest rung, symbols last and counted |
+| 14 | Python `write_text` in edit scripts wrote CRLF line endings into five files; and a Windows path (`.venv\Scripts\vesper.exe`) inside a Python string became `\S` and a vertical tab, three times | Caught by git's line-ending warning and by each script's own assertion before it wrote anything; files restored byte for byte; backslash edits through the Edit tool, script edits read and write bytes |
+| 15 | Nested composite run folders plus a 60-character paper name broke Windows' 260-character path limit on 3 of 5 live fetches | Found by the live run; names at most 40 characters; the real home's paths are shorter still |
+| 16 | The executor dropped each model output's check verdict, so a repair could not be explained from the trace (since deliverable 2) | Found when the live run's repairs could not be explained; `params_json.check` on every provider-call row, tested |
 | 4 | `run_request` already had a local `answer` (the confirmation gate's reply); the model answer reused the name and broke 36 tests | Renamed `model_answer`; the suite caught it before commit |
 
 ## 6. Built, but waiting for data
@@ -527,6 +714,8 @@ the safety rules were not changed).
 .venv\Scripts\vesper.exe "what is a b-tree"      # no tool does it: a model answers (the router)
 .venv\Scripts\vesper.exe "make me a presentation about the water cycle"   # deck.compose
 .venv\Scripts\vesper.exe "search github for note taking apps"             # read-only search
+.venv\Scripts\vesper.exe "create skills.md for this project"   # in a code project: new README, ARCHITECTURE, skills.md
+.venv\Scripts\vesper.exe "make study notes from arXiv 1706.03762"   # teaching notes, each claim citing a section
 .venv\Scripts\vesper.exe eval --live-extraction  # also score the extractor live (free tier)
 .venv\Scripts\vesper.exe triage pool             # the labelling pool, totals only (owner)
 .venv\Scripts\vesper.exe cost            # model spend this budget month, against the budget
@@ -554,20 +743,20 @@ the safety rules were not changed).
 
 ## 10. What the next session builds
 
-`project.scaffold_docs` and `notes.compose` (starter twelve #11 and #12, both COMPOSITEs), then
-drafting from the owner's own work (plan §33 rev 4; never published). The machinery exists:
-MODEL steps (`intent.step_only`), composites dispatched by the request path with their steps'
-egress checked first, `deck.compose` as the worked example. What they need that is not built:
+Every deliverable of the Phase 3 build list is done or deliberately deferred. What remains is
+the **exit judgement**, which is the owner's (section 9a), and work that waits for evidence:
 
-- **An ACTION step inside a composite** (scaffold_docs writes files into the repository): the
-  step's plan must be shown and confirmed inside the chain, through the undo journal. This is a
-  design decision to make with the owner first (orchestration skill); `composite.STEP_CLASSES`
-  refuses ACTION steps until then.
-- **Privacy**: scaffold_docs would send a repository's code to a free-tier model. Owner's
-  answer on 2026-09-26: limit it to repositories the owner confirms are public.
-- `notes.compose` is a "matching magnet" (capability-authoring §7): anti-examples for every
-  neighbour and an artifact-word trigger before it ships; teaching mode ties each claim to a
-  section of the paper (groundedness check proper arrives with Phase 5).
+- **Drafting from the owner's own work** (plan §33 rev 4) is **deferred to Phase 5**: a draft
+  "in my voice, from what I have written" needs the corpus and retrieval (Phase 5's exit), and
+  without it a model would write generically while claiming otherwise. Never published by
+  vesper (Category E).
+- **The mood reader** reading "generate a readme for this repo" as a request for a file
+  (`psd-01`): safety code, changed only with its own measurement.
+- **Runs on the owner's own material** once this branch is in use: `project.scaffold_docs` on
+  their projects, `notes.compose` on papers they read. Every live number so far is from a
+  scratch home and public material.
+- **Phase 5 groundedness**: `notes.compose` checks that each claim cites a real section, not
+  that the section says it; an NLI check is the named next step.
 
 ## 9. Starting a new session from this file
 
@@ -577,8 +766,9 @@ egress checked first, `deck.compose` as the worked example. What they need that 
 > then the skill the routing table in `.claude/skills/README.md` names for the next
 > deliverable. Verify the baseline yourself (`pytest`, `ruff check .`, `vesper capabilities
 > check`, `vesper eval`) before changing anything, and continue with the first deliverable in
-> section 1 not marked done (section 10 says what it needs, and what to ask the owner first).
-> Section 1a is the state to reproduce; section 9a is what only the owner can do, so do not wait
+> section 1 not marked done (section 10 says what it needs, and what to ask the owner first;
+> when every one is done or deferred, section 10 lists what waits for evidence).
+> Section 1b is the state to reproduce; section 9a is what only the owner can do, so do not wait
 > on it. Commit as `eswaroy <rangaeswar890@gmail.com>` with explicit paths
 > only, never stage `capabilities_improvements.txt`, `cap's and their (commands)`, `run.txt` or
 > `wakeupword/`, no `Co-Authored-By` trailer, and push `phase-3` after each deliverable.

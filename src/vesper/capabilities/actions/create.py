@@ -43,6 +43,49 @@ def plan_write_text(path: str, content: str) -> FilePlan:
     return plan
 
 
+# fs.write_files (Phase 3): several NEW text files in one existing folder, for a composite's
+# last step (project.scaffold_docs). Documents only, by name and extension; a file that is
+# already there is left alone and said so, never overwritten; nothing outside the folder.
+DOC_SUFFIXES = frozenset({".md", ".txt", ".rst"})
+MAX_FILES = 10
+
+
+def plan_write_files(folder: str, files: Any) -> FilePlan:
+    """One new file per name in ``files`` (name -> text) inside ``folder``; existing ones kept."""
+    if not isinstance(files, dict) or not files:
+        raise PlanError("there are no files to write")
+    if len(files) > MAX_FILES:
+        raise PlanError(f"{len(files)} files at once; vesper writes at most {MAX_FILES} this way")
+    base = Path(folder)
+    plan = FilePlan()
+    for name, text in files.items():
+        leaf = Path(str(name))
+        if leaf.name != str(name) or str(name) in {".", ".."}:
+            raise PlanError(f"{name!r} is not a plain file name; files go only inside {base}")
+        if leaf.suffix.lower() not in DOC_SUFFIXES:
+            raise PlanError(f"{name} is not a document ({', '.join(sorted(DOC_SUFFIXES))})")
+        if not isinstance(text, str) or not text.strip():
+            raise PlanError(f"there is no text for {name}")
+        target = base / leaf.name
+        if target.exists():
+            plan.left_alone.append(
+                {"target": str(target), "reason": "already there; kept as it is"}
+            )
+            continue
+        plan.create_file(target, text.encode(TEXT_ENCODING))
+    if not plan.changes:
+        raise PlanError(f"every file is already in {base}; vesper never overwrites them")
+    return plan
+
+
+def _written_many(plan: FilePlan, applied: list, skipped: list) -> dict[str, Any]:
+    return {
+        "created": sum(1 for a in applied if a.change.operation == "create"),
+        "paths": [str(a.change.target) for a in applied if a.change.operation == "create"],
+        "left_alone": list(plan.left_alone),  # always present: a composite binds it
+    }
+
+
 def _made_folders(plan: FilePlan, applied: list, skipped: list) -> dict[str, Any]:
     return {"folders_created": sum(1 for a in applied if a.change.operation == "mkdir")}
 
@@ -53,3 +96,4 @@ def _written_files(plan: FilePlan, applied: list, skipped: list) -> dict[str, An
 
 make_folder = FileAction(plan_make_folder, _made_folders)
 write_text = FileAction(plan_write_text, _written_files)
+write_files = FileAction(plan_write_files, _written_many)

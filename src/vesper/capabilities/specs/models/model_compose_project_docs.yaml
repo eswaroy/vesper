@@ -1,0 +1,53 @@
+# model.compose_project_docs — README, ARCHITECTURE and skills.md drafted from an outline
+# (Phase 3, a step of project.scaffold_docs). Step-only. The model sees the outline, never the
+# source; every file a document names must be in the outline (project_docs_are_grounded,
+# repairable). Prompt version project-docs-2, in the handler.
+id: model.compose_project_docs
+version: 1.0.0
+class: MODEL
+status: ACTIVE
+
+intent:
+  description: Draft README, ARCHITECTURE and skills.md for a project from its outline
+  step_only: true
+  examples:
+    - draft the project documentation from this outline
+    - write the readme and architecture notes for this code
+    - compose skills.md for this repository
+
+input_schema:
+  type: object
+  required: [outline]
+  properties:
+    outline: {type: string}  # the outline file's path (a FILE artifact from code.outline)
+    targets: {type: array, default: [README.md, ARCHITECTURE.md, skills.md]}
+
+output_schema:
+  type: object
+  properties:
+    files: {type: object}
+
+side_effects: NETWORK  # the outline goes to a hosted model; nothing is written anywhere
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.models.project_docs:egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-09-27 (5 live runs on public packages): see documents/phase-3-state-of-the-build.md, 4.10.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 15100
+  latency_ms_p95: 16200  # the slowest of 5 live runs
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+  - project_docs_are_grounded
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.models.project_docs:compose_project_docs
+  sandbox: false
+  timeout_s: 90
