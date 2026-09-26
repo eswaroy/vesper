@@ -336,10 +336,11 @@ def test_a_composite_may_not_understate_its_side_effects():
     assert "may not understate what it does" in problems_for(spec, Registry([EXTRACT, COUNT]))
 
 
-def test_composites_run_tool_and_model_steps_but_never_an_action():
-    action = replace(EXTRACT, capability_class=CapabilityClass.ACTION)
-    assert "composites run TOOL and MODEL steps" in problems_for(
-        pipeline(), Registry([action, COUNT])
+def test_a_composite_is_never_a_step_of_another():
+    # ACTION steps run from Phase 3 (test_project_scaffold_docs.py); nesting stays refused.
+    nested = replace(EXTRACT, capability_class=CapabilityClass.COMPOSITE)
+    assert "composites run TOOL, MODEL and ACTION steps" in problems_for(
+        pipeline(), Registry([nested, COUNT])
     )
 
 

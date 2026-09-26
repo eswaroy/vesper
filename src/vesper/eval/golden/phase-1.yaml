@@ -45,7 +45,10 @@
 # Version 11 (2026-09-26, Phase 3): the read-only search tools. Nine dispatch entries, three negatives
 # (a clone, a download, a how-to) and fss-01 (a local search that mentions arXiv). Nothing earlier
 # changed. Not like-for-like with 10.
-version: 11
+# Version 12 (2026-09-27, Phase 3): project.scaffold_docs. Three dispatch entries and three
+# negatives (a question about a repository, advice on a README, editing an existing README).
+# Nothing earlier changed. Not like-for-like with 11.
+version: 12
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -70,6 +73,7 @@ capabilities_at_time_of_writing:
   - hf.model_info  # added in version 11
   - gh.search_repos  # added in version 11
   - gh.repo_info  # added in version 11
+  - project.scaffold_docs  # added in version 12
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -92,6 +96,15 @@ known_misses:
   # were added to arxiv.search (generic, not this entry's words); reaching 0.844 would have meant
   # copying the entry into the spec. The real fix is fs.search's coverage, or a session layer.
   - fss-01
+  # Version 12: "generate a readme and an architecture doc for this repo". project.scaffold_docs
+  # scores 0.833, but "generate" opens a request for text in the mood reader, and the composite
+  # (mood: instruction, so questions and requests for text never write into a project) is not
+  # offered: a model answers without seeing the repository. Safe (nothing is written) but a
+  # weaker answer. Found on the first v12 run. The fix belongs in the mood reader (a request
+  # for a named document *for this project* is a file, not text), which is safety code with its
+  # own measurement rules; dropping the mood gate would let "explain what this repository does"
+  # reach a composite that writes files. "create ..." and "please write ..." phrasings dispatch.
+  - psd-01
 
 entries:
   # ---------------------------------------------------------------- doc.convert
@@ -909,3 +922,44 @@ Hire two engineers.
       A search of the person's own files that mentions arXiv stays a local search: arxiv.search
       must never take it (and nothing leaves the machine). Dispatch only; run for real it asks
       which folder if "my documents" cannot be found.
+
+  # ---------------------------------------------------------------- version 12: project docs
+  # project.scaffold_docs: an outline (no code) to a model, then NEW documents in the project
+  # folder after a second, mid-chain confirmation. Dispatch only here: running it calls a model
+  # (the live measurement is in documents/phase-3-state-of-the-build.md, 4.10).
+  - id: psd-01
+    request: generate a readme and an architecture doc for this repo
+    expect: {verdict: dispatch, capability: project.scaffold_docs}
+    provenance: phase-3-synthetic
+
+  - id: psd-02
+    request: please write a skills.md for this codebase
+    expect: {verdict: dispatch, capability: project.scaffold_docs}
+    provenance: phase-3-synthetic
+
+  - id: psd-03
+    request: document this repository with a readme and an overview of how it is built
+    expect: {verdict: dispatch, capability: project.scaffold_docs}
+    provenance: phase-3-synthetic
+
+  - id: neg-32
+    request: explain what this repository does
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-3-synthetic
+    note: >-
+      Asking about a project is a request for text, not for files in it. Writing documents
+      into the project folder must never be how a question is answered.
+
+  - id: neg-33
+    request: how should I structure the readme of my open source project
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-3-synthetic
+    note: Advice about writing a README is a model's answer; nothing is written.
+
+  - id: neg-34
+    request: update the readme with the new install steps
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-3-synthetic
+    note: >-
+      Editing an existing document is not what project.scaffold_docs does: it writes new files
+      only and never overwrites. The wish list, not a composite that would skip the file.

@@ -220,6 +220,18 @@ def _answer_with_model(
     return ModelAnswer(status, cascade, messages, tuple(providers), answerer.shadow)
 
 
+def _action_steps(spec: Any, registry: Any) -> tuple[str, ...]:
+    """A COMPOSITE's ACTION steps, by capability id (they ask again, mid-chain)."""
+    if spec.capability_class is not CapabilityClass.COMPOSITE:
+        return ()
+    found = []
+    for step in spec.steps:
+        step_spec = registry.by_id.get(step.capability)
+        if step_spec is not None and step_spec.capability_class is CapabilityClass.ACTION:
+            found.append(step_spec.id)
+    return tuple(found)
+
+
 def _with_model_values(extraction: Any, model_read: Any) -> Any:
     """The rules' extraction with the model's grounded values filled in."""
     from dataclasses import replace as _replace
@@ -618,6 +630,8 @@ def run_request(
     delivery_record: TraceRecord | None = None
     answer = NOT_ASKED
     model_read: Any = None  # core.extractor.ModelExtraction, when a model read a parameter
+    side_effect_extra: dict[str, Any] = {}  # a composite's mid-chain gates (ACTION steps)
+    declined_step: str | None = None  # a composite's ACTION step the person did not approve
 
     if resolution.verdict is Verdict.DISPATCH:
         spec = resolution.capability
@@ -681,6 +695,7 @@ def run_request(
             gate = decide_gate(
                 spec, side_effects, dict(extraction.params), deliver_to=deliver_to,
                 changes=action_plan.changes if action_plan is not None else (), sends=sends,
+                step_actions=_action_steps(spec, registry),
             )  # fmt: skip
 
         if not extraction.complete:
@@ -739,7 +754,30 @@ def run_request(
                         _replace(executor, models=_model_runtime(answerer, egress_gate, store)),
                         registry,
                     )
-                    execution = runner.run(spec, extraction.params, sensitivity=sensitivity.level)
+                    step_gates: list[dict[str, Any]] = []
+
+                    def confirm_step(step_spec: Any, step_params: Any, step_plan: Any) -> bool:
+                        """An ACTION step, mid-chain: its exact changes, through the same gate."""
+                        step_gate = decide_gate(
+                            step_spec, combine_side_effects(words, step_spec.side_effects),
+                            dict(step_params), changes=step_plan.changes,
+                        )  # fmt: skip
+                        yes, said = settle_gate(step_gate, pre_approved=pre_approved, ask=confirm)
+                        step_gates.append(step_gate.as_trace_detail(said) | {"step": step_spec.id})
+                        return yes
+
+                    if journal is None and _action_steps(spec, registry):
+                        raise ValueError(
+                            f"{spec.id} has an ACTION step: it runs only with the journal"
+                        )
+                    execution = runner.run(
+                        spec, extraction.params, sensitivity=sensitivity.level, journal=journal,
+                        trace_id=record.id, confirm_step=confirm_step,
+                    )  # fmt: skip
+                    if step_gates:
+                        side_effect_extra["step_gates"] = step_gates
+                    if str(execution.status) == "declined":
+                        declined_step = execution.reason
                 elif spec.capability_class is CapabilityClass.MODEL:
                     from dataclasses import replace as _replace
 
@@ -753,6 +791,8 @@ def run_request(
                 for name, value in execution.as_trace_fields().items():
                     setattr(record, name, value)
                 status = "executed" if execution.succeeded else "failed"
+                if declined_step is not None:
+                    status, reason = "declined", declined_step
                 if execution.succeeded and deliver_to is not None:
                     deliveries, delivery_record = _deliver_outputs(
                         spec, execution.result or {}, Path(deliver_to), journal, record
@@ -802,8 +842,10 @@ def run_request(
     # With no dispatch nothing runs, and the level recorded is what the words imply:
     # the live measure of the classifier needs it for every request, not only executions.
     record.side_effect_level = side_effects.level
-    record.side_effect_detail = side_effects.as_trace_detail() | (
-        {"gate": gate.as_trace_detail(answer)} if gate is not None else {}
+    record.side_effect_detail = (
+        side_effects.as_trace_detail()
+        | ({"gate": gate.as_trace_detail(answer)} if gate is not None else {})
+        | side_effect_extra
     )
     record.sensitivity_detail = sensitivity_detail
     record.outcome = Outcome(status)
