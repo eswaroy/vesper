@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>arXiv Query: synthetic fixture for vesper tests</title>
+  <entry>
+    <id>http://arxiv.org/abs/2401.00001v1</id>
+    <published>2024-01-01T00:00:00Z</published>
+    <title>A Synthetic Study of Diffusion Models
+      for Testing</title>
+    <summary>This abstract is invented for a test fixture. It describes nothing real and
+      exists only so that parsing can be checked.</summary>
+    <author><name>Ada Example</name></author>
+    <author><name>Bo Sample</name></author>
+    <author><name>Cy Placeholder</name></author>
+    <author><name>Di Fixture</name></author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2402.00002v2</id>
+    <published>2024-02-02T00:00:00Z</published>
+    <title>Second Invented Paper on Diffusion</title>
+    <summary>Also invented.</summary>
+    <author><name>Ed Tester</name></author>
+  </entry>
+</feed>

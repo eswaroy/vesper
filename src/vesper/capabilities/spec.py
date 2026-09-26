@@ -91,6 +91,8 @@ SCHEMA_SOURCES = frozenset(
         "choice_in_request",
         "term_in_request",
         "topic_in_request",  # what a composed document is about: quoted, or after "about"/"on"
+        "query_in_request",  # what to search for: quoted, or after "for"/"about"/"on"
+        "repo_id_in_request",  # an owner/name, written or read from a github/huggingface address
         "url_in_request",
         "paper_in_request",
         "existing_path_in_request",  # a file or folder that is there: written, or "my downloads"
@@ -111,6 +113,7 @@ SCHEMA_SOURCES = frozenset(
 # is bookkeeping a person need not read, such as where the undo journal lives.
 SCHEMA_DISPLAYS = frozenset(
     {
+        "results",  # search listings: title, link, one line of detail (Phase 3)
         "paragraph",
         "statements",
         "commands",
@@ -127,6 +130,9 @@ SCHEMA_DISPLAYS = frozenset(
 
 # Which requests a capability is offered for (see Intent.mood).
 INTENT_MOODS = frozenset({"any", "instruction"})
+# Sources `intent.needs` may use: they read the request's words alone (no disk, no session),
+# so the resolver can ask them within its budget.
+NEEDS_SOURCES = frozenset({"repo_id_in_request", "url_in_request"})
 
 MIN_INTENT_EXAMPLES = 3  # the skill asks for 5-10; below three, matching is a coin flip
 
@@ -193,6 +199,10 @@ class Intent:
     # True: reachable only as a step of a COMPOSITE, never offered to a request on its own
     # (Phase 3). A MODEL step that writes a deck's markdown must not take "write me a plan".
     step_only: bool = False
+    # Parameters the request itself must name before the capability is offered (Phase 3):
+    # a lookup of one named thing ("psf/requests") is not offered for "clone the flask repo",
+    # which names none. Each must have a text-only rule source (NEEDS_SOURCES).
+    needs: tuple[str, ...] = ()
 
     @property
     def positive_texts(self) -> tuple[str, ...]:
@@ -354,6 +364,17 @@ class CapabilitySpec:
             data.get("max_sensitivity", fallback.value), Sensitivity, "max_sensitivity", problems
         )
 
+        properties = input_schema.get("properties", {}) if isinstance(input_schema, Mapping) else {}
+        for name in intent.needs:
+            source = (properties.get(name) or {}).get("source") or (
+                "url_in_request" if (properties.get(name) or {}).get("format") == "url" else None
+            )
+            if source not in NEEDS_SOURCES:
+                problems.add(
+                    f"intent.needs: {name!r} must be a parameter read from the words alone "
+                    f"({', '.join(sorted(NEEDS_SOURCES))})"
+                )
+
         handler, steps = _executable(data, capability_class, problems)
         egress = _egress(data.get("egress"), requires_network, handler, problems)
         smoke_test = _smoke_test(data.get("smoke_test"), problems)
@@ -460,7 +481,7 @@ def _intent(value: Any, problems: _Problems) -> Intent:
         return Intent("", ())
 
     unknown = set(value) - {
-        "description", "examples", "anti_examples", "triggers", "mood", "step_only",
+        "description", "examples", "anti_examples", "triggers", "mood", "step_only", "needs",
     }  # fmt: skip
     if unknown:
         problems.add(f"intent: unknown field(s): {', '.join(sorted(unknown))}")
@@ -503,7 +524,8 @@ def _intent(value: Any, problems: _Problems) -> Intent:
         step_only = False
     if step_only and triggers:
         problems.add("intent: a step_only capability cannot have triggers (nothing requests it)")
-    return Intent(description, examples, anti, tuple(triggers), mood, step_only)
+    needs = _str_tuple(value.get("needs", ()), "intent.needs", problems)
+    return Intent(description, examples, anti, tuple(triggers), mood, step_only, needs)
 
 
 def _schema(

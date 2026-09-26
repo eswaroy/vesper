@@ -601,6 +601,14 @@ def _print_displayed(display: str, value: Any) -> None:
             via = f" with {item['via']}" if item.get("via") else ""
             print(f"    {item.get('target')}{via}")
         return
+    if display == "results":
+        print(f"\n  Found {len(value)}:" if value else "\n  Nothing found.")
+        for number, item in enumerate(value, start=1):
+            print(f"  {number:>2}. {item.get('title')}")
+            if item.get("detail"):
+                print(f"      {item.get('detail')}")
+            print(f"      {item.get('url')}")
+        return
     if display == "skipped":
         print(f"\n  Not changed ({len(value)}):")
         for item in value[:CONFIRM_LIST_LIMIT]:

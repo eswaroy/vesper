@@ -23,7 +23,7 @@ that starts a new session from this file.*
 | 5 | Two-stage answer cache, staleness rules, false-hit tracking | **done** (section 4.5) |
 | 6 | Parameter extractor v1 (hosted small, schema-checked) | **done** (section 4.7) |
 | 7 | `deck.compose`: MODEL class in the executor; first COMPOSITE with a model step | **done** (section 4.6) |
-| 8 | Read-only `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos`, `gh.repo_info` | next |
+| 8 | Read-only `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos`, `gh.repo_info` | **done** (section 4.9) |
 | 9 | Triage bundle pipeline (built and tested on synthetic data; no history read) | **done, waiting for labels** (section 4.8) |
 | — | `project.scaffold_docs`, teaching and drafting composites | after 7, if scope allows |
 
@@ -415,6 +415,55 @@ only); agree or change the vocabulary in `triage/labels.py`; `vesper triage batc
 `vesper triage train`; repeat by batches until the dev learning curve flattens and every rarest
 class reaches 50; then `--install`; score the held-out split once, at the end.
 
+### 4.9 Read-only search and metadata: arXiv, Hugging Face, GitHub (deliverable 8)
+
+*Code: `capabilities/tools/lookup.py`, specs `arxiv_search`, `hf_search`, `hf_model_info`,
+`gh_search_repos`, `gh_repo_info`, `verify/checks/lookup.py` (`listing_holds`,
+`record_is_the_one_asked`), `core/parameters.py` (sources `query_in_request`,
+`repo_id_in_request`; `named_in_request`), `capabilities/spec.py` (`intent.needs`, display
+`results`), `core/resolver.py` (the needs gate), `cli/request.py` (the `results` display).
+Fixtures `tests/fixtures/lookup/` (synthetic, in each API's format). Tests:
+`test_tool_lookup.py`.*
+
+- **The owner's wish list placed these in Phase 3** (plan §33, rev 4; the Batch 3 instruction
+  to build each wish when its phase arrives). Read-only TOOLs, NETWORK, `AUTO`, NORMAL-only. No
+  account and no key. Downloads and clones stay Phase 4 jobs.
+- **Every fetch through `web.get`**: the whole address through the egress gate on every hop,
+  public addresses only, 2 MB cap, no cookies, a User-Agent with no contact. **And the typed
+  words are checked before they become an address** (`_check_words`): turning a query into
+  search terms would otherwise split an email into innocent-looking pieces (found by a test).
+  The `huggingface_hub` client is not used (its own HTTP stack would bypass the gate).
+- `hf.model_info` reports **weight formats** (safetensors, pickle `.bin/.pt/.ckpt`, gguf,
+  onnx): the admission gate's first question. GitHub's unauthenticated limit (about ten
+  searches a minute) comes back as a sentence, not a stack trace.
+- **Checks**: a listing is well formed, no longer than asked, every link on the source's own
+  host; a metadata record is **the one asked for** (a renamed repository fails loudly rather
+  than answering for another name).
+- **`intent.needs`** (new, general): a capability is offered only when the request names what
+  a words-only parameter reads (`repo_id_in_request`, `url_in_request`). `gh.repo_info` and
+  `hf.model_info` need an `owner/name`.
+
+**Golden set v11** (120 entries; `documents/golden-set-phase-1.md`): nine dispatch entries,
+`neg-29` (a clone), `neg-30` (a download), `neg-31` (a how-to), `fss-01` (a search of my own
+documents that mentions arXiv). **The first run found two real false dispatches**: "clone the
+flask repository from github" → `gh.repo_info` (0.827) and "how do I publish my model on
+hugging face" → `hf.model_info` (0.857). Fixed by `intent.needs` (a named-thing lookup is not
+offered without a name), not by thresholds. It also found my own anti-example carrying a content
+word ("github **notes**" pushing down "note taking apps"), `arxiv.search` taking a local search
+that mentions arXiv (0.844; MULTI_STEP, so nothing ran), and three phrasings under the floor.
+Fixes (all **after seeing the run**, recorded in the specs): the anti-example reworded,
+local-search anti-examples and more phrasings on `arxiv.search`, two more examples on
+`hf.model_info`. `fss-01` stays a **known miss**: `fs.search` reaches only 0.754 on it, short of
+a dispatch whatever else changes. Result: **false dispatch 0.0%, route accuracy 86.7%
+(104/120), 0 model misroutes, 0 wrong decisions**; exit 0.
+
+**Live** (scratch home, 5 runs each through the executor, 3 s apart): **25/25 verified**;
+p50 / slowest: `arxiv.search` 1,780 / 3,167 ms, `hf.search` 2,148 / 2,302,
+`hf.model_info` 2,160 / 2,213, `gh.search_repos` 1,828 / 2,764, `gh.repo_info` 1,975 / 2,089.
+**Known over-ask**: "search github for markdown to pdf **converters**" asks first, because the
+side-effect rules read "converters" as converting files (their designed over-classification;
+the safety rules were not changed).
+
 ## 5. Mistakes made in Phase 3, and the guard each now has
 
 | # | Mistake | Guard |
@@ -427,6 +476,8 @@ class reaches 50; then `--install`; score the held-out split once, at the end.
 | 7 | Backslashes in a Python string again (a Windows path in a document edit became a vertical-tab character) | The edit's own assertion refused it before anything was written; the path was edited with the Edit tool |
 | 8 | Two more heredoc edit scripts failed on shell quoting before running | Larger edits now go through a script file written with the Write tool |
 | 9 | Grounding a model's value as "in the request's words" alone: the whole request passes that test, so a file could have been written holding the request itself | Found by repeating the live extraction measurement (the first run was clean); three structural rules and a test per rule; the live measure is now repeated, not run once |
+| 10 | A search handler turned the query into terms before any check, so an email's pieces could have left without the gate seeing an email | Found by a test; the typed words pass the gate first (`_check_words`) |
+| 11 | Two metadata lookups were offered for requests that named nothing to look up (a clone, a how-to): false dispatches in golden v11's first run | `intent.needs`, a general rule, not a threshold |
 | 4 | `run_request` already had a local `answer` (the confirmation gate's reply); the model answer reused the name and broke 36 tests | Renamed `model_answer`; the suite caught it before commit |
 
 ## 6. Built, but waiting for data
