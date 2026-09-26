@@ -27,6 +27,7 @@ from vesper.core.governor import CostCheck, Governor, call_cost
 from vesper.core.model_registry import next_rung
 from vesper.core.policy import DETERMINISTIC, ModelPolicy
 from vesper.core.provider_config import ProviderConfig
+from vesper.core.router import decide_route
 from vesper.core.shadow import ShadowRunner
 from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter, request_hash
 from vesper.safety.confirm import NO_TERMINAL, NOT_ASKED, REJECTED
@@ -53,6 +54,26 @@ class AskOutcome:
     cascade: CascadeResult | None
 
 
+@dataclass(slots=True)
+class ModelAnswerer:
+    """Everything a model answer needs besides the request: the front door builds one.
+
+    ``providers`` is the ladder, lowest rung first. ``policy`` chooses which answers first and
+    records the probability of that choice; ``shadow`` samples answers for a shadow run one
+    rung up. The defaults are off, so a library caller is reproducible; the front doors (the
+    router in ``run_request``, `vesper ask`, the shell) pass the real ones.
+    """
+
+    providers: Sequence[ProviderConfig]
+    vault: SecretsVault
+    client: httpx.Client
+    on_text: Callable[[str], None]
+    policy: ModelPolicy = DETERMINISTIC
+    shadow: ShadowRunner | None = None
+    governor: Governor | None = None
+    breaker: Breaker | None = None
+
+
 def ask(
     text: str,
     *,
@@ -71,13 +92,7 @@ def ask(
     policy: ModelPolicy = DETERMINISTIC,
     shadow: ShadowRunner | None = None,
 ) -> AskOutcome:
-    """Answer ``text`` with a model, and trace all of it.
-
-    ``policy`` chooses which provider goes first and records the probability of that choice
-    (``propensity``); ``shadow`` samples the answer for a shadow run one rung up. Both default
-    to off so a library caller is reproducible; the front doors (`vesper ask`, the router)
-    pass the real ones.
-    """
+    """Answer ``text`` with a model, and trace all of it (`vesper ask`, `:ask`, compare)."""
     # ``signal_previous=False`` is for `vesper compare`, which asks one question of several
     # models on purpose: the repeats are not the person re-asking, and must not say so.
     # Stage 1: intake
@@ -86,20 +101,10 @@ def ask(
     record = TraceRecord(
         entry_point=entry_point,
         ts=started_at,
-        resolution_path=ResolutionPath.NONE,  # no capability resolution yet: plain answer
+        resolution_path=ResolutionPath.NONE,  # no capability resolution: asked for a model
         side_effect_level=SideEffectLevel.NONE,
         route=Route.MODEL,
     )
-    governor = governor or Governor(store.spend_since)
-    breaker = breaker or TraceBreaker(store.recent_provider_attempts, clock=time.time)
-    choice = policy.choose(providers)
-    providers = choice.order
-    record.propensity = choice.propensity  # written at decision time; never reconstructed
-    record.plan_json = {
-        "order": [p.executed_id for p in providers],
-        "explored": choice.explored,
-        "epsilon": policy.epsilon,
-    }
 
     # Stage 4: sensitivity (the providers re-check inside the egress path)
     stage = time.perf_counter()
@@ -119,16 +124,62 @@ def ask(
     )  # fmt: skip
     record.add_stage_latency("5_session", (time.perf_counter() - stage) * 1000)
 
-    # Stage 13: execution
+    answerer = ModelAnswerer(providers, vault, client, on_text, policy, shadow, governor, breaker)
+    answer = _answer_with_model(record, text, sensitivity, answerer, store, gate)
+    record.latency_ms_total = round((time.perf_counter() - started) * 1000)
+    _submit_answer(record, answer, writer)
+    return AskOutcome(
+        answer.status, record.id, record.session_id or "", sensitivity, answer.cascade
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ModelAnswer:
+    """What stages 11-16 of a model answer produced (the record holds the rest)."""
+
+    status: Status
+    cascade: CascadeResult | None
+    messages: tuple[dict[str, str], ...]
+    providers: tuple[ProviderConfig, ...]  # in the order they were tried
+    shadow: ShadowRunner | None
+
+
+def _answer_with_model(
+    record: TraceRecord,
+    text: str,
+    sensitivity: SensitivityResult,
+    answerer: ModelAnswerer,
+    store: TraceStore,
+    gate: EgressGate,
+) -> ModelAnswer:
+    """Stages 11 (cost), 13 (the cascade) and 16 (outcome) of a model answer, into ``record``.
+
+    Shared by `vesper ask` and the router's model route, so a model answer means the same
+    thing whichever door it came through. The record's ``propensity`` is multiplied by the
+    policy's: the probability of the whole action taken is P(route) x P(which model first).
+    """
+    governor = answerer.governor or Governor(store.spend_since)
+    breaker = answerer.breaker or TraceBreaker(store.recent_provider_attempts, clock=time.time)
+    choice = answerer.policy.choose(answerer.providers)
+    providers = choice.order
+    record.propensity = (record.propensity if record.propensity is not None else 1.0) * (
+        choice.propensity
+    )  # written at decision time; never reconstructed
+    record.plan_json = {
+        "order": [p.executed_id for p in providers],
+        "explored": choice.explored,
+        "epsilon": answerer.policy.epsilon,
+    }
+
     shown: list[str] = []
 
     def show(piece: str) -> None:
         shown.append(piece)
-        on_text(piece)
+        answerer.on_text(piece)
 
-    messages = [{"role": "user", "content": text}]
+    messages = ({"role": "user", "content": text},)
     cascade: CascadeResult | None = None
-    status: Status
+    status: Status = "failed"
     cost_check: CostCheck | None = None
     if all(exceeds(sensitivity.level, p.max_sensitivity) for p in providers):
         # Refuse up front: no vault read, no network. The providers' own gate check
@@ -151,7 +202,8 @@ def ask(
         try:
             cascade = run_cascade(
                 cost_check.allowed, messages,
-                vault=vault, gate=gate, client=client, on_text=show, breaker=breaker,
+                vault=answerer.vault, gate=gate, client=answerer.client, on_text=show,
+                breaker=breaker,
             )  # fmt: skip
             if cascade.answered:
                 status = "answered"
@@ -163,17 +215,22 @@ def ask(
             status = "cancelled"
     record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
 
-    # Stages 16-17: outcome into the trace
+    # Stage 16: outcome into the trace
     _fill_outcome(record, status, cascade, "".join(shown), providers, cost_check)
-    record.latency_ms_total = round((time.perf_counter() - started) * 1000)
-    writer.submit(record)
-    for attempt_record in _attempt_records(record, cascade):
-        writer.submit(attempt_record)
-    if shadow is not None and status == "answered" and cascade and cascade.completion:
-        answered_by = next(p for p in providers if p.executed_id == record.executed)
-        shadow.maybe_shadow(record, messages, answered_by, next_rung)
+    return ModelAnswer(status, cascade, messages, tuple(providers), answerer.shadow)
 
-    return AskOutcome(status, record.id, record.session_id or "", sensitivity, cascade)
+
+def _submit_answer(
+    record: TraceRecord, answer: ModelAnswer, writer: TraceWriter, **extra: Any
+) -> None:
+    """Stage 17: the answer's row, one child row per provider attempt, then the shadow."""
+    writer.submit(record, **extra)
+    for attempt_record in _attempt_records(record, answer.cascade):
+        writer.submit(attempt_record)
+    cascade = answer.cascade
+    if answer.shadow is not None and answer.status == "answered" and cascade and cascade.completion:
+        answered_by = next(p for p in answer.providers if p.executed_id == record.executed)
+        answer.shadow.maybe_shadow(record, answer.messages, answered_by, next_rung)
 
 
 def _session_and_signals(
@@ -285,6 +342,8 @@ RequestStatus = Literal[
     "declined",  # the confirmation gate asked and the answer was no (or nobody to ask)
     "nothing_to_do",  # an ACTION planned and found nothing to change
     "blocked",  # what it would send is more sensitive than its destination accepts
+    "answered",  # the router sent it to a model, and a model answered (Phase 3)
+    "cancelled",  # the person interrupted a model's answer
 ]
 
 
@@ -322,6 +381,8 @@ class RequestOutcome:
     question: str | None = None  # what the person must answer before anything runs
     gate: Any = None  # vesper.safety.confirm.GateDecision, once parameters are complete
     reason: str | None = None  # why it ended this way: the error, or the outcome's reason
+    route: Any = None  # vesper.core.router.RouteDecision: what the router decided
+    answer: Any = None  # ModelAnswer, when the router sent the request to a model
 
 
 def run_request(
@@ -342,8 +403,13 @@ def run_request(
     pre_approved: bool = False,
     clock: Callable[[], float] = time.time,
     entry_point: str = ENTRY_POINT,
+    answerer: ModelAnswerer | None = None,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
+
+    The router (``core/router.py``, Phase 3) decides what happens to a request no capability
+    takes: a question or a request for text goes to a model (``answerer``; without one it
+    ends ``no_capability`` as before), an instruction nothing does goes to the wish list.
 
     ``deliver_to`` copies the result's files into a folder the person chose, through
     the undo ``journal``. The folder must already exist: a missing one is a question,
@@ -406,6 +472,10 @@ def run_request(
     # `error` holds real failures only. Everything else a request can end as is an
     # outcome, and why it ended that way goes to `outcome_reason` (schema migration 4).
     reason: str | None = None
+    route = decide_route(resolution, words)
+    record.route = route.route
+    record.propensity = route.propensity  # the router is deterministic: 1.0
+    model_answer: ModelAnswer | None = None
     egress_gate = gate  # `gate` is the confirmation decision from here on
     extraction = execution = gate = None
     blocked: str | None = None  # why a networked capability would send too much
@@ -505,6 +575,15 @@ def run_request(
                     if delivery_record.error:
                         status = "failed"  # the person asked for the copy and did not get it
                         record.error = f"result not copied: {delivery_record.error}"
+    elif route.route is Route.MODEL and dry_run:
+        status = "dry_run"
+        reason = "dry run: a model would answer this (" + route.reason + ")"
+    elif route.route is Route.MODEL and answerer is not None:
+        model_answer = _answer_with_model(record, text, sensitivity, answerer, store, egress_gate)
+        status = model_answer.status
+        reason = record.outcome_reason
+    elif route.route is Route.MODEL:
+        reason = f"a model would answer this, but none is available here ({resolution.reason})"
     else:
         reason = resolution.reason
 
@@ -521,7 +600,11 @@ def run_request(
     # Stage 17: trace. The vector computed for routing is handed over rather than
     # recomputed later: the trace is searchable from the moment it is written.
     record.latency_ms_total = round((time.perf_counter() - started) * 1000)
-    writer.submit(record, vector=vector, vector_model=getattr(embedder, "model_name", None))
+    vector_model = getattr(embedder, "model_name", None)
+    if model_answer is not None:
+        _submit_answer(record, model_answer, writer, vector=vector, vector_model=vector_model)
+    else:
+        writer.submit(record, vector=vector, vector_model=vector_model)
     if execution is not None:
         for attempt in execution.attempt_records(record):
             writer.submit(attempt)
@@ -539,6 +622,8 @@ def run_request(
         question,
         gate,
         record.error or record.outcome_reason,
+        route,
+        model_answer,
     )
 
 

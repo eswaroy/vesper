@@ -32,6 +32,42 @@ class Session:
     journal: Any  # vesper.safety.undo.UndoJournal
     vault: Any = None  # the secrets vault, or None when it is locked (local work still runs)
     entry_point: str = "cli"
+    http: Any = None  # one HTTP client for model answers, made on the first one
+    shadow: Any = None  # one shadow runner (core/shadow.py), drained before the writer closes
+
+    def close_models(self) -> None:
+        """Finish shadow runs, then close the HTTP client. Before the trace writer closes."""
+        if self.shadow is not None:
+            self.shadow.drain()
+            self.shadow = None
+        if self.http is not None:
+            self.http.close()
+            self.http = None
+
+
+def model_answerer(session: Session, on_text: Any) -> Any:
+    """What the router needs to send a request to a model; None when the vault is locked.
+
+    Built once per session and reused: the ladder from the model registry, the exploring
+    policy, and the session's client and shadow runner (plan Revision 4: one front door, the
+    same model path for the one-shot command and the prompt).
+    """
+    if session.vault is None:
+        return None
+    from vesper.cli import ask as ask_cli
+    from vesper.core.model_registry import ladder
+    from vesper.core.orchestrator import ModelAnswerer
+
+    if session.http is None:
+        session.http = ask_cli.http_client_factory()
+    if session.shadow is None:
+        session.shadow = ask_cli.shadow_runner(
+            vault=session.vault, gate=session.gate, client=session.http,
+            writer=session.writer, store=session.store,
+        )  # fmt: skip
+    return ModelAnswerer(
+        ladder(), session.vault, session.http, on_text, ask_cli.policy_factory(), session.shadow
+    )
 
 
 @contextmanager
@@ -69,8 +105,12 @@ def open_session(entry_point: str = "cli") -> Iterator[Session]:
             TraceStore(writer.db_path) as store,
             UndoJournal() as journal,
         ):
-            yield Session(
+            session = Session(
                 registry, embedder, Executor(), writer, store, gate, journal, vault, entry_point
             )
+            try:
+                yield session
+            finally:
+                session.close_models()
     except StoreLockedError as error:
         raise SessionError(str(error)) from error
