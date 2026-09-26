@@ -182,6 +182,10 @@ Measured realities that shaped this — do not "simplify" them away:
 | Cost governor | `core/governor.py`, stage 11 of `orchestrator.ask` | Runs before every model call. Input estimate = UTF-8 bytes + 8/message (an upper bound: byte-level BPE), output = the call's `max_tokens` or 2,048. Month-to-date = `TraceStore.spend_since` over `traces_costed` (one ledger, no second table). `LOCAL_ONLY` at 100% turns paid providers off; `REFUSE` stops all model calls; `ASK` is not built. Verdict in `cost_detail` |
 | Prompt caching | `Completion.cached_tokens_in`, from `usage.prompt_tokens_details.cached_tokens` | The providers cache prefixes themselves; vesper orders prompts stable-first and bills cached tokens at the cached price |
 | `vesper cost` | `cli/cost.py` | Month-to-date by tier, model and day; read-only, counts and dollars only |
+| Model registry | `core/model_registry.py` (`MODELS`, `ladder`, `next_rung`) | One record per model: rung, evidence grade, status. Pins stay in `provider_config.py`; `check_consistent()` keeps them in step. Ladder: flash-lite (1), gpt-oss-120b (2) |
+| Admission gate | `model_registry.admit` | The owner's `vesper compare` verdicts: ≥ 20 decided head-to-head, one-sided sign test p ≤ 0.05, median time ≤ 2× the incumbent's. **Recommends only**; the owner changes the pin |
+| Circuit breaker | `cascade.TraceBreaker` | 3 consecutive failed calls → skipped for 120 s, then half-open. Memory = attempt rows (`error_kind` in `params_json`), so it survives between one-shot commands |
+| Verified cascade | `cascade.run_verified(ladder, messages, check)` | For output a program uses: nothing shown until `check` passes; repair once at the same rung, then escalate exactly one rung; transport failures are failover, not escalation |
 
 **Owner's decision (2026-09-26): no paid frontier yet.** The Phase 3 cascade is the two free models, `gemini-3.5-flash-lite` escalating one rung to `openai/gpt-oss-120b`. A paid frontier is added only when escalation data shows the free upper tier falls short, and needs the owner's yes.
 

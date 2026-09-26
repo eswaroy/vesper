@@ -209,6 +209,13 @@ _MIGRATION_6: tuple[str, ...] = (
     append_only_trigger_sql(_names(TRACE_COLUMNS)),
 )
 
+# Migration 7: an index only. The circuit breaker reads a provider's latest attempt rows
+# before every model call (`TraceStore.recent_provider_attempts`); without an index that is
+# a scan of the whole table inside the request, growing with every trace.
+_MIGRATION_7: tuple[str, ...] = (
+    "CREATE INDEX idx_traces_executed ON traces(executed, ts) WHERE parent_id IS NOT NULL",
+)
+
 MIGRATIONS: tuple[tuple[str, ...], ...] = (
     _MIGRATION_1,
     _MIGRATION_2,
@@ -216,6 +223,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     _MIGRATION_4,
     _MIGRATION_5,
     _MIGRATION_6,
+    _MIGRATION_7,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 

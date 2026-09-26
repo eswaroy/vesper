@@ -1295,6 +1295,8 @@ status: production                  # candidate | experimental | production | re
 manifest: manifests/extractor-lora-v2.json
 ```
 
+> **Implemented (Phase 3, 2026-09-26).** `src/vesper/core/model_registry.py` holds one record per pinned model (the pins themselves stay in `core/provider_config.py`, and a test keeps the two in step). For hosted models the gate's "golden slice" is the owner's own blind `vesper compare` verdicts: at least 20 decided head-to-head picks against the incumbent, a one-sided sign test at p ≤ 0.05, and a median answer time no worse than 2× the incumbent's. The gate recommends; the owner changes the pin. Details: `documents/phase-3-state-of-the-build.md` §4.2.
+
 **Evidence grades** say how far a number can be trusted: *strong* — measured by vesper on its golden set; *moderate* — reproducible but self-reported; *weak* — model-card claims; *unknown* — nothing. Only *strong* can reach `production`.
 
 ### The admission gate for models and adapters *(rev 3)*
