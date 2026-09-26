@@ -1,0 +1,57 @@
+# model.compose_document — the Markdown for a short Word document about a topic (Phase 3).
+#
+# A step of doc.compose only (step_only): no request reaches it by itself, so it can never take
+# a plain writing request ("write me an essay about X") away from the router, which answers
+# those as text. Why a model (plan section 35): composing prose about an open topic is
+# generation. It never invents the person's own figures or facts: a marked placeholder
+# "[to fill in: ...]" instead, counted in `placeholders`. Prompt version document-2, in the
+# handler.
+id: model.compose_document
+version: 1.0.0
+class: MODEL
+status: ACTIVE
+
+intent:
+  description: Write the Markdown for a short document about a topic
+  step_only: true
+  examples:
+    - write the text of a short report about a topic
+    - compose a document with a title and sections on a subject
+    - draft the sections of an explanatory document
+
+input_schema:
+  type: object
+  required: [topic]
+  properties:
+    topic: {type: string}
+
+output_schema:
+  type: object
+  properties:
+    markdown: {type: string}
+    placeholders: {type: integer}  # "[to fill in: ...]" marks where the person's facts go
+
+side_effects: NETWORK  # the topic goes to a hosted model; nothing is written anywhere
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.models.documents:egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-09-27 (6 live runs, prompt document-2): see documents/phase-3-state-of-the-build.md, 4.12.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 10100
+  latency_ms_p95: 14900  # the slowest of 6 live runs
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+  - document_draft_is_usable
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.models.documents:compose_document
+  sandbox: false
+  timeout_s: 90

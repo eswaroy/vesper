@@ -59,9 +59,62 @@ def docx_matches_its_markdown(
     )
 
 
+# pandoc's smart typography: the source's ' " -- --- ... come out curly, as dashes, as an
+# ellipsis. Both sides are mapped to one plain form (found live 2026-09-27: every heading
+# with an apostrophe failed, "Our Team's" against "Our Team’s").
+_TYPOGRAPHY = str.maketrans(
+    {"’": "'", "‘": "'", "‛": "'", "“": '"', "”": '"', "„": '"', "—": "-", "–": "-"}
+)
+
+
 def _normalise(text: str) -> str:
     """Compare meaning, not markup: the source keeps ``**bold**``, the document does not."""
-    return " ".join(_EMPHASIS.sub("", text).split())
+    plain = text.replace("…", "...").translate(_TYPOGRAPHY)
+    plain = plain.replace("---", "-").replace("--", "-")
+    return " ".join(_EMPHASIS.sub("", plain).split())
+
+
+MIN_DOCUMENT_SECTIONS, MAX_DOCUMENT_SECTIONS = 2, 10  # the prompt asks for 3-7; room either way
+MIN_DOCUMENT_WORDS = 150
+
+
+@check("document_draft_is_usable")
+def document_draft_is_usable(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """A model's document Markdown, before a Word file is written from it (doc.compose).
+
+    A '# ' title, 2 to 10 '## ' sections, at least 150 words, and the topic's own words in it
+    (a document about something else is not this document). Every failure is repairable.
+    """
+    import re
+
+    from vesper.capabilities.models.slides import topic_words
+
+    markdown = result.get("markdown")
+    if not isinstance(markdown, str) or not markdown.strip():
+        return CheckResult.failed("no document came back", repairable=True)
+    if not markdown.lstrip().startswith("# "):
+        return CheckResult.failed("it does not start with a '# ' title", repairable=True)
+    sections = len(re.findall(r"^## \S", markdown, re.MULTILINE))
+    if not MIN_DOCUMENT_SECTIONS <= sections <= MAX_DOCUMENT_SECTIONS:
+        return CheckResult.failed(
+            f"it has {sections} '## ' section(s); a document needs "
+            f"{MIN_DOCUMENT_SECTIONS} to {MAX_DOCUMENT_SECTIONS}",
+            repairable=True,
+        )
+    words = re.findall(r"[a-z0-9]+", markdown.lower())
+    if len(words) < MIN_DOCUMENT_WORDS:
+        return CheckResult.failed(
+            f"it has {len(words)} words; write at least {MIN_DOCUMENT_WORDS}", repairable=True
+        )
+    wanted = topic_words(str(params.get("topic", "")))
+    if wanted and not wanted & set(words):
+        return CheckResult.failed(
+            f"none of the topic's words ({', '.join(sorted(wanted))}) appear in it",
+            repairable=True,
+        )
+    return CheckResult.ok(f"a title and {sections} sections, {len(words)} words, on the topic")
 
 
 @check("notes_cite_the_paper")

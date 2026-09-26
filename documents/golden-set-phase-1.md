@@ -312,6 +312,32 @@ declares `intent.mood: instruction` (fetching is an instruction's job; a questio
 wants its content). **Made after seeing the run.** `neg-38` asks (0.772 for `deck.compose`, a
 weakness it already had): designed behaviour, nothing runs.
 
+## Version 14 — 2026-09-27, the Phase 3 audit: `doc.compose` (a changed instrument)
+
+Three dispatch entries (`dcw-01..03`) and three negatives: `neg-39` (an essay with no format
+named → model: a request for text must never become a Word file nobody asked for), `neg-40` (a
+conversion → `doc.convert`), `neg-41` (a how-to about Word → model). 140 entries (93 dispatch,
+47 not). Nothing earlier changed. **Not like-for-like with 13.**
+
+| | Version 13 | Version 14, first run | After `instruction` (tried) | After `not_question` (kept) | Final (live run's trigger) |
+|---|---|---|---|---|---|
+| Routing accuracy | 86.6% (116/134) | 85.7% (120/140) | 85.7% (120/140) | 86.4% (121/140) | **87.1% (122/140)** |
+| **False dispatch** | 0.0% | **0.7%** (`neg-41`) | 0.0% | 0.0% | **0.0%** |
+| Route accuracy | 85.8% | 85.0% | 85.0% | 85.7% (120/140) | **86.4% (121/140)** |
+| Wrong decisions | 0 | 1 | 1 (`wtx-02` to a model) | 0 | **0** |
+
+**What the first run found**: a false dispatch that predates this version. "how do I add a
+table of contents to a word document" went to `docx.create_from_markdown` at 0.845, the failure
+its twin `pptx.create_from_markdown` had in v10. The same fix, `intent.mood: instruction`, was
+tried first and lost two entries: that tool's own requests refer to text already written ("create
+a word file with these headings and this table"), which the mood reader reads as requests for
+text, and `wtx-02` fell from a clarification to a model answer. The kept fix is a narrower
+general rule, `intent.mood: not_question` (offered unless every clause is a question).
+**Made after seeing the run.** `dcw-01` asked (0.785) until `doc.compose`'s live run found the
+same phrasing a hundredth under a direct dispatch; the trigger added then (topic first, "... as
+a word document" at the end, a phrasing family rather than the entry's words) dispatches it.
+Also made after seeing a run, and recorded as such.
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage

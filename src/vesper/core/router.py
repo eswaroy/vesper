@@ -12,6 +12,7 @@ at bi-encoder + rules.
 | dispatch | - | the capability's class: ``tool``, ``action`` or ``composite`` |
 | clarify | - | ``clarify``: the person picks from the top three |
 | unavailable | - | ``wish``: a capability fits but cannot run here now; never a model |
+| multi-step | - | as when nothing fits (below); the planner is Phase 7, nothing runs |
 | nothing fits | an instruction (or unclear grammar) | ``wish``: something to build, never a model |
 | nothing fits | a question or a request for text, asking to change nothing | ``model`` |
 | nothing fits | text, and also to write a file | ``wish``: nothing saves a model's text yet |

@@ -193,10 +193,19 @@ class VerifiedResult:
     blocked: EgressBlockedError | None
     error: str | None  # why nothing passed, in a sentence
     checks: tuple[tuple[str, str], ...] = ()  # (model, "pass" or the reason) per output
+    # Every output received, accepted or not: each was billed, so each is counted in spend
+    # and tokens (a repaired or escalated call costs its rejected outputs too).
+    outputs: tuple[tuple[ProviderConfig, Completion], ...] = ()
 
     @property
     def succeeded(self) -> bool:
         return self.completion is not None and self.error is None
+
+    def tokens(self) -> tuple[int | None, int | None]:
+        """Input and output tokens over every output received; None when none reported."""
+        ins = [c.tokens_in for _, c in self.outputs if c.tokens_in is not None]
+        outs = [c.tokens_out for _, c in self.outputs if c.tokens_out is not None]
+        return (sum(ins) if ins else None, sum(outs) if outs else None)
 
 
 def run_verified(
@@ -219,6 +228,7 @@ def run_verified(
     """
     attempts: list[Attempt] = []
     checks: list[tuple[str, str]] = []
+    outputs: list[tuple[ProviderConfig, Completion]] = []
     escalated, reason, repaired = False, None, False
     last_error = "no model is configured"
     for config in ladder:
@@ -239,23 +249,25 @@ def run_verified(
                 # Refused by the gate: no rung above has a higher ceiling to offer.
                 return VerifiedResult(
                     None, None, None, tuple(attempts), escalated, reason, repaired,
-                    outcome.blocked, str(outcome.blocked), tuple(checks),
+                    outcome.blocked, str(outcome.blocked), tuple(checks), tuple(outputs),
                 )  # fmt: skip
             if outcome.completion is None:
                 last_error = outcome.error or f"{config.name}: no answer"
                 break  # a transport failure: the next provider, not a repair
+            outputs.append((config, outcome.completion))
             verdict = check(outcome.completion.text)
             checks.append((config.executed_id, "pass" if verdict.passed else verdict.reason))
             if verdict.passed:
                 return VerifiedResult(
                     verdict.value, outcome.completion, config, tuple(attempts), escalated,
-                    reason, repaired, None, None, tuple(checks),
+                    reason, repaired, None, None, tuple(checks), tuple(outputs),
                 )  # fmt: skip
             last_error = f"{config.executed_id}: {verdict.reason}"
             if verdict.final:
                 return VerifiedResult(
                     verdict.value, None, config, tuple(attempts), escalated, reason, repaired,
                     None, f"a check could not run ({verdict.reason})", tuple(checks),
+                    tuple(outputs),
                 )  # fmt: skip
             if not verdict.repairable or round_number == repairs:
                 escalated, reason = True, last_error
@@ -269,7 +281,24 @@ def run_verified(
     return VerifiedResult(
         None, None, None, tuple(attempts), escalated, reason, repaired, None,
         f"no model produced output that passed its check ({last_error})", tuple(checks),
+        tuple(outputs),
     )  # fmt: skip
+
+
+def attempts_with_checks(
+    attempts: Sequence[Any], checks: Sequence[tuple[str, str]]
+) -> list[tuple[Any, str | None]]:
+    """Each provider attempt with its output's check verdict ("pass" or the reason).
+
+    A call that failed in transport produced no output, so it has no verdict; every other call
+    was checked, in order. The verdict is why an output was accepted, repaired or escalated,
+    and belongs on the call's trace row.
+    """
+    verdicts = iter(checks)
+    return [
+        (attempt, None if attempt.error is not None else next(verdicts, (None, None))[1])
+        for attempt in attempts
+    ]
 
 
 def _discard(piece: str) -> None:

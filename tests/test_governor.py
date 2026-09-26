@@ -98,6 +98,33 @@ def test_a_call_over_the_per_request_cap_is_refused():
     assert "per-request cap" in check.reason
 
 
+def test_a_verified_call_is_budgeted_with_its_repair():
+    # 6,000 tokens out at $15/M is $0.09: under the $0.15 cap alone, over it with the repair
+    # run_verified may make on the same provider (whose input carries the first answer).
+    one = governor().check([PAID], MESSAGES, max_output_tokens=6000)
+    assert one.allowed == (PAID,)
+    two = governor().check([PAID], MESSAGES, max_output_tokens=6000, calls_per_provider=2)
+    assert two.allowed == () and "per-request cap" in two.reason
+    single, both = one.estimates_usd[PAID.executed_id], two.estimates_usd[PAID.executed_id]
+    assert both > 2 * single  # the repair's input is larger than the first call's
+    assert governor().check([GEMINI], MESSAGES, calls_per_provider=2).allowed == (GEMINI,)
+
+
+def test_the_model_runtime_budgets_the_answer_and_its_repair():
+    from vesper.core.model_runtime import REPAIRS, ModelRuntime
+
+    seen = {}
+
+    class Recording(Governor):
+        def check(self, providers, messages, **kwargs):
+            seen.update(kwargs)
+            return super().check(providers, messages, **kwargs)
+
+    runtime = ModelRuntime([PAID], None, None, None, Recording(lambda since: 20.0))
+    call = runtime.complete(MESSAGES, lambda text: None, max_tokens=100)
+    assert call.result is None and seen["calls_per_provider"] == REPAIRS + 1
+
+
 def test_a_call_that_would_overrun_the_month_is_refused():
     check = governor(spent=19.99).check([PAID], MESSAGES, max_output_tokens=2000)
     assert check.allowed == ()

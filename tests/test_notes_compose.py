@@ -255,3 +255,17 @@ def test_an_invented_section_is_repaired_on_the_same_rung(registry, db_path, tmp
     assert recorder.hosts() == [GEMINI_HOST, GEMINI_HOST]
     repair = json.loads(recorder.requests[1].content)["messages"][-1]["content"]
     assert "5 Discussion" in repair
+    fields = run.as_trace_fields()  # the request's row says a step was repaired
+    assert fields["repaired"] is True and fields["escalated"] is False
+
+
+def test_an_escalated_step_is_on_the_request_row(registry, db_path, tmp_path):
+    # Rung 1 keeps citing a missing section (repaired once, still wrong): one rung up passes.
+    recorder = Recorder({GEMINI_HOST: ok(INVENTED), GROQ_HOST: ok(GOOD)})
+    with TraceStore(db_path) as store:
+        run = chain(registry, recorder, store, tmp_path).run(
+            notes_spec(registry), {"paper": "arXiv:2401.00001"}
+        )
+    assert run.status is CompositeStatus.SUCCEEDED, run.reason
+    fields = run.as_trace_fields()
+    assert fields["escalated"] is True and "step teach" in fields["escalation_reason"]

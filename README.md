@@ -136,6 +136,11 @@ section the paper does not have is sent back). The short version prints at once.
 is an extract of the public paper, without its authors' contact lines; the notes say how much
 of the paper they were written from.
 
+**"Write a report on time zones as a Word document"** writes a Word file: a model composes it
+(only the topic leaves the machine), pandoc builds it, and both are checked. It never makes up
+your own figures: where a document needs your data, it says `[to fill in: ...]` and tells you how
+many such places there are. Without "Word" or ".docx" in the request, you get the answer as text.
+
 Seven tools work on text and files: `doc.convert`, `pdf.extract_text`, `docx.create_from_markdown`,
 `pptx.create_from_markdown` (markdown text to a slide deck, one slide per heading, checked against
 the markdown), `text.diff_and_merge`, `code.context_bundle` and `env.diagnose_error` — paste a

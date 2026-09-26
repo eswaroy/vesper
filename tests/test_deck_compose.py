@@ -161,6 +161,36 @@ def test_a_model_capability_runs_verifies_and_escalates_one_rung(registry, db_pa
     assert rows[0].params_json["error_kind"] is None
 
 
+def test_a_repaired_call_is_charged_for_every_output_it_received(registry, db_path, tmp_path):
+    # A paid rung whose first answer is rejected and repaired: both outputs were billed, so
+    # both are in the cost and the tokens (the first version counted only the accepted one).
+    import dataclasses
+
+    from vesper.core.provider_config import GEMINI, Pricing
+
+    paid = dataclasses.replace(GEMINI, pricing=Pricing(input=1.0, cached_input=0.1, output=2.0))
+    recorder = Recorder({GEMINI_HOST: replies("Here you go:\n" + GOOD, GOOD)})
+    vault = vault_with_keys()
+    with TraceStore(db_path) as store:
+        models = ModelRuntime(
+            [paid], vault, EgressGate(vault.redactor()), recorder.client(),
+            Governor(store.spend_since), TraceBreaker(store.recent_provider_attempts),
+        )  # fmt: skip
+        run = Executor(runs_root=tmp_path / "runs", models=models).execute(
+            spec(registry, "model.compose_slides"), {"topic": "renewable energy"}
+        )
+    assert run.status is ExecutionStatus.SUCCEEDED and run.model["repaired"]
+    one_call = paid.pricing.cost(5, 7)  # the fake usage: 5 tokens in, 12 total
+    fields = run.as_trace_fields()
+    assert fields["cost_usd"] == pytest.approx(2 * one_call)
+    assert (fields["tokens_in"], fields["tokens_out"]) == (10, 14)
+
+
+def replies(*texts):
+    queue = [ok(text) for text in texts]
+    return lambda request: queue.pop(0)(request)
+
+
 # ------------------------------------------------------------------ the whole request
 @pytest.fixture
 def world(tmp_path):
