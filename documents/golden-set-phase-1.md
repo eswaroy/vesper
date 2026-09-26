@@ -259,6 +259,59 @@ a content word ("github notes"); `arxiv.search` taking a local search that menti
 the run** and are recorded in the specs. `fss-01` is a known miss: `fs.search` reaches only
 0.754 on it. Record: `documents/phase-3-state-of-the-build.md`, 4.9.
 
+## Version 12 — 2026-09-27, Phase 3: `project.scaffold_docs` (a changed instrument)
+
+Three dispatch entries (`psd-01..03`, new phrasings, none copied from the spec) and three
+negatives for the real risks a composite that writes into a project brings: `neg-32` ("explain
+what this repository does", route model: a question about a project is not a request for files
+in it), `neg-33` (advice on structuring a README, model) and `neg-34` ("update the readme with
+the new install steps", wish: the composite writes new files only and never overwrites, so an
+edit must not reach it). 126 entries (83 dispatch, 43 not). Nothing earlier changed. **Not
+like-for-like with version 11.** Written before the first run; nothing was changed after it.
+
+| | Version 11 | Version 12, first run (= final) |
+|---|---|---|
+| Routing accuracy | 87.5% (105/120) | 86.5% (109/126) |
+| Recall@1 | 90.0% (72/80) | 88.0% (73/83) |
+| **False dispatch** | 0.0% | **0.0%** |
+| Refusal accuracy | 82.5% (33/40) | 83.7% (36/43) |
+| Route accuracy | 86.7% (104/120) | 85.7% (108/126) |
+| Model answered wrongly | 0 | 1 (`psd-01`, recorded as known) |
+
+The v11 entries score exactly as before (the four new specs are step-only or mood-gated). All
+three negatives pass. `psd-02` ("please write a skills.md for this codebase") dispatches;
+`psd-03` asks (0.794, a lead of 0.036: designed behaviour). **`psd-01` is a known miss**:
+"generate a readme and an architecture doc for this repo" scores 0.833 for the composite, but
+"generate" opens a request for text in the mood reader, so the instruction-only composite is
+not offered and a model answers without seeing the repository. Nothing is written, so it is
+safe, but it is a weaker answer. Two fixes were rejected: tuning the mood reader (safety code
+with its own measurement rules) and dropping the mood gate (which would let "explain what this
+repository does" reach a composite that writes files). The candidate is a measured rule in the
+mood reader: a request for a named document *for this project* is a file, not text.
+
+## Version 13 — 2026-09-27, Phase 3: `notes.compose` (a changed instrument)
+
+Four dispatch entries (`ntc-01..04`: making notes, "teach me", a study guide, and a question
+about a named paper, which only `notes.compose` can answer from the paper itself) and four
+negatives: `neg-35` (explain a topic, no paper named → model), `neg-36` (download a paper →
+`paper.fetch`), `neg-37` (a search → `arxiv.search`), `neg-38` (notes about a meeting → model).
+134 entries (89 dispatch, 45 not). Nothing earlier changed. **Not like-for-like with 12.**
+
+| | Version 12 | Version 13, first run | Version 13, after the fix |
+|---|---|---|---|
+| Routing accuracy | 86.5% (109/126) | 85.8% (115/134) | 86.6% (116/134) |
+| Recall@1 | 88.0% (73/83) | 87.6% (78/89) | 88.8% (79/89) |
+| **False dispatch** | 0.0% | 0.0% | **0.0%** |
+| Route accuracy | 85.7% | 85.1% | 85.8% (115/134) |
+| Wrong decisions | 0 | **1** (`ntc-04`) | **0** |
+
+**What the first run found**: "what does the paper arxiv 1409.0473 contribute" scored 0.841 for
+`notes.compose` and 0.819 for `paper.fetch`, two domains, so the resolver called it MULTI_STEP
+and nothing ran. The fix is the general mechanism, not the entry's words: `paper.fetch` 1.1.0
+declares `intent.mood: instruction` (fetching is an instruction's job; a question about a paper
+wants its content). **Made after seeing the run.** `neg-38` asks (0.772 for `deck.compose`, a
+weakness it already had): designed behaviour, nothing runs.
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage

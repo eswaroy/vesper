@@ -457,4 +457,7 @@ def render(title: str, authors: list[str], source: str, sections: list[Section])
 
 
 def _slug(name: str) -> str:
-    return _SLUG.sub("-", name).strip("-").lower()[:60].strip("-")
+    # 40, not 60 (paper.fetch 1.1.0): inside a composite the run folder is nested under the
+    # task's, and a long title pushed the PDF's path past Windows' 260 characters (measured
+    # 2026-09-27, notes.compose: "could not write the paper").
+    return _SLUG.sub("-", name).strip("-").lower()[:40].strip("-")

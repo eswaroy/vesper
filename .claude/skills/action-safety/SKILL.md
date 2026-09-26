@@ -172,6 +172,8 @@ Banned calls inside any ACTION handler: `eval`, `exec`, `compile`, `os.system`, 
 
 **Built for file ACTIONs in Phase 2 step 4** (`verify/checks/actions.py`): `changes_are_journalled` (every applied change has its own `done` journal row), `changes_took_effect` (each path judged by the last change that touched it), `every_planned_change_applied` (a partial run fails, and says what it left). None is repairable: running a file action again is not a repair, so the executor never retries an ACTION. A file ACTION's handler is a `FileAction` (`capabilities/actions/filesystem.py`): calling it plans, `apply` makes exactly that plan; its output schema marks `applied` as `display: changes`, `skipped` as `display: skipped`, `journal` as `display: hidden`.
 
+**An ACTION as a composite's step** (Phase 3, `fs.write_files` in `project.scaffold_docs`): the same two phases, mid-chain. Its plan exists only once the earlier steps have run, so the runner plans it read-only, the gate shows the exact changes and asks (a second yes after the upfront one; `--yes` covers CONFIRM, never ALWAYS_CONFIRM), and exactly that plan is applied through the journal **under the request's trace id**, so `vesper undo` of the request reverses it. No journal: refused. A no: nothing changes, the request ends `declined`. `fs.write_files` writes **new** documents only (`.md .txt .rst`, plain names, at most 10); a file already there is left alone and listed, never overwritten; `written_files_match_request` checks each file's bytes and that every requested file was written or deliberately kept.
+
 ACTIONs verify by **precondition to postcondition assertion**:
 
 - Target `mtime` changed as expected

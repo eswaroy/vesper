@@ -76,12 +76,16 @@ def decide(
     deliver_to: Any = None,
     changes: Sequence[Any] = (),
     sends: Sequence[tuple[str, str]] = (),
+    step_actions: Sequence[str] = (),
 ) -> GateDecision:
     """The gate's decision for running ``spec`` with ``params``. Pure: touches nothing.
 
     ``changes`` is an ACTION's plan: the exact changes it will make, which the person
     sees and which are then made exactly (``capabilities.actions``). ``sends`` is what a
     networked capability's egress function says leaves the machine: (what, where).
+    ``step_actions`` names a COMPOSITE's ACTION steps: their changes exist only once the
+    steps before them have run, so each is shown and asked about again, mid-chain, before it
+    changes anything; this upfront plan says so instead of "nothing of yours changes".
     """
     level = assessment.level
     declared = spec.side_effects
@@ -138,12 +142,18 @@ def decide(
     # shown on its own line, and the undo text says so instead of promising `vesper undo`.
     opens: list[str] = [c.describe() for c in changes if getattr(c, "operation", "") == "open"]
     writes: list[str] = [c.describe() for c in changes if getattr(c, "operation", "") != "open"]
-    if rank(declared) >= rank(SideEffectLevel.FILESYSTEM_WRITE) and not is_action:
+    if step_actions:
+        writes.extend(
+            f"then {step} changes your files: its exact changes are shown, and asked about, "
+            "before it runs"
+            for step in step_actions
+        )
+    elif rank(declared) >= rank(SideEffectLevel.FILESYSTEM_WRITE) and not is_action:
         writes.append("a new folder of its own under data/runs/ (nothing of yours changes)")
     if deliver_to is not None:
         writes.append(f"copies into {deliver_to} (never overwriting: a taken name gets a number)")
 
-    journalled = (is_action and not opens) or deliver_to is not None
+    journalled = (is_action and not opens) or deliver_to is not None or bool(step_actions)
     if opens and not writes:
         undo = "nothing on disk changes; close the program yourself to take it back"
     elif journalled:

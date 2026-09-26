@@ -175,6 +175,13 @@ class Execution:
         which live on the parent.
         """
         if self.model is not None:
+            # A call that returned text was checked; its verdict is why it was accepted,
+            # repaired or escalated (found missing by notes.compose's live run, 2026-09-27).
+            verdicts = iter(self.model.get("checks", ()))
+            checked = [
+                (call, next(verdicts, (None, None))[1] if call.error is None else None)
+                for call in self.model.get("calls", ())
+            ]
             return [
                 TraceRecord(
                     entry_point=parent.entry_point,
@@ -190,10 +197,11 @@ class Execution:
                     params_json={
                         "error_kind": call.error_kind,
                         "emitted_chars": call.emitted_chars,
+                        "check": verdict[:300] if verdict else None,
                     },
                     error=call.error,
                 )
-                for call in self.model.get("calls", ())
+                for call, verdict in checked
             ]
         records = []
         for attempt in self.attempts:
@@ -456,6 +464,7 @@ class Executor:
             "repaired": outcome.repaired,
             "cost_detail": cost_detail,
             "calls": outcome.attempts,
+            "checks": outcome.checks,  # (model, "pass" or the reason), one per output checked
         }
         reason = f"{spec.id} succeeded" if succeeded else (outcome.error or str(status))
         tier = outcome.config.tier if outcome.config else Tier.HOSTED

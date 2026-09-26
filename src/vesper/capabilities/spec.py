@@ -132,7 +132,7 @@ SCHEMA_DISPLAYS = frozenset(
 INTENT_MOODS = frozenset({"any", "instruction"})
 # Sources `intent.needs` may use: they read the request's words alone (no disk, no session),
 # so the resolver can ask them within its budget.
-NEEDS_SOURCES = frozenset({"repo_id_in_request", "url_in_request"})
+NEEDS_SOURCES = frozenset({"repo_id_in_request", "url_in_request", "paper_in_request"})
 
 MIN_INTENT_EXAMPLES = 3  # the skill asks for 5-10; below three, matching is a coin flip
 
