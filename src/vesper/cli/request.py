@@ -356,6 +356,10 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
         return EXIT_NEEDS_INPUT
 
     spec = resolution.capability
+    if spec is None and outcome.question:  # "do it again" with nothing that can be repeated
+        print(f"Nothing was run: {outcome.question}.")
+        note(f"[trace {short}]")
+        return EXIT_NEEDS_INPUT
     if outcome.status == "needs_input" and outcome.question:
         print(f"{spec.id} is ready, but {outcome.question}.")
         print("Nothing was run.")
@@ -483,6 +487,8 @@ def _print_success(outcome: Any, spec: Any, args: argparse.Namespace) -> None:
     result = execution.result or {}
     properties = spec.output_schema.get("properties", {})
     print(f"Done: {_purpose(spec).lower()}")
+    for binding in getattr(outcome, "references", ()):
+        print(f"  from your session: {binding.describe()}")
 
     files = _files_in(spec, result)
     for path in files:

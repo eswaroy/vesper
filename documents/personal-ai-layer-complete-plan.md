@@ -554,6 +554,8 @@ class SessionState:
 
 **Never guess a path.** A wrong path plus a write operation equals a destroyed file.
 
+**Built (Phase 4, deliverable 2, 2026-09-26):** `core/session.py`. The session is **read from the trace store** rather than kept in a second store (a request's rows already hold what it read, made and copied), so the prompt and one-shot commands share it and `forget` removes from it. Levels 1-3 are rules; the corpus half of level 3 waits for Phase 5; the model fallback is not built (it would put a generative model on stage 5). A value taken from the session makes an ACTION ask every time. Detail in `documents/phase-4-state-of-the-build.md`.
+
 ## 9. Platform layout
 
 ```

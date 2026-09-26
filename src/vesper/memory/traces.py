@@ -593,6 +593,47 @@ class TraceStore:
         )
         return [dict(row) for row in rows]
 
+    def session_requests(self, session_id: str, limit: int = 10) -> list[dict[str, Any]]:
+        """A session's latest requests that dispatched a capability and ran (or were shown as a
+        dry run), newest first: what the reference ladder reads (core/session.py).
+
+        Live rows only (never imported history or a shadow), served by ``idx_traces_session``.
+        """
+        rows = (
+            self._conn()
+            .execute(
+                "SELECT id, ts, matched_capability, params_json, output_text, outcome "
+                "FROM traces WHERE session_id = ? AND parent_id IS NULL AND is_bootstrap = 0 "
+                "AND is_shadow = 0 AND outcome IN ('executed', 'dry_run') "
+                "AND matched_capability IS NOT NULL "
+                "AND resolution_path IN ('trigger', 'embedding', 'rerank', 'model', 'session') "
+                "ORDER BY ts DESC LIMIT ?",
+                (session_id, limit),
+            )
+            .fetchall()
+        )
+        return [_decode(row) for row in rows]
+
+    def delivered_copies(self, parent_ids: Sequence[str]) -> dict[str, list[tuple[str, str]]]:
+        """{request id: [(folder, file name), ...]}: the copies ``--out`` made, which are what
+        the person has (``workspace.deliver`` child rows that did not fail)."""
+        found: dict[str, list[tuple[str, str]]] = {}
+        for parent_id in parent_ids:
+            rows = (
+                self._conn()
+                .execute(
+                    "SELECT params_json FROM traces WHERE parent_id = ? "
+                    "AND executed = 'workspace.deliver' AND error IS NULL",
+                    (parent_id,),
+                )
+                .fetchall()
+            )
+            for row in rows:
+                detail = json.loads(row["params_json"] or "{}")
+                for name in detail.get("files") or ():
+                    found.setdefault(parent_id, []).append((detail.get("destination", ""), name))
+        return found
+
     def capability_outcomes(self, since: float = 0.0) -> list[dict[str, Any]]:
         """How each capability's live requests ended: (capability, outcome, count, undone).
 

@@ -31,6 +31,7 @@ class ResolutionPath(StrEnum):
     NONE = "none"
     CLARIFY = "clarify"  # too close to call: the person picks from the top candidates
     UNAVAILABLE = "unavailable"  # the right capability cannot run now (offline, ceiling, key)
+    SESSION = "session"  # "do it again": the session's last request, not the resolver (Phase 4)
 
 
 class Route(StrEnum):

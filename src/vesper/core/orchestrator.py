@@ -529,6 +529,7 @@ class RequestOutcome:
     reason: str | None = None  # why it ended this way: the error, or the outcome's reason
     route: Any = None  # vesper.core.router.RouteDecision: what the router decided
     answer: Any = None  # ModelAnswer, when the router sent the request to a model
+    references: tuple[Any, ...] = ()  # core.session.Binding: values taken from the session
 
 
 def run_request(
@@ -572,8 +573,10 @@ def run_request(
     """
     if deliver_to is not None and journal is None:
         raise ValueError("delivering files needs the undo journal: every copy must be undoable")
-    from vesper.core.parameters import extract
-    from vesper.core.resolver import Resolver, Verdict
+    from vesper.core import session as session_rules
+    from vesper.core.parameters import Extraction, extract
+    from vesper.core.resolver import Resolution, Resolver, Verdict
+    from vesper.core.router import RouteDecision
 
     started_at = clock()
     started = time.perf_counter()
@@ -597,6 +600,13 @@ def run_request(
     record.raw_text = sensitivity.mask_critical(text)
     sensitivity_detail: dict[str, Any] = sensitivity.as_trace_detail()
 
+    # The reference ladder (core/session.py) reads the session's earlier rows, so they must be
+    # on disk first: flushed only when the words point back at something (a regex, < 0.1 ms).
+    wants_repeat = session_rules.asks_to_repeat(text)
+    points_back = wants_repeat or session_rules.refers(text)
+    if points_back:
+        writer.flush(timeout=2.0)
+
     # Stage 5: session
     stage = time.perf_counter()
     seen: dict[str, Any] = {}
@@ -605,12 +615,35 @@ def run_request(
         entry_point, seen=seen,
     )  # fmt: skip
     record.add_stage_latency("5_session", (time.perf_counter() - stage) * 1000)
+    # Stage 5, the ladder's level 2: "do it again", "do the same for notes.md".
+    session_state: Any = None
+    repeat: Any = None
+    references: tuple[Any, ...] = ()  # values taken from the session, shown and recorded
+    if wants_repeat:
+        stage = time.perf_counter()
+        session_state = session_rules.load_session(store, record.session_id, registry)
+        repeat = session_rules.repeat_request(
+            text, session_state, registry, Path(cwd) if cwd is not None else Path.cwd()
+        )
+        record.add_stage_latency("5_references", (time.perf_counter() - stage) * 1000)
 
     # Stage 6: resolution
     stage = time.perf_counter()
     vector = embedder.embed([text])[0]
     resolver = Resolver(registry, disambiguator=disambiguator)
-    resolution = resolver.resolve(text, vector, sensitivity=sensitivity.level)
+    if isinstance(repeat, session_rules.Repeat):
+        references = repeat.bindings
+        resolution = Resolution(
+            Verdict.DISPATCH, ResolutionPath.SESSION,
+            f"asked to repeat: {repeat.spec.id}, as in request {repeat.from_trace[:8]}",
+            capability=repeat.spec,
+        )  # fmt: skip
+    elif isinstance(repeat, str):
+        resolution = Resolution(
+            Verdict.NO_CAPABILITY, ResolutionPath.SESSION, f"asked to repeat, but {repeat}"
+        )
+    else:
+        resolution = resolver.resolve(text, vector, sensitivity=sensitivity.level)
     record.add_stage_latency("6_resolution", (time.perf_counter() - stage) * 1000)
     for name, value in resolution.as_trace_fields().items():
         setattr(record, name, value)
@@ -639,6 +672,9 @@ def run_request(
     # outcome, and why it ended that way goes to `outcome_reason` (schema migration 4).
     reason: str | None = None
     route = decide_route(resolution, words)
+    if isinstance(repeat, str):
+        route = RouteDecision(Route.CLARIFY, "asked to repeat, and it cannot be done as asked: "
+                              "one question back, never a guess")  # fmt: skip
     record.route = route.route
     record.propensity = route.propensity  # the router is deterministic: 1.0
     # Why, from what was in force now (migration 10): the explorer reads it, never re-resolves.
@@ -656,14 +692,32 @@ def run_request(
     model_read: Any = None  # core.extractor.ModelExtraction, when a model read a parameter
     side_effect_extra: dict[str, Any] = {}  # a composite's mid-chain gates (ACTION steps)
     declined_step: str | None = None  # a composite's ACTION step the person did not approve
+    if isinstance(repeat, str):
+        status, question = "needs_input", repeat
 
     if resolution.verdict is Verdict.DISPATCH:
         spec = resolution.capability
         side_effects = combine_side_effects(words, spec.side_effects)
         # Stage 9: parameters, by rule first (no model).
         stage = time.perf_counter()
-        extraction = extract(spec, text, cwd=cwd)
+        if isinstance(repeat, session_rules.Repeat):
+            extraction = Extraction(
+                params=dict(repeat.params), notes=tuple(b.describe() for b in references)
+            )
+        else:
+            extraction = extract(spec, text, cwd=cwd)
         record.add_stage_latency("9_parameters", (time.perf_counter() - stage) * 1000)
+        if not extraction.complete and points_back:
+            # Stage 5, the ladder's levels 1 and 3: a file the words point at ("convert it",
+            # "open the report"), from the session; two that fit, or none, is one question.
+            stage = time.perf_counter()
+            if session_state is None:
+                session_state = session_rules.load_session(store, record.session_id, registry)
+            extraction, bound = session_rules.resolve_references(
+                spec, extraction, text, session_state
+            )
+            references = references + bound
+            record.add_stage_latency("5_references", (time.perf_counter() - stage) * 1000)
         # Stage 8, after the rules: a model reads what they could not, for properties the spec
         # opts in (never a path), only NORMAL words, never on a dry run (it would send them).
         if (
@@ -720,6 +774,7 @@ def run_request(
                 spec, side_effects, dict(extraction.params), deliver_to=deliver_to,
                 changes=action_plan.changes if action_plan is not None else (), sends=sends,
                 step_actions=_action_steps(spec, registry),
+                references=[binding.describe() for binding in references],
             )  # fmt: skip
 
         if not extraction.complete:
@@ -874,6 +929,8 @@ def run_request(
     record.sensitivity_detail = sensitivity_detail
     record.outcome = Outcome(status)
     record.outcome_reason = reason
+    if references:
+        record.decision_detail["references"] = [b.as_trace_detail() for b in references]
 
     # Stage 17: trace. The vector computed for routing is handed over rather than
     # recomputed later: the trace is searchable from the moment it is written.
@@ -905,6 +962,7 @@ def run_request(
         record.error or record.outcome_reason,
         route,
         model_answer,
+        references,
     )
 
 

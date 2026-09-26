@@ -42,6 +42,7 @@ LEAVE = frozenset({"exit", "quit", ":exit", ":quit", ":q"})
 HELP = """Say what you want, in your own words:
     convert report.pdf to word          set B3 to 45 in budget.xlsx on my desktop
     organise my downloads by type       create a text file called notes.txt on my desktop
+    convert it to pdf                   do the same for notes.md        (it, that, again)
 
 Commands (they start with a colon, so they never get mistaken for a request):
     :undo             put back the last thing vesper changed
