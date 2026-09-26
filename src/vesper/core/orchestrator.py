@@ -220,6 +220,21 @@ def _answer_with_model(
     return ModelAnswer(status, cascade, messages, tuple(providers), answerer.shadow)
 
 
+def _serve_from_cache(record: TraceRecord, lookup: Any, answerer: ModelAnswerer) -> None:
+    """A cache hit: the earlier answer, shown and traced as its own request.
+
+    The row refers to the answer (``plan_json.cache.source``) and holds its hash, never a copy
+    of its text: forgetting or purging the source must leave the served words nowhere else.
+    """
+    hit = lookup.hit
+    answerer.on_text(hit.text)
+    record.route = Route.CACHE
+    record.resolution_path = ResolutionPath.CACHE
+    record.propensity = 1.0  # the cache rule is deterministic
+    record.executed = "cache"
+    record.output_hash = hashlib.sha256(hit.text.encode("utf-8")).hexdigest()
+
+
 def _submit_answer(
     record: TraceRecord, answer: ModelAnswer, writer: TraceWriter, **extra: Any
 ) -> None:
@@ -241,7 +256,13 @@ def _session_and_signals(
     now: float,
     entry_point: str = ENTRY_POINT,
     signal_previous: bool = True,
+    seen: dict[str, Any] | None = None,
 ) -> str:
+    """The session id for ``record``, and the signals it sends about the request before it.
+
+    ``seen`` receives ``re_asked`` when this request repeats the previous one within the
+    re-ask window: the answer cache must not serve the answer the person just turned down.
+    """
     record.text_hash = text_hash
     previous = store.latest_request(entry_point)
     if previous is None or now - previous["ts"] > SESSION_GAP_S:
@@ -252,6 +273,8 @@ def _session_and_signals(
     signals: dict[str, object] = {"next_request_after_s": gap}
     if previous["text_hash"] == text_hash and gap <= REASK_WINDOW_S:
         signals["re_asked"] = True  # the earlier answer probably did not satisfy
+        if seen is not None:
+            seen["re_asked"] = True
     writer.record_feedback(previous["id"], implicit_signals=signals)
     return previous["session_id"] or previous["id"]
 
@@ -404,12 +427,16 @@ def run_request(
     clock: Callable[[], float] = time.time,
     entry_point: str = ENTRY_POINT,
     answerer: ModelAnswerer | None = None,
+    cache: Any = None,
+    fresh: bool = False,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
 
     The router (``core/router.py``, Phase 3) decides what happens to a request no capability
     takes: a question or a request for text goes to a model (``answerer``; without one it
     ends ``no_capability`` as before), an instruction nothing does goes to the wish list.
+    Before a model is asked, ``cache`` (``memory/cache.AnswerCache``) may serve an earlier
+    answer to the same question; ``fresh`` skips it, and so does asking again at once.
 
     ``deliver_to`` copies the result's files into a folder the person chose, through
     the undo ``journal``. The folder must already exist: a missing one is a question,
@@ -448,9 +475,10 @@ def run_request(
 
     # Stage 5: session
     stage = time.perf_counter()
+    seen: dict[str, Any] = {}
     record.session_id = _session_and_signals(
         record, writer, store, request_hash(record.raw_text, gate.redactor), started_at,
-        entry_point,
+        entry_point, seen=seen,
     )  # fmt: skip
     record.add_stage_latency("5_session", (time.perf_counter() - stage) * 1000)
 
@@ -579,9 +607,36 @@ def run_request(
         status = "dry_run"
         reason = "dry run: a model would answer this (" + route.reason + ")"
     elif route.route is Route.MODEL and answerer is not None:
-        model_answer = _answer_with_model(record, text, sensitivity, answerer, store, egress_gate)
-        status = model_answer.status
-        reason = record.outcome_reason
+        # Stage 2: the answer cache, consulted only once the route is a model's, so an earlier
+        # answer can never stand in for a tool. A hit is served, traced and never re-asked.
+        lookup = None
+        if cache is not None and sensitivity.level.value == "NORMAL":
+            bypass = (
+                "fresh: asked to skip the cache"
+                if fresh
+                else ("re-asked: the last answer to these words did not do" if seen else "")
+            )
+            lookup = cache.lookup(text, record.text_hash or "", vector, bypass=bypass)
+            record.add_stage_latency("2_cache", lookup.duration_ms)
+            if lookup.load_ms is not None:  # the one-off cost of building the semantic index
+                record.add_stage_latency("2_cache_load", lookup.load_ms)
+        if lookup is not None and lookup.hit is not None:
+            status = "answered"
+            _serve_from_cache(record, lookup, answerer)
+        else:
+            model_answer = _answer_with_model(
+                record, text, sensitivity, answerer, store, egress_gate
+            )
+            status = model_answer.status
+            reason = record.outcome_reason
+            if cache is not None and status == "answered" and sensitivity.level.value == "NORMAL":
+                cache.remember(record.id, vector)  # servable by meaning later this session
+        if lookup is not None:
+            record.plan_json = (
+                (record.plan_json or {})
+                | {"cache": lookup.as_trace_detail()}
+                | (lookup.hit.as_plan() if lookup.hit else {})
+            )
     elif route.route is Route.MODEL:
         reason = f"a model would answer this, but none is available here ({resolution.reason})"
     else:
