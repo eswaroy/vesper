@@ -51,6 +51,8 @@ def print_models(vault: Any = None) -> None:
         except VaultError:
             vault = None
 
+    from vesper.core.model_registry import record_for
+
     print(f"Models vesper can use (tried in this order: {' -> '.join(DEFAULT_ORDER)})")
     for name in DEFAULT_ORDER:
         config = PROVIDERS[name]
@@ -65,6 +67,12 @@ def print_models(vault: Any = None) -> None:
             f"  {name:8} {config.model:26} {config.tier.value:7} {free:10} "
             f"accepts {config.max_sensitivity.value} only   key: {key}"
         )
+        record = record_for(config.executed_id)
+        if record is not None:
+            print(
+                f"           rung {record.rung}, {record.status}, evidence {record.evidence}: "
+                f"{record.evidence_note}"
+            )
     print(
         '\n  vesper ask --provider groq "..."    one model, no fallback\n'
         '  vesper compare "your question"       ask each, blind, and pick the better answer\n'
@@ -85,7 +93,32 @@ def print_results() -> int:
         print(f"error: {error}", file=sys.stderr)
         return 1
     print(summarise(rows))
+    print()
+    print(gate_report(rows))
     return 0
+
+
+def gate_report(rows: list[dict[str, Any]]) -> str:
+    """The admission gate's verdict for every model that could take the first rung.
+
+    It recommends; it never changes a pin. The order changes in ``core/provider_config.py``,
+    by the owner, when a verdict here says ``production`` (plan section 28).
+    """
+    from vesper.core.model_registry import MIN_DECIDED, admit, ladder
+
+    rungs = ladder()
+    if not rungs:
+        return "Admission gate: no production model."
+    incumbent = rungs[0].executed_id
+    candidates = [c.executed_id for c in rungs[1:]]
+    candidates += sorted({r["executed"] for r in rows} - {incumbent} - set(candidates))
+    lines = [f"Admission gate for the first rung (now {incumbent}; needs {MIN_DECIDED} decided "
+             "head-to-head picks, then a significant win):"]  # fmt: skip
+    for candidate in candidates:
+        verdict = admit(candidate, incumbent, rows)
+        lines.append(f"  {candidate:34} {verdict.decision}: {'; '.join(verdict.reasons)}")
+    lines.append("It recommends only: a pin changes in core/provider_config.py, by you.")
+    return "\n".join(lines)
 
 
 def summarise(rows: list[dict[str, Any]]) -> str:

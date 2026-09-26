@@ -17,8 +17,8 @@ that starts a new session from this file.*
 | # | Deliverable (build plan, Phase 3, with Revision 4) | Status |
 |---|---|---|
 | 1 | Cost governor, pricing, prompt-cache accounting, `vesper cost` | **done** (section 4.1) |
-| 2 | Model registry + admission gate; circuit breaker + one-rung escalation | next |
-| 3 | Propensity + shadow execution | |
+| 2 | Model registry + admission gate; circuit breaker + one-rung escalation | **done** (section 4.2) |
+| 3 | Propensity + shadow execution | next |
 | 4 | Golden set v9 (`route`) + typed requests fall through to a model | |
 | 5 | Two-stage answer cache, staleness rules, false-hit tracking | |
 | 6 | Parameter extractor v1 (hosted small, schema-checked) | |
@@ -102,6 +102,50 @@ and read-only counts; pins change only in `core/provider_config.py`, with a meas
 200 runs, three providers). Golden set: unchanged (the governor changes no routing): v8 as in
 section 2. Cost to date: $0.00 (both free tiers).
 
+### 4.2 Model registry, admission gate, circuit breaker, verified escalation (deliverable 2)
+
+*Code: `core/model_registry.py`, `core/cascade.py` (`TraceBreaker`, `run_verified`, `Check`),
+`memory/schema.py` (migration 7, an index), `memory/traces.py`
+(`recent_provider_attempts`), `core/orchestrator.py` (attempt rows carry `error_kind`),
+`cli/models.py`. Tests: `test_model_registry.py`, additions to `test_cascade.py` and
+`test_orchestrator.py`.*
+
+- **The registry** holds one `ModelRecord` per model: executed id, rung, evidence grade and
+  where it comes from, status, terms. The pins stay in `provider_config.py`;
+  `check_consistent()` (tested) fails if the two disagree, if the ladder's order differs from
+  `DEFAULT_ORDER`, or if two production models share a rung. **The ladder**: rung 1
+  `gemini/gemini-3.5-flash-lite`, rung 2 `groq/openai/gpt-oss-120b`, nothing above (no paid
+  frontier). Both are graded **moderate**: vesper measured their first-word latency, not their
+  answers; **no model is graded strong**, because no quality slice has been measured.
+- **The admission gate** (`admit(candidate, incumbent, verdicts)`) reads the owner's
+  `vesper compare` verdicts: compatibility (exact id, known provider) → at least **20 decided
+  head-to-head verdicts** (ties set aside) and a **one-sided sign test at p ≤ 0.05** → median
+  answer time at most **2×** the incumbent's (else `experimental`) → the lost comparisons listed
+  for reading → `production`, `experimental`, `reject`, or `insufficient`. **It recommends;
+  it never changes a pin**: the owner applies a verdict in `provider_config.py`.
+  `as_manifest()` is what `manifests/models/<id>.json` records when that happens.
+  `vesper models` shows rung, status and evidence; `vesper models --results` adds the gate's
+  verdict for every model that could take the first rung.
+- **Today the gate says `insufficient` for everything: 0 comparisons exist.** So the cascade
+  order stays as measured on latency (2026-09-15), and says so. The first 20 `vesper compare`
+  picks are what can change it.
+- **Circuit breaker** (`TraceBreaker`): a provider whose last **3** calls all failed is skipped
+  for **120 s** after the latest failure, then tried once (half-open). Its memory is the
+  provider's attempt rows (`TraceStore.recent_provider_attempts`, served by the new partial
+  index `idx_traces_executed`, migration 7), so a one-shot command learns what the last one
+  saw. A missing key and a skip are not counted as provider failures. A skip is an attempt row
+  with `error_kind = circuit_open`, nothing sent. Attempt rows now carry
+  `params_json = {error_kind, emitted_chars}`, like a tool attempt's metadata.
+- **Verified output** (`run_verified`) is the cascade for output a program uses (parameters,
+  a document's markdown): nothing is shown until a `Check` passes; a repairable failure is
+  repaired **once at the same rung** with the reason fed back; any other failure **escalates
+  exactly one rung** with the reason recorded; a transport failure moves on without counting
+  as an escalation; exhaustion surfaces every model's verdict. Streamed plain answers keep the
+  old rule: fail over only before the first word, never escalate after text was shown.
+
+**Measured**: no routing change; golden set v8 unchanged. The breaker's lookup uses the index
+(asserted by a query-plan test).
+
 ## 5. Mistakes made in Phase 3, and the guard each now has
 
 | # | Mistake | Guard |
@@ -113,6 +157,7 @@ section 2. Cost to date: $0.00 (both free tiers).
 | Thing | Waiting for |
 |---|---|
 | The degraded mode ever firing | A paid provider (none configured, by decision) |
+| The admission gate saying anything but `insufficient` | 20 decided `vesper compare` picks between the two models |
 
 ## 7. Deliberately not built in Phase 3
 

@@ -612,6 +612,23 @@ class TraceStore:
         )
         return [dict(row) for row in rows]
 
+    def recent_provider_attempts(self, executed: str, limit: int = 12) -> list[dict[str, Any]]:
+        """A provider's latest attempt rows, newest first: the circuit breaker's memory.
+
+        The WHERE clause matches the partial index ``idx_traces_executed`` (migration 7).
+        Shadow attempts count: a provider that fails in the shadow is failing.
+        """
+        rows = (
+            self._conn()
+            .execute(
+                "SELECT ts, error, params_json FROM traces WHERE executed = ? "
+                "AND parent_id IS NOT NULL ORDER BY ts DESC LIMIT ?",
+                (executed, limit),
+            )
+            .fetchall()
+        )
+        return [_decode(row) for row in rows]
+
     def spend_since(self, since: float) -> float:
         """Dollars spent since ``since``: live and shadow rows, never imported history.
 
