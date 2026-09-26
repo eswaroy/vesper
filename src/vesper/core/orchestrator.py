@@ -220,6 +220,83 @@ def _answer_with_model(
     return ModelAnswer(status, cascade, messages, tuple(providers), answerer.shadow)
 
 
+def _with_model_values(extraction: Any, model_read: Any) -> Any:
+    """The rules' extraction with the model's grounded values filled in."""
+    from dataclasses import replace as _replace
+
+    found = model_read.found
+    if not found:
+        return extraction
+    kept = [
+        (name, problem)
+        for name, problem in zip(extraction.missing, extraction.problems, strict=False)
+        if name not in found
+    ]
+    return _replace(
+        extraction,
+        params={**extraction.params, **found},
+        missing=tuple(name for name, _ in kept),
+        problems=tuple(problem for _, problem in kept),
+        notes=(*extraction.notes, *model_read.notes),
+    )
+
+
+def _extraction_records(parent: TraceRecord, model_read: Any) -> list[TraceRecord]:
+    """One child row for the extraction (what was asked, found, and what it cost), and one
+    row per provider call beneath it, as for any model call (the breaker reads those)."""
+    from vesper.core.extractor import PROMPT_VERSION
+    from vesper.core.governor import call_cost
+
+    call = model_read.call
+    result = call.result
+    completion = result.completion if result is not None else None
+    config = result.config if result is not None else None
+    estimate = call.cost.estimates_usd.get(config.executed_id, 0.0) if config else 0.0
+    row = TraceRecord(
+        entry_point=parent.entry_point,
+        parent_id=parent.id,
+        session_id=parent.session_id,
+        sensitivity=parent.sensitivity,
+        retention_class=parent.retention_class,
+        route=Route.MODEL,
+        executed=f"extractor@{PROMPT_VERSION}",
+        tier=config.tier if config else None,
+        params_json={
+            "asked": list(model_read.asked),
+            "found": sorted(model_read.found),
+            "answered_by": config.executed_id if config else None,
+        },
+        tokens_in=completion.tokens_in if completion else None,
+        tokens_out=completion.tokens_out if completion else None,
+        cost_usd=call_cost(config, completion, estimate) if config and completion else None,
+        cost_detail=call.cost.as_trace_detail(),
+        escalated=result.escalated if result is not None else None,
+        escalation_reason=result.escalation_reason if result is not None else None,
+        repaired=result.repaired if result is not None else None,
+        latency_ms_total=round(model_read.duration_ms),
+        error=None if result is not None and result.succeeded else (
+            call.refused or (result.error if result is not None else None)
+        ),
+    )  # fmt: skip
+    calls = [
+        TraceRecord(
+            entry_point=parent.entry_point,
+            parent_id=row.id,
+            session_id=parent.session_id,
+            sensitivity=parent.sensitivity,
+            retention_class=parent.retention_class,
+            ts=attempt.started_at,
+            executed=f"{attempt.provider}/{attempt.model}",
+            tier=attempt.tier,
+            latency_ms_total=round(attempt.latency_ms),
+            params_json={"error_kind": attempt.error_kind, "emitted_chars": attempt.emitted_chars},
+            error=attempt.error,
+        )
+        for attempt in (result.attempts if result is not None else ())
+    ]
+    return [row, *calls]
+
+
 def _model_runtime(answerer: ModelAnswerer | None, gate: EgressGate, store: TraceStore) -> Any:
     """The model runtime a MODEL capability or step needs; None with no model available."""
     if answerer is None:
@@ -525,6 +602,7 @@ def run_request(
     question: str | None = None
     delivery_record: TraceRecord | None = None
     answer = NOT_ASKED
+    model_read: Any = None  # core.extractor.ModelExtraction, when a model read a parameter
 
     if resolution.verdict is Verdict.DISPATCH:
         spec = resolution.capability
@@ -533,6 +611,23 @@ def run_request(
         stage = time.perf_counter()
         extraction = extract(spec, text, cwd=cwd)
         record.add_stage_latency("9_parameters", (time.perf_counter() - stage) * 1000)
+        # Stage 8, after the rules: a model reads what they could not, for properties the spec
+        # opts in (never a path), only NORMAL words, never on a dry run (it would send them).
+        if (
+            not extraction.complete
+            and answerer is not None
+            and not dry_run
+            and sensitivity.level.value == "NORMAL"
+        ):
+            from vesper.core.extractor import candidates, extract_with_model
+
+            names = candidates(spec, extraction)
+            if names:
+                model_read = extract_with_model(
+                    spec, text, names, _model_runtime(answerer, egress_gate, store)
+                )
+                record.add_stage_latency("8_extraction", model_read.duration_ms)
+                extraction = _with_model_values(extraction, model_read)
         record.params_json = dict(extraction.params)
         action_plan = None
         if extraction.complete and spec.capability_class is CapabilityClass.ACTION:
@@ -703,6 +798,7 @@ def run_request(
     # recomputed later: the trace is searchable from the moment it is written.
     record.latency_ms_total = round((time.perf_counter() - started) * 1000)
     vector_model = getattr(embedder, "model_name", None)
+    extraction_rows = _extraction_records(record, model_read) if model_read is not None else []
     if model_answer is not None:
         _submit_answer(record, model_answer, writer, vector=vector, vector_model=vector_model)
     else:
@@ -712,6 +808,8 @@ def run_request(
             writer.submit(attempt)
     if delivery_record is not None:
         writer.submit(delivery_record)
+    for row in extraction_rows:
+        writer.submit(row)
 
     return RequestOutcome(
         status,

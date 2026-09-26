@@ -8,7 +8,7 @@
 # Only the topic leaves the machine (model.compose_slides's egress). The deck is pandoc's
 # plain default template: structure is guaranteed, design is not.
 id: deck.compose
-version: 1.0.0
+version: 1.1.0
 class: COMPOSITE
 status: ACTIVE
 
@@ -39,7 +39,7 @@ input_schema:
   type: object
   required: [topic]
   properties:
-    topic: {type: string, source: topic_in_request}
+    topic: {type: string, source: topic_in_request, extract: model}
     file_name: {type: string, default: presentation.pptx}
 
 output_schema:

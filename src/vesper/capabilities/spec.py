@@ -555,6 +555,17 @@ def _schema(
                 f"({', '.join(sorted(SCHEMA_SOURCES))}) — a typo here silently disables "
                 "rule-based extraction"
             )
+        prop_extract = prop.get("extract")
+        if prop_extract is not None:
+            from vesper.core.extractor import EXTRACT_MODEL, model_extractable
+
+            if prop_extract != EXTRACT_MODEL:
+                problems.add(f"{where}.extract must be {EXTRACT_MODEL!r}, not {prop_extract!r}")
+            elif not model_extractable(prop):
+                problems.add(
+                    f"{where}.extract: a model may never read a path, a folder or an address, "
+                    "and only text or numbers"
+                )
         if prop.get("must_exist") and prop_format not in {"file-path", "dir-path"}:
             problems.add(f"{where}.must_exist needs format file-path or dir-path")
         if "enum" in prop:
