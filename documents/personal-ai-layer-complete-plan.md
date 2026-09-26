@@ -554,6 +554,8 @@ class SessionState:
 
 **Never guess a path.** A wrong path plus a write operation equals a destroyed file.
 
+**Built (Phase 4, deliverable 2, 2026-09-26):** `core/session.py`. The session is **read from the trace store** rather than kept in a second store (a request's rows already hold what it read, made and copied), so the prompt and one-shot commands share it and `forget` removes from it. Levels 1-3 are rules; the corpus half of level 3 waits for Phase 5; the model fallback is not built (it would put a generative model on stage 5). A value taken from the session makes an ACTION ask every time. Detail in `documents/phase-4-state-of-the-build.md`.
+
 ## 9. Platform layout
 
 ```
@@ -1182,6 +1184,8 @@ CREATE TABLE jobs (
 - Toast notification on completion via `notify.toast`
 - Jobs survive restart: PENDING and RUNNING states are recovered on startup
 
+**Built (Phase 4, deliverable 3, 2026-09-26):** `jobs/queue.py`, `jobs/workers.py`, `vesper jobs` (`--watch`, `cancel`, `work`; the command is `vesper jobs cancel <id>` rather than `vesper cancel`). The table is as above plus `heartbeat_at`, `attempts`, `cancel_requested`, `owner` and `record_json` (the request's trace record at confirmation). The default threshold is 30 s, above every capability measured so far, so nothing built earlier changes behaviour; only NORMAL requests are queued (the job row is plaintext), and an ACTION waits for a journalled-job design (deliverable 6). A job's trace row is the request's own, written when it ends, with `13_queue_wait`. Cancelling a running job kills its sandboxed process tree. Detail in `documents/phase-4-state-of-the-build.md`.
+
 ## 25. Capability health
 
 Capabilities rot silently. LibreOffice updates, a package breaks, Excel changes a COM interface, a path moves.
@@ -1239,6 +1243,8 @@ TOTAL    8.1s · $0.0059 · undo available (2 files)
 `vesper trace --failures --last 7d`, `vesper trace --capability doc.convert --stats`, `vesper replay <id> --policy new_router` for offline policy comparison.
 
 Build this at Phase 4, not month nine. Debugging a multi-stage system blind is miserable.
+
+**Built (Phase 4, deliverable 1, 2026-09-26):** `vesper trace` with `--explain`, `--failures`, `--stats` and `--capability`, `:why` at the prompt, and `vesper replay` (the candidate policy is the code being run; nothing executes). Building it found the first missing column: the resolver's verdict, full ranking, thresholds in force, held-back capabilities and the router's rule were not stored, so **migration 10 adds `decision_detail`**. Capability latency is reported without the person's time at the confirmation gate. Detail in `documents/phase-4-state-of-the-build.md`.
 
 ## 27. Offline degradation
 

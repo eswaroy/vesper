@@ -294,3 +294,19 @@ def test_plain_vesper_without_a_terminal_still_prints_help(capsys):
 def test_the_shell_command_needs_a_terminal(capsys):
     assert main(["shell"]) == 2
     assert "needs a terminal" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ :why (Phase 4)
+def test_why_explains_the_last_request_from_its_trace(session, capsys):
+    shell, _ = make_shell(session, ERROR_TEXT, ":why")
+    assert shell.run() == 0
+    out = capsys.readouterr().out
+    assert "RESOLUTION" in out and "env.diagnose_error" in out
+    assert "exact trigger for env.diagnose_error" in out  # the stored reason, not a re-run
+    assert f"TRACE    {shell.last_trace}" in out
+
+
+def test_why_before_any_request_says_so(session, capsys):
+    shell, _ = make_shell(session, ":why")
+    assert shell.run() == 0
+    assert "Nothing to explain yet" in capsys.readouterr().out

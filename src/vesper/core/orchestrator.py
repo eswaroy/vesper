@@ -41,6 +41,7 @@ from vesper.core.policy import DETERMINISTIC, ModelPolicy
 from vesper.core.provider_config import ProviderConfig
 from vesper.core.router import decide_route
 from vesper.core.shadow import ShadowRunner
+from vesper.jobs.queue import queueable, runs_as_job
 from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter, request_hash
 from vesper.safety.confirm import NO_TERMINAL, NOT_ASKED, REJECTED
 from vesper.safety.confirm import decide as decide_gate
@@ -116,6 +117,7 @@ def ask(
         resolution_path=ResolutionPath.NONE,  # no capability resolution: asked for a model
         side_effect_level=SideEffectLevel.NONE,
         route=Route.MODEL,
+        decision_detail={"route_reason": "a model was asked directly: no capability resolution"},
     )
 
     # Stage 4: sensitivity (the providers re-check inside the egress path)
@@ -489,6 +491,7 @@ RequestStatus = Literal[
     "blocked",  # what it would send is more sensitive than its destination accepts
     "answered",  # the router sent it to a model, and a model answered (Phase 3)
     "cancelled",  # the person interrupted a model's answer
+    "queued",  # confirmed and handed to the job queue: the worker writes the trace row
 ]
 
 
@@ -528,6 +531,8 @@ class RequestOutcome:
     reason: str | None = None  # why it ended this way: the error, or the outcome's reason
     route: Any = None  # vesper.core.router.RouteDecision: what the router decided
     answer: Any = None  # ModelAnswer, when the router sent the request to a model
+    references: tuple[Any, ...] = ()  # core.session.Binding: values taken from the session
+    job: Any = None  # jobs.queue.Job, when the work was queued rather than run here
 
 
 def run_request(
@@ -552,6 +557,7 @@ def run_request(
     cache: Any = None,
     fresh: bool = False,
     triage: Any = None,
+    jobs: Any = None,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
 
@@ -568,11 +574,17 @@ def run_request(
     Stage 12, the confirmation gate, runs between parameters and execution. ``confirm``
     asks the person (True, False, or None when nobody can be asked); ``pre_approved``
     (--yes) covers what it may, and never an IRREVERSIBLE or ALWAYS_CONFIRM run.
+
+    ``jobs`` (``jobs/queue.JobStore``): a capability whose measured p95 is over its
+    ``async_threshold_ms`` is queued once confirmed (status ``queued``) and run by a worker
+    (``run_job``), which writes this request's trace row when the job ends.
     """
     if deliver_to is not None and journal is None:
         raise ValueError("delivering files needs the undo journal: every copy must be undoable")
-    from vesper.core.parameters import extract
-    from vesper.core.resolver import Resolver, Verdict
+    from vesper.core import session as session_rules
+    from vesper.core.parameters import Extraction, extract
+    from vesper.core.resolver import Resolution, Resolver, Verdict
+    from vesper.core.router import RouteDecision
 
     started_at = clock()
     started = time.perf_counter()
@@ -596,6 +608,13 @@ def run_request(
     record.raw_text = sensitivity.mask_critical(text)
     sensitivity_detail: dict[str, Any] = sensitivity.as_trace_detail()
 
+    # The reference ladder (core/session.py) reads the session's earlier rows, so they must be
+    # on disk first: flushed only when the words point back at something (a regex, < 0.1 ms).
+    wants_repeat = session_rules.asks_to_repeat(text)
+    points_back = wants_repeat or session_rules.refers(text)
+    if points_back:
+        writer.flush(timeout=2.0)
+
     # Stage 5: session
     stage = time.perf_counter()
     seen: dict[str, Any] = {}
@@ -604,12 +623,35 @@ def run_request(
         entry_point, seen=seen,
     )  # fmt: skip
     record.add_stage_latency("5_session", (time.perf_counter() - stage) * 1000)
+    # Stage 5, the ladder's level 2: "do it again", "do the same for notes.md".
+    session_state: Any = None
+    repeat: Any = None
+    references: tuple[Any, ...] = ()  # values taken from the session, shown and recorded
+    if wants_repeat:
+        stage = time.perf_counter()
+        session_state = session_rules.load_session(store, record.session_id, registry)
+        repeat = session_rules.repeat_request(
+            text, session_state, registry, Path(cwd) if cwd is not None else Path.cwd()
+        )
+        record.add_stage_latency("5_references", (time.perf_counter() - stage) * 1000)
 
     # Stage 6: resolution
     stage = time.perf_counter()
     vector = embedder.embed([text])[0]
     resolver = Resolver(registry, disambiguator=disambiguator)
-    resolution = resolver.resolve(text, vector, sensitivity=sensitivity.level)
+    if isinstance(repeat, session_rules.Repeat):
+        references = repeat.bindings
+        resolution = Resolution(
+            Verdict.DISPATCH, ResolutionPath.SESSION,
+            f"asked to repeat: {repeat.spec.id}, as in request {repeat.from_trace[:8]}",
+            capability=repeat.spec,
+        )  # fmt: skip
+    elif isinstance(repeat, str):
+        resolution = Resolution(
+            Verdict.NO_CAPABILITY, ResolutionPath.SESSION, f"asked to repeat, but {repeat}"
+        )
+    else:
+        resolution = resolver.resolve(text, vector, sensitivity=sensitivity.level)
     record.add_stage_latency("6_resolution", (time.perf_counter() - stage) * 1000)
     for name, value in resolution.as_trace_fields().items():
         setattr(record, name, value)
@@ -638,8 +680,15 @@ def run_request(
     # outcome, and why it ended that way goes to `outcome_reason` (schema migration 4).
     reason: str | None = None
     route = decide_route(resolution, words)
+    if isinstance(repeat, str):
+        route = RouteDecision(Route.CLARIFY, "asked to repeat, and it cannot be done as asked: "
+                              "one question back, never a guess")  # fmt: skip
     record.route = route.route
     record.propensity = route.propensity  # the router is deterministic: 1.0
+    # Why, from what was in force now (migration 10): the explorer reads it, never re-resolves.
+    record.decision_detail = resolution.as_decision_detail(resolver.thresholds) | {
+        "route_reason": route.reason
+    }
     model_answer: ModelAnswer | None = None
     egress_gate = gate  # `gate` is the confirmation decision from here on
     extraction = execution = gate = None
@@ -651,14 +700,33 @@ def run_request(
     model_read: Any = None  # core.extractor.ModelExtraction, when a model read a parameter
     side_effect_extra: dict[str, Any] = {}  # a composite's mid-chain gates (ACTION steps)
     declined_step: str | None = None  # a composite's ACTION step the person did not approve
+    queued: Any = None  # jobs.queue.Job, when the work went to the queue
+    if isinstance(repeat, str):
+        status, question = "needs_input", repeat
 
     if resolution.verdict is Verdict.DISPATCH:
         spec = resolution.capability
         side_effects = combine_side_effects(words, spec.side_effects)
         # Stage 9: parameters, by rule first (no model).
         stage = time.perf_counter()
-        extraction = extract(spec, text, cwd=cwd)
+        if isinstance(repeat, session_rules.Repeat):
+            extraction = Extraction(
+                params=dict(repeat.params), notes=tuple(b.describe() for b in references)
+            )
+        else:
+            extraction = extract(spec, text, cwd=cwd)
         record.add_stage_latency("9_parameters", (time.perf_counter() - stage) * 1000)
+        if not extraction.complete and points_back:
+            # Stage 5, the ladder's levels 1 and 3: a file the words point at ("convert it",
+            # "open the report"), from the session; two that fit, or none, is one question.
+            stage = time.perf_counter()
+            if session_state is None:
+                session_state = session_rules.load_session(store, record.session_id, registry)
+            extraction, bound = session_rules.resolve_references(
+                spec, extraction, text, session_state
+            )
+            references = references + bound
+            record.add_stage_latency("5_references", (time.perf_counter() - stage) * 1000)
         # Stage 8, after the rules: a model reads what they could not, for properties the spec
         # opts in (never a path), only NORMAL words, never on a dry run (it would send them).
         if (
@@ -715,6 +783,7 @@ def run_request(
                 spec, side_effects, dict(extraction.params), deliver_to=deliver_to,
                 changes=action_plan.changes if action_plan is not None else (), sends=sends,
                 step_actions=_action_steps(spec, registry),
+                references=[binding.describe() for binding in references],
             )  # fmt: skip
 
         if not extraction.complete:
@@ -758,21 +827,38 @@ def run_request(
             else:
                 # Stage 13: execution. The executor verifies before it returns.
                 stage = time.perf_counter()
+                job_refusal = (
+                    "no job queue here"
+                    if jobs is None or not runs_as_job(spec)
+                    else queueable(spec, sensitivity.level)
+                    or ("an ACTION step asks mid-chain" if _action_steps(spec, registry) else None)
+                )
                 if action_plan is not None:
                     # Exactly the plan the person saw and confirmed, journalled change by change.
                     execution = executor.execute(
                         spec, extraction.params, journal=journal, trace_id=record.id,
                         plan=action_plan.plan,
                     )  # fmt: skip
+                elif job_refusal is None:
+                    # Long work (plan section 24): confirmed now, run by a worker; the trace
+                    # row is written when the job ends, exactly as it would have been here.
+                    status, reason = "queued", None
+                    queued = jobs.submit(
+                        capability=spec.id, version=spec.version, params=dict(extraction.params),
+                        record=_record_state(record),
+                        plan={
+                            "deliver_to": str(deliver_to) if deliver_to is not None else None,
+                            "vector": [float(x) for x in vector],
+                            "vector_model": getattr(embedder, "model_name", None),
+                            "elapsed_ms": round((time.perf_counter() - started) * 1000),
+                            "references": [b.as_trace_detail() for b in references],
+                            "side_effect_detail": side_effects.as_trace_detail()
+                            | {"gate": gate.as_trace_detail(answer)},
+                            "side_effect_level": str(side_effects.level),
+                            "sensitivity_detail": sensitivity_detail,
+                        },
+                    )  # fmt: skip
                 elif spec.capability_class is CapabilityClass.COMPOSITE:
-                    from dataclasses import replace as _replace
-
-                    from vesper.core.composite import CompositeRunner
-
-                    runner = CompositeRunner(
-                        _replace(executor, models=_model_runtime(answerer, egress_gate, store)),
-                        registry,
-                    )
                     step_gates: list[dict[str, Any]] = []
 
                     def confirm_step(step_spec: Any, step_params: Any, step_plan: Any) -> bool:
@@ -789,30 +875,31 @@ def run_request(
                         raise ValueError(
                             f"{spec.id} has an ACTION step: it runs only with the journal"
                         )
-                    execution = runner.run(
-                        spec, extraction.params, sensitivity=sensitivity.level, journal=journal,
-                        trace_id=record.id, confirm_step=confirm_step,
+                    execution = run_capability(
+                        spec, extraction.params, executor=executor, registry=registry,
+                        models=_model_runtime(answerer, egress_gate, store),
+                        sensitivity=sensitivity.level, journal=journal, trace_id=record.id,
+                        confirm_step=confirm_step,
                     )  # fmt: skip
                     if step_gates:
                         side_effect_extra["step_gates"] = step_gates
                     if str(execution.status) == "declined":
                         declined_step = execution.reason
-                elif spec.capability_class is CapabilityClass.MODEL:
-                    from dataclasses import replace as _replace
-
-                    model_executor = _replace(
-                        executor, models=_model_runtime(answerer, egress_gate, store)
-                    )
-                    execution = model_executor.execute(spec, extraction.params)
                 else:
-                    execution = executor.execute(spec, extraction.params)
-                record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
-                for name, value in execution.as_trace_fields().items():
+                    execution = run_capability(
+                        spec, extraction.params, executor=executor, registry=registry,
+                        models=_model_runtime(answerer, egress_gate, store),
+                        sensitivity=sensitivity.level,
+                    )  # fmt: skip
+                if execution is not None:
+                    record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
+                for name, value in (execution.as_trace_fields() if execution else {}).items():
                     setattr(record, name, value)
-                status = "executed" if execution.succeeded else "failed"
+                if execution is not None:
+                    status = "executed" if execution.succeeded else "failed"
                 if declined_step is not None:
                     status, reason = "declined", declined_step
-                if execution.succeeded and deliver_to is not None:
+                if execution is not None and execution.succeeded and deliver_to is not None:
                     deliveries, delivery_record = _deliver_outputs(
                         spec, execution.result or {}, Path(deliver_to), journal, record
                     )
@@ -867,15 +954,20 @@ def run_request(
         | side_effect_extra
     )
     record.sensitivity_detail = sensitivity_detail
-    record.outcome = Outcome(status)
+    # A queued request's row is written by the worker, with how the job ended (run_job).
+    record.outcome = Outcome(status) if status != "queued" else None
     record.outcome_reason = reason
+    if references:
+        record.decision_detail["references"] = [b.as_trace_detail() for b in references]
 
     # Stage 17: trace. The vector computed for routing is handed over rather than
     # recomputed later: the trace is searchable from the moment it is written.
     record.latency_ms_total = round((time.perf_counter() - started) * 1000)
     vector_model = getattr(embedder, "model_name", None)
     extraction_rows = _extraction_records(record, model_read) if model_read is not None else []
-    if model_answer is not None:
+    if status == "queued":
+        pass  # the worker writes this request's row when the job ends (run_job)
+    elif model_answer is not None:
         _submit_answer(record, model_answer, writer, vector=vector, vector_model=vector_model)
     else:
         writer.submit(record, vector=vector, vector_model=vector_model)
@@ -900,6 +992,8 @@ def run_request(
         record.error or record.outcome_reason,
         route,
         model_answer,
+        references,
+        queued,
     )
 
 
@@ -942,6 +1036,152 @@ def _deliver_outputs(
         retention_class=parent.retention_class,
     )
     return tuple(deliveries), child
+
+
+def run_capability(
+    spec: Any,
+    params: Any,
+    *,
+    executor: Any,
+    registry: Any,
+    models: Any = None,
+    sensitivity: Any = None,
+    journal: Any = None,
+    trace_id: str | None = None,
+    confirm_step: Any = None,
+    run_id: str | None = None,
+    should_stop: Any = None,
+    task_id: str | None = None,
+) -> Any:
+    """Stage 13 for a TOOL, MODEL or COMPOSITE: the request path and a job worker share it.
+
+    An ACTION is not here: it applies the plan the person confirmed (``executor.execute(...,
+    plan=)``), which only the request path holds. ``run_id``, ``should_stop`` and ``task_id``
+    come from a job (its run folder, its cancel check, a composite's resumable task).
+    """
+    from dataclasses import replace as _replace
+
+    from vesper.core.enums import Sensitivity
+
+    extra: dict[str, Any] = {}
+    if run_id is not None:
+        extra["run_id"] = run_id
+    if spec.capability_class is CapabilityClass.COMPOSITE:
+        from vesper.core.composite import CompositeRunner
+
+        runner = CompositeRunner(_replace(executor, models=models), registry)
+        return runner.run(
+            spec, params, task_id=task_id, sensitivity=sensitivity or Sensitivity.NORMAL,
+            journal=journal, trace_id=trace_id, confirm_step=confirm_step,
+        )  # fmt: skip
+    if spec.capability_class is CapabilityClass.MODEL:
+        return _replace(executor, models=models).execute(spec, params, **extra)
+    if should_stop is not None:
+        extra["should_stop"] = should_stop
+    return executor.execute(spec, params, **extra)
+
+
+def _record_state(record: TraceRecord) -> dict[str, Any]:
+    """The request's trace record as it stood when it was confirmed, for the job row."""
+    from dataclasses import asdict
+
+    return asdict(record)
+
+
+@dataclass(frozen=True, slots=True)
+class JobRun:
+    """What a worker made of one job; the request's trace row is already written."""
+
+    status: str  # executed | failed | cancelled
+    trace_id: str
+    execution: Any
+    reason: str | None
+    deliveries: tuple[Any, ...] = ()
+
+
+def run_job(
+    job: Any,
+    *,
+    registry: Any,
+    executor: Any,
+    writer: TraceWriter,
+    models: Any = None,
+    journal: Any = None,
+    should_stop: Any = None,
+    clock: Callable[[], float] = time.time,
+) -> JobRun:
+    """Run a queued request and write its trace row: the one ``run_request`` held back.
+
+    The row is the request's own (its id, words, triage, resolution, gate), completed with the
+    execution, the wait in the queue (``13_queue_wait``) and ``plan_json.job``, so a job is
+    traced exactly as the same request run in the foreground (trigger-authoring property 6,
+    plan section 24). A capability whose version changed since it was queued is not run.
+    """
+    started = time.perf_counter()
+    plan = job.plan or {}
+    record = TraceRecord(**job.record)
+    waited_ms = max(0.0, (clock() - job.created_at) * 1000)
+    record.add_stage_latency("13_queue_wait", waited_ms)
+    record.side_effect_level = plan.get("side_effect_level") or record.side_effect_level
+    record.side_effect_detail = plan.get("side_effect_detail") or record.side_effect_detail
+    record.sensitivity_detail = plan.get("sensitivity_detail") or record.sensitivity_detail
+    if plan.get("references"):
+        record.decision_detail = (record.decision_detail or {}) | {"references": plan["references"]}
+    spec = registry.by_id.get(job.capability)
+    execution: Any = None
+    deliveries: tuple[Any, ...] = ()
+    delivery_record: TraceRecord | None = None
+    reason: str | None = None
+    if spec is None or spec.version != job.version:
+        status = "failed"
+        record.error = (
+            f"{job.capability} {job.version} changed or went away since it was queued; ask again"
+        )
+    else:
+        stage = time.perf_counter()
+        execution = run_capability(
+            spec, job.params, executor=executor, registry=registry, models=models,
+            sensitivity=record.sensitivity, run_id=f"{job.id}-{job.attempts}",
+            should_stop=should_stop, task_id=job.id,
+        )  # fmt: skip
+        record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
+        for name, value in execution.as_trace_fields().items():
+            setattr(record, name, value)
+        if str(execution.status) == "cancelled":
+            status, reason = "cancelled", "stopped on request (vesper jobs cancel)"
+            record.error = None  # a designed outcome, not a failure (migration 4)
+        else:
+            status = "executed" if execution.succeeded else "failed"
+        deliver_to = plan.get("deliver_to")
+        if status == "executed" and deliver_to and journal is not None:
+            deliveries, delivery_record = _deliver_outputs(
+                spec, execution.result or {}, Path(deliver_to), journal, record
+            )
+            if delivery_record.error:
+                status = "failed"
+                record.error = f"result not copied: {delivery_record.error}"
+    record.plan_json = (record.plan_json or {}) | {
+        "job": {"id": job.id, "attempts": job.attempts, "waited_ms": round(waited_ms)}
+    }
+    record.outcome = Outcome(status)
+    record.outcome_reason = reason
+    record.latency_ms_total = (
+        int(plan.get("elapsed_ms") or 0)
+        + round(waited_ms)
+        + round((time.perf_counter() - started) * 1000)
+    )
+    vector = plan.get("vector")
+    writer.submit(
+        record,
+        vector=vector,
+        vector_model=plan.get("vector_model") if vector else None,
+    )
+    if execution is not None:
+        for attempt in execution.attempt_records(record):
+            writer.submit(attempt)
+    if delivery_record is not None:
+        writer.submit(delivery_record)
+    return JobRun(status, record.id, execution, record.error or reason, deliveries)
 
 
 # ---------------------------------------------------------------- vesper undo

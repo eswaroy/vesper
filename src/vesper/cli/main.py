@@ -18,13 +18,16 @@ from vesper.cli import cost as cost_cli
 from vesper.cli import eval as eval_cli
 from vesper.cli import gaps as gaps_cli
 from vesper.cli import importer as import_cli
+from vesper.cli import jobs as jobs_cli
 from vesper.cli import lifecycle as lifecycle_cli
 from vesper.cli import models as models_cli
 from vesper.cli import office as office_cli
+from vesper.cli import replay as replay_cli
 from vesper.cli import request as request_cli
 from vesper.cli import secrets as secrets_cli
 from vesper.cli import shell as shell_cli
 from vesper.cli import store as store_cli
+from vesper.cli import trace as trace_cli
 from vesper.cli import triage as triage_cli
 from vesper.cli import undo as undo_cli
 from vesper.cli import usage as usage_cli
@@ -53,13 +56,16 @@ def build_parser() -> argparse.ArgumentParser:
     eval_cli.register(subparsers)
     gaps_cli.register(subparsers)
     import_cli.register(subparsers)
+    jobs_cli.register(subparsers)
     lifecycle_cli.register(subparsers)
     models_cli.register(subparsers)
     office_cli.register(subparsers)
+    replay_cli.register(subparsers)
     request_cli.register(subparsers)
     secrets_cli.register(subparsers)
     shell_cli.register(subparsers)
     store_cli.register(subparsers)
+    trace_cli.register(subparsers)
     triage_cli.register(subparsers)
     undo_cli.register(subparsers)
     usage_cli.register(subparsers)

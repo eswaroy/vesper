@@ -7,7 +7,7 @@ A personal capability router over deterministic tools, OS actions and a tiered m
 - **Environment findings:** [`documents/week0-spike-results.md`](documents/week0-spike-results.md)
 - **State of the build:** [`documents/phase-0-1-state-of-the-build.md`](documents/phase-0-1-state-of-the-build.md) — what Phases 0 and 1 shipped, every measurement, and the decisions behind them
 
-**Status:** Phases 0-2 built and on `main` (Phase 2's exit is the owner's real-use test); nine more tier-1 capabilities and a prompt, a wish list, numbered undo and model comparison added under the owner's written decisions ([the record](documents/capability-expansion.md)).
+**Status:** Phases 0-3 built and on `main` (Phase 2's exit is the owner's real-use test; Phase 3's is the owner's judgement of the golden-set number); nine more tier-1 capabilities and a prompt, a wish list, numbered undo and model comparison added under the owner's written decisions ([the record](documents/capability-expansion.md)). **Phase 4** (ambient and async) is under way on branch `phase-4`: [the running handover](documents/phase-4-state-of-the-build.md).
 
 ```powershell
 .venv\Scripts\vesper.exe "convert report.pdf to word"
@@ -47,14 +47,20 @@ Keys live in Windows Credential Manager — never in files, environment variable
 ```text
 vesper ready (19 capabilities, loaded in 0.6 s). Say what you want; :help lists the rest; :exit leaves.
 vesper> convert report.pdf to word
+vesper> convert it to pdf           "it": the file the last request made (shown before use)
+vesper> do the same for notes.md    the last request again, with another file
 vesper> set B3 to 45 in budget.xlsx on my desktop
+vesper> :why                what vesper decided for the last request, and why
 vesper> :undo list          what can be undone, numbered, newest first
 vesper> :undo 3             undo the 3rd one, whichever task it was
 vesper> :gaps               what you asked for that vesper cannot do yet
 ```
 
 It is the same request path as typing `vesper "..."`, loaded once, so every request after the first
-starts warm. Ratings (`:good`, `:bad`), `:ask <question>` (a hosted model, free tier: nothing
+starts warm. **"It", "that file", "the pdf", "the report" and "do it again"** refer back to what
+this session made or used (a one-shot command and the prompt share the session for 30 minutes).
+Exactly one file must fit, or vesper asks which; it never guesses a path, and anything that would
+change your files shows the file it picked and asks first, every time. Ratings (`:good`, `:bad`), `:ask <question>` (a hosted model, free tier: nothing
 private), `:models` and `:compare <question>` work in place.
 
 **A question no tool answers is answered by a model** (Phase 3): `vesper "what is the time
@@ -190,6 +196,37 @@ Then see what you actually ask for:
 The private report is written to `data/reports/` and never committed.
 
 Everything stays local: the embedding model (bge-small-en-v1.5, 127 MB, downloaded once to `tools/models/` and hash-verified) runs on the CPU. Only counts are printed. Re-running is safe — nothing is imported twice.
+
+## Why did it do that?
+
+Every request is recorded with the decision behind it, and `vesper trace` reads it back. Every
+number it prints is a stored column; nothing is re-run to explain it.
+
+```powershell
+.venv\Scripts\vesper.exe trace                        # the last 20 requests
+.venv\Scripts\vesper.exe trace 8f3a2b                 # one decision: triage, candidates and scores, thresholds, route, gate, checks, cost
+.venv\Scripts\vesper.exe trace 8f3a2b --no-text       # the same without your words or paths
+.venv\Scripts\vesper.exe trace --failures --last 7d   # what failed, and the checks that said so
+.venv\Scripts\vesper.exe trace --stats --last 30d     # per capability: uses, verified, p50/p95, asked, undone
+.venv\Scripts\vesper.exe replay --last 30d            # which past decisions today's code would change (runs nothing)
+```
+
+At the prompt, `:why` explains the request you just made.
+
+## Long work runs as a job
+
+Anything that takes longer than its capability's threshold (downloads, clones, indexing: nothing
+built before Phase 4 is slow enough) is confirmed first and then queued. At the prompt it runs in
+the background and a Windows notification says when it is done; a one-shot command waits for it
+and shows progress (Ctrl+C stops it). A job interrupted by a crash or a shutdown is picked up again
+the next time vesper starts.
+
+```powershell
+.venv\Scripts\vesper.exe jobs              # recent jobs: state, progress, trace id
+.venv\Scripts\vesper.exe jobs --watch      # refreshed until nothing is running
+.venv\Scripts\vesper.exe jobs cancel 3f2a  # stop one
+.venv\Scripts\vesper.exe jobs work         # run what is queued, then stop
+```
 
 ## Everyday commands
 

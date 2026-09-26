@@ -1,0 +1,331 @@
+# vesper — state of the build during Phase 4
+
+*Started 2026-09-26. Written incrementally, one section per deliverable as it lands, so that a
+new session can resume from this file alone. Read it with `CLAUDE.md` (the standing rules,
+which win wherever the two differ), `.claude/skills/vesper-guardrails/SKILL.md`, and
+`documents/phase-3-state-of-the-build.md` (everything before Phase 4). Section 9 is a prompt
+that starts a new session from this file.*
+
+---
+
+## 1. Where Phase 4 stands
+
+**Branch `phase-4`**, created from `origin/main` at `678433a` (the merge of PR #18). `main`
+holds **all of Phase 3**, the audit included: its tree is identical to `origin/phase-3` at
+`48a549e` (`git diff` empty). So `phase-4` **is based on `main`**; nothing needs reconciling.
+Pushed to `origin` after each deliverable.
+
+**Goal** (plan section 36): it works when the owner is not there, and every decision can be
+explained. **Exit:** a new PDF in Downloads gets indexed and renamed without the owner doing
+anything; the owner can explain exactly why any decision was made; a spoken request does what
+the same typed request does.
+
+| # | Deliverable (plan section 36 Phase 4, with Revision 4) | Status |
+|---|---|---|
+| 1 | Trace explorer: `vesper trace --explain`, failures, per-capability stats; `vesper replay`; `:why` | **done** (section 4.1) |
+| 2 | Session layer: recent artifacts, entity bindings, the reference ladder | **done** (section 4.2) |
+| 3 | Job queue: SQLite, 2 workers, progress, cancel, restart recovery, toast, `vesper jobs` | **done** (section 4.3) |
+| 4 | Trigger bus (file watch, schedule, hotkey, webhook) with the six safety properties; the seven starter triggers at NOTIFY_ONLY | next |
+| 5 | The exit scenario: a new PDF in Downloads handled unattended | planned |
+| 6 | Hugging Face downloads and GitHub clones as jobs | planned |
+| 7 | Voice: wake word, local STT and TTS, entry point `voice` | **needs the owner's yes** on model files |
+| 8 | Tray daemon and hotkey | planned (real OS hooks need the owner's yes) |
+| 9 | Publish to one platform | **needs the owner's choice of platform** |
+| 10 | Confirmation surface by entry point | planned |
+
+**Order, and why.** The recommended order is kept. The explorer comes first because every later
+deliverable is debugged with it (plan section 26: "build this at Phase 4, not month nine").
+The session layer comes before the job queue and the trigger bus because a trigger's work and a
+job's result are artifacts the session must be able to name ("that file"). The job queue comes
+before the trigger bus because a triggered run that takes minutes (OCR, a download) must not
+block the watcher. Voice, the tray and publishing need the owner's answers and real OS hooks,
+so they come last, built and tested with fakes first.
+
+## 2. Baseline before any Phase 4 change (2026-09-26, `678433a`)
+
+| Check | Result |
+|---|---|
+| `pytest` | **2,086 passed, 4 skipped** (opt-in), **0 failed** (the stage-4 timing test passed this run) |
+| `ruff check .`, `ruff format --check .` | clean (239 files) |
+| `vesper capabilities check` | 34 specs valid |
+| `vesper eval` (golden set **v14**) | 140 entries; routing 87.1% (122/140), recall@1 89.2%, **false dispatch 0.0%**, refusal 83.0%, clarify 10.7%, **route accuracy 86.4% (121/140)**; "model answered wrongly 1" is the known miss `psd-01`; 0 wrong decisions, 15 asked instead, 4 known misses (`path-03`, `neg-06`, `fss-01`, `psd-01`); 15/15 executed and verified; resolve p50 0.61 / p95 1.03 ms; **0 model calls**; exit 0. Matches the Phase 3 handover's section 1b |
+| `vesper secrets list` | `gemini_api_key`, `groq_api_key`, `trace_store_key` |
+| Real store | encrypted, schema 9, 120 live top-level requests (counts only) |
+
+**Daily use** (`vesper usage --by-capability`, counts only): the Phase 2 window is **2026-09-28 to
+2026-10-11, judged 2026-10-12**, and has not started (today is 2026-09-26). Two weeks are in
+progress and none is complete, so the stop rule has nothing to judge ("0 complete weeks, the rule
+needs 3"). Week of 2026-09-14: 54 uses; week of 2026-09-21 so far: 66 uses (57 with no
+capability, most of them questions a model answered), 8% failed. Conversion and organisation:
+6 did work on 2 days (week of 09-14), 1 on 1 day (week of 09-21). The rows up to 2026-09-19 are
+development runs (`documents/daily-use.md`).
+
+## 3. The owner's decisions for Phase 4
+
+None asked yet. Standing and still binding: every commit as `eswaroy
+<rangaeswar890@gmail.com>`, no `Co-Authored-By`; the four owner files are never read, staged or
+committed (the wake-word models inside `wakeupword/` may be read for names, sizes and hashes,
+and copied into `tools/models/` only after the owner says yes); no paid provider; nothing
+watches a real folder or registers a real OS hook (Task Scheduler, a global hotkey, a startup
+entry) until the owner says yes, and then NOTIFY_ONLY first; design forks inside a deliverable
+are decided under the owner's delegation and recorded here.
+
+## 4. What each deliverable built, and its numbers
+
+### 4.1 The trace explorer (deliverable 1)
+
+*Code: `memory/explorer.py` (reading, `explain`, failures, stats), `cli/trace.py` (`vesper
+trace`, `print_explanation`), `eval/replay.py` and `cli/replay.py` (`vesper replay`),
+`cli/shell.py` (`:why`), `memory/schema.py` (migration 10), `memory/traces.py`
+(`TraceRecord.decision_detail`), `core/resolver.py` (`Resolution.triggers`,
+`held_back_by_mood`, `held_back_by_needs`, `as_decision_detail`), `core/orchestrator.py`
+(written at decision time). Tests: `test_trace_explorer.py` (17), two in `test_shell.py`,
+`test_trace_schema.py` updated.*
+
+- **`vesper trace <id>`** (or `--explain`) prints one decision: request, entry point, session,
+  outcome and reason, the route and its propensity and rule; triage (side-effect level with
+  spec and words, moods, signals, rules version; sensitivity with kinds and rules version,
+  where it sends; the triage heads when a bundle is installed); session; the answer cache's
+  verdict; resolution (top five candidates and scores, verdict and reason, thresholds in force,
+  triggers fired, capabilities held back by mood or by needs); parameters, and what a model
+  extracted; the cost governor's verdict; the confirmation gate (asked or not, the answer,
+  the reasons, mid-chain step gates); execution as a tree (attempts, provider calls with their
+  check verdicts, composite steps, extraction, delivery, shadows); verification check by
+  check; repair and escalation; feedback, signals and undo (read from the journal's own
+  table, read-only); every stage's latency; total time, cost and tokens.
+- **Every value printed is a stored column** or a field of one; nothing is re-resolved (a test
+  replaces the `Resolver` with `None` and explains anyway). The store is opened **read-only**:
+  no migration, no trace written ("looking is not a use", as for `vesper usage`).
+- **The explorer's first finding: a missing column.** The trace kept the resolver's top two
+  candidates and the route, but not its verdict, the rest of the ranking, the thresholds in
+  force that day, the triggers that fired, the capabilities held back, or which router rule
+  applied. Explaining a no-capability or clarify decision would have meant re-running it
+  against today's registry and thresholds, which explains today's code, not the decision.
+  **Migration 10 adds `decision_detail`**, written by `run_request` at decision time; `vesper
+  ask` rows say a model was asked directly. Capability ids, numbers and fixed wording only
+  (a test checks that the request's words are not in it). Rows written before migration 10
+  are explained from their columns, and the output says the verdict was not kept.
+- **`--no-text`** hides the request (its length is shown), parameter values, error text and
+  any reason that may quote a path or a file's content, and keeps ids, numbers, verdicts and
+  check names: the view for the real store. `--json` prints the stored columns and refuses
+  `--no-text`.
+- **`--failures --last 7d`**: live requests with `outcome = 'failed'` only (migration 4's rule),
+  with the checks that failed. **`--stats` / `--capability X --stats`**: per capability over
+  `traces_live`, counting a use only when `resolution_path` dispatched it (the closest
+  candidate of a request nothing took is not a use); outcomes, entry points, how it was chosen,
+  verified runs, repairs, p50 and p95 (nearest rank: stored values only), confirmations asked
+  and approved, undos, model cost.
+- **Decision (owner's delegation): capability latency excludes the person's time at the
+  gate.** The first real-store run showed `fs.make_folder` at p95 41 s: that was the owner
+  reading a confirmation, which `latency_ms_total` includes. The stats now subtract the stored
+  `12_confirmation` stage (p95 64 ms after), and say so. Tested.
+- **`vesper replay <id>` / `--last 30d`**: stored requests decided again by the current code
+  (side-effect rules, resolver, router; never execution, never a model, nothing written),
+  **using the vector stored with the trace** when the same embedding model made it, so the
+  replay sees the input the decision saw. It reports what would change and between which
+  outcomes. The candidate policy is the checkout: change a threshold or a spec, replay, read
+  the differences; the golden set stays the gate. It cannot say how a changed decision would
+  have turned out (that needs logged exploration and IPS, ml-training). A CRITICAL request's
+  stored words are masked, so its replay sees the masked text.
+- **`:why [id]`** at the prompt explains the last request (or the one named).
+
+**Measured.** Live on a scratch home (`VESPER_HOME`, `tools/` and `tests/` linked by
+junction): three requests (a conversion by trigger, a wish, a model answer) each explained in
+full; the cold one-shot's stage 6 was 1,854 ms because it includes the process's first
+bge-small embedding (the known start-up cost the prompt exists to avoid), 107-117 ms on the
+next two. `vesper replay --last 1d`: 3 replayed, 0 would change. **Real store, content-free
+views only** (`--stats`, `--failures --no-text`): opened read-only, encrypted, at schema 9 (not
+migrated by reading); eight capabilities with dispatches; five failures in 30 days, and the
+explorer explained three of them in two queries (model questions that went to one provider,
+which timed out at the 10 s first-word limit: `vesper compare`-style single-provider calls, so
+no failover was expected). `vesper trace --stats` takes 2.3 s end to end, most of it process
+start and the key fetch.
+
+**Suite and golden set** (laptop on battery, 38%): `pytest` **2,105 passed, 4 skipped, 1
+failed**: the known battery-only `test_classification_fits_the_stage_4_budget` (median 14.0 ms
+against 10 ms; the whole run took 6 min 11 s against 2 min 38 s for the baseline on the same
+day, so the CPU was throttled; no `safety/` code changed). `vesper eval` (v14) **identical to
+the baseline**: routing 87.1%, false dispatch 0.0%, route accuracy 86.4%, 0 wrong decisions, 0
+model calls. The resolver records more and decides nothing differently. Its latency printed p50
+2.49 / p95 3.84 ms against 0.61 / 1.03 ms at baseline: the same throttling (an upper bound).
+
+### 4.2 The session layer and the reference ladder (deliverable 2)
+
+*Code: `core/session.py` (`load_session`, `resolve_references`, `repeat_request`, `Binding`),
+`memory/traces.py` (`session_requests`, `delivered_copies`), `core/orchestrator.py` (the flush,
+level 2 before resolution, levels 1 and 3 after the rules), `core/enums.py`
+(`ResolutionPath.SESSION`), `safety/confirm.py` (`decide(references=)`), `cli/request.py`
+(the question and "from your session" lines), `memory/explorer.py` (shows the bindings),
+`eval/replay.py` (skips repeats). Tests: `test_session.py` (26).*
+
+**Decisions (owner's delegation):**
+
+- **No second store: the session is read from the trace store.** A request's rows already say
+  what it read (`params_json`), made (the result in `output_text`) and copied (`workspace.deliver`
+  rows). A separate `SessionState` store would be a second record that could disagree with the
+  traces, would not survive a one-shot command, and would need its own `forget`. Read this way,
+  a one-shot command and the prompt share the session (the trace session: same entry point,
+  gaps under 30 minutes), and `vesper forget` removes a request from it.
+- **Never a pick.** A reference binds only when exactly one existing path fits; two are a
+  question listing them; a path that has gone is not offered; a named path that is not on disk
+  is never replaced by a session value; a masked value (`[REDACTED`, `[PII:`) is never repeated.
+- **A value from the session always makes an ACTION ask**, and `--yes` cannot cover it (`always`):
+  the person sees the exact path before anything of theirs changes. A TOOL writes only into
+  vesper's run folder, so it does not ask; it prints "from your session: ...".
+- **The model fallback is not built.** The plan allows one at stage 5; it would put a generative
+  model on the always-run path (invariant 5), and the rules resolve every case measured.
+- **Level 2 is the whole request, anchored** ("do it again", "do the same for notes.md", "do it"
+  after a `--dry-run`): "convert it again as pdf" is a new request and goes through the resolver
+  (level 1 fills "it"). A repeat is dispatched without the resolver (`resolution_path =
+  session`, "ranking: none" in the explorer) and goes through every gate as usual.
+- **Deferred with a reason: accepted file types.** Specs do not declare which extensions a path
+  parameter accepts, so "extract the text from it" after a conversion binds the newest output,
+  which the capability may refuse ("cannot run on this input"). Safe (a refusal, or for an
+  ACTION the gate shows the path first), but a wasted turn. An `accepts:` property field is the
+  fix, added when live `decision_detail.references` rows show it happening.
+
+**Measured.** 26 tests, written with the code (not a held-out measure): levels 1-3 bind the one
+fitting file, prefer the copy the person has, skip a file that has gone, and ask on two; repeats
+substitute, and ask in each of five cases; the gate asks for an ACTION with a session value. Live
+on the scratch home: "convert it to pdf" after a conversion bound the output
+(`recent_artifacts[1]`), "do it again" repeated it (`resolution_path = session`), "do the same
+for slides.md" repeated with the new file (and `doc.convert` refused md to pdf, its own rule).
+"convert the word document to odt" and "convert the notes to rtf" never reached the ladder: the
+resolver asked, or found nothing above the floor, its designed caution. Latency (battery):
+cue check ~17 µs on every request; `load_session` p50 0.80 / p95 1.41 ms among 3,000 rows;
+stage 5 in full 1.1-3.6 ms live, inside its 5 ms budget.
+
+**Suite and golden set**: `pytest` **2,132 passed, 4 skipped, 0 failed** (the stage-4 timing test
+passed this run); `vesper eval` v14 identical to baseline (routing 87.1%, false dispatch 0.0%,
+route accuracy 86.4%, 0 wrong, 0 model calls; resolve p50 0.49 / p95 1.01 ms). The golden runner
+calls the resolver directly, so the ladder cannot change its numbers; the live measure is
+`decision_detail.references` on real requests, with their outcomes and undos.
+
+### 4.3 The job queue (deliverable 3)
+
+*Code: `jobs/queue.py` (`JobStore`, `runs_as_job`, `queueable`), `jobs/workers.py`
+(`WorkerPool`, `read_progress`), `cli/jobs.py` (`vesper jobs`, `make_runner`,
+`run_in_foreground`, `start_pool`), `core/orchestrator.py` (`run_capability`, the queue hand-off,
+`run_job`), `core/executor.py` and `safety/sandbox/` (`should_stop`, `CANCELLED`),
+`core/notify.py` (the toast), `core/binaries.py` (`powershell`), `capabilities/spec.py`
+(`async_threshold_ms`), `memory/traces.py` (`TraceStore.another`), `cli/session.py`,
+`cli/request.py`, `cli/shell.py`. Tests: `test_jobs.py` (18), three in `test_sandbox.py`.*
+
+**Decisions (owner's delegation):**
+
+- **Its own store**, `data/jobs/jobs.sqlite`, plain SQLite like the undo journal, one connection
+  per call (safe from any thread or process). **Only NORMAL requests are queued**: the job row
+  holds the parameters and the request's words in plaintext, and the encrypted trace store is
+  where anything more sensitive may live; a HIGH request with a long capability runs in the
+  foreground instead.
+- **What queues**: `cost_model.latency_ms_p95` above the spec's `async_threshold_ms`, default
+  **30 s**, above every capability measured so far (the slowest p95 is 16.7 s), so nothing built
+  before Phase 4 changes behaviour. **Not an ACTION** (its confirmed plan is applied at once, and
+  a queued ACTION needs a journalled-job design, which the clone in deliverable 6 brings), and
+  not a composite with an ACTION step (it asks mid-chain, and nobody is there to ask).
+- **Traced as the request, once** (trigger-authoring property 6, the same rule): `run_request`
+  writes nothing for a queued request; the worker's `run_job` writes the request's own row (same
+  id, words, triage, resolution, gate) when the job ends, with the execution, `13_queue_wait`
+  and `plan_json.job`. A placeholder row would be append-only and wrong forever. The one
+  stage-13 function, `run_capability`, is shared by both paths (a refactor of `run_request`;
+  180 request-path tests unchanged).
+- **Restart recovery by heartbeat**: a worker beats every 5 s; a RUNNING job silent for 30 s
+  goes back to PENDING (FAILED after 3 interruptions; CANCELLED if a cancel was pending). A
+  retry gets a fresh run folder (`data/runs/<job id>-<attempt>/`); a composite resumes from its
+  checkpoint (task id = job id).
+- **Cancelling reaches the process**: the sandbox gained `should_stop`, polled every 0.5 s while
+  a handler runs (with `communicate` slices, so pipes keep draining); the process tree is killed
+  as on a timeout. A cancelled job ends `cancelled`, `error` empty (a designed outcome).
+- **Front doors**: the prompt runs two workers in the background and prints a line (and a toast)
+  when a job ends; leaving the prompt with a job running says it is picked up next time. A
+  one-shot command claims **only its own job** and waits, printing progress; Ctrl+C stops it.
+  `vesper jobs work` drains the queue (recovering first). `vesper jobs cancel ID` rather than
+  the plan's `vesper cancel`: one command for the queue.
+- **Toast without a dependency**: Windows' own toast API through Windows PowerShell 5.1 from
+  `SystemRoot` (`KNOWN_BINARIES`), the words passed as environment variables and XML-escaped
+  in the script, so nothing typed becomes code. Started and not waited for (~1 s).
+
+**Measured.** 18 job tests: claimed once (4 threads, 20 jobs, 20 distinct claims), recovery,
+repeated interruption, cancel pending and running, pruning, the pool surviving a raising job,
+cancel reaching `should_stop`, progress files, the spec field, a queued request traced as
+itself, a cancelled job, a changed capability refused, a one-shot waiting only for its own job.
+Sandbox: a stop request kills a 30 s call within its first second, and kills a grandchild
+process too (checked with `tasklist`). Live (scratch home): a submitted `pdf.extract_text` job
+run by `vesper jobs work`: DONE, row written with `13_queue_wait` 1,536 ms and execution 196 ms,
+1.8 s end to end; the toast script ran cleanly with quotes and angle brackets in its text.
+Latency: opening the job store p50 0.93 ms (added to session start); a claim p50 0.81 ms.
+**Suite**: 2,153 passed, 4 skipped, 0 failed; `vesper eval` v14 unchanged.
+
+**Not measured yet**: a real long job (none exists until deliverable 6's downloads).
+
+## 5. Mistakes made in Phase 4, and the guard each now has
+
+| # | Mistake | Guard |
+|---|---|---|
+| 1 | A README edit went through a Python string in a heredoc: `\vesper.exe` became a vertical-tab character in six lines, the exact failure the memory notes and the Phase 3 record warn about | Found by a control-character scan of every changed file straight after; repaired with `chr()` so no backslash went through a string. **Anything with a backslash is written with the Edit or Write tool**; the scan runs before every commit |
+| 3 | An edit script's anchor (`for name, prop in spec.input_schema...`) matched as a substring of a more-indented line, so the replacement landed with broken indentation; the uniqueness assertion passed because the shorter string occurred once | Caught by reading the result straight after (the file would not have compiled); rewritten with the Edit tool. Anchors now start at a line's first character or include the previous line |
+| 5 | A job-store method named `list` shadowed the builtin inside the class body, so `list[str]` annotations below it failed at import | Caught by the first import (every test errored at collection); renamed `recent` |
+| 4 | Regex backslashes in a heredoc edit script again (the noun-phrase pattern) | The script's own assertion refused it before anything was written; regex lines are edited with the Edit tool only |
+| 2 | Migration 9 built its append-only trigger from `TRACE_COLUMNS`, which silently grows: adding migration 10's column would have made migration 9 reference a column that did not exist yet on an older store | Caught while writing migration 10; migration 9 is pinned to its own column set (its SQL is unchanged), and every later migration names its own |
+
+## 6. Built, but waiting for data
+
+| Thing | Waiting for |
+|---|---|
+| `decision_detail` on real rows | The owner's next requests on this branch (migration 10 applies on first use) |
+
+## 7. Deliberately not built in Phase 4 (so far)
+
+| Thing | Why |
+|---|---|
+| `vesper replay --policy <name>` | There is one policy, the code; a named-policy registry is machinery without a second policy to compare |
+| A dashboard | Banned before the queries stabilise (guardrails section 2); the CLI reads the columns |
+
+## 8. Commands added in Phase 4
+
+```powershell
+.venv\Scripts\vesper.exe trace                          # the last 20 requests
+.venv\Scripts\vesper.exe trace 8f3a2b                   # one decision explained from its columns
+.venv\Scripts\vesper.exe trace 8f3a2b --no-text         # the same without your words or paths
+.venv\Scripts\vesper.exe trace --failures --last 7d     # what failed, and the checks that said so
+.venv\Scripts\vesper.exe trace --capability doc.convert --stats
+.venv\Scripts\vesper.exe trace --stats --last 30d       # every capability
+.venv\Scripts\vesper.exe replay --last 30d              # what today's code would decide differently
+```
+
+At the prompt: `:why` (the last request) or `:why 8f3a2b`.
+
+## 9a. What only the owner can do next
+
+1. The Phase 2 daily-use window (2026-09-28 to 2026-10-11, judged 2026-10-12): `vesper usage
+   --since 2026-09-28 --by-capability`. Unchanged by Phase 4 so far.
+2. The Phase 3 items still open (Phase 3 handover section 9a): 20 `vesper compare` picks, the
+   triage labelling session.
+3. Before voice (deliverable 7): say yes or no to using the wake-word models in `wakeupword/`
+   and to downloading a speech-to-text model (sizes, licenses and hashes will be in the
+   question).
+4. Before publishing (deliverable 9): choose the one platform.
+
+## 10. What the next session builds
+
+Deliverable 4, the trigger bus (plan section 7; `trigger-authoring` skill): TriggerSpec
+YAML under `triggers/specs/`, a bus with the six safety properties (loop guard, rate limits,
+global kill switch, NOTIFY_ONLY by default, no IRREVERSIBLE in AUTO enforced at load, tracing
+identical to a typed request with `entry_point = trigger:<id>`), sources for file watch,
+schedule, hotkey and webhook built and tested with fakes, and the seven starter triggers at
+NOTIFY_ONLY. **Nothing watches a real folder or registers an OS hook until the owner says
+yes.** `vesper triggers` to list, dry-run, enable, disable and pause.
+
+## 9. Starting a new session from this file
+
+> You are continuing **vesper** Phase 4 on branch `phase-4` (Windows 11, Python 3.12, `.venv`).
+> Read, in order: `documents/phase-4-state-of-the-build.md` (this file: what is done, the
+> decisions, what is next), `CLAUDE.md`, the `vesper-guardrails` skill, then the skill the
+> routing table in `.claude/skills/README.md` names for the next deliverable. Verify the
+> baseline yourself (`pytest`, `ruff check .`, `vesper capabilities check`, `vesper eval`)
+> before changing anything, and continue with the first deliverable in section 1 not marked
+> done (section 10 says what it needs). Section 9a is what only the owner can do: do not wait
+> on it, but ask before voice files, speech-model downloads, the publish platform, and any real
+> watcher or OS hook. Commit as `eswaroy <rangaeswar890@gmail.com>` with explicit paths only,
+> never stage `capabilities_improvements.txt`, `cap's and their (commands)`, `run.txt` or
+> `wakeupword/`, no `Co-Authored-By` trailer, and push `phase-4` after each deliverable.

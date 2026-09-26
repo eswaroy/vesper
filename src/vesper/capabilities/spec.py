@@ -287,6 +287,9 @@ class CapabilitySpec:
     handler: Handler | None = None
     steps: tuple[Step, ...] = ()
     smoke_test: SmokeTest | None = None
+    # Queue it instead of running in the foreground when its measured p95 exceeds this
+    # (plan section 24; jobs/queue.py). None: the queue's default threshold.
+    async_threshold_ms: int | None = None
     source: str = "<memory>"  # where it was loaded from, for error messages
 
     # ------------------------------------------------------------------ views
@@ -383,6 +386,20 @@ class CapabilitySpec:
         handler, steps = _executable(data, capability_class, problems)
         egress = _egress(data.get("egress"), requires_network, handler, problems)
         smoke_test = _smoke_test(data.get("smoke_test"), problems)
+        async_threshold = data.get("async_threshold_ms")
+        if async_threshold is not None:
+            if (
+                isinstance(async_threshold, bool)
+                or not isinstance(async_threshold, int)
+                or (async_threshold < 0)
+            ):
+                problems.add("async_threshold_ms must be a whole number of milliseconds, >= 0")
+                async_threshold = None
+            elif capability_class is CapabilityClass.ACTION:
+                problems.add(
+                    "async_threshold_ms: an ACTION applies its confirmed plan at once; a queued "
+                    "ACTION needs a journalled job design first"
+                )
 
         _cross_field_rules(
             side_effects=side_effects,
@@ -419,6 +436,7 @@ class CapabilitySpec:
             handler=handler,
             steps=steps,
             smoke_test=smoke_test,
+            async_threshold_ms=async_threshold,
             source=source,
         )
 
@@ -427,7 +445,7 @@ _SPEC_KEYS = frozenset({
     "id", "version", "class", "status", "intent", "input_schema", "output_schema",
     "preconditions", "side_effects", "reversible", "confirmation", "requires_network",
     "egress", "requires_secrets", "max_sensitivity", "cost_model", "verifier", "smoke_test",
-    "handler", "steps",
+    "handler", "steps", "async_threshold_ms",
 })  # fmt: skip
 
 
