@@ -21,9 +21,9 @@ that starts a new session from this file.*
 | 3 | Propensity + shadow execution | **done** (section 4.3) |
 | 4 | Golden set v9 (`route`) + typed requests fall through to a model | **done** (section 4.4) |
 | 5 | Two-stage answer cache, staleness rules, false-hit tracking | **done** (section 4.5) |
-| 6 | Parameter extractor v1 (hosted small, schema-checked) | next |
+| 6 | Parameter extractor v1 (hosted small, schema-checked) | **done** (section 4.7) |
 | 7 | `deck.compose`: MODEL class in the executor; first COMPOSITE with a model step | **done** (section 4.6) |
-| 8 | Read-only `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos`, `gh.repo_info` | |
+| 8 | Read-only `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos`, `gh.repo_info` | next |
 | 9 | Triage bundle pipeline (built and tested on synthetic data; no history read) | |
 | — | `project.scaffold_docs`, teaching and drafting composites | after 7, if scope allows |
 
@@ -323,6 +323,49 @@ slides), no repair, no escalation; end to end p50 6,984 ms, slowest 9,021 ms; th
 p50 4,879 ms (slowest 6,582), pandoc ~2.0 s; $0.00. With n = 5 the "p95" in the specs is the
 maximum.
 
+### 4.7 Parameter extractor v1 (deliverable 6)
+
+*Code: `core/extractor.py`, `core/orchestrator.py` (stage 8 in `run_request`,
+`_with_model_values`, `_extraction_records`), `capabilities/spec.py` (`extract: model`
+validation), specs opted in (`fs.write_text` content, `docx.append_text` text,
+`docx.replace_text` find and replace, `xlsx.set_cell` value, `deck.compose` topic; each a minor
+version up), `eval/extraction.py`, `eval/golden/extraction.yaml`, `cli/eval.py`
+(`--live-extraction`). Tests: `test_extractor.py`.*
+
+- **After the rules, never instead of them**: only when a capability was dispatched and a
+  parameter is still missing, only for properties the spec opts in (`extract: model`), only
+  the ones the rules found **nothing** for (two candidates stay a question for the person),
+  never on `--dry-run` (it would send the words), never for words above NORMAL.
+- **Never a path, a folder or an address**: the spec validator refuses `extract: model` on any
+  path or URL format or path source, and `model_extractable` refuses them again at run time.
+  **`fs.search` is deliberately not opted in**: its spec promises the search stays on this
+  machine, so its words must not go to a free-tier model to recover a search term.
+- **Grounded or not used**: every string must be in the request's own words (case and spacing
+  aside), numbers must be written there, enums must be members; and (added after measuring,
+  below) a value may not carry a file name or path from the request, may not be ≥ 80% of the
+  request, and may not be the request's opening instruction words. A failure is repairable
+  (the model is told which value and why), then one rung up, then the parameter stays missing
+  and the person is asked. **Known limit, stated in a test**: instruction words wrapped around
+  a value mid-request ("put the line X in it") pass these rules; every opted-in capability but
+  the deck's topic is a CONFIRM action, so the exact text is shown before anything is written.
+- **Traced**: stage `8_extraction` on the request row; a child row `executed =
+  extractor@extract-2`, `route = model`, `params_json = {asked, found, answered_by}`, tokens,
+  cost, `cost_detail`, escalation; one grandchild per provider call (the breaker reads those).
+  The notes say "read by a model from your words; nothing else was sent".
+- Why a model (plan §35): parameter extraction is the table's narrow generative row; its Phase 9
+  form is the LoRA with grammar constraints, its Phase 3 form the hosted small model with the
+  answer checked (build plan Phase 3 item 4).
+
+**Measured** on the extraction slice (10 entries, written before the extractor ran on them):
+**rules alone 3/10** (offline, in every `vesper eval`); **rules then model**
+(`vesper eval --live-extraction`, free tier, $0): the first live run 10/10 with 0 wrong
+values, but **repeat runs found wrong values in 4 of 5**: the model sometimes returned the
+whole request as "the text to write" (which is trivially "in the request's words"), and once
+the instruction's opening words ("make a new text file") where nothing should have been found.
+Both are now grounding rules and the prompt is `extract-2`; **after that, 8 of 8 live runs:
+10/10, 0 wrong values, the one `null` entry correctly left for the person.** The slice is
+**after fitting** from here: the next honest number needs new entries.
+
 ## 5. Mistakes made in Phase 3, and the guard each now has
 
 | # | Mistake | Guard |
@@ -334,6 +377,7 @@ maximum.
 | 6 | The first cache design copied the served answer into the hit's row, so the text would have survived `vesper forget` of its source | Caught in review before any test ran; the row holds the hash and a reference only; a test forgets the source |
 | 7 | Backslashes in a Python string again (a Windows path in a document edit became a vertical-tab character) | The edit's own assertion refused it before anything was written; the path was edited with the Edit tool |
 | 8 | Two more heredoc edit scripts failed on shell quoting before running | Larger edits now go through a script file written with the Write tool |
+| 9 | Grounding a model's value as "in the request's words" alone: the whole request passes that test, so a file could have been written holding the request itself | Found by repeating the live extraction measurement (the first run was clean); three structural rules and a test per rule; the live measure is now repeated, not run once |
 | 4 | `run_request` already had a local `answer` (the confirmation gate's reply); the model answer reused the name and broke 36 tests | Renamed `model_answer`; the suite caught it before commit |
 
 ## 6. Built, but waiting for data
