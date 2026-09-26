@@ -7,7 +7,7 @@ A personal capability router over deterministic tools, OS actions and a tiered m
 - **Environment findings:** [`documents/week0-spike-results.md`](documents/week0-spike-results.md)
 - **State of the build:** [`documents/phase-0-1-state-of-the-build.md`](documents/phase-0-1-state-of-the-build.md) — what Phases 0 and 1 shipped, every measurement, and the decisions behind them
 
-**Status:** Phases 0-2 built and on `main` (Phase 2's exit is the owner's real-use test); nine more tier-1 capabilities and a prompt, a wish list, numbered undo and model comparison added under the owner's written decisions ([the record](documents/capability-expansion.md)).
+**Status:** Phases 0-3 built and on `main` (Phase 2's exit is the owner's real-use test; Phase 3's is the owner's judgement of the golden-set number); nine more tier-1 capabilities and a prompt, a wish list, numbered undo and model comparison added under the owner's written decisions ([the record](documents/capability-expansion.md)). **Phase 4** (ambient and async) is under way on branch `phase-4`: [the running handover](documents/phase-4-state-of-the-build.md).
 
 ```powershell
 .venv\Scripts\vesper.exe "convert report.pdf to word"
@@ -190,6 +190,22 @@ Then see what you actually ask for:
 The private report is written to `data/reports/` and never committed.
 
 Everything stays local: the embedding model (bge-small-en-v1.5, 127 MB, downloaded once to `tools/models/` and hash-verified) runs on the CPU. Only counts are printed. Re-running is safe — nothing is imported twice.
+
+## Why did it do that?
+
+Every request is recorded with the decision behind it, and `vesper trace` reads it back. Every
+number it prints is a stored column; nothing is re-run to explain it.
+
+```powershell
+.venv\Scripts\vesper.exe trace                        # the last 20 requests
+.venv\Scripts\vesper.exe trace 8f3a2b                 # one decision: triage, candidates and scores, thresholds, route, gate, checks, cost
+.venv\Scripts\vesper.exe trace 8f3a2b --no-text       # the same without your words or paths
+.venv\Scripts\vesper.exe trace --failures --last 7d   # what failed, and the checks that said so
+.venv\Scripts\vesper.exe trace --stats --last 30d     # per capability: uses, verified, p50/p95, asked, undone
+.venv\Scripts\vesper.exe replay --last 30d            # which past decisions today's code would change (runs nothing)
+```
+
+At the prompt, `:why` explains the request you just made.
 
 ## Everyday commands
 

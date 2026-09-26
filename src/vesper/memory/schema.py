@@ -109,8 +109,23 @@ _V6_COLUMNS: tuple[tuple[str, str], ...] = (("route", "TEXT"), ("cost_detail", "
 # never be traced to the model that made it. Labels and numbers only, never text.
 _V9_COLUMNS: tuple[tuple[str, str], ...] = (("triage_detail", "TEXT"),)
 
+# Migration 10: why the request was decided the way it was (Phase 4, the trace explorer). The
+# columns kept the resolver's top two candidates and the route, but not its verdict, the rest
+# of the ranking, the thresholds in force that day, the capabilities held back by mood or by an
+# unnamed need, the triggers that fired, or which router rule applied; `vesper trace --explain`
+# could only have recomputed them, and a recomputation explains today's code, not the decision.
+# Capability ids, numbers and fixed rule wording only, never the request's text.
+_V10_COLUMNS: tuple[tuple[str, str], ...] = (("decision_detail", "TEXT"),)
+
 TRACE_COLUMNS: tuple[tuple[str, str], ...] = (
-    _V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS + _V5_COLUMNS + _V6_COLUMNS + _V9_COLUMNS
+    _V1_COLUMNS
+    + _V2_COLUMNS
+    + _V3_COLUMNS
+    + _V4_COLUMNS
+    + _V5_COLUMNS
+    + _V6_COLUMNS
+    + _V9_COLUMNS
+    + _V10_COLUMNS
 )
 TRACE_COLUMN_NAMES: tuple[str, ...] = tuple(name for name, _ in TRACE_COLUMNS)
 
@@ -128,6 +143,7 @@ JSON_COLUMNS = frozenset(
         "sensitivity_detail",
         "cost_detail",
         "triage_detail",
+        "decision_detail",
     }
 )
 
@@ -238,6 +254,17 @@ _MIGRATION_8: tuple[str, ...] = (
 _MIGRATION_9: tuple[str, ...] = (
     "ALTER TABLE traces ADD COLUMN triage_detail TEXT",
     "DROP TRIGGER traces_append_only",
+    append_only_trigger_sql(
+        _names(
+            _V1_COLUMNS + _V2_COLUMNS + _V3_COLUMNS + _V4_COLUMNS + _V5_COLUMNS + _V6_COLUMNS
+            + _V9_COLUMNS
+        )
+    ),
+)  # fmt: skip
+
+_MIGRATION_10: tuple[str, ...] = (
+    "ALTER TABLE traces ADD COLUMN decision_detail TEXT",
+    "DROP TRIGGER traces_append_only",
     append_only_trigger_sql(_names(TRACE_COLUMNS)),
 )
 
@@ -251,6 +278,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     _MIGRATION_7,
     _MIGRATION_8,
     _MIGRATION_9,
+    _MIGRATION_10,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
