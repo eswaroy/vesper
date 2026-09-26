@@ -15,6 +15,38 @@ from vesper.core.enums import Sensitivity, Tier
 
 
 @dataclass(frozen=True, slots=True)
+class Pricing:
+    """US dollars per million tokens, from the provider's price list, never estimated.
+
+    ``cached_input`` is what a prompt-cache hit costs per input token (both major providers
+    discount a repeated prefix by 50-90%). A free tier is all zeros, and says so.
+    """
+
+    input: float = 0.0
+    cached_input: float = 0.0
+    output: float = 0.0
+
+    def __post_init__(self) -> None:
+        if min(self.input, self.cached_input, self.output) < 0:
+            raise ValueError("prices cannot be negative")
+
+    @property
+    def free(self) -> bool:
+        return self.input == self.cached_input == self.output == 0.0
+
+    def cost(self, tokens_in: int, tokens_out: int, cached_in: int = 0) -> float:
+        """Dollars for one call. Cached input tokens are part of ``tokens_in``."""
+        cached_in = min(max(cached_in, 0), tokens_in)
+        fresh = tokens_in - cached_in
+        return (
+            fresh * self.input + cached_in * self.cached_input + tokens_out * self.output
+        ) / 1_000_000
+
+
+FREE = Pricing()
+
+
+@dataclass(frozen=True, slots=True)
 class ProviderConfig:
     name: str
     base_url: str  # OpenAI-compatible root, without a trailing slash
@@ -28,6 +60,13 @@ class ProviderConfig:
     # No first word within this many seconds -> fail over while nothing is printed yet.
     first_token_timeout_s: float = 10.0
     options: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    # What a call costs. A paid provider must state real prices before its first call: the
+    # cost governor refuses a provider that is not free and has no prices (Phase 3).
+    pricing: Pricing = FREE
+
+    def __post_init__(self) -> None:
+        if not self.free_tier and self.pricing.free:
+            raise ValueError(f"{self.name}: a paid provider needs its prices in `pricing`")
 
     @property
     def executed_id(self) -> str:

@@ -22,7 +22,8 @@ import httpx
 
 from vesper.capabilities.spec import CapabilityClass
 from vesper.core.cascade import CascadeResult, run_cascade
-from vesper.core.enums import Outcome, ResolutionPath, RetentionClass, SideEffectLevel
+from vesper.core.enums import Outcome, ResolutionPath, RetentionClass, Route, SideEffectLevel
+from vesper.core.governor import CostCheck, Governor, call_cost
 from vesper.core.provider_config import ProviderConfig
 from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter, request_hash
 from vesper.safety.confirm import NO_TERMINAL, NOT_ASKED, REJECTED
@@ -62,6 +63,7 @@ def ask(
     clock: Callable[[], float] = time.time,
     entry_point: str = ENTRY_POINT,
     signal_previous: bool = True,
+    governor: Governor | None = None,
 ) -> AskOutcome:
     # ``signal_previous=False`` is for `vesper compare`, which asks one question of several
     # models on purpose: the repeats are not the person re-asking, and must not say so.
@@ -74,7 +76,9 @@ def ask(
         resolution_path=ResolutionPath.NONE,  # no capability resolution yet: plain answer
         side_effect_level=SideEffectLevel.NONE,
         propensity=1.0,  # the provider order is deterministic
+        route=Route.MODEL,
     )
+    governor = governor or Governor(store.spend_since)
 
     # Stage 4: sensitivity (the providers re-check inside the egress path)
     stage = time.perf_counter()
@@ -101,9 +105,10 @@ def ask(
         shown.append(piece)
         on_text(piece)
 
-    stage = time.perf_counter()
+    messages = [{"role": "user", "content": text}]
     cascade: CascadeResult | None = None
     status: Status
+    cost_check: CostCheck | None = None
     if all(exceeds(sensitivity.level, p.max_sensitivity) for p in providers):
         # Refuse up front: no vault read, no network. The providers' own gate check
         # remains as defence in depth for every other caller.
@@ -113,9 +118,18 @@ def ask(
             f"not sent: request is {sensitivity.level} ({', '.join(sensitivity.kinds)}); {ceilings}"
         )
     else:
+        # Stage 11: cost. Providers the budget does not allow are removed before any call.
+        cost_check = governor.check(providers, messages)
+        record.add_stage_latency("11_cost", cost_check.duration_ms)
+        record.cost_detail = cost_check.as_trace_detail()
+        if not cost_check.allowed:
+            status = "blocked"
+            record.outcome_reason = f"not sent: {cost_check.reason}"
+    stage = time.perf_counter()
+    if cost_check is not None and cost_check.allowed:
         try:
             cascade = run_cascade(
-                providers, [{"role": "user", "content": text}],
+                cost_check.allowed, messages,
                 vault=vault, gate=gate, client=client, on_text=show,
             )  # fmt: skip
             if cascade.answered:
@@ -129,7 +143,7 @@ def ask(
     record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
 
     # Stages 16-17: outcome into the trace
-    _fill_outcome(record, status, cascade, "".join(shown))
+    _fill_outcome(record, status, cascade, "".join(shown), providers, cost_check)
     record.latency_ms_total = round((time.perf_counter() - started) * 1000)
     writer.submit(record)
     for attempt_record in _attempt_records(record, cascade):
@@ -162,7 +176,12 @@ def _session_and_signals(
 
 
 def _fill_outcome(
-    record: TraceRecord, status: Status, cascade: CascadeResult | None, shown: str
+    record: TraceRecord,
+    status: Status,
+    cascade: CascadeResult | None,
+    shown: str,
+    providers: Sequence[ProviderConfig] = (),
+    cost_check: CostCheck | None = None,
 ) -> None:
     completion = cascade.completion if cascade else None
     if completion is not None:
@@ -171,7 +190,11 @@ def _fill_outcome(
         record.tier = next(a.tier for a in cascade.attempts if a.error_kind is None)
         record.tokens_in = completion.tokens_in
         record.tokens_out = completion.tokens_out
-        record.cost_usd = 0.0  # free tiers (provider_config.free_tier); Phase 3 adds pricing
+        config = next((p for p in providers if p.executed_id == config_executed), None)
+        estimate = cost_check.estimates_usd.get(config_executed, 0.0) if cost_check else 0.0
+        record.cost_usd = call_cost(config, completion, estimate) if config else 0.0
+        if completion.cached_tokens_in is not None and record.cost_detail is not None:
+            record.cost_detail["cached_tokens_in"] = completion.cached_tokens_in
         record.add_stage_latency("13_first_word", completion.ttft_ms or 0.0)
         output = completion.text
     else:

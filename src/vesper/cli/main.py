@@ -13,6 +13,7 @@ from vesper.cli import analyze as analyze_cli
 from vesper.cli import ask as ask_cli
 from vesper.cli import capabilities as capabilities_cli
 from vesper.cli import compare as compare_cli
+from vesper.cli import cost as cost_cli
 from vesper.cli import eval as eval_cli
 from vesper.cli import gaps as gaps_cli
 from vesper.cli import importer as import_cli
@@ -45,6 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask_cli.register(subparsers)
     capabilities_cli.register(subparsers)
     compare_cli.register(subparsers)
+    cost_cli.register(subparsers)
     eval_cli.register(subparsers)
     gaps_cli.register(subparsers)
     import_cli.register(subparsers)
