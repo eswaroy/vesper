@@ -44,6 +44,9 @@ from vesper.memory.traces import TraceRecord
 from vesper.verify import verify
 
 INPUT = "input"  # produced_by for a composite's own parameters
+# What a step may be. MODEL from Phase 3 (deck.compose); an ACTION step would need its plan
+# shown and confirmed inside the chain, which is not built, so a composite cannot hold one.
+STEP_CLASSES = frozenset({CapabilityClass.TOOL, CapabilityClass.MODEL})
 _EFFECT_ORDER = tuple(SideEffectLevel)  # the enum is declared lowest to highest
 
 
@@ -103,7 +106,8 @@ class CompositeRun:
         executed = [run for run in self.steps if run.execution is not None]
         fields: dict[str, Any] = {
             "executed": f"{self.capability_id}@{self.capability_version}",
-            "tier": Tier.TOOL,  # Phase 1 composites are tool-only
+            # The highest tier any step ran at: a composite with a model step is a model's cost.
+            "tier": _highest_tier(executed),
             "params_json": dict(self.inputs or {}),
             "plan_json": {
                 "task_id": self.task_id,
@@ -131,6 +135,10 @@ class CompositeRun:
             fields["output_preview"] = encoded[:500]
         return fields
 
+    def attempt_records(self, parent: TraceRecord) -> list[TraceRecord]:
+        """The same name an Execution uses, so the request path treats both alike."""
+        return self.step_records(parent)
+
     def step_records(self, parent: TraceRecord) -> list[TraceRecord]:
         """A child row per step executed in this run, each with its attempts beneath.
 
@@ -151,6 +159,43 @@ class CompositeRun:
             records.append(step_record)
             records.extend(run.execution.attempt_records(step_record))
         return records
+
+
+def _highest_tier(runs: Any) -> Tier:
+    order = (Tier.TOOL, Tier.ACTION, Tier.LOCAL, Tier.HOSTED, Tier.SPECIALIST, Tier.FRONTIER)
+    tiers = [run.execution.tier for run in runs if run.execution is not None]
+    return max(tiers, key=order.index) if tiers else Tier.TOOL
+
+
+def composite_egress(
+    composite: CapabilitySpec, registry: Registry, params: Mapping[str, Any]
+) -> list[tuple[str, str, Any]]:
+    """What the composite's steps will send, and where, before anything runs.
+
+    A COMPOSITE has no ``egress`` of its own (spec rule): each networked step declares its
+    own. A step parameter that is a composite input (``$topic``) is filled in; one produced by
+    an earlier step is described, not guessed. Returns (what, where, the step's ceiling).
+    """
+    from vesper.capabilities.loader import resolve_egress
+
+    found: list[tuple[str, str, Any]] = []
+    for step in composite.steps:
+        spec = registry.by_id.get(step.capability)
+        function = resolve_egress(spec) if spec is not None else None
+        if function is None:
+            continue
+        values: dict[str, Any] = {}
+        for name, value in step.params.items():
+            refs = references_in(value)
+            if refs and refs[0] in params and isinstance(value, str) and value == f"${refs[0]}":
+                values[name] = params[refs[0]]
+            elif refs:
+                values[name] = f"<what step {step.id}'s inputs produce>"
+            else:
+                values[name] = value
+        for what, where in function(**values):
+            found.append((f"{what} (step {step.id}, {spec.id})", where, spec.max_sensitivity))
+    return found
 
 
 # ---------------------------------------------------------------------- validation
@@ -185,10 +230,10 @@ def plan_composite(
         specs[step.id] = spec
         if spec.status is not Status.ACTIVE:
             problems.append(f"step {step.id}: {spec.id} is {spec.status}")
-        if spec.capability_class is not CapabilityClass.TOOL:
+        if spec.capability_class not in STEP_CLASSES:
             problems.append(
-                f"step {step.id}: {spec.id} is a {spec.capability_class}; Phase 1 composites "
-                "run TOOL steps only"
+                f"step {step.id}: {spec.id} is a {spec.capability_class}; composites run TOOL "
+                "and MODEL steps (an ACTION step needs its own confirmation, not built yet)"
             )
         if not spec.allows(sensitivity):
             problems.append(

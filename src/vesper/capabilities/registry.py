@@ -131,6 +131,7 @@ class Registry:
             spec
             for spec in self.specs
             if spec.status in statuses
+            and not spec.intent.step_only  # reached only through a composite's steps
             and not (offline and spec.requires_network)
             and (sensitivity is None or spec.allows(sensitivity))
             and (

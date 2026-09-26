@@ -1,0 +1,56 @@
+"""What a MODEL capability needs to run: the ladder, the gates, and the budget (Phase 3).
+
+A MODEL capability differs from a TOOL only in its handler (invariant 4): the handler says
+what to ask (``messages``) and how to read the answer (``parse``); the executor supplies this
+runtime, which asks through the one model path vesper has (``cascade.run_verified``): the cost
+governor first, then the lowest rung, the egress gate inside every call, the circuit breaker,
+the spec's own verifier as the check, one repair, and escalation exactly one rung.
+
+Built on the request's thread, because the governor and the breaker read the trace store.
+"""
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from vesper.core.cascade import Check, VerifiedResult, run_verified
+from vesper.core.governor import CostCheck, Governor
+from vesper.core.provider_config import ProviderConfig
+
+
+@dataclass(frozen=True, slots=True)
+class ModelCall:
+    """One MODEL capability's call: the governor's verdict and the cascade's result."""
+
+    cost: CostCheck
+    result: VerifiedResult | None  # None when the governor allowed no model
+
+    @property
+    def refused(self) -> str | None:
+        return self.cost.reason if self.result is None else None
+
+
+@dataclass(slots=True)
+class ModelRuntime:
+    ladder: Sequence[ProviderConfig]  # lowest rung first (model_registry.ladder)
+    vault: Any
+    gate: Any
+    client: Any
+    governor: Governor
+    breaker: Any = None
+
+    def complete(
+        self,
+        messages: Sequence[Mapping[str, str]],
+        check: Callable[[str], Check],
+        *,
+        max_tokens: int | None = None,
+    ) -> ModelCall:
+        cost = self.governor.check(self.ladder, messages, max_output_tokens=max_tokens)
+        if not cost.allowed:
+            return ModelCall(cost, None)
+        result = run_verified(
+            cost.allowed, messages, check, vault=self.vault, gate=self.gate, client=self.client,
+            breaker=self.breaker, extra={"max_tokens": max_tokens} if max_tokens else None,
+        )  # fmt: skip
+        return ModelCall(cost, result)

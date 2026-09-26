@@ -192,6 +192,12 @@ def _value_for(
     if source == "choice_in_request":
         return _choice(name, prop, text)
 
+    if source == "topic_in_request":
+        topic = _topic(text)
+        if topic is None:
+            return None, "", f"the request does not say what it should be about ({name})"
+        return topic, f"{name}: {topic!r}", ""
+
     if source == "term_in_request":
         term = _term(text, paths.consumed)
         if term is None:
@@ -683,6 +689,33 @@ def _term(text: str, path_tokens: set[str]) -> str | None:
     end = _TERM_END.search(rest)
     term = _TERM_FILLER.sub("", rest[: end.start()] if end else rest).strip(" \"'")
     return term or None
+
+
+# What a composed document is about (deck.compose): a quoted phrase, else the words after
+# "about", "covering", "regarding", "explaining" or "introducing" (the last one wins, it is the
+# most specific), else after "on". Where to save it and politeness are not part of the topic.
+_TOPIC_MARKER = re.compile(
+    r"\b(?:about|covering|regarding|explaining|introducing)\s+", re.IGNORECASE
+)
+_TOPIC_ON = re.compile(r"\bon\s+(?!my\b|the\s+desktop\b|desktop\b)", re.IGNORECASE)
+_TOPIC_TAIL = re.compile(
+    r"\s+(?:(?:and\s+)?(?:save|put|store)\b.*|(?:in|on|to)\s+(?:my\s+|the\s+)?"
+    r"(?:desktop|documents|downloads)\b.*|for\s+(?:me|my|a|an|the)\b.*|please\b.*)$",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _topic(text: str) -> str | None:
+    """What the thing asked for is about. Nothing found is a question, never a guess."""
+    for match in _QUOTED.finditer(text):
+        quoted = (match.group(1) or match.group(2) or "").strip()
+        if quoted:
+            return quoted
+    markers = list(_TOPIC_MARKER.finditer(text)) or list(_TOPIC_ON.finditer(text))[:1]
+    if not markers:
+        return None
+    rest = _TOPIC_TAIL.sub("", text[markers[-1].end() :]).strip(" .,;:!?\"'")
+    return rest or None
 
 
 # A web address written out: with a scheme, or starting "www.". Closing punctuation and

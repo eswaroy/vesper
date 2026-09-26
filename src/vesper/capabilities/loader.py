@@ -129,6 +129,18 @@ def resolve_entrypoint(spec: CapabilitySpec) -> Callable[..., Any]:
             spec.source,
             [f"handler.entrypoint: {handler.module!r} has no attribute {handler.function!r}"],
         )
+    if str(spec.capability_class) == "MODEL":
+        # A MODEL handler is an object: messages(params) says what to ask, parse(text, params)
+        # reads the answer; the executor's model runtime does the asking (core/executor.py).
+        missing = [
+            name for name in ("messages", "parse") if not callable(getattr(target, name, None))
+        ]
+        if missing:
+            raise SpecError(
+                spec.source,
+                [f"handler.entrypoint: a MODEL handler needs {' and '.join(missing)}()"],
+            )
+        return target
     if not callable(target):
         raise SpecError(spec.source, [f"handler.entrypoint: {handler.entrypoint} is not callable"])
     return target

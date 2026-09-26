@@ -111,6 +111,10 @@ back everything except opening a program):
 & $vesper 'replace "colour" with "color" in report.docx on my desktop'   # says how many places
 ```
 
+**"Make me a presentation about the water cycle"** writes a real deck (Phase 3): a model
+composes the slides' text (only the topic leaves the machine), pandoc builds the `.pptx`, and
+both are checked before you see it. `--out .` copies it where you are.
+
 Seven tools work on text and files: `doc.convert`, `pdf.extract_text`, `docx.create_from_markdown`,
 `pptx.create_from_markdown` (markdown text to a slide deck, one slide per heading, checked against
 the markdown), `text.diff_and_merge`, `code.context_bundle` and `env.diagnose_error` — paste a
