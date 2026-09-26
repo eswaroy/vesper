@@ -13,7 +13,7 @@
 # a cell inside a merged range. A formula is written, not calculated: Excel calculates it
 # the next time the file opens.
 id: xlsx.set_cell
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 
@@ -67,6 +67,7 @@ input_schema:
     value:
       type: string
       source: value_in_request  # quoted, a formula starting with =, or the words after "to"
+      extract: model  # copied from the words by a model when the rules find none (Phase 3)
     sheet:
       type: string
       source: sheet_in_request  # "on sheet Summary", "in the Sales tab"

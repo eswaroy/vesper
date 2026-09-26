@@ -199,7 +199,7 @@ def test_make_me_a_presentation_end_to_end(world, registry, monkeypatch):
     monkeypatch.setattr(resolver_module.Resolver, "resolve", real)
     assert outcome.status == "executed", outcome.reason
     assert row["route"] == "composite" and row["tier"] == "hosted"
-    assert row["executed"] == "deck.compose@1.0.0"
+    assert row["executed"] == "deck.compose@1.1.0"
     deck = outcome.execution.result["artifact"]
     assert deck.endswith(".pptx") and outcome.execution.result["slides"] >= 4
     body = json.loads(recorder.requests[0].content)
