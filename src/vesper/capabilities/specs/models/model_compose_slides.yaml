@@ -1,0 +1,59 @@
+# model.compose_slides — the markdown for a short slide deck about a topic (Phase 3).
+#
+# The first MODEL capability. It is step_only: no request reaches it by itself, only
+# deck.compose's first step does, so it can never take "write me a project plan" (a plain model
+# answer) away from the router. Why a model (plan section 35): composing prose about an open
+# topic is generation; no rule, tool or head writes it. Prompt version slides-1, in the handler.
+#
+# What leaves the machine: the topic the person typed and fixed instructions, to the model
+# ladder's hosts (egress below). Both are free tiers: NORMAL content only.
+id: model.compose_slides
+version: 1.0.0
+class: MODEL
+status: ACTIVE
+
+intent:
+  description: Write the markdown outline of a short slide deck about a topic
+  step_only: true
+  examples:
+    - write the slide outline for a talk about a topic
+    - compose markdown slides on a subject
+    - draft the headings and bullet points for a presentation
+
+input_schema:
+  type: object
+  required: [topic]
+  properties:
+    topic: {type: string}
+
+output_schema:
+  type: object
+  properties:
+    markdown: {type: string}
+
+side_effects: NETWORK  # the topic goes to a hosted model; nothing is written anywhere
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.models.slides:egress
+requires_secrets: []  # the ladder's own keys; a missing one fails over to the next rung
+max_sensitivity: NORMAL
+
+# Measured 2026-09-26, 5 live runs on the free tier (gemini-3.5-flash-lite answered all five,
+# no repair, no escalation), laptop on battery: p50 4,879 ms, slowest 6,582 ms. Five runs make
+# the p95 the maximum, an upper bound. documents/phase-3-state-of-the-build.md, 4.6.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 4900
+  latency_ms_p95: 6600
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+  - slide_outline_is_usable
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.models.slides:compose_slides
+  sandbox: false
+  timeout_s: 60

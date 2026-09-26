@@ -32,6 +32,12 @@ class Workspace:
 
 **Rule: artifacts are typed and schema'd. Passing bare strings between steps is how multi-step systems silently corrupt data.**
 
+### Phase 3 additions
+
+- **Steps may be TOOLs or MODELs** (`composite.STEP_CLASSES`); an ACTION step is refused until confirming a plan inside a chain is designed. The runner hands MODEL steps a `ModelRuntime` through `Executor.models`.
+- **A COMPOSITE is dispatched by the request path** (`run_request`): parameters by rule, then `composite_egress` (each step's egress with inputs filled in, checked against that step's ceiling before anything runs), the gate, the runner. The request row is `route = composite`, `tier` = the highest a step ran at; one child row per step, a model step's provider calls beneath it.
+- First one: `deck.compose` (write → build). It was the owner's choice, not a mined chain; the ≥ 5 occurrences rule applies to composites the miner proposes (Phase 7).
+
 ### As built (Phase 1 step 6): `core/workspace.py` and `core/composite.py`
 
 - **Artifact types** come from the producing capability's output schema: `file`→FILE, `string`→TEXT, `integer`/`number`→NUMBER, `boolean`→BOOLEAN, `array`/`object`→JSON. A composite input declared `format: file-path` with `must_exist` is a FILE, so it is hashed and a changed input is detected on resume. A `string` parameter accepts a FILE artifact (it receives the path); nothing else converts implicitly.

@@ -219,9 +219,10 @@ def test_an_action_is_refused_until_the_undo_journal_exists(executor, source):
     assert run.attempts == ()
 
 
-def test_a_model_capability_is_refused_in_phase_1(executor, source):
+def test_a_model_capability_runs_only_with_a_model_runtime(executor, source):
     model = replace(spec_for("write_text"), capability_class=CapabilityClass.MODEL)
-    assert "cascade" in executor.execute(model, {"source_path": str(source)}).reason
+    run = executor.execute(model, {"source_path": str(source)})
+    assert run.status is ExecutionStatus.REFUSED and "model runtime" in run.reason
 
 
 def test_a_composite_is_sent_to_the_composite_runner(executor):

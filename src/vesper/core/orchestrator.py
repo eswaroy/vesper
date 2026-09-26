@@ -220,6 +220,20 @@ def _answer_with_model(
     return ModelAnswer(status, cascade, messages, tuple(providers), answerer.shadow)
 
 
+def _model_runtime(answerer: ModelAnswerer | None, gate: EgressGate, store: TraceStore) -> Any:
+    """The model runtime a MODEL capability or step needs; None with no model available."""
+    if answerer is None:
+        return None
+    from vesper.core.model_registry import ladder
+    from vesper.core.model_runtime import ModelRuntime
+
+    return ModelRuntime(
+        ladder=answerer.providers or ladder(), vault=answerer.vault, gate=gate,
+        client=answerer.client, governor=answerer.governor or Governor(store.spend_since),
+        breaker=answerer.breaker or TraceBreaker(store.recent_provider_attempts),
+    )  # fmt: skip
+
+
 def _serve_from_cache(record: TraceRecord, lookup: Any, answerer: ModelAnswerer) -> None:
     """A cache hit: the earlier answer, shown and traced as its own request.
 
@@ -532,8 +546,24 @@ def run_request(
             # Stage 11: egress. What a networked capability will send, and where, from
             # its spec's egress function: shown by the gate, and checked here before the
             # sandbox starts (the handler checks again, on every hop).
-            sends = _egress(spec, extraction.params)
-            blocked = _blocked(egress_gate, sends, spec.max_sensitivity)
+            if spec.capability_class is CapabilityClass.COMPOSITE:
+                # A composite has no egress of its own: each networked step declares its own,
+                # checked against that step's ceiling before the first step runs.
+                from vesper.core.composite import composite_egress
+
+                step_sends = composite_egress(spec, registry, extraction.params)
+                sends = [(what, where) for what, where, _ in step_sends]
+                blocked = next(
+                    (
+                        why
+                        for what, where, ceiling in step_sends
+                        if (why := _blocked(egress_gate, [(what, where)], ceiling)) is not None
+                    ),
+                    None,
+                )
+            else:
+                sends = _egress(spec, extraction.params)
+                blocked = _blocked(egress_gate, sends, spec.max_sensitivity)
             if sends:
                 sensitivity_detail["sends_to"] = sorted({where for _, where in sends})
             if blocked is not None:
@@ -590,6 +620,23 @@ def run_request(
                         spec, extraction.params, journal=journal, trace_id=record.id,
                         plan=action_plan.plan,
                     )  # fmt: skip
+                elif spec.capability_class is CapabilityClass.COMPOSITE:
+                    from dataclasses import replace as _replace
+
+                    from vesper.core.composite import CompositeRunner
+
+                    runner = CompositeRunner(
+                        _replace(executor, models=_model_runtime(answerer, egress_gate, store)),
+                        registry,
+                    )
+                    execution = runner.run(spec, extraction.params, sensitivity=sensitivity.level)
+                elif spec.capability_class is CapabilityClass.MODEL:
+                    from dataclasses import replace as _replace
+
+                    model_executor = _replace(
+                        executor, models=_model_runtime(answerer, egress_gate, store)
+                    )
+                    execution = model_executor.execute(spec, extraction.params)
                 else:
                     execution = executor.execute(spec, extraction.params)
                 record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)

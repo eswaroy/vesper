@@ -1,0 +1,79 @@
+# deck.compose — "make me a presentation about X" (Phase 3, the first COMPOSITE).
+#
+# The owner chose it first (2026-09-26): it covers the golden entry neg-25 and the Office
+# wish ("composing content", plan section 33, rev 4). It proves the classes cooperate: a
+# MODEL writes the markdown, a TOOL writes the deck, the verifier checks both, and the result
+# is a file in vesper's run folder (`--out` copies it where the person says, undoably).
+#
+# Only the topic leaves the machine (model.compose_slides's egress). The deck is pandoc's
+# plain default template: structure is guaranteed, design is not.
+id: deck.compose
+version: 1.0.0
+class: COMPOSITE
+status: ACTIVE
+
+intent:
+  description: Make a new PowerPoint presentation about a topic, writing its content
+  examples:
+    - make me a presentation about renewable energy
+    - create a slide deck on the history of the internet
+    - build a short presentation covering the basics of git
+    - I need a few slides about time management
+    - put together a powerpoint about healthy sleep habits
+    # Added 2026-09-26 after the first golden v10 run found five examples too thin
+    # (documents/phase-3-state-of-the-build.md, 4.6): more ways of asking, none copied
+    # from a golden entry.
+    - prepare a presentation on a subject for a talk
+    - make some slides explaining a topic
+    - draft a deck of slides introducing a new idea to my team
+  anti_examples:
+    - turn this markdown into a powerpoint presentation
+    - convert notes.md to powerpoint
+    - open this presentation in powerpoint
+    - how do I add a slide in powerpoint
+    - how do I make my presentation look more professional
+    - write me a speech for the annual meeting
+    - summarise this presentation
+
+input_schema:
+  type: object
+  required: [topic]
+  properties:
+    topic: {type: string, source: topic_in_request}
+    file_name: {type: string, default: presentation.pptx}
+
+output_schema:
+  type: object
+  properties:
+    artifact: {type: file}
+    slides: {type: integer}
+
+steps:
+  - id: write
+    capability: model.compose_slides
+    params: {topic: $topic}
+    produces: [markdown]
+  - id: build
+    capability: pptx.create_from_markdown
+    params: {markdown: $markdown, file_name: $file_name}
+    produces: [artifact, slides]
+
+side_effects: FILESYSTEM_WRITE  # the deck, inside vesper's run folder; the topic is sent too
+reversible: true
+confirmation: AUTO
+requires_network: true
+max_sensitivity: NORMAL
+
+# Measured 2026-09-26, 5 live requests end to end (resolve, the model step, pandoc, every check),
+# laptop on battery: p50 6,984 ms, slowest 9,021 ms (p95 = the maximum of five: an upper
+# bound). The model step is ~70% of it. documents/phase-3-state-of-the-build.md, 4.6.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 7000
+  latency_ms_p95: 9000
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+  - file_exists
+  - output_format_matches_extension

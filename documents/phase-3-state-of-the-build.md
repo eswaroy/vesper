@@ -22,7 +22,7 @@ that starts a new session from this file.*
 | 4 | Golden set v9 (`route`) + typed requests fall through to a model | **done** (section 4.4) |
 | 5 | Two-stage answer cache, staleness rules, false-hit tracking | **done** (section 4.5) |
 | 6 | Parameter extractor v1 (hosted small, schema-checked) | next |
-| 7 | `deck.compose`: MODEL class in the executor; first COMPOSITE with a model step | |
+| 7 | `deck.compose`: MODEL class in the executor; first COMPOSITE with a model step | **done** (section 4.6) |
 | 8 | Read-only `arxiv.search`, `hf.search`, `hf.model_info`, `gh.search_repos`, `gh.repo_info` | |
 | 9 | Triage bundle pipeline (built and tested on synthetic data; no history read) | |
 | — | `project.scaffold_docs`, teaching and drafting composites | after 7, if scope allows |
@@ -262,6 +262,67 @@ answer to "... of binary search" by the semantic tier at 0.9966, in 0.9 ms, noth
 Golden set v9 unchanged (the cache sits after the router's decision; `vesper eval` calls no
 model).
 
+### 4.6 `deck.compose`: MODEL capabilities and the first COMPOSITE with a model step (deliverable 7)
+
+*Code: `core/model_runtime.py` (`ModelRuntime`), `core/executor.py` (the MODEL branch,
+`Executor.models`), `core/cascade.py` (`Check.final`), `core/composite.py` (MODEL steps,
+`composite_egress`, `attempt_records`), `core/orchestrator.py` (COMPOSITE and MODEL dispatch,
+`_model_runtime`), `capabilities/models/slides.py`, `capabilities/loader.py` (a MODEL handler
+is checked by its contract), `capabilities/spec.py` (`intent.step_only`, source
+`topic_in_request`), `capabilities/registry.py` and `core/resolver.py` (step-only never
+offered), `core/parameters.py` (`_topic`), `verify/checks/presentations.py`
+(`slide_outline_is_usable`), specs `models/model_compose_slides.yaml` and
+`composites/deck_compose.yaml`; `pptx_create_from_markdown.yaml` 1.1.0. Tests:
+`test_deck_compose.py`, updated `test_composite.py` and `test_executor.py`.*
+
+- **A MODEL capability differs from a TOOL only in its handler** (invariant 4): an object with
+  `messages(params)` (stable instructions first, the request's part last, for the prompt
+  caches), `parse(text, params)` (`ValueError` is repairable) and `max_tokens`. The executor
+  supplies a `ModelRuntime` (governor, then `run_verified`: the ladder, the egress gate in every
+  call, the breaker) and **the spec's own verifier list is the cascade's check**: repairable →
+  repaired once at the same rung; otherwise escalate exactly one rung; a BROKEN check stops
+  (`Check.final`), never escalates. One child row per provider call, as for `vesper ask`, so the
+  breaker learns from them. Without a runtime a MODEL is refused.
+- **`intent.step_only`**: reachable only as a composite's step, never offered to a request
+  (not resolvable, not in `available()`, never "the unavailable best match", no triggers
+  allowed). `model.compose_slides` is step-only so it can never take a plain writing request
+  from the router.
+- **`model.compose_slides`** (MODEL, NETWORK, NORMAL-only, prompt version `slides-1`): the
+  markdown for a 5-8 slide deck. Checked by `slide_outline_is_usable`: pandoc's own reading
+  gives a title and 3-12 slides, and the topic's own words appear. Egress: the topic and fixed
+  instructions, to the ladder's hosts.
+- **`deck.compose`** (COMPOSITE): `write` (model.compose_slides) → `build`
+  (pptx.create_from_markdown); `topic` from `topic_in_request` (quoted, else after
+  "about/covering/regarding/...", else "on"; where to save it and "please" are not the topic;
+  none found is a question). Composites now run **TOOL and MODEL steps** (never an ACTION: its
+  plan would need confirming inside the chain). A composite's **egress is its steps'**
+  (`composite_egress`, inputs filled in), shown by the gate and checked against each step's
+  ceiling **before the first step runs**: a personal topic ("... about my divorce settlement")
+  ends `blocked` and nothing is sent. The request row: `route = composite`, `tier = hosted`
+  (the highest tier a step ran at); each step a child row, the model step's provider calls
+  beneath it.
+- **Why a model here** (plan §35): composing prose about an open topic is generation; nothing
+  lower writes it. The deck itself is still pandoc's (a tool), and the verifier still reads it.
+
+**Golden set v10** (107 entries; full table in `documents/golden-set-phase-1.md`):
+`neg-25` flipped to `deck.compose` (owner-approved when choosing it), `neg-27` replaces it in
+the refusal slice, `dck-01..03` and `neg-28` added. **The first run found a real,
+pre-existing false dispatch**: `neg-28` ("summarise the key points of the slides in deck.pptx")
+went to `pptx.create_from_markdown` at 0.832. Anti-examples could not reach it without copying
+the entry (they subtract only when closer than the best example), so the fix is the existing
+mechanism for exactly this: **`intent.mood: instruction`** on `pptx.create_from_markdown`
+(1.1.0): writing a file is an instruction's job, and every `pp-*` entry is one. It also found
+`deck.compose`'s five examples too thin (`dck-02` fell under the floor and went to a model);
+three more generic phrasings were added. **Both changes were made after seeing the run**, and
+are recorded as such. Result: **false dispatch 0.0%, 0 model misroutes, 0 wrong decisions**,
+route accuracy 89.7% (96/107), 9 ask instead of deciding (`dck-03`, `neg-28` among them), 2
+known misses.
+
+**Live** (scratch home, 5 requests, free tier, on battery): **5/5 verified decks** (6-8
+slides), no repair, no escalation; end to end p50 6,984 ms, slowest 9,021 ms; the model step
+p50 4,879 ms (slowest 6,582), pandoc ~2.0 s; $0.00. With n = 5 the "p95" in the specs is the
+maximum.
+
 ## 5. Mistakes made in Phase 3, and the guard each now has
 
 | # | Mistake | Guard |
@@ -272,6 +333,7 @@ model).
 | 5 | The first semantic tier used sqlite-vec KNN over every trace vector: ~30 ms, six times stage 2's budget, most of it imported history the cache can never serve | Caught by the budget test written with it; in-memory index of eligible answers, re-checked in the store before serving |
 | 6 | The first cache design copied the served answer into the hit's row, so the text would have survived `vesper forget` of its source | Caught in review before any test ran; the row holds the hash and a reference only; a test forgets the source |
 | 7 | Backslashes in a Python string again (a Windows path in a document edit became a vertical-tab character) | The edit's own assertion refused it before anything was written; the path was edited with the Edit tool |
+| 8 | Two more heredoc edit scripts failed on shell quoting before running | Larger edits now go through a script file written with the Write tool |
 | 4 | `run_request` already had a local `answer` (the confirmation gate's reply); the model answer reused the name and broke 36 tests | Renamed `model_answer`; the suite caught it before commit |
 
 ## 6. Built, but waiting for data

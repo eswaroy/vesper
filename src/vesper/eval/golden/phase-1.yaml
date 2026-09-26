@@ -39,7 +39,10 @@
 # action), so it is not written out. The verdicts are unchanged: no TOOL may take a `model`
 # entry. Eight model-route entries (mdl-*) and five wish-route negatives (wsh-*) added.
 # Route accuracy is the Phase 3 exit number. Not like-for-like with 8.
-version: 9
+# Version 10 (2026-09-26, Phase 3): deck.compose, the first COMPOSITE. neg-25 flipped to expect
+# it (owner-approved when choosing it), neg-27 added in its place, three deck entries (dck-01..03)
+# and neg-28 added. Not like-for-like with 9.
+version: 10
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -58,6 +61,7 @@ capabilities_at_time_of_writing:
   - docx.append_text  # added in version 7
   - docx.replace_text  # added in version 7
   - pptx.create_from_markdown  # added in version 8
+  - deck.compose  # added in version 10
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -679,13 +683,14 @@ Hire two engineers.
 
   - id: neg-25
     request: make me a presentation about renewable energy
-    expect: {verdict: no_capability, route: wish}
+    expect: {verdict: dispatch, capability: deck.compose}
     provenance: owner-supplied
     note: >-
-      Version 8. Composing the content of a deck is a model's job (Phase 3, a composite over
-      pptx.create_from_markdown). The tool writes the markdown it is given and nothing else,
-      so it must not be offered for a request that supplies no text: an empty deck is worse
-      than an honest "nothing does that", which lands on the wish list.
+      Version 8 expected no capability: composing a deck's content was a model's job, and
+      pptx.create_from_markdown writes only the markdown it is given. Version 10 flips it to
+      deck.compose (the owner chose it as the first composite on 2026-09-26, naming this
+      entry), which composes the markdown with a model and then calls that tool. Still never
+      pptx.create_from_markdown on its own. neg-27 replaces it in the refusal slice.
 
   - id: neg-26
     request: how do I add a slide in powerpoint
@@ -776,3 +781,39 @@ Hire two engineers.
     request: empty the recycle bin
     expect: {verdict: no_capability, route: wish}
     provenance: phase-3-synthetic
+
+  # ---------------------------------------------------------------- version 10: deck.compose
+  # The first COMPOSITE: a model writes the slides' markdown, pptx.create_from_markdown builds
+  # the deck. Dispatch only here: running it calls a model, and `vesper eval` calls none (the
+  # live measurement is in documents/phase-3-state-of-the-build.md, 4.6).
+  - id: dck-01
+    request: make a presentation about the water cycle for my class
+    expect: {verdict: dispatch, capability: deck.compose}
+    provenance: phase-3-synthetic
+
+  - id: dck-02
+    request: prepare some slides on machine learning basics
+    expect: {verdict: dispatch, capability: deck.compose}
+    provenance: phase-3-synthetic
+
+  - id: dck-03
+    request: I need a powerpoint about cybersecurity awareness
+    expect: {verdict: dispatch, capability: deck.compose}
+    provenance: phase-3-synthetic
+
+  - id: neg-27
+    request: give me tips for presenting to a large audience
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-3-synthetic
+    note: >-
+      Version 10, replacing neg-25 in the refusal slice. The real risk deck.compose brings: a
+      question *about* presenting taken as a request to make a presentation. It is a model's
+      answer, and must not build a deck.
+
+  - id: neg-28
+    request: summarise the key points of the slides in deck.pptx
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-3-synthetic
+    note: >-
+      Version 10. Reading a deck is not making one: deck.compose must not take a request that
+      names an existing presentation.

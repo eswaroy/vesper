@@ -251,6 +251,13 @@ Every promotion writes a manifest to `manifests/` and a row in `capability_versi
 
 ---
 
+### MODEL capabilities and step-only specs (Phase 3)
+
+- A MODEL spec's handler is an **object**, not a function: `messages(params)` (stable instructions first, the request's part last), `parse(text, params)` returning the output schema's dict (`ValueError` = repairable), and `max_tokens`. `sandbox: false`, `requires_network: true`, an `egress:` function (what leaves: the words sent, to the ladder's hosts), `max_sensitivity: NORMAL` while the providers are free tiers. **The `verifier` list is the cascade's check**: design checks to be repairable when a model told the reason could fix them. Prompts are versioned in the handler (`PROMPT_VERSION`); a prompt change is a version bump and needs a measurement.
+- `intent.step_only: true` makes a capability reachable only as a COMPOSITE step: never resolvable, never offered, no triggers allowed. Every MODEL step that writes content for a composite should be step-only, or it will take plain writing requests from the router.
+- A COMPOSITE declares no `egress`; each networked step does, and the request path shows and checks them all before the first step. Composites may hold TOOL and MODEL steps, not ACTIONs.
+- A spec that writes a file should consider `intent.mood: instruction` (fs.organise, pptx.create_from_markdown): it keeps questions and requests for text away from it, which anti-examples cannot do once a request is closer to an example than to any anti-example.
+
 ## 7. The starter twelve — build exactly these, then stop
 
 Resist building more until the gap detector has evidence.

@@ -204,6 +204,38 @@ p50 818 / p95 2,457 ms.
   imperative asking only for words); the mood reader reads it as a request for text and it
   routes to a model.
 
+## Version 10 — 2026-09-26, Phase 3: `deck.compose` (a changed instrument)
+
+`neg-25` ("make me a presentation about renewable energy") flipped from no capability to
+`deck.compose`, the first COMPOSITE, which the owner chose on 2026-09-26 naming this entry.
+`neg-27` ("give me tips for presenting to a large audience", route model) replaces it in the
+refusal slice and tests the real risk the composite brings: a question about presenting taken
+as a request to make a presentation. Added: `dck-01..03` (new phrasings, dispatch only: running
+one calls a model, and `vesper eval` calls none) and `neg-28` ("summarise the key points of the
+slides in deck.pptx", route model: reading a deck is not making one). 107 entries (70 dispatch,
+37 not). **Not like-for-like with version 9.**
+
+| | Version 9 | Version 10, first run | Version 10, after the two spec fixes |
+|---|---|---|---|
+| Routing accuracy | 92.2% (94/102) | 89.7% (96/107) | 90.7% (97/107) |
+| Recall@1 | 95.5% (63/66) | 92.9% (65/70) | 94.3% (66/70) |
+| **False dispatch** | 0.0% | **0.9%** (`neg-28`) | **0.0%** |
+| Route accuracy | 91.2% (93/102) | 88.8% (95/107) | 89.7% (96/107) |
+| Model answered wrongly | 0 | 1 (`dck-02`) | **0** |
+| Asked to clarify | 6.9% | 7.5% | 8.4% |
+
+**What the first run found.** `neg-28` exposed a real, pre-existing false dispatch:
+`pptx.create_from_markdown` took a request to *summarise* a deck at 0.832 (its example "save
+these headings and bullets as a pptx slide deck" is lexically close). Anti-examples subtract
+only when the request is closer to them than to the best example, so reaching 0.832 would have
+meant copying the entry into the spec: tuning the instrument, refused. The fix is the mechanism
+built for exactly this (fs.organise, Phase 2): `intent.mood: instruction` on
+`pptx.create_from_markdown` (1.1.0) — writing a file is an instruction's job; every `pp-*`
+entry reads as an instruction and still dispatches. It also found `deck.compose`'s five
+examples too thin (`dck-02` scored 0.760 and went to a model); three generic phrasings were
+added. **Both fixes were made after seeing the run.** Remaining failures: 0 wrong, 9 asked
+instead of deciding (including `dck-03` and `neg-28`), 2 known (`path-03`, `neg-06`).
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage
