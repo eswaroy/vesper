@@ -64,6 +64,37 @@ def _normalise(text: str) -> str:
     return " ".join(_EMPHASIS.sub("", text).split())
 
 
+@check("notes_cite_the_paper")
+def notes_cite_the_paper(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """Every claim in the study notes cites a section, and every cited section exists.
+
+    Repairable: the model is told which bullets lack a citation and which titles are wrong.
+    It does not prove a claim is in the section it cites (Phase 5's groundedness model).
+    """
+    from pathlib import Path
+
+    from vesper.capabilities.models.teaching import citation_problems, read_paper
+
+    notes = result.get("markdown")
+    if not isinstance(notes, str) or not notes.strip():
+        return CheckResult.failed("no notes came back", repairable=True)
+    try:
+        _, sections = read_paper(Path(str(params["paper"])).read_text(encoding="utf-8"))
+    except (KeyError, OSError) as error:
+        return CheckResult.failed(f"the paper could not be read: {error}")
+    problems = citation_problems(notes, [section.title for section in sections])
+    if problems:
+        more = f"; and {len(problems) - 8} more" if len(problems) > 8 else ""
+        shown = "; ".join(problems[:8]) + more
+        return CheckResult.failed(
+            f"{shown}. Cite only these sections: " + ", ".join(s.title for s in sections[:40]),
+            repairable=True,
+        )
+    return CheckResult.ok("every claim cites a section the paper has")
+
+
 @check("project_docs_are_grounded")
 def project_docs_are_grounded(
     result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext

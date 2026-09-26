@@ -48,7 +48,10 @@
 # Version 12 (2026-09-27, Phase 3): project.scaffold_docs. Three dispatch entries and three
 # negatives (a question about a repository, advice on a README, editing an existing README).
 # Nothing earlier changed. Not like-for-like with 11.
-version: 12
+# Version 13 (2026-09-27, Phase 3): notes.compose. Four dispatch entries and four negatives (no
+# paper named, a fetch, a search, notes that are not about a paper). Nothing earlier changed.
+# Not like-for-like with 12.
+version: 13
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -74,6 +77,8 @@ capabilities_at_time_of_writing:
   - gh.search_repos  # added in version 11
   - gh.repo_info  # added in version 11
   - project.scaffold_docs  # added in version 12
+  - notes.compose  # added in version 13
+  - paper.fetch  # its first entry (neg-36) in version 13; built in Phase 2
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -963,3 +968,57 @@ Hire two engineers.
     note: >-
       Editing an existing document is not what project.scaffold_docs does: it writes new files
       only and never overwrites. The wish list, not a composite that would skip the file.
+
+  # ---------------------------------------------------------------- version 13: notes.compose
+  # Teaching mode: paper.fetch -> study notes citing sections (model) -> a Word document.
+  # Dispatch only here: running it fetches a paper and calls a model (the live measurement is
+  # in documents/phase-3-state-of-the-build.md, 4.11).
+  - id: ntc-01
+    request: please make me study notes on arXiv 1512.03385
+    expect: {verdict: dispatch, capability: notes.compose}
+    provenance: phase-3-synthetic
+
+  - id: ntc-02
+    request: teach me what https://arxiv.org/abs/2005.11401 is about
+    expect: {verdict: dispatch, capability: notes.compose}
+    provenance: phase-3-synthetic
+
+  - id: ntc-03
+    request: give me a study guide for arxiv 2201.11903
+    expect: {verdict: dispatch, capability: notes.compose}
+    provenance: phase-3-synthetic
+
+  - id: ntc-04
+    request: what does the paper arxiv 1409.0473 contribute
+    expect: {verdict: dispatch, capability: notes.compose}
+    provenance: phase-3-synthetic
+    note: >-
+      A question about a named paper: notes.compose is the only capability that reads the
+      paper before a model answers (a plain model answer would be from memory, unchecked). The
+      notes' "In short" paragraph is printed at once; the document holds the rest.
+
+  - id: neg-35
+    request: explain how residual connections help deep networks
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-3-synthetic
+    note: No paper is named, so notes.compose is never offered (intent.needs); a model answers.
+
+  - id: neg-36
+    request: download arxiv paper 1512.03385 as a pdf
+    expect: {verdict: dispatch, capability: paper.fetch}
+    provenance: phase-3-synthetic
+    note: Fetching a paper is not being taught it; notes.compose must not take it.
+
+  - id: neg-37
+    request: find recent papers about chain of thought prompting on arxiv
+    expect: {verdict: dispatch, capability: arxiv.search}
+    provenance: phase-3-synthetic
+    note: A search names no paper, so notes.compose is not offered.
+
+  - id: neg-38
+    request: write notes about my meeting with the design team
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-3-synthetic
+    note: >-
+      "Notes" without a paper. Neither notes.compose (no paper named) nor a file writer takes
+      it: it is a request for text.

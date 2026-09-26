@@ -3,12 +3,17 @@
 # C45). A TOOL, not a COMPOSITE: fetching, extracting and splitting are deterministic;
 # choosing which sections to read is a model's job over this output, later.
 id: paper.fetch
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
 intent:
   description: Fetch a research paper from arXiv or a PDF link and split it into its titled sections
+  # 1.1.0 (2026-09-27, golden v13, after seeing the run): fetching is an instruction's job. A
+  # question about a named paper ("what does arxiv 1409.0473 contribute") wants its content,
+  # which notes.compose reads and teaches; offered both, the resolver saw two strong fits in
+  # two domains and nothing ran (MULTI_STEP).
+  mood: instruction
   examples:
     - fetch arxiv paper 1706.03762
     - download this arxiv paper and split it into sections
@@ -32,7 +37,10 @@ intent:
     # anything), nor does an address or id alone or inside a pasted log. The address of a
     # PDF triggers too: web.fetch_clean refuses PDFs and its trigger leaves them here
     # ("get the text of <address>.pdf" otherwise scored 0.890 against 0.849, MULTI_STEP).
-    - regex: '(?i)(?:^|[.!?;]\s+)(?:please\s+)?(?:can you\s+)?(?:fetch|get|grab|download|pull|read|split|give me)\s[^\n]{0,60}?(?:arxiv\.org/(?:abs|pdf|html)/|\barxiv:\s*\d{4}\.\d{4,5}|\barxiv\b[^\n]{0,30}?\b\d{4}\.\d{4,5}\b|https?://[^\s]*\.pdf(?:[?#\s]|$))'
+    # 1.1.0 (2026-09-27): not when the request asks for notes or a study guide from the paper
+    # ("give me study notes on arXiv ..."): that is notes.compose's, and two firing triggers
+    # are a bug in the specs.
+    - regex: '(?i)(?![^\n]*\b(?:study\s+notes|notes|study\s+guide)\b)(?:^|[.!?;]\s+)(?:please\s+)?(?:can you\s+)?(?:fetch|get|grab|download|pull|read|split|give me)\s[^\n]{0,60}?(?:arxiv\.org/(?:abs|pdf|html)/|\barxiv:\s*\d{4}\.\d{4,5}|\barxiv\b[^\n]{0,30}?\b\d{4}\.\d{4,5}\b|https?://[^\s]*\.pdf(?:[?#\s]|$))'
 
 input_schema:
   type: object

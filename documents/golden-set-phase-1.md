@@ -289,6 +289,29 @@ with its own measurement rules) and dropping the mood gate (which would let "exp
 repository does" reach a composite that writes files). The candidate is a measured rule in the
 mood reader: a request for a named document *for this project* is a file, not text.
 
+## Version 13 — 2026-09-27, Phase 3: `notes.compose` (a changed instrument)
+
+Four dispatch entries (`ntc-01..04`: making notes, "teach me", a study guide, and a question
+about a named paper, which only `notes.compose` can answer from the paper itself) and four
+negatives: `neg-35` (explain a topic, no paper named → model), `neg-36` (download a paper →
+`paper.fetch`), `neg-37` (a search → `arxiv.search`), `neg-38` (notes about a meeting → model).
+134 entries (89 dispatch, 45 not). Nothing earlier changed. **Not like-for-like with 12.**
+
+| | Version 12 | Version 13, first run | Version 13, after the fix |
+|---|---|---|---|
+| Routing accuracy | 86.5% (109/126) | 85.8% (115/134) | 86.6% (116/134) |
+| Recall@1 | 88.0% (73/83) | 87.6% (78/89) | 88.8% (79/89) |
+| **False dispatch** | 0.0% | 0.0% | **0.0%** |
+| Route accuracy | 85.7% | 85.1% | 85.8% (115/134) |
+| Wrong decisions | 0 | **1** (`ntc-04`) | **0** |
+
+**What the first run found**: "what does the paper arxiv 1409.0473 contribute" scored 0.841 for
+`notes.compose` and 0.819 for `paper.fetch`, two domains, so the resolver called it MULTI_STEP
+and nothing ran. The fix is the general mechanism, not the entry's words: `paper.fetch` 1.1.0
+declares `intent.mood: instruction` (fetching is an instruction's job; a question about a paper
+wants its content). **Made after seeing the run.** `neg-38` asks (0.772 for `deck.compose`, a
+weakness it already had): designed behaviour, nothing runs.
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage
