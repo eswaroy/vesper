@@ -435,3 +435,33 @@ measurement landed in one commit (`documents/phase-4-state-of-the-build.md` 4.5)
 The owner's wish list (plan section 33, rev 4) places Hugging Face downloads and GitHub clones in
 Phase 4 as jobs. `hf.download` (TOOL, 4.6) and `gh.clone` (ACTION, 4.7) each landed with spec,
 handler, checks, tests, golden entries (v16, v17) and a live measurement.
+
+## Phase 4: `social.post_bluesky` (2026-09-27)
+
+Not a tier-1 expansion: the plan's Revision 4 placed "drafting and one-platform publishing" in
+Phase 4 (section 33's table), and the owner chose Bluesky on 2026-09-27. One ACTION, one post, one
+platform, one yes each time; never autonomous, never a second site (Category E).
+
+- **IRREVERSIBLE and ALWAYS_CONFIRM.** A public post can be read, copied or indexed the moment it
+  exists; deleting it later does not take it back. So nothing pre-approves it: `--yes`, a trigger
+  at any autonomy (refused at load, at promotion and at every firing) and a spoken yes
+  (`not_by_voice`) are all refused by the gate itself.
+- **Exactly the person's words**, from a new rule-only source `post_in_request` (pasted after a
+  blank line, the one quoted phrase, or after the colon in "post to bluesky: ..."); never
+  `extract: model`. `content_in_request` was not reused: it drops a quoted phrase containing a `/`,
+  so a post with a link would have lost its text.
+- **The content passes the egress gate at NORMAL** before the gate even asks: a post carrying an
+  identifier, a key or a personal matter is refused with the reason. At most 300 characters and
+  3,000 bytes, counted by code point (never more than Bluesky's graphemes); never cut.
+- **Secrets**: `bluesky_handle` and `bluesky_app_password` (an app password, never the account
+  password), vault only, revealed only as the sign-in body; never returned, printed or traced.
+  The session now tells the executor which secret **names** exist, so a missing one is refused
+  with the command that adds it.
+- **Sending**: `web.post_json`, the guarded twin of `web.get` (the egress gate and a public host
+  first; a redirect on a send is refused, never followed). Sign in, create the record, read it back;
+  `post_is_what_was_confirmed` compares what Bluesky holds with what was confirmed. Never retried
+  (a retry could post twice). Links get link facets (UTF-8 byte offsets).
+- **Measured**: handler against a mock service p50 6.2 / p95 7.2 ms; bsky.social round trips
+  (read-only `describeServer`) 917 ms first, 241 ms after; a post is about 1.4 s plus the service's
+  sign-in. Golden set v18: 162 entries, false dispatch 0.0%, 0 wrong; all six new entries passed on
+  the first run. Not posted live: that needs the owner's account and would publish.

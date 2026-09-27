@@ -37,8 +37,16 @@ def test_the_ladder_is_the_two_free_models_lowest_rung_first():
 
 
 def test_no_model_claims_strong_evidence_without_a_measured_slice():
-    # Strong means measured by vesper on the owner's own slice; nothing has been yet.
-    assert all(record.evidence is not Evidence.STRONG for record in MODELS)
+    # Strong means measured by vesper on the owner's own slice: the note must cite the owner's
+    # blind picks, at least as many as the admission gate needs (23 on 2026-09-27).
+    import re
+
+    from vesper.core.model_registry import MIN_DECIDED
+
+    for record in MODELS:
+        if record.evidence is Evidence.STRONG:
+            picks = re.search(r"owner's blind picks.*? of (\d+)", record.evidence_note)
+            assert picks and int(picks.group(1)) >= MIN_DECIDED, record.executed_id
 
 
 def test_a_record_that_disagrees_with_its_pin_is_reported():

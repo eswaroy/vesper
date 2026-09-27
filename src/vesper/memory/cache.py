@@ -140,7 +140,10 @@ _TRUSTED = (
     "AND coalesce(json_extract(implicit_signals, '$.cancelled'), 0) = 0 "
     "AND id NOT IN (SELECT json_extract(plan_json, '$.cache.source') FROM traces "
     "WHERE route = 'cache' AND ts >= 0 AND (coalesce(explicit_feedback, 0) < 0 "
-    "OR coalesce(json_extract(implicit_signals, '$.re_asked'), 0) = 1))"
+    "OR coalesce(json_extract(implicit_signals, '$.re_asked'), 0) = 1) "
+    # A NULL in a NOT IN list makes the test NULL for every row: the cache would silently
+    # serve nothing. Every hit row names its source today; this keeps it true (audit 2026-09-27).
+    "AND json_extract(plan_json, '$.cache.source') IS NOT NULL)"
 )
 
 

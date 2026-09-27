@@ -41,6 +41,13 @@ tools = [
     "pypandoc_binary>=1.17", # pandoc binary inside .venv
     "pdf2docx>=0.5.13",      # PDF -> DOCX (LibreOffice loses tables). Pulls PyMuPDF (AGPL)
 ]
+# Voice (Phase 4, `vesper voice`), all local. Exact versions: the pinned models were
+# measured with these. The models themselves are pinned by hash in core/speech.py.
+voice = [
+    "faster-whisper==1.2.1",  # speech-to-text on CTranslate2, CPU int8 (MIT)
+    "openwakeword==0.6.0",    # wake word, ONNX (Apache-2.0)
+    "sounddevice==0.5.6",     # the microphone, PortAudio (MIT)
+]
 
 [project.scripts]
 vesper = "vesper.cli.main:main"

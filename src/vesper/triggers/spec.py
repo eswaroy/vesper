@@ -77,6 +77,9 @@ CONDITIONS = frozenset({
 # Things that are never a finished file: a download in progress, an Office lock, a temp file.
 ALWAYS_IGNORED = ("*.crdownload", "*.part", "*.partial", "*.tmp", "*.download", "~$*", ".~lock*")
 MAINTENANCE = frozenset({"retention_preview", "budget", "health", "nightly"})
+# Windows the front door opens for a person who is there (Phase 4, deliverable 8). A ui action
+# changes nothing by itself: whatever the person then asks for passes the gate with them.
+UI_ACTIONS = frozenset({"prompt_overlay"})
 _SCHEDULE = re.compile(
     r"(?:daily (?P<daily>\d{2}:\d{2})"
     r"|weekly (?P<dow>mon|tue|wed|thu|fri|sat|sun) (?P<weekly>\d{2}:\d{2})"
@@ -103,6 +106,7 @@ class Action:
     params: Mapping[str, Any]
     request: str  # the words as the person would type them: the trace's text
     maintenance: str | None = None  # or one of vesper's own read-only reports
+    ui: str | None = None  # or a window for the person who pressed the key (UI_ACTIONS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -307,10 +311,13 @@ def _action(value: Any, status: str, problems: list[str]) -> Action:
         problems.append("action is required")
         return Action(None, {}, "")
     capability, maintenance = value.get("capability"), value.get("maintenance")
-    if (capability is None) == (maintenance is None):
-        problems.append("action names exactly one of capability or maintenance")
+    ui = value.get("ui")
+    if sum(kind is not None for kind in (capability, maintenance, ui)) != 1:
+        problems.append("action names exactly one of capability, maintenance or ui")
     if maintenance is not None and maintenance not in MAINTENANCE:
         problems.append(f"action.maintenance must be one of {', '.join(sorted(MAINTENANCE))}")
+    if ui is not None and ui not in UI_ACTIONS:
+        problems.append(f"action.ui must be one of {', '.join(sorted(UI_ACTIONS))}")
     params = value.get("params") or {}
     if not isinstance(params, Mapping):
         problems.append("action.params must be a mapping")
@@ -325,7 +332,7 @@ def _action(value: Any, status: str, problems: list[str]) -> Action:
                 problems.append(
                     f"template field {{{name}}} is not one of {sorted(TEMPLATE_FIELDS)}"
                 )
-    return Action(capability, dict(params), request.strip(), maintenance)
+    return Action(capability, dict(params), request.strip(), maintenance, ui)
 
 
 def _rate_limit(value: Any, problems: list[str]) -> RateLimit:

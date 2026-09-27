@@ -151,11 +151,19 @@ def _check(specs: list[Any]) -> int:
     return EXIT_FAILED if problems else 0
 
 
+def _action_name(action: Any) -> str:
+    if action.capability:
+        return action.capability
+    if action.maintenance:
+        return f"maintenance.{action.maintenance}"
+    return f"ui.{action.ui}"
+
+
 def _show(spec: Any, store: Any) -> int:
     state = store.state(spec.id)
     print(f"{spec.id}: {spec.description}")
     print(f"  source      {spec.source} {dict(spec.config)}")
-    print(f"  action      {spec.action.capability or 'maintenance.' + str(spec.action.maintenance)}"
+    print(f"  action      {_action_name(spec.action)}"
           f"  ({spec.action.request!r})")  # fmt: skip
     print(f"  autonomy    {state.autonomy or spec.autonomy} (spec {spec.autonomy})")
     print(f"  limits      {spec.rate_limit.max_per_hour}/hour, {spec.rate_limit.max_per_day}/day;"
@@ -230,6 +238,10 @@ def _promote(spec: Any, store: Any, *, up: bool) -> int:
         print(f"{spec.id} is already AUTO.")
         return 0
     target = LADDER[index + 1]
+    if spec.action.ui:
+        print(f"{spec.id} opens a window for you and runs nothing itself: there is nothing to "
+              "promote (what you ask for in it passes the gate with you there).")  # fmt: skip
+        return 0
     evidence = _evidence(spec, store, current)  # the record first: it needs no model loaded
     if evidence:
         print(f"Not promoted: {evidence}.")
@@ -291,8 +303,11 @@ class _Context:
     vector_cache: Any
 
 
-def make_fire(session: Any, *, journal_dir: Path | None = None) -> Any:
+def make_fire(session: Any, *, journal_dir: Path | None = None, ui: Any = None) -> Any:
     """The bus's ``fire``: the request path for a capability, or a report, traced either way.
+
+    ``ui`` maps a ``ui`` action (``triggers/spec.UI_ACTIONS``) to what opens it; only the tray
+    passes one. A window opened for the person writes no trace row: the requests made in it do.
 
     Called on a watcher's or the scheduler's thread, so every call opens its own trace-store
     connection and undo journal (a connection never crosses threads).
@@ -310,6 +325,12 @@ def make_fire(session: Any, *, journal_dir: Path | None = None) -> Any:
         detail = {"id": spec.id, "event": event.kind, "depth": depth, "autonomy": str(level)}
         if spec.action.maintenance:
             return _report(spec, text, detail)
+        if spec.action.ui:
+            opener = (ui or {}).get(spec.action.ui)
+            if opener is None:
+                return Fired(None, "failed", f"nothing here opens {spec.action.ui}")
+            opener(spec, event)
+            return Fired(None, "opened", f"opened {spec.action.ui}")
         capability = session.registry.by_id[spec.action.capability]
         params = {name: render(value, data) for name, value in spec.action.params.items()}
         store = session.store.another()
@@ -388,9 +409,20 @@ class Ambient:
             self.webhook.stop()
 
 
-def start_triggers(session: Any, *, notify: Any = None, webhooks: bool = False) -> Ambient | None:
+def start_triggers(
+    session: Any,
+    *,
+    notify: Any = None,
+    webhooks: bool = False,
+    hotkeys: Any = None,
+    ui: Any = None,
+) -> Ambient | None:
     """Start the sources of every enabled trigger. None when the specs are unusable (fail
-    closed: a half-loaded set would be a trigger without its guards)."""
+    closed: a half-loaded set would be a trigger without its guards).
+
+    ``hotkeys`` (``triggers/hotkeys.HotkeyListener``) registers the enabled HOTKEY triggers;
+    only the tray passes one, with ``ui`` for what a hotkey opens.
+    """
     from vesper.core.notify import toast
     from vesper.triggers.bus import Event, TriggerBus
     from vesper.triggers.scheduler import Scheduler
@@ -404,7 +436,7 @@ def start_triggers(session: Any, *, notify: Any = None, webhooks: bool = False) 
         return None
     store = TriggerStore()
     bus = TriggerBus(
-        specs, store, make_fire(session), notify=notify or toast,
+        specs, store, make_fire(session, ui=ui), notify=notify or toast,
         self_write=journal_writer(session.journal.directory / "journal.sqlite"),
         registry=session.registry,
     )  # fmt: skip
@@ -445,7 +477,16 @@ def start_triggers(session: Any, *, notify: Any = None, webhooks: bool = False) 
             webhook_ids.add(spec.id)
             ports.add(int(spec.config.get("port", 8765)))
         elif spec.source is Source.HOTKEY:
-            skipped.append(f"{spec.id}: hotkeys arrive with the tray (deliverable 8)")
+            if hotkeys is None:
+                skipped.append(f"{spec.id}: hotkeys are registered by `vesper tray` only")
+                continue
+
+            def on_key(trigger_id: str = spec.id) -> None:
+                bus.handle(Event(trigger_id, "hotkey", {"time": time.strftime("%Y-%m-%d %H:%M")}))
+
+            problem = hotkeys.add(str(spec.config["keys"]), on_key)
+            if problem:
+                skipped.append(f"{spec.id}: {problem}")
     scheduler = None
     if schedules:
         scheduler = Scheduler(schedules, store, lambda trigger_id: bus.handle(
@@ -557,6 +598,7 @@ def _approve(store: Any, by_id: dict[str, Any], prefix: str | None) -> int:
                 embedder=session.embedder, executor=session.executor, writer=session.writer,
                 store=session.store, gate=session.gate, journal=session.journal,
                 confirm=AskToConfirm(), entry_point=f"trigger:{spec.id}",
+                surface="terminal",  # the person approving is at this keyboard
                 jobs=session.jobs,
                 preset=Preset(capability, params, f"trigger {spec.id}: approved by the person",
                               {"id": spec.id, "event": event.get("kind"), "approved": run["id"]}),

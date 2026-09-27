@@ -27,11 +27,11 @@ the same typed request does.
 | 3 | Job queue: SQLite, 2 workers, progress, cancel, restart recovery, toast, `vesper jobs` | **done** (section 4.3) |
 | 4 | Trigger bus (file watch, schedule, hotkey, webhook) with the six safety properties; the seven starter triggers at NOTIFY_ONLY | **done** (section 4.4); nothing enabled on the owner's machine |
 | 5 | The exit scenario: a new PDF in Downloads handled unattended | **done** (section 4.5); demonstrated on a scratch folder, off on the owner's machine |
-| 6 | Hugging Face downloads and GitHub clones as jobs | **done**: 6a downloads (section 4.6; large weight files wait for the owner's gate decision), 6b clones (section 4.7) |
-| 7 | Voice: wake word, local STT and TTS, entry point `voice` | next: **needs the owner's yes** on model files |
-| 8 | Tray daemon and hotkey | planned (real OS hooks need the owner's yes) |
-| 9 | Publish to one platform | **needs the owner's choice of platform** |
-| 10 | Confirmation surface by entry point | planned |
+| 6 | Hugging Face downloads and GitHub clones as jobs | **done**: 6a downloads (section 4.6; large weight files through the owner's CDN exception), 6b clones (section 4.7) |
+| 7 | Voice: wake word, local STT and TTS, entry point `voice` | **done** (section 4.8); measured on synthetic speech, the owner's own voice is theirs to try |
+| 8 | Tray daemon and hotkey | **done** (section 4.9); the hotkey is not registered on the owner's machine until they enable it |
+| 9 | Publish to one platform | **done** (section 4.10): Bluesky, the owner's choice; not posted live until the owner adds an app password |
+| 10 | Confirmation surface by entry point | **done** (section 4.11); the exit clause by clause is section 4b |
 
 **Order, and why.** The recommended order is kept. The explorer comes first because every later
 deliverable is debugged with it (plan section 26: "build this at Phase 4, not month nine").
@@ -520,6 +520,283 @@ explained it; **`vesper undo` took all three back**. Golden set **v17** (156 ent
 found a false dispatch of my own, fixed after the run, `documents/golden-set-phase-1.md`): false
 dispatch 0.0%, routing 84.0%, route accuracy 83.3%, 0 wrong decisions.
 
+### 4.8 Voice (deliverable 7)
+
+*Code: `core/speech.py` (the pinned models, `setup_models`, `verify_models`, `Transcriber`,
+`Speaker`), `core/voice.py` (`WakeWord`, `utterance`, `VoiceLoop`, `VoiceConfirm`,
+`VoiceChooser`, `spoken_reply`, `yes_or_no`), `cli/voice.py` (`vesper voice [setup|check|bench]`,
+`Microphone`), `eval/voice_bench.py`, `safety/confirm.py` (`SPOKEN_ENTRY_POINTS`,
+`NOT_BY_VOICE`, `decide(..., spoken=)`), `core/orchestrator.py` (the entry point passed to the
+gate), `pyproject.toml` (optional group `voice`). Tests: `test_voice.py` (46), plus
+`test_confirm.py` (1) and `test_request_path.py` (2). Models in `tools/models/` (not in git).*
+
+**What the owner approved (section 3), as built.** The owner's two wake-word models and
+openWakeWord's two feature models sit in `tools/models/wakeword/` (`SOURCE.txt` records each
+file's size, SHA-256 and origin); `Systran/faster-whisper-base.en` at commit `3d3d5dee` sits in
+`tools/models/stt/faster-whisper-base.en/<commit>/`, fetched by `vesper voice setup` through
+`web.download` (the egress gate on every hop, the owner's Hugging Face CDN exception) and pinned
+file by file: `model.bin` by the Hub's LFS SHA-256, the three small files by their git blob ids at
+that commit. **Every one of the eight files is checked against its pin before it is loaded, every
+time**; a file that differs is refused, never loaded. `model.bin` is a CTranslate2 file, not a
+pickle. The GitHub-hosted feature models are placed by hand: GitHub's release downloads redirect
+to a signed storage address the gate refuses, and the release publishes no checksum, so they
+were fetched twice over HTTPS, found identical, and pinned on first use (trust on first use,
+recorded as such). Text-to-speech is Windows' own SAPI voice through one long-lived Windows
+PowerShell process (`KNOWN_BINARIES`), the words passed as stdin data to a fixed script.
+
+**Decisions (owner's delegation):**
+
+- **A front end, not a capability** (plan section 33): a spoken request is `run_request` with
+  `entry_point = voice`, the same gates, trace, router and wish list. The trace records the
+  transcribed words, exactly as for a typed request; **audio is never stored or sent**: each
+  80 ms block is scored and dropped, an utterance lives in memory only until it is transcribed.
+  Nothing listens unless `vesper voice` is running; nothing starts it.
+- **Off the request path**: the wake-word model runs on every block (below); speech-to-text runs
+  only after the wake word; the request starts when the words are ready.
+- **An utterance** ends after 0.8 s of silence following speech, at 12 s, or (no speech within
+  4 s of the wake word) is nothing. The wake word's own tail is stripped from the words ("Vesper,
+  convert ..." is "convert ..."); a turn that is only the wake word is nothing.
+- **vesper never hears itself**: after every line it speaks, the microphone's queued blocks are
+  dropped (`drain`), so its own question or answer is never taken as a request or an answer.
+- **Never confirmed by voice alone, enforced in the gate**: `settle(..., entry_point="voice")`
+  declines an IRREVERSIBLE or ALWAYS_CONFIRM decision without asking at all (answer
+  `not_by_voice`, outcome `declined`, "type the request at the vesper prompt"), for the upfront
+  gate and every mid-chain step gate.
+- **Every spoken dispatch asks** (`decide(..., spoken=True)`), found by the measurement below: a
+  mis-heard request can route to another capability, and the transcription's confidence does not
+  say when. The heard words are read back with what will run ("I heard: convert report.pdf to
+  word. That runs doc convert. Go ahead?"), the full plan printed on screen; a clear yes runs it,
+  anything else twice is a no. A request answered by a model or noted on the wish list runs
+  nothing and is not asked. This is the strict reading of "a spoken request does what the same
+  typed one does": it may cost a spoken yes, never a different action.
+- **Read-back on low confidence** as well (the owner's requirement), before anything else: the
+  mean token probability below `READ_BACK_BELOW`; words already confirmed are not read back twice.
+- **Two capabilities too close** are read out as "1, doc convert; 2, ..." and the person says a
+  number; a no or silence declines, as the terminal's chooser does.
+- **Spoken replies are short** (`spoken_reply`): the status in words, a model's answer up to 400
+  characters with code blocks replaced by "(code shown on screen)"; the screen shows everything.
+
+**Measured** (on battery, so timings are upper bounds). `vesper voice bench`: Windows' three
+SAPI voices (David, Zira, Hazel) read every golden request that is one line of at most 25 words
+(156 of them: pasted tracebacks and code are typed, never said), the pinned model transcribes
+each, and each transcription is resolved exactly as the typed words are. **This is synthetic
+speech, clean and evenly paced: an upper bound, never the owner's voice in their room.**
+
+| Measure | Result |
+|---|---|
+| Spoken routes like typed | **363/468 (77.6%)**, identical over two full runs |
+| Of the 105 that changed | **75 lost a dispatch** (the spoken words asked or were noted instead: the safe direction; file names heard as "report PDF", identifiers and error text spoken aloud), 27 moved between non-dispatch verdicts, **3 dispatched where the typed words did not: all `wtx-02`, and to its golden capability `fs.write_text`** (the typed words asked to clarify). **No spoken request dispatched to a wrong capability** |
+| Transcription | 252/468 word for word; word error rate 15.3%; p50 0.7-1.7 s, p95 1.8-1.9 s per request (two runs, battery), 0.2-0.3x real time |
+| Confidence | does **not** separate: changed routes up to 0.87 (median 0.66), unchanged median 0.71. Read-back below 0.50 / 0.60 / 0.70 / 0.75 catches 3 / 24 / 66 / 96 of 105 changed, for 6 / 30 / 153 / 258 of 363 needless read-backs. Chosen: **0.60** (8% needless); safety rests on every spoken dispatch asking, not on this cut |
+| Wake word | **18/18** detections ("vesper" and "hey vesper", three voices, three speaking rates, after a second of quiet-room noise); **0 false wakes over 32 minutes** of request audio |
+| Listener cost | p50 2.8-3.4 ms, p95 9.5 ms per 80 ms block: **5-6% of one core** (i7-1195G7). Nearly all of it is openWakeWord's feature models (14.6 ms of a block in one noisy measurement; the two wake models 0.4 ms). Model load 5.5 s cold, STT load 0.9-2.6 s |
+| Battery | not measured: the always-on cost is the core share above; a watt figure needs a longer session on the owner's machine |
+| Gate | a typed conversion that runs without asking asks when spoken; a spoken IRREVERSIBLE request is declined with `not_by_voice` and nobody is asked (end to end, `test_request_path.py`) |
+
+The exit's third clause ("a spoken request does what the same typed one does") holds in the
+strict sense for synthetic speech: no spoken request did something the typed one would not
+without the person hearing what was heard and saying yes. How often the owner's own voice is
+heard right is the owner's measurement (section 9a).
+
+Suite at this commit: **2,284 passed, 4 skipped, 0 failed**; `vesper eval` unchanged (v17, 156
+entries: routing 84.0%, false dispatch 0.0%, route accuracy 83.3%, 0 wrong). A correction: the
+previous commit's message (`1ac7be7`) said 2,235 passed; its confirming run, which finished
+afterwards, was 2,234 passed and 1 failed, the stage-4 timing test on battery (known, never
+loosened).
+
+### 4.9 The tray daemon and the hotkey (deliverable 8)
+
+*Code: `cli/tray.py` (`vesper tray`, `TrayState`, `VoiceHost`, `startup_command`),
+`cli/tray_icon.py` (`TrayIcon`, ctypes), `cli/overlay.py` (`PromptWindow`, `OverlayController`,
+`RequestRunner`, `ThreadOutput`, `Copied`, `compose`, `WindowConfirm`, `WindowChooser`),
+`triggers/hotkeys.py` (`parse`, `HotkeyListener`, `Win32Hotkeys`), `triggers/spec.py` (the `ui`
+action kind), `triggers/bus.py` (outcome `opened`), `cli/triggers.py` (`start_triggers(hotkeys=,
+ui=)`, `make_fire(ui=)`, promote), `cli/request.py` (`run_in_session(entry_point=)`), the spec
+`hotkey_clipboard_prompt.yaml` (now active, still disabled). Tests: `test_tray.py` (35).*
+
+**Decisions (owner's delegation):**
+
+- **One process, four threads, one session owner.** SQLite connections never cross threads, so
+  `RequestRunner` opens the session *on* its own thread and runs every request the tray is given
+  (the window's and voice's), one at a time, each with its own entry point and its own way of
+  asking. The Tk window lives on the main thread; the icon and the hotkey each run their own
+  Win32 message loop; the job workers and triggers start from the session thread with their own
+  connections, as at the prompt.
+- **`RegisterHotKey`, never a keyboard hook.** A low-level hook (the `keyboard` package,
+  AutoHotkey) would see every key pressed in every program; `RegisterHotKey` receives only the
+  one combination. A combination must have a modifier other than shift (a plain or shift-only key
+  would take ordinary typing from every program); `MOD_NOREPEAT` so holding it fires once. A
+  combination another program holds is reported and left alone. **Registered only by `vesper
+  tray`, only for an enabled HOTKEY trigger, released when the tray stops.** Not registered on
+  the owner's machine: `hotkey.clipboard_prompt` ships disabled (section 9a).
+- **The hotkey's action is a window, so a third action kind, `ui`.** `action: {ui:
+  prompt_overlay}` opens the prompt window and runs nothing itself; whatever the person asks in it
+  passes the gate with them there. The bus still applies the kill switch, enabled, and the rate
+  limit (60 an hour); the outcome is `opened`, with no notification and no trace row of its own
+  (each request made in the window has its row). Its autonomy governs nothing, so `promote` says
+  there is nothing to promote.
+- **What was copied: read once, shown, included only when ticked.** The clipboard is read when
+  the hotkey opens the window, never polled or watched; its first line is shown with secrets
+  masked by the redactor; it joins the request (typed words, a blank line, the copied text,
+  exactly as if pasted at the prompt) only while "include what you copied" is ticked. Over 20,000
+  characters it is refused rather than cut: a cut copy misleads. Opened from the menu, nothing
+  copied is offered.
+- **The window's questions.** The gate's full plan (`print_gate`) with Go ahead / No; the top
+  three as buttons when two capabilities are too close; no answer in ten minutes is a no. A
+  keyboard and a screen are there, so this surface may confirm what always asks, as the terminal
+  does (voice may not; deliverable 10 writes these surfaces down per entry point).
+- **Output per thread.** The request path prints its report and streams answers to stdout and
+  stderr; `ThreadOutput` sends the request thread's writes to that request's window and
+  everything else to the console. **Without a console (`pythonw`) nothing is written anywhere**:
+  a log file would hold request text outside the encrypted trace store.
+- **Relative file names** are looked for in the tray's working folder, and the window says which
+  folder that is; a name not found there is a question, as at the prompt.
+- **Nothing at sign-in.** `vesper tray --startup-command` prints the Startup-folder shortcut to
+  make (`pythonw.exe -m vesper.cli.main tray`); vesper never creates or removes it.
+- **Voice in the tray** is `VoiceHost`: on only between Start listening and Stop listening, the
+  same loop as `vesper voice`, its requests through the same request thread with `entry_point =
+  voice` (so the gate's voice rules hold); there is no screen plan there, only the spoken one.
+
+**Measured** (on battery; scratch home, never the real store). Live smoke runs of the whole tray:
+the icon added, retitled and removed (3 ms to stop); the window opened and took "extract the text
+from missing-file.pdf", which came back in the window as a question (nothing ran, no model), with
+its trace id. Load **3.7-3.8 s warm, 10.5 s cold** (embedder, registry, triggers, workers).
+**Hotkey to window shown: p50 54 ms, max 84 ms** (20 firings through the real bus and the
+window's 50 ms event pump; the key press itself is Windows'). **Idle: 1.7% of one core** over 30
+s (the job workers' polling, the trigger watchers, the window's pump). 35 tests with fakes: the
+key parser and its refusals, the listener (callbacks, refusals, a raising callback), the `ui`
+action through the real bus (opened, nothing announced, kill switch), start_triggers registering
+only an enabled hotkey and only for the tray, the copied-text rules, per-thread output, the
+request thread (one session thread, entry points, failures, a session that cannot open), the
+window's one-at-a-time rule, questions timing out to no, the menu and tooltip, the kill switch
+from the menu, and the startup text. **Not run live: a real global hotkey** (an OS hook: the
+owner's yes first, section 9a).
+
+Suite at this commit: **2,318 passed, 4 skipped, 1 failed**: the stage-4 timing test on battery
+(median 13.6 ms against its 10 ms budget; it passed at deliverable 7, and nothing it times
+changed here). Known, never loosened. `vesper eval` unchanged (v17: routing 84.0%, false
+dispatch 0.0%, route accuracy 83.3%, 0 wrong).
+
+### 4.10 Publishing to one platform: `social.post_bluesky` (deliverable 9)
+
+*Code: `capabilities/actions/bluesky.py` (`PostAction`, `PostPlan`, `PostChange`, `plan_post`,
+`link_facets`, `post_egress`), spec `actions/social_post_bluesky.yaml`, `capabilities/tools/web.py`
+(`post_json`), `core/parameters.py` (`post_in_request`), `capabilities/spec.py` (the source and the
+`posted` display), `verify/checks/actions.py` (`post_is_what_was_confirmed`), `cli/request.py` (how
+a post is shown), `cli/session.py` (secret names to the executor), fixture
+`tests/fixtures/bluesky/get_record.json`, golden set v18. Tests: `test_bluesky.py` (26).*
+
+**Decisions (owner's delegation; the platform was the owner's choice):**
+
+- **IRREVERSIBLE and ALWAYS_CONFIRM**, `reversible: false`. A public post can be read, copied or
+  indexed the moment it exists, and deleting it does not unsay it. So nothing pre-approves one:
+  `--yes` (the gate), a trigger at any autonomy (`check_against` at load, promotion and firing) and
+  a spoken yes (`not_by_voice`) are refused. The gate's undo line says "some of it cannot be
+  undone", and the result says vesper cannot take a post back.
+- **Exactly the person's words.** A new rule-only source, `post_in_request`: the text after a
+  blank line (so the tray window's "include what you copied" works), else the one double-quoted
+  phrase, else what follows the colon in "post to bluesky: ...". Two quoted phrases or none are a
+  question. Never `extract: model`: a public post is never a model's reading of a request.
+  `content_in_request` was not reused because it drops a quoted phrase containing a `/`.
+- **The content is checked before anyone is asked**: the plan runs the text through the egress
+  gate at NORMAL and refuses anything above (identifiers, keys, personal matters), with the kinds
+  found and no override; a public post is the most public egress there is. At most 300 characters
+  and 3,000 bytes, counted by code point (never more than Bluesky's grapheme count); never cut.
+- **What the gate shows**: `post publicly to Bluesky as @handle (N characters): "the words"`, and
+  under `sends`, the post and the sign-in to bsky.social.
+- **Apply**: sign in with the app password, create the one record, read it back;
+  `post_is_what_was_confirmed` compares what Bluesky holds with what was confirmed. A read-back
+  failure still reports the post's address (the post exists). **Never retried**: a retry could post
+  twice. Links become clickable through link facets (UTF-8 byte offsets); nothing else is added.
+- **`web.post_json`**, the guarded twin of `web.get`: the address through the egress gate and the
+  public-host check, **a redirect on a send refused, never followed**, a capped JSON answer. The
+  body is not gate-checked there (it carries the service's own credentials); the caller checks
+  its content first.
+- **Secrets** `bluesky_handle` and `bluesky_app_password` (an app password, never the account
+  password): vault only, revealed only as the sign-in body, never in the result, the output or the
+  trace; the session token is dropped with the client. **A general fix**: the session now gives
+  the executor the stored secret *names*, so a capability that needs a secret is refused with
+  `vesper secrets set <name>` rather than failing closed for everyone (no capability needed one
+  before this).
+- **Kept away**: `mood: instruction`, and anti-triggers on the instruction part only (drafting,
+  composing, suggesting, proofreading; deleting, editing, scheduling), so the post's own words
+  cannot trip them.
+
+**Measured.** Handler against a mock service: **p50 6.2 ms, p95 7.2 ms** (40 runs, battery).
+bsky.social, read-only `describeServer`, 10 calls: 917 ms first (connection and TLS), then p50
+241 ms, max 310 ms, so a post is about 1.4 s plus the service's own sign-in time
+(`cost_model` 1,500 / 4,000 ms, stated as such). **Not posted live**: that needs the owner's app
+password and would publish (section 9a item 5). Golden set **v18** (162 entries): routing 84.6%,
+false dispatch 0.0%, route accuracy 84.0%, 0 wrong; all six new entries (`pub-01..03`, `neg-49..51`)
+passed on the first run and nothing was changed after it. 26 tests: the words' rules, the plan's
+refusals (empty, too long, an email, a card number, a missing or malformed handle), link offsets
+with an emoji, the three calls and their bodies, the app password never in the result, a failed
+sign-in posting nothing, a redirected send refused, a read-back mismatch and a failed read-back,
+a private address refused, the gate (never pre-approved, never by voice), a trigger refused in AUTO,
+and the whole request path (posted only after a yes; a no sends nothing; a missing app password
+names the command; drafting, a how-to, another site and deleting never publish).
+
+Suite at this commit: **2,344 passed, 4 skipped, 1 failed**: the stage-4 timing test again, on
+battery (nothing under `safety/` changed). Known, never loosened.
+
+### 4.11 The confirmation surface by entry point (deliverable 10)
+
+*Code: `safety/confirm.py` (`Surface`, `SURFACES`, `surface_for`, `settle(..., surface=)`),
+`core/orchestrator.py` (the surface resolved once per request, used by the upfront and every
+mid-chain gate, recorded as `side_effect_detail.gate.surface`; `run_request(..., surface=)`),
+`cli/triggers.py` (approving a proposal asks at the terminal), `memory/explorer.py` (the surface
+line). Tests: `test_surfaces.py` (22).*
+
+**One table the gate reads.** Before this, the rules were spread over the terminal's prompt, the
+voice rules and the trigger bus. Now every entry point has one declared surface:
+
+| Entry point | Surface | Can ask | May confirm what always asks | Every dispatch asks |
+|---|---|---|---|---|
+| `cli`, `shell` | terminal: the full plan printed, y to go ahead | yes | yes | no |
+| `hotkey` (the tray window) | window: the full plan shown, Go ahead / No | yes | yes | no |
+| `voice` | spoken: the heard words read back | yes | **no** (`not_by_voice`) | **yes** |
+| `api`, `schedule`, `trigger:<id>`, `import:<source>` | nobody | no | no | no |
+| anything else | nobody (**fail closed**) | no | no | no |
+
+Where nobody can be asked, `ask` is **never called**, whatever a caller passes: only what `--yes`
+may cover runs pre-approved (a trigger at AUTO), and the rest is declined (`no_terminal`). A
+trigger's own semantics are unchanged (NOTIFY_ONLY a dry run, CONFIRM a proposal, AUTO
+pre-approved). **`vesper triggers approve` names the terminal explicitly** (`surface="terminal"`):
+the entry point stays `trigger:<id>` on the trace, and the question is put to the person at the
+keyboard. Every gate row now records its surface, and `vesper trace` shows it.
+
+**Why this shape (owner's delegation).** A front door added later (the planned `api`, an editor
+plugin) takes a row of this table and cannot forget a rule: a test fails if a fixed entry point
+has none, and an unknown one can ask nobody. The voice rules of deliverable 7 are now two
+columns of the table rather than special cases.
+
+**Measured.** 22 tests: every entry point's answer to a CONFIRM and an ALWAYS decision, with a
+real `ask` that records whether it was called (it never is where nobody can be asked); `--yes`
+everywhere (covers CONFIRM, never ALWAYS); every fixed entry point declared; approval at the
+terminal; and a request through `run_request` from the window, declined there, with `surface:
+window` on its stored row. The gate's cost is unchanged (a dict lookup per request).
+
+Suite at this commit: **2,367 passed, 4 skipped, 0 failed** (the stage-4 timing test passed this
+run). `vesper eval` unchanged (v18: 162 entries, routing 84.6%, false dispatch 0.0%, route accuracy
+84.0%, 0 wrong).
+
+## 4b. The Phase 4 exit, clause by clause (2026-09-27)
+
+| Exit clause (plan section 36, Revision 4) | Where it stands |
+|---|---|
+| A new PDF in Downloads gets indexed and renamed without the owner doing anything | **Built and demonstrated** on a scratch folder at AUTO (section 4.5). On the owner's machine `downloads.new_pdf` is enabled at **NOTIFY_ONLY** (the owner's decision, section 3). It becomes unattended when the owner promotes it: CONFIRM, then AUTO, each after 10 clean firings (`vesper triggers promote downloads.new_pdf`). **Owner-only** |
+| The owner can explain exactly why any decision was made | **Met**: `vesper trace --explain` and `:why` from stored columns only (section 4.1), now including session references, trigger firings, planned changes, queue waits and the confirmation surface |
+| A spoken request does what the same typed one does | **Met in the strict sense on synthetic speech** (section 4.8): no spoken request dispatched a wrong capability, and every spoken dispatch is read back and confirmed. How often the owner's own voice is heard right is the owner's measurement (section 9a item 6) |
+
+### 4.12 The second Phase 3 audit, landed on this branch (2026-09-27)
+
+The owner asked for Phase 3 to be checked end to end. It is recorded where it belongs,
+`documents/phase-3-state-of-the-build.md` section 4.13: every Phase 3 feature ran live again with
+today's models (all verified), and six defects were fixed here on `phase-4`. Four were in
+the cost governor's accounting (billed failures, cumulative caps, the output bound sent to paid
+providers, `vesper cost` by the model paid), one in the extractor (enum values), and one in
+`hf.search` (an ordinary query found nothing). Tests: `test_phase3_audit.py` (17).
+
 ## 5. Mistakes made in Phase 4, and the guard each now has
 
 | # | Mistake | Guard |
@@ -530,6 +807,9 @@ dispatch 0.0%, routing 84.0%, route accuracy 83.3%, 0 wrong decisions.
 | 8 | A live `vesper models install` on the scratch home wrote into the **real** `tools/models/`: the scratch home's `tools/` is a junction to the repo's | Found at once in the command's own output; the 0.5 MB test model (my artifact, minutes old) was checked and sent to the Recycle Bin. Rule (CLAUDE.md): never run anything that writes into `tools/` on a scratch home |
 | 7 | My own spec's anti-example was the golden entry's exact words (written before the entry, but identical), which would have let the entry pass by copying | Found reading the match scores; replaced by a general phrasing; the capability-authoring skill now says never copy a golden entry into a rule or example |
 | 6 | Backslashes through heredoc edit scripts twice more (YAML regexes in the starter specs, which happened to come out right, and a `\n` anchor, which the assertion refused), and once more in 6a: a Windows-style `<folder>\name` in a handover paragraph became a line break, caught only by reading the result | The rule, now without exception, and for documents too: **any edit whose old or new text contains a backslash uses the Edit or Write tool**; control-character scans still run before each commit |
+| 10 | Backslashes through Python edit scripts three more times in deliverable 7: git's blob header `"\0"` became a real NUL byte in `core/speech.py`, the wake-word regex's `\b` became a backspace, and `.venv\Scripts\vesper.exe` in this file's command block became four vertical tabs (mistake 1 exactly) | All found by the control-character scan straight after; both lines rewritten with **no backslash at all** (`bytes(1)` for the zero byte, `[^a-z]` classes and a lookahead in the regex). The rule stands without exception; where a backslash is avoidable, it is avoided |
+| 12 | In deliverable 8, once more: an edit script carried `"\n"` inside two strings of `cli/overlay.py`, and each became a real line break (the file would not compile) | Caught by reading the result before running anything; both lines rewritten with the Edit tool. The memory note now says: search the script for a backslash before running it |
+| 11 | The first read-back design trusted the transcription's confidence to catch a mis-hearing | The full voice bench showed it cannot (changed routes scored as high as correct ones); every spoken dispatch now asks with the heard words read back (section 4.8). Measured before shipping, not after |
 | 5 | A job-store method named `list` shadowed the builtin inside the class body, so `list[str]` annotations below it failed at import | Caught by the first import (every test errored at collection); renamed `recent` |
 | 4 | Regex backslashes in a heredoc edit script again (the noun-phrase pattern) | The script's own assertion refused it before anything was written; regex lines are edited with the Edit tool only |
 | 2 | Migration 9 built its append-only trigger from `TRACE_COLUMNS`, which silently grows: adding migration 10's column would have made migration 9 reference a column that did not exist yet on an older store | Caught while writing migration 10; migration 9 is pinned to its own column set (its SQL is unchanged), and every later migration names its own |
@@ -561,6 +841,13 @@ dispatch 0.0%, routing 84.0%, route accuracy 83.3%, 0 wrong decisions.
 
 At the prompt: `:why` (the last request) or `:why 8f3a2b`.
 
+```powershell
+.venv\Scripts\vesper.exe voice setup    # the pinned speech-to-text model, once (145 MB)
+.venv\Scripts\vesper.exe voice check    # every pinned file, and a microphone
+.venv\Scripts\vesper.exe voice          # say "vesper" or "hey vesper", then the request
+.venv\Scripts\vesper.exe voice bench    # spoken golden requests, synthetic SAPI speech
+```
+
 ## 9a. What only the owner can do next
 
 1. The Phase 2 daily-use window (2026-09-28 to 2026-10-11, judged 2026-10-12): `vesper usage
@@ -576,28 +863,43 @@ At the prompt: `:why` (the last request) or `:why 8f3a2b`.
 5. Before publishing goes live (deliverable 9): create a Bluesky **app password** (Settings,
    Privacy and security, App passwords) and store it with `vesper secrets set bluesky_app_password`
    (and your handle with `vesper secrets set bluesky_handle`); vesper never asks for it in chat.
+6. **Try voice in your own voice** (the bench is synthetic speech): `vesper voice check`, then
+   `vesper voice`, say "vesper" and a request you would type. Every request that would run
+   something asks first, reading back what it heard; say "no" if it misheard. Note how often it
+   hears you right and how often "vesper" wakes it by mistake; those are the numbers the bench
+   cannot give (section 4.8). The models are already in place; nothing listens until you run it.
+7. **The tray and the hotkey** (section 4.9): `vesper tray` works as it is (no hook: the icon and
+   the window only). The hotkey Ctrl+Alt+Space is a global OS hook, so it is yours to switch on:
+   `vesper triggers enable hotkey.clipboard_prompt`, then start `vesper tray`; it is registered
+   only while the tray runs. To start the tray at sign-in, `vesper tray --startup-command` prints
+   the shortcut to make; vesper never adds it.
 
 ## 10. What the next session builds
 
-Deliverable 7, voice (plan section 33's table, Revision 4): a wake-word listener off the request
-path (the owner's `.onnx` models, "vesper" and "hey vesper"), local speech-to-text, local
-text-to-speech (Windows SAPI first), entry point `voice`, read-back on low confidence, and
-IRREVERSIBLE or ALWAYS_CONFIRM never confirmed by voice alone. **It needs the owner's yes first**
-(section 9a): the wake-word files' names, sizes and hashes, and the speech model's size, licence
-and hash, go in the question. Until then, deliverable 8 (the tray daemon and hotkey, built and
-tested with fakes, no real OS hook registered) and deliverable 10 (the confirmation surface per
-entry point) can proceed.
+**Every Phase 4 deliverable is built** (section 1). What remains of Phase 4 is the owner's
+(section 9a): promoting `downloads.new_pdf` on its record, trying voice in their own voice,
+switching on the hotkey, and adding a Bluesky app password (the first real post will be the live
+measurement of `social.post_bluesky`). The Phase 2 daily-use window and the Phase 3 items
+(20 `vesper compare` picks, the triage labelling session) are still open too.
+
+The next session should: (1) re-verify the baseline (`pytest`, `ruff`, `vesper capabilities check`,
+`vesper triggers check`, `vesper eval`); (2) with the owner, merge `phase-4` into `main` by pull
+request once they have read this file (never commit to `main` directly); (3) read the plan's
+Phase 5 (corpus and retrieval) and its skill (`retrieval-corpus`) before writing any Phase 5
+code, starting a new running handover `documents/phase-5-state-of-the-build.md`. Nothing from
+Phase 5 is built early.
 
 ## 9. Starting a new session from this file
 
 > You are continuing **vesper** Phase 4 on branch `phase-4` (Windows 11, Python 3.12, `.venv`).
 > Read, in order: `documents/phase-4-state-of-the-build.md` (this file: what is done, the
 > decisions, what is next), `CLAUDE.md`, the `vesper-guardrails` skill, then the skill the
-> routing table in `.claude/skills/README.md` names for the next deliverable. Verify the
-> baseline yourself (`pytest`, `ruff check .`, `vesper capabilities check`, `vesper eval`)
-> before changing anything, and continue with the first deliverable in section 1 not marked
-> done (section 10 says what it needs). Section 9a is what only the owner can do: do not wait
-> on it, but ask before voice files, speech-model downloads, the publish platform, and any real
-> watcher or OS hook. Commit as `eswaroy <rangaeswar890@gmail.com>` with explicit paths only,
+> routing table in `.claude/skills/README.md` names for the next step. Verify the baseline
+> yourself (`pytest`, `ruff check .`, `vesper capabilities check`, `vesper triggers check`,
+> `vesper eval`) before changing anything. All ten Phase 4 deliverables are built (section 1);
+> section 10 says what comes next (the merge to `main` by pull request with the owner, then
+> Phase 5's reading, nothing built early). Section 9a is what only the owner can do: do not wait
+> on it, but ask before enabling any trigger or hotkey, registering any OS hook or startup entry,
+> posting anything, or downloading any model. Commit as `eswaroy <rangaeswar890@gmail.com>` with explicit paths only,
 > never stage `capabilities_improvements.txt`, `cap's and their (commands)`, `run.txt` or
 > `wakeupword/`, no `Co-Authored-By` trailer, and push `phase-4` after each deliverable.

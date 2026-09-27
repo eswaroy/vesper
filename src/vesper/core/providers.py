@@ -23,12 +23,19 @@ _FIXED_FIELDS = frozenset({"model", "messages", "stream", "stream_options"})
 class ProviderError(Exception):
     """A provider call failed. ``partial_text`` is whatever was already streamed."""
 
-    def __init__(self, provider: str, kind: str, message: str, *, partial_text: str = "") -> None:
+    def __init__(
+        self, provider: str, kind: str, message: str, *, partial_text: str = "",
+        billed: bool = False,
+    ) -> None:  # fmt: skip
         super().__init__(f"{provider}: {message}")
         self.provider = provider
         # http_<status> | timeout | connection | stream_error | bad_response | empty_response
         self.kind = kind
         self.partial_text = partial_text
+        # The provider had accepted the request (HTTP 200) before it failed, so it generated,
+        # and billed, tokens: a stream that broke, timed out or produced only hidden reasoning.
+        # The cost governor charges such a call (governor.billed_failures).
+        self.billed = billed
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,9 +89,12 @@ def stream_chat(
     ttft_ms: float | None = None
     usage: Mapping[str, Any] | None = None
     finish_reason: str | None = None
+    accepted = False  # the provider answered 200: from here on, a failure was billed
 
     def fail(kind: str, message: str) -> ProviderError:
-        return ProviderError(config.name, kind, message, partial_text="".join(pieces))
+        return ProviderError(
+            config.name, kind, message, partial_text="".join(pieces), billed=accepted
+        )
 
     try:
         with client.stream(
@@ -99,6 +109,7 @@ def stream_chat(
                     f"http_{response.status_code}",
                     f"HTTP {response.status_code}: {_error_detail(response)}",
                 )
+            accepted = True
             for line in response.iter_lines():
                 waited = time.perf_counter() - started
                 if ttft_ms is None and waited > config.first_token_timeout_s:

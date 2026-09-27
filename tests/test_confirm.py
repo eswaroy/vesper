@@ -11,6 +11,7 @@ from vesper.safety.confirm import (
     NOT_ASKED,
     PRE_APPROVED,
     REJECTED,
+    SPOKEN_REASON,
     decide,
     settle,
 )
@@ -67,6 +68,14 @@ def test_words_that_ask_for_more_than_the_capability_does_are_named():
     )
     assert decision.reversible  # what the capability does is reversible
     assert "nothing of yours changes" in decision.undo
+
+
+def test_every_spoken_dispatch_asks_but_can_still_be_approved():
+    """Voice (Phase 4): a mis-heard request can route elsewhere, so a spoken one always asks."""
+    decision = gate_for(spec(), spoken=True)  # a TOOL that would not ask when typed
+    assert decision.required and not decision.always
+    assert decision.reasons == (SPOKEN_REASON,)
+    assert not gate_for(spec()).required
 
 
 def test_irreversible_capabilities_always_ask():
