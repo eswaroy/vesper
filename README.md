@@ -283,6 +283,24 @@ Nothing listens unless `vesper voice` is running.
 The wake-word models are placed by hand in `tools/models/wakeword/` (`SOURCE.txt` there lists
 each file's hash); every model file is checked against its pinned hash before it is loaded.
 
+## Keep it in the tray
+
+`vesper tray` keeps one warm vesper in the notification area: the job workers, your enabled
+triggers, a prompt window, and voice when you switch it on. Left-click the icon for the prompt
+window; right-click for the menu (pause or resume triggers, start or stop listening, quit). The
+window takes a request like the prompt does, and asks its questions in the window.
+
+The hotkey **Ctrl+Alt+Space** opens the window on what you copied: it shows the first line
+(passwords and keys masked) and includes it after your words only while its box is ticked. The
+clipboard is read when you press the key, never watched. The hotkey is a trigger you enable, and
+only the tray registers it:
+
+```powershell
+.venv\Scripts\vesper.exe triggers enable hotkey.clipboard_prompt
+.venv\Scripts\vesper.exe tray                    # the icon; Quit in its menu, or Ctrl+C
+.venv\Scripts\vesper.exe tray --startup-command  # how to start it at sign-in (you add it)
+```
+
 ## Everyday commands
 
 ```powershell

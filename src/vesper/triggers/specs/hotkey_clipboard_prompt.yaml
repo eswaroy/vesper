@@ -1,15 +1,18 @@
 # Hotkey Ctrl+Alt+Space: a prompt on the clipboard's contents (plan section 7, starter 6).
+# Registered only by `vesper tray`, and only once enabled (`vesper triggers enable
+# hotkey.clipboard_prompt`): a global hotkey is an OS hook, so it is the owner's choice.
+# The action opens the prompt window (a `ui` action): it runs nothing by itself, and what is
+# asked in the window passes the gate with the person there. The clipboard is read only when
+# the key is pressed, never watched.
 id: hotkey.clipboard_prompt
 description: the vesper prompt, on what you copied
 source: HOTKEY
-status: planned
-planned_reason: the global hotkey and the prompt window arrive with the tray daemon (Phase 4 deliverable 8)
 enabled: false
 config:
   keys: ctrl+alt+space
 action:
-  capability: prompt.on_clipboard
-  request: open the vesper prompt on the clipboard
+  ui: prompt_overlay
+  request: open the vesper prompt on what you copied
 autonomy: NOTIFY_ONLY
 rate_limit: {max_per_hour: 60, max_per_day: 500}
 loop_guard: {max_depth: 0, ignore_self_writes: true}

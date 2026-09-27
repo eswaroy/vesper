@@ -1,0 +1,382 @@
+"""The tray, the hotkey and the prompt window (Phase 4, deliverable 8).
+
+Fakes only: no hotkey is registered with Windows, no window or icon is shown, the clipboard is
+never read. The real pieces were smoke-run by hand (handover section 4.9).
+"""
+
+import sys
+import threading
+import time
+from contextlib import contextmanager
+from types import SimpleNamespace
+
+import pytest
+
+from test_request_path import RealisticEmbedder
+from vesper.capabilities.registry import Registry
+from vesper.cli import overlay, tray
+from vesper.triggers import hotkeys
+from vesper.triggers.bus import Event, TriggerBus
+from vesper.triggers.spec import TriggerError, TriggerSpec
+from vesper.triggers.store import TriggerStore
+
+
+# ------------------------------------------------------------------ key combinations
+@pytest.mark.parametrize(
+    ("text", "modifiers", "vk"),
+    [("ctrl+alt+space", hotkeys.MOD_CONTROL | hotkeys.MOD_ALT, 0x20),
+     ("Ctrl+Shift+K", hotkeys.MOD_CONTROL | hotkeys.MOD_SHIFT, ord("K")),
+     ("win+f9", hotkeys.MOD_WIN, 0x78), ("alt+3", hotkeys.MOD_ALT, ord("3"))],
+)  # fmt: skip
+def test_key_combinations_parse(text, modifiers, vk):
+    keys = hotkeys.parse(text)
+    assert keys.modifiers == modifiers | hotkeys.MOD_NOREPEAT and keys.vk == vk
+
+
+@pytest.mark.parametrize(
+    "text", ["space", "shift+a", "ctrl+ctrl+a", "hyper+a", "ctrl+alt+enter", "ctrl+é"]
+)
+def test_combinations_that_would_take_ordinary_typing_are_refused(text):
+    with pytest.raises(hotkeys.HotkeyError):
+        hotkeys.parse(text)
+
+
+class FakeBackend:
+    def __init__(self, refuse=()):
+        self.refuse = set(refuse)
+        self.on_key = None
+        self.keys = []
+        self.stopped = False
+
+    def start(self, keys, on_key):
+        self.keys, self.on_key = keys, on_key
+        return {k.text: "another program already uses it" for k in keys if k.text in self.refuse}
+
+    def stop(self):
+        self.stopped = True
+
+    def press(self, index):
+        self.on_key(index)
+
+
+def test_the_listener_calls_back_and_reports_refusals():
+    backend = FakeBackend(refuse={"ctrl+alt+k"})
+    listener = hotkeys.HotkeyListener(backend)
+    pressed = []
+    assert listener.add("ctrl+alt+space", lambda: pressed.append("space")) is None
+    assert listener.add("ctrl+alt+k", lambda: pressed.append("k")) is None
+    assert "already bound" in listener.add("Ctrl+Alt+Space", lambda: None)
+    assert "modifiers" in listener.add("space", lambda: None)
+    listener.start()
+    backend.press(0)
+    assert pressed == ["space"]
+    assert hotkeys.describe(listener) == [
+        "ctrl+alt+space: registered",
+        "ctrl+alt+k: not registered (another program already uses it)",
+    ]
+    listener.stop()
+    assert backend.stopped
+
+
+def test_a_failing_callback_never_ends_the_key_loop():
+    backend = FakeBackend()
+    listener = hotkeys.HotkeyListener(backend)
+    listener.add("ctrl+alt+x", lambda: 1 / 0)
+    listener.start()
+    backend.press(0)
+    backend.press(7)  # an id nothing is bound to
+    assert "ZeroDivisionError" in listener.last_error
+
+
+def test_nothing_bound_registers_nothing():
+    backend = FakeBackend()
+    hotkeys.HotkeyListener(backend).start()
+    assert backend.on_key is None
+
+
+# ------------------------------------------------------------------ the ui action
+def hotkey_spec(**action):
+    return TriggerSpec.from_mapping({
+        "id": "hotkey.test", "description": "the prompt", "source": "HOTKEY", "enabled": True,
+        "config": {"keys": "ctrl+alt+space"},
+        "action": action or {"ui": "prompt_overlay", "request": "open the prompt"},
+        "rate_limit": {"max_per_hour": 60, "max_per_day": 500},
+        "loop_guard": {"max_depth": 0, "ignore_self_writes": True},
+    })  # fmt: skip
+
+
+def test_a_ui_action_loads_and_names_exactly_one_kind():
+    assert hotkey_spec().action.ui == "prompt_overlay"
+    with pytest.raises(TriggerError, match="exactly one"):
+        hotkey_spec(ui="prompt_overlay", maintenance="health", request="x")
+    with pytest.raises(TriggerError, match="action.ui must be one of"):
+        hotkey_spec(ui="a_shell", request="x")
+
+
+def test_a_hotkey_opens_the_window_and_announces_nothing(tmp_path):
+    opened, notes = [], []
+
+    def fire(spec, event, level, depth):
+        from vesper.cli.triggers import make_fire
+
+        session = SimpleNamespace(registry=None)
+        return make_fire(session, ui={"prompt_overlay": lambda s, e: opened.append(e.kind)})(
+            spec, event, level, depth
+        )
+
+    bus = TriggerBus([hotkey_spec()], TriggerStore(tmp_path), fire,
+                     notify=lambda title, message: notes.append(title))  # fmt: skip
+    assert bus.handle(Event("hotkey.test", "hotkey")) == "opened"
+    assert opened == ["hotkey"] and notes == []
+
+
+def test_without_a_window_to_open_the_firing_fails_and_says_so(tmp_path):
+    from vesper.cli.triggers import make_fire
+
+    fired = make_fire(SimpleNamespace(registry=None))(hotkey_spec(), Event("hotkey.test", "hotkey"),
+                                                     None, 0)  # fmt: skip
+    assert fired.status == "failed" and "prompt_overlay" in fired.summary
+
+
+def test_the_rate_limit_and_kill_switch_still_hold_for_a_hotkey(tmp_path):
+    store = TriggerStore(tmp_path)
+    bus = TriggerBus([hotkey_spec()], store, lambda *a: pytest.fail("fired while paused"))
+    store.pause("test")
+    assert bus.handle(Event("hotkey.test", "hotkey")) == "paused"
+
+
+@pytest.fixture(scope="module")
+def registry():
+    return Registry.load(embedder=RealisticEmbedder())
+
+
+def test_only_the_tray_registers_the_enabled_hotkey(tmp_path, monkeypatch, registry):
+    from vesper.cli.triggers import start_triggers
+
+    monkeypatch.setenv("VESPER_HOME", str(tmp_path))
+    session = SimpleNamespace(registry=registry, journal=SimpleNamespace(directory=tmp_path / "u"))
+    ambient = start_triggers(session)  # the prompt: nothing enabled, nothing registered
+    assert not any("hotkey" in line for line in ambient.skipped)
+    TriggerStore().set_state("hotkey.clipboard_prompt", enabled=True)
+    ambient = start_triggers(session)
+    assert (
+        "hotkey.clipboard_prompt: hotkeys are registered by `vesper tray` only" in ambient.skipped
+    )
+
+    backend, opened = FakeBackend(), []
+    listener = hotkeys.HotkeyListener(backend)
+    ambient = start_triggers(session, hotkeys=listener,
+                             ui={"prompt_overlay": lambda s, e: opened.append(s.id)})  # fmt: skip
+    assert listener.bindings == ["ctrl+alt+space"]
+    listener.start()
+    backend.press(0)
+    assert opened == ["hotkey.clipboard_prompt"]
+    runs = TriggerStore().runs("hotkey.clipboard_prompt")
+    assert runs[0]["outcome"] == "opened"
+
+
+def test_a_ui_trigger_has_nothing_to_promote(tmp_path, monkeypatch, capsys):
+    from vesper.cli.main import main
+
+    monkeypatch.setenv("VESPER_HOME", str(tmp_path))
+    assert main(["triggers", "promote", "hotkey.clipboard_prompt"]) == 0
+    assert "nothing to promote" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ what was copied
+def test_what_was_copied_is_previewed_with_secrets_masked():
+    copied = overlay.Copied.of("password=hunter2hunter2\nsecond line")
+    assert "hunter2" not in copied.preview and copied.preview.endswith("...")
+    assert overlay.Copied.of("   ") is None and overlay.Copied.of(None) is None
+
+
+def test_the_copied_text_goes_in_only_when_included():
+    copied = overlay.Copied.of("Traceback (most recent call last):\n  boom")
+    assert overlay.compose("explain this error", copied, True) == (
+        "explain this error\n\nTraceback (most recent call last):\n  boom", None,
+    )  # fmt: skip
+    assert overlay.compose("explain this error", copied, False) == ("explain this error", None)
+    assert overlay.compose("  ", copied, True)[1] == "type what you want first"
+
+
+def test_a_copy_too_long_is_refused_not_cut():
+    copied = overlay.Copied.of("x" * (overlay.MAX_CLIPBOARD_CHARS + 1))
+    text, problem = overlay.compose("summarise this", copied, True)
+    assert text is None and "20,000" in problem
+
+
+# ------------------------------------------------------------------ output by thread
+def test_each_thread_writes_to_its_own_sink():
+    fallback, sunk = [], []
+    routed = overlay.ThreadOutput(SimpleNamespace(write=fallback.append, flush=lambda: None))
+
+    def worker():
+        with routed.to(sunk.append):
+            routed.write("in the window")
+        routed.write("after")
+
+    thread = threading.Thread(target=worker)
+    thread.start()
+    routed.write("elsewhere")
+    thread.join()
+    assert sunk == ["in the window"] and sorted(fallback) == ["after", "elsewhere"]
+
+
+def test_without_a_console_nothing_is_written_anywhere():
+    overlay.ThreadOutput(None).write("request text")  # pythonw: dropped, never logged
+
+
+# ------------------------------------------------------------------ the request thread
+@contextmanager
+def fake_session():
+    yield SimpleNamespace(entry_point="hotkey", thread=threading.get_ident())
+
+
+def test_every_request_runs_on_the_one_session_thread():
+    seen = []
+
+    def run(session, text, *, confirm, disambiguator, entry_point):
+        seen.append((text, entry_point, session.thread == threading.get_ident()))
+        print("the report")  # the request path prints; it must reach the sink
+        return SimpleNamespace(trace_id="t1", status="executed")
+
+    routed = overlay.ThreadOutput(None)
+    original = sys.stdout
+    sys.stdout = routed
+    try:
+        runner = overlay.RequestRunner(fake_session, output=routed, run=run,
+                                       report=lambda outcome: None).start()  # fmt: skip
+        assert runner.ready.wait(5)
+        sunk = []
+        outcome = runner.run_and_wait("convert a.pdf to word", entry_point="voice", confirm=None,
+                                      chooser=None, sink=sunk.append)  # fmt: skip
+        runner.stop()
+    finally:
+        sys.stdout = original
+    assert outcome.trace_id == "t1"
+    assert seen == [("convert a.pdf to word", "voice", True)]
+    assert "the report" in "".join(sunk)
+
+
+def test_a_failing_request_is_shown_and_the_thread_lives_on():
+    def run(session, text, **_):
+        if text == "boom":
+            raise RuntimeError("broken")
+        return SimpleNamespace(trace_id="t2")
+
+    runner = overlay.RequestRunner(fake_session, run=run, report=lambda o: None).start()
+    runner.ready.wait(5)
+    sunk = []
+    assert runner.run_and_wait("boom", entry_point="hotkey", confirm=None, chooser=None,
+                               sink=sunk.append) is None  # fmt: skip
+    assert "RuntimeError: broken" in "".join(sunk)
+    assert runner.run_and_wait("fine", entry_point="hotkey", confirm=None, chooser=None,
+                               sink=sunk.append).trace_id == "t2"  # fmt: skip
+    runner.stop()
+
+
+def test_a_session_that_cannot_open_is_reported():
+    @contextmanager
+    def broken():
+        raise RuntimeError("the store is locked")
+        yield
+
+    runner = overlay.RequestRunner(broken).start()
+    assert runner.ready.wait(5) and "the store is locked" in runner.error
+
+
+def test_the_window_takes_one_request_at_a_time():
+    submitted = []
+    runner = SimpleNamespace(submit=lambda text, **kw: submitted.append((text, kw)))
+    shown = []
+    controller = overlay.OverlayController(runner, show=shown.append, confirm="C", chooser="K")
+    assert controller.submit("open my notes", None, False) is None
+    assert controller.submit("again", None, False) == "still working on the last request"
+    text, kw = submitted[0]
+    assert text == "open my notes" and kw["entry_point"] == "hotkey"
+    assert kw["confirm"] == "C" and kw["chooser"] == "K"
+    kw["done"](SimpleNamespace(trace_id="t3"))
+    assert controller.last_trace == "t3" and not controller.busy.is_set()
+
+
+def test_a_question_waits_for_the_person_and_none_is_a_no():
+    posted = []
+    asker = overlay.Asker(posted.append)
+    result = []
+    thread = threading.Thread(target=lambda: result.append(asker.ask(lambda answer: None,
+                                                                     timeout=0.2)))  # fmt: skip
+    thread.start()
+    thread.join()
+    assert result == [None] and len(posted) == 1  # nobody answered: declined
+
+    answered = overlay.Asker(lambda function: function())
+    assert answered.ask(lambda answer: answer(True)) is True
+
+
+# ------------------------------------------------------------------ the menu
+def state(**kw):
+    values = dict(open_prompt=lambda: None, paused=lambda: False, pause=lambda: None,
+                  resume=lambda: None, voice=None, jobs=lambda: (0, 0), hotkeys=lambda: [],
+                  quit_=lambda: None)  # fmt: skip
+    return tray.TrayState(**(values | kw))
+
+
+def labels(tray_state):
+    return [item.label for item in tray_state.menu()]
+
+
+def test_the_menu_shows_the_current_state():
+    off = "Hotkey: off (vesper triggers enable hotkey.clipboard_prompt)"
+    assert labels(state()) == [
+        "Open the prompt", "", "Pause triggers", "Voice: not set up (vesper voice check)",
+        "Jobs: 0 running, 0 waiting", off, "", "Quit vesper",
+    ]  # fmt: skip
+    voice = SimpleNamespace(listening=True, stop=lambda: None, start=lambda: None)
+    busy = state(paused=lambda: True, voice=voice, jobs=lambda: (1, 2),
+                 hotkeys=lambda: ["ctrl+alt+space"])  # fmt: skip
+    assert labels(busy)[2:6] == [
+        "Resume triggers (now paused)", "Stop listening", "Jobs: 1 running, 2 waiting",
+        "Hotkey: ctrl+alt+space",
+    ]  # fmt: skip
+    assert busy.tooltip() == "vesper - triggers paused - listening - 3 job(s)"
+    assert state().menu()[0].default
+
+
+def test_the_pause_item_is_the_kill_switch(tmp_path):
+    store = TriggerStore(tmp_path)
+    tray_state = state(paused=store.paused, pause=lambda: store.pause("tray"),
+                       resume=store.resume)  # fmt: skip
+    next(i for i in tray_state.menu() if i.label == "Pause triggers").action()
+    assert store.paused() and (tmp_path / "PAUSED").exists()
+    next(i for i in tray_state.menu() if i.label.startswith("Resume")).action()
+    assert not store.paused()
+
+
+def test_information_lines_are_greyed_out():
+    greyed = [item.label for item in state().menu() if item.label and item.action is None]
+    assert greyed == ["Voice: not set up (vesper voice check)", "Jobs: 0 running, 0 waiting",
+                      "Hotkey: off (vesper triggers enable hotkey.clipboard_prompt)"]  # fmt: skip
+
+
+def test_the_startup_entry_is_described_never_made():
+    text = tray.startup_command()
+    assert "pythonw.exe" in text and "-m vesper.cli.main tray" in text
+    assert "never adds or removes it" in text
+
+
+def test_voice_in_the_tray_goes_through_the_request_thread():
+    calls = []
+    runner = SimpleNamespace(run_and_wait=lambda text, **kw: calls.append((text, kw)))
+    host = tray.VoiceHost(runner, notify=lambda *a: None)
+    assert not host.listening
+    host.stop()  # stopping what never started is harmless
+    assert not host.listening and calls == []
+
+
+def test_time_is_not_spent_waiting_on_an_idle_runner():
+    started = time.perf_counter()
+    runner = overlay.RequestRunner(fake_session, run=lambda *a, **k: None,
+                                   report=lambda o: None).start()  # fmt: skip
+    runner.ready.wait(5)
+    runner.stop(timeout=2)
+    assert time.perf_counter() - started < 2

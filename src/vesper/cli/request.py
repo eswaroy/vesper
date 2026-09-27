@@ -315,8 +315,12 @@ def run_in_session(
     disambiguator: Any = None,
     answerer: Any = None,
     fresh: bool = False,
+    entry_point: str | None = None,
 ) -> Any:
     """Hand one request to the request path with a loaded session's parts.
+
+    ``entry_point`` overrides the session's own: the tray serves the hotkey window and voice
+    from one session.
 
     The one-shot command and the interactive shell both come through here, so a request
     means the same thing whichever way it arrived. A question no tool answers goes to a
@@ -345,7 +349,7 @@ def run_in_session(
         journal=session.journal,
         confirm=confirm or AskToConfirm(),
         pre_approved=pre_approved,
-        entry_point=session.entry_point,
+        entry_point=entry_point or session.entry_point,
         answerer=answerer,
         cache=_session_cache(session, AnswerCache),
         fresh=fresh,
