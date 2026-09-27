@@ -37,6 +37,10 @@ from vesper.capabilities.errors import CapabilityError, PreconditionError
 from vesper.capabilities.tools import web
 
 HF = "https://huggingface.co"
+# The owner's decision of 2026-09-27: the Hub serves weights by redirecting to its own CDN with a
+# signed address (?Signature=...), the server's token and nothing of the owner's. Only a
+# redirect issued by huggingface.co to these hosts may carry it; the rest of the gate applies.
+SIGNED_REDIRECTS = (("huggingface.co",), (".hf.co", "cdn-lfs.huggingface.co"))
 HF_API = f"{HF}/api/models"
 MAX_JSON_BYTES = 4 * 1024 * 1024
 MAX_SMALL_FILE = 50 * 1024 * 1024  # a config or tokenizer file; weights are bounded by max_gb
@@ -203,6 +207,7 @@ def _fetch_file(client, model: str, commit: str, item: dict, folder: Path, progr
     got = web.download(
         client, url, target, max_bytes=max(item["size"], 1) if item["size"] else MAX_SMALL_FILE,
         resolve=resolve, on_bytes=progress.add, what=item["name"],
+        signed_redirects=SIGNED_REDIRECTS,
     )  # fmt: skip
     expected = item.get("sha256") or item.get("git_sha1")
     actual = got.sha256 if "sha256" in item else got.git_sha1
