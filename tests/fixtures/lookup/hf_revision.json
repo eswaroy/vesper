@@ -1,0 +1,64 @@
+{
+  "id": "example-org/demo-small",
+  "sha": "0123456789abcdef0123456789abcdef01234567",
+  "gated": false,
+  "private": false,
+  "tags": [
+    "license:mit"
+  ],
+  "cardData": {
+    "license": "mit"
+  },
+  "siblings": [
+    {
+      "rfilename": "README.md",
+      "blobId": "735041da15bfb0ff7f148f1a48786054b460acca",
+      "size": 13
+    },
+    {
+      "rfilename": "config.json",
+      "blobId": "bc77bf8f7cdcf1bc3b843a77809edf1d1367b78e",
+      "size": 19
+    },
+    {
+      "rfilename": "model.safetensors",
+      "blobId": "0000000000000000000000000000000000000000",
+      "size": 24,
+      "lfs": {
+        "sha256": "026e44d4324f6cc958a02c5aed80a127487dc59c551a9999867a55e1c14b8f22",
+        "size": 24,
+        "pointerSize": 130
+      }
+    },
+    {
+      "rfilename": "pytorch_model.bin",
+      "blobId": "1111111111111111111111111111111111111111",
+      "size": 999,
+      "lfs": {
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size": 999,
+        "pointerSize": 130
+      }
+    },
+    {
+      "rfilename": "onnx/model.onnx",
+      "blobId": "2222222222222222222222222222222222222222",
+      "size": 888,
+      "lfs": {
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "size": 888,
+        "pointerSize": 130
+      }
+    },
+    {
+      "rfilename": "modeling_demo.py",
+      "blobId": "3333333333333333333333333333333333333333",
+      "size": 50
+    },
+    {
+      "rfilename": ".gitattributes",
+      "blobId": "4444444444444444444444444444444444444444",
+      "size": 20
+    }
+  ]
+}

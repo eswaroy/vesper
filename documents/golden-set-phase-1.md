@@ -370,6 +370,17 @@ reads as a request for text), the same limit as `psd-01`; recorded as a known mi
 capability's trigger could not cross the dot in "paper.pdf"; fixed. **All made after seeing the
 run.** `neg-42`, `neg-43` and `neg-44` ask instead of deciding: cautious, not wrong.
 
+## Version 16 — 2026-09-27, Phase 4: `hf.download` (a changed instrument)
+
+Three dispatch entries (`hfd-01..03`) and two negatives: `neg-45` (load a model and run it →
+wish: a download never runs anything) and `neg-46` (a question about a model's formats →
+`hf.model_info`, never a download). Written before the run. 151 entries (100 dispatch, 51 not).
+Nothing earlier changed; the Phase 3 placeholder `neg-30` ("download the whisper model from
+hugging face") keeps its verdict because it names no owner/name (`intent.needs`). **Not
+like-for-like with 15.** First and only run: routing 84.1% (127/151), **false dispatch 0.0%**,
+route accuracy 83.4% (126/151), 0 wrong decisions; `hfd-02` and `neg-46` ask instead of deciding
+(cautious; left as found).
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage

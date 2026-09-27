@@ -244,6 +244,12 @@ the background and a Windows notification says when it is done; a one-shot comma
 and shows progress (Ctrl+C stops it). A job interrupted by a crash or a shutdown is picked up again
 the next time vesper starts.
 
+Downloading a public Hugging Face model is one: `vesper "download BAAI/bge-small-en-v1.5 from
+hugging face"` fetches its safetensors weights and config files at one exact commit, checks every
+file's hash, and never fetches pickle weights or code. `vesper models install <trace>` checks them
+again and places them under `tools/models/`; nothing loads or runs them. (Large weight files wait
+on a decision about the privacy gate: see the Phase 4 handover.)
+
 ```powershell
 .venv\Scripts\vesper.exe jobs              # recent jobs: state, progress, trace id
 .venv\Scripts\vesper.exe jobs --watch      # refreshed until nothing is running

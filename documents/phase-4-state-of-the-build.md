@@ -27,7 +27,7 @@ the same typed request does.
 | 3 | Job queue: SQLite, 2 workers, progress, cancel, restart recovery, toast, `vesper jobs` | **done** (section 4.3) |
 | 4 | Trigger bus (file watch, schedule, hotkey, webhook) with the six safety properties; the seven starter triggers at NOTIFY_ONLY | **done** (section 4.4); nothing enabled on the owner's machine |
 | 5 | The exit scenario: a new PDF in Downloads handled unattended | **done** (section 4.5); demonstrated on a scratch folder, off on the owner's machine |
-| 6 | Hugging Face downloads and GitHub clones as jobs | next |
+| 6 | Hugging Face downloads and GitHub clones as jobs | 6a **done** (section 4.6; large weight files wait for the owner's gate decision); 6b clones next |
 | 7 | Voice: wake word, local STT and TTS, entry point `voice` | **needs the owner's yes** on model files |
 | 8 | Tray daemon and hotkey | planned (real OS hooks need the owner's yes) |
 | 9 | Publish to one platform | **needs the owner's choice of platform** |
@@ -396,14 +396,72 @@ anything; you can explain exactly why any decision was made": built and demonstr
 enables `downloads.new_pdf` (NOTIFY_ONLY first) and later promotes it on 10 clean firings; that is
 their decision (section 9a). The third part, a spoken request, waits for voice (deliverable 7).
 
+### 4.6 Hugging Face downloads as jobs (deliverable 6a)
+
+*Code: `capabilities/tools/downloads.py` (`hf_download`, `select`), `capabilities/tools/web.py`
+(`download`, `Downloaded`), `verify/checks/downloads.py` (`download_matches_manifest`,
+`verify_download`), `cli/models.py` (`vesper models install`), spec `tools/hf_download.yaml`,
+fixture `tests/fixtures/lookup/hf_revision.json`. Tests: `test_hf_download.py` (11).*
+
+**Decisions (owner's delegation), each from plan section 28's admission questions:**
+
+- **The exact revision**: the asked revision (`main` by default) is resolved once to its 40-hex
+  commit, and every file is fetched from `resolve/<commit>/...`, so a push mid-download cannot
+  mix two versions.
+- **Safetensors only**: pickle-format weights are never fetched (they can run code on load),
+  other formats (`.gguf`, `.onnx`, `.h5`) are skipped, a repository without safetensors weights
+  is refused. **No code** (`.py`, a model's custom code is exactly what "never executed" rules
+  out), and only listed data files (configs, tokenizers, the card, the licence). Every skip is in
+  the manifest with its reason.
+- **Hash-pinned**: each file against the hash the Hub states at that commit (LFS sha256 for
+  weights, the git blob id for small files), checked as it streams; a mismatch removes the file
+  and fails the run. `download_matches_manifest` re-derives it all from the disk (no extra files,
+  none missing, no refused format, a full commit id).
+- **Through the gate, streamed**: `web.download` is `web.get`'s twin for large files: every hop
+  through the egress gate and the public-address check, written straight to disk (exclusive
+  create: a taken name is never touched, and only the call's own partial file is ever removed),
+  capped, stoppable. The `huggingface_hub` client is not used (its own HTTP stack).
+- **Where it lands**: the run folder (`model/` and `manifest.json`), like every tool's output.
+  **`vesper models install TRACE`** re-verifies every hash from the disk, copies (never moves)
+  to `tools/models/hf/<owner>__<name>/<commit>/`, writes `vesper-manifest.json`, and says it is
+  a candidate: the model registry is not changed; whether it ever answers anything is the
+  admission gate's comparison, the owner's call.
+- **As a job**: `async_threshold_ms: 0`, CONFIRM (a download of up to `max_gb`, default 5), the
+  handler writes `progress.json` (MB done of total) for `vesper jobs`; cancel kills the sandboxed
+  process tree (4.3).
+
+**Measured, and what the live runs found** (scratch home, the real front door, free and public
+models). Three faults, found live and fixed or recorded:
+
+1. A model with no stated licence returned `None` where the schema says string: the verifier
+   failed a correct download (fixed: "not stated"; the manifest keeps it empty).
+2. **Windows' 260-character path limit again**: the folder named after the model plus nested file
+   names overflowed under a deep run path (`FileNotFoundError`). Fixed: a short fixed `model/`
+   folder; the manifest names the model and commit.
+3. **The egress gate refuses Hugging Face's large files**: LFS weights are served by a redirect to
+   the Hub's CDN with a signed address (`?Expires=...&Signature=...`), and the gate treats a
+   credential-named parameter on any redirect hop as CRITICAL. The run fails cleanly (nothing
+   kept). The signature is issued by the server, not anything of the owner's, so a narrow
+   exception (server-issued signed redirects to Hugging Face's own CDN hosts, on the download
+   path only) would not let anything of the owner's leave; but **relaxing a safety gate is the
+   owner's decision** (guardrails section 6), so it is asked, not done (section 9a).
+
+After the fixes: `hf-internal-testing/tiny-random-bert` (6 files, 0.5 MB, no LFS redirect)
+downloaded as a job and verified twice, 5 s end to end each (session load included);
+`vesper models install` placed it and refused a copy whose file had changed (tested).
+`sentence-transformers/paraphrase-MiniLM-L3-v2` and `all-MiniLM-L6-v2` failed on fault 3, as
+designed until the owner decides. **Golden set v16** (151 entries): false dispatch 0.0%, 0 wrong;
+`neg-30`, the Phase 3 placeholder for downloads, keeps its verdict (it names no model).
+
 ## 5. Mistakes made in Phase 4, and the guard each now has
 
 | # | Mistake | Guard |
 |---|---|---|
 | 1 | A README edit went through a Python string in a heredoc: `\vesper.exe` became a vertical-tab character in six lines, the exact failure the memory notes and the Phase 3 record warn about | Found by a control-character scan of every changed file straight after; repaired with `chr()` so no backslash went through a string. **Anything with a backslash is written with the Edit or Write tool**; the scan runs before every commit |
 | 3 | An edit script's anchor (`for name, prop in spec.input_schema...`) matched as a substring of a more-indented line, so the replacement landed with broken indentation; the uniqueness assertion passed because the shorter string occurred once | Caught by reading the result straight after (the file would not have compiled); rewritten with the Edit tool. Anchors now start at a line's first character or include the previous line |
+| 8 | A live `vesper models install` on the scratch home wrote into the **real** `tools/models/`: the scratch home's `tools/` is a junction to the repo's | Found at once in the command's own output; the 0.5 MB test model (my artifact, minutes old) was checked and sent to the Recycle Bin. Rule (CLAUDE.md): never run anything that writes into `tools/` on a scratch home |
 | 7 | My own spec's anti-example was the golden entry's exact words (written before the entry, but identical), which would have let the entry pass by copying | Found reading the match scores; replaced by a general phrasing; the capability-authoring skill now says never copy a golden entry into a rule or example |
-| 6 | Backslashes through heredoc edit scripts twice more (YAML regexes in the starter specs, which happened to come out right, and a `\n` anchor, which the assertion refused) | The rule, now without exception: **any edit whose old or new text contains a backslash uses the Edit or Write tool**; control-character scans still run before each commit |
+| 6 | Backslashes through heredoc edit scripts twice more (YAML regexes in the starter specs, which happened to come out right, and a `\n` anchor, which the assertion refused), and once more in 6a: a Windows-style `<folder>\name` in a handover paragraph became a line break, caught only by reading the result | The rule, now without exception, and for documents too: **any edit whose old or new text contains a backslash uses the Edit or Write tool**; control-character scans still run before each commit |
 | 5 | A job-store method named `list` shadowed the builtin inside the class body, so `list[str]` annotations below it failed at import | Caught by the first import (every test errored at collection); renamed `recent` |
 | 4 | Regex backslashes in a heredoc edit script again (the noun-phrase pattern) | The script's own assertion refused it before anything was written; regex lines are edited with the Edit tool only |
 | 2 | Migration 9 built its append-only trigger from `TRACE_COLUMNS`, which silently grows: adding migration 10's column would have made migration 9 reference a column that did not exist yet on an older store | Caught while writing migration 10; migration 9 is pinned to its own column set (its SQL is unchanged), and every later migration names its own |
@@ -441,19 +499,26 @@ At the prompt: `:why` (the last request) or `:why 8f3a2b`.
    --since 2026-09-28 --by-capability`. Unchanged by Phase 4 so far.
 2. The Phase 3 items still open (Phase 3 handover section 9a): 20 `vesper compare` picks, the
    triage labelling session.
-3. Before voice (deliverable 7): say yes or no to using the wake-word models in `wakeupword/`
+3. **The Phase 4 exit on your machine**: `vesper triggers enable downloads.new_pdf` (it finds
+   your Downloads through Windows; NOTIFY_ONLY: it only says what it would do), let it run while
+   vesper runs, and later `vesper triggers promote downloads.new_pdf` once it has 10 clean
+   firings (CONFIRM first, then AUTO). Nothing watches any folder until you do.
+4. **Hugging Face large files (4.6, fault 3)**: allow, or not, a server-issued signed redirect
+   to Hugging Face's own CDN hosts on the download path only. Until then `hf.download` works
+   only for files the Hub serves without a signed redirect.
+5. Before voice (deliverable 7): say yes or no to using the wake-word models in `wakeupword/`
    and to downloading a speech-to-text model (sizes, licenses and hashes will be in the
    question).
-4. Before publishing (deliverable 9): choose the one platform.
+6. Before publishing (deliverable 9): choose the one platform.
 
 ## 10. What the next session builds
 
-Deliverable 6, downloads and clones as jobs (plan section 33's table): Hugging Face model and
-adapter downloads through the model registry's admission gate (safetensors only, hash-pinned,
-exact revision, never executed) and GitHub clones into a folder the owner chooses (undoable, `git`
-from `KNOWN_BINARIES`, contents never run), both on the job queue with progress and cancel. Every
-fetch through `web.get` or a written exception. A queued ACTION (the clone) needs the
-journalled-job design this deliverable brings.
+Deliverable 6b, GitHub clones as jobs: a queued, journalled ACTION. The person confirms "clone
+github.com/owner/name into <folder>/name" (the folder must exist, the target must not); a worker
+clones into vesper's own run folder with `git` from `KNOWN_BINARIES` (hooks off, no submodules,
+no redirects, the one checked host), then one journalled move places it, so `vesper undo` takes
+it back. Repository contents are never run or installed. Then voice (7, owner's yes first), the
+tray and hotkey (8), publishing (9, owner's platform first), and the confirmation surfaces (10).
 
 ## 9. Starting a new session from this file
 

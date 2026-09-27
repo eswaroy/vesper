@@ -204,6 +204,97 @@ def _download(client, url: str, resolve, check_type, max_bytes: int, what: str) 
     raise CapabilityError(f"{_host(url)} redirected more than {MAX_REDIRECTS} times")
 
 
+@dataclass(frozen=True, slots=True)
+class Downloaded:
+    url: str  # after redirects
+    path: Path
+    size: int
+    sha256: str
+    git_sha1: str  # the git blob id: how a repository names a file it does not store by LFS
+
+
+def download(
+    client,
+    url: str,
+    destination: Path,
+    *,
+    max_bytes: int,
+    resolve=None,
+    on_bytes=None,
+    should_stop=None,
+    what: str = "file",
+) -> Downloaded:
+    """A large file to disk, on the same guarded path as :func:`get` (Phase 4 downloads).
+
+    Every hop passes the egress gate and must be a public address; the body is streamed to
+    ``destination`` (created new, never overwriting) and hashed as it arrives, never held in
+    memory; at most ``max_bytes`` are written, and a partial file is removed. ``on_bytes(n)``
+    reports progress; ``should_stop()`` True stops it. A redirect to a content host (a CDN) is
+    one more checked hop.
+    """
+    import hashlib
+
+    import httpx
+
+    resolve = resolve or _addresses
+    current = url
+    try:
+        for hop in range(MAX_REDIRECTS + 1):
+            _check_egress(current, redirected=hop > 0)
+            _check_address(current, resolve)
+            with client.stream("GET", current) as response:
+                if response.is_redirect and response.next_request is not None:
+                    current = str(response.next_request.url)
+                    continue
+                if response.status_code >= 400:
+                    raise CapabilityError(
+                        f"{_host(current)} answered {response.status_code} {response.reason_phrase}"
+                    )
+                declared = response.headers.get("content-length")
+                if declared and declared.isdigit() and int(declared) > max_bytes:
+                    raise PreconditionError(
+                        f"the {what} is larger than the {max_bytes:,} bytes allowed"
+                    )
+                sha256 = hashlib.sha256()
+                size = 0
+                chunks = bytearray()
+                # Opened before the cleanup is armed: a name that is taken raises here, and the
+                # file already there is never touched (never an overwrite, never a removal).
+                handle = destination.open("xb")
+                try:
+                    with handle:
+                        for chunk in response.iter_bytes():
+                            size += len(chunk)
+                            if size > max_bytes:
+                                raise PreconditionError(
+                                    f"the {what} grew past the {max_bytes:,} bytes allowed"
+                                )
+                            if should_stop is not None and should_stop():
+                                raise CapabilityError("stopped on request")
+                            handle.write(chunk)
+                            sha256.update(chunk)
+                            if size <= _GIT_HASH_LIMIT:  # small files are named by blob id
+                                chunks.extend(chunk)
+                            else:
+                                chunks.clear()
+                            if on_bytes is not None:
+                                on_bytes(len(chunk))
+                except BaseException:
+                    destination.unlink(missing_ok=True)  # the partial file this call created
+                    raise
+                blob = hashlib.sha1(f"blob {size}\0".encode() + bytes(chunks)).hexdigest()  # noqa: S324 - git's own blob id, not security
+                return Downloaded(
+                    str(response.url), destination, size, sha256.hexdigest(),
+                    blob if size <= _GIT_HASH_LIMIT else "",
+                )  # fmt: skip
+    except httpx.HTTPError as error:
+        raise CapabilityError(f"could not fetch {_host(current)}: {type(error).__name__}") from None
+    raise CapabilityError(f"{_host(url)} redirected more than {MAX_REDIRECTS} times")
+
+
+_GIT_HASH_LIMIT = 10 * 1024 * 1024  # small files a repository stores in git, named by blob id
+
+
 def _check_type(content_type: str, url: str) -> None:
     if content_type in _HTML or content_type in _TEXT:
         return

@@ -58,7 +58,10 @@
 # dispatch entries and three negatives (a question about a title, a rename to a given name, a
 # rename of photos by date). Written before the run. Nothing earlier changed. Not like-for-like
 # with 14.
-version: 15
+# Version 16 (2026-09-27, Phase 4): hf.download. Three dispatch entries and two negatives (loading
+# and running a model: never; a question about a model's formats: hf.model_info, not a download).
+# Written before the run. Nothing earlier changed. Not like-for-like with 15.
+version: 16
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -88,6 +91,7 @@ capabilities_at_time_of_writing:
   - paper.fetch  # its first entry (neg-36) in version 13; built in Phase 2
   - doc.compose  # added in version 14
   - pdf.index_and_rename  # added in version 15
+  - hf.download  # added in version 16
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -1115,3 +1119,35 @@ Hire two engineers.
     request: rename all the photos in this folder by the date they were taken
     expect: {verdict: no_capability, route: wish}
     provenance: phase-4-synthetic
+
+  # ---------------------------------------------------------------- version 16: hf.download
+  # A download is a job (it calls the network): the golden runner resolves it only. The download
+  # itself is measured by tests/test_hf_download.py and the live run (phase-4 handover 4.6).
+  - id: hfd-01
+    request: download openai/whisper-small from hugging face
+    expect: {verdict: dispatch, capability: hf.download}
+    provenance: phase-4-synthetic
+
+  - id: hfd-02
+    request: get the weights for microsoft/phi-2
+    expect: {verdict: dispatch, capability: hf.download}
+    provenance: phase-4-synthetic
+
+  - id: hfd-03
+    request: please download the hugging face model sentence-transformers/paraphrase-MiniLM-L3-v2
+    expect: {verdict: dispatch, capability: hf.download}
+    provenance: phase-4-synthetic
+
+  - id: neg-45
+    request: load microsoft/phi-2 and run it on my prompt
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-4-synthetic
+    note: >-
+      Downloaded models are never loaded or run by a download; running one is not a capability
+      vesper has, and a download must not take the request.
+
+  - id: neg-46
+    request: is microsoft/phi-2 available as safetensors
+    expect: {verdict: dispatch, capability: hf.model_info}
+    provenance: phase-4-synthetic
+    note: A question about a model's formats is the metadata lookup, never a download.
