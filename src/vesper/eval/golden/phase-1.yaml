@@ -65,7 +65,11 @@
 # about cloning: a model's; deleting a clone: nothing does it, a wish). Written before the run.
 # Nothing earlier changed; neg-29 keeps its verdict (it names no owner/name). Not like-for-like
 # with 16.
-version: 17
+# Version 18 (2026-09-27, Phase 4): social.post_bluesky. Three dispatch entries and three
+# negatives (drafting a post is a request for text: a model's; how to delete one: a model's;
+# posting to another site: nothing does it, a wish). Written before the run. Nothing earlier
+# changed. Not like-for-like with 17.
+version: 18
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -97,6 +101,7 @@ capabilities_at_time_of_writing:
   - pdf.index_and_rename  # added in version 15
   - hf.download  # added in version 16
   - gh.clone  # added in version 17
+  - social.post_bluesky  # added in version 18
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -1186,3 +1191,36 @@ Hire two engineers.
     expect: {verdict: no_capability, route: wish}
     provenance: phase-4-synthetic
     note: Deleting is not cloning; nothing here deletes a folder, and a clone must not take it.
+
+  - id: pub-01
+    request: "post to bluesky: finished the tray daemon today"
+    expect: {verdict: dispatch, capability: social.post_bluesky}
+    provenance: phase-4-synthetic
+
+  - id: pub-02
+    request: "share this on my bluesky: the new build is out"
+    expect: {verdict: dispatch, capability: social.post_bluesky}
+    provenance: phase-4-synthetic
+
+  - id: pub-03
+    request: publish "release notes are live at https://example.org/notes" on bluesky
+    expect: {verdict: dispatch, capability: social.post_bluesky}
+    provenance: phase-4-synthetic
+
+  - id: neg-49
+    request: draft a bluesky post announcing that my thesis is finished
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-4-synthetic
+    note: A request for words is never a publication; a model drafts, the person posts.
+
+  - id: neg-50
+    request: how do I delete a post I made on bluesky
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-4-synthetic
+    note: A how-to about Bluesky is a question, not a post.
+
+  - id: neg-51
+    request: "post to mastodon: finished the tray daemon today"
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-4-synthetic
+    note: One platform only (Category E); another site is a wish, never Bluesky by mistake.

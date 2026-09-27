@@ -1,0 +1,93 @@
+# social.post_bluesky — one public post to the owner's Bluesky account (Phase 4, deliverable 9).
+# The owner's wish list placed one-platform publishing in Phase 4 (plan section 33, rev 4); the
+# owner chose Bluesky on 2026-09-27. One post, one platform, one yes each time: never
+# autonomous, never to a second site (Category E). IRREVERSIBLE + ALWAYS_CONFIRM, so nothing
+# pre-approves it: not --yes, not a trigger at any autonomy, not a spoken yes (the gate).
+# The words are exactly the person's own (no `extract: model`): pasted after a blank line,
+# quoted, or after the colon in "post to bluesky: ...". The whole text passes the egress gate
+# at NORMAL before anything is asked; a post carrying an identifier, a key or a personal
+# matter is refused. Handler: capabilities/actions/bluesky.py.
+id: social.post_bluesky
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Publish one post with the given words to your own Bluesky account
+  # A request for text ("draft a post about ...") asks for words and publishes nothing.
+  mood: instruction
+  examples:
+    - post to bluesky that the new version is out
+    - publish this on bluesky
+    - share this on my bluesky account
+    - post it on bsky
+    - put this up on bluesky for me
+    - send this as a bluesky post
+  triggers:
+    # The instruction first, naming Bluesky before the words: "post to bluesky: ...",
+    # "share this on my bluesky", or a quoted text posted "on bluesky".
+    - regex: '^\s*(?:please\s+)?(?:post|publish|share|skeet)\b[^:"“\n]{0,40}\b(?:bluesky|bsky)\b'
+    - regex: '^\s*(?:please\s+)?(?:post|publish|share)\s+(?:"[^"\n]+"|“[^”\n]+”)\s+(?:on|to)\s+(?:my\s+)?(?:bluesky|bsky)\b'
+  anti_triggers:
+    # Asking for words, or about a post, is never publishing one. Only the instruction part
+    # (before any colon or quote) is read, so the post's own words cannot trip it.
+    - regex: '^[^:"“\n]*\b(?:draft|compose|write|suggest|brainstorm|come\s+up\s+with|ideas?\s+for|proofread|improve|rephrase)\b'
+    - regex: '^[^:"“\n]*\b(?:delete|remove|edit|undo|schedule)\b'
+  anti_examples:
+    - draft a bluesky post about my new project
+    - how do I post a thread on bluesky
+    - what is bluesky and how is it different from twitter
+    - post this on twitter
+    - search bluesky for posts about python
+    - delete my last bluesky post
+    - write a short announcement for the release
+    - share this file with my colleague by email
+
+input_schema:
+  type: object
+  required: [text]
+  properties:
+    text:
+      type: string
+      source: post_in_request  # exactly the person's words; never a model's, never a guess
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    posted: {type: array, display: posted}
+    skipped: {type: array, display: skipped}
+
+preconditions: []  # the plan checks the length, the content (the egress gate) and the handle
+
+side_effects: IRREVERSIBLE  # public the moment it exists: deleting later does not unsay it
+reversible: false           # vesper undo cannot take a post back; the gate says so
+confirmation: ALWAYS_CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.bluesky:post_egress
+requires_secrets: [bluesky_handle, bluesky_app_password]
+max_sensitivity: NORMAL
+
+# Measured 2026-09-27 (on battery): bsky.social's public describeServer, read-only, 10 calls on
+# one client: first 917 ms (connection and TLS), then p50 241 ms, max 310 ms. A post is three
+# calls on one new client (sign-in, create, read back): about 1.4 s plus the service's own
+# sign-in time. Not measured end to end: that needs the owner's account and would publish.
+# The handler itself, against a mock service, costs under 10 ms (test_bluesky.py).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1500
+  latency_ms_p95: 4000
+  runs_local: false
+
+verifier:
+  - post_is_what_was_confirmed
+
+smoke_test:
+  fixture: tests/fixtures/bluesky/get_record.json
+  expect: {planned: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.bluesky:post_bluesky
+  sandbox: false  # an ACTION, in process, reviewed (action-safety); secrets from the vault only
+  timeout_s: 60

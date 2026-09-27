@@ -1,0 +1,1 @@
+{"uri": "at://did:plc:examplefixture000000000/app.bsky.feed.post/3kfixturerkey2a", "cid": "bafyreiexamplefixturecid", "value": {"$type": "app.bsky.feed.post", "text": "Hello from the vesper test fixture.", "createdAt": "2026-09-27T12:00:00.000Z", "langs": ["en"]}}
