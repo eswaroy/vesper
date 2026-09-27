@@ -400,6 +400,24 @@ matched the noun "clone". Fixed in the spec, **after seeing the run**: the trigg
 followed directly by the repository, and an anti-trigger keeps any deletion request away from a
 capability that only creates. `neg-47` asks instead of deciding (cautious).
 
+## Version 18 — 2026-09-27, Phase 4: `social.post_bluesky` (a changed instrument)
+
+Three dispatch entries (`pub-01..03`: a colon, "share this on my bluesky:", and a quoted text with
+a link) and three negatives: `neg-49` (drafting a post is a request for text → model), `neg-50`
+(how to delete a post → model) and `neg-51` (posting to Mastodon → wish: one platform only).
+Written before the run. 162 entries (106 dispatch, 56 not). Nothing earlier changed. **Not
+like-for-like with 17.**
+
+| | Version 17 | Version 18, first run (final) |
+|---|---|---|
+| Routing accuracy | 84.0% (131/156) | **84.6% (137/162)** |
+| **False dispatch** | 0.0% | **0.0%** |
+| Route accuracy | 83.3% | **84.0% (136/162)** |
+| Wrong decisions | 0 | **0** |
+
+All six new entries passed on the first run; nothing was changed after it. The failures are the
+same 26 as version 17 (21 asked instead of deciding, 5 known misses).
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage

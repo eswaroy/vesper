@@ -30,8 +30,8 @@ the same typed request does.
 | 6 | Hugging Face downloads and GitHub clones as jobs | **done**: 6a downloads (section 4.6; large weight files through the owner's CDN exception), 6b clones (section 4.7) |
 | 7 | Voice: wake word, local STT and TTS, entry point `voice` | **done** (section 4.8); measured on synthetic speech, the owner's own voice is theirs to try |
 | 8 | Tray daemon and hotkey | **done** (section 4.9); the hotkey is not registered on the owner's machine until they enable it |
-| 9 | Publish to one platform | next: **Bluesky** (owner, 2026-09-27) |
-| 10 | Confirmation surface by entry point | planned |
+| 9 | Publish to one platform | **done** (section 4.10): Bluesky, the owner's choice; not posted live until the owner adds an app password |
+| 10 | Confirmation surface by entry point | next |
 
 **Order, and why.** The recommended order is kept. The explorer comes first because every later
 deliverable is debugged with it (plan section 26: "build this at Phase 4, not month nine").
@@ -677,6 +677,68 @@ Suite at this commit: **2,318 passed, 4 skipped, 1 failed**: the stage-4 timing 
 changed here). Known, never loosened. `vesper eval` unchanged (v17: routing 84.0%, false
 dispatch 0.0%, route accuracy 83.3%, 0 wrong).
 
+### 4.10 Publishing to one platform: `social.post_bluesky` (deliverable 9)
+
+*Code: `capabilities/actions/bluesky.py` (`PostAction`, `PostPlan`, `PostChange`, `plan_post`,
+`link_facets`, `post_egress`), spec `actions/social_post_bluesky.yaml`, `capabilities/tools/web.py`
+(`post_json`), `core/parameters.py` (`post_in_request`), `capabilities/spec.py` (the source and the
+`posted` display), `verify/checks/actions.py` (`post_is_what_was_confirmed`), `cli/request.py` (how
+a post is shown), `cli/session.py` (secret names to the executor), fixture
+`tests/fixtures/bluesky/get_record.json`, golden set v18. Tests: `test_bluesky.py` (26).*
+
+**Decisions (owner's delegation; the platform was the owner's choice):**
+
+- **IRREVERSIBLE and ALWAYS_CONFIRM**, `reversible: false`. A public post can be read, copied or
+  indexed the moment it exists, and deleting it does not unsay it. So nothing pre-approves one:
+  `--yes` (the gate), a trigger at any autonomy (`check_against` at load, promotion and firing) and
+  a spoken yes (`not_by_voice`) are refused. The gate's undo line says "some of it cannot be
+  undone", and the result says vesper cannot take a post back.
+- **Exactly the person's words.** A new rule-only source, `post_in_request`: the text after a
+  blank line (so the tray window's "include what you copied" works), else the one double-quoted
+  phrase, else what follows the colon in "post to bluesky: ...". Two quoted phrases or none are a
+  question. Never `extract: model`: a public post is never a model's reading of a request.
+  `content_in_request` was not reused because it drops a quoted phrase containing a `/`.
+- **The content is checked before anyone is asked**: the plan runs the text through the egress
+  gate at NORMAL and refuses anything above (identifiers, keys, personal matters), with the kinds
+  found and no override; a public post is the most public egress there is. At most 300 characters
+  and 3,000 bytes, counted by code point (never more than Bluesky's grapheme count); never cut.
+- **What the gate shows**: `post publicly to Bluesky as @handle (N characters): "the words"`, and
+  under `sends`, the post and the sign-in to bsky.social.
+- **Apply**: sign in with the app password, create the one record, read it back;
+  `post_is_what_was_confirmed` compares what Bluesky holds with what was confirmed. A read-back
+  failure still reports the post's address (the post exists). **Never retried**: a retry could post
+  twice. Links become clickable through link facets (UTF-8 byte offsets); nothing else is added.
+- **`web.post_json`**, the guarded twin of `web.get`: the address through the egress gate and the
+  public-host check, **a redirect on a send refused, never followed**, a capped JSON answer. The
+  body is not gate-checked there (it carries the service's own credentials); the caller checks
+  its content first.
+- **Secrets** `bluesky_handle` and `bluesky_app_password` (an app password, never the account
+  password): vault only, revealed only as the sign-in body, never in the result, the output or the
+  trace; the session token is dropped with the client. **A general fix**: the session now gives
+  the executor the stored secret *names*, so a capability that needs a secret is refused with
+  `vesper secrets set <name>` rather than failing closed for everyone (no capability needed one
+  before this).
+- **Kept away**: `mood: instruction`, and anti-triggers on the instruction part only (drafting,
+  composing, suggesting, proofreading; deleting, editing, scheduling), so the post's own words
+  cannot trip them.
+
+**Measured.** Handler against a mock service: **p50 6.2 ms, p95 7.2 ms** (40 runs, battery).
+bsky.social, read-only `describeServer`, 10 calls: 917 ms first (connection and TLS), then p50
+241 ms, max 310 ms, so a post is about 1.4 s plus the service's own sign-in time
+(`cost_model` 1,500 / 4,000 ms, stated as such). **Not posted live**: that needs the owner's app
+password and would publish (section 9a item 5). Golden set **v18** (162 entries): routing 84.6%,
+false dispatch 0.0%, route accuracy 84.0%, 0 wrong; all six new entries (`pub-01..03`, `neg-49..51`)
+passed on the first run and nothing was changed after it. 26 tests: the words' rules, the plan's
+refusals (empty, too long, an email, a card number, a missing or malformed handle), link offsets
+with an emoji, the three calls and their bodies, the app password never in the result, a failed
+sign-in posting nothing, a redirected send refused, a read-back mismatch and a failed read-back,
+a private address refused, the gate (never pre-approved, never by voice), a trigger refused in AUTO,
+and the whole request path (posted only after a yes; a no sends nothing; a missing app password
+names the command; drafting, a how-to, another site and deleting never publish).
+
+Suite at this commit: **2,344 passed, 4 skipped, 1 failed**: the stage-4 timing test again, on
+battery (nothing under `safety/` changed). Known, never loosened.
+
 ## 5. Mistakes made in Phase 4, and the guard each now has
 
 | # | Mistake | Guard |
@@ -756,14 +818,16 @@ At the prompt: `:why` (the last request) or `:why 8f3a2b`.
 
 ## 10. What the next session builds
 
-Deliverable 9, publishing to Bluesky (plan section 33, Revision 4; the owner chose Bluesky on
-2026-09-27): one ACTION, ALWAYS_CONFIRM and IRREVERSIBLE (a post is public once sent), the exact
-text and destination shown at the gate, one post at a time, never autonomous and never to a second
-site (Category E). The handle and app password come from the vault (`bluesky_handle`,
-`bluesky_app_password`; the owner's step, 9a item 5), used only at the HTTP boundary; tests use a
-mock transport. Then deliverable 10, the confirmation surface per entry point: voice's two rules
-(`not_by_voice`, every spoken dispatch asks) and the window's (may confirm what always asks) are
-its first cases, written down for every entry point, the webhook and triggers included.
+Deliverable 10, the confirmation surface per entry point (plan section 33, Revision 4): write
+down, in one table the gate reads, how each entry point may be asked and what it may confirm.
+Today the rules are spread out: the terminal (`cli`, `shell`) and the tray window (`hotkey`) may
+confirm everything, `always` included; voice may confirm what does not always ask, and every spoken
+dispatch asks (`SPOKEN_ENTRY_POINTS`); a trigger never asks (NOTIFY_ONLY is a dry run, CONFIRM a
+proposal, AUTO only what `--yes` covers); a request with no one to ask is declined. The
+deliverable makes that one declared policy (`safety/confirm.py`) with a test per entry point,
+including `webhook`/`api` (nobody at a keyboard: declined) and `schedule`, so a new front door
+cannot forget a rule. Then Phase 4's exit review: the three exit clauses against section 4's
+numbers, and what only the owner can close (section 9a).
 
 ## 9. Starting a new session from this file
 

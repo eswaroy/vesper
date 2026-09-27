@@ -330,3 +330,29 @@ def clone_is_the_repo_asked(
     if head != result.get("commit"):
         return CheckResult.failed(f"it is at {head[:12] or 'no commit'}, not the reported commit")
     return CheckResult.ok(f"{target.name} is github.com/{repo} at {head[:12]}")
+
+
+@check("post_is_what_was_confirmed")
+def post_is_what_was_confirmed(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """social.post_bluesky: exactly one post exists, and what Bluesky holds (read back after
+    posting) is exactly the text the person confirmed. Never repairable: posting again would
+    post twice."""
+    posted = result.get("posted")
+    if not isinstance(posted, list) or len(posted) != 1:
+        return CheckResult.failed("the result does not report exactly one post")
+    post = posted[0]
+    url, uri = str(post.get("url") or ""), str(post.get("uri") or "")
+    if not url.startswith("https://bsky.app/profile/") or not uri.startswith("at://"):
+        return CheckResult.failed("the post's address is missing; look on your Bluesky profile")
+    confirmed = post.get("confirmed_text")
+    if confirmed is None:
+        return CheckResult.failed(f"posted at {url}, but {post.get('check') or 'not read back'}")
+    asked = str(params.get("text") or "").strip()
+    if confirmed != asked:
+        return CheckResult.failed(
+            f"Bluesky holds different text from what was confirmed ({len(confirmed)} characters "
+            f"against {len(asked)}); see {url}"
+        )
+    return CheckResult.ok(f"posted and read back word for word: {url}")

@@ -653,6 +653,13 @@ def _print_displayed(display: str, value: Any) -> None:
             )
             print(f"  {line}".rstrip())
         return
+    if display == "posted":
+        print(f"\n  Posted publicly ({len(value)}; vesper cannot take a post back: delete it on "
+              "Bluesky, and it may already have been seen):")  # fmt: skip
+        for item in value:
+            print(f"    {item.get('url')}")
+            print(f"    {item.get('text')}")
+        return
     if display == "opened":
         print(f"\n  Opened ({len(value)}; close the program yourself to take it back):")
         for item in value:
