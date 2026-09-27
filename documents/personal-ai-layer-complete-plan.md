@@ -1771,6 +1771,8 @@ Build order inside the phase: verifier → registry → resolver → executor.
 
 **Exit:** a new PDF in Downloads gets indexed and renamed without you doing anything, you can explain exactly why any decision was made, **and a spoken request does what the same typed one does** *(rev 4)*.
 
+**Status (2026-09-27):** the first two parts are built and demonstrated on a scratch folder: `pdf.index_and_rename` ("indexed" before Phase 5 means catalogued in the trace: title, pages, text layer, content hash; the corpus is Phase 5) fired by `downloads.new_pdf`, renamed unattended at AUTO, journalled and undone, explained by `vesper trace`. On the owner's machine the trigger is disabled and NOTIFY_ONLY until the owner enables it and promotes it on its record. The spoken part waits for voice. Detail in `documents/phase-4-state-of-the-build.md`.
+
 ### Phase 5 — Weeks 17–20 · Corpus and retrieval
 
 | Deliverable | Detail |

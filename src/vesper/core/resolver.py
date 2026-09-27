@@ -85,6 +85,7 @@ class Resolution:
     triggers: tuple[str, ...] = ()  # capabilities whose exact trigger fired
     held_back_by_mood: tuple[str, ...] = ()  # intent.mood the request's grammar did not meet
     held_back_by_needs: tuple[str, ...] = ()  # intent.needs the request did not name
+    held_back_by_rule: tuple[str, ...] = ()  # an intent.anti_triggers rule matched
 
     @property
     def top(self) -> Match | None:
@@ -152,6 +153,7 @@ class Resolution:
             "held_back": {
                 "mood": list(self.held_back_by_mood),
                 "needs": list(self.held_back_by_needs),
+                "rule": list(self.held_back_by_rule),
             },
             "resolve_ms": round(self.duration_ms, 3),
         }
@@ -205,7 +207,12 @@ class Resolver:
         # for a request that names none ("clone the flask repository").
         by_mood = _unsuited_for(text, self.registry.specs)
         unnamed = _unnamed_for(text, self.registry.specs)
-        self._unsuited = by_mood | unnamed
+        by_rule = frozenset(
+            spec.id
+            for spec in self.registry.specs
+            if any(rule.matches(text) for rule in spec.intent.anti_triggers)
+        )
+        self._unsuited = by_mood | unnamed | by_rule
         available = [
             spec
             for spec in self.registry.available(
@@ -231,12 +238,15 @@ class Resolver:
                     f"{', '.join(sorted(unnamed))} not offered: the request names no "
                     "owner/name or address for it"
                 )
+            if by_rule:
+                notes.append(f"{', '.join(sorted(by_rule))} not offered: an anti-trigger rule")
             resolution = replace(resolution, reason=resolution.reason + f" ({'; '.join(notes)})")
         resolution = replace(
             resolution,
             triggers=self._fired,
             held_back_by_mood=tuple(sorted(by_mood)),
             held_back_by_needs=tuple(sorted(unnamed)),
+            held_back_by_rule=tuple(sorted(by_rule)),
         )
         return _with_duration(resolution, started)
 

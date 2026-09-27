@@ -26,8 +26,8 @@ the same typed request does.
 | 2 | Session layer: recent artifacts, entity bindings, the reference ladder | **done** (section 4.2) |
 | 3 | Job queue: SQLite, 2 workers, progress, cancel, restart recovery, toast, `vesper jobs` | **done** (section 4.3) |
 | 4 | Trigger bus (file watch, schedule, hotkey, webhook) with the six safety properties; the seven starter triggers at NOTIFY_ONLY | **done** (section 4.4); nothing enabled on the owner's machine |
-| 5 | The exit scenario: a new PDF in Downloads handled unattended | next |
-| 6 | Hugging Face downloads and GitHub clones as jobs | planned |
+| 5 | The exit scenario: a new PDF in Downloads handled unattended | **done** (section 4.5); demonstrated on a scratch folder, off on the owner's machine |
+| 6 | Hugging Face downloads and GitHub clones as jobs | next |
 | 7 | Voice: wake word, local STT and TTS, entry point `voice` | **needs the owner's yes** on model files |
 | 8 | Tray daemon and hotkey | planned (real OS hooks need the owner's yes) |
 | 9 | Publish to one platform | **needs the owner's choice of platform** |
@@ -326,12 +326,83 @@ reason, and what would be sent (the ladder's hosts), nothing sent.
 **Not done, on purpose**: nothing is enabled on the owner's machine, no folder is watched, no
 schedule runs, no webhook listens. That is the owner's decision (section 9a).
 
+### 4.5 The exit scenario: `pdf.index_and_rename` and `downloads.new_pdf` (deliverable 5)
+
+*Code: `capabilities/actions/pdfs.py` (`plan_index_and_rename`, `read_catalogue`, `safe_stem`,
+`DocumentPlan`), `capabilities/actions/filesystem.py` (`FilePlan.as_trace_detail`),
+`core/orchestrator.py` (an ACTION's plan into `plan_json`), `verify/checks/actions.py`
+(`pdf_renamed_intact`), spec `actions/pdf_index_and_rename.yaml`, `triggers/specs/
+downloads_new_pdf.yaml` (active), `capabilities/spec.py` and `core/resolver.py`
+(`intent.anti_triggers`, `held_back_by_rule`), `tools/doc_convert.yaml` 1.1.0,
+`memory/explorer.py` (the stored plan and catalogue), golden set v15. Tests:
+`test_pdf_index_and_rename.py` (18).*
+
+**Decision (owner's delegation): what "indexed" means before Phase 5.** The corpus index (chunks,
+embeddings, FTS, retrieval) is Phase 5's exit and is not built early. A PDF is **catalogued**: its
+title and where the title came from, its page count, its text-layer size (the first 20 pages) and
+its content hash, recorded in the request's trace row at planning time (`plan_json.catalogue`), so
+even a dry run or a PDF with no title leaves the record. That is what Phase 5's indexer will read
+to find every PDF that arrived, and the hash recognises the file after its rename. Nothing is
+copied or embedded now; the handover says so rather than calling it an index.
+
+**Decisions on the rename:**
+
+- **Rules, no model** (the technology table: a title is metadata or layout). Metadata title,
+  unless empty, a file name, "untitled" or a word processor's placeholder; else page 1's largest
+  text when it is at least 1.25 times the body size and not a page header ("Page 1 of ...");
+  else no rename. A scanned PDF (no text layer) or an untitled one keeps its name and says why.
+- **Windows-safe names**: no `<>:"/\|?*` or control characters, no reserved device names, at
+  most 80 characters (Windows' 260-character path limit, learned in Phase 3), at least three
+  letters. **Never an overwrite**: a taken name gets " (2)" to " (9)", then a refusal. A name
+  that is already the title is nothing to do.
+- **Planning reads, and changes nothing**, so a NOTIFY_ONLY dry run can name the exact new name;
+  **every ACTION's row now carries its planned changes** (`FilePlan.as_trace_detail`: paths, sizes
+  and hashes, never content), which is how `vesper trace` explains a dry run.
+- An ACTION, CONFIRM, reversible (a journalled move; `vesper undo` restores the name). The
+  trigger reaches AUTO only by evidence-gated promotion; with `--yes`-style pre-approval it never
+  covers an ALWAYS_CONFIRM or IRREVERSIBLE capability, and this is neither.
+- **`intent.anti_triggers`** (general, deterministic): the golden run showed that the embedding
+  cannot tell "rename report.pdf to final.pdf" from a rename by title, nor from a conversion
+  (below). A spec may state a rule that keeps it out of reach; the rule is checked before
+  triggers and ranking, recorded as `held_back.rule`, and a spec whose own example its rule
+  refuses does not load.
+
+**Golden set v15** (146 entries; `documents/golden-set-phase-1.md`): written before the run. The
+first run found **a false dispatch that predates Phase 4** ("rename report.pdf to final.pdf" →
+`doc.convert` at 0.829) that general anti-examples could not reach; fixed with anti-trigger rules
+on `doc.convert` 1.1.0 and on this capability. It also found my own spec carrying the entry's
+exact words as an anti-example (replaced by a general phrasing), the trigger unable to cross the
+dot in "paper.pdf" (fixed), and `pir-03` held back by the mood reader ("give ..." reads as a
+request for text; a known miss beside `psd-01`). All after seeing the run. Final: **false dispatch
+0.0%**, routing 84.9% (124/146), route accuracy 84.2% (123/146), 0 wrong decisions, exit 0.
+
+**Measured** (AC power, 20 runs per fixture through the executor, on copies): a rename
+(`paper_sample.pdf`, title from the layout) p50 22.7 / p95 30.8 ms; no rename (`three_page.pdf`,
+a page header; `scanned.pdf`, no text layer) p50 3.7 and 2.5 ms. **The exit, live** (scratch home
+and a scratch "Downloads" folder, never the owner's; the real session, registry, watcher threads
+and clock): at NOTIFY_ONLY a dropped paper was noticed 5.5 s after it landed (3 s debounce plus a
+2 s poll), a dry-run row recorded "would change: move 2609.01234v1.pdf -> Counting Sheep at
+Scale.pdf" with its catalogue, and nothing changed; at AUTO (set directly in the scratch state:
+on the owner's machine only promotion gets there) a second paper was renamed unattended in 30 ms
+of vesper's time, all four checks passed, the renamed file's appearance was ignored as vesper's
+own write (`self_write`, no loop), `vesper trace` explained every step, and `vesper undo` put the
+old name back. **18 tests** cover the same with fakes, the exit scenario end to end included.
+
+**Suite** (AC power): 2,211 passed, 4 skipped, 0 failed. Its first run caught a bug in this deliverable: a NOTIFY_ONLY toast for a TOOL quoted the gate's "a new folder under data/runs" line as if it were a change to the person's files; the exact planned change is now quoted for ACTIONs only.
+
+**The exit, honestly.** "A new PDF in Downloads gets indexed and renamed without you doing
+anything; you can explain exactly why any decision was made": built and demonstrated, with
+"indexed" meaning catalogued until Phase 5. On the owner's machine nothing happens until the owner
+enables `downloads.new_pdf` (NOTIFY_ONLY first) and later promotes it on 10 clean firings; that is
+their decision (section 9a). The third part, a spoken request, waits for voice (deliverable 7).
+
 ## 5. Mistakes made in Phase 4, and the guard each now has
 
 | # | Mistake | Guard |
 |---|---|---|
 | 1 | A README edit went through a Python string in a heredoc: `\vesper.exe` became a vertical-tab character in six lines, the exact failure the memory notes and the Phase 3 record warn about | Found by a control-character scan of every changed file straight after; repaired with `chr()` so no backslash went through a string. **Anything with a backslash is written with the Edit or Write tool**; the scan runs before every commit |
 | 3 | An edit script's anchor (`for name, prop in spec.input_schema...`) matched as a substring of a more-indented line, so the replacement landed with broken indentation; the uniqueness assertion passed because the shorter string occurred once | Caught by reading the result straight after (the file would not have compiled); rewritten with the Edit tool. Anchors now start at a line's first character or include the previous line |
+| 7 | My own spec's anti-example was the golden entry's exact words (written before the entry, but identical), which would have let the entry pass by copying | Found reading the match scores; replaced by a general phrasing; the capability-authoring skill now says never copy a golden entry into a rule or example |
 | 6 | Backslashes through heredoc edit scripts twice more (YAML regexes in the starter specs, which happened to come out right, and a `\n` anchor, which the assertion refused) | The rule, now without exception: **any edit whose old or new text contains a backslash uses the Edit or Write tool**; control-character scans still run before each commit |
 | 5 | A job-store method named `list` shadowed the builtin inside the class body, so `list[str]` annotations below it failed at import | Caught by the first import (every test errored at collection); renamed `recent` |
 | 4 | Regex backslashes in a heredoc edit script again (the noun-phrase pattern) | The script's own assertion refused it before anything was written; regex lines are edited with the Edit tool only |
@@ -377,10 +448,12 @@ At the prompt: `:why` (the last request) or `:why 8f3a2b`.
 
 ## 10. What the next session builds
 
-Deliverable 5, the exit scenario: `pdf.index_and_rename`, the action of
-`downloads.new_pdf` (then `status: active`, still disabled and NOTIFY_ONLY). What "indexed" can
-honestly mean before Phase 5's corpus must be decided with evidence and written down; the
-rename must be journalled, never overwrite, and be undoable.
+Deliverable 6, downloads and clones as jobs (plan section 33's table): Hugging Face model and
+adapter downloads through the model registry's admission gate (safetensors only, hash-pinned,
+exact revision, never executed) and GitHub clones into a folder the owner chooses (undoable, `git`
+from `KNOWN_BINARIES`, contents never run), both on the job queue with progress and cancel. Every
+fetch through `web.get` or a written exception. A queued ACTION (the clone) needs the
+journalled-job design this deliverable brings.
 
 ## 9. Starting a new session from this file
 

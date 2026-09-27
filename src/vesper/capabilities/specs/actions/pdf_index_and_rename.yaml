@@ -1,0 +1,96 @@
+# pdf.index_and_rename — catalogue a PDF and rename it to its title. Not in the starter
+# twelve: the plan names it as the action of the Phase 4 exit ("a new PDF in Downloads gets
+# indexed and renamed", sections 7 and 36; the downloads.new_pdf trigger), recorded in
+# documents/capability-expansion.md.
+#
+# "Indexed" before Phase 5 means catalogued: title and its source, pages, text-layer size and
+# content hash, in the trace (the Phase 5 corpus indexer reads them); nothing is embedded now.
+# The title comes from the PDF's metadata, else the largest text on page 1 when it clearly
+# stands out; no model. A scanned PDF or one with no clear title keeps its name. The rename
+# is a journalled move that never overwrites (a taken name gets " (2)"); `vesper undo` puts
+# the old name back. It asks first (CONFIRM), showing the exact new name.
+id: pdf.index_and_rename
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Catalogue a PDF (its title, pages and text) and rename the file to the title found inside it
+  mood: instruction
+  examples:
+    - rename this pdf to its title
+    - give report.pdf a proper name from its title
+    - rename the pdf by the title inside it
+    - index and rename the pdf I downloaded
+    - name this pdf after its title
+    - rename the downloaded paper to the title of the paper
+    - use the title in the pdf as its file name
+  triggers:
+    - regex: '\bindex and rename\b'
+    - regex: '\b(?:re)?name\b.{0,60}?\b(?:to|by|after|from|as)\s+(?:its|their|the)\s+(?:own\s+)?titles?\b'
+  # A rename to a name the person gives ("... to final.pdf") is not a rename by title. The
+  # embedding cannot tell them apart (the shared file name dominates: golden v15 neg-43), so
+  # it is a rule: a new file name after "to" or "as" keeps this capability out of reach.
+  anti_triggers:
+    - regex: '\b(?:re)?name\b.{0,80}?\b(?:to|as)\s+["'']?[^\s"'']+\.[A-Za-z][A-Za-z0-9]{0,4}\b'
+  anti_examples:
+    - what is the title of this pdf
+    - rename this file to a name I choose
+    - extract the text from this pdf
+    - convert this pdf to word
+    - organise my downloads by type
+    - search my documents for the pdf about taxes
+    - rename all the photos in this folder by date
+
+input_schema:
+  type: object
+  required: [source_path]
+  properties:
+    source_path: {type: string, format: file-path, must_exist: true}
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    applied: {type: array, display: changes}
+    skipped: {type: array, display: skipped}
+    journal: {type: string, display: hidden}
+    catalogue: {type: object}
+    renamed_to: {type: string}
+
+preconditions:
+  - file_exists: '{source_path}'
+
+side_effects: FILESYSTEM_WRITE  # one rename in place: nothing deleted, nothing overwritten
+reversible: true                # journalled move; `vesper undo` restores the old name
+confirmation: CONFIRM           # shows the exact new name; a trigger reaches AUTO only by promotion
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-09-27 on AC power: plan + journalled apply + verification through the
+# executor, 20 runs per fixture on copies. Renamed (paper_sample.pdf, title from the layout):
+# p50 22.7 ms, p95 30.8 ms. Not renamed: three_page.pdf ("Page 1 of ..." is a page header)
+# p50 3.7 ms; scanned.pdf (no text layer) p50 2.5 ms. Grows with the page count read
+# (at most 20 pages for the text-layer measure).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 23
+  latency_ms_p95: 31
+  runs_local: true
+
+verifier:
+  - changes_are_journalled
+  - changes_took_effect
+  - every_planned_change_applied
+  - pdf_renamed_intact
+
+# A smoke run must work on a COPY of the fixture: renaming changes it.
+smoke_test:
+  fixture: tests/fixtures/paper_sample.pdf
+  expect: {renamed_to_name: Counting Sheep at Scale.pdf}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.pdfs:index_and_rename
+  sandbox: false  # an ACTION needs the real filesystem; reviewed instead (action-safety)
+  timeout_s: 60

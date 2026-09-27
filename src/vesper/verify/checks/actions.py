@@ -259,3 +259,39 @@ def written_files_match_request(
     if problems:
         return CheckResult.failed("; ".join(problems), repairable=False)
     return CheckResult.ok(f"{len(written)} written exactly, {len(kept)} already there and kept")
+
+
+@check("pdf_renamed_intact")
+def pdf_renamed_intact(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """pdf.index_and_rename: the catalogue was read, and a renamed PDF is the same file.
+
+    The file at the new name must hash to the catalogued content (a rename never changes a
+    byte), the old name must be free, and the new name must be the title's. A PDF with no
+    clear title is not renamed, and says why.
+    """
+    catalogue = result.get("catalogue")
+    if not isinstance(catalogue, Mapping) or not catalogue.get("sha256"):
+        return CheckResult.failed("the result carries no catalogue of the PDF")
+    source = Path(str(params.get("source_path")))
+    moved = [c for c in result.get("applied", []) if c.get("operation") == "move"]
+    if not catalogue.get("renamed"):
+        if moved:
+            return CheckResult.failed("the catalogue says not renamed, but a file was moved")
+        if not source.is_file():
+            return CheckResult.failed(f"{source.name} was not to be renamed but is gone")
+        return CheckResult.ok(f"catalogued, not renamed: {catalogue.get('why_not', '-')}")
+    if len(moved) != 1:
+        return CheckResult.failed(f"expected one rename, {len(moved)} happened")
+    target = Path(str(moved[0].get("target")))
+    if target.name != catalogue.get("new_name"):
+        return CheckResult.failed(f"renamed to {target.name}, planned {catalogue.get('new_name')}")
+    if source.exists():
+        return CheckResult.failed(f"{source.name} is still there after the rename")
+    if not target.is_file():
+        return CheckResult.failed(f"{target.name} is not there")
+    digest = hashlib.sha256(target.read_bytes()).hexdigest()
+    if digest != catalogue["sha256"]:
+        return CheckResult.failed(f"{target.name} is not the file that was catalogued")
+    return CheckResult.ok(f"{source.name} -> {target.name}, same content (sha256 matches)")
