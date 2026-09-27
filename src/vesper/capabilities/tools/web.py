@@ -273,7 +273,8 @@ def download(
 
     ``signed_redirects = (issuers, cdn_hosts)``: a redirect *issued by* one of ``issuers`` *to*
     one of ``cdn_hosts`` may carry the server's own signature parameter (every other rule of
-    the gate still applies to it). Only ``hf.download`` passes it, on the owner's decision of
+    the gate still applies to it). Only Hugging Face downloads pass it (``hf.download`` and the
+    voice setup's pinned model, ``core/speech.setup_models``), on the owner's decision of
     2026-09-27; nowhere else is a credential-named parameter ever sent.
     """
     import hashlib

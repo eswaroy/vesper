@@ -43,7 +43,13 @@ from vesper.core.router import decide_route
 from vesper.core.shadow import ShadowRunner
 from vesper.jobs.queue import queueable, runs_as_job
 from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter, request_hash
-from vesper.safety.confirm import NO_TERMINAL, NOT_ASKED, REJECTED
+from vesper.safety.confirm import (
+    NO_TERMINAL,
+    NOT_ASKED,
+    NOT_BY_VOICE,
+    REJECTED,
+    SPOKEN_ENTRY_POINTS,
+)
 from vesper.safety.confirm import decide as decide_gate
 from vesper.safety.confirm import settle as settle_gate
 from vesper.safety.secrets import SecretsVault
@@ -815,6 +821,7 @@ def run_request(
                 changes=action_plan.changes if action_plan is not None else (), sends=sends,
                 step_actions=_action_steps(spec, registry),
                 references=[binding.describe() for binding in references],
+                spoken=entry_point in SPOKEN_ENTRY_POINTS,
             )  # fmt: skip
 
         if not extraction.complete:
@@ -846,7 +853,9 @@ def run_request(
         else:
             # Stage 12: confirmation. The person's time is recorded, never budgeted.
             stage = time.perf_counter()
-            proceed, answer = settle_gate(gate, pre_approved=pre_approved, ask=confirm)
+            proceed, answer = settle_gate(
+                gate, pre_approved=pre_approved, ask=confirm, entry_point=entry_point
+            )
             if gate.required:
                 record.add_stage_latency("12_confirmation", (time.perf_counter() - stage) * 1000)
             if not proceed:
@@ -854,6 +863,8 @@ def run_request(
                 reason = {
                     REJECTED: "the person said no at the confirmation gate",
                     NO_TERMINAL: "confirmation needed and there was no terminal to ask in",
+                    NOT_BY_VOICE: "this always asks, and a spoken yes never confirms it: "
+                    "type the request at the vesper prompt",
                 }[answer]
             else:
                 # Stage 13: execution. The executor verifies before it returns.
@@ -902,7 +913,8 @@ def run_request(
                             step_spec, combine_side_effects(words, step_spec.side_effects),
                             dict(step_params), changes=step_plan.changes,
                         )  # fmt: skip
-                        yes, said = settle_gate(step_gate, pre_approved=pre_approved, ask=confirm)
+                        yes, said = settle_gate(step_gate, pre_approved=pre_approved, ask=confirm,
+                                               entry_point=entry_point)  # fmt: skip
                         step_gates.append(step_gate.as_trace_detail(said) | {"step": step_spec.id})
                         return yes
 

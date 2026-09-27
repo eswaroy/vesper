@@ -32,6 +32,7 @@ from vesper.cli import triage as triage_cli
 from vesper.cli import triggers as triggers_cli
 from vesper.cli import undo as undo_cli
 from vesper.cli import usage as usage_cli
+from vesper.cli import voice as voice_cli
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -71,6 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
     triage_cli.register(subparsers)
     undo_cli.register(subparsers)
     usage_cli.register(subparsers)
+    voice_cli.register(subparsers)
     return parser
 
 
