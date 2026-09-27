@@ -48,7 +48,7 @@ from vesper.safety.confirm import (
     NOT_ASKED,
     NOT_BY_VOICE,
     REJECTED,
-    SPOKEN_ENTRY_POINTS,
+    surface_for,
 )
 from vesper.safety.confirm import decide as decide_gate
 from vesper.safety.confirm import settle as settle_gate
@@ -575,6 +575,7 @@ def run_request(
     triage: Any = None,
     jobs: Any = None,
     preset: "Preset | None" = None,
+    surface: str | None = None,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
 
@@ -591,6 +592,10 @@ def run_request(
     Stage 12, the confirmation gate, runs between parameters and execution. ``confirm``
     asks the person (True, False, or None when nobody can be asked); ``pre_approved``
     (--yes) covers what it may, and never an IRREVERSIBLE or ALWAYS_CONFIRM run.
+
+    ``surface`` names where questions are put (``safety/confirm.SURFACES``) when it is not the
+    entry point's own: ``vesper triggers approve`` asks at the terminal about a trigger's
+    proposal. Unknown entry points get nobody to ask (fail closed).
 
     ``preset``: the capability and parameters were chosen before the words were read (a
     trigger's action, ``triggers/bus.py``): resolution is not asked, and everything else (side
@@ -610,6 +615,7 @@ def run_request(
     started_at = clock()
     started = time.perf_counter()
     record = TraceRecord(entry_point=entry_point, ts=started_at, side_effect_level=None)
+    where = surface_for(entry_point, surface)  # where questions are put (safety/confirm.SURFACES)
 
     # Stage 3: triage. One head so far: what the request's own words could change. It
     # runs before resolution so the level exists whether or not anything matches; on a
@@ -821,7 +827,7 @@ def run_request(
                 changes=action_plan.changes if action_plan is not None else (), sends=sends,
                 step_actions=_action_steps(spec, registry),
                 references=[binding.describe() for binding in references],
-                spoken=entry_point in SPOKEN_ENTRY_POINTS,
+                spoken=where.asks_every_dispatch,
             )  # fmt: skip
 
         if not extraction.complete:
@@ -854,7 +860,7 @@ def run_request(
             # Stage 12: confirmation. The person's time is recorded, never budgeted.
             stage = time.perf_counter()
             proceed, answer = settle_gate(
-                gate, pre_approved=pre_approved, ask=confirm, entry_point=entry_point
+                gate, pre_approved=pre_approved, ask=confirm, surface=where
             )
             if gate.required:
                 record.add_stage_latency("12_confirmation", (time.perf_counter() - stage) * 1000)
@@ -897,7 +903,7 @@ def run_request(
                             "elapsed_ms": round((time.perf_counter() - started) * 1000),
                             "references": [b.as_trace_detail() for b in references],
                             "side_effect_detail": side_effects.as_trace_detail()
-                            | {"gate": gate.as_trace_detail(answer)},
+                            | {"gate": gate.as_trace_detail(answer) | {"surface": where.name}},
                             "side_effect_level": str(side_effects.level),
                             "sensitivity_detail": sensitivity_detail,
                             # an ACTION's confirmed plan, applied exactly by the worker
@@ -914,7 +920,7 @@ def run_request(
                             dict(step_params), changes=step_plan.changes,
                         )  # fmt: skip
                         yes, said = settle_gate(step_gate, pre_approved=pre_approved, ask=confirm,
-                                               entry_point=entry_point)  # fmt: skip
+                                               surface=where)  # fmt: skip
                         step_gates.append(step_gate.as_trace_detail(said) | {"step": step_spec.id})
                         return yes
 
@@ -997,7 +1003,11 @@ def run_request(
     record.side_effect_level = side_effects.level
     record.side_effect_detail = (
         side_effects.as_trace_detail()
-        | ({"gate": gate.as_trace_detail(answer)} if gate is not None else {})
+        | (
+            {"gate": gate.as_trace_detail(answer) | {"surface": where.name}}
+            if gate is not None
+            else {}
+        )
         | side_effect_extra
     )
     record.sensitivity_detail = sensitivity_detail

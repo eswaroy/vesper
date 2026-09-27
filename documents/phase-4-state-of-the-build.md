@@ -31,7 +31,7 @@ the same typed request does.
 | 7 | Voice: wake word, local STT and TTS, entry point `voice` | **done** (section 4.8); measured on synthetic speech, the owner's own voice is theirs to try |
 | 8 | Tray daemon and hotkey | **done** (section 4.9); the hotkey is not registered on the owner's machine until they enable it |
 | 9 | Publish to one platform | **done** (section 4.10): Bluesky, the owner's choice; not posted live until the owner adds an app password |
-| 10 | Confirmation surface by entry point | next |
+| 10 | Confirmation surface by entry point | **done** (section 4.11); the exit clause by clause is section 4b |
 
 **Order, and why.** The recommended order is kept. The explorer comes first because every later
 deliverable is debugged with it (plan section 26: "build this at Phase 4, not month nine").
@@ -739,6 +739,55 @@ names the command; drafting, a how-to, another site and deleting never publish).
 Suite at this commit: **2,344 passed, 4 skipped, 1 failed**: the stage-4 timing test again, on
 battery (nothing under `safety/` changed). Known, never loosened.
 
+### 4.11 The confirmation surface by entry point (deliverable 10)
+
+*Code: `safety/confirm.py` (`Surface`, `SURFACES`, `surface_for`, `settle(..., surface=)`),
+`core/orchestrator.py` (the surface resolved once per request, used by the upfront and every
+mid-chain gate, recorded as `side_effect_detail.gate.surface`; `run_request(..., surface=)`),
+`cli/triggers.py` (approving a proposal asks at the terminal), `memory/explorer.py` (the surface
+line). Tests: `test_surfaces.py` (22).*
+
+**One table the gate reads.** Before this, the rules were spread over the terminal's prompt, the
+voice rules and the trigger bus. Now every entry point has one declared surface:
+
+| Entry point | Surface | Can ask | May confirm what always asks | Every dispatch asks |
+|---|---|---|---|---|
+| `cli`, `shell` | terminal: the full plan printed, y to go ahead | yes | yes | no |
+| `hotkey` (the tray window) | window: the full plan shown, Go ahead / No | yes | yes | no |
+| `voice` | spoken: the heard words read back | yes | **no** (`not_by_voice`) | **yes** |
+| `api`, `schedule`, `trigger:<id>`, `import:<source>` | nobody | no | no | no |
+| anything else | nobody (**fail closed**) | no | no | no |
+
+Where nobody can be asked, `ask` is **never called**, whatever a caller passes: only what `--yes`
+may cover runs pre-approved (a trigger at AUTO), and the rest is declined (`no_terminal`). A
+trigger's own semantics are unchanged (NOTIFY_ONLY a dry run, CONFIRM a proposal, AUTO
+pre-approved). **`vesper triggers approve` names the terminal explicitly** (`surface="terminal"`):
+the entry point stays `trigger:<id>` on the trace, and the question is put to the person at the
+keyboard. Every gate row now records its surface, and `vesper trace` shows it.
+
+**Why this shape (owner's delegation).** A front door added later (the planned `api`, an editor
+plugin) takes a row of this table and cannot forget a rule: a test fails if a fixed entry point
+has none, and an unknown one can ask nobody. The voice rules of deliverable 7 are now two
+columns of the table rather than special cases.
+
+**Measured.** 22 tests: every entry point's answer to a CONFIRM and an ALWAYS decision, with a
+real `ask` that records whether it was called (it never is where nobody can be asked); `--yes`
+everywhere (covers CONFIRM, never ALWAYS); every fixed entry point declared; approval at the
+terminal; and a request through `run_request` from the window, declined there, with `surface:
+window` on its stored row. The gate's cost is unchanged (a dict lookup per request).
+
+Suite at this commit: **2,367 passed, 4 skipped, 0 failed** (the stage-4 timing test passed this
+run). `vesper eval` unchanged (v18: 162 entries, routing 84.6%, false dispatch 0.0%, route accuracy
+84.0%, 0 wrong).
+
+## 4b. The Phase 4 exit, clause by clause (2026-09-27)
+
+| Exit clause (plan section 36, Revision 4) | Where it stands |
+|---|---|
+| A new PDF in Downloads gets indexed and renamed without the owner doing anything | **Built and demonstrated** on a scratch folder at AUTO (section 4.5). On the owner's machine `downloads.new_pdf` is enabled at **NOTIFY_ONLY** (the owner's decision, section 3). It becomes unattended when the owner promotes it: CONFIRM, then AUTO, each after 10 clean firings (`vesper triggers promote downloads.new_pdf`). **Owner-only** |
+| The owner can explain exactly why any decision was made | **Met**: `vesper trace --explain` and `:why` from stored columns only (section 4.1), now including session references, trigger firings, planned changes, queue waits and the confirmation surface |
+| A spoken request does what the same typed one does | **Met in the strict sense on synthetic speech** (section 4.8): no spoken request dispatched a wrong capability, and every spoken dispatch is read back and confirmed. How often the owner's own voice is heard right is the owner's measurement (section 9a item 6) |
+
 ## 5. Mistakes made in Phase 4, and the guard each now has
 
 | # | Mistake | Guard |
@@ -818,27 +867,30 @@ At the prompt: `:why` (the last request) or `:why 8f3a2b`.
 
 ## 10. What the next session builds
 
-Deliverable 10, the confirmation surface per entry point (plan section 33, Revision 4): write
-down, in one table the gate reads, how each entry point may be asked and what it may confirm.
-Today the rules are spread out: the terminal (`cli`, `shell`) and the tray window (`hotkey`) may
-confirm everything, `always` included; voice may confirm what does not always ask, and every spoken
-dispatch asks (`SPOKEN_ENTRY_POINTS`); a trigger never asks (NOTIFY_ONLY is a dry run, CONFIRM a
-proposal, AUTO only what `--yes` covers); a request with no one to ask is declined. The
-deliverable makes that one declared policy (`safety/confirm.py`) with a test per entry point,
-including `webhook`/`api` (nobody at a keyboard: declined) and `schedule`, so a new front door
-cannot forget a rule. Then Phase 4's exit review: the three exit clauses against section 4's
-numbers, and what only the owner can close (section 9a).
+**Every Phase 4 deliverable is built** (section 1). What remains of Phase 4 is the owner's
+(section 9a): promoting `downloads.new_pdf` on its record, trying voice in their own voice,
+switching on the hotkey, and adding a Bluesky app password (the first real post will be the live
+measurement of `social.post_bluesky`). The Phase 2 daily-use window and the Phase 3 items
+(20 `vesper compare` picks, the triage labelling session) are still open too.
+
+The next session should: (1) re-verify the baseline (`pytest`, `ruff`, `vesper capabilities check`,
+`vesper triggers check`, `vesper eval`); (2) with the owner, merge `phase-4` into `main` by pull
+request once they have read this file (never commit to `main` directly); (3) read the plan's
+Phase 5 (corpus and retrieval) and its skill (`retrieval-corpus`) before writing any Phase 5
+code, starting a new running handover `documents/phase-5-state-of-the-build.md`. Nothing from
+Phase 5 is built early.
 
 ## 9. Starting a new session from this file
 
 > You are continuing **vesper** Phase 4 on branch `phase-4` (Windows 11, Python 3.12, `.venv`).
 > Read, in order: `documents/phase-4-state-of-the-build.md` (this file: what is done, the
 > decisions, what is next), `CLAUDE.md`, the `vesper-guardrails` skill, then the skill the
-> routing table in `.claude/skills/README.md` names for the next deliverable. Verify the
-> baseline yourself (`pytest`, `ruff check .`, `vesper capabilities check`, `vesper eval`)
-> before changing anything, and continue with the first deliverable in section 1 not marked
-> done (section 10 says what it needs). Section 9a is what only the owner can do: do not wait
-> on it, but ask before voice files, speech-model downloads, the publish platform, and any real
-> watcher or OS hook. Commit as `eswaroy <rangaeswar890@gmail.com>` with explicit paths only,
+> routing table in `.claude/skills/README.md` names for the next step. Verify the baseline
+> yourself (`pytest`, `ruff check .`, `vesper capabilities check`, `vesper triggers check`,
+> `vesper eval`) before changing anything. All ten Phase 4 deliverables are built (section 1);
+> section 10 says what comes next (the merge to `main` by pull request with the owner, then
+> Phase 5's reading, nothing built early). Section 9a is what only the owner can do: do not wait
+> on it, but ask before enabling any trigger or hotkey, registering any OS hook or startup entry,
+> posting anything, or downloading any model. Commit as `eswaroy <rangaeswar890@gmail.com>` with explicit paths only,
 > never stage `capabilities_improvements.txt`, `cap's and their (commands)`, `run.txt` or
 > `wakeupword/`, no `Co-Authored-By` trailer, and push `phase-4` after each deliverable.
