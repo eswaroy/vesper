@@ -284,8 +284,15 @@ def _report_job(job: Any) -> int:
     trace = job.trace_id[:8]
     if job.state is State.DONE:
         print(f"Done: {job.capability}")
+        for change in result.get("applied") or []:  # an ACTION's changes, as the gate said them
+            source, target = change.get("source"), change.get("target")
+            print(f"  placed {target}" if source else f"  {change.get('operation')} {target}")
         for name, value in result.items():
+            if name in {"applied", "journal", "planned"} or (name == "skipped" and not value):
+                continue
             print(f"  {name}: {_short(value)}")
+        if result.get("applied"):
+            print("  vesper undo takes it back.")
         print(f"-- job {job.id[:8]} | verified | trace {trace}", file=sys.stderr)
         return 0
     if job.state is State.CANCELLED:

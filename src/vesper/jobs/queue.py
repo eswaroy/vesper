@@ -143,12 +143,18 @@ def runs_as_job(spec: Any) -> bool:
     return p95 is not None and p95 > async_threshold_ms(spec)
 
 
-def queueable(spec: Any, sensitivity: str) -> str | None:
-    """None when the request may wait in the queue; otherwise why it runs in the foreground."""
+def queueable(spec: Any, sensitivity: str, action_plan: Any = None) -> str | None:
+    """None when the request may wait in the queue; otherwise why it runs in the foreground.
+
+    An ACTION may be queued only when its confirmed plan can be written to the job row and
+    rebuilt exactly (``plan.as_job()`` and the handler's ``from_job``): the worker must apply the
+    plan the person saw, through its own undo journal, never a plan made later (``gh.clone``).
+    """
     if str(sensitivity) != "NORMAL":
         return "a job's row is plaintext, so only NORMAL requests are queued"
-    if str(spec.capability_class) == "ACTION":
-        return "an ACTION runs its confirmed plan at once (deliverable 6 designs journalled jobs)"
+    writable = callable(getattr(action_plan, "as_job", None))
+    if str(spec.capability_class) == "ACTION" and not writable:
+        return "this ACTION's plan cannot be written to a job, so it runs at once"
     return None
 
 

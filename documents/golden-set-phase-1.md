@@ -381,6 +381,25 @@ like-for-like with 15.** First and only run: routing 84.1% (127/151), **false di
 route accuracy 83.4% (126/151), 0 wrong decisions; `hfd-02` and `neg-46` ask instead of deciding
 (cautious; left as found).
 
+## Version 17 — 2026-09-27, Phase 4: `gh.clone` (a changed instrument)
+
+Three dispatch entries (`ghc-01..03`) and two negatives: `neg-47` (a how-to about cloning → model)
+and `neg-48` (deleting a clone → wish). Written before the run. 156 entries (103 dispatch, 53
+not). Nothing earlier changed; `neg-29` ("clone the flask repository from github") keeps its
+verdict because it names no owner/name. **Not like-for-like with 16.**
+
+| | Version 16 | Version 17, first run | Final |
+|---|---|---|---|
+| Routing accuracy | 84.1% (127/151) | 83.3% (130/156) | **84.0% (131/156)** |
+| **False dispatch** | 0.0% | **0.6%** (`neg-48` → `gh.clone`) | **0.0%** |
+| Route accuracy | 83.4% | 82.7% | **83.3% (130/156)** |
+| Wrong decisions | 0 | 1 | **0** |
+
+**What the first run found**: "delete my clone of psf/requests" fired `gh.clone`'s trigger, which
+matched the noun "clone". Fixed in the spec, **after seeing the run**: the trigger needs the verb
+followed directly by the repository, and an anti-trigger keeps any deletion request away from a
+capability that only creates. `neg-47` asks instead of deciding (cautious).
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage
