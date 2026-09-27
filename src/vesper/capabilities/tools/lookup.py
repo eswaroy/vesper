@@ -186,15 +186,43 @@ def arxiv_search(query: str, max_results: int = 10, client=None, resolve=None) -
 
 
 # ------------------------------------------------------------------ Hugging Face
+# The Hub's search matches model *names*: every word must be in the id. Words that only say
+# what is being searched for are in no id, so "sentence embedding models" found nothing at all
+# (Phase 3 audit, 2026-09-27); they are dropped. Nothing else is guessed.
+_HF_FILLER = frozenset({
+    "model", "models", "hugging", "face", "huggingface", "hf", "hub", "the", "a", "an", "for",
+    "of", "on", "with", "and", "to", "that", "some", "any",
+})  # fmt: skip
+MAX_BACKOFF = 3  # further searches, each without the last word, when nothing matches all
+
+
 def hf_search(query: str, max_results: int = 10, client=None, resolve=None) -> dict[str, Any]:
-    """Models on the Hugging Face hub matching ``query``, most downloaded first."""
+    """Models on the Hugging Face hub matching ``query``, most downloaded first.
+
+    When no model name contains every word, the last word is left out and the search asked
+    again (at most ``MAX_BACKOFF`` times); ``matched`` says which words the results match.
+    """
     _check_words(query, "huggingface.co")
-    params = {"search": " ".join(_words(query)), "limit": _limit(max_results),
-              "sort": "downloads", "direction": -1}  # fmt: skip
-    url = f"{HF_API}?{urlencode(params)}"
-    data = _json(_fetch(url, "application/json", _json_only, client, resolve), "Hugging Face")
-    if not isinstance(data, list):
-        raise CapabilityError("Hugging Face sent something other than a list of models")
+    words = [w for w in _words(query) if w.lower() not in _HF_FILLER] or _words(query)
+    limit = _limit(max_results)
+    owned = client is None
+    client = client or web.open_client("application/json")
+    try:
+        for tries in range(MAX_BACKOFF + 1):
+            params = {"search": " ".join(words), "limit": limit, "sort": "downloads",
+                      "direction": -1}  # fmt: skip
+            url = f"{HF_API}?{urlencode(params)}"
+            data = _json(
+                _fetch(url, "application/json", _json_only, client, resolve), "Hugging Face"
+            )
+            if not isinstance(data, list):
+                raise CapabilityError("Hugging Face sent something other than a list of models")
+            if data or len(words) == 1 or tries == MAX_BACKOFF:
+                break
+            words = words[:-1]
+    finally:
+        if owned:
+            client.close()
     items = []
     for model in data:
         model_id = str(model.get("id") or model.get("modelId") or "")
@@ -211,7 +239,7 @@ def hf_search(query: str, max_results: int = 10, client=None, resolve=None) -> d
             "downloads": int(model.get("downloads") or 0),
             "likes": int(model.get("likes") or 0),
         })  # fmt: skip
-    return _results(query, "huggingface", items, url)
+    return _results(query, "huggingface", items, url) | {"matched": " ".join(words)}
 
 
 def hf_model_info(model: str, client=None, resolve=None) -> dict[str, Any]:

@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from vesper.core.enums import Route
-from vesper.core.governor import CostCheck, Governor, call_cost
+from vesper.core.governor import CostCheck, Governor, by_model_detail, costs_by_model
 from vesper.core.provider_config import ProviderConfig
 
 SHADOW_RATE = 0.05
@@ -146,11 +146,14 @@ class ShadowRunner:
             record.executed = config.executed_id
             record.tier = config.tier
             completion = result.completion
+            # Its spend counts, a billed failure's too (governor.costs_by_model).
+            by_model = costs_by_model(result.outputs, result.attempts, job.cost.estimates_usd)
+            record.cost_usd = sum(by_model.values())
+            record.cost_detail = {**(record.cost_detail or {}),
+                                  "by_model": by_model_detail(by_model)}  # fmt: skip
             if completion is not None:
                 record.tokens_in = completion.tokens_in
                 record.tokens_out = completion.tokens_out
-                estimate = job.cost.estimates_usd.get(config.executed_id, 0.0)
-                record.cost_usd = call_cost(config, completion, estimate)
                 record.output_text = record.output_preview = completion.text
                 record.output_hash = hashlib.sha256(completion.text.encode("utf-8")).hexdigest()
                 if completion.ttft_ms is not None:
