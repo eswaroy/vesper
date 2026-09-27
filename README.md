@@ -213,6 +213,23 @@ number it prints is a stored column; nothing is re-run to explain it.
 
 At the prompt, `:why` explains the request you just made.
 
+## Triggers: vesper acting on events
+
+A trigger watches for something (a new file in a folder, a time of day, a webhook from an editor)
+and says what vesper would do about it. **Every trigger ships disabled and NOTIFY_ONLY**: it
+notifies, and changes nothing, until you enable it and later promote it on its record.
+
+```powershell
+.venv\Scripts\vesper.exe triggers                     # every trigger, its state and last run
+.venv\Scripts\vesper.exe triggers dry-run health.weekly   # what it would do, now, as a dry run
+.venv\Scripts\vesper.exe triggers enable project.docs_stale --path C:\code\myproject
+.venv\Scripts\vesper.exe triggers pause               # the kill switch: nothing fires
+.venv\Scripts\vesper.exe triggers run                 # run the enabled ones here until Ctrl+C
+```
+
+Enabled triggers also run while the prompt is open. `vesper trace` explains a triggered request
+exactly as a typed one (its entry point is `trigger:<id>`).
+
 ## Long work runs as a job
 
 Anything that takes longer than its capability's threshold (downloads, clones, indexing: nothing

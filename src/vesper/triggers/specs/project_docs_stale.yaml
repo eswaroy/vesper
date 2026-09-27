@@ -1,0 +1,24 @@
+# Project folder change: offer to write project docs (plan section 7, starter 7). Stays
+# NOTIFY_ONLY (the skill's rule for this one). The folder is the owner's to name when enabling
+# (vesper triggers enable project.docs_stale --path ...). Only the top level is watched.
+id: project.docs_stale
+description: a new file appeared in your project, so its docs may be out of date
+source: FILE_WATCH
+enabled: false
+config:
+  path: ask
+  patterns: ['*.py', '*.toml', '*.md', '*.json', '*.yaml', '*.ts', '*.js']
+  events: [created]
+  debounce_ms: 5000
+  ignore_if_locked: true
+conditions:
+  - filename_not_matches: '^(README|ARCHITECTURE|skills)\.md$'
+action:
+  capability: project.scaffold_docs
+  params:
+    repo_path: '{event.folder}'
+  request: create skills.md for this project
+autonomy: NOTIFY_ONLY
+rate_limit: {max_per_hour: 2, max_per_day: 6}
+loop_guard: {max_depth: 0, ignore_self_writes: true}
+on_failure: NOTIFY
