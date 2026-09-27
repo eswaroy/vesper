@@ -295,3 +295,38 @@ def pdf_renamed_intact(
     if digest != catalogue["sha256"]:
         return CheckResult.failed(f"{target.name} is not the file that was catalogued")
     return CheckResult.ok(f"{source.name} -> {target.name}, same content (sha256 matches)")
+
+
+@check("clone_is_the_repo_asked")
+def clone_is_the_repo_asked(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """gh.clone: the folder placed is a git repository of exactly the repository asked for,
+    at the commit reported, read back from the disk with git itself."""
+    import subprocess
+
+    from vesper.core.binaries import BinaryUnavailableError, resolve_binary
+
+    repo = str(params.get("repo") or "")
+    target = Path(str(result.get("path") or ""))
+    if not (target / ".git").is_dir():
+        return CheckResult.failed(f"{target} is not a git repository")
+    try:
+        git = resolve_binary("git")
+    except BinaryUnavailableError as error:
+        return CheckResult.failed(str(error))
+
+    def read(*args: str) -> str:
+        done = subprocess.run(  # noqa: S603 - a fixed program and argument list
+            [str(git), "-C", str(target), *args], capture_output=True, text=True, check=False,
+            env={"GIT_CONFIG_NOSYSTEM": "1"}, timeout=60,
+        )  # fmt: skip
+        return done.stdout.strip()
+
+    origin = read("config", "--get", "remote.origin.url")
+    if origin.lower() != f"https://github.com/{repo}.git".lower():
+        return CheckResult.failed(f"its origin is {origin or 'missing'}, not github.com/{repo}")
+    head = read("rev-parse", "HEAD")
+    if head != result.get("commit"):
+        return CheckResult.failed(f"it is at {head[:12] or 'no commit'}, not the reported commit")
+    return CheckResult.ok(f"{target.name} is github.com/{repo} at {head[:12]}")
