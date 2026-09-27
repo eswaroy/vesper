@@ -1,11 +1,10 @@
 # New PDF in Downloads (plan section 7, starter 1; the Phase 4 exit scenario).
 # Worst case at 1,000 firings an hour: the rate limit stops it at 20; at NOTIFY_ONLY nothing
 # changes, only notifications and dry-run trace rows.
+# Active from deliverable 5; still disabled until the owner enables it on their Downloads.
 id: downloads.new_pdf
 description: a new PDF arrived in your Downloads folder
 source: FILE_WATCH
-status: planned
-planned_reason: its action, pdf.index_and_rename, is Phase 4 deliverable 5
 enabled: false
 config:
   path: known:Downloads

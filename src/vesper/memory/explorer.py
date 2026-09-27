@@ -336,6 +336,8 @@ class _Explainer:
             self.line("held back", "by mood: " + ", ".join(held["mood"]))
         if held.get("needs"):
             self.line("held back", "names nothing they need: " + ", ".join(held["needs"]))
+        if held.get("rule"):
+            self.line("held back", "by an anti-trigger rule: " + ", ".join(held["rule"]))
 
     def parameters(self) -> None:
         params = self.row.get("params_json")
@@ -357,6 +359,38 @@ class _Explainer:
                 f"asked {', '.join(asked) or '-'}; grounded {', '.join(found) or 'none'}"
                 f" ({child.get('executed')}, {_ms(child.get('latency_ms_total'))})",
             )
+        self._planned()
+
+    def _planned(self) -> None:
+        """An ACTION's plan as stored at decision time: the exact changes (made, or only
+        planned when the request stopped earlier) and what planning read."""
+        plan = self.row.get("plan_json") or {}
+        changes = plan.get("changes") if isinstance(plan, dict) else None
+        if changes is None:
+            return
+        done = self.row.get("outcome") == "executed"
+        for change in changes:
+            operation = change.get("operation", "-")
+            source, target = change.get("source"), change.get("target")
+            if operation == "move" and source:
+                what = f"{self.text(Path(source).name)} -> {self.text(Path(str(target)).name)}"
+                what += f"  (in {self.text(str(Path(source).parent))})"
+            else:
+                what = self.text(target)
+            self.line("changes" if done else "would change", f"{operation} {what}")
+        if not changes:
+            self.line("would change", "nothing")
+        catalogue = plan.get("catalogue")
+        if isinstance(catalogue, dict):
+            self.line(
+                "catalogue",
+                f"title {self.text(catalogue.get('title'))} (from "
+                f"{catalogue.get('title_source') or 'nowhere'}), {catalogue.get('pages', '-')} "
+                f"page(s), {catalogue.get('characters', 0):,} characters of text, sha256 "
+                f"{str(catalogue.get('sha256', '-'))[:12]}",
+            )
+            if catalogue.get("why_not"):
+                self.line("not renamed", catalogue["why_not"])
 
     def cost(self) -> None:
         detail = self.row.get("cost_detail")

@@ -3,7 +3,7 @@
 # for Markdown, a persistent LibreOffice listener for office formats (~340 ms warm,
 # ~3,900 ms per cold start). See src/vesper/capabilities/tools/documents.py.
 id: doc.convert
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
@@ -22,6 +22,15 @@ intent:
     - get the form fields out of this pdf
     - turn this markdown text into a word document
     - what changed between these two versions of the file
+    - rename this file to a new name
+    - change the file name of this document
+    - give the pdf a different name
+  # 1.1.0 (2026-09-27, Phase 4): a rename is not a conversion. Golden v15's neg-43 found
+  # "rename report.pdf to final.pdf" dispatched here at 0.829 (a false dispatch that predates
+  # Phase 4); anti-examples could not reach it (the shared file name dominates the embedding),
+  # so it is a rule: a request that starts by renaming is never offered a conversion.
+  anti_triggers:
+    - regex: '^\s*(?:please\s+)?(?:re)?name\b'
   triggers:
     - regex: '\bconvert\b.+\.(pdf|docx?|odt|rtf|txt|html?|xlsx?|ods|csv|pptx?|odp|md)\b.*\b(to|into)\b'
 

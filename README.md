@@ -227,6 +227,12 @@ notifies, and changes nothing, until you enable it and later promote it on its r
 .venv\Scripts\vesper.exe triggers run                 # run the enabled ones here until Ctrl+C
 ```
 
+**The Phase 4 exit, in one trigger**: `downloads.new_pdf` catalogues a new PDF in your Downloads
+(title, pages, text, content hash) and renames it to its title, journalled so `vesper undo` puts
+the old name back. It starts disabled and NOTIFY_ONLY: enable it with `vesper triggers enable
+downloads.new_pdf`, watch what it says it would do, and promote it once its record justifies it.
+By hand: `vesper "rename paper.pdf to its title"`.
+
 Enabled triggers also run while the prompt is open. `vesper trace` explains a triggered request
 exactly as a typed one (its entry point is `trigger:<id>`).
 

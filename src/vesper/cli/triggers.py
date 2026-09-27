@@ -330,6 +330,12 @@ def make_fire(session: Any, *, journal_dir: Path | None = None) -> Any:
         name = Path(str(data.get("path", ""))).name or event.kind
         if level is Autonomy.AUTO:
             summary = f"{capability.id} on {name}: {outcome.status}"
+        elif (
+            str(capability.capability_class) == "ACTION"
+            and outcome.gate is not None
+            and outcome.gate.writes
+        ):  # the exact change an ACTION would make (a tool only writes into data/runs)
+            summary = f"vesper would {outcome.gate.writes[0]}; nothing was changed."
         else:
             summary = f"vesper would run {capability.id} on {name}; nothing was changed."
         return Fired(outcome.trace_id, outcome.status, summary)

@@ -87,7 +87,8 @@ def test_the_starter_triggers_load_disabled_and_notify_only():
     assert problems == [] and len(specs) == 7
     assert all(not spec.enabled and spec.autonomy is Autonomy.NOTIFY_ONLY for spec in specs)
     planned = {spec.id for spec in specs if spec.planned}
-    assert planned == {"downloads.new_pdf", "screenshots.new_file", "corpus.nightly_reindex",
+    # downloads.new_pdf became active with its action (deliverable 5); still disabled
+    assert planned == {"screenshots.new_file", "corpus.nightly_reindex",
                        "hotkey.clipboard_prompt"}  # fmt: skip
 
 
@@ -441,7 +442,7 @@ def test_vesper_triggers_lists_pauses_and_refuses_what_it_should(tmp_path, monke
     assert main(["triggers", "pause"]) == 0 and TriggerStore().paused()
     assert "PAUSED" in (main(["triggers"]), capsys.readouterr().out)[1]
     assert main(["triggers", "resume"]) == 0 and not TriggerStore().paused()
-    assert main(["triggers", "enable", "downloads.new_pdf"]) == 2  # planned: not built yet
+    assert main(["triggers", "enable", "screenshots.new_file"]) == 2  # planned: not built yet
     assert main(["triggers", "enable", "project.docs_stale"]) == 2  # the owner names the folder
     capsys.readouterr()
     assert main(["triggers", "promote", "health.weekly"]) == 2  # no evidence yet

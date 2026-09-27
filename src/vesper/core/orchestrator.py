@@ -781,6 +781,9 @@ def run_request(
             stage = time.perf_counter()
             action_plan = executor.plan_action(spec, extraction.params)
             record.add_stage_latency("10_plan", (time.perf_counter() - stage) * 1000)
+            describe = getattr(action_plan.plan, "as_trace_detail", None)
+            if action_plan.planned and callable(describe):
+                record.plan_json = describe()  # the exact changes, even when nothing runs
         if extraction.complete:
             # Stage 11: egress. What a networked capability will send, and where, from
             # its spec's egress function: shown by the gate, and checked here before the

@@ -338,6 +338,38 @@ same phrasing a hundredth under a direct dispatch; the trigger added then (topic
 a word document" at the end, a phrasing family rather than the entry's words) dispatches it.
 Also made after seeing a run, and recorded as such.
 
+## Version 15 — 2026-09-27, Phase 4: `pdf.index_and_rename` (a changed instrument)
+
+Three dispatch entries (`pir-01..03`) and three negatives: `neg-42` (a question about a PDF's
+title → model), `neg-43` (a rename to a name the person gives → wish: nothing does a plain rename,
+and a rename *by title* must never take it), `neg-44` (photos renamed by date → wish). Written
+before the run. 146 entries (96 dispatch, 50 not). Nothing earlier changed. **Not like-for-like
+with 14.**
+
+| | Version 14 | Version 15, first run | Final (anti-trigger rules) |
+|---|---|---|---|
+| Routing accuracy | 87.1% (122/140) | 84.9% (124/146) | **84.9% (124/146)** |
+| **False dispatch** | 0.0% | **0.7%** (`neg-43` → `doc.convert`) | **0.0%** |
+| Route accuracy | 86.4% (121/140) | 84.2% (123/146) | **84.2% (123/146)** |
+| Wrong decisions | 0 | 1 | **0** |
+| Known misses | 4 | 4 | 5 (`pir-03` added) |
+
+**What the first run found.** (1) A false dispatch that predates Phase 4: "rename report.pdf to
+final.pdf" went to `doc.convert` at 0.829 (its closest example, "make report.pdf editable in
+word", shares the file name). General anti-examples ("rename this file to a new name", ...) did
+not reach it, and neither did phrasings of the same structure with other names: bge-small keys on
+the shared file name. The kept fix is a general, deterministic mechanism stated in the spec,
+**`intent.anti_triggers`**: a request matching one of a capability's anti-trigger rules is not
+offered it at all (by trigger or by meaning), and a spec whose own example its rule refuses does
+not load. `doc.convert` 1.1.0: a request that starts by renaming is never a conversion;
+`pdf.index_and_rename`: a new file name after "to"/"as" is not a rename by title. (2) My own spec
+had carried the entry's exact words as an anti-example (written before the entry, but identical);
+replaced by a general phrasing, so the entry is not passed by copying. (3) `pir-03` ("give this
+paper a proper file name from the title inside it") is held back by the mood reader ("give ..."
+reads as a request for text), the same limit as `psd-01`; recorded as a known miss. (4) The
+capability's trigger could not cross the dot in "paper.pdf"; fixed. **All made after seeing the
+run.** `neg-42`, `neg-43` and `neg-44` ask instead of deciding: cautious, not wrong.
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage
