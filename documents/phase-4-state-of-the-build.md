@@ -25,8 +25,8 @@ the same typed request does.
 | 1 | Trace explorer: `vesper trace --explain`, failures, per-capability stats; `vesper replay`; `:why` | **done** (section 4.1) |
 | 2 | Session layer: recent artifacts, entity bindings, the reference ladder | **done** (section 4.2) |
 | 3 | Job queue: SQLite, 2 workers, progress, cancel, restart recovery, toast, `vesper jobs` | **done** (section 4.3) |
-| 4 | Trigger bus (file watch, schedule, hotkey, webhook) with the six safety properties; the seven starter triggers at NOTIFY_ONLY | next |
-| 5 | The exit scenario: a new PDF in Downloads handled unattended | planned |
+| 4 | Trigger bus (file watch, schedule, hotkey, webhook) with the six safety properties; the seven starter triggers at NOTIFY_ONLY | **done** (section 4.4); nothing enabled on the owner's machine |
+| 5 | The exit scenario: a new PDF in Downloads handled unattended | next |
 | 6 | Hugging Face downloads and GitHub clones as jobs | planned |
 | 7 | Voice: wake word, local STT and TTS, entry point `voice` | **needs the owner's yes** on model files |
 | 8 | Tray daemon and hotkey | planned (real OS hooks need the owner's yes) |
@@ -258,12 +258,81 @@ Latency: opening the job store p50 0.93 ms (added to session start); a claim p50
 
 **Not measured yet**: a real long job (none exists until deliverable 6's downloads).
 
+### 4.4 The trigger bus and the seven starter triggers (deliverable 4)
+
+*Code: `triggers/spec.py`, `triggers/store.py`, `triggers/bus.py`, `triggers/watchers.py`,
+`triggers/scheduler.py`, `triggers/webhook.py`, `triggers/maintenance.py`,
+`triggers/specs/*.yaml` (7), `cli/triggers.py` (`vesper triggers`, `make_fire`,
+`start_triggers`), `core/orchestrator.py` (`Preset`), `memory/explorer.py` (the trigger block),
+`eval/replay.py` (skips trigger rows), `cli/shell.py` (starts enabled triggers),
+`capabilities/actions/known_folders.py` (Screenshots). Tests: `test_triggers.py` (40).*
+
+**The six safety properties, where each is enforced:**
+
+| # | Property | Enforced by | Tested by |
+|---|---|---|---|
+| 1 | Loop guard | spec requires `loop_guard`; the bus ignores a file vesper wrote in the last 10 minutes (the undo journal records every write to a person's files first) or counts depth past `max_depth`; vesper's own folders are refused as watch targets | self-write ignored; depth past the limit stops; own folders refused |
+| 2 | Rate limit | spec requires it; counted from the run rows **before** firing; the first refusal an hour is notified | 1,000 events in an hour: 5 firings (the limit), 995 `rate_limited`, one notification |
+| 3 | Kill switch | the file `data/triggers/PAUSED`, checked per event; `vesper triggers pause` works from any process, even with a bus stuck | paused: nothing fires; resume restores |
+| 4 | NOTIFY_ONLY default | absent `autonomy` is NOTIFY_ONLY; every starter ships `enabled: false` and NOTIFY_ONLY | a spec without autonomy; the starters |
+| 5 | No IRREVERSIBLE in AUTO | `check_against` at load, at promotion and **again at every firing** (a stored AUTO for such a capability is downgraded to NOTIFY_ONLY); ALWAYS_CONFIRM is refused in AUTO as well, since nobody is there to confirm | both refused; a tampered state downgraded |
+| 6 | Traced like a typed request | a firing is `run_request` with a `Preset` (capability and parameters from the trigger, never re-resolved) and the spec's `action.request` words; `entry_point = trigger:<id>`, `resolution_path = trigger`, `decision_detail.trigger` (id, event, depth, autonomy); maintenance reports write their own `trigger:<id>` row | the row of a fired trigger, field by field |
+
+**Decisions (owner's delegation):**
+
+- **Polling, not `watchdog`.** `os.scandir` of one folder every 2 s: a few ms, no dependency, no
+  duplicate events (a known `watchdog` problem on Windows), nothing missed across sleep. A file
+  is reported once: the listing at start is the baseline; it must hold still for `debounce_ms`
+  and open `r+b` (Windows refuses while a writer holds it); `*.crdownload`, `*.part`, `~$*` and
+  friends are never events (a browser's final rename is). Non-recursive only.
+- **Schedules in-process**, with one catch-up of a missed run (a laptop asleep at 07:00) and
+  never one per missed day; a new schedule starts counting. `schtasks` commands are built and
+  shown (`vesper triggers schedule-command`), never registered: an OS task is the owner's call.
+- **Webhook on the standard library**, 127.0.0.1 only (there is no host setting; the validator
+  refuses one), a vault token compared in constant time, a 16 KB JSON body of which only `path`
+  reaches the event. Started only by `vesper triggers run`, never by the prompt.
+- **An action is a capability plus the words as typed** (`action.request`): the words are what the
+  trace holds and what the side-effect rules read, so the gate sees a triggered request the way
+  it sees a typed one; the capability is preset so a trigger never becomes a guess.
+- **NOTIFY_ONLY is a dry run through the request path**: the gate's plan is computed and traced,
+  nothing runs, the notification says what would happen. CONFIRM records a proposal;
+  `vesper triggers approve RUN` runs it at the terminal through the ordinary gate. AUTO runs it
+  pre-approved for what `--yes` may cover, and never more.
+- **Promotion is evidence-gated** (`vesper triggers promote`): one step at a time, and only after
+  10 firings in 30 days at the current level with none failed, declined or undone; demotion is
+  one command. No trigger has any evidence yet, so none can be promoted.
+- **Maintenance reports** for the scheduled starters that are about vesper itself: `health` (the
+  spec checks; the smoke tests of plan section 25 are not in Phase 4's table), `nightly` (what a
+  purge would remove, as counts, and the month's spend). They report; the purge stays the
+  owner's command.
+- **The starters**: 3 active (health.weekly, nightly.retention_budget, project.docs_stale, which
+  waits for the owner to name a folder), 4 planned with the reason (downloads.new_pdf:
+  deliverable 5; screenshots.new_file: no OCR engine; corpus.nightly_reindex: Phase 5;
+  hotkey.clipboard_prompt: deliverable 8). **All disabled.**
+
+**Measured.** 40 trigger tests (above, plus the watcher's baseline, debounce, lock wait and
+ignore patterns on a real temporary folder with a fake clock; schedule arithmetic across a week;
+the webhook's 404/401/413/400/202 and a real loopback socket; a fired trigger's trace row; a
+maintenance report's row; the CLI refusing to enable a planned trigger, to enable a folder watch
+with no folder, and to promote without evidence). Live (scratch home): `vesper triggers` lists 7
+(3 active, 4 planned, all disabled), `vesper triggers check` valid, `dry-run health.weekly`
+("34 capability specs valid"), `dry-run nightly.retention_budget` ("nothing is past its
+retention; $0.00 of $20.00 this month"), `dry-run project.docs_stale` on the fixture project: a
+`dry_run` row with `entry_point = trigger:project.docs_stale`, route composite, the gate's
+reason, and what would be sent (the ladder's hosts), nothing sent.
+
+**Suite**: 2,193 passed, 4 skipped, 0 failed; `vesper eval` v14 unchanged (the trigger path never reaches the resolver); `vesper triggers check`: 7 specs, 3 active, 4 planned, valid.
+
+**Not done, on purpose**: nothing is enabled on the owner's machine, no folder is watched, no
+schedule runs, no webhook listens. That is the owner's decision (section 9a).
+
 ## 5. Mistakes made in Phase 4, and the guard each now has
 
 | # | Mistake | Guard |
 |---|---|---|
 | 1 | A README edit went through a Python string in a heredoc: `\vesper.exe` became a vertical-tab character in six lines, the exact failure the memory notes and the Phase 3 record warn about | Found by a control-character scan of every changed file straight after; repaired with `chr()` so no backslash went through a string. **Anything with a backslash is written with the Edit or Write tool**; the scan runs before every commit |
 | 3 | An edit script's anchor (`for name, prop in spec.input_schema...`) matched as a substring of a more-indented line, so the replacement landed with broken indentation; the uniqueness assertion passed because the shorter string occurred once | Caught by reading the result straight after (the file would not have compiled); rewritten with the Edit tool. Anchors now start at a line's first character or include the previous line |
+| 6 | Backslashes through heredoc edit scripts twice more (YAML regexes in the starter specs, which happened to come out right, and a `\n` anchor, which the assertion refused) | The rule, now without exception: **any edit whose old or new text contains a backslash uses the Edit or Write tool**; control-character scans still run before each commit |
 | 5 | A job-store method named `list` shadowed the builtin inside the class body, so `list[str]` annotations below it failed at import | Caught by the first import (every test errored at collection); renamed `recent` |
 | 4 | Regex backslashes in a heredoc edit script again (the noun-phrase pattern) | The script's own assertion refused it before anything was written; regex lines are edited with the Edit tool only |
 | 2 | Migration 9 built its append-only trigger from `TRACE_COLUMNS`, which silently grows: adding migration 10's column would have made migration 9 reference a column that did not exist yet on an older store | Caught while writing migration 10; migration 9 is pinned to its own column set (its SQL is unchanged), and every later migration names its own |
@@ -308,13 +377,10 @@ At the prompt: `:why` (the last request) or `:why 8f3a2b`.
 
 ## 10. What the next session builds
 
-Deliverable 4, the trigger bus (plan section 7; `trigger-authoring` skill): TriggerSpec
-YAML under `triggers/specs/`, a bus with the six safety properties (loop guard, rate limits,
-global kill switch, NOTIFY_ONLY by default, no IRREVERSIBLE in AUTO enforced at load, tracing
-identical to a typed request with `entry_point = trigger:<id>`), sources for file watch,
-schedule, hotkey and webhook built and tested with fakes, and the seven starter triggers at
-NOTIFY_ONLY. **Nothing watches a real folder or registers an OS hook until the owner says
-yes.** `vesper triggers` to list, dry-run, enable, disable and pause.
+Deliverable 5, the exit scenario: `pdf.index_and_rename`, the action of
+`downloads.new_pdf` (then `status: active`, still disabled and NOTIFY_ONLY). What "indexed" can
+honestly mean before Phase 5's corpus must be decided with evidence and written down; the
+rename must be journalled, never overwrite, and be undoable.
 
 ## 9. Starting a new session from this file
 

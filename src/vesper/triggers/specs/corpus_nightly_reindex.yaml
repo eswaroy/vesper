@@ -1,0 +1,16 @@
+# Daily 07:00 corpus incremental reindex (plan section 7, starter 3).
+id: corpus.nightly_reindex
+description: the morning reindex of your files
+source: SCHEDULE
+status: planned
+planned_reason: the personal corpus index is Phase 5
+enabled: false
+config:
+  at: daily 07:00
+action:
+  capability: corpus.reindex
+  request: reindex my files
+autonomy: NOTIFY_ONLY
+rate_limit: {max_per_hour: 1, max_per_day: 2}
+loop_guard: {max_depth: 0, ignore_self_writes: true}
+on_failure: NOTIFY

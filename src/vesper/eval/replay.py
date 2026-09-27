@@ -72,14 +72,15 @@ def replayable(conn: Connection, since: float) -> list[dict[str, Any]]:
 
     Left out: `vesper ask` and `:ask` rows (a model was asked directly, nothing was
     resolved), `vesper undo` (a command), rows with no words, and "do it again" (decided from
-    the session's last request, which the resolver never saw).
+    the session's last request, which the resolver never saw), and ambient triggers (their
+    capability was chosen by the trigger).
     """
     rows = conn.execute(
         "SELECT id, ts, raw_text, route, resolution_path, matched_capability, match_score, "
         "sensitivity, decision_detail FROM traces_live WHERE parent_id IS NULL AND ts >= ? "
         "AND raw_text IS NOT NULL AND raw_text != '' AND coalesce(executed, '') != 'vesper.undo' "
         "AND NOT (resolution_path = 'none' AND match_score IS NULL) "
-        "AND resolution_path IS NOT 'session' ORDER BY ts",
+        "AND resolution_path IS NOT 'session' AND entry_point NOT LIKE 'trigger:%' ORDER BY ts",
         (since,),
     ).fetchall()
     return [dict(row) for row in rows]

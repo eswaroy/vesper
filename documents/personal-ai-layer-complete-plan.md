@@ -499,6 +499,8 @@ Ambient automation that misbehaves does so repeatedly and while you're asleep.
 | Hotkey `Ctrl+Alt+Space` | Capability prompt on clipboard contents |
 | Project folder change | Regenerate project docs if stale (NOTIFY_ONLY) |
 
+**Built (Phase 4, deliverable 4, 2026-09-26):** `triggers/` and `vesper triggers`. Deviations, each with its reason (detail in `documents/phase-4-state-of-the-build.md`): the file watch **polls** with the standard library instead of `watchdog` (no duplicate events, nothing missed across sleep, no dependency); schedules run in-process with one catch-up of a missed run, and the `schtasks` command is only shown (registering an OS task is the owner's decision); the webhook uses the standard library's HTTP server, not FastAPI; an action carries `request`, the words as typed, and fires through the ordinary request path with its capability preset (never re-resolved). Of the seven starters, all **disabled** and NOTIFY_ONLY: three are active (weekly health: the spec checks, since the smoke tests of Section 25 are not in Phase 4; nightly retention and budget: read-only reports, the purge itself stays the owner's command; project docs: the owner names the folder), four are planned (new PDF: deliverable 5; screenshots: OCR is not built; reindex: Phase 5; hotkey: deliverable 8).
+
 ## 8. Workspace and session state
 
 ### Workspace — task-scoped
