@@ -39,6 +39,14 @@ REJECTED = "rejected"
 PRE_APPROVED = "pre_approved"  # --yes, for what it is allowed to cover
 NO_TERMINAL = "no_terminal"  # nobody to ask: declined
 NOT_ASKED = "not_asked"  # the gate did not require an answer
+NOT_BY_VOICE = "not_by_voice"  # an `always` decision reached from speech: declined (Phase 4)
+
+# Entry points whose answers are spoken. A spoken yes is one mis-heard word from a no, so it
+# never confirms an ``always`` decision (IRREVERSIBLE or ALWAYS_CONFIRM): the request is
+# declined and the person types it at the prompt instead. Enforced here, in the gate, not by
+# the voice front end's good behaviour.
+SPOKEN_ENTRY_POINTS = frozenset({"voice"})
+SPOKEN_REASON = "it was spoken: vesper says what it heard and asks before anything runs"
 
 _PATH_FORMATS = frozenset({"file-path", "dir-path"})
 
@@ -78,6 +86,7 @@ def decide(
     sends: Sequence[tuple[str, str]] = (),
     step_actions: Sequence[str] = (),
     references: Sequence[str] = (),
+    spoken: bool = False,
 ) -> GateDecision:
     """The gate's decision for running ``spec`` with ``params``. Pure: touches nothing.
 
@@ -89,6 +98,10 @@ def decide(
     changes anything; this upfront plan says so instead of "nothing of yours changes".
     ``references`` are values vesper took from the session ("open it", "do it again"): for
     anything that changes the person's files they are shown and asked about every time.
+    ``spoken``: the request came from a spoken entry point. Every spoken dispatch asks, the
+    heard words read back, because a mis-heard request can route elsewhere and the
+    transcription's confidence does not tell (voice bench, 2026-09-27: 77.6% of spoken golden
+    requests routed like the typed ones, and changed routes scored up to 0.87).
     """
     level = assessment.level
     declared = spec.side_effects
@@ -173,6 +186,9 @@ def decide(
     if level is SideEffectLevel.IRREVERSIBLE and not assessment.raised:
         undo = "some of it cannot be undone"
 
+    if spoken:
+        reasons.append(SPOKEN_REASON)
+
     return GateDecision(
         capability=spec.id,
         required=bool(reasons),
@@ -191,14 +207,19 @@ def decide(
     )
 
 
-def settle(decision: GateDecision, *, pre_approved: bool, ask: Any) -> tuple[bool, str]:
+def settle(
+    decision: GateDecision, *, pre_approved: bool, ask: Any, entry_point: str = "cli"
+) -> tuple[bool, str]:
     """(go ahead, answer) — asking the person when the decision requires it.
 
     ``ask(decision)`` returns True, False, or None when there is nobody to ask.
-    ``pre_approved`` (--yes) covers what it may: never an ``always`` decision.
+    ``pre_approved`` (--yes) covers what it may: never an ``always`` decision. From a spoken
+    entry point an ``always`` decision is never asked at all: it is declined, ``not_by_voice``.
     """
     if not decision.required:
         return True, NOT_ASKED
+    if decision.always and entry_point in SPOKEN_ENTRY_POINTS:
+        return False, NOT_BY_VOICE
     if pre_approved and not decision.always:
         return True, PRE_APPROVED
     answer = ask(decision) if ask is not None else None

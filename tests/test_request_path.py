@@ -257,12 +257,14 @@ def test_delivery_without_the_journal_is_refused(registry, traces, work, tmp_pat
 
 
 # ------------------------------------------------------------------ the gate (Phase 2 step 3)
-def gated(text, *, registry, traces, work, tmp_path, confirm=None, pre_approved=False):
+def gated(text, *, registry, traces, work, tmp_path, confirm=None, pre_approved=False,
+          entry_point="cli"):  # fmt: skip
     writer, store = traces
     return run_request(
         text, registry=registry, embedder=RealisticEmbedder(),
         executor=Executor(runs_root=tmp_path / "runs"), writer=writer, store=store,
         gate=EgressGate(Redactor()), cwd=work, confirm=confirm, pre_approved=pre_approved,
+        entry_point=entry_point,
     )  # fmt: skip
 
 
@@ -290,6 +292,32 @@ def test_irreversible_words_are_never_pre_approved(registry, traces, work, tmp_p
     assert "no terminal" in parent["outcome_reason"]
     assert parent["side_effect_detail"]["gate"]["always"] is True
     assert (work / "report.pdf").exists()
+
+
+def test_a_spoken_yes_never_confirms_what_always_asks(registry, traces, work, tmp_path):
+    """Phase 4 voice: the gate declines it for entry point voice; nobody is even asked."""
+    asked = []
+    outcome = gated(
+        RAISED, registry=registry, traces=traces, work=work, tmp_path=tmp_path,
+        confirm=lambda gate: asked.append(gate) or True, pre_approved=True, entry_point="voice",
+    )  # fmt: skip
+    assert outcome.status == "declined" and outcome.execution is None and asked == []
+    parent = parent_row(traces, outcome)
+    assert parent["entry_point"] == "voice" and parent["outcome"] == "declined"
+    assert "spoken yes never confirms" in parent["outcome_reason"]
+    assert parent["side_effect_detail"]["gate"]["answer"] == "not_by_voice"
+    assert (work / "report.pdf").exists()
+
+
+def test_a_spoken_request_asks_even_when_typed_it_would_not(registry, traces, work, tmp_path):
+    asked = []
+    outcome = gated(
+        "convert report.pdf to word", registry=registry, traces=traces, work=work,
+        tmp_path=tmp_path, confirm=lambda gate: asked.append(gate) or False, entry_point="voice",
+    )  # fmt: skip
+    assert outcome.status == "declined" and len(asked) == 1
+    assert "it was spoken" in asked[0].reasons[-1]
+    assert parent_row(traces, outcome)["side_effect_detail"]["gate"]["answer"] == "rejected"
 
 
 def test_a_refusal_at_the_gate_runs_nothing_and_is_recorded(registry, traces, work, tmp_path):
