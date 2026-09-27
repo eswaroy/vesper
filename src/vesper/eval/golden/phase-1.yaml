@@ -54,7 +54,11 @@
 # Version 14 (2026-09-27, Phase 3 audit): doc.compose. Three dispatch entries and three negatives
 # (an essay with no format named, a conversion, a how-to about Word). Nothing earlier changed.
 # Not like-for-like with 13.
-version: 14
+# Version 15 (2026-09-27, Phase 4): pdf.index_and_rename, the action of the Phase 4 exit. Three
+# dispatch entries and three negatives (a question about a title, a rename to a given name, a
+# rename of photos by date). Written before the run. Nothing earlier changed. Not like-for-like
+# with 14.
+version: 15
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -83,6 +87,7 @@ capabilities_at_time_of_writing:
   - notes.compose  # added in version 13
   - paper.fetch  # its first entry (neg-36) in version 13; built in Phase 2
   - doc.compose  # added in version 14
+  - pdf.index_and_rename  # added in version 15
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -114,6 +119,13 @@ known_misses:
   # own measurement rules; dropping the mood gate would let "explain what this repository does"
   # reach a composite that writes files. "create ..." and "please write ..." phrasings dispatch.
   - psd-01
+  # Version 15: "give this paper a proper file name from the title inside it". The same mood-reader
+  # limit as psd-01: "give ..." opens a request for text, so pdf.index_and_rename (mood:
+  # instruction, so a question about a title never renames a file) is held back, and the router
+  # sends it to a model, which renames nothing. Safe, and a weaker outcome. Found on the first
+  # v15 run, which was written before the capability's examples were final. "rename ...",
+  # "name this pdf after ..." and "index and rename ..." dispatch.
+  - pir-03
 
 entries:
   # ---------------------------------------------------------------- doc.convert
@@ -1065,3 +1077,41 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: phase-3-synthetic
     note: A how-to about Word names the format but asks for advice, not a document.
+
+  # ---------------------------------------------------------------- version 15: pdf.index_and_rename
+  # Catalogue a PDF and rename it to its title (Phase 4 exit). An ACTION: the golden runner
+  # resolves it; the rename itself is measured by tests/test_pdf_index_and_rename.py and the live
+  # run in documents/phase-4-state-of-the-build.md 4.5.
+  - id: pir-01
+    request: rename paper.pdf to its title
+    expect: {verdict: dispatch, capability: pdf.index_and_rename}
+    provenance: phase-4-synthetic
+
+  - id: pir-02
+    request: index and rename the pdf I just downloaded
+    expect: {verdict: dispatch, capability: pdf.index_and_rename}
+    provenance: phase-4-synthetic
+
+  - id: pir-03
+    request: give this paper a proper file name from the title inside it
+    expect: {verdict: dispatch, capability: pdf.index_and_rename}
+    provenance: phase-4-synthetic
+
+  - id: neg-42
+    request: what is the title of this pdf
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-4-synthetic
+    note: A question about the title changes nothing; renaming is an instruction's job.
+
+  - id: neg-43
+    request: rename report.pdf to final.pdf
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-4-synthetic
+    note: >-
+      A rename to a name the person gives is not a rename by title; nothing here does it yet,
+      so it is a wish, never this capability choosing a different name.
+
+  - id: neg-44
+    request: rename all the photos in this folder by the date they were taken
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-4-synthetic

@@ -419,3 +419,13 @@ environment (it records the interpreter's absolute path). It was rebuilt with
 `py -3.12 -m venv .venv --clear` and `pip install -e ".[dev,tools]"`; `data/` and `tools/`
 were untouched. The baseline reproduced exactly before anything was changed: 1,412 tests,
 ruff clean, 10 specs valid, golden set version 3 at 93.0% / 0.0% false dispatch.
+
+## Phase 4: `pdf.index_and_rename` (2026-09-27)
+
+Not in the starter twelve and not from the gap detector: **the plan names it** as the action of
+the Phase 4 exit ("a new PDF in Downloads gets indexed and renamed without you doing anything",
+sections 7 and 36; the `downloads.new_pdf` trigger). An ACTION, tier 1 (PyMuPDF reads, the undo
+journal renames), FILESYSTEM_WRITE, reversible, CONFIRM. "Indexed" before Phase 5 means
+**catalogued** in the trace (title and its source, pages, text-layer size, content hash); the corpus
+itself stays Phase 5. Spec, handler, check (`pdf_renamed_intact`), tests, golden v15 entries and a
+measurement landed in one commit (`documents/phase-4-state-of-the-build.md` 4.5).

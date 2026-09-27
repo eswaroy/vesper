@@ -124,6 +124,14 @@ class FilePlan:
     # left alone, never overwritten). Shown with the result; nothing here is a change.
     left_alone: list[dict[str, str]] = field(default_factory=list)
 
+    def as_trace_detail(self) -> dict[str, Any]:
+        """For the request's ``plan_json``: the exact changes planned (paths, sizes, hashes;
+        never file content), so a dry run is explained by what it would have done."""
+        return {
+            "changes": [change.as_dict() for change in self.changes],
+            "left_alone": list(self.left_alone),
+        }
+
     # ------------------------------------------------------------- operations
     def make_folder(self, path: Path) -> Change:
         path = _checked(path, self._resolved)

@@ -208,6 +208,10 @@ class Intent:
     # a lookup of one named thing ("psf/requests") is not offered for "clone the flask repo",
     # which names none. Each must have a text-only rule source (NEEDS_SOURCES).
     needs: tuple[str, ...] = ()
+    # Exact rules that keep the capability out of reach (Phase 4): a request matching one is
+    # not offered it at all, by trigger or by meaning. For a difference the embedding cannot
+    # see ("rename report.pdf to final.pdf" is not a rename by title), stated as a rule.
+    anti_triggers: tuple[Trigger, ...] = ()
 
     @property
     def positive_texts(self) -> tuple[str, ...]:
@@ -505,6 +509,7 @@ def _intent(value: Any, problems: _Problems) -> Intent:
 
     unknown = set(value) - {
         "description", "examples", "anti_examples", "triggers", "mood", "step_only", "needs",
+        "anti_triggers",
     }  # fmt: skip
     if unknown:
         problems.add(f"intent: unknown field(s): {', '.join(sorted(unknown))}")
@@ -548,7 +553,25 @@ def _intent(value: Any, problems: _Problems) -> Intent:
     if step_only and triggers:
         problems.add("intent: a step_only capability cannot have triggers (nothing requests it)")
     needs = _str_tuple(value.get("needs", ()), "intent.needs", problems)
-    return Intent(description, examples, anti, tuple(triggers), mood, step_only, needs)
+    anti_triggers: list[Trigger] = []
+    raw_anti = value.get("anti_triggers", ())
+    if isinstance(raw_anti, str) or not isinstance(raw_anti, Sequence):
+        problems.add("intent.anti_triggers must be a list of {regex: ...} mappings")
+    else:
+        for position, item in enumerate(raw_anti):
+            if not isinstance(item, Mapping) or set(item) != {"regex"}:
+                problems.add(f"intent.anti_triggers[{position}] must be exactly {{regex: ...}}")
+                continue
+            try:
+                anti_triggers.append(Trigger(str(item["regex"])))
+            except re.error as error:
+                problems.add(f"intent.anti_triggers[{position}]: invalid regex ({error})")
+    for position, example in enumerate(examples):
+        if any(rule.matches(example) for rule in anti_triggers):
+            problems.add(f"intent.examples[{position}] is refused by its own anti_triggers")
+    return Intent(
+        description, examples, anti, tuple(triggers), mood, step_only, needs, tuple(anti_triggers)
+    )
 
 
 def _schema(
