@@ -788,6 +788,15 @@ run). `vesper eval` unchanged (v18: 162 entries, routing 84.6%, false dispatch 0
 | The owner can explain exactly why any decision was made | **Met**: `vesper trace --explain` and `:why` from stored columns only (section 4.1), now including session references, trigger firings, planned changes, queue waits and the confirmation surface |
 | A spoken request does what the same typed one does | **Met in the strict sense on synthetic speech** (section 4.8): no spoken request dispatched a wrong capability, and every spoken dispatch is read back and confirmed. How often the owner's own voice is heard right is the owner's measurement (section 9a item 6) |
 
+### 4.12 The second Phase 3 audit, landed on this branch (2026-09-27)
+
+The owner asked for Phase 3 to be checked end to end. It is recorded where it belongs,
+`documents/phase-3-state-of-the-build.md` section 4.13: every Phase 3 feature ran live again with
+today's models (all verified), and six defects were fixed here on `phase-4`. Four were in
+the cost governor's accounting (billed failures, cumulative caps, the output bound sent to paid
+providers, `vesper cost` by the model paid), one in the extractor (enum values), and one in
+`hf.search` (an ordinary query found nothing). Tests: `test_phase3_audit.py` (17).
+
 ## 5. Mistakes made in Phase 4, and the guard each now has
 
 | # | Mistake | Guard |

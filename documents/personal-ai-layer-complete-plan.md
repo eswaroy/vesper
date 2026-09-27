@@ -1755,6 +1755,8 @@ Build order inside the phase: verifier → registry → resolver → executor.
 
 **Exit:** the system chooses correctly between tool, action and model without you specifying which, **as measured on the golden set**.
 
+**Audited twice (2026-09-27):** every deliverable checked against the code and run live again; the second audit fixed six defects (billed failures and cumulative caps in the cost governor, an output bound never sent to paid providers, enum values a model chose rather than read, an empty `hf.search` for ordinary words, `vesper cost` attributing spend to capabilities) and recorded what stays open (the owner's compare picks and triage labels; drafting from the owner's work and NLI groundedness wait for Phase 5). Detail in `documents/phase-3-state-of-the-build.md` section 4.13.
+
 ### Phase 4 — Weeks 13–16 · Ambient and async
 
 | Deliverable | Detail |

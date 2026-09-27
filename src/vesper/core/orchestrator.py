@@ -35,7 +35,7 @@ from vesper.core.cascade import (
     run_cascade,
 )
 from vesper.core.enums import Outcome, ResolutionPath, RetentionClass, Route, SideEffectLevel
-from vesper.core.governor import CostCheck, Governor, call_cost
+from vesper.core.governor import CostCheck, Governor, by_model_detail, costs_by_model
 from vesper.core.model_registry import next_rung
 from vesper.core.policy import DETERMINISTIC, ModelPolicy
 from vesper.core.provider_config import ProviderConfig
@@ -223,7 +223,7 @@ def _answer_with_model(
             cascade = run_cascade(
                 cost_check.allowed, messages,
                 vault=answerer.vault, gate=gate, client=answerer.client, on_text=show,
-                breaker=breaker,
+                breaker=breaker, paid_max_tokens=cost_check.tokens_out_bound,
             )  # fmt: skip
             if cascade.answered:
                 status = "answered"
@@ -301,7 +301,11 @@ def _extraction_records(parent: TraceRecord, model_read: Any) -> list[TraceRecor
         tokens_out=tokens_out,
         # Every output received was billed, rejected ones too (a repair costs two calls).
         cost_usd=verified_cost(result, call.cost.estimates_usd) if result is not None else None,
-        cost_detail=call.cost.as_trace_detail(),
+        cost_detail=call.cost.as_trace_detail() | (
+            {"by_model": by_model_detail(costs_by_model(
+                result.outputs, result.attempts, call.cost.estimates_usd))}
+            if result is not None else {}
+        ),  # fmt: skip
         escalated=result.escalated if result is not None else None,
         escalation_reason=result.escalation_reason if result is not None else None,
         repaired=result.repaired if result is not None else None,
@@ -423,15 +427,24 @@ def _fill_outcome(
         record.tier = next(a.tier for a in cascade.attempts if a.error_kind is None)
         record.tokens_in = completion.tokens_in
         record.tokens_out = completion.tokens_out
-        config = next((p for p in providers if p.executed_id == config_executed), None)
-        estimate = cost_check.estimates_usd.get(config_executed, 0.0) if cost_check else 0.0
-        record.cost_usd = call_cost(config, completion, estimate) if config else 0.0
         if completion.cached_tokens_in is not None and record.cost_detail is not None:
             record.cost_detail["cached_tokens_in"] = completion.cached_tokens_in
         record.add_stage_latency("13_first_word", completion.ttft_ms or 0.0)
         output = completion.text
     else:
         output = shown or (cascade.partial_text if cascade else "")
+    if cascade is not None and cost_check is not None:
+        # Every call that cost anything: the answer, and any provider that failed after
+        # accepting the request (it billed the tokens it generated).
+        configs = {p.executed_id: p for p in providers}
+        answered = configs.get(f"{completion.provider}/{completion.model}") if completion else None
+        by_model = costs_by_model(
+            [(answered, completion)] if answered is not None else [], cascade.attempts,
+            cost_check.estimates_usd,
+        )  # fmt: skip
+        record.cost_usd = sum(by_model.values())
+        if record.cost_detail is not None:
+            record.cost_detail["by_model"] = by_model_detail(by_model)
 
     if output:
         record.output_text = output
