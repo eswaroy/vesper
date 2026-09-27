@@ -25,9 +25,9 @@ the same typed request does.
 | 1 | Trace explorer: `vesper trace --explain`, failures, per-capability stats; `vesper replay`; `:why` | **done** (section 4.1) |
 | 2 | Session layer: recent artifacts, entity bindings, the reference ladder | **done** (section 4.2) |
 | 3 | Job queue: SQLite, 2 workers, progress, cancel, restart recovery, toast, `vesper jobs` | **done** (section 4.3) |
-| 4 | Trigger bus (file watch, schedule, hotkey, webhook) with the six safety properties; the seven starter triggers at NOTIFY_ONLY | next |
-| 5 | The exit scenario: a new PDF in Downloads handled unattended | planned |
-| 6 | Hugging Face downloads and GitHub clones as jobs | planned |
+| 4 | Trigger bus (file watch, schedule, hotkey, webhook) with the six safety properties; the seven starter triggers at NOTIFY_ONLY | **done** (section 4.4); nothing enabled on the owner's machine |
+| 5 | The exit scenario: a new PDF in Downloads handled unattended | **done** (section 4.5); demonstrated on a scratch folder, off on the owner's machine |
+| 6 | Hugging Face downloads and GitHub clones as jobs | 6a **done** (section 4.6; large weight files wait for the owner's gate decision); 6b clones next |
 | 7 | Voice: wake word, local STT and TTS, entry point `voice` | **needs the owner's yes** on model files |
 | 8 | Tray daemon and hotkey | planned (real OS hooks need the owner's yes) |
 | 9 | Publish to one platform | **needs the owner's choice of platform** |
@@ -258,12 +258,210 @@ Latency: opening the job store p50 0.93 ms (added to session start); a claim p50
 
 **Not measured yet**: a real long job (none exists until deliverable 6's downloads).
 
+### 4.4 The trigger bus and the seven starter triggers (deliverable 4)
+
+*Code: `triggers/spec.py`, `triggers/store.py`, `triggers/bus.py`, `triggers/watchers.py`,
+`triggers/scheduler.py`, `triggers/webhook.py`, `triggers/maintenance.py`,
+`triggers/specs/*.yaml` (7), `cli/triggers.py` (`vesper triggers`, `make_fire`,
+`start_triggers`), `core/orchestrator.py` (`Preset`), `memory/explorer.py` (the trigger block),
+`eval/replay.py` (skips trigger rows), `cli/shell.py` (starts enabled triggers),
+`capabilities/actions/known_folders.py` (Screenshots). Tests: `test_triggers.py` (40).*
+
+**The six safety properties, where each is enforced:**
+
+| # | Property | Enforced by | Tested by |
+|---|---|---|---|
+| 1 | Loop guard | spec requires `loop_guard`; the bus ignores a file vesper wrote in the last 10 minutes (the undo journal records every write to a person's files first) or counts depth past `max_depth`; vesper's own folders are refused as watch targets | self-write ignored; depth past the limit stops; own folders refused |
+| 2 | Rate limit | spec requires it; counted from the run rows **before** firing; the first refusal an hour is notified | 1,000 events in an hour: 5 firings (the limit), 995 `rate_limited`, one notification |
+| 3 | Kill switch | the file `data/triggers/PAUSED`, checked per event; `vesper triggers pause` works from any process, even with a bus stuck | paused: nothing fires; resume restores |
+| 4 | NOTIFY_ONLY default | absent `autonomy` is NOTIFY_ONLY; every starter ships `enabled: false` and NOTIFY_ONLY | a spec without autonomy; the starters |
+| 5 | No IRREVERSIBLE in AUTO | `check_against` at load, at promotion and **again at every firing** (a stored AUTO for such a capability is downgraded to NOTIFY_ONLY); ALWAYS_CONFIRM is refused in AUTO as well, since nobody is there to confirm | both refused; a tampered state downgraded |
+| 6 | Traced like a typed request | a firing is `run_request` with a `Preset` (capability and parameters from the trigger, never re-resolved) and the spec's `action.request` words; `entry_point = trigger:<id>`, `resolution_path = trigger`, `decision_detail.trigger` (id, event, depth, autonomy); maintenance reports write their own `trigger:<id>` row | the row of a fired trigger, field by field |
+
+**Decisions (owner's delegation):**
+
+- **Polling, not `watchdog`.** `os.scandir` of one folder every 2 s: a few ms, no dependency, no
+  duplicate events (a known `watchdog` problem on Windows), nothing missed across sleep. A file
+  is reported once: the listing at start is the baseline; it must hold still for `debounce_ms`
+  and open `r+b` (Windows refuses while a writer holds it); `*.crdownload`, `*.part`, `~$*` and
+  friends are never events (a browser's final rename is). Non-recursive only.
+- **Schedules in-process**, with one catch-up of a missed run (a laptop asleep at 07:00) and
+  never one per missed day; a new schedule starts counting. `schtasks` commands are built and
+  shown (`vesper triggers schedule-command`), never registered: an OS task is the owner's call.
+- **Webhook on the standard library**, 127.0.0.1 only (there is no host setting; the validator
+  refuses one), a vault token compared in constant time, a 16 KB JSON body of which only `path`
+  reaches the event. Started only by `vesper triggers run`, never by the prompt.
+- **An action is a capability plus the words as typed** (`action.request`): the words are what the
+  trace holds and what the side-effect rules read, so the gate sees a triggered request the way
+  it sees a typed one; the capability is preset so a trigger never becomes a guess.
+- **NOTIFY_ONLY is a dry run through the request path**: the gate's plan is computed and traced,
+  nothing runs, the notification says what would happen. CONFIRM records a proposal;
+  `vesper triggers approve RUN` runs it at the terminal through the ordinary gate. AUTO runs it
+  pre-approved for what `--yes` may cover, and never more.
+- **Promotion is evidence-gated** (`vesper triggers promote`): one step at a time, and only after
+  10 firings in 30 days at the current level with none failed, declined or undone; demotion is
+  one command. No trigger has any evidence yet, so none can be promoted.
+- **Maintenance reports** for the scheduled starters that are about vesper itself: `health` (the
+  spec checks; the smoke tests of plan section 25 are not in Phase 4's table), `nightly` (what a
+  purge would remove, as counts, and the month's spend). They report; the purge stays the
+  owner's command.
+- **The starters**: 3 active (health.weekly, nightly.retention_budget, project.docs_stale, which
+  waits for the owner to name a folder), 4 planned with the reason (downloads.new_pdf:
+  deliverable 5; screenshots.new_file: no OCR engine; corpus.nightly_reindex: Phase 5;
+  hotkey.clipboard_prompt: deliverable 8). **All disabled.**
+
+**Measured.** 40 trigger tests (above, plus the watcher's baseline, debounce, lock wait and
+ignore patterns on a real temporary folder with a fake clock; schedule arithmetic across a week;
+the webhook's 404/401/413/400/202 and a real loopback socket; a fired trigger's trace row; a
+maintenance report's row; the CLI refusing to enable a planned trigger, to enable a folder watch
+with no folder, and to promote without evidence). Live (scratch home): `vesper triggers` lists 7
+(3 active, 4 planned, all disabled), `vesper triggers check` valid, `dry-run health.weekly`
+("34 capability specs valid"), `dry-run nightly.retention_budget` ("nothing is past its
+retention; $0.00 of $20.00 this month"), `dry-run project.docs_stale` on the fixture project: a
+`dry_run` row with `entry_point = trigger:project.docs_stale`, route composite, the gate's
+reason, and what would be sent (the ladder's hosts), nothing sent.
+
+**Suite**: 2,193 passed, 4 skipped, 0 failed; `vesper eval` v14 unchanged (the trigger path never reaches the resolver); `vesper triggers check`: 7 specs, 3 active, 4 planned, valid.
+
+**Not done, on purpose**: nothing is enabled on the owner's machine, no folder is watched, no
+schedule runs, no webhook listens. That is the owner's decision (section 9a).
+
+### 4.5 The exit scenario: `pdf.index_and_rename` and `downloads.new_pdf` (deliverable 5)
+
+*Code: `capabilities/actions/pdfs.py` (`plan_index_and_rename`, `read_catalogue`, `safe_stem`,
+`DocumentPlan`), `capabilities/actions/filesystem.py` (`FilePlan.as_trace_detail`),
+`core/orchestrator.py` (an ACTION's plan into `plan_json`), `verify/checks/actions.py`
+(`pdf_renamed_intact`), spec `actions/pdf_index_and_rename.yaml`, `triggers/specs/
+downloads_new_pdf.yaml` (active), `capabilities/spec.py` and `core/resolver.py`
+(`intent.anti_triggers`, `held_back_by_rule`), `tools/doc_convert.yaml` 1.1.0,
+`memory/explorer.py` (the stored plan and catalogue), golden set v15. Tests:
+`test_pdf_index_and_rename.py` (18).*
+
+**Decision (owner's delegation): what "indexed" means before Phase 5.** The corpus index (chunks,
+embeddings, FTS, retrieval) is Phase 5's exit and is not built early. A PDF is **catalogued**: its
+title and where the title came from, its page count, its text-layer size (the first 20 pages) and
+its content hash, recorded in the request's trace row at planning time (`plan_json.catalogue`), so
+even a dry run or a PDF with no title leaves the record. That is what Phase 5's indexer will read
+to find every PDF that arrived, and the hash recognises the file after its rename. Nothing is
+copied or embedded now; the handover says so rather than calling it an index.
+
+**Decisions on the rename:**
+
+- **Rules, no model** (the technology table: a title is metadata or layout). Metadata title,
+  unless empty, a file name, "untitled" or a word processor's placeholder; else page 1's largest
+  text when it is at least 1.25 times the body size and not a page header ("Page 1 of ...");
+  else no rename. A scanned PDF (no text layer) or an untitled one keeps its name and says why.
+- **Windows-safe names**: no `<>:"/\|?*` or control characters, no reserved device names, at
+  most 80 characters (Windows' 260-character path limit, learned in Phase 3), at least three
+  letters. **Never an overwrite**: a taken name gets " (2)" to " (9)", then a refusal. A name
+  that is already the title is nothing to do.
+- **Planning reads, and changes nothing**, so a NOTIFY_ONLY dry run can name the exact new name;
+  **every ACTION's row now carries its planned changes** (`FilePlan.as_trace_detail`: paths, sizes
+  and hashes, never content), which is how `vesper trace` explains a dry run.
+- An ACTION, CONFIRM, reversible (a journalled move; `vesper undo` restores the name). The
+  trigger reaches AUTO only by evidence-gated promotion; with `--yes`-style pre-approval it never
+  covers an ALWAYS_CONFIRM or IRREVERSIBLE capability, and this is neither.
+- **`intent.anti_triggers`** (general, deterministic): the golden run showed that the embedding
+  cannot tell "rename report.pdf to final.pdf" from a rename by title, nor from a conversion
+  (below). A spec may state a rule that keeps it out of reach; the rule is checked before
+  triggers and ranking, recorded as `held_back.rule`, and a spec whose own example its rule
+  refuses does not load.
+
+**Golden set v15** (146 entries; `documents/golden-set-phase-1.md`): written before the run. The
+first run found **a false dispatch that predates Phase 4** ("rename report.pdf to final.pdf" →
+`doc.convert` at 0.829) that general anti-examples could not reach; fixed with anti-trigger rules
+on `doc.convert` 1.1.0 and on this capability. It also found my own spec carrying the entry's
+exact words as an anti-example (replaced by a general phrasing), the trigger unable to cross the
+dot in "paper.pdf" (fixed), and `pir-03` held back by the mood reader ("give ..." reads as a
+request for text; a known miss beside `psd-01`). All after seeing the run. Final: **false dispatch
+0.0%**, routing 84.9% (124/146), route accuracy 84.2% (123/146), 0 wrong decisions, exit 0.
+
+**Measured** (AC power, 20 runs per fixture through the executor, on copies): a rename
+(`paper_sample.pdf`, title from the layout) p50 22.7 / p95 30.8 ms; no rename (`three_page.pdf`,
+a page header; `scanned.pdf`, no text layer) p50 3.7 and 2.5 ms. **The exit, live** (scratch home
+and a scratch "Downloads" folder, never the owner's; the real session, registry, watcher threads
+and clock): at NOTIFY_ONLY a dropped paper was noticed 5.5 s after it landed (3 s debounce plus a
+2 s poll), a dry-run row recorded "would change: move 2609.01234v1.pdf -> Counting Sheep at
+Scale.pdf" with its catalogue, and nothing changed; at AUTO (set directly in the scratch state:
+on the owner's machine only promotion gets there) a second paper was renamed unattended in 30 ms
+of vesper's time, all four checks passed, the renamed file's appearance was ignored as vesper's
+own write (`self_write`, no loop), `vesper trace` explained every step, and `vesper undo` put the
+old name back. **18 tests** cover the same with fakes, the exit scenario end to end included.
+
+**Suite** (AC power): 2,211 passed, 4 skipped, 0 failed. Its first run caught a bug in this deliverable: a NOTIFY_ONLY toast for a TOOL quoted the gate's "a new folder under data/runs" line as if it were a change to the person's files; the exact planned change is now quoted for ACTIONs only.
+
+**The exit, honestly.** "A new PDF in Downloads gets indexed and renamed without you doing
+anything; you can explain exactly why any decision was made": built and demonstrated, with
+"indexed" meaning catalogued until Phase 5. On the owner's machine nothing happens until the owner
+enables `downloads.new_pdf` (NOTIFY_ONLY first) and later promotes it on 10 clean firings; that is
+their decision (section 9a). The third part, a spoken request, waits for voice (deliverable 7).
+
+### 4.6 Hugging Face downloads as jobs (deliverable 6a)
+
+*Code: `capabilities/tools/downloads.py` (`hf_download`, `select`), `capabilities/tools/web.py`
+(`download`, `Downloaded`), `verify/checks/downloads.py` (`download_matches_manifest`,
+`verify_download`), `cli/models.py` (`vesper models install`), spec `tools/hf_download.yaml`,
+fixture `tests/fixtures/lookup/hf_revision.json`. Tests: `test_hf_download.py` (11).*
+
+**Decisions (owner's delegation), each from plan section 28's admission questions:**
+
+- **The exact revision**: the asked revision (`main` by default) is resolved once to its 40-hex
+  commit, and every file is fetched from `resolve/<commit>/...`, so a push mid-download cannot
+  mix two versions.
+- **Safetensors only**: pickle-format weights are never fetched (they can run code on load),
+  other formats (`.gguf`, `.onnx`, `.h5`) are skipped, a repository without safetensors weights
+  is refused. **No code** (`.py`, a model's custom code is exactly what "never executed" rules
+  out), and only listed data files (configs, tokenizers, the card, the licence). Every skip is in
+  the manifest with its reason.
+- **Hash-pinned**: each file against the hash the Hub states at that commit (LFS sha256 for
+  weights, the git blob id for small files), checked as it streams; a mismatch removes the file
+  and fails the run. `download_matches_manifest` re-derives it all from the disk (no extra files,
+  none missing, no refused format, a full commit id).
+- **Through the gate, streamed**: `web.download` is `web.get`'s twin for large files: every hop
+  through the egress gate and the public-address check, written straight to disk (exclusive
+  create: a taken name is never touched, and only the call's own partial file is ever removed),
+  capped, stoppable. The `huggingface_hub` client is not used (its own HTTP stack).
+- **Where it lands**: the run folder (`model/` and `manifest.json`), like every tool's output.
+  **`vesper models install TRACE`** re-verifies every hash from the disk, copies (never moves)
+  to `tools/models/hf/<owner>__<name>/<commit>/`, writes `vesper-manifest.json`, and says it is
+  a candidate: the model registry is not changed; whether it ever answers anything is the
+  admission gate's comparison, the owner's call.
+- **As a job**: `async_threshold_ms: 0`, CONFIRM (a download of up to `max_gb`, default 5), the
+  handler writes `progress.json` (MB done of total) for `vesper jobs`; cancel kills the sandboxed
+  process tree (4.3).
+
+**Measured, and what the live runs found** (scratch home, the real front door, free and public
+models). Three faults, found live and fixed or recorded:
+
+1. A model with no stated licence returned `None` where the schema says string: the verifier
+   failed a correct download (fixed: "not stated"; the manifest keeps it empty).
+2. **Windows' 260-character path limit again**: the folder named after the model plus nested file
+   names overflowed under a deep run path (`FileNotFoundError`). Fixed: a short fixed `model/`
+   folder; the manifest names the model and commit.
+3. **The egress gate refuses Hugging Face's large files**: LFS weights are served by a redirect to
+   the Hub's CDN with a signed address (`?Expires=...&Signature=...`), and the gate treats a
+   credential-named parameter on any redirect hop as CRITICAL. The run fails cleanly (nothing
+   kept). The signature is issued by the server, not anything of the owner's, so a narrow
+   exception (server-issued signed redirects to Hugging Face's own CDN hosts, on the download
+   path only) would not let anything of the owner's leave; but **relaxing a safety gate is the
+   owner's decision** (guardrails section 6), so it is asked, not done (section 9a).
+
+After the fixes: `hf-internal-testing/tiny-random-bert` (6 files, 0.5 MB, no LFS redirect)
+downloaded as a job and verified twice, 5 s end to end each (session load included);
+`vesper models install` placed it and refused a copy whose file had changed (tested).
+`sentence-transformers/paraphrase-MiniLM-L3-v2` and `all-MiniLM-L6-v2` failed on fault 3, as
+designed until the owner decides. **Golden set v16** (151 entries): false dispatch 0.0%, 0 wrong;
+`neg-30`, the Phase 3 placeholder for downloads, keeps its verdict (it names no model).
+
 ## 5. Mistakes made in Phase 4, and the guard each now has
 
 | # | Mistake | Guard |
 |---|---|---|
 | 1 | A README edit went through a Python string in a heredoc: `\vesper.exe` became a vertical-tab character in six lines, the exact failure the memory notes and the Phase 3 record warn about | Found by a control-character scan of every changed file straight after; repaired with `chr()` so no backslash went through a string. **Anything with a backslash is written with the Edit or Write tool**; the scan runs before every commit |
 | 3 | An edit script's anchor (`for name, prop in spec.input_schema...`) matched as a substring of a more-indented line, so the replacement landed with broken indentation; the uniqueness assertion passed because the shorter string occurred once | Caught by reading the result straight after (the file would not have compiled); rewritten with the Edit tool. Anchors now start at a line's first character or include the previous line |
+| 8 | A live `vesper models install` on the scratch home wrote into the **real** `tools/models/`: the scratch home's `tools/` is a junction to the repo's | Found at once in the command's own output; the 0.5 MB test model (my artifact, minutes old) was checked and sent to the Recycle Bin. Rule (CLAUDE.md): never run anything that writes into `tools/` on a scratch home |
+| 7 | My own spec's anti-example was the golden entry's exact words (written before the entry, but identical), which would have let the entry pass by copying | Found reading the match scores; replaced by a general phrasing; the capability-authoring skill now says never copy a golden entry into a rule or example |
+| 6 | Backslashes through heredoc edit scripts twice more (YAML regexes in the starter specs, which happened to come out right, and a `\n` anchor, which the assertion refused), and once more in 6a: a Windows-style `<folder>\name` in a handover paragraph became a line break, caught only by reading the result | The rule, now without exception, and for documents too: **any edit whose old or new text contains a backslash uses the Edit or Write tool**; control-character scans still run before each commit |
 | 5 | A job-store method named `list` shadowed the builtin inside the class body, so `list[str]` annotations below it failed at import | Caught by the first import (every test errored at collection); renamed `recent` |
 | 4 | Regex backslashes in a heredoc edit script again (the noun-phrase pattern) | The script's own assertion refused it before anything was written; regex lines are edited with the Edit tool only |
 | 2 | Migration 9 built its append-only trigger from `TRACE_COLUMNS`, which silently grows: adding migration 10's column would have made migration 9 reference a column that did not exist yet on an older store | Caught while writing migration 10; migration 9 is pinned to its own column set (its SQL is unchanged), and every later migration names its own |
@@ -301,20 +499,26 @@ At the prompt: `:why` (the last request) or `:why 8f3a2b`.
    --since 2026-09-28 --by-capability`. Unchanged by Phase 4 so far.
 2. The Phase 3 items still open (Phase 3 handover section 9a): 20 `vesper compare` picks, the
    triage labelling session.
-3. Before voice (deliverable 7): say yes or no to using the wake-word models in `wakeupword/`
+3. **The Phase 4 exit on your machine**: `vesper triggers enable downloads.new_pdf` (it finds
+   your Downloads through Windows; NOTIFY_ONLY: it only says what it would do), let it run while
+   vesper runs, and later `vesper triggers promote downloads.new_pdf` once it has 10 clean
+   firings (CONFIRM first, then AUTO). Nothing watches any folder until you do.
+4. **Hugging Face large files (4.6, fault 3)**: allow, or not, a server-issued signed redirect
+   to Hugging Face's own CDN hosts on the download path only. Until then `hf.download` works
+   only for files the Hub serves without a signed redirect.
+5. Before voice (deliverable 7): say yes or no to using the wake-word models in `wakeupword/`
    and to downloading a speech-to-text model (sizes, licenses and hashes will be in the
    question).
-4. Before publishing (deliverable 9): choose the one platform.
+6. Before publishing (deliverable 9): choose the one platform.
 
 ## 10. What the next session builds
 
-Deliverable 4, the trigger bus (plan section 7; `trigger-authoring` skill): TriggerSpec
-YAML under `triggers/specs/`, a bus with the six safety properties (loop guard, rate limits,
-global kill switch, NOTIFY_ONLY by default, no IRREVERSIBLE in AUTO enforced at load, tracing
-identical to a typed request with `entry_point = trigger:<id>`), sources for file watch,
-schedule, hotkey and webhook built and tested with fakes, and the seven starter triggers at
-NOTIFY_ONLY. **Nothing watches a real folder or registers an OS hook until the owner says
-yes.** `vesper triggers` to list, dry-run, enable, disable and pause.
+Deliverable 6b, GitHub clones as jobs: a queued, journalled ACTION. The person confirms "clone
+github.com/owner/name into <folder>/name" (the folder must exist, the target must not); a worker
+clones into vesper's own run folder with `git` from `KNOWN_BINARIES` (hooks off, no submodules,
+no redirects, the one checked host), then one journalled move places it, so `vesper undo` takes
+it back. Repository contents are never run or installed. Then voice (7, owner's yes first), the
+tray and hotkey (8), publishing (9, owner's platform first), and the confirmation surfaces (10).
 
 ## 9. Starting a new session from this file
 

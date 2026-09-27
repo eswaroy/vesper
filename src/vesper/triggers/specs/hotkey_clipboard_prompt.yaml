@@ -1,0 +1,16 @@
+# Hotkey Ctrl+Alt+Space: a prompt on the clipboard's contents (plan section 7, starter 6).
+id: hotkey.clipboard_prompt
+description: the vesper prompt, on what you copied
+source: HOTKEY
+status: planned
+planned_reason: the global hotkey and the prompt window arrive with the tray daemon (Phase 4 deliverable 8)
+enabled: false
+config:
+  keys: ctrl+alt+space
+action:
+  capability: prompt.on_clipboard
+  request: open the vesper prompt on the clipboard
+autonomy: NOTIFY_ONLY
+rate_limit: {max_per_hour: 60, max_per_day: 500}
+loop_guard: {max_depth: 0, ignore_self_writes: true}
+on_failure: NOTIFY

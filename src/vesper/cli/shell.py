@@ -51,6 +51,7 @@ Commands (they start with a colon, so they never get mistaken for a request):
     :gaps             what you asked for that vesper cannot do yet (your wish list)
     :good / :bad      rate the last answer or action
     :why [id]         why the last request (or that trace) went the way it did
+    (vesper triggers pause stops every trigger at once; vesper jobs shows long work)
     :ask <question>   ask a hosted model (free tier: nothing private, please)
     :models           which models vesper can use and which have a key stored
     :compare <q>      ask each model the same question, blind, and pick the better answer
@@ -94,6 +95,14 @@ def cmd_shell(args: argparse.Namespace | None = None) -> int:
             pool = start_pool(session, announce=True)
             if pool.recovered:
                 print(f"Picking up {len(pool.recovered)} job(s) a stopped vesper left behind.")
+            from vesper.cli.triggers import start_triggers
+
+            # Enabled triggers only (every one ships disabled); nothing watches until then.
+            ambient = start_triggers(session)
+            if ambient is not None and (ambient.watchers or ambient.scheduler):
+                print(f"Triggers on: {len(ambient.watchers)} folder(s) watched, "
+                      f"{len(ambient.scheduler.schedules) if ambient.scheduler else 0} "
+                      "schedule(s). :help lists how to pause them.")  # fmt: skip
             print(
                 f"vesper ready ({len(session.registry)} capabilities, loaded in {loaded:.1f} s). "
                 "Say what you want; :help lists the rest; :exit leaves."
@@ -102,6 +111,8 @@ def cmd_shell(args: argparse.Namespace | None = None) -> int:
                 return shell.run()
             finally:
                 shell.close()
+                if ambient is not None:
+                    ambient.stop()
                 if pool.busy():
                     print("A job is still running: it is picked up again the next time vesper "
                           "starts (the prompt, or vesper jobs work).")  # fmt: skip

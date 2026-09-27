@@ -518,6 +518,16 @@ def _blocked(egress_gate: EgressGate, sends: list[tuple[str, str]], ceiling: Any
 
 
 @dataclass(frozen=True, slots=True)
+class Preset:
+    """A capability chosen before resolution (a trigger's action): never guessed from words."""
+
+    spec: Any
+    params: dict[str, Any]
+    reason: str  # why this capability, for the trace: "trigger downloads.new_pdf fired"
+    detail: dict[str, Any]  # content-free, into decision_detail.trigger (id, event, depth...)
+
+
+@dataclass(frozen=True, slots=True)
 class RequestOutcome:
     status: RequestStatus
     trace_id: str
@@ -558,6 +568,7 @@ def run_request(
     fresh: bool = False,
     triage: Any = None,
     jobs: Any = None,
+    preset: "Preset | None" = None,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
 
@@ -574,6 +585,10 @@ def run_request(
     Stage 12, the confirmation gate, runs between parameters and execution. ``confirm``
     asks the person (True, False, or None when nobody can be asked); ``pre_approved``
     (--yes) covers what it may, and never an IRREVERSIBLE or ALWAYS_CONFIRM run.
+
+    ``preset``: the capability and parameters were chosen before the words were read (a
+    trigger's action, ``triggers/bus.py``): resolution is not asked, and everything else (side
+    effects, sensitivity, egress, the gate, execution, the trace) is exactly as for typed words.
 
     ``jobs`` (``jobs/queue.JobStore``): a capability whose measured p95 is over its
     ``async_threshold_ms`` is queued once confirmed (status ``queued``) and run by a worker
@@ -610,8 +625,8 @@ def run_request(
 
     # The reference ladder (core/session.py) reads the session's earlier rows, so they must be
     # on disk first: flushed only when the words point back at something (a regex, < 0.1 ms).
-    wants_repeat = session_rules.asks_to_repeat(text)
-    points_back = wants_repeat or session_rules.refers(text)
+    wants_repeat = preset is None and session_rules.asks_to_repeat(text)
+    points_back = preset is None and (wants_repeat or session_rules.refers(text))
     if points_back:
         writer.flush(timeout=2.0)
 
@@ -649,6 +664,10 @@ def run_request(
     elif isinstance(repeat, str):
         resolution = Resolution(
             Verdict.NO_CAPABILITY, ResolutionPath.SESSION, f"asked to repeat, but {repeat}"
+        )
+    elif preset is not None:
+        resolution = Resolution(
+            Verdict.DISPATCH, ResolutionPath.TRIGGER, preset.reason, capability=preset.spec
         )
     else:
         resolution = resolver.resolve(text, vector, sensitivity=sensitivity.level)
@@ -689,6 +708,8 @@ def run_request(
     record.decision_detail = resolution.as_decision_detail(resolver.thresholds) | {
         "route_reason": route.reason
     }
+    if preset is not None:
+        record.decision_detail["trigger"] = dict(preset.detail)
     model_answer: ModelAnswer | None = None
     egress_gate = gate  # `gate` is the confirmation decision from here on
     extraction = execution = gate = None
@@ -713,6 +734,13 @@ def run_request(
             extraction = Extraction(
                 params=dict(repeat.params), notes=tuple(b.describe() for b in references)
             )
+        elif preset is not None:
+            missing = tuple(n for n in spec.required_params if n not in preset.params)
+            extraction = Extraction(
+                params=dict(preset.params), missing=missing,
+                problems=tuple(f"the trigger gave no {name}" for name in missing),
+                notes=(f"from the trigger: {preset.reason}",),
+            )  # fmt: skip
         else:
             extraction = extract(spec, text, cwd=cwd)
         record.add_stage_latency("9_parameters", (time.perf_counter() - stage) * 1000)
@@ -753,6 +781,9 @@ def run_request(
             stage = time.perf_counter()
             action_plan = executor.plan_action(spec, extraction.params)
             record.add_stage_latency("10_plan", (time.perf_counter() - stage) * 1000)
+            describe = getattr(action_plan.plan, "as_trace_detail", None)
+            if action_plan.planned and callable(describe):
+                record.plan_json = describe()  # the exact changes, even when nothing runs
         if extraction.complete:
             # Stage 11: egress. What a networked capability will send, and where, from
             # its spec's egress function: shown by the gate, and checked here before the

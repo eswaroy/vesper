@@ -2,6 +2,7 @@
 
     vesper models              the models, in the order vesper tries them, and which keys are stored
     vesper models --results    your own verdicts from `vesper compare`, per model
+    vesper models install ID   place a verified Hugging Face download in tools/models/ (Phase 4)
 
 Which model answers is decided by measurement, not by taste (documents/provider-benchmarks.md):
 the two pinned today were chosen for how fast the first word arrives on the free tiers, and
@@ -29,11 +30,15 @@ def register(subparsers: Any) -> None:
     parser.add_argument(
         "--results", action="store_true", help="wins and losses from your `vesper compare` picks"
     )
+    parser.add_argument("action", nargs="?", choices=("install",), help="install a download")
+    parser.add_argument("trace_id", nargs="?", help="the hf.download request's trace id")
     parser.set_defaults(handler=_run)
 
 
 def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
+    if args.action == "install":
+        return install(args.trace_id)
     if args.results:
         return print_results()
     print_models()
@@ -152,3 +157,82 @@ def summarise(rows: list[dict[str, Any]]) -> str:
             "fewer is noise."
         )
     return "\n".join(lines)
+
+
+def install(trace_id: str | None) -> int:
+    """Place a finished ``hf.download`` in ``tools/models/``, after checking every file again.
+
+    The download stays in its run folder until this is run: the admission gate's first
+    questions (safetensors only, hash-pinned, exact commit) are asked again here, from the disk,
+    so a file changed since the download is never installed. Copies, never moves; never over an
+    existing install. Nothing is loaded or run, and the model registry is not changed: whether a
+    downloaded model ever answers anything is the admission gate's comparison, the owner's call.
+    """
+    import json
+    import shutil
+    import time
+    from pathlib import Path
+
+    from vesper.cli.trace import open_read_only
+    from vesper.core.paths import tools_dir
+    from vesper.memory import explorer
+    from vesper.memory.traces import AmbiguousTraceIdError, default_db_path
+    from vesper.verify.checks.downloads import verify_download
+
+    if not trace_id:
+        print("Usage: vesper models install <trace id of the hf.download request>")
+        return 2
+    path = default_db_path()
+    if not path.is_file():
+        print("There is no trace store yet.")
+        return 1
+    conn = open_read_only(path)
+    try:
+        row = explorer.find(conn, trace_id)
+    except (ValueError, AmbiguousTraceIdError) as error:
+        print(error)
+        return 2
+    finally:
+        conn.close()
+    if row is None or not str(row.get("executed") or "").startswith("hf.download@"):
+        print(f"{trace_id} is not a finished hf.download request.")
+        return 1
+    if row.get("outcome") != "executed":
+        print(f"That download ended {row.get('outcome')}: there is nothing verified to install.")
+        return 1
+    result = json.loads(row.get("output_text") or "{}")
+    folder, manifest_path = Path(str(result.get("folder"))), Path(str(result.get("manifest")))
+    if not folder.is_dir() or not manifest_path.is_file():
+        print("The downloaded files are no longer in their run folder (pruned?); download again.")
+        return 1
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    problem = verify_download(folder, manifest)
+    if problem:
+        print(f"Not installed: {problem}.")
+        return 1
+    owner, name = str(manifest["model"]).split("/")
+    target = tools_dir() / "models" / "hf" / f"{owner}__{name}" / manifest["commit"]
+    if target.exists():
+        print(f"Already installed at {target}.")
+        return 0
+    staging = target.with_name(target.name + ".installing")
+    if staging.exists():
+        print(f"{staging} is left from an interrupted install; remove it first.")
+        return 1
+    shutil.copytree(folder, staging)
+    problem = verify_download(staging, manifest)
+    if problem:
+        print(f"Not installed: the copy does not verify ({problem}); {staging} is left to inspect.")
+        return 1
+    record = dict(manifest) | {
+        "installed_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "from_trace": row["id"],
+        "status": "candidate (not in the model registry; the admission gate decides)",
+    }
+    (staging / "vesper-manifest.json").write_text(json.dumps(record, indent=2), "utf-8")
+    staging.rename(target)
+    size = sum(int(entry.get("size") or 0) for entry in manifest["files"])
+    print(f"Installed {manifest['model']} at commit {manifest['commit'][:12]} "
+          f"({len(manifest['files'])} files, {size / 1024**2:,.1f} MB) in {target}.")  # fmt: skip
+    print("It is a candidate: nothing uses it until the admission gate says so.")
+    return 0
