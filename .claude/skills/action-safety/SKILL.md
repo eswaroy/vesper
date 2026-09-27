@@ -122,7 +122,11 @@ The predicted level comes from a calibrated classifier during triage so the gate
 - `FILESYSTEM_WRITE` **only when the write reaches the person's files** — an ACTION, or an `--out` delivery. A TOOL writing inside `data/runs/<run id>/` does not ask; its level stays `FILESYSTEM_WRITE`, which is accurate.
 - When the words raise the level to `FILESYSTEM_WRITE` or above past the spec, naming what the capability will not do.
 
-Every answer is recorded (`side_effect_detail.gate.answer`: approved, rejected, pre_approved, no_terminal, not_asked). With no terminal, nothing runs.
+Every answer is recorded (`side_effect_detail.gate.answer`: approved, rejected, pre_approved, no_terminal, not_asked, not_by_voice). With no terminal, nothing runs.
+
+**A spoken yes never confirms an `always` decision** (Phase 4, voice): `settle(..., entry_point=)` declines IRREVERSIBLE and ALWAYS_CONFIRM for an entry point in `SPOKEN_ENTRY_POINTS` (`voice`) without asking at all — answer `not_by_voice`; the person types it at the prompt. Enforced in `settle`, for the upfront gate and every mid-chain step gate alike, never by the voice front end's good behaviour.
+
+**Surfaces by entry point** (deliverable 10): `confirm.SURFACES` declares, per entry point, whether anyone can be asked and what an answer there may confirm (terminal, window, spoken, nobody). Unknown entry points get nobody (fail closed); where nobody can be asked, `ask` is never called. A new front door takes a row of the table before it ships.
 
 The gate shows: the plan, the **exact files touched**, estimated cost, and what is reversible.
 

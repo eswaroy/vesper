@@ -58,6 +58,7 @@ class Attempt:
     error_kind: str | None  # None means success
     error: str | None
     emitted_chars: int
+    billed: bool = False  # failed after the provider accepted the call: charged all the same
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,7 +138,14 @@ def run_cascade(
     client: httpx.Client,
     on_text: Callable[[str], None],
     breaker: Breaker | None = None,
+    paid_max_tokens: int | None = None,
 ) -> CascadeResult:
+    """Stream one answer, failing over before the first word only.
+
+    ``paid_max_tokens`` is the cost governor's output bound: sent as ``max_tokens`` to a paid
+    provider, so the estimate the budget was checked against is really an upper bound. A free
+    tier is sent none (its answers are never cut short to save nothing).
+    """
     attempts: list[Attempt] = []
     errors: list[str] = []
     blocked: EgressBlockedError | None = None
@@ -148,9 +156,11 @@ def run_cascade(
             attempts.append(skipped)
             errors.append(f"{config.name}: {skipped.error}")
             continue
+        capped = paid_max_tokens is not None and not config.pricing.free
         outcome = _try_provider(
-            config, messages, vault=vault, gate=gate, client=client, on_text=on_text
-        )
+            config, messages, vault=vault, gate=gate, client=client, on_text=on_text,
+            extra={"max_tokens": paid_max_tokens} if capped else None,
+        )  # fmt: skip
         if outcome.attempt is not None:
             attempts.append(outcome.attempt)
         if outcome.completion is not None:
@@ -334,7 +344,9 @@ def _try_provider(
         emitted += len(piece)
         on_text(piece)
 
-    def attempt(kind: str | None, error: str | None, ttft_ms: float | None = None) -> Attempt:
+    def attempt(
+        kind: str | None, error: str | None, ttft_ms: float | None = None, billed: bool = False
+    ) -> Attempt:
         return Attempt(
             provider=config.name,
             model=config.model,
@@ -345,6 +357,7 @@ def _try_provider(
             error_kind=kind,
             error=error,
             emitted_chars=emitted,
+            billed=billed,
         )
 
     try:
@@ -363,6 +376,7 @@ def _try_provider(
         return _ProviderOutcome(blocked=exc, error=str(exc))
     except ProviderError as exc:
         return _ProviderOutcome(
-            attempt=attempt(exc.kind, str(exc)), error=str(exc), partial_text=exc.partial_text
-        )
+            attempt=attempt(exc.kind, str(exc), billed=exc.billed), error=str(exc),
+            partial_text=exc.partial_text,
+        )  # fmt: skip
     return _ProviderOutcome(completion=completion, attempt=attempt(None, None, completion.ttft_ms))

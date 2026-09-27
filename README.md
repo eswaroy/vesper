@@ -261,6 +261,62 @@ is ever run or installed.
 .venv\Scripts\vesper.exe jobs work         # run what is queued, then stop
 ```
 
+## Speak to it
+
+`vesper voice` listens for "vesper" or "hey vesper", then takes one spoken request and does
+exactly what the same typed request does: the same gates, the same trace (entry point `voice`),
+the answer spoken back by Windows' own voice. Everything runs on this machine, and **the audio is
+never stored or sent**: only the transcribed words reach the trace, as a typed request's would.
+If vesper is unsure what it heard, it reads it back and asks first. A request that asks for a
+yes is asked aloud, with the full plan on screen; but **anything that cannot be undone, or always
+asks, is never confirmed by a spoken yes**: vesper declines it and you type it at the prompt.
+Nothing listens unless `vesper voice` is running.
+
+```powershell
+.venv\Scripts\pip.exe install -e ".[voice]"   # faster-whisper, openwakeword, sounddevice
+.venv\Scripts\vesper.exe voice setup          # the pinned speech-to-text model, once (145 MB)
+.venv\Scripts\vesper.exe voice check          # every pinned model file, and a microphone
+.venv\Scripts\vesper.exe voice                # listen until Ctrl+C
+.venv\Scripts\vesper.exe voice bench          # how spoken golden requests route (synthetic)
+```
+
+The wake-word models are placed by hand in `tools/models/wakeword/` (`SOURCE.txt` there lists
+each file's hash); every model file is checked against its pinned hash before it is loaded.
+
+## Keep it in the tray
+
+`vesper tray` keeps one warm vesper in the notification area: the job workers, your enabled
+triggers, a prompt window, and voice when you switch it on. Left-click the icon for the prompt
+window; right-click for the menu (pause or resume triggers, start or stop listening, quit). The
+window takes a request like the prompt does, and asks its questions in the window.
+
+The hotkey **Ctrl+Alt+Space** opens the window on what you copied: it shows the first line
+(passwords and keys masked) and includes it after your words only while its box is ticked. The
+clipboard is read when you press the key, never watched. The hotkey is a trigger you enable, and
+only the tray registers it:
+
+```powershell
+.venv\Scripts\vesper.exe triggers enable hotkey.clipboard_prompt
+.venv\Scripts\vesper.exe tray                    # the icon; Quit in its menu, or Ctrl+C
+.venv\Scripts\vesper.exe tray --startup-command  # how to start it at sign-in (you add it)
+```
+
+## Post to Bluesky
+
+One platform, one post at a time, and only after you say yes to the exact words:
+`vesper "post to bluesky: finished the tray today"`, or put the words in double quotes. vesper
+shows the text and your handle and asks every time; `--yes`, triggers and a spoken yes can never
+post. A post that would publish an identifier, a key or something personal is refused before
+anything is asked. vesper cannot take a post back; delete it on Bluesky if you need to.
+
+Use an **app password** (Bluesky: Settings, Privacy and security, App passwords), never your
+account password:
+
+```powershell
+.venv\Scripts\vesper.exe secrets set bluesky_handle         # yourname.bsky.social
+.venv\Scripts\vesper.exe secrets set bluesky_app_password   # asked for, never shown
+```
+
 ## Everyday commands
 
 ```powershell

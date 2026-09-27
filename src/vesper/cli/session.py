@@ -73,6 +73,18 @@ def model_answerer(session: Session, on_text: Any) -> Any:
     )
 
 
+def _secret_names(vault: Any) -> frozenset[str]:
+    """Which secrets exist (names only, never values), so a capability that needs one is
+    refused with the command that adds it rather than failing mid-run (Phase 4: the first such
+    capability is social.post_bluesky). A locked vault means none."""
+    if vault is None:
+        return frozenset()
+    try:
+        return frozenset(info.name for info in vault.names() if info.present)
+    except Exception:  # noqa: BLE001 - an unreadable vault is a vault with nothing in it
+        return frozenset()
+
+
 @contextmanager
 def open_session(entry_point: str = "cli") -> Iterator[Session]:
     """Load everything a request needs and close it all again on exit."""
@@ -109,8 +121,9 @@ def open_session(entry_point: str = "cli") -> Iterator[Session]:
             UndoJournal() as journal,
         ):
             session = Session(
-                registry, embedder, Executor(), writer, store, gate, journal, vault, entry_point
-            )
+                registry, embedder, Executor(secrets_present=_secret_names(vault)), writer,
+                store, gate, journal, vault, entry_point,
+            )  # fmt: skip
             session.triage = _installed_heads()
             from vesper.jobs.queue import JobStore
 

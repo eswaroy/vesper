@@ -242,6 +242,51 @@ def _download(client, url: str, resolve, check_type, max_bytes: int, what: str) 
     raise CapabilityError(f"{_host(url)} redirected more than {MAX_REDIRECTS} times")
 
 
+def post_json(
+    client,
+    url: str,
+    body: dict,
+    *,
+    headers: dict | None = None,
+    resolve=None,
+    max_bytes: int = 1_048_576,
+    what: str = "service",
+) -> dict:
+    """The guarded way to send (Phase 4: ``social.post_bluesky``): the address through the
+    egress gate and the public-host check, **no redirect ever followed** (a send is never
+    re-sent somewhere else), a JSON answer read up to ``max_bytes``.
+
+    The body is not run through the gate here, because it may carry the caller's own
+    credentials for that service: the caller checks the content it sends before calling.
+    """
+    import json
+
+    import httpx
+
+    check_outgoing(url, resolve)
+    try:
+        response = client.post(url, json=body, headers=headers or {})
+    except httpx.HTTPError as error:
+        raise CapabilityError(f"could not reach {_host(url)}: {type(error).__name__}") from None
+    if response.is_redirect:
+        raise CapabilityError(f"{_host(url)} redirected the request; it was not sent again")
+    if len(response.content) > max_bytes:
+        raise CapabilityError(f"{_host(url)} answered with more than {max_bytes} bytes")
+    try:
+        answer = json.loads(response.content.decode("utf-8") or "{}")
+    except (UnicodeDecodeError, ValueError):
+        answer = {}
+    if response.status_code >= 400:
+        detail = answer.get("message") or answer.get("error") if isinstance(answer, dict) else ""
+        raise CapabilityError(
+            f"{_host(url)} answered {response.status_code} {response.reason_phrase}"
+            + (f": {str(detail)[:200]}" if detail else "")
+        )
+    if not isinstance(answer, dict):
+        raise CapabilityError(f"the {what} at {_host(url)} sent an unexpected answer")
+    return answer
+
+
 @dataclass(frozen=True, slots=True)
 class Downloaded:
     url: str  # after redirects
@@ -273,7 +318,8 @@ def download(
 
     ``signed_redirects = (issuers, cdn_hosts)``: a redirect *issued by* one of ``issuers`` *to*
     one of ``cdn_hosts`` may carry the server's own signature parameter (every other rule of
-    the gate still applies to it). Only ``hf.download`` passes it, on the owner's decision of
+    the gate still applies to it). Only Hugging Face downloads pass it (``hf.download`` and the
+    voice setup's pinned model, ``core/speech.setup_models``), on the owner's decision of
     2026-09-27; nowhere else is a credential-named parameter ever sent.
     """
     import hashlib

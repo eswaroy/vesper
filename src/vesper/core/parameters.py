@@ -211,6 +211,9 @@ def _value_for(
     if source == "content_in_request":
         return _content(name, text)
 
+    if source == "post_in_request":
+        return _post_text(name, text)
+
     if source == "choice_in_request":
         return _choice(name, prop, text)
 
@@ -455,6 +458,43 @@ def _content(name: str, text: str) -> tuple[Any, str, str]:
         if body:
             return body, f"{name}: {body!r}", ""
     return None, "", f"the request does not say what text to write ({name})"
+
+
+# ------------------------------------------------ the words of a public post (Phase 4)
+# Exactly the person's own words, never a model's and never a guess: the text after a blank
+# line (pasted, as the tray window includes what was copied), else the one quoted phrase (any
+# text, links included, unlike a file's content), else what follows the colon in "post to
+# bluesky: ...". Two different quoted phrases, or none of these, are a question.
+_POST_QUOTED = re.compile(r'"([^"]+)"|“([^”]+)”')
+_POST_AFTER_COLON = re.compile(
+    r"^[^:\n]{0,80}\b(?:bluesky|bsky|post|skeet)\b[^:\n]{0,40}:\s*(.+)$",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _post_text(name: str, text: str) -> tuple[Any, str, str]:
+    _, blank_line, pasted = text.partition("\n\n")
+    if blank_line and pasted.strip():
+        body = pasted.strip()
+        return body, f"{name}: the text after the blank line ({len(body)} characters)", ""
+    quoted = [(m.group(1) or m.group(2) or "").strip() for m in _POST_QUOTED.finditer(text)]
+    quoted = list(dict.fromkeys(q for q in quoted if q))
+    if len(quoted) > 1:
+        return None, "", f"{AMBIGUOUS} piece of text to post ({name})"
+    if quoted:
+        return quoted[0], f"{name}: {quoted[0]!r}", ""
+    after = _POST_AFTER_COLON.match(text.strip())
+    if after and after.group(1).strip():
+        body = after.group(1).strip()
+        return body, f"{name}: {body!r}", ""
+    return (
+        None,
+        "",
+        (
+            f"the request does not say what to post ({name}): put the words in double quotes, "
+            "or after a colon"
+        ),
+    )
 
 
 # ------------------------------------------------ text to add to, or replace in, a document

@@ -29,6 +29,7 @@ that starts a new session from this file.*
 | 10b | `notes.compose` teaching mode (starter twelve #12) | **done** (section 4.11) |
 | 10c | Drafting from the owner's own work | **deferred to Phase 5** (section 10): it needs the corpus |
 | 11 | The Phase 3 audit; `doc.compose` (the plan's Word composite) | **done** (section 4.12) |
+| 12 | The second Phase 3 audit: every deliverable against the code, and run live again | **done** (section 4.13), on branch `phase-4`: six defects fixed |
 
 **Exit criterion:** the system chooses correctly between tool, action and model without being
 told which, **as measured on the golden set**; shadow runs and propensities are being logged.
@@ -740,6 +741,58 @@ before every hit, false hits disqualify their source), the admission gate's sign
 over 23 gives p = 0.895, as `vesper models --results` prints), the triage heads' temperature
 scaling and ECE, and the search tools' egress (words checked before they become an address).
 
+### 4.13 The second Phase 3 audit (2026-09-27, on `phase-4`)
+
+**How.** Every line of the plan's Phase 3 table checked against the code; every Phase 3 module
+read (`governor`, `cascade`, `providers`, `policy`, `shadow`, `router`, `extractor`,
+`model_registry`, `model_runtime`, `composite`, `memory/cache`, `triage/*`, `tools/lookup`, the
+five MODEL handlers, the Phase 3 CLI commands); and **every Phase 3 feature run live again** on a
+scratch home with today's pinned models, because a retired or changed free model is the one
+failure no unit test can see.
+
+**Live, 2026-09-27 (scratch home, public topics, free tiers, $0.00):** the model route answered
+(first word 1.1-1.2 s); arXiv, Hugging Face info, GitHub search and repository info verified;
+`deck.compose` (7 slides, 5.2 s), `doc.compose` (654 words, 3 placeholders, 9.3 s),
+`notes.compose` (6 headings, 9.7 s) and `project.scaffold_docs` (2 new files, the existing README
+left alone, 29.8 s) all verified; the extraction slice **10/10, 0 wrong values**; `vesper cost`,
+`cache`, `models`, `models --results`, `compare --history` and `triage pool` all ran. Two things
+looked wrong and were not: an identical question asked again at once was answered afresh, not
+from the cache, which is the re-ask rule working (an immediate repeat means the answer did not
+do); and every search tool returned results but one (below).
+
+**Found and fixed** (tests in `test_phase3_audit.py`, 17):
+
+| # | Defect | Fix |
+|---|---|---|
+| 1 | A provider that failed **after accepting** a call (HTTP 200: a stream that broke, a timeout mid-answer, an answer of hidden reasoning only) had generated and billed tokens; vesper charged it $0, in the streamed, verified and shadow paths alike. Harmless on free tiers; an under-count on the first paid rung | `ProviderError.billed` and `Attempt.billed` (set once the provider answered 200); `governor.costs_by_model` charges such a call at its estimate (an upper bound: a broken stream rarely reports usage); every model row's cost is the sum |
+| 2 | The extractor accepted **any enum member**, even one the request never names: a choice made by the model, not a value read (latent: no opted-in property is an enum today) | A member must also be written in the request, as a word (`power_point` matches "power point") |
+| 3 | The per-request cap and the month were checked **per provider**, so a request that fails over or escalates could spend nearly twice the $0.15 cap across two paid rungs (latent: no paid rung) | `Governor.check` budgets cumulatively in the order providers may be tried; a rung that could take the request over is refused, and the reason says what the rungs before it may already have spent |
+| 4 | A streamed answer sent **no `max_tokens`**, so the governor's 2,048-token output bound was not enforced: on a paid provider the estimate was not an upper bound (latent) | `run_cascade(..., paid_max_tokens=)` sends the bound to paid providers only; free tiers are sent nothing, so their answers are unchanged |
+| 5 | **`hf.search` found nothing** for "search hugging face for sentence embedding models": the Hub matches model *names*, and no id contains "models" (found live) | `hf.search` 1.1.0 drops words that only name what is searched ("model(s)", "hugging face", fillers), then backs off one word at a time (at most 3 more searches) and says in `matched` which words the results match. Live: 3 results for that query |
+| 6 | **`vesper cost` "by model"** listed `model.compose_slides@1.0.0` and the other model steps as models: their rows record the capability as `executed`, so spend could not be attributed to the model paid (found live) | Every model row stores `cost_detail.by_model` (`governor.by_model_detail`); `vesper cost` groups by it, rows from before fall back to `executed`; a row paid to two models keeps its tokens in the totals rather than guessing a split |
+| - | Hardening: the cache's false-hit exclusion (`id NOT IN (subquery)`) would exclude **every** answer if the subquery ever returned a NULL | The subquery keeps only rows that name their source |
+
+**Checked and sound** (no change): the seven triage heads (five learned and calibrated, saved as
+JSON; sensitivity and side effects stay rules; `needs_capability` is the resolver's decision), the
+hash split before any text is read; propensity on every routed decision (resolver, router, cache
+1.0; the model choice multiplied in); shadows (governor and breaker on the request thread, never a
+side effect); the router's table; the cache's volatile and salient-token rules; the registry and
+the admission gate (exact ids, sign test, recommends only); the composite runner (whole-plan
+validation, resume with staleness, ACTION steps planned, confirmed and journalled mid-chain); the
+teaching extract (gated lines left out, every claim cited); costs counted once per call (a
+composite's parent row carries none of its steps' cost).
+
+**Numbers at the audit's commit:** suite 2,383 passed, 4 skipped, 1 failed: the stage-4 timing
+test, under full-suite load on battery (it passed run alone straight after; nothing under
+`safety/` changed; never loosened). `vesper eval` unchanged (golden v18: 162 entries, routing
+84.6%, false dispatch 0.0%, route accuracy 84.0%, 0 wrong). `vesper capabilities check`: 38
+specs valid (`hf.search` now 1.1.0).
+
+**Still open, as before** (section 10 and 9a): the admission gate needs 20 `vesper compare`
+picks; the triage heads need the owner's labelling session; drafting from the owner's own work
+waits for Phase 5's corpus; `notes.compose` does not prove a claim is *in* its section (Phase 5
+NLI); `psd-01` stays a known miss until the mood reader is measured again.
+
 ## 5. Mistakes made in Phase 3, and the guard each now has
 
 | # | Mistake | Guard |
@@ -761,6 +814,8 @@ scaling and ECE, and the search tools' egress (words checked before they become 
 | 16 | The executor dropped each model output's check verdict, so a repair could not be explained from the trace (since deliverable 2) | Found when the live run's repairs could not be explained; `params_json.check` on every provider-call row, tested |
 | 17 | A model call's cost counted only the accepted output, and the governor budgeted one call where a verified call may make two (since deliverables 2 and 7) | Found by the audit; every output counted, repairs budgeted, tests with a paid-priced provider |
 | 18 | `docx_matches_its_markdown` compared headings literally, so pandoc's curly apostrophe failed every heading with one (since Phase 1) | Found by `doc.compose`'s live run; typography-insensitive comparison, tested |
+| 19 | The first audit counted a verified call's rejected outputs but not a call that failed *after* its provider accepted it, budgeted each rung alone, and trusted an output bound that a streamed answer never sent: three ways the first paid rung would under-count (all latent on free tiers) | Found by the second audit reading the whole model path, not the part being changed; `test_phase3_audit.py` pins each. Lesson: a budget's promise ("never under-count") is checked against every path money can leave by, not only the one being built |
+| 20 | Two defects only a live run could show: a search that silently returned nothing for an ordinary query, and a cost report naming capabilities as models | Found by re-running every Phase 3 feature live; the audit now includes a live pass, and so should the next |
 | 4 | `run_request` already had a local `answer` (the confirmation gate's reply); the model answer reused the name and broke 36 tests | Renamed `model_answer`; the suite caught it before commit |
 
 ## 6. Built, but waiting for data
@@ -768,7 +823,7 @@ scaling and ECE, and the search tools' egress (words checked before they become 
 | Thing | Waiting for |
 |---|---|
 | The degraded mode ever firing | A paid provider (none configured, by decision) |
-| The admission gate saying anything but `insufficient` | 20 decided `vesper compare` picks between the two models |
+| ~~The admission gate saying anything but `insufficient`~~ | **Done 2026-09-27**: 23 picks; the gate rejects gpt-oss-120b for rung 1 (section 9a item 3) |
 | A live false-hit rate for the answer cache | Cache hits in real use (`vesper cache`) |
 | Any real triage number | The owner's labelling session (section 4.8) |
 
@@ -806,8 +861,17 @@ scaling and ECE, and the search tools' egress (words checked before they become 
 2. **Phase 2's exit is still open**: the daily-use window is 2026-09-28 to 2026-10-11, judged on
    2026-10-12 (`vesper usage --since 2026-09-28 --by-capability`). From this branch, questions
    typed to `vesper` are answered by a model, which counts as use.
-3. **Make 20 `vesper compare` picks** on your own questions: the admission gate needs them to say
-   anything about which free model should answer first.
+3. ~~Make 20 `vesper compare` picks~~ **Done by the owner (2026-09-27): 23 blind comparisons.**
+   `gemini-3.5-flash-lite` preferred 14 times, `gpt-oss-120b` 9, no ties. The admission gate
+   **rejects** moving gpt-oss-120b to rung 1 (it does not beat flash-lite: one-sided p = 0.895).
+   Flash-lite's own lead is not significant either (p = 0.20), so the evidence says "no
+   measurable difference in quality, the incumbent stays". The order is unchanged: flash-lite
+   answers first, gpt-oss-120b takes the failovers and escalations. One thing worth knowing: in
+   those comparisons gpt-oss-120b's median answer took **6.0 s, half flash-lite's 12.1 s**; the
+   gate does not promote on speed alone, but if speed matters more to you than a 14-9 lean, that
+   is a pin change you can make in `core/provider_config.py` (the gate only recommends). The
+   registry's evidence notes now cite these picks. More picks sharpen it; `vesper models
+   --results` recomputes it every time.
 4. **The triage labelling session** (section 4.8's list): `vesper triage pool`, agree or change
    the label vocabulary, label batches in session (never through Gemini or Groq), `vesper triage
    train`, stop when the learning curve flattens.

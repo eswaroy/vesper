@@ -68,7 +68,7 @@ Every trigger has all six. A spec missing any of them does not load.
 |---|---|---|
 | File watch | `watchdog` | New downloads, screenshot folder, project dirs, inbox folders |
 | Schedule | Windows Task Scheduler via `schtasks`, or in-process APScheduler | Nightly reindex, weekly health checks, daily digest, retention purge |
-| Hotkey | `keyboard` / AutoHotkey bridge | "Run capability on clipboard", "explain selection" |
+| Hotkey | Windows `RegisterHotKey` by ctypes (**never** a keyboard hook: `keyboard`/AutoHotkey see every keystroke) | "Run capability on clipboard", "explain selection" |
 | Webhook | Local FastAPI on **127.0.0.1** | Editor plugins, phone over Tailscale |
 | Manual | CLI | Everything else |
 
@@ -175,6 +175,7 @@ CREATE TABLE trigger_runs (
 | Schedule | `triggers/scheduler.py` | `daily HH:MM`, `weekly sun HH:MM`, `every 30m`; new schedules start counting, a missed run is caught up once; `schtasks_command` is shown by `vesper triggers schedule-command`, never registered |
 | Webhook | `triggers/webhook.py` | stdlib, 127.0.0.1 only (no host setting exists), vault token `webhook_token`, 16 KB JSON body, only `path` reaches the event; started by `vesper triggers run` only |
 | Firing | `cli/triggers.make_fire` | `run_request(..., preset=Preset(...), entry_point="trigger:<id>")`: dry run for NOTIFY_ONLY and CONFIRM, pre-approved for AUTO; maintenance reports write their own `trigger:<id>` row |
-| Hotkey | deliverable 8 | with the tray daemon |
+| Hotkey | `triggers/hotkeys.py`, `cli/tray.py` | `RegisterHotKey` for exactly the enabled combination (a modifier other than shift required; `MOD_NOREPEAT`); registered **only by `vesper tray`**, only for an enabled HOTKEY trigger, released when the tray stops; a combination another program holds is reported, never worked around. The backend is injected: tests never register a real hotkey |
+| UI action | `action: {ui: prompt_overlay}` (`UI_ACTIONS`) | the third action kind beside `capability` and `maintenance`: opens a window for the person who pressed the key and runs nothing itself (what they ask passes the gate with them there). Outcome `opened`, no notification, no trace row of its own (the requests made in it have theirs); rate limit and kill switch still apply; `promote` says there is nothing to promote |
 
-Run where: the prompt starts enabled triggers; `vesper triggers run` runs them (and webhooks) in the foreground; the tray daemon (deliverable 8) will be their permanent home. Every starter ships `enabled: false`: enabling one is the owner's decision (`vesper triggers enable ID [--path]`).
+Run where: the prompt starts enabled triggers; `vesper triggers run` runs them (and webhooks) in the foreground; `vesper tray` (deliverable 8) is their permanent home and the only place hotkeys are registered. Every starter ships `enabled: false`: enabling one is the owner's decision (`vesper triggers enable ID [--path]`).
