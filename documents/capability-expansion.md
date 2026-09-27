@@ -429,3 +429,9 @@ journal renames), FILESYSTEM_WRITE, reversible, CONFIRM. "Indexed" before Phase 
 **catalogued** in the trace (title and its source, pages, text-layer size, content hash); the corpus
 itself stays Phase 5. Spec, handler, check (`pdf_renamed_intact`), tests, golden v15 entries and a
 measurement landed in one commit (`documents/phase-4-state-of-the-build.md` 4.5).
+
+## Phase 4: `hf.download` and `gh.clone` (2026-09-27)
+
+The owner's wish list (plan section 33, rev 4) places Hugging Face downloads and GitHub clones in
+Phase 4 as jobs. `hf.download` (TOOL, 4.6) and `gh.clone` (ACTION, 4.7) each landed with spec,
+handler, checks, tests, golden entries (v16, v17) and a live measurement.

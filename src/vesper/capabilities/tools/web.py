@@ -112,6 +112,14 @@ def _check_egress(url: str, *, redirected: bool = False) -> None:
         raise PreconditionError(address_refusal(error.result, which)) from None
 
 
+def check_outgoing(url: str, resolve=None) -> None:
+    """The two checks every fetch makes before connecting, for a program with its own network
+    stack (``git`` in ``gh.clone``): the whole address through the egress gate at NORMAL, and a
+    public host only. The caller must also stop that program following redirects."""
+    _check_egress(url)
+    _check_address(url, resolve or _addresses)
+
+
 def _check_address(url: str, resolve) -> None:
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https"):

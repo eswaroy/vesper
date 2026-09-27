@@ -306,3 +306,24 @@ def gh_repo_info(repo: str, client=None, resolve=None) -> dict[str, Any]:
         "archived": bool(data.get("archived")),
         "topics": list(data.get("topics") or [])[:10],
     }
+
+
+def gh_repo_facts(repo: str, client=None, resolve=None) -> dict[str, Any]:
+    """What a clone's plan needs to know first (Phase 4, ``gh.clone``): the repository's real
+    name, size, default branch and whether it is public. Same guarded fetch as ``gh_repo_info``."""
+    if not _REPO_ID.match(repo):
+        raise PreconditionError(f"{repo!r} is not an owner/name repository")
+    url = f"{GH_API}/repos/{quote(repo, safe='/')}"
+    try:
+        data = _json(_fetch(url, _GH_ACCEPT, _json_only, client, resolve), "GitHub")
+    except CapabilityError as error:
+        if "answered 404" in str(error):
+            raise PreconditionError(f"GitHub has no public repository {repo}") from None
+        raise
+    if data.get("private"):
+        raise PreconditionError(f"{repo} is private; vesper clones public repositories only")
+    return {
+        "id": data.get("full_name") or repo,
+        "size_kb": int(data.get("size") or 0),
+        "default_branch": data.get("default_branch") or "",
+    }
