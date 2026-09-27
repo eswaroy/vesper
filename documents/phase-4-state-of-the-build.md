@@ -62,7 +62,16 @@ development runs (`documents/daily-use.md`).
 
 ## 3. The owner's decisions for Phase 4
 
-None asked yet. Standing and still binding: every commit as `eswaroy
+Asked on 2026-09-27, in one message with the facts each needed; answered the same day:
+
+| Question | Decision | What it means |
+|---|---|---|
+| Voice | **Yes, all of it** | Copy `wakeupword/vesper.onnx` (203,183 B, sha256 `f9026f9f...e67e`) and `wakeupword/Hey_Vesper_20260523_210700.onnx` (415,224 B, sha256 `55758762...a08d`) into `tools/models/wakeword/` (never git-added); download openWakeWord's two feature models and `Systran/faster-whisper-base.en` (MIT, model.bin 145,216,508 B, sha256 `2a166925...e2ef`, commit `3d3d5dee`), hashes pinned; `small.en` only if base.en's accuracy falls short; install faster-whisper, openwakeword and sounddevice in `.venv`; TTS by Windows SAPI; audio never stored or sent |
+| Publishing | **Bluesky** | One platform: an app password in the vault, one confirmed post at a time, ALWAYS_CONFIRM, the exact text and destination shown; never autonomous |
+| Hugging Face large files | **Allow Hugging Face's CDN only** | A redirect issued by huggingface.co to its own CDN hosts may carry the server's signature parameter, on the download path only; every other rule of the gate stays (4.6) |
+| The exit trigger | **Enable `downloads.new_pdf` at NOTIFY_ONLY** | Done: enabled on the owner's Downloads folder (the one Windows reports), NOTIFY_ONLY; it fires while vesper runs; promotion stays the owner's command after 10 clean firings |
+
+Standing and still binding: every commit as `eswaroy
 <rangaeswar890@gmail.com>`, no `Co-Authored-By`; the four owner files are never read, staged or
 committed (the wake-word models inside `wakeupword/` may be read for names, sizes and hashes,
 and copied into `tools/models/` only after the owner says yes); no paid provider; nothing
@@ -446,6 +455,13 @@ models). Three faults, found live and fixed or recorded:
    path only) would not let anything of the owner's leave; but **relaxing a safety gate is the
    owner's decision** (guardrails section 6), so it is asked, not done (section 9a).
 
+**Resolved by the owner's decision (section 3)**: the exception is implemented as narrowly as
+asked (`web._check_egress_signed`, only for a redirect issued by `huggingface.co` to `*.hf.co` or
+`cdn-lfs.huggingface.co`, only when `hf.download` passes `SIGNED_REDIRECTS`; every other rule
+still applies, and tests refuse another issuer, a lookalike host and a signed address that also
+carries an email). Live after it: `sentence-transformers/paraphrase-MiniLM-L3-v2` (11 files, 70.3
+MB) and `all-MiniLM-L6-v2` (12 files, 91.6 MB) downloaded as jobs and verified, about 13 s each.
+
 After the fixes: `hf-internal-testing/tiny-random-bert` (6 files, 0.5 MB, no LFS redirect)
 downloaded as a job and verified twice, 5 s end to end each (session load included);
 `vesper models install` placed it and refused a copy whose file had changed (tested).
@@ -555,13 +571,11 @@ At the prompt: `:why` (the last request) or `:why 8f3a2b`.
    your Downloads through Windows; NOTIFY_ONLY: it only says what it would do), let it run while
    vesper runs, and later `vesper triggers promote downloads.new_pdf` once it has 10 clean
    firings (CONFIRM first, then AUTO). Nothing watches any folder until you do.
-4. **Hugging Face large files (4.6, fault 3)**: allow, or not, a server-issued signed redirect
-   to Hugging Face's own CDN hosts on the download path only. Until then `hf.download` works
-   only for files the Hub serves without a signed redirect.
-5. Before voice (deliverable 7): say yes or no to using the wake-word models in `wakeupword/`
-   and to downloading a speech-to-text model (sizes, licenses and hashes will be in the
-   question).
-6. Before publishing (deliverable 9): choose the one platform.
+4. ~~Hugging Face large files~~, ~~voice~~ and ~~the publishing platform~~: answered 2026-09-27
+   (section 3).
+5. Before publishing goes live (deliverable 9): create a Bluesky **app password** (Settings,
+   Privacy and security, App passwords) and store it with `vesper secrets set bluesky_app_password`
+   (and your handle with `vesper secrets set bluesky_handle`); vesper never asks for it in chat.
 
 ## 10. What the next session builds
 
