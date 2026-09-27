@@ -112,6 +112,36 @@ def _check_egress(url: str, *, redirected: bool = False) -> None:
         raise PreconditionError(address_refusal(error.result, which)) from None
 
 
+def _check_egress_signed(url: str) -> None:
+    """The egress gate on a redirect a server issued with a signed address, minus exactly one
+    rule: a credential-named query parameter (``?Signature=``) is the server's own token, not
+    anything of the person's. Every other finding still refuses the hop. Used only where the
+    owner allowed it (2026-09-27: Hugging Face's CDN, for ``hf.download``)."""
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.sensitivity import (
+        URL_PARAMETER,
+        EgressBlockedError,
+        EgressGate,
+        Sensitivity,
+        _result,
+        address_refusal,
+        exceeds,
+    )
+
+    gate = EgressGate(Redactor())
+    found = gate.classify_address(url)
+    kept = _result([f for f in found.findings if not f.kind.startswith(URL_PARAMETER)])
+    if exceeds(kept.level, Sensitivity.NORMAL):
+        error = EgressBlockedError(kept, _host(url), Sensitivity.NORMAL)
+        raise PreconditionError(address_refusal(error.result, f"the redirect to {_host(url)}"))
+
+
+def _host_in(host: str, allowed: tuple[str, ...]) -> bool:
+    """``host`` is one of ``allowed``: an exact name, or under a ``.suffix`` (never a lookalike)."""
+    host = host.lower()
+    return any(host.endswith(name) if name.startswith(".") else host == name for name in allowed)
+
+
 def check_outgoing(url: str, resolve=None) -> None:
     """The two checks every fetch makes before connecting, for a program with its own network
     stack (``git`` in ``gh.clone``): the whole address through the egress gate at NORMAL, and a
@@ -231,6 +261,7 @@ def download(
     on_bytes=None,
     should_stop=None,
     what: str = "file",
+    signed_redirects: tuple[tuple[str, ...], tuple[str, ...]] | None = None,
 ) -> Downloaded:
     """A large file to disk, on the same guarded path as :func:`get` (Phase 4 downloads).
 
@@ -239,6 +270,11 @@ def download(
     memory; at most ``max_bytes`` are written, and a partial file is removed. ``on_bytes(n)``
     reports progress; ``should_stop()`` True stops it. A redirect to a content host (a CDN) is
     one more checked hop.
+
+    ``signed_redirects = (issuers, cdn_hosts)``: a redirect *issued by* one of ``issuers`` *to*
+    one of ``cdn_hosts`` may carry the server's own signature parameter (every other rule of
+    the gate still applies to it). Only ``hf.download`` passes it, on the owner's decision of
+    2026-09-27; nowhere else is a credential-named parameter ever sent.
     """
     import hashlib
 
@@ -246,12 +282,23 @@ def download(
 
     resolve = resolve or _addresses
     current = url
+    issuer = ""  # the host that answered the previous hop with a redirect
     try:
         for hop in range(MAX_REDIRECTS + 1):
-            _check_egress(current, redirected=hop > 0)
+            signed = (
+                hop > 0
+                and signed_redirects is not None
+                and _host_in(issuer, signed_redirects[0])
+                and _host_in(_host(current), signed_redirects[1])
+            )
+            if signed:
+                _check_egress_signed(current)
+            else:
+                _check_egress(current, redirected=hop > 0)
             _check_address(current, resolve)
             with client.stream("GET", current) as response:
                 if response.is_redirect and response.next_request is not None:
+                    issuer = _host(current)
                     current = str(response.next_request.url)
                     continue
                 if response.status_code >= 400:

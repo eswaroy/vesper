@@ -68,12 +68,14 @@ async_threshold_ms: 0  # always a job: progress, cancel, recovery (plan section 
 # hf-internal-testing/tiny-random-bert (6 files, 0.5 MB), 5 s end to end each, session load
 # included. The p95 is NOT measured: a real model's time is its size over the connection; the
 # number below only states "minutes", and the job queue is what makes that bearable.
-# KNOWN LIMIT: Hugging Face serves large (LFS) files by redirecting to its CDN with a signed
-# address (?Signature=...), which the egress gate refuses as a credential on a redirect hop.
-# Changing that is a safety-gate decision for the owner; until then such files fail cleanly.
+# Large (LFS) files come through a redirect to the Hub's CDN with a signed address
+# (?Signature=...); on the owner's decision of 2026-09-27 that one parameter is allowed on a
+# redirect issued by huggingface.co to its own CDN hosts (downloads.SIGNED_REDIRECTS), every
+# other rule of the gate still applying. After it: two real models, 70.3 MB (11 files) and
+# 91.6 MB (12 files), downloaded and verified in about 13 s each, end to end.
 cost_model:
   money_usd: 0.0
-  latency_ms_p50: 5000
+  latency_ms_p50: 13000
   latency_ms_p95: 300000
   runs_local: true
 

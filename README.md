@@ -247,8 +247,7 @@ the next time vesper starts.
 Downloading a public Hugging Face model is one: `vesper "download BAAI/bge-small-en-v1.5 from
 hugging face"` fetches its safetensors weights and config files at one exact commit, checks every
 file's hash, and never fetches pickle weights or code. `vesper models install <trace>` checks them
-again and places them under `tools/models/`; nothing loads or runs them. (Large weight files wait
-on a decision about the privacy gate: see the Phase 4 handover.)
+again and places them under `tools/models/`; nothing loads or runs them.
 
 Cloning is another: `vesper "clone psf/requests into my documents"` shows the repository, its
 size and the exact new folder, asks, clones in the background into vesper's own folder, and only

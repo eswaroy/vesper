@@ -165,3 +165,7 @@ See `retrieval-corpus` for the indexing side.
 - `local_only` enforced in context assembly by column read
 - Session sensitivity ratchets up, never down
 - **When in doubt, classify higher.** The asymmetry is total: over-classification costs a local execution, under-classification is permanent
+
+## Phase 4: the one written exception to credential parameters on a redirect
+
+**Owner's decision, 2026-09-27.** Hugging Face serves model weights by redirecting to its own CDN with a signed address (`?Expires=...&Signature=...`). That signature is the server's token, not anything of the owner's, so `web.download` may set aside **exactly one rule** (a credential-named query parameter) on a hop that is (1) a redirect **issued by `huggingface.co`** (2) **to** `*.hf.co` or `cdn-lfs.huggingface.co`, and (3) only when the caller passes `signed_redirects` (only `hf.download`, `downloads.SIGNED_REDIRECTS`). Every other rule still refuses that hop (an email in it, a key format, a non-public host), and every other fetch in vesper still refuses any credential-named parameter. A second exception needs the owner's decision too: never widen this one by convention.
