@@ -421,6 +421,8 @@ class _Explainer:
         if not gate and not steps:
             return
         self.heading("CONFIRM", "12_confirmation")
+        if gate and gate.get("surface"):  # stored from Phase 4 deliverable 10; absent before
+            self.line("surface", str(gate["surface"]))
         for step_gate in [gate, *steps]:
             if not step_gate:
                 continue

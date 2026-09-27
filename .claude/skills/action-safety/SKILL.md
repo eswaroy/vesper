@@ -126,6 +126,8 @@ Every answer is recorded (`side_effect_detail.gate.answer`: approved, rejected, 
 
 **A spoken yes never confirms an `always` decision** (Phase 4, voice): `settle(..., entry_point=)` declines IRREVERSIBLE and ALWAYS_CONFIRM for an entry point in `SPOKEN_ENTRY_POINTS` (`voice`) without asking at all — answer `not_by_voice`; the person types it at the prompt. Enforced in `settle`, for the upfront gate and every mid-chain step gate alike, never by the voice front end's good behaviour.
 
+**Surfaces by entry point** (deliverable 10): `confirm.SURFACES` declares, per entry point, whether anyone can be asked and what an answer there may confirm (terminal, window, spoken, nobody). Unknown entry points get nobody (fail closed); where nobody can be asked, `ask` is never called. A new front door takes a row of the table before it ships.
+
 The gate shows: the plan, the **exact files touched**, estimated cost, and what is reversible.
 
 For multi-step plans offer `--dry-run`: execute everything at `FILESYSTEM_READ` level and report what *would* happen. Any capability whose handler cannot support a read-only mode declares `dry_run: false` and the gate says so.

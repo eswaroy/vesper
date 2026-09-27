@@ -41,12 +41,74 @@ NO_TERMINAL = "no_terminal"  # nobody to ask: declined
 NOT_ASKED = "not_asked"  # the gate did not require an answer
 NOT_BY_VOICE = "not_by_voice"  # an `always` decision reached from speech: declined (Phase 4)
 
-# Entry points whose answers are spoken. A spoken yes is one mis-heard word from a no, so it
-# never confirms an ``always`` decision (IRREVERSIBLE or ALWAYS_CONFIRM): the request is
-# declined and the person types it at the prompt instead. Enforced here, in the gate, not by
-# the voice front end's good behaviour.
-SPOKEN_ENTRY_POINTS = frozenset({"voice"})
 SPOKEN_REASON = "it was spoken: vesper says what it heard and asks before anything runs"
+
+
+# ------------------------------------------------------------------ the surfaces (Phase 4)
+@dataclass(frozen=True, slots=True)
+class Surface:
+    """Where a request's questions are put, and what an answer there may confirm.
+
+    Declared once, here, and read by the gate: a new front door takes one of these and cannot
+    forget a rule. An entry point this table does not know gets ``NOBODY`` (fail closed).
+    """
+
+    name: str
+    can_ask: bool  # is there a person here to ask at all
+    may_confirm_always: bool  # may an answer here confirm IRREVERSIBLE / ALWAYS_CONFIRM
+    asks_every_dispatch: bool  # must every dispatch be confirmed (a mis-hearing can reroute)
+    how: str  # in words, for the trace explorer and the handover
+
+
+TERMINAL = Surface(
+    "terminal", True, True, False, "asked at the keyboard, the full plan printed; y to go ahead"
+)
+WINDOW = Surface(
+    "window", True, True, False, "asked in the prompt window, the full plan shown; Go ahead or No"
+)
+SPOKEN = Surface(
+    "spoken",
+    True,
+    False,
+    True,
+    "asked aloud with the heard words read back; a spoken yes never confirms what always asks",
+)
+NOBODY = Surface(
+    "nobody",
+    False,
+    False,
+    False,
+    "nobody to ask: only what --yes may cover runs pre-approved; the rest declines",
+)
+
+# Every entry point there is (core/enums.FIXED_ENTRY_POINTS, plus trigger:<id> and
+# import:<source> by prefix). A trigger never asks: the bus decides (a dry run, a proposal
+# approved later at the terminal, or AUTO pre-approval). Imports never execute anything.
+SURFACES: dict[str, Surface] = {
+    "cli": TERMINAL,
+    "shell": TERMINAL,
+    "hotkey": WINDOW,
+    "voice": SPOKEN,
+    "api": NOBODY,
+    "schedule": NOBODY,
+    "trigger:": NOBODY,
+    "import:": NOBODY,
+}
+SURFACES_BY_NAME = {s.name: s for s in (TERMINAL, WINDOW, SPOKEN, NOBODY)}
+# Kept for readers of Phase 4's voice deliverable: the entry points whose answers are spoken.
+SPOKEN_ENTRY_POINTS = frozenset(e for e, s in SURFACES.items() if s is SPOKEN)
+
+
+def surface_for(entry_point: str, override: str | None = None) -> Surface:
+    """The surface a request's questions are put on. ``override`` names one explicitly (the
+    terminal approving a trigger's proposal); an unknown entry point gets NOBODY."""
+    if override is not None:
+        return SURFACES_BY_NAME[override]
+    if entry_point in SURFACES:
+        return SURFACES[entry_point]
+    prefix = entry_point.split(":", 1)[0] + ":"
+    return SURFACES.get(prefix, NOBODY) if ":" in entry_point else NOBODY
+
 
 _PATH_FORMATS = frozenset({"file-path", "dir-path"})
 
@@ -208,20 +270,30 @@ def decide(
 
 
 def settle(
-    decision: GateDecision, *, pre_approved: bool, ask: Any, entry_point: str = "cli"
+    decision: GateDecision,
+    *,
+    pre_approved: bool,
+    ask: Any,
+    entry_point: str = "cli",
+    surface: Surface | None = None,
 ) -> tuple[bool, str]:
     """(go ahead, answer) — asking the person when the decision requires it.
 
     ``ask(decision)`` returns True, False, or None when there is nobody to ask.
-    ``pre_approved`` (--yes) covers what it may: never an ``always`` decision. From a spoken
-    entry point an ``always`` decision is never asked at all: it is declined, ``not_by_voice``.
+    ``pre_approved`` (--yes) covers what it may: never an ``always`` decision. The surface
+    (``surface_for(entry_point)`` unless given) decides the rest: where nobody can be asked,
+    ``ask`` is never called; where an answer may not confirm an ``always`` decision (spoken),
+    it is declined without asking, ``not_by_voice``.
     """
+    where = surface or surface_for(entry_point)
     if not decision.required:
         return True, NOT_ASKED
-    if decision.always and entry_point in SPOKEN_ENTRY_POINTS:
+    if decision.always and where.can_ask and not where.may_confirm_always:
         return False, NOT_BY_VOICE
     if pre_approved and not decision.always:
         return True, PRE_APPROVED
+    if not where.can_ask:
+        return False, NO_TERMINAL
     answer = ask(decision) if ask is not None else None
     if answer is None:
         return False, NO_TERMINAL
