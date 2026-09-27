@@ -27,10 +27,10 @@ the same typed request does.
 | 3 | Job queue: SQLite, 2 workers, progress, cancel, restart recovery, toast, `vesper jobs` | **done** (section 4.3) |
 | 4 | Trigger bus (file watch, schedule, hotkey, webhook) with the six safety properties; the seven starter triggers at NOTIFY_ONLY | **done** (section 4.4); nothing enabled on the owner's machine |
 | 5 | The exit scenario: a new PDF in Downloads handled unattended | **done** (section 4.5); demonstrated on a scratch folder, off on the owner's machine |
-| 6 | Hugging Face downloads and GitHub clones as jobs | **done**: 6a downloads (section 4.6; large weight files wait for the owner's gate decision), 6b clones (section 4.7) |
-| 7 | Voice: wake word, local STT and TTS, entry point `voice` | next: **needs the owner's yes** on model files |
-| 8 | Tray daemon and hotkey | planned (real OS hooks need the owner's yes) |
-| 9 | Publish to one platform | **needs the owner's choice of platform** |
+| 6 | Hugging Face downloads and GitHub clones as jobs | **done**: 6a downloads (section 4.6; large weight files through the owner's CDN exception), 6b clones (section 4.7) |
+| 7 | Voice: wake word, local STT and TTS, entry point `voice` | **done** (section 4.8); measured on synthetic speech, the owner's own voice is theirs to try |
+| 8 | Tray daemon and hotkey | next (built and tested with fakes; a real hotkey or startup entry needs the owner's yes) |
+| 9 | Publish to one platform | planned: **Bluesky** (owner, 2026-09-27) |
 | 10 | Confirmation surface by entry point | planned |
 
 **Order, and why.** The recommended order is kept. The explorer comes first because every later
@@ -520,6 +520,90 @@ explained it; **`vesper undo` took all three back**. Golden set **v17** (156 ent
 found a false dispatch of my own, fixed after the run, `documents/golden-set-phase-1.md`): false
 dispatch 0.0%, routing 84.0%, route accuracy 83.3%, 0 wrong decisions.
 
+### 4.8 Voice (deliverable 7)
+
+*Code: `core/speech.py` (the pinned models, `setup_models`, `verify_models`, `Transcriber`,
+`Speaker`), `core/voice.py` (`WakeWord`, `utterance`, `VoiceLoop`, `VoiceConfirm`,
+`VoiceChooser`, `spoken_reply`, `yes_or_no`), `cli/voice.py` (`vesper voice [setup|check|bench]`,
+`Microphone`), `eval/voice_bench.py`, `safety/confirm.py` (`SPOKEN_ENTRY_POINTS`,
+`NOT_BY_VOICE`, `decide(..., spoken=)`), `core/orchestrator.py` (the entry point passed to the
+gate), `pyproject.toml` (optional group `voice`). Tests: `test_voice.py` (46), plus
+`test_confirm.py` (1) and `test_request_path.py` (2). Models in `tools/models/` (not in git).*
+
+**What the owner approved (section 3), as built.** The owner's two wake-word models and
+openWakeWord's two feature models sit in `tools/models/wakeword/` (`SOURCE.txt` records each
+file's size, SHA-256 and origin); `Systran/faster-whisper-base.en` at commit `3d3d5dee` sits in
+`tools/models/stt/faster-whisper-base.en/<commit>/`, fetched by `vesper voice setup` through
+`web.download` (the egress gate on every hop, the owner's Hugging Face CDN exception) and pinned
+file by file: `model.bin` by the Hub's LFS SHA-256, the three small files by their git blob ids at
+that commit. **Every one of the eight files is checked against its pin before it is loaded, every
+time**; a file that differs is refused, never loaded. `model.bin` is a CTranslate2 file, not a
+pickle. The GitHub-hosted feature models are placed by hand: GitHub's release downloads redirect
+to a signed storage address the gate refuses, and the release publishes no checksum, so they
+were fetched twice over HTTPS, found identical, and pinned on first use (trust on first use,
+recorded as such). Text-to-speech is Windows' own SAPI voice through one long-lived Windows
+PowerShell process (`KNOWN_BINARIES`), the words passed as stdin data to a fixed script.
+
+**Decisions (owner's delegation):**
+
+- **A front end, not a capability** (plan section 33): a spoken request is `run_request` with
+  `entry_point = voice`, the same gates, trace, router and wish list. The trace records the
+  transcribed words, exactly as for a typed request; **audio is never stored or sent**: each
+  80 ms block is scored and dropped, an utterance lives in memory only until it is transcribed.
+  Nothing listens unless `vesper voice` is running; nothing starts it.
+- **Off the request path**: the wake-word model runs on every block (below); speech-to-text runs
+  only after the wake word; the request starts when the words are ready.
+- **An utterance** ends after 0.8 s of silence following speech, at 12 s, or (no speech within
+  4 s of the wake word) is nothing. The wake word's own tail is stripped from the words ("Vesper,
+  convert ..." is "convert ..."); a turn that is only the wake word is nothing.
+- **vesper never hears itself**: after every line it speaks, the microphone's queued blocks are
+  dropped (`drain`), so its own question or answer is never taken as a request or an answer.
+- **Never confirmed by voice alone, enforced in the gate**: `settle(..., entry_point="voice")`
+  declines an IRREVERSIBLE or ALWAYS_CONFIRM decision without asking at all (answer
+  `not_by_voice`, outcome `declined`, "type the request at the vesper prompt"), for the upfront
+  gate and every mid-chain step gate.
+- **Every spoken dispatch asks** (`decide(..., spoken=True)`), found by the measurement below: a
+  mis-heard request can route to another capability, and the transcription's confidence does not
+  say when. The heard words are read back with what will run ("I heard: convert report.pdf to
+  word. That runs doc convert. Go ahead?"), the full plan printed on screen; a clear yes runs it,
+  anything else twice is a no. A request answered by a model or noted on the wish list runs
+  nothing and is not asked. This is the strict reading of "a spoken request does what the same
+  typed one does": it may cost a spoken yes, never a different action.
+- **Read-back on low confidence** as well (the owner's requirement), before anything else: the
+  mean token probability below `READ_BACK_BELOW`; words already confirmed are not read back twice.
+- **Two capabilities too close** are read out as "1, doc convert; 2, ..." and the person says a
+  number; a no or silence declines, as the terminal's chooser does.
+- **Spoken replies are short** (`spoken_reply`): the status in words, a model's answer up to 400
+  characters with code blocks replaced by "(code shown on screen)"; the screen shows everything.
+
+**Measured** (on battery, so timings are upper bounds). `vesper voice bench`: Windows' three
+SAPI voices (David, Zira, Hazel) read every golden request that is one line of at most 25 words
+(156 of them: pasted tracebacks and code are typed, never said), the pinned model transcribes
+each, and each transcription is resolved exactly as the typed words are. **This is synthetic
+speech, clean and evenly paced: an upper bound, never the owner's voice in their room.**
+
+| Measure | Result |
+|---|---|
+| Spoken routes like typed | **363/468 (77.6%)**, identical over two full runs |
+| Of the 105 that changed | **75 lost a dispatch** (the spoken words asked or were noted instead: the safe direction; file names heard as "report PDF", identifiers and error text spoken aloud), 27 moved between non-dispatch verdicts, **3 dispatched where the typed words did not: all `wtx-02`, and to its golden capability `fs.write_text`** (the typed words asked to clarify). **No spoken request dispatched to a wrong capability** |
+| Transcription | 252/468 word for word; word error rate 15.3%; p50 0.7-1.7 s, p95 1.8-1.9 s per request (two runs, battery), 0.2-0.3x real time |
+| Confidence | does **not** separate: changed routes up to 0.87 (median 0.66), unchanged median 0.71. Read-back below 0.50 / 0.60 / 0.70 / 0.75 catches 3 / 24 / 66 / 96 of 105 changed, for 6 / 30 / 153 / 258 of 363 needless read-backs. Chosen: **0.60** (8% needless); safety rests on every spoken dispatch asking, not on this cut |
+| Wake word | **18/18** detections ("vesper" and "hey vesper", three voices, three speaking rates, after a second of quiet-room noise); **0 false wakes over 32 minutes** of request audio |
+| Listener cost | p50 2.8-3.4 ms, p95 9.5 ms per 80 ms block: **5-6% of one core** (i7-1195G7). Nearly all of it is openWakeWord's feature models (14.6 ms of a block in one noisy measurement; the two wake models 0.4 ms). Model load 5.5 s cold, STT load 0.9-2.6 s |
+| Battery | not measured: the always-on cost is the core share above; a watt figure needs a longer session on the owner's machine |
+| Gate | a typed conversion that runs without asking asks when spoken; a spoken IRREVERSIBLE request is declined with `not_by_voice` and nobody is asked (end to end, `test_request_path.py`) |
+
+The exit's third clause ("a spoken request does what the same typed one does") holds in the
+strict sense for synthetic speech: no spoken request did something the typed one would not
+without the person hearing what was heard and saying yes. How often the owner's own voice is
+heard right is the owner's measurement (section 9a).
+
+Suite at this commit: **2,284 passed, 4 skipped, 0 failed**; `vesper eval` unchanged (v17, 156
+entries: routing 84.0%, false dispatch 0.0%, route accuracy 83.3%, 0 wrong). A correction: the
+previous commit's message (`1ac7be7`) said 2,235 passed; its confirming run, which finished
+afterwards, was 2,234 passed and 1 failed, the stage-4 timing test on battery (known, never
+loosened).
+
 ## 5. Mistakes made in Phase 4, and the guard each now has
 
 | # | Mistake | Guard |
@@ -530,6 +614,8 @@ dispatch 0.0%, routing 84.0%, route accuracy 83.3%, 0 wrong decisions.
 | 8 | A live `vesper models install` on the scratch home wrote into the **real** `tools/models/`: the scratch home's `tools/` is a junction to the repo's | Found at once in the command's own output; the 0.5 MB test model (my artifact, minutes old) was checked and sent to the Recycle Bin. Rule (CLAUDE.md): never run anything that writes into `tools/` on a scratch home |
 | 7 | My own spec's anti-example was the golden entry's exact words (written before the entry, but identical), which would have let the entry pass by copying | Found reading the match scores; replaced by a general phrasing; the capability-authoring skill now says never copy a golden entry into a rule or example |
 | 6 | Backslashes through heredoc edit scripts twice more (YAML regexes in the starter specs, which happened to come out right, and a `\n` anchor, which the assertion refused), and once more in 6a: a Windows-style `<folder>\name` in a handover paragraph became a line break, caught only by reading the result | The rule, now without exception, and for documents too: **any edit whose old or new text contains a backslash uses the Edit or Write tool**; control-character scans still run before each commit |
+| 10 | Backslashes through Python edit scripts three more times in deliverable 7: git's blob header `"\0"` became a real NUL byte in `core/speech.py`, the wake-word regex's `\b` became a backspace, and `.venv\Scripts\vesper.exe` in this file's command block became four vertical tabs (mistake 1 exactly) | All found by the control-character scan straight after; both lines rewritten with **no backslash at all** (`bytes(1)` for the zero byte, `[^a-z]` classes and a lookahead in the regex). The rule stands without exception; where a backslash is avoidable, it is avoided |
+| 11 | The first read-back design trusted the transcription's confidence to catch a mis-hearing | The full voice bench showed it cannot (changed routes scored as high as correct ones); every spoken dispatch now asks with the heard words read back (section 4.8). Measured before shipping, not after |
 | 5 | A job-store method named `list` shadowed the builtin inside the class body, so `list[str]` annotations below it failed at import | Caught by the first import (every test errored at collection); renamed `recent` |
 | 4 | Regex backslashes in a heredoc edit script again (the noun-phrase pattern) | The script's own assertion refused it before anything was written; regex lines are edited with the Edit tool only |
 | 2 | Migration 9 built its append-only trigger from `TRACE_COLUMNS`, which silently grows: adding migration 10's column would have made migration 9 reference a column that did not exist yet on an older store | Caught while writing migration 10; migration 9 is pinned to its own column set (its SQL is unchanged), and every later migration names its own |
@@ -561,6 +647,13 @@ dispatch 0.0%, routing 84.0%, route accuracy 83.3%, 0 wrong decisions.
 
 At the prompt: `:why` (the last request) or `:why 8f3a2b`.
 
+```powershell
+.venv\Scripts\vesper.exe voice setup    # the pinned speech-to-text model, once (145 MB)
+.venv\Scripts\vesper.exe voice check    # every pinned file, and a microphone
+.venv\Scripts\vesper.exe voice          # say "vesper" or "hey vesper", then the request
+.venv\Scripts\vesper.exe voice bench    # spoken golden requests, synthetic SAPI speech
+```
+
 ## 9a. What only the owner can do next
 
 1. The Phase 2 daily-use window (2026-09-28 to 2026-10-11, judged 2026-10-12): `vesper usage
@@ -576,17 +669,22 @@ At the prompt: `:why` (the last request) or `:why 8f3a2b`.
 5. Before publishing goes live (deliverable 9): create a Bluesky **app password** (Settings,
    Privacy and security, App passwords) and store it with `vesper secrets set bluesky_app_password`
    (and your handle with `vesper secrets set bluesky_handle`); vesper never asks for it in chat.
+6. **Try voice in your own voice** (the bench is synthetic speech): `vesper voice check`, then
+   `vesper voice`, say "vesper" and a request you would type. Every request that would run
+   something asks first, reading back what it heard; say "no" if it misheard. Note how often it
+   hears you right and how often "vesper" wakes it by mistake; those are the numbers the bench
+   cannot give (section 4.8). The models are already in place; nothing listens until you run it.
 
 ## 10. What the next session builds
 
-Deliverable 7, voice (plan section 33's table, Revision 4): a wake-word listener off the request
-path (the owner's `.onnx` models, "vesper" and "hey vesper"), local speech-to-text, local
-text-to-speech (Windows SAPI first), entry point `voice`, read-back on low confidence, and
-IRREVERSIBLE or ALWAYS_CONFIRM never confirmed by voice alone. **It needs the owner's yes first**
-(section 9a): the wake-word files' names, sizes and hashes, and the speech model's size, licence
-and hash, go in the question. Until then, deliverable 8 (the tray daemon and hotkey, built and
-tested with fakes, no real OS hook registered) and deliverable 10 (the confirmation surface per
-entry point) can proceed.
+Deliverable 8, the tray daemon and hotkey (plan section 33, Revision 4): the warm process made
+permanent, the prompt and the voice listener without a terminal, a kill switch in the tray, built
+and tested with fakes. **A real global hotkey or a startup entry is registered only with the
+owner's yes** (and the hotkey trigger starts NOTIFY_ONLY). Then deliverable 9, publishing to
+Bluesky (ALWAYS_CONFIRM, the exact text and destination shown; the app password is the owner's
+step, 9a item 5), and deliverable 10, the confirmation surface per entry point: voice's two rules
+(`not_by_voice`, and every spoken dispatch asks) are its first case, generalised to the hotkey,
+the tray and the webhook.
 
 ## 9. Starting a new session from this file
 
