@@ -297,8 +297,18 @@ class _Explainer:
         if candidates:
             for rank, (capability, score) in enumerate(candidates, start=1):
                 self.out.append(f"  {rank}  {capability:<30} {score:.4f}")
-        elif "candidates" in detail:  # decided without ranking: a repeat, from the session
-            self.line("ranking", "none: decided from the session, not by the resolver")
+        elif "candidates" in detail:  # decided without ranking: a repeat, or a trigger
+            chosen_by = {"session": "the session (a repeat)", "trigger": "the trigger"}.get(
+                str(row.get("resolution_path")), "something other than the resolver"
+            )
+            self.line("ranking", f"none: chosen by {chosen_by}, not by the resolver")
+        trigger = detail.get("trigger")
+        if trigger:
+            self.line(
+                "trigger",
+                f"{trigger.get('id', '-')} on {trigger.get('event', '-')}, depth "
+                f"{trigger.get('depth', 0)}, {trigger.get('autonomy', '-')}",
+            )
         else:  # a row from before migration 10: the columns hold the top two only
             self.out.append(f"  1  {row.get('matched_capability') or '-':<30} "
                             f"{_num(row.get('match_score'))}")  # fmt: skip
@@ -326,6 +336,8 @@ class _Explainer:
             self.line("held back", "by mood: " + ", ".join(held["mood"]))
         if held.get("needs"):
             self.line("held back", "names nothing they need: " + ", ".join(held["needs"]))
+        if held.get("rule"):
+            self.line("held back", "by an anti-trigger rule: " + ", ".join(held["rule"]))
 
     def parameters(self) -> None:
         params = self.row.get("params_json")
@@ -347,6 +359,38 @@ class _Explainer:
                 f"asked {', '.join(asked) or '-'}; grounded {', '.join(found) or 'none'}"
                 f" ({child.get('executed')}, {_ms(child.get('latency_ms_total'))})",
             )
+        self._planned()
+
+    def _planned(self) -> None:
+        """An ACTION's plan as stored at decision time: the exact changes (made, or only
+        planned when the request stopped earlier) and what planning read."""
+        plan = self.row.get("plan_json") or {}
+        changes = plan.get("changes") if isinstance(plan, dict) else None
+        if changes is None:
+            return
+        done = self.row.get("outcome") == "executed"
+        for change in changes:
+            operation = change.get("operation", "-")
+            source, target = change.get("source"), change.get("target")
+            if operation == "move" and source:
+                what = f"{self.text(Path(source).name)} -> {self.text(Path(str(target)).name)}"
+                what += f"  (in {self.text(str(Path(source).parent))})"
+            else:
+                what = self.text(target)
+            self.line("changes" if done else "would change", f"{operation} {what}")
+        if not changes:
+            self.line("would change", "nothing")
+        catalogue = plan.get("catalogue")
+        if isinstance(catalogue, dict):
+            self.line(
+                "catalogue",
+                f"title {self.text(catalogue.get('title'))} (from "
+                f"{catalogue.get('title_source') or 'nowhere'}), {catalogue.get('pages', '-')} "
+                f"page(s), {catalogue.get('characters', 0):,} characters of text, sha256 "
+                f"{str(catalogue.get('sha256', '-'))[:12]}",
+            )
+            if catalogue.get("why_not"):
+                self.line("not renamed", catalogue["why_not"])
 
     def cost(self) -> None:
         detail = self.row.get("cost_detail")
@@ -385,7 +429,11 @@ class _Explainer:
                 self.line("gate", prefix + "not needed")
                 continue
             always = " (always asks: nothing may pre-approve it)" if step_gate.get("always") else ""
-            self.line("gate", f"{prefix}asked, answer {step_gate.get('answer', '-')}{always}")
+            said = step_gate.get("answer", "-")
+            if said == "not_asked":
+                self.line("gate", f"{prefix}would ask; not asked (it stopped before){always}")
+            else:
+                self.line("gate", f"{prefix}asked, answer {said}{always}")
             for reason in step_gate.get("reasons") or ():
                 self.line("because", self.text(reason))
 

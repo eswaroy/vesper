@@ -1,0 +1,16 @@
+# Daily 23:00 retention and budget (plan section 7, starter 5). Reports only: what a purge
+# would remove (counts) and this month's model spend. Purging real data stays the owner's
+# command (documents/data-lifecycle.md).
+id: nightly.retention_budget
+description: the nightly retention and budget report
+source: SCHEDULE
+enabled: false
+config:
+  at: daily 23:00
+action:
+  maintenance: nightly
+  request: what would a purge remove, and what have I spent this month
+autonomy: NOTIFY_ONLY
+rate_limit: {max_per_hour: 1, max_per_day: 2}
+loop_guard: {max_depth: 0, ignore_self_writes: true}
+on_failure: NOTIFY

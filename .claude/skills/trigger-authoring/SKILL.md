@@ -161,3 +161,20 @@ CREATE TABLE trigger_runs (
 - Webhooks bound to 127.0.0.1 only
 
 **When adding a trigger, state explicitly what the worst case looks like if it fires 1000 times in an hour.** If that answer is not acceptable, the rate limit or the autonomy level is wrong.
+
+---
+
+## 11. As built (Phase 4, deliverable 4)
+
+| Piece | Where | Notes |
+|---|---|---|
+| Spec | `triggers/spec.py`, `triggers/specs/*.yaml` | `status: planned` + `planned_reason` for a trigger whose action is not built; `action.request` is the words as typed (the trace's text, and what the side-effect rules read); templates may use only `{event.path}`, `{event.name}`, `{event.folder}`, `{event.time}`. `vesper triggers check` validates against the registry |
+| Bus | `triggers/bus.py` | kill switch → enabled → conditions → loop guard → rate limit → autonomy; every event a `trigger_runs` row; a raising `fire` is recorded `failed`, never crashes the bus |
+| Store | `triggers/store.py` | runs (outcome, depth, trace id), per-machine state (enabled, autonomy, folder, last fired); kill switch = the file `data/triggers/PAUSED` |
+| File watch | `triggers/watchers.py` | **polling** `os.scandir`, 2 s (no `watchdog`: no duplicate events, nothing missed across sleep, no dependency); baseline at start; size+mtime stable for `debounce_ms`; `r+b` open as the lock check; vesper's own folders and drive roots refused; `journal_writer` finds vesper's own writes in the undo journal |
+| Schedule | `triggers/scheduler.py` | `daily HH:MM`, `weekly sun HH:MM`, `every 30m`; new schedules start counting, a missed run is caught up once; `schtasks_command` is shown by `vesper triggers schedule-command`, never registered |
+| Webhook | `triggers/webhook.py` | stdlib, 127.0.0.1 only (no host setting exists), vault token `webhook_token`, 16 KB JSON body, only `path` reaches the event; started by `vesper triggers run` only |
+| Firing | `cli/triggers.make_fire` | `run_request(..., preset=Preset(...), entry_point="trigger:<id>")`: dry run for NOTIFY_ONLY and CONFIRM, pre-approved for AUTO; maintenance reports write their own `trigger:<id>` row |
+| Hotkey | deliverable 8 | with the tray daemon |
+
+Run where: the prompt starts enabled triggers; `vesper triggers run` runs them (and webhooks) in the foreground; the tray daemon (deliverable 8) will be their permanent home. Every starter ships `enabled: false`: enabling one is the owner's decision (`vesper triggers enable ID [--path]`).

@@ -213,6 +213,29 @@ number it prints is a stored column; nothing is re-run to explain it.
 
 At the prompt, `:why` explains the request you just made.
 
+## Triggers: vesper acting on events
+
+A trigger watches for something (a new file in a folder, a time of day, a webhook from an editor)
+and says what vesper would do about it. **Every trigger ships disabled and NOTIFY_ONLY**: it
+notifies, and changes nothing, until you enable it and later promote it on its record.
+
+```powershell
+.venv\Scripts\vesper.exe triggers                     # every trigger, its state and last run
+.venv\Scripts\vesper.exe triggers dry-run health.weekly   # what it would do, now, as a dry run
+.venv\Scripts\vesper.exe triggers enable project.docs_stale --path C:\code\myproject
+.venv\Scripts\vesper.exe triggers pause               # the kill switch: nothing fires
+.venv\Scripts\vesper.exe triggers run                 # run the enabled ones here until Ctrl+C
+```
+
+**The Phase 4 exit, in one trigger**: `downloads.new_pdf` catalogues a new PDF in your Downloads
+(title, pages, text, content hash) and renames it to its title, journalled so `vesper undo` puts
+the old name back. It starts disabled and NOTIFY_ONLY: enable it with `vesper triggers enable
+downloads.new_pdf`, watch what it says it would do, and promote it once its record justifies it.
+By hand: `vesper "rename paper.pdf to its title"`.
+
+Enabled triggers also run while the prompt is open. `vesper trace` explains a triggered request
+exactly as a typed one (its entry point is `trigger:<id>`).
+
 ## Long work runs as a job
 
 Anything that takes longer than its capability's threshold (downloads, clones, indexing: nothing
@@ -220,6 +243,12 @@ built before Phase 4 is slow enough) is confirmed first and then queued. At the 
 the background and a Windows notification says when it is done; a one-shot command waits for it
 and shows progress (Ctrl+C stops it). A job interrupted by a crash or a shutdown is picked up again
 the next time vesper starts.
+
+Downloading a public Hugging Face model is one: `vesper "download BAAI/bge-small-en-v1.5 from
+hugging face"` fetches its safetensors weights and config files at one exact commit, checks every
+file's hash, and never fetches pickle weights or code. `vesper models install <trace>` checks them
+again and places them under `tools/models/`; nothing loads or runs them. (Large weight files wait
+on a decision about the privacy gate: see the Phase 4 handover.)
 
 ```powershell
 .venv\Scripts\vesper.exe jobs              # recent jobs: state, progress, trace id

@@ -1,0 +1,92 @@
+# hf.download — a public Hugging Face model's safetensors weights and data files, at one exact
+# commit, every file hash-checked (Phase 4; the owner's wish list, plan section 33 rev 4).
+# Runs as a job (async_threshold_ms: 0). Pickle-format weights and code are never downloaded;
+# nothing is loaded or run. Files stay in this run's folder with manifest.json until
+# `vesper models install <trace>` checks them again and places them in tools/models/.
+id: hf.download
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Download a public Hugging Face model's safetensors weights and config files at an exact revision
+  mood: instruction
+  # Offered only when the request names an owner/name model id.
+  needs: [model]
+  examples:
+    - download the model BAAI/bge-small-en-v1.5 from hugging face
+    - download sentence-transformers/all-MiniLM-L6-v2
+    - get the weights of Qwen/Qwen2.5-0.5B-Instruct
+    - fetch the hugging face model google/flan-t5-small for me
+    - download the safetensors for distilbert/distilbert-base-uncased
+    - pull down the model intfloat/e5-small-v2 from hugging face
+  triggers:
+    - regex: '\b(?:download|fetch|pull\s+down)\b.{0,40}\bmodel\b.{0,40}\b[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*'
+    - regex: '\bdownload\b.{0,40}\b[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*.{0,20}\b(?:from|on|off)\s+hugging\s*face\b'
+  anti_examples:
+    - tell me about the model BAAI/bge-small-en-v1.5
+    - search hugging face for embedding models
+    - how do I download a model from hugging face
+    - download the paper arXiv 1706.03762
+    - clone psf/requests from github
+    - fine tune google/flan-t5-base on my data
+
+input_schema:
+  type: object
+  required: [model]
+  properties:
+    model: {type: string, source: repo_id_in_request}
+    revision: {type: string, default: main}
+    max_gb: {type: number, default: 5.0}
+
+output_schema:
+  type: object
+  required: [folder, manifest, model, commit]
+  properties:
+    folder: {type: string}
+    manifest: {type: file}
+    model: {type: string}
+    commit: {type: string}
+    files: {type: integer}
+    bytes: {type: integer}
+    skipped: {type: array}
+    license: {type: string}
+
+preconditions:
+  - disk_free_mb: 2000
+
+side_effects: FILESYSTEM_WRITE  # only inside vesper's run directory; large, so it asks first
+reversible: true                # nothing of the person's changes; the run folder is vesper's
+confirmation: CONFIRM           # a download of up to max_gb: shown (what leaves, where) and asked
+requires_network: true
+egress: vesper.capabilities.tools.downloads:download_egress
+requires_secrets: []
+max_sensitivity: NORMAL
+async_threshold_ms: 0  # always a job: progress, cancel, recovery (plan section 24)
+
+# Measured 2026-09-27 (documents/phase-4-state-of-the-build.md 4.6): two live runs of
+# hf-internal-testing/tiny-random-bert (6 files, 0.5 MB), 5 s end to end each, session load
+# included. The p95 is NOT measured: a real model's time is its size over the connection; the
+# number below only states "minutes", and the job queue is what makes that bearable.
+# KNOWN LIMIT: Hugging Face serves large (LFS) files by redirecting to its CDN with a signed
+# address (?Signature=...), which the egress gate refuses as a credential on a redirect hop.
+# Changing that is a safety-gate decision for the owner; until then such files fail cleanly.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 5000
+  latency_ms_p95: 300000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - download_matches_manifest
+
+smoke_test:
+  fixture: tests/fixtures/lookup/hf_revision.json
+  expect: {files: 3}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.downloads:hf_download
+  sandbox: true
+  timeout_s: 7200

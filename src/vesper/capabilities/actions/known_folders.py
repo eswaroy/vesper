@@ -25,6 +25,8 @@ _FOLDER_IDS = {
     "Pictures": "33E28130-4E1E-4676-835A-98395C3BC3BB",
     "Music": "4BD8D571-6D19-48D3-BE97-422220080E43",
     "Videos": "18989B1D-99B5-455B-841C-AB7C74E4DDFC",
+    # No words name it in a request (not in _WORDS); a trigger's config says known:Screenshots.
+    "Screenshots": "B7BEDE81-DF94-4682-A7D8-57A52620B86F",
 }
 
 _WORDS = {

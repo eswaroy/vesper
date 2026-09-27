@@ -1,0 +1,22 @@
+# New file in Screenshots (plan section 7, starter 2): OCR, index, rename by content.
+id: screenshots.new_file
+description: a new screenshot arrived
+source: FILE_WATCH
+status: planned
+planned_reason: OCR is not built (no OCR engine is installed or chosen); the corpus index is Phase 5
+enabled: false
+config:
+  path: known:Screenshots
+  patterns: ['*.png', '*.jpg']
+  events: [created]
+  debounce_ms: 2000
+  ignore_if_locked: true
+action:
+  capability: image.ocr_and_rename
+  params:
+    source_path: '{event.path}'
+  request: read the text in {event.name} and rename it
+autonomy: NOTIFY_ONLY
+rate_limit: {max_per_hour: 30, max_per_day: 200}
+loop_guard: {max_depth: 1, ignore_self_writes: true}
+on_failure: NOTIFY

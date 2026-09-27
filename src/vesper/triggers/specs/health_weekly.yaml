@@ -1,0 +1,16 @@
+# Weekly Sunday 02:00 capability health (plan section 7, starter 4). Phase 4 runs the spec
+# checks (every handler imports, every check and fixture exists); the smoke tests of plan
+# section 25 are not in Phase 4's table. Read-only: worst case is a notification.
+id: health.weekly
+description: the weekly check that every capability still loads
+source: SCHEDULE
+enabled: false
+config:
+  at: weekly sun 02:00
+action:
+  maintenance: health
+  request: check that every capability still loads
+autonomy: NOTIFY_ONLY
+rate_limit: {max_per_hour: 1, max_per_day: 2}
+loop_guard: {max_depth: 0, ignore_self_writes: true}
+on_failure: NOTIFY

@@ -86,7 +86,7 @@ def test_the_decision_is_stored_at_decision_time(recorded):
     assert detail["thresholds"] == {"floor": 0.76, "direct": 0.80, "gap": 0.05}
     assert detail["triggers"] == ["env.diagnose_error"]
     assert detail["route_reason"].startswith("dispatched to")
-    assert set(detail["held_back"]) == {"mood", "needs"}
+    assert set(detail["held_back"]) == {"mood", "needs", "rule"}
 
 
 def test_the_decision_detail_never_holds_the_request_words(recorded):
