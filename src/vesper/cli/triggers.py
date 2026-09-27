@@ -598,6 +598,7 @@ def _approve(store: Any, by_id: dict[str, Any], prefix: str | None) -> int:
                 embedder=session.embedder, executor=session.executor, writer=session.writer,
                 store=session.store, gate=session.gate, journal=session.journal,
                 confirm=AskToConfirm(), entry_point=f"trigger:{spec.id}",
+                surface="terminal",  # the person approving is at this keyboard
                 jobs=session.jobs,
                 preset=Preset(capability, params, f"trigger {spec.id}: approved by the person",
                               {"id": spec.id, "event": event.get("kind"), "approved": run["id"]}),
