@@ -29,8 +29,8 @@ the same typed request does.
 | 5 | The exit scenario: a new PDF in Downloads handled unattended | **done** (section 4.5); demonstrated on a scratch folder, off on the owner's machine |
 | 6 | Hugging Face downloads and GitHub clones as jobs | **done**: 6a downloads (section 4.6; large weight files through the owner's CDN exception), 6b clones (section 4.7) |
 | 7 | Voice: wake word, local STT and TTS, entry point `voice` | **done** (section 4.8); measured on synthetic speech, the owner's own voice is theirs to try |
-| 8 | Tray daemon and hotkey | next (built and tested with fakes; a real hotkey or startup entry needs the owner's yes) |
-| 9 | Publish to one platform | planned: **Bluesky** (owner, 2026-09-27) |
+| 8 | Tray daemon and hotkey | **done** (section 4.9); the hotkey is not registered on the owner's machine until they enable it |
+| 9 | Publish to one platform | next: **Bluesky** (owner, 2026-09-27) |
 | 10 | Confirmation surface by entry point | planned |
 
 **Order, and why.** The recommended order is kept. The explorer comes first because every later
@@ -604,6 +604,79 @@ previous commit's message (`1ac7be7`) said 2,235 passed; its confirming run, whi
 afterwards, was 2,234 passed and 1 failed, the stage-4 timing test on battery (known, never
 loosened).
 
+### 4.9 The tray daemon and the hotkey (deliverable 8)
+
+*Code: `cli/tray.py` (`vesper tray`, `TrayState`, `VoiceHost`, `startup_command`),
+`cli/tray_icon.py` (`TrayIcon`, ctypes), `cli/overlay.py` (`PromptWindow`, `OverlayController`,
+`RequestRunner`, `ThreadOutput`, `Copied`, `compose`, `WindowConfirm`, `WindowChooser`),
+`triggers/hotkeys.py` (`parse`, `HotkeyListener`, `Win32Hotkeys`), `triggers/spec.py` (the `ui`
+action kind), `triggers/bus.py` (outcome `opened`), `cli/triggers.py` (`start_triggers(hotkeys=,
+ui=)`, `make_fire(ui=)`, promote), `cli/request.py` (`run_in_session(entry_point=)`), the spec
+`hotkey_clipboard_prompt.yaml` (now active, still disabled). Tests: `test_tray.py` (35).*
+
+**Decisions (owner's delegation):**
+
+- **One process, four threads, one session owner.** SQLite connections never cross threads, so
+  `RequestRunner` opens the session *on* its own thread and runs every request the tray is given
+  (the window's and voice's), one at a time, each with its own entry point and its own way of
+  asking. The Tk window lives on the main thread; the icon and the hotkey each run their own
+  Win32 message loop; the job workers and triggers start from the session thread with their own
+  connections, as at the prompt.
+- **`RegisterHotKey`, never a keyboard hook.** A low-level hook (the `keyboard` package,
+  AutoHotkey) would see every key pressed in every program; `RegisterHotKey` receives only the
+  one combination. A combination must have a modifier other than shift (a plain or shift-only key
+  would take ordinary typing from every program); `MOD_NOREPEAT` so holding it fires once. A
+  combination another program holds is reported and left alone. **Registered only by `vesper
+  tray`, only for an enabled HOTKEY trigger, released when the tray stops.** Not registered on
+  the owner's machine: `hotkey.clipboard_prompt` ships disabled (section 9a).
+- **The hotkey's action is a window, so a third action kind, `ui`.** `action: {ui:
+  prompt_overlay}` opens the prompt window and runs nothing itself; whatever the person asks in it
+  passes the gate with them there. The bus still applies the kill switch, enabled, and the rate
+  limit (60 an hour); the outcome is `opened`, with no notification and no trace row of its own
+  (each request made in the window has its row). Its autonomy governs nothing, so `promote` says
+  there is nothing to promote.
+- **What was copied: read once, shown, included only when ticked.** The clipboard is read when
+  the hotkey opens the window, never polled or watched; its first line is shown with secrets
+  masked by the redactor; it joins the request (typed words, a blank line, the copied text,
+  exactly as if pasted at the prompt) only while "include what you copied" is ticked. Over 20,000
+  characters it is refused rather than cut: a cut copy misleads. Opened from the menu, nothing
+  copied is offered.
+- **The window's questions.** The gate's full plan (`print_gate`) with Go ahead / No; the top
+  three as buttons when two capabilities are too close; no answer in ten minutes is a no. A
+  keyboard and a screen are there, so this surface may confirm what always asks, as the terminal
+  does (voice may not; deliverable 10 writes these surfaces down per entry point).
+- **Output per thread.** The request path prints its report and streams answers to stdout and
+  stderr; `ThreadOutput` sends the request thread's writes to that request's window and
+  everything else to the console. **Without a console (`pythonw`) nothing is written anywhere**:
+  a log file would hold request text outside the encrypted trace store.
+- **Relative file names** are looked for in the tray's working folder, and the window says which
+  folder that is; a name not found there is a question, as at the prompt.
+- **Nothing at sign-in.** `vesper tray --startup-command` prints the Startup-folder shortcut to
+  make (`pythonw.exe -m vesper.cli.main tray`); vesper never creates or removes it.
+- **Voice in the tray** is `VoiceHost`: on only between Start listening and Stop listening, the
+  same loop as `vesper voice`, its requests through the same request thread with `entry_point =
+  voice` (so the gate's voice rules hold); there is no screen plan there, only the spoken one.
+
+**Measured** (on battery; scratch home, never the real store). Live smoke runs of the whole tray:
+the icon added, retitled and removed (3 ms to stop); the window opened and took "extract the text
+from missing-file.pdf", which came back in the window as a question (nothing ran, no model), with
+its trace id. Load **3.7-3.8 s warm, 10.5 s cold** (embedder, registry, triggers, workers).
+**Hotkey to window shown: p50 54 ms, max 84 ms** (20 firings through the real bus and the
+window's 50 ms event pump; the key press itself is Windows'). **Idle: 1.7% of one core** over 30
+s (the job workers' polling, the trigger watchers, the window's pump). 35 tests with fakes: the
+key parser and its refusals, the listener (callbacks, refusals, a raising callback), the `ui`
+action through the real bus (opened, nothing announced, kill switch), start_triggers registering
+only an enabled hotkey and only for the tray, the copied-text rules, per-thread output, the
+request thread (one session thread, entry points, failures, a session that cannot open), the
+window's one-at-a-time rule, questions timing out to no, the menu and tooltip, the kill switch
+from the menu, and the startup text. **Not run live: a real global hotkey** (an OS hook: the
+owner's yes first, section 9a).
+
+Suite at this commit: **2,318 passed, 4 skipped, 1 failed**: the stage-4 timing test on battery
+(median 13.6 ms against its 10 ms budget; it passed at deliverable 7, and nothing it times
+changed here). Known, never loosened. `vesper eval` unchanged (v17: routing 84.0%, false
+dispatch 0.0%, route accuracy 83.3%, 0 wrong).
+
 ## 5. Mistakes made in Phase 4, and the guard each now has
 
 | # | Mistake | Guard |
@@ -615,6 +688,7 @@ loosened).
 | 7 | My own spec's anti-example was the golden entry's exact words (written before the entry, but identical), which would have let the entry pass by copying | Found reading the match scores; replaced by a general phrasing; the capability-authoring skill now says never copy a golden entry into a rule or example |
 | 6 | Backslashes through heredoc edit scripts twice more (YAML regexes in the starter specs, which happened to come out right, and a `\n` anchor, which the assertion refused), and once more in 6a: a Windows-style `<folder>\name` in a handover paragraph became a line break, caught only by reading the result | The rule, now without exception, and for documents too: **any edit whose old or new text contains a backslash uses the Edit or Write tool**; control-character scans still run before each commit |
 | 10 | Backslashes through Python edit scripts three more times in deliverable 7: git's blob header `"\0"` became a real NUL byte in `core/speech.py`, the wake-word regex's `\b` became a backspace, and `.venv\Scripts\vesper.exe` in this file's command block became four vertical tabs (mistake 1 exactly) | All found by the control-character scan straight after; both lines rewritten with **no backslash at all** (`bytes(1)` for the zero byte, `[^a-z]` classes and a lookahead in the regex). The rule stands without exception; where a backslash is avoidable, it is avoided |
+| 12 | In deliverable 8, once more: an edit script carried `"\n"` inside two strings of `cli/overlay.py`, and each became a real line break (the file would not compile) | Caught by reading the result before running anything; both lines rewritten with the Edit tool. The memory note now says: search the script for a backslash before running it |
 | 11 | The first read-back design trusted the transcription's confidence to catch a mis-hearing | The full voice bench showed it cannot (changed routes scored as high as correct ones); every spoken dispatch now asks with the heard words read back (section 4.8). Measured before shipping, not after |
 | 5 | A job-store method named `list` shadowed the builtin inside the class body, so `list[str]` annotations below it failed at import | Caught by the first import (every test errored at collection); renamed `recent` |
 | 4 | Regex backslashes in a heredoc edit script again (the noun-phrase pattern) | The script's own assertion refused it before anything was written; regex lines are edited with the Edit tool only |
@@ -674,17 +748,22 @@ At the prompt: `:why` (the last request) or `:why 8f3a2b`.
    something asks first, reading back what it heard; say "no" if it misheard. Note how often it
    hears you right and how often "vesper" wakes it by mistake; those are the numbers the bench
    cannot give (section 4.8). The models are already in place; nothing listens until you run it.
+7. **The tray and the hotkey** (section 4.9): `vesper tray` works as it is (no hook: the icon and
+   the window only). The hotkey Ctrl+Alt+Space is a global OS hook, so it is yours to switch on:
+   `vesper triggers enable hotkey.clipboard_prompt`, then start `vesper tray`; it is registered
+   only while the tray runs. To start the tray at sign-in, `vesper tray --startup-command` prints
+   the shortcut to make; vesper never adds it.
 
 ## 10. What the next session builds
 
-Deliverable 8, the tray daemon and hotkey (plan section 33, Revision 4): the warm process made
-permanent, the prompt and the voice listener without a terminal, a kill switch in the tray, built
-and tested with fakes. **A real global hotkey or a startup entry is registered only with the
-owner's yes** (and the hotkey trigger starts NOTIFY_ONLY). Then deliverable 9, publishing to
-Bluesky (ALWAYS_CONFIRM, the exact text and destination shown; the app password is the owner's
-step, 9a item 5), and deliverable 10, the confirmation surface per entry point: voice's two rules
-(`not_by_voice`, and every spoken dispatch asks) are its first case, generalised to the hotkey,
-the tray and the webhook.
+Deliverable 9, publishing to Bluesky (plan section 33, Revision 4; the owner chose Bluesky on
+2026-09-27): one ACTION, ALWAYS_CONFIRM and IRREVERSIBLE (a post is public once sent), the exact
+text and destination shown at the gate, one post at a time, never autonomous and never to a second
+site (Category E). The handle and app password come from the vault (`bluesky_handle`,
+`bluesky_app_password`; the owner's step, 9a item 5), used only at the HTTP boundary; tests use a
+mock transport. Then deliverable 10, the confirmation surface per entry point: voice's two rules
+(`not_by_voice`, every spoken dispatch asks) and the window's (may confirm what always asks) are
+its first cases, written down for every entry point, the webhook and triggers included.
 
 ## 9. Starting a new session from this file
 

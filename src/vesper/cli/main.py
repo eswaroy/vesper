@@ -28,6 +28,7 @@ from vesper.cli import secrets as secrets_cli
 from vesper.cli import shell as shell_cli
 from vesper.cli import store as store_cli
 from vesper.cli import trace as trace_cli
+from vesper.cli import tray as tray_cli
 from vesper.cli import triage as triage_cli
 from vesper.cli import triggers as triggers_cli
 from vesper.cli import undo as undo_cli
@@ -68,6 +69,7 @@ def build_parser() -> argparse.ArgumentParser:
     shell_cli.register(subparsers)
     store_cli.register(subparsers)
     trace_cli.register(subparsers)
+    tray_cli.register(subparsers)
     triggers_cli.register(subparsers)
     triage_cli.register(subparsers)
     undo_cli.register(subparsers)

@@ -138,6 +138,8 @@ class TriggerBus:
         failed = fired.status in ("failed", "blocked")
         if failed:
             outcome = "failed"
+        elif spec.action.ui:
+            outcome = "opened"  # a window for the person at the keyboard: nothing to announce
         elif level is Autonomy.NOTIFY_ONLY:
             outcome = "notified"
         elif level is Autonomy.CONFIRM:
@@ -153,6 +155,8 @@ class TriggerBus:
                 self.store.set_state(spec.id, enabled=False)
             if spec.on_failure is not OnFailure.SILENT:
                 self._notify(f"vesper: {spec.id} failed", fired.summary)
+        elif outcome == "opened":
+            pass
         elif outcome == "notified":
             self._notify(f"vesper noticed: {spec.description}", fired.summary)
         elif outcome == "proposed":
