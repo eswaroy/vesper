@@ -210,3 +210,12 @@ ACTIONs verify by **precondition to postcondition assertion**:
 - [ ] Batch operations journal per-item
 - [ ] Dry-run supported, or `dry_run: false` declared
 - [ ] Tested against a path with spaces and a non-ASCII filename
+
+---
+
+## 11. As built in Phase 4
+
+- **A queued ACTION** (`gh.clone`, the first): an ACTION may run as a job only when its plan can be written to the job row and rebuilt exactly (`plan.as_job()`, the handler's `from_job()`); `jobs/queue.queueable` refuses any other. The person confirms the plan at request time; the worker applies **exactly that plan** through its own `UndoJournal`, under the request's trace id. A handler that takes long declares `cancellable = True` and receives the job's `should_stop`; raising an exception named `Cancelled` ends the request `cancelled`.
+- **Build aside, place with one journalled move**: a long ACTION that makes something big (a clone) builds it in vesper's own `data/runs/<trace id>/` and then makes one `journal.move` into the person's folder. Nothing half-made ever appears there, and `vesper undo` takes the whole thing back in one step (1 journal row, not one per file).
+- **A program with its own network stack** (MinGit's `git`) is a written exception to `web.get`, never a way around the gate: the one address it will use passes `web.check_outgoing` first, and the program is started so it cannot go elsewhere (https only, redirects off, no credential helper, no system or global config, no prompt). Programs come from `KNOWN_BINARIES` (`tools/git`, checksum-verified), never `PATH`.
+- **`pdf.index_and_rename`**: an ACTION whose read-only plan also reads (catalogues) the file; every ACTION's row now carries its exact planned changes in `plan_json` (`FilePlan.as_trace_detail`), so a dry run is explained by what it would have done.

@@ -198,3 +198,46 @@ def test_install_checks_again_and_places_a_copy(tmp_path, monkeypatch, capsys):
         child.rename(child.with_name("moved-aside"))
     assert main(["models", "install", record.id[:8]]) == 1
     assert "does not match" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ the owner's gate exception
+def redirecting(first_host: str, location: str, body: bytes = b"weights"):
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.host == first_host:
+            return httpx.Response(302, headers={"location": location})
+        return httpx.Response(200, content=body)
+
+    return httpx.Client(transport=httpx.MockTransport(handle), follow_redirects=False)
+
+
+SIGNED = "https://us.aws.cdn.hf.co/xet/abc?Expires=1790000000&Signature=Zm9vYmFy&Key-Pair-Id=K1"
+
+
+def test_a_signed_cdn_redirect_from_the_hub_is_allowed(tmp_path):
+    with redirecting("huggingface.co", SIGNED) as client:
+        got = web.download(client, "https://huggingface.co/o/n/resolve/abc/model.safetensors",
+                           tmp_path / "w", max_bytes=100, resolve=public,
+                           signed_redirects=downloads.SIGNED_REDIRECTS)  # fmt: skip
+    assert got.size == len(b"weights")
+
+
+@pytest.mark.parametrize(
+    ("issuer", "location"),
+    [
+        ("files.example.org", SIGNED),  # not issued by the Hub
+        ("huggingface.co", "https://cdn.hf.co.evil.example/x?Signature=abc"),  # a lookalike
+        ("huggingface.co", "https://us.aws.cdn.hf.co/x?Signature=abc&to=me@example.com"),
+    ],
+)
+def test_every_other_signed_redirect_is_still_refused(tmp_path, issuer, location):
+    with redirecting(issuer, location) as client, pytest.raises(PreconditionError):
+        web.download(client, f"https://{issuer}/o/n/resolve/abc/model.safetensors",
+                     tmp_path / "w", max_bytes=100, resolve=public,
+                     signed_redirects=downloads.SIGNED_REDIRECTS)  # fmt: skip
+    assert not (tmp_path / "w").exists()
+
+
+def test_without_the_allowance_the_signed_redirect_is_refused(tmp_path):
+    with redirecting("huggingface.co", SIGNED) as client, pytest.raises(PreconditionError):
+        web.download(client, "https://huggingface.co/o/n/resolve/abc/model.safetensors",
+                     tmp_path / "w", max_bytes=100, resolve=public)  # fmt: skip

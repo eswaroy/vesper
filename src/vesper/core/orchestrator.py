@@ -861,10 +861,12 @@ def run_request(
                 job_refusal = (
                     "no job queue here"
                     if jobs is None or not runs_as_job(spec)
-                    else queueable(spec, sensitivity.level)
+                    else queueable(
+                        spec, sensitivity.level, action_plan.plan if action_plan else None
+                    )
                     or ("an ACTION step asks mid-chain" if _action_steps(spec, registry) else None)
                 )
-                if action_plan is not None:
+                if action_plan is not None and job_refusal is not None:
                     # Exactly the plan the person saw and confirmed, journalled change by change.
                     execution = executor.execute(
                         spec, extraction.params, journal=journal, trace_id=record.id,
@@ -887,6 +889,8 @@ def run_request(
                             | {"gate": gate.as_trace_detail(answer)},
                             "side_effect_level": str(side_effects.level),
                             "sensitivity_detail": sensitivity_detail,
+                            # an ACTION's confirmed plan, applied exactly by the worker
+                            "action_plan": action_plan.plan.as_job() if action_plan else None,
                         },
                     )  # fmt: skip
                 elif spec.capability_class is CapabilityClass.COMPOSITE:
@@ -1168,13 +1172,29 @@ def run_job(
         record.error = (
             f"{job.capability} {job.version} changed or went away since it was queued; ask again"
         )
+    elif spec.capability_class is CapabilityClass.ACTION and (
+        journal is None or not plan.get("action_plan")
+    ):
+        status = "failed"
+        record.error = f"{job.capability} is an ACTION: it runs only its confirmed plan, journalled"
     else:
         stage = time.perf_counter()
-        execution = run_capability(
-            spec, job.params, executor=executor, registry=registry, models=models,
-            sensitivity=record.sensitivity, run_id=f"{job.id}-{job.attempts}",
-            should_stop=should_stop, task_id=job.id,
-        )  # fmt: skip
+        if spec.capability_class is CapabilityClass.ACTION:
+            # Exactly the plan the person confirmed when it was queued, rebuilt from the job row
+            # and applied once through this worker's own journal, under the request's trace id.
+            from vesper.capabilities.loader import resolve_entrypoint
+
+            confirmed = resolve_entrypoint(spec).from_job(plan["action_plan"])
+            execution = executor.execute(
+                spec, job.params, journal=journal, trace_id=record.id, plan=confirmed,
+                should_stop=should_stop,
+            )  # fmt: skip
+        else:
+            execution = run_capability(
+                spec, job.params, executor=executor, registry=registry, models=models,
+                sensitivity=record.sensitivity, run_id=f"{job.id}-{job.attempts}",
+                should_stop=should_stop, task_id=job.id,
+            )  # fmt: skip
         record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
         for name, value in execution.as_trace_fields().items():
             setattr(record, name, value)

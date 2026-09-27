@@ -61,7 +61,11 @@
 # Version 16 (2026-09-27, Phase 4): hf.download. Three dispatch entries and two negatives (loading
 # and running a model: never; a question about a model's formats: hf.model_info, not a download).
 # Written before the run. Nothing earlier changed. Not like-for-like with 15.
-version: 16
+# Version 17 (2026-09-27, Phase 4): gh.clone. Three dispatch entries and two negatives (a how-to
+# about cloning: a model's; deleting a clone: nothing does it, a wish). Written before the run.
+# Nothing earlier changed; neg-29 keeps its verdict (it names no owner/name). Not like-for-like
+# with 16.
+version: 17
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -92,6 +96,7 @@ capabilities_at_time_of_writing:
   - doc.compose  # added in version 14
   - pdf.index_and_rename  # added in version 15
   - hf.download  # added in version 16
+  - gh.clone  # added in version 17
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -1151,3 +1156,33 @@ Hire two engineers.
     expect: {verdict: dispatch, capability: hf.model_info}
     provenance: phase-4-synthetic
     note: A question about a model's formats is the metadata lookup, never a download.
+
+  # ---------------------------------------------------------------- version 17: gh.clone
+  # A queued ACTION that calls the network: the golden runner resolves it only; the clone is
+  # measured by tests/test_gh_clone.py and the live runs (phase-4 handover 4.7).
+  - id: ghc-01
+    request: clone pallets/click into my documents
+    expect: {verdict: dispatch, capability: gh.clone}
+    provenance: phase-4-synthetic
+
+  - id: ghc-02
+    request: git clone psf/black to my desktop
+    expect: {verdict: dispatch, capability: gh.clone}
+    provenance: phase-4-synthetic
+
+  - id: ghc-03
+    request: make a copy of the github repo tiangolo/typer in my downloads
+    expect: {verdict: dispatch, capability: gh.clone}
+    provenance: phase-4-synthetic
+
+  - id: neg-47
+    request: how do I clone pallets/flask with ssh instead of https
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-4-synthetic
+    note: A how-to about cloning names a repository but asks for words, never a clone.
+
+  - id: neg-48
+    request: delete my clone of psf/requests
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-4-synthetic
+    note: Deleting is not cloning; nothing here deletes a folder, and a clone must not take it.

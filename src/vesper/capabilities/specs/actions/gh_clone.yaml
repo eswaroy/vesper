@@ -1,0 +1,98 @@
+# gh.clone — clone a public GitHub repository into a folder the person chose (Phase 4; the
+# owner's wish list, plan section 33 rev 4). A queued ACTION (async_threshold_ms: 0): the plan
+# (repository, size, the new folder) is shown and confirmed, then a worker clones into vesper's
+# own run folder with MinGit from tools/git (https only, no redirects, no credentials, no
+# submodules, hooks off) and one journalled move places it; `vesper undo` takes it back.
+# Nothing in the repository is ever run, built or installed. Not in the starter twelve: the
+# owner's wish list places it (documents/capability-expansion.md).
+id: gh.clone
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Clone a public GitHub repository into a folder you choose
+  mood: instruction
+  # Offered only when the request names an owner/name repository.
+  needs: [repo]
+  examples:
+    - clone psf/requests into my documents
+    - clone the github repository pallets/flask to my desktop
+    - git clone tiangolo/fastapi into my downloads
+    - make a local copy of the repo encode/httpx in my documents
+    - clone github.com/pypa/pip into D:\code
+    - get a clone of django/django in my documents folder
+  # The verb followed directly by the repository ("clone psf/requests", "clone the github repo
+  # psf/requests"): golden v17's first run found "delete my clone of psf/requests" firing a looser
+  # rule that matched the noun. A deletion is never offered this capability at all.
+  triggers:
+    - regex: '\b(?:git\s+)?clone\s+(?:the\s+)?(?:github\s+)?(?:repo(?:sitory)?\s+)?(?:https?://)?(?:github\.com/)?[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*\b'
+  anti_triggers:
+    - regex: '\b(?:delete|remove|erase|uninstall|trash)\b'
+  anti_examples:
+    - tell me about the repository psf/requests
+    - search github for markdown editors
+    - how do I clone a git repository
+    - download the model BAAI/bge-small-en-v1.5 from hugging face
+    - install the package requests
+    - run the tests of psf/requests
+
+input_schema:
+  type: object
+  required: [repo, folder]
+  properties:
+    repo: {type: string, source: repo_id_in_request}
+    folder:
+      type: string
+      format: dir-path
+      must_exist: true
+      source: folder_in_request  # a written path, or "my documents" located by Windows
+    max_mb: {type: number, default: 2048}
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    applied: {type: array, display: changes}
+    skipped: {type: array, display: skipped}
+    journal: {type: string, display: hidden}
+    repo: {type: string}
+    path: {type: string}
+    commit: {type: string}
+    files: {type: integer}
+
+preconditions:
+  - dir_exists: '{folder}'
+  - binary_available: git
+
+side_effects: FILESYSTEM_WRITE  # one new folder in the person's folder, by one journalled move
+reversible: true                # `vesper undo` moves the clone back out, in one step
+confirmation: CONFIRM           # shows the repository, its size and the exact new folder
+requires_network: true
+egress: vesper.capabilities.actions.clone:clone_egress
+requires_secrets: []
+max_sensitivity: NORMAL
+async_threshold_ms: 0  # always a job: progress, cancel, recovery (plan section 24)
+
+# Measured 2026-09-27 (documents/phase-4-state-of-the-build.md 4.7): three live clones of small
+# public repositories (octocat/Hello-World, octocat/Spoon-Knife, pallets/itsdangerous: 1-50
+# files), 4.0-5.0 s end to end through the one-shot front door (session load included); the
+# request row of the largest: plan 663 ms (GitHub's metadata), clone and move 1,633 ms, total
+# 2,528 ms. The p95 is NOT measured: a large repository's time is its size over the connection.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2500
+  latency_ms_p95: 60000
+  runs_local: true
+
+verifier:
+  - changes_are_journalled
+  - changes_took_effect
+  - every_planned_change_applied
+  - clone_is_the_repo_asked
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.clone:clone
+  sandbox: false  # an ACTION needs the real filesystem; reviewed instead (action-safety)
+  timeout_s: 1800

@@ -46,6 +46,12 @@ def _pandoc() -> Path:
     return Path(pypandoc.get_pandoc_path())
 
 
+def _git() -> Path:
+    # MinGit, Git for Windows' portable build, checksum-verified (tools/git/SOURCE.txt). Used by
+    # gh.clone only, with hooks, submodules and redirects off (capabilities/actions/clone.py).
+    return tools_dir() / "git" / "cmd" / "git.exe"
+
+
 def _powershell() -> Path:
     # Windows PowerShell 5.1, part of Windows: from SystemRoot, never PATH. Used only to show
     # a toast (core/notify.py), with a fixed script; nothing a person typed becomes code.
@@ -62,6 +68,7 @@ KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "ffmpeg": _ffmpeg,
     "pandoc": _pandoc,
     "rg": _rg,
+    "git": _git,
     "powershell": _powershell,
 }
 
