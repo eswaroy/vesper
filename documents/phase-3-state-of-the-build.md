@@ -823,7 +823,7 @@ NLI); `psd-01` stays a known miss until the mood reader is measured again.
 | Thing | Waiting for |
 |---|---|
 | The degraded mode ever firing | A paid provider (none configured, by decision) |
-| The admission gate saying anything but `insufficient` | 20 decided `vesper compare` picks between the two models |
+| ~~The admission gate saying anything but `insufficient`~~ | **Done 2026-09-27**: 23 picks; the gate rejects gpt-oss-120b for rung 1 (section 9a item 3) |
 | A live false-hit rate for the answer cache | Cache hits in real use (`vesper cache`) |
 | Any real triage number | The owner's labelling session (section 4.8) |
 
@@ -861,8 +861,17 @@ NLI); `psd-01` stays a known miss until the mood reader is measured again.
 2. **Phase 2's exit is still open**: the daily-use window is 2026-09-28 to 2026-10-11, judged on
    2026-10-12 (`vesper usage --since 2026-09-28 --by-capability`). From this branch, questions
    typed to `vesper` are answered by a model, which counts as use.
-3. **Make 20 `vesper compare` picks** on your own questions: the admission gate needs them to say
-   anything about which free model should answer first.
+3. ~~Make 20 `vesper compare` picks~~ **Done by the owner (2026-09-27): 23 blind comparisons.**
+   `gemini-3.5-flash-lite` preferred 14 times, `gpt-oss-120b` 9, no ties. The admission gate
+   **rejects** moving gpt-oss-120b to rung 1 (it does not beat flash-lite: one-sided p = 0.895).
+   Flash-lite's own lead is not significant either (p = 0.20), so the evidence says "no
+   measurable difference in quality, the incumbent stays". The order is unchanged: flash-lite
+   answers first, gpt-oss-120b takes the failovers and escalations. One thing worth knowing: in
+   those comparisons gpt-oss-120b's median answer took **6.0 s, half flash-lite's 12.1 s**; the
+   gate does not promote on speed alone, but if speed matters more to you than a 14-9 lean, that
+   is a pin change you can make in `core/provider_config.py` (the gate only recommends). The
+   registry's evidence notes now cite these picks. More picks sharpen it; `vesper models
+   --results` recomputes it every time.
 4. **The triage labelling session** (section 4.8's list): `vesper triage pool`, agree or change
    the label vocabulary, label batches in session (never through Gemini or Groq), `vesper triage
    train`, stop when the learning curve flattens.

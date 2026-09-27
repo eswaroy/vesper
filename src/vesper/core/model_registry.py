@@ -88,10 +88,11 @@ MODELS: tuple[ModelRecord, ...] = (
         executed_id="gemini/gemini-3.5-flash-lite",
         provider="gemini",
         rung=1,
-        evidence=Evidence.MODERATE,
+        evidence=Evidence.STRONG,
         evidence_note=(
             "first word 1.5 s measured by vesper (documents/provider-benchmarks.md, "
-            "2026-09-15); answer quality not yet measured: no compare verdicts"
+            "2026-09-15); the owner's blind picks (2026-09-27): preferred 14 of 23 against "
+            "gpt-oss-120b, not a significant lead (one-sided p = 0.20); median answer 12.1 s"
         ),
         status=ModelStatus.PRODUCTION,
         terms=_FREE_TERMS,
@@ -100,11 +101,12 @@ MODELS: tuple[ModelRecord, ...] = (
         executed_id="groq/openai/gpt-oss-120b",
         provider="groq",
         rung=2,
-        evidence=Evidence.MODERATE,
+        evidence=Evidence.STRONG,
         evidence_note=(
             "first word 1.3 s measured by vesper (documents/provider-benchmarks.md, "
             "2026-09-15); the rung above flash-lite by the owner's decision of 2026-09-26; "
-            "answer quality not yet measured: no compare verdicts"
+            "the owner's blind picks (2026-09-27): preferred 9 of 23, so the admission gate "
+            "rejects it for rung 1 (p = 0.895); median answer 6.0 s, half flash-lite's"
         ),
         status=ModelStatus.PRODUCTION,
         terms=_FREE_TERMS + " (Groq's terms not yet reviewed, so treated the same)",
