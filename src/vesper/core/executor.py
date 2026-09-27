@@ -406,7 +406,7 @@ class Executor:
     # ------------------------------------------------------------------ a MODEL
     def _run_model(self, spec: CapabilitySpec, params: Mapping[str, Any], finish: Any) -> Execution:
         from vesper.core.cascade import Check
-        from vesper.core.governor import verified_cost
+        from vesper.core.governor import by_model_detail, costs_by_model, verified_cost
 
         if self.models is None:
             return finish(
@@ -462,6 +462,9 @@ class Executor:
             backend=f"model:{outcome.config.executed_id}" if outcome.config else "model",
         )
         cost_detail = call.cost.as_trace_detail()
+        cost_detail["by_model"] = by_model_detail(
+            costs_by_model(outcome.outputs, outcome.attempts, call.cost.estimates_usd)
+        )
         if completion is not None and completion.cached_tokens_in is not None:
             cost_detail["cached_tokens_in"] = completion.cached_tokens_in
         model = {

@@ -82,14 +82,38 @@ class CostReport:
 
 
 def build(rows: list[dict[str, Any]], since: float, budget: Any) -> CostReport:
-    """Rows are model calls that carry a cost: request parents and shadow runs."""
+    """Rows are model calls that carry a cost: request parents, model steps and shadow runs.
+
+    "By model" names the models that were paid, from the row's ``cost_detail.by_model``
+    (written from Phase 3's audit on): a composite's model step, or the extractor, records its
+    capability as ``executed``, and a request that failed over paid two models. Rows from
+    before it fall back to ``executed``.
+    """
     report = CostReport(since, budget)
     for row in rows:
         report.total.add(row)
         report.by_tier[str(row.get("tier") or "unknown")].add(row)
-        report.by_model[str(row.get("executed") or "unknown")].add(row)
+        paid = _paid_models(row)
+        for name, share in paid.items():
+            # A row paid to two models (a failover, an escalation) cannot split its tokens by
+            # model without guessing: they stay in the totals, by tier and by day.
+            split = {} if len(paid) == 1 else {"tokens_in": 0, "tokens_out": 0}
+            report.by_model[name].add(row | {"cost_usd": share} | split)
         report.by_day[datetime.fromtimestamp(row["ts"]).date().isoformat()].add(row)
     return report
+
+
+def _paid_models(row: dict[str, Any]) -> dict[str, float]:
+    detail = row.get("cost_detail")
+    if isinstance(detail, str):
+        try:
+            detail = json.loads(detail)
+        except ValueError:
+            detail = None
+    by_model = detail.get("by_model") if isinstance(detail, dict) else None
+    if isinstance(by_model, dict) and by_model:
+        return {str(name): float(usd or 0.0) for name, usd in by_model.items()}
+    return {str(row.get("executed") or "unknown"): float(row.get("cost_usd") or 0.0)}
 
 
 def render(report: CostReport) -> str:
@@ -138,7 +162,8 @@ def _run(args: argparse.Namespace) -> int:
             rows = [
                 dict(row)
                 for row in conn.execute(
-                    "SELECT ts, tier, executed, tokens_in, tokens_out, cost_usd, is_shadow "
+                    "SELECT ts, tier, executed, tokens_in, tokens_out, cost_usd, is_shadow, "
+                    "cost_detail "
                     "FROM traces_costed WHERE ts >= ? AND cost_usd IS NOT NULL ORDER BY ts",
                     (since,),
                 )

@@ -11,8 +11,10 @@ What it will never do (each enforced here, and by the spec validator):
   output in the system (orchestration skill). Those stay rules, the session, or a question.
 - **Invent a value.** Every string it returns must appear in the request's own words (case and
   spacing aside), every number must be written there, and an enum's value must be one of its
-  members. A value that fails is a repairable check (the model is told which and why), then one
-  rung up, then the parameter stays missing and the person is asked, exactly as before.
+  members and named in the words too (a member the request never says is a choice, not a
+  value read; the audit of 2026-09-27 found membership alone accepted). A value that fails is
+  a repairable check (the model is told which and why), then one rung up, then the parameter
+  stays missing and the person is asked, exactly as before.
 - **Resolve an ambiguity.** Two candidate values are a question for the person, not a choice
   for a model: only parameters the rules found *nothing* for are sent.
 - **See anything above NORMAL.** The request's words go to a free-tier model, so the egress gate
@@ -103,7 +105,15 @@ def grounded(value: Any, prop: Mapping[str, Any], request: str) -> str | None:
     """
     words = _normal(request)
     if "enum" in prop:
-        return None if value in prop["enum"] else f"{value!r} is not one of {prop['enum']}"
+        if value not in prop["enum"]:
+            return f"{value!r} is not one of {prop['enum']}"
+        # A member the request never names is a choice the model made, not a value it read
+        # (the rules already take a member the words name; a model gets only what they missed).
+        said = _normal(str(value).replace("_", " ").replace("-", " "))
+        spoken = _normal(re.sub(r"[_\-]", " ", request))
+        if not re.search(rf"(?<!\w){re.escape(said)}(?!\w)", spoken):
+            return f"{value!r} is one of the choices, but the request does not say it"
+        return None
     kind = prop.get("type")
     if kind in {"integer", "number"}:
         if isinstance(value, bool) or not isinstance(value, int | float):

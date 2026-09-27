@@ -20,7 +20,15 @@ Rules, all of them deterministic (invariant 5: stage 11 has 1 ms):
 - **Degraded mode at 100%** (``hard_stop_action``): ``LOCAL_ONLY`` switches every paid
   provider off and leaves free tiers, tools and actions working; ``REFUSE`` stops model
   calls altogether. The plan's third option, ``ASK``, is not built: nothing here asks.
-- A **per-request cap** refuses any single call whose estimate exceeds it, whatever the month.
+- A **per-request cap** bounds the whole request, whatever the month. Providers are budgeted
+  **cumulatively, in the order they may be tried**: a fallback or an escalation spends on top
+  of what the rungs before it may already have spent (a verified call can repair on one rung
+  and escalate to the next; a streamed answer can fail after its provider has billed it), so a
+  rung is refused when reaching it could take the request over the cap or the month.
+- **What a call cost** is itemised by model (``costs_by_model``): every output received, at its
+  reported usage, and every call that failed *after* its provider accepted it (a broken stream,
+  a timeout mid-answer, an answer of hidden reasoning only), at its estimate, because the
+  provider billed it and rarely reports usage for it. Charging it is the safe direction.
 
 Both configured providers are free tiers today (owner's decision, 2026-09-26: no paid
 frontier until escalation data shows the free upper tier falls short), so every estimate is
@@ -192,12 +200,14 @@ class Governor:
         allowed: list[ProviderConfig] = []
         refused: list[tuple[str, str]] = []
         estimates: dict[str, float] = {}
+        before = 0.0  # what the providers allowed so far may spend before this one is tried
         for config in providers:
             estimate = sum(config.pricing.cost(bound, tokens_out) for bound in calls)
             estimates[config.executed_id] = estimate
-            why = self._refusal(config, estimate, spent, exhausted)
+            why = self._refusal(config, estimate, spent, exhausted, before)
             if why is None:
                 allowed.append(config)
+                before += estimate
             else:
                 refused.append((config.executed_id, why))
         return CostCheck(
@@ -212,8 +222,9 @@ class Governor:
         )
 
     def _refusal(
-        self, config: ProviderConfig, estimate: float, spent: float, exhausted: bool
-    ) -> str | None:
+        self, config: ProviderConfig, estimate: float, spent: float, exhausted: bool,
+        before: float = 0.0,
+    ) -> str | None:  # fmt: skip
         budget = self.budget
         if exhausted and budget.hard_stop_action is HardStop.REFUSE:
             return f"this month's ${budget.monthly_usd_cap:.2f} is spent; model calls are off"
@@ -224,14 +235,16 @@ class Governor:
                 f"this month's ${budget.monthly_usd_cap:.2f} is spent; paid models are off "
                 "until the budget resets (tools, actions and free tiers still work)"
             )
-        if estimate > budget.per_request_usd_cap:
+        total = before + estimate
+        after = f" after ${before:.4f} on the models tried before it" if before > 0 else ""
+        if total > budget.per_request_usd_cap:
             return (
-                f"this call could cost up to ${estimate:.4f}, over the "
+                f"this call could cost up to ${estimate:.4f}{after}, over the "
                 f"${budget.per_request_usd_cap:.2f} per-request cap"
             )
-        if spent + estimate > budget.monthly_usd_cap:
+        if spent + total > budget.monthly_usd_cap:
             return (
-                f"this call could cost up to ${estimate:.4f} and only "
+                f"this call could cost up to ${estimate:.4f}{after} and only "
                 f"${budget.monthly_usd_cap - spent:.4f} of the month's budget is left"
             )
         return None
@@ -250,15 +263,36 @@ def call_cost(config: ProviderConfig, completion: Any, estimate: float = 0.0) ->
     )
 
 
-def verified_cost(result: Any, estimates_usd: Mapping[str, float]) -> float:
-    """What a verified call cost: every output it received, accepted or rejected.
+def costs_by_model(
+    outputs: Sequence[tuple[ProviderConfig, Any]],
+    attempts: Sequence[Any],
+    estimates_usd: Mapping[str, float],
+) -> dict[str, float]:
+    """What a model call cost, by model (``executed_id``): every output received, accepted or
+    rejected, at its usage; and every attempt that failed after its provider accepted it
+    (``Attempt.billed``), at the governor's estimate. Free tiers come to zero either way.
 
-    A repair or an escalation is paid for twice or more; counting only the accepted output
-    would under-count spend, the failure a budget cannot afford.
+    A repair, an escalation or a broken stream is paid for all the same; counting only the
+    accepted output would under-count spend, the failure a budget cannot afford.
     """
+    by_model: dict[str, float] = {}
+    for config, completion in outputs:
+        cost = call_cost(config, completion, estimates_usd.get(config.executed_id, 0.0))
+        by_model[config.executed_id] = by_model.get(config.executed_id, 0.0) + cost
+    for attempt in attempts:
+        if attempt.error_kind is not None and getattr(attempt, "billed", False):
+            key = f"{attempt.provider}/{attempt.model}"
+            by_model[key] = by_model.get(key, 0.0) + estimates_usd.get(key, 0.0)
+    return by_model
+
+
+def verified_cost(result: Any, estimates_usd: Mapping[str, float]) -> float:
+    """What a verified call cost: every output it received and every billed failure."""
     if result is None:
         return 0.0
-    return sum(
-        call_cost(config, completion, estimates_usd.get(config.executed_id, 0.0))
-        for config, completion in result.outputs
-    )
+    return sum(costs_by_model(result.outputs, result.attempts, estimates_usd).values())
+
+
+def by_model_detail(by_model: Mapping[str, float]) -> dict[str, float]:
+    """For ``cost_detail.by_model``: which models a row's cost came from (``vesper cost``)."""
+    return {name: round(usd, 6) for name, usd in sorted(by_model.items())}

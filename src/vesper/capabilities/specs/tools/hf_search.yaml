@@ -3,7 +3,7 @@
 # What leaves: the search words, to huggingface.co. The huggingface_hub client is not used: it
 # has its own HTTP stack, and every fetch here goes through web.get and the egress gate.
 id: hf.search
-version: 1.0.0
+version: 1.1.0  # 1.1.0: filler words dropped, backoff, `matched` (audit 2026-09-27)
 class: TOOL
 status: ACTIVE
 
@@ -40,6 +40,7 @@ output_schema:
     source: {type: string, display: hidden}
     search_url: {type: string, display: hidden}
     count: {type: integer}
+    matched: {type: string}  # the words the results match (1.1.0)
     results: {type: array, display: results}
 
 side_effects: NETWORK
