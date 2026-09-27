@@ -301,6 +301,22 @@ only the tray registers it:
 .venv\Scripts\vesper.exe tray --startup-command  # how to start it at sign-in (you add it)
 ```
 
+## Post to Bluesky
+
+One platform, one post at a time, and only after you say yes to the exact words:
+`vesper "post to bluesky: finished the tray today"`, or put the words in double quotes. vesper
+shows the text and your handle and asks every time; `--yes`, triggers and a spoken yes can never
+post. A post that would publish an identifier, a key or something personal is refused before
+anything is asked. vesper cannot take a post back; delete it on Bluesky if you need to.
+
+Use an **app password** (Bluesky: Settings, Privacy and security, App passwords), never your
+account password:
+
+```powershell
+.venv\Scripts\vesper.exe secrets set bluesky_handle         # yourname.bsky.social
+.venv\Scripts\vesper.exe secrets set bluesky_app_password   # asked for, never shown
+```
+
 ## Everyday commands
 
 ```powershell

@@ -169,3 +169,14 @@ See `retrieval-corpus` for the indexing side.
 ## Phase 4: the one written exception to credential parameters on a redirect
 
 **Owner's decision, 2026-09-27.** Hugging Face serves model weights by redirecting to its own CDN with a signed address (`?Expires=...&Signature=...`). That signature is the server's token, not anything of the owner's, so `web.download` may set aside **exactly one rule** (a credential-named query parameter) on a hop that is (1) a redirect **issued by `huggingface.co`** (2) **to** `*.hf.co` or `cdn-lfs.huggingface.co`, and (3) only when the caller passes `signed_redirects` (`downloads.SIGNED_REDIRECTS`: `hf.download`, and `vesper voice setup` fetching the speech model the owner approved, pinned by hash in `core/speech.py`). Every other rule still refuses that hop (an email in it, a key format, a non-public host), and every other fetch in vesper still refuses any credential-named parameter. A second exception needs the owner's decision too: never widen this one by convention.
+
+## Phase 4: publishing is the most public egress
+
+`social.post_bluesky` (the owner's one platform): the post's words pass `EgressGate.classify` at
+the **NORMAL** ceiling in the read-only plan, before the gate asks; anything above is refused with
+the kinds found, with no override. What leaves is declared by `egress:` (the post and the sign-in,
+to bsky.social) and shown as `sends`. Sending goes through **`web.post_json`**: the address through
+the gate and the public-host check, **no redirect followed on a send**, a capped JSON answer. Its
+body is not gate-checked there because it may carry the service's own credentials; the caller
+checks its content first. The app password (`bluesky_app_password`) is revealed only as that
+sign-in body and never returned, printed or traced; the session token is dropped with the client.
