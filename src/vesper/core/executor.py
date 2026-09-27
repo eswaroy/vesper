@@ -349,7 +349,7 @@ class Executor:
                     "journal and a trace id",
                     clean=clean,
                 )
-            attempt = self._apply_action(spec, clean, plan, journal, trace_id)
+            attempt = self._apply_action(spec, clean, plan, journal, trace_id, should_stop)
             reason = (
                 f"{spec.id} succeeded"
                 if attempt.status is ExecutionStatus.SUCCEEDED
@@ -591,7 +591,7 @@ class Executor:
 
     def _apply_action(
         self, spec: CapabilitySpec, params: Mapping[str, Any], plan: Any, journal: Any,
-        trace_id: str,
+        trace_id: str, should_stop: Any = None,
     ) -> Attempt:  # fmt: skip
         started = self._clock()
 
@@ -603,10 +603,17 @@ class Executor:
 
         try:
             handler = _action_handler(spec)
-            value = handler.apply(plan, journal=journal, trace_id=trace_id)
+            if getattr(handler, "cancellable", False):  # a long ACTION run as a job (gh.clone)
+                value = handler.apply(
+                    plan, journal=journal, trace_id=trace_id, should_stop=should_stop
+                )
+            else:
+                value = handler.apply(plan, journal=journal, trace_id=trace_id)
         except SpecError as error:
             return attempt(ExecutionStatus.FAILED, "; ".join(error.problems))
         except Exception as error:  # noqa: BLE001  reported as a structured failure
+            if type(error).__name__ == "Cancelled":  # stopped on request: nothing was placed
+                return attempt(ExecutionStatus.CANCELLED, f"{spec.id} was stopped on request")
             return attempt(
                 ExecutionStatus.FAILED, f"{spec.id} failed: {type(error).__name__}: {error}"
             )

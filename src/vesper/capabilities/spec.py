@@ -391,19 +391,13 @@ class CapabilitySpec:
         egress = _egress(data.get("egress"), requires_network, handler, problems)
         smoke_test = _smoke_test(data.get("smoke_test"), problems)
         async_threshold = data.get("async_threshold_ms")
-        if async_threshold is not None:
-            if (
-                isinstance(async_threshold, bool)
-                or not isinstance(async_threshold, int)
-                or (async_threshold < 0)
-            ):
-                problems.add("async_threshold_ms must be a whole number of milliseconds, >= 0")
-                async_threshold = None
-            elif capability_class is CapabilityClass.ACTION:
-                problems.add(
-                    "async_threshold_ms: an ACTION applies its confirmed plan at once; a queued "
-                    "ACTION needs a journalled job design first"
-                )
+        if async_threshold is not None and (
+            isinstance(async_threshold, bool)
+            or not isinstance(async_threshold, int)
+            or async_threshold < 0
+        ):
+            problems.add("async_threshold_ms must be a whole number of milliseconds, >= 0")
+            async_threshold = None
 
         _cross_field_rules(
             side_effects=side_effects,

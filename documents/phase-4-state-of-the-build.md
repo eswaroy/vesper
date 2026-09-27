@@ -27,8 +27,8 @@ the same typed request does.
 | 3 | Job queue: SQLite, 2 workers, progress, cancel, restart recovery, toast, `vesper jobs` | **done** (section 4.3) |
 | 4 | Trigger bus (file watch, schedule, hotkey, webhook) with the six safety properties; the seven starter triggers at NOTIFY_ONLY | **done** (section 4.4); nothing enabled on the owner's machine |
 | 5 | The exit scenario: a new PDF in Downloads handled unattended | **done** (section 4.5); demonstrated on a scratch folder, off on the owner's machine |
-| 6 | Hugging Face downloads and GitHub clones as jobs | 6a **done** (section 4.6; large weight files wait for the owner's gate decision); 6b clones next |
-| 7 | Voice: wake word, local STT and TTS, entry point `voice` | **needs the owner's yes** on model files |
+| 6 | Hugging Face downloads and GitHub clones as jobs | **done**: 6a downloads (section 4.6; large weight files wait for the owner's gate decision), 6b clones (section 4.7) |
+| 7 | Voice: wake word, local STT and TTS, entry point `voice` | next: **needs the owner's yes** on model files |
 | 8 | Tray daemon and hotkey | planned (real OS hooks need the owner's yes) |
 | 9 | Publish to one platform | **needs the owner's choice of platform** |
 | 10 | Confirmation surface by entry point | planned |
@@ -453,12 +453,64 @@ downloaded as a job and verified twice, 5 s end to end each (session load includ
 designed until the owner decides. **Golden set v16** (151 entries): false dispatch 0.0%, 0 wrong;
 `neg-30`, the Phase 3 placeholder for downloads, keeps its verdict (it names no model).
 
+### 4.7 GitHub clones as jobs: the first queued ACTION (deliverable 6b)
+
+*Code: `capabilities/actions/clone.py` (`CloneAction`, `ClonePlan`, `Cancelled`),
+`capabilities/tools/lookup.py` (`gh_repo_facts`), `capabilities/tools/web.py`
+(`check_outgoing`), `core/binaries.py` (`git`), `core/executor.py` (a cancellable ACTION),
+`core/orchestrator.py` (queueing an ACTION; `run_job` applies its confirmed plan),
+`jobs/queue.py` (`queueable(..., action_plan)`), `capabilities/spec.py`
+(`async_threshold_ms` allowed for an ACTION), `verify/checks/actions.py`
+(`clone_is_the_repo_asked`), `cli/request.py` (a job's report), spec `actions/gh_clone.yaml`,
+`tools/git/` (MinGit, not in git). Tests: `test_gh_clone.py` (8).*
+
+**Decisions (owner's delegation):**
+
+- **`git` is project-local**: MinGit 2.55.0.5, Git for Windows' portable build for applications,
+  downloaded from its official release and checked against the SHA-256 in the release notes and
+  GitHub's asset digest (both agree), unpacked into `tools/git` with `SOURCE.txt`, as ripgrep was.
+  Git under Program Files exists on this machine but is not used (CLAUDE.md: programs are
+  project-local, never `PATH`).
+- **The network, locked down**: git's own HTTP stack is the written exception to "every fetch
+  through `web.get`". The one address it will use (`https://github.com/<owner>/<name>.git`) passes
+  `web.check_outgoing` (the egress gate and a public host) before git starts, and git is started
+  so it cannot go anywhere else or use anything of the person's: https only
+  (`protocol.allow=never`, `protocol.https.allow=always`), **redirects off**, no credential
+  helper, no system or global configuration (`GIT_CONFIG_NOSYSTEM`, an empty global file), no
+  terminal prompt, no submodules, hooks pointed at an empty folder, symlinks as plain files.
+- **Plan, then a job**: the plan (read-only) reads GitHub's metadata through `web.get` (the real
+  name, size, default branch; private refused; over `max_mb`, 2048, refused) and checks the folder
+  with the file actions' guards; `<folder>/<name>` must not exist. The gate shows exactly "clone
+  github.com/owner/name (N MB) into ...". Then it is queued (`async_threshold_ms: 0`).
+- **Build aside, place with one journalled move**: the worker clones into
+  `data/runs/<trace id>/<name>`, checks it, then makes **one `journal.move`** into the person's
+  folder. Nothing half-cloned ever appears there; `vesper undo` takes it back in one step.
+- **A queued ACTION, in general**: an ACTION may be queued only when its plan can be written to
+  the job row and rebuilt exactly (`as_job()` / `from_job()`), so the worker applies the plan the
+  person confirmed, never one made later, through its own journal under the request's trace id.
+  A handler that declares `cancellable = True` receives the job's `should_stop`; git's process
+  tree is killed at the next half-second check and nothing reaches the person's folder.
+- **Never run**: nothing in a repository is built, installed or opened; `clone_is_the_repo_asked`
+  reads origin and HEAD back with git (no network).
+
+**Measured.** 8 tests (the plan and its refusals; the job-row round trip; apply with git's network
+step stood in for, then the check and undo; a stop request killing a real 30-second child within
+seconds; git started with every setting above and from `tools/git`; the address refused before git
+starts; the queued ACTION path end to end with undo). Live (scratch home and a scratch folder,
+public repositories, one-shot front door): **3 of 3 clones verified** (octocat/Hello-World,
+octocat/Spoon-Knife, pallets/itsdangerous: 1-50 files), 4.0-5.0 s end to end each; the largest's
+row: plan 663 ms (GitHub's metadata), clone and move 1,633 ms, total 2,528 ms; `vesper trace`
+explained it; **`vesper undo` took all three back**. Golden set **v17** (156 entries; first run
+found a false dispatch of my own, fixed after the run, `documents/golden-set-phase-1.md`): false
+dispatch 0.0%, routing 84.0%, route accuracy 83.3%, 0 wrong decisions.
+
 ## 5. Mistakes made in Phase 4, and the guard each now has
 
 | # | Mistake | Guard |
 |---|---|---|
 | 1 | A README edit went through a Python string in a heredoc: `\vesper.exe` became a vertical-tab character in six lines, the exact failure the memory notes and the Phase 3 record warn about | Found by a control-character scan of every changed file straight after; repaired with `chr()` so no backslash went through a string. **Anything with a backslash is written with the Edit or Write tool**; the scan runs before every commit |
 | 3 | An edit script's anchor (`for name, prop in spec.input_schema...`) matched as a substring of a more-indented line, so the replacement landed with broken indentation; the uniqueness assertion passed because the shorter string occurred once | Caught by reading the result straight after (the file would not have compiled); rewritten with the Edit tool. Anchors now start at a line's first character or include the previous line |
+| 9 | A clone test replaced `subprocess.Popen` module-wide, so the kill's own `taskkill` became the 30-second stand-in and the stop "took" 31 s | Found because the test measured the time instead of only the outcome; the stand-in now replaces only git's start. The stop itself kills a tree in 0.14 s (measured directly) |
 | 8 | A live `vesper models install` on the scratch home wrote into the **real** `tools/models/`: the scratch home's `tools/` is a junction to the repo's | Found at once in the command's own output; the 0.5 MB test model (my artifact, minutes old) was checked and sent to the Recycle Bin. Rule (CLAUDE.md): never run anything that writes into `tools/` on a scratch home |
 | 7 | My own spec's anti-example was the golden entry's exact words (written before the entry, but identical), which would have let the entry pass by copying | Found reading the match scores; replaced by a general phrasing; the capability-authoring skill now says never copy a golden entry into a rule or example |
 | 6 | Backslashes through heredoc edit scripts twice more (YAML regexes in the starter specs, which happened to come out right, and a `\n` anchor, which the assertion refused), and once more in 6a: a Windows-style `<folder>\name` in a handover paragraph became a line break, caught only by reading the result | The rule, now without exception, and for documents too: **any edit whose old or new text contains a backslash uses the Edit or Write tool**; control-character scans still run before each commit |
@@ -513,12 +565,14 @@ At the prompt: `:why` (the last request) or `:why 8f3a2b`.
 
 ## 10. What the next session builds
 
-Deliverable 6b, GitHub clones as jobs: a queued, journalled ACTION. The person confirms "clone
-github.com/owner/name into <folder>/name" (the folder must exist, the target must not); a worker
-clones into vesper's own run folder with `git` from `KNOWN_BINARIES` (hooks off, no submodules,
-no redirects, the one checked host), then one journalled move places it, so `vesper undo` takes
-it back. Repository contents are never run or installed. Then voice (7, owner's yes first), the
-tray and hotkey (8), publishing (9, owner's platform first), and the confirmation surfaces (10).
+Deliverable 7, voice (plan section 33's table, Revision 4): a wake-word listener off the request
+path (the owner's `.onnx` models, "vesper" and "hey vesper"), local speech-to-text, local
+text-to-speech (Windows SAPI first), entry point `voice`, read-back on low confidence, and
+IRREVERSIBLE or ALWAYS_CONFIRM never confirmed by voice alone. **It needs the owner's yes first**
+(section 9a): the wake-word files' names, sizes and hashes, and the speech model's size, licence
+and hash, go in the question. Until then, deliverable 8 (the tray daemon and hotkey, built and
+tested with fakes, no real OS hook registered) and deliverable 10 (the confirmation surface per
+entry point) can proceed.
 
 ## 9. Starting a new session from this file
 
