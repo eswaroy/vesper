@@ -1,0 +1,27 @@
+# New PDF in Downloads (plan section 7, starter 1; the Phase 4 exit scenario).
+# Worst case at 1,000 firings an hour: the rate limit stops it at 20; at NOTIFY_ONLY nothing
+# changes, only notifications and dry-run trace rows.
+id: downloads.new_pdf
+description: a new PDF arrived in your Downloads folder
+source: FILE_WATCH
+status: planned
+planned_reason: its action, pdf.index_and_rename, is Phase 4 deliverable 5
+enabled: false
+config:
+  path: known:Downloads
+  patterns: ['*.pdf']
+  events: [created]
+  debounce_ms: 3000
+  ignore_if_locked: true
+conditions:
+  - file_size_mb: {lt: 100}
+  - filename_not_matches: '^~\$'
+action:
+  capability: pdf.index_and_rename
+  params:
+    source_path: '{event.path}'
+  request: index and rename {event.name}
+autonomy: NOTIFY_ONLY
+rate_limit: {max_per_hour: 20, max_per_day: 100}
+loop_guard: {max_depth: 1, ignore_self_writes: true}
+on_failure: NOTIFY
