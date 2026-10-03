@@ -23,7 +23,16 @@ active task after its current step (a step in flight is not torn in half); "cont
 "... all" / "... everything" applies to every task.
 
 **Speech** goes through one queue (``SpeechQueue``), so replies never talk over each other;
-while vesper speaks, the microphone's blocks are dropped (it never hears itself).
+while vesper speaks, the microphone's blocks are dropped (it never hears itself). "cancel" and
+"go to sleep" also clear whatever is still queued but not yet spoken (``SpeechQueue.interrupt``):
+the person is not held through a now-stale backlog of status lines. **What this does not do**
+(2026-10-04, considered and declined): interrupt a sentence already in progress, or listen for
+the wake word *during* vesper's own speech. SAPI's ``Speak()`` (``core/speech.Speaker``) has no
+mid-utterance cancel to call. Scoring the wake word on muted frames would mean scoring vesper's
+own voice coming back through the microphone — a path the measured, tuned false-wake rate
+(``documents/phase-4-state-of-the-build.md`` 4.8/4.13) has never been run against; shipping it
+without a live mic/speaker measurement risks the exact regression that tuning exists to prevent.
+It stays open, gated on the owner trying it live and measuring the false-wake rate first.
 
 **Questions** a task asks (the confirmation gate's "Go ahead?", which of two capabilities)
 go through ``QuestionBox``: spoken, and the next thing the person says answers them instead of
@@ -191,6 +200,27 @@ class SpeechQueue:
         if self._thread is not None:
             self._lines.put(None)
             self._thread.join(5.0)
+
+    def interrupt(self) -> int:
+        """Drop every queued line not yet started speaking; returns how many.
+
+        The line already in progress finishes on its own — SAPI's ``Speak()`` has no cancel
+        of its own (``core/speech.Speaker``), so a half-said sentence is not attempted. What
+        this buys: when several lines are queued (a few tasks reporting at once), the person
+        is not held through all of them once something clears the backlog.
+        """
+        dropped = 0
+        while True:
+            try:
+                item = self._lines.get_nowait()
+            except queue.Empty:
+                return dropped
+            if item is None:  # close() was called too: put its sentinel back, never swallow it
+                self._lines.put(None)
+                return dropped
+            _, done = item
+            done.set()  # a say_and_wait() caller must not hang on a line that will never speak
+            dropped += 1
 
 
 # ------------------------------------------------------------------ asking
@@ -676,6 +706,7 @@ class Conversation:
     def sleep(self, said: str = "") -> None:
         self.awake = False
         self.show("sleeping", "")
+        self.speech.interrupt()  # going to sleep: no point finishing a now-stale backlog
         if said:
             self.speech.say(said)
 
@@ -700,6 +731,7 @@ class Conversation:
             self.speech.say(f"Continuing {self._names(released)}." if released
                             else "Nothing is on hold.")  # fmt: skip
         elif control == "cancel":
+            self.speech.interrupt()  # cancelling: whatever is still queued is now stale
             dropped = runner.cancel(every)
             self.speech.say(f"Cancelling {self._names(dropped)}." if dropped
                             else "Nothing is running to cancel.")  # fmt: skip
