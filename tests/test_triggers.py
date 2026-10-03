@@ -449,3 +449,21 @@ def test_vesper_triggers_lists_pauses_and_refuses_what_it_should(tmp_path, monke
     assert "needed to judge" in capsys.readouterr().out
     assert main(["triggers", "schedule-command", "health.weekly"]) == 0
     assert "schtasks" in capsys.readouterr().out
+
+
+def test_approve_lists_what_waits_and_never_crashes_on_a_short_or_shared_id(
+    tmp_path, monkeypatch, capsys
+):
+    """2026-10-03: `vesper triggers approve 1` raised a traceback (two run ids start with 1)."""
+    monkeypatch.setenv("VESPER_HOME", str(tmp_path))
+    store = TriggerStore()
+    event = {"name": "paper.pdf", "path": str(tmp_path / "paper.pdf")}
+    waiting = store.record("downloads.new_pdf", "proposed", event=event)
+    store.record("downloads.new_pdf", "notified", event={"name": "other.pdf"})
+    assert main(["triggers", "approve"]) == 2
+    out = capsys.readouterr().out
+    assert waiting[:8] in out and "paper.pdf" in out
+    assert main(["triggers", "approve", "1"]) == 2
+    assert "too short" in capsys.readouterr().out
+    assert main(["triggers", "runs"]) == 0
+    assert waiting[:8] in capsys.readouterr().out

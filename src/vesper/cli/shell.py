@@ -75,6 +75,29 @@ def interactive() -> bool:
         return False
 
 
+def _opening_briefing(session: Any) -> None:
+    """What happened since the shell was last opened, printed once, unprompted — the owner's
+    "it should feel like Jarvis" list, 2026-10-04. Never holds up the prompt: a failure here
+    is swallowed, because the shell opening is not the place to surface it."""
+    try:
+        from vesper.cli import briefing as briefing_cli
+
+        since = briefing_cli.last_briefing() or (time.time() - briefing_cli.DEFAULT_LOOKBACK_S)
+        report = briefing_cli.gather(since, **_briefing_paths(session))
+        briefing_cli.mark_given()
+        if not report.quiet:
+            print(briefing_cli.render(report))
+    except Exception:  # noqa: S110, BLE001 - a briefing failure must never stop the shell opening
+        pass
+
+
+def _briefing_paths(session: Any) -> dict[str, Any]:
+    """This session's own stores (never the global default, which a scratch home changes)."""
+    data = session.store.db_path.parent
+    return {"db_path": session.store.db_path, "jobs_dir": data / "jobs",
+            "triggers_dir": data / "triggers"}  # fmt: skip
+
+
 def cmd_shell(args: argparse.Namespace | None = None) -> int:
     tolerant_stdout()
     if not interactive():
@@ -107,6 +130,7 @@ def cmd_shell(args: argparse.Namespace | None = None) -> int:
                 f"vesper ready ({len(session.registry)} capabilities, loaded in {loaded:.1f} s). "
                 "Say what you want; :help lists the rest; :exit leaves."
             )
+            _opening_briefing(session)
             try:
                 return shell.run()
             finally:
@@ -261,6 +285,8 @@ class Shell:
             self._compare(rest)
         elif name == "why":
             self._why(rest)
+        elif name == "briefing":
+            self._briefing()
         else:
             print(f"I do not know :{name}. :help lists what I do.")
 
@@ -278,6 +304,15 @@ class Shell:
             print_explanation(conn, target, self.session.journal.directory / "journal.sqlite")
         finally:
             conn.close()
+
+    def _briefing(self) -> None:
+        from vesper.cli import briefing as briefing_cli
+
+        self.session.writer.flush()  # so a request just made counts in what is reported
+        since = briefing_cli.last_briefing() or (time.time() - briefing_cli.DEFAULT_LOOKBACK_S)
+        report = briefing_cli.gather(since, **_briefing_paths(self.session))
+        print(briefing_cli.render(report))
+        briefing_cli.mark_given()
 
     def _undo(self, rest: str) -> None:
         from vesper.cli import undo as undo_cli
