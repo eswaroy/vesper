@@ -1,4 +1,4 @@
-"""vesper's one voice, said once and reused everywhere a model speaks as vesper (2026-10-04,
+"""vesper's one voice, said once and reused everywhere a model speaks as vesper (2026-10-03,
 the owner's "make it feel like one assistant" request).
 
 Today whichever free model answers (Gemini or Groq, soon the local rung) writes in its own

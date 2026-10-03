@@ -164,7 +164,7 @@ The parts worth keeping became these seven additions. None changes a phase, an e
 
 **Fix:** `vesper compare` asks each model the same question, shows the answers blind and in a random order, and records the person's pick on each answer's trace; `vesper models --results` reads them back. It refuses aliases, runs the same sensitivity gate as `ask`, and changes no pin. The Phase 3 model registry and admission gate take those verdicts as their evidence, so a change of default is decided by a number from the owner's own questions.
 
-### Revision 5 (2026-10-04) — "make vesper feel like Jarvis," and the hardware that actually exists
+### Revision 5 (2026-10-03) — "make vesper feel like Jarvis," and the hardware that actually exists
 
 > **Status: applied** to `personal-ai-layer-complete-plan.md` as Revision 5, marked *(rev 5)*. It came from the owner's request, after a review of the whole build, to implement everything from a "world-class personal assistant" recommendation list that could be done now, and to place the rest in its phase. None changes an invariant or an exit criterion.
 
@@ -485,7 +485,7 @@ Every number the explorer prints should come from a **column**, never a re-compu
 | 6 | Retrieval-necessity classifier | Skip retrieval where ablation shows it does not help |
 | 7 | Offline mode | Auto-detect, registry filtering, clear messaging |
 | 9 | Taught papers and your own writing ⟵ *rev 4* | Retrievable from the corpus |
-| 8 | ~~Local 1.5B — if justified (gated)~~ **built early** ⟵ *rev 5* | The owner's decision, 2026-10-04: Qwen3.5-2B via llama.cpp's own server (`core/local_llm.py`), GPU-first with a measured step-down ladder, memory- and temperature-watchdogged, SHA-256-pinned. Answers after Gemini and Groq; the only rung that may answer HIGH/CRITICAL. Measured 40 tok/s on the real GPU |
+| 8 | ~~Local 1.5B — if justified (gated)~~ **built early** ⟵ *rev 5* | The owner's decision, 2026-10-03: Qwen3.5-2B via llama.cpp's own server (`core/local_llm.py`), GPU-first with a measured step-down ladder, memory- and temperature-watchdogged, SHA-256-pinned. Answers after Gemini and Groq; the only rung that may answer HIGH/CRITICAL. Measured 40 tok/s on the real GPU |
 | 10 | Calendar, read-only ⟵ *rev 5* | NORMAL sensitivity, no write; the foundation for anything proactive. `calendar.create_event` stays a separately-gated write, second wave |
 | 11 | A small facts-and-preferences memory ⟵ *rev 5* | Additive-only, written only on an explicit "remember that…"; not the corpus, not an inference |
 | 12 | Passive image Q&A ⟵ *rev 5* | Answers about a given picture; never drives a click from a pixel (not the banned vision-GUI-agent) |
