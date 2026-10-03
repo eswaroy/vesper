@@ -26,7 +26,7 @@ active task after its current step (a step in flight is not torn in half); "cont
 while vesper speaks, the microphone's blocks are dropped (it never hears itself). "cancel" and
 "go to sleep" also clear whatever is still queued but not yet spoken (``SpeechQueue.interrupt``):
 the person is not held through a now-stale backlog of status lines. **What this does not do**
-(2026-10-04, considered and declined): interrupt a sentence already in progress, or listen for
+(2026-10-03, considered and declined): interrupt a sentence already in progress, or listen for
 the wake word *during* vesper's own speech. SAPI's ``Speak()`` (``core/speech.Speaker``) has no
 mid-utterance cancel to call. Scoring the wake word on muted frames would mean scoring vesper's
 own voice coming back through the microphone — a path the measured, tuned false-wake rate
@@ -100,7 +100,7 @@ _STATUS = re.compile(
     r"are you (?:done|finished|still working)|how(?:'s| is) it going)\b"
 )
 # "What happened while I was away" — distinct from _STATUS, which is about a task running
-# right now. The owner's "it should feel like Jarvis" list, 2026-10-04.
+# right now. The owner's "it should feel like Jarvis" list, 2026-10-03.
 _BRIEFING = re.compile(
     r"^(?:give me (?:a |the )?briefing|what(?:'s| is) (?:the )?brief(?:ing)?|"
     r"any updates|catch me up|what did i miss|brief me)\b"

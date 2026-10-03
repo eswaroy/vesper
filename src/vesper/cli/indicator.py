@@ -8,7 +8,7 @@ going to their application, and ``ui.click`` / ``ui.type_text`` keep acting on i
 - blue "Working: <step> (step n of m)" while tasks run, with how many;
 - amber "On hold: ..." when a task is held;
 - red "Confirm: <the plan, in a few words>" right as the gate is about to ask "Go ahead?"
-  (2026-10-04) — so the plan is readable at a glance, not only in whatever vesper says or
+  (2026-10-03) — so the plan is readable at a glance, not only in whatever vesper says or
   prints, before saying yes or no;
 - the application in front, and a short highlight when the person switches applications, so
   they can see vesper noticed the new interface.

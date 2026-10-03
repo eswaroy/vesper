@@ -343,7 +343,7 @@ def test_the_speech_queue_speaks_in_order_on_one_thread():
     assert speaker.said == ["line 0", "line 1", "line 2"]
 
 
-# ------------------------------------------------------------------ interrupt (2026-10-04)
+# ------------------------------------------------------------------ interrupt (2026-10-03)
 def test_interrupt_drops_what_is_queued_but_not_the_line_already_speaking():
     said: list[str] = []
     started = threading.Event()
@@ -499,7 +499,7 @@ def test_the_indicator_says_what_vesper_is_doing():
     assert label("sleeping", [running])[0] == COLOURS["working"]  # asleep, still working
 
 
-# ------------------------------------------------------------------ confirming (2026-10-04)
+# ------------------------------------------------------------------ confirming (2026-10-03)
 def test_the_plan_is_shown_and_then_truncated_if_long():
     colour, text = label("confirming", detail="click the Blank workbook tile")
     assert colour == COLOURS["confirming"]

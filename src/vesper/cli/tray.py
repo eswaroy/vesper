@@ -216,7 +216,7 @@ def voice_ready() -> bool:
 
 
 def _opening_briefing() -> None:
-    """What happened since the tray was last opened — printed once, unprompted (2026-10-04).
+    """What happened since the tray was last opened — printed once, unprompted (2026-10-03).
     The tray always runs against the real ``VESPER_HOME`` (there is no scratch-home tray), so
     the global defaults are the right stores to read; never holds up the tray on a failure."""
     try:
