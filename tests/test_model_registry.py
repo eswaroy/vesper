@@ -30,10 +30,26 @@ def test_the_registry_agrees_with_the_pins():
     assert tuple(c.name for c in ladder()) == DEFAULT_ORDER
 
 
-def test_the_ladder_is_the_two_free_models_lowest_rung_first():
-    assert ladder() == (GEMINI, GROQ)
+def test_the_ladder_is_the_two_free_models_then_the_local_one():
+    from vesper.core.provider_config import LOCAL
+
+    assert ladder() == (GEMINI, GROQ, LOCAL)  # the owner's order, 2026-10-03
     assert next_rung(GEMINI) == GROQ
-    assert next_rung(GROQ) is None  # the top: no paid frontier, by decision
+    # A shadow run never loads the local model: above groq there is nothing to shadow with.
+    assert next_rung(GROQ) is None
+
+
+def test_only_the_local_model_may_take_a_personal_request_and_nothing_leaves_for_it():
+    from vesper.core.enums import Sensitivity, Tier
+    from vesper.core.model_registry import remote_hosts
+    from vesper.core.provider_config import LOCAL
+
+    assert LOCAL.tier is Tier.LOCAL and LOCAL.max_sensitivity is Sensitivity.CRITICAL
+    assert [c.max_sensitivity for c in ladder() if c.tier is not Tier.LOCAL] == [
+        Sensitivity.NORMAL,
+        Sensitivity.NORMAL,
+    ]
+    assert remote_hosts() == ["api.groq.com", "generativelanguage.googleapis.com"]
 
 
 def test_no_model_claims_strong_evidence_without_a_measured_slice():

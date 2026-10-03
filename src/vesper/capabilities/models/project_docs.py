@@ -82,11 +82,9 @@ compose_project_docs = ComposeProjectDocs()
 
 def egress(**_: object) -> list[tuple[str, str]]:
     """What leaves: the outline (paths, names, first docstring lines; no code), to the ladder."""
-    from urllib.parse import urlparse
+    from vesper.core.model_registry import remote_hosts
 
-    from vesper.core.model_registry import ladder
-
-    hosts = sorted({urlparse(config.base_url).hostname or config.name for config in ladder()})
+    hosts = remote_hosts()
     return [
         (
             "the project's outline: file paths, names of top-level classes and functions, the "

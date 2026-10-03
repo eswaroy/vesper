@@ -40,6 +40,24 @@ def reproducible_model_choices(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def never_the_real_local_model(monkeypatch):
+    """No test may start llama-server on the owner's GPU (core/local_llm.py). The local rung is
+    refused as if it could not run safely; tests of it build a LocalModel with fakes."""
+    from vesper.core import local_llm
+
+    class Refused:
+        @staticmethod
+        def serving():
+            raise local_llm.LocalModelUnavailable("tests never start the local model")
+
+        @staticmethod
+        def status():
+            return {}
+
+    monkeypatch.setattr(local_llm, "shared", lambda: Refused())
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_voice_settings(monkeypatch, tmp_path):
     """The wake threshold and speech level ``vesper voice tune`` saves are the owner's; a test
     reading them would pass or fail by what was measured on this machine."""
