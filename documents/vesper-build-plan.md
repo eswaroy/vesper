@@ -493,6 +493,9 @@ Every number the explorer prints should come from a **column**, never a re-compu
 
 **Exit:** *"What did I decide about X in that project"* returns the right answer from your own files.
 
+**Progress (2026-10-03), branch `phase-5`** (running handover `documents/phase-5-state-of-the-build.md`): the corpus indexer is built (deliverable 1): its own store, encrypted like the trace store; chunks, BM25 and vectors deleted together; structure-aware chunking for Markdown, Word, PDF, Excel, PowerPoint, notebooks and code; CRITICAL values masked and secrets redacted before storing; mtime then hash; sources only the owner adds; `vesper corpus`, `corpus.reindex`, and `corpus.nightly_reindex` now active (still disabled). **Measured sizing**: bge-small embeds **10.7 chunks/s** on this CPU (3,682 chunks in 352.6 s), not 50-100/s, so 50,000 chunks is about 78 minutes, not 10-15; an unchanged run is 50 ms. Nothing of the owner's is indexed until they choose the folders.
+
+
 ### Phase 6 — Weeks 21–23 · Measurement and the strategic fork
 
 *Goal: the number that redirects the next six months.*

@@ -85,7 +85,11 @@
 # catalog instead. Six dispatch entries (two for the broadened app.open, four for
 # app.forget/app.allow) and four negatives ("forget" and "add back" used in senses that
 # are not this). Written before the run. Nothing earlier changed. Not like-for-like with 19.
-version: 20
+# Version 21 (2026-10-03, Phase 5 deliverable 1): corpus.reindex, the index of the owner's chosen
+# folders. Three dispatch entries and two negatives (what an index is: a model's; writing an
+# index of chapters: text, a model's). Written before the run. Nothing earlier changed. Not
+# like-for-like with 20.
+version: 21
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -123,6 +127,7 @@ capabilities_at_time_of_writing:
   - office.new_document  # added in version 19
   - app.forget  # added in version 20
   - app.allow  # added in version 20
+  - corpus.reindex  # added in version 21
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -1394,3 +1399,30 @@ Hire two engineers.
     expect: {verdict: no_capability, route: wish}
     provenance: owner-supplied
     note: '"add ... back" is app.allow''s own phrasing; nothing here is being restored.'
+
+  - id: cix-01
+    request: reindex my files
+    expect: {verdict: dispatch, capability: corpus.reindex}
+    provenance: phase-5-corpus
+
+  - id: cix-02
+    request: update the index of my documents
+    expect: {verdict: dispatch, capability: corpus.reindex}
+    provenance: phase-5-corpus
+
+  - id: cix-03
+    request: please refresh the search index
+    expect: {verdict: dispatch, capability: corpus.reindex}
+    provenance: phase-5-corpus
+
+  - id: neg-62
+    request: what is an index in a database
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-5-corpus
+    note: A question about indexes, not a request to index anything.
+
+  - id: neg-63
+    request: write an index of the chapters in my thesis
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-5-corpus
+    note: A request for text (a list of chapters), not the search index.

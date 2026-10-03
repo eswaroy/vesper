@@ -1,0 +1,85 @@
+# corpus.reindex — bring the index of the owner's files up to date (Phase 5, deliverable 1).
+# Not one of the starter twelve: the plan places it (section 18's pipeline, section 7's starter
+# trigger corpus.nightly_reindex names it), as Phase 4's wish-list capabilities were placed.
+#
+# Reads only the folders the owner added (`vesper corpus add`), never anything else; writes only
+# vesper's own index in data/corpus (encrypted like the trace store). Incremental: mtime and
+# size, then the content hash; a file that has gone loses its chunks from all three tables.
+# In process, not sandboxed: the sandbox strips the environment that locates vesper's home and
+# the vault the index's key comes from (handler module docstring).
+id: corpus.reindex
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Update vesper's search index of the folders I chose, reading what changed in them
+  mood: instruction
+  examples:
+    - reindex my files
+    - update the index of my documents
+    - refresh my file index
+    - re-index my notes so you can search them
+    - update the corpus index
+    - index the changes in my folders
+  anti_examples:
+    - index and rename this pdf
+    - rename the pdf by its title
+    - search my documents for the lease
+    - which file in my documents mentions the budget
+    - organise my downloads by type
+    - make an index page for my notes
+    - what is an index in a database
+  triggers:
+    - regex: '(?i)^(?:please\s+)?re-?index\s+(?:my|the|all)\b'
+    - regex: '(?i)^(?:please\s+)?(?:update|refresh)\s+(?:my|the)\s+(?:file\s+|search\s+|corpus\s+)?index\b'
+
+input_schema:
+  type: object
+  properties:
+    # Only this one of the indexed folders; empty means every source. Not a path rule: the
+    # handler accepts only a folder already added with `vesper corpus add`, nothing else.
+    folder: {type: string, default: ''}
+
+output_schema:
+  type: object
+  required: [summary, files_seen, indexed, unchanged, removed, skipped, failed]
+  properties:
+    summary: {type: string, display: paragraph}
+    files_seen: {type: integer}
+    indexed: {type: integer}
+    unchanged: {type: integer}
+    removed: {type: integer}
+    skipped: {type: integer}
+    failed: {type: integer}
+    chunks_added: {type: integer}
+    chunks_removed: {type: integer}
+    chunks_total: {type: integer}
+    stage_ms: {type: object, display: hidden}
+
+side_effects: FILESYSTEM_READ  # reads the owner's chosen folders; writes only vesper's own index
+reversible: true               # the index is derived: `vesper corpus remove` / `reset` take it back
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL      # nothing leaves the machine
+
+# Measured 2026-10-03, AC power, real bge-small, 278 files / 3,682 chunks (this repository's own
+# documents/ and src/; phase-5 handover section 4.1): nothing changed 50 ms (the stat walk); one
+# file edited ~120 ms; a cold run 352.6 s, embedding 345 s of it (10.7 chunks/s). p50 is the
+# nothing-changed run, p95 a day's handful of edits; a cold index of a new folder belongs to
+# `vesper corpus index` (progress, Ctrl+C keeps every finished file).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 100
+  latency_ms_p95: 5000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - corpus_index_consistent
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.corpus:reindex
+  sandbox: false
+  timeout_s: 3600
