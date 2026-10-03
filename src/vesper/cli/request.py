@@ -385,9 +385,12 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
 
     reply = getattr(outcome, "reply", None)
     if reply and outcome.status in ("answered", "no_capability"):
-        # A model read the request and answered in a sentence (core/interpreter.py).
+        # Usually a model read the request and answered in a sentence (core/interpreter.py);
+        # "what can you do" is answered by a rule instead, and the trace says so honestly.
+        route = getattr(outcome, "route", None)
+        by = "read by a rule" if route and "a rule" in route.reason else "read by a model"
         print(reply)
-        note(f"[trace {short} | read by a model]")
+        note(f"[trace {short} | {by}]")
         return 0 if outcome.status == "answered" else EXIT_NOTHING_MATCHED
 
     if _routed_to_a_model(outcome):
