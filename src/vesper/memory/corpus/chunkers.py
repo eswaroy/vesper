@@ -31,6 +31,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+# Bumped whenever a reader or a boundary changes: the next index run re-reads every file (an
+# unchanged chunk's text still reuses its vector). 1: first build; 2: byte-order marks (UTF-16).
+CHUNKER_VERSION = 2
 MAX_CHARS = 1_500  # ~375 tokens: inside bge-small's 512 with the title, and one idea long
 MAX_SHEET_ROWS = 5_000  # rows read per sheet: past it a sheet is data, said in the last chunk
 SEPARATOR = " > "
@@ -134,6 +137,28 @@ def _sections_to_pieces(
 
 
 # ------------------------------------------------------------------ markdown and text
+_BOMS = (
+    (b"\xef\xbb\xbf", "utf-8-sig"),
+    (b"\xff\xfe", "utf-16"),  # Windows PowerShell and Notepad save text this way
+    (b"\xfe\xff", "utf-16"),
+)
+
+
+def read_text(path: Path) -> str:
+    """A text file's characters: UTF-16 or UTF-8 by its byte-order mark, else UTF-8 (bad bytes
+    replaced). A NUL left in the result means it is not text."""
+    data = path.read_bytes()
+    for mark, encoding in _BOMS:
+        if data.startswith(mark):
+            text = data.decode(encoding, errors="replace")
+            break
+    else:
+        text = data.decode("utf-8", errors="replace")
+    if "\x00" in text:
+        raise ChunkError("binary content in a text file")
+    return text
+
+
 def _markdown_sections(lines: list[str]) -> list[tuple[tuple[str, ...], list[str]]]:
     sections: list[tuple[tuple[str, ...], list[str]]] = []
     stack: list[tuple[int, str]] = []
@@ -165,14 +190,12 @@ def _markdown_sections(lines: list[str]) -> list[tuple[tuple[str, ...], list[str
 
 
 def _markdown(path: Path) -> Iterator[Piece]:
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    lines = read_text(path).splitlines()
     yield from _sections_to_pieces(_markdown_sections(lines), "markdown")
 
 
 def _text(path: Path) -> Iterator[Piece]:
-    text = path.read_text(encoding="utf-8", errors="replace")
-    if "\x00" in text:
-        raise ChunkError("binary content in a text file")
+    text = read_text(path)
     line = 1
     paragraphs: list[tuple[int, str]] = []
     for block in _BLANK.split(text):
@@ -197,7 +220,7 @@ def _text(path: Path) -> Iterator[Piece]:
 
 # ------------------------------------------------------------------ code
 def _python(path: Path) -> Iterator[Piece]:
-    source = path.read_text(encoding="utf-8", errors="replace")
+    source = read_text(path)
     try:
         tree = ast.parse(source)
     except (SyntaxError, ValueError):
@@ -240,10 +263,7 @@ def _class_by_method(node: ast.ClassDef, lines: list[str]) -> Iterator[Piece]:
 
 
 def _code(path: Path) -> Iterator[Piece]:
-    text = path.read_text(encoding="utf-8", errors="replace")
-    if "\x00" in text:
-        raise ChunkError("binary content in a code file")
-    yield from _code_blocks(text)
+    yield from _code_blocks(read_text(path))
 
 
 def _code_blocks(text: str) -> Iterator[Piece]:
@@ -436,7 +456,7 @@ def _pptx(path: Path) -> Iterator[Piece]:
 
 # ------------------------------------------------------------------ notebooks
 def _notebook(path: Path) -> Iterator[Piece]:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(read_text(path))
     cells = data.get("cells") if isinstance(data, dict) else None
     if not isinstance(cells, list):
         raise ChunkError("not a Jupyter notebook")

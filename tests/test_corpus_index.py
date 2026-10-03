@@ -644,3 +644,24 @@ def test_a_cloud_placeholder_attribute_is_never_read(monkeypatch, tmp_path):
     monkeypatch.setattr(sources, "_skip_reason", as_placeholder)
     (item,) = list(sources.walk(root))
     assert isinstance(item, sources.Skipped) and "cloud placeholder" in item.reason
+
+
+def test_a_utf16_file_with_its_byte_order_mark_is_read(corpus, tmp_path, gate):
+    root = tmp_path / "scripts"
+    root.mkdir()
+    (root / "setup.ps1").write_bytes("# Set up the share".encode("utf-16"))
+    corpus.add_source(root.resolve())
+    report = index(corpus, gate)
+    assert report.indexed == 1 and report.failed == 0
+    (chunk,) = corpus.chunks_of(str((root / "setup.ps1").resolve()))
+    assert chunk["text"] == "# Set up the share"
+
+
+def test_new_chunkers_reread_every_file_but_reuse_unchanged_vectors(corpus, notes, gate):
+    corpus.add_source(notes)
+    embedder = FakeEmbedder()
+    index(corpus, gate, embedder)
+    corpus.conn.execute("UPDATE corpus_meta SET value = '0' WHERE key = 'chunker_version'")
+    report = index(corpus, gate, embedder)
+    assert report.indexed == 2 and report.touched == 0
+    assert report.embedded == 0 and report.reused == 3  # same text, same vectors

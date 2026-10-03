@@ -1,0 +1,144 @@
+# The corpus retrieval slice (Phase 5, deliverables 3-7). Version 1, 2026-10-03.
+#
+# WHAT IT MEASURES. Whether retrieval puts a chunk that answers a question in the top k, over a
+# corpus of the owner's own project: this repository's COMMITTED documents/ and three code
+# packages (src/vesper/core, safety, memory), indexed fresh into a scratch store by
+# `vesper eval --corpus` (eval/corpus.py). Committed files only (`git ls-files`), so the slice is
+# public, reproducible at a commit, and never holds a private file.
+#
+# WHY THESE QUESTIONS. The Phase 5 exit asks "what did I decide about X in that project": the
+# handovers and plan of this project are exactly a record of decisions, written by and for its
+# owner. Every question below is phrased the way the owner would ask it, not copied from the
+# text; each was written BEFORE any retrieval code ran (2026-10-03), and the expected location
+# was found by reading the documents, so no number here was tuned against.
+#
+# HOW AN ANSWER IS CHECKED. A retrieved chunk answers when its title and text contain every
+# phrase in `contains` (case-insensitive) and, when `file` is given, its path contains `file`.
+# Several documents may hold the same fact; any one of them counts.
+#
+# NEGATIVES (`expect: none`) are questions nothing in this corpus answers. Retrieval still
+# returns its best chunks for them; they are what the retrieval-necessity classifier and any
+# "nothing relevant" cut are measured on (deliverable 7). Never scored as recall.
+version: 1
+k: 5
+
+entries:
+  # ---------------------------------------------------------------- decisions in the documents
+  - id: dec-01
+    question: what did I decide about the resolver's floor threshold
+    contains: ["0.76"]
+  - id: dec-02
+    question: which wake word threshold did we settle on and why
+    contains: ["0.4", "wake"]
+  - id: dec-03
+    question: why do the folder triggers poll instead of using watchdog
+    contains: ["watchdog"]
+  - id: dec-04
+    question: why wasn't gpt-oss-120b moved up to the first rung
+    contains: ["0.895"]
+  - id: dec-05
+    question: what did I decide about hugging face's signed CDN redirects
+    contains: ["CDN", "signed"]
+  - id: dec-06
+    question: how fast does the local qwen model run on the GPU
+    contains: ["tok/s", "GPU"]
+  - id: dec-07
+    question: why did we decline listening for the wake word while vesper is speaking
+    contains: ["barge-in", "false-wake"]
+  - id: dec-08
+    question: how many questions came from my imported chat history
+    contains: ["4,367"]
+  - id: dec-09
+    question: when does a capability get queued as a job instead of running right away
+    contains: ["async_threshold_ms"]
+  - id: dec-10
+    question: what happens when an always-confirm action is requested by voice
+    contains: ["not_by_voice"]
+  - id: dec-11
+    question: how large a github repository will the clone action accept
+    contains: ["2048"]
+  - id: dec-12
+    question: why is the session read from the trace store rather than kept separately
+    contains: ["second store"]
+  - id: dec-13
+    question: why doesn't pdf to word conversion use libreoffice
+    contains: ["pdf2docx", "table"]
+  - id: dec-14
+    question: how long are HIGH sensitivity traces kept before purge
+    contains: ["180"]
+  - id: dec-15
+    question: what is the daily use stop rule
+    contains: ["stop rule", "week"]
+  - id: dec-16
+    question: what word error rate did the voice bench measure
+    contains: ["word error rate"]
+  - id: dec-17
+    question: which platform did I choose for publishing posts
+    contains: ["Bluesky"]
+  - id: dec-18
+    question: what is the monthly budget cap for model spend
+    contains: ["$20"]
+  - id: dec-19
+    question: why are pickle weights never downloaded
+    contains: ["pickle"]
+  - id: dec-20
+    question: which starter capabilities were swapped out and why
+    contains: ["swap"]
+  - id: dec-21
+    question: what did we decide about the docker sandbox backend
+    contains: ["Docker", "Phase 7"]
+  - id: dec-22
+    question: why does the local model never get to dispatch a capability
+    contains: ["13 wrong"]
+  - id: dec-23
+    question: what does vesper do when two capabilities score too close to call
+    contains: ["top three"]
+  - id: dec-24
+    question: how is the trace store encrypted and where does the key live
+    contains: ["SQLCipher", "Credential Manager"]
+  - id: dec-25
+    question: what did the owner decide about enabling the downloads pdf trigger
+    contains: ["downloads.new_pdf", "NOTIFY_ONLY"]
+
+  # ---------------------------------------------------------------- where it is in the code
+  - id: code-01
+    question: where is the function that decides the route for a request
+    contains: ["def decide_route"]
+    file: router.py
+  - id: code-02
+    question: how is the card number checksum validated
+    contains: ["luhn"]
+    file: sensitivity.py
+  - id: code-03
+    question: where is the circuit breaker that skips a failing provider
+    contains: ["TraceBreaker"]
+    file: cascade.py
+  - id: code-04
+    question: what similarity does the semantic answer cache require
+    contains: ["0.95"]
+    file: cache.py
+  - id: code-05
+    question: where does the corpus indexer hash a file's content
+    contains: ["sha256"]
+    file: indexer.py
+  - id: code-06
+    question: how does the undo journal reverse a move
+    contains: ["move"]
+    file: undo.py
+
+  # ---------------------------------------------------------------- nothing here answers these
+  - id: none-01
+    question: what is the capital of australia
+    expect: none
+  - id: none-02
+    question: how do I bake sourdough bread at home
+    expect: none
+  - id: none-03
+    question: who won the football world cup in 2018
+    expect: none
+  - id: none-04
+    question: explain how quicksort partitions an array
+    expect: none
+  - id: none-05
+    question: what is a good name for a pet cat
+    expect: none
