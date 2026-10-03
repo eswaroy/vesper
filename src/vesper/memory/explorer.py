@@ -302,14 +302,9 @@ class _Explainer:
                 str(row.get("resolution_path")), "something other than the resolver"
             )
             self.line("ranking", f"none: chosen by {chosen_by}, not by the resolver")
-        trigger = detail.get("trigger")
-        if trigger:
-            self.line(
-                "trigger",
-                f"{trigger.get('id', '-')} on {trigger.get('event', '-')}, depth "
-                f"{trigger.get('depth', 0)}, {trigger.get('autonomy', '-')}",
-            )
         else:  # a row from before migration 10: the columns hold the top two only
+            # (until the 2026-10-03 review this `else` hung on `if trigger:` below, so every
+            # request not fired by a trigger printed it too, with a false note)
             self.out.append(f"  1  {row.get('matched_capability') or '-':<30} "
                             f"{_num(row.get('match_score'))}")  # fmt: skip
             if row.get("match_runner_up"):
@@ -319,6 +314,26 @@ class _Explainer:
             self.line(
                 "note", "written before migration 10: the verdict and thresholds were not kept"
             )
+        trigger = detail.get("trigger")
+        if trigger:
+            self.line(
+                "trigger",
+                f"{trigger.get('id', '-')} on {trigger.get('event', '-')}, depth "
+                f"{trigger.get('depth', 0)}, {trigger.get('autonomy', '-')}",
+            )
+        reading = detail.get("interpreter")
+        if isinstance(reading, dict):  # core/interpreter.py read it after the rules
+            if reading.get("rules_verdict"):
+                self.line("rules alone", f"{reading['rules_verdict']}: "
+                                         f"{reading.get('rules_reason', '-')}")  # fmt: skip
+            chosen = f" -> {reading['capability']}" if reading.get("capability") else ""
+            self.line("read by", f"a model ({reading.get('prompt', '-')}): "
+                                 f"{reading.get('kind', '-')}{chosen}")  # fmt: skip
+        screen = detail.get("screen")
+        if isinstance(screen, dict):
+            answered = ", answered about it" if screen.get("replied") else ""
+            counts = f"{screen.get('controls', 0)} controls read, {screen.get('steps', 0)} step(s)"
+            self.line("screen", f"{screen.get('app', '-')}: {counts} planned{answered}")
         if detail.get("verdict"):
             self.line("verdict", f"{detail['verdict']} (path {row.get('resolution_path') or '-'})")
             self.line("because", detail.get("reason", "-"))

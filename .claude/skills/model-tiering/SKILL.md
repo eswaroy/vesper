@@ -59,7 +59,7 @@ Tools and actions jump ahead of every model. When a recurring task could be a to
 
 | Tier | Model | Cost | Speed | Use for |
 |---|---|---|---|---|
-| **Local** | Qwen2.5-1.5B-Instruct Q4_K_M, llama.cpp + Vulkan | $0 | 18-25 tok/s, 2-3s prefill on 1K | Privacy-CRITICAL only; parameter extraction; short rewriting |
+| **Local** (built 2026-10-03, `core/local_llm.py`) | Qwen3.5-2B GGUF, Q4_K_M (IQ3_M when the GPU limit is reached), llama.cpp CUDA on the MX450 | $0 | GPU: 40 tok/s, 263 tok/s prefill; CPU: 14 tok/s, 88 tok/s prefill | The backup after the hosted rungs; the only tier for HIGH/CRITICAL; answers, never dispatches |
 | **Hosted small** | Llama-3.1-8B / Qwen2.5-7B on Groq, Together, DeepInfra | ~$0.10-0.30/M tok | 20-100x the laptop | General cheap tier, extraction, disambiguation, plan drafting |
 | **Your specialist** | LoRA adapters on hosted base models | near base price | same | Distilled domain tasks |
 | **Frontier** | Claude / GPT class | $3-15/M tok | 1-5s TTFT | Hard reasoning, long context, planning, capability generation |
@@ -77,11 +77,13 @@ Tools and actions jump ahead of every model. When a recurring task could be a to
 
 **Prefill, not generation, is the bottleneck. Keep local prompts under ~800 tokens.** Anything needing long context goes hosted. A local 3B/7B general tier is on the banned list.
 
-### The local tier is evidence-gated (plan Revision 2)
+**The owner's measured exception (2026-10-03):** Qwen3.5-2B resident on the MX450's 2 GB of VRAM, not in RAM: Q4_K_M peaks at 1,459 MiB, IQ3_M at 1,261 MiB, 4.4-5.2 s for a 786-token prompt; on the CPU alone 11 s. Allowed only inside `core/local_llm.Limits` (80% of the card, 256 MiB left, a 92%/87 C/1 GB-RAM watchdog, a job-object memory cap). The 1.5B cap stands for anything RAM-resident.
 
-- **Not built in Phase 3.** The Phase 3 cascade is hosted small + frontier; the Phase 3 parameter extractor is hosted.
-- **Decided in Phase 5**: build llama.cpp + Vulkan only if traces show privacy-CRITICAL requests that genuinely need a model. Otherwise skip it.
-- **Until a local tier exists, a CRITICAL request that needs a model is refused with a clear message.** It is never escalated off-machine to "make it work". Tools, actions and retrieval still serve CRITICAL data.
+### The local tier (plan Revision 2 gated it to Phase 5; built 2026-10-03 by the owner's decision)
+
+- **`core/local_llm.py`**, rung 3 after the two free hosted models; started on demand, unloaded when idle, bounded by `Limits`; every limit tested live (handover 4.15).
+- **A HIGH or CRITICAL request that needs a model is answered locally**: the egress gate refuses it to each hosted rung before anything is sent, and the cascade goes on to the local one. When the local rung cannot run safely now, it is refused with a clear message, never escalated off-machine.
+- **It answers; it never dispatches.** Measured as the interpreter alone on the golden set: 13 wrong dispatches in 74 readings (Gemini 0), so its choice of a capability or a screen action is never followed.
 
 **Unaffected by any of this:** every discriminative model runs comfortably on CPU — bge-small embedding ~15ms, MiniLM cross-encoder ~25ms, GBT/LR heads <1ms, small NLI ~30ms. The infrastructure that makes this project interesting is not GPU-bound.
 
@@ -150,7 +152,7 @@ Explicit mode, not per-request failures.
 
 - Auto-detect network loss; also `vesper --offline`
 - Registry filters out `requires_network: true` capabilities
-- Cascade drops to the local 1.5B tier if it has been built; otherwise model-requiring requests are queued or refused with a clear message
+- Cascade drops to the local rung (`core/local_llm.py`) when it can run safely; otherwise model-requiring requests are queued or refused with a clear message
 - Corpus retrieval, all tools and all actions continue working normally
 - On invoking an unavailable capability: say clearly that it needs network, and offer the nearest offline alternative
 - Queue frontier-requiring jobs for when connectivity returns
@@ -194,7 +196,7 @@ Measured realities that shaped this — do not "simplify" them away:
 ## 9. Guardrails
 
 - No generative model on stages 1-6 or 10-11 of the lifecycle (invariant 5)
-- No local model above 1.5B
+- No RAM-resident local model above 1.5B (the GPU-resident Qwen3.5-2B inside `local_llm.Limits` is the owner's measured exception, 2026-10-03)
 - No prompt rewriting before a frontier call
 - No multi-agent debate, no default ensembles
 - Escalate one tier at a time, never straight to frontier

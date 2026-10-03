@@ -176,7 +176,39 @@ Every model call passes a cost governor first ($20 a month, $0.15 a request; bot
 free tiers today, so it has nothing to refuse yet). `vesper cost` shows this month's spend
 against the budget, by tier, model and day.
 
-Your providers are **free tiers**: Google may use what you send and humans may review it. vesper refuses questions containing credentials, card/Aadhaar/PAN/SSN numbers, email addresses or phone numbers (exit code 3, nothing sent). It cannot yet recognise private matters written in plain words — don't ask about anything confidential. Every question is logged to `data/traces.sqlite` on this machine.
+Your online providers are **free tiers**: Google may use what you send and humans may review it.
+So vesper never sends them anything it rates personal: credentials, card/Aadhaar/PAN/SSN numbers,
+email addresses, phone numbers, and private matters about you or your family (health, money,
+legal, relationships, identity). **Those questions are answered by the local model on this
+computer instead**, and nothing leaves it. Every question is logged to `data/traces.sqlite` on
+this machine.
+
+### The local model
+
+vesper tries three models in order: Gemini, then Groq, then **Qwen3.5-2B on this computer**
+(`models/qwen3.5-gguf-local/`, run by llama.cpp from `tools/llama.cpp/`). The local one loads only
+when a request needs it (both online models failed, or the request is personal) and unloads
+after 10 idle minutes. It is kept within strict limits so the computer never runs short:
+
+- it uses the Q4_K_M file on the GPU when that fits in 80% of the GPU's memory with 256 MiB to
+  spare; otherwise the smaller IQ3_M file; otherwise the CPU; never if less than 1.5 GB of RAM
+  would be left;
+- while it runs it is stopped at once if the GPU's memory passes 92%, the GPU reaches 87 C, or
+  free RAM falls under 1 GB, and the next start uses the smaller option;
+- Windows caps its memory and ends it if vesper closes or crashes.
+
+It answers questions and replies, but **never chooses an action on its own**: measured, it picks
+the wrong capability far more often than Gemini does, so anything it would do is left to vesper's
+rules and asked about first.
+
+```powershell
+.venv\Scripts\vesper.exe models                                  # the order, and what the local model would load now
+.venv\Scripts\vesper.exe ask --provider local "..."              # ask the local model directly
+.venv\Scripts\vesper.exe compare --with gemini --with local "..." # judge its answers against Gemini's, blind
+```
+
+The very first time it runs on the GPU, the graphics driver prepares the model's code for this
+card, which takes about four minutes once; after that it starts in about 7 seconds.
 
 ## Importing past chats
 

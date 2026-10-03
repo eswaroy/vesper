@@ -1,0 +1,560 @@
+"""The local model rung: Qwen3.5-2B on this machine, never more than it can safely hold.
+
+The owner's decision (2026-10-03): after Gemini and Groq, a local model answers; it is also the
+only model that may answer a request rated HIGH or CRITICAL, because nothing it reads leaves the
+machine. Two quantisations of the same model, ``Qwen_Qwen3.5-2B-Q4_K_M.gguf`` (preferred) and
+``Qwen_Qwen3.5-2B-IQ3_M.gguf`` (smaller), run by llama.cpp's own ``llama-server`` (b11371, CUDA
+12.4, ``tools/llama.cpp/SOURCE.txt``) as a separate process on 127.0.0.1, speaking the same
+OpenAI-style API as the hosted rungs. A separate process means a crash in the model can never
+take vesper down, and vesper can stop it at any moment.
+
+**The owner's rule: the system must never crash.** Measured on this laptop (MX450, 2 GB; 16 GB
+RAM; i7-1195G7), 2026-10-03:
+
+=========================  ==========  ==========  ===========  ==========
+mode                       GPU peak    RAM held    800 tokens   answer
+=========================  ==========  ==========  ===========  ==========
+Q4_K_M, all on the GPU     1,459 MiB   ~0.97 GB    4.4 s        40 tok/s
+IQ3_M, all on the GPU      1,261 MiB   ~0.99 GB    5.2 s        39 tok/s
+Q4_K_M, CPU only           0           ~2.2 GB     11 s         14 tok/s
+=========================  ==========  ==========  ===========  ==========
+
+So, in order (``Limits`` holds every number):
+
+1. **Before starting**, from ``nvidia-smi`` and Windows' free-memory count: Q4_K_M on the GPU if
+   its measured need (x1.10) fits in 80% of the card and leaves 256 MiB free; else IQ3_M on the
+   GPU on the same test (the owner's "switch to IQ3_M"); else the CPU (Q4_K_M, then IQ3_M); and
+   never at all if less than 1.5 GB of RAM would remain for everything else.
+2. **While it runs**, a watchdog every 2 s stops it at once when the whole card passes 92% of
+   its memory, the GPU reaches 87 C, or free RAM falls under 1 GB; the next start then takes the
+   next step down that list (Q4 GPU -> IQ3 GPU -> CPU). The steps never climb back on their own
+   within one vesper process.
+3. **Always**: a Windows job object caps the server's committed memory (3.5 GB on the GPU, 2.5 GB
+   on the CPU: measured peaks 2.85 and 1.32 GB with a 3,000-token prompt) and kills it if vesper
+   exits or crashes, so it can never be left holding the GPU; below-normal priority; 3 threads
+   (one core stays free); one request at a time; a 4,096-token context; at most 1,024 tokens per
+   answer; no prompt cache in RAM (its default is 8 GB); unloaded after 10 idle minutes.
+
+Each GGUF file is checked against its pinned SHA-256 before its first start in a process.
+"""
+
+import contextlib
+import hashlib
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from collections import deque
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+MODEL_FOLDER = "qwen3.5-gguf-local"  # under the repository's models/ (kept out of git)
+MODEL_FAMILY = "qwen3.5-2b"
+
+
+@dataclass(frozen=True, slots=True)
+class Variant:
+    name: str
+    file: str
+    sha256: str
+    size: int
+    gpu_mib: int  # measured peak whole-card use with every layer on the GPU (2026-10-03)
+    host_gpu_mb: int  # RAM the server holds then
+    host_cpu_mb: int  # RAM the server holds on the CPU alone
+
+    @property
+    def model_id(self) -> str:
+        return f"{MODEL_FAMILY}-{self.name}"
+
+
+VARIANTS: tuple[Variant, ...] = (
+    Variant("q4_k_m", "Qwen_Qwen3.5-2B-Q4_K_M.gguf",
+            "57a1085840f497d764a7fc5d346922dbde961efb54cc792ea81d694fd846a1d8", 1_396_198_496,
+            gpu_mib=1459, host_gpu_mb=1000, host_cpu_mb=2200),
+    Variant("iq3_m", "Qwen_Qwen3.5-2B-IQ3_M.gguf",
+            "17a10e2a91e5169d45b70290b3fa5008ed3e4733d8b0ddc983226d2560cf4c40", 1_187_859_552,
+            gpu_mib=1261, host_gpu_mb=1000, host_cpu_mb=2000),
+)  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
+class Limits:
+    """Every safety number in one place."""
+
+    gpu_share: float = 0.80  # the model may take at most this share of the card
+    gpu_reserve_mib: int = 256  # always left free on the card for everything else
+    gpu_headroom: float = 1.10  # measured need x this before a start is allowed
+    gpu_stop_share: float = 0.92  # whole-card use above this stops the model at once
+    gpu_stop_temp_c: int = 87  # and so does this temperature
+    ram_floor_mb: int = 1536  # never start if less than this would remain available
+    ram_stop_mb: int = 1024  # stop at once when available RAM falls under this
+    commit_gpu_mb: int = 3584  # hard cap on the server's committed memory (job object)
+    commit_cpu_mb: int = 2560
+    ctx: int = 4096
+    max_tokens: int = 1024
+    threads: int = max(1, (os.cpu_count() or 2) // 2 - 1)  # physical cores less one
+    idle_s: float = 600.0
+    start_timeout_s: float = 300.0  # a new driver compiles CUDA kernels once: 227 s measured
+    watch_s: float = 2.0
+
+
+LIMITS = Limits()
+BLIND_LIMIT = 3  # GPU readings in a row without an answer before a model on it is stopped
+
+
+class LocalModelUnavailable(RuntimeError):
+    """The local model cannot run safely now (or at all); the reason is the message."""
+
+
+@dataclass(frozen=True, slots=True)
+class Gpu:
+    total_mib: int
+    used_mib: int
+    temp_c: int
+
+
+@dataclass(frozen=True, slots=True)
+class Choice:
+    variant: Variant
+    device: str  # "gpu" | "cpu"
+    why: str
+    step: int  # its place in the order of preference (0 = Q4_K_M on the GPU)
+
+    @property
+    def label(self) -> str:
+        return f"{self.variant.model_id} on the {self.device.upper()}"
+
+
+def options() -> list[tuple[Variant, str]]:
+    """The order of preference: every variant on the GPU, then every variant on the CPU."""
+    return [(v, "gpu") for v in VARIANTS] + [(v, "cpu") for v in VARIANTS]
+
+
+def choose(gpu: Gpu | None, ram_mb: int, limits: Limits = LIMITS, *, skip: int = 0,
+           present: Callable[[Variant], bool] = lambda v: True) -> Choice | str:  # fmt: skip
+    """The first safe option at or after ``skip``, or why none is (pure: the tests use it)."""
+    refused: list[str] = []
+    for step, (variant, device) in enumerate(options()):
+        if step < skip:
+            continue
+        if not present(variant):
+            refused.append(f"{variant.file} is not in models/{MODEL_FOLDER}")
+            continue
+        if device == "gpu":
+            if gpu is None:
+                refused.append("no NVIDIA GPU to use")
+                continue
+            if gpu.temp_c >= limits.gpu_stop_temp_c:
+                refused.append(f"the GPU is at {gpu.temp_c} C")
+                continue
+            allowed = min(gpu.total_mib * limits.gpu_share, gpu.total_mib - limits.gpu_reserve_mib)
+            need = gpu.used_mib + variant.gpu_mib * limits.gpu_headroom
+            if need > allowed:
+                refused.append(f"{variant.name} on the GPU needs ~{need:.0f} MiB of the card, "
+                               f"over the {allowed:.0f} MiB limit")  # fmt: skip
+                continue
+            left = ram_mb - variant.host_gpu_mb
+            why = (f"GPU: ~{need:.0f} of {allowed:.0f} MiB allowed ({gpu.used_mib} MiB already "
+                   f"in use); RAM left ~{left} MB")  # fmt: skip
+        else:
+            left = ram_mb - variant.host_cpu_mb
+            why = f"CPU: RAM left ~{left} MB"
+        if left < limits.ram_floor_mb:
+            refused.append(f"{variant.name} on the {device.upper()} would leave {left} MB of RAM, "
+                           f"under the {limits.ram_floor_mb} MB floor")  # fmt: skip
+            continue
+        return Choice(variant, device, why, step)
+    return "the local model cannot run safely now: " + "; ".join(refused or ["no option left"])
+
+
+# ------------------------------------------------------------------ measuring the machine
+def read_gpu(timeout_s: float = 5.0) -> Gpu | None:
+    """The NVIDIA card's memory and temperature, or None when there is none (or no answer)."""
+    from vesper.core.binaries import BinaryUnavailableError, resolve_binary
+
+    try:
+        smi = resolve_binary("nvidia_smi")
+        out = subprocess.run(  # noqa: S603 - a fixed program and fixed arguments
+            [str(smi), "--query-gpu=memory.total,memory.used,temperature.gpu",
+             "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=timeout_s, check=False,
+            creationflags=_NO_WINDOW,
+        )  # fmt: skip
+        total, used, temp = (int(part.strip()) for part in out.stdout.strip().splitlines()[0]
+                             .split(","))  # fmt: skip
+    except (BinaryUnavailableError, OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return None
+    return Gpu(total, used, temp)
+
+
+def available_ram_mb() -> int:
+    """Physical memory Windows counts as available now (free plus reclaimable)."""
+    if sys.platform != "win32":
+        return int(os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2**20)
+    import ctypes
+
+    class Status(ctypes.Structure):
+        _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong),  # noqa: RUF012
+                    ("total", ctypes.c_ulonglong), ("available", ctypes.c_ulonglong),
+                    ("total_page", ctypes.c_ulonglong), ("free_page", ctypes.c_ulonglong),
+                    ("total_virtual", ctypes.c_ulonglong), ("free_virtual", ctypes.c_ulonglong),
+                    ("free_extended", ctypes.c_ulonglong)]  # fmt: skip
+
+    status = Status()
+    status.length = ctypes.sizeof(Status)
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+    return int(status.available // 2**20)
+
+
+_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+_BELOW_NORMAL = 0x00004000 if sys.platform == "win32" else 0
+
+
+# ------------------------------------------------------------------ the server
+@dataclass(frozen=True, slots=True)
+class Serving:
+    base_url: str
+    model_id: str
+    choice: Choice
+
+
+@dataclass(slots=True)
+class _State:
+    process: Any = None
+    choice: Choice | None = None
+    port: int = 0
+    job: Any = None
+    last_used: float = 0.0
+    in_use: int = 0
+    skip: int = 0  # steps down after a safety stop; never climbs back within a process
+    stopped_because: str = ""
+    verified: set[str] = field(default_factory=set)
+    log: deque[str] = field(default_factory=lambda: deque(maxlen=20))
+
+
+class LocalModel:
+    """The one local server of this vesper process: started on demand, watched, stopped."""
+
+    def __init__(self, limits: Limits = LIMITS, *, folder: Path | None = None,
+                 gpu: Callable[[], Gpu | None] = read_gpu,
+                 ram: Callable[[], int] = available_ram_mb) -> None:  # fmt: skip
+        from vesper.core.paths import home
+
+        self.limits = limits
+        self.folder = folder or home() / "models" / MODEL_FOLDER
+        self._gpu, self._ram = gpu, ram
+        self._state = _State()
+        self._lock = threading.Lock()  # starting and stopping
+        self._calls = threading.Semaphore(1)  # one request at a time (the server has 1 slot)
+        self._watcher: threading.Thread | None = None
+        self._blind = 0  # GPU readings in a row that got no answer
+
+    # -- what the cascade calls
+    @contextlib.contextmanager
+    def serving(self) -> Iterator[Serving]:
+        """A running server for one request; it is neither idled out nor restarted meanwhile
+        (a safety stop still stops it: the request then fails, and the next one starts lower)."""
+        with self._calls:
+            served = self.ensure()
+            with self._lock:
+                self._state.in_use += 1
+            try:
+                yield served
+            finally:
+                with self._lock:
+                    self._state.in_use -= 1
+                    self._state.last_used = time.monotonic()
+
+    def ensure(self) -> Serving:
+        with self._lock:
+            state = self._state
+            if state.process is not None and state.process.poll() is None and state.choice:
+                state.last_used = time.monotonic()
+                return Serving(f"http://127.0.0.1:{state.port}/v1", state.choice.variant.model_id,
+                               state.choice)  # fmt: skip
+            self._reset()
+            choice = choose(self._gpu(), self._ram(), self.limits, skip=state.skip,
+                            present=lambda v: (self.folder / v.file).is_file())  # fmt: skip
+            if isinstance(choice, str):
+                raise LocalModelUnavailable(choice)
+            self._verify(choice.variant)
+            self._start(choice)
+            return Serving(f"http://127.0.0.1:{state.port}/v1", choice.variant.model_id, choice)
+
+    def stop(self, reason: str = "stopped") -> bool:
+        with self._lock:
+            running = self._state.process is not None and self._state.process.poll() is None
+            self._kill(reason)
+            return running
+
+    def status(self) -> dict[str, Any]:
+        state = self._state
+        running = state.process is not None and state.process.poll() is None
+        return {
+            "running": running,
+            "model": state.choice.label if running and state.choice else None,
+            "why": state.choice.why if running and state.choice else None,
+            "next_start_from": options()[min(state.skip, len(options()) - 1)][0].model_id
+            + " on the "
+            + options()[min(state.skip, len(options()) - 1)][1].upper(),
+            "last_stop": state.stopped_because or None,
+        }
+
+    def plan(self) -> Choice | str:
+        """What would start now, and why (``vesper models --local``); starts nothing."""
+        return choose(self._gpu(), self._ram(), self.limits, skip=self._state.skip,
+                      present=lambda v: (self.folder / v.file).is_file())  # fmt: skip
+
+    # -- inside
+    def _verify(self, variant: Variant) -> None:
+        if variant.file in self._state.verified:
+            return
+        path = self.folder / variant.file
+        if path.stat().st_size != variant.size:
+            raise LocalModelUnavailable(f"{variant.file} is not the pinned file (size differs)")
+        digest = hashlib.sha256()
+        with path.open("rb") as handle:
+            while chunk := handle.read(1 << 22):
+                digest.update(chunk)
+        if digest.hexdigest() != variant.sha256:
+            raise LocalModelUnavailable(f"{variant.file} is not the pinned file (SHA-256 differs)")
+        self._state.verified.add(variant.file)
+
+    def _start(self, choice: Choice) -> None:
+        from vesper.core.binaries import BinaryUnavailableError, resolve_binary
+
+        try:
+            server = resolve_binary("llama_server")
+        except BinaryUnavailableError as error:
+            raise LocalModelUnavailable(str(error)) from None
+        state, limits = self._state, self.limits
+        state.port = _free_port()
+        self._blind = 0
+        gpu = choice.device == "gpu"
+        arguments = [
+            str(server), "-m", str(self.folder / choice.variant.file),
+            "--host", "127.0.0.1", "--port", str(state.port), "--alias", choice.variant.model_id,
+            "-c", str(limits.ctx), "-np", "1", "--no-webui", "--cache-ram", "0",
+            "--reasoning", "off", "-t", str(limits.threads), "--fit", "off",
+            *(["-ngl", "all", "--load-mode", "none"] if gpu else ["-ngl", "0", "--device", "none"]),
+        ]  # fmt: skip
+        process = subprocess.Popen(  # noqa: S603 - absolute path from KNOWN_BINARIES, a list
+            arguments, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+            text=True, errors="replace", env=_environment(server.parent, gpu=gpu),
+            creationflags=_NO_WINDOW | _BELOW_NORMAL, cwd=str(server.parent),
+        )  # fmt: skip
+        state.process, state.choice = process, choice
+        state.job = _contain(process.pid, limits.commit_gpu_mb if gpu else limits.commit_cpu_mb)
+        state.log.clear()
+        threading.Thread(target=_drain, args=(process, state.log), name="vesper-llm-log",
+                         daemon=True).start()  # fmt: skip
+        self._watch()
+        deadline = time.monotonic() + limits.start_timeout_s
+        while time.monotonic() < deadline:
+            if state.process is not process and state.stopped_because.startswith("safety"):
+                raise LocalModelUnavailable(f"the local model was stopped while loading: "
+                                            f"{state.stopped_because}")  # fmt: skip
+            if process.poll() is not None:
+                said = " | ".join(list(state.log)[-3:])
+                self._kill(f"it exited while loading ({process.returncode})")
+                raise LocalModelUnavailable(f"the local model did not start (exit "
+                                            f"{process.returncode}): {said}"[:400])  # fmt: skip
+            if _healthy(state.port):
+                state.last_used = time.monotonic()
+                return
+            self._lock.release()  # let the watchdog stop it while it loads
+            try:
+                time.sleep(0.5)
+            finally:
+                self._lock.acquire()
+        self._kill(f"it did not load within {limits.start_timeout_s:.0f} s")
+        raise LocalModelUnavailable(f"the local model did not load within "
+                                    f"{limits.start_timeout_s:.0f} s")  # fmt: skip
+
+    def _watch(self) -> None:
+        if self._watcher is not None and self._watcher.is_alive():
+            return
+        self._watcher = threading.Thread(target=self._watchdog, name="vesper-llm-watchdog",
+                                         daemon=True)  # fmt: skip
+        self._watcher.start()
+
+    def _watchdog(self) -> None:
+        limits = self.limits
+        while True:
+            time.sleep(limits.watch_s)
+            with self._lock:
+                state = self._state
+                if state.process is None:
+                    return
+                if state.process.poll() is not None:
+                    state.stopped_because = f"it exited by itself (code {state.process.returncode})"
+                    self._reset()
+                    return
+                reason = self._danger()
+                if reason:
+                    state.skip = state.choice.step + 1 if state.choice else state.skip + 1
+                    self._kill(f"safety stop: {reason}")
+                    return
+                idle = time.monotonic() - state.last_used
+                if state.in_use == 0 and state.last_used and idle >= limits.idle_s:
+                    self._kill(f"unloaded after {idle / 60:.0f} idle minutes")
+                    return
+
+    def _danger(self) -> str:
+        limits, choice = self.limits, self._state.choice
+        ram = self._ram()
+        if ram < limits.ram_stop_mb:
+            return f"only {ram} MB of RAM left (the limit is {limits.ram_stop_mb} MB)"
+        if choice is not None and choice.device == "gpu":
+            gpu = self._gpu()
+            if gpu is None:
+                # Unwatchable is unsafe: a model on the GPU that cannot be measured is stopped
+                # after BLIND_LIMIT readings in a row, and the next start is lower (the CPU).
+                self._blind += 1
+                if self._blind >= BLIND_LIMIT:
+                    return f"the GPU could not be read {self._blind} times in a row"
+            else:
+                self._blind = 0
+                if gpu.used_mib > gpu.total_mib * limits.gpu_stop_share:
+                    return (f"the GPU's memory reached {gpu.used_mib} of {gpu.total_mib} MiB "
+                            f"(the limit is {limits.gpu_stop_share:.0%})")  # fmt: skip
+                if gpu.temp_c >= limits.gpu_stop_temp_c:
+                    return (f"the GPU reached {gpu.temp_c} C (the limit is "
+                            f"{limits.gpu_stop_temp_c} C)")  # fmt: skip
+        return ""
+
+    def _kill(self, reason: str) -> None:
+        state = self._state
+        process = state.process
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+        if state.job is not None:
+            _close(state.job)
+        state.stopped_because = reason
+        self._reset()
+
+    def _reset(self) -> None:
+        state = self._state
+        if state.process is not None and state.process.poll() is not None and state.job:
+            _close(state.job)
+        state.process, state.choice, state.job, state.port, state.in_use = None, None, None, 0, 0
+
+
+def _healthy(port: int) -> bool:
+    import httpx
+
+    try:
+        return httpx.get(f"http://127.0.0.1:{port}/health", timeout=2.0).status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def _environment(folder: Path, *, gpu: bool) -> dict[str, str]:
+    """What the server needs and nothing more. The CUDA kernel cache is kept (227 s to rebuild)
+    and enlarged so other programs cannot evict it; the CPU mode hides the GPU entirely."""
+    keep = ("SYSTEMROOT", "WINDIR", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "USERPROFILE",
+            "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER")  # fmt: skip
+    environment = {name: os.environ[name] for name in keep if name in os.environ}
+    system = Path(environment.get("SYSTEMROOT", "C:/Windows")) / "System32"
+    environment["PATH"] = os.pathsep.join([str(folder), str(system)])
+    environment["CUDA_CACHE_MAXSIZE"] = str(1 << 30)
+    if not gpu:
+        environment["CUDA_VISIBLE_DEVICES"] = "-1"
+    return environment
+
+
+def _drain(process: Any, log: deque[str]) -> None:
+    """The server's own messages, kept in memory only (the last 20 lines), for an error."""
+    import re
+
+    colour = re.compile(r"\x1b\[[0-9;]*m")
+    with contextlib.suppress(Exception):
+        for line in process.stderr:
+            log.append(colour.sub("", line).rstrip()[:200])
+
+
+# ------------------------------------------------------------------ Windows job object
+def _contain(pid: int, commit_mb: int) -> Any:
+    """Put the server in a job: its committed memory capped, killed with vesper. None off
+    Windows (where nothing else here runs today)."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    class Basic(ctypes.Structure):
+        _fields_ = [("user_time", ctypes.c_int64), ("job_time", ctypes.c_int64),  # noqa: RUF012
+                    ("flags", wintypes.DWORD), ("min_ws", ctypes.c_size_t),
+                    ("max_ws", ctypes.c_size_t), ("processes", wintypes.DWORD),
+                    ("affinity", ctypes.c_size_t), ("priority", wintypes.DWORD),
+                    ("scheduling", wintypes.DWORD)]  # fmt: skip
+
+    class Extended(ctypes.Structure):
+        _fields_ = [("basic", Basic), ("io", ctypes.c_uint64 * 6),  # noqa: RUF012
+                    ("process_memory", ctypes.c_size_t), ("job_memory", ctypes.c_size_t),
+                    ("peak_process", ctypes.c_size_t), ("peak_job", ctypes.c_size_t)]  # fmt: skip
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
+                                                 wintypes.DWORD]  # fmt: skip
+    kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+    job = kernel32.CreateJobObjectW(None, None)
+    if not job:
+        return None
+    info = Extended()
+    # KILL_ON_JOB_CLOSE | PROCESS_MEMORY | DIE_ON_UNHANDLED_EXCEPTION
+    info.basic.flags = 0x2000 | 0x0100 | 0x0400
+    info.process_memory = commit_mb * 2**20
+    kernel32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))
+    process = kernel32.OpenProcess(0x0100 | 0x0001, False, pid)  # SET_QUOTA | TERMINATE
+    if process:
+        kernel32.AssignProcessToJobObject(job, process)
+        kernel32.CloseHandle(process)
+    return job
+
+
+def _close(job: Any) -> None:
+    if sys.platform == "win32" and job:
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle(job)  # KILL_ON_JOB_CLOSE: anything still in it ends now
+
+
+# ------------------------------------------------------------------ the one per process
+_SHARED: LocalModel | None = None
+_SHARED_LOCK = threading.Lock()
+
+
+def shared() -> LocalModel:
+    """This process's local model (the cascade, `vesper models --local`, and the tray share it)."""
+    global _SHARED
+    with _SHARED_LOCK:
+        if _SHARED is None:
+            _SHARED = LocalModel()
+            import atexit
+
+            atexit.register(_SHARED.stop, "vesper exited")
+        return _SHARED

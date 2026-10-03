@@ -67,11 +67,13 @@ def register(subparsers: Any) -> None:
 
 
 def parse_models(specs: list[str] | None) -> list[Any]:
-    """Provider configs for ``--with`` values; the pinned models when none are given."""
+    """Provider configs for ``--with`` values; the pinned hosted models when none are given
+    (the local model only when named, ``--with local``: it loads on the GPU or CPU)."""
+    from vesper.core.enums import Tier
     from vesper.core.provider_config import DEFAULT_ORDER, PROVIDERS
 
     if not specs:
-        return [PROVIDERS[name] for name in DEFAULT_ORDER]
+        return [PROVIDERS[n] for n in DEFAULT_ORDER if PROVIDERS[n].tier is not Tier.LOCAL]
     configs = []
     for spec in specs:
         name, _, model = spec.partition(":")

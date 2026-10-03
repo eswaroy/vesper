@@ -111,6 +111,22 @@ MODELS: tuple[ModelRecord, ...] = (
         status=ModelStatus.PRODUCTION,
         terms=_FREE_TERMS + " (Groq's terms not yet reviewed, so treated the same)",
     ),
+    ModelRecord(
+        executed_id="local/qwen3.5-2b",
+        provider="local",
+        rung=3,
+        evidence=Evidence.MODERATE,
+        evidence_note=(
+            "the owner's decision (2026-10-03): the backup after both free models, and the only "
+            "model for HIGH and CRITICAL requests. Measured by vesper on this laptop: an "
+            "800-token prompt in 4.4 s (Q4_K_M) / 5.2 s (IQ3_M) on the MX450, 11 s on the CPU; "
+            "40 / 39 / 14 tokens a second; answer quality not yet measured on the owner's slice"
+        ),
+        status=ModelStatus.PRODUCTION,
+        source="third_party",
+        format="gguf-q4_k_m|gguf-iq3_m",
+        terms="runs on this machine: nothing it reads leaves it; any sensitivity",
+    ),
 )
 
 
@@ -127,7 +143,12 @@ def record_for(executed_id: str, records: Iterable[ModelRecord] = MODELS) -> Mod
 def next_rung(
     config: ProviderConfig, records: Iterable[ModelRecord] = MODELS
 ) -> ProviderConfig | None:
-    """The production model one rung above ``config``, or None at the top of the ladder."""
+    """The production model one rung above ``config``, or None at the top of the ladder.
+
+    Never the local model: a shadow run (the only caller) is a background second answer, and the
+    local model must load only when a request needs it (core/local_llm.py's memory limits)."""
+    from vesper.core.enums import Tier
+
     records = tuple(records)
     current = record_for(config.executed_id, records)
     if current is None:
@@ -135,7 +156,20 @@ def next_rung(
     above = [
         r for r in records if r.status is ModelStatus.PRODUCTION and r.rung == current.rung + 1
     ]
-    return above[0].config if above else None
+    if not above or above[0].config.tier is Tier.LOCAL:
+        return None
+    return above[0].config
+
+
+def remote_hosts(configs: Iterable[ProviderConfig] | None = None) -> list[str]:
+    """Where a model step's words may go off this machine: the ladder's hosted rungs only (the
+    local model's 127.0.0.1 is not leaving it)."""
+    from urllib.parse import urlparse
+
+    from vesper.core.enums import Tier
+
+    return sorted({urlparse(c.base_url).hostname or c.name for c in (configs or ladder())
+                   if c.tier is not Tier.LOCAL})  # fmt: skip
 
 
 def check_consistent(records: Sequence[ModelRecord] = MODELS) -> list[str]:

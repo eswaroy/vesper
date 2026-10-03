@@ -51,7 +51,7 @@ Placeholder substitution leaks structure and is frequently reversible from surro
 | HIGH | hosted small (if the provider has an acceptable retention policy) or local |
 | NORMAL | any tier |
 
-**Before the local tier exists** (it is evidence-gated to Phase 5), a CRITICAL request that needs a model has *no* permitted tier. Refuse it with a clear message naming the reason. Never relax the ceiling because no local model is available.
+**The local tier exists (2026-10-03, `core/local_llm.py`, ceiling CRITICAL):** a HIGH or CRITICAL request that needs a model is answered on this machine; the gate refuses it to every hosted rung before anything is sent. When the local model cannot run safely right now, refuse with a clear message naming the reason. Never relax the ceiling because no local model is available.
 
 ### Provider terms set the ceiling too
 

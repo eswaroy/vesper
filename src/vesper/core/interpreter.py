@@ -34,9 +34,13 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from vesper.core.enums import Tier
+
 PROMPT_VERSION = "interpret-3"
 MAX_TOKENS = 300
 KINDS = ("capability", "screen", "answer", "chat", "wish")
+DISPATCHING = frozenset({"capability", "screen"})  # the kinds that make something run
+LOCAL = Tier.LOCAL
 # Pressing and typing in the app in front is the screen route's, which sees the real controls.
 NOT_OFFERED = frozenset({"ui.click", "ui.type_text", "ui.act"})
 MAX_REPLY = 400
@@ -209,5 +213,12 @@ def interpret(
         why = call.refused or (result.error if result is not None else "no model answered")
         return Interpretation("none", call=call, duration_ms=elapsed, notes=(str(why),))
     parsed: Interpretation = result.value
+    if parsed.kind in DISPATCHING and result.config is not None and result.config.tier is LOCAL:
+        # Measured 2026-10-03 on the golden set: the local 2B model as the interpreter made 13
+        # wrong dispatches in 74 readings (Gemini: 0; "post to mastodon" chose Bluesky). Its
+        # reading may answer, chat or decline; it never dispatches: the rules' verdict stands.
+        return Interpretation("none", call=call, duration_ms=elapsed,
+                              notes=(f"a local model chose {parsed.kind}: not trusted to "
+                                     "dispatch",))  # fmt: skip
     return Interpretation(parsed.kind, parsed.capability, parsed.arguments, parsed.reply, call,
                           elapsed, parsed.notes)  # fmt: skip

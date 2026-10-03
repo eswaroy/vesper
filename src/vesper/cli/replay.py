@@ -93,6 +93,16 @@ def _run(args: argparse.Namespace) -> int:
         f"replayed {report['replayed']}, would change {report['changed']}"
         + (f", embedded afresh {report['embedded_afresh']}" if report["embedded_afresh"] else "")
     )
+    if report["read_by_model"]:
+        print(
+            f"  {report['read_by_model']} were then read by a model: only the rules' own verdict "
+            "is compared (replay calls no model)"
+            + (
+                f"; {report['not_comparable']} predate that record and are not compared"
+                if report["not_comparable"]
+                else ""
+            )  # fmt: skip
+        )
     for move, n in report["moves"].items():
         print(f"  {n:>4}  {move}")
     return 0

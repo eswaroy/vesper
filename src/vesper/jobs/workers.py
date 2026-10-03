@@ -160,11 +160,22 @@ class WorkerPool:
             finally:
                 with self._lock:
                     self._running.pop(job.id, None)
-            self.store.finish(job.id, finished.state, result=finished.result, error=finished.error)
+            try:
+                self.store.finish(
+                    job.id, finished.state, result=finished.result, error=finished.error
+                )
+            except Exception:  # a busy store must not end the worker: recovery settles the row
+                logger.exception("could not record the end of job %s", job.id)
             self._announce(job, finished)
 
     def _monitor(self) -> None:
-        while not self._stop.wait(self._heartbeat_s):
+        """Heartbeats every few seconds, and **after ``stop()`` too while a job still runs**: a
+        job that stopped beating would look dead after ``STALE_S`` and another process could
+        recover and run it a second time (found in the 2026-10-03 review)."""
+        while True:
+            stopped = self._stop.wait(self._heartbeat_s)
+            if stopped and not self.busy():
+                return
             self.beat()
 
     def beat(self) -> None:
