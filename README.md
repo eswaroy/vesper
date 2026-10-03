@@ -245,6 +245,28 @@ number it prints is a stored column; nothing is re-run to explain it.
 
 At the prompt, `:why` explains the request you just made.
 
+## Your own files (Phase 5, being built)
+
+vesper can index folders you choose so it can search them later. **Nothing is indexed until you
+add a folder**, and some things are never read whatever you add: vesper's own private folders,
+anything a `.gitignore` ignores, files named like credentials (`.env`, keys), cloud placeholders
+that are not on this disk, and hidden or build folders. Card numbers and similar identifiers are
+masked and secrets redacted before anything is stored; the index is encrypted with the trace
+store's key when the trace store is.
+
+```powershell
+.venv\Scripts\vesper.exe corpus preview D:\notes   # what it would read (counts; opens nothing)
+.venv\Scripts\vesper.exe corpus add D:\notes       # add it (--local-only: never sent to a hosted model)
+.venv\Scripts\vesper.exe corpus exclude D:\notes\private   # never read this
+.venv\Scripts\vesper.exe corpus index      # index what changed (mtime, then content hash)
+.venv\Scripts\vesper.exe corpus            # sources and totals
+.venv\Scripts\vesper.exe corpus remove D:\notes    # take it out again
+```
+
+Indexing is about 11 chunks a second on this laptop's CPU (a 3,700-chunk folder took six minutes
+the first time and 50 ms the next). `vesper "reindex my files"` and the `corpus.nightly_reindex`
+trigger run the same incremental update.
+
 ## Triggers: vesper acting on events
 
 A trigger watches for something (a new file in a folder, a time of day, a webhook from an editor)
