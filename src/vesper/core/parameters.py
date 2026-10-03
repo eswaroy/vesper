@@ -144,6 +144,8 @@ def named_in_request(spec: Any, name: str, text: str) -> bool:
         return _TYPE_VERB.match(_app_split(text)[0]) is not None
     if source == "office_app_in_request":  # office.new_document: an Office app named (two ask)
         return any(pattern.search(text) for pattern, _ in _OFFICE_WORDS)
+    if source == "app_name_in_request":  # app.open: a named, installed application
+        return bool(_app_name_keys(text))
     return True  # not a words-only source: never used to hide a capability
 
 
@@ -232,6 +234,9 @@ def _value_for(
 
     if source == "office_app_in_request":
         return _office_app(name, text)
+
+    if source == "app_name_in_request":
+        return _app_name(name, text)
 
     if source == "choice_in_request":
         return _choice(name, prop, text)
@@ -569,6 +574,48 @@ def _office_app(name: str, text: str) -> tuple[Any, str, str]:
     if len(found) > 1:
         return None, "", f"{AMBIGUOUS} Office application ({name}): " + ", ".join(sorted(found))
     return None, "", f"the request does not say Excel, Word or PowerPoint ({name})"
+
+
+# ------------------------------------------------ an installed application, by name (app.open)
+def _app_name_keys(text: str) -> set[str]:
+    """Catalog keys named anywhere in ``text``, matched the same way an enum choice is
+    (``_choice``): every application vesper can open — the four curated ones and every one
+    the live catalog finds — is a candidate phrase (its own label, read as a person would
+    say it), the longest span wins where phrases overlap, and more than one distinct
+    application left standing is reported by the caller as a question, never guessed."""
+    from vesper.capabilities.actions import apps
+
+    phrases: dict[str, str] = {}
+    for key, app in apps.APPLICATIONS.items():
+        phrases.setdefault(app.label.lower(), key)
+    for key, found in apps.installed_applications().items():
+        phrases.setdefault(found.label.lower(), key)
+
+    lowered = text.lower()
+    spans: list[tuple[int, int, str]] = []
+    for phrase, key in phrases.items():
+        if not phrase:
+            continue
+        for match in re.finditer(rf"(?<![\w]){re.escape(phrase)}(?![\w])", lowered):
+            spans.append((match.start(), match.end(), key))
+    return {
+        key
+        for start, end, key in spans
+        if not any((s <= start and end <= e) and (e - s) > (end - start) for s, e, _ in spans)
+    }
+
+
+def _app_name(name: str, text: str) -> tuple[Any, str, str]:
+    from vesper.capabilities.actions import apps
+
+    kept = _app_name_keys(text)
+    if not kept:
+        return None, "", f"the request does not say which {name}"
+    if len(kept) > 1:
+        labels = sorted(apps.application_label_and_handles(key)[0] for key in kept)
+        return None, "", f"{AMBIGUOUS} {name} ({', '.join(labels)})"
+    key = kept.pop()
+    return key, f"{name}: {key}", ""
 
 
 # ------------------------------------------------ the words of a public post (Phase 4)

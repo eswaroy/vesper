@@ -80,7 +80,9 @@ SCHEMA_FORMATS = frozenset({"file-path", "dir-path", "glob", "url", "date", "dur
 # `term_in_request` is what to look for: a quoted phrase, or the words after "mentions",
 # "named", "for" and the like. `url_in_request` is one web address written out (inferred
 # from `format: url`); two are a question. `paper_in_request` names one paper: an arXiv id or
-# address, a DOI, or a PDF's address.
+# address, a DOI, or a PDF's address. `app_name_in_request` is an installed application named
+# anywhere in the words, matched like a choice but against the live catalog (app.open,
+# app.forget), never a closed enum — a name nothing installs is refused later, by the plan.
 SCHEMA_SOURCES = frozenset(
     {
         "request_text",
@@ -110,6 +112,7 @@ SCHEMA_SOURCES = frozenset(
         "range_in_request",  # a range such as A1:C10, or one cell
         "sheet_in_request",  # "on sheet Budget", "in the Sales tab"
         "value_in_request",  # what to put in a cell: quoted, a formula, or after "to"
+        "app_name_in_request",  # an installed application, named anywhere: curated or live
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -150,6 +153,7 @@ NEEDS_SOURCES = frozenset(
         "ui_target_in_request",
         "typed_text_in_request",
         "office_app_in_request",
+        "app_name_in_request",
     }
 )
 
