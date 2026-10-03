@@ -215,6 +215,22 @@ def voice_ready() -> bool:
     return not verify_models()
 
 
+def _opening_briefing() -> None:
+    """What happened since the tray was last opened — printed once, unprompted (2026-10-04).
+    The tray always runs against the real ``VESPER_HOME`` (there is no scratch-home tray), so
+    the global defaults are the right stores to read; never holds up the tray on a failure."""
+    try:
+        from vesper.cli import briefing as briefing_cli
+
+        since = briefing_cli.last_briefing() or (time.time() - briefing_cli.DEFAULT_LOOKBACK_S)
+        report = briefing_cli.gather(since)
+        briefing_cli.mark_given()
+        if not report.quiet:
+            print(briefing_cli.render(report))
+    except Exception:  # noqa: S110, BLE001 - a briefing failure must never stop the tray opening
+        pass
+
+
 # ------------------------------------------------------------------ the process
 def run_tray() -> int:
     import tkinter as tk
@@ -306,6 +322,7 @@ def run_tray() -> int:
         print(f"  {line}")
     for keys, why in hotkeys.refused.items():
         print(f"  hotkey {keys}: {why}")
+    _opening_briefing()
     try:
         root.mainloop()
     finally:

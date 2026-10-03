@@ -90,6 +90,12 @@ _STATUS = re.compile(
     r"^(?:what are you doing|what'?s happening|status|what'?s left|"
     r"are you (?:done|finished|still working)|how(?:'s| is) it going)\b"
 )
+# "What happened while I was away" — distinct from _STATUS, which is about a task running
+# right now. The owner's "it should feel like Jarvis" list, 2026-10-04.
+_BRIEFING = re.compile(
+    r"^(?:give me (?:a |the )?briefing|what(?:'s| is) (?:the )?brief(?:ing)?|"
+    r"any updates|catch me up|what did i miss|brief me)\b"
+)
 _EVERY = re.compile(r"\b(?:all|everything)\b")
 # "okay", "thanks": an acknowledgement, never a task (the owner, 2026-10-03: "it thinks okay is a
 # command"). With no question waiting, nothing is run and nothing is said back.
@@ -112,7 +118,8 @@ def control_of(text: str) -> str | None:
     """ "sleep", "pause", "resume", "cancel", "status", or None for a task."""
     said = normal(text)
     for name, pattern in (("sleep", _SLEEP), ("pause", _PAUSE), ("resume", _RESUME),
-                          ("cancel", _CANCEL), ("status", _STATUS)):  # fmt: skip
+                          ("cancel", _CANCEL), ("status", _STATUS),
+                          ("briefing", _BRIEFING)):  # fmt: skip
         if pattern.match(said):
             return name
     return None
@@ -698,6 +705,8 @@ class Conversation:
                             else "Nothing is running to cancel.")  # fmt: skip
         elif control == "status":
             self.speech.say(runner.status())
+        elif control == "briefing":
+            self.speech.say(self._briefing())
         else:
             busy = bool(runner.active())
             runner.submit(text, unsure=confidence < READ_BACK_BELOW)
@@ -708,3 +717,14 @@ class Conversation:
         if len(tasks) > 1:
             return f"{len(tasks)} tasks"
         return f"'{tasks[0].words}'" if tasks else "it"
+
+    @staticmethod
+    def _briefing() -> str:
+        """What happened since the last briefing (or the last day), spoken aloud. Counts
+        only, the same stores ``vesper briefing`` reads; marks itself given either way."""
+        from vesper.cli import briefing as briefing_cli
+
+        since = briefing_cli.last_briefing() or (time.time() - briefing_cli.DEFAULT_LOOKBACK_S)
+        report = briefing_cli.gather(since)
+        briefing_cli.mark_given()
+        return briefing_cli.render(report, spoken=True)

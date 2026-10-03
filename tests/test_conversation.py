@@ -101,7 +101,9 @@ def wake():
      ("go to sleep", "sleep"), ("Okay, that's all.", "sleep"),
      ("thanks vesper, stop listening", "sleep"),
      ("wait for the download and open excel", None), ("stop the music in spotify", None),
-     ("open excel", None)],
+     ("open excel", None), ("give me a briefing", "briefing"), ("what's the briefing", "briefing"),
+     ("any updates", "briefing"), ("catch me up", "briefing"), ("what did i miss", "briefing"),
+     ("brief me", "briefing")],
 )  # fmt: skip
 def test_control_phrases_are_whole_utterances(text, control):
     assert control_of(text) == control
@@ -195,6 +197,22 @@ def test_wait_holds_after_the_current_step_and_continue_releases_it():
     assert runner.wait_idle(WAIT)
     assert steps.ran == [(1, "open excel"), (1, "select a blank workbook")]
     assert task.state == "done"
+
+
+def test_briefing_is_spoken_and_marks_itself_given(monkeypatch):
+    """The dispatch itself; `vesper briefing`'s own tests cover what gets said."""
+    from vesper.cli import briefing as briefing_cli
+
+    marked = []
+    monkeypatch.setattr(briefing_cli, "last_briefing", lambda: 1_000.0)
+    monkeypatch.setattr(briefing_cli, "gather", lambda since: briefing_cli.Briefing(since=since))
+    monkeypatch.setattr(briefing_cli, "mark_given", lambda: marked.append(True))
+
+    chat, _, _, speaker, _ = make()
+    chat.handle("give me a briefing")
+    expected = briefing_cli.render(briefing_cli.Briefing(since=1_000.0), spoken=True)
+    assert speaker.said == [expected]
+    assert marked == [True]
 
 
 def test_cancel_drops_the_rest_of_the_task():

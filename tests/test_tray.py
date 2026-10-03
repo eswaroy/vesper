@@ -402,3 +402,43 @@ def test_voice_in_the_tray_is_the_conversation(monkeypatch):
     source = inspect.getsource(tray.VoiceHost._listen)
     assert "Conversation(" in source and "TaskRunner(" in source and "workers=1" in source
     assert "VoiceLoop(" not in source
+
+
+# ------------------------------------------------------------------ opening briefing (2026-10-04)
+def test_the_tray_prints_a_nonquiet_briefing_once_and_marks_it_given(capsys, monkeypatch):
+    from vesper.cli import briefing as briefing_cli
+
+    marked = []
+    monkeypatch.setattr(briefing_cli, "last_briefing", lambda: 1_000.0)
+    monkeypatch.setattr(
+        briefing_cli, "gather", lambda since: briefing_cli.Briefing(since=since, requests=3,
+                                                                     did_work=2)
+    )  # fmt: skip
+    monkeypatch.setattr(briefing_cli, "mark_given", lambda: marked.append(True))
+
+    tray._opening_briefing()
+    assert "3 request(s), 2 did work" in capsys.readouterr().out
+    assert marked == [True]
+
+
+def test_a_quiet_tray_briefing_prints_nothing(capsys, monkeypatch):
+    from vesper.cli import briefing as briefing_cli
+
+    monkeypatch.setattr(briefing_cli, "last_briefing", lambda: 1_000.0)
+    monkeypatch.setattr(briefing_cli, "gather", lambda since: briefing_cli.Briefing(since=since))
+    monkeypatch.setattr(briefing_cli, "mark_given", lambda: None)
+
+    tray._opening_briefing()
+    assert capsys.readouterr().out == ""
+
+
+def test_a_briefing_failure_never_stops_the_tray_opening(monkeypatch):
+    from vesper.cli import briefing as briefing_cli
+
+    def explode(since):
+        raise RuntimeError("the store is locked")
+
+    monkeypatch.setattr(briefing_cli, "last_briefing", lambda: 1_000.0)
+    monkeypatch.setattr(briefing_cli, "gather", explode)
+
+    tray._opening_briefing()  # must not raise

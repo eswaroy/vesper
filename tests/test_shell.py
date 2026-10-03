@@ -310,3 +310,14 @@ def test_why_before_any_request_says_so(session, capsys):
     shell, _ = make_shell(session, ":why")
     assert shell.run() == 0
     assert "Nothing to explain yet" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ :briefing (2026-10-04)
+def test_briefing_reads_only_this_sessions_own_store(session, capsys):
+    """Never the real repo's data/, whatever VESPER_HOME happens to be in this process."""
+    shell, _ = make_shell(session, ":briefing")
+    assert shell.run() == 0
+    out = capsys.readouterr().out
+    assert "Nothing since" in out
+    data = session.store.db_path.parent
+    assert (data / "jobs").is_dir() and (data / "triggers").is_dir()  # this session's own
