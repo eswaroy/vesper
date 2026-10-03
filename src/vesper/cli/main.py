@@ -15,6 +15,7 @@ from vesper.cli import briefing as briefing_cli
 from vesper.cli import cache as cache_cli
 from vesper.cli import capabilities as capabilities_cli
 from vesper.cli import compare as compare_cli
+from vesper.cli import corpus as corpus_cli
 from vesper.cli import cost as cost_cli
 from vesper.cli import eval as eval_cli
 from vesper.cli import gaps as gaps_cli
@@ -57,6 +58,7 @@ def build_parser() -> argparse.ArgumentParser:
     cache_cli.register(subparsers)
     capabilities_cli.register(subparsers)
     compare_cli.register(subparsers)
+    corpus_cli.register(subparsers)
     cost_cli.register(subparsers)
     eval_cli.register(subparsers)
     gaps_cli.register(subparsers)

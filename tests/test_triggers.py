@@ -88,8 +88,8 @@ def test_the_starter_triggers_load_disabled_and_notify_only():
     assert all(not spec.enabled and spec.autonomy is Autonomy.NOTIFY_ONLY for spec in specs)
     planned = {spec.id for spec in specs if spec.planned}
     # downloads.new_pdf became active with its action (deliverable 5), the hotkey with the tray
-    # (deliverable 8); both still disabled
-    assert planned == {"screenshots.new_file", "corpus.nightly_reindex"}
+    # (deliverable 8), the corpus reindex with corpus.reindex (Phase 5); all still disabled
+    assert planned == {"screenshots.new_file"}
 
 
 class Cap:

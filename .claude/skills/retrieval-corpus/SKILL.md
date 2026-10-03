@@ -149,3 +149,22 @@ Hard rules:
 - `local_only` enforced at assembly by column read
 - Retrieval necessity measured by ablation before being assumed
 - Batch embedding work; keep it off the request thread
+
+## 8. As built (Phase 5, deliverable 1, 2026-10-03)
+
+- **Code:** `memory/corpus/store.py`, `sources.py`, `chunkers.py`, `indexer.py`; `cli/corpus.py`
+  (`vesper corpus preview|add|exclude|local-only|remove|index|reset`); `corpus.reindex` (TOOL, in
+  process); `verify/checks/corpus.py`. Handover: `documents/phase-5-state-of-the-build.md` 4.1.
+- **Store:** `data/corpus/corpus.sqlite`, its own file, **encrypted with the trace store's key
+  whenever the trace store is**. The section 2 schema, with an explicit `chunk_no INTEGER
+  PRIMARY KEY` shared by `corpus_chunks`, `corpus_fts` (FTS5, external content, porter) and
+  `corpus_vec` (vec0, cosine, rowid = `chunk_no`): an implicit rowid can be renumbered by VACUUM.
+  One trigger deletes from all three; editing a chunk's text in place is refused.
+- **Before storing**, every chunk passes the egress gate: its sensitivity is a column, CRITICAL
+  values are masked and secrets redacted (the trace store's rule). `local_only` is a column set
+  from the source entries and updated at once when they change.
+- **Sizing on this machine, measured (supersedes section 4's estimate):** bge-small embeds
+  **10.7 chunks/s** of up to 1,500 characters (3,682 chunks, 352.6 s, AC power): 50,000 chunks is
+  about 78 minutes. An unchanged run is 50 ms (the stat walk); one edited file ~120 ms.
+- **Not a source without the owner's decision:** the trace history (it would answer the deferred
+  conversation-recall request, Phase 4 handover 4.17).

@@ -1,9 +1,11 @@
-# Daily 07:00 corpus incremental reindex (plan section 7, starter 3).
+# Daily 07:00 corpus incremental reindex (plan section 7, starter 3). Active since Phase 5
+# deliverable 1 (corpus.reindex exists); still disabled and NOTIFY_ONLY until the owner enables
+# and promotes it on its record. The run is incremental (mtime, then hash), so a shorter
+# schedule ("every 30m") is the corpus's file watcher if the owner wants new notes searchable
+# sooner: the polling stat walk is the watcher, as for Phase 4's folder watcher.
 id: corpus.nightly_reindex
 description: the morning reindex of your files
 source: SCHEDULE
-status: planned
-planned_reason: the personal corpus index is Phase 5
 enabled: false
 config:
   at: daily 07:00
