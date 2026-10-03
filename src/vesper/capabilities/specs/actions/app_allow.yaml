@@ -1,0 +1,77 @@
+# app.allow — undo app.forget: let vesper open a named application again.
+# 2026-10-05, the owner's "if i say to forget about an application it should delete or
+# forget about that application completely" implies the reverse must exist too, or
+# forgetting would be a one-way trip. Writes to the same small denylist app.forget does
+# (apps.forgotten_apps, data/apps/forgotten.json); nothing about the application changes.
+id: app.allow
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Let vesper open a named application again, after it was told to forget it
+  mood: instruction
+  needs: [application]
+  examples:
+    - add spotify back
+    - stop forgetting about discord
+    - let vesper open notepad again
+    - unforget excel
+    - allow vesper to open word again
+  triggers:
+    # Shapes alone, never an enumerated name: intent.needs (above) still excludes anything
+    # the catalog cannot resolve, trigger or not.
+    - regex: '^\s*(?:please\s+)?add\s+[\w .''&-]{1,40}\s+back\s*[.!]?\s*$'
+    - regex: '^\s*(?:please\s+)?stop\s+forgetting\s+(?:about\s+)?[\w .''&-]{1,40}\s*[.!]?\s*$'
+    - regex: '^\s*(?:please\s+)?unforget\s+[\w .''&-]{1,40}\s*[.!]?\s*$'
+    - regex: '^\s*(?:please\s+)?(?:let\s+vesper\s+open|allow\s+vesper\s+to\s+open)\s+[\w .''&-]{1,40}\s+again\s*[.!]?\s*$'
+  anti_examples:
+    - open spotify
+    - install discord
+    - add a new slide about the budget
+    - allow access to my camera
+
+input_schema:
+  type: object
+  required: [application]
+  properties:
+    application:
+      type: string
+      source: app_name_in_request  # "add spotify back"; two named together is a question
+
+output_schema:
+  type: object
+  properties:
+    application: {type: string}
+    label: {type: string}
+    restored: {type: boolean}
+    already: {type: boolean}
+
+preconditions: []
+
+side_effects: FILESYSTEM_WRITE  # vesper's own data/apps/forgotten.json; never the person's files
+reversible: true                # app.forget undoes it
+confirmation: CONFIRM
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-10-05: same handler as app.forget, restore=true; p50/p95 from the same 30-run
+# measurement (app_forget.yaml), rounded up to whole milliseconds.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 3
+  latency_ms_p95: 4
+  runs_local: true
+
+verifier:
+  - forget_took_effect
+
+smoke_test:
+  fixture: tests/fixtures/organise_sample
+  expect: {already: true}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.apps:allow_app
+  sandbox: false
+  timeout_s: 10

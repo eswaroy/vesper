@@ -74,7 +74,18 @@
 # (a how-to about clicking, a request for text phrased with "type", "type" as a noun, a choice
 # asked of a person, a sense of "hit", a new Word document *about* something: doc.compose's).
 # Written before the run. Nothing earlier changed. Not like-for-like with 18.
-version: 19
+# Version 20 (2026-10-05, the owner's "open every single application" request): app.open
+# broadened from the curated four to any installed application (apps.installed_applications,
+# the registry's App Paths and the Start Menu's own shortcuts), and two new ACTIONs,
+# app.forget and app.allow, for the "forget about an application" denylist. Entries for
+# app.forget/app.allow name only the curated four (excel/word/powerpoint/notepad): their
+# gate (intent.needs: [application]) reads the live catalog, which a golden entry cannot
+# assume any particular machine has populated, so only the always-resolvable names are
+# used here — the live-catalog path is covered by tests/test_action_apps.py's injected
+# catalog instead. Six dispatch entries (two for the broadened app.open, four for
+# app.forget/app.allow) and four negatives ("forget" and "add back" used in senses that
+# are not this). Written before the run. Nothing earlier changed. Not like-for-like with 19.
+version: 20
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -110,6 +121,8 @@ capabilities_at_time_of_writing:
   - ui.click  # added in version 19
   - ui.type_text  # added in version 19
   - office.new_document  # added in version 19
+  - app.forget  # added in version 20
+  - app.allow  # added in version 20
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -1327,3 +1340,57 @@ Hire two engineers.
     expect: {verdict: dispatch, capability: doc.compose}
     provenance: owner-supplied
     note: A document about something is written by doc.compose; office.new_document makes an empty one.
+
+  - id: opn-04
+    request: launch spotify
+    expect: {verdict: dispatch, capability: app.open}
+    provenance: owner-supplied
+    note: An installed application not among the curated four; routing only (no fixture names it).
+
+  - id: opn-05
+    request: start visual studio code
+    expect: {verdict: dispatch, capability: app.open}
+    provenance: owner-supplied
+
+  - id: fgt-01
+    request: forget about excel
+    expect: {verdict: dispatch, capability: app.forget}
+    provenance: owner-supplied
+
+  - id: fgt-02
+    request: forget notepad
+    expect: {verdict: dispatch, capability: app.forget}
+    provenance: owner-supplied
+
+  - id: alw-01
+    request: add word back
+    expect: {verdict: dispatch, capability: app.allow}
+    provenance: owner-supplied
+
+  - id: alw-02
+    request: stop forgetting about powerpoint
+    expect: {verdict: dispatch, capability: app.allow}
+    provenance: owner-supplied
+
+  - id: neg-58
+    request: forget my last request
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-supplied
+    note: '"forget" about the conversation, not an application; app.forget needs one named.'
+
+  - id: neg-59
+    request: forget everything we talked about
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-supplied
+
+  - id: neg-60
+    request: launch an investigation into the delay
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-supplied
+    note: A figurative "launch"; no installed application is named.
+
+  - id: neg-61
+    request: add a slide to the presentation about the budget
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-supplied
+    note: '"add ... back" is app.allow''s own phrasing; nothing here is being restored.'
