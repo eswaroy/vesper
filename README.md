@@ -263,22 +263,55 @@ is ever run or installed.
 
 ## Speak to it
 
-`vesper voice` listens for "vesper" or "hey vesper", then takes one spoken request and does
-exactly what the same typed request does: the same gates, the same trace (entry point `voice`),
-the answer spoken back by Windows' own voice. Everything runs on this machine, and **the audio is
-never stored or sent**: only the transcribed words reach the trace, as a typed request's would.
-If vesper is unsure what it heard, it reads it back and asks first. A request that asks for a
-yes is asked aloud, with the full plan on screen; but **anything that cannot be undone, or always
-asks, is never confirmed by a spoken yes**: vesper declines it and you type it at the prompt.
-Nothing listens unless `vesper voice` is running.
+`vesper voice` is a conversation. Say "hey vesper" **once**; vesper says "Yes?" and keeps
+listening. Or say it all in one breath: "vesper, open excel". Then say what you want, one thing
+after another, in your own words, even while earlier things
+are still running: tasks run side by side, and vesper tells you what it did. One sentence can
+hold several tasks ("open excel and select a blank workbook", "before you open word, download
+the report"): vesper splits them and does them in order. Say "wait" to hold the newest task,
+"continue" to release it, "cancel" to drop it, "what are you doing" for a report, and "go to
+sleep" when you are done (two quiet minutes do the same); add "all" to mean every task. A small
+pill in the bottom-right corner shows whether vesper is listening, what it is working on, and the
+app in front; it never takes the focus from your app.
+
+Every spoken request does exactly what the same typed request does: the same gates, the same
+trace (entry point `voice`). Everything runs on this machine, and **the audio is never stored or
+sent**: only the transcribed words reach the trace. If vesper is unsure what it heard, it reads
+it back first. Anything that would act (open an app, press or type in one, change files) is read
+back with "Go ahead?": answer yes or no. **Anything irreversible or that always asks (deleting,
+publishing) is never confirmed by a spoken yes**: vesper declines it and you type it at the
+prompt. Nothing listens unless `vesper voice` is running.
+
+**You do not need exact commands.** When vesper's fast rules do not recognise a request, a model
+reads it and decides: run one of vesper's tools ("find a research paper about attention is all
+you need" searches arXiv), answer a question, act in the app in front, or simply reply ("okay",
+"thanks" start nothing). Typed requests get the same understanding.
+
+**Inside any app**, vesper reads the window the way a screen reader does (the names of its
+buttons, tabs, items and fields, through Windows UI Automation; never screenshots) and acts on
+what you mean: "select a workspace" on Excel's start screen clicks Blank workbook; "go to the
+insert tab", "type hello world", "press enter"; "can you see the screen" describes it. Every
+action is shown and asked about first. Typing refuses when the cursor is on a button or a tab
+rather than in a field. vesper cannot take a click or typing back: the app's own undo can.
+**What leaves your computer** for this: the request's words and, when it is about the app in
+front, that window's title and its controls' names (Excel's start screen lists your recent
+files), sent to the free Gemini or Groq models, through vesper's privacy gate; nothing rated
+personal is sent.
 
 ```powershell
-.venv\Scripts\pip.exe install -e ".[voice]"   # faster-whisper, openwakeword, sounddevice
+.venv\Scripts\pip.exe install -e ".[voice,desktop]"  # speech, and acting inside apps
 .venv\Scripts\vesper.exe voice setup          # the pinned speech-to-text model, once (145 MB)
 .venv\Scripts\vesper.exe voice check          # every pinned model file, and a microphone
-.venv\Scripts\vesper.exe voice                # listen until Ctrl+C
+.venv\Scripts\vesper.exe voice tune           # measure your wake word and room, once
+.venv\Scripts\vesper.exe voice                # the conversation, until Ctrl+C
+.venv\Scripts\vesper.exe voice --single       # the wake word before every request
+.venv\Scripts\vesper.exe voice --no-spotting  # wake only on the wake-word model
 .venv\Scripts\vesper.exe voice bench          # how spoken golden requests route (synthetic)
 ```
+
+If "hey vesper" is hard to trigger, run `vesper voice tune`: it listens to your room for six
+seconds and to your wake word five times, and sets how easily vesper wakes and how quietly you
+may speak (saved in `data/voice/settings.json`).
 
 The wake-word models are placed by hand in `tools/models/wakeword/` (`SOURCE.txt` there lists
 each file's hash); every model file is checked against its pinned hash before it is loaded.

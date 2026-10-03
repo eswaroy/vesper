@@ -1,0 +1,87 @@
+# ui.type_text — type the person's words into the app named or the app in front (2026-10-03,
+# the owner's request to work inside the open application). The window is brought to the front
+# and the words are sent as keystrokes to where its focus is; a brace is typed as itself. Tier
+# 3 (Windows UI Automation's SendKeys); never a shell, never a macro. Handler:
+# capabilities/actions/ui.py.
+id: ui.type_text
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Type the given words into the application on screen, where its cursor is
+  mood: instruction
+  # Offered only when the words type something: "type X", "dictate X".
+  needs: [text]
+  examples:
+    - type hello world
+    - type "Dear team" in word
+    - type the total in excel
+    - dictate thanks for your help
+  triggers:
+    # Typing into a named file or cell is fs.write_text's or xlsx.set_cell's (they edit the
+    # file itself); this types into the open application.
+    # Never "type" as a noun ("type hints in python", "type of file") and never a request to
+    # write something ("type up a cover letter"): those are questions and requests for text.
+    - regex: '^\s*(?:please\s+)?(?:type|key\s+in|dictate)\s*:?\s+(?!(?:of|up|out|me|us|hints?|hinting|check\w*|cast\w*|conversion|coercion|inference|errors?|annotations?|safe\w*|system|alias\w*|definitions?|vs|versus|script)\b)(?!.*\b(?:file|cell|spreadsheet)\b)(?!.*\.(?:txt|md|xlsx?|docx?|csv)\b)\S'
+  anti_triggers:
+    - regex: '\b(?:into|in)\s+(?:a\s+|the\s+)?(?:new\s+)?(?:file|cell)\b|\.(?:txt|md|xlsx?|docx?|csv|pptx?)\b'
+    # Words to be written, not typed as said: "type a cover letter for ...", "type up an email".
+    - regex: '^\s*(?:please\s+)?(?:type|dictate|key\s+in)\s+(?:up\s+|out\s+)?(?:me\s+|us\s+)?(?:a|an|some|my)\s+(?:\w+\s+){0,2}(?:letter|email|e-mail|essay|summary|paragraph|poem|story|article|report|message|reply|response|code|program|script|function|outline|draft|speech|bio|resume|description)\b'
+  anti_examples:
+    - what type of file is this
+    - write hello into a new file notes.txt
+    - how do I type faster
+    - add the line thanks to letter.docx
+    - change cell B2 in budget.xlsx to 50
+    - type up a cover letter for a data analyst job
+    - type hints in python explained
+    - type a short email to my landlord about the rent
+
+input_schema:
+  type: object
+  required: [text]
+  properties:
+    text:
+      type: string
+      source: typed_text_in_request  # quoted, or what follows "type" up to "in <app>"
+    app:
+      type: string
+      source: ui_app_in_request
+      default: ""
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    done: {type: array, display: acted}
+    skipped: {type: array, display: skipped}
+
+preconditions: []
+
+side_effects: APP_STATE  # keystrokes into a running application; it saves nothing by itself
+reversible: false        # vesper cannot untype; the application's own undo (Ctrl+Z) can
+confirmation: CONFIRM
+requires_network: false
+requires_secrets: []
+
+# Not yet measured live on the owner's machine: SendKeys types ~5 ms a character plus the
+# window activation (~0.3 s). Estimated, and marked as such.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 800
+  latency_ms_p95: 20000
+  runs_local: true
+
+verifier:
+  - app_action_done
+
+smoke_test:
+  fixture: tests/fixtures/organise_sample
+  expect: {planned: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.ui:type_text
+  sandbox: false
+  timeout_s: 60

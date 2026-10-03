@@ -138,6 +138,12 @@ def named_in_request(spec: Any, name: str, text: str) -> bool:
         names = set(_FILE_NAME_TOKEN.findall(text))
         allowed = {str(choice) for choice in prop.get("enum", [])}
         return any(not allowed or value in allowed for value in _formats_in(text, names).values)
+    if source == "ui_target_in_request":  # ui.click: a pressing verb and something after it
+        return _UI_VERB.match(_app_split(text)[0]) is not None
+    if source == "typed_text_in_request":  # ui.type_text: a typing verb and the words
+        return _TYPE_VERB.match(_app_split(text)[0]) is not None
+    if source == "office_app_in_request":  # office.new_document: an Office app named (two ask)
+        return any(pattern.search(text) for pattern, _ in _OFFICE_WORDS)
     return True  # not a words-only source: never used to hide a capability
 
 
@@ -213,6 +219,19 @@ def _value_for(
 
     if source == "post_in_request":
         return _post_text(name, text)
+
+    if source == "ui_target_in_request":
+        return _ui_target(name, text)
+
+    if source == "ui_app_in_request":
+        app = _ui_app(text)
+        return app, (f"{name}: {app!r}" if app else ""), ""
+
+    if source == "typed_text_in_request":
+        return _typed_text(name, text)
+
+    if source == "office_app_in_request":
+        return _office_app(name, text)
 
     if source == "choice_in_request":
         return _choice(name, prop, text)
@@ -458,6 +477,98 @@ def _content(name: str, text: str) -> tuple[Any, str, str]:
         if body:
             return body, f"{name}: {body!r}", ""
     return None, "", f"the request does not say what text to write ({name})"
+
+
+# ------------------------------------------------ acting in the app on screen (2026-10-03)
+# "click the Blank workbook", "select Insert tab in excel", "press OK": the control's name is
+# what follows the verb, without articles, a trailing control word, or "in <app>".
+_UI_VERB = re.compile(
+    r"^\s*(?:please\s+)?(?:can\s+you\s+)?(?:click|tap|press|hit|select|choose|pick)\s+(?:on\s+)?"
+    r"(?:the\s+|a\s+|an\s+)?(.+?)\s*[.!]?\s*$",
+    re.IGNORECASE | re.DOTALL,
+)
+# The last "in/into/on <app>" (greedy prefix): "type meet me in the park in word" names Word.
+_UI_IN_APP = re.compile(
+    r"^(.*\S)\s+(?:in|into|on|inside|within)\s+(?:the\s+)?([a-z][\w .-]{1,30}?)"
+    r"(?:\s+(?:app|window|application))?$",
+    re.IGNORECASE | re.DOTALL,
+)
+_UI_KIND = re.compile(
+    r"\s+(?:button|tab|link|option|menu|item|icon|checkbox|check box|box|entry)$", re.IGNORECASE
+)
+# Single quotes count only as quotes, never as apostrophes ("type don't stop, it's fine").
+_QUOTED_ANY = re.compile(r'"([^"]+)"|“([^”]+)”|(?:^|(?<=\s))\'([^\']+)\'(?=$|[\s.,!?;:])')
+
+
+def _app_split(text: str) -> tuple[str, str]:
+    """(the words before "in <app>", vesper's key for the app) when the request ends by naming
+    an app vesper knows; else (the words, "") and the step acts on the app in front."""
+    from vesper.capabilities.actions.desktop import APP_OF_EXE, app_key
+
+    words = text.strip().rstrip(".!").strip()
+    found = _UI_IN_APP.match(words)
+    if found:
+        key = app_key(found.group(2).strip())
+        if key in set(APP_OF_EXE.values()):
+            return found.group(1).strip(), key
+    return words, ""
+
+
+def _ui_app(text: str) -> str:
+    """The app a request names ("in excel"), as vesper's key for it; "" for the app in front."""
+    return _app_split(text)[1]
+
+
+def _ui_target(name: str, text: str) -> tuple[Any, str, str]:
+    quoted = [next(g for g in m.groups() if g) for m in _QUOTED_ANY.finditer(text)]
+    if len(quoted) == 1:
+        return quoted[0].strip(), f"{name}: {quoted[0].strip()!r}", ""
+    found = _UI_VERB.match(_app_split(text)[0])
+    if not found:
+        return None, "", f"the request does not say what to click ({name})"
+    target = _UI_KIND.sub("", found.group(1).strip()).strip()
+    if not target:
+        return None, "", f"the request does not say what to click ({name})"
+    return target, f"{name}: {target!r}", ""
+
+
+# "type hello world", "type 'Dear team' in word", "enter 42 in excel": quoted, or what follows
+# the verb up to "in/into <app>".
+_TYPE_VERB = re.compile(
+    r"^\s*(?:please\s+)?(?:type|enter|key\s+in|dictate)\s*:?\s+(?:out\s+)?(.+?)\s*$",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _typed_text(name: str, text: str) -> tuple[Any, str, str]:
+    quoted = [next(g for g in m.groups() if g) for m in _QUOTED_ANY.finditer(text)]
+    if len(quoted) == 1:
+        return quoted[0], f"{name}: {quoted[0]!r}", ""
+    found = _TYPE_VERB.match(_app_split(text)[0])
+    if not found:
+        return None, "", f"the request does not say what to type ({name})"
+    body = found.group(1).strip()
+    return (body, f"{name}: {body!r}", "") if body else (
+        None, "", f"the request does not say what to type ({name})")  # fmt: skip
+
+
+# "a blank workbook" is Excel, "a new document" Word, "a blank presentation" PowerPoint.
+_OFFICE_WORDS = (
+    (re.compile(r"\b(?:excel|workbook|spreadsheet|sheet)\b", re.IGNORECASE), "excel"),
+    (re.compile(r"\b(?:powerpoint|presentation|slide\s*deck|deck|slides)\b", re.IGNORECASE),
+     "powerpoint"),
+    (re.compile(r"\b(?:word|document|doc)\b", re.IGNORECASE), "word"),
+)  # fmt: skip
+
+
+def _office_app(name: str, text: str) -> tuple[Any, str, str]:
+    found = {app for pattern, app in _OFFICE_WORDS if pattern.search(text)}
+    if len(found) == 1:
+        app = found.pop()
+        return app, f"{name}: {app}", ""
+    if len(found) > 1:
+        return None, "", f"{AMBIGUOUS} Office application ({name}): " + ", ".join(sorted(found))
+    return None, "", f"the request does not say Excel, Word or PowerPoint ({name})"
 
 
 # ------------------------------------------------ the words of a public post (Phase 4)

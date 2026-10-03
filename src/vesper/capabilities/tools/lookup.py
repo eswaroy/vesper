@@ -149,12 +149,45 @@ def _short(text: str | None, width: int) -> str:
 
 
 # ------------------------------------------------------------------ arXiv
-def arxiv_search(query: str, max_results: int = 10, client=None, resolve=None) -> dict[str, Any]:
-    """Papers on arXiv matching every word of ``query``, most relevant first."""
+# arXiv's search engine drops these words, so requiring one ("all:is") matches nothing: "attention
+# is all you need" found 0 papers (the owner's request, 2026-10-03).
+_ARXIV_STOPWORDS = frozenset({
+    "a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "if", "in", "into", "is", "it",
+    "no", "not", "of", "on", "or", "such", "that", "the", "their", "then", "there", "these",
+    "they", "this", "to", "was", "will", "with",
+})  # fmt: skip
+ARXIV_PAUSE_S = 3.0  # arXiv asks programs for at most one request every three seconds
+
+
+def arxiv_search(
+    query: str, max_results: int = 10, client=None, resolve=None, pause: Any = None
+) -> dict[str, Any]:
+    """Papers on arXiv for ``query``, most relevant first (1.1.0, 2026-10-03).
+
+    First the words as a phrase in a title or an abstract: a paper named in full is found
+    first ("attention is all you need" -> Attention Is All You Need), and a topic's phrase finds
+    papers about it. Only when nothing has the phrase, a second request (after arXiv's three
+    seconds) for every word but the ones arXiv ignores. ``matched`` says which it was."""
+    import time
+
     _check_words(query, "export.arxiv.org")
+    words = _words(query)
+    phrase = " ".join(words)
+    items, url = _arxiv_feed(f'ti:"{phrase}" OR abs:"{phrase}"', max_results, client, resolve)
+    matched = "the words as a phrase, in a title or an abstract"
+    if not items and len(words) > 1:
+        kept = [word for word in words if word.lower() not in _ARXIV_STOPWORDS] or words
+        (pause or time.sleep)(ARXIV_PAUSE_S)
+        terms = " AND ".join(f"all:{word}" for word in kept)
+        items, url = _arxiv_feed(terms, max_results, client, resolve)
+        matched = "every word: " + " ".join(kept)
+    return _results(query, "arxiv", items, url) | {"matched": matched}
+
+
+def _arxiv_feed(terms: str, max_results: int, client, resolve) -> tuple[list[dict[str, Any]], str]:
+    """One arXiv API request: the papers in its feed, and the address asked."""
     from lxml import etree
 
-    terms = " AND ".join(f"all:{word}" for word in _words(query))
     params = {"search_query": terms, "start": 0, "max_results": _limit(max_results),
               "sortBy": "relevance", "sortOrder": "descending"}  # fmt: skip
     url = f"{ARXIV}?{urlencode(params)}"
@@ -182,7 +215,7 @@ def arxiv_search(query: str, max_results: int = 10, client=None, resolve=None) -
             "published": published,
             "summary": _short(entry.findtext(f"{_ATOM}summary"), 300),
         })  # fmt: skip
-    return _results(query, "arxiv", items, url)
+    return items, url
 
 
 # ------------------------------------------------------------------ Hugging Face
