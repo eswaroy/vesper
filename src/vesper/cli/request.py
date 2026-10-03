@@ -227,6 +227,12 @@ def _add_arguments(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="ask a model again rather than reuse an earlier answer from the cache",
     )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="work as if there were no network: nothing networked is offered, and a question "
+        "goes to the local model only (vesper also notices on its own when Windows is offline)",
+    )
     parser.set_defaults(handler=cmd_request)
 
 
@@ -258,6 +264,7 @@ def cmd_request(args: argparse.Namespace) -> int:
                 deliver_to=deliver_to,
                 pre_approved=args.yes,
                 fresh=args.fresh,
+                offline=True if getattr(args, "offline", False) else None,
             )
             if outcome.status == "queued":
                 # Long work, queued once confirmed: this command waits for it in the
@@ -322,6 +329,7 @@ def run_in_session(
     answerer: Any = None,
     fresh: bool = False,
     entry_point: str | None = None,
+    offline: bool | None = None,
 ) -> Any:
     """Hand one request to the request path with a loaded session's parts.
 
@@ -362,6 +370,8 @@ def run_in_session(
         triage=getattr(session, "triage", None),
         jobs=getattr(session, "jobs", None),
         understand=UNDERSTAND,
+        corpus=getattr(session, "corpus", None),
+        offline=offline,
     )
 
 
@@ -520,6 +530,12 @@ def _report_model(outcome: Any, note: Any, short: str) -> int:
     from vesper.cli.ask import PRIVACY_NOTE, _summary
 
     answer = outcome.answer
+    found = getattr(outcome, "grounded", None)
+    if outcome.status == "answered" and found is not None:  # from the owner's files
+        where = "on this machine" if found.local else found.call.result.config.executed_id
+        note(f"-- from {len(found.sources)} excerpt(s) of your files, answered by {where} | "
+             f"trace {short}")  # fmt: skip
+        return 0
     if outcome.status == "answered" and answer is None:  # served from the answer cache
         print(flush=True)
         note(

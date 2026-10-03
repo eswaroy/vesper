@@ -267,6 +267,16 @@ Indexing is about 11 chunks a second on this laptop's CPU (a 3,700-chunk folder 
 the first time and 50 ms the next). `vesper "reindex my files"` and the `corpus.nightly_reindex`
 trigger run the same incremental update.
 
+Then ask about them, the way you would ask a colleague: `vesper "what did I decide about the
+cache threshold in vesper"`. When your files have something close to the question, the answer
+is written from excerpts of them and cites each one (file, heading, page); if they turn out not
+to hold it, you get an ordinary answer. Text from a folder you marked `--local-only`, or anything
+personal, is only ever shown to the local model. Saying "in my notes" or "my files" always looks.
+`vesper trace` shows which excerpts were used and why (a FILES block).
+
+Offline, vesper notices on its own (or add `--offline`): anything that needs the network is not
+offered, and questions go to the local model only.
+
 ## Triggers: vesper acting on events
 
 A trigger watches for something (a new file in a folder, a time of day, a webhook from an editor)
