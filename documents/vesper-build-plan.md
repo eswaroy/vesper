@@ -164,6 +164,34 @@ The parts worth keeping became these seven additions. None changes a phase, an e
 
 **Fix:** `vesper compare` asks each model the same question, shows the answers blind and in a random order, and records the person's pick on each answer's trace; `vesper models --results` reads them back. It refuses aliases, runs the same sensitivity gate as `ask`, and changes no pin. The Phase 3 model registry and admission gate take those verdicts as their evidence, so a change of default is decided by a number from the owner's own questions.
 
+### Revision 5 (2026-10-04) — "make vesper feel like Jarvis," and the hardware that actually exists
+
+> **Status: applied** to `personal-ai-layer-complete-plan.md` as Revision 5, marked *(rev 5)*. It came from the owner's request, after a review of the whole build, to implement everything from a "world-class personal assistant" recommendation list that could be done now, and to place the rest in its phase. None changes an invariant or an exit criterion.
+
+### A20. The header described a laptop that no longer exists
+
+**Found:** the plan's header still named the original ASUS Zenbook Duo UX482 (i7-1165G7, Iris Xe only). The machine changed accounts in September (`documents/phase-2-state-of-the-build.md`); every measurement since — including a real local model rung running at 40 tok/s on an actual GPU — was taken on a different machine the header never named, which makes "why local generation is capped at 1.5B" (§12) read as still true when it is now the *other* laptop's answer.
+
+**Fix:** the header now names the real hardware (i7-1195G7, NVIDIA MX450 2 GB, Iris Xe), and §12 says plainly that its 1.5B analysis is the right answer for a machine with no discrete GPU, kept as the reasoning record, not a live constraint on this one.
+
+### A21. Five of the owner's own recommendations were buildable now, inside Phase 4
+
+**Found:** the owner, asked for ideas to make vesper feel like a world-class assistant, got a list back and asked for everything on it that did not need a later phase's data or machinery. Five items needed nothing new: no capability class, no model, no phase's exit criterion.
+
+**Fix:** built directly on `phase-4` (full detail in `documents/phase-4-state-of-the-build.md`, Phase 4's table below): one persona preamble on every model answer; the laptop's power state named on a slow capability's confirmation; a morning briefing from stores that already exist; the on-screen pill showing the plan before "Go ahead?"; a stale speech backlog cleared on "cancel" or "go to sleep". One further item — listening for the wake word *during* vesper's own speech, for true barge-in — was **declined and recorded as open**: it means scoring the wake-word model on vesper's own voice through the microphone, a path the tuned false-wake rate has never been measured against, and invariant 8 does not bend for a recommendation just because it was asked for.
+
+### A22. The local tier was gated to Phase 5; the owner built it the same day
+
+**Found:** §12 (rev 2) gated the local model tier on Phase 5 and on trace evidence of CRITICAL volume. The owner, mid-session, said to build it now, with the llama.cpp they already had.
+
+**Fix:** built as an explicit, recorded exception (the same pattern as the Phase 2 capability-expansion decisions): `core/local_llm.py`, llama.cpp's own server as a separate process, GPU/CPU/memory-bounded and watchdog-stopped, SHA-256-pinned files, never dispatching or acting on its own reading. Phase 5's table below marks it built, not gated; §12 keeps the 1.5B reasoning as the record for hardware without a discrete GPU.
+
+### A23. Four more recommendations belong in Phase 5, not before it
+
+**Found:** calendar awareness, a facts-and-preferences memory, answering about a picture, and OCR as a reading fallback were all real, well-scoped ideas — none buildable without Phase 5's own data or none safely built this early.
+
+**Fix:** placed in Phase 5's table below, each with the boundary that keeps it from drifting into something bigger (calendar read-only before any write; the memory additive-only and explicit-only; image Q&A never driving a click; OCR never acting from a coordinate). The already-written `documents/local-models-analysis.md` supplies the candidate models for three of the four.
+
 ---
 
 ## Part B — Week 0: before you write any Vesper code
@@ -435,10 +463,11 @@ The hand-correction of 1000 labels is *"roughly four hours and the highest-lever
 | 7 | Tray daemon and hotkey ⟵ *rev 4* | The warm process made permanent |
 | 8 | Downloads and clones as jobs ⟵ *rev 4* | Hugging Face models and adapters (through the admission gate), GitHub repositories |
 | 9 | Publish to one platform ⟵ *rev 4* | ALWAYS_CONFIRM ACTION; exact text and destination shown; nothing autonomous |
+| 10 | Five "feel like Jarvis" items ⟵ *rev 5* | One persona preamble on every model answer; the laptop's power state named on a slow confirmation; a morning briefing, typed or spoken; the on-screen pill shows the plan before "Go ahead?"; "cancel"/"go to sleep" clear a stale speech backlog. A sixth (barge-in during vesper's own speech) is declined, recorded as open: unmeasured against the tuned false-wake rate |
 
 Every number the explorer prints should come from a **column**, never a re-computation. If it has to re-run something to explain a decision, a field is missing from the schema.
 
-**Progress** (branch `phase-4`, running handover `documents/phase-4-state-of-the-build.md`): deliverable 5, the trace explorer, is built first because every later deliverable is debugged with it; it found one missing field (migration 10, `decision_detail`). Deliverable 4, the session layer, is built (read from the trace store; no model fallback). Deliverable 3, the job queue, is built (2 workers, recovery, cancel down to the sandbox, toast). Deliverables 1-2, the trigger bus and the seven starter triggers, are built: every safety property enforced and tested, all seven disabled and NOTIFY_ONLY, four planned. The exit scenario is built and demonstrated on a scratch folder: `pdf.index_and_rename` ("indexed" = catalogued in the trace until Phase 5) fired by `downloads.new_pdf`, renamed unattended, undone, explained; off on the owner's machine until they enable it. Downloads and clones run as jobs (Hugging Face safetensors at an exact commit, hash-checked; GitHub clones as the first queued ACTION). Voice is built: wake word, local speech-to-text, SAPI replies, entry point `voice`; the gate declines IRREVERSIBLE and ALWAYS_CONFIRM from speech and makes every spoken dispatch ask with the words read back (the voice bench found mis-hearings the transcription's confidence does not flag). The tray daemon and hotkey are built: `vesper tray` holds one warm session (a request thread owns it), a prompt window, the trigger kill switch in its menu and voice on demand; the hotkey is `RegisterHotKey`, registered only by the tray for an enabled trigger, and opens the window on what was copied. Publishing to one platform is built: `social.post_bluesky` (the owner chose Bluesky), IRREVERSIBLE and ALWAYS_CONFIRM, exactly the person's words, checked by the egress gate at NORMAL, read back after posting; never autonomous. The confirmation surface is one table per entry point that the gate reads (unknown entry points fail closed). All of Phase 4 is built; the exit's last steps are the owner's.
+**Progress** (branch `phase-4`, running handover `documents/phase-4-state-of-the-build.md`): deliverable 5, the trace explorer, is built first because every later deliverable is debugged with it; it found one missing field (migration 10, `decision_detail`). Deliverable 4, the session layer, is built (read from the trace store; no model fallback). Deliverable 3, the job queue, is built (2 workers, recovery, cancel down to the sandbox, toast). Deliverables 1-2, the trigger bus and the seven starter triggers, are built: every safety property enforced and tested, all seven disabled and NOTIFY_ONLY, four planned. The exit scenario is built and demonstrated on a scratch folder: `pdf.index_and_rename` ("indexed" = catalogued in the trace until Phase 5) fired by `downloads.new_pdf`, renamed unattended, undone, explained; off on the owner's machine until they enable it. Downloads and clones run as jobs (Hugging Face safetensors at an exact commit, hash-checked; GitHub clones as the first queued ACTION). Voice is built: wake word, local speech-to-text, SAPI replies, entry point `voice`; the gate declines IRREVERSIBLE and ALWAYS_CONFIRM from speech and makes every spoken dispatch ask with the words read back (the voice bench found mis-hearings the transcription's confidence does not flag). The tray daemon and hotkey are built: `vesper tray` holds one warm session (a request thread owns it), a prompt window, the trigger kill switch in its menu and voice on demand; the hotkey is `RegisterHotKey`, registered only by the tray for an enabled trigger, and opens the window on what was copied. Publishing to one platform is built: `social.post_bluesky` (the owner chose Bluesky), IRREVERSIBLE and ALWAYS_CONFIRM, exactly the person's words, checked by the egress gate at NORMAL, read back after posting; never autonomous. The confirmation surface is one table per entry point that the gate reads (unknown entry points fail closed). All of Phase 4 is built; the exit's last steps are the owner's. Deliverable 10 (rev 5) landed afterward, on the same branch: five small, measured additions, none changing which capability or model is chosen.
 
 **Exit:** A new PDF in Downloads is handled unattended, and you can explain exactly why any decision was made.
 
@@ -456,7 +485,11 @@ Every number the explorer prints should come from a **column**, never a re-compu
 | 6 | Retrieval-necessity classifier | Skip retrieval where ablation shows it does not help |
 | 7 | Offline mode | Auto-detect, registry filtering, clear messaging |
 | 9 | Taught papers and your own writing ⟵ *rev 4* | Retrievable from the corpus |
-| 8 | **Local 1.5B — if justified** ⟵ *gated* | Build only if traces show privacy-CRITICAL volume (A5) |
+| 8 | ~~Local 1.5B — if justified (gated)~~ **built early** ⟵ *rev 5* | The owner's decision, 2026-10-04: Qwen3.5-2B via llama.cpp's own server (`core/local_llm.py`), GPU-first with a measured step-down ladder, memory- and temperature-watchdogged, SHA-256-pinned. Answers after Gemini and Groq; the only rung that may answer HIGH/CRITICAL. Measured 40 tok/s on the real GPU |
+| 10 | Calendar, read-only ⟵ *rev 5* | NORMAL sensitivity, no write; the foundation for anything proactive. `calendar.create_event` stays a separately-gated write, second wave |
+| 11 | A small facts-and-preferences memory ⟵ *rev 5* | Additive-only, written only on an explicit "remember that…"; not the corpus, not an inference |
+| 12 | Passive image Q&A ⟵ *rev 5* | Answers about a given picture; never drives a click from a pixel (not the banned vision-GUI-agent) |
+| 13 | OCR as a screen-reading fallback ⟵ *rev 5* | Granite-Docling-258M, used only when UI Automation finds nothing; still never acts from a coordinate |
 
 **Exit:** *"What did I decide about X in that project"* returns the right answer from your own files.
 
