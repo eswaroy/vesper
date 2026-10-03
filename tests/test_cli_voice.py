@@ -125,3 +125,14 @@ def test_no_microphone_is_an_error_and_the_workers_stop(wired, monkeypatch):
     ran, speaker = wired
     assert ran == [] and speaker.closed
     assert threading.active_count() <= before + 1  # the speech thread has ended, workers too
+
+
+# ------------------------------------------------------------------ the indicator (2026-10-04)
+def test_a_confirming_step_shows_its_plan_on_the_pill_then_clears_it():
+    """Full end-to-end coverage needs a real Tk window or a hand-built GateDecision for every
+    attribute `print_gate` and `spoken_plan` read; the wiring itself is the thing to pin."""
+    import inspect
+
+    source = inspect.getsource(voice_cli._converse)
+    assert 'indicator.set_state("confirming", talk.spoken_plan(gate))' in source
+    assert "indicator.set_tasks(runner.active())" in source  # clears it once the step is done

@@ -23,7 +23,16 @@ active task after its current step (a step in flight is not torn in half); "cont
 "... all" / "... everything" applies to every task.
 
 **Speech** goes through one queue (``SpeechQueue``), so replies never talk over each other;
-while vesper speaks, the microphone's blocks are dropped (it never hears itself).
+while vesper speaks, the microphone's blocks are dropped (it never hears itself). "cancel" and
+"go to sleep" also clear whatever is still queued but not yet spoken (``SpeechQueue.interrupt``):
+the person is not held through a now-stale backlog of status lines. **What this does not do**
+(2026-10-04, considered and declined): interrupt a sentence already in progress, or listen for
+the wake word *during* vesper's own speech. SAPI's ``Speak()`` (``core/speech.Speaker``) has no
+mid-utterance cancel to call. Scoring the wake word on muted frames would mean scoring vesper's
+own voice coming back through the microphone — a path the measured, tuned false-wake rate
+(``documents/phase-4-state-of-the-build.md`` 4.8/4.13) has never been run against; shipping it
+without a live mic/speaker measurement risks the exact regression that tuning exists to prevent.
+It stays open, gated on the owner trying it live and measuring the false-wake rate first.
 
 **Questions** a task asks (the confirmation gate's "Go ahead?", which of two capabilities)
 go through ``QuestionBox``: spoken, and the next thing the person says answers them instead of
@@ -90,6 +99,12 @@ _STATUS = re.compile(
     r"^(?:what are you doing|what'?s happening|status|what'?s left|"
     r"are you (?:done|finished|still working)|how(?:'s| is) it going)\b"
 )
+# "What happened while I was away" — distinct from _STATUS, which is about a task running
+# right now. The owner's "it should feel like Jarvis" list, 2026-10-04.
+_BRIEFING = re.compile(
+    r"^(?:give me (?:a |the )?briefing|what(?:'s| is) (?:the )?brief(?:ing)?|"
+    r"any updates|catch me up|what did i miss|brief me)\b"
+)
 _EVERY = re.compile(r"\b(?:all|everything)\b")
 # "okay", "thanks": an acknowledgement, never a task (the owner, 2026-10-03: "it thinks okay is a
 # command"). With no question waiting, nothing is run and nothing is said back.
@@ -112,7 +127,8 @@ def control_of(text: str) -> str | None:
     """ "sleep", "pause", "resume", "cancel", "status", or None for a task."""
     said = normal(text)
     for name, pattern in (("sleep", _SLEEP), ("pause", _PAUSE), ("resume", _RESUME),
-                          ("cancel", _CANCEL), ("status", _STATUS)):  # fmt: skip
+                          ("cancel", _CANCEL), ("status", _STATUS),
+                          ("briefing", _BRIEFING)):  # fmt: skip
         if pattern.match(said):
             return name
     return None
@@ -184,6 +200,27 @@ class SpeechQueue:
         if self._thread is not None:
             self._lines.put(None)
             self._thread.join(5.0)
+
+    def interrupt(self) -> int:
+        """Drop every queued line not yet started speaking; returns how many.
+
+        The line already in progress finishes on its own — SAPI's ``Speak()`` has no cancel
+        of its own (``core/speech.Speaker``), so a half-said sentence is not attempted. What
+        this buys: when several lines are queued (a few tasks reporting at once), the person
+        is not held through all of them once something clears the backlog.
+        """
+        dropped = 0
+        while True:
+            try:
+                item = self._lines.get_nowait()
+            except queue.Empty:
+                return dropped
+            if item is None:  # close() was called too: put its sentinel back, never swallow it
+                self._lines.put(None)
+                return dropped
+            _, done = item
+            done.set()  # a say_and_wait() caller must not hang on a line that will never speak
+            dropped += 1
 
 
 # ------------------------------------------------------------------ asking
@@ -669,6 +706,7 @@ class Conversation:
     def sleep(self, said: str = "") -> None:
         self.awake = False
         self.show("sleeping", "")
+        self.speech.interrupt()  # going to sleep: no point finishing a now-stale backlog
         if said:
             self.speech.say(said)
 
@@ -693,11 +731,14 @@ class Conversation:
             self.speech.say(f"Continuing {self._names(released)}." if released
                             else "Nothing is on hold.")  # fmt: skip
         elif control == "cancel":
+            self.speech.interrupt()  # cancelling: whatever is still queued is now stale
             dropped = runner.cancel(every)
             self.speech.say(f"Cancelling {self._names(dropped)}." if dropped
                             else "Nothing is running to cancel.")  # fmt: skip
         elif control == "status":
             self.speech.say(runner.status())
+        elif control == "briefing":
+            self.speech.say(self._briefing())
         else:
             busy = bool(runner.active())
             runner.submit(text, unsure=confidence < READ_BACK_BELOW)
@@ -708,3 +749,14 @@ class Conversation:
         if len(tasks) > 1:
             return f"{len(tasks)} tasks"
         return f"'{tasks[0].words}'" if tasks else "it"
+
+    @staticmethod
+    def _briefing() -> str:
+        """What happened since the last briefing (or the last day), spoken aloud. Counts
+        only, the same stores ``vesper briefing`` reads; marks itself given either way."""
+        from vesper.cli import briefing as briefing_cli
+
+        since = briefing_cli.last_briefing() or (time.time() - briefing_cli.DEFAULT_LOOKBACK_S)
+        report = briefing_cli.gather(since)
+        briefing_cli.mark_given()
+        return briefing_cli.render(report, spoken=True)

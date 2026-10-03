@@ -11,6 +11,7 @@ import sys
 from vesper import __version__
 from vesper.cli import analyze as analyze_cli
 from vesper.cli import ask as ask_cli
+from vesper.cli import briefing as briefing_cli
 from vesper.cli import cache as cache_cli
 from vesper.cli import capabilities as capabilities_cli
 from vesper.cli import compare as compare_cli
@@ -52,6 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", metavar="<command>")
     analyze_cli.register(subparsers)
     ask_cli.register(subparsers)
+    briefing_cli.register(subparsers)
     cache_cli.register(subparsers)
     capabilities_cli.register(subparsers)
     compare_cli.register(subparsers)

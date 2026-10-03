@@ -1,0 +1,251 @@
+"""``vesper briefing`` — what happened since you were last here, in one glance (2026-10-04,
+the owner's "it should feel like Jarvis" list: a morning briefing).
+
+    vesper briefing                     since the last briefing (or 24 hours, the first time)
+    vesper briefing --since 2026-10-03  since a point in time instead
+
+Every number here already has a column or a store of its own: requests (the trace store),
+jobs (``jobs/queue.py``), triggers (``triggers/store.py``), model spend (``cli/cost.py``).
+This reads them and writes nothing to any of them — it only remembers, in one small file,
+*when* the last briefing was given, so the next one knows where to start.
+
+**Counts only, like ``vesper usage`` and ``vesper cost``, never like ``vesper gaps``.** The
+wish list's own command prints what you asked for and the gate it did not clear, because you
+asked it to; a briefing speaks or prints unprompted (at a conversation's wake, when the tray
+opens), so it never carries a word of your own requests — only how many landed where.
+"""
+
+import argparse
+import json
+import time
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from vesper.cli.console import tolerant_stdout
+
+DEFAULT_LOOKBACK_S = 24 * 60 * 60.0  # the first briefing ever: the last day
+
+
+def register(subparsers: Any) -> None:
+    parser = subparsers.add_parser(
+        "briefing",
+        help="what happened since you were last here: jobs, triggers, cost, counts only",
+        description="A short digest from the stores vesper already keeps: pending and "
+        "finished jobs, trigger firings, model spend against the budget, and how many "
+        "requests landed on the wish list. Counts only, never the words of a request.",
+    )
+    parser.add_argument(
+        "--since", metavar="DATE", help="an ISO date/time instead of the last briefing"
+    )
+    parser.add_argument("--json", action="store_true", help="machine-readable")
+    parser.set_defaults(handler=_run)
+
+
+@dataclass(slots=True)
+class Briefing:
+    since: float
+    requests: int = 0
+    did_work: int = 0
+    failed: int = 0
+    jobs_active: int = 0
+    jobs_done: int = 0
+    jobs_failed: int = 0
+    trigger_firings: int = 0
+    triggers_fired: tuple[str, ...] = ()
+    wish_list: int = 0
+    month_to_date_usd: float = 0.0
+    monthly_cap_usd: float = 0.0
+    used_pct: float = 0.0
+
+    @property
+    def quiet(self) -> bool:
+        """Nothing happened: the briefing is "all quiet", not an empty report."""
+        return not (self.requests or self.jobs_active or self.jobs_done or self.trigger_firings)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "since": datetime.fromtimestamp(self.since).isoformat(timespec="seconds"),
+            "requests": self.requests,
+            "did_work": self.did_work,
+            "failed": self.failed,
+            "jobs_active": self.jobs_active,
+            "jobs_done": self.jobs_done,
+            "jobs_failed": self.jobs_failed,
+            "trigger_firings": self.trigger_firings,
+            "triggers_fired": list(self.triggers_fired),
+            "wish_list": self.wish_list,
+            "month_to_date_usd": round(self.month_to_date_usd, 4),
+            "monthly_cap_usd": self.monthly_cap_usd,
+            "used_pct": round(self.used_pct, 1),
+        }
+
+
+def build(since: float, *, trace_conn: Any, jobs: Any, triggers: Any, cost_rows: Any,
+          budget: Any) -> Briefing:  # fmt: skip
+    """Pure over what its callers already read: no store is opened here."""
+    from vesper.cli import cost as cost_cli
+    from vesper.eval.usage import _kind
+
+    requests = did_work = failed = 0
+    if trace_conn is not None:
+        for _, outcome, _latency in trace_conn:
+            requests += 1
+            kind = _kind(outcome)
+            did_work += kind == "did_work"
+            failed += kind == "failed"
+
+    active = [job for job in jobs if job.state.value in ("PENDING", "RUNNING")]
+    finished = [job for job in jobs if job.finished_at and job.finished_at >= since]
+    jobs_done = sum(1 for job in finished if job.state.value == "DONE")
+    jobs_failed = sum(1 for job in finished if job.state.value == "FAILED")
+
+    fired = sorted({run["trigger_id"] for run in triggers})
+
+    report = cost_cli.build(cost_rows, since, budget)
+
+    return Briefing(
+        since=since, requests=requests, did_work=did_work, failed=failed,
+        jobs_active=len(active), jobs_done=jobs_done, jobs_failed=jobs_failed,
+        trigger_firings=len(triggers), triggers_fired=tuple(fired),
+        month_to_date_usd=report.total.usd, monthly_cap_usd=budget.monthly_usd_cap,
+        used_pct=report.used_pct,
+    )  # fmt: skip
+
+
+def render(briefing: Briefing, *, spoken: bool = False) -> str:
+    """The typed report, or (``spoken``) the handful of sentences worth saying aloud."""
+    since = datetime.fromtimestamp(briefing.since).strftime("%a %H:%M")
+    if briefing.quiet:
+        return "All quiet since " + since + "." if spoken else f"Nothing since {since}."
+    parts = []
+    if briefing.requests:
+        parts.append(f"{briefing.requests} request(s), {briefing.did_work} did work")
+        if briefing.failed:
+            parts.append(f"{briefing.failed} failed")
+    if briefing.jobs_active:
+        parts.append(f"{briefing.jobs_active} job(s) still running")
+    if briefing.jobs_done or briefing.jobs_failed:
+        parts.append(f"{briefing.jobs_done} job(s) finished" + (
+            f", {briefing.jobs_failed} failed" if briefing.jobs_failed else ""
+        ))  # fmt: skip
+    if briefing.trigger_firings:
+        names = ", ".join(briefing.triggers_fired)
+        parts.append(f"{briefing.trigger_firings} trigger firing(s) ({names})")
+    if briefing.wish_list:
+        parts.append(f"{briefing.wish_list} new thing(s) on the wish list")
+    if spoken:
+        sentence = "Since " + since + ": " + "; ".join(parts) + "."
+        if briefing.used_pct >= 70:
+            sentence += f" Model spend is at {briefing.used_pct:.0f}% of the month's budget."
+        return sentence
+    lines = [f"since {since}:", *(f"  {part}" for part in parts),
+             f"  ${briefing.month_to_date_usd:.4f} of ${briefing.monthly_cap_usd:.2f} "
+             f"this month ({briefing.used_pct:.1f}%)"]  # fmt: skip
+    return "\n".join(lines)
+
+
+# ------------------------------------------------------------------ remembering "last time"
+def _state_path() -> Path:
+    from vesper.core.paths import data_dir
+
+    return data_dir() / "briefing" / "last.json"
+
+
+def last_briefing(path: Path | None = None) -> float | None:
+    """When a briefing was last given, or ``None`` before the first one."""
+    found = path or _state_path()
+    if not found.is_file():
+        return None
+    try:
+        return float(json.loads(found.read_text(encoding="utf-8"))["ts"])
+    except (ValueError, KeyError, OSError):
+        return None
+
+
+def mark_given(now: float | None = None, path: Path | None = None) -> None:
+    found = path or _state_path()
+    found.parent.mkdir(parents=True, exist_ok=True)
+    found.write_text(json.dumps({"ts": now if now is not None else time.time()}), encoding="utf-8")
+
+
+# ------------------------------------------------------------------ the real stores
+def gather(
+    since: float, *, db_path: Path | None = None, jobs_dir: Path | None = None,
+    triggers_dir: Path | None = None,
+) -> Briefing:  # fmt: skip
+    """``build`` with real stores, opened read-only.
+
+    A bare ``vesper briefing`` wants the current ``VESPER_HOME``'s own stores, the defaults
+    below. A caller that already has a session (the shell, voice) passes its *own* store's
+    path instead (``session.store.db_path`` and its siblings): never the global default,
+    which could be a different home when a scratch one is in use for testing a capability.
+    """
+    from vesper.core.governor import BUDGET, period_start
+    from vesper.jobs.queue import JobStore, default_jobs_dir
+    from vesper.memory import sqlite as db
+    from vesper.memory.traces import default_db_path
+    from vesper.triggers.store import TriggerStore, default_triggers_dir
+
+    path = db_path or default_db_path()
+    trace_conn: list[tuple[float, str | None, int | None]] = []
+    cost_rows: list[dict[str, Any]] = []
+    if path.is_file():
+        from vesper.cli.store import store_key
+
+        conn = db.connect(path, store_key(path), read_only=True)
+        try:
+            trace_conn = [
+                (row[0], row[1], row[2])
+                for row in conn.execute(
+                    "SELECT ts, outcome, latency_ms_total FROM traces_live "
+                    "WHERE parent_id IS NULL AND ts >= ? ORDER BY ts",
+                    (since,),
+                )
+            ]
+            month_start = period_start(time.time(), BUDGET.reset_day)
+            cost_rows = [
+                dict(row)
+                for row in conn.execute(
+                    "SELECT ts, tier, executed, tokens_in, tokens_out, cost_usd, is_shadow, "
+                    "cost_detail FROM traces_costed WHERE ts >= ? AND cost_usd IS NOT NULL "
+                    "ORDER BY ts",
+                    (month_start,),
+                )
+            ]
+            wish_list = conn.execute(
+                "SELECT count(*) FROM traces_live WHERE parent_id IS NULL AND ts >= ? "
+                "AND outcome IN ('no_capability', 'unavailable')",
+                (since,),
+            ).fetchone()[0]
+        finally:
+            conn.close()
+    else:
+        wish_list = 0
+
+    jobs = JobStore(jobs_dir or default_jobs_dir()).recent(limit=200)
+    triggers = TriggerStore(triggers_dir or default_triggers_dir()).runs(since=since, limit=200)
+    report = build(
+        since, trace_conn=trace_conn, jobs=jobs, triggers=triggers, cost_rows=cost_rows,
+        budget=BUDGET,
+    )  # fmt: skip
+    report.wish_list = wish_list
+    return report
+
+
+def _run(args: argparse.Namespace) -> int:
+    tolerant_stdout()
+    if args.since:
+        since = datetime.fromisoformat(args.since).timestamp()
+    else:
+        since = last_briefing() or (time.time() - DEFAULT_LOOKBACK_S)
+    briefing = gather(since)
+    if args.json:
+        import json as _json
+
+        print(_json.dumps(briefing.as_dict(), indent=2))
+    else:
+        print(render(briefing))
+    mark_given()
+    return 0

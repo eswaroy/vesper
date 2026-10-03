@@ -247,17 +247,23 @@ def _converse(args: argparse.Namespace) -> int:
                  + " | ".join(result.steps))  # fmt: skip
         return list(result.steps)
 
+    def confirm_show(gate: Any) -> None:
+        if indicator is not None:
+            indicator.set_state("confirming", talk.spoken_plan(gate))
+        _print_gate(print_gate, gate, console, printing)
+
     def run_step(session: Any, step: str, task: Any) -> Any:
         pieces: list[str] = []
         confirm = talk.ConversationConfirm(
-            box, step, show=lambda gate: _print_gate(print_gate, gate, console, printing),
-            heard_checked=task.unsure,
+            box, step, show=confirm_show, heard_checked=task.unsure,
         )  # fmt: skip
         with output.to(pieces.append):
             outcome = run_in_session(session, step, confirm=confirm,
                                      disambiguator=talk.ConversationChooser(box),
                                      entry_point="voice")  # fmt: skip
             _show(outcome)
+        if indicator is not None:
+            indicator.set_tasks(runner.active())  # clears a "confirming" plan this step left
         _record_split(session, unrecorded, outcome)
         show(f"\n[task {task.id}] {step}\n" + "".join(pieces).rstrip())
         return outcome

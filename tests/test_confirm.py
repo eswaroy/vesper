@@ -96,6 +96,46 @@ def test_the_cost_comes_from_the_measured_cost_model():
     assert gate_for(spec()).cost == "about 2200 ms (p95 6000 ms), on this machine, $0.00"
 
 
+# ------------------------------------------------------------------ battery (2026-10-04)
+def test_a_slow_capability_on_battery_says_so():
+    from vesper.core.power import PowerStatus
+
+    cost = gate_for(spec(), battery=PowerStatus(on_battery=True, percent=80)).cost
+    assert cost.startswith("about 2200 ms (p95 6000 ms), on this machine, $0.00")
+    assert cost.endswith("you're on battery, this will take a while")
+
+
+def test_a_slow_capability_on_low_battery_names_the_percentage():
+    from vesper.core.power import PowerStatus
+
+    cost = gate_for(spec(), battery=PowerStatus(on_battery=True, percent=12)).cost
+    assert "on battery, 12%" in cost
+
+
+def test_plugged_in_nothing_is_added():
+    from vesper.core.power import PowerStatus
+
+    assert gate_for(spec(), battery=PowerStatus(on_battery=False, percent=90)).cost == (
+        "about 2200 ms (p95 6000 ms), on this machine, $0.00"
+    )
+
+
+def test_an_unmeasured_power_state_changes_nothing():
+    assert (
+        gate_for(spec(), battery=None).cost == "about 2200 ms (p95 6000 ms), on this machine, $0.00"
+    )
+
+
+def test_a_fast_capability_on_battery_is_not_worth_mentioning():
+    from vesper.core.power import PowerStatus
+
+    fast = tool()  # the fixture's own cost_model; override below to one under SLOW_MS
+    fast["cost_model"] = dict(fast["cost_model"], latency_ms_p50=50, latency_ms_p95=120)
+    quick = CapabilitySpec.from_mapping(fast, source="test.yaml")
+    cost = gate_for(quick, battery=PowerStatus(on_battery=True, percent=20)).cost
+    assert "battery" not in cost
+
+
 # ------------------------------------------------------------------ at the terminal
 class Terminal:
     def __init__(self, answer, tty=True):

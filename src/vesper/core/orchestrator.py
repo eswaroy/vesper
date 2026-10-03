@@ -27,6 +27,7 @@ from typing import Any, Literal
 import httpx
 
 from vesper.capabilities.spec import CapabilityClass
+from vesper.core import power
 from vesper.core.cascade import (
     Breaker,
     CascadeResult,
@@ -37,6 +38,7 @@ from vesper.core.cascade import (
 from vesper.core.enums import Outcome, ResolutionPath, RetentionClass, Route, SideEffectLevel, Tier
 from vesper.core.governor import CostCheck, Governor, by_model_detail, costs_by_model
 from vesper.core.model_registry import next_rung
+from vesper.core.persona import PERSONA
 from vesper.core.policy import DETERMINISTIC, ModelPolicy
 from vesper.core.provider_config import ProviderConfig
 from vesper.core.router import decide_route
@@ -198,9 +200,12 @@ def _answer_with_model(
         shown.append(piece)
         answerer.on_text(piece)
 
-    messages: tuple[dict[str, str], ...] = ({"role": "user", "content": text},)
+    # Persona first, so the cascade's "stable instructions first" prompt-caching order
+    # (governor module docstring) still holds; spoken's brevity rule layers on top of it.
+    messages: tuple[dict[str, str], ...] = ({"role": "system", "content": PERSONA},
+                                            {"role": "user", "content": text})  # fmt: skip
     if spoken:  # read aloud: short, plain sentences (2026-10-03)
-        messages = ({"role": "system", "content": SPOKEN_ANSWER}, *messages)
+        messages = (messages[0], {"role": "system", "content": SPOKEN_ANSWER}, messages[1])
     cascade: CascadeResult | None = None
     status: Status = "failed"
     cost_check: CostCheck | None = None
@@ -1098,7 +1103,7 @@ def run_request(
                 changes=action_plan.changes if action_plan is not None else (), sends=sends,
                 step_actions=_action_steps(spec, registry),
                 references=[binding.describe() for binding in references],
-                spoken=where.asks_every_dispatch,
+                spoken=where.asks_every_dispatch, battery=power.read(),
             )  # fmt: skip
 
         if not extraction.complete:
