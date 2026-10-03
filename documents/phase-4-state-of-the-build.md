@@ -787,7 +787,7 @@ run). `vesper eval` unchanged (v18: 162 entries, routing 84.6%, false dispatch 0
 
 | Exit clause (plan section 36, Revision 4) | Where it stands |
 |---|---|
-| A new PDF in Downloads gets indexed and renamed without the owner doing anything | **Built and demonstrated** on a scratch folder at AUTO (section 4.5). On the owner's machine `downloads.new_pdf` is enabled at **NOTIFY_ONLY** (the owner's decision, section 3). It becomes unattended when the owner promotes it: CONFIRM, then AUTO, each after 10 clean firings (`vesper triggers promote downloads.new_pdf`). **Owner-only** |
+| A new PDF in Downloads gets indexed and renamed without the owner doing anything | **Met on the owner's machine (2026-10-03)**: the owner enabled `downloads.new_pdf`, promoted it NOTIFY_ONLY -> CONFIRM after its notified firings and CONFIRM -> AUTO after its proposals and approvals, none declined or undone (`vesper triggers promote` checks the record). It runs while `vesper tray` (or the prompt, or `vesper triggers run`) is open; `vesper triggers demote downloads.new_pdf` steps it back |
 | The owner can explain exactly why any decision was made | **Met**: `vesper trace --explain` and `:why` from stored columns only (section 4.1), now including session references, trigger firings, planned changes, queue waits and the confirmation surface |
 | A spoken request does what the same typed one does | **Met in the strict sense on synthetic speech** (section 4.8): no spoken request dispatched a wrong capability, and every spoken dispatch is read back and confirmed. How often the owner's own voice is heard right is the owner's measurement (section 9a item 6) |
 
