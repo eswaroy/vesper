@@ -219,6 +219,53 @@ def test_cancelling_a_running_job_reaches_its_should_stop(tmp_path):
         pool.stop()
 
 
+def test_a_running_job_keeps_its_heartbeat_after_the_pool_stops(tmp_path):
+    """Found in the 2026-10-03 review: stop() ended the heartbeats, so a long job still running
+    looked dead after STALE_S and another process could recover it and run it twice."""
+    store = JobStore(tmp_path)
+    job = submit(store)
+    started, release = threading.Event(), threading.Event()
+
+    def run(job, should_stop):
+        started.set()
+        release.wait(5)
+        return Finished(State.DONE)
+
+    pool = WorkerPool(store, run, heartbeat_s=0.05, idle_poll_s=0.05).start()
+    assert started.wait(5)
+    pool.stop(timeout=0.1)  # stop taking jobs; this one is still running
+    first = store.get(job.id).heartbeat_at
+    time.sleep(0.3)
+    assert store.get(job.id).heartbeat_at > first  # still beating: never recoverable as dead
+    release.set()
+    assert pool.wait_for(job.id, timeout=5).state is State.DONE
+
+
+def test_a_store_that_cannot_record_the_end_does_not_kill_the_worker(tmp_path, monkeypatch):
+    store = JobStore(tmp_path)
+    first, second = submit(store, capability="first"), submit(store, capability="second")
+    real_finish = store.finish
+    calls = []
+
+    def flaky(job_id, state, **kwargs):
+        calls.append(job_id)
+        if len(calls) == 1:
+            raise RuntimeError("database is locked")
+        return real_finish(job_id, state, **kwargs)
+
+    monkeypatch.setattr(store, "finish", flaky)
+    pool = WorkerPool(store, lambda job, stop: Finished(State.DONE), workers=1,
+                      idle_poll_s=0.05).start()  # fmt: skip
+    try:
+        deadline = time.monotonic() + 5
+        while len(calls) < 2 and time.monotonic() < deadline:
+            time.sleep(0.02)
+    finally:
+        pool.stop()
+    assert len(calls) == 2  # the one worker lived on and finished the second job
+    assert {store.get(first.id).state, store.get(second.id).state} >= {State.DONE}
+
+
 def test_progress_is_read_from_the_handlers_own_file(tmp_path):
     attempt = tmp_path / "job-1" / "attempt-1"
     attempt.mkdir(parents=True)

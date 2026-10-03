@@ -61,16 +61,23 @@ def print_models(vault: Any = None) -> None:
     print(f"Models vesper can use (tried in this order: {' -> '.join(DEFAULT_ORDER)})")
     for name in DEFAULT_ORDER:
         config = PROVIDERS[name]
-        if vault is None:
+        if not config.secret_name:
+            key = "none needed (it runs on this machine)"
+        elif vault is None:
             key = "unknown (the vault is locked)"
         elif vault.has(config.secret_name):
             key = "stored"
         else:
             key = f"MISSING: vesper secrets set {config.secret_name}"
         free = "free tier" if config.free_tier else "paid"
+        accepts = (
+            "any sensitivity"
+            if config.max_sensitivity.value == "CRITICAL"
+            else f"{config.max_sensitivity.value} only"
+        )
         print(
             f"  {name:8} {config.model:26} {config.tier.value:7} {free:10} "
-            f"accepts {config.max_sensitivity.value} only   key: {key}"
+            f"accepts {accepts}   key: {key}"
         )
         record = record_for(config.executed_id)
         if record is not None:
@@ -78,6 +85,7 @@ def print_models(vault: Any = None) -> None:
                 f"           rung {record.rung}, {record.status}, evidence {record.evidence}: "
                 f"{record.evidence_note}"
             )
+    _print_local_plan()
     print(
         '\n  vesper ask --provider groq "..."    one model, no fallback\n'
         '  vesper compare "your question"       ask each, blind, and pick the better answer\n'
@@ -85,6 +93,21 @@ def print_models(vault: Any = None) -> None:
         "\nFree tiers may train on what you send, so they only ever get ordinary content.\n"
         "Pins change only in src/vesper/core/provider_config.py, after a new measurement."
     )
+
+
+def _print_local_plan() -> None:
+    """What the local rung would load right now, and why: the GPU and RAM limits decide."""
+    from vesper.core import local_llm
+
+    plan = getattr(local_llm.shared(), "plan", None)
+    if plan is None:
+        return
+    chosen = plan()
+    if isinstance(chosen, local_llm.Choice):
+        print(f"\n  local model now: {chosen.label} ({chosen.why}); it loads only when a "
+              "request reaches it and unloads after 10 idle minutes")  # fmt: skip
+    else:
+        print(f"\n  local model now: {chosen}")
 
 
 def print_results() -> int:
@@ -117,7 +140,8 @@ def gate_report(rows: list[dict[str, Any]]) -> str:
     if not rungs:
         return "Admission gate: no production model."
     incumbent = rungs[0].executed_id
-    candidates = [c.executed_id for c in rungs[1:]]
+    # The local model is the backup by the owner's decision, never a candidate for rung 1.
+    candidates = [c.executed_id for c in rungs[1:] if c.tier.value != "local"]
     candidates += sorted({r["executed"] for r in rows} - {incumbent} - set(candidates))
     lines = [f"Admission gate for the first rung (now {incumbent}; needs {MIN_DECIDED} decided "
              "head-to-head picks, then a significant win):"]  # fmt: skip

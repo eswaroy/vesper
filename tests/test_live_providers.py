@@ -21,7 +21,9 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-@pytest.mark.parametrize("name", sorted(PROVIDERS))
+# The hosted providers only: no test starts the local model on the owner's GPU (conftest.py);
+# it was measured live on its own (documents/phase-4-state-of-the-build.md, section 4.15).
+@pytest.mark.parametrize("name", sorted(n for n in PROVIDERS if PROVIDERS[n].secret_name))
 def test_real_provider_answers(tmp_path, name):
     vault = SecretsVault()
     gate = EgressGate(vault.redactor())

@@ -78,7 +78,7 @@ class TrayState:
         self, *, open_prompt: Callable[[], None], paused: Callable[[], bool],
         pause: Callable[[], None], resume: Callable[[], None], voice: Any,
         jobs: Callable[[], tuple[int, int]], hotkeys: Callable[[], list[str]],
-        quit_: Callable[[], None],
+        quit_: Callable[[], None], local: Any = None,
     ) -> None:  # fmt: skip
         self.open_prompt = open_prompt
         self.paused = paused
@@ -88,6 +88,7 @@ class TrayState:
         self.jobs = jobs
         self.hotkeys = hotkeys
         self.quit = quit_
+        self.local = local  # core/local_llm.LocalModel: what it holds, and unloading it
 
     def menu(self) -> list[Any]:
         from vesper.cli.tray_icon import Item
@@ -108,6 +109,14 @@ class TrayState:
         bound = self.hotkeys()
         off = "Hotkey: off (vesper triggers enable hotkey.clipboard_prompt)"
         items.append(Item(f"Hotkey: {', '.join(bound)}" if bound else off))
+        if self.local is not None:
+            status = self.local.status()
+            if status.get("running"):
+                items.append(Item(f"Local model: {status.get('model')}"))
+                items.append(Item("Unload the local model (frees its memory)",
+                                  lambda: self.local.stop("unloaded from the tray")))  # fmt: skip
+            else:
+                items.append(Item("Local model: not loaded (loads when a request needs it)"))
         items += [Item(""), Item("Quit vesper", self.quit)]
         return items
 
@@ -148,31 +157,47 @@ class VoiceHost:
         self.listening = False
 
     def _listen(self) -> None:
-        from vesper.cli.voice import Microphone
-        from vesper.core import speech, voice
+        """The conversation, as ``vesper voice`` (core/conversation.py): "hey vesper" once,
+        then request after request. Until the 2026-10-03 review the tray still used the first
+        design (the wake word before every request). Every step goes to the tray's one request
+        thread (it owns the session), so one task worker, and the split is by rules only."""
+        import contextlib
 
-        speaker = None
+        from vesper.cli.voice import Microphone
+        from vesper.core import conversation as talk
+        from vesper.core import speech, voice
+        from vesper.core.multitask import split
+
+        speaker = speaking = tasks = None
         try:
             wake, transcriber = voice.WakeWord(), speech.Transcriber()
             speaker, self._microphone = speech.Speaker(), Microphone()
-            loop: Any = None
+            speaking = talk.SpeechQueue(speaker)
+            box = talk.QuestionBox(speaking.say_and_wait)
 
-            def handle(text: str) -> str:
-                outcome = self.runner.run_and_wait(
-                    text, entry_point="voice", confirm=voice.VoiceConfirm(loop),
-                    chooser=voice.VoiceChooser(loop), sink=lambda _: None,
+            def run_step(session: Any, step: str, task: Any) -> Any:
+                return self.runner.run_and_wait(
+                    step, entry_point="voice", sink=lambda _: None,
+                    confirm=talk.ConversationConfirm(box, step, heard_checked=task.unsure),
+                    chooser=talk.ConversationChooser(box),
                 )  # fmt: skip
-                self._microphone.drain()
-                return voice.spoken_reply(outcome) if outcome is not None else "That failed."
 
-            loop = voice.VoiceLoop(self._microphone, wake=wake, transcriber=transcriber,
-                                   speaker=speaker, handle=handle,
-                                   drain=self._microphone.drain)  # fmt: skip
-            self.notify("vesper is listening", 'Say "vesper", then your request.')
-            loop.run(should_stop=self._stop.is_set)
+            tasks = talk.TaskRunner(
+                lambda: contextlib.nullcontext(None), run_step, say=speaking.say,
+                split=lambda session, words: list(split(words).steps),
+                ask_yes_no=box.ask_yes_no, workers=1,
+            ).start()  # fmt: skip
+            chat = talk.Conversation(self._microphone, wake=wake, transcriber=transcriber,
+                                     speech=speaking, runner=tasks, box=box)  # fmt: skip
+            self.notify("vesper is listening", 'Say "hey vesper" once, then keep talking.')
+            chat.run(should_stop=self._stop.is_set)
         except Exception as error:  # noqa: BLE001 - said in a notification, the tray lives on
             self.notify("vesper could not listen", f"{type(error).__name__}: {error}")
         finally:
+            if tasks is not None:
+                tasks.stop(timeout=2.0)
+            if speaking is not None:
+                speaking.close()
             if speaker is not None:
                 speaker.close()
             self.listening = False
@@ -204,6 +229,7 @@ def run_tray() -> int:
     )
     from vesper.cli.session import open_session
     from vesper.cli.tray_icon import TrayIcon
+    from vesper.core import local_llm
     from vesper.core.notify import toast
     from vesper.jobs.queue import JobStore
     from vesper.triggers.hotkeys import HotkeyListener
@@ -261,7 +287,7 @@ def run_tray() -> int:
         pause=lambda: triggers.pause("the tray menu"), resume=triggers.resume, voice=voice,
         jobs=job_counts,
         hotkeys=lambda: [k for k in hotkeys.bindings if k not in hotkeys.refused],
-        quit_=quit_,
+        quit_=quit_, local=local_llm.shared(),
     )  # fmt: skip
     icon = TrayIcon(state.tooltip(), state.menu).start()
     if icon.error:

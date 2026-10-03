@@ -61,6 +61,20 @@ def _powershell() -> Path:
     return root / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
 
 
+def _llama_server() -> Path:
+    # llama.cpp b11371, CUDA 12.4 build, checksum-verified (tools/llama.cpp/SOURCE.txt). Used by
+    # the local model rung only (core/local_llm.py), which bounds its GPU and RAM use.
+    return tools_dir() / "llama.cpp" / "llama-server.exe"
+
+
+def _nvidia_smi() -> Path:
+    # Installed by the NVIDIA driver into System32: from SystemRoot, never PATH. Read-only use:
+    # how much GPU memory is used and how hot it is (core/local_llm.py's limits).
+    import os
+
+    return Path(os.environ.get("SYSTEMROOT", "C:/Windows")) / "System32" / "nvidia-smi.exe"
+
+
 KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "soffice": _soffice,
     "soffice_service": _soffice_service,
@@ -70,6 +84,8 @@ KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "rg": _rg,
     "git": _git,
     "powershell": _powershell,
+    "llama_server": _llama_server,
+    "nvidia_smi": _nvidia_smi,
 }
 
 

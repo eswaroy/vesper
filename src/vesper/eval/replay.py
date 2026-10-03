@@ -45,6 +45,10 @@ class Decision:
     route: str | None
     capability: str | None  # the dispatched capability; None when nothing was dispatched
     score: float | None
+    # The stored request was then read by a model (core/interpreter.py, 2026-10-03): only the
+    # rules' own verdict, kept beside it, is compared (replay calls no model). "unknown" when
+    # the row is older than that record and cannot be compared.
+    read_by_model: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +62,13 @@ class Replayed:
     vector_source: str  # "stored" or "embedded"
 
     @property
+    def comparable(self) -> bool:
+        return self.stored.verdict != "unknown"
+
+    @property
     def changed(self) -> bool:
+        if self.stored.read_by_model:
+            return self.comparable and self.stored.verdict != self.now.verdict
         # A cache hit is served only after the router chose a model: the same decision.
         route = "model" if self.stored.route == "cache" else self.stored.route
         return (self.stored.verdict, self.stored.capability) != (
@@ -92,6 +102,10 @@ def stored_decision(row: dict[str, Any]) -> Decision:
     detail = row.get("decision_detail")
     if isinstance(detail, str):
         detail = json.loads(detail)
+    reading = (detail or {}).get("interpreter")
+    if isinstance(reading, dict):
+        rules = reading.get("rules_verdict") or "unknown"
+        return Decision(rules, None, None, row.get("match_score"), read_by_model=True)
     verdict = (detail or {}).get("verdict") or _VERDICT_BY_PATH.get(
         row.get("resolution_path") or "none", "no_capability"
     )
@@ -162,5 +176,7 @@ def summary(results: Sequence[Replayed]) -> dict[str, Any]:
         "replayed": len(results),
         "changed": sum(1 for result in results if result.changed),
         "embedded_afresh": sum(1 for result in results if result.vector_source == "embedded"),
+        "read_by_model": sum(1 for result in results if result.stored.read_by_model),
+        "not_comparable": sum(1 for result in results if not result.comparable),
         "moves": dict(moves.most_common()),
     }

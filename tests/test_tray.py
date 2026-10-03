@@ -380,3 +380,25 @@ def test_time_is_not_spent_waiting_on_an_idle_runner():
     runner.ready.wait(5)
     runner.stop(timeout=2)
     assert time.perf_counter() - started < 2
+
+
+def test_the_menu_shows_the_local_model_and_unloads_it():
+    stopped = []
+    running = {"running": True, "model": "qwen3.5-2b-q4_k_m on the GPU"}
+    loaded = SimpleNamespace(status=lambda: running, stop=lambda reason: stopped.append(reason))
+    items = {item.label: item for item in state(local=loaded).menu()}
+    assert "Local model: qwen3.5-2b-q4_k_m on the GPU" in items
+    items["Unload the local model (frees its memory)"].action()
+    assert stopped == ["unloaded from the tray"]
+    idle = SimpleNamespace(status=lambda: {"running": False}, stop=lambda reason: None)
+    assert "Local model: not loaded (loads when a request needs it)" in labels(state(local=idle))
+
+
+def test_voice_in_the_tray_is_the_conversation(monkeypatch):
+    """Since the 2026-10-03 review: wake once, then keep talking (core/conversation.py), every
+    step through the tray's one request thread."""
+    import inspect
+
+    source = inspect.getsource(tray.VoiceHost._listen)
+    assert "Conversation(" in source and "TaskRunner(" in source and "workers=1" in source
+    assert "VoiceLoop(" not in source

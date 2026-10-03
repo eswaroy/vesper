@@ -33,6 +33,7 @@ the same typed request does.
 | 9 | Publish to one platform | **done** (section 4.10): Bluesky, the owner's choice; not posted live until the owner adds an app password |
 | 10 | Confirmation surface by entry point | **done** (section 4.11); the exit clause by clause is section 4b |
 | + | The owner's voice request (2026-10-03): conversation mode, several tasks per sentence, acting inside apps, an easier wake word, the on-screen indicator | built (section 4.13); **the owner's first real use found it unusable**: fixed in section 4.14 (a model reads what the rules miss, the app on screen is read and acted in, hearing fixed), checked live in Excel |
+| + | The local model rung (Qwen3.5-2B GGUF, GPU-bounded) and a review of the whole phase (2026-10-03) | **done** (section 4.15): every limit tested live; nine bugs found and fixed |
 
 **Order, and why.** The recommended order is kept. The explorer comes first because every later
 deliverable is debugged with it (plan section 26: "build this at Phase 4, not month nine").
@@ -1003,6 +1004,104 @@ plan sees only what is on screen now (a menu's items appear after its click: one
 each). Typing goes where the cursor is. Bare "vesper" depends on Whisper hearing it; "hey
 vesper" stays the reliable wake. Nothing here has been heard from the owner's own voice yet.
 
+### 4.15 The local model rung, and the Phase 4 review (2026-10-03)
+
+The owner downloaded two quantisations of Qwen3.5-2B (`Qwen_Qwen3.5-2B-Q4_K_M.gguf`, 1,332 MB;
+`Qwen_Qwen3.5-2B-IQ3_M.gguf`, 1,133 MB; bartowski's imatrix builds, architecture `qwen35`) and
+asked for Q4_K_M as the backup **after Gemini and Groq**, switching to IQ3_M when the GPU limit
+is reached, with limits set so the system can never crash. They also asked for a deep review of
+the whole phase, with every bug fixed and the PR raised.
+
+**Runtime.** llama.cpp's own `llama-server` b11371 (CUDA 12.4 build; the MX450's driver 555.97
+supports CUDA 12.5; the 13.x builds need a newer one), fetched from GitHub's release and checked
+against GitHub's published SHA-256 for both archives (`tools/llama.cpp/SOURCE.txt`;
+`KNOWN_BINARIES["llama_server"]`, `["nvidia_smi"]` from System32, never PATH). A separate
+process on 127.0.0.1, OpenAI-style API: a crash in the model cannot take vesper down, and vesper
+can stop it at any moment. Python bindings were not used (they lag llama.cpp's architectures).
+Both GGUF files are pinned by SHA-256 and checked before their first start in each process.
+
+**Measured on this laptop** (MX450 2 GB, 16 GB RAM, i7-1195G7; 4,096-token context):
+
+| Mode | GPU peak | RAM held | 786-token prompt | Answer |
+|---|---|---|---|---|
+| Q4_K_M, all layers on the GPU | 1,459 MiB | ~0.97 GB | 4.4 s (263 tok/s) | 40-42 tok/s |
+| IQ3_M, all layers on the GPU | 1,261 MiB | ~0.99 GB | 5.2 s (262 tok/s) | 39 tok/s |
+| Q4_K_M, CPU only | 0 | ~2.2 GB | 11 s (88 tok/s) | 14-16 tok/s |
+
+A 3,000-token prompt: 12 s on the GPU, 35 s on the CPU. **The very first run compiled CUDA
+kernels for 227 s** (load) plus 223 s (the first long prompt); the driver caches them (92 MB),
+so the server is given a 1 GB kernel cache (`CUDA_CACHE_MAXSIZE`) so other programs cannot evict
+it. Two defaults would have been unsafe here: **`--cache-ram` is 8,192 MiB** (a prompt cache in
+RAM, more than is usually free; vesper sets 0) and `--fit` keeps 1,024 MiB free (half this
+card). `--load-mode none` halves the RAM the GPU modes hold (1.8 -> 0.9 GB). The committed
+memory (what a job object counts) peaked at 2.85 GB on the GPU and 1.32 GB on the CPU.
+
+**The limits** (`core/local_llm.Limits`, all in one place):
+
+- Before a start: Q4_K_M on the GPU if its measured need x1.10 fits in **80% of the card** and
+  leaves **256 MiB** free; else IQ3_M on the GPU on the same test (the owner's switch); else the
+  CPU (Q4_K_M, then IQ3_M); and never at all if less than **1.5 GB of RAM** would remain.
+- While it runs, a watchdog every 2 s stops it at once when the whole card passes **92%**, the
+  GPU reaches **87 C**, free RAM falls under **1 GB**, or the GPU cannot be read 3 times in a row
+  (unwatchable is unsafe); the next start is one step down (Q4 GPU -> IQ3 GPU -> CPU), never up
+  within a process.
+- Always: a **Windows job object** caps the server's committed memory (3.5 GB GPU, 2.5 GB CPU)
+  and kills it if vesper exits or is killed; below-normal priority; 3 threads (a core stays
+  free); one request at a time; at most 1,024 tokens an answer; unloaded after 10 idle minutes.
+
+**Every limit was tested live**, with the real server and GPU:
+
+| Test | Result |
+|---|---|
+| A. A GPU limit Q4_K_M does not fit (70%) | IQ3_M loaded on the GPU (1,257 MiB), answered; 0 MiB after stop |
+| B. The stop line crossed while Q4_K_M runs (65%: above IQ3_M's peak, below Q4_K_M's) | stopped at once ("safety stop: the GPU's memory reached 1441 of 2048 MiB"), GPU 0; the next start was IQ3_M on the GPU, which ran and answered |
+| C. vesper's process force-killed with the server loaded | the server died with it: GPU 1,441 -> 0 MiB, no server left |
+| D. A 600 MB committed-memory ceiling | Windows refused the load ("exiting due to model loading error"); GPU 0 |
+
+**In the ladder** (`provider_config.LOCAL`, `model_registry` rung 3, `DEFAULT_ORDER` gemini ->
+groq -> local). Its ceiling is CRITICAL (nothing it reads leaves the machine), so **a HIGH or
+CRITICAL request is now answered locally** instead of refused: the egress gate refuses it to
+each hosted rung before anything is sent and the cascade goes on to the local one (`run_verified`
+used to stop at the first refusal). Live: "my blood pressure readings have been high this week,
+what foods should I avoid" (HIGH, personal: health) was read and answered by
+`qwen3.5-2b-q4_k_m on the GPU` (796 tokens, 17.7 s); its trace has no Gemini or Groq row at all.
+A personal request with the local model unavailable still ends **blocked** (nothing left the
+machine), and says why. The local model is **never** chosen first by exploration, never a shadow
+run, not in `vesper compare` unless named (`--with local`), not an admission-gate candidate; the
+model capabilities' egress lists only hosts off the machine (`model_registry.remote_hosts`). Each
+call's row says which quantisation and device served it (`params_json.served_by`).
+
+**What it may decide.** The interpreter was measured with the local model alone on the golden
+set (74 readings): **13 wrong dispatches** (Gemini: 0), "post to mastodon" choosing Bluesky
+among them; p50 2.7 s. So a reading accepted from the local rung may answer, chat or decline,
+and **never dispatches** (`interpreter.DISPATCHING`); a screen plan from it may describe the
+screen and never act. Personal requests that need a capability are dispatched by the rules, as
+before, through the gate.
+
+**The review's findings** (each fixed, with a test):
+
+| # | Where | Bug | Fix |
+|---|---|---|---|
+| 1 | `memory/explorer.py` (deliverable 1) | an `else` hung on the wrong `if`: every explanation of a request not fired by a trigger printed the top two again and the false note "written before migration 10" | the old-row branch moved to the candidates test |
+| 2 | `eval/replay.py` (deliverable 1) | a request the interpreter read was replayed as "changed" (replay calls no model) | the row now keeps the rules' own verdict (`decision_detail.interpreter.rules_verdict`); replay compares rules with rules and counts the rest as not comparable (2 real changes of 74, both `office.new_document`) |
+| 3 | `jobs/workers.py` (deliverable 3) | after `stop()` the heartbeats stopped while a job still ran: after 30 s another process could recover it and **run it twice** | the monitor beats until the last running job ends |
+| 4 | `jobs/workers.py` | a store error recording a job's end killed the worker thread for good | caught and logged; recovery settles the row |
+| 5 | `cli/tray.py` (deliverable 8) | the tray's "Start listening" still used the first design (the wake word before every request), not the conversation | the conversation engine, one task worker feeding the tray's request thread |
+| 6 | `core/cascade.py` | a gate refusal stopped `run_verified` at once, assuming no rung above could take it | goes on to a rung with a higher ceiling; blocked only if none answers |
+| 7 | `core/orchestrator.py` (4.14) | a personal request was never read by a model, so it ended on the wish list | read when the ladder has a local rung (the local model reads it) |
+| 8 | `safety/confirm.py` (wording) | every APP_STATE action said "it changes your files" | said only by a capability declared to write files; it still asks |
+| 9 | `cli/models.py` | `vesper models` would raise on a provider with no key | the local model shows "none needed", and what it would load now |
+| 10 | `.git/info/exclude` (local; mine, 2026-10-02) | the pattern `models/` that keeps the owner's model folder out of git also matched `src/vesper/capabilities/models/`: a new file there would have been left out of a commit silently (found when `git add` refused a tracked file) | anchored: `/models/` |
+
+The tray's menu shows the local model's state and "Unload the local model (frees its memory)".
+`vesper models` prints what would load right now and why.
+
+**Not done here, and why.** The Phase 4 exit's first clause (a new PDF in Downloads renamed
+unattended) still needs the owner to promote `downloads.new_pdf` on its record (section 4b);
+nothing was promoted for them. The local model's answer quality is not yet measured on the
+owner's own slice (`vesper compare --with local` would do it). torch and transformers, installed
+for the 2026-10-03 transformers measurement, are unused and undeclared in `.venv`.
+
 ## 5. Mistakes made in Phase 4, and the guard each now has
 
 | # | Mistake | Guard |
@@ -1061,6 +1160,13 @@ At the prompt: `:why` (the last request) or `:why 8f3a2b`.
 In a conversation: "wait", "continue", "cancel", "what are you doing", "go to sleep" (add "all"
 to mean every task).
 
+```powershell
+.venv\Scripts\vesper.exe models                       # the ladder, and what the local model would load now
+.venv\Scripts\vesper.exe ask --provider local "..."   # the local model alone (it loads, then unloads when idle)
+.venv\Scripts\vesper.exe compare --with gemini --with local "..."   # judge it against Gemini, blind
+.venv\Scripts\vesper.exe eval --live-understanding    # the interpreter on the golden set, live
+```
+
 ## 9a. What only the owner can do next
 
 1. The Phase 2 daily-use window (2026-09-28 to 2026-10-11, judged 2026-10-12): `vesper usage
@@ -1093,6 +1199,11 @@ to mean every task).
    say yes. Note what it hears wrong and what it misunderstands: `vesper trace` lists the last
    20 requests and `vesper trace ID` explains one. Those are the live numbers these sections
    lack.
+9. **The local model** (section 4.15): nothing to switch on; it loads by itself when Gemini and
+   Groq cannot answer, or when a request is personal. To judge its answers against Gemini's on
+   your own questions, `vesper compare --with gemini --with local "..."` (blind, like before).
+   To free its memory at once, the tray's "Unload the local model", or quit vesper.
+10. **Read and merge the pull request** (`phase-4` into `main`), raised 2026-10-03.
 
 ## 10. What the next session builds
 
@@ -1103,8 +1214,9 @@ measurement of `social.post_bluesky`). The Phase 2 daily-use window and the Phas
 (20 `vesper compare` picks, the triage labelling session) are still open too.
 
 The next session should: (1) re-verify the baseline (`pytest`, `ruff`, `vesper capabilities check`,
-`vesper triggers check`, `vesper eval`); (2) with the owner, merge `phase-4` into `main` by pull
-request once they have read this file (never commit to `main` directly); (3) read the plan's
+`vesper triggers check`, `vesper eval`); (2) with the owner, merge `phase-4` into `main` through
+the pull request raised on 2026-10-03 once they have read this file (never commit to `main`
+directly; the owner merges); (3) read the plan's
 Phase 5 (corpus and retrieval) and its skill (`retrieval-corpus`) before writing any Phase 5
 code, starting a new running handover `documents/phase-5-state-of-the-build.md`. Nothing from
 Phase 5 is built early.

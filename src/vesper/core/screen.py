@@ -195,6 +195,12 @@ def plan_screen(text: str, screen: Screen, runtime: Any) -> ScreenPlan:
             why = "what the screen shows looks personal, so it was not sent to an online model"
         return ScreenPlan(call=call, duration_ms=elapsed, problem=str(why))
     plan: ScreenPlan = result.value
+    if plan.steps and result.config is not None and result.config.tier.value == "local":
+        # The local model may describe the screen; it never plans what to press (its readings
+        # dispatched wrongly 13 times in 74 on the golden set, 2026-10-03).
+        return ScreenPlan(call=call, duration_ms=elapsed,
+                          problem="what the screen shows looks personal, so only the local model "
+                                  "could read it, and it is not trusted to act")  # fmt: skip
     return ScreenPlan(plan.steps, plan.say, plan.reply, call, elapsed)
 
 
