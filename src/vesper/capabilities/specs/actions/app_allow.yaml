@@ -1,5 +1,5 @@
 # app.allow — undo app.forget: let vesper open a named application again.
-# 2026-10-05, the owner's "if i say to forget about an application it should delete or
+# 2026-10-03, the owner's "if i say to forget about an application it should delete or
 # forget about that application completely" implies the reverse must exist too, or
 # forgetting would be a one-way trip. Writes to the same small denylist app.forget does
 # (apps.forgotten_apps, data/apps/forgotten.json); nothing about the application changes.
@@ -55,7 +55,7 @@ confirmation: CONFIRM
 requires_network: false
 requires_secrets: []
 
-# Measured 2026-10-05: same handler as app.forget, restore=true; p50/p95 from the same 30-run
+# Measured 2026-10-03: same handler as app.forget, restore=true; p50/p95 from the same 30-run
 # measurement (app_forget.yaml), rounded up to whole milliseconds.
 cost_model:
   money_usd: 0.0

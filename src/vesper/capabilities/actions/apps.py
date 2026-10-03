@@ -16,7 +16,7 @@ What it will open, and what it will not, is fixed in code:
   ``OPENABLE``. Programs and scripts, macro-enabled Office files (``.docm``, ``.xlsm``),
   web pages, shortcuts, installers and every type not listed are refused: an allowlist,
   because a denylist of what Windows can run is never complete.
-- **Any installed application, by the name a person would actually say** (2026-10-05, the
+- **Any installed application, by the name a person would actually say** (2026-10-03, the
   owner's "it should be able to open every single application" request) — never ``PATH``,
   never a name the person's words alone would make up. ``installed_applications`` reads two
   records Windows itself keeps, the same way the Start menu and the "Run" box do: the
@@ -234,7 +234,7 @@ def installed_applications(
 ) -> dict[str, InstalledApp]:
     """Every application vesper can open by name, keyed by its normalised name.
 
-    **Measured 2026-10-05, this machine**: App Paths alone is fast (15.7 ms, 42 entries);
+    **Measured 2026-10-03, this machine**: App Paths alone is fast (15.7 ms, 42 entries);
     the Start Menu's shortcuts, resolved one COM call at a time, are not (1,191.5 ms, 130
     entries) — the first docstring here claimed "under 150 ms" without having measured it,
     which was wrong by almost an order of magnitude. A result this expensive cannot be read
