@@ -297,6 +297,28 @@ def strip_wake_word(text: str) -> str:
     return _WAKE_WORDS.sub("", text.strip(), count=1).strip()
 
 
+_TOKEN = re.compile(r"[A-Za-z']+")
+# How like "vesper" a heard word must be (difflib ratio): "vespa" 0.73, "vespers" 0.92, "vester"
+# 0.83 count; "whisper" 0.62, "pepper" 0.67, "best" 0.60 do not.
+NEAR_VESPER = 0.72
+MAX_WAKE_POSITION = 2  # "hey vesper", "okay vesper": the wake word opens the phrase
+
+
+def after_wake_word(text: str) -> str | None:
+    """What follows "vesper" in a phrase heard while asleep: "" for the wake word alone, the
+    request for "vesper, open excel", None when the phrase does not open with the wake word."""
+    import difflib
+
+    tokens = list(_TOKEN.finditer(text))
+    for token in tokens[: MAX_WAKE_POSITION + 1]:
+        word = token.group(0).lower().strip("'")
+        if difflib.SequenceMatcher(None, word, "vesper").ratio() >= NEAR_VESPER:
+            return text[token.end() :].strip(" ,.!?;:-").strip()
+        if word not in {"hey", "hi", "hello", "ok", "okay", "yo", "oh", "a", "the"}:
+            return None
+    return None
+
+
 def yes_or_no(text: str) -> bool | None:
     """True for a clear yes, False for a clear no, None for anything else (asked again)."""
     words = re.sub(r"[^a-z' ]", " ", text.lower()).split()
@@ -499,17 +521,53 @@ def spoken_id(capability: str) -> str:
     return capability.split("@", 1)[0].replace(".", " ").replace("_", " ")
 
 
+def spoken_result(result: Any) -> str:
+    """What a capability found, in a sentence: the count and the first titles of a list of
+    results ("I found 10; the first is Attention Is All You Need, then ..."), or the one thing
+    looked up, or what was done in an app. "" when the result holds nothing to say."""
+    if not isinstance(result, dict):
+        return ""
+    items = result.get("results")
+    if isinstance(items, list):
+        titles = [str(i.get("title") or i.get("id") or "").strip() for i in items
+                  if isinstance(i, dict)]  # fmt: skip
+        titles = [t for t in titles if t]
+        if not titles:
+            return "I found nothing for that."
+        count = result.get("count") if isinstance(result.get("count"), int) else len(titles)
+        rest = f", then {titles[1]}" + (f", and {titles[2]}" if len(titles) > 2 else "")
+        return (f"I found {count}. The first is {titles[0]}"
+                + (rest if len(titles) > 1 else "") + ".")  # fmt: skip
+    done = result.get("done")
+    if isinstance(done, list) and done:
+        last = done[-1]
+        verb = {"click": "clicked", "type": "typed", "press": "pressed"}.get(
+            str(last.get("action")), "did")  # fmt: skip
+        steps = f"{len(done)} steps; last, I {verb}" if len(done) > 1 else f"I {verb}"
+        return f"Done: {steps} {last.get('target')}."
+    if result.get("id") and result.get("url"):
+        about = result.get("description") or result.get("task") or ""
+        return f"{result['id']}" + (f": {about}" if about else "") + "."
+    return ""
+
+
 def spoken_reply(outcome: Any) -> str:
     """A short spoken version of what happened; the screen shows the rest."""
     status = outcome.status
     execution = outcome.execution
     capability = spoken_id(getattr(execution, "capability_id", "") or "") if execution else ""
+    reply = getattr(outcome, "reply", None)
+    if reply and status in ("answered", "no_capability"):
+        return clean_for_speech(reply, limit=500)  # a model's own sentence (core/interpreter.py)
     if status == "answered":
         cascade = getattr(outcome.answer, "cascade", None)
         completion = getattr(cascade, "completion", None)
         text = getattr(completion, "text", "") if completion is not None else ""
         return clean_for_speech(text, limit=400) or "The answer is on screen."
     if status == "executed":
+        said = spoken_result(getattr(execution, "result", None))
+        if said:
+            return clean_for_speech(said, limit=400)
         return f"Done{': ' + capability if capability else ''}. The details are on screen."
     if status == "queued":
         return "Started as a job. I will tell you when it finishes."

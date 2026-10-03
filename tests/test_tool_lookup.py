@@ -63,14 +63,44 @@ def test_arxiv_search_asks_export_arxiv_and_reads_the_feed(registry):
     url = urlsplit(str(site.requests[0].url))
     assert url.hostname == "export.arxiv.org"
     query = parse_qs(url.query)
-    assert query["search_query"] == ["all:diffusion AND all:models"]
+    assert query["search_query"] == ['ti:"diffusion models" OR abs:"diffusion models"']
     assert query["max_results"] == ["5"]
+    assert len(site.requests) == 1 and result["matched"].startswith("the words as a phrase")
     assert result["count"] == 2
     first = result["results"][0]
     assert first["title"] == "A Synthetic Study of Diffusion Models for Testing"
     assert first["url"] == "https://arxiv.org/abs/2401.00001v1"
     assert "et al." in first["detail"] and first["published"] == "2024-01-01"
     assert verify(registry.get("arxiv.search"), result, {"query": "x", "max_results": 5}).passed
+
+
+EMPTY_FEED = (
+    b'<?xml version="1.0" encoding="UTF-8"?>'
+    b'<feed xmlns="http://www.w3.org/2005/Atom"><title>results</title></feed>'
+)
+
+
+def test_arxiv_falls_back_to_the_words_and_never_requires_one_arxiv_ignores(registry):
+    """2026-10-03: "attention is all you need" found 0 papers, because "all:is" was required
+    and arXiv's search drops "is". Without a phrase match, the words are searched, minus those,
+    after arXiv's three seconds."""
+    bodies = [EMPTY_FEED, (FIXTURES / "arxiv_search.xml").read_bytes()]
+    requests: list[httpx.Request] = []
+
+    def handle(request):
+        requests.append(request)
+        return httpx.Response(200, content=bodies.pop(0),
+                              headers={"content-type": "application/atom+xml"})  # fmt: skip
+
+    waited: list[float] = []
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        result = arxiv_search("attention is all you need", client=client, resolve=public,
+                              pause=waited.append)  # fmt: skip
+    asked = [parse_qs(urlsplit(str(r.url)).query)["search_query"][0] for r in requests]
+    assert asked == ['ti:"attention is all you need" OR abs:"attention is all you need"',
+                     "all:attention AND all:all AND all:you AND all:need"]  # fmt: skip
+    assert waited == [3.0] and result["count"] == 2
+    assert result["matched"] == "every word: attention all you need"
 
 
 # ------------------------------------------------------------------ Hugging Face

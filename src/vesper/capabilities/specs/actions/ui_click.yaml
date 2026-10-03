@@ -33,6 +33,9 @@ intent:
   anti_triggers:
     # A new Office document is office.new_document (COM, more reliable than its start screen).
     - regex: '\b(?:blank|new|empty)\s+(?:excel\s+|word\s+|powerpoint\s+)?(?:workbook|spreadsheet|document|presentation)\b'
+    # A key is pressed, not clicked: "press enter", "hit the tab key" go to the screen route,
+    # which presses keys (core/screen.KEYS).
+    - regex: '(?i)^\s*(?:please\s+)?(?:press|hit|tap)\s+(?:the\s+)?(?:enter|return|tab|escape|esc|space(?:bar)?|up|down|left|right|home|end|page\s*up|page\s*down)(?:\s+(?:key|button))?\s*[.!]?\s*$'
     # Files and folders are the file actions', never a click (the File menu is still a click).
     - regex: '\b(?:files|folders?|downloads)\b|\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|md|png|jpe?g|zip)\b'
   anti_examples:

@@ -305,6 +305,11 @@ def _report_job(job: Any) -> int:
     return EXIT_FAILED
 
 
+# A model reads a request the rules could not place (core/interpreter.py, 2026-10-03).
+# The tests turn it off (tests/conftest.py) unless they opt in, as with exploration and shadows.
+UNDERSTAND = True
+
+
 def run_in_session(
     session: Any,
     text: str,
@@ -356,6 +361,7 @@ def run_in_session(
         fresh=fresh,
         triage=getattr(session, "triage", None),
         jobs=getattr(session, "jobs", None),
+        understand=UNDERSTAND,
     )
 
 
@@ -376,6 +382,13 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
         print(line, file=sys.stderr)
 
     resolution = outcome.resolution
+
+    reply = getattr(outcome, "reply", None)
+    if reply and outcome.status in ("answered", "no_capability"):
+        # A model read the request and answered in a sentence (core/interpreter.py).
+        print(reply)
+        note(f"[trace {short} | read by a model]")
+        return 0 if outcome.status == "answered" else EXIT_NOTHING_MATCHED
 
     if _routed_to_a_model(outcome):
         return _report_model(outcome, note, short)
