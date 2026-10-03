@@ -24,7 +24,18 @@ from typing import Any, Protocol
 from vesper.core.speech import SAMPLE_RATE, Heard, clean_for_speech
 
 FRAME_SAMPLES = 1280  # 80 ms at 16 kHz: openWakeWord's own step
-WAKE_THRESHOLD = 0.5  # openWakeWord's recommended default; the owner's models were trained to it
+# Lowered from openWakeWord's 0.5 on 2026-10-03 (the owner: "the wake word does not trigger
+# easily"), together with the automatic gain below; `vesper voice tune` replaces it with a value
+# measured on the owner's own voice and microphone (data/voice/settings.json).
+WAKE_THRESHOLD = 0.4
+# Two frames in a row this close to the threshold also wake it: a wake word said softly
+# scores a little under the threshold for several frames rather than once above it.
+NEAR_SHARE = 0.75
+# Automatic gain for the wake-word model only: a quiet microphone is raised towards this level
+# (int16 RMS) before scoring, never more than MAX_GAIN times; silence is never amplified.
+TARGET_RMS = 3000.0
+MAX_GAIN = 6.0
+GAIN_FLOOR_RMS = 120.0
 # A transcription whose mean token probability is below this is read back before anything is
 # done with it. Chosen from the voice bench (468 synthetic spoken requests, handover 4.8):
 # confidence separates mis-hearings poorly, so the cut is where questions stay rare: 0.60 reads
@@ -52,10 +63,152 @@ class Says(Protocol):
 
 
 # ------------------------------------------------------------------ the wake word
+class Gain:
+    """Automatic gain before wake-word scoring: a slowly moving estimate of the speech level
+    (only frames louder than ``GAIN_FLOOR_RMS`` count, so silence is never amplified), and a
+    gain that brings it towards ``TARGET_RMS``, at most ``MAX_GAIN``. The audio given to
+    speech-to-text is not changed."""
+
+    def __init__(self, target: float = TARGET_RMS, most: float = MAX_GAIN) -> None:
+        self.target = target
+        self.most = most
+        self.level = target  # until speech is heard, no gain
+
+    def apply(self, frame: Any) -> Any:
+        import numpy as np
+
+        samples = np.asarray(frame, dtype=np.float32)
+        loudness = rms(samples)
+        if loudness >= GAIN_FLOOR_RMS:
+            self.level = 0.9 * self.level + 0.1 * loudness
+        gain = min(self.most, max(1.0, self.target / max(self.level, 1.0)))
+        if gain == 1.0:
+            return frame
+        return np.clip(samples * gain, -32768, 32767).astype(np.int16)
+
+
+def settings_path() -> Any:
+    from vesper.core.paths import data_dir
+
+    return data_dir() / "voice" / "settings.json"
+
+
+def load_settings() -> dict[str, Any]:
+    """The owner's voice settings (``vesper voice tune``); empty when never tuned."""
+    import json
+
+    try:
+        data = json.loads(settings_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def save_settings(settings: dict[str, Any]) -> None:
+    import json
+
+    path = settings_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(settings, indent=2), encoding="utf-8")
+
+
+def tuned_threshold(default: float = WAKE_THRESHOLD) -> float:
+    value = load_settings().get("wake_threshold")
+    return float(value) if isinstance(value, int | float) and 0.05 <= value <= 0.95 else default
+
+
+def recommend_threshold(noise_peak: float, wake_peaks: list[float]) -> tuple[float, str]:
+    """A threshold from what was measured: between the loudest score silence or room noise
+    reached and the softest wake word, nearer the noise (a missed wake word costs a repeat, a
+    false one costs an unwanted "Yes?"). Clamped to [0.15, 0.7]."""
+    if not wake_peaks:
+        return WAKE_THRESHOLD, "no wake word was heard: the default stays"
+    softest = min(wake_peaks)
+    if softest <= noise_peak:
+        value = max(0.15, min(0.7, softest * 0.9))
+        why = (f"your softest wake word ({softest:.2f}) scored no higher than the room "
+               f"({noise_peak:.2f}); set to {value:.2f}, expect some false wakes")  # fmt: skip
+        return value, why
+    value = noise_peak + 0.4 * (softest - noise_peak)
+    value = max(0.15, min(0.7, value))
+    return value, f"room up to {noise_peak:.2f}, your wake words from {softest:.2f}: {value:.2f}"
+
+
+def wake_peaks(scores: list[float], floor: float, gap: int = 4) -> list[float]:
+    """The peak score of each burst above ``floor`` (one burst per wake word said); bursts
+    fewer than ``gap`` frames apart are one."""
+    peaks: list[float] = []
+    quiet = gap
+    for score in scores:
+        if score >= floor:
+            if quiet < gap and peaks:
+                peaks[-1] = max(peaks[-1], score)
+            else:
+                peaks.append(score)
+            quiet = 0
+        else:
+            quiet += 1
+    return peaks
+
+
+def recommend_silence(room_rms: float, speech_rms: float) -> tuple[float, str]:
+    """Where speech starts (int16 RMS), from the quiet room's level and the speaking level:
+    twice the room, but never more than half the speech, and within [60, SILENCE_RMS]. A quiet
+    microphone otherwise never crosses the fixed level and vesper never hears a request."""
+    value = max(60.0, min(float(SILENCE_RMS), room_rms * 2.0))
+    if speech_rms > 0:
+        value = max(60.0, min(value, speech_rms * 0.5))
+    return value, f"room {room_rms:.0f}, speech {speech_rms:.0f}: speech counts from {value:.0f}"
+
+
+def tuned_silence(default: float = SILENCE_RMS) -> float:
+    value = load_settings().get("silence_rms")
+    return float(value) if isinstance(value, int | float) and 30 <= value <= 2000 else default
+
+
+def tune_settings(
+    quiet_scores: list[float],
+    quiet_rms: list[float],
+    spoken_scores: list[float],
+    spoken_rms: list[float],
+) -> tuple[dict[str, Any], list[str]]:
+    """What ``vesper voice tune`` saves, from what it measured (scores and loudness of each 80 ms
+    block, first in a quiet room, then while the wake word was said), and why, in lines.
+
+    No wake word heard: the threshold is not changed (only the speech level is saved)."""
+    noise_peak = max(quiet_scores, default=0.0)
+    peaks = wake_peaks(spoken_scores, floor=noise_peak + 0.03)
+    ordered = sorted(quiet_rms)
+    room = ordered[int(0.9 * (len(ordered) - 1))] if ordered else 0.0
+    loud = sorted(r for r in spoken_rms if r > max(room * 2.0, 60.0))
+    speech = loud[len(loud) // 2] if loud else 0.0
+    silence, silence_why = recommend_silence(room, speech)
+    lines = [f"the room scored up to {noise_peak:.2f}",
+             f"heard {len(peaks)} wake word(s)" + (
+                 ": " + ", ".join(f"{p:.2f}" for p in peaks) if peaks else ""),
+             silence_why]  # fmt: skip
+    settings: dict[str, Any] = {"silence_rms": round(silence), "noise_peak": round(noise_peak, 3),
+                                "wake_peaks": [round(p, 3) for p in peaks]}  # fmt: skip
+    if peaks:
+        value, why = recommend_threshold(noise_peak, peaks)
+        settings["wake_threshold"] = round(value, 3)
+        lines.append(why)
+    else:
+        lines.append("no wake word was heard, so the wake threshold is unchanged; try again "
+                     "closer to the microphone")  # fmt: skip
+    return settings, lines
+
+
+def triggered(score: float, previous: float, threshold: float) -> bool:
+    """Above the threshold, or two frames in a row near it (``NEAR_SHARE``)."""
+    near = threshold * NEAR_SHARE
+    return score >= threshold or (score >= near and previous >= near)
+
+
 class WakeWord:
     """openWakeWord over the owner's two models, loaded only after every file is checked."""
 
-    def __init__(self, threshold: float = WAKE_THRESHOLD) -> None:
+    def __init__(self, threshold: float | None = None) -> None:
         from vesper.core import speech
 
         problems = speech.verify_models(("wakeword",))
@@ -71,10 +224,11 @@ class WakeWord:
             melspec_model_path=melspec,
             embedding_model_path=embedding,
         )
-        self.threshold = threshold
+        self.threshold = threshold if threshold is not None else tuned_threshold()
+        self.gain = Gain()
 
     def score(self, frame: Any) -> float:
-        scores = self._model.predict(frame)
+        scores = self._model.predict(self.gain.apply(frame))
         return float(max(scores.values())) if scores else 0.0
 
     def reset(self) -> None:
@@ -89,11 +243,18 @@ def rms(frame: Any) -> float:
     return float(np.sqrt(np.mean(samples * samples))) if samples.size else 0.0
 
 
-def utterance(frames: Iterator[Any], *, frame_ms: int = 80) -> Any:
+def utterance(
+    frames: Iterator[Any],
+    *,
+    frame_ms: int = 80,
+    no_speech_ms: int = NO_SPEECH_MS,
+    silence_rms: float = SILENCE_RMS,
+) -> Any:
     """The blocks after the wake word until the speaker stops: float32 samples, or None.
 
     Ends after ``END_SILENCE_MS`` of silence following speech, at ``MAX_UTTERANCE_MS``, or with
-    None when nothing is said within ``NO_SPEECH_MS``.
+    None when nothing is said within ``no_speech_ms``. ``silence_rms`` is where speech starts
+    (``vesper voice tune`` measures it for a quiet microphone).
     """
     import numpy as np
 
@@ -102,7 +263,7 @@ def utterance(frames: Iterator[Any], *, frame_ms: int = 80) -> Any:
     silent_ms = elapsed_ms = 0
     for frame in frames:
         elapsed_ms += frame_ms
-        loud = rms(frame) >= SILENCE_RMS
+        loud = rms(frame) >= silence_rms
         if loud:
             heard_speech, silent_ms = True, 0
         else:
@@ -111,7 +272,7 @@ def utterance(frames: Iterator[Any], *, frame_ms: int = 80) -> Any:
             kept.append(frame)
             if silent_ms >= END_SILENCE_MS or elapsed_ms >= MAX_UTTERANCE_MS:
                 break
-        elif elapsed_ms >= NO_SPEECH_MS:
+        elif elapsed_ms >= no_speech_ms:
             return None
     if not heard_speech:
         return None
@@ -184,7 +345,7 @@ class VoiceLoop:
         on_turn: Callable[[Turn], None] | None = None,
         on_wake: Callable[[], None] | None = None,
         drain: Callable[[], None] | None = None,
-        threshold: float = WAKE_THRESHOLD,
+        threshold: float | None = None,
     ) -> None:
         self.frames = iter(frames)
         self.wake = wake
@@ -195,16 +356,24 @@ class VoiceLoop:
         self.on_wake = on_wake
         self.drain = drain  # forgets what the microphone heard while vesper spoke
         self.pending: str | None = None  # the words being handled, for the gate to read back
-        self.threshold = threshold
+        self.threshold = (
+            threshold if threshold is not None else getattr(wake, "threshold", WAKE_THRESHOLD)
+        )
+        self.silence = tuned_silence()
 
     def run(self, should_stop: Callable[[], bool] = lambda: False) -> int:
         """Listen until the frames end or ``should_stop()``; returns the turns handled."""
         turns = 0
+        previous = 0.0
         for frame in self.frames:
             if should_stop():
                 break
-            if self.wake.score(frame) < self.threshold:
+            score = self.wake.score(frame)
+            hit = triggered(score, previous, self.threshold)
+            previous = score
+            if not hit:
                 continue
+            previous = 0.0
             self.wake.reset()  # the wake word's own tail must not wake it again
             if self.on_wake is not None:
                 self.on_wake()
@@ -213,7 +382,7 @@ class VoiceLoop:
         return turns
 
     def listen(self) -> Heard | None:
-        audio = utterance(self.frames)
+        audio = utterance(self.frames, silence_rms=self.silence)
         if audio is None:
             return None
         heard = self.transcriber.transcribe(audio)
@@ -289,7 +458,9 @@ class VoiceConfirm:
         heard = f"I heard: {self.loop.pending}. " if self.loop.pending else ""
         others = [reason for reason in gate.reasons if reason != SPOKEN_REASON]
         why = f", and it asks first: {others[0]}" if others else ""
-        changes = "your files" in " ".join(others) or bool(getattr(gate, "opens", ()))
+        changes = "your files" in " ".join(others) or bool(
+            getattr(gate, "opens", ()) or getattr(gate, "acts", ())
+        )
         undo = (" It can be undone." if gate.reversible else " It cannot be undone.") if (
             changes) else ""  # fmt: skip
         return self.loop.ask_yes_no(

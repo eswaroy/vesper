@@ -1,0 +1,418 @@
+"""Conversation mode (2026-10-03): wake once, keep listening, run tasks in parallel, talk.
+
+Every device is a fake (frames are lists, the wake word and the transcriber are scripted, the
+speaker records), and so is the request path: no microphone, speaker, model or real app.
+"""
+
+import contextlib
+import threading
+import time
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from test_voice import WAKE, FakeSpeaker, FakeTranscriber, FakeWake, frame, said, silence, speech_
+from vesper.cli.indicator import COLOURS, label
+from vesper.core import conversation as talk
+from vesper.core import multitask, voice
+from vesper.core.conversation import (
+    Conversation,
+    ConversationConfirm,
+    QuestionBox,
+    SpeechQueue,
+    Task,
+    TaskRunner,
+    control_of,
+    spoken_plan,
+)
+
+WAIT = 5.0  # seconds any test waits for a worker thread before failing
+
+
+def until(condition, timeout=WAIT):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.005)
+    return False
+
+
+class Steps:
+    """The request path's stand-in: records each step and returns its scripted outcome."""
+
+    def __init__(self, outcomes=None, gate=None):
+        self.ran: list[tuple[int, str]] = []
+        self.outcomes = outcomes or {}
+        self.gate = gate or {}  # step -> threading.Event it waits on before finishing
+        self.threads: set[str] = set()
+
+    def __call__(self, session, step, task):
+        self.threads.add(threading.current_thread().name)
+        if step in self.gate:
+            assert self.gate[step].wait(WAIT)
+        self.ran.append((task.id, step))
+        return SimpleNamespace(status=self.outcomes.get(step, "executed"))
+
+
+def make(steps=None, *heard, frames=(), workers=2, clock=time.monotonic, **kw):
+    speaker = FakeSpeaker()
+    speech = SpeechQueue(speaker, background=False, echo_tail_s=0.0)
+    box = QuestionBox(speech.say_and_wait)
+    steps = steps or Steps()
+    sessions: list = []
+
+    def open_session():
+        sessions.append(threading.current_thread().name)
+        return contextlib.nullcontext(object())
+
+    runner = TaskRunner(
+        open_session, steps, say=speech.say, split=lambda s, w: list(multitask.split(w).steps),
+        ask_yes_no=box.ask_yes_no, workers=workers,
+    ).start()  # fmt: skip
+    assert runner.ready.wait(WAIT)
+    chat = Conversation(frames, wake=FakeWake(), transcriber=FakeTranscriber(*heard),
+                        speech=speech, runner=runner, box=box, clock=clock, **kw)  # fmt: skip
+    return chat, runner, steps, speaker, sessions
+
+
+def wake():
+    return [frame(marker=WAKE)]
+
+
+# ------------------------------------------------------------------ control phrases
+@pytest.mark.parametrize(
+    ("text", "control"),
+    [("Wait.", "pause"), ("hold on", "pause"), ("wait, all of it", None),
+     ("pause everything", "pause"),
+     ("continue", "resume"), ("Carry on please", "resume"), ("cancel that", "cancel"),
+     ("never mind", "cancel"), ("stop", "cancel"), ("what are you doing?", "status"),
+     ("go to sleep", "sleep"), ("Okay, that's all.", "sleep"),
+     ("thanks vesper, stop listening", "sleep"),
+     ("wait for the download and open excel", None), ("stop the music in spotify", None),
+     ("open excel", None)],
+)  # fmt: skip
+def test_control_phrases_are_whole_utterances(text, control):
+    assert control_of(text) == control
+
+
+# ------------------------------------------------------------------ wake once, keep listening
+def test_one_wake_word_then_request_after_request():
+    frames = [*wake(), *said(*speech_(5)), *said(*speech_(5))]
+    chat, runner, steps, speaker, _ = make(
+        None, ("open excel and select a blank workbook", 0.9), ("open notepad", 0.9),
+        frames=frames,
+    )  # fmt: skip
+    chat.run()
+    assert runner.wait_idle(WAIT)
+    by_task: dict[int, list[str]] = {}
+    for task_id, step in steps.ran:
+        by_task.setdefault(task_id, []).append(step)
+    assert by_task == {1: ["open excel", "select a blank workbook"], 2: ["open notepad"]}
+    assert speaker.said[0] == "Yes?"
+    assert "2 steps: open excel, then select a blank workbook." in speaker.said
+    assert "Done: select a blank workbook." in speaker.said
+
+
+def test_no_wake_word_nothing_is_heard():
+    chat, runner, steps, _, _ = make(None, ("open excel", 0.9), frames=said(*speech_(5)))
+    chat.run()
+    assert chat.handled == 0 and steps.ran == []
+
+
+def test_the_wake_word_at_the_start_of_an_utterance_is_dropped():
+    chat, runner, steps, _, _ = make(None, ("Hey Vesper, open notepad", 0.9),
+                                     frames=[*wake(), *said(*speech_(5))])  # fmt: skip
+    chat.run()
+    assert runner.wait_idle(WAIT) and steps.ran == [(1, "open notepad")]
+
+
+def test_each_worker_has_its_own_session_and_tasks_run_in_parallel():
+    first_started = threading.Event()
+    release = threading.Event()
+
+    class Slow(Steps):
+        def __call__(self, session, step, task):
+            if step == "open excel":
+                first_started.set()
+                assert release.wait(WAIT)
+            return super().__call__(session, step, task)
+
+    steps = Slow()
+    chat, runner, _, _, sessions = make(steps)
+    assert len(sessions) == 2 and len(set(sessions)) == 2
+    runner.submit("open excel")
+    assert first_started.wait(WAIT)
+    runner.submit("open notepad")  # the second runs while the first is still working
+    assert until(lambda: (2, "open notepad") in steps.ran)
+    assert (1, "open excel") not in steps.ran
+    release.set()
+    assert runner.wait_idle(WAIT) and len(steps.threads) == 2
+
+
+def test_a_worker_that_cannot_open_its_session_is_reported():
+    def broken():
+        raise RuntimeError("store locked")
+
+    runner = TaskRunner(broken, Steps(), say=lambda s: None, split=lambda s, w: [w],
+                        workers=1).start()  # fmt: skip
+    assert runner.ready.wait(WAIT)
+    assert runner.errors == ["worker 0: RuntimeError: store locked"]
+
+
+# ------------------------------------------------------------------ hold, continue, cancel
+def held_at_step_one():
+    release = threading.Event()
+    steps = Steps(gate={"open excel": release})
+    chat, runner, _, speaker, _ = make(steps)
+    chat.awake = True
+    task = runner.submit("open excel and then select a blank workbook")
+    assert until(lambda: task.state == "running" and task.steps)
+    return chat, runner, steps, speaker, task, release
+
+
+def test_wait_holds_after_the_current_step_and_continue_releases_it():
+    chat, runner, steps, speaker, task, release = held_at_step_one()
+    chat.handle("wait")
+    assert "Holding 'open excel and then select a blank workbook'" in speaker.said[-1]
+    release.set()
+    assert until(lambda: task.state == "paused")
+    assert steps.ran == [(1, "open excel")]  # the step in flight finished; the next waits
+    chat.handle("what are you doing")
+    assert "(on hold)" in speaker.said[-1]
+    chat.handle("continue")
+    assert runner.wait_idle(WAIT)
+    assert steps.ran == [(1, "open excel"), (1, "select a blank workbook")]
+    assert task.state == "done"
+
+
+def test_cancel_drops_the_rest_of_the_task():
+    chat, runner, steps, speaker, task, release = held_at_step_one()
+    chat.handle("cancel that")
+    release.set()
+    assert runner.wait_idle(WAIT)
+    assert steps.ran == [(1, "open excel")] and task.state == "cancelled"
+    assert any(line.startswith("Cancelled; 1 step(s) not done") for line in speaker.said)
+
+
+def test_nothing_to_hold_is_said():
+    chat, runner, _, speaker, _ = make()
+    chat.handle("wait")
+    chat.handle("continue")
+    chat.handle("cancel")
+    chat.handle("what are you doing")
+    assert speaker.said == ["Nothing is running to hold.", "Nothing is on hold.",
+                            "Nothing is running to cancel.",
+                            "Nothing is running. What would you like?"]  # fmt: skip
+
+
+def test_a_step_that_does_not_succeed_stops_its_task():
+    steps = Steps(outcomes={"open excel": "failed"})
+    chat, runner, _, speaker, _ = make(steps)
+    runner.submit("open excel and select a blank workbook")
+    assert runner.wait_idle(WAIT)
+    assert steps.ran == [(1, "open excel")]
+    assert "I stopped there; 1 later step(s) were not done." in speaker.said
+
+
+def test_go_to_sleep_stops_listening_but_not_the_work():
+    chat, runner, steps, speaker, _ = make()
+    chat.awake = True
+    chat.handle("go to sleep")
+    assert chat.awake is False and speaker.said[-1].startswith("Okay.")
+
+
+# ------------------------------------------------------------------ questions
+def test_the_next_thing_said_answers_a_tasks_question_not_a_new_task():
+    answers: list[bool] = []
+
+    class Asks(Steps):
+        def __call__(self, session, step, task):
+            answers.append(box.ask_yes_no("Go ahead?"))
+            return super().__call__(session, step, task)
+
+    steps = Asks()
+    chat, runner, _, speaker, _ = make(steps)
+    box = chat.box
+    runner.submit("click save")
+    assert until(lambda: box.waiting)
+    chat.handle("yes")
+    assert runner.wait_idle(WAIT)
+    assert answers == [True] and len(runner.tasks) == 1
+
+
+def test_a_shaky_transcription_is_read_back_and_a_no_does_nothing():
+    steps = Steps()
+    chat, runner, _, speaker, _ = make(steps)
+    chat.awake = True
+    chat.handle("open the cell", confidence=0.3)
+    assert until(lambda: chat.box.waiting)
+    assert speaker.said[-1] == "I heard: open the cell. Is that right?"
+    chat.handle("no")
+    assert runner.wait_idle(WAIT) and steps.ran == []
+    assert "Okay, I won't do that." in speaker.said
+
+
+def test_a_question_asked_while_asleep_is_listened_for_without_the_wake_word():
+    chat, runner, _, speaker, _ = make(None, ("yes", 0.9), frames=said(*speech_(5)))
+    heard: list = []
+    asker = threading.Thread(target=lambda: heard.append(chat.box.ask_yes_no("Go ahead?")))
+    asker.start()
+    assert until(lambda: chat.box.waiting)
+    chat.run()
+    asker.join(WAIT)
+    assert heard == [True] and chat.awake
+
+
+def test_the_confirmer_never_answers_what_always_asks():
+    box = QuestionBox(lambda line: None)
+    gate = SimpleNamespace(always=True, reasons=(), capability="fs.delete", acts=(), opens=())
+    assert ConversationConfirm(box, "delete it")(gate) is None
+
+
+def test_the_spoken_question_names_what_will_be_pressed_and_that_it_cannot_be_undone():
+    gate = SimpleNamespace(always=False, capability="ui.click", reversible=False, opens=(),
+                           acts=("click 'Save' (button) in Excel (Book1 - Excel)",),
+                           reasons=("ui.click is set to ask first",))  # fmt: skip
+    assert spoken_plan(gate) == ("click 'Save' (button) in Excel (Book1 - Excel). "
+                                 "It cannot be undone.")  # fmt: skip
+    plain = SimpleNamespace(always=False, capability="web.fetch_clean", reversible=True, opens=(),
+                            acts=(), reasons=("it reaches the internet",))  # fmt: skip
+    assert (
+        spoken_plan(plain) == "that runs web fetch clean; it asks first: it reaches the internet."
+    )
+
+
+# ------------------------------------------------------------------ sleep, mute
+def test_two_quiet_minutes_put_it_back_to_sleep():
+    now = [0.0]
+
+    def clock():
+        now[0] += 30.0  # every look at the clock is half a minute later
+        return now[0]
+
+    frames = [*wake(), *silence(200), *said(*speech_(5))]
+    chat, runner, _, speaker, _ = make(None, ("open excel", 0.9), clock=clock, frames=frames)
+    chat.run()
+    assert "I'll go quiet. Say hey vesper when you need me." in speaker.said
+    assert chat.handled == 0  # asleep again: the request without the wake word was not heard
+
+
+def test_what_the_microphone_hears_while_vesper_speaks_is_dropped():
+    muted = [True, True, False, False]
+    frames = talk._Frames([frame(1), frame(2), frame(3), frame(4)], lambda: muted.pop(0))
+    assert [int(f[0]) for f in frames] == [3, 4]
+    assert frames.ended
+
+
+def test_the_speech_queue_speaks_in_order_on_one_thread():
+    speaker = FakeSpeaker()
+    speech = SpeechQueue(speaker, echo_tail_s=0.0)
+    done = [speech.say(f"line {n}") for n in range(3)]
+    assert all(event.wait(WAIT) for event in done)
+    speech.close()
+    assert speaker.said == ["line 0", "line 1", "line 2"]
+
+
+def test_task_describes_its_current_step():
+    task = Task(1, "open excel and select a blank workbook", steps=["open excel", "select"],
+                index=1, state="running")  # fmt: skip
+    assert task.describe() == "select (step 2 of 2)"
+
+
+# ------------------------------------------------------------------ easier wake word
+def test_gain_raises_a_quiet_voice_but_never_silence():
+    gain = voice.Gain()
+    quiet = frame(500)
+    for _ in range(60):
+        louder = gain.apply(quiet)
+    assert voice.rms(louder) == pytest.approx(500 * voice.MAX_GAIN, rel=0.02)
+    assert gain.apply(frame(0)).max() == 0
+    loud = frame(4000)
+    assert voice.rms(voice.Gain().apply(loud)) == pytest.approx(4000, rel=0.01)
+
+
+def test_gain_never_clips_past_int16():
+    gain = voice.Gain()
+    for _ in range(60):
+        gain.apply(frame(300))
+    out = gain.apply(frame(30000))
+    assert out.dtype == np.int16 and int(np.abs(out.astype(np.int32)).max()) <= 32767
+
+
+@pytest.mark.parametrize(
+    ("score", "previous", "fires"),
+    [(0.4, 0.0, True), (0.39, 0.0, False), (0.31, 0.31, True), (0.31, 0.2, False)],
+)
+def test_a_soft_wake_word_near_the_threshold_twice_counts(score, previous, fires):
+    assert voice.triggered(score, previous, 0.4) is fires
+
+
+def test_wake_peaks_one_per_burst():
+    scores = [0.0, 0.3, 0.6, 0.2, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.7, 0.0]
+    assert voice.wake_peaks(scores, floor=0.25) == [0.6, 0.7]
+
+
+@pytest.mark.parametrize(
+    ("noise", "peaks", "value"),
+    [(0.05, [0.55, 0.8], 0.25), (0.0, [0.2], 0.15), (0.3, [0.9, 0.95], 0.54),
+     (0.5, [0.45], 0.405), (0.1, [], voice.WAKE_THRESHOLD)],
+)  # fmt: skip
+def test_the_threshold_sits_between_the_room_and_the_softest_wake_word(noise, peaks, value):
+    assert voice.recommend_threshold(noise, peaks)[0] == pytest.approx(value)
+
+
+def test_speech_starts_where_a_quiet_microphone_actually_reaches():
+    assert voice.recommend_silence(40.0, 900.0)[0] == 80.0
+    assert voice.recommend_silence(400.0, 2000.0)[0] == voice.SILENCE_RMS  # never above default
+    assert voice.recommend_silence(200.0, 300.0)[0] == 150.0  # never above half the speech
+    assert voice.recommend_silence(5.0, 0.0)[0] == 60.0
+
+
+def test_tune_saves_what_it_measured_and_the_listener_uses_it():
+    settings, lines = voice.tune_settings(
+        quiet_scores=[0.01, 0.04, 0.02], quiet_rms=[50.0] * 10,
+        spoken_scores=[0.0, 0.5, 0.6, 0.0, 0.0, 0.0, 0.0, 0.7, 0.0],
+        spoken_rms=[50.0, 600.0, 700.0, 50.0, 800.0],
+    )  # fmt: skip
+    assert settings["wake_peaks"] == [0.6, 0.7]
+    assert settings["wake_threshold"] == pytest.approx(0.04 + 0.4 * (0.6 - 0.04), abs=1e-3)
+    assert settings["silence_rms"] == 100
+    voice.save_settings(settings)
+    assert voice.tuned_threshold() == settings["wake_threshold"]
+    assert voice.tuned_silence() == 100.0
+    assert any("heard 2 wake word(s)" in line for line in lines)
+
+
+def test_tune_without_a_wake_word_keeps_the_threshold():
+    settings, lines = voice.tune_settings([0.02], [50.0], [0.0, 0.01], [50.0, 60.0])
+    assert "wake_threshold" not in settings and "unchanged" in lines[-1]
+    assert voice.tuned_threshold() == voice.WAKE_THRESHOLD  # nothing saved by the test
+
+
+def test_settings_out_of_range_are_ignored():
+    voice.save_settings({"wake_threshold": 3, "silence_rms": "loud"})
+    assert voice.tuned_threshold() == voice.WAKE_THRESHOLD
+    assert voice.tuned_silence() == voice.SILENCE_RMS
+
+
+def test_a_quiet_voice_is_heard_once_the_speech_level_is_tuned():
+    quiet = [frame(200) for _ in range(5)] + silence(12)
+    assert voice.utterance(iter(quiet)) is None  # under the fixed level: never heard
+    assert voice.utterance(iter(quiet), silence_rms=100) is not None
+
+
+# ------------------------------------------------------------------ the indicator
+def test_the_indicator_says_what_vesper_is_doing():
+    running = Task(1, "open excel and select a blank workbook", steps=["open excel", "select"],
+                   state="running")  # fmt: skip
+    held = Task(2, "open notepad", state="paused")
+    assert label("sleeping") == (COLOURS["sleeping"], "vesper  ·  Say 'hey vesper'")
+    assert label("listening", app="Excel (Book1)") == (
+        COLOURS["listening"], "vesper  ·  Listening  ·  Excel (Book1)")  # fmt: skip
+    colour, text = label("listening", [running, held])
+    assert colour == COLOURS["working"]
+    assert text == "vesper  ·  Working: open excel (step 1 of 2)  (+1 more)"
+    assert label("listening", [held])[0] == COLOURS["paused"]
+    assert label("sleeping", [running])[0] == COLOURS["working"]  # asleep, still working

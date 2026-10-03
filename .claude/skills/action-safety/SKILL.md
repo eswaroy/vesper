@@ -31,6 +31,8 @@ Load `vesper-guardrails` first. Spec fields are in `capability-authoring`.
 
 **Before writing a tier-2 handler, state in a comment why tier 1 cannot do it.** Before writing tier 3, say why tiers 1 and 2 cannot. If you cannot justify it, you are at the wrong tier.
 
+**Built (2026-10-03, the owner's request; reasons in `capabilities/actions/desktop.py` and `documents/capability-expansion.md`):** tier 2 for exactly one operation, a new blank Office document (`office.new_document`); tier 3 for pressing a named control and typing where the cursor is (`ui.click`, `ui.type_text`), with `uiautomation` rather than `pywinauto`. Everything Windows-specific sits behind `desktop.Desktop`; tests inject `desktop.backend` and never touch a real window. These change nothing on disk and cannot be taken back: their planned changes use an operation in `safety/confirm.IN_APP_OPERATIONS`, so the gate lists them as `acts`, never as writes, and never promises `vesper undo`. A new in-app ACTION uses one of those operations, or adds its own there.
+
 ---
 
 ## 2. The model plans, it does not click

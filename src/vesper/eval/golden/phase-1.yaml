@@ -69,7 +69,12 @@
 # negatives (drafting a post is a request for text: a model's; how to delete one: a model's;
 # posting to another site: nothing does it, a wish). Written before the run. Nothing earlier
 # changed. Not like-for-like with 17.
-version: 18
+# Version 19 (2026-10-03, the owner's voice request): ui.click, ui.type_text and
+# office.new_document, acting inside the app on screen. Eight dispatch entries and six negatives
+# (a how-to about clicking, a request for text phrased with "type", "type" as a noun, a choice
+# asked of a person, a sense of "hit", a new Word document *about* something: doc.compose's).
+# Written before the run. Nothing earlier changed. Not like-for-like with 18.
+version: 19
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -102,6 +107,9 @@ capabilities_at_time_of_writing:
   - hf.download  # added in version 16
   - gh.clone  # added in version 17
   - social.post_bluesky  # added in version 18
+  - ui.click  # added in version 19
+  - ui.type_text  # added in version 19
+  - office.new_document  # added in version 19
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -140,6 +148,17 @@ known_misses:
   # v15 run, which was written before the capability's examples were final. "rename ...",
   # "name this pdf after ..." and "index and rename ..." dispatch.
   - pir-03
+  # Version 19: four negatives written before the run, each correctly kept from ui.click and
+  # ui.type_text (nothing pressed, nothing typed), and each sent to the wish list instead of a
+  # model: "type up a cover letter ...", "type hints in python explained", "pick a random number
+  # ...", "hit me with a fun fact ...". The same mood-reader limit as neg-06: an opening verb
+  # reads as an instruction, and an instruction nothing does is a wish. Safe (nothing runs,
+  # nothing is answered wrongly), no help. Found on the first v19 run; not changed after it.
+  # The fix belongs in the mood reader, which is safety code with its own measurement rules.
+  - neg-53
+  - neg-54
+  - neg-55
+  - neg-56
 
 entries:
   # ---------------------------------------------------------------- doc.convert
@@ -1224,3 +1243,87 @@ Hire two engineers.
     expect: {verdict: no_capability, route: wish}
     provenance: phase-4-synthetic
     note: One platform only (Category E); another site is a wish, never Bluesky by mistake.
+
+  # ---------------------------------------------------------------- version 19 (2026-10-03)
+  # Acting inside the app on screen (the owner's voice request: "open excel and select a blank
+  # workbook"). The history holds no request to press or type in an application (3,859
+  # distinct imported questions: none reaches these three, measured 2026-10-03), so these
+  # phrasings are owner-supplied, from the request itself. Dispatch only, never executed:
+  # running them would press and type in the owner's applications.
+  - id: uia-01
+    request: click the save button
+    expect: {verdict: dispatch, capability: ui.click}
+    provenance: owner-supplied
+
+  - id: uia-02
+    request: select the Insert tab in excel
+    expect: {verdict: dispatch, capability: ui.click}
+    provenance: owner-supplied
+
+  - id: uia-03
+    request: press OK
+    expect: {verdict: dispatch, capability: ui.click}
+    provenance: owner-supplied
+
+  - id: uia-04
+    request: type hello world
+    expect: {verdict: dispatch, capability: ui.type_text}
+    provenance: owner-supplied
+
+  - id: uia-05
+    request: type "Dear team" in word
+    expect: {verdict: dispatch, capability: ui.type_text}
+    provenance: owner-supplied
+
+  - id: uia-06
+    request: select a blank workbook
+    expect: {verdict: dispatch, capability: office.new_document}
+    provenance: owner-supplied
+    note: The owner's own words. A new Office document is COM's, never a click on the start screen.
+
+  - id: uia-07
+    request: open a new blank document in word
+    expect: {verdict: dispatch, capability: office.new_document}
+    provenance: owner-supplied
+
+  - id: uia-08
+    request: create a new presentation in powerpoint
+    expect: {verdict: dispatch, capability: office.new_document}
+    provenance: owner-supplied
+    note: Nothing to write about is named, so it is an empty presentation, not deck.compose.
+
+  - id: neg-52
+    request: how do I click a button with selenium in python
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-supplied
+    note: A how-to about clicking is a question; nothing on screen is pressed.
+
+  - id: neg-53
+    request: type up a cover letter for a data analyst job
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-supplied
+    note: A request for text phrased with "type"; typing it literally would be absurd.
+
+  - id: neg-54
+    request: type hints in python explained
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-supplied
+    note: '"type" as a noun opens many programming questions; never a keystroke.'
+
+  - id: neg-55
+    request: pick a random number between 1 and 10
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-supplied
+    note: A choice asked of a person (or a model), not a control named on screen.
+
+  - id: neg-56
+    request: hit me with a fun fact about octopuses
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-supplied
+    note: Another sense of "hit"; ui.click's trigger names it so it never fires.
+
+  - id: neg-57
+    request: create a new word document about the history of tea
+    expect: {verdict: dispatch, capability: doc.compose}
+    provenance: owner-supplied
+    note: A document about something is written by doc.compose; office.new_document makes an empty one.

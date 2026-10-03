@@ -42,6 +42,9 @@ NOT_ASKED = "not_asked"  # the gate did not require an answer
 NOT_BY_VOICE = "not_by_voice"  # an `always` decision reached from speech: declined (Phase 4)
 
 SPOKEN_REASON = "it was spoken: vesper says what it heard and asks before anything runs"
+# A planned change with one of these operations happens inside an application (ui.click,
+# ui.type_text, office.new_document): shown as "acts", never as a write, never as undoable.
+IN_APP_OPERATIONS = ("click", "type", "new_document")
 
 
 # ------------------------------------------------------------------ the surfaces (Phase 4)
@@ -128,6 +131,7 @@ class GateDecision:
     undo: str  # how to take it back, in words
     cost: str  # latency and money, from the spec's measured cost_model
     opens: tuple[str, ...] = ()  # programs and files it will start or open (app.open)
+    acts: tuple[str, ...] = ()  # what it presses or types inside an application (ui.*)
 
     def as_trace_detail(self, answer: str) -> dict[str, Any]:
         return {
@@ -224,7 +228,16 @@ def decide(
     # Starting a program is not a write to the person's files, and it has no undo: it is
     # shown on its own line, and the undo text says so instead of promising `vesper undo`.
     opens: list[str] = [c.describe() for c in changes if getattr(c, "operation", "") == "open"]
-    writes: list[str] = [c.describe() for c in changes if getattr(c, "operation", "") != "open"]
+    # Pressing or typing inside an application is not a write to the person's files either,
+    # and vesper cannot take it back: its own line, and no promise of `vesper undo` (2026-10-03).
+    acts: list[str] = [
+        c.describe() for c in changes if getattr(c, "operation", "") in IN_APP_OPERATIONS
+    ]
+    writes: list[str] = [
+        c.describe()
+        for c in changes
+        if getattr(c, "operation", "") not in ("open", *IN_APP_OPERATIONS)
+    ]
     if step_actions:
         writes.extend(
             f"then {step} changes your files: its exact changes are shown, and asked about, "
@@ -236,8 +249,12 @@ def decide(
     if deliver_to is not None:
         writes.append(f"copies into {deliver_to} (never overwriting: a taken name gets a number)")
 
-    journalled = (is_action and not opens) or deliver_to is not None or bool(step_actions)
-    if opens and not writes:
+    journalled = (
+        (is_action and not opens and not acts) or deliver_to is not None or bool(step_actions)
+    )
+    if acts and not writes:
+        undo = "nothing on disk changes, and vesper cannot take it back: undo it in the app"
+    elif opens and not writes:
         undo = "nothing on disk changes; close the program yourself to take it back"
     elif journalled:
         undo = "vesper undo puts it back"
@@ -261,6 +278,7 @@ def decide(
         reads=reads,
         writes=tuple(writes),
         opens=tuple(opens),
+        acts=tuple(acts),
         sends=tuple(f"{what} to {where}" for what, where in sends),
         # What the capability does, not what the words asked for: it will not do the rest.
         reversible=bool(spec.reversible) and declared is not SideEffectLevel.IRREVERSIBLE,

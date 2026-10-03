@@ -34,6 +34,15 @@ def reproducible_model_choices(monkeypatch):
     monkeypatch.setattr(ask_cli, "shadow_rate", 0.0)
 
 
+@pytest.fixture(autouse=True)
+def never_the_owners_voice_settings(monkeypatch, tmp_path):
+    """The wake threshold and speech level ``vesper voice tune`` saves are the owner's; a test
+    reading them would pass or fail by what was measured on this machine."""
+    from vesper.core import voice
+
+    monkeypatch.setattr(voice, "settings_path", lambda: tmp_path / "voice-settings.json")
+
+
 @pytest.fixture
 def db_path(tmp_path):
     return tmp_path / "traces.sqlite"

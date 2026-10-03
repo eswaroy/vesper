@@ -277,9 +277,23 @@ def _extraction_records(parent: TraceRecord, model_read: Any) -> list[TraceRecor
     """One child row for the extraction (what was asked, found, and what it cost), and one
     row per provider call beneath it, as for any model call (the breaker reads those)."""
     from vesper.core.extractor import PROMPT_VERSION
+
+    return model_call_records(
+        parent, executed=f"extractor@{PROMPT_VERSION}", call=model_read.call,
+        duration_ms=model_read.duration_ms,
+        params={"asked": list(model_read.asked), "found": sorted(model_read.found)},
+    )  # fmt: skip
+
+
+def model_call_records(
+    parent: Any, *, executed: str, call: Any, duration_ms: float, params: dict[str, Any]
+) -> list[TraceRecord]:
+    """A helper model call's rows beneath ``parent`` (any object with a trace row's
+    ``entry_point``, ``id``, ``session_id``, ``sensitivity`` and ``retention_class``): one
+    child row with what it was asked and what it cost, and one row per provider call.
+    The extractor uses it, and so does the conversation's task splitter (2026-10-03)."""
     from vesper.core.governor import verified_cost
 
-    call = model_read.call
     result = call.result
     config = result.config if result is not None else None
     tokens_in, tokens_out = result.tokens() if result is not None else (None, None)
@@ -290,13 +304,9 @@ def _extraction_records(parent: TraceRecord, model_read: Any) -> list[TraceRecor
         sensitivity=parent.sensitivity,
         retention_class=parent.retention_class,
         route=Route.MODEL,
-        executed=f"extractor@{PROMPT_VERSION}",
+        executed=executed,
         tier=config.tier if config else None,
-        params_json={
-            "asked": list(model_read.asked),
-            "found": sorted(model_read.found),
-            "answered_by": config.executed_id if config else None,
-        },
+        params_json={**params, "answered_by": config.executed_id if config else None},
         tokens_in=tokens_in,
         tokens_out=tokens_out,
         # Every output received was billed, rejected ones too (a repair costs two calls).
@@ -309,7 +319,7 @@ def _extraction_records(parent: TraceRecord, model_read: Any) -> list[TraceRecor
         escalated=result.escalated if result is not None else None,
         escalation_reason=result.escalation_reason if result is not None else None,
         repaired=result.repaired if result is not None else None,
-        latency_ms_total=round(model_read.duration_ms),
+        latency_ms_total=round(duration_ms),
         error=None if result is not None and result.succeeded else (
             call.refused or (result.error if result is not None else None)
         ),

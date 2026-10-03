@@ -1,0 +1,96 @@
+# ui.click — press a button, tab, item or link by the name it shows, in the app named or the
+# app in front (2026-10-03, the owner's request: "open excel and select a blank workbook";
+# "vesper should work in the interface that is open"). Tier 3 of the automation ladder: the
+# control is found in the window's accessibility tree (UI Automation) and invoked through its
+# own pattern; never screenshots or guessed coordinates (tier 4 stays banned). Tiers 1 and 2
+# cannot press a named control in an arbitrary application. Handler:
+# capabilities/actions/ui.py, Windows side: capabilities/actions/desktop.py.
+id: ui.click
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Click or select a button, tab, menu item or link by its name in the application on screen
+  mood: instruction
+  # Offered only when the words press something: "click X", "select the Insert tab" (the
+  # history held look-alikes, with no pressing verb, that reached it by meaning alone).
+  needs: [target]
+  examples:
+    - click the save button
+    - press OK
+    - select the Insert tab
+    - click on File
+    - tap the search box in chrome
+    - choose the Design tab
+  triggers:
+    # The verb first, then a name: "click X", "press OK", "tap the search box in chrome". Never
+    # the verb's other senses: "hit me with a joke", "press release", "click through rate".
+    - regex: '^\s*(?:please\s+)?(?:can\s+you\s+)?(?:click|tap|press|hit)\s+(?!(?:me|us|him|her|them|it|release|releases|conference|coverage|kit|rate|through|bait|the\s+(?:gym|road|books|sack|hay))\b)(?:on\s+)?\S'
+    # "select/choose/pick" is mostly a choice asked of a person ("pick a laptop"), so it needs a
+    # control word or an app: "select the Insert tab", "choose OK button", "select Insert in excel".
+    - regex: '^\s*(?:please\s+)?(?:select|choose|pick)\s+(?!.*\b(?:blank|new|empty)\s+(?:\w+\s+)?(?:workbook|spreadsheet|sheet|document|presentation|deck)\b)(?!.*\b(?:files|folders?)\b)(?!(?:a|an|some|any|my|one|between|which|what)\b)(?:the\s+)?[\w''-]+(?:\s+[\w''-]+){0,3}\s+(?:(?:tab|button|option|menu|item|link|icon|checkbox)(?:\s+(?:in|on)\s+(?:the\s+)?[\w .-]{1,30})?|(?:in|on)\s+(?:the\s+)?(?:excel|word|powerpoint|notepad|chrome|edge|firefox|outlook|file\s+explorer|explorer|vs\s+code|teams|spotify|calculator|paint|onenote)(?:\s+(?:app|window))?)\s*[.!]?\s*$'
+  anti_triggers:
+    # A new Office document is office.new_document (COM, more reliable than its start screen).
+    - regex: '\b(?:blank|new|empty)\s+(?:excel\s+|word\s+|powerpoint\s+)?(?:workbook|spreadsheet|document|presentation)\b'
+    # Files and folders are the file actions', never a click (the File menu is still a click).
+    - regex: '\b(?:files|folders?|downloads)\b|\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|md|png|jpe?g|zip)\b'
+  anti_examples:
+    - select all the pdf files in my downloads
+    - how do I click a link in excel
+    - open excel
+    - type hello in word
+    - select a blank workbook
+    - choose a good name for my project
+    - pick a random number between 1 and 10
+    - hit me with a fun fact
+    - press release for our product launch
+
+input_schema:
+  type: object
+  required: [target]
+  properties:
+    target:
+      type: string
+      source: ui_target_in_request  # the control's name as it shows: "Blank workbook", "OK"
+    app:
+      type: string
+      source: ui_app_in_request  # "in excel"; empty means the app in front (never a terminal)
+      default: ""
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    done: {type: array, display: acted}
+    skipped: {type: array, display: skipped}
+
+preconditions: []  # the plan finds the window and the control, waiting while the app starts
+
+side_effects: APP_STATE  # presses a control in a running application; nothing on disk
+reversible: false        # vesper cannot take a click back
+confirmation: CONFIRM    # APP_STATE may never be AUTO
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-10-03 (read-only, this machine): reading a browser window's 435 named controls
+# took 0.7 s; finding one by name is the same walk. The p95 covers waiting for an application
+# that is still starting (the plan waits up to 20 s for its window and control).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 900
+  latency_ms_p95: 20000
+  runs_local: true
+
+verifier:
+  - app_action_done
+
+smoke_test:
+  fixture: tests/fixtures/organise_sample
+  expect: {planned: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.ui:click
+  sandbox: false  # an ACTION on the real desktop; reviewed instead (action-safety)
+  timeout_s: 60
