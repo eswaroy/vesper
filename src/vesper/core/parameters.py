@@ -952,9 +952,13 @@ _QUERY_KIND = re.compile(
 
 
 # An owner/name (a GitHub repository, a Hugging Face model): written out, or read from a
-# github.com or huggingface.co address. A file path ("docs/readme.md") is not one.
+# github.com or huggingface.co address — with a scheme ("https://github.com/...") or
+# without one, since that is how people actually type it ("clone github.com/owner/name").
+# The domain itself is still required, so this never matches a bare file path
+# ("docs/readme.md") the way the generic owner/name token below deliberately can elsewhere.
 _REPO_URL = re.compile(
-    r"https?://(?:www\.)?(?:github\.com|huggingface\.co)/([\w.-]+)/([\w.-]+)", re.IGNORECASE
+    r"(?:https?://)?(?:www\.)?\b(?:github\.com|huggingface\.co)/([\w.-]+)/([\w.-]+)",
+    re.IGNORECASE,
 )
 _REPO_TOKEN = re.compile(
     r"(?<![\w./\\:-])([A-Za-z0-9][\w.-]{0,38})/([A-Za-z0-9][\w.-]{0,99})(?![\w/\\])"
