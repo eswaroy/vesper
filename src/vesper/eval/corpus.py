@@ -228,3 +228,78 @@ def _git() -> Path:
 def _p95(values: Sequence[float]) -> float:
     ordered = sorted(values)
     return ordered[min(len(ordered) - 1, max(0, round(0.95 * len(ordered)) - 1))]
+
+
+# ------------------------------------------------------------------ the exit, live
+def live_answers(
+    store: Any, embedder: Any, runtime: Any, entries: Sequence[SliceEntry], *,
+    pace_s: float = 4.5, sleep: Callable[[float], None] = time.sleep,
+) -> list[dict[str, Any]]:  # fmt: skip
+    """Each question through the real gate and a real grounded answer (core/grounded.py).
+
+    Per entry: whether the gate let it through, how the answer ended, whether it **cites an
+    excerpt that answers the entry** (the grounding measure: the phrases are in what it cited)
+    and whether **its own text holds the facts** (stricter: a correct paraphrase can miss it).
+    ``pace_s`` keeps under the free tier's per-minute limits, as --live-understanding does.
+    """
+    from dataclasses import replace
+
+    from vesper.core import grounded
+
+    corpus = grounded.Corpus(store, embedder)
+    rows: list[dict[str, Any]] = []
+    for entry in entries:
+        started = time.perf_counter()
+        grounding = corpus.ground(entry.question)
+        row: dict[str, Any] = {"id": entry.id, "negative": entry.negative, "gate": grounding.use}
+        if grounding.use:
+            found = grounded.answer(
+                entry.question, grounding, providers=runtime.ladder,
+                runtime_for=lambda rungs: replace(runtime, ladder=list(rungs)),
+            )  # fmt: skip
+            row["status"] = found.status
+            row["cites_answer"] = any(
+                entry.answered_by(hit.source_path, hit.title, hit.text) for hit in found.sources
+            )
+            text = found.text.lower()
+            row["text_right"] = bool(entry.contains) and all(
+                p.lower() in text for p in entry.contains
+            )
+        else:
+            row["status"] = "gate_closed"
+        row["ms"] = round((time.perf_counter() - started) * 1000)  # before the pause
+        rows.append(row)
+        if grounding.use:
+            sleep(pace_s)
+    return rows
+
+
+def format_live(rows: Sequence[dict[str, Any]]) -> str:
+    asked = [r for r in rows if not r["negative"]]
+    general = [r for r in rows if r["negative"]]
+    answered = [r for r in asked if r["status"] == "answered"]
+    lines = [
+        "the exit, live (each question through the gate and a verified grounded answer)",
+        f"  questions the files answer   {len(asked)}",
+        f"    gate let through           {sum(r['gate'] for r in asked)}",
+        f"    answered from the files    {len(answered)}",
+        f"    cites an answering excerpt {sum(r.get('cites_answer', False) for r in answered)}",
+        f"    its text holds the facts   {sum(r.get('text_right', False) for r in answered)}",
+        f"    said not in your files     {sum(r['status'] == 'not_found' for r in asked)}",
+        "    failed                     "
+        + str(sum(r["status"] in ("failed", "blocked") for r in asked)),
+        f"  questions nothing answers    {len(general)}",
+        f"    gate let through           {sum(r['gate'] for r in general)}",
+        f"    answered from the files    {sum(r['status'] == 'answered' for r in general)}"
+        "   (each a wrong use of the files)",
+    ]
+    times = sorted(r["ms"] for r in rows if r["gate"])
+    if times:
+        lines.append(
+            f"  time when the files were asked: p50 {statistics.median(times):.0f} ms, "
+            f"p95 {_p95(times):.0f} ms (the pause between questions is not counted)"
+        )
+    missed = [r["id"] for r in asked if not (r["status"] == "answered" and r.get("cites_answer"))]
+    if missed:
+        lines.append(f"  not answered from an answering excerpt: {', '.join(missed)}")
+    return "\n".join(lines)

@@ -79,6 +79,12 @@ def register(subparsers: Any) -> None:
         action="store_true",
         help="with --corpus: also measure hybrid retrieval reranked by Qwen3-Reranker-0.6B",
     )
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        help="with --corpus: also ask every slice question through the gate and a grounded "
+        "answer from the free-tier model (the slice's corpus is public; NORMAL only, $0)",
+    )
     parser.set_defaults(handler=_run)
 
 
@@ -137,6 +143,11 @@ def _corpus(args: argparse.Namespace) -> int:
     )
     unanswerable = [entry for entry, ok in reachable.items() if not ok]
     print(corpus.format_results(results, k, unanswerable=unanswerable, header=header))
+    if getattr(args, "live", False) and choice == "bge-small":
+        with CorpusStore(store_path) as store:
+            rows = corpus.live_answers(store, embedder, _live_runtime(), entries)
+        print()
+        print(corpus.format_live(rows))
     return 0
 
 

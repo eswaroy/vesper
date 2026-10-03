@@ -25,7 +25,8 @@ What was found on 2026-10-03:
 
 **Goal** (plan section 36): it answers from the owner's own files, the thing no API can do.
 **Exit:** "what did I decide about X in that project" returns the right answer from the owner's
-own files.
+own files. **Met (section 4b)**: live on the owner's real index, and measured on the slice: 23 of
+31 questions answered from the files with verified citations, 20 citing an excerpt that answers.
 
 | # | Deliverable (plan section 36, Phase 5, with Revision 5) | Status |
 |---|---|---|
@@ -33,10 +34,10 @@ own files.
 | 2 | Cold index run, measured | **done** (section 4.2): the owner's approved folders, 4,174 chunks |
 | 3 | Local embeddings for the corpus (EmbeddingGemma-300M, Qwen3-Embedding-0.6B vs bge-small) | not started |
 | 4 | Hybrid retrieval: FTS5 BM25 + sqlite-vec dense, RRF | **done** (section 4.4): recall@5 90.3% on the corpus slice |
-| 5 | Reranking (Qwen3-Reranker-0.6B; latency first) | not started |
-| 6 | Context assembly: additive only, `local_only` by column read | not started |
-| 7 | Retrieval-necessity classifier (ablation) | not started |
-| 8 | Offline mode | not started |
+| 5 | Reranking (Qwen3-Reranker-0.6B; latency first) | **measured, not admitted** (section 4.5): +12.9 points recall@1, but a median 186 s per question on this CPU |
+| 6 | Context assembly: additive only, `local_only` by column read | **done** (section 4.6) |
+| 7 | Retrieval-necessity classifier (ablation) | **done as a measured rule** (section 4.7): 23/31 file questions through, 3/51 general ones |
+| 8 | Offline mode | **done** (section 4.8) |
 | 9 | Taught papers and the owner's own writing in the corpus | not started |
 | 10 | Calendar, read-only *(rev 5)* | not started |
 | 11 | A small facts-and-preferences memory *(rev 5)* | not started |
@@ -231,6 +232,134 @@ Hybrid beats each list alone, as the skill predicts. Missed in the top 5: `dec-2
 `code-05`. Latency (battery, upper bounds): BM25 p50 1.2 / p95 2.0 ms, query embedding p50
 5.4 / p95 6.8 ms, vector scan p50 4.5 / p95 4.9 ms, fusion 0.5 ms: **about 12 ms in all**.
 
+### 4.5 Reranking: measured, not admitted (deliverable 5)
+
+Qwen3-Reranker-0.6B (the owner's download, `models/qwen3-reranker-local`, SHA-256-checked) run by
+`eval/candidates.QwenReranker` with its own prompt and its yes/no logits, over the hybrid top 20:
+
+| | recall@1 | recall@5 | MRR@10 |
+|---|---|---|---|
+| hybrid | 48.4% | 90.3% | 0.646 |
+| **hybrid + Qwen3-Reranker-0.6B** | **61.3%** | **93.5%** | **0.748** |
+
+**Latency: a median 186.5 s, p95 227.2 s per question** (20 passages, about 9 s each), PyTorch
+fp32 on this CPU, mostly on battery (the laptop also slept for 5.5 hours mid-run; the median, not
+the maximum, is reported). The plan expected seconds; it is minutes. **Not admitted, and not
+proposed for admission in this form**: it would hold every answer from the files for three
+minutes. The quality is real (+12.9 points at rank 1), so the route worth measuring is the same
+model on the GPU through llama.cpp (`llama-server --reranking` with a GGUF conversion, which the
+owner would have to download): a decision for the owner, not taken here. Retrieval stays hybrid
+without a reranker; `Retriever` keeps the slot.
+
+### 4.6 Context assembly and answering from the files (deliverable 6, and the exit)
+
+*Code: `memory/corpus/context.py` (`assemble`, `may_leave`, `citation_problems`, prompt
+`ground-1`), `core/grounded.py` (`Corpus`, `needed`, `answer`, `render`),
+`core/orchestrator.py` (`_ground`, `run_request(corpus=)`), `cli/session.py` (the corpus opened
+once per session, with the trace store's key), `cli/request.py` (the report line),
+`memory/explorer.py` (the FILES block). Tests: `test_corpus_context.py` (7), `test_grounded.py`
+(8).*
+
+**Decisions (owner's delegation):**
+
+- **Additive only.** The person's words go to the model exactly as typed, in their own message;
+  a message before them holds the numbered excerpts with their citations (file, heading path,
+  page or line). Nothing rewrites the question and no model shortens anything: over the budget
+  (6,000 characters, sized for Groq's free 8,000 tokens a minute and the local model's 4,096),
+  the lowest-ranked excerpts are left out whole.
+- **What may leave is two column reads**: `local_only` and `sensitivity`. An excerpt whose chunk
+  is local-only or rated above NORMAL when indexed is never put in a prompt for a hosted model;
+  it is counted and the answer says how many were kept back. The egress gate still checks every
+  outgoing prompt inside `stream_chat`.
+- **Where it is answered: the top excerpt decides.** If it may not leave, only the local model is
+  asked, with every excerpt; otherwise the ordinary ladder with the excerpts that may. Without a
+  local model a question whose best excerpt is local-only is answered without its files rather
+  than sending them (tested: nothing private in any request).
+- **Verified before shown.** One `run_verified` call: every `[n]` must name an excerpt given,
+  and an answer must cite at least one or say exactly "I couldn't find that in your files." A bad
+  citation is repaired once, then one rung up. Whether the cited excerpt *supports* the claim is a
+  groundedness model's question (MiniCheck, `local-models-analysis.md` 3.3), not measured yet.
+- **"Not in your files" falls back** to the ordinary answer, so a general question the gate lets
+  through costs one more call, never a refusal.
+- **Never from the answer cache, never into it**: an answer that depends on files that change is
+  not served again later.
+- **Traced (invariant 1)**: `decision_detail.corpus` (the gate's verdict and reason, the five
+  chunk ids with their ranks and scores, the answer's status, excerpts used and withheld), stages
+  `7_retrieval` and `13_grounded`, and a `grounded@ground-1` child row with its provider calls and
+  cost. Ids and numbers only, never an excerpt's text (tested). `vesper trace` shows it in a
+  FILES block.
+
+### 4.7 The retrieval-necessity gate (deliverable 7)
+
+**What was measured.** For every slice question (31 the files answer) and every general question
+(the slice's 5 plus the golden set's 46 model-route requests), the retrieval's own evidence:
+the closest chunk's cosine distance, BM25 matches, and whether BM25 and the vectors agree on the
+top chunk.
+
+| Rule | File questions through | General questions through |
+|---|---|---|
+| BM25 and vectors agree on the top chunk | 31/31 | **49/51**: worthless, dropped |
+| closest chunk <= 0.22 | 11/31 | 0/51 |
+| closest chunk <= 0.25 | 21/31 | 3/51 |
+| closest chunk <= 0.28 | 27/31 | 10/51 |
+| **<= 0.25, or <= 0.35 when the words point at the person's own work** | **23/31** | **3/51** |
+
+The own-work cue ("did I", "we decided", "my notes", "our project": written before measuring)
+matched 6 of 31 file questions and 0 of 51 general ones. **Chosen: the last row.** A general
+question let through costs one model call and falls back (4.6); a file question kept out gets a
+general answer, which is the worse miss, so the cut leans to letting through. **Honestly: fitted
+on slice v1, with no held-out set until Phase 6.** Every distance is in the trace, so live use
+can re-measure it; saying "in my files" or "my notes" always reaches the files. The plan's
+"logistic-regression head on the query embedding" was not built: 31 positives cannot train or
+calibrate one, and the corpus's own distances carry what a query-only head cannot know (what is
+in the files).
+
+### 4b. The Phase 5 exit (2026-10-04)
+
+**Live, on the owner's real index** (the real session, the free-tier model, public repository
+chunks only): "what did I decide about the resolver's floor threshold in vesper" was answered
+"raised from 0.70 to 0.76 on September 18, after measuring 400 random questions ... 18.5%
+clarifications at 0.70, 4.2% at 0.76", citing the Phase 0-1 handover and `resolver.py`; "why did
+we choose polling instead of watchdog for the folder triggers" and "which platform did I choose
+for publishing posts" were answered correctly from `watchers.py`, the plan and the Phase 4
+handover. Each about 1.4 s end to end (a cold one-shot: retrieval 68 ms on the encrypted store's
+first query, the answer 1.3 s).
+
+**Measured** (`vesper eval --corpus --live`, the slice corpus, Gemini flash-lite, AC power):
+
+| | |
+|---|---|
+| Questions the files answer | 31 |
+| the gate let through | 23 |
+| answered from the files, citations verified | **23 of 23** |
+| citing an excerpt that holds the answer | **20** |
+| answer text holding the exact facts (stricter) | 16 |
+| General questions nothing answers | 5: gate let through **0**, answered from the files **0** |
+| Time when the files were asked | p50 1.0 s, p95 1.3 s |
+
+Not answered from an answering excerpt: dec-03, dec-04, dec-08, dec-11, dec-19, dec-22, dec-23,
+code-02, code-03, code-05, code-06 (eight kept out by the gate, three answered from a nearby
+excerpt). The gate is the limit, then retrieval's rank 1 (the reranker would help: 4.5).
+
+### 4.8 Offline mode (deliverable 8)
+
+*Code: `core/network.py` (`connected`, `offline_now`), `core/orchestrator.py`
+(`run_request(offline=)`), `cli/request.py` (`--offline`), `tests/conftest.py` (online unless a
+test says otherwise). Tests: `test_offline.py` (5).*
+
+- **Detected without sending anything**: WinINet's `InternetGetConnectedState`, one local call,
+  cached 5 s. It can say "connected" for a network with no internet behind it; that case is
+  still caught by the cascade's first-word timeout and failover, so the check only ever saves
+  time. Off Windows or on failure: "not known to be offline", never offline by guesswork.
+  `--offline` forces it.
+- **Offline is a mode**: the resolver leaves out every networked capability (and says when one
+  fit best: "it needs the network and vesper is offline"), no model reads the request (stage 7),
+  and a model answer goes straight to the local model (no ten-second wait per hosted rung); with
+  no local model it says so in one sentence. Tools, actions and the corpus keep working. The row
+  records `decision_detail.offline` as `forced` or `detected`.
+- Not built: queueing hosted-model work for when the connection returns (the plan's last bullet):
+  there is no paid frontier whose work would be worth holding.
+
 ## 5. Mistakes made in Phase 5, and the guard each now has
 
 | # | Mistake | Guard |
@@ -284,8 +413,10 @@ Hybrid beats each list alone, as the skill predicts. Missed in the top 5: `dec-2
 
 ## 10. What the next session builds
 
-Deliverable 3 (measuring local embedders on a corpus golden slice) and 4 (hybrid retrieval)
-next: retrieval needs a slice to be measured on, and the slice decides the embedder.
+Deliverable 3 (EmbeddingGemma-300M and Qwen3-Embedding-0.6B against bge-small on the slice:
+`vesper eval --corpus --embedder embeddinggemma`), then 9 (taught papers and the owner's own
+writing), then the four rev-5 items (calendar read-only, the facts-and-preferences memory,
+passive image Q&A, OCR as a screen-reading fallback).
 
 ## 9. Starting a new session from this file
 
