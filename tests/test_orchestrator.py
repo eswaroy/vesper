@@ -1,10 +1,12 @@
 """`ask` end to end against fake providers: every request is traced correctly."""
 
+import json
 import statistics
 
 import pytest
 
 from fakes import GEMINI_HOST, GROQ_HOST, Recorder, ok, status, vault_with_keys
+from vesper.core import orchestrator
 from vesper.core.orchestrator import REASK_WINDOW_S, SESSION_GAP_S, ask
 from vesper.core.provider_config import GEMINI, GROQ
 from vesper.memory.traces import TraceStore, TraceWriter
@@ -213,3 +215,35 @@ def test_session_lookup_fits_the_stage_5_budget(harness):
 
     session_ms = [json.loads(row[0])["5_session"] for row in rows[1:]]  # skip the first
     assert statistics.median(session_ms) < 5, session_ms
+
+
+# ------------------------------------------------------------------ persona (2026-10-04)
+def test_every_answer_carries_vespers_persona_first(harness):
+    harness.ask("what is a b-tree")
+    body = json.loads(harness.recorder.requests[0].content)
+    assert body["messages"][0] == {"role": "system", "content": orchestrator.PERSONA}
+    assert body["messages"][-1] == {"role": "user", "content": "what is a b-tree"}
+
+
+def test_a_spoken_answer_carries_both_system_messages_in_order(db_path):
+    """`entry_point = voice` routes here with ``spoken=True`` (orchestrator.py's router call);
+    driving the shared helper directly is the precise seam for the message order itself."""
+    from vesper.memory.traces import TraceRecord
+
+    h = Harness(db_path, {GEMINI_HOST: ok("short"), GROQ_HOST: ok("x")})
+    try:
+        record = TraceRecord(entry_point="voice")
+        answerer = orchestrator.ModelAnswerer(
+            providers=[GEMINI, GROQ], vault=h.vault, client=h.client, on_text=lambda piece: None
+        )
+        orchestrator._answer_with_model(
+            record, "what is a b-tree", h.gate.classify("what is a b-tree"), answerer, h.store,
+            h.gate, spoken=True,
+        )  # fmt: skip
+        body = json.loads(h.recorder.requests[0].content)
+        roles = [m["role"] for m in body["messages"]]
+        assert roles == ["system", "system", "user"]
+        assert body["messages"][0]["content"] == orchestrator.PERSONA
+        assert body["messages"][1]["content"] == orchestrator.SPOKEN_ANSWER
+    finally:
+        h.close()

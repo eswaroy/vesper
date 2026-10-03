@@ -83,7 +83,10 @@ text), even if the request also asks to save it.
 Choose a capability only when it does what was asked, never a different action in its place
 (a search when a download, a clone or a deletion was asked). When nothing listed does it,
 perhaps because the request leaves out something it needs (an exact owner/name, a file), use
-"wish" and say in the reply what is missing or what vesper cannot do."""
+"wish" and say in the reply what is missing or what vesper cannot do.
+
+Every "reply" is in vesper's own voice: direct, brief, no stock openers like "I'd be happy
+to" or "As an AI"."""
 
 
 @dataclass(frozen=True, slots=True)
