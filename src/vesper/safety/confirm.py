@@ -153,6 +153,7 @@ def decide(
     step_actions: Sequence[str] = (),
     references: Sequence[str] = (),
     spoken: bool = False,
+    battery: Any = None,
 ) -> GateDecision:
     """The gate's decision for running ``spec`` with ``params``. Pure: touches nothing.
 
@@ -168,6 +169,10 @@ def decide(
     heard words read back, because a mis-heard request can route elsewhere and the
     transcription's confidence does not tell (voice bench, 2026-09-27: 77.6% of spoken golden
     requests routed like the typed ones, and changed routes scored up to 0.87).
+    ``battery``: the laptop's power state (``core/power.py``, read by the caller so this stays
+    pure), or ``None`` when it is unknown or there is nothing to say (plugged in). Adds one
+    clause to the cost line for a capability slow enough to be worth knowing about on battery
+    (``power.SLOW_MS``); never changes what runs.
     """
     level = assessment.level
     declared = spec.side_effects
@@ -286,7 +291,7 @@ def decide(
         # What the capability does, not what the words asked for: it will not do the rest.
         reversible=bool(spec.reversible) and declared is not SideEffectLevel.IRREVERSIBLE,
         undo=undo,
-        cost=_cost(spec),
+        cost=_cost(spec, battery),
     )
 
 
@@ -353,10 +358,16 @@ def _describe(level: SideEffectLevel) -> str:
     }[level]
 
 
-def _cost(spec: Any) -> str:
+def _cost(spec: Any, battery: Any = None) -> str:
+    from vesper.core.power import SLOW_MS
+
     model = spec.cost_model
     p50, p95 = getattr(model, "latency_ms_p50", None), getattr(model, "latency_ms_p95", None)
     money = getattr(model, "money_usd", 0) or 0
     timing = f"about {p50:.0f} ms (p95 {p95:.0f} ms)" if p50 and p95 else "latency not measured"
     where = "on this machine" if getattr(model, "runs_local", True) else "off this machine"
-    return f"{timing}, {where}, ${money:.2f}"
+    cost = f"{timing}, {where}, ${money:.2f}"
+    note = battery.note() if battery is not None else None
+    if note and p95 and p95 >= SLOW_MS:
+        cost += f" — you're {note}, this will take a while"
+    return cost
