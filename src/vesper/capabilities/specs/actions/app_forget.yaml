@@ -1,5 +1,5 @@
 # app.forget — stop vesper from opening a named application, until told otherwise.
-# 2026-10-05, the owner's "if i say to forget about an application it should delete or
+# 2026-10-03, the owner's "if i say to forget about an application it should delete or
 # forget about that application completely." A small, explicit, reversible denylist
 # (apps.forgotten_apps, data/apps/forgotten.json): nothing about the application itself
 # changes, and app.open checks the list before anything else. The reverse is app.allow.
@@ -57,7 +57,7 @@ confirmation: CONFIRM
 requires_network: false
 requires_secrets: []
 
-# Measured 2026-10-05: plan + apply (one JSON read-modify-write), 30 runs against a tmp_path
+# Measured 2026-10-03: plan + apply (one JSON read-modify-write), 30 runs against a tmp_path
 # forgotten-list file: p50 2.6 ms, p95 3.2 ms, rounded up to whole milliseconds.
 cost_model:
   money_usd: 0.0

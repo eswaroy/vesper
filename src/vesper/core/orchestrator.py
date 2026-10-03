@@ -672,7 +672,7 @@ def _understand(
                           calls=calls)  # fmt: skip
     if found.kind in ("chat", "wish"):
         wish = found.kind == "wish"
-        # "what can you do" is answered by a rule, never a model (interpreter.py, 2026-10-05):
+        # "what can you do" is answered by a rule, never a model (interpreter.py, 2026-10-03):
         # say which one actually answered, honestly, rather than always naming the model.
         by = "a model" if found.call is not None else "a rule"
         next_route = RouteDecision(Route.WISH if wish else Route.MODEL,

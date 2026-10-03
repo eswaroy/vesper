@@ -74,7 +74,7 @@
 # (a how-to about clicking, a request for text phrased with "type", "type" as a noun, a choice
 # asked of a person, a sense of "hit", a new Word document *about* something: doc.compose's).
 # Written before the run. Nothing earlier changed. Not like-for-like with 18.
-# Version 20 (2026-10-05, the owner's "open every single application" request): app.open
+# Version 20 (2026-10-03, the owner's "open every single application" request): app.open
 # broadened from the curated four to any installed application (apps.installed_applications,
 # the registry's App Paths and the Start Menu's own shortcuts), and two new ACTIONs,
 # app.forget and app.allow, for the "forget about an application" denylist. Entries for
