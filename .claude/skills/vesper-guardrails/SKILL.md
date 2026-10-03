@@ -47,7 +47,7 @@ If asked for one of these, say so plainly, give the reason, offer the sanctioned
 | Building 50 capabilities up front | Unfalsifiable busywork | Build 12, let the gap detector pick the rest |
 | Multi-agent debate / default ensembles | 3-5x cost, marginal inconsistent gains, hard to debug | Single call + verifier + escalation |
 | Dashboards before data | Query patterns are not stable yet | `sqlite3` and a notebook |
-| Local 3B/7B general tier | 16GB LPDDR4X at ~40GB/s usable; 7B Q4 runs 4-6 tok/s and swaps | Local capped at 1.5B, hosted small above that |
+| Local 3B/7B general tier | 16GB LPDDR4X at ~40GB/s usable; 7B Q4 runs 4-6 tok/s and swaps | Local capped at 1.5B in RAM, hosted small above that; the owner's exception: Qwen3.5-2B resident on the GPU, measured and memory-bounded (2026-10-03, `core/local_llm.py`) |
 | Prompt rewriting before frontier calls | A weak model rewriting input for a strong one is net-negative: drops implicit context, invents requirements | Additive context assembly only |
 | Multi-user / team features | Single-user overfitting is the entire research advantage | Stay N-of-1 |
 
@@ -87,7 +87,7 @@ Legitimate exceptions: spikes explicitly labelled throwaway, and reading/learnin
 - **Time-dependent data starts on schedule, not on demand.** Shadow runs (`is_shadow`) and `propensity` start the day the model cascade exists (Phase 3). Implicit feedback signals start in Phase 0. None of these can be backfilled — refuse to defer them.
 - **The golden set exists from Phase 1** (~50 requests), growing to 200-400 in Phase 6. Invariant 8 is enforceable from week 5.
 - **No generated or untrusted code executes until the Docker sandbox backend exists (Phase 7).** The sandbox *interface* exists from Phase 0 with a pass-through runner for hand-written tools only.
-- **The local 1.5B tier is evidence-gated in Phase 5.** Until it exists, a privacy-CRITICAL request that needs a model is refused with a clear message — never escalated off-machine.
+- **The local tier was gated to Phase 5; the owner built it early (2026-10-03, `core/local_llm.py`, Qwen3.5-2B on the GPU within measured limits).** A privacy-CRITICAL request that needs a model is answered locally; when the local model cannot run safely, it is refused with a clear message — never escalated off-machine. Its readings never dispatch.
 - **Starter twelve: at most four bootstrap swaps**, each backed by a named cluster. Swaps change which twelve, never how many.
 - **Daily-use stop rule from Phase 2:** two consecutive weeks of falling daily invocations means feature work stops until latency and reliability are fixed.
 

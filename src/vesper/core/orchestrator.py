@@ -34,7 +34,7 @@ from vesper.core.cascade import (
     attempts_with_checks,
     run_cascade,
 )
-from vesper.core.enums import Outcome, ResolutionPath, RetentionClass, Route, SideEffectLevel
+from vesper.core.enums import Outcome, ResolutionPath, RetentionClass, Route, SideEffectLevel, Tier
 from vesper.core.governor import CostCheck, Governor, by_model_detail, costs_by_model
 from vesper.core.model_registry import next_rung
 from vesper.core.policy import DETERMINISTIC, ModelPolicy
@@ -230,8 +230,17 @@ def _answer_with_model(
             )  # fmt: skip
             if cascade.answered:
                 status = "answered"
-            elif cascade.blocked is not None and not cascade.attempts:
+            elif cascade.blocked is not None and all(
+                a.tier is Tier.LOCAL for a in cascade.attempts
+            ):
+                # Refused by the gate for every model off this machine, and the local model
+                # could not answer either (2026-10-03): nothing left the machine.
                 status = "blocked"
+                if cascade.attempts:
+                    record.outcome_reason = (
+                        f"not sent: {cascade.blocked}; and the local model could not answer: "
+                        f"{cascade.attempts[-1].error}"
+                    )
             else:
                 status = "failed"
         except KeyboardInterrupt:
@@ -342,6 +351,7 @@ def model_call_records(
                 "error_kind": attempt.error_kind,
                 "emitted_chars": attempt.emitted_chars,
                 "check": verdict[:300] if verdict else None,  # why it was kept or repaired
+                **({"served_by": attempt.served_by} if attempt.served_by else {}),
             },
             error=attempt.error,
         )
@@ -491,7 +501,8 @@ def _attempt_records(parent: TraceRecord, cascade: CascadeResult | None) -> list
             tier=attempt.tier,
             # The attempt's metadata, as on a tool attempt's row: the circuit breaker reads
             # `error_kind` (a skipped provider, `circuit_open`, sent nothing).
-            params_json={"error_kind": attempt.error_kind, "emitted_chars": attempt.emitted_chars},
+            params_json={"error_kind": attempt.error_kind, "emitted_chars": attempt.emitted_chars}
+            | ({"served_by": attempt.served_by} if attempt.served_by else {}),
             latency_ms_total=round(attempt.latency_ms),
             latency_by_stage=(
                 {"13_first_word": round(attempt.ttft_ms, 3)} if attempt.ttft_ms else None
@@ -591,6 +602,14 @@ def _worth_reading(route: Any, resolution: Any, entry_point: str) -> bool:
     return top is not None and top.score >= NEAR
 
 
+def _reads_locally(answerer: Any) -> bool:
+    """A HIGH or CRITICAL request may be read only where it stays on this machine: the egress
+    gate refuses it to every hosted rung before anything is sent, and the local model reads it
+    (2026-10-03). Without a local rung it keeps the rules' verdict, as before."""
+    providers = answerer.providers or ()
+    return any(config.tier is Tier.LOCAL for config in providers)
+
+
 def _app_in_front() -> str:
     """The application the person is working in, for the interpreter; "" when none or unknown."""
     try:
@@ -619,7 +638,12 @@ def _understand(
     if found.call is not None:
         calls.append((f"interpreter@{reading.PROMPT_VERSION}", found.call, found.duration_ms,
                       {"kind": found.kind, "capability": found.capability}))  # fmt: skip
-    detail = {"interpreter": found.as_trace_detail()}
+    # What the rules alone decided, kept beside the model's reading: the explorer and replay
+    # read it from the row (found in the 2026-10-03 review: replay saw only the model's verdict).
+    detail = {
+        "interpreter": found.as_trace_detail()
+        | {"rules_verdict": str(resolution.verdict), "rules_reason": resolution.reason}
+    }
     held = {
         "held_back_by_mood": resolution.held_back_by_mood,
         "held_back_by_needs": resolution.held_back_by_needs,
@@ -915,7 +939,7 @@ def run_request(
         and not dry_run
         and preset is None
         and repeat is None
-        and sensitivity.level.value == "NORMAL"
+        and (sensitivity.level.value == "NORMAL" or _reads_locally(answerer))
         and resolution.verdict in (Verdict.NO_CAPABILITY, Verdict.CLARIFY, Verdict.MULTI_STEP)
         and _worth_reading(route, resolution, entry_point)
     ):

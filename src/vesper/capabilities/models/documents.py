@@ -71,9 +71,7 @@ compose_document = ComposeDocument()
 
 def egress(topic: str, **_: object) -> list[tuple[str, str]]:
     """What leaves the machine, and where: the topic, to the model ladder's hosts."""
-    from urllib.parse import urlparse
+    from vesper.core.model_registry import remote_hosts
 
-    from vesper.core.model_registry import ladder
-
-    hosts = sorted({urlparse(config.base_url).hostname or config.name for config in ladder()})
+    hosts = remote_hosts()
     return [(f"the topic {topic!r} and fixed instructions", ", ".join(hosts))]

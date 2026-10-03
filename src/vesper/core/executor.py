@@ -199,6 +199,7 @@ class Execution:
                         "error_kind": call.error_kind,
                         "emitted_chars": call.emitted_chars,
                         "check": verdict[:300] if verdict else None,
+                        **({"served_by": call.served_by} if call.served_by else {}),
                     },
                     error=call.error,
                 )

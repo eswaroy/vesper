@@ -178,11 +178,9 @@ teach_paper = TeachPaper()
 
 def egress(**_: object) -> list[tuple[str, str]]:
     """What leaves: an extract of the fetched public paper, to the ladder's hosts."""
-    from urllib.parse import urlparse
+    from vesper.core.model_registry import remote_hosts
 
-    from vesper.core.model_registry import ladder
-
-    hosts = sorted({urlparse(config.base_url).hostname or config.name for config in ladder()})
+    hosts = remote_hosts()
     return [
         (
             f"an extract of the fetched paper (each section's opening, at most "
