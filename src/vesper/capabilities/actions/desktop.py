@@ -56,6 +56,12 @@ OFFICE = {
     "word": ("Word.Application", "Blank document", "document"),
     "powerpoint": ("PowerPoint.Application", "Blank Presentation", "presentation"),
 }
+# Kinds that take a click, not text: keystrokes sent to one would press it or move a menu.
+NOT_TYPEABLE = frozenset({
+    "Button", "SplitButton", "TabItem", "Tab", "MenuItem", "Menu", "MenuBar", "Hyperlink",
+    "CheckBox", "RadioButton", "ListItem", "TreeItem", "ToolBar", "TitleBar", "ScrollBar",
+    "Thumb", "Image", "StatusBar", "Header", "HeaderItem",
+})  # fmt: skip
 WAIT_S = 20.0  # how long a step waits for a window or a control to appear (apps start slowly)
 _POLL_S = 0.4
 
@@ -92,8 +98,9 @@ class Desktop(Protocol):
     def windows(self) -> list[Window]: ...
     def controls(self, window: Window, limit: int) -> list[Control]: ...
     def invoke(self, window: Window, control: Control) -> str: ...
-    def type_text(self, window: Window, text: str) -> None: ...
+    def type_text(self, window: Window, text: str) -> str | None: ...
     def activate(self, window: Window) -> None: ...
+    def press_key(self, window: Window, keys: str) -> None: ...
     def office_new(self, app: str) -> str: ...
 
 
@@ -217,10 +224,18 @@ class WindowsDesktop:
             self._local.ready = True
 
     def foreground(self) -> Window | None:
+        """The top-level window in front. A pop-up (a ribbon's drop-down, a tooltip, a menu)
+        is the foreground for a moment; its root owner is the application's real window
+        (found 2026-10-03: typing went to an untitled Excel pop-up and reached no cell)."""
         import ctypes
 
-        handle = ctypes.windll.user32.GetForegroundWindow()
-        return self._window(handle) if handle else None
+        user32 = ctypes.windll.user32
+        handle = user32.GetForegroundWindow()
+        if not handle:
+            return None
+        root = user32.GetAncestor(handle, 3) or handle  # GA_ROOTOWNER
+        window = self._window(root)
+        return window if window is not None and window.title else None
 
     def windows(self) -> list[Window]:
         """Visible top-level windows with a title, front to back."""
@@ -338,14 +353,67 @@ class WindowsDesktop:
                 control.SetFocus()
             time.sleep(0.3)  # a restored window lays its controls out
 
-    def type_text(self, window: Window, text: str) -> None:
+    def _in_front(self, window: Window) -> None:
+        """Bring ``window`` forward only when it is not already: re-activating moves the
+        keyboard back to the app's default place, away from a field just clicked."""
+        import ctypes
+
+        user32 = ctypes.windll.user32
+        front = user32.GetForegroundWindow()
+        if not front or (user32.GetAncestor(front, 3) or front) != window.handle:
+            self.activate(window)
+
+    def _typing_target(self, window: Window) -> Any:
+        """Where the keystrokes will go, checked: inside ``window`` and a place that takes
+        text. Typing onto a button, tab or menu would press it (found 2026-10-03: after a tab
+        was selected Excel's keyboard sat on the ribbon's PivotTable button)."""
         import uiautomation as auto
 
-        self.activate(window)
+        focused = auto.GetFocusedControl()
+        if focused is None:
+            raise DesktopError(f"nothing in {window.describe()} has the keyboard")
+        import ctypes
+
+        owner = 0
+        with contextlib.suppress(Exception):  # an element that vanished: judged by kind alone
+            top = focused.GetTopLevelControl()
+            handle = top.NativeWindowHandle if top is not None else 0
+            # A dialog is a top-level window of its own, owned by the app's: compare owners.
+            owner = (ctypes.windll.user32.GetAncestor(handle, 3) or handle) if handle else 0
+        if owner not in (0, window.handle):
+            raise DesktopError(f"the keyboard is in another window, not {window.describe()}")
+        kind = focused.ControlTypeName.removesuffix("Control")
+        if kind in NOT_TYPEABLE:
+            raise DesktopError(
+                f"the cursor is on '{focused.Name}' ({kind.lower()}), not in a place that takes "
+                "text: click where the text should go first"
+            )
+        return focused
+
+    def type_text(self, window: Window, text: str) -> str:
+        import uiautomation as auto
+
+        self._com()
+        self._in_front(window)
         time.sleep(0.15)
+        target = self._typing_target(window)
         # SendKeys reads {Key} as a key name; braces in the text are typed as themselves.
         escaped = text.replace("{", "{{}").replace("}", "{}}").replace("{{{}}", "{{}")
         auto.SendKeys(escaped, interval=0.005, waitTime=0.05)
+        time.sleep(0.2)
+        with contextlib.suppress(Exception):  # read back where the control lets it be read
+            pattern = target.GetPattern(auto.PatternId.ValuePattern)
+            if pattern is not None and text.strip() in (pattern.Value or ""):
+                return "typed and read back"
+        return "typed"
+
+    def press_key(self, window: Window, keys: str) -> None:
+        """One key from ``core/screen.KEYS`` (already in SendKeys' form, e.g. ``{Enter}``)."""
+        import uiautomation as auto
+
+        self._com()
+        self._in_front(window)
+        auto.SendKeys(keys, waitTime=0.05)
 
     def office_new(self, app: str) -> str:
         """A new blank document in the running Office app (its start screen's Blank item when it

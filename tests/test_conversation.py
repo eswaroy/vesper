@@ -12,7 +12,17 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from test_voice import WAKE, FakeSpeaker, FakeTranscriber, FakeWake, frame, said, silence, speech_
+from test_voice import (
+    LOUD,
+    WAKE,
+    FakeSpeaker,
+    FakeTranscriber,
+    FakeWake,
+    frame,
+    said,
+    silence,
+    speech_,
+)
 from vesper.cli.indicator import COLOURS, label
 from vesper.core import conversation as talk
 from vesper.core import multitask, voice
@@ -416,3 +426,86 @@ def test_the_indicator_says_what_vesper_is_doing():
     assert text == "vesper  ·  Working: open excel (step 1 of 2)  (+1 more)"
     assert label("listening", [held])[0] == COLOURS["paused"]
     assert label("sleeping", [running])[0] == COLOURS["working"]  # asleep, still working
+
+
+# ------------------------------------------------------------------ waking on a short phrase
+@pytest.mark.parametrize(
+    ("heard", "rest"),
+    [("Vesper.", ""), ("Hey Vesper, what time is it?", "what time is it"),
+     ("vespa open excel", "open excel"), ("Okay Vesper", ""),
+     ("Vespers. Select a blank workbook.", "Select a blank workbook"),
+     ("whisper to me", None), ("The best for one time is it.", None),
+     ("open excel vesper", None), ("", None)],
+)  # fmt: skip
+def test_the_wake_word_opens_a_phrase_or_it_was_not_for_vesper(heard, rest):
+    assert voice.after_wake_word(heard) == rest
+
+
+def test_vesper_and_a_request_in_one_breath_runs_it_without_waiting_for_yes():
+    chat, runner, steps, speaker, _ = make(None, ("Vesper, open notepad", 0.9),
+                                           frames=said(*speech_(8)))  # fmt: skip
+    chat.run()
+    assert runner.wait_idle(WAIT) and steps.ran == [(1, "open notepad")]
+    assert "Yes?" not in speaker.said and chat.awake
+
+
+def test_the_word_vesper_alone_wakes_it():
+    chat, runner, steps, speaker, _ = make(None, ("Vesper.", 0.9), frames=said(*speech_(5)))
+    chat.run()
+    assert speaker.said == ["Yes?"] and chat.awake and steps.ran == []
+
+
+def test_talk_not_for_vesper_is_dropped():
+    chat, runner, steps, speaker, _ = make(None, ("the weather is nice today", 0.9),
+                                           frames=said(*speech_(8)))  # fmt: skip
+    chat.run()
+    assert chat.handled == 0 and speaker.said == [] and not chat.awake
+
+
+def test_long_talk_is_never_transcribed_while_asleep():
+    transcriber = FakeTranscriber(("Vesper, open notepad", 0.9))
+    chat, runner, steps, speaker, _ = make(None, frames=said(*speech_(60)))
+    chat.transcriber = transcriber
+    chat.run()
+    assert transcriber.audio == [] and not chat.awake  # 4.8 s of speech: someone talking
+
+
+def test_spotting_off_wakes_only_on_the_wake_word_model():
+    chat, runner, steps, speaker, _ = make(None, ("Vesper.", 0.9), frames=said(*speech_(5)),
+                                           spotting=False)  # fmt: skip
+    chat.run()
+    assert not chat.awake and speaker.said == []
+
+
+def test_the_wake_word_model_and_a_request_after_it_in_one_phrase():
+    frames = said(frame(LOUD, marker=WAKE), *speech_(8))
+    chat, runner, steps, speaker, _ = make(None, ("Hey Vesper, open notepad", 0.9), frames=frames)
+    chat.run()
+    assert runner.wait_idle(WAIT) and steps.ran == [(1, "open notepad")]
+
+
+@pytest.mark.parametrize("text", ["okay", "Okay.", "thanks", "thank you vesper", "got it", "cool"])
+def test_an_acknowledgement_starts_nothing_and_says_nothing(text):
+    chat, runner, steps, speaker, _ = make()
+    chat.awake = True
+    chat.handle(text)
+    assert runner.tasks == [] and speaker.said == []
+
+
+def test_an_acknowledgement_still_answers_a_waiting_question():
+    chat, runner, steps, speaker, _ = make()
+    answers: list = []
+    asker = threading.Thread(target=lambda: answers.append(chat.box.ask_yes_no("Go ahead?")))
+    asker.start()
+    assert until(lambda: chat.box.waiting)
+    chat.handle("okay")
+    asker.join(WAIT)
+    assert answers == [True] and runner.tasks == []
+
+
+def test_whispers_stock_phrases_for_silence_are_dropped_when_unsure():
+    from vesper.core.speech import without_hallucination
+
+    assert without_hallucination("Thank you.", 0.3) == ""
+    assert without_hallucination("Thank you.", 0.9) == "Thank you."  # said clearly: kept
+    assert without_hallucination("open excel", 0.2) == "open excel"

@@ -44,7 +44,7 @@ NOT_BY_VOICE = "not_by_voice"  # an `always` decision reached from speech: decli
 SPOKEN_REASON = "it was spoken: vesper says what it heard and asks before anything runs"
 # A planned change with one of these operations happens inside an application (ui.click,
 # ui.type_text, office.new_document): shown as "acts", never as a write, never as undoable.
-IN_APP_OPERATIONS = ("click", "type", "new_document")
+IN_APP_OPERATIONS = ("click", "type", "key", "new_document")
 
 
 # ------------------------------------------------------------------ the surfaces (Phase 4)
@@ -198,7 +198,10 @@ def decide(
     if level is SideEffectLevel.APP_STATE:
         reasons.append("it changes a running application")
     if rank(level) >= rank(SideEffectLevel.FILESYSTEM_WRITE):
-        if is_action:
+        # APP_STATE ranks above a file write, but an action declared APP_STATE (open an app,
+        # press or type in one) changes no file: saying so would be false (2026-10-03). It
+        # still asks, for "asks first" and "changes a running application" above.
+        if is_action and str(spec.side_effects) != "APP_STATE":
             reasons.append("it changes your files")
         if deliver_to is not None:
             reasons.append(f"it copies the result into {deliver_to}")

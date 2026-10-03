@@ -48,6 +48,8 @@ def register(subparsers: Any) -> None:
     parser.add_argument("--single", action="store_true",
                         help="the wake word before every request (the first design)")  # fmt: skip
     parser.add_argument("--no-indicator", action="store_true", help="no on-screen pill")
+    parser.add_argument("--no-spotting", action="store_true",
+                        help="wake only on the wake-word model")  # fmt: skip
     parser.add_argument("--workers", type=int, default=2, help="tasks run at once (1-4)")
     parser.add_argument("--threshold", type=float,
                         help="wake threshold for this run (default: your tuned one)")  # fmt: skip
@@ -297,6 +299,7 @@ def _converse(args: argparse.Namespace) -> int:
         microphone, wake=wake, transcriber=transcriber, speech=speaking, runner=runner, box=box,
         show=(lambda state, detail: indicator.set_state(state)) if indicator else None,
         on_heard=lambda text, confidence: show(f"\nyou said: {text}  ({confidence:.2f})"),
+        spotting=not getattr(args, "no_spotting", False),
     )  # fmt: skip
     stop = threading.Event()
 

@@ -1,0 +1,73 @@
+# ui.act — carry out a short plan inside the application in front: clicks on its real controls,
+# the person's own words typed, and navigation keys (2026-10-03, the owner's request: "once
+# vesper has seen the interface it should follow my instructions in it, for any application").
+# The plan is made by core/screen.py from the window's accessibility tree and the person's
+# words (one model call, a fixed vocabulary: a numbered control, the person's words, a key from
+# screen.KEYS); this capability only checks and carries it out. Step-only: never offered to a
+# request by itself; the interpreter's "screen" verdict dispatches it. Tier 3 (UI Automation);
+# never screenshots or coordinates. Handler: capabilities/actions/ui.py.
+id: ui.act
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Carry out a planned sequence of clicks, typing and keys in the application window in front
+  step_only: true
+  examples:
+    - start a blank workbook from the excel start screen
+    - open the insert tab and add a table
+    - put the word weather into the search box
+    - go to the design tab
+
+input_schema:
+  type: object
+  required: [steps, window]
+  properties:
+    steps:
+      type: array  # [{op: click, target, kind} | {op: type, text} | {op: key, key}], from core/screen.py
+    window:
+      type: integer  # the window's handle when the screen was read
+    app:
+      type: string
+      default: ""
+    say:
+      type: string
+      default: ""
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    done: {type: array, display: acted}
+    skipped: {type: array, display: skipped}
+
+preconditions: []
+
+side_effects: APP_STATE  # presses and keystrokes in a running application; nothing on disk by itself
+reversible: false        # vesper cannot unpress; the application's own undo can
+confirmation: CONFIRM
+
+requires_network: false
+requires_secrets: []
+
+# Not measured live yet: one control walk (~0.7 s on a browser window) per click, plus the
+# application's own response.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1500
+  latency_ms_p95: 20000
+  runs_local: true
+
+verifier:
+  - app_action_done
+
+smoke_test:
+  fixture: tests/fixtures/organise_sample
+  expect: {planned: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.ui:act
+  sandbox: false
+  timeout_s: 120

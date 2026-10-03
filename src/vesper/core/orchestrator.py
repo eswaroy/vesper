@@ -171,6 +171,7 @@ def _answer_with_model(
     answerer: ModelAnswerer,
     store: TraceStore,
     gate: EgressGate,
+    spoken: bool = False,
 ) -> ModelAnswer:
     """Stages 11 (cost), 13 (the cascade) and 16 (outcome) of a model answer, into ``record``.
 
@@ -197,7 +198,9 @@ def _answer_with_model(
         shown.append(piece)
         answerer.on_text(piece)
 
-    messages = ({"role": "user", "content": text},)
+    messages: tuple[dict[str, str], ...] = ({"role": "user", "content": text},)
+    if spoken:  # read aloud: short, plain sentences (2026-10-03)
+        messages = ({"role": "system", "content": SPOKEN_ANSWER}, *messages)
     cascade: CascadeResult | None = None
     status: Status = "failed"
     cost_check: CostCheck | None = None
@@ -546,6 +549,158 @@ def _blocked(egress_gate: EgressGate, sends: list[tuple[str, str]], ceiling: Any
     return None
 
 
+@dataclass(slots=True)
+class Understood:
+    """What a model made of a request the rules could not place (``core/interpreter.py``)."""
+
+    resolution: Any
+    route: Any
+    detail: dict[str, Any]  # decision_detail.interpreter (and .screen): ids and counts only
+    params: dict[str, Any]  # parameter values the model read, or ui.act's plan
+    reply: str | None = None  # a sentence for the person: small talk, a wish, the screen
+    answered: bool = False  # the reply is the answer (status answered), not a refusal
+    calls: list[tuple[str, Any, float, dict[str, Any]]] = None  # type: ignore[assignment]
+
+
+SCREEN_CAPABILITY = "ui.act"
+SPOKEN_ANSWER = (
+    "You are vesper, the user's personal assistant, and your answer will be read aloud. "
+    "Answer in two or three short, plain sentences: no lists, headings, tables, code or "
+    "markdown. If the full answer needs more, give the gist and offer to go on."
+)
+
+
+def _spoken(entry_point: str) -> bool:
+    from vesper.safety.confirm import SPOKEN_ENTRY_POINTS
+
+    return entry_point in SPOKEN_ENTRY_POINTS
+
+
+NEAR = 0.70  # a typed question this far from every capability goes straight to a model
+
+
+def _worth_reading(route: Any, resolution: Any, entry_point: str) -> bool:
+    """Whether to ask a model what an undispatched request means. Spoken requests always are
+    (speech is loose); a typed question nothing comes near goes to a model's answer directly,
+    as before, so it costs no second call."""
+    from vesper.safety.confirm import SPOKEN_ENTRY_POINTS
+
+    if entry_point in SPOKEN_ENTRY_POINTS or route.route is not Route.MODEL:
+        return True
+    top = resolution.top
+    return top is not None and top.score >= NEAR
+
+
+def _app_in_front() -> str:
+    """The application the person is working in, for the interpreter; "" when none or unknown."""
+    try:
+        from vesper.capabilities.actions import desktop
+
+        window = desktop.working_window("")
+    except Exception:  # noqa: BLE001 - not Windows, no desktop: the interpreter works without it
+        return ""
+    return window.describe() if window is not None else ""
+
+
+def _understand(
+    text: str, resolution: Any, route: Any, words: Any, *, registry: Any, runtime: Any,
+    app_reader: Callable[[], str] | None, screen_reader: Callable[[], Any] | None,
+) -> Understood | None:  # fmt: skip
+    """Stage 7 (plan section 6), after the rules: a model reads the request (one call), and for
+    the application in front, a second call plans in its real controls (``core/screen.py``)."""
+    from vesper.core import interpreter as reading
+    from vesper.core import screen as seeing
+    from vesper.core.resolver import Resolution, Verdict
+    from vesper.core.router import RouteDecision
+
+    app = (app_reader or _app_in_front)()
+    found = reading.interpret(text, resolution, registry, runtime, app=app)
+    calls: list[tuple[str, Any, float, dict[str, Any]]] = []
+    if found.call is not None:
+        calls.append((f"interpreter@{reading.PROMPT_VERSION}", found.call, found.duration_ms,
+                      {"kind": found.kind, "capability": found.capability}))  # fmt: skip
+    detail = {"interpreter": found.as_trace_detail()}
+    held = {
+        "held_back_by_mood": resolution.held_back_by_mood,
+        "held_back_by_needs": resolution.held_back_by_needs,
+        "held_back_by_rule": resolution.held_back_by_rule,
+        "triggers": resolution.triggers,
+    }
+
+    def dispatched(spec: Any, why: str) -> Any:
+        return Resolution(Verdict.DISPATCH, ResolutionPath.MODEL, why, capability=spec,
+                          candidates=resolution.candidates, **held)  # fmt: skip
+
+    if found.kind == "capability":
+        spec = registry.get(found.capability)
+        chosen = dispatched(spec, f"{spec.id}, read by a model ({reading.PROMPT_VERSION}); "
+                                  f"the rules alone: {resolution.reason}")  # fmt: skip
+        return Understood(chosen, decide_route(chosen, words), detail, dict(found.arguments),
+                          calls=calls)  # fmt: skip
+    if found.kind == "answer":
+        return Understood(resolution, RouteDecision(Route.MODEL, "read by a model: a question "
+                                                    "or a request for text"), detail, {},
+                          calls=calls)  # fmt: skip
+    if found.kind in ("chat", "wish"):
+        wish = found.kind == "wish"
+        next_route = RouteDecision(Route.WISH if wish else Route.MODEL,
+                                   f"read by a model: {found.kind}")  # fmt: skip
+        return Understood(resolution, next_route, detail, {}, found.reply, answered=not wish,
+                          calls=calls)  # fmt: skip
+    if found.kind != "screen":
+        return None  # no model, or nothing usable: the rules' verdict stands
+    try:
+        screen = (screen_reader or seeing.read_screen)()
+    except Exception as error:  # noqa: BLE001 - the desktop could not be read: said, not raised
+        screen, problem = None, f"the screen could not be read ({type(error).__name__})"
+    else:
+        problem = "there is no application window in front of me to work in"
+    talk = RouteDecision(Route.MODEL, "read by a model: about the application in front")
+    if screen is None:
+        return Understood(resolution, talk, detail, {}, f"I can't: {problem}.", calls=calls)
+    plan = seeing.plan_screen(text, screen, runtime)
+    if plan.call is not None:
+        calls.append((f"screen@{seeing.PROMPT_VERSION}", plan.call, plan.duration_ms,
+                      {"controls": len(screen.controls), "steps": len(plan.steps)}))  # fmt: skip
+    detail["screen"] = {"app": screen.window.app, "controls": len(screen.controls),
+                        "steps": len(plan.steps), "replied": bool(plan.reply)}  # fmt: skip
+    if plan.reply:
+        return Understood(resolution, talk, detail, {}, plan.reply, answered=True, calls=calls)
+    if not plan.steps:
+        return Understood(resolution, talk, detail, {},
+                          f"I couldn't work out what to do in {screen.window.describe()}: "
+                          f"{plan.problem}.", calls=calls)  # fmt: skip
+    spec = registry.get(SCREEN_CAPABILITY)
+    chosen = dispatched(
+        spec,
+        f"{spec.id}: {len(plan.steps)} step(s) in {screen.window.app}, "
+        f"planned by a model ({seeing.PROMPT_VERSION}) from its controls",
+    )
+    params = {"steps": list(plan.steps), "window": screen.window.handle,
+              "app": screen.window.app, "say": plan.say}  # fmt: skip
+    return Understood(chosen, decide_route(chosen, words), detail, params, calls=calls)
+
+
+def _with_interpreted(extraction: Any, values: dict[str, Any]) -> Any:
+    """The rules' extraction, with what the model read filling only what the rules missed."""
+    from dataclasses import replace
+
+    found = {name: value for name, value in values.items() if name not in extraction.params}
+    if not found:
+        return extraction
+    kept = [
+        (name, problem)
+        for name, problem in zip(extraction.missing, extraction.problems, strict=False)
+        if name not in found
+    ]
+    return replace(
+        extraction,
+        params={**extraction.params, **found},
+        missing=tuple(name for name, _ in kept),
+        problems=tuple(problem for _, problem in kept),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class Preset:
     """A capability chosen before resolution (a trigger's action): never guessed from words."""
@@ -572,6 +727,7 @@ class RequestOutcome:
     answer: Any = None  # ModelAnswer, when the router sent the request to a model
     references: tuple[Any, ...] = ()  # core.session.Binding: values taken from the session
     job: Any = None  # jobs.queue.Job, when the work was queued rather than run here
+    reply: str | None = None  # a model's sentence for the person (core/interpreter.py)
 
 
 def run_request(
@@ -599,6 +755,9 @@ def run_request(
     jobs: Any = None,
     preset: "Preset | None" = None,
     surface: str | None = None,
+    understand: bool = False,
+    app_reader: Callable[[], str] | None = None,
+    screen_reader: Callable[[], Any] | None = None,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
 
@@ -627,6 +786,13 @@ def run_request(
     ``jobs`` (``jobs/queue.JobStore``): a capability whose measured p95 is over its
     ``async_threshold_ms`` is queued once confirmed (status ``queued``) and run by a worker
     (``run_job``), which writes this request's trace row when the job ends.
+
+    ``understand`` (the front doors set it, 2026-10-03): when the rules do not dispatch, a
+    model reads the request (``core/interpreter.py``) before anyone is asked to pick and before
+    the wish list: a capability (then the ordinary path), a model's answer, a sentence back, or
+    the application in front (``core/screen.py`` plans in its controls; ``ui.act`` carries it
+    out after the gate). Only NORMAL words, never on a dry run, never for a trigger or "do it
+    again". ``app_reader`` and ``screen_reader`` replace the desktop for the tests.
     """
     if deliver_to is not None and journal is None:
         raise ValueError("delivering files needs the undo journal: every copy must be undoable")
@@ -705,6 +871,10 @@ def run_request(
             Verdict.DISPATCH, ResolutionPath.TRIGGER, preset.reason, capability=preset.spec
         )
     else:
+        # With a model to read the request, close calls go to it before the person is asked.
+        reads = understand and answerer is not None and not dry_run
+        if reads and disambiguator is not None:
+            resolver = Resolver(registry)
         resolution = resolver.resolve(text, vector, sensitivity=sensitivity.level)
     record.add_stage_latency("6_resolution", (time.perf_counter() - stage) * 1000)
     for name, value in resolution.as_trace_fields().items():
@@ -737,6 +907,42 @@ def run_request(
     if isinstance(repeat, str):
         route = RouteDecision(Route.CLARIFY, "asked to repeat, and it cannot be done as asked: "
                               "one question back, never a guess")  # fmt: skip
+    # Stage 7: the rules did not dispatch, so a model reads the request (core/interpreter.py).
+    understood: Understood | None = None
+    if (
+        understand
+        and answerer is not None
+        and not dry_run
+        and preset is None
+        and repeat is None
+        and sensitivity.level.value == "NORMAL"
+        and resolution.verdict in (Verdict.NO_CAPABILITY, Verdict.CLARIFY, Verdict.MULTI_STEP)
+        and _worth_reading(route, resolution, entry_point)
+    ):
+        stage = time.perf_counter()
+        understood = _understand(
+            text, resolution, route, words, registry=registry,
+            runtime=_model_runtime(answerer, gate, store), app_reader=app_reader,
+            screen_reader=screen_reader,
+        )  # fmt: skip
+        record.add_stage_latency("7_understanding", (time.perf_counter() - stage) * 1000)
+        if understood is not None:
+            resolution, route = understood.resolution, understood.route
+            for name, value in resolution.as_trace_fields().items():
+                setattr(record, name, value)
+        elif resolution.verdict is Verdict.CLARIFY and disambiguator is not None:
+            # Nothing usable from the model: the person picks, exactly as before.
+            resolver = Resolver(registry, disambiguator=disambiguator)
+            resolution = resolver.resolve(text, vector, sensitivity=sensitivity.level)
+            for name, value in resolution.as_trace_fields().items():
+                setattr(record, name, value)
+            route = decide_route(resolution, words)
+        status = {
+            Verdict.CLARIFY: "ambiguous",
+            Verdict.NO_CAPABILITY: "no_capability",
+            Verdict.UNAVAILABLE: "unavailable",
+            Verdict.MULTI_STEP: "no_capability",
+        }.get(resolution.verdict, "executed")
     record.route = route.route
     record.propensity = route.propensity  # the router is deterministic: 1.0
     # Why, from what was in force now (migration 10): the explorer reads it, never re-resolves.
@@ -745,6 +951,8 @@ def run_request(
     }
     if preset is not None:
         record.decision_detail["trigger"] = dict(preset.detail)
+    if understood is not None:
+        record.decision_detail |= understood.detail
     model_answer: ModelAnswer | None = None
     egress_gate = gate  # `gate` is the confirmation decision from here on
     extraction = execution = gate = None
@@ -760,7 +968,21 @@ def run_request(
     if isinstance(repeat, str):
         status, question = "needs_input", repeat
 
-    if resolution.verdict is Verdict.DISPATCH:
+    if understood is not None and understood.reply is not None:
+        # The model's own sentence is the outcome: small talk, what is on the screen, or why
+        # nothing here does it. Its cost is on the interpreter's rows beneath this one.
+        reason = understood.reply
+        if understood.answered:
+            status = "answered"
+            record.output_text = record.output_preview = understood.reply
+            record.output_hash = hashlib.sha256(understood.reply.encode("utf-8")).hexdigest()
+            last = understood.calls[-1][1] if understood.calls else None
+            config = last.result.config if last is not None and last.result is not None else None
+            record.executed = config.executed_id if config is not None else None
+            record.tier = config.tier if config is not None else None
+        else:
+            status = "no_capability"
+    elif resolution.verdict is Verdict.DISPATCH:
         spec = resolution.capability
         side_effects = combine_side_effects(words, spec.side_effects)
         # Stage 9: parameters, by rule first (no model).
@@ -778,6 +1000,8 @@ def run_request(
             )  # fmt: skip
         else:
             extraction = extract(spec, text, cwd=cwd)
+            if understood is not None and understood.params:
+                extraction = _with_interpreted(extraction, understood.params)
         record.add_stage_latency("9_parameters", (time.perf_counter() - stage) * 1000)
         if not extraction.complete and points_back:
             # Stage 5, the ladder's levels 1 and 3: a file the words point at ("convert it",
@@ -1004,8 +1228,9 @@ def run_request(
             _serve_from_cache(record, lookup, answerer)
         else:
             model_answer = _answer_with_model(
-                record, text, sensitivity, answerer, store, egress_gate
-            )
+                record, text, sensitivity, answerer, store, egress_gate,
+                spoken=_spoken(entry_point),
+            )  # fmt: skip
             status = model_answer.status
             reason = record.outcome_reason
             if cache is not None and status == "answered" and sensitivity.level.value == "NORMAL":
@@ -1058,6 +1283,10 @@ def run_request(
         writer.submit(delivery_record)
     for row in extraction_rows:
         writer.submit(row)
+    for executed, call, duration_ms, params in understood.calls if understood else ():
+        for row in model_call_records(record, executed=executed, call=call,
+                                      duration_ms=duration_ms, params=params):  # fmt: skip
+            writer.submit(row)
 
     return RequestOutcome(
         status,
@@ -1074,6 +1303,7 @@ def run_request(
         model_answer,
         references,
         queued,
+        understood.reply if understood is not None else None,
     )
 
 

@@ -52,6 +52,7 @@ from vesper.core.voice import (
     number,
     spoken_id,
     spoken_reply,
+    spoken_result,
     strip_wake_word,
     triggered,
     tuned_silence,
@@ -64,6 +65,11 @@ LISTEN_WINDOW_MS = 4000  # one listening window while awake; the idle clock keep
 ANSWER_TIMEOUT_S = 45.0  # a question unanswered this long counts as no
 ECHO_TAIL_S = 0.35  # after vesper stops speaking, the room still carries its voice briefly
 WORKERS = 2
+FRAME_MS = 80
+PRE_ROLL = 4  # frames kept from just before a phrase starts (320 ms), so its first word is whole
+END_GAP_MS = 560  # quiet that ends a phrase while asleep
+MAX_PHRASE_MS = 12_000
+SPOT_MAX_MS = 3500  # a phrase this short is checked by speech-to-text for "vesper" while asleep
 # Step outcomes after which the task goes on to its next step.
 GOES_ON = frozenset({"executed", "answered", "queued", "nothing_to_do", "dry_run"})
 
@@ -85,6 +91,17 @@ _STATUS = re.compile(
     r"are you (?:done|finished|still working)|how(?:'s| is) it going)\b"
 )
 _EVERY = re.compile(r"\b(?:all|everything)\b")
+# "okay", "thanks": an acknowledgement, never a task (the owner, 2026-10-03: "it thinks okay is a
+# command"). With no question waiting, nothing is run and nothing is said back.
+_ACK = re.compile(
+    r"^(?:(?:ok|okay|okey|alright|all right|thanks|thank you(?: very much| so much)?|cool|great|"
+    r"nice|good|perfect|fine|got it|understood|yeah|yes|no|sure|right|awesome|wow)"
+    r"(?: (?:vesper|then|thanks|thank you))*)$"
+)
+
+
+def acknowledgement(text: str) -> bool:
+    return bool(_ACK.match(normal(text)))
 
 
 def normal(text: str) -> str:
@@ -305,8 +322,11 @@ def step_reply(step: str, outcome: Any) -> str:
     if outcome is None:
         return f"I could not finish '{step}'."
     status = outcome.status
+    if getattr(outcome, "reply", None):
+        return spoken_reply(outcome)  # the model's own sentence
     if status == "executed":
-        return f"Done: {step}."
+        said = spoken_result(getattr(getattr(outcome, "execution", None), "result", None))
+        return said or f"Done: {step}."
     if status in ("answered", "needs_input", "ambiguous", "queued", "blocked"):
         return spoken_reply(outcome)
     if status == "declined":
@@ -528,8 +548,9 @@ class Conversation:
         runner: TaskRunner, box: QuestionBox, show: Callable[[str, str], None] | None = None,
         idle_s: float = IDLE_S, threshold: float | None = None,
         clock: Callable[[], float] = time.monotonic, mute_while_speaking: bool = True,
-        on_heard: Callable[[str, float], None] | None = None,
+        on_heard: Callable[[str, float], None] | None = None, spotting: bool = True,
     ) -> None:  # fmt: skip
+        self.spotting = spotting
         muted = speech.busy if mute_while_speaking else (lambda: False)
         self.frames = _Frames(frames, muted)
         self.wake = wake
@@ -550,7 +571,6 @@ class Conversation:
 
     def run(self, should_stop: Callable[[], bool] = lambda: False) -> int:
         """Listen until the frames end or ``should_stop()``; returns the requests handled."""
-        previous = 0.0
         while not should_stop() and not self.frames.ended:
             if not self.awake and self.box.waiting:
                 # A task asks while vesper was asleep (its question was just spoken): listen
@@ -559,16 +579,7 @@ class Conversation:
                 self.last_heard = self.clock()
                 self.show("listening", "")
             if not self.awake:
-                frame = next(self.frames, None)
-                if frame is None:
-                    break
-                score = self.wake.score(frame)
-                hit = triggered(score, previous, self.threshold)
-                previous = score
-                if hit:
-                    previous = 0.0
-                    self.wake.reset()
-                    self.wake_up()
+                self._asleep()
                 continue
             audio = utterance(self.frames, no_speech_ms=LISTEN_WINDOW_MS,
                               silence_rms=self.silence)  # fmt: skip
@@ -587,6 +598,68 @@ class Conversation:
             self.handle(text, heard.confidence)
         return self.handled
 
+    def _asleep(self) -> None:
+        """Listen for one phrase while asleep, and wake if it was for vesper.
+
+        A phrase is speech until ``END_GAP_MS`` of quiet. It wakes vesper when the wake-word
+        model fired during it, or (``spotting``) when it is short and speech-to-text hears
+        "vesper" in it: the owner's "vesper" model scored 0.001 for the bare word through this
+        laptop's microphone (2026-10-03), while "hey vesper" scored 0.995. Words after the wake
+        word are the first request ("vesper, open excel"), so nobody waits for "Yes?". A phrase
+        that was not for vesper is dropped as soon as it is transcribed: never shown or kept.
+        """
+        import collections
+
+        import numpy as np
+
+        from vesper.core.voice import after_wake_word, rms
+
+        lead: collections.deque[Any] = collections.deque(maxlen=PRE_ROLL)
+        burst: list[Any] = []
+        fired, previous, silent_ms = False, 0.0, 0
+        for frame in self.frames:
+            score = self.wake.score(frame)
+            fired = fired or triggered(score, previous, self.threshold)
+            previous = score
+            loud = rms(frame) >= self.silence
+            if not burst:
+                if loud:
+                    burst = [*lead, frame]
+                elif fired:  # the wake word with nothing above the speech level: a faint mic
+                    self.wake.reset()
+                    self._woken("", 1.0)
+                    return
+                else:
+                    lead.append(frame)
+                continue
+            burst.append(frame)
+            silent_ms = 0 if loud else silent_ms + FRAME_MS
+            if silent_ms >= END_GAP_MS or len(burst) * FRAME_MS >= MAX_PHRASE_MS:
+                break
+        else:
+            return  # the frames ended
+        if not fired and (not self.spotting or len(burst) * FRAME_MS > SPOT_MAX_MS):
+            return  # long speech without the wake word: someone talking, not to vesper
+        audio = np.concatenate([np.asarray(f, dtype=np.int16) for f in burst])
+        heard = self.transcriber.transcribe(audio.astype(np.float32) / 32768.0)
+        del audio, burst  # held only until transcribed
+        rest = after_wake_word(heard.text)
+        if rest is None and not fired:
+            return  # not for vesper: the words are dropped here
+        self.wake.reset()
+        self._woken(rest or "", heard.confidence)
+
+    def _woken(self, request: str, confidence: float) -> None:
+        if not request:
+            self.wake_up()
+            return
+        self.awake = True
+        self.last_heard = self.clock()
+        self.show("listening", "")
+        if self.on_heard is not None:
+            self.on_heard(request, confidence)
+        self.handle(request, confidence)
+
     def wake_up(self) -> None:
         self.awake = True
         self.last_heard = self.clock()
@@ -604,6 +677,8 @@ class Conversation:
         self.handled += 1
         if self.box.waiting and self.box.answer(text):
             return  # it answered a task's question
+        if acknowledgement(text):
+            return  # "okay", "thanks": heard, nothing to do
         control = control_of(text)
         every = bool(_EVERY.search(normal(text)))
         runner = self.runner
