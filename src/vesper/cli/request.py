@@ -129,6 +129,7 @@ def print_gate(gate: Any, file: Any = None, limit: int | None = None) -> None:
     for label, items in (
         ("reads", gate.reads),
         ("opens", gate.opens),
+        ("acts", getattr(gate, "acts", ())),
         ("writes", gate.writes),
         ("sends", gate.sends),
     ):
@@ -652,6 +653,13 @@ def _print_displayed(display: str, value: Any) -> None:
                 for i, text in enumerate(row)
             )
             print(f"  {line}".rstrip())
+        return
+    if display == "acted":
+        print(f"\n  Done in the app ({len(value)}; nothing on disk changed, and vesper cannot "
+              "take this back):")  # fmt: skip
+        for item in value:
+            target = item.get("target")
+            print(f"    {item.get('action')} '{target}' in {item.get('where')} ({item.get('how')})")
         return
     if display == "posted":
         print(f"\n  Posted publicly ({len(value)}; vesper cannot take a post back: delete it on "

@@ -1,0 +1,78 @@
+# office.new_document — a new blank workbook, document or presentation in Excel, Word or
+# PowerPoint (2026-10-03, the owner's "open excel and select a blank workbook"). When the
+# application shows its start screen, its own "Blank ..." item is pressed (UI Automation, tier
+# 3); otherwise the application's own COM interface adds one (tier 2), starting the application
+# when it is not running. Tier 1 cannot do it: the person wants the running application to
+# show a new, unsaved document, which only the application can create. Nothing is saved.
+# Handler: capabilities/actions/ui.py; Windows side: capabilities/actions/desktop.py.
+id: office.new_document
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Open a new blank workbook in Excel, document in Word or presentation in PowerPoint
+  mood: instruction
+  # Offered only when the words name Excel, Word or PowerPoint, or what each makes.
+  needs: [app]
+  examples:
+    - select a blank workbook
+    - open a new word document
+    - start a blank presentation in powerpoint
+    - create an empty spreadsheet in excel
+    - new blank document
+  triggers:
+    # The whole request: a new/blank/empty Office document and nothing more (no topic, no file).
+    - regex: '^\s*(?:please\s+)?(?:open|start|select|choose|click|pick|create|make|get|give\s+me)?\s*(?:me\s+)?(?:a\s+|an\s+|the\s+)?(?:new\s+|blank\s+|empty\s+){1,2}(?:excel\s+|word\s+|powerpoint\s+)?(?:workbook|spreadsheet|sheet|document|presentation|deck)\s*(?:(?:in|on)\s+(?:excel|word|powerpoint))?\s*[.!]?\s*$'
+  anti_examples:
+    - create a new word document about time zones
+    - make me a presentation about the water cycle
+    - create a new spreadsheet called budget.xlsx
+    - convert this document to word
+    - open budget.xlsx
+    - how do I make a new workbook in excel
+
+input_schema:
+  type: object
+  required: [app]
+  properties:
+    app:
+      type: string
+      enum: [excel, word, powerpoint]
+      source: office_app_in_request  # workbook/spreadsheet -> excel, document -> word, ...
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    done: {type: array, display: acted}
+    skipped: {type: array, display: skipped}
+
+preconditions: []
+
+side_effects: APP_STATE  # a new, unsaved document in a running application; nothing on disk
+reversible: false        # close it without saving to take it back; vesper cannot
+confirmation: CONFIRM
+requires_network: false
+requires_secrets: []
+
+# Not measured live yet: the start-screen press is one control walk (~1 s); COM's Add on a
+# running application is under a second; starting the application takes its own few seconds.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1500
+  latency_ms_p95: 20000
+  runs_local: true
+
+verifier:
+  - app_action_done
+
+smoke_test:
+  fixture: tests/fixtures/organise_sample
+  expect: {planned: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.ui:new_document
+  sandbox: false
+  timeout_s: 60

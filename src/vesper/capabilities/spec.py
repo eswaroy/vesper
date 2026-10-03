@@ -99,6 +99,10 @@ SCHEMA_SOURCES = frozenset(
         "new_path_in_request",  # a folder or file to be created: written out, or name + folder
         "content_in_request",  # the text to write: quoted, or after "saying" / "containing"
         "post_in_request",  # a public post's words: pasted after a blank line, quoted, or after ":"
+        "ui_target_in_request",  # the control to press: "click the Blank workbook"
+        "ui_app_in_request",  # the app named ("in excel"); "" means the app in front
+        "typed_text_in_request",  # what to type: quoted, or after "type" up to "in <app>"
+        "office_app_in_request",  # workbook/excel, document/word, presentation/powerpoint
         "appended_text_in_request",  # text to add to a document: quoted, or before "to <file>.docx"
         "replace_find_in_request",  # the text to look for in "replace X with Y in <file>.docx"
         "replace_with_in_request",  # the text that takes its place
@@ -127,6 +131,7 @@ SCHEMA_DISPLAYS = frozenset(
         "opened",  # a list of {target, via} that were opened (app.open)
         "grid",  # a list of rows, each a list of cell values (xlsx.read)
         "posted",  # a list of {url, text} published (social.post_bluesky): cannot be taken back
+        "acted",  # a list of {action, target, where, how} done in an application (ui.*)
     }
 )
 
@@ -135,7 +140,17 @@ INTENT_MOODS = frozenset({"any", "instruction", "not_question"})
 # Sources `intent.needs` may use: they read the request's words alone (no disk, no session),
 # so the resolver can ask them within its budget.
 NEEDS_SOURCES = frozenset(
-    {"repo_id_in_request", "url_in_request", "paper_in_request", "format_in_request"}
+    {
+        "repo_id_in_request",
+        "url_in_request",
+        "paper_in_request",
+        "format_in_request",
+        # 2026-10-03, ui.click / ui.type_text / office.new_document: offered only when the words
+        # press, type or name an Office app (the history showed look-alikes reaching ui.click).
+        "ui_target_in_request",
+        "typed_text_in_request",
+        "office_app_in_request",
+    }
 )
 
 MIN_INTENT_EXAMPLES = 3  # the skill asks for 5-10; below three, matching is a coin flip
