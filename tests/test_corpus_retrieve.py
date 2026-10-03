@@ -187,3 +187,38 @@ def test_materialise_never_writes_outside_its_folder(tmp_path, monkeypatch):
     assert slice_eval.materialise(tmp_path, target) == 1
     assert (target / "documents" / "a.md").is_file()
     assert not (tmp_path / "escape.md").exists()
+
+
+def test_the_live_exit_measure_counts_grounded_answers_and_closed_gates(indexed, monkeypatch):
+    from dataclasses import dataclass, field
+    from types import SimpleNamespace
+
+    from vesper.core import grounded
+    from vesper.core.cascade import Check
+
+    store, embedder, _ = indexed
+    # the counting is under test, not the gate: it opens for "sqlite" questions only
+    monkeypatch.setattr(grounded, "needed", lambda r: ("sqlite" in r.query, "stub"))
+
+    @dataclass
+    class FakeRuntime:
+        ladder: list = field(default_factory=lambda: [SimpleNamespace(tier="hosted")])
+
+        def complete(self, messages, check, max_tokens=None):
+            verdict = check("We decided on SQLite with WAL [1].")
+            assert isinstance(verdict, Check) and verdict.passed, verdict.reason
+            config = SimpleNamespace(executed_id="fake/model", tier="hosted")
+            result = SimpleNamespace(succeeded=True, value=verdict.value, config=config,
+                                     blocked=None, error=None)  # fmt: skip
+            return SimpleNamespace(result=result, refused=None)
+
+    entries = [
+        slice_eval.SliceEntry("hit", "what did we decide about sqlite storage", ("sqlite",)),
+        slice_eval.SliceEntry("neg", "zebra quasar xylophone", negative=True),
+    ]
+    rows = slice_eval.live_answers(store, embedder, FakeRuntime(), entries, sleep=lambda s: None)
+    first, second = rows
+    assert first["status"] == "answered" and first["cites_answer"] and first["text_right"]
+    assert second["gate"] is False and second["status"] == "gate_closed"
+    text = slice_eval.format_live(rows)
+    assert "answered from the files    1" in text

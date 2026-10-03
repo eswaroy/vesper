@@ -168,3 +168,13 @@ Hard rules:
   about 78 minutes. An unchanged run is 50 ms (the stat walk); one edited file ~120 ms.
 - **Not a source without the owner's decision:** the trace history (it would answer the deferred
   conversation-recall request, Phase 4 handover 4.17).
+- **Retrieval as built:** BM25 + dense, RRF k = 60, no reranker (Qwen3-Reranker-0.6B measured:
+  +12.9 points recall@1 but a median 186 s per question on this CPU; not admitted). Slice v1
+  (`vesper eval --corpus`): hybrid recall@5 90.3%, recall@1 48.4%.
+- **Context assembly as built** (`memory/corpus/context.py`, prompt `ground-1`): the person's words
+  untouched in their own message; excerpts numbered with citations; over budget, whole excerpts
+  dropped; `may_leave` = not `local_only` and sensitivity NORMAL, read from the columns; every
+  `[n]` checked against the excerpts given before anything is shown.
+- **Retrieval necessity as built** (`core/grounded.needed`): a measured rule over the retrieval's
+  own distances plus an own-work cue, not an LR head (31 positives cannot train one). Fitted on
+  slice v1 without a held-out set: re-measure on live rows (`decision_detail.corpus`).

@@ -165,6 +165,7 @@ class _Explainer:
         self.session()
         self.cache()
         self.resolution()
+        self.files()
         self.parameters()
         self.cost()
         self.confirmation()
@@ -353,6 +354,36 @@ class _Explainer:
             self.line("held back", "names nothing they need: " + ", ".join(held["needs"]))
         if held.get("rule"):
             self.line("held back", "by an anti-trigger rule: " + ", ".join(held["rule"]))
+
+    def files(self) -> None:
+        """Phase 5: what the owner's files said (decision_detail.corpus), from the row only."""
+        corpus = (self.row.get("decision_detail") or {}).get("corpus")
+        if not isinstance(corpus, dict):
+            return
+        self.heading("FILES", "7_retrieval")
+        if corpus.get("error"):
+            self.line("retrieval", f"failed ({corpus['error']}): answered without the files")
+            return
+        verdict = "used" if corpus.get("use") else "not used"
+        self.line("gate", f"{verdict}: {corpus.get('reason', '-')}")
+        self.line("found", f"{corpus.get('bm25_found', 0)} by words, "
+                           f"{corpus.get('dense_found', 0)} by meaning")  # fmt: skip
+        for rank, hit in enumerate(corpus.get("hits") or [], start=1):
+            ranks = f"words {hit.get('bm25_rank') or '-'}, meaning {hit.get('dense_rank') or '-'}"
+            flags = [flag for flag in ("local_only",) if hit.get(flag)]
+            if hit.get("sensitivity") not in (None, "NORMAL"):
+                flags.append(str(hit["sensitivity"]))
+            shown = f" [{', '.join(flags)}]" if flags else ""
+            self.out.append(f"  {rank}  {hit.get('chunk', '-'):<26} {hit.get('score', 0):.4f}  "
+                            f"({ranks}){shown}")  # fmt: skip
+        answer = corpus.get("answer")
+        if isinstance(answer, dict):
+            where = "on this machine, every excerpt" if answer.get("local") else "the ladder"
+            self.line("answer", f"{answer.get('status', '-')} ({answer.get('prompt', '-')}, "
+                                f"{len(answer.get('used') or [])} excerpt(s) to {where}, "
+                                f"{answer.get('withheld', 0)} kept on this machine)")  # fmt: skip
+            if answer.get("status") != "answered":
+                self.line("then", "the ordinary answer (the files did not hold it)")
 
     def parameters(self) -> None:
         params = self.row.get("params_json")
