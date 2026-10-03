@@ -55,6 +55,12 @@ def register(subparsers: Any) -> None:
         help="also score the parameter extractor on its slice, calling the free-tier model "
         "(NORMAL content only, $0); without it only the rules are scored",
     )
+    parser.add_argument(
+        "--live-understanding",
+        action="store_true",
+        help="also score the interpreter (core/interpreter.py) on every entry the rules do not "
+        "dispatch, calling the free-tier model (NORMAL content only, $0)",
+    )
     parser.set_defaults(handler=_run)
 
 
@@ -121,6 +127,11 @@ def _run(args: argparse.Namespace) -> int:
         extraction = score_extraction(
             registry, _live_runtime() if getattr(args, "live_extraction", False) else None
         )
+        understanding = None
+        if getattr(args, "live_understanding", False):
+            from vesper.eval.understanding import measure
+
+            understanding = measure(golden, registry, embedder, _live_runtime())
         if args.json:
             print(
                 json.dumps(
@@ -130,6 +141,7 @@ def _run(args: argparse.Namespace) -> int:
                         "sensitivity": sensitivity.as_dict(),
                         "cache_rules": cache_rules.as_dict(),
                         "extraction": extraction.as_dict(),
+                        "understanding": understanding.as_dict() if understanding else None,
                     },
                     indent=2,
                 )
@@ -140,6 +152,9 @@ def _run(args: argparse.Namespace) -> int:
             print(format_sensitivity(sensitivity))
             print(format_cache_rules(cache_rules))
             print(format_extraction(extraction))
+            from vesper.eval.understanding import format_understanding
+
+            print(format_understanding(understanding))
     # Only a wrong decision fails the command. Asking instead of deciding is reported
     # but never gates: it is what the resolver is meant to do near its threshold. A
     # derived instruction classified below its level is a wrong decision, and so is a
@@ -152,6 +167,7 @@ def _run(args: argparse.Namespace) -> int:
         or sensitivity.regressions
         or cache_rules.regressions
         or extraction.regressions
+        or (understanding is not None and understanding.regressions)
     )
     return 1 if wrong else 0
 

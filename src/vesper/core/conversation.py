@@ -1,0 +1,710 @@
+"""Conversation mode: wake once, then keep listening, working, and talking (2026-10-03).
+
+The owner's request: "I call it once and it keeps hearing my instructions one by one; while it
+does a task I can give another, it notes it and talks to me; tasks run in parallel; if I say
+wait it holds." This module is that loop. Every device is injected (frames, wake word,
+transcriber, speaker), and so is the request path, so the tests never touch a microphone,
+speakers or a real application.
+
+**The listener** (one thread) sleeps on the wake word. Once woken it stays awake: each
+utterance is a task, a control phrase, or the answer to a question a task is asking. It goes
+back to sleep after ``idle_s`` with nothing said, or on "go to sleep" / "stop listening".
+
+**Tasks** (``TaskRunner``, ``workers`` threads, two by default) run in parallel. Each worker
+holds its own vesper session (SQLite connections never cross threads). A task is one thing
+said: it is split into ordered steps (``core/multitask.py``), and each step is an ordinary
+request through ``run_request`` (traced, gated, the wish list), one after another. A step that
+does not succeed stops the rest of its task: later steps usually depend on it ("open excel"
+before "select a blank workbook"), and the person is told.
+
+**Control phrases** (rules, whole utterance): "wait" / "hold on" / "pause" holds the newest
+active task after its current step (a step in flight is not torn in half); "continue" /
+"resume" releases it; "cancel" / "stop" / "never mind" drops it; "what are you doing" reports;
+"... all" / "... everything" applies to every task.
+
+**Speech** goes through one queue (``SpeechQueue``), so replies never talk over each other;
+while vesper speaks, the microphone's blocks are dropped (it never hears itself).
+
+**Questions** a task asks (the confirmation gate's "Go ahead?", which of two capabilities)
+go through ``QuestionBox``: spoken, and the next thing the person says answers them instead of
+becoming a new task. One question at a time.
+
+Unchanged from ``vesper voice`` (and enforced by the gate, not here): audio is never stored or
+sent; a spoken yes never confirms what always asks (IRREVERSIBLE, ALWAYS_CONFIRM); every spoken
+action is read back and asked about.
+"""
+
+import contextlib
+import itertools
+import queue
+import re
+import threading
+import time
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import AbstractContextManager
+from dataclasses import dataclass, field
+from typing import Any
+
+from vesper.core.speech import clean_for_speech
+from vesper.core.voice import (
+    READ_BACK_BELOW,
+    WAKE_THRESHOLD,
+    number,
+    spoken_id,
+    spoken_reply,
+    spoken_result,
+    strip_wake_word,
+    triggered,
+    tuned_silence,
+    utterance,
+    yes_or_no,
+)
+
+IDLE_S = 120.0  # awake and nothing said this long: back to sleep
+LISTEN_WINDOW_MS = 4000  # one listening window while awake; the idle clock keeps running
+ANSWER_TIMEOUT_S = 45.0  # a question unanswered this long counts as no
+ECHO_TAIL_S = 0.35  # after vesper stops speaking, the room still carries its voice briefly
+WORKERS = 2
+FRAME_MS = 80
+PRE_ROLL = 4  # frames kept from just before a phrase starts (320 ms), so its first word is whole
+END_GAP_MS = 560  # quiet that ends a phrase while asleep
+MAX_PHRASE_MS = 12_000
+SPOT_MAX_MS = 3500  # a phrase this short is checked by speech-to-text for "vesper" while asleep
+# Step outcomes after which the task goes on to its next step.
+GOES_ON = frozenset({"executed", "answered", "queued", "nothing_to_do", "dry_run"})
+
+_TRIM = re.compile(r"[^a-z' ]+")
+_SLEEP = re.compile(
+    r"^(?:ok(?:ay)? |thanks? |thank you )?(?:vesper )?(?:stop listening|go to sleep|sleep now|"
+    r"that'?s all|that is all|bye|goodbye|good night|you can stop listening|dismissed)\b"
+)
+_PAUSE = re.compile(
+    r"^(?:wait|hold on|hold it|hold that|hang on|pause|one (?:second|moment|sec))"
+    r"(?: (?:that|it|this|all|everything|please|a second|a moment|a sec))*$"
+)
+_RESUME = re.compile(r"^(?:continue|resume|go on|carry on|keep going|unpause|you can continue)"
+                     r"(?: (?:that|it|this|all|everything|please))*$")  # fmt: skip
+_CANCEL = re.compile(r"^(?:cancel|stop|abort|never ?mind|forget (?:it|that)|drop (?:it|that))"
+                     r"(?: (?:that|it|this|all|everything|please|the task))*$")  # fmt: skip
+_STATUS = re.compile(
+    r"^(?:what are you doing|what'?s happening|status|what'?s left|"
+    r"are you (?:done|finished|still working)|how(?:'s| is) it going)\b"
+)
+_EVERY = re.compile(r"\b(?:all|everything)\b")
+# "okay", "thanks": an acknowledgement, never a task (the owner, 2026-10-03: "it thinks okay is a
+# command"). With no question waiting, nothing is run and nothing is said back.
+_ACK = re.compile(
+    r"^(?:(?:ok|okay|okey|alright|all right|thanks|thank you(?: very much| so much)?|cool|great|"
+    r"nice|good|perfect|fine|got it|understood|yeah|yes|no|sure|right|awesome|wow)"
+    r"(?: (?:vesper|then|thanks|thank you))*)$"
+)
+
+
+def acknowledgement(text: str) -> bool:
+    return bool(_ACK.match(normal(text)))
+
+
+def normal(text: str) -> str:
+    return " ".join(_TRIM.sub(" ", text.lower()).split())
+
+
+def control_of(text: str) -> str | None:
+    """ "sleep", "pause", "resume", "cancel", "status", or None for a task."""
+    said = normal(text)
+    for name, pattern in (("sleep", _SLEEP), ("pause", _PAUSE), ("resume", _RESUME),
+                          ("cancel", _CANCEL), ("status", _STATUS)):  # fmt: skip
+        if pattern.match(said):
+            return name
+    return None
+
+
+# ------------------------------------------------------------------ speaking
+class SpeechQueue:
+    """One voice: lines are spoken in order on one thread. ``busy()`` is true while it speaks
+    and for ``ECHO_TAIL_S`` after, so the listener can drop what the microphone heard of it."""
+
+    def __init__(self, speaker: Any, *, background: bool = True,
+                 echo_tail_s: float = ECHO_TAIL_S) -> None:  # fmt: skip
+        self.speaker = speaker
+        self.echo_tail_s = echo_tail_s
+        self._lines: queue.Queue[tuple[str, threading.Event] | None] = queue.Queue()
+        self._speaking = threading.Event()
+        self._quiet_since = 0.0
+        self.said: list[str] = []
+        self._background = background
+        self._thread: threading.Thread | None = None
+        if background:
+            self._thread = threading.Thread(target=self._run, name="vesper-speech", daemon=True)
+            self._thread.start()
+
+    def say(self, text: str) -> threading.Event:
+        """Queue a line; the event is set once it has been spoken."""
+        done = threading.Event()
+        line = clean_for_speech(text)
+        if not line:
+            done.set()
+            return done
+        if self._background:
+            self._lines.put((line, done))
+        else:
+            self._speak(line)
+            done.set()
+        return done
+
+    def say_and_wait(self, text: str, timeout: float = 60.0) -> None:
+        self.say(text).wait(timeout)
+
+    def busy(self) -> bool:
+        return (
+            self._speaking.is_set()
+            or (time.monotonic() - self._quiet_since < self.echo_tail_s)
+            or not self._lines.empty()
+        )
+
+    def _speak(self, line: str) -> None:
+        self._speaking.set()
+        try:
+            self.said.append(line)
+            self.speaker.say(line)
+        finally:
+            self._quiet_since = time.monotonic()
+            self._speaking.clear()
+
+    def _run(self) -> None:
+        while (item := self._lines.get()) is not None:
+            line, done = item
+            try:
+                self._speak(line)
+            except Exception:  # noqa: BLE001 - a voice that fails must not stop the others
+                self._quiet_since = time.monotonic()
+            finally:
+                done.set()
+
+    def close(self) -> None:
+        if self._thread is not None:
+            self._lines.put(None)
+            self._thread.join(5.0)
+
+
+# ------------------------------------------------------------------ asking
+class QuestionBox:
+    """A task's question to the person, answered by the next thing they say. One at a time."""
+
+    def __init__(self, say_and_wait: Callable[[str], None]) -> None:
+        self._say = say_and_wait
+        self._one = threading.Lock()
+        self._pending: dict[str, Any] | None = None
+        self._guard = threading.Lock()
+
+    @property
+    def waiting(self) -> bool:
+        return self._pending is not None
+
+    def ask(self, question: str, timeout: float = ANSWER_TIMEOUT_S) -> str | None:
+        with self._one:  # another task's question waits its turn
+            slot: dict[str, Any] = {"answered": threading.Event(), "text": None}
+            with self._guard:
+                self._pending = slot
+            try:
+                self._say(question)
+                slot["answered"].wait(timeout)
+                return slot["text"]
+            finally:
+                with self._guard:
+                    self._pending = None
+
+    def answer(self, text: str) -> bool:
+        """Deliver what was said to the waiting question; False when none is waiting."""
+        with self._guard:
+            slot = self._pending
+            if slot is None or slot["answered"].is_set():
+                return False
+            slot["text"] = text
+            slot["answered"].set()
+            return True
+
+    def ask_yes_no(self, question: str, tries: int = 2) -> bool:
+        """Anything but a clear yes, twice (or silence), is a no."""
+        for _ in range(tries):
+            heard = self.ask(question)
+            if heard is None:
+                return False
+            answer = yes_or_no(heard)
+            if answer is not None:
+                return answer
+            question = "Please say yes or no."
+        return False
+
+
+class ConversationConfirm:
+    """The gate's question, asked in the conversation for one step. Never for what always asks
+    (the gate declines that for a spoken entry point before asking)."""
+
+    def __init__(self, box: QuestionBox, step: str, show: Callable[[Any], None] | None = None,
+                 heard_checked: bool = False) -> None:  # fmt: skip
+        self.box = box
+        self.step = step
+        self.show = show
+        self.heard_checked = heard_checked
+
+    def __call__(self, gate: Any) -> bool | None:
+        if gate.always:
+            return None
+        if self.show is not None:
+            self.show(gate)
+        from vesper.safety.confirm import SPOKEN_REASON
+
+        heard = "" if self.heard_checked else f"For '{self.step}': "
+        return self.box.ask_yes_no(f"{heard}{spoken_plan(gate, SPOKEN_REASON)} Go ahead?")
+
+
+def spoken_plan(gate: Any, spoken_reason: str = "") -> str:
+    """The gate's plan in one spoken sentence: what will be done (the first thing pressed,
+    typed or opened, as the screen shows it), why it asks, and whether it can be undone."""
+    acts = list(getattr(gate, "acts", ()) or getattr(gate, "opens", ()))
+    what = acts[0] if acts else f"that runs {spoken_id(gate.capability)}"
+    more = f", and {len(acts) - 1} more" if len(acts) > 1 else ""
+    others = [reason for reason in gate.reasons if reason != spoken_reason]
+    why = f"; it asks first: {others[0]}" if others and not acts else ""
+    changes = bool(acts) or "your files" in " ".join(others)
+    undo = (" It can be undone." if gate.reversible else " It cannot be undone.") if (
+        changes) else ""  # fmt: skip
+    return f"{what}{more}{why}.{undo}"
+
+
+class ConversationChooser:
+    """Two capabilities too close to call: the top three read out, a number said back."""
+
+    def __init__(self, box: QuestionBox) -> None:
+        from vesper.core.enums import ResolutionPath
+
+        self.box = box
+        self.path = ResolutionPath.CLARIFY
+
+    def choose(self, text: str, candidates: Any) -> Any:
+        shortlist = list(candidates[:3])
+        options = "; ".join(f"{i}, {spoken_id(m.spec.id)}" for i, m in enumerate(shortlist, 1))
+        heard = self.box.ask(f"For '{text}', which one: {options}?")
+        if heard is None or yes_or_no(heard) is False:
+            return None
+        picked = number(heard, len(shortlist))
+        return shortlist[picked - 1] if picked is not None else None
+
+
+# ------------------------------------------------------------------ tasks
+@dataclass(slots=True)
+class Task:
+    id: int
+    words: str
+    unsure: bool = False  # heard with low confidence: read back before anything is done
+    steps: list[str] = field(default_factory=list)
+    index: int = 0
+    state: str = "queued"  # queued | running | paused | done | stopped | cancelled
+    note: str = ""
+    go: threading.Event = field(default_factory=threading.Event)
+    cancelled: bool = False
+
+    def __post_init__(self) -> None:
+        self.go.set()
+
+    @property
+    def finished(self) -> bool:
+        return self.state in ("done", "stopped", "cancelled")
+
+    def describe(self) -> str:
+        if len(self.steps) > 1 and self.state in ("running", "paused"):
+            return f"{self.steps[self.index]} (step {self.index + 1} of {len(self.steps)})"
+        return self.words
+
+
+def step_reply(step: str, outcome: Any) -> str:
+    """What is said after one step: short; the screen shows the rest."""
+    if outcome is None:
+        return f"I could not finish '{step}'."
+    status = outcome.status
+    if getattr(outcome, "reply", None):
+        return spoken_reply(outcome)  # the model's own sentence
+    if status == "executed":
+        said = spoken_result(getattr(getattr(outcome, "execution", None), "result", None))
+        return said or f"Done: {step}."
+    if status in ("answered", "needs_input", "ambiguous", "queued", "blocked"):
+        return spoken_reply(outcome)
+    if status == "declined":
+        return f"Skipped: {step}."
+    if status in ("no_capability", "unavailable"):
+        return f"I can't do '{step}' yet; it's on the wish list."
+    if status == "failed":
+        return f"'{step}' did not work; the reason is on screen."
+    return spoken_reply(outcome)
+
+
+class TaskRunner:
+    """Workers that run tasks in parallel, each with its own vesper session.
+
+    ``open_session()`` is a context manager giving a worker its session; ``run_step(session,
+    step, task)`` runs one step and returns the request's outcome; ``split(session, words)``
+    returns the ordered steps (``core/multitask.split``); ``say`` speaks; ``ask_yes_no`` reads a
+    low-confidence task back; ``on_change(tasks)`` shows the state (the indicator)."""
+
+    def __init__(
+        self, open_session: Callable[[], AbstractContextManager[Any]],
+        run_step: Callable[[Any, str, Task], Any], *, say: Callable[[str], Any],
+        split: Callable[[Any, str], list[str]], ask_yes_no: Callable[[str], bool] | None = None,
+        workers: int = WORKERS, on_change: Callable[[list[Task]], None] | None = None,
+        on_ready: Callable[[Any, int], None] | None = None,
+    ) -> None:  # fmt: skip
+        self._open = open_session
+        self._run_step = run_step
+        self._say = say
+        self._split = split
+        self._ask = ask_yes_no
+        self._on_change = on_change
+        self._on_ready = on_ready
+        self._queue: queue.Queue[Task | None] = queue.Queue()
+        self._ids = itertools.count(1)
+        self._lock = threading.Lock()
+        self._opening = threading.Lock()
+        self.tasks: list[Task] = []
+        self.ready = threading.Event()
+        self.errors: list[str] = []
+        self._threads = [
+            threading.Thread(target=self._work, args=(n,), name=f"vesper-task-{n}", daemon=True)
+            for n in range(workers)
+        ]
+        self._started = 0
+
+    def start(self) -> "TaskRunner":
+        for thread in self._threads:
+            thread.start()
+        return self
+
+    # -- the listener's side
+    def submit(self, words: str, *, unsure: bool = False) -> Task:
+        task = Task(next(self._ids), words, unsure)
+        with self._lock:
+            self.tasks.append(task)
+        self._queue.put(task)
+        self._changed()
+        return task
+
+    def active(self) -> list[Task]:
+        with self._lock:
+            return [t for t in self.tasks if not t.finished]
+
+    def pause(self, every: bool = False) -> list[Task]:
+        chosen = self._targets(every, ("running", "queued"))
+        for task in chosen:
+            task.go.clear()
+            if task.state == "queued":
+                task.state = "paused"
+        self._changed()
+        return chosen
+
+    def resume(self, every: bool = False) -> list[Task]:
+        chosen = [t for t in self.active() if not t.go.is_set()]
+        chosen = chosen if every else chosen[-1:]
+        for task in chosen:
+            task.go.set()
+        self._changed()
+        return chosen
+
+    def cancel(self, every: bool = False) -> list[Task]:
+        chosen = self._targets(every, ("running", "queued", "paused"))
+        for task in chosen:
+            task.cancelled = True
+            task.go.set()  # a paused task wakes to find itself cancelled
+        self._changed()
+        return chosen
+
+    def _targets(self, every: bool, states: tuple[str, ...]) -> list[Task]:
+        chosen = [t for t in self.active() if t.state in states]
+        return chosen if every else chosen[-1:]
+
+    def status(self) -> str:
+        active = self.active()
+        if not active:
+            return "Nothing is running. What would you like?"
+        parts = []
+        for task in active:
+            held = " (on hold)" if not task.go.is_set() else ""
+            parts.append(f"{task.describe()}{held}")
+        return f"{len(active)} task{'s' if len(active) > 1 else ''}: " + "; ".join(parts) + "."
+
+    def wait_idle(self, timeout: float = 10.0) -> bool:
+        """For the tests and shutdown: True once every task has finished."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if not self.active() and self._queue.empty():
+                return True
+            time.sleep(0.01)
+        return False
+
+    def stop(self, timeout: float = 5.0) -> None:
+        self.cancel(every=True)
+        for _ in self._threads:
+            self._queue.put(None)
+        for thread in self._threads:
+            if thread.is_alive():
+                thread.join(timeout)
+
+    # -- the workers
+    def _work(self, number: int) -> None:
+        try:
+            with contextlib.ExitStack() as stack:
+                with self._opening:  # one session opens at a time (migrations, caches)
+                    session = stack.enter_context(self._open())
+                    if self._on_ready is not None:
+                        self._on_ready(session, number)
+                with self._lock:
+                    self._started += 1
+                    if self._started == len(self._threads):
+                        self.ready.set()
+                while (task := self._queue.get()) is not None:
+                    self._run(session, task)
+        except Exception as error:  # noqa: BLE001 - reported; the others keep working
+            self.errors.append(f"worker {number}: {type(error).__name__}: {error}")
+            self.ready.set()
+
+    def _run(self, session: Any, task: Task) -> None:
+        if task.cancelled:
+            task.state = "cancelled"
+            self._changed()
+            return
+        task.state = "running"
+        self._changed()
+        try:
+            unsure = task.unsure and self._ask is not None
+            if unsure and not self._ask(f"I heard: {task.words}. Is that right?"):
+                self._say("Okay, I won't do that.")
+                task.state = "cancelled"
+                return
+            task.steps = list(self._split(session, task.words)) or [task.words]
+            if len(task.steps) > 1:
+                self._say(f"{len(task.steps)} steps: " + ", then ".join(task.steps) + ".")
+            for index, step in enumerate(task.steps):
+                task.index = index
+                self._changed()
+                if not task.go.is_set():
+                    task.state = "paused"
+                    self._changed()
+                    self._say(f"Holding before: {step}.")
+                    task.go.wait()
+                    task.state = "running"
+                    self._changed()
+                if task.cancelled:
+                    task.state = "cancelled"
+                    left = len(task.steps) - index
+                    self._say(f"Cancelled{f'; {left} step(s) not done' if left else ''}.")
+                    return
+                outcome = self._run_step(session, step, task)
+                self._say(step_reply(step, outcome))
+                status = getattr(outcome, "status", None)
+                if status not in GOES_ON:
+                    left = len(task.steps) - index - 1
+                    task.state = "stopped"
+                    task.note = str(status)
+                    if left:
+                        self._say(f"I stopped there; {left} later step(s) were not done.")
+                    return
+            task.state = "done"
+        except Exception as error:  # noqa: BLE001 - one task failing never stops the worker
+            task.state = "stopped"
+            task.note = f"{type(error).__name__}: {error}"
+            self._say("Something went wrong with that; the reason is on screen.")
+        finally:
+            self._changed()
+
+    def _changed(self) -> None:
+        if self._on_change is not None:
+            with contextlib.suppress(Exception):  # a display must never stop a task
+                self._on_change(list(self.tasks))
+
+
+# ------------------------------------------------------------------ the conversation
+class _Frames:
+    """The microphone's blocks, without what was heard while vesper spoke; knows when it ended."""
+
+    def __init__(self, frames: Iterable[Any], muted: Callable[[], bool]) -> None:
+        self._frames = iter(frames)
+        self._muted = muted
+        self.ended = False
+
+    def __iter__(self) -> Iterator[Any]:
+        return self
+
+    def __next__(self) -> Any:
+        for frame in self._frames:
+            if not self._muted():
+                return frame
+        self.ended = True
+        raise StopIteration
+
+
+class Conversation:
+    """The listener: sleeps on the wake word, then hears one request after another."""
+
+    def __init__(
+        self, frames: Iterable[Any], *, wake: Any, transcriber: Any, speech: SpeechQueue,
+        runner: TaskRunner, box: QuestionBox, show: Callable[[str, str], None] | None = None,
+        idle_s: float = IDLE_S, threshold: float | None = None,
+        clock: Callable[[], float] = time.monotonic, mute_while_speaking: bool = True,
+        on_heard: Callable[[str, float], None] | None = None, spotting: bool = True,
+    ) -> None:  # fmt: skip
+        self.spotting = spotting
+        muted = speech.busy if mute_while_speaking else (lambda: False)
+        self.frames = _Frames(frames, muted)
+        self.wake = wake
+        self.transcriber = transcriber
+        self.speech = speech
+        self.runner = runner
+        self.box = box
+        self.show = show or (lambda state, detail: None)
+        self.idle_s = idle_s
+        self.threshold = threshold if threshold is not None else getattr(
+            wake, "threshold", WAKE_THRESHOLD)  # fmt: skip
+        self.clock = clock
+        self.silence = tuned_silence()
+        self.on_heard = on_heard
+        self.awake = False
+        self.last_heard = 0.0
+        self.handled = 0
+
+    def run(self, should_stop: Callable[[], bool] = lambda: False) -> int:
+        """Listen until the frames end or ``should_stop()``; returns the requests handled."""
+        while not should_stop() and not self.frames.ended:
+            if not self.awake and self.box.waiting:
+                # A task asks while vesper was asleep (its question was just spoken): listen
+                # for the answer without making the person say the wake word first.
+                self.awake = True
+                self.last_heard = self.clock()
+                self.show("listening", "")
+            if not self.awake:
+                self._asleep()
+                continue
+            audio = utterance(self.frames, no_speech_ms=LISTEN_WINDOW_MS,
+                              silence_rms=self.silence)  # fmt: skip
+            if audio is None:
+                if self.clock() - self.last_heard >= self.idle_s and not self.box.waiting:
+                    self.sleep("I'll go quiet. Say hey vesper when you need me.")
+                continue
+            heard = self.transcriber.transcribe(audio)
+            del audio  # held only until it was transcribed
+            text = strip_wake_word(heard.text)
+            if not text:
+                continue
+            self.last_heard = self.clock()
+            if self.on_heard is not None:
+                self.on_heard(text, heard.confidence)
+            self.handle(text, heard.confidence)
+        return self.handled
+
+    def _asleep(self) -> None:
+        """Listen for one phrase while asleep, and wake if it was for vesper.
+
+        A phrase is speech until ``END_GAP_MS`` of quiet. It wakes vesper when the wake-word
+        model fired during it, or (``spotting``) when it is short and speech-to-text hears
+        "vesper" in it: the owner's "vesper" model scored 0.001 for the bare word through this
+        laptop's microphone (2026-10-03), while "hey vesper" scored 0.995. Words after the wake
+        word are the first request ("vesper, open excel"), so nobody waits for "Yes?". A phrase
+        that was not for vesper is dropped as soon as it is transcribed: never shown or kept.
+        """
+        import collections
+
+        import numpy as np
+
+        from vesper.core.voice import after_wake_word, rms
+
+        lead: collections.deque[Any] = collections.deque(maxlen=PRE_ROLL)
+        burst: list[Any] = []
+        fired, previous, silent_ms = False, 0.0, 0
+        for frame in self.frames:
+            score = self.wake.score(frame)
+            fired = fired or triggered(score, previous, self.threshold)
+            previous = score
+            loud = rms(frame) >= self.silence
+            if not burst:
+                if loud:
+                    burst = [*lead, frame]
+                elif fired:  # the wake word with nothing above the speech level: a faint mic
+                    self.wake.reset()
+                    self._woken("", 1.0)
+                    return
+                else:
+                    lead.append(frame)
+                continue
+            burst.append(frame)
+            silent_ms = 0 if loud else silent_ms + FRAME_MS
+            if silent_ms >= END_GAP_MS or len(burst) * FRAME_MS >= MAX_PHRASE_MS:
+                break
+        else:
+            return  # the frames ended
+        if not fired and (not self.spotting or len(burst) * FRAME_MS > SPOT_MAX_MS):
+            return  # long speech without the wake word: someone talking, not to vesper
+        audio = np.concatenate([np.asarray(f, dtype=np.int16) for f in burst])
+        heard = self.transcriber.transcribe(audio.astype(np.float32) / 32768.0)
+        del audio, burst  # held only until transcribed
+        rest = after_wake_word(heard.text)
+        if rest is None and not fired:
+            return  # not for vesper: the words are dropped here
+        self.wake.reset()
+        self._woken(rest or "", heard.confidence)
+
+    def _woken(self, request: str, confidence: float) -> None:
+        if not request:
+            self.wake_up()
+            return
+        self.awake = True
+        self.last_heard = self.clock()
+        self.show("listening", "")
+        if self.on_heard is not None:
+            self.on_heard(request, confidence)
+        self.handle(request, confidence)
+
+    def wake_up(self) -> None:
+        self.awake = True
+        self.last_heard = self.clock()
+        self.show("listening", "")
+        self.speech.say("Yes?")
+
+    def sleep(self, said: str = "") -> None:
+        self.awake = False
+        self.show("sleeping", "")
+        if said:
+            self.speech.say(said)
+
+    def handle(self, text: str, confidence: float = 1.0) -> None:
+        """One thing the person said while vesper was awake."""
+        self.handled += 1
+        if self.box.waiting and self.box.answer(text):
+            return  # it answered a task's question
+        if acknowledgement(text):
+            return  # "okay", "thanks": heard, nothing to do
+        control = control_of(text)
+        every = bool(_EVERY.search(normal(text)))
+        runner = self.runner
+        if control == "sleep":
+            self.sleep("Okay. Say hey vesper when you need me.")
+        elif control == "pause":
+            held = runner.pause(every)
+            self.speech.say(f"Holding {self._names(held)}; it stops after the current step."
+                            if held else "Nothing is running to hold.")  # fmt: skip
+        elif control == "resume":
+            released = runner.resume(every)
+            self.speech.say(f"Continuing {self._names(released)}." if released
+                            else "Nothing is on hold.")  # fmt: skip
+        elif control == "cancel":
+            dropped = runner.cancel(every)
+            self.speech.say(f"Cancelling {self._names(dropped)}." if dropped
+                            else "Nothing is running to cancel.")  # fmt: skip
+        elif control == "status":
+            self.speech.say(runner.status())
+        else:
+            busy = bool(runner.active())
+            runner.submit(text, unsure=confidence < READ_BACK_BELOW)
+            self.speech.say("On it, alongside the rest." if busy else "On it.")
+
+    @staticmethod
+    def _names(tasks: list[Task]) -> str:
+        if len(tasks) > 1:
+            return f"{len(tasks)} tasks"
+        return f"'{tasks[0].words}'" if tasks else "it"

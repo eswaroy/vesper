@@ -1,21 +1,31 @@
-"""``vesper voice`` — say "vesper" (or "hey vesper"), then what you want (Phase 4, deliverable 7).
+"""``vesper voice`` — talk to vesper: wake it once, then keep talking (Phase 4; 2026-10-03).
 
-    vesper voice              listen for the wake word until Ctrl+C
+    vesper voice              conversation mode: "hey vesper" once, then request after request
+    vesper voice --single     the first design: the wake word before every request
+    vesper voice tune         measure your wake word and your room, and set the threshold
     vesper voice setup        fetch the pinned speech-to-text model (145 MB, once)
     vesper voice check        are the pinned models in place, and is there a microphone
     vesper voice bench        how spoken golden requests route (synthetic SAPI speech)
 
-A spoken request is an ordinary request with ``entry_point = voice``: the same gates, the same
-trace, the same wish list. The words are transcribed on this machine and **the audio is never
-stored or sent**. A transcription vesper is unsure of is read back first; a question the gate
-asks is spoken and answered by voice, with the full plan on screen; and **an IRREVERSIBLE or
-ALWAYS_CONFIRM request is never confirmed by a spoken yes** (the gate declines it: type it at
-the prompt). Nothing listens unless this command is running.
+**Conversation mode** (``core/conversation.py``): say "hey vesper" (or "vesper") once; vesper
+says "Yes?" and keeps listening. Say what you want, one thing after another, while earlier
+things are still running: tasks run in parallel (two at a time), a sentence with several tasks
+("open excel and select a blank workbook") is split and done in order, and vesper says what it
+did. "wait" holds the newest task, "continue" releases it, "cancel" drops it, "what are you
+doing" reports, "go to sleep" ends the conversation (so do two quiet minutes). A small pill in
+the corner shows whether vesper is listening, what it is working on, and the app in front.
+
+Everything vesper does still goes through the ordinary request path: the same gates, the same
+trace. When a step would act (open an app, click, type, change files) vesper reads it back and
+asks "Go ahead?"; say yes or no. A spoken yes never confirms what always asks (deleting,
+publishing): type those at the prompt. The words are transcribed on this machine and **the
+audio is never stored or sent**. Nothing listens unless this command is running.
 """
 
 import argparse
 import contextlib
 import queue
+import signal
 import sys
 import threading
 import time
@@ -30,11 +40,19 @@ EXIT_FAILED = 1
 def register(subparsers: Any) -> None:
     parser = subparsers.add_parser(
         "voice",
-        help="speak to vesper: wake word, local speech-to-text, spoken answers",
-        description="Listen for the wake word, then take one spoken request at a time. "
-        "Everything runs on this machine; audio is never stored or sent.",
+        help="talk to vesper: wake once, then keep talking (local speech, spoken answers)",
+        description="Conversation mode: wake vesper once, then give request after request; "
+        "tasks run in parallel. Everything runs on this machine; audio is never stored or sent.",
     )
-    parser.add_argument("action", nargs="?", choices=("setup", "check", "bench"))
+    parser.add_argument("action", nargs="?", choices=("setup", "check", "bench", "tune"))
+    parser.add_argument("--single", action="store_true",
+                        help="the wake word before every request (the first design)")  # fmt: skip
+    parser.add_argument("--no-indicator", action="store_true", help="no on-screen pill")
+    parser.add_argument("--no-spotting", action="store_true",
+                        help="wake only on the wake-word model")  # fmt: skip
+    parser.add_argument("--workers", type=int, default=2, help="tasks run at once (1-4)")
+    parser.add_argument("--threshold", type=float,
+                        help="wake threshold for this run (default: your tuned one)")  # fmt: skip
     parser.add_argument("--limit", type=int, help="bench: only the first N spoken requests")
     parser.set_defaults(handler=_run)
 
@@ -47,7 +65,11 @@ def _run(args: argparse.Namespace) -> int:
         return _check()
     if args.action == "bench":
         return _bench(args.limit)
-    return _listen()
+    if args.action == "tune":
+        return _tune()
+    if args.single:
+        return _listen(args.threshold)
+    return _converse(args)
 
 
 def _setup() -> int:
@@ -66,7 +88,7 @@ def _setup() -> int:
 
 
 def _check() -> int:
-    from vesper.core import speech
+    from vesper.core import speech, voice
 
     problems = speech.verify_models()
     for problem in problems:
@@ -76,6 +98,10 @@ def _check() -> int:
     microphones = _input_devices()
     print(f"Microphones: {microphones}" if microphones is not None
           else "Microphones: sounddevice is not installed")  # fmt: skip
+    settings = voice.load_settings()
+    print(f"Wake threshold: {voice.tuned_threshold():.2f}"
+          + (f" (tuned {settings.get('tuned')})" if settings.get("tuned")
+             else " (default; `vesper voice tune` measures yours)"))  # fmt: skip
     return EXIT_FAILED if problems or not microphones else 0
 
 
@@ -141,26 +167,283 @@ class Microphone:
 
     def close(self) -> None:
         self._stopped.set()
-        self._stream.stop()
-        self._stream.close()
+        with contextlib.suppress(Exception):
+            self._stream.stop()
+            self._stream.close()
 
 
-def _listen() -> int:
+def _models_ready() -> bool:
+    from vesper.core import speech
+
+    problems = speech.verify_models()
+    for problem in problems:
+        print(f"  - {problem}", file=sys.stderr)
+    if problems:
+        print("Run `vesper voice setup` (and see tools/models/wakeword/SOURCE.txt).",
+              file=sys.stderr)  # fmt: skip
+    return not problems
+
+
+# ------------------------------------------------------------------ conversation mode
+def _converse(args: argparse.Namespace) -> int:
+    from vesper.cli.overlay import install_thread_output
+    from vesper.cli.request import print_gate, run_in_session
+    from vesper.cli.session import open_session
+    from vesper.core import conversation as talk
+    from vesper.core import speech, voice
+
+    if not _models_ready():
+        return EXIT_FAILED
+    started = time.perf_counter()
+    output = install_thread_output()  # each task's report is printed whole, not interleaved
+    console = output.fallback
+    printing = threading.Lock()
+
+    def show(text: str) -> None:
+        with printing:
+            console.write(text + "\n")
+            console.flush()
+
+    try:
+        wake = voice.WakeWord(threshold=args.threshold)
+        transcriber, speaker = speech.Transcriber(), speech.Speaker()
+    except speech.SpeechModelError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    speaking = talk.SpeechQueue(speaker)
+    box = talk.QuestionBox(speaking.say_and_wait)
+    indicator: Any = None  # shown only once vesper is ready, so it never claims to listen early
+    pools: list[Any] = []
+    runtimes: dict[int, Any] = {}
+    # The splitter's model call, per worker thread, until the task's first step has a trace
+    # row to hang it under (split and steps run on the same worker, one after the other).
+    unrecorded = threading.local()
+
+    def on_ready(session: Any, number: int) -> None:
+        if number == 0:  # one job pool: downloads and clones a step queues still run
+            from vesper.cli.jobs import start_pool
+
+            pools.append(start_pool(session))
+
+    def split_steps(session: Any, words: str) -> list[str]:
+        from vesper.core.enums import Sensitivity
+        from vesper.core.multitask import model_splitter, split
+
+        unrecorded.call = None
+        sensitivity = session.gate.classify(words).level
+        model = None
+        if sensitivity == Sensitivity.NORMAL:  # only NORMAL words may reach a free model
+            if id(session) not in runtimes:
+                runtimes[id(session)] = _model_runtime(session)
+            runtime = runtimes[id(session)]
+            if runtime is not None:
+                model = model_splitter(
+                    runtime, on_call=lambda call, ms: setattr(
+                        unrecorded, "call", (call, ms, sensitivity)),
+                )  # fmt: skip
+        result = split(words, model)
+        if len(result.steps) > 1:
+            show(f"\n[{words}] -> {len(result.steps)} steps ({result.method}): "
+                 + " | ".join(result.steps))  # fmt: skip
+        return list(result.steps)
+
+    def run_step(session: Any, step: str, task: Any) -> Any:
+        pieces: list[str] = []
+        confirm = talk.ConversationConfirm(
+            box, step, show=lambda gate: _print_gate(print_gate, gate, console, printing),
+            heard_checked=task.unsure,
+        )  # fmt: skip
+        with output.to(pieces.append):
+            outcome = run_in_session(session, step, confirm=confirm,
+                                     disambiguator=talk.ConversationChooser(box),
+                                     entry_point="voice")  # fmt: skip
+            _show(outcome)
+        _record_split(session, unrecorded, outcome)
+        show(f"\n[task {task.id}] {step}\n" + "".join(pieces).rstrip())
+        return outcome
+
+    runner = talk.TaskRunner(
+        lambda: open_session("voice"), run_step, say=speaking.say, split=split_steps,
+        ask_yes_no=box.ask_yes_no, workers=max(1, min(4, args.workers)),
+        on_change=lambda tasks: indicator.set_tasks(tasks) if indicator is not None else None,
+        on_ready=on_ready,
+    ).start()  # fmt: skip
+    problems: list[str] = []
+    if not runner.ready.wait(180) or runner.errors:
+        problems = runner.errors or ["vesper's sessions did not open within 3 minutes"]
+    else:
+        try:
+            microphone = Microphone()
+        except Exception as error:  # noqa: BLE001 - no microphone, or Windows blocks it
+            problems = [f"the microphone did not open: {error}"]
+    if problems:
+        for problem in problems:
+            print(f"error: {problem}", file=sys.stderr)
+        runner.stop(timeout=2.0)
+        for pool in pools:
+            pool.stop(timeout=1.0)
+        speaking.close()
+        speaker.close()
+        return EXIT_FAILED
+    if not args.no_indicator:
+        from vesper.cli.indicator import Indicator
+
+        indicator = Indicator()  # on the main thread, which runs its window below
+
+    from vesper.capabilities.actions import desktop
+
+    watcher = None
+    if indicator is not None:
+        watcher = desktop.ForegroundWatcher(lambda w: indicator.set_app(w.describe())).start()
+    chat = talk.Conversation(
+        microphone, wake=wake, transcriber=transcriber, speech=speaking, runner=runner, box=box,
+        show=(lambda state, detail: indicator.set_state(state)) if indicator else None,
+        on_heard=lambda text, confidence: show(f"\nyou said: {text}  ({confidence:.2f})"),
+        spotting=not getattr(args, "no_spotting", False),
+    )  # fmt: skip
+    stop = threading.Event()
+
+    def listen() -> None:
+        try:
+            chat.run(should_stop=stop.is_set)
+        finally:
+            stop.set()
+            if indicator is not None:
+                indicator.close()
+
+    listener = threading.Thread(target=listen, name="vesper-listener", daemon=True)
+    show(f"vesper is ready (loaded in {time.perf_counter() - started:.1f} s, wake threshold "
+         f"{chat.threshold:.2f}). Say \"hey vesper\" once, then talk. \"go to sleep\" ends the "
+         "conversation; Ctrl+C quits. Audio is never stored or sent.")  # fmt: skip
+    listener.start()
+    try:
+        if indicator is not None:
+            signal.signal(signal.SIGINT, lambda *_: (stop.set(), indicator.close()))
+            indicator.run()
+        else:
+            while not stop.wait(0.5):
+                pass
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop.set()
+        microphone.close()
+        if watcher is not None:
+            watcher.stop()
+        runner.stop(timeout=2.0)
+        for pool in pools:
+            pool.stop(timeout=1.0)
+        speaking.close()
+        speaker.close()
+        show("\nStopped listening.")
+    return 0
+
+
+def _print_gate(print_gate: Any, gate: Any, console: Any, printing: Any) -> None:
+    with printing:
+        console.write("\n")
+        print_gate(gate, file=console)
+        console.flush()
+
+
+def _record_split(session: Any, unrecorded: Any, outcome: Any) -> None:
+    """The splitter's model call, written beneath the task's first step's request row, the way
+    the extractor's is (one row with its cost, one per provider call), so it counts in the trace
+    and the month's spend. Known gap: a task cancelled during its split, before any step ran,
+    has no row to hang the call under, and the call is not recorded."""
+    pending = getattr(unrecorded, "call", None)
+    trace_id = getattr(outcome, "trace_id", None)
+    if pending is None or not trace_id:
+        return
+    unrecorded.call = None
+    from types import SimpleNamespace
+
+    from vesper.core.enums import RetentionClass
+    from vesper.core.multitask import PROMPT_VERSION
+    from vesper.core.orchestrator import model_call_records
+
+    call, duration_ms, sensitivity = pending
+    parent = SimpleNamespace(entry_point="voice", id=trace_id, session_id=None,
+                             sensitivity=sensitivity,
+                             retention_class=RetentionClass(sensitivity.value))  # fmt: skip
+    steps = call.result.value if call.result is not None and call.result.succeeded else None
+    for row in model_call_records(parent, executed=f"splitter@{PROMPT_VERSION}", call=call,
+                                  duration_ms=duration_ms,
+                                  params={"steps": len(steps) if steps else None}):  # fmt: skip
+        session.writer.submit(row)
+
+
+def _model_runtime(session: Any) -> Any:
+    """The hosted model the splitter may ask (only for ordering it cannot settle by rules)."""
+    from vesper.cli.session import model_answerer
+    from vesper.core.orchestrator import _model_runtime as runtime_for
+
+    answerer = model_answerer(session, lambda piece: None)
+    return runtime_for(answerer, session.gate, session.store) if answerer is not None else None
+
+
+# ------------------------------------------------------------------ measuring the wake word
+def _tune() -> int:
+    from vesper.core import voice
+
+    if not _models_ready():
+        return EXIT_FAILED
+    wake = voice.WakeWord(threshold=1.0)  # scores only; nothing wakes
+    microphone = Microphone()
+    frames = iter(microphone)
+
+    def measure(seconds: float, live: bool) -> tuple[list[float], list[float]]:
+        """Each block's wake score and loudness; the blocks themselves are dropped."""
+        scores: list[float] = []
+        loudness: list[float] = []
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            frame = next(frames)
+            loudness.append(voice.rms(frame))
+            score = wake.score(frame)
+            scores.append(score)
+            if live and len(scores) % 3 == 0:
+                bar = "#" * int(min(score, 1.0) * 40)
+                print(f"\r  {score:4.2f} {bar:<40}", end="", flush=True)
+        if live:
+            print()
+        return scores, loudness
+
+    try:
+        print("Step 1 of 2: stay quiet for 6 seconds (normal room sound is fine)...")
+        measure(1.0, False)  # the model's first second is warm-up
+        quiet_scores, quiet_rms = measure(6.0, False)
+        print('Step 2 of 2: say "hey vesper" (or "vesper") 5 times, about 2 seconds apart...')
+        spoken_scores, spoken_rms = measure(18.0, True)
+    except KeyboardInterrupt:
+        print("\nStopped; nothing was saved.")
+        return EXIT_FAILED
+    finally:
+        microphone.close()
+    settings, lines = voice.tune_settings(quiet_scores, quiet_rms, spoken_scores, spoken_rms)
+    for line in lines:
+        print(f"  {line}")
+    voice.save_settings({**voice.load_settings(), **settings,
+                         "tuned": time.strftime("%Y-%m-%d")})  # fmt: skip
+    print(f"Saved: wake threshold {voice.tuned_threshold():.2f}, speech counts from "
+          f"{voice.tuned_silence():.0f}. Run `vesper voice tune` again any time "
+          "(a new microphone, a noisier room).")  # fmt: skip
+    return 0 if settings.get("wake_threshold") is not None else EXIT_FAILED
+
+
+# ------------------------------------------------------------------ single mode (the first design)
+def _listen(threshold: float | None = None) -> int:
     from vesper.cli.request import print_gate, run_in_session
     from vesper.cli.session import SessionError, open_session
     from vesper.core import speech, voice
 
-    problems = speech.verify_models()
-    if problems:
-        for problem in problems:
-            print(f"  - {problem}", file=sys.stderr)
-        print("Run `vesper voice setup` (and see tools/models/wakeword/SOURCE.txt).",
-              file=sys.stderr)  # fmt: skip
+    if not _models_ready():
         return EXIT_FAILED
     started = time.perf_counter()
     try:
         with open_session("voice") as session:
-            wake, transcriber, speaker = voice.WakeWord(), speech.Transcriber(), speech.Speaker()
+            wake = voice.WakeWord(threshold=threshold)
+            transcriber, speaker = speech.Transcriber(), speech.Speaker()
             microphone = Microphone()
             from vesper.cli.jobs import start_pool
 

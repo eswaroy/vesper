@@ -1,0 +1,213 @@
+"""Understanding a request the rules could not place (2026-10-03, the owner's request).
+
+The resolver matches a request against each capability's examples by meaning, and dispatches
+only above measured thresholds. That is fast and never guesses, but natural speech misses it:
+"find a research paper about attention is all you need" scored 0.777 against ``arxiv.search``
+(it needs 0.80) and was asked about; "find a repository about tra-algorithm" scored 0.719 and
+went to the wish list; "can you see the screen" and "okay" were "instructions nothing does".
+On 2026-10-03, 9 of the owner's 15 spoken requests ended on the wish list.
+
+So when the resolver does not dispatch, **a model reads the request** and decides one of:
+
+- ``capability``: one of vesper's capabilities does it (the id must be one offered for this
+  request: never a step-only capability, never one the resolver held back by mood, needs or an
+  anti-trigger rule); argument values are kept only when they are the request's own words
+  (``extractor.grounded``) and never a path, folder or address. The rest is the ordinary path:
+  rules fill the parameters, the gate asks, the verifier checks.
+- ``screen``: it is about the application in front (do something in it, or what it shows):
+  ``core/screen.py`` reads that window's controls and plans.
+- ``answer``: a question or a request for text a model answers (the router's model route).
+- ``chat``: small talk, thanks, a question about vesper: the model's one-sentence reply.
+- ``wish``: an instruction nothing here does: the model's one sentence saying so.
+
+This is stage 7 of the plan's lifecycle (disambiguation, "25 ms - 2 s, small model, **not**
+always-run"): it runs only after the deterministic stages failed to dispatch, never on a dry
+run, and only for NORMAL words (the egress gate checks again inside every call). One call,
+verified (one repair, one rung up: ``ModelRuntime``), traced beneath the request as
+``interpreter@<version>`` with its cost.
+"""
+
+import json
+import re
+import time
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+PROMPT_VERSION = "interpret-3"
+MAX_TOKENS = 300
+KINDS = ("capability", "screen", "answer", "chat", "wish")
+# Pressing and typing in the app in front is the screen route's, which sees the real controls.
+NOT_OFFERED = frozenset({"ui.click", "ui.type_text", "ui.act"})
+MAX_REPLY = 400
+
+_FENCE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```$", re.DOTALL)
+
+_INSTRUCTIONS = """You decide what vesper, a personal assistant on the user's Windows computer,
+does with one request. Requests are often spoken, so a word may be slightly mis-heard: read for
+what the person means.
+
+Reply with exactly one JSON object and nothing else, one of:
+{"kind": "capability", "capability": "<id>", "arguments": {"<name>": "<value>"}}
+    One of the capabilities listed below does what is asked. Use only a listed id. Arguments:
+    only values written in the request, copied word for word; leave out anything not said.
+{"kind": "screen"}
+    The request is about the application window the person is working in: doing something
+    inside it (click, select, choose, press, open a menu or tab, type into it, scroll, switch,
+    pick an option, start a blank document from its start screen), or asking what is on the
+    screen or whether vesper can see it.
+{"kind": "answer"}
+    A question, or a request for text (explain, write, draft, summarise, translate, compare,
+    advise), that a language model can answer by itself.
+{"kind": "chat", "reply": "<one short friendly sentence>"}
+    Greetings, thanks, acknowledgements ("okay", "great", "got it"), or a question about
+    vesper itself that is not about the screen.
+{"kind": "wish", "reply": "<one short sentence>"}
+    An instruction that none of the capabilities can carry out and that is not about the
+    screen: say plainly that vesper cannot do it yet.
+
+Prefer a capability whenever one does the actual work (searching arXiv, GitHub or Hugging
+Face, converting or creating files, opening apps...), even when the request is phrased as a
+question ("can you find papers about X?" is arxiv.search).
+
+A capability does exactly what its description says and composes nothing new: one that
+writes "the text you give" writes the person's own words, never a report, essay, email or
+code it would have to compose. When the request asks for new text to be composed and no
+listed capability says it composes that kind of document, it is "answer" (a model writes the
+text), even if the request also asks to save it.
+
+Choose a capability only when it does what was asked, never a different action in its place
+(a search when a download, a clone or a deletion was asked). When nothing listed does it,
+perhaps because the request leaves out something it needs (an exact owner/name, a file), use
+"wish" and say in the reply what is missing or what vesper cannot do."""
+
+
+@dataclass(frozen=True, slots=True)
+class Interpretation:
+    kind: str  # one of KINDS, or "none" when no model could be asked or nothing usable came
+    capability: str | None = None
+    arguments: Mapping[str, Any] = field(default_factory=dict)
+    reply: str = ""
+    call: Any = None  # core.model_runtime.ModelCall
+    duration_ms: float = 0.0
+    notes: tuple[str, ...] = ()
+
+    def as_trace_detail(self) -> dict[str, Any]:
+        """For ``decision_detail.interpreter``: names and ids only, never the words."""
+        return {
+            "kind": self.kind,
+            "capability": self.capability,
+            "arguments": sorted(self.arguments),
+            "prompt": PROMPT_VERSION,
+            "notes": list(self.notes),
+        }
+
+
+def offered(registry: Any, resolution: Any, specs: Iterable[Any] | None = None) -> list[Any]:
+    """The capabilities the model may choose for this request: what the resolver itself would
+    have offered (available, not held back by mood, needs or a rule), never a step-only one."""
+    held = (
+        set(resolution.held_back_by_mood)
+        | set(resolution.held_back_by_needs)
+        | set(resolution.held_back_by_rule)
+    )
+    pool = specs if specs is not None else registry.specs
+    return [
+        spec
+        for spec in pool
+        if not spec.intent.step_only and spec.id not in held and spec.id not in NOT_OFFERED
+    ]
+
+
+def _listing(specs: Iterable[Any]) -> str:
+    from vesper.core.extractor import model_extractable
+
+    lines = []
+    for spec in specs:
+        properties = spec.input_schema.get("properties", {})
+        readable = [name for name, prop in properties.items() if model_extractable(prop)]
+        args = f" (arguments: {', '.join(readable)})" if readable else ""
+        lines.append(f"- {spec.id}: {spec.intent.description}{args}")
+    return "\n".join(lines)
+
+
+def parse(answer: str, request: str, choices: Mapping[str, Any]) -> tuple[Interpretation | None,
+                                                                           str]:  # fmt: skip
+    """The model's answer as an Interpretation, or (None, why) to ask it again."""
+    from vesper.core.extractor import grounded, model_extractable
+
+    body = answer.strip()
+    fenced = _FENCE.match(body)
+    if fenced:
+        body = fenced.group(1).strip()
+    try:
+        data = json.loads(body)
+    except json.JSONDecodeError:
+        return None, "reply with one JSON object only"
+    if not isinstance(data, dict) or data.get("kind") not in KINDS:
+        return None, f"the JSON object needs a kind, one of {', '.join(KINDS)}"
+    kind = data["kind"]
+    if kind == "capability":
+        chosen = data.get("capability")
+        if chosen not in choices:
+            return None, f"{chosen!r} is not one of the listed capability ids"
+        spec = choices[chosen]
+        properties = spec.input_schema.get("properties", {})
+        raw = data.get("arguments") or {}
+        if not isinstance(raw, dict):
+            return None, "arguments must be a JSON object"
+        kept: dict[str, Any] = {}
+        notes: list[str] = []
+        for name, value in raw.items():
+            prop = properties.get(name)
+            if prop is None or not model_extractable(prop) or value in (None, ""):
+                continue  # paths, folders and addresses stay the rules' (or a question)
+            why = grounded(value, prop, request)
+            if why is None:
+                kept[name] = value
+            else:
+                notes.append(f"{name} dropped: {why}")
+        return Interpretation(kind, chosen, kept, notes=tuple(notes)), ""
+    if kind in ("chat", "wish"):
+        reply = " ".join(str(data.get("reply") or "").split())
+        if not reply:
+            return None, f'a "{kind}" needs a one-sentence "reply"'
+        return Interpretation(kind, reply=reply[:MAX_REPLY]), ""
+    return Interpretation(kind), ""
+
+
+def interpret(
+    text: str, resolution: Any, registry: Any, runtime: Any, *, app: str = "",
+    specs: Iterable[Any] | None = None,
+) -> Interpretation:  # fmt: skip
+    """Ask a model what to do with ``text``. Never raises for bad output: ``kind`` "none"."""
+    from vesper.core.cascade import Check
+
+    started = time.perf_counter()
+    choices = {spec.id: spec for spec in offered(registry, resolution, specs)}
+    front = f"Application in front: {app}." if app else "No application window is in front."
+    messages = [
+        {"role": "system", "content": _INSTRUCTIONS},
+        {"role": "user", "content": f"Capabilities:\n{_listing(choices.values())}\n\n{front}\n\n"
+                                    f"Request:\n{text}"},
+    ]  # fmt: skip
+
+    def check(answer: str) -> Check:
+        parsed, why = parse(answer, text, choices)
+        if parsed is None:
+            return Check(False, why, repairable=True)
+        return Check(True, parsed.kind, value=parsed)
+
+    try:
+        call = runtime.complete(messages, check, max_tokens=MAX_TOKENS)
+    except Exception as error:  # noqa: BLE001 - no model, no network: the rules' verdict stands
+        return Interpretation("none", notes=(f"{type(error).__name__}: {error}",),
+                              duration_ms=(time.perf_counter() - started) * 1000)  # fmt: skip
+    result = call.result
+    elapsed = (time.perf_counter() - started) * 1000
+    if result is None or not result.succeeded or result.value is None:
+        why = call.refused or (result.error if result is not None else "no model answered")
+        return Interpretation("none", call=call, duration_ms=elapsed, notes=(str(why),))
+    parsed: Interpretation = result.value
+    return Interpretation(parsed.kind, parsed.capability, parsed.arguments, parsed.reply, call,
+                          elapsed, parsed.notes)  # fmt: skip

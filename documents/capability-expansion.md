@@ -465,3 +465,44 @@ platform, one yes each time; never autonomous, never a second site (Category E).
   (read-only `describeServer`) 917 ms first, 241 ms after; a post is about 1.4 s plus the service's
   sign-in. Golden set v18: 162 entries, false dispatch 0.0%, 0 wrong; all six new entries passed on
   the first run. Not posted live: that needs the owner's account and would publish.
+
+## The owner's voice request: `ui.click`, `ui.type_text`, `office.new_document` (2026-10-03)
+
+**The written reason tier 2 asked for** (Batch 2, "Not built, deliberately"). The owner, trying
+voice: "open excel and select a blank workbook" must work, and vesper must work inside whatever
+application it opened. Tier 1 cannot do either: a file written to disk is not the running
+application showing a new, unsaved workbook, and no file operation presses a named button in an
+arbitrary app. So:
+
+- **Tier 2 (COM)** for exactly one Office operation: a new blank workbook, document or
+  presentation (`Workbooks.Add()`, `Documents.Add()`, `Presentations.Add()`; the start screen's
+  own "Blank ..." item when it shows). COM is initialised per worker thread; the application is
+  left open for the person, never orphaned without a window. Nothing else in Office is driven by
+  COM; editing cells and documents stays tier 1 (`xlsx.*`, `docx.*`).
+- **Tier 3 (Windows UI Automation)** for pressing a control by its name and typing words where the
+  cursor is, in any application. The control is found in the accessibility tree and invoked
+  through its own pattern; with no pattern, its own reported rectangle is clicked. **Tier 4
+  (screenshots, coordinates) is still banned and not used.**
+
+All three are ACTIONs: APP_STATE, CONFIRM, `reversible: false` (vesper cannot unpress or untype;
+the gate's new `acts` line says so). Offered only when the words press, type or name an Office
+app (`intent.needs`), after the history showed a look-alike reaching `ui.click` by meaning alone;
+measured on the 3,859 distinct imported questions (none reaches them) and golden set v19 (false
+dispatch 0.0%, 0 wrong). Dependencies: the optional group `desktop` (`pywin32==311`,
+`uiautomation==2.0.29`, `comtypes==1.4.17`). Not yet run against a real app by the owner: the
+first live use is the measurement (`phase-4-state-of-the-build.md` section 4.13).
+
+## `ui.act`: acting on what the app shows (2026-10-03, after the owner's first real use)
+
+The owner: vesper "can't select a workspace if we open Excel, and it's not about Excel, it's
+about any application: once vesper has seen the interface it should follow my instructions".
+`ui.click` needs the control's exact name; a person says what they mean. `ui.act` is the
+action-safety skill's "the model plans, it does not click" (section 2): `core/screen.py` reads
+the window's real controls (tier 3, UI Automation) and one model call returns a **typed plan
+against a fixed vocabulary**: click control number N from the list, type the person's own words
+(grounded, never invented), press a key from `screen.KEYS` (no save, close or delete), at most 6
+steps. `ui.act` checks that plan and carries it out after the gate (ACTION, APP_STATE, CONFIRM,
+not reversible, step-only: reachable only through the interpreter's "screen" verdict). No
+vision, no coordinates, no model-written code. Checked live in Excel ("select a workspace" →
+Blank workbook; "go to the insert tab"; "press enter"), and in tests with a fake desktop
+(`test_interpreter.py`). Handover section 4.14.

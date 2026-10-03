@@ -145,6 +145,20 @@ class Heard:
     elapsed_ms: float  # transcription time
 
 
+# Words a request to vesper is likely to hold that a general English model rarely expects:
+# given to the decoder as its prompt, so "vesper" is not heard as "the best for".
+VOCABULARY = ("Hey Vesper. Vesper, open Excel and select a blank workbook. Open Word, "
+              "PowerPoint, Chrome, Notepad. Search arXiv, GitHub and Hugging Face.")  # fmt: skip
+# What Whisper says for silence or noise (its training data's subtitles), dropped when unsure.
+HALLUCINATIONS = frozenset({"thank you", "thanks for watching", "thank you for watching", "you",
+                            "bye", "thank you so much"})  # fmt: skip
+
+
+def without_hallucination(text: str, probability: float) -> str:
+    """ "" for one of Whisper's stock phrases heard with little confidence, else ``text``."""
+    return "" if text.lower().strip(" .!") in HALLUCINATIONS and probability < 0.6 else text
+
+
 class Transcriber:
     """faster-whisper base.en, int8 on the CPU. Loads the pinned model only after checking it."""
 
@@ -159,16 +173,27 @@ class Transcriber:
         )
 
     def transcribe(self, audio: Any) -> Heard:
-        """``audio``: float32 mono samples at 16 kHz, in memory. Nothing is written."""
+        """``audio``: float32 mono samples at 16 kHz, in memory. Nothing is written.
+
+        Measured 2026-10-03 through this laptop's speakers and microphone (the same recordings
+        decoded each way): the old settings (greedy, voice-activity filter) heard "hey vesper
+        what time is it" as nothing and "select a blank workbook" as nothing; with a prompt of
+        vesper's own words (``VOCABULARY``), beam 5 and no filter they came back right. The
+        filter dropped quiet speech; ``utterance`` already cuts the silence around it.
+        """
         import time
 
         started = time.perf_counter()
         segments, info = self._model.transcribe(
-            audio, language="en", beam_size=1, vad_filter=True, condition_on_previous_text=False
-        )
-        parts = list(segments)
+            audio, language="en", beam_size=5, vad_filter=False,
+            condition_on_previous_text=False, initial_prompt=VOCABULARY,
+        )  # fmt: skip
+        # Whisper invents words for near-silence ("Thank you."): a segment the model itself
+        # rates as probably no speech, and unsure, is dropped.
+        parts = [s for s in segments if not (s.no_speech_prob > 0.6 and s.avg_logprob < -0.7)]
         text = " ".join(s.text.strip() for s in parts).strip()
         probability = sum(math.exp(s.avg_logprob) for s in parts) / len(parts) if parts else 0.0
+        text = without_hallucination(text, probability)
         return Heard(text, round(probability, 3), float(info.duration),
                      (time.perf_counter() - started) * 1000)  # fmt: skip
 

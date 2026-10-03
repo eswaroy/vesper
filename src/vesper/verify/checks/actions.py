@@ -356,3 +356,21 @@ def post_is_what_was_confirmed(
             f"against {len(asked)}); see {url}"
         )
     return CheckResult.ok(f"posted and read back word for word: {url}")
+
+
+@check("app_action_done")
+def app_action_done(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """ui.click, ui.type_text, office.new_document: the planned action was carried out in the
+    application, and the application said so (its control pattern ran, or COM returned)."""
+    done, skipped = result.get("done"), result.get("skipped")
+    if not isinstance(done, list) or not isinstance(skipped, list):
+        return CheckResult.failed("the result does not say what was done in the application")
+    if skipped:
+        first = skipped[0]
+        return CheckResult.failed(f"not done: {first.get('target')}: {first.get('reason')}")
+    if not done:
+        return CheckResult.failed("nothing was done in the application")
+    first = done[0]
+    return CheckResult.ok(f"{first.get('action')} '{first.get('target')}' in {first.get('where')}")
