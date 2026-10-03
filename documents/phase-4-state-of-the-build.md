@@ -34,6 +34,7 @@ the same typed request does.
 | 10 | Confirmation surface by entry point | **done** (section 4.11); the exit clause by clause is section 4b |
 | + | The owner's voice request (2026-10-03): conversation mode, several tasks per sentence, acting inside apps, an easier wake word, the on-screen indicator | built (section 4.13); **the owner's first real use found it unusable**: fixed in section 4.14 (a model reads what the rules miss, the app on screen is read and acted in, hearing fixed), checked live in Excel |
 | + | The local model rung (Qwen3.5-2B GGUF, GPU-bounded) and a review of the whole phase (2026-10-03) | **done** (section 4.15): every limit tested live; nine bugs found and fixed |
+| + | Five "make it feel like Jarvis" items (persona, battery state, a briefing, the indicator's plan preview, a cleared speech backlog) and one declined (true barge-in) (2026-10-04) | **done** (section 4.16); barge-in recorded as open, gated on a live measurement |
 
 **Order, and why.** The recommended order is kept. The explorer comes first because every later
 deliverable is debugged with it (plan section 26: "build this at Phase 4, not month nine").
@@ -1102,6 +1103,67 @@ nothing was promoted for them. The local model's answer quality is not yet measu
 owner's own slice (`vesper compare --with local` would do it). torch and transformers, installed
 for the 2026-10-03 transformers measurement, are unused and undeclared in `.venv`.
 
+### 4.16 Five "make it feel like Jarvis" items, and one declined (2026-10-04)
+
+The owner, after a review of the whole build, asked for every item on a "world-class
+assistant" recommendation list that could be built now, with the rest placed in its phase
+(`documents/personal-ai-layer-complete-plan.md`, Revision 5). Five needed nothing new — no
+capability class, no model, no phase's own data — and landed on this branch.
+
+**One persona.** `core/persona.py`'s `PERSONA`: a short, constant system preamble naming
+traits (direct, no stock openers, says "I don't know," never claims to have done something
+the trace does not show), not a character. First in `_answer_with_model`'s messages, before
+`SPOKEN_ANSWER` (the governor's "stable instructions first" caching order still holds); one
+added line in `interpreter.py`'s chat/wish instructions for the same voice. Never in a
+composite's drafting prompts, which write in the person's own words.
+
+**The laptop's power state.** `core/power.py` (`GetSystemPowerStatus`, one ctypes call).
+`confirm.decide(..., battery=)` adds one clause to the cost line when a capability's p95 is
+at or above `power.SLOW_MS` (5 s) and the laptop is on battery; `decide` stays pure, the
+caller (`orchestrator.py`'s stage 12) reads `power.read()`. Never changes what runs.
+
+**A morning briefing.** `cli/briefing.py`, `vesper briefing`. Counts only, the same rule
+`vesper usage` and `vesper cost` follow, never the request text `vesper gaps` prints: top-level
+request counts (did-work/failed), active and recently-finished jobs, trigger firings, model
+spend (reusing `cost.build`), a wish-list count. Remembers only *when* it was last given
+(`data/briefing/last.json`). `gather()` takes optional store paths so a caller with its own
+session (the shell) never reads the global `VESPER_HOME` default by accident — the way a
+scratch-home test of a capability must never touch the real store. Reachable by the command,
+`:briefing`, printed once unprompted when the shell or tray opens, and spoken in a
+conversation ("give me a briefing", "what did I miss", "catch me up", "brief me", "any
+updates" — `conversation.control_of`'s table, the same mechanism "what are you doing" uses).
+
+**The indicator shows the plan.** `ConversationConfirm`'s `show=` hook existed since
+deliverable 7 and neither real caller used it. Now `cli/voice.py`'s `confirm_show` sets the
+pill to a new `"confirming"` state (red) with `conversation.spoken_plan(gate)`'s sentence,
+truncated to `indicator.PLAN_CHARS`, right before the gate asks "Go ahead?"; cleared by
+`indicator.set_tasks(runner.active())` once the step is done. `Indicator.set_state`'s `detail`
+parameter existed and was silently dropped; it is threaded through now. The tray's own voice
+path has no pill (a notification-icon tooltip, a different surface) and is unchanged.
+
+**A stale backlog is cleared.** `SpeechQueue.interrupt()` drops every line still queued but
+not yet started speaking (the one in progress finishes — SAPI's `Speak()` has no mid-utterance
+cancel to call), setting the dropped lines' events so nothing waits on one that will never
+speak. Wired into the "cancel" and "go to sleep" control phrases.
+
+**Declined, and recorded as open: true barge-in.** The owner's request was full barge-in —
+the wake word still listening *during* vesper's own speech, so saying "vesper" mid-sentence
+gets its attention at once. Building it means scoring the wake-word model on the muted
+frames `_Frames` currently drops, which are vesper's own voice coming back through the
+microphone. That is a path the measured, tuned false-wake rate (section 4.13: threshold 0.4,
+two near frames, automatic gain, 0 false wakes in 32 minutes) has never been run against, and
+there is no microphone or speaker here to measure it with. Shipping it anyway risks the exact
+regression that tuning exists to prevent. **This needs the owner to try it live and measure
+the false-wake rate before it is built**, the same way the voice bench's own numbers only
+ever came from a real session (section 9a).
+
+**Numbers.** New tests: 2 (persona wiring), 5 (`power.py`), 5 (the gate's battery note), 14
+(`briefing.py`), 4 (the indicator's `"confirming"` state), 1 (the wiring, source-inspected,
+the same pattern `test_tray.py` already uses for a sibling check), 6 (`interrupt()` and its
+control-phrase wiring). Full suite, run together with everything Phase 4 had already landed:
+**2,669 passed, 0 failed, 4 skipped** (this run, on AC; the stage-4 timing test is battery-only
+flaky, not touched).
+
 ## 5. Mistakes made in Phase 4, and the guard each now has
 
 | # | Mistake | Guard |
@@ -1133,6 +1195,7 @@ for the 2026-10-03 transformers measurement, are unused and undeclared in `.venv
 |---|---|
 | `vesper replay --policy <name>` | There is one policy, the code; a named-policy registry is machinery without a second policy to compare |
 | A dashboard | Banned before the queries stabilise (guardrails section 2); the CLI reads the columns |
+| True barge-in (the wake word during vesper's own speech, section 4.16) | Needs a live mic/speaker measurement of the false-wake rate first; cannot be measured from here |
 
 ## 8. Commands added in Phase 4
 
@@ -1146,7 +1209,13 @@ for the 2026-10-03 transformers measurement, are unused and undeclared in `.venv
 .venv\Scripts\vesper.exe replay --last 30d              # what today's code would decide differently
 ```
 
-At the prompt: `:why` (the last request) or `:why 8f3a2b`.
+```powershell
+.venv\Scripts\vesper.exe briefing                       # since the last briefing, or 24 hours the first time
+.venv\Scripts\vesper.exe briefing --since 2026-10-01     # a point in time instead
+.venv\Scripts\vesper.exe briefing --json
+```
+
+At the prompt: `:why` (the last request) or `:why 8f3a2b`; `:briefing`.
 
 ```powershell
 .venv\Scripts\vesper.exe voice setup    # the pinned speech-to-text model, once (145 MB)
@@ -1204,6 +1273,11 @@ to mean every task).
    your own questions, `vesper compare --with gemini --with local "..."` (blind, like before).
    To free its memory at once, the tray's "Unload the local model", or quit vesper.
 10. **Read and merge the pull request** (`phase-4` into `main`), raised 2026-10-03.
+11. **True barge-in, if you want it** (section 4.16): try `vesper voice` and say "vesper" or
+    "wait" while it is mid-sentence. Today it finishes the sentence (muted the whole time);
+    tell this session (or the next) how often that is the wrong call, so building continuous
+    wake-word listening during playback is a measured decision, not a guess at your false-wake
+    rate.
 
 ## 10. What the next session builds
 
