@@ -35,6 +35,7 @@ the same typed request does.
 | + | The owner's voice request (2026-10-03): conversation mode, several tasks per sentence, acting inside apps, an easier wake word, the on-screen indicator | built (section 4.13); **the owner's first real use found it unusable**: fixed in section 4.14 (a model reads what the rules miss, the app on screen is read and acted in, hearing fixed), checked live in Excel |
 | + | The local model rung (Qwen3.5-2B GGUF, GPU-bounded) and a review of the whole phase (2026-10-03) | **done** (section 4.15): every limit tested live; nine bugs found and fixed |
 | + | Five "make it feel like Jarvis" items (persona, battery state, a briefing, the indicator's plan preview, a cleared speech backlog) and one declined (true barge-in) (2026-10-04) | **done** (section 4.16); barge-in recorded as open, gated on a live measurement |
+| + | The owner's five-part "make vesper the best AI assistant" request (2026-10-03): a schemeless GitHub/Hugging Face address, a truthful "what can you do", every installed application openable, and three items weighed against the invariants | **done in part** (section 4.17): the address fix and "what can you do" shipped at once; `app.open`/`app.forget`/`app.allow` shipped after; full conversation recall, autonomous settings-exploration and unrestricted downloads declined or deferred, with reasons recorded |
 
 **Order, and why.** The recommended order is kept. The explorer comes first because every later
 deliverable is debugged with it (plan section 26: "build this at Phase 4, not month nine").
@@ -1097,9 +1098,7 @@ before, through the gate.
 The tray's menu shows the local model's state and "Unload the local model (frees its memory)".
 `vesper models` prints what would load right now and why.
 
-**Not done here, and why.** The Phase 4 exit's first clause (a new PDF in Downloads renamed
-unattended) still needs the owner to promote `downloads.new_pdf` on its record (section 4b);
-nothing was promoted for them. The local model's answer quality is not yet measured on the
+**Not done here, and why.** The local model's answer quality is not yet measured on the
 owner's own slice (`vesper compare --with local` would do it). torch and transformers, installed
 for the 2026-10-03 transformers measurement, are unused and undeclared in `.venv`.
 
@@ -1164,6 +1163,72 @@ control-phrase wiring). Full suite, run together with everything Phase 4 had alr
 **2,669 passed, 0 failed, 4 skipped** (this run, on AC; the stage-4 timing test is battery-only
 flaky, not touched).
 
+### 4.17 The owner's five-part "make vesper the best AI assistant" request (2026-10-03)
+
+The owner asked, in one message, for conversation memory ("remember past conversations... like
+ChatGPT"), a truthful account of what vesper can do, every installed application openable (and
+forgettable), every setting of every app learned by trial and self-correction, and unrestricted
+downloads ("anything and everything"). Read plainly, two of those conflict with standing
+invariants (6: every mutation reversible or confirmed; the Phase 7 sandbox not existing yet).
+Three were built; three were weighed and declined or deferred, with the reason given to the
+owner rather than built around silently.
+
+**Built, same day as asked, smallest piece first.**
+
+- **A schemeless GitHub/Hugging Face address is recognized.** `core/parameters.py`'s
+  `_REPO_URL` required `https://`; the owner typed `clone github.com/owner/name`, as people
+  actually do, and it landed on the wish list. The scheme is now optional, the domain still
+  required with a word boundary (`mygithub.com` still never matches). Fixes `gh.clone`,
+  `gh.repo_info`, `hf.download` and `hf.model_info` at once (they all read `repo_id_in_request`).
+  Reported as an arXiv problem too; reproduced live and could not confirm one.
+- **"What can you do" is answered by a rule, never a model's guess.** `core/interpreter.py`'s
+  `asks_what_it_can_do`/`capability_summary`: grounded in `registry.specs` itself (resolvable,
+  non-step-only capabilities, by category, with the exact count), never a model call. The
+  route reason and the trace label used to say "a model" even when a rule answered — fixed in
+  `orchestrator.py` and `cli/request.py` at the same time, caught by live-testing the fix.
+- **Any installed application is openable, and forgettable.** `app.open` read the registry's
+  App Paths and the Start Menu's shortcuts, generalised from the four curated applications;
+  two new ACTIONs, `app.forget` and `app.allow`, give "forget about Spotify" / "add Spotify
+  back" against a small denylist. Full detail, including a latency bug found and fixed before
+  shipping it (a draft claimed the live scan cost "under 150 ms" without having measured it;
+  it actually cost ~1.2 s), is in the commit `app.open opens any installed application;
+  app.forget and app.allow` — not its own lettered section here, since the commit message
+  already carries the numbers and this handover should not duplicate them and risk them
+  drifting apart. Golden set v20 (186 entries): 0 wrong decisions, false dispatch 0.0%.
+
+**Declined as asked, with the reason given; not built around.**
+
+- **"It should test and remember every setting and option in every app, correcting itself
+  when wrong."** As stated, this is vesper experimentally clicking through an application's
+  UI unsupervised to discover what each control does, which is irreversible-by-construction
+  (invariant 6 has no exception for "it was just exploring") and sits past the automation
+  ladder's tier 3 boundary into tier 4 (vision/coordinate-driven, Category E, banned outright).
+  The sanctioned alternative — vesper learns a setting's effect only from interactions the
+  person actually confirmed, never from its own unsupervised trial — was named to the owner
+  and not built, since nothing currently calls for it; it is a candidate for a future written
+  decision (`documents/capability-expansion.md`'s pattern) if the owner wants to pursue it.
+- **"Vesper should be able to download anything and everything, whichever I ask."** `hf.download`
+  and `gh.clone` stay safetensors-only, no code, every file hash-checked (section 4.6, 4.7):
+  the Phase 7 sandbox that would make running untrusted code safe to even consider does not
+  exist yet, so loosening this now has no safety net under it at all. Declined, not narrowed;
+  the rule is unchanged.
+- **"Remember past conversations... just like ChatGPT stores each conversation... until I
+  delete them."** Not built. This is a real, separate feature — retrieval over past exchanges,
+  injected into a live conversation's context, with its own retention and deletion UX — not a
+  property the trace store already has by storing every request (it does: `vesper trace`,
+  `:why`, `TraceStore.session_requests` already give a *technical* record of everything, but
+  nothing surfaces it conversationally the way the owner asked). Building a thin version here
+  risked exactly the kind of half-measured feature invariant 8 exists to prevent. **This is not
+  the same thing as Phase 5's facts-and-preferences memory** (plan section 36, rev 5): that one
+  is additive-only, written only on an explicit "remember that…", and never recalls a past
+  conversation's content. The owner's ask is closer to Phase 5's corpus-and-retrieval machinery
+  turned on the trace store itself, or a dedicated deliverable — undecided, and flagged here so
+  it is not lost or conflated with the narrower memory item when Phase 5 is read.
+
+**Numbers.** Full suite after the `app.open`/`app.forget`/`app.allow` commit: **2,706 passed, 4
+skipped, 1 deselected** (the pre-existing, battery-only sensitivity-gate timing test). `vesper
+capabilities check`: 44 specs valid.
+
 ## 5. Mistakes made in Phase 4, and the guard each now has
 
 | # | Mistake | Guard |
@@ -1182,6 +1247,8 @@ flaky, not touched).
 | 13 | Section 4.13's first specs were checked against the golden set only; the history then showed one past question dispatching to `ui.click` and three clarifications offering it, none with a pressing verb. Also, a module docstring still described a design that was not built (spoken clicks without a yes) | Measured on the history (counts only) before the commit, fixed with `intent.needs` and tighter triggers, re-measured (none). Every new capability is now measured against the history's distinct questions, not only the golden set; docstrings are read back against the code before committing |
 | 14 | Section 4.13 was declared done on tests with fake devices alone; the owner's first real session found it unusable (section 4.14). Also: in 4.14 a live Excel check reported "typed" for text that never reached a cell, caught only because the cell was read back, and a COM `Quit` left a windowless Excel running | Every app-facing capability is now checked live against the real application, and its result read back from the application itself (COM, UI Automation), never from vesper's own report; an instance started for a test is stopped and confirmed gone. "Done" is said only after a person-shaped test |
 | 2 | Migration 9 built its append-only trigger from `TRACE_COLUMNS`, which silently grows: adding migration 10's column would have made migration 9 reference a column that did not exist yet on an older store | Caught while writing migration 10; migration 9 is pinned to its own column set (its SQL is unchanged), and every later migration names its own |
+| 15 | `apps.installed_applications`'s first docstring claimed the live registry-and-Start-Menu scan ran "under 150 ms," a number carried over from a different call's cost, never actually timed for this one | Timed directly before shipping it (15.7 ms for App Paths, 1,191.5 ms for the Start Menu's 130 shortcuts): the claim was wrong by close to an order of magnitude. Fixed with a 5-minute disk cache (section 4.17) rather than just correcting the comment, since the real number showed a genuine latency problem, not only a documentation one. Invariant 8, applied to a throwaway-looking docstring line, not only to a shipped feature |
+| 16 | Section 4.17 and everything it describes (CLAUDE.md, the three new/changed specs, `interpreter.py`, `orchestrator.py`, the golden set) were dated **2026-10-05** throughout, carried forward from an earlier, uncorrected date in this same session; the actual date, confirmed against the system clock and git's own commit timestamps, was 2026-10-03 | Caught by checking `date` directly while reviewing this file for the Phase 5 handoff, not before. Every occurrence found by `grep -rl` and corrected in one pass, re-verified (`vesper capabilities check`, the directly affected tests) after. A date is a fact like any other measurement; it should have been checked against the clock the first time it was typed, not assumed from context |
 
 ## 6. Built, but waiting for data
 
@@ -1242,10 +1309,9 @@ to mean every task).
    --since 2026-09-28 --by-capability`. Unchanged by Phase 4 so far.
 2. The Phase 3 items still open (Phase 3 handover section 9a): 20 `vesper compare` picks, the
    triage labelling session.
-3. **The Phase 4 exit on your machine**: `vesper triggers enable downloads.new_pdf` (it finds
-   your Downloads through Windows; NOTIFY_ONLY: it only says what it would do), let it run while
-   vesper runs, and later `vesper triggers promote downloads.new_pdf` once it has 10 clean
-   firings (CONFIRM first, then AUTO). Nothing watches any folder until you do.
+3. ~~The Phase 4 exit on your machine~~: done, 2026-10-03 — `downloads.new_pdf` promoted all the
+   way to AUTO on your own record (section 4b). It runs while vesper runs (`vesper tray`, the
+   prompt, or `vesper triggers run`); `vesper triggers demote downloads.new_pdf` steps it back.
 4. ~~Hugging Face large files~~, ~~voice~~ and ~~the publishing platform~~: answered 2026-09-27
    (section 3).
 5. Before publishing goes live (deliverable 9): create a Bluesky **app password** (Settings,
@@ -1281,19 +1347,27 @@ to mean every task).
 
 ## 10. What the next session builds
 
-**Every Phase 4 deliverable is built** (section 1). What remains of Phase 4 is the owner's
-(section 9a): promoting `downloads.new_pdf` on its record, trying voice in their own voice,
+**Every Phase 4 deliverable is built** (section 1), and the exit itself is met (section 4b;
+section 9a item 3). What remains is the owner's (section 9a): trying voice in their own voice,
 switching on the hotkey, and adding a Bluesky app password (the first real post will be the live
 measurement of `social.post_bluesky`). The Phase 2 daily-use window and the Phase 3 items
 (20 `vesper compare` picks, the triage labelling session) are still open too.
 
+**The pull request needs refreshing before it is merged.** It was raised 2026-10-03, earlier the
+same day as the commits in section 4.17 (the schemeless-address fix, the truthful "what can you
+do" answer, the exit being met, and the broadened `app.open` with `app.forget`/`app.allow`) —
+the PR tracks the branch, so it already carries them, but the owner should re-read the diff
+rather than assume it is what they reviewed when they opened it.
+
 The next session should: (1) re-verify the baseline (`pytest`, `ruff`, `vesper capabilities check`,
-`vesper triggers check`, `vesper eval`); (2) with the owner, merge `phase-4` into `main` through
-the pull request raised on 2026-10-03 once they have read this file (never commit to `main`
-directly; the owner merges); (3) read the plan's
-Phase 5 (corpus and retrieval) and its skill (`retrieval-corpus`) before writing any Phase 5
-code, starting a new running handover `documents/phase-5-state-of-the-build.md`. Nothing from
-Phase 5 is built early.
+`vesper triggers check`, `vesper eval` — golden set is now v20, 186 entries); (2) with the owner,
+merge `phase-4` into `main` through the (refreshed) pull request once they have read this file
+(never commit to `main` directly; the owner merges); (3) read the plan's Phase 5 (corpus and
+retrieval) and its skill (`retrieval-corpus`) before writing any Phase 5 code, starting a new
+running handover `documents/phase-5-state-of-the-build.md`. Nothing from Phase 5 is built early.
+**Read section 4.17 before starting Phase 5's memory deliverable** — the owner asked for
+ChatGPT-style conversation recall, which is a different, larger thing than the facts-and-
+preferences memory the plan places in Phase 5, and the gap between the two was never closed.
 
 ## 9. Starting a new session from this file
 
@@ -1302,8 +1376,12 @@ Phase 5 is built early.
 > decisions, what is next), `CLAUDE.md`, the `vesper-guardrails` skill, then the skill the
 > routing table in `.claude/skills/README.md` names for the next step. Verify the baseline
 > yourself (`pytest`, `ruff check .`, `vesper capabilities check`, `vesper triggers check`,
-> `vesper eval`) before changing anything. All ten Phase 4 deliverables are built (section 1);
-> section 10 says what comes next (the merge to `main` by pull request with the owner, then
+> `vesper eval` — golden set v20, 186 entries) before changing anything. All ten Phase 4
+> deliverables are built (section 1), the exit is met, and section 4.17 records a fifth
+> owner request handled in part (three items built, three declined or deferred with reasons —
+> **read it before touching conversation memory or anything settings/download-related in
+> Phase 5**, since it already weighed those and the gap it names is still open). Section 10
+> says what comes next (the merge to `main` by a refreshed pull request with the owner, then
 > Phase 5's reading, nothing built early). Section 9a is what only the owner can do: do not wait
 > on it, but ask before enabling any trigger or hotkey, registering any OS hook or startup entry,
 > posting anything, or downloading any model. Commit as `eswaroy <rangaeswar890@gmail.com>` with explicit paths only,

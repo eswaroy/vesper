@@ -26,7 +26,7 @@ run, and only for NORMAL words (the egress gate checks again inside every call).
 verified (one repair, one rung up: ``ModelRuntime``), traced beneath the request as
 ``interpreter@<version>`` with its cost.
 
-**"What can you do" is answered by a rule, not a guess (2026-10-05, the owner's request).**
+**"What can you do" is answered by a rule, not a guess (2026-10-03, the owner's request).**
 Asking it that directly used to reach ``chat`` and get a model's free-text guess ("I can help
 with documents, files, and more!") — true in spirit, not grounded in what is actually
 registered, and a model call where a rule is enough (invariant 3). ``_CAPABILITY_QUESTION``

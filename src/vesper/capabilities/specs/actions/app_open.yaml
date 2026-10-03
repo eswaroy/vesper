@@ -3,7 +3,7 @@
 # questions); brought back on the owner's written decision of 2026-09-25
 # (documents/capability-expansion.md), who also approved flipping the golden entry neg-14.
 # Broadened from "Excel, Word, PowerPoint or Notepad only" to any installed application on
-# 2026-10-05, the owner's "it should be able to open every single application" request —
+# 2026-10-03, the owner's "it should be able to open every single application" request —
 # apps.installed_applications reads the registry's App Paths and the Start Menu's own
 # shortcuts, the same records Windows itself uses, so nothing is separately registered.
 #
