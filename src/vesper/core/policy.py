@@ -48,15 +48,21 @@ class ModelPolicy:
         self._rng = rng or random.Random()  # noqa: S311 - exploration, not a secret
 
     def choose(self, ladder: Sequence[ProviderConfig]) -> ModelChoice:
+        """Explore among the hosted rungs only: the local model stays last, the backup it was
+        chosen to be (2026-10-03), and is never loaded just to explore."""
+        from vesper.core.enums import Tier
+
         ladder = tuple(ladder)
-        if len(ladder) < 2 or self.epsilon == 0.0:
+        hosted = tuple(c for c in ladder if c.tier is not Tier.LOCAL)
+        local = tuple(c for c in ladder if c.tier is Tier.LOCAL)
+        if len(hosted) < 2 or self.epsilon == 0.0:
             return ModelChoice(ladder, 1.0, False)
-        others = len(ladder) - 1
+        others = len(hosted) - 1
         greedy_p = 1.0 - self.epsilon
         if self._rng.random() >= self.epsilon:
             return ModelChoice(ladder, greedy_p, False)
         pick = 1 + self._rng.randrange(others)
-        order = (ladder[pick], *ladder[:pick], *ladder[pick + 1 :])
+        order = (hosted[pick], *hosted[:pick], *hosted[pick + 1 :], *local)
         return ModelChoice(order, self.epsilon / others, True)
 
 

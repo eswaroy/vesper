@@ -98,7 +98,31 @@ GROQ = ProviderConfig(
     options=MappingProxyType({"reasoning_effort": "low"}),
 )
 
-PROVIDERS: Mapping[str, ProviderConfig] = MappingProxyType({"gemini": GEMINI, "groq": GROQ})
+LOCAL = ProviderConfig(
+    name="local",
+    # llama.cpp's server on 127.0.0.1; the port is chosen each time it starts (core/local_llm.py)
+    base_url="http://127.0.0.1",
+    secret_name="",  # nothing to unlock: the model runs on this machine
+    # Qwen3.5-2B, Q4_K_M or IQ3_M as the GPU allows (the owner's decision, 2026-10-03); the
+    # quantisation that answered is the attempt's model (local/qwen3.5-2b-q4_k_m, ...-iq3_m).
+    model="qwen3.5-2b",
+    tier=Tier.LOCAL,
+    max_sensitivity=Sensitivity.CRITICAL,  # nothing it reads leaves the machine
+    free_tier=True,
+    # Measured 2026-10-03: an 800-token prompt 4.4 s on the GPU, 11 s on the CPU; 3,000 tokens
+    # 12 s and 35 s. The server is started before the call, so this counts the prompt only.
+    first_token_timeout_s=90.0,
+    # Qwen's recommended settings without thinking; an answer is bounded so a runaway
+    # generation cannot hold the machine (core/local_llm.Limits.max_tokens).
+    options=MappingProxyType(
+        {"max_tokens": 1024, "temperature": 0.7, "top_p": 0.8, "top_k": 20}
+    ),  # fmt: skip
+)
 
-# Primary first, fallback second (decided 2026-09-15).
-DEFAULT_ORDER: tuple[str, ...] = ("gemini", "groq")
+PROVIDERS: Mapping[str, ProviderConfig] = MappingProxyType(
+    {"gemini": GEMINI, "groq": GROQ, "local": LOCAL}
+)
+
+# Primary first, fallback second (decided 2026-09-15); the local model last, after both
+# (the owner, 2026-10-03), and the only one a HIGH or CRITICAL request may reach.
+DEFAULT_ORDER: tuple[str, ...] = ("gemini", "groq", "local")

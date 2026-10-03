@@ -59,6 +59,9 @@ class Attempt:
     error: str | None
     emitted_chars: int
     billed: bool = False  # failed after the provider accepted the call: charged all the same
+    # The local rung only: which quantisation and device answered ("qwen3.5-2b-q4_k_m on the
+    # GPU"), or why it could not run; into the attempt row's params_json.
+    served_by: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,6 +243,7 @@ def run_verified(
     checks: list[tuple[str, str]] = []
     outputs: list[tuple[ProviderConfig, Completion]] = []
     escalated, reason, repaired = False, None, False
+    blocked: EgressBlockedError | None = None
     last_error = "no model is configured"
     for config in ladder:
         skipped = _skip(config, breaker)
@@ -256,11 +260,11 @@ def run_verified(
             if outcome.attempt is not None:
                 attempts.append(outcome.attempt)
             if outcome.blocked is not None:
-                # Refused by the gate: no rung above has a higher ceiling to offer.
-                return VerifiedResult(
-                    None, None, None, tuple(attempts), escalated, reason, repaired,
-                    outcome.blocked, str(outcome.blocked), tuple(checks), tuple(outputs),
-                )  # fmt: skip
+                # Refused by the gate, nothing sent: a rung with a higher ceiling (the local
+                # model, 2026-10-03) may still take it; if none does, the result says blocked.
+                blocked = outcome.blocked
+                last_error = str(outcome.blocked)
+                break
             if outcome.completion is None:
                 last_error = outcome.error or f"{config.name}: no answer"
                 break  # a transport failure: the next provider, not a repair
@@ -288,6 +292,12 @@ def run_verified(
                 {"role": "user", "content": REPAIR_PROMPT.format(reason=verdict.reason)},
             ]
             repaired = True
+    if blocked is not None and not outputs:
+        said = str(blocked) if last_error == str(blocked) else f"{blocked}; then {last_error}"
+        return VerifiedResult(
+            None, None, None, tuple(attempts), escalated, reason, repaired, blocked, said,
+            tuple(checks), tuple(outputs),
+        )  # fmt: skip
     return VerifiedResult(
         None, None, None, tuple(attempts), escalated, reason, repaired, None,
         f"no model produced output that passed its check ({last_error})", tuple(checks),
@@ -360,6 +370,10 @@ def _try_provider(
             billed=billed,
         )
 
+    if config.tier is Tier.LOCAL:
+        return _try_local(config, messages, gate=gate, client=client, on_text=forward,
+                          extra=extra, attempt=attempt)  # fmt: skip
+
     try:
         api_key = vault.require([config.secret_name])[config.secret_name]
     except VaultError as exc:  # includes MissingSecretsError
@@ -380,3 +394,51 @@ def _try_provider(
             partial_text=exc.partial_text,
         )  # fmt: skip
     return _ProviderOutcome(completion=completion, attempt=attempt(None, None, completion.ttft_ms))
+
+
+def _try_local(
+    config: ProviderConfig,
+    messages: Sequence[Message],
+    *,
+    gate: EgressGate,
+    client: httpx.Client,
+    on_text: Callable[[str], None],
+    extra: Mapping[str, Any] | None,
+    attempt: Callable[..., Attempt],
+) -> _ProviderOutcome:
+    """The local rung (core/local_llm.py): started within its memory limits, or refused with
+    the reason, one request at a time; nothing it reads leaves the machine."""
+    from dataclasses import replace
+
+    from vesper.core import local_llm
+    from vesper.safety.secrets import SecretValue
+
+    model = local_llm.shared()
+    try:
+        with model.serving() as served:
+            label = served.choice.label
+            local = replace(config, base_url=served.base_url)
+            try:
+                completion = stream_chat(
+                    local, messages, api_key=SecretValue("local"), gate=gate, client=client,
+                    on_text=on_text, extra=extra,
+                )  # fmt: skip
+            except EgressBlockedError as exc:  # its ceiling is CRITICAL: kept for completeness
+                return _ProviderOutcome(blocked=exc, error=str(exc))
+            except ProviderError as exc:
+                stopped = model.status().get("last_stop") or ""
+                why = f"{exc} ({stopped})" if stopped.startswith("safety stop") else str(exc)
+                return _ProviderOutcome(
+                    attempt=replace(attempt(exc.kind, why), served_by=label), error=why,
+                    partial_text=exc.partial_text,
+                )  # fmt: skip
+    except local_llm.LocalModelUnavailable as exc:
+        message = f"{config.name}: {exc}"
+        return _ProviderOutcome(
+            attempt=replace(attempt("local_unavailable", message), served_by="not started"),
+            error=message,
+        )  # fmt: skip
+    return _ProviderOutcome(
+        completion=completion,
+        attempt=replace(attempt(None, None, completion.ttft_ms), served_by=label),
+    )
