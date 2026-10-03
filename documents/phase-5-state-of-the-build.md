@@ -29,10 +29,10 @@ own files.
 
 | # | Deliverable (plan section 36, Phase 5, with Revision 5) | Status |
 |---|---|---|
-| 1 | Personal corpus indexer: sources, structure-aware chunking, incremental (mtime + hash), the watcher | **done** (section 4.1); nothing of the owner's indexed yet (section 9a) |
-| 2 | Cold index run, measured | measured on public material (4.1); the owner's own run waits for their yes on sources |
+| 1 | Personal corpus indexer: sources, structure-aware chunking, incremental (mtime + hash), the watcher | **done** (section 4.1) |
+| 2 | Cold index run, measured | **done** (section 4.2): the owner's approved folders, 4,174 chunks |
 | 3 | Local embeddings for the corpus (EmbeddingGemma-300M, Qwen3-Embedding-0.6B vs bge-small) | not started |
-| 4 | Hybrid retrieval: FTS5 BM25 + sqlite-vec dense, RRF | not started |
+| 4 | Hybrid retrieval: FTS5 BM25 + sqlite-vec dense, RRF | **done** (section 4.4): recall@5 90.3% on the corpus slice |
 | 5 | Reranking (Qwen3-Reranker-0.6B; latency first) | not started |
 | 6 | Context assembly: additive only, `local_only` by column read | not started |
 | 7 | Retrieval-necessity classifier (ablation) | not started |
@@ -68,9 +68,13 @@ window's first week (2026-09-28 to 2026-10-04) has uses on **one day** (2026-10-
 
 ## 3. The owner's decisions for Phase 5
 
-None asked yet. The questions this phase must put to the owner (and only these) are in
-section 9a: which folders to index first, any local model's admission, and anything that
-touches the three requests section 4.17 of the Phase 4 handover declined or deferred.
+| Asked (2026-10-03) | Decision | What it means |
+|---|---|---|
+| Which folders to index first (previews were counts only, nothing opened) | **Documents + the vesper repository** | The Windows Documents folder and the repository's `documents/` and `src/` (added as two sources, so the owner's four scratch files at the repository's root are never read) |
+| Anything local-only? | **Documents local-only** | Its 11 PDFs are the likeliest to be personal; the repository is already public on GitHub |
+
+Still the owner's: admitting any local model (the gate only recommends), and anything near the
+three requests Phase 4 handover 4.17 declined or deferred.
 
 ## 4. What each deliverable built, and its numbers
 
@@ -180,6 +184,53 @@ only the stored time, so the hash check then judged every file unchanged and lef
 with no vector; the hash is now cleared too (tested). An embedder that returns vectors of the
 wrong size is refused with a clear error before anything of that batch is stored (tested).
 
+### 4.2 The first real index (deliverable 2, 2026-10-03)
+
+The owner's three sources (section 3), indexed with `vesper corpus index` on the real store,
+**on battery** (the times are upper bounds): **295 files, 4,174 chunks in 713.4 s (5.9
+chunks/s)**, about half the AC rate of 4.1. 434 chunks are local-only (Documents), 42 rated
+above NORMAL by the egress gate (masked before storing). Integrity all zero. The run's trace
+row: `corpus.index`, counts only. One file could not be read: a code file holding NUL bytes,
+most likely a UTF-16 script (Windows PowerShell's default encoding); **fixed**: text is now read
+by its byte-order mark (UTF-16 or UTF-8), and the chunkers carry a version
+(`CHUNKER_VERSION`), so a reader fix re-reads every file on the next run while unchanged text
+keeps its vector.
+
+### 4.4 Hybrid retrieval and the corpus slice (deliverable 4)
+
+*Code: `memory/corpus/retrieve.py` (`Retriever`, `Hit`, `Retrieval`, `bm25_query`),
+`eval/corpus.py` and `golden/corpus.yaml` (`vesper eval --corpus`), `eval/candidates.py`
+(measurement-only wrappers for the downloaded candidates). Tests: `test_corpus_retrieve.py`
+(12).*
+
+**The instrument first.** The corpus slice (v1) was written **before any retrieval code ran**:
+31 questions phrased as the owner would ask ("what did I decide about ...", "where is the
+function that ..."), each checked by phrases that must appear in a retrieved chunk, plus 5
+questions nothing in the corpus answers (for deliverable 7). Its corpus is the repository's
+**committed** `documents/` and `src/vesper/{core,safety,memory}` at HEAD (`git archive` through
+the project-local git; never the local-only `local-models-analysis.md`), indexed into
+`data/eval/corpus/` once per commit and embedder. An entry no chunk anywhere answers is a slice
+error, reported apart, never a miss: **none** in v1.
+
+**Decisions:** BM25 and dense always run, fused by reciprocal rank with the paper's k = 60 (not
+fitted). The BM25 query is the question's words, each quoted (so nothing typed is FTS5 syntax),
+stopwords dropped, any may match; a chunk's title counts double. The query is embedded by the
+model the corpus was built with, or retrieval refuses (vectors of two models do not compare);
+on the request path the request's own stage-6 vector is reused. Retrieval is **not on the
+always-run path**: it runs only on the model route or for an explicit search.
+
+**Measured** (`vesper eval --corpus`, bge-small, 1,975 chunks, **battery**):
+
+| Mode | recall@1 | recall@5 | MRR@10 |
+|---|---|---|---|
+| BM25 alone | 45.2% | 87.1% | 0.621 |
+| dense alone | 41.9% | 80.6% | 0.567 |
+| **hybrid (RRF)** | **48.4%** | **90.3%** | **0.646** |
+
+Hybrid beats each list alone, as the skill predicts. Missed in the top 5: `dec-22`, `code-03`,
+`code-05`. Latency (battery, upper bounds): BM25 p50 1.2 / p95 2.0 ms, query embedding p50
+5.4 / p95 6.8 ms, vector scan p50 4.5 / p95 4.9 ms, fusion 0.5 ms: **about 12 ms in all**.
+
 ## 5. Mistakes made in Phase 5, and the guard each now has
 
 | # | Mistake | Guard |
@@ -188,6 +239,8 @@ wrong size is refused with a clear error before anything of that batch is stored
 | 2 | The first baseline run used `pytest -x`, which would have stopped at the battery-only timing test and hidden every test after it | Stopped and re-run without `-x` before reading any number |
 | 3 | A first draft of `set_local_only` used SQL `LIKE prefix_%`: `_` matches any character, so a sibling folder (`docs2`) would have been marked as inside `docs` | Caught on reading it back; paths are now compared with `Path.is_relative_to`, and a test checks the sibling case |
 | 4 | An edit script carried a `\n` inside its anchor (in `indexer.py`) and its assertion refused it | The memory rule held: backslash edits go through the Edit tool; the script's other half had already written cleanly |
+| 5 | Then the rule was broken outright: an edit script wiring grounded answers into `orchestrator.py` carried `"\\n"` in its replacement, and a real line break landed inside a string literal. Twice more the same evening, a documentation script held backslashes and its own assertion refused it before writing | The first caught by reading the result (the module would not compile), fixed with the Edit tool; the others stopped by the assertions. The rule stands without exception: **search an edit script for a backslash before running it**, and put anything with one through the Edit tool |
+| 6 | `ruff --fix` rewrote the stopword string into a 1,055-character list on one line | Read after the fix; restored as a named text constant split at import. Read what an automatic fix changed before staging it |
 
 ## 6. Built, but waiting for data
 

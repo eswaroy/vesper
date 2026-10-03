@@ -61,11 +61,89 @@ def register(subparsers: Any) -> None:
         help="also score the interpreter (core/interpreter.py) on every entry the rules do not "
         "dispatch, calling the free-tier model (NORMAL content only, $0)",
     )
+    parser.add_argument(
+        "--corpus",
+        action="store_true",
+        help="score retrieval on the corpus slice instead (golden/corpus.yaml: this repository's "
+        "committed documents, indexed into data/eval/corpus/ once per commit and embedder)",
+    )
+    parser.add_argument(
+        "--embedder",
+        choices=("bge-small", "embeddinggemma", "embeddinggemma-256", "qwen3-embedding"),
+        default="bge-small",
+        help="with --corpus: the embedder to measure (the candidates load from models/, for "
+        "measurement only: eval/candidates.py)",
+    )
+    parser.add_argument(
+        "--rerank",
+        action="store_true",
+        help="with --corpus: also measure hybrid retrieval reranked by Qwen3-Reranker-0.6B",
+    )
     parser.set_defaults(handler=_run)
+
+
+def _corpus(args: argparse.Namespace) -> int:
+    """`vesper eval --corpus`: retrieval on the corpus slice, every mode (eval/corpus.py)."""
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core import paths, power
+    from vesper.eval import corpus
+    from vesper.memory.corpus.retrieve import Retriever
+    from vesper.memory.corpus.store import CorpusStore
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.sensitivity import EgressGate
+
+    entries, k = corpus.load_slice()
+    choice = getattr(args, "embedder", "bge-small")
+    if choice == "bge-small":
+        embedder = embedder_factory()
+    else:
+        from vesper.eval import candidates
+
+        embedder = {
+            "embeddinggemma": lambda: candidates.GemmaEmbedder(),
+            "embeddinggemma-256": lambda: candidates.GemmaEmbedder(dim=256),
+            "qwen3-embedding": lambda: candidates.QwenEmbedder(),
+        }[choice]()
+    prefix = getattr(embedder, "query_prefix", "")
+    store_path = corpus.build(
+        paths.home(), paths.data_dir() / "eval" / "corpus", embedder, EgressGate(Redactor())
+    )
+    with CorpusStore(store_path) as store:
+        reachable = corpus.answerable(store, entries)
+        results = corpus.score(
+            Retriever(store, embedder, query_prefix=prefix), entries, reachable=reachable
+        )
+        if getattr(args, "rerank", False):
+            from vesper.eval.candidates import QwenReranker
+
+            reranked = corpus.score(
+                Retriever(store, embedder, reranker=QwenReranker(), query_prefix=prefix),
+                entries, modes=["hybrid"], reachable=reachable,
+            )  # fmt: skip
+            reranked[0].mode = "hybrid+rerank"
+            results += reranked
+        chunks = store.counts()["chunks"]
+    state = power.read()
+    on = (
+        "power state unknown"
+        if state is None
+        else "battery (timings are upper bounds)"
+        if state.on_battery
+        else "AC power"
+    )
+    header = (
+        f"corpus slice v1: {sum(1 for e in entries if not e.negative)} questions, "
+        f"{chunks} chunks, {embedder.model_name}, {on}"
+    )
+    unanswerable = [entry for entry, ok in reachable.items() if not ok]
+    print(corpus.format_results(results, k, unanswerable=unanswerable, header=header))
+    return 0
 
 
 def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
+    if getattr(args, "corpus", False):
+        return _corpus(args)
     from vesper.capabilities.registry import Registry, RegistryError, default_cache
     from vesper.core.paths import data_dir
     from vesper.eval import (
