@@ -192,6 +192,9 @@ def _runs(store: Any, last: str | None) -> int:
     counts = Counter((run["trigger_id"], run["outcome"]) for run in runs)
     for (trigger_id, outcome), n in sorted(counts.items()):
         print(f"  {trigger_id:26} {outcome:14} {n:>5}")
+    if any(run["outcome"] == "proposed" for run in runs):
+        print()
+        _print_proposals(store)
     return 0
 
 
@@ -570,6 +573,23 @@ def _dry_run(spec: Any, path: str | None) -> int:
     return 0
 
 
+def _print_proposals(store: Any, *, usage: bool = False) -> int:
+    """The proposals waiting for a yes, with the id ``approve`` takes (newest first)."""
+    waiting = [r for r in store.runs(limit=10_000) if r["outcome"] == "proposed"]
+    if usage:
+        print("Usage: vesper triggers approve <run id>")
+    if not waiting:
+        print("No proposal is waiting. A trigger proposes only once promoted to CONFIRM "
+              "(vesper triggers show <id> says its level).")  # fmt: skip
+        return 0 if not usage else 2
+    print("Waiting for your yes (vesper triggers approve <id>):")
+    for run in waiting:
+        when = time.strftime("%a %H:%M", time.localtime(run["ts"]))
+        name = (run.get("event") or {}).get("name") or "-"
+        print(f"  {run['id'][:8]}  {when}  {run['trigger_id']:22} {name}")
+    return 0 if not usage else 2
+
+
 def _approve(store: Any, by_id: dict[str, Any], prefix: str | None) -> int:
     """Do what a CONFIRM trigger proposed: the request path at this terminal, asking first."""
     from vesper.cli.request import AskToConfirm, _report
@@ -578,11 +598,18 @@ def _approve(store: Any, by_id: dict[str, Any], prefix: str | None) -> int:
     from vesper.triggers.spec import render
 
     if not prefix:
-        print("Usage: vesper triggers approve <run id>")
+        return _print_proposals(store, usage=True)
+    if len(prefix) < 4:
+        print(f"{prefix!r} is too short: give at least 4 characters of the run id.")
+        return _print_proposals(store) or 2
+    try:
+        run = store.run(prefix)
+    except ValueError as error:  # two runs share it: never pick one
+        print(f"{error}; give more characters.")
         return 2
-    run = store.run(prefix)
     if run is None or run["outcome"] != "proposed":
         print(f"No open proposal starts with {prefix}.")
+        _print_proposals(store)
         return 1
     spec = by_id.get(run["trigger_id"])
     if spec is None or spec.action.capability is None:
