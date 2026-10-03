@@ -251,6 +251,26 @@ class CorpusStore:
             )
         return changed
 
+    def use_chunker(self, version: int) -> bool:
+        """Re-read every file when the chunkers changed since the last run. True when they did.
+
+        Stored hashes are cleared so nothing is merely "touched"; vectors stay, and a chunk
+        whose text did not change reuses its own.
+        """
+        rows = dict(self.conn.execute("SELECT key, value FROM corpus_meta").fetchall())
+        if rows.get("chunker_version") == str(version):
+            return False
+        conn = self.conn
+        with db.transaction(conn):
+            if "chunker_version" in rows:
+                conn.execute("UPDATE corpus_files SET mtime_ns = -1, sha256 = NULL")
+            conn.execute(
+                "INSERT INTO corpus_meta(key, value) VALUES ('chunker_version', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (str(version),),
+            )
+        return "chunker_version" in rows
+
     # ------------------------------------------------------------------ sources
     def add_source(self, path: Path, *, kind: str = "index", local_only: bool = False) -> SourceRow:
         if kind not in KINDS:

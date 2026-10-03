@@ -119,6 +119,7 @@ class Indexer:
         started = time.perf_counter()
         report = self.report = IndexReport()
         self.store.use_embedder(self.embedder.model_name, self.embedder.dim)
+        self.store.use_chunker(chunkers.CHUNKER_VERSION)
         entries = self.store.sources()
         roots = [s for s in entries if s.kind == "index"]
         never = [s.path for s in entries if s.kind == "never_index"]
