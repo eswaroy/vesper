@@ -2,7 +2,7 @@
 # Read-only: it lists papers; paper.fetch fetches one, and teaching one is a later composite.
 # What leaves: the search words, to export.arxiv.org (the host arXiv asks programs to use).
 id: arxiv.search
-version: 1.0.0
+version: 1.1.0  # 2026-10-03: the phrase first; stopwords never required ("is" found 0)
 class: TOOL
 status: ACTIVE
 
@@ -51,6 +51,7 @@ output_schema:
     source: {type: string, display: hidden}
     search_url: {type: string, display: hidden}
     count: {type: integer}
+    matched: {type: string}  # the phrase, or every word but arXiv's ignored ones (1.1.0)
     results: {type: array, display: results}
 
 side_effects: NETWORK  # reads a public listing; changes nothing anywhere

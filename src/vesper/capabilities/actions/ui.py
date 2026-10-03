@@ -125,12 +125,12 @@ class TypeAction:
 
     def apply(self, plan: UiPlan, *, journal: Any, trace_id: str) -> dict[str, Any]:
         try:
-            desktop.get().type_text(plan.window, plan.params["text"])
+            how = desktop.get().type_text(plan.window, plan.params["text"]) or "typed"
         except Exception as error:  # noqa: BLE001 - reported as what was not done
             return {"planned": 1, "done": [], "skipped": [
                 {"target": "typing", "reason": f"{type(error).__name__}: {error}"}]}  # fmt: skip
         return {"planned": 1, "done": [{"action": "type", "target": plan.params["text"][:80],
-                                        "where": plan.window.describe(), "how": "typed"}],
+                                        "where": plan.window.describe(), "how": how}],
                 "skipped": []}  # fmt: skip
 
 
@@ -162,6 +162,94 @@ class NewDocumentAction:
                                         "where": app.title()}], "skipped": []}  # fmt: skip
 
 
+class ActAction:
+    """``ui.act``: a short plan of clicks, typing and keys in one window, made by
+    ``core/screen.py`` from the window's real controls and the person's words.
+
+    Plan (read-only): the window must still be open, every step must be in the fixed vocabulary
+    (a control's name, the person's own words, a key from ``screen.KEYS``), and the first
+    control must be on screen now; later ones may appear only after the clicks before them (a
+    menu's items), so they are found when acting. Apply: each step in order, each control found
+    again by name; the first step that cannot be done stops the rest, and says so."""
+
+    def __call__(self, **params: Any) -> UiPlan:
+        return self.plan(**params)
+
+    def plan(self, steps: Any = (), window: int = 0, app: str = "", say: str = "") -> UiPlan:
+        from vesper.core.screen import KEYS, MAX_STEPS, describe_steps
+
+        steps = list(steps or [])
+        if not steps or len(steps) > MAX_STEPS:
+            raise PlanError(f"a plan in the app has 1 to {MAX_STEPS} steps")
+        for step in steps:
+            op = step.get("op") if isinstance(step, dict) else None
+            if op == "click" and str(step.get("target", "")).strip():
+                continue
+            if op == "type" and str(step.get("text", "")) and len(step["text"]) <= 5000:
+                continue
+            if op == "key" and step.get("key") in KEYS:
+                continue
+            raise PlanError(f"not a step vesper can take in an app: {step!r}")
+        found = next((w for w in desktop.get().windows() if w.handle == window), None)
+        if found is None:
+            raise PlanError(f"the {app or 'application'} window has closed")
+        first = steps[0]
+        if first["op"] == "click" and not _minimized(found):
+            try:
+                desktop.find_control(found, first["target"], timeout=3.0)
+            except desktop.DesktopError as error:
+                raise PlanError(str(error)) from None
+        where = found.describe()
+        changes = [
+            UiChange(step["op"], text)
+            for step, text in zip(steps, describe_steps(steps, where), strict=True)
+        ]
+        if _minimized(found):
+            changes.insert(0, UiChange("click", f"bring {where} to the front"))
+        return UiPlan(changes, {"steps": steps, "window": window, "app": app}, found)
+
+    def apply(self, plan: UiPlan, *, journal: Any, trace_id: str) -> dict[str, Any]:
+        from vesper.core.screen import KEYS
+
+        desk = desktop.get()
+        window = plan.window
+        steps = plan.params["steps"]
+        done: list[dict[str, Any]] = []
+        skipped: list[dict[str, Any]] = []
+        try:
+            desk.activate(window)
+        except Exception as error:  # noqa: BLE001 - reported as what was not done
+            skipped.append({"target": window.describe(), "reason": f"could not bring it to the "
+                                                                   f"front: {error}"})  # fmt: skip
+        for index, step in enumerate(steps):
+            if skipped:
+                skipped.append({"target": _what(step), "reason": "an earlier step was not done"})
+                continue
+            try:
+                if step["op"] == "click":
+                    control, _ = desktop.find_control(window, step["target"], timeout=APPLY_WAIT_S)
+                    how = desk.invoke(window, control)
+                    done.append({"action": "click", "target": control.name, "kind": control.kind,
+                                 "where": window.describe(), "how": how})  # fmt: skip
+                elif step["op"] == "type":
+                    how = desk.type_text(window, step["text"]) or "typed"
+                    done.append({"action": "type", "target": step["text"][:80],
+                                 "where": window.describe(), "how": how})  # fmt: skip
+                else:
+                    desk.press_key(window, KEYS[step["key"]])
+                    done.append({"action": "press", "target": step["key"],
+                                 "where": window.describe(), "how": "pressed"})  # fmt: skip
+            except Exception as error:  # noqa: BLE001 - a control gone, an app that refused
+                skipped.append({"target": _what(step),
+                                "reason": f"step {index + 1}: {error}"})  # fmt: skip
+        return {"planned": len(steps), "done": done, "skipped": skipped}
+
+
+def _what(step: dict[str, Any]) -> str:
+    return str(step.get("target") or step.get("text") or step.get("key") or step.get("op"))
+
+
 click = ClickAction()
 type_text = TypeAction()
 new_document = NewDocumentAction()
+act = ActAction()

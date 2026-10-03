@@ -263,8 +263,9 @@ is ever run or installed.
 
 ## Speak to it
 
-`vesper voice` is a conversation. Say "hey vesper" (or "vesper") **once**; vesper says "Yes?"
-and keeps listening. Then say what you want, one thing after another, even while earlier things
+`vesper voice` is a conversation. Say "hey vesper" **once**; vesper says "Yes?" and keeps
+listening. Or say it all in one breath: "vesper, open excel". Then say what you want, one thing
+after another, in your own words, even while earlier things
 are still running: tasks run side by side, and vesper tells you what it did. One sentence can
 hold several tasks ("open excel and select a blank workbook", "before you open word, download
 the report"): vesper splits them and does them in order. Say "wait" to hold the newest task,
@@ -281,10 +282,21 @@ back with "Go ahead?": answer yes or no. **Anything irreversible or that always 
 publishing) is never confirmed by a spoken yes**: vesper declines it and you type it at the
 prompt. Nothing listens unless `vesper voice` is running.
 
-Inside an app, vesper presses controls by the name they show and types where the cursor is
-("click the save button", "select the Insert tab in excel", "type hello world"), reading the
-window the way a screen reader does (Windows UI Automation, never screenshots). It cannot take a
-click or typing back: the app's own undo can.
+**You do not need exact commands.** When vesper's fast rules do not recognise a request, a model
+reads it and decides: run one of vesper's tools ("find a research paper about attention is all
+you need" searches arXiv), answer a question, act in the app in front, or simply reply ("okay",
+"thanks" start nothing). Typed requests get the same understanding.
+
+**Inside any app**, vesper reads the window the way a screen reader does (the names of its
+buttons, tabs, items and fields, through Windows UI Automation; never screenshots) and acts on
+what you mean: "select a workspace" on Excel's start screen clicks Blank workbook; "go to the
+insert tab", "type hello world", "press enter"; "can you see the screen" describes it. Every
+action is shown and asked about first. Typing refuses when the cursor is on a button or a tab
+rather than in a field. vesper cannot take a click or typing back: the app's own undo can.
+**What leaves your computer** for this: the request's words and, when it is about the app in
+front, that window's title and its controls' names (Excel's start screen lists your recent
+files), sent to the free Gemini or Groq models, through vesper's privacy gate; nothing rated
+personal is sent.
 
 ```powershell
 .venv\Scripts\pip.exe install -e ".[voice,desktop]"  # speech, and acting inside apps
@@ -293,6 +305,7 @@ click or typing back: the app's own undo can.
 .venv\Scripts\vesper.exe voice tune           # measure your wake word and room, once
 .venv\Scripts\vesper.exe voice                # the conversation, until Ctrl+C
 .venv\Scripts\vesper.exe voice --single       # the wake word before every request
+.venv\Scripts\vesper.exe voice --no-spotting  # wake only on the wake-word model
 .venv\Scripts\vesper.exe voice bench          # how spoken golden requests route (synthetic)
 ```
 

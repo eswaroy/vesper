@@ -452,6 +452,20 @@ reader, which is safety code with its own measurement rules. Recorded as known m
 rule or threshold was changed after the run. The failures are version 18's 26 plus these four
 (21 asked instead of deciding, 9 known misses). Resolve p50 1.92 / p95 3.33 ms (battery).
 
+### Version 19, read by a model: `vesper eval --live-understanding` (2026-10-03)
+
+Not a new version: the same 176 entries, a second measure on top of the rules'. Every entry the
+rules do not dispatch is read by the request interpreter (`core/interpreter.py`) as a spoken
+request would be, live, paced 4.5 s for the free tier's quota; nothing runs. The gate is a
+wrong dispatch the model adds. Run 1 (unpaced) measured the quota (46 of 74 refused); run 2
+found `neg-19` sent to `fs.write_text` (a report to compose, not text given); run 3 found
+`neg-30` sent to `hf.search` (a download asked). Each was fixed with a general prompt rule
+(interpret-2: a capability composes nothing; interpret-3: never a different action in place of
+the one asked), **written after seeing the failure**, which this set cannot then measure
+independently. Run 3: **0 wrong dispatches**, 9 dispatches the rules missed recovered (4 still
+missed), 55/61 non-dispatch entries routed right; run 4 repeated: 0 wrong again, 9 recovered,
+57/61 routed right.
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage

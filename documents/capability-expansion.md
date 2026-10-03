@@ -491,3 +491,18 @@ measured on the 3,859 distinct imported questions (none reaches them) and golden
 dispatch 0.0%, 0 wrong). Dependencies: the optional group `desktop` (`pywin32==311`,
 `uiautomation==2.0.29`, `comtypes==1.4.17`). Not yet run against a real app by the owner: the
 first live use is the measurement (`phase-4-state-of-the-build.md` section 4.13).
+
+## `ui.act`: acting on what the app shows (2026-10-03, after the owner's first real use)
+
+The owner: vesper "can't select a workspace if we open Excel, and it's not about Excel, it's
+about any application: once vesper has seen the interface it should follow my instructions".
+`ui.click` needs the control's exact name; a person says what they mean. `ui.act` is the
+action-safety skill's "the model plans, it does not click" (section 2): `core/screen.py` reads
+the window's real controls (tier 3, UI Automation) and one model call returns a **typed plan
+against a fixed vocabulary**: click control number N from the list, type the person's own words
+(grounded, never invented), press a key from `screen.KEYS` (no save, close or delete), at most 6
+steps. `ui.act` checks that plan and carries it out after the gate (ACTION, APP_STATE, CONFIRM,
+not reversible, step-only: reachable only through the interpreter's "screen" verdict). No
+vision, no coordinates, no model-written code. Checked live in Excel ("select a workspace" →
+Blank workbook; "go to the insert tab"; "press enter"), and in tests with a fake desktop
+(`test_interpreter.py`). Handover section 4.14.

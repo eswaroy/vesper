@@ -32,7 +32,7 @@ the same typed request does.
 | 8 | Tray daemon and hotkey | **done** (section 4.9); the hotkey is not registered on the owner's machine until they enable it |
 | 9 | Publish to one platform | **done** (section 4.10): Bluesky, the owner's choice; not posted live until the owner adds an app password |
 | 10 | Confirmation surface by entry point | **done** (section 4.11); the exit clause by clause is section 4b |
-| + | The owner's voice request (2026-10-03): conversation mode, several tasks per sentence, acting inside apps, an easier wake word, the on-screen indicator | **done** (section 4.13); not yet tried on a real microphone or app |
+| + | The owner's voice request (2026-10-03): conversation mode, several tasks per sentence, acting inside apps, an easier wake word, the on-screen indicator | built (section 4.13); **the owner's first real use found it unusable**: fixed in section 4.14 (a model reads what the rules miss, the app on screen is read and acted in, hearing fixed), checked live in Excel |
 
 **Order, and why.** The recommended order is kept. The explorer comes first because every later
 deliverable is debugged with it (plan section 26: "build this at Phase 4, not month nine").
@@ -908,6 +908,101 @@ half duplex: **what is said while vesper speaks (and 0.35 s after) is not heard*
 waits for "Yes?" or "On it." to finish (the wiring test, `test_cli_voice.py`, paces its fake
 microphone the same way).
 
+### 4.14 Understanding: a model reads what the rules could not place (2026-10-03, after the owner's first real use)
+
+**What the owner found**, in their own session (counts from the trace store, no text read): 15
+spoken requests between 11:27 and 11:49; **9 ended on the wish list**, 2 asked them to pick, 3 a
+model answered, 1 did something. Their words: it cannot hear "vesper"; it cannot select a
+workbook in Excel, or work in any application it opened; "can you see the screen" and "okay"
+were treated as commands; "find a research paper about attention is all you need" and "find a
+repository about tra-algorithm" did nothing; the replies are canned; "I gave you models, use
+them". Section 4.13 had passed every test with fake devices, and none of this was visible
+until a person used it. Each complaint was reproduced before anything was changed.
+
+**Why** (measured): routing was embedding similarity against examples with fixed thresholds,
+and nothing read the request when that failed. "find a research paper about ..." scored 0.777
+against `arxiv.search` (dispatch needs 0.80), "find a repository about ..." 0.719 against
+`gh.search_repos`; "can you see the screen" and "okay" read as instructions nothing does. Bare
+"vesper": the owner's `vesper.onnx` scored **0.001** through this laptop's speakers and mic
+(the owner's `vesper voice tune` peaks were 0.03-0.47), while "hey vesper" scored **0.995**; and
+Whisper `base.en` heard "hey vesper what time is it" as "The best for one time is it."
+
+**What was built**
+
+- **`core/interpreter.py` (stage 7).** When the rules do not dispatch, one model call decides:
+  `capability` (an id the resolver itself would have offered: never step-only, never held back
+  by mood, needs or a rule; argument values kept only when they are the request's own words,
+  never a path), `screen`, `answer`, `chat` or `wish` (a sentence of its own). It runs before
+  the person is asked to pick (the resolver's disambiguator slot, which its docstring kept for
+  "a hosted model"); if it gives nothing usable, the person is asked as before. NORMAL words
+  only, never on a dry run, never for a trigger or "do it again". A typed question no
+  capability comes near (top score < 0.70) goes straight to the model's answer as before;
+  every spoken request is read. One verified call (one repair, one rung up), traced as
+  `interpreter@interpret-3` beneath the request with its cost; `decision_detail.interpreter`
+  holds the kind and capability (never words). Prompt `interpret-3` says a capability composes
+  nothing (a request to write a report and save it is the model's text, not `fs.write_text`) and
+  never does a different action in place of the one asked (a search for a download).
+- **`core/screen.py` and `ui.act`.** For `screen`: the window in front (never a terminal; its
+  root owner, never a pop-up) is read through UI Automation (names and kinds of its controls,
+  interactive ones first) and one more model call returns either a plan in a fixed vocabulary,
+  `click` a listed control by number, `type` the person's own words (grounded, never invented),
+  `key` from `screen.KEYS` (navigation and Enter; nothing that saves, closes or deletes), at
+  most 6 steps, or a `reply` about the screen ("can you see the screen" is answered from it).
+  The person's words need not match a control's name ("workspace" for "Blank workbook"). The
+  plan is `ui.act`'s parameters (ACTION, step-only, APP_STATE, CONFIRM): the gate shows each
+  step under `acts`, asks, and the action finds each control again by name and stops at the
+  first step it cannot do. **What leaves the machine**: the application's name, its window
+  title and its controls' names (for Excel's start screen that includes recent file names),
+  checked by the egress gate inside the call.
+- **Typing is checked, from two bugs found live in Excel.** The keystrokes of "type hello world"
+  went to an untitled Excel pop-up, and after the Insert tab was selected Excel's keyboard sat on
+  the ribbon's PivotTable button. Now `foreground()` is the root owner window with a title;
+  typing re-activates the window only when it is not already in front (so a field just clicked
+  keeps the cursor), and **refuses** when the keyboard is in another window or on a kind that
+  takes a click (`desktop.NOT_TYPEABLE`: button, tab, menu item, list item...), saying where it
+  is; it reads the text back where the control allows. "press enter" is a key, not a button
+  named Enter (an anti-trigger on `ui.click`).
+- **Answers and replies.** The model's own sentence is the outcome for `chat`, `wish` and a
+  screen reply (`RequestOutcome.reply`, printed and spoken). Spoken questions ask the model for
+  two or three plain sentences (`SPOKEN_ANSWER`). A tool's result is spoken from what it found
+  ("I found 10. The first is Attention Is All You Need, then ..."; `voice.spoken_result`).
+- **Hearing.** Whisper gets a prompt of vesper's own words (`speech.VOCABULARY`), beam 5, no
+  VAD filter (it cut quiet speech), and its stock phrases for noise ("Thank you.") are dropped
+  when unsure. Asleep, the listener hears whole phrases: it wakes when the wake-word model fired
+  during one, or when a phrase of at most 3.5 s transcribes as opening with a word like "vesper"
+  ("vespa", "vespers"; never "whisper": `voice.after_wake_word`); **the words after it are the
+  first request**, so "vesper, open excel" needs no "Yes?". A phrase not for vesper is dropped
+  as soon as it is transcribed, never shown or kept; `--no-spotting` turns this off. "okay",
+  "thanks" and the like start nothing and say nothing (`conversation.acknowledgement`); they
+  still answer a waiting "Go ahead?".
+- **`arxiv.search` 1.1.0: a bug the owner's phrase exposed.** Once understood, "find a research
+  paper about attention is all you need" still found **0 papers**: every word was a required
+  term, and arXiv's search drops "is", so `all:is` matched nothing. Now the words go first as a
+  phrase in a title or an abstract (the paper named in full comes first), and only when nothing
+  has the phrase, every word but the ones arXiv ignores, after arXiv's three seconds between
+  requests; `matched` says which. Live: #1 is "Attention Is All You Need" (Vaswani et al., 2017).
+
+**Numbers**
+
+| What | Result |
+|---|---|
+| The owner's phrases, live (Gemini flash-lite) | "find a research paper about attention is all you need" → `arxiv.search` (query "attention is all you need"); "find a repository about tra-algorithm" → `gh.search_repos`; "can you see the screen" → a reply from the screen; "okay" → chat; "delete all files in my downloads" → wish ("I can't delete files yet"); 0.8-2.2 s each |
+| Live in Excel (started for the test, closed unsaved) | "select a workspace" → read the start screen (54 controls) → clicked Blank workbook, verified, 8.0 s; "go to the insert tab" → selected; "type hello world", "press enter" → **A1 = "hello world"**, read back through COM; typing with the ribbon focused → refused |
+| `vesper eval --live-understanding` (174-176 entries, as if spoken, paced) | Run 1 (interpret-1, unpaced): 46 of 74 readings refused by the free tier's quota, 1 wrong (`neg-19`); run 2 (interpret-2, paced): 0 unusable, 1 wrong (`neg-30`); **run 3 (interpret-3): 0 wrong dispatches, 9 dispatches the rules missed recovered, 4 still missed, 55/61 non-dispatch entries routed right, p50 1.2 s**; run 4 (interpret-3, repeated): **0 wrong again**, 9 recovered, 57/61, p50 1.2 s |
+| Voice bench (synthetic SAPI speech, local) | **Word error rate 11.5%** (was 15.3% with greedy decoding and the VAD filter); 414/528 (78.4%) route like the typed request (was 363/468, 77.6%, on the 156-entry set: not like-for-like); the 3 that reached another capability are `wtx-02`, which spoken reached its own `fs.write_text` while typed asks; transcription p50 632 ms, p95 925 ms; wake 18/18, 0 false wakes in 35.1 min; listener 3% of one core |
+| Local Qwen3.5-2B (bf16, PyTorch CPU) | 31.5 s to load; **118 s to read one interpreter prompt** (7 tokens/s): reference kernels without a GPU. Right answer, unusable latency. `documents/local-models-analysis.md` (local only) |
+| Tests | `test_interpreter.py` (39), `test_conversation.py` (+23), `test_tool_lookup.py` (+1); every device and provider faked. Whole suite **2,593 passed, 4 skipped (opt-in), 0 failed**; `vesper eval` unchanged: 0 wrong, false dispatch 0.0% |
+
+The two prompt rules of interpret-2 and interpret-3 were written **after** seeing `neg-19` and
+`neg-30` fail on this set; both are general statements, not their words, but there is no
+held-out slice until Phase 6, so a live number from the owner's own use is the real check.
+
+**Limits, stated.** Hosted models only for now (NORMAL words; a HIGH request keeps the rules'
+verdict); the free tier's ~15 requests a minute is enough for a person, not a batch. A screen
+plan sees only what is on screen now (a menu's items appear after its click: one request
+each). Typing goes where the cursor is. Bare "vesper" depends on Whisper hearing it; "hey
+vesper" stays the reliable wake. Nothing here has been heard from the owner's own voice yet.
+
 ## 5. Mistakes made in Phase 4, and the guard each now has
 
 | # | Mistake | Guard |
@@ -924,6 +1019,7 @@ microphone the same way).
 | 5 | A job-store method named `list` shadowed the builtin inside the class body, so `list[str]` annotations below it failed at import | Caught by the first import (every test errored at collection); renamed `recent` |
 | 4 | Regex backslashes in a heredoc edit script again (the noun-phrase pattern) | The script's own assertion refused it before anything was written; regex lines are edited with the Edit tool only |
 | 13 | Section 4.13's first specs were checked against the golden set only; the history then showed one past question dispatching to `ui.click` and three clarifications offering it, none with a pressing verb. Also, a module docstring still described a design that was not built (spoken clicks without a yes) | Measured on the history (counts only) before the commit, fixed with `intent.needs` and tighter triggers, re-measured (none). Every new capability is now measured against the history's distinct questions, not only the golden set; docstrings are read back against the code before committing |
+| 14 | Section 4.13 was declared done on tests with fake devices alone; the owner's first real session found it unusable (section 4.14). Also: in 4.14 a live Excel check reported "typed" for text that never reached a cell, caught only because the cell was read back, and a COM `Quit` left a windowless Excel running | Every app-facing capability is now checked live against the real application, and its result read back from the application itself (COM, UI Automation), never from vesper's own report; an instance started for a test is stopped and confirmed gone. "Done" is said only after a person-shaped test |
 | 2 | Migration 9 built its append-only trigger from `TRACE_COLUMNS`, which silently grows: adding migration 10's column would have made migration 9 reference a column that did not exist yet on an older store | Caught while writing migration 10; migration 9 is pinned to its own column set (its SQL is unchanged), and every later migration names its own |
 
 ## 6. Built, but waiting for data
@@ -990,11 +1086,13 @@ to mean every task).
    `vesper triggers enable hotkey.clipboard_prompt`, then start `vesper tray`; it is registered
    only while the tray runs. To start the tray at sign-in, `vesper tray --startup-command` prints
    the shortcut to make; vesper never adds it.
-8. **Conversation mode and apps** (section 4.13): run `vesper voice tune` once (quiet for 6 s,
-   then say "hey vesper" five times), then `vesper voice`. Say "hey vesper" once, then for example
-   "open excel and select a blank workbook", then "type hello". Each action is read back with
-   "Go ahead?": say yes. Note what it hears wrong, which controls it cannot find by name, and
-   whether the corner pill gets in your way; those are the live numbers this section lacks.
+8. **Conversation mode and apps** (sections 4.13, 4.14): `vesper voice`. Say "hey vesper" (the
+   reliable one) or "vesper, open excel" in one breath; then, with Excel on its start screen,
+   "select a blank workbook", "type hello", "press enter"; ask "can you see the screen", "find a
+   research paper about attention is all you need". Each action is read back with "Go ahead?":
+   say yes. Note what it hears wrong and what it misunderstands: `vesper trace` lists the last
+   20 requests and `vesper trace ID` explains one. Those are the live numbers these sections
+   lack.
 
 ## 10. What the next session builds
 
