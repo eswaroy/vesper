@@ -343,6 +343,59 @@ def test_the_speech_queue_speaks_in_order_on_one_thread():
     assert speaker.said == ["line 0", "line 1", "line 2"]
 
 
+# ------------------------------------------------------------------ interrupt (2026-10-04)
+def test_interrupt_drops_what_is_queued_but_not_the_line_already_speaking():
+    said: list[str] = []
+    started = threading.Event()
+    release = threading.Event()
+
+    def blocking_say(text):
+        if text == "first":
+            started.set()
+            assert release.wait(WAIT)
+        said.append(text)
+
+    speech = SpeechQueue(SimpleNamespace(say=blocking_say), echo_tail_s=0.0)
+    events = [speech.say("first"), speech.say("second"), speech.say("third")]
+    assert started.wait(WAIT)  # "first" is now in progress, on the background thread
+    dropped = speech.interrupt()
+    release.set()
+    assert events[0].wait(WAIT)  # the one in progress still finishes
+    assert dropped == 2
+    assert events[1].is_set() and events[2].is_set()  # never left waiting on a dropped line
+    speech.close()
+    assert said == ["first"]  # "second" and "third" were never spoken
+
+
+def test_interrupt_with_nothing_queued_drops_nothing():
+    speech = SpeechQueue(FakeSpeaker(), echo_tail_s=0.0)
+    assert speech.interrupt() == 0
+    speech.close()
+
+
+def test_interrupt_after_close_does_not_lose_the_close_sentinel():
+    speech = SpeechQueue(FakeSpeaker(), echo_tail_s=0.0)
+    speech.close()
+    assert speech.interrupt() == 0  # the sentinel is put back, not swallowed
+    assert not speech._thread.is_alive()
+
+
+def test_going_to_sleep_clears_whatever_is_still_queued():
+    calls: list[bool] = []
+    chat, _, _, speaker, _ = make()
+    chat.speech.interrupt = lambda: calls.append(True)
+    chat.handle("go to sleep")
+    assert calls == [True]
+
+
+def test_cancelling_clears_whatever_is_still_queued():
+    calls: list[bool] = []
+    chat, runner, steps, speaker, task, release = held_at_step_one()
+    chat.speech.interrupt = lambda: calls.append(True)
+    chat.handle("cancel")
+    assert calls == [True]
+
+
 def test_task_describes_its_current_step():
     task = Task(1, "open excel and select a blank workbook", steps=["open excel", "select"],
                 index=1, state="running")  # fmt: skip
