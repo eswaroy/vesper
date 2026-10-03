@@ -7,6 +7,9 @@ going to their application, and ``ui.click`` / ``ui.type_text`` keep acting on i
 - grey "Say 'hey vesper'" while asleep; green "Listening" once woken;
 - blue "Working: <step> (step n of m)" while tasks run, with how many;
 - amber "On hold: ..." when a task is held;
+- red "Confirm: <the plan, in a few words>" right as the gate is about to ask "Go ahead?"
+  (2026-10-04) — so the plan is readable at a glance, not only in whatever vesper says or
+  prints, before saying yes or no;
 - the application in front, and a short highlight when the person switches applications, so
   they can see vesper noticed the new interface.
 
@@ -24,13 +27,21 @@ COLOURS = {
     "listening": "#15803d",
     "working": "#1d4ed8",
     "paused": "#b45309",
+    "confirming": "#b91c1c",
     "flash": "#7c3aed",
 }
+PLAN_CHARS = 90  # how much of the plan sentence fits the pill
 
 
-def label(state: str, tasks: Sequence[Any] = (), app: str = "") -> tuple[str, str]:
-    """(colour, text) for the pill. ``tasks`` are the conversation's active tasks."""
+def label(state: str, tasks: Sequence[Any] = (), app: str = "", detail: str = "") -> tuple[
+    str, str
+]:  # fmt: skip
+    """(colour, text) for the pill. ``tasks`` are the conversation's active tasks; ``detail``
+    is the plan sentence while ``state == "confirming"``, ignored otherwise."""
     where = f"  ·  {app}" if app else ""
+    if state == "confirming" and detail:
+        short = detail if len(detail) <= PLAN_CHARS else detail[: PLAN_CHARS - 1] + "…"
+        return COLOURS["confirming"], f"vesper  ·  Confirm: {short}"
     active = [t for t in tasks if not getattr(t, "finished", False)]
     held = [t for t in active if getattr(t, "state", "") == "paused"]
     running = [t for t in active if getattr(t, "state", "") == "running"]
@@ -61,7 +72,7 @@ class Indicator:
         self.text = tk.Label(self.root, text="vesper", fg="white", bg=COLOURS["sleeping"],
                              font=("Segoe UI", 10, "bold"), padx=14, pady=6)  # fmt: skip
         self.text.pack()
-        self.state, self.tasks, self.app = "sleeping", [], ""
+        self.state, self.tasks, self.app, self.detail = "sleeping", [], "", ""
         self.root.update_idletasks()
         self._no_focus()
         self._place()
@@ -73,7 +84,7 @@ class Indicator:
         self._inbox.put(function)
 
     def set_state(self, state: str, detail: str = "") -> None:
-        self.post(lambda: self._set(state=state))
+        self.post(lambda: self._set(state=state, detail=detail))
 
     def set_tasks(self, tasks: Sequence[Any]) -> None:
         snapshot = list(tasks)
@@ -91,11 +102,14 @@ class Indicator:
         with contextlib.suppress(Exception):
             self.root.destroy()
 
-    def _set(self, *, state: str | None = None, tasks: Sequence[Any] | None = None) -> None:
+    def _set(
+        self, *, state: str | None = None, tasks: Sequence[Any] | None = None, detail: str = ""
+    ) -> None:
         if state is not None:
-            self.state = state
+            self.state, self.detail = state, detail
         if tasks is not None:
             self.tasks = list(tasks)
+            self.detail = ""  # a task update supersedes any pending "confirm" plan text
         self._redraw()
 
     def _switched(self, app: str) -> None:

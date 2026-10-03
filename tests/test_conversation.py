@@ -446,6 +446,33 @@ def test_the_indicator_says_what_vesper_is_doing():
     assert label("sleeping", [running])[0] == COLOURS["working"]  # asleep, still working
 
 
+# ------------------------------------------------------------------ confirming (2026-10-04)
+def test_the_plan_is_shown_and_then_truncated_if_long():
+    colour, text = label("confirming", detail="click the Blank workbook tile")
+    assert colour == COLOURS["confirming"]
+    assert text == "vesper  ·  Confirm: click the Blank workbook tile"
+    long_plan = "x" * 150
+    _, long_text = label("confirming", detail=long_plan)
+    assert long_text == "vesper  ·  Confirm: " + "x" * 89 + "…"
+
+
+def test_confirming_with_no_detail_falls_through_to_the_task_view():
+    running = Task(1, "open excel", steps=["open excel"], state="running")
+    assert label("confirming", [running], detail="")[0] == COLOURS["working"]
+
+
+def test_a_task_update_clears_a_pending_confirmation():
+    from vesper.cli.indicator import Indicator
+
+    indicator = Indicator.__new__(Indicator)  # built without Tk: _set alone is under test
+    indicator.state, indicator.tasks, indicator.app, indicator.detail = "sleeping", [], "", ""
+    indicator._redraw = lambda: None
+    indicator._set(state="confirming", detail="click something")
+    assert indicator.state == "confirming" and indicator.detail == "click something"
+    indicator._set(tasks=[])
+    assert indicator.detail == ""  # the next task update clears the stale plan text
+
+
 # ------------------------------------------------------------------ waking on a short phrase
 @pytest.mark.parametrize(
     ("heard", "rest"),
