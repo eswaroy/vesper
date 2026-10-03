@@ -418,6 +418,40 @@ like-for-like with 17.**
 All six new entries passed on the first run; nothing was changed after it. The failures are the
 same 26 as version 17 (21 asked instead of deciding, 5 known misses).
 
+## Version 19 — 2026-10-03: acting inside the app on screen (a changed instrument)
+
+The owner's voice request: `ui.click`, `ui.type_text` and `office.new_document`. Eight dispatch
+entries (`uia-01..08`: "click the save button", "select the Insert tab in excel", "press OK",
+"type hello world", a quoted text into Word, the owner's own "select a blank workbook", a blank
+Word document, a new PowerPoint presentation) and six negatives: `neg-52` (a how-to about clicking
+→ model), `neg-53` ("type up a cover letter ..." → model), `neg-54` ("type hints in python
+explained" → model), `neg-55` ("pick a random number ..." → model), `neg-56` ("hit me with a fun
+fact ..." → model) and `neg-57` (a new Word document *about* something → `doc.compose`, not an
+empty one). Written before the run. 176 entries (115 dispatch, 61 not). Nothing earlier changed.
+**Not like-for-like with 18.**
+
+Before the golden run, the specs were measured on the history (3,859 distinct imported
+questions, counts only): one dispatched to `ui.click` and three clarifications offered it, none
+with a pressing verb. The specs gained `intent.needs` and tighter triggers, and none of the
+3,859 reaches the three since (`phase-4-state-of-the-build.md` section 4.13). That was fixed
+before the golden entries ran, against the history, not against this set.
+
+| | Version 18 | Version 19, first run | Final |
+|---|---|---|---|
+| Routing accuracy | 84.6% (137/162) | 85.8% (151/176) | **85.8% (151/176)** |
+| **False dispatch** | 0.0% | **0.0%** | **0.0%** |
+| Route accuracy | 84.0% | 83.0% (146/176) | **83.0%** |
+| Wrong decisions | 0 | 4 | **0** (4 recorded as known misses) |
+
+**What the first run found**: all eight dispatch entries, `neg-52` and `neg-57` passed. `neg-53`
+to `neg-56` were each kept from the new capabilities (nothing pressed, nothing typed), and each
+was sent to the **wish list instead of a model**: the mood reader reads an opening verb ("type
+up", "type hints", "pick", "hit me") as an instruction, and an instruction nothing does is a wish.
+The same limit as `neg-06` (known since version 9): safe, no help, and the fix belongs in the mood
+reader, which is safety code with its own measurement rules. Recorded as known misses; no spec,
+rule or threshold was changed after the run. The failures are version 18's 26 plus these four
+(21 asked instead of deciding, 9 known misses). Resolve p50 1.92 / p95 3.33 ms (battery).
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage

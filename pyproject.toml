@@ -48,6 +48,13 @@ voice = [
     "openwakeword==0.6.0",    # wake word, ONNX (Apache-2.0)
     "sounddevice==0.5.6",     # the microphone, PortAudio (MIT)
 ]
+# Acting inside the app on screen (2026-10-03: ui.click, ui.type_text, office.new_document).
+# Windows only. Tier 2 (COM) and tier 3 (UI Automation) of the action-safety ladder.
+desktop = [
+    "pywin32==311",           # COM for Office: Workbooks/Documents/Presentations.Add (PSF)
+    "uiautomation==2.0.29",   # Windows UI Automation: read and invoke named controls (Apache-2.0)
+    "comtypes==1.4.17",       # uiautomation's COM layer, pinned with it (MIT)
+]
 
 [project.scripts]
 vesper = "vesper.cli.main:main"
