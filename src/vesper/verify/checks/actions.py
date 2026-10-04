@@ -397,3 +397,29 @@ def app_action_done(
         return CheckResult.failed("nothing was done in the application")
     first = done[0]
     return CheckResult.ok(f"{first.get('action')} '{first.get('target')}' in {first.get('where')}")
+
+
+@check("paper_download_is_the_paper_asked")
+def paper_download_is_the_paper_asked(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """paper.download: exactly one file was created, it is at the confirmed path, and its
+    bytes on disk hash to what ``apply`` actually fetched — never trusted from the result
+    alone."""
+    created = [c for c in result.get("applied", []) if c.get("operation") == "create"]
+    if len(created) != 1:
+        return CheckResult.failed(f"expected one file created, {len(created)} were")
+    path = Path(str(result.get("path") or ""))
+    if str(created[0].get("target")) != str(path):
+        return CheckResult.failed(f"created {created[0].get('target')}, but {path} was planned")
+    if not path.is_file():
+        return CheckResult.failed(f"{path} is not there")
+    sha256 = str(result.get("sha256") or "")
+    if not sha256:
+        return CheckResult.failed("the result carries no hash to check the file against")
+    content = path.read_bytes()
+    if hashlib.sha256(content).hexdigest() != sha256:
+        return CheckResult.failed(f"{path.name} does not match what apply fetched")
+    if content[:4] != b"%PDF":
+        return CheckResult.failed(f"{path.name} does not look like a PDF")
+    return CheckResult.ok(f"{path.name} is the PDF that was fetched, byte for byte")

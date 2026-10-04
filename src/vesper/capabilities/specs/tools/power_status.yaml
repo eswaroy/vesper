@@ -1,0 +1,71 @@
+# system.power_status — is the laptop on battery, and how much charge is left (2026-10-04, from
+# the owner's own conversation: "what is my battery percentage in this laptop?" was answered
+# "I cannot check your laptop battery level yet", a model guessing at what it cannot do). One
+# Windows call (core/power.py), a rule, no model, nothing changed. Refuses honestly when
+# Windows does not report the state.
+id: system.power_status
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Say whether this laptop is on battery or plugged in, and how much battery charge is left
+  examples:
+    - what is my battery percentage in this laptop
+    - how much battery do I have left
+    - what's my battery level
+    - is my laptop plugged in
+    - am I on battery right now
+    - is my laptop charging
+  anti_examples:
+    - how do I improve my battery life
+    - turn on battery saver
+    - why does my battery drain so fast
+    - what is a lithium battery
+    - how long does a laptop battery last in general
+    - fix my laptop battery
+  triggers:
+    # The question shapes only: a battery or plug-state question, whole, with nothing to fix or
+    # explain. "how do I improve my battery" and "fix my battery" never match.
+    - regex: '(?i)^\s*(?:okay\s+|so\s+|hey\s+vesper,?\s+)?(?:what(?:''s| is)\s+(?:my\s+|the\s+)?(?:laptop\s+|computer\s+)?(?:battery|power)(?:\s+(?:percentage|percent|level|status|left))?(?:\s+(?:in|on)\s+this\s+(?:laptop|computer))?|how\s+much\s+battery\s+(?:do\s+i\s+have|is\s+(?:there|left)|have\s+i)(?:\s+left)?(?:\s+in\s+this\s+(?:laptop|computer))?|am\s+i\s+(?:on\s+battery|plugged\s+in|charging)(?:\s+(?:right\s+now|now))?|is\s+(?:my\s+)?(?:laptop|computer)\s+(?:plugged\s+in|charging|on\s+battery))\s*[?.!]*\s*$'
+
+input_schema:
+  type: object
+  properties:
+    request:
+      type: string
+      source: request_text  # the words are not needed: there is nothing to fill in
+      default: ""
+
+output_schema:
+  type: object
+  required: [on_battery, plugged_in, say]
+  properties:
+    on_battery: {type: boolean}
+    plugged_in: {type: boolean}
+    percent: {type: integer}
+    say: {type: string, display: paragraph}
+
+side_effects: NONE
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: NORMAL
+
+# Measured 2026-10-04 on this laptop: one Windows call in process, 30 runs, p50 0.028 ms and
+# p95 0.074 ms, rounded up to whole milliseconds.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1
+  latency_ms_p95: 1
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - power_status_matches_os
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.power:power_status
+  sandbox: false  # reads the real Windows power state; the sandbox would not change what it reads
+  timeout_s: 10
