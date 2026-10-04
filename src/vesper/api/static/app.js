@@ -128,6 +128,7 @@ async function start() {
     if (!state.token) return lock("This page was opened without its address from vesper ui.");
   }
   wirePrompt();
+  wireTools(); // views.js
   listen();
 }
 
@@ -178,11 +179,17 @@ async function listen() {
 
 // ------------------------------------------------------------------ events
 const HANDLERS = {
-  hello: (e) => { state.info = e; showInfo(); connected(true); },
+  hello: (e) => {
+    state.info = e;
+    showInfo();
+    connected(true);
+    if (!state.greeted) { state.greeted = true; openingBriefing(); } // views.js
+  },
   ping: () => {},
   request: (e) => { const turn = turnFor(e.rid); fillSaid(turn, e.text, e.entry, e.options); },
   text: (e) => { const turn = turnFor(e.rid); turn.answer.textContent += e.piece; scrollDown(); },
   console: (e) => {
+    if (!e.rid) return; // a command's own output (undo): shown by its question and its notice
     const turn = turnFor(e.rid);
     turn.console.hidden = false;
     turn.console.textContent += e.text;
@@ -260,6 +267,7 @@ function showResult(turn, view) {
   if (view.footer) meta.push(view.footer);
   if (view.short) meta.push(`trace ${view.short}`);
   turn.meta.textContent = meta.join(" · ");
+  turnActions(turn, view); // views.js: why, good, bad, undo
   scrollDown();
 }
 
@@ -432,6 +440,10 @@ function nextQuestion() {
     q.candidates.forEach((c, i) => add(buttons, button(`${c.id}  (${c.score.toFixed(2)})`, "choice", () => answer(q, i), c.description)));
     safe = button("None of these", "secondary", () => answer(q, null));
     add(buttons, safe);
+  } else if (q.kind === "undo") {
+    add(sheet, el("p", null, "Undo these changes?"), el("pre", "text", q.plan || ""));
+    safe = button("No", "secondary", () => answer(q, false));
+    add(buttons, safe, button("Undo these changes", "primary", () => answer(q, true)));
   } else {
     safe = button("No", "secondary", () => answer(q, false));
     add(sheet, el("p", null, q.text || ""), buttons);
@@ -467,6 +479,7 @@ function closeQuestion(id) {
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && state.showing) {
+    event.preventDefault(); // this Escape is the question's, not the drawer's
     const q = state.showing;
     answer(q, q.kind === "choose" ? null : false); // Escape is always the safe answer
   }
@@ -497,6 +510,12 @@ function wirePrompt() {
     event.preventDefault();
     const text = words.value.trim();
     if (!text) return;
+    if (text.startsWith(":")) { // the prompt's colon commands, never a request (views.js)
+      words.value = "";
+      autosize();
+      colonCommand(text);
+      return;
+    }
     const body = {
       text,
       dry_run: $("opt-dry-run").checked,

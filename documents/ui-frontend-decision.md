@@ -279,7 +279,7 @@ gate).
 | `jobs` | yes | the queue: state, progress, and cancel, which reaches the real job (`JobStore.cancel`; a running job's `should_stop`, polled by the worker and the sandbox) |
 | `triggers` (list, show, runs) | yes, read-only | each trigger's state and recent runs |
 | `triggers pause` / `resume` | yes | a switch: the same kill-switch file, as the tray menu does (reversible) |
-| `triggers approve RUN` | yes | a proposal goes through the same gate, asked on the page |
+| `triggers approve RUN` | **deferred** (decided while building, deliverable 4) | the page lists each waiting proposal with the exact command to type. Approving from the page would mean a second copy of `cli/triggers._approve`, which lives inside a PowerShell command this work does not change; and no trigger is at CONFIRM today, so nothing proposes anything yet |
 | `triggers enable/disable/promote/demote/run/schedule-command` | **no** | the owner's decision at a terminal; the page shows the command to type |
 | `cost`, `usage`, `metrics` | later, read-only | counts only, the same text the commands print |
 | `health` | the set-aside marks only, read-only | running smoke tests runs capabilities: a terminal command |
