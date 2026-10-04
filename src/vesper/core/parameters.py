@@ -146,6 +146,8 @@ def named_in_request(spec: Any, name: str, text: str) -> bool:
         return any(pattern.search(text) for pattern, _ in _OFFICE_WORDS)
     if source == "app_name_in_request":  # app.open: a named, installed application
         return bool(_app_name_keys(text))
+    if source == "app_object_in_request":  # app.forget, app.allow: the command's whole object
+        return _app_object_key(text) is not None
     if source == "fact_in_request":  # memory.remember: "remember that" and something after it
         return FACT.match(text) is not None
     return True  # not a words-only source: never used to hide a capability
@@ -242,6 +244,9 @@ def _value_for(
 
     if source == "app_name_in_request":
         return _app_name(name, text)
+
+    if source == "app_object_in_request":
+        return _app_object(name, text)
 
     if source == "choice_in_request":
         return _choice(name, prop, text)
@@ -625,6 +630,44 @@ def _app_name_keys(text: str) -> set[str]:
         for start, end, key in spans
         if not any((s <= start and end <= e) and (e - s) > (end - start) for s, e, _ in spans)
     }
+
+
+# app.forget / app.allow: the application is the command's whole object ("forget about X",
+# "add X back"), never a catalog name found anywhere in the sentence. Found in the Phase 5
+# review (2026-10-04): this machine's catalog holds ordinary words as application names
+# ("Access", "Code", "Docs", "Slides", "Store"), so "forget about the code review" read as
+# forgetting an application called Code. Whatever the command's object is must resolve,
+# exactly, to one application (``apps.resolve_application_name``), or nothing is offered.
+_APP_OBJECT = re.compile(
+    r"^\s*(?:vesper,?\s+)?(?:please\s+)?(?:"
+    r"forget\s+(?:about\s+)?(?P<forget>.+?)"
+    r"|(?:stop\s+forgetting|unforget)\s+(?:about\s+)?(?P<unforget>.+?)"
+    r"|add\s+(?P<add>.+?)\s+back"
+    r"|(?:let\s+vesper\s+open|allow\s+vesper\s+to\s+open)\s+(?P<allow>.+?)\s+again"
+    r"|(?:don'?t|do\s+not)\s+let\s+vesper\s+open\s+(?P<deny>.+?)\s+any\s*more"
+    r")\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
+_APP_OBJECT_TRIM = re.compile(r"^(?:the|my)\s+|\s+(?:app|application|program)$", re.IGNORECASE)
+
+
+def _app_object_key(text: str) -> str | None:
+    from vesper.capabilities.actions import apps
+
+    match = _APP_OBJECT.match(text)
+    if match is None:
+        return None
+    phrase = next(value for value in match.groups() if value is not None).strip()
+    for _ in range(2):  # "the excel app": a leading article, then a trailing "app"
+        phrase = _APP_OBJECT_TRIM.sub("", phrase).strip()
+    return apps.resolve_application_name(phrase)
+
+
+def _app_object(name: str, text: str) -> tuple[Any, str, str]:
+    key = _app_object_key(text)
+    if key is None:
+        return None, "", f"the request does not name one installed application ({name})"
+    return key, f"{name}: {key}", ""
 
 
 def _app_name(name: str, text: str) -> tuple[Any, str, str]:
@@ -1025,8 +1068,14 @@ _QUERY_KIND = re.compile(
 # without one, since that is how people actually type it ("clone github.com/owner/name").
 # The domain itself is still required, so this never matches a bare file path
 # ("docs/readme.md") the way the generic owner/name token below deliberately can elsewhere.
+# The domain must stand on its own (Phase 5 review, 2026-10-04): "gist.github.com/user/<id>"
+# or "docs.github.com/en/..." is not a repository, and neither is a site page whose first
+# segment is reserved ("huggingface.co/datasets/owner/name", "github.com/orgs/x/...").
 _REPO_URL = re.compile(
-    r"(?:https?://)?(?:www\.)?\b(?:github\.com|huggingface\.co)/([\w.-]+)/([\w.-]+)",
+    r"(?:https?://)?(?<![\w.-])(?:www\.)?(?:github\.com|huggingface\.co)/"
+    r"(?!(?:datasets|spaces|docs|blog|models|organizations|orgs|settings|topics|features|"
+    r"marketplace|sponsors|collections|explore|login|join|notifications|pricing)/)"
+    r"([\w.-]+)/([\w.-]+)",
     re.IGNORECASE,
 )
 _REPO_TOKEN = re.compile(

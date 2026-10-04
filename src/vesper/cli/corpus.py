@@ -277,7 +277,7 @@ def _remove(args: argparse.Namespace) -> int:
 
 def _index(args: argparse.Namespace) -> int:
     tolerant_stdout()
-    from vesper.memory.corpus.indexer import Indexer, trace_record
+    from vesper.memory.corpus.indexer import IndexBusy, Indexer, index_lock, trace_record
     from vesper.memory.corpus.store import CorpusError
 
     try:
@@ -303,25 +303,17 @@ def _index(args: argparse.Namespace) -> int:
                     flush=True,
                 )
 
-        synced = sync_library(store)
-        if synced is not None and (synced.added or synced.removed):
-            print(f"library: {synced.added} new file(s) copied in, {synced.removed} removed "
-                  "(their requests are gone)")  # fmt: skip
-        indexer = Indexer(store, embedder_factory(), gate, on_progress=progress)
-        error = None
-        started = time.perf_counter()
         try:
-            report = indexer.run(only=only)
-        except KeyboardInterrupt:
-            # Every file finished so far is stored (one transaction each); chunks waiting for
-            # their embedding batch are not, and are read again next time.
-            report = indexer.report
-            report.stopped = True
-            report.duration_ms = (time.perf_counter() - started) * 1000
-        except Exception as failure:  # noqa: BLE001 - recorded, then shown
-            from vesper.memory.corpus.indexer import IndexReport
-
-            report, error = IndexReport(), f"{type(failure).__name__}: {failure}"
+            with index_lock(store.path):  # the library sync and the run, one at a time
+                synced = sync_library(store)
+                if synced is not None and (synced.added or synced.removed):
+                    print(f"library: {synced.added} new file(s) copied in, {synced.removed} "
+                          "removed (their requests are gone)")  # fmt: skip
+                indexer = Indexer(store, embedder_factory(), gate, on_progress=progress)
+                error, report = _run_indexer(indexer, only)
+        except IndexBusy as busy:
+            print(f"vesper corpus: {busy}", file=sys.stderr)
+            return 2
         with writer_factory(gate) as writer:
             writer.submit(
                 trace_record(report, entry_point="cli", raw_text="vesper corpus index", error=error)
@@ -339,6 +331,25 @@ def _index(args: argparse.Namespace) -> int:
         for reason, count in sorted(report.fail_reasons.items(), key=lambda kv: -kv[1]):
             print(f"  {count:>5}  {reason}")
     return 0
+
+
+def _run_indexer(indexer: Any, only: Any) -> tuple[str | None, Any]:
+    """The run under the caller's lock: (error or None, report). Ctrl+C keeps what finished."""
+    error = None
+    started = time.perf_counter()
+    try:
+        report = indexer.run(only=only, lock=False)
+    except KeyboardInterrupt:
+        # Every file finished so far is stored (one transaction each); chunks waiting for
+        # their embedding batch are not, and are read again next time.
+        report = indexer.report
+        report.stopped = True
+        report.duration_ms = (time.perf_counter() - started) * 1000
+    except Exception as failure:  # noqa: BLE001 - recorded, then shown
+        from vesper.memory.corpus.indexer import IndexReport
+
+        report, error = IndexReport(), f"{type(failure).__name__}: {failure}"
+    return error, report
 
 
 def _reset(args: argparse.Namespace) -> int:

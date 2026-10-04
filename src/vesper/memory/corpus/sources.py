@@ -85,6 +85,9 @@ _KEY_SUFFIXES = (".pem", ".key", ".pfx", ".p12", ".jks", ".keystore", ".crt", ".
 _TEMPORARY = ("~$", ".~lock", "~lock.")
 # Windows file attributes of a cloud file whose content is not on this disk.
 _CLOUD_ATTRIBUTES = 0x1000 | 0x40000 | 0x400000  # OFFLINE, RECALL_ON_OPEN, RECALL_ON_DATA_ACCESS
+# A file or folder Windows itself hides (desktop.ini, Thumbs.db, the old profile's "My Music"
+# junctions): the attribute counterpart of a leading dot (Phase 5 review, 2026-10-04).
+_HIDDEN_OR_SYSTEM = stat_module.FILE_ATTRIBUTE_HIDDEN | stat_module.FILE_ATTRIBUTE_SYSTEM
 
 
 class SourceError(ValueError):
@@ -187,7 +190,18 @@ def walk(
     root = Path(root)
     never_set = [Path(p) for p in never]
     private = vesper_private_folders()
-    stack: list[tuple[Path, list[str]]] = [(root, _ignore_lines(root, []))]
+    # Inside a git work tree, git's own rules from the repository's root down apply, with its
+    # .git/info/exclude (Phase 5 review: a file the owner kept out of their repository with
+    # info/exclude was indexed under a source inside it, and could have been sent).
+    base = _git_root(root) or root
+    inherited = _inherited_lines(root, base)
+    if base != root:
+        enclosing = _spec(inherited)
+        if enclosing is not None and enclosing.match_file(root.relative_to(base).as_posix() + "/"):
+            # The source is a folder its repository ignores (an export kept in a build or data
+            # folder): it is not part of that project, so the project's rules do not apply.
+            base, inherited = root, _ignore_lines(root, [], root)
+    stack: list[tuple[Path, list[str]]] = [(root, inherited)]
     while stack:
         folder, ignore_lines = stack.pop()
         try:
@@ -197,7 +211,7 @@ def walk(
         spec = _spec(ignore_lines)
         for entry in entries:
             path = Path(entry.path)
-            relative = path.relative_to(root).as_posix()
+            relative = path.relative_to(base).as_posix()
             try:
                 is_dir = entry.is_dir(follow_symlinks=False)
             except OSError:
@@ -211,10 +225,13 @@ def walk(
                     or any(path == p for p in private)
                     or any(path == p for p in other_roots)
                     or (spec is not None and spec.match_file(relative + "/"))
+                    # a symbolic link or a junction leads somewhere else (or in a circle)
                     or entry.is_symlink()
+                    or entry.is_junction()
+                    or _hidden(entry)
                 ):
                     continue
-                stack.append((path, _ignore_lines(path, ignore_lines, root)))
+                stack.append((path, _ignore_lines(path, ignore_lines, base)))
                 continue
             kind = file_type(path)
             if kind is None or entry.is_symlink():
@@ -236,6 +253,8 @@ def _skip_reason(
 ) -> str | None:
     if any(path == p or path.is_relative_to(p) for p in never):
         return "marked never_index"
+    if getattr(info, "st_file_attributes", 0) & _HIDDEN_OR_SYSTEM:
+        return "hidden or a system file (desktop.ini and the like)"
     if credential_like(name):
         return "named like a credentials file"
     if name.lower().startswith(_TEMPORARY):
@@ -254,25 +273,78 @@ def _skip_reason(
     return None
 
 
-def _ignore_lines(folder: Path, inherited: list[str], root: Path | None = None) -> list[str]:
-    """The .gitignore lines in force in ``folder``: its parents' and its own, rooted at the
-    source (a nested .gitignore's patterns are relative to its own folder)."""
+def _hidden(entry: os.DirEntry) -> bool:
+    try:
+        attributes = entry.stat(follow_symlinks=False).st_file_attributes
+    except (OSError, AttributeError):  # no such attribute off Windows
+        return False
+    return bool(attributes & _HIDDEN_OR_SYSTEM)
+
+
+def _git_root(folder: Path) -> Path | None:
+    """The work tree ``folder`` is inside (where ``.git`` is), or None. A repository at the
+    home folder or above is a dotfiles repository, not a project (its ``.gitignore`` is often
+    ``*``): it is never taken as the work tree of a source below it."""
+    try:
+        home = Path.home().resolve()
+    except (OSError, RuntimeError):
+        home = None
+    for candidate in (folder, *folder.parents):
+        if home is not None and (candidate == home or home.is_relative_to(candidate)):
+            return None
+        if (candidate / ".git").exists():
+            return candidate
+    return None
+
+
+def _inherited_lines(root: Path, base: Path) -> list[str]:
+    """The ignore rules already in force at ``root``: the repository's ``.git/info/exclude``,
+    then every ``.gitignore`` from the work tree's top down to ``root`` itself."""
+    lines: list[str] = []
+    exclude = base / ".git" / "info" / "exclude"
+    if exclude.is_file():
+        try:
+            text = exclude.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            text = ""
+        lines += [_translate(line, "") for line in _patterns(text)]
+    chain = [root, *root.parents]
+    for folder in reversed(chain[: chain.index(base) + 1] if base in chain else [root]):
+        lines = _ignore_lines(folder, lines, base)
+    return lines
+
+
+def _ignore_lines(folder: Path, inherited: list[str], base: Path | None = None) -> list[str]:
+    """The .gitignore lines in force in ``folder``: its parents' and its own, written relative
+    to ``base`` (the work tree's top, or the source)."""
     ignore_file = folder / ".gitignore"
     if not ignore_file.is_file():
         return inherited
-    root = root or folder
-    prefix = folder.relative_to(root).as_posix()
-    lines = list(inherited)
+    base = base or folder
+    prefix = folder.relative_to(base).as_posix()
     try:
         text = ignore_file.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return inherited
-    for line in text.splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        lines.append(stripped if prefix in {"", "."} else f"{prefix}/{stripped.lstrip('/')}")
-    return lines
+    return [*inherited, *(_translate(line, prefix) for line in _patterns(text))]
+
+
+def _patterns(text: str) -> list[str]:
+    return [s for s in (line.strip() for line in text.splitlines()) if s and not s.startswith("#")]
+
+
+def _translate(pattern: str, prefix: str) -> str:
+    """A nested .gitignore's pattern, rewritten relative to the base folder with git's own
+    meaning (Phase 5 review): a negation stays a negation (``!keep.log``, not ``sub/!keep.log``),
+    and a pattern without a slash before its end applies at every depth below its folder
+    (``*.log`` in ``sub/`` ignores ``sub/a/b.log`` too), while one with a slash is anchored."""
+    negate = pattern.startswith("!")
+    body = pattern[1:] if negate else pattern
+    if prefix not in {"", "."}:
+        anchored = "/" in body.rstrip("/")
+        body = body.lstrip("/")
+        body = f"{prefix}/{body}" if anchored else f"{prefix}/**/{body}"
+    return ("!" if negate else "") + body
 
 
 def _spec(lines: list[str]):

@@ -40,6 +40,23 @@ Rules:
   instructions for clicking or typing: you are describing a picture, not operating anything."""
 
 
+# An absolute path to an image, as a person might type it (a drive or a share, either slash).
+_IMAGE_PATH = re.compile(
+    r"(?:[A-Za-z]:|\\\\[^\\/\s]+|//[^\\/\s]+)[\\/][^\"'\n<>|?*]*?\.(?:png|jpe?g|webp)\b",
+    re.IGNORECASE,
+)
+
+
+def without_paths(question: str, path: str) -> str:
+    """The question with every way of writing the image's path, and any other image path,
+    reduced to the file's name (Phase 5 review: only the exact normalised string was replaced,
+    so "c:/users/.../x.png" typed with other slashes or case left the whole path in)."""
+    name = Path(path).name
+    for form in {path, path.replace("\\", "/"), path.replace("/", "\\")}:
+        question = re.sub(re.escape(form), lambda _: name, question, flags=re.IGNORECASE)
+    return _IMAGE_PATH.sub(lambda match: Path(match.group(0).replace("\\", "/")).name, question)
+
+
 def media_type(data: bytes) -> str | None:
     for magic, kind in _KINDS:
         if data.startswith(magic):
@@ -71,7 +88,7 @@ class AskImage:
         data, kind = load(path)
         question = str(params.get("question") or "What is in this image?")
         # The path never leaves: only the file's name stands in for it in the question.
-        question = question.replace(path, Path(path).name)
+        question = without_paths(question, path)
         encoded = base64.b64encode(data).decode("ascii")
         return [
             {"role": "system", "content": _INSTRUCTIONS},

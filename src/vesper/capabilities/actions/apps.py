@@ -47,8 +47,11 @@ plan is checked again at the moment of opening, because the disk can change betw
 person's "y" and the launch.
 """
 
+import contextlib
 import os
+import re
 import subprocess
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -134,6 +137,19 @@ class InstalledApp:
     label: str
     executable: Path
     source: str  # "app_paths" | "start_menu"
+    # A Start Menu shortcut that carries its own arguments (a browser's web app: Google Docs
+    # is chrome_proxy.exe with an --app-id) is launched as the shortcut itself, as the Start
+    # menu does: its bare executable would open something else (a plain browser window).
+    shortcut: Path | None = None
+
+
+# An uninstaller is not an application to open by name ("open uninstall python" must not
+# start one): its own shortcut name, or the conventional unins000.exe of an installer.
+_UNINSTALLER = re.compile(r"(?:^|[\s_-])un-?install|^unins\d*$", re.IGNORECASE)
+
+
+def _is_uninstaller(*names: str) -> bool:
+    return any(_UNINSTALLER.search(name) for name in names)
 
 
 def _normalise_name(text: str) -> str:
@@ -174,6 +190,8 @@ def _scan_app_paths() -> dict[str, InstalledApp]:
                 path = Path(str(value).strip().strip('"'))
                 if not (path.is_file() and path.suffix.lower() == ".exe"):
                     continue
+                if _is_uninstaller(path.stem):
+                    continue
                 label = path.stem.replace("_", " ").replace("-", " ").strip().title()
                 found.setdefault(_normalise_name(path.stem), InstalledApp(label, path, "app_paths"))
     return found
@@ -192,26 +210,44 @@ def _scan_start_menu() -> dict[str, InstalledApp]:
     """Every shortcut the Start Menu itself shows (the shared one, then the person's own),
     resolved to its target — the friendliest source of names, because the shortcut's own
     file name is what a person would actually say. Needs ``pywin32`` (the optional
-    ``desktop`` group, already used for Office COM); skipped, never refused, without it."""
+    ``desktop`` group, already used for Office COM); skipped, never refused, without it.
+    COM is initialised for the calling thread, which may be the catalog's background refresh.
+    Uninstallers are left out; a shortcut with its own arguments is kept as the shortcut."""
     try:
+        import pythoncom
         import win32com.client
     except ImportError:
         return {}
 
-    shell = win32com.client.Dispatch("WScript.Shell")
+    pythoncom.CoInitialize()
+    try:
+        # In its own frame, so every COM object is released before COM is uninitialised.
+        return _read_start_menu(win32com.client.Dispatch)
+    finally:
+        pythoncom.CoUninitialize()
+
+
+def _read_start_menu(dispatch: Any) -> dict[str, InstalledApp]:
+    shell = dispatch("WScript.Shell")
     found: dict[str, InstalledApp] = {}
     for folder in _start_menu_folders():
         if not folder.is_dir():
             continue
         for link in folder.rglob("*.lnk"):
             try:
-                target = Path(shell.CreateShortCut(str(link)).TargetPath)
+                shortcut = shell.CreateShortCut(str(link))
+                target = Path(shortcut.TargetPath)
+                arguments = str(shortcut.Arguments or "").strip()
+                del shortcut
             except Exception:  # noqa: BLE001, S112 - an unreadable shortcut is skipped, not fatal
                 continue
             if not (target.is_file() and target.suffix.lower() == ".exe"):
                 continue
+            if _is_uninstaller(link.stem, target.stem):
+                continue
             found.setdefault(
-                _normalise_name(link.stem), InstalledApp(link.stem, target, "start_menu")
+                _normalise_name(link.stem),
+                InstalledApp(link.stem, target, "start_menu", link if arguments else None),
             )
     return found
 
@@ -225,60 +261,123 @@ def _catalog_cache_path() -> Path:
     return data_dir() / "apps" / "catalog_cache.json"
 
 
+_CATALOG_VERSION = 2  # 2: shortcuts with arguments, no uninstallers (an older cache is rebuilt)
+_MEMO: dict[Path, tuple[int, float, dict[str, InstalledApp]]] = {}  # path -> (mtime, at, apps)
+_REFRESHING: set[Path] = set()
+_CATALOG_LOCK = threading.Lock()
+
+
+def _write_json_atomically(path: Path, data: Any) -> None:
+    """Write ``data`` so a reader never sees half a file: a sibling temporary file, then one
+    rename over the old one (a crash mid-write leaves the old file whole)."""
+    import json
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    partial.write_text(json.dumps(data), encoding="utf-8")
+    partial.replace(path)
+
+
+def _read_catalog(path: Path) -> tuple[float, dict[str, InstalledApp]] | None:
+    """The cached catalog and when it was made, or None (missing, damaged, an old version).
+    Read from disk only when the file changed: a request names applications several times."""
+    import json
+
+    try:
+        mtime = path.stat().st_mtime_ns
+    except OSError:
+        return None
+    memo = _MEMO.get(path)
+    if memo is not None and memo[0] == mtime:
+        return memo[1], memo[2]
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if payload.get("version") != _CATALOG_VERSION:
+            return None
+        found = {
+            key: InstalledApp(entry["label"], Path(entry["executable"]), entry["source"],
+                              Path(entry["shortcut"]) if entry.get("shortcut") else None)
+            for key, entry in payload["apps"].items()
+        }  # fmt: skip
+        at = float(payload["at"])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    _MEMO[path] = (mtime, at, found)
+    return at, found
+
+
+def _scan_and_store(path: Path, app_paths: Any, start_menu: Any) -> dict[str, InstalledApp]:
+    import time
+
+    found = dict(app_paths())
+    found.update(start_menu())
+    with contextlib.suppress(OSError):  # a catalog that cannot be saved is rescanned next time
+        _write_json_atomically(path, {
+            "version": _CATALOG_VERSION,
+            "at": time.time(),
+            "apps": {
+                key: {"label": app.label, "executable": str(app.executable),
+                      "source": app.source,
+                      "shortcut": str(app.shortcut) if app.shortcut else None}
+                for key, app in found.items()
+            },
+        })  # fmt: skip
+    return found
+
+
+def _start_refresh(path: Path, app_paths: Any, start_menu: Any) -> None:
+    """Rescan in the background, at most one at a time per cache file; the request that
+    noticed the catalog was old is answered from it meanwhile (tests replace this)."""
+    with _CATALOG_LOCK:
+        if path in _REFRESHING:
+            return
+        _REFRESHING.add(path)
+
+    def refresh() -> None:
+        try:
+            _scan_and_store(path, app_paths, start_menu)
+        except Exception:  # noqa: BLE001, S110 - a failed rescan keeps the catalog it had
+            pass
+        finally:
+            with _CATALOG_LOCK:
+                _REFRESHING.discard(path)
+
+    threading.Thread(target=refresh, name="vesper-app-catalog", daemon=True).start()
+
+
 def installed_applications(
     *,
     app_paths: Any = _scan_app_paths,
     start_menu: Any = _scan_start_menu,
     cache_path: Path | None = None,
     max_age_s: float = _CATALOG_CACHE_TTL_S,
+    wait: bool = False,
 ) -> dict[str, InstalledApp]:
     """Every application vesper can open by name, keyed by its normalised name.
 
     **Measured 2026-10-03, this machine**: App Paths alone is fast (15.7 ms, 42 entries);
     the Start Menu's shortcuts, resolved one COM call at a time, are not (1,191.5 ms, 130
     entries) — the first docstring here claimed "under 150 ms" without having measured it,
-    which was wrong by almost an order of magnitude. A result this expensive cannot be read
-    fresh on every parameter extraction, so it is cached to disk for ``max_age_s`` (five
-    minutes): a newly installed application is found within that window, with nothing to
-    separately register, and every call in between costs a JSON read. Start Menu shortcuts
-    win the label where both records name the same program, because that is the name a
-    person would say.
+    which was wrong by almost an order of magnitude. So the merged result is cached to disk
+    for ``max_age_s`` (five minutes), and **a scan never runs on a request** once a catalog
+    exists (Phase 5 review, 2026-10-04: the resolver reads ``intent.needs`` on every request,
+    and the first request after the five minutes paid the whole scan, 252 ms measured, on
+    the always-run path): an older catalog is answered at once and rescanned in the
+    background, so a newly installed application is found within about five minutes. Only
+    the very first use, with no catalog at all, scans while it waits (``wait`` forces that,
+    for tests). Start Menu shortcuts win the label where both records name the same program,
+    because that is the name a person would say.
     """
-    import json
     import time
 
     path = cache_path or _catalog_cache_path()
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        if time.time() - payload["at"] < max_age_s:
-            return {
-                key: InstalledApp(entry["label"], Path(entry["executable"]), entry["source"])
-                for key, entry in payload["apps"].items()
-            }
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
-
-    found = dict(app_paths())
-    found.update(start_menu())
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps({
-                "at": time.time(),
-                "apps": {
-                    key: {
-                        "label": app.label,
-                        "executable": str(app.executable),
-                        "source": app.source,
-                    }
-                    for key, app in found.items()
-                },
-            }),
-            encoding="utf-8",
-        )  # fmt: skip
-    except OSError:
-        pass
-    return found
+    cached = None if wait else _read_catalog(path)
+    if cached is not None:
+        at, found = cached
+        if time.time() - at >= max_age_s:
+            _start_refresh(path, app_paths, start_menu)
+        return found
+    return _scan_and_store(path, app_paths, start_menu)
 
 
 def resolve_application_name(name: str) -> str | None:
@@ -305,6 +404,15 @@ def application_path(key: str) -> Path | None:
         return _curated_application_path(key)
     found = installed_applications().get(key)
     return found.executable if found else None
+
+
+def application_shortcut(key: str) -> Path | None:
+    """The Start Menu shortcut to launch instead of the bare executable, when the shortcut
+    carries its own arguments (a browser's web app); None for every other application."""
+    if key in APPLICATIONS:
+        return None
+    found = installed_applications().get(key)
+    return found.shortcut if found is not None else None
 
 
 def application_label_and_handles(key: str) -> tuple[str, frozenset[str] | None]:
@@ -342,21 +450,15 @@ def forgotten_apps(path: Path | None = None) -> set[str]:
 
 
 def forget_application(key: str, path: Path | None = None) -> None:
-    import json
-
+    # Atomically: a list half-written by a crash would read as empty, and every forgotten
+    # application would silently become openable again.
     found = path or _forgotten_path()
-    names = forgotten_apps(found) | {key}
-    found.parent.mkdir(parents=True, exist_ok=True)
-    found.write_text(json.dumps(sorted(names)), encoding="utf-8")
+    _write_json_atomically(found, sorted(forgotten_apps(found) | {key}))
 
 
 def unforget_application(key: str, path: Path | None = None) -> None:
-    import json
-
     found = path or _forgotten_path()
-    names = forgotten_apps(found) - {key}
-    found.parent.mkdir(parents=True, exist_ok=True)
-    found.write_text(json.dumps(sorted(names)), encoding="utf-8")
+    _write_json_atomically(found, sorted(forgotten_apps(found) - {key}))
 
 
 @dataclass(slots=True)
@@ -473,6 +575,11 @@ def plan_open(path: str = "", application: str = NONE) -> OpenPlan:
         exe = application_path(application)
         if exe is None:
             raise PlanError(f"{label} is not installed on this machine (no registered path)")
+        shortcut = application_shortcut(application)
+        if shortcut is not None:
+            if target is not None:
+                raise PlanError(f"{label} is a shortcut that opens {label} itself, not files")
+            exe = shortcut  # launched as the Start menu launches it, with its own arguments
 
     plan = OpenPlan(params={"path": str(path or ""), "application": application})
     if target is not None:
@@ -504,7 +611,7 @@ def _launch(target: Path, exe: Path | None, *, opens_file: bool) -> None:
     if exe is not None and opens_file:
         subprocess.Popen([str(exe), str(target)])  # noqa: S603  an absolute App Paths program; an argument list, never a shell string
     elif exe is not None:
-        os.startfile(str(exe))  # noqa: S606  the application itself, from App Paths
+        os.startfile(str(exe))  # noqa: S606  the application itself, from App Paths or its own Start Menu shortcut
     else:
         os.startfile(str(target))  # noqa: S606  the shell's own "open", for an allowlisted type
 

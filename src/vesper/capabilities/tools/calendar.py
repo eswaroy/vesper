@@ -112,19 +112,28 @@ def _text(value: str) -> str:
 
 def _when(value: str, params: dict[str, str]) -> tuple[datetime, bool]:
     """(naive local datetime, all-day) for a DTSTART/DTEND/EXDATE value."""
+    local, all_day, _ = _moment(value, params)
+    return local, all_day
+
+
+def _moment(value: str, params: dict[str, str]) -> tuple[datetime, bool, datetime | None]:
+    """(naive local datetime, all-day, the moment in its own zone or None when it has none:
+    a date, or a floating time). ValueError when the value is not a date or a time."""
     value = value.strip()
     if params.get("VALUE") == "DATE" or re.fullmatch(r"\d{8}", value):
-        return datetime.combine(datetime.strptime(value[:8], "%Y%m%d").date(), time()), True
+        return datetime.combine(datetime.strptime(value[:8], "%Y%m%d").date(), time()), True, None
     utc = value.endswith("Z")
     moment = datetime.strptime(value.rstrip("Z")[:15], "%Y%m%dT%H%M%S")
     if utc:
         from datetime import UTC
 
-        return moment.replace(tzinfo=UTC).astimezone().replace(tzinfo=None), False
+        aware = moment.replace(tzinfo=UTC)
+        return aware.astimezone().replace(tzinfo=None), False, aware
     zone = _zone(params.get("TZID"))
     if zone is not None:
-        return moment.replace(tzinfo=zone).astimezone().replace(tzinfo=None), False
-    return moment, False  # floating time, or a zone nobody here knows: read as local
+        aware = moment.replace(tzinfo=zone)
+        return aware.astimezone().replace(tzinfo=None), False, aware
+    return moment, False, None  # floating time, or a zone nobody here knows: read as local
 
 
 def _zone(name: str | None) -> Any:
@@ -154,17 +163,24 @@ def _duration(value: str) -> timedelta:
     return -delta if sign == "-" else delta
 
 
-def parse(text: str, calendar: str, start: datetime, end: datetime) -> list[Event]:
-    """Every event of one calendar overlapping [start, end), recurring ones expanded."""
+def parse(
+    text: str, calendar: str, start: datetime, end: datetime, problems: list[str] | None = None
+) -> list[Event]:
+    """Every event of one calendar overlapping [start, end), recurring ones expanded. An event
+    whose dates cannot be read is left out and counted in ``problems`` (Phase 5 review: one
+    malformed event made the whole agenda fail)."""
     series: list[dict[str, Any]] = []
     overrides: dict[tuple[str, datetime], dict[str, Any]] = {}
     current: dict[str, Any] | None = None
+    unreadable = 0
     for line in unfold(text):
         name, params, value = _split(line)
         if name == "BEGIN" and value.upper() == "VEVENT":
             current = {"exdates": []}
         elif name == "END" and value.upper() == "VEVENT" and current is not None:
-            if "start" in current:
+            if current.get("broken"):
+                unreadable += 1
+            elif "start" in current:
                 if "recurrence" in current:
                     overrides[(current.get("uid", ""), current["recurrence"])] = current
                 else:
@@ -172,36 +188,71 @@ def parse(text: str, calendar: str, start: datetime, end: datetime) -> list[Even
             current = None
         elif current is None:
             continue
-        elif name == "DTSTART":
-            current["start"], current["all_day"] = _when(value, params)
-        elif name == "DTEND":
-            current["end"], _ = _when(value, params)
-        elif name == "DURATION":
-            current["duration"] = _duration(value)
-        elif name == "SUMMARY":
-            current["title"] = _text(value)
-        elif name == "LOCATION":
-            current["location"] = _text(value)
-        elif name == "UID":
-            current["uid"] = value.strip()
-        elif name == "RRULE":
-            current["rrule"] = value.strip()
-        elif name == "EXDATE":
-            current["exdates"] += [_when(v, params)[0] for v in value.split(",") if v.strip()]
-        elif name == "RECURRENCE-ID":
-            current["recurrence"], _ = _when(value, params)
-        elif name == "STATUS":
-            current["cancelled"] = value.strip().upper() == "CANCELLED"
+        else:
+            try:
+                _read_property(current, name, params, value)
+            except ValueError:
+                current["broken"] = True
     events: list[Event] = []
     for item in [*series, *overrides.values()]:
-        for occurrence in _occurrences(item, overrides, start, end):
-            events.append(occurrence)
+        try:
+            events.extend(_occurrences(item, overrides, start, end))
+        except (ValueError, TypeError, OverflowError):  # a recurrence rule dateutil cannot read
+            unreadable += 1
+    if unreadable and problems is not None:
+        problems.append(f"{calendar}: {unreadable} event(s) could not be read")
     return [
         Event(s, e, title, location, all_day, calendar)
         for s, e, title, location, all_day in sorted(
             {(ev.start, ev.end, ev.title, ev.location, ev.all_day) for ev in events}
         )
     ]
+
+
+def _read_property(current: dict[str, Any], name: str, params: dict[str, str], value: str) -> None:
+    if name == "DTSTART":
+        current["start"], current["all_day"], current["start_zoned"] = _moment(value, params)
+    elif name == "DTEND":
+        current["end"], _ = _when(value, params)
+    elif name == "DURATION":
+        current["duration"] = _duration(value)
+    elif name == "SUMMARY":
+        current["title"] = _text(value)
+    elif name == "LOCATION":
+        current["location"] = _text(value)
+    elif name == "UID":
+        current["uid"] = value.strip()
+    elif name == "RRULE":
+        current["rrule"] = value.strip()
+    elif name == "EXDATE":
+        current["exdates"] += [_when(v, params)[0] for v in value.split(",") if v.strip()]
+    elif name == "RECURRENCE-ID":
+        current["recurrence"], _ = _when(value, params)
+    elif name == "STATUS":
+        current["cancelled"] = value.strip().upper() == "CANCELLED"
+
+
+def _starts(item: dict[str, Any], first: datetime) -> Iterator[datetime]:
+    """A series' start times as naive local times, in order. **Expanded in the event's own
+    zone** (Phase 5 review): a weekly 09:00 meeting kept in New York is 09:00 there on every
+    date, so it moves by an hour here when New York changes its clocks; expanded in local time
+    it would have kept the old hour. A date or a floating time, or a rule dateutil cannot read
+    with a zone (a non-UTC UNTIL), is expanded as local wall time, as before."""
+    from dateutil.rrule import rrulestr
+
+    zoned = item.get("start_zoned")
+    rule = None
+    if zoned is not None:
+        try:
+            rule = rrulestr(item["rrule"], dtstart=zoned)
+        except (ValueError, TypeError):
+            rule = None  # built here, never retried mid-way: no occurrence is given twice
+    if rule is not None:
+        for moment in rule.xafter(zoned - timedelta(seconds=1), count=None, inc=True):
+            yield moment.astimezone().replace(tzinfo=None)
+        return
+    rule = rrulestr(item["rrule"], dtstart=first, ignoretz=True)
+    yield from rule.xafter(first - timedelta(seconds=1), count=None, inc=True)
 
 
 def _occurrences(
@@ -218,11 +269,8 @@ def _occurrences(
     )
     starts: list[datetime]
     if "rrule" in item and "recurrence" not in item:
-        from dateutil.rrule import rrulestr
-
-        rule = rrulestr(item["rrule"], dtstart=first, ignoretz=True)
         starts = []
-        for moment in rule.xafter(first - timedelta(seconds=1), count=None, inc=True):
+        for moment in _starts(item, first):
             if moment >= end:
                 break
             overridden = (item.get("uid", ""), moment) in overrides
@@ -277,7 +325,7 @@ def agenda(day: str = "today") -> dict[str, Any]:
         except OSError:
             unreadable.append(f"{path.name}: could not be read")
             continue
-        found = parse(text, path.name, start, end)
+        found = parse(text, path.name, start, end, unreadable)
         events += [Event(e.start, e.end, e.title, e.location, e.all_day, path.name) for e in found]
     events.sort(key=lambda e: (e.start, e.title))
     return {
