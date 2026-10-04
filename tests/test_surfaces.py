@@ -43,7 +43,9 @@ TABLE = [
     ("cli", "terminal", APPROVED, APPROVED, False),
     ("shell", "terminal", APPROVED, APPROVED, False),
     ("hotkey", "window", APPROVED, APPROVED, False),
+    ("ui", "window", APPROVED, APPROVED, False),  # the web page, typed (2026-10-04)
     ("voice", "spoken", APPROVED, NOT_BY_VOICE, True),
+    ("ui_voice", "heard", APPROVED, NOT_BY_VOICE, True),  # the web page, spoken
     ("api", "nobody", NO_TERMINAL, NO_TERMINAL, False),
     ("schedule", "nobody", NO_TERMINAL, NO_TERMINAL, False),
     ("trigger:downloads.new_pdf", "nobody", NO_TERMINAL, NO_TERMINAL, False),
@@ -95,6 +97,19 @@ def test_approving_a_triggers_proposal_asks_at_the_terminal():
 
 def test_only_voice_is_spoken():
     assert frozenset({"voice"}) == SPOKEN_ENTRY_POINTS
+
+
+def test_every_heard_entry_point_keeps_both_spoken_protections():
+    """Words that were heard (``vesper voice``, the web page's microphone) may be mis-heard:
+    every dispatch asks, and what always asks never runs from speech, whoever answers."""
+    from vesper.safety.confirm import HEARD_ENTRY_POINTS
+
+    assert frozenset({"voice", "ui_voice"}) == HEARD_ENTRY_POINTS
+    for entry in HEARD_ENTRY_POINTS:
+        where = surface_for(entry)
+        assert where.heard and where.asks_every_dispatch and not where.may_confirm_always
+    for entry in FIXED_ENTRY_POINTS - HEARD_ENTRY_POINTS:
+        assert not surface_for(entry).heard
 
 
 def test_the_surface_is_on_the_trace(tmp_path):

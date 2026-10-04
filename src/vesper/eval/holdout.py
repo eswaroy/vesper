@@ -51,8 +51,11 @@ STRATA: tuple[tuple[str, int], ...] = (
     ("live-other", 15),
     ("imported", 35),
 )
-PERSON = ("cli", "shell", "voice", "hotkey")  # where a person types or speaks a request
-_SOURCES = {"cli": "typed", "shell": "typed", "hotkey": "typed", "voice": "spoken"}
+# Where a person types or speaks a request (`ui`, `ui_voice`: the local web page, 2026-10-04).
+# Read only when a slice is drawn, which happens once: an existing slice is never redrawn.
+PERSON = ("cli", "shell", "voice", "hotkey", "ui", "ui_voice")
+_SOURCES = {"cli": "typed", "shell": "typed", "hotkey": "typed", "voice": "spoken",
+            "ui": "typed", "ui_voice": "spoken"}  # fmt: skip
 OWN_COMMANDS = frozenset({"vesper.undo", "corpus.index", "conversations.index"})
 SKIP = "skip"
 FORGOTTEN = "forgotten"  # what `vesper forget` leaves in place of an entry (safety/retention.py)

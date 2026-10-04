@@ -615,11 +615,11 @@ REMEMBERED_INTRO = (
 
 def _worth_reading(route: Any, resolution: Any, entry_point: str) -> bool:
     """Whether to ask a model what an undispatched request means. Spoken requests always are
-    (speech is loose); a typed question nothing comes near goes to a model's answer directly,
-    as before, so it costs no second call."""
-    from vesper.safety.confirm import SPOKEN_ENTRY_POINTS
+    (speech is loose), from `vesper voice` or the web page; a typed question nothing comes near
+    goes to a model's answer directly, as before, so it costs no second call."""
+    from vesper.safety.confirm import HEARD_ENTRY_POINTS
 
-    if entry_point in SPOKEN_ENTRY_POINTS or route.route is not Route.MODEL:
+    if entry_point in HEARD_ENTRY_POINTS or route.route is not Route.MODEL:
         return True
     top = resolution.top
     return top is not None and top.score >= NEAR
@@ -1229,7 +1229,10 @@ def run_request(
                     REJECTED: "the person said no at the confirmation gate",
                     NO_TERMINAL: "confirmation needed and there was no terminal to ask in",
                     NOT_BY_VOICE: "this always asks, and a spoken yes never confirms it: "
-                    "type the request at the vesper prompt",
+                    "type the request at the vesper prompt"
+                    if where.name != "heard"
+                    # the web page's voice (2026-10-04): there is no spoken yes there at all
+                    else "this always asks, and a spoken request never runs it: send it typed",
                 }[answer]
             else:
                 # Stage 13: execution. The executor verifies before it returns.

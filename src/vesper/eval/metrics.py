@@ -42,7 +42,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
 
-PERSON = frozenset({"cli", "shell", "voice", "hotkey"})
+PERSON = frozenset({"cli", "shell", "voice", "hotkey", "ui", "ui_voice"})  # ui*: the web page
 MODEL_TIERS = ("local", "hosted", "specialist", "frontier")
 OWN_COMMANDS = frozenset({"vesper.undo", "corpus.index", "conversations.index"})
 HANDLED = frozenset({"executed", "nothing_to_do", "answered"})
