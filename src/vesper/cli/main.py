@@ -21,6 +21,7 @@ from vesper.cli import corpus as corpus_cli
 from vesper.cli import cost as cost_cli
 from vesper.cli import eval as eval_cli
 from vesper.cli import gaps as gaps_cli
+from vesper.cli import health as health_cli
 from vesper.cli import holdout as holdout_cli
 from vesper.cli import importer as import_cli
 from vesper.cli import jobs as jobs_cli
@@ -69,6 +70,7 @@ def build_parser() -> argparse.ArgumentParser:
     cost_cli.register(subparsers)
     eval_cli.register(subparsers)
     gaps_cli.register(subparsers)
+    health_cli.register(subparsers)
     holdout_cli.register(subparsers)
     import_cli.register(subparsers)
     jobs_cli.register(subparsers)

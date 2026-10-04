@@ -92,7 +92,8 @@ verifier:
 # A smoke run must work on a COPY of this folder: organising changes it.
 smoke_test:
   fixture: tests/fixtures/organise_sample
-  expect: {moved: 6, left_alone: [movie.mp4.crdownload]}
+  params: {folder: "{scratch}"}
+  expect: {moved: 6}
 
 handler:
   type: python

@@ -176,7 +176,9 @@ def test_composite_steps_must_name_capabilities_that_exist():
 
 
 def test_missing_smoke_test_fixtures_are_reported(tmp_path):
-    spec = parse(tool(smoke_test={"fixture": "tests/fixtures/three.pdf", "expect": {"pages": 3}}))
+    smoke = {"fixture": "tests/fixtures/three.pdf", "params": {"source_path": "{fixture}"},
+             "expect": {"pages": 3}}  # fmt: skip
+    spec = parse(tool(smoke_test=smoke))
     (problem,) = loader.check_fixtures([spec], tmp_path)
     assert "three.pdf" in problem
 

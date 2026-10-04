@@ -84,3 +84,7 @@ handler:
   entrypoint: vesper.capabilities.tools.corpus:reindex
   sandbox: false
   timeout_s: 3600
+
+# Phase 6 health (capabilities/smoke.py): skipped, with the reason `vesper health` prints.
+smoke_test:
+  skip: it rewrites the owner's own index; corpus_index_consistent re-reads the index after every run, and tests index scratch folders only

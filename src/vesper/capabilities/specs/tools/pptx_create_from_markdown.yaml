@@ -85,6 +85,7 @@ verifier:
 
 smoke_test:
   fixture: tests/fixtures/slides.md
+  params: {markdown: "{fixture_text}"}
   expect: {slides: 3}
 
 handler:

@@ -87,7 +87,7 @@ verifier:
 
 # A smoke run must use a scratch parent: it creates a file.
 smoke_test:
-  fixture: tests/fixtures/organise_sample
+  params: {path: "{scratch_dir}/health.txt", content: "vesper health check"}
   expect: {created: 1}
 
 handler:

@@ -117,6 +117,8 @@ LibreOffice updates, a package breaks, Excel changes a COM interface, a path mov
 
 Without this, the resolver confidently dispatches into a broken capability and you debug the router instead of the package.
 
+**As built (Phase 6):** `capabilities/smoke.py` runs one (TOOLs through the `Executor` and sandbox; networked ones against a recorded answer inside the sandbox child; file ACTIONs on scratch copies, then undone; risky ACTIONs `plan_only`; MODEL `skip`; COMPOSITE follows its steps). `capabilities/health.py` keeps DEGRADED as a per-version mark in `data/health/status.json`; the registry applies it as a copy and the resolver answers it as UNAVAILABLE with why. Three *environment* failures in a row (a program, a service, a fixed path) set aside too; a bad input never does. `vesper health` (`--dry-run` changes nothing) and `health.weekly` run `capabilities/checkup.py`. Before trusting a new smoke declaration, run `vesper health --dry-run --only ID`.
+
 ---
 
 ## 6. Feedback capture

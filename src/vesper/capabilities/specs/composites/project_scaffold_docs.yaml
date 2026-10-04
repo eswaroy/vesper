@@ -77,3 +77,8 @@ cost_model:
 
 verifier:
   - output_matches_schema
+
+# Phase 6 health (capabilities/smoke.py): a composite follows its steps. The registry sets it
+# aside whenever one of its steps is set aside.
+smoke_test:
+  skip: a composite follows its steps; it is set aside whenever one of them is

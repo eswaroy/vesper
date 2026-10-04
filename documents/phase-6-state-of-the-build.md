@@ -33,7 +33,7 @@ answer "did that change help?" with a number, and you know your tool coverage %.
 | 2 | Eval harness: automated scoring, versioned results in git | **done** (4.3): `vesper eval --record`, `--history`, the held-out gate |
 | 3 | Replay harness: offline policy comparison | **used** (4.2): two policies compared on the golden set, the live window and the imported history; no named-policy registry needed |
 | 4 | Feedback capture: explicit, implicit, undo-as-label | not started |
-| 5 | Capability health: smoke tests, weekly job, DEGRADED | not started |
+| 5 | Capability health: smoke tests, weekly job, DEGRADED | **done** (4.4): 32 smoke tests pass here; `vesper health`, the weekly job and three-in-a-row set aside and take back; `health.weekly` disabled until the owner enables it |
 | 6 | First metrics report and **tool coverage %** | not started |
 
 ## 2. Baseline before any Phase 6 change (2026-10-04, `f95fb48`, on battery, 90%)
@@ -221,6 +221,89 @@ measurement history**; `vesper eval --history` prints it as a table.
 **The rule from here on** (evaluation skill's ship gate, `CLAUDE.md`): a commit that changes
 routing, thresholds, prompts, models or the golden set records a line with it.
 
+### 4.4 Capability health: smoke tests that run, DEGRADED that persists (deliverable 5)
+
+*Code: `capabilities/smoke.py` (running one smoke test), `capabilities/health.py` (the marks,
+three in a row), `capabilities/checkup.py` (one whole run, `--fix`'s repairs),
+`capabilities/spec.py` (`SmokeTest`, `_smoke_rules`), `capabilities/registry.py` (`health=`,
+`refresh_health`, `declared`, `degraded_reason`; matches mapped to current specs),
+`capabilities/loader.py` (recorded answers are fixtures too), `core/resolver.py` (a set-aside
+capability is UNAVAILABLE, with why), `core/executor.py` (`unmet_conditions`,
+`Execution.environment`, `ActionPlan.environment`), `core/orchestrator.py` (the refresh, and
+`_environment_failure`), `memory/traces.py` (`TraceStore.environment_failures`),
+`cli/session.py`, `cli/health.py` (`vesper health`), `cli/eval.py` (a note when marks exist),
+`triggers/maintenance.py` and `triggers/specs/health_weekly.yaml`, every spec's `smoke_test`,
+`tests/fixtures/budget.xlsx` (`make_fixtures.budget_xlsx`). Tests: `test_capability_health.py`
+(22); `tests/conftest.py`'s `never_the_owners_health_marks`.*
+
+**What was there.** `Status.DEGRADED` existed and the registry's filter excluded it, but nothing
+ever set it: status was read once from YAML. 36 of 50 specs declared a `smoke_test`, and **none
+could ever have run**: the field held a fixture and assertions, never the call. Four expectations
+were wrong as well (`pdf.extract_text` compared a list to 1; `pdf.index_and_rename` and
+`fs.organise` named output fields that do not exist; `xlsx.read` pointed at a folder with no
+workbook), the networked tools named their recorded answer as the fixture with no way to serve it,
+and the weekly trigger only re-checked that specs load.
+
+**A smoke test now states its call** (`params`, with `{fixture}`, `{fixture_text}`, `{scratch}`,
+`{scratch_dir}`), what the result must hold (`expect`: equality, or `name_at_least` on a number or
+a list), and for a networked capability a recorded answer (`http`); or `skip` with the reason it
+cannot run offline. All 50 specs declare one. It runs **on the path a request takes**:
+
+| Kind | How | Specs |
+|---|---|---|
+| Local TOOL | the `Executor`: preconditions, the sandbox, an attempt folder in a scratch run root, the spec's verifier | 12 |
+| Networked TOOL | the same, entered through `smoke.with_recorded_http` inside the sandbox child: every request answered with the recorded fixture by an in-memory transport, every host resolved to a fixed public address. **Nothing leaves the machine** | 7 |
+| File ACTION | read-only plan, then applied **to scratch copies only** through a scratch undo journal, verified by the spec's checks, undone | 8 |
+| Plan-only ACTION | the plan, never applied (an app, a post, a download, or vesper's own lists) | 5 (social.post_bluesky is *not configured* until its keys exist) |
+| `skip`, with the reason printed | `calendar.agenda`, `corpus.reindex`, `memory.remember` (the owner's own data), `gh.clone`, `hf.download` (no recorded-answer seam / several pinned files), `ui.act`, `ui.click`, `ui.type_text` (their plan needs a window on screen: unattended, a check would set a working capability aside), the 5 MODELs (an answer needs a model) | 13 |
+| A COMPOSITE | follows its steps: the registry sets it aside when a step is | 4 |
+
+**Decisions (owner's delegation):**
+
+- **The safety boundary is in the spec validator, not in good intentions**: an applied ACTION
+  smoke test must use `{scratch}`/`{scratch_dir}` for every path and never `{fixture}`; an
+  APP_STATE, IRREVERSIBLE or networked ACTION must be `plan_only`; MODEL and COMPOSITE may only
+  `skip`. A capability whose key is absent is *not configured*, never failed.
+- **Where DEGRADED lives**: `data/health/status.json`, one mark per capability *and version*
+  (`since`, source `smoke` or `preconditions`, reason, trace ids). Not an in-memory change to the
+  loaded spec (it would not survive a reload) and not the YAML (that is the declaration, in git).
+  The registry hands out a `dataclasses.replace` copy with status DEGRADED, so every reader of
+  status sees it with no code of its own; a mark names its version, so a fixed capability (a new
+  version) is ACTIVE until checked. An unreadable file sets nothing aside (health only restricts).
+- **It reaches a running prompt or tray**: `run_request` calls `registry.refresh_health()`
+  first (one `stat`; measured **43 µs p50 / 58 µs p95**, re-applying after a change 0.39 ms, on
+  battery). Found by the tests: the same state object that writes a mark (the three-in-a-row
+  rule) must still be applied, so the registry tracks what it applied apart from what the state
+  read. Also: the intent index keeps the spec objects it was built from, so `Registry.match` hands
+  each match the current spec (else a capability taken back could be dispatched stale and refused).
+- **Set aside is said, never routed around**: the resolver treats a DEGRADED best match like an
+  offline one: UNAVAILABLE, "it is set aside on this machine: <why> (`vesper health` checks it
+  again)". Its exact trigger still fires for that purpose.
+- **Three in a row counts the machine, never the input**: only `binary_available`,
+  `service_available` and a path the spec names outright (no `{parameter}`) count. The row
+  records `plan_json.preconditions.environment` (labels only); on a failure the last two
+  requests that reached the capability are read from the traces (`TraceStore.environment_failures`,
+  so a restart forgets nothing); the third sets it aside and the reply says so. A missing key,
+  being offline or a full disk never counts. Conservative by construction: an unflushed earlier
+  row is not counted, so a burst can only fail to set aside, never set aside wrongly.
+- **The weekly job writes marks at any autonomy level**: setting a broken capability aside only
+  *restricts* what vesper offers (fail closed), the next passing check undoes it, and the
+  notification says what happened. `health.weekly` stays **disabled**: enabling it is the owner's.
+- **`vesper health --fix` repairs only what vesper can repair itself, safely**: a LibreOffice
+  that will not start listening (a corrupt profile, its usual cause) by sending
+  `tools/libreoffice-profile` to the Recycle Bin (it makes a fresh one; restorable), after
+  asking. It never fetches a program: GitHub's release files come through a signed redirect the
+  egress gate refuses, and loosening that is the owner's call; it prints where each missing
+  program comes from (its `SOURCE.txt`) and its checksum. Checking whether LibreOffice starts
+  does start the listener, as any conversion would. **Not run for real** (the owner's yes).
+- `vesper eval` measures the policy without this machine's marks (the golden set stays
+  comparable), and notes any. `vesper health --dry-run` checks without setting anything aside.
+
+**Measured** (this machine, battery 38%, `vesper health --dry-run`, the first time any smoke
+test ever ran): **32 passed, 0 failed**, 13 skipped with a reason, 1 not configured, 4 composites
+following their steps; **9.9 s** for the whole run. Slowest: `web.fetch_clean` 1.07 s,
+`pptx.create_from_markdown` 0.87 s, `doc.convert` 0.84 s (the LibreOffice listener).
+
 ## 5. Mistakes made in Phase 6, and the guard each now has
 
 | # | Mistake | Guard |
@@ -229,6 +312,8 @@ routing, thresholds, prompts, models or the golden set records a line with it.
 | 2 | The `CLAUDE.md` edit for 4.1 went through a Python heredoc carrying `\"` escapes, the exact habit the owner's memory note and Phase 5's mistakes 4, 5, 18, 19 and 23 forbid | Read back byte for byte: no backslash, no control character, LF only. Recorded because the rule failed, not because harm came of it; every later edit holding a backslash goes through the Edit tool |
 | 3 | The first run of golden v28 found a **wrong dispatch**: `in notes.docx change "Monday" to "Tuesday"` reached `docx.append_text` (0.850) | Not tuned away, and not committed with a failing gate: the instrument (v27) landed first; v28 lands with the structural fix and its replay comparison (4.2) |
 | 4 | Again, during deliverable 2: an edit script carried `\"` and `\n` escapes (`eval/results.py`, its tests). Strictly, every earlier script in this phase that used `\n` in a Python string broke the rule's letter too | Each file read back: parses, no control character, LF only. **From here on every in-place edit uses the Edit tool**, whatever it holds; scripts only append or create |
+| 5 | 36 smoke tests had been declared since Phase 1 and none could ever run (no call stated), four with wrong expectations; nothing checked them | A smoke test states its call or says why it cannot run; the validator enforces the shape and the scratch-only boundary; `test_every_real_capability_declares_a_smoke_test_or_why_not`; the weekly job now runs them |
+| 6 | Two skip reasons first named test files that do not exist (`tests/test_ui_screen.py`, "its tests") | Checked with `ls`/`grep` before committing; each reason now names the file that covers it |
 
 ## 6. Built, but waiting for data
 
@@ -250,6 +335,10 @@ routing, thresholds, prompts, models or the golden set records a line with it.
 .venv\Scripts\vesper.exe eval                    # now also: the held-out slice, in aggregate
 .venv\Scripts\vesper.exe eval --record --note "what changed"   # append to eval/results/golden.jsonl
 .venv\Scripts\vesper.exe eval --history          # every recorded run, oldest first
+.venv\Scripts\vesper.exe health                  # every smoke test now; set aside / take back
+.venv\Scripts\vesper.exe health --dry-run        # the same, changing nothing
+.venv\Scripts\vesper.exe health --list           # what is set aside, and why
+.venv\Scripts\vesper.exe health --fix            # repair what vesper can, after asking
 ```
 
 ## 9a. What only the owner can do next
@@ -258,6 +347,11 @@ routing, thresholds, prompts, models or the golden set records a line with it.
    requests, one at a time; type what vesper should do (a capability's id or its start, `m` a
    model answers, `w` the wish list, `c` it should ask which, `s` skip). What vesper actually
    did is not shown, on purpose. `q` stops; running it again carries on.
+2. **The weekly health check, if you want it**: `vesper triggers enable health.weekly` (Sundays
+   02:00, while the prompt or tray runs). It sets aside what stops working and takes it back
+   when it works again; it sends nothing anywhere. `vesper health` does the same on demand.
+3. **`vesper health --fix`** is yours to run: today it can only offer a fresh LibreOffice
+   profile (to the Recycle Bin, restorable) when LibreOffice will not start. Nothing needs it now.
 
 ## 10. What the next session builds
 

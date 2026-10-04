@@ -66,7 +66,8 @@ verifier:
   - listing_holds
 
 smoke_test:
-  fixture: tests/fixtures/lookup/gh_search.json
+  http: tests/fixtures/lookup/gh_search.json  # every request answered with it: nothing sent
+  params: {query: web framework}
   expect: {count_at_least: 1}
 
 handler:

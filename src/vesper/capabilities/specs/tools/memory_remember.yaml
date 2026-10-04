@@ -66,3 +66,7 @@ handler:
   entrypoint: vesper.capabilities.tools.memory:remember
   sandbox: false
   timeout_s: 30
+
+# Phase 6 health (capabilities/smoke.py): skipped, with the reason `vesper health` prints.
+smoke_test:
+  skip: it writes the owner's own facts memory; fact_is_kept reads it back after every run, and tests use scratch stores

@@ -113,7 +113,12 @@ def open_session(entry_point: str = "cli") -> Iterator[Session]:
 
     embedder = embedder_factory()
     try:
-        registry = Registry.load(embedder=embedder, cache=default_cache())
+        from vesper.capabilities.health import HealthState
+
+        # What this machine has set aside (Phase 6, `vesper health`): offered as unavailable.
+        registry = Registry.load(
+            embedder=embedder, cache=default_cache(), health=HealthState.open()
+        )
     except RegistryError as error:
         raise SessionError(str(error)) from error
 

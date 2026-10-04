@@ -89,6 +89,7 @@ verifier:
 
 smoke_test:
   fixture: tests/fixtures/errors/module_not_found.txt
+  params: {error_text: "{fixture_text}"}
   expect: {signature: module_not_found}
 
 handler:
