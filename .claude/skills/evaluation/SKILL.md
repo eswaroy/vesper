@@ -86,6 +86,8 @@ Estimated 25-40% for a technical user with the starter twelve.
 
 Either answer redirects months of work. Measure it honestly — counting a cache hit on a model answer as "tool coverage" would flatter the number and misdirect the project.
 
+**Measured (Phase 6, 2026-10-04, `vesper metrics`):** 14.4% of 236 live requests (typed 26.8%, spoken 7.8%), falling week by week; the owner's chat history by today's rules 2.3%. Below the 15% line. "Zero model calls" means none anywhere in the request's tree (the interpreter and extractor count; a capability that ran after one is `assisted`, not covered). Re-measure weekly with `vesper metrics --since <date> --record`; never judge the fork on a window of development and demos alone.
+
 ---
 
 ## 4. Replay harness

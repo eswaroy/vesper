@@ -96,6 +96,16 @@ def format_report(report: EvalReport) -> str:
     lines += [
         f"  resolve latency       p50 {resolve_p50:.2f} ms   p95 {resolve_p95:.2f} ms",
     ]
+    reliability = report.reliability()
+    if reliability["scored"]:
+        bands = "; ".join(
+            f"{b['band']} {b['top_is_right']}/{b['entries']}" for b in reliability["bands"]
+        )
+        lines += [
+            f"  score reliability     top candidate right, by band: {bands}",
+            f"                        ECE {reliability['ece']:.3f} if the score were a "
+            "probability (it is a cosine: cut-offs are measured, never read as one)",
+        ]
 
     if report.execution_results:
         execute_p50, execute_p95 = report.execution_latency()

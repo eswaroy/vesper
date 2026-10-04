@@ -443,6 +443,22 @@ account password:
 .venv\Scripts\pre-commit.exe run --all-files
 ```
 
+## Is it working, and is it worth it? (Phase 6)
+
+```powershell
+.venv\Scripts\vesper.exe eval                   # the golden set (and your held-out slice, in aggregate)
+.venv\Scripts\vesper.exe eval --history         # every recorded score, oldest first
+.venv\Scripts\vesper.exe holdout label          # you, at your terminal: label the held-out slice
+.venv\Scripts\vesper.exe health                 # does every capability still work here?
+.venv\Scripts\vesper.exe health --list          # what is set aside, and why
+.venv\Scripts\vesper.exe metrics                # tool coverage %: how much needs no model at all
+```
+
+`vesper health` runs every capability's smoke test on committed fixtures (nothing is sent; an
+action only touches scratch copies) and sets aside what no longer works, so vesper says so
+instead of failing. `vesper metrics` counts only: how many of your requests were handled with no
+model call, what the rest became, and what your ratings, re-asks and undos say.
+
 ## Layout
 
 Python code lives in `src/vesper/`, following section 37 of the plan. Only the folders the current phase needs exist.
