@@ -404,7 +404,7 @@ def test_voice_in_the_tray_is_the_conversation(monkeypatch):
     assert "VoiceLoop(" not in source
 
 
-# ------------------------------------------------------------------ opening briefing (2026-10-04)
+# ------------------------------------------------------------------ opening briefing (2026-10-03)
 def test_the_tray_prints_a_nonquiet_briefing_once_and_marks_it_given(capsys, monkeypatch):
     from vesper.cli import briefing as briefing_cli
 

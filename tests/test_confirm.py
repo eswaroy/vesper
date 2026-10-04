@@ -96,7 +96,7 @@ def test_the_cost_comes_from_the_measured_cost_model():
     assert gate_for(spec()).cost == "about 2200 ms (p95 6000 ms), on this machine, $0.00"
 
 
-# ------------------------------------------------------------------ battery (2026-10-04)
+# ------------------------------------------------------------------ battery (2026-10-03)
 def test_a_slow_capability_on_battery_says_so():
     from vesper.core.power import PowerStatus
 

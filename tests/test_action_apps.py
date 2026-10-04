@@ -11,6 +11,7 @@ import pytest
 
 from vesper.capabilities.actions import apps, known_folders
 from vesper.capabilities.actions.apps import OPENABLE, plan_open
+from vesper.capabilities.actions.apps import installed_applications as _real_installed_applications
 from vesper.capabilities.actions.filesystem import PreconditionError
 from vesper.capabilities.registry import Registry
 from vesper.core.executor import Executor
@@ -36,6 +37,13 @@ def launched(monkeypatch):
         apps, "_launch", lambda target, exe, *, opens_file: calls.append((target, exe, opens_file))
     )
     return calls
+
+
+@pytest.fixture(autouse=True)
+def empty_catalog(monkeypatch):
+    """No test here depends on this machine's real installed applications (the registry
+    and Start Menu scan) unless it injects its own catalog — the curated four stay real."""
+    monkeypatch.setattr(apps, "installed_applications", lambda: {})
 
 
 @pytest.fixture
@@ -112,8 +120,16 @@ def test_nothing_named_is_refused():
 
 
 def test_an_unknown_application_is_refused(docs):
-    with pytest.raises(PreconditionError, match="vesper opens excel"):
+    with pytest.raises(PreconditionError, match="chrome is not installed"):
         plan_open(str(docs / "notes.txt"), "chrome")
+
+
+def test_a_forgotten_application_is_refused_by_name(docs, fake_office, tmp_path, monkeypatch):
+    forgotten = tmp_path / "forgotten.json"
+    monkeypatch.setattr(apps, "_forgotten_path", lambda: forgotten)
+    apps.forget_application("excel")
+    with pytest.raises(PreconditionError, match="asked me to forget Excel"):
+        plan_open(str(docs / "budget.xlsx"), "excel")
 
 
 @pytest.mark.parametrize("name", ["setup.exe", "run.bat", "x.ps1", "s.vbs", "link.lnk", "a.py"])
@@ -315,6 +331,190 @@ def test_neighbours_keep_their_own_requests(registry):
         ("create a new folder called Projects on my desktop", "fs.make_folder"),
     ):
         assert Resolver(registry).resolve(text, None).capability.id == expected
+
+
+# ------------------------------------------------------------------ the live catalog (2026-10-05)
+@pytest.fixture
+def fake_catalog(monkeypatch):
+    """One application the registry and curated list both know nothing about."""
+    exe = Path("C:/Apps/Spotify/Spotify.exe")
+    spotify = apps.InstalledApp("Spotify", exe, "start_menu")
+    monkeypatch.setattr(apps, "installed_applications", lambda: {"spotify": spotify})
+    return spotify
+
+
+def test_normalise_name_folds_case_and_punctuation():
+    exe_name = apps._normalise_name("visual-studio-code.exe")
+    assert apps._normalise_name("Visual Studio Code") == exe_name
+    assert apps._normalise_name("7-Zip") == "7zip"
+
+
+def test_installed_applications_merges_both_sources_start_menu_wins_the_label(tmp_path):
+    app_paths = {"code": apps.InstalledApp("code", Path("C:/code.exe"), "app_paths")}
+    start_menu = {
+        "code": apps.InstalledApp("Visual Studio Code", Path("C:/code.exe"), "start_menu"),
+        "slack": apps.InstalledApp("Slack", Path("C:/slack.exe"), "start_menu"),
+    }
+    merged = _real_installed_applications(
+        app_paths=lambda: app_paths,
+        start_menu=lambda: start_menu,
+        cache_path=tmp_path / "catalog_cache.json",
+    )
+    assert merged["code"].label == "Visual Studio Code"
+    assert merged["slack"].label == "Slack"
+
+
+def test_installed_applications_is_cached_until_it_is_stale(tmp_path):
+    cache_path = tmp_path / "catalog_cache.json"
+    calls = {"app_paths": 0, "start_menu": 0}
+
+    def app_paths():
+        calls["app_paths"] += 1
+        return {"code": apps.InstalledApp("Code", Path("C:/code.exe"), "app_paths")}
+
+    first = _real_installed_applications(
+        app_paths=app_paths, start_menu=lambda: {}, cache_path=cache_path
+    )
+    second = _real_installed_applications(
+        app_paths=app_paths, start_menu=lambda: {}, cache_path=cache_path
+    )
+    assert first == second and calls["app_paths"] == 1  # the second call was served from disk
+
+    stale = _real_installed_applications(
+        app_paths=app_paths, start_menu=lambda: {}, cache_path=cache_path, max_age_s=0
+    )
+    assert stale == first and calls["app_paths"] == 2  # max_age_s=0 forces a fresh scan
+
+
+def test_resolve_application_name_is_exact_only_no_fuzzy_match(fake_catalog):
+    assert apps.resolve_application_name("spotify") == "spotify"
+    assert apps.resolve_application_name("Spotify") == "spotify"
+    assert apps.resolve_application_name("excel") == "excel"
+    assert apps.resolve_application_name("spot") is None  # no partial match
+    assert apps.resolve_application_name("spotify music") is None  # no fuzzy match
+    assert apps.resolve_application_name("") is None
+
+
+def test_application_path_checks_curated_before_live(monkeypatch, fake_catalog):
+    curated = Path("C:/Office/EXCEL.EXE")
+    monkeypatch.setattr(apps, "_curated_application_path", lambda key: curated)
+    assert apps.application_path("excel") == curated
+    assert apps.application_path("spotify") == fake_catalog.executable
+    assert apps.application_path("nothing") is None
+
+
+def test_application_label_and_handles_for_a_live_only_application(fake_catalog):
+    label, handles = apps.application_label_and_handles("spotify")
+    assert label == "Spotify" and handles is None  # no restriction known: trust the word
+
+
+# ------------------------------------------------------------------ "forget about" an application
+def test_forgetting_and_unforgetting_round_trips(tmp_path):
+    path = tmp_path / "forgotten.json"
+    assert apps.forgotten_apps(path) == set()
+    apps.forget_application("excel", path)
+    assert apps.forgotten_apps(path) == {"excel"}
+    apps.forget_application("word", path)
+    assert apps.forgotten_apps(path) == {"excel", "word"}
+    apps.unforget_application("excel", path)
+    assert apps.forgotten_apps(path) == {"word"}
+
+
+def test_a_missing_or_corrupt_forgotten_file_is_simply_empty(tmp_path):
+    assert apps.forgotten_apps(tmp_path / "nope.json") == set()
+    corrupt = tmp_path / "bad.json"
+    corrupt.write_text("not json", encoding="utf-8")
+    assert apps.forgotten_apps(corrupt) == set()
+
+
+def test_plan_forget_and_its_already_cases(tmp_path, monkeypatch):
+    forgotten = tmp_path / "forgotten.json"
+    monkeypatch.setattr(apps, "_forgotten_path", lambda: forgotten)
+    plan = apps.plan_forget("excel")
+    assert plan.label == "Excel" and not plan.restore and not plan.already
+    apps.forget_app.apply(plan, journal=None, trace_id="t1")
+    assert apps.forgotten_apps(forgotten) == {"excel"}
+
+    again = apps.plan_forget("excel")
+    assert again.already  # forgetting it twice is a no-op, not an error
+
+    restore = apps.plan_forget("excel", restore=True)
+    assert restore.restore and not restore.already
+    apps.forget_app.apply(restore, journal=None, trace_id="t2")
+    assert apps.forgotten_apps(forgotten) == set()
+
+
+def test_plan_forget_requires_a_named_application():
+    with pytest.raises(PreconditionError, match="say which application"):
+        apps.plan_forget("none")
+
+
+def test_allow_action_always_restores(tmp_path, monkeypatch):
+    forgotten = tmp_path / "forgotten.json"
+    monkeypatch.setattr(apps, "_forgotten_path", lambda: forgotten)
+    apps.forget_application("word", forgotten)
+    plan = apps.allow_app.plan(application="word")
+    assert plan.restore is True
+    apps.allow_app.apply(plan, journal=None, trace_id="t1")
+    assert apps.forgotten_apps(forgotten) == set()
+
+
+def test_forget_took_effect_check_reads_the_file_back(tmp_path, monkeypatch):
+    from vesper.verify.checks.actions import forget_took_effect
+
+    forgotten = tmp_path / "forgotten.json"
+    monkeypatch.setattr(apps, "_forgotten_path", lambda: forgotten)
+    apps.forget_application("excel", forgotten)
+    good = forget_took_effect(
+        {"application": "excel", "restored": False, "already": False}, {}, None
+    )
+    assert good.passed
+    bad = forget_took_effect({"application": "excel", "restored": True, "already": False}, {}, None)
+    assert not bad.passed and "still on the forgotten list" in bad.reason
+
+
+# ------------------------------------------------------------------ app_name_in_request
+def test_app_name_extraction_finds_a_live_catalog_application(registry, fake_catalog):
+    extraction = extract(registry.get("app.open"), "launch spotify")
+    assert extraction.params == {"application": "spotify"}
+
+
+def test_app_name_extraction_is_exact_no_substring_match(registry, fake_catalog):
+    extraction = extract(registry.get("app.open"), "launch spot")
+    assert "application" not in extraction.params
+
+
+@pytest.fixture(scope="module")
+def fake_embed_registry():
+    """app.forget/app.allow have no trigger (a dynamic catalog cannot be a static regex),
+    so dispatching them is tested through embedding, the same way gh.repo_info's own
+    intent.needs test is (test_tool_lookup.py): a deterministic word-overlap embedder, fast
+    and exact, standing in for bge-small (which `vesper eval` exercises for real)."""
+    from test_request_path import RealisticEmbedder
+
+    embedder = RealisticEmbedder()
+    return Registry.load(embedder=embedder), embedder.embed
+
+
+def test_forget_dispatches_and_extracts_the_application(fake_embed_registry, fake_catalog):
+    registry, embed = fake_embed_registry
+    text = "forget about spotify"
+    resolution = Resolver(registry).resolve(text, embed([text])[0])
+    assert resolution.verdict is Verdict.DISPATCH and resolution.capability.id == "app.forget"
+    extraction = extract(registry.get("app.forget"), text)
+    assert extraction.params == {"application": "spotify"}
+
+
+def test_allow_dispatches_and_extracts_the_application(fake_embed_registry, fake_catalog):
+    registry, embed = fake_embed_registry
+    text = "add spotify back"
+    resolution = Resolver(registry).resolve(text, embed([text])[0])
+    assert resolution.verdict is Verdict.DISPATCH and resolution.capability.id == "app.allow"
+
+
+def test_forget_is_not_offered_without_a_real_application_named(registry):
+    resolution = Resolver(registry).resolve("forget about my exam tomorrow", None)
+    assert resolution.capability is None or resolution.capability.id != "app.forget"
 
 
 # ------------------------------------------------------------------ this machine

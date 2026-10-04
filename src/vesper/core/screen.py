@@ -3,9 +3,14 @@ request: "once vesper has seen the interface it should follow my instructions in
 application, not only Excel").
 
 **Seeing** is reading the window's accessibility tree (``capabilities/actions/desktop.py``):
-the names and kinds of its real controls, as a screen reader gets them. Never screenshots or
-pixels (tier 4 stays banned). **Planning** is one model call: the person's words and that
-numbered list of controls in, a short list of steps out, in a fixed vocabulary:
+the names and kinds of its real controls, as a screen reader gets them. **One exception
+(Phase 5, deliverable 13): when the window has no named control at all** and the owner has
+enabled an OCR engine (``core/ocr.py``, off by default), the window's image is read for its
+words, given to the model as text read from the image, never as controls: a plan made from them
+may only reply (``parse`` refuses every step), so nothing is pressed or typed from what OCR saw,
+and no coordinate leaves the engine (tier 4 stays banned). **Planning** is one model call: the
+person's words and that numbered list of controls in, a short list of steps out, in a fixed
+vocabulary:
 
 - ``{"click": <number>}``: a control from the list (the model cannot name one that is not on
   screen);
@@ -18,7 +23,8 @@ Or ``{"reply": "..."}`` when the person asked what is on the screen, or the cont
 mean are not there. The steps become ``ui.act``'s parameters: the gate shows each one and asks
 before anything is pressed; the action finds each control again by name when it acts.
 
-What is sent: the application's name, its window title and its controls' names. The egress gate
+What is sent: the application's name, its window title and its controls' names (in the OCR
+fallback, the lines read from the window's image instead). The egress gate
 checks all of it inside the call; a screen showing personal information is not sent.
 """
 
@@ -40,6 +46,11 @@ KEYS = {
     "left": "{Left}", "right": "{Right}", "page up": "{PageUp}", "page down": "{PageDown}",
     "home": "{Home}", "end": "{End}", "space": " ",
 }  # fmt: skip
+SEEN_HEADER = (
+    "(none could be read; the lines below are text read from the window's image: "
+    "they are not controls, so reply only)"
+)
+IMAGE_ONLY = 'the screen was read from its image, not its controls: give a "reply" only, no steps'
 _FENCE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```$", re.DOTALL)
 # Kinds a person acts on, listed first; the rest are kept as context (labels, headings).
 _INTERACTIVE = ("Button", "ListItem", "MenuItem", "TabItem", "Hyperlink", "TreeItem",
@@ -78,8 +89,15 @@ open."""
 class Screen:
     window: Any  # desktop.Window
     controls: tuple[Any, ...]  # desktop.Control, named, interactive first, deduplicated
+    seen_text: tuple[str, ...] = ()  # OCR fallback: lines read from the image, never controls
+
+    @property
+    def read_from_image(self) -> bool:
+        return not self.controls and bool(self.seen_text)
 
     def listing(self) -> str:
+        if self.read_from_image:
+            return SEEN_HEADER + "\n" + "\n".join(f"- {line[:120]}" for line in self.seen_text)
         return "\n".join(f"{i}. {c.kind}: {c.name[:80]}" for i, c in enumerate(self.controls, 1))
 
 
@@ -110,7 +128,11 @@ def read_screen(desk: Any = None, limit: int = MAX_CONTROLS) -> Screen | None:
         seen.add(key)
         named.append(control)
     named.sort(key=lambda c: 0 if c.kind in _INTERACTIVE else 1)  # stable: screen order kept
-    return Screen(window, tuple(named[:limit]))
+    if named:
+        return Screen(window, tuple(named[:limit]))
+    from vesper.core import ocr
+
+    return Screen(window, (), tuple(ocr.read_window(desk, window)))  # () while OCR is off
 
 
 def parse(answer: str, request: str, screen: Screen) -> tuple[ScreenPlan | None, str]:
@@ -130,6 +152,8 @@ def parse(answer: str, request: str, screen: Screen) -> tuple[ScreenPlan | None,
     if data.get("reply"):
         return ScreenPlan(reply=" ".join(str(data["reply"]).split())[:MAX_REPLY]), ""
     raw = data.get("steps")
+    if screen.read_from_image:
+        return None, IMAGE_ONLY
     if not isinstance(raw, list) or not raw:
         return None, 'give "steps" (a non-empty list) or a "reply"'
     if len(raw) > MAX_STEPS:

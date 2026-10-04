@@ -66,6 +66,9 @@ class DeletionReport:
     derived_slice_entries: list[str] = field(default_factory=list)  # committed paraphrases
     snapshots_pruned: list[Path] = field(default_factory=list)
     snapshot_taken: Path | None = None
+    library: list[Path] = field(default_factory=list)  # corpus library folders (Phase 5)
+    facts: int = 0  # remembered facts the deleted requests wrote (memory/facts.py, Phase 5)
+    corpus_chunks: int = 0  # chunks of those folders taken out of the corpus index
 
 
 # ------------------------------------------------------------------ what is due
@@ -194,9 +197,11 @@ def purge(
     key: Any = None,
     trash: Callable[[str], None],
     take_snapshot: Callable[[], Path] | None = None,
+    facts_path: Path | None = None,
 ) -> DeletionReport:
     """Delete what is past retention (or older than ``before``) from the store and every
-    snapshot; prune old run folders and snapshots. Snapshots the store first."""
+    snapshot; prune old run folders and snapshots. Snapshots the store first. Facts the deleted
+    requests asked to be remembered go too (Phase 5)."""
     now = time.time() if now is None else now
     report = DeletionReport()
     counts, due = plan_purge(store, now=now, before=before, key=key)
@@ -204,11 +209,22 @@ def purge(
     conn = db.connect(store, key)
     try:
         ids = tree(conn, [i for group in due.values() for i in group])
+        outputs = [
+            row[0]
+            for start in range(0, len(ids), 500)
+            for row in conn.execute(
+                "SELECT output_text FROM traces WHERE id IN ("  # noqa: S608 - placeholders
+                + ", ".join("?" for _ in ids[start : start + 500])
+                + ")",
+                ids[start : start + 500],
+            )
+        ]
         report.rows = delete_rows(conn, ids) if ids else 0
     finally:
         conn.close()
     report.requests = sum(counts.values())
     report.by_class = counts
+    report.facts = _remove_facts(facts_path, _fact_ids(outputs), key)
     _apply_to_snapshots(backups, ids, key, report)
     _prune_snapshots(backups, now, report.snapshot_taken, trash, report)
     _prune_runs(runs_root, now, trash, report)
@@ -228,8 +244,15 @@ def forget(
     trash: Callable[[str], None],
     take_snapshot: Callable[[], Path] | None = None,
     derived_sources: Iterable[Path] = (),
+    corpus_path: Path | None = None,
+    library_root: Path | None = None,
+    facts_path: Path | None = None,
 ) -> DeletionReport:
-    """Forget one request, everywhere vesper keeps anything derived from it."""
+    """Forget one request, everywhere vesper keeps anything derived from it.
+
+    Phase 5: a file vesper made for the request and kept in the corpus library
+    (``memory/corpus/library.py``) goes too, with its chunks in the corpus index.
+    """
     report = DeletionReport()
     conn = db.connect(store, key)
     try:
@@ -242,6 +265,7 @@ def forget(
         ).fetchall()
         run_ids = {m for row in rows for value in row[2:] if value for m in _RUN_ID.findall(value)}
         hashes = {row[1] for row in rows if row[1]}
+        fact_ids = _fact_ids([row[2] for row in rows])
         report.snapshot_taken = take_snapshot() if take_snapshot is not None else None
         report.rows = delete_rows(conn, ids)
     finally:
@@ -255,6 +279,18 @@ def forget(
             report.runs.append(folder)
     if journal is not None:
         report.journal_entries = journal.forget(root)
+    report.facts = _remove_facts(facts_path, fact_ids, key)
+    if library_root is not None:
+        from vesper.memory.corpus.library import forget as forget_library
+
+        report.library = forget_library([root], root=library_root, trash=trash)
+        if report.library and corpus_path is not None and Path(corpus_path).is_file():
+            from vesper.memory.corpus.store import CorpusStore
+
+            corpus_key = key if db.is_encrypted(corpus_path) else None
+            with CorpusStore(corpus_path, key=corpus_key) as corpus:
+                for folder in report.library:
+                    report.corpus_chunks += corpus.remove_under(folder.resolve())[1]
     needles = set(ids) | hashes
     # Committed paraphrases are found through the private source maps, so read those
     # before the mentions are removed from them.
@@ -267,6 +303,22 @@ def forget(
                 if removed:
                     report.private_mentions[str(path)] = removed
     return report
+
+
+def _fact_ids(outputs: list[Any]) -> list[int]:
+    from vesper.memory.facts import fact_ids_in
+
+    return fact_ids_in(outputs)
+
+
+def _remove_facts(facts_path: Path | None, fact_ids: list[int], key: Any) -> int:
+    """Remembered facts written by deleted requests go with them (Phase 5)."""
+    if facts_path is None or not fact_ids or not Path(facts_path).is_file():
+        return 0
+    from vesper.memory.facts import FactStore
+
+    with FactStore(facts_path, key=key if db.is_encrypted(facts_path) else None) as store:
+        return store.remove(fact_ids)
 
 
 def _root(conn: Any, prefix: str) -> str:

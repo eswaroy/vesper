@@ -174,8 +174,12 @@ def _answer_with_model(
     store: TraceStore,
     gate: EgressGate,
     spoken: bool = False,
+    remembered: Sequence[str] = (),
 ) -> ModelAnswer:
     """Stages 11 (cost), 13 (the cascade) and 16 (outcome) of a model answer, into ``record``.
+
+    ``remembered``: facts the person asked vesper to keep that are near this question
+    (``memory/facts.py``), added as context after the persona, never mixed into their words.
 
     Shared by `vesper ask` and the router's model route, so a model answer means the same
     thing whichever door it came through. The record's ``propensity`` is multiplied by the
@@ -206,6 +210,10 @@ def _answer_with_model(
                                             {"role": "user", "content": text})  # fmt: skip
     if spoken:  # read aloud: short, plain sentences (2026-10-03)
         messages = (messages[0], {"role": "system", "content": SPOKEN_ANSWER}, messages[1])
+    if remembered:  # Phase 5: what the person asked to be remembered, labelled as such
+        kept = "\n".join(f"- {fact}" for fact in remembered)
+        note = {"role": "system", "content": f"{REMEMBERED_INTRO}\n{kept}"}
+        messages = (*messages[:-1], note, messages[-1])
     cascade: CascadeResult | None = None
     status: Status = "failed"
     cost_check: CostCheck | None = None
@@ -367,15 +375,21 @@ def model_call_records(
     return [row, *calls]
 
 
-def _model_runtime(answerer: ModelAnswerer | None, gate: EgressGate, store: TraceStore) -> Any:
-    """The model runtime a MODEL capability or step needs; None with no model available."""
+def _model_runtime(
+    answerer: ModelAnswerer | None,
+    gate: EgressGate,
+    store: TraceStore,
+    rungs: Sequence[ProviderConfig] | None = None,
+) -> Any:
+    """The model runtime a MODEL capability or step needs; None with no model available.
+    ``rungs`` narrows the ladder (a grounded answer from local-only excerpts: the local rung)."""
     if answerer is None:
         return None
     from vesper.core.model_registry import ladder
     from vesper.core.model_runtime import ModelRuntime
 
     return ModelRuntime(
-        ladder=answerer.providers or ladder(), vault=answerer.vault, gate=gate,
+        ladder=rungs or answerer.providers or ladder(), vault=answerer.vault, gate=gate,
         client=answerer.client, governor=answerer.governor or Governor(store.spend_since),
         breaker=answerer.breaker or TraceBreaker(store.recent_provider_attempts),
     )  # fmt: skip
@@ -593,6 +607,10 @@ def _spoken(entry_point: str) -> bool:
 
 
 NEAR = 0.70  # a typed question this far from every capability goes straight to a model
+REMEMBERED_INTRO = (
+    "The person asked you to remember these facts about them. Use them only where they bear "
+    "on the question; never mention them otherwise:"
+)
 
 
 def _worth_reading(route: Any, resolution: Any, entry_point: str) -> bool:
@@ -672,8 +690,11 @@ def _understand(
                           calls=calls)  # fmt: skip
     if found.kind in ("chat", "wish"):
         wish = found.kind == "wish"
+        # "what can you do" is answered by a rule, never a model (interpreter.py, 2026-10-03):
+        # say which one actually answered, honestly, rather than always naming the model.
+        by = "a model" if found.call is not None else "a rule"
         next_route = RouteDecision(Route.WISH if wish else Route.MODEL,
-                                   f"read by a model: {found.kind}")  # fmt: skip
+                                   f"read by {by}: {found.kind}")  # fmt: skip
         return Understood(resolution, next_route, detail, {}, found.reply, answered=not wish,
                           calls=calls)  # fmt: skip
     if found.kind != "screen":
@@ -690,9 +711,15 @@ def _understand(
     plan = seeing.plan_screen(text, screen, runtime)
     if plan.call is not None:
         calls.append((f"screen@{seeing.PROMPT_VERSION}", plan.call, plan.duration_ms,
-                      {"controls": len(screen.controls), "steps": len(plan.steps)}))  # fmt: skip
+                      {"controls": len(screen.controls), "steps": len(plan.steps),
+                       "ocr_lines": len(screen.seen_text)}))  # fmt: skip
     detail["screen"] = {"app": screen.window.app, "controls": len(screen.controls),
-                        "steps": len(plan.steps), "replied": bool(plan.reply)}  # fmt: skip
+                        "ocr_lines": len(screen.seen_text), "steps": len(plan.steps),
+                        "replied": bool(plan.reply)}  # fmt: skip
+    if plan.steps and screen.read_from_image:  # parse refuses these; never act from OCR's words
+        plan = seeing.ScreenPlan(call=plan.call, duration_ms=plan.duration_ms,
+                                 problem="only its image could be read, not its controls, and "
+                                         "vesper never acts from an image")  # fmt: skip
     if plan.reply:
         return Understood(resolution, talk, detail, {}, plan.reply, answered=True, calls=calls)
     if not plan.steps:
@@ -757,6 +784,7 @@ class RequestOutcome:
     references: tuple[Any, ...] = ()  # core.session.Binding: values taken from the session
     job: Any = None  # jobs.queue.Job, when the work was queued rather than run here
     reply: str | None = None  # a model's sentence for the person (core/interpreter.py)
+    grounded: Any = None  # core.grounded.GroundedAnswer: answered from the owner's files
 
 
 def run_request(
@@ -787,6 +815,9 @@ def run_request(
     understand: bool = False,
     app_reader: Callable[[], str] | None = None,
     screen_reader: Callable[[], Any] | None = None,
+    corpus: Any = None,
+    offline: bool | None = None,
+    facts: Any = None,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
 
@@ -822,6 +853,19 @@ def run_request(
     the application in front (``core/screen.py`` plans in its controls; ``ui.act`` carries it
     out after the gate). Only NORMAL words, never on a dry run, never for a trigger or "do it
     again". ``app_reader`` and ``screen_reader`` replace the desktop for the tests.
+
+    ``corpus`` (``core/grounded.Corpus``, Phase 5): on the model route, the question's own
+    vector searches the owner's indexed files; when the necessity gate lets it through, a
+    verified answer citing the excerpts is given instead of a plain one (never from the cache),
+    and a "not in your files" falls back to the plain answer.
+
+    ``facts`` (Phase 5, ``memory/facts.FactStore``): on the model route, facts the person asked
+    vesper to remember that are near the question are added as context (NORMAL ones only), and
+    "what do you remember" is answered from them by a rule.
+
+    ``offline`` (Phase 5, ``core/network.py``): True forces offline mode, None asks Windows.
+    Offline, capabilities that need the network are not offered (the resolver says when one
+    fit best), no model reads the request, and a model answer goes to the local model only.
     """
     if deliver_to is not None and journal is None:
         raise ValueError("delivering files needs the undo journal: every copy must be undoable")
@@ -852,6 +896,12 @@ def run_request(
     record.retention_class = RetentionClass(sensitivity.level.value)
     record.raw_text = sensitivity.mask_critical(text)
     sensitivity_detail: dict[str, Any] = sensitivity.as_trace_detail()
+    offline_why = "forced" if offline else None  # --offline, or what Windows says
+    if offline is None:
+        from vesper.core import network
+
+        offline = network.offline_now()
+        offline_why = "detected" if offline else None
 
     # The reference ladder (core/session.py) reads the session's earlier rows, so they must be
     # on disk first: flushed only when the words point back at something (a regex, < 0.1 ms).
@@ -904,7 +954,9 @@ def run_request(
         reads = understand and answerer is not None and not dry_run
         if reads and disambiguator is not None:
             resolver = Resolver(registry)
-        resolution = resolver.resolve(text, vector, sensitivity=sensitivity.level)
+        resolution = resolver.resolve(
+            text, vector, sensitivity=sensitivity.level, offline=bool(offline)
+        )
     record.add_stage_latency("6_resolution", (time.perf_counter() - stage) * 1000)
     for name, value in resolution.as_trace_fields().items():
         setattr(record, name, value)
@@ -941,6 +993,7 @@ def run_request(
     if (
         understand
         and answerer is not None
+        and not offline
         and not dry_run
         and preset is None
         and repeat is None
@@ -962,7 +1015,9 @@ def run_request(
         elif resolution.verdict is Verdict.CLARIFY and disambiguator is not None:
             # Nothing usable from the model: the person picks, exactly as before.
             resolver = Resolver(registry, disambiguator=disambiguator)
-            resolution = resolver.resolve(text, vector, sensitivity=sensitivity.level)
+            resolution = resolver.resolve(
+                text, vector, sensitivity=sensitivity.level, offline=bool(offline)
+            )
             for name, value in resolution.as_trace_fields().items():
                 setattr(record, name, value)
             route = decide_route(resolution, words)
@@ -980,6 +1035,16 @@ def run_request(
     }
     if preset is not None:
         record.decision_detail["trigger"] = dict(preset.detail)
+    if offline:
+        record.decision_detail["offline"] = offline_why
+        if answerer is not None:
+            # Offline, only the model on this machine can answer: no wait on a hosted rung.
+            from dataclasses import replace as _replace
+
+            from vesper.core.model_registry import ladder
+
+            local = [p for p in (answerer.providers or ladder()) if p.tier is Tier.LOCAL]
+            answerer = _replace(answerer, providers=local) if local else None
     if understood is not None:
         record.decision_detail |= understood.detail
     model_answer: ModelAnswer | None = None
@@ -994,6 +1059,12 @@ def run_request(
     side_effect_extra: dict[str, Any] = {}  # a composite's mid-chain gates (ACTION steps)
     declined_step: str | None = None  # a composite's ACTION step the person did not approve
     queued: Any = None  # jobs.queue.Job, when the work went to the queue
+    grounded_answer: Any = None  # core.grounded.GroundedAnswer, from the owner's files
+    extra_rows: list[TraceRecord] = []  # child rows of helper model calls (a grounded answer)
+    recall_reply: str | None = None  # "what do you remember": the facts, by a rule
+    remembered: list[str] = []  # facts near this question, added to a model's context
+    if facts is not None and route.route is Route.MODEL and answerer is not None and not dry_run:
+        remembered = _remembered(facts, vector, embedder, record)
     if isinstance(repeat, str):
         status, question = "needs_input", repeat
 
@@ -1238,11 +1309,36 @@ def run_request(
     elif route.route is Route.MODEL and dry_run:
         status = "dry_run"
         reason = "dry run: a model would answer this (" + route.reason + ")"
+    elif route.route is Route.MODEL and facts is not None and _asks_what_is_remembered(text):
+        status = "answered"  # by a rule over the fact store: no model
+        recall_reply = _recall(facts, record)
+    elif (
+        route.route is Route.MODEL
+        and answerer is not None
+        and (
+            grounded_answer := _ground(
+                text,
+                vector,
+                record,
+                corpus,
+                answerer,
+                egress_gate,
+                store,
+                entry_point,
+                extra_rows,
+                remembered,
+            )
+        )
+        is not None
+    ):
+        status = "answered"  # from the owner's files: never cached, never served from cache
     elif route.route is Route.MODEL and answerer is not None:
         # Stage 2: the answer cache, consulted only once the route is a model's, so an earlier
         # answer can never stand in for a tool. A hit is served, traced and never re-asked.
         lookup = None
-        if cache is not None and sensitivity.level.value == "NORMAL":
+        # An answer built on remembered facts depends on them: never served from, or into, the
+        # cache (a fact forgotten later must not survive in an answer served again).
+        if cache is not None and sensitivity.level.value == "NORMAL" and not remembered:
             bypass = (
                 "fresh: asked to skip the cache"
                 if fresh
@@ -1258,11 +1354,12 @@ def run_request(
         else:
             model_answer = _answer_with_model(
                 record, text, sensitivity, answerer, store, egress_gate,
-                spoken=_spoken(entry_point),
+                spoken=_spoken(entry_point), remembered=remembered,
             )  # fmt: skip
             status = model_answer.status
             reason = record.outcome_reason
-            if cache is not None and status == "answered" and sensitivity.level.value == "NORMAL":
+            cacheable = sensitivity.level.value == "NORMAL" and not remembered
+            if cache is not None and status == "answered" and cacheable:
                 cache.remember(record.id, vector)  # servable by meaning later this session
         if lookup is not None:
             record.plan_json = (
@@ -1270,6 +1367,8 @@ def run_request(
                 | {"cache": lookup.as_trace_detail()}
                 | (lookup.hit.as_plan() if lookup.hit else {})
             )
+    elif route.route is Route.MODEL and offline:
+        reason = "vesper is offline, and no model on this machine is available to answer"
     elif route.route is Route.MODEL:
         reason = f"a model would answer this, but none is available here ({resolution.reason})"
     else:
@@ -1312,6 +1411,8 @@ def run_request(
         writer.submit(delivery_record)
     for row in extraction_rows:
         writer.submit(row)
+    for row in extra_rows:
+        writer.submit(row)
     for executed, call, duration_ms, params in understood.calls if understood else ():
         for row in model_call_records(record, executed=executed, call=call,
                                       duration_ms=duration_ms, params=params):  # fmt: skip
@@ -1332,8 +1433,107 @@ def run_request(
         model_answer,
         references,
         queued,
-        understood.reply if understood is not None else None,
+        understood.reply if understood is not None else recall_reply,
+        grounded_answer,
     )
+
+
+def _asks_what_is_remembered(text: str) -> bool:
+    from vesper.memory.facts import RECALL
+
+    return RECALL.match(text) is not None
+
+
+def _recall(facts: Any, record: TraceRecord) -> str:
+    """Every fact kept, numbered: a rule over the store, never a model's account of it."""
+    kept = facts.all()
+    record.decision_detail["facts"] = {"recalled": len(kept)}
+    record.decision_detail["route_reason"] = "what you asked me to remember: a rule, no model"
+    if not kept:
+        reply = 'Nothing yet. Say "remember that ..." and I will keep it.'
+    else:
+        lines = [f"{fact.id}. {fact.text}" for fact in kept]
+        reply = "You asked me to remember:" + "".join(f" {line};" for line in lines)
+        reply = reply.rstrip(";") + ". (vesper memory forget N removes one.)"
+    record.output_text = record.output_preview = reply
+    record.output_hash = hashlib.sha256(reply.encode("utf-8")).hexdigest()
+    return reply
+
+
+def _remembered(facts: Any, vector: Any, embedder: Any, record: TraceRecord) -> list[str]:
+    """Facts near the question, NORMAL ones only (the rest never go to a hosted model)."""
+    try:
+        near = facts.relevant(vector, getattr(embedder, "model_name", ""))
+    except Exception:  # noqa: BLE001 - a memory problem never stops an answer
+        return []
+    if not near:
+        return []
+    shared = [fact for fact, _ in near if fact.sensitivity == "NORMAL"]
+    record.decision_detail["facts"] = {
+        "surfaced": [fact.id for fact in shared],
+        "withheld": len(near) - len(shared),
+        "similarity": [round(score, 3) for _, score in near],
+    }
+    return [fact.text for fact in shared]
+
+
+def _ground(
+    text: str, vector: Any, record: TraceRecord, corpus: Any, answerer: ModelAnswerer,
+    gate: EgressGate, store: TraceStore, entry_point: str, rows: list[TraceRecord],
+    remembered: Sequence[str] = (),
+) -> Any:  # fmt: skip
+    """Stage 7 on the model route (Phase 5): the owner's files, when they have something to
+    say. Returns the GroundedAnswer shown, or None for the ordinary answer (no corpus, the gate
+    said no, or the files did not hold it). Retrieval and the call are traced either way."""
+    if corpus is None:
+        return None
+    from vesper.core import grounded
+    from vesper.core.model_registry import ladder
+    from vesper.memory.corpus.context import PROMPT_VERSION
+
+    stage = time.perf_counter()
+    try:
+        grounding = corpus.ground(text, vector)
+    except Exception as error:  # noqa: BLE001 - the files are a help, never a reason to fail
+        record.decision_detail["corpus"] = {"error": type(error).__name__}
+        return None
+    record.add_stage_latency("7_retrieval", (time.perf_counter() - stage) * 1000)
+    record.decision_detail["corpus"] = grounding.as_trace_detail()
+    if not grounding.use:
+        return None
+    found = grounded.answer(
+        text, grounding, providers=answerer.providers or ladder(),
+        runtime_for=lambda rungs: _model_runtime(answerer, gate, store, rungs),
+        preamble=_with_remembered(PERSONA, remembered),
+        spoken=SPOKEN_ANSWER if _spoken(entry_point) else None,
+    )  # fmt: skip
+    record.add_stage_latency("13_grounded", found.duration_ms)
+    record.decision_detail["corpus"]["answer"] = found.as_trace_detail()
+    if found.call is not None:
+        rows.extend(model_call_records(
+            record, executed=f"grounded@{PROMPT_VERSION}", call=found.call,
+            duration_ms=found.duration_ms,
+            params={"excerpts": len(found.assembled.used) if found.assembled else 0,
+                    "status": found.status, "local": found.local},
+        ))  # fmt: skip
+    if found.status != "answered":
+        return None
+    shown = grounded.render(found)
+    answerer.on_text(shown + "\n")
+    config = found.call.result.config
+    record.executed, record.tier = config.executed_id, config.tier
+    record.output_text = record.output_preview = shown
+    record.output_hash = hashlib.sha256(shown.encode("utf-8")).hexdigest()
+    record.plan_json = {"corpus": {"sources": [hit.chunk_id for hit in found.sources]}}
+    return found
+
+
+def _with_remembered(preamble: str, remembered: Sequence[str]) -> str:
+    if not remembered:
+        return preamble
+    newline = chr(10)
+    kept = newline.join(f"- {fact}" for fact in remembered)
+    return f"{preamble}{newline}{newline}{REMEMBERED_INTRO}{newline}{kept}"
 
 
 def _deliver_outputs(

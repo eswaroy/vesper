@@ -1,0 +1,79 @@
+# app.forget — stop vesper from opening a named application, until told otherwise.
+# 2026-10-03, the owner's "if i say to forget about an application it should delete or
+# forget about that application completely." A small, explicit, reversible denylist
+# (apps.forgotten_apps, data/apps/forgotten.json): nothing about the application itself
+# changes, and app.open checks the list before anything else. The reverse is app.allow.
+id: app.forget
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Stop vesper from opening a named, installed application until told to allow it again
+  mood: instruction
+  # Offered only when the words name an application the catalog actually knows — never a
+  # bare "forget" (which, typed at the prompt, is as likely to mean something else entirely).
+  needs: [application]
+  examples:
+    - forget about spotify
+    - forget spotify
+    - please forget about discord
+    - vesper, forget notepad
+    - don't let vesper open excel anymore
+  triggers:
+    # The shape alone ("forget about <anything>"), never an enumerated name: intent.needs
+    # (above) still excludes anything the catalog cannot resolve, trigger or not (checked
+    # in core/resolver.py before a fired trigger is trusted), so "forget about my exam
+    # tomorrow" is never offered even though this regex matches its shape.
+    - regex: '^\s*(?:vesper,?\s+)?(?:please\s+)?forget\s+(?:about\s+)?[\w .''&-]{1,40}\s*[.!]?\s*$'
+  anti_examples:
+    - forget my last request
+    - forget everything we talked about
+    - forget about my exam tomorrow
+    - close excel
+    - open spotify
+
+input_schema:
+  type: object
+  required: [application]
+  properties:
+    application:
+      type: string
+      source: app_name_in_request  # "forget spotify"; two named together is a question
+
+output_schema:
+  type: object
+  properties:
+    application: {type: string}
+    label: {type: string}
+    restored: {type: boolean}
+    already: {type: boolean}
+
+preconditions: []  # resolve_application_name has already checked the name exists
+
+side_effects: FILESYSTEM_WRITE  # vesper's own data/apps/forgotten.json; never the person's files
+reversible: true                # app.allow (or app.open's own refusal message) undoes it
+confirmation: CONFIRM
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-10-03: plan + apply (one JSON read-modify-write), 30 runs against a tmp_path
+# forgotten-list file: p50 2.6 ms, p95 3.2 ms, rounded up to whole milliseconds.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 3
+  latency_ms_p95: 4
+  runs_local: true
+
+verifier:
+  - forget_took_effect
+
+smoke_test:
+  fixture: tests/fixtures/organise_sample
+  expect: {already: false}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.apps:forget_app
+  sandbox: false  # touches vesper's own data file directly; reviewed instead (action-safety)
+  timeout_s: 10

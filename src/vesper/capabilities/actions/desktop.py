@@ -278,6 +278,74 @@ class WindowsDesktop:
                 kernel32.CloseHandle(process)
         return Window(int(handle), buffer.value, exe, int(pid.value))
 
+    def capture(self, window: Window) -> bytes:
+        """The window's image as PNG bytes, for reading its text only (``core/ocr.py``: the
+        screen fallback when UI Automation finds no named control). Never used to act: nothing
+        here returns a position, and nothing that presses or types reads this."""
+        import ctypes
+        from ctypes import wintypes
+
+        import numpy as np
+        import pymupdf
+
+        # Private library objects with declared types: the shared ``windll`` functions return a
+        # 32-bit int by default, which could cut a 64-bit handle short.
+        user32, gdi32 = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
+        user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+        user32.GetWindowDC.argtypes = [wintypes.HWND]
+        user32.GetWindowDC.restype = wintypes.HDC
+        user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+        user32.PrintWindow.argtypes = [wintypes.HWND, wintypes.HDC, wintypes.UINT]
+        gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
+        gdi32.CreateCompatibleDC.restype = wintypes.HDC
+        gdi32.CreateCompatibleBitmap.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+        gdi32.CreateCompatibleBitmap.restype = wintypes.HBITMAP
+        gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+        gdi32.SelectObject.restype = wintypes.HGDIOBJ
+        gdi32.GetDIBits.argtypes = [wintypes.HDC, wintypes.HBITMAP, wintypes.UINT, wintypes.UINT,
+                                    ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT]  # fmt: skip
+        gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+        gdi32.DeleteDC.argtypes = [wintypes.HDC]
+        rect = wintypes.RECT()
+        if not user32.GetWindowRect(window.handle, ctypes.byref(rect)):
+            raise DesktopError(f"{window.describe()} has no size to read")
+        width, height = rect.right - rect.left, rect.bottom - rect.top
+        if width <= 0 or height <= 0 or width * height > 16_000_000:
+            raise DesktopError(f"{window.describe()} cannot be read as an image")
+
+        class BitmapInfoHeader(ctypes.Structure):
+            _fields_ = [  # noqa: RUF012  ctypes reads this class attribute by design
+                ("biSize", wintypes.DWORD), ("biWidth", ctypes.c_long),
+                ("biHeight", ctypes.c_long), ("biPlanes", wintypes.WORD),
+                ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", ctypes.c_long),
+                ("biYPelsPerMeter", ctypes.c_long), ("biClrUsed", wintypes.DWORD),
+                ("biClrImportant", wintypes.DWORD),
+            ]  # fmt: skip
+
+        window_dc = user32.GetWindowDC(window.handle)
+        if not window_dc:
+            raise DesktopError(f"{window.describe()} cannot be read as an image")
+        memory_dc = gdi32.CreateCompatibleDC(window_dc)
+        bitmap = gdi32.CreateCompatibleBitmap(window_dc, width, height)
+        try:
+            if not memory_dc or not bitmap:
+                raise DesktopError(f"{window.describe()} cannot be read as an image")
+            gdi32.SelectObject(memory_dc, bitmap)
+            user32.PrintWindow(window.handle, memory_dc, 2)  # PW_RENDERFULLCONTENT
+            header = BitmapInfoHeader(ctypes.sizeof(BitmapInfoHeader), width, -height, 1, 32, 0)
+            pixels = ctypes.create_string_buffer(width * height * 4)
+            if not gdi32.GetDIBits(memory_dc, bitmap, 0, height, pixels, ctypes.byref(header), 0):
+                raise DesktopError(f"{window.describe()} cannot be read as an image")
+        finally:
+            if bitmap:
+                gdi32.DeleteObject(bitmap)
+            if memory_dc:
+                gdi32.DeleteDC(memory_dc)
+            user32.ReleaseDC(window.handle, window_dc)
+        rgb = np.frombuffer(pixels.raw, np.uint8).reshape(height, width, 4)[:, :, 2::-1]
+        return pymupdf.Pixmap(pymupdf.csRGB, width, height, rgb.tobytes(), 0).tobytes("png")
+
     def controls(self, window: Window, limit: int, budget_s: float = 4.0) -> list[Control]:
         """The window's named controls, depth first. Applications add and remove controls
         while they are read (a browser does it constantly), so an element that vanishes is

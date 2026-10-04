@@ -1,7 +1,11 @@
-# app.open — open a file or folder, or start Excel, Word, PowerPoint or Notepad. Not in the
-# plan's twelve (it was swapped out for env.diagnose_error: zero genuine matches in 4,154
+# app.open — open a file or folder, or start any installed application. Not in the plan's
+# twelve (it was swapped out for env.diagnose_error: zero genuine matches in 4,154
 # questions); brought back on the owner's written decision of 2026-09-25
 # (documents/capability-expansion.md), who also approved flipping the golden entry neg-14.
+# Broadened from "Excel, Word, PowerPoint or Notepad only" to any installed application on
+# 2026-10-03, the owner's "it should be able to open every single application" request —
+# apps.installed_applications reads the registry's App Paths and the Start Menu's own
+# shortcuts, the same records Windows itself uses, so nothing is separately registered.
 #
 # Tier 1, the smallest thing that works: the shell's own "open" for a file or folder, or one
 # explicit application with the file as its argument. Nothing is clicked or typed inside an
@@ -9,12 +13,12 @@
 # macro-enabled Office files, web pages and network locations are refused. APP_STATE, so it
 # always asks (CONFIRM), and it says plainly that vesper undo cannot close a program.
 id: app.open
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 
 intent:
-  description: Open a file or a folder, or start Excel, Word, PowerPoint or Notepad, optionally opening a file in that application
+  description: Open a file or a folder, or start any installed application, optionally opening a file in that application
   # "how do I open a docx file without word" asks for words and opens nothing, so it must
   # not start a program. Offered only when the request contains an instruction.
   mood: instruction
@@ -28,9 +32,16 @@ intent:
     - open my desktop folder
     - open report.pdf
     - open the presentation slides.pptx in powerpoint
+    - launch spotify
+    - open discord
+    - start visual studio code
   triggers:
-    # Only the unmistakable forms, each the whole request: an application by name alone, a
-    # known folder by name, a written path, or "open <something> in <application>".
+    # Only the unmistakable forms, each the whole request: a known folder by name, a written
+    # path, or "open <something> in <application>" naming one of the four curated apps by
+    # name. An arbitrary installed application ("launch spotify") is deliberately not a
+    # trigger — "launch" and "start" are too easily figurative ("launch an investigation") to
+    # fast-path on a word vesper cannot check against the catalog until extraction runs; it
+    # still dispatches through the ordinary embedding match against the examples above.
     - regex: '^\s*(?:please\s+)?(?:open|launch|start)\s+(?:up\s+)?(?:microsoft\s+|ms\s+)?(?:excel|word|powerpoint|notepad)\s*[.!]?\s*$'
     - regex: '^\s*(?:please\s+)?open\s+(?:my|the)\s+(?:downloads|desktop|documents|pictures|music|videos)(?:\s+folder)?\s*[.!]?\s*$'
     - regex: '^\s*(?:please\s+)?open\s+(?:"[A-Za-z]:[\\/][^"]+"|[A-Za-z]:[\\/]\S+)(?:\s+(?:in|with)\s+(?:microsoft\s+|ms\s+)?(?:excel|word|powerpoint|notepad))?\s*[.!]?\s*$'
@@ -47,6 +58,8 @@ intent:
     - install microsoft word
     - run the setup file in my downloads
     - change cell B2 in the spreadsheet to 50
+    - launch an investigation into the delay
+    - start a conversation with the team about deadlines
 
 input_schema:
   type: object
@@ -59,8 +72,10 @@ input_schema:
       default: ""
     application:
       type: string
-      enum: [none, excel, word, powerpoint, notepad]
-      source: choice_in_request  # "in word", "launch excel"; two of them are a question
+      # Not a closed enum: apps.resolve_application_name checks against the curated four
+      # *and* whatever apps.installed_applications finds live, so a name that is not
+      # installed is refused by the plan with the reason, never by this schema.
+      source: app_name_in_request  # "in word", "launch spotify"; two named together are a question
       default: none
 
 output_schema:

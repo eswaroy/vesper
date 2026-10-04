@@ -1,0 +1,72 @@
+# image.ask — answer a question about a picture the person names (Phase 5, Revision 5: "passive
+# image Q&A"). Categorically not the banned vision GUI agent (plan section 34, Category E): it
+# answers in words and never acts; nothing takes its answer as a step. The image is sent only
+# after the person agrees (CONFIRM: asked every time), only to a model that reads images, and
+# its content cannot be checked by the egress gate (it reads text), which the question says.
+id: image.ask
+version: 1.0.0
+class: MODEL
+status: ACTIVE
+
+intent:
+  description: Look at an image file I name and answer my question about what it shows
+  examples:
+    - what is in this screenshot D:/pictures/error.png
+    - read the text in whiteboard.jpg
+    - what does the chart in D:/reports/sales.png show
+    - describe this photo D:/photos/receipt.jpg
+    - what error is shown in screenshot.png
+  anti_examples:
+    - convert this png to a jpg
+    - rename the screenshot by its date
+    - open the image in paint
+    - make a presentation about images
+    - click the button shown in the screenshot
+    - what is image compression
+  triggers:
+    - regex: '(?i)\b(?:what|describe|read|explain|summari[sz]e|tell me)\b.{0,60}\.(?:png|jpe?g|webp)\b'
+  # Anything that would act on what the picture shows is never this (Category E).
+  anti_triggers:
+    - regex: '(?i)\b(?:click|press|tap|type|select|drag|scroll|open)\b'
+
+input_schema:
+  type: object
+  required: [image]
+  properties:
+    image: {type: string, format: file-path, must_exist: true, source: existing_path_in_request}
+    question: {type: string, source: request_text, default: ''}
+
+output_schema:
+  type: object
+  required: [answer, image]
+  properties:
+    answer: {type: string, display: paragraph}
+    image: {type: string, display: hidden}
+
+preconditions:
+  - file_exists: '{image}'
+
+side_effects: NETWORK          # the image and the question go to a hosted model
+reversible: true               # nothing is changed anywhere
+confirmation: CONFIRM          # an image's content cannot be checked: the person says yes each time
+requires_network: true
+egress: vesper.capabilities.models.images:egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-10-04 (handover 4.13): live, Gemini flash-lite, a rendered 14 KB test image, the
+# one-shot command end to end, 5 runs on AC: 1,164-1,814 ms, median 1,433 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1450
+  latency_ms_p95: 1900
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.models.images:ask_image
+  sandbox: false
+  timeout_s: 60

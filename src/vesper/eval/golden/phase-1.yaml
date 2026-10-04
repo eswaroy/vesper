@@ -74,7 +74,33 @@
 # (a how-to about clicking, a request for text phrased with "type", "type" as a noun, a choice
 # asked of a person, a sense of "hit", a new Word document *about* something: doc.compose's).
 # Written before the run. Nothing earlier changed. Not like-for-like with 18.
-version: 19
+# Version 20 (2026-10-03, the owner's "open every single application" request): app.open
+# broadened from the curated four to any installed application (apps.installed_applications,
+# the registry's App Paths and the Start Menu's own shortcuts), and two new ACTIONs,
+# app.forget and app.allow, for the "forget about an application" denylist. Entries for
+# app.forget/app.allow name only the curated four (excel/word/powerpoint/notepad): their
+# gate (intent.needs: [application]) reads the live catalog, which a golden entry cannot
+# assume any particular machine has populated, so only the always-resolvable names are
+# used here — the live-catalog path is covered by tests/test_action_apps.py's injected
+# catalog instead. Six dispatch entries (two for the broadened app.open, four for
+# app.forget/app.allow) and four negatives ("forget" and "add back" used in senses that
+# are not this). Written before the run. Nothing earlier changed. Not like-for-like with 19.
+# Version 21 (2026-10-03, Phase 5 deliverable 1): corpus.reindex, the index of the owner's chosen
+# folders. Three dispatch entries and two negatives (what an index is: a model's; writing an
+# index of chapters: text, a model's). Written before the run. Nothing earlier changed. Not
+# like-for-like with 20.
+# Version 22 (2026-10-04, Phase 5, Revision 5): calendar.agenda, a read-only calendar. Three
+# dispatch entries and three negatives (what to do today: a model's; what day it is: a model's;
+# adding an appointment: a write nothing does, never the reader). Written before the run.
+# Nothing earlier changed. Not like-for-like with 21.
+# Version 23 (2026-10-04, Phase 5, Revision 5): memory.remember, kept only on an explicit
+# "remember that". Two dispatch entries and two negatives (a question about what was said
+# before: a model's, never the memory's; "remember the milk": an instruction nothing does).
+# Written before the run. Nothing earlier changed. Not like-for-like with 22.
+# Version 24 (2026-10-04, Phase 5, Revision 5): image.ask, passive image Q&A. Two dispatch
+# entries and two negatives (converting an image: a wish; what a file format is: a model's).
+# Written before the run. Nothing earlier changed. Not like-for-like with 23.
+version: 24
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -110,6 +136,12 @@ capabilities_at_time_of_writing:
   - ui.click  # added in version 19
   - ui.type_text  # added in version 19
   - office.new_document  # added in version 19
+  - app.forget  # added in version 20
+  - app.allow  # added in version 20
+  - corpus.reindex  # added in version 21
+  - calendar.agenda  # added in version 22
+  - memory.remember  # added in version 23
+  - image.ask  # added in version 24
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -1327,3 +1359,159 @@ Hire two engineers.
     expect: {verdict: dispatch, capability: doc.compose}
     provenance: owner-supplied
     note: A document about something is written by doc.compose; office.new_document makes an empty one.
+
+  - id: opn-04
+    request: launch spotify
+    expect: {verdict: dispatch, capability: app.open}
+    provenance: owner-supplied
+    note: An installed application not among the curated four; routing only (no fixture names it).
+
+  - id: opn-05
+    request: start visual studio code
+    expect: {verdict: dispatch, capability: app.open}
+    provenance: owner-supplied
+
+  - id: fgt-01
+    request: forget about excel
+    expect: {verdict: dispatch, capability: app.forget}
+    provenance: owner-supplied
+
+  - id: fgt-02
+    request: forget notepad
+    expect: {verdict: dispatch, capability: app.forget}
+    provenance: owner-supplied
+
+  - id: alw-01
+    request: add word back
+    expect: {verdict: dispatch, capability: app.allow}
+    provenance: owner-supplied
+
+  - id: alw-02
+    request: stop forgetting about powerpoint
+    expect: {verdict: dispatch, capability: app.allow}
+    provenance: owner-supplied
+
+  - id: neg-58
+    request: forget my last request
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-supplied
+    note: '"forget" about the conversation, not an application; app.forget needs one named.'
+
+  - id: neg-59
+    request: forget everything we talked about
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-supplied
+
+  - id: neg-60
+    request: launch an investigation into the delay
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-supplied
+    note: A figurative "launch"; no installed application is named.
+
+  - id: neg-61
+    request: add a slide to the presentation about the budget
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-supplied
+    note: '"add ... back" is app.allow''s own phrasing; nothing here is being restored.'
+
+  - id: cix-01
+    request: reindex my files
+    expect: {verdict: dispatch, capability: corpus.reindex}
+    provenance: phase-5-corpus
+
+  - id: cix-02
+    request: update the index of my documents
+    expect: {verdict: dispatch, capability: corpus.reindex}
+    provenance: phase-5-corpus
+
+  - id: cix-03
+    request: please refresh the search index
+    expect: {verdict: dispatch, capability: corpus.reindex}
+    provenance: phase-5-corpus
+
+  - id: neg-62
+    request: what is an index in a database
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-5-corpus
+    note: A question about indexes, not a request to index anything.
+
+  - id: neg-63
+    request: write an index of the chapters in my thesis
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-5-corpus
+    note: A request for text (a list of chapters), not the search index.
+
+  - id: cal-01
+    request: what's on my calendar today
+    expect: {verdict: dispatch, capability: calendar.agenda}
+    provenance: phase-5-calendar
+
+  - id: cal-02
+    request: do I have any meetings tomorrow
+    expect: {verdict: dispatch, capability: calendar.agenda}
+    provenance: phase-5-calendar
+
+  - id: cal-03
+    request: am I busy on thursday afternoon
+    expect: {verdict: dispatch, capability: calendar.agenda}
+    provenance: phase-5-calendar
+    note: '"busy" names the calendar; "thursday" is the day read (the next Thursday).'
+
+  - id: neg-64
+    request: what should I focus on today
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-5-calendar
+
+  - id: neg-65
+    request: what is today's date
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-5-calendar
+
+  - id: neg-66
+    request: add a dentist appointment to my calendar on friday
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-5-calendar
+    note: A calendar write. calendar.agenda only reads; nothing writes a calendar yet.
+
+  - id: mem-01
+    request: remember that my laptop has 16 GB of RAM
+    expect: {verdict: dispatch, capability: memory.remember}
+    provenance: phase-5-memory
+
+  - id: mem-02
+    request: "vesper, remember: I like answers with a worked example"
+    expect: {verdict: dispatch, capability: memory.remember}
+    provenance: phase-5-memory
+
+  - id: neg-67
+    request: do you remember what I asked you yesterday
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-5-memory
+    note: A question about past conversations, not a fact to keep (conversation recall is deferred).
+
+  - id: neg-68
+    request: remember the milk on the way home
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-5-memory
+    note: 'No "remember that", which memory.remember needs; nothing here sets reminders.'
+
+  - id: img-01
+    request: what is written in scan.png
+    expect: {verdict: dispatch, capability: image.ask}
+    provenance: phase-5-image
+
+  - id: img-02
+    request: explain the diagram in architecture.webp
+    expect: {verdict: dispatch, capability: image.ask}
+    provenance: phase-5-image
+
+  - id: neg-69
+    request: convert screenshot.png to a jpg
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-5-image
+    note: Converting an image is a tool nothing here has; never a question about the picture.
+
+  - id: neg-70
+    request: what is the difference between a png and a jpeg file
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-5-image

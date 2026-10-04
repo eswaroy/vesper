@@ -53,6 +53,29 @@ class Completion:
     cached_tokens_in: int | None = None
 
 
+def message_text(message: Mapping[str, Any]) -> str:
+    """A message's text: its content, or the text parts of a multi-part content (an image's
+    part has no text)."""
+    content = message.get("content", "")
+    if isinstance(content, str):
+        return content
+    return "\n".join(
+        str(part.get("text", "")) for part in content if isinstance(part, Mapping)
+        and part.get("type") == "text"
+    )  # fmt: skip
+
+
+def images_in(messages: Sequence[Mapping[str, Any]]) -> int:
+    """How many image parts the messages carry."""
+    return sum(
+        1
+        for message in messages
+        if not isinstance(message.get("content", ""), str)
+        for part in message["content"]
+        if isinstance(part, Mapping) and part.get("type") == "image_url"
+    )
+
+
 def stream_chat(
     config: ProviderConfig,
     messages: Sequence[Message],
@@ -70,8 +93,15 @@ def stream_chat(
 
     Raises EgressBlockedError (nothing sent) or ProviderError.
     """
+    # Every text part passes the gate. An image's pixels cannot be read by it: an image goes
+    # only to a model that says it reads them, and only after the person agreed to send it
+    # (the capability that attaches one asks first: capabilities/models/images.py).
+    if images_in(messages) and not config.accepts_images:
+        raise ProviderError(
+            config.name, "unsupported_input", f"{config.executed_id} does not read images"
+        )
     gate.check(
-        "\n".join(message["content"] for message in messages),
+        "\n".join(message_text(message) for message in messages),
         destination=config.executed_id,
         ceiling=config.max_sensitivity,
     )

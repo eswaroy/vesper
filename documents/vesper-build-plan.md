@@ -164,7 +164,7 @@ The parts worth keeping became these seven additions. None changes a phase, an e
 
 **Fix:** `vesper compare` asks each model the same question, shows the answers blind and in a random order, and records the person's pick on each answer's trace; `vesper models --results` reads them back. It refuses aliases, runs the same sensitivity gate as `ask`, and changes no pin. The Phase 3 model registry and admission gate take those verdicts as their evidence, so a change of default is decided by a number from the owner's own questions.
 
-### Revision 5 (2026-10-04) — "make vesper feel like Jarvis," and the hardware that actually exists
+### Revision 5 (2026-10-03) — "make vesper feel like Jarvis," and the hardware that actually exists
 
 > **Status: applied** to `personal-ai-layer-complete-plan.md` as Revision 5, marked *(rev 5)*. It came from the owner's request, after a review of the whole build, to implement everything from a "world-class personal assistant" recommendation list that could be done now, and to place the rest in its phase. None changes an invariant or an exit criterion.
 
@@ -485,13 +485,16 @@ Every number the explorer prints should come from a **column**, never a re-compu
 | 6 | Retrieval-necessity classifier | Skip retrieval where ablation shows it does not help |
 | 7 | Offline mode | Auto-detect, registry filtering, clear messaging |
 | 9 | Taught papers and your own writing ⟵ *rev 4* | Retrievable from the corpus |
-| 8 | ~~Local 1.5B — if justified (gated)~~ **built early** ⟵ *rev 5* | The owner's decision, 2026-10-04: Qwen3.5-2B via llama.cpp's own server (`core/local_llm.py`), GPU-first with a measured step-down ladder, memory- and temperature-watchdogged, SHA-256-pinned. Answers after Gemini and Groq; the only rung that may answer HIGH/CRITICAL. Measured 40 tok/s on the real GPU |
+| 8 | ~~Local 1.5B — if justified (gated)~~ **built early** ⟵ *rev 5* | The owner's decision, 2026-10-03: Qwen3.5-2B via llama.cpp's own server (`core/local_llm.py`), GPU-first with a measured step-down ladder, memory- and temperature-watchdogged, SHA-256-pinned. Answers after Gemini and Groq; the only rung that may answer HIGH/CRITICAL. Measured 40 tok/s on the real GPU |
 | 10 | Calendar, read-only ⟵ *rev 5* | NORMAL sensitivity, no write; the foundation for anything proactive. `calendar.create_event` stays a separately-gated write, second wave |
 | 11 | A small facts-and-preferences memory ⟵ *rev 5* | Additive-only, written only on an explicit "remember that…"; not the corpus, not an inference |
 | 12 | Passive image Q&A ⟵ *rev 5* | Answers about a given picture; never drives a click from a pixel (not the banned vision-GUI-agent) |
-| 13 | OCR as a screen-reading fallback ⟵ *rev 5* | Granite-Docling-258M, used only when UI Automation finds nothing; still never acts from a coordinate |
+| 13 | OCR as a screen-reading fallback ⟵ *rev 5* | ~~Granite-Docling-258M~~ **built with Windows' own OCR** (offline, nothing to admit; Granite compared in the handover), off until the owner enables it, used only when UI Automation finds no named control; reply-only, never acts from what it read |
 
 **Exit:** *"What did I decide about X in that project"* returns the right answer from your own files.
+
+**Progress (2026-10-03), branch `phase-5`** (running handover `documents/phase-5-state-of-the-build.md`): the corpus indexer is built (deliverable 1): its own store, encrypted like the trace store; chunks, BM25 and vectors deleted together; structure-aware chunking for Markdown, Word, PDF, Excel, PowerPoint, notebooks and code; CRITICAL values masked and secrets redacted before storing; mtime then hash; sources only the owner adds; `vesper corpus`, `corpus.reindex`, and `corpus.nightly_reindex` now active (still disabled). **Measured sizing**: bge-small embeds **10.7 chunks/s** on this CPU (3,682 chunks in 352.6 s), not 50-100/s, so 50,000 chunks is about 78 minutes, not 10-15; an unchanged run is 50 ms. The owner chose Documents (local-only) and this repository; 4,174 chunks indexed. **Hybrid retrieval** (BM25 + dense, RRF): recall@5 90.3% on the corpus slice; **the reranker** (Qwen3-Reranker-0.6B) adds 12.9 points at rank 1 but costs a median 186 s per question on this CPU, so it is measured and not admitted; **context assembly** is additive with `local_only` by column; **the necessity gate** is a measured rule (23/31 file questions, 3/51 general); **offline mode** is detected by Windows' own answer. **The exit is met**: "what did I decide about X" answered correctly from the project's own files, live; on the slice 23 of 31 answered from the files with verified citations, 20 citing an answering excerpt, no general question answered from them. **Then (2026-10-04)**: what vesper fetched and drafted can join the corpus (`vesper corpus add --library`); a calendar is read, never written (`calendar.agenda`, an `.ics` the owner registers); facts are kept only on an explicit "remember that" (`memory.remember`); `image.ask` answers about a picture and never acts; and the screen route can read a window with no named control through Windows' own OCR, off until the owner enables it, reply-only. Local embedders are measured, not admitted.
+
 
 ### Phase 6 — Weeks 21–23 · Measurement and the strategic fork
 
