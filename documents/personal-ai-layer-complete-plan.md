@@ -1818,6 +1818,8 @@ Build order inside the phase: verifier → registry → resolver → executor.
 
 > **This is the decisive measurement of the project.** Estimated 25–40% for a technical user with the starter twelve. Above 40% → lean hard into Flywheel A and the capability factory; the model tier becomes a genuine fallback and that is the more interesting result. Below 15% → your mix is dominated by open-ended reasoning and the model tier stays central. Either answer redirects months of work.
 
+**Progress (2026-10-04), branch `phase-6`** (running handover `documents/phase-6-state-of-the-build.md`): **the held-out slice is the owner's** (their decision): `vesper holdout label` draws about 100 of their real requests (live and imported, stratified, seeded) and shows them only at their own terminal; the file keeps trace ids and labels, never words; `vesper eval` scores it in aggregate only, enforced in code. No frontier model drafts references: entries are verdicts, written by hand. **The audit of the visible set**: `web.fetch_clean` had no entry, eighteen capabilities fewer than three, and **66 of the 224 entries were word for word a spec's own example or anti-example** (scoring by memory); `vesper eval` now reports the rest apart (v27: routing 85.4%, recall@1 87.0% against the headline's 88.4% / 90.8%).
+
 ### Phase 7 — Months 6–7 · Planner and gap detection
 
 | Deliverable | Detail |

@@ -68,6 +68,8 @@ class GoldenSet:
     capabilities: tuple[str, ...] = field(default_factory=tuple)
     home: Path = Path()  # what a request's relative paths are resolved against
     known_misses: frozenset[str] = frozenset()  # entries that fail today, on purpose
+    # The held-out slice (eval/holdout.py): scored like any set, reported in aggregate only.
+    sealed: bool = False
 
     def __len__(self) -> int:
         return len(self.entries)
@@ -76,8 +78,9 @@ class GoldenSet:
         """The subset whose ids start with ``prefix``; ``vesper eval --only env``."""
         kept = tuple(entry for entry in self.entries if entry.id.startswith(prefix))
         return GoldenSet(
-            kept, self.source, self.version, self.capabilities, self.home, self.known_misses
-        )
+            kept, self.source, self.version, self.capabilities, self.home, self.known_misses,
+            self.sealed,
+        )  # fmt: skip
 
 
 def load_golden(path: Path | str = DEFAULT_GOLDEN, *, home: Path | None = None) -> GoldenSet:
