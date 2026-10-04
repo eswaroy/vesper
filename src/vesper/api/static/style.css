@@ -7,7 +7,7 @@
   --muted: #9a97ad;
   --faint: #6c6a80;
   --line: rgba(255, 255, 255, 0.12);
-  --glass: rgba(10, 11, 22, 0.66);
+  --glass: rgba(10, 11, 22, 0.8); /* no backdrop blur: it re-blurs every frame of the sky */
   --glass-strong: rgba(12, 13, 26, 0.9);
   --warm: #ffc27a;
   --cool: #8fb8ff;
@@ -29,6 +29,14 @@ html, body {
   color: var(--ink);
   font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   overflow: hidden;
+}
+
+/* The core's glow and the deep edges: painted once by CSS, under the moving points. */
+body {
+  background:
+    radial-gradient(ellipse 38% 30% at 50% 45%, rgba(255, 176, 104, 0.10), transparent 70%),
+    radial-gradient(ellipse 80% 70% at 50% 45%, rgba(40, 52, 110, 0.22), transparent 75%),
+    var(--bg);
 }
 
 #sky {
@@ -110,7 +118,6 @@ html, body {
   border-radius: var(--radius);
   background: var(--glass);
   border: 1px solid var(--line);
-  backdrop-filter: blur(6px);
   animation: arrive 0.35s ease-out;
 }
 
@@ -222,7 +229,6 @@ table.plan td { font-family: var(--mono); font-size: 13px; padding: 2px 0; overf
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: var(--radius);
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 194, 122, 0.04);
-  backdrop-filter: blur(12px);
 }
 
 .box:focus-within { border-color: rgba(255, 194, 122, 0.45); }

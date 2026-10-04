@@ -10,8 +10,8 @@ what it pulls forward from Phase 10 and what it does not: `documents/ui-frontend
 |---|---|---|
 | 0. Decision record and inventory | done | `d5fc9fa` |
 | 1. Entry points `ui` and `ui_voice`, their surfaces, every list of a person's entry points | done | `d17873b` |
-| 2. The server, `vesper ui`, the session thread, the display-driven renderer | done | (this commit) |
-| 3. The motion page (spiral, prompt box), measured frame rate | | |
+| 2. The server, `vesper ui`, the session thread, the display-driven renderer | done | `0124108` |
+| 3. The motion page (spiral, prompt box), measured frame rate | done | (this commit) |
 | 4. The colon commands' views: undo, why, ratings, briefing, models, gaps, jobs, triggers | | |
 | 5. Voice through the page | | |
 | 6. Compare and `:ask` | | |
@@ -167,6 +167,46 @@ loosened, to be re-run on AC. `vesper eval` identical to the baseline apart from
 (battery: resolve p50 2.53 ms). The parity check differs from the baseline in exactly the two
 accepted places (`--help` gains `ui`; `vesper ui --help`).
 
+### 4.3 The motion: the sky (deliverable 3)
+
+`api/static/spiral.js`, loaded before the page's own script: **concentric spiral arms of small
+points of light** (four arms winding 6.6 radians from the core to the edge, 20,000 points plus
+420 large faint ones for the haze between them, a crowded bright core, a scattering of field
+stars), **turning slowly with inner arms faster than outer ones** (about 40 s a turn near the
+core, two minutes further out), each point twinkling on its own rhythm, **warm near the core and
+cool towards the edges**; light adds up (additive blending). A soft core glow is painted once by
+CSS underneath. A seeded generator gives the same sky every time. WebGL point sprites in one
+draw call, written by hand (no library); a 2D canvas when WebGL is unavailable; **a still
+picture under `prefers-reduced-motion`**; nothing drawn while the tab is hidden. It brightens and
+turns a little faster while a request is running. It reads nothing and sends nothing (tested).
+Clicking "vesper" in the corner shows the measured frame rate, the slowest 5% of frames and the
+renderer, on the person's own machine.
+
+**Measured on this laptop** (headless Chrome with a throwaway profile, real time, the page's own
+frame-time meter; **on battery, 37-25%**, so CPU figures are upper bounds). WebGL ran on the
+**real GPU** (ANGLE, Intel Iris Xe, Direct3D 11), not a software renderer.
+
+| Condition | Frames | CPU of all Chrome processes |
+|---|---|---|
+| About:blank (Chrome's own floor here) | - | 0.50 cores |
+| The page, motion off (reduced motion) | - | 0.44-0.51 cores: nothing above the floor |
+| First version: 60 fps, glass blur on the cards | **60 fps, p95 16.9 ms** (1366x768 and 1920x1080 alike) | 1.16-1.19 cores |
+| Without the blur, 30 fps | 30 fps, p95 33.5 ms | 0.80 cores |
+| **As committed**: WebGL, 30 fps, no blur | **30 fps, p95 33.5 ms, 20,420 points** | **0.82-0.86 cores: ~0.3-0.36 above the floor** |
+| 2D fallback, first version (colour string per point) | 30 fps | 1.41 cores |
+| **As committed**: 2D fallback (colours computed once, 1,000 points) | 30 fps, p95 33.4 ms | 1.03 cores: ~0.53 above the floor |
+
+What the measurements changed: the cards' `backdrop-filter: blur()` re-blurred everything
+behind them on every frame of the sky (about a quarter of a core): removed, the cards made a
+little more opaque instead. The motion is slow enough that **30 frames a second look as smooth
+as 60**: capped at 30, and **15 while the window is not the one in use** (still moving, half the
+cost). The 2D fallback built a colour string per point per frame: colours are now worked out
+once.
+
+Not measured: a real (non-headless) window, which composites to the screen instead of off it.
+The CPU figures above are headless and on battery; on AC and in a window they should be lower,
+and the readout under "vesper" shows the person's own numbers.
+
 ## 5. Mistakes and the guard each now has
 
 - **A scratch home holds a junction to the real `tools/`** (3 GB: LibreOffice, the models,
@@ -190,4 +230,5 @@ accepted places (`--help` gains `ui`; `vesper ui --help`).
 
 ## 7. What comes next
 
-Deliverable 3: the motion page (the spiral), its frame rate measured on this machine.
+Deliverable 4: the colon commands' views (undo, why, ratings, briefing, models, gaps, jobs,
+triggers, help).

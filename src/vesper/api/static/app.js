@@ -96,7 +96,26 @@ async function get(path) {
   }
 }
 
+// Clicking the name shows how smoothly the sky is being drawn, measured on this machine.
+function wireBrand() {
+  const brand = document.querySelector(".brand");
+  brand.title = "vesper (click: how smoothly the sky is drawn here)";
+  brand.addEventListener("click", () => {
+    state.perf = !state.perf;
+    if (state.perf) perfLoop();
+    else showInfo();
+  });
+}
+
+function perfLoop() {
+  if (!state.perf) return;
+  const s = window.vesperSky && window.vesperSky.stats();
+  if (s) $("status").textContent = `${s.fps} fps · slowest 5% of frames ${s.p95_ms} ms · ${s.points} points · ${s.renderer}`;
+  setTimeout(perfLoop, 1000);
+}
+
 async function start() {
+  wireBrand();
   const launchCode = new URLSearchParams(location.hash.slice(1)).get("launch");
   if (launchCode) {
     history.replaceState(null, "", location.pathname); // the code leaves the address bar at once
@@ -207,6 +226,7 @@ function turnFor(rid) {
   state.turns.set(rid, turn);
   $("transcript").append(node);
   scrollDown();
+  mood();
   return turn;
 }
 
@@ -219,6 +239,12 @@ function fillSaid(turn, text, entry, options) {
   }
 }
 
+// The sky (spiral.js) brightens and turns a little faster while vesper is working on something.
+function mood() {
+  const working = document.querySelector(".turn.busy") !== null;
+  if (window.vesperSky) window.vesperSky.energy(working ? 1 : 0);
+}
+
 function scrollDown() {
   const main = $("transcript");
   main.scrollTop = main.scrollHeight;
@@ -226,6 +252,7 @@ function scrollDown() {
 
 function showResult(turn, view) {
   turn.node.classList.remove("busy");
+  mood();
   turn.node.classList.add(`kind-${view.kind || "done"}`);
   const render = KINDS[view.kind] || KINDS.done;
   add(turn.result, ...[].concat(render(view, turn)));
