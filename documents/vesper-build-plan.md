@@ -521,6 +521,8 @@ Measure it honestly. Counting a cached model answer as tool coverage flatters th
 
 **Exit:** You can answer "did that change help?" with a number, and you know your tool coverage %.
 
+**Progress (2026-10-04), branch `phase-6`:** deliverable 1's held-out slice is the owner's to label (`vesper holdout label`; words never leave the encrypted store, scored in aggregate only); the audit found 66 of 224 visible entries copied word for word from specs, now reported apart. Versioned results (`vesper eval --record`, `eval/results/golden.jsonl`). Capability health: every smoke test now states its call or why it cannot run, runs on the request's own path (nothing leaves; ACTIONs only on scratch copies), and DEGRADED is a per-version mark the registry applies; 32 pass on the owner's machine. **Tool coverage: 14.4% of 236 live requests, 2.3% of the chat history by today's rules: below 15%, so by Part C's table the model tier stays central and Flywheel B matters more; re-plan Phases 7-10 with the owner after a week or two of organic use.** Detail: `documents/phase-6-state-of-the-build.md`.
+
 ### Phases 7–10 — Months 6–12
 
 Unchanged from the reference plan except where noted. Detail decays with distance; re-plan these at the Week 23 fork.

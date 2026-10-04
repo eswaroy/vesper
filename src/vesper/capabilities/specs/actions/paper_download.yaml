@@ -93,7 +93,11 @@ verifier:
   - paper_download_is_the_paper_asked
 
 smoke_test:
-  fixture: tests/fixtures/paper_sample.pdf
+  # Plan only (applying it would fetch over the network); the plan's arXiv lookup is answered
+  # by the recorded feed, so nothing is sent.
+  http: tests/fixtures/lookup/arxiv_search.xml
+  params: {paper: "2401.00001", folder: "{scratch_dir}"}
+  plan_only: true
   expect: {planned: 1}
 
 handler:

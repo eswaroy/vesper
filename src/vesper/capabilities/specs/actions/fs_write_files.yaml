@@ -56,7 +56,7 @@ verifier:
   - written_files_match_request
 
 smoke_test:
-  fixture: tests/fixtures/organise_sample
+  params: {folder: "{scratch_dir}", files: {HEALTH.md: "# Health check\n\nWritten by vesper health.\n"}}
   expect: {created: 1}
 
 handler:

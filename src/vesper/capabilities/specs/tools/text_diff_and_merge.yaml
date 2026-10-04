@@ -67,7 +67,8 @@ verifier:
 
 smoke_test:
   fixture: tests/fixtures/notes.md
-  expect: {mode: diff}
+  params: {left_path: "{fixture}", right_path: "{fixture}"}
+  expect: {mode: diff, identical: true}
 
 handler:
   type: python

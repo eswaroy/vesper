@@ -84,8 +84,7 @@ verifier:
   - download_matches_manifest
 
 smoke_test:
-  fixture: tests/fixtures/lookup/hf_revision.json
-  expect: {files: 3}
+  skip: it fetches several files whose hashes the revision record pins, so one recorded answer cannot stand in for them all (tests/test_downloads.py serves each one)
 
 handler:
   type: python

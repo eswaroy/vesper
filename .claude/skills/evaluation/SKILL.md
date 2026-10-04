@@ -32,6 +32,13 @@ The held-out slice only works if you genuinely never look at it. Looking once co
 
 Re-sample the golden set when the task distribution shifts (new capabilities in daily use, a change in what you work on). A golden set from month 1 stops describing the system by month 6.
 
+### As built (Phase 6, 2026-10-04)
+
+- **The held-out slice is the owner's, never a session's** (`eval/holdout.py`, `vesper holdout`). About 100 real requests drawn from the trace store (seeded, stratified: live dispatched / model-routed / other, plus imported history; NORMAL only; never a visible entry), labelled by the owner at their terminal with vesper's decision hidden. The file `data/eval/held-out/held-out.json` holds trace ids and labels, no words; words come from the encrypted store at scoring time. **A session never reads that folder, never runs `vesper holdout label`, never looks up its trace ids.**
+- **Sealed in code**: a sealed `GoldenSet` gives a sealed `EvalReport`; its only views are `sealed_summary()` and `format_sealed()` (rates, counts, wrong decisions by the kind of outcome expected). `format_report` refuses it. A held-out failure is answered by adding visible entries of that kind, never by looking.
+- **The visible set is now a fixing set**: once the held-out slice exists, a wrong decision in the visible set may be fixed by a *structural* rule (trigger, anti-trigger, anti-example), never by copying the entry into a spec.
+- **Copies are reported apart.** 66 of the 224 v27 entries are word for word some spec's example or anti-example (they score by memory). `vesper eval` prints "not copied from a spec" beside the headline; `tests/test_golden_copies.py` freezes the list so it only shrinks. Report both numbers.
+
 ---
 
 ## 2. Metrics
@@ -79,6 +86,8 @@ Estimated 25-40% for a technical user with the starter twelve.
 
 Either answer redirects months of work. Measure it honestly — counting a cache hit on a model answer as "tool coverage" would flatter the number and misdirect the project.
 
+**Measured (Phase 6, 2026-10-04, `vesper metrics`):** 14.4% of 236 live requests (typed 26.8%, spoken 7.8%), falling week by week; the owner's chat history by today's rules 2.3%. Below the 15% line. "Zero model calls" means none anywhere in the request's tree (the interpreter and extractor count; a capability that ran after one is `assisted`, not covered). Re-measure weekly with `vesper metrics --since <date> --record`; never judge the fork on a window of development and demos alone.
+
 ---
 
 ## 4. Replay harness
@@ -110,6 +119,8 @@ LibreOffice updates, a package breaks, Excel changes a COM interface, a path mov
 
 Without this, the resolver confidently dispatches into a broken capability and you debug the router instead of the package.
 
+**As built (Phase 6):** `capabilities/smoke.py` runs one (TOOLs through the `Executor` and sandbox; networked ones against a recorded answer inside the sandbox child; file ACTIONs on scratch copies, then undone; risky ACTIONs `plan_only`; MODEL `skip`; COMPOSITE follows its steps). `capabilities/health.py` keeps DEGRADED as a per-version mark in `data/health/status.json`; the registry applies it as a copy and the resolver answers it as UNAVAILABLE with why. Three *environment* failures in a row (a program, a service, a fixed path) set aside too; a bad input never does. `vesper health` (`--dry-run` changes nothing) and `health.weekly` run `capabilities/checkup.py`. Before trusting a new smoke declaration, run `vesper health --dry-run --only ID`.
+
 ---
 
 ## 6. Feedback capture
@@ -132,10 +143,10 @@ Before merging any change that alters routing, thresholds, prompts, models, chun
 - [ ] The headline metric for the affected subsystem reported, plus its asymmetric counterpart
 - [ ] p50 **and p95** latency checked against the stage budget (invariant 5)
 - [ ] Cost per request checked
-- [ ] Result committed to `eval/` alongside the change — **versioned results in git**
+- [ ] Result committed to `eval/` alongside the change — **versioned results in git**: `vesper eval --record --note "..."` appends one line to `src/vesper/eval/results/golden.jsonl` (append-only, content-free); commit it with the change. `vesper eval --history` reads it back
 - [ ] If a probabilistic output changed: ECE reported and thresholds re-derived
 - [ ] If the change touches safety classification: recall on CRITICAL / IRREVERSIBLE confirmed at ~1.0
-- [ ] Held-out slice untouched
+- [ ] Held-out slice untouched (and `vesper eval` passing: it fails when the held-out slice has more wrong decisions than its last recorded run with the same hash)
 
 **If a number is not available, say so explicitly rather than describing the change as an improvement.** "This should be faster" is a hypothesis; the harness turns it into a result. Being honest that a change is unmeasured is fine — calling an unmeasured change an improvement is not.
 

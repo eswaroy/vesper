@@ -28,7 +28,34 @@ _OUTCOME_LABEL = {
 }
 
 
+def format_sealed(report: EvalReport, *, slice_hash: str, gone: int = 0, stale: int = 0) -> str:
+    """The held-out slice (eval/holdout.py), in aggregate: never an entry, an id or a request."""
+    summary = report.sealed_summary()
+    wrong_by = ", ".join(f"{kind} {n}" for kind, n in summary["wrong_by_expected"].items())
+    lines = [
+        f"held-out slice (sealed: your own requests, labelled by you, never shown; "
+        f"{slice_hash[:12]})",
+        f"{summary['entries']} entries: {summary['should_dispatch']} should dispatch, "
+        f"{summary['should_not']} should not",
+        f"  routing accuracy      {_pct(summary['routing_accuracy'])}",
+        f"  recall@1              {_pct(summary['recall_at_1'])}",
+        f"  false dispatch        {_pct(summary['false_dispatch_rate'])}",
+        f"  refusal accuracy      {_pct(summary['refusal_accuracy'])}",
+        f"  route accuracy        {_pct(summary['route_accuracy'])}",
+        f"  wrong decisions       {summary['wrong']:3}" + (f"   ({wrong_by})" if wrong_by else ""),
+        f"  asked instead         {summary['asked_instead']:3}",
+    ]
+    if gone or stale:
+        lines.append(
+            f"  not scored            {gone} forgotten or purged since labelled, "
+            f"{stale} naming a capability no longer registered"
+        )
+    return "\n".join(lines)
+
+
 def format_report(report: EvalReport) -> str:
+    if report.sealed:
+        raise ValueError("a sealed slice is reported only by format_sealed, in aggregate")
     resolve_p50, resolve_p95 = report.resolve_latency()
     lines = [
         f"golden set: {report.golden_source}",
@@ -45,6 +72,15 @@ def format_report(report: EvalReport) -> str:
         f"({_count(report.negatives, lambda r: r.routed_correctly)}/{len(report.negatives)})",
         f"  asked to clarify      {_pct(report.clarify_rate)}",
     ]
+    if report.copied:
+        fresh = report.fresh_metrics()
+        lines += [
+            f"  not copied from a spec: routing {_pct(fresh['routing_accuracy']).strip()}, "
+            f"recall@1 {_pct(fresh['recall_at_1']).strip()} of {fresh['should_dispatch']}, "
+            f"false dispatch {_pct(fresh['false_dispatch_rate']).strip()} "
+            f"({fresh['entries']} entries; {fresh['copied_from_specs']} are word for word a "
+            "spec's own example or anti-example)",
+        ]
     if report.route_results:
         routes = ", ".join(f"{name} {n}" for name, n in sorted(report.route_counts().items()))
         lines += [
@@ -60,6 +96,16 @@ def format_report(report: EvalReport) -> str:
     lines += [
         f"  resolve latency       p50 {resolve_p50:.2f} ms   p95 {resolve_p95:.2f} ms",
     ]
+    reliability = report.reliability()
+    if reliability["scored"]:
+        bands = "; ".join(
+            f"{b['band']} {b['top_is_right']}/{b['entries']}" for b in reliability["bands"]
+        )
+        lines += [
+            f"  score reliability     top candidate right, by band: {bands}",
+            f"                        ECE {reliability['ece']:.3f} if the score were a "
+            "probability (it is a cosine: cut-offs are measured, never read as one)",
+        ]
 
     if report.execution_results:
         execute_p50, execute_p95 = report.execution_latency()

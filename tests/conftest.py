@@ -85,6 +85,33 @@ def never_the_owners_conversations(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_held_out_slice(monkeypatch, tmp_path):
+    """The held-out golden slice (eval/holdout.py) is labelled by the owner and seen by no one:
+    no test may read it, and `vesper eval` in a test scores no slice unless the test builds one."""
+    from vesper.eval import holdout
+
+    monkeypatch.setattr(holdout, "default_path", lambda: tmp_path / "held-out" / "held-out.json")
+
+
+@pytest.fixture(autouse=True)
+def never_the_owners_health_marks(monkeypatch, tmp_path):
+    """What `vesper health` set aside on the owner's machine (capabilities/health.py) must not
+    change a test's routing, and no test may set the owner's capabilities aside."""
+    from vesper.capabilities import health
+
+    monkeypatch.setattr(health, "default_path", lambda: tmp_path / "health" / "status.json")
+
+
+@pytest.fixture(autouse=True)
+def never_the_committed_results(monkeypatch, tmp_path):
+    """`vesper eval --record` appends to eval/results/golden.jsonl, the project's measurement
+    history in git: no test may write it. A test that records sees a scratch file."""
+    from vesper.eval import results
+
+    monkeypatch.setattr(results, "RESULTS", tmp_path / "results" / "golden.jsonl")
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_ocr_setting(monkeypatch, tmp_path):
     """OCR is the owner's to turn on (core/ocr.py); a test sees it off unless it enables it here,
     and enabling it here never writes the owner's own setting."""

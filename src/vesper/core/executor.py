@@ -127,6 +127,9 @@ class Execution:
     tier: Tier = Tier.TOOL  # ACTION for capabilities that change the person's files
     # A MODEL capability's call: executed model, tokens, cost, escalation, provider attempts.
     model: Mapping[str, Any] | None = None
+    # Unmet preconditions about this machine (a program, a service, a fixed path), as
+    # ``kind:argument`` labels; never the request's own inputs (Phase 6, capabilities/health.py).
+    environment: tuple[str, ...] = ()
 
     @property
     def succeeded(self) -> bool:
@@ -246,6 +249,7 @@ class ActionPlan:
     reason: str
     plan: Any  # the handler's plan (a FilePlan for file actions), or None
     params: Mapping[str, Any]
+    environment: tuple[str, ...] = ()  # unmet machine-side preconditions (Phase 6)
 
     @property
     def planned(self) -> bool:
@@ -329,14 +333,18 @@ class Executor:
             )
 
         root = self.runs_root or data_dir() / "runs"
-        unmet = check_preconditions(
+        found = unmet_conditions(
             spec, clean, offline=self.offline, secrets_present=self.secrets_present, disk_root=root
         )
-        if unmet:
-            return finish(
-                ExecutionStatus.PRECONDITION_FAILED,
-                f"{spec.id} cannot run: " + "; ".join(unmet),
-                clean=clean,
+        if found:
+            unmet = list(dict.fromkeys(sentence for _, _, sentence in found))
+            return replace(
+                finish(
+                    ExecutionStatus.PRECONDITION_FAILED,
+                    f"{spec.id} cannot run: " + "; ".join(unmet),
+                    clean=clean,
+                ),
+                environment=environment_labels(found),
             )
 
         if spec.capability_class is CapabilityClass.MODEL:
@@ -573,16 +581,18 @@ class Executor:
                 None,
                 dict(params),
             )
-        unmet = check_preconditions(
+        found = unmet_conditions(
             spec, clean, offline=self.offline, secrets_present=self.secrets_present,
             disk_root=self.runs_root or data_dir() / "runs",
         )  # fmt: skip
-        if unmet:
+        if found:
+            unmet = list(dict.fromkeys(sentence for _, _, sentence in found))
             return ActionPlan(
                 ExecutionStatus.PRECONDITION_FAILED,
                 f"{spec.id} cannot run: " + "; ".join(unmet),
                 None,
                 clean,
+                environment_labels(found),
             )
         try:
             handler = _action_handler(spec)
@@ -814,46 +824,81 @@ def check_preconditions(
     disk_root: Path,
 ) -> list[str]:
     """Every unmet precondition, as a sentence. Empty means the capability may run."""
+    found = unmet_conditions(
+        spec, params, offline=offline, secrets_present=secrets_present, disk_root=disk_root
+    )
+    return list(dict.fromkeys(sentence for _, _, sentence in found))
+
+
+def unmet_conditions(
+    spec: CapabilitySpec,
+    params: Mapping[str, Any],
+    *,
+    offline: bool,
+    secrets_present: Iterable[str] | None,
+    disk_root: Path,
+) -> list[tuple[str, Any, str]]:
+    """(kind, the argument as declared, the sentence) for every unmet precondition.
+
+    The argument as declared (``{source_path}``, ``soffice``) says whether the condition is
+    about the request or about the machine (``capabilities.health.environment_condition``).
+    """
     known_secrets = None if secrets_present is None else set(secrets_present)
-    unmet: list[str] = []
+    unmet: list[tuple[str, Any, str]] = []
 
     for name in spec.requires_secrets:
         if known_secrets is None or name not in known_secrets:
-            unmet.append(f"it needs the secret {name}; add it with `vesper secrets set {name}`")
+            why = f"it needs the secret {name}; add it with `vesper secrets set {name}`"
+            unmet.append(("secret_available", name, why))
     if spec.requires_network and offline:
-        unmet.append("it needs the network and vesper is offline")
+        unmet.append(("network_available", True, "it needs the network and vesper is offline"))
 
     for condition in spec.preconditions:
         ((kind, argument),) = condition.items()
         try:
             target = argument.format_map(params) if isinstance(argument, str) else argument
         except KeyError as missing:
-            unmet.append(f"{kind}: parameter {missing} was not given")
+            unmet.append((kind, argument, f"{kind}: parameter {missing} was not given"))
             continue
         if kind == "file_exists" and not Path(target).is_file():
-            unmet.append(f"no such file: {target}")
+            unmet.append((kind, argument, f"no such file: {target}"))
         elif kind == "dir_exists" and not Path(target).is_dir():
-            unmet.append(f"no such folder: {target}")
+            unmet.append((kind, argument, f"no such folder: {target}"))
         elif kind == "binary_available":
             try:
                 resolve_binary(target)
             except BinaryUnavailableError as error:
-                unmet.append(str(error))
+                unmet.append((kind, argument, str(error)))
         elif kind == "service_available":
             try:
                 ensure_service(target)  # starts it when it is down
             except ServiceUnavailableError as error:
-                unmet.append(f"the {target} service is unavailable: {error}")
+                unmet.append((kind, argument, f"the {target} service is unavailable: {error}"))
         elif kind == "disk_free_mb":
             probe = disk_root if disk_root.exists() else disk_root.anchor or Path.cwd()
             free_mb = shutil.disk_usage(probe).free // (1024 * 1024)
             if free_mb < target:
-                unmet.append(f"it needs {target} MB free and only {free_mb} MB are available")
+                why = f"it needs {target} MB free and only {free_mb} MB are available"
+                unmet.append((kind, argument, why))
         elif kind == "network_available" and target and offline:
-            unmet.append("it needs the network and vesper is offline")
+            unmet.append((kind, argument, "it needs the network and vesper is offline"))
         elif kind == "secret_available" and (known_secrets is None or target not in known_secrets):
-            unmet.append(f"it needs the secret {target}; add it with `vesper secrets set {target}`")
-    return list(dict.fromkeys(unmet))  # the same unmet need may be declared twice
+            why = f"it needs the secret {target}; add it with `vesper secrets set {target}`"
+            unmet.append((kind, argument, why))
+    return unmet
+
+
+def environment_labels(found: Sequence[tuple[str, Any, str]]) -> tuple[str, ...]:
+    """The unmet conditions that are about this machine, as ``kind:argument`` labels."""
+    from vesper.capabilities.health import environment_condition, label
+
+    return tuple(
+        dict.fromkeys(
+            label(kind, argument)
+            for kind, argument, _ in found
+            if environment_condition(kind, argument)
+        )  # fmt: skip
+    )
 
 
 # ---------------------------------------------------------------------- helpers

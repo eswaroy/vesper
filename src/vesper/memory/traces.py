@@ -676,6 +676,35 @@ class TraceStore:
         )
         return [dict(row) for row in rows]
 
+    def environment_failures(
+        self, capability_id: str, *, before: str, limit: int
+    ) -> list[list[str]]:
+        """The machine-side precondition failures on this capability's last ``limit`` requests
+        other than ``before``, newest first (Phase 6, capabilities/health.py).
+
+        One list per request: the ``plan_json.preconditions.environment`` labels its row
+        recorded, empty when it did not fail for the machine (it ran, or failed for its input).
+        A request reached the capability when it ran it (``executed``) or failed planning it.
+        """
+        rows = (
+            self._conn()
+            .execute(
+                "SELECT json_extract(plan_json, '$.preconditions.environment') FROM traces_live "
+                "WHERE parent_id IS NULL AND id != ? AND (executed LIKE ? OR "
+                "(matched_capability = ? AND outcome = 'failed')) ORDER BY ts DESC LIMIT ?",
+                (before, f"{capability_id}@%", capability_id, limit),
+            )
+            .fetchall()
+        )
+        found = []
+        for (raw,) in rows:
+            try:
+                value = json.loads(raw) if raw else []
+            except ValueError:
+                value = []
+            found.append([str(v) for v in value] if isinstance(value, list) else [])
+        return found
+
     def recent_provider_attempts(self, executed: str, limit: int = 12) -> list[dict[str, Any]]:
         """A provider's latest attempt rows, newest first: the circuit breaker's memory.
 

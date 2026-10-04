@@ -17,8 +17,9 @@ ONNX session start-up to print twelve lines.
 
 import hashlib
 from collections.abc import Container, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 from vesper import verify
 from vesper.capabilities import loader
@@ -66,14 +67,70 @@ class Registry:
         specs_root: Path | None = None,
         embedder: Embedder | None = None,
         cache: VectorCache | None = None,
+        health: Any = None,
     ) -> None:
-        self.specs = tuple(sorted(specs, key=lambda spec: spec.id))
-        self.by_id = {spec.id: spec for spec in self.specs}
+        # What the YAML declares; ``specs`` is the same with this machine's health applied.
+        self.declared = tuple(sorted(specs, key=lambda spec: spec.id))
+        self.health = health  # capabilities.health.HealthState, or None: nothing set aside
         self.specs_root = specs_root
         self._embedder = embedder
         self._cache = cache
         self._index: IntentIndex | None = None
         self._fingerprint = _fingerprint(specs_root) if specs_root else None
+        self._apply_health()
+
+    # ------------------------------------------------------------------ health (Phase 6)
+    def _apply_health(self) -> None:
+        """Hand out a DEGRADED copy of every capability set aside on this machine.
+
+        A copy (``dataclasses.replace``), never an edit: the YAML and the declared spec stay as
+        they are, and every reader of ``status`` sees DEGRADED without code of its own. A
+        composite with a step set aside is set aside too.
+        """
+        marks = self.health.degraded(self.declared) if self.health is not None else {}
+        reasons = {cid: mark.describe() for cid, mark in marks.items()}
+        declared = {spec.id: spec for spec in self.declared}
+        changed = True
+        while changed:  # a composite of composites follows its steps too
+            changed = False
+            for spec in self.declared:
+                if spec.id in reasons or str(spec.capability_class) != "COMPOSITE":
+                    continue
+                broken = [s.capability for s in spec.steps if s.capability in reasons]
+                if broken:
+                    reasons[spec.id] = f"its step {broken[0]} is set aside"
+                    changed = True
+        self.degraded_reasons = {
+            cid: why for cid, why in reasons.items()
+            if cid in declared and declared[cid].status is Status.ACTIVE
+        }  # fmt: skip
+        self.specs = tuple(
+            replace(spec, status=Status.DEGRADED) if spec.id in self.degraded_reasons else spec
+            for spec in self.declared
+        )
+        self.by_id = {spec.id: spec for spec in self.specs}
+        # What was applied, apart from what the state last read: the same state object may
+        # write a mark itself (three failures in a row), and must still be applied here.
+        self._health_stamp = self.health.stamp() if self.health is not None else None
+
+    def refresh_health(self) -> bool:
+        """Re-apply the marks when their file changed (one ``stat``): True when it did.
+
+        Called at the start of every request, so a mark written by the weekly check, another
+        process, or this request path's own three-in-a-row rule reaches the registry in use.
+        """
+        if self.health is None or self.health.stamp() == self._health_stamp:
+            return False
+        if self.health.changed():  # written elsewhere: read it; written by this state: current
+            self.health.reload()
+        self._apply_health()
+        return True
+
+    def declared_status(self, capability_id: str) -> Status:
+        return next(spec.status for spec in self.declared if spec.id == capability_id)
+
+    def degraded_reason(self, capability_id: str) -> str:
+        return self.degraded_reasons.get(capability_id, "")
 
     # ------------------------------------------------------------------ loading
     @classmethod
@@ -84,8 +141,13 @@ class Registry:
         embedder: Embedder | None = None,
         cache: VectorCache | None = None,
         project_home: Path | None = None,
+        health: Any = None,
     ) -> "Registry":
-        """Load and validate. Raises RegistryError listing everything that is wrong."""
+        """Load and validate. Raises RegistryError listing everything that is wrong.
+
+        ``health`` (``capabilities.health.HealthState``) sets aside what this machine has
+        found broken; without it nothing is (the golden set measures the policy, not a machine).
+        """
         specs_root = specs_root or loader.default_specs_root()
         try:
             specs = loader.load_specs(specs_root)
@@ -95,7 +157,7 @@ class Registry:
         problems = startup_problems(specs, project_home=project_home or home())
         if problems:
             raise RegistryError(problems)
-        return cls(specs, specs_root=specs_root, embedder=embedder, cache=cache)
+        return cls(specs, specs_root=specs_root, embedder=embedder, cache=cache, health=health)
 
     def __len__(self) -> int:
         return len(self.specs)
@@ -148,12 +210,15 @@ class Registry:
         """Stage 1: exact rules, checked before any embedding. High precision only.
 
         More than one hit means the triggers are wrong, not that the request is
-        ambiguous; the caller must treat it as no match and fall through.
+        ambiguous; the caller must treat it as no match and fall through. A capability set
+        aside on this machine (DEGRADED) still answers its trigger, so the resolver can say it
+        cannot run rather than send the request somewhere worse.
         """
         return tuple(
             spec
             for spec in self.specs
-            if spec.resolvable and any(trigger.matches(text) for trigger in spec.intent.triggers)
+            if (spec.resolvable or (spec.status is Status.DEGRADED and not spec.intent.step_only))
+            and any(trigger.matches(text) for trigger in spec.intent.triggers)
         )
 
     def index(self, embedder: Embedder | None = None) -> IntentIndex:
@@ -174,9 +239,17 @@ class Registry:
         limit: int = 5,
         among: Iterable[CapabilitySpec] | None = None,
     ) -> tuple[Match, ...]:
-        """Stage 2: rank capabilities against an already-embedded request."""
+        """Stage 2: rank capabilities against an already-embedded request.
+
+        The index keeps the spec objects it was built from; each match is handed the spec as it
+        stands now, so a capability set aside or taken back since is never seen stale.
+        """
         allowed = None if among is None else [spec.id for spec in among]
-        return self.index().rank(vector, limit=limit, among=allowed)
+        return tuple(
+            match if match.spec is self.by_id.get(match.spec.id, match.spec)
+            else replace(match, spec=self.by_id.get(match.spec.id, match.spec))
+            for match in self.index().rank(vector, limit=limit, among=allowed)
+        )  # fmt: skip
 
     # ------------------------------------------------------------------ hot reload
     def stale(self) -> bool:
@@ -198,7 +271,9 @@ class Registry:
         """
         if self.specs_root is None:
             raise RegistryError(["this registry was not loaded from disk, so it cannot reload"])
-        return Registry.load(self.specs_root, embedder=self._embedder, cache=self._cache)
+        return Registry.load(
+            self.specs_root, embedder=self._embedder, cache=self._cache, health=self.health
+        )
 
     def reload_if_stale(self) -> "Registry":
         return self.reload() if self.stale() else self

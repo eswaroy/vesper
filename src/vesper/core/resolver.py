@@ -274,7 +274,7 @@ class Resolver:
                     Verdict.UNAVAILABLE,
                     ResolutionPath.UNAVAILABLE,
                     f"{spec.id} matched exactly but "
-                    f"{_why_unavailable(spec, offline, sensitivity, secrets)}",
+                    f"{_why_unavailable(spec, offline, sensitivity, secrets, self._aside(spec))}",
                     candidates=ranked,
                 )
             return Resolution(
@@ -305,7 +305,10 @@ class Resolver:
                 Verdict.UNAVAILABLE,
                 ResolutionPath.UNAVAILABLE,
                 f"{blocked.spec.id} fits best but "
-                f"{_why_unavailable(blocked.spec, offline, sensitivity, secrets)}" + trigger_note,
+                + _why_unavailable(
+                    blocked.spec, offline, sensitivity, secrets, self._aside(blocked.spec)
+                )
+                + trigger_note,
                 candidates=(blocked, *ranked),
             )
 
@@ -378,13 +381,19 @@ class Resolver:
             return ()
         return self.registry.match(vector, limit=len(available), among=available)
 
+    def _aside(self, spec: CapabilitySpec) -> str:
+        """Why this machine set ``spec`` aside, when it did (Phase 6, capabilities/health.py)."""
+        reason = getattr(self.registry, "degraded_reason", None)
+        return reason(spec.id) if callable(reason) else ""
+
     def _best_unavailable(self, vector: Sequence[float], available_ids: set[str]) -> Match | None:
-        """The strongest ACTIVE capability excluded by the current conditions, if it
-        would have dispatched."""
+        """The strongest capability excluded by the current conditions, if it would have
+        dispatched: ACTIVE but offline, above its ceiling or without its key, or set aside on
+        this machine (DEGRADED, Phase 6)."""
         excluded = [
             spec
             for spec in self.registry.specs
-            if spec.status is Status.ACTIVE
+            if spec.status in (Status.ACTIVE, Status.DEGRADED)
             and not spec.intent.step_only
             and spec.id not in available_ids
             and spec.id not in self._unsuited
@@ -442,6 +451,7 @@ def _why_unavailable(
     offline: bool,
     sensitivity: Sensitivity | None,
     secrets: frozenset[str] | None,
+    degraded: str = "",
 ) -> str:
     if offline and spec.requires_network:
         return "it needs the network and vesper is offline"
@@ -454,6 +464,9 @@ def _why_unavailable(
         missing = [name for name in spec.requires_secrets if name not in secrets]
         if missing:
             return f"it needs {', '.join(missing)}; add it with `vesper secrets set`"
+    if spec.status is Status.DEGRADED:
+        why = f": {degraded}" if degraded else ""
+        return f"it is set aside on this machine{why} (`vesper health` checks it again)"
     return f"it is {spec.status}"
 
 

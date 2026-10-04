@@ -88,8 +88,9 @@ verifier:
   - xlsx_read_matches_the_file
 
 smoke_test:
-  fixture: tests/fixtures/organise_sample
-  expect: {range: A1:A1}
+  fixture: tests/fixtures/budget.xlsx
+  params: {workbook: "{fixture}"}
+  expect: {sheet: Budget}
 
 handler:
   type: python

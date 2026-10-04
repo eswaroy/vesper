@@ -68,7 +68,8 @@ verifier:
   - record_is_the_one_asked
 
 smoke_test:
-  fixture: tests/fixtures/lookup/gh_repo.json
+  http: tests/fixtures/lookup/gh_repo.json  # every request answered with it: nothing sent
+  params: {repo: example/fast-web}
   expect: {stars_at_least: 1}
 
 handler:

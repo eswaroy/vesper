@@ -138,6 +138,12 @@ def test_looking_at_the_metric_is_not_a_use(home, capsys):
         ((None, "clarify", "doc.convert", "ambiguous"), "(no capability)"),
         ((None, "unavailable", "web.fetch_clean", "unavailable"), "(no capability)"),
         ((None, "none", "fs.search", None), "(no capability)"),  # before outcomes existed
+        # Phase 6: a question a model answered keeps its closest capability; never its use
+        (("gemini/gemini-3.5-flash-lite", "none", "deck.compose", "answered"), "(no capability)"),
+        ((None, "none", "social.post_bluesky", "answered"), "(no capability)"),  # a rule's answer
+        (("image.ask@1.0.0", "embedding", "image.ask", "answered"), "image.ask"),  # it ran
+        (("arxiv.search@1.1.0", "model", "arxiv.search", "executed"), "arxiv.search"),
+        (("gh.search_repos@1.0.0", "model", "arxiv.search", "executed"), "gh.search_repos"),
     ],
 )
 def test_each_request_counts_for_the_capability_that_ran(columns, expected):

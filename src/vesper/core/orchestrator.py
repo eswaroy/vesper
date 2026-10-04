@@ -879,6 +879,11 @@ def run_request(
     started = time.perf_counter()
     record = TraceRecord(entry_point=entry_point, ts=started_at, side_effect_level=None)
     where = surface_for(entry_point, surface)  # where questions are put (safety/confirm.SURFACES)
+    # Capabilities this machine has set aside (Phase 6): one stat of the marks file, so a mark
+    # the weekly check wrote reaches a prompt or tray that is already running.
+    refresh = getattr(registry, "refresh_health", None)
+    if callable(refresh):
+        refresh()
 
     # Stage 3: triage. One head so far: what the request's own words could change. It
     # runs before resolution so the level exists whether or not anything matches; on a
@@ -1201,7 +1206,9 @@ def run_request(
             reason = blocked
         elif action_plan is not None and not action_plan.planned:
             status = "failed"  # refused while planning, as a tool's precondition would be
-            record.error = action_plan.reason
+            record.error = action_plan.reason + _environment_failure(
+                record, spec, action_plan.environment, registry, store
+            )
         elif action_plan is not None and not action_plan.changes:
             status = "nothing_to_do"
             reason = "the plan has nothing to change"
@@ -1302,6 +1309,10 @@ def run_request(
                     setattr(record, name, value)
                 if execution is not None:
                     status = "executed" if execution.succeeded else "failed"
+                if execution is not None and getattr(execution, "environment", ()):
+                    record.error = (record.error or execution.reason) + _environment_failure(
+                        record, spec, execution.environment, registry, store
+                    )
                 if declined_step is not None:
                     status, reason = "declined", declined_step
                 if execution is not None and execution.succeeded and deliver_to is not None:
@@ -1451,6 +1462,37 @@ def run_request(
         queued,
         understood.reply if understood is not None else recall_reply,
         grounded_answer,
+    )
+
+
+def _environment_failure(
+    record: TraceRecord, spec: Any, unmet: Sequence[str], registry: Any, store: Any
+) -> str:
+    """A run failed for the machine (a program, a service, a fixed path): record which, and set
+    the capability aside on the third such failure in a row (plan section 25, Phase 6).
+
+    Returns what to add to the person's reason ("" when nothing was set aside). Labels only on
+    the row (``plan_json.preconditions.environment``), never a request's words.
+    """
+    if not unmet:
+        return ""
+    from vesper.capabilities import health
+
+    detail: dict[str, Any] = {"environment": list(unmet)}
+    record.plan_json = (record.plan_json or {}) | {"preconditions": detail}
+    state = getattr(registry, "health", None)
+    try:
+        mark = health.note_environment_failure(
+            state, store, spec, trace_id=record.id, unmet=unmet, reason="; ".join(unmet)
+        )
+    except Exception:  # noqa: BLE001 - health bookkeeping must never fail the request's own row
+        return ""
+    if mark is None:
+        return ""
+    detail["set_aside"] = True
+    return (
+        f"; it has failed {health.CONSECUTIVE} times in a row for this reason, so it is set "
+        "aside until `vesper health` finds it working"
     )
 
 
