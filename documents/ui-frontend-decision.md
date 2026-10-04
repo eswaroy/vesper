@@ -1,0 +1,311 @@
+# A local web front end — decision record
+
+*2026-10-04 (checked against the system clock). The owner's explicit request, made in writing
+at the start of the `ui-frontend` work. This record says what is pulled forward, what is not,
+and why each design choice was made. The running handover is
+`documents/ui-frontend-state-of-the-build.md`.*
+
+## The decision
+
+The owner asked for **a local web front end for vesper**: a motion interface (a dark page with
+an animated spiral of light), a prompt box anchored at the bottom for typed requests, voice
+input from the same place, and everything vesper can do reachable from it: every capability,
+the confirmation gate, undo, the trace explorer, ratings, the briefing, model comparison, the
+job queue and the trigger kill switch. **PowerShell use of vesper does not change**: the UI is
+one more front door, built the way every front door has been: its own `entry_point`, the same
+`run_request`.
+
+### It is out of sequence, on purpose
+
+The plan (`documents/personal-ai-layer-complete-plan.md`, section 36) places a web front end
+nowhere before **Phase 10, months 11-12**: "Phone access: FastAPI + Tailscale, **read-only** +
+job queueing" (also section 34, Category C). The project is at the end of Phase 6 (tool coverage
+measured, 14.4%; `documents/phase-6-state-of-the-build.md`); Phase 7 is next.
+
+This pulls forward, from Phase 10's line, **only a local web page**, and makes it **read-write**,
+not read-only: it submits requests, answers the confirmation gate, undoes, cancels jobs and
+pauses triggers. The owner has pulled work forward before, each time with a written record: the
+local model rung (2026-10-03), the "make it feel like Jarvis" list (2026-10-03), past
+conversations searchable (2026-10-04), and papers, repositories and the battery (2026-10-04).
+
+### What stays deferred, explicitly
+
+So that no later session mistakes this for Phase 10's deliverable:
+
+| Not in scope | Why |
+|---|---|
+| **Phone, remote or LAN access; Tailscale** | This is a *local* UI. The server binds **127.0.0.1 only**, has no host setting, and refuses every other address. Reaching vesper from another device is Phase 10's separate decision, with its own threat model (another device, a network path, an account). Nothing here makes that easier, and nothing here is that |
+| FastAPI | The plan names it for `api/server.py`; it is not used (decision 1 below) |
+| Enabling, disabling, promoting or demoting a trigger from the UI | Today each is one typed command with no prompt, so any button would be at least as easy, against the owner's rule that enabling must never get easier by accident. The UI lists triggers and shows the exact command to type |
+| A browser file picker | Browsers hide real paths from a page (`C:\fakepath\...`); a server-side folder browser would be a new read surface. Files are named in words, as at every other front door |
+| `--yes` (pre-approval) from the UI | The page can always ask; pre-approval exists for scripts. With no `--yes`, nothing the UI starts is pre-approved |
+| Any "remember this confirmation" | Invariant 6. Never for IRREVERSIBLE or ALWAYS_CONFIRM; the UI has none at all |
+| The browser's own speech recognition or speech synthesis | `webkitSpeechRecognition` sends audio to a cloud service by design; Edge's "Online (Natural)" `speechSynthesis` voices send the text. Both would silently break "audio is never stored or sent" |
+
+### Where it sits against the guardrails
+
+It adds **no capability, no model call and no routing rule for typed requests**: it is a front
+door (plan section 0.6, principle 1: "no surface has powers another lacks"). So it needs no gap
+evidence, but it does need what every front door needs: its own traced entry point (invariant
+1), tests that a request through it reaches the same resolution, gate and execution a CLI
+request does (2, 4), measurement of its own latency and frame rate (8), and `vesper eval`
+identical before and after (the golden set is typed and goes through no front door).
+
+The one change to request handling is for the **new spoken entry point only**: a request heard
+through the page is always read by the interpreter when the rules do not dispatch, exactly as
+`vesper voice` requests are (speech is loose). Typed requests, and every existing entry point,
+are decided exactly as before.
+
+## Architecture decisions (deliverable order: these are made before any code)
+
+### 1. The server: the standard library, not a framework
+
+`http.server.ThreadingHTTPServer`, the same module the trigger webhook already uses (and for
+the same reason: "FastAPI is not installed and one endpoint does not need it"). Server-to-page
+streaming (a model's answer as it arrives, the gate's questions, job progress, what voice
+heard) uses **Server-Sent Events**, a plain long-lived HTTP response. Page-to-server traffic
+(a request, an answer, a click, audio) is ordinary `POST`.
+
+| Option | Verdict |
+|---|---|
+| **stdlib HTTP + Server-Sent Events + POST** (chosen) | Zero new dependencies; every part is a few dozen lines that the tests drive directly; the same posture as the webhook. Least powerful sufficient technology (invariant 3) |
+| stdlib HTTP + a hand-written WebSocket | Framing, masking and close handling are security-relevant code to own, for no capability SSE + POST lacks here |
+| `websockets` | One small dependency; useful only for audio upload, which loopback POSTs handle (measured) |
+| uvicorn + Starlette or FastAPI | Several packages and an async runtime for one page on one machine |
+
+The page and its scripts are **files in the package** (`src/vesper/api/static/`), served from
+disk with no template engine and **no external asset**: no CDN, no web font. The page works
+offline and makes no request anywhere but 127.0.0.1.
+
+### 2. One session, one thread: the tray's architecture, extended
+
+`cli/overlay.RequestRunner` is "the one thread that owns the session and runs every request,
+one at a time" (SQLite connections never cross threads). `vesper ui` starts **that runner**,
+through a subclass in `api/` that adds one thing: running any function on the session's
+thread, so undo, ratings and the explorer use the same session the requests do. **No line of
+`overlay.py` or `tray.py` changes**: the tray keeps exactly the code it has. HTTP handler
+threads only parse, check, and hand work over; they read only stores that open a connection per
+call (`JobStore`, `TriggerStore`).
+
+`vesper ui` starts the **job pool** (a queued request from the page needs a worker) but **not
+the trigger bus**: nothing prevents two processes from running two buses, which would fire every
+event twice, and the shell and the tray already run it.
+
+### 3. Two new entry points and their surfaces
+
+| Entry point | What | Surface (`safety/confirm.SURFACES`) |
+|---|---|---|
+| `ui` | a request typed in the page | `WINDOW`, reused: someone is at the page and sees the full plan; Go ahead or No. Its fields fit exactly (can ask; may confirm what always asks, as the hotkey window and the terminal may; typed, so not every dispatch asks) |
+| `ui_voice` | a request spoken into the page | **`HEARD`, new** (the owner's choice, 2026-10-04): can ask; **may not confirm IRREVERSIBLE or ALWAYS_CONFIRM** (declined `not_by_voice`, as for `voice`); **every dispatch asks**, with the heard words and the full plan on screen. The answer is a click, not a spoken yes, so nothing is read aloud to be confirmed. A declined "always" request gets one click that puts the heard words in the text box, to be sent typed |
+
+`Surface` gains one field, `heard` (the words were transcribed, not typed): true for `SPOKEN`
+and `HEARD`. It decides whether the interpreter always reads an undispatched request. What
+`voice` does is unchanged, and `SPOKEN_ENTRY_POINTS` (answers read aloud, questions spoken)
+stays `{"voice"}`.
+
+Every list of "where a person makes a request" gains both: `eval/holdout.PERSON` and its
+`typed`/`spoken` sources (it only matters if a slice is ever drawn again: an existing slice is
+never redrawn), `eval/metrics.PERSON` (tool coverage counts them), and
+`memory/corpus/conversations.LIVE_ENTRY_POINTS` (past-conversation recall finds them).
+`cli/ask.latest_by_you` (what `vesper rate` with no id rates) is **left alone**: it does not
+include `hotkey` either, and widening it would change what `vesper rate good` does in
+PowerShell. The page rates a specific trace by its id instead.
+
+### 4. Voice: captured in the page, heard on this machine
+
+- The page asks for the microphone (allowed: `http://127.0.0.1` is a secure context), turns its
+  samples into **16 kHz mono 16-bit PCM** in an AudioWorklet, and posts them in small blocks
+  **to 127.0.0.1 only**. The browser's echo cancellation, noise suppression and gain are turned
+  off, so the server hears what `vesper voice` was tuned on.
+- The server feeds them, in memory, to **the existing pipeline**: the utterance segmentation
+  and tuned speech level (`core/voice.utterance`), faster-whisper (`core/speech.Transcriber`),
+  the conversation's rules (control phrases, "okay" is not a request, `core/conversation.py`)
+  and its `TaskRunner` with one worker, whose steps run on the session thread, the tray's
+  pattern. Audio is held only until it is transcribed, never written, never sent.
+- **The click is the wake word.** The microphone streams only while the button is on, and the
+  conversation turns it off when it goes to sleep (two quiet minutes, or "go to sleep"). No
+  wake-word model runs for the page.
+- Replies appear on the page; speaking them aloud is a switch, and goes only through Windows'
+  local SAPI voice (`core/speech.Speaker`), never the browser's.
+
+### 5. Security
+
+- **Bound to 127.0.0.1**, always; no host option. A port the OS picks per run (or `--port`).
+- **A one-time launch code** in the address `vesper ui` opens. The first visit trades it for an
+  `HttpOnly`, `SameSite=Strict` cookie holding a per-run token (never logged, never committed,
+  never on disk), then the code is spent. A launch address left in browser history (which a
+  browser may sync to its vendor) is useless: spent, and the port and token die with the run.
+- Every request is checked in constant time against the token; the `Host` header must be
+  `127.0.0.1:<port>` (DNS rebinding) and any `Origin` must be the page's own; state-changing
+  calls also need a custom header (a cross-site form cannot send one).
+- A strict Content-Security-Policy (`default-src 'self'`, no inline script, no frames), and no
+  logging: the server writes no request text anywhere but the encrypted trace store.
+- **No shortcut past a gate.** Requests go through `run_request` with the page's own confirm
+  and chooser; the sensitivity gate, egress gate, confirmation gate, undo journal and cost
+  governor are the same objects every front door uses.
+
+### 6. Off the always-run path
+
+The server is a front end: its work happens before stage 1 (receiving the words) and after
+stage 16 (showing the result). It is explicitly **off invariant 5's 50 ms path**, and says so in
+its docstring. Its own cost is measured instead: browser to server to `run_request` and back.
+
+## The inventory: everything the UI must reach, and how
+
+### Capabilities (50, from `vesper capabilities check` on `ab39439`)
+
+The page has **no per-capability form**. A request is its words, as at every other front door,
+and the rules (and, where a spec opts in, the extractor) fill the parameters; a form would be a
+second way to set parameters that bypasses them. So what each capability "needs" from the UI is
+what it needs everywhere: the gate shown exactly, its questions put on screen, and its result
+rendered by the `display` its output schema declares. 42 are reachable by a request; 8 are
+step-only (reachable only inside a composite, whose mid-chain gate the page shows).
+
+| Capability | Class | Gate (side effects, confirmation) | What the words must give | Result shown as |
+|---|---|---|---|---|
+| `app.allow` | ACTION | FILESYSTEM_WRITE, CONFIRM | an installed application | fields |
+| `app.forget` | ACTION | FILESYSTEM_WRITE, CONFIRM | an installed application | fields |
+| `app.open` | ACTION | APP_STATE, CONFIRM, cannot be undone | an application and/or an existing file | `opened`, `skipped` |
+| `docx.append_text` | ACTION | FILESYSTEM_WRITE, CONFIRM | an existing .docx, the text | `changes`, `skipped` |
+| `docx.replace_text` | ACTION | FILESYSTEM_WRITE, CONFIRM | an existing .docx, find, replace | `changes`, `skipped` |
+| `fs.make_folder` | ACTION | FILESYSTEM_WRITE, CONFIRM | a new folder path | `changes`, `skipped` |
+| `fs.organise` | ACTION | FILESYSTEM_WRITE, CONFIRM | a folder, how to group | `changes`, `skipped` |
+| `fs.write_files` | ACTION, step | FILESYSTEM_WRITE, CONFIRM (mid-chain) | from `project.scaffold_docs` | `changes`, `skipped` |
+| `fs.write_text` | ACTION | FILESYSTEM_WRITE, CONFIRM | a new file path, the text | `changes`, `skipped` |
+| `gh.clone` | ACTION, job | FILESYSTEM_WRITE, CONFIRM, network | owner/name, a folder | `changes` (job: progress, cancel) |
+| `office.new_document` | ACTION | APP_STATE, CONFIRM, cannot be undone | Word, Excel or PowerPoint | `acted` |
+| `paper.download` | ACTION | FILESYSTEM_WRITE, CONFIRM, network | an arXiv id or PDF address, a folder | `changes` |
+| `pdf.index_and_rename` | ACTION | FILESYSTEM_WRITE, CONFIRM | an existing PDF | `changes`, fields |
+| `social.post_bluesky` | ACTION | **IRREVERSIBLE, ALWAYS_CONFIRM**, network, two secrets | the exact post text | `posted` |
+| `ui.act` | ACTION, step | APP_STATE, CONFIRM | from the interpreter's screen plan | `acted` |
+| `ui.click` | ACTION | APP_STATE, CONFIRM, cannot be undone | a named control | `acted` |
+| `ui.type_text` | ACTION | APP_STATE, CONFIRM, cannot be undone | the text to type | `acted` |
+| `xlsx.create` | ACTION | FILESYSTEM_WRITE, CONFIRM | a new .xlsx path | `changes` |
+| `xlsx.set_cell` | ACTION | FILESYSTEM_WRITE, CONFIRM | a workbook, cell, value | `changes` |
+| `deck.compose` | COMPOSITE | FILESYSTEM_WRITE, network | a topic | file, fields |
+| `doc.compose` | COMPOSITE | FILESYSTEM_WRITE, network | a topic, "word"/".docx" | file, fields |
+| `notes.compose` | COMPOSITE | FILESYSTEM_WRITE, network | a paper | file, `paragraph` |
+| `project.scaffold_docs` | COMPOSITE | FILESYSTEM_WRITE, CONFIRM, network; ACTION step asks mid-chain | the working folder | `changes`, `skipped` |
+| `image.ask` | MODEL | NETWORK, CONFIRM every time (the image is shown by name, size, destination) | an existing image file, the question | `paragraph` |
+| `model.compose_document` | MODEL, step | NETWORK | from `doc.compose` | (inside the composite) |
+| `model.compose_project_docs` | MODEL, step | NETWORK | from `project.scaffold_docs` | (inside the composite) |
+| `model.compose_slides` | MODEL, step | NETWORK | from `deck.compose` | (inside the composite) |
+| `model.teach_paper` | MODEL, step | NETWORK | from `notes.compose` | (inside the composite) |
+| `arxiv.search` | TOOL | NETWORK | the words to search | `results` |
+| `calendar.agenda` | TOOL | FILESYSTEM_READ | a day | `events` |
+| `code.context_bundle` | TOOL | FILESYSTEM_WRITE (run folder) | the working folder | file, fields |
+| `code.outline` | TOOL, step | FILESYSTEM_WRITE (run folder) | from `project.scaffold_docs` | (inside the composite) |
+| `corpus.reindex` | TOOL | FILESYSTEM_READ | (none) | `paragraph`, fields |
+| `doc.convert` | TOOL | FILESYSTEM_WRITE (run folder) | a file, a target format | file, fields |
+| `docx.create_from_markdown` | TOOL | FILESYSTEM_WRITE (run folder) | the markdown | file, fields |
+| `env.diagnose_error` | TOOL | FILESYSTEM_READ | the error text | `paragraph`, `statements`, `commands` |
+| `fs.search` | TOOL | FILESYSTEM_READ | a term, a folder | `files`, `lines` |
+| `gh.repo_info` | TOOL | NETWORK | owner/name | fields |
+| `gh.search_repos` | TOOL | NETWORK | the words to search | `results` |
+| `hf.download` | TOOL, job | FILESYSTEM_WRITE, CONFIRM, network | owner/name | file, fields (job: progress, cancel) |
+| `hf.model_info` | TOOL | NETWORK | owner/name | fields |
+| `hf.search` | TOOL | NETWORK | the words to search | `results` |
+| `memory.remember` | TOOL | FILESYSTEM_READ | "remember that ..." | `paragraph` |
+| `paper.fetch` | TOOL | FILESYSTEM_WRITE (run folder), network | an arXiv id or PDF address | files, `sections` |
+| `pdf.extract_text` | TOOL | FILESYSTEM_WRITE (run folder) | an existing PDF | file, fields |
+| `pptx.create_from_markdown` | TOOL | FILESYSTEM_WRITE (run folder) | the markdown | file, fields |
+| `system.power_status` | TOOL | NONE | (none) | `paragraph`, fields |
+| `text.diff_and_merge` | TOOL | FILESYSTEM_WRITE (run folder) | two (or three) files | file, fields |
+| `web.fetch_clean` | TOOL | FILESYSTEM_WRITE (run folder), network | a web address | file, fields |
+| `xlsx.read` | TOOL | FILESYSTEM_READ | a workbook (sheet, range) | `grid` |
+
+Beyond capabilities, every **request outcome** the CLI reports gets a view: a model's streamed
+answer (with which model answered, from the cache, or from the owner's files with its excerpts),
+the interpreter's own sentence, a question (`needs_input`), the top three (`ambiguous`), "nothing
+here does that" with the near misses and the wish-list note, `unavailable`, `blocked` (what
+would have been sent), a dry run's full plan, `declined`, `failed`, `nothing_to_do`, `queued`.
+
+### The output displays (15, `capabilities/spec.SCHEMA_DISPLAYS`): one component each
+
+`cli/request._print_displayed` renders one form per value; the page has exactly one component
+per value, chosen by the field's declared `display`, never by capability id.
+
+| `display` | Terminal | Page |
+|---|---|---|
+| `results` | numbered title, detail, link | a list of cards; the link opens in a new tab only when clicked |
+| `paragraph` | wrapped text | a paragraph |
+| `statements` | "What is true on this machine" bullets | a bullet list |
+| `commands` | "What would fix it (nothing here has been run)" | code blocks with a copy button, never run |
+| `changes` | "Changed (N; vesper undo puts them back)" | the changes, grouped by folder, with an Undo action |
+| `skipped` | "Not changed (N)" | target and reason |
+| `hidden` | not shown | not shown |
+| `files` | "Files named like it" | paths with copy buttons |
+| `lines` | "Lines that mention it" | path:line and the line |
+| `sections` | indented titles with page and words | an indented outline |
+| `opened` | "Opened (close the program yourself)" | the same, with the honest undo line |
+| `grid` | a fixed-width table | a real table |
+| `posted` | "Posted publicly (cannot be taken back)" | the post and its link, with the same warning |
+| `acted` | "Done in the app (vesper cannot take this back)" | the same |
+| `events` | one line per event | a day-grouped agenda |
+
+A field with no `display` is shown as `name: value`, as the terminal does; a `type: file` field
+is a path with a copy button (the page never opens files: that is `app.open`'s job, behind its
+gate).
+
+### The prompt's colon commands (`cli/shell.py`)
+
+| Command | In the UI | How |
+|---|---|---|
+| `:undo`, `:undo list`, `:undo N` | yes | an Undo panel: the numbered list, the exact changes, the warning when a later request touched the same files, and a confirmation before anything is put back; typing `:undo ...` in the box works too |
+| `:gaps` | yes, on demand only | the wish list, rendered as `vesper gaps` renders it; never loaded unasked (it shows request text) |
+| `:good`, `:bad` | yes | a rating on each answer, for **that** trace (not "the last") |
+| `:why [id]` | yes | a Why panel showing `memory/explorer.explain` for the trace: stored columns only, never a recomputation |
+| `:ask <question>` | yes | typed in the box, the same path as the shell |
+| `:models` | yes | which models vesper can use and whether each key is stored (names only, never values) |
+| `:compare <question>` | yes | blind answers in random order, the pick recorded exactly as the shell records it |
+| `:briefing` | yes | shown once when the page opens (as the shell and tray do) and on demand |
+| `:help` | yes | a help panel |
+| `:exit` | no | closing the tab; Ctrl+C in the terminal stops `vesper ui` |
+
+### Other `vesper` commands
+
+| Command | In the UI | Why |
+|---|---|---|
+| `run` / a bare request | yes | the prompt box, with switches for `--dry-run`, `--fresh`, `--offline` and a typed `--out` folder; never `--yes` |
+| `ask`, `rate`, `briefing`, `trace` (one trace), `undo`, `models`, `compare`, `gaps` | yes | as the colon commands above |
+| `jobs` | yes | the queue: state, progress, and cancel, which reaches the real job (`JobStore.cancel`; a running job's `should_stop`, polled by the worker and the sandbox) |
+| `triggers` (list, show, runs) | yes, read-only | each trigger's state and recent runs |
+| `triggers pause` / `resume` | yes | a switch: the same kill-switch file, as the tray menu does (reversible) |
+| `triggers approve RUN` | yes | a proposal goes through the same gate, asked on the page |
+| `triggers enable/disable/promote/demote/run/schedule-command` | **no** | the owner's decision at a terminal; the page shows the command to type |
+| `cost`, `usage`, `metrics` | later, read-only | counts only, the same text the commands print |
+| `health` | the set-aside marks only, read-only | running smoke tests runs capabilities: a terminal command |
+| `memory` | "what do you remember" works as a request; forgetting a fact: no | deletion stays at the terminal |
+| `secrets` | **no** | a credential is never typed into a browser |
+| `purge`, `forget`, `store`, `import` | **no** | data lifecycle and keys: the owner's terminal |
+| `eval`, `replay`, `holdout`, `analyze`, `triage`, `cache`, `capabilities` | **no** | measurement instruments; the held-out slice is never shown in any UI |
+| `corpus`, `conversations`, `calendar`, `ocr`, `office` | **no** | configuration and indexing: owner decisions at a terminal |
+| `voice` (setup, check, tune, bench), `tray`, `shell` | **no** | other front doors and their setup |
+
+### The job queue and the trigger bus
+
+- **Jobs**: every job's state, progress (`progress.json` through the worker's heartbeat) and
+  age; cancel for pending and running jobs; the trace link when one ends. The page's own queued
+  requests appear as they are confirmed.
+- **Triggers**: the kill switch (`data/triggers/PAUSED`); each trigger's source, enabled,
+  autonomy and last run; recent runs. Enabling stays at the terminal (above).
+
+### Voice control phrases (`core/conversation.control_of`)
+
+All work in the page's voice mode, by the same rules: "wait / hold on / pause" (hold the newest
+task after its current step), "continue / resume", "cancel / stop / never mind", "what are you
+doing / status", "go to sleep / stop listening" (which also turns the microphone off), "give
+me a briefing / what did I miss", and "... all / everything" for every task. Each task also
+gets Pause, Resume and Cancel buttons. "Okay" and "thanks" start nothing.
+
+## Decisions made under the owner's delegation
+
+Recorded as mine, not the owner's: the standard-library server (1); the subclass that leaves
+`overlay.py` untouched (2); no trigger bus in `vesper ui` (2); reusing `WINDOW` for `ui` (3);
+the `heard` field (3); leaving `latest_by_you` alone (3); no wake word for the page and the
+click as the wake (4); turning off the browser's audio processing (4); the one-time launch code
+and the cookie (5); no trigger enabling, no file picker, no `--yes`, no browser speech
+(deferred table). **The owner's own answers (2026-10-04)**: voice through the page uses a new
+surface, every dispatch asked on screen and "always" requests declined (`HEARD`); the command is
+`vesper ui`, a subcommand, accepting that an unquoted `vesper ui <words>` stops being a request
+(0 of 359 live requests began with "ui").
