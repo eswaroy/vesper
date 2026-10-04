@@ -105,7 +105,12 @@
 # application's name sits inside the object (the word count; an Excel chart): an
 # instruction nothing does, never forgetting or allowing Word or Excel. Written before the
 # run. Nothing earlier changed. Not like-for-like with 24.
-version: 25
+# Version 26 (2026-10-04, the owner's yes to searching past conversations): a request about
+# our conversations, past or this one, goes to the model route, where it is answered from
+# them by rule (core/past.py), never a clarification, the wish list or a model's guess. Three
+# entries; neg-59 (forget everything we talked about) stays a wish. Written before the run.
+# Nothing earlier changed. Not like-for-like with 25.
+version: 26
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -1532,3 +1537,21 @@ Hire two engineers.
     expect: {verdict: no_capability, route: wish}
     provenance: phase-4-review
     note: Excel is named inside the object; app.allow must not offer to allow Excel again.
+
+  - id: past-01
+    request: what did I ask you about sqlite last week
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-5-conversations
+    note: About our past conversations; answered from them, on this machine.
+
+  - id: past-02
+    request: remind me what you said about python decorators
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-5-conversations
+    note: Reads as an instruction, but it asks for the past; never the wish list.
+
+  - id: past-03
+    request: what was my first question
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-5-conversations
+    note: This conversation's own first question, by rule; never a model's guess.

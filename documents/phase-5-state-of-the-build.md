@@ -782,6 +782,76 @@ search query with "Represent this sentence for searching relevant passages: ". O
 made dense retrieval worse (recall@1 41.9% to 38.7%) and left hybrid unchanged (48.4% / 90.3%; MRR
 0.646 to 0.660, noise at 31 questions). Not used.
 
+### 4.17 Past conversations, searchable (2026-10-04, the owner's "yes, I want this")
+
+*Code: `memory/corpus/conversations.py` (the index and its sync), `core/past.py` (the rules and
+the answer), `core/router.py` (`decide_route(..., text)`), `core/orchestrator.py`
+(`_session_recall`, `_recall_past`), `cli/conversations.py` (`vesper conversations`),
+`eval/conversations.py` and `golden/conversations.yaml` (`vesper eval --conversations`),
+`safety/retention.py` (forget and purge reach it), `memory/traces.TraceStore.session_turns`.
+Tests: `test_conversations.py` (37); golden set v26.*
+
+The request Phase 4 handover 4.17 had deferred, decided by the owner: past requests and answers
+are searchable. **What counts**: the imported ChatGPT and Claude history and the owner's own
+requests to vesper (typed, spoken, hotkey), never vesper's own work or a shadow run.
+
+**Decisions (the owner's delegation, conservative where privacy is concerned):**
+
+- **Its own index, never the files'.** `data/corpus/conversations.sqlite`, the corpus schema,
+  encrypted with the trace store's key. A turn is the question then the answer (the answer
+  capped at 6,000 characters, past which 10% of imported answers continue), titled by its date,
+  where it was asked and how the question began; CRITICAL values masked and secrets redacted
+  before storing. Keyed `conversation:<trace id>`: `vesper forget` and `vesper purge` remove a
+  turn in the same pass as its trace, and every full sync drops turns whose trace has gone.
+- **Nothing in it ever leaves this machine.** Every chunk is `local_only` by column (context
+  assembly withholds it from any hosted prompt), and only the local rung is offered them. The
+  imported history's rule stands: never sent to any API. When the local model cannot run, the
+  matching turns are listed without a model.
+- **Searched only when the words ask about the past**, and then answered only from it: a
+  question about the past is never a model's guess. Two rules (`core/past.py`): `PAST_CUE`
+  ("what did I ask you about", "you told me", "our last conversation") searches the index;
+  `SESSION_CUE` ("what was my first question", "what did I just ask", "what have I asked so
+  far") reads this conversation's own trace rows (`session_turns`), no model at all. A
+  `recall_request` (the words ask for the past, not merely mention it: "forget everything we
+  talked about" stays a wish) goes to the model route in the router itself, so the golden set
+  and `vesper replay` see the same decision, and skips the interpreter (a peer session's
+  review of the owner's transcript found "what is my first question" answered with the current
+  sentence by a model's reading).
+- **Today's turns are found**: before a past question is searched, the index catches up on
+  turns newer than its newest (`sync(..., new_only=True)`); the nightly reindex
+  (`corpus.reindex` 1.1.0) and `vesper conversations index` do the full sync.
+- **Never cached**: `plan_json.past` keeps every such answer out of the answer cache (see the
+  cache fix below).
+
+**Measured** (`vesper eval --conversations`, synthetic slice v1 written before any distance was
+computed: 16 turns, 14 recall questions and 6 about things never discussed):
+
+| | |
+|---|---|
+| Cue on recall questions | 17/20 at first; **20/20** after one refinement ("what did you say about ..." without "me") |
+| Cue on the golden set's 207 requests | 2 (`neg-59`, a wish it stays; `neg-67` "do you remember what I asked you yesterday", rightly) |
+| Cue on the corpus slice's file questions / the facts slice | 0/36 / 0/20 |
+| Retrieval (16 turns) | the turn asked about at rank 1, 14/14 |
+| `FOUND_DISTANCE` on the slice | at 0.35: 13/14 answerable found, 0/6 never-discussed wrongly found; at 0.25: 9/14, 0/6 |
+| **`FOUND_DISTANCE` on the owner's real index** (4,498 turns, 12,666 chunks; content-free: distances and counts only) | at 0.35, **27 of 30** questions about things never discussed were wrongly found (closest 0.267): the slice's 0.35 was far too loose. At **0.25 (in use)**: 39 of 50 real past questions found (asked as "what did I ask you about" + their first six words; partly self-referential, so an upper bound), **0 of 30** never-discussed; at 0.27, 43/50 and 1/30 |
+| On the owner's own phrasing (counts only) | `recall_request` fires on 2 of 4,191 imported questions and 2 of 310 live ones |
+
+The slice was small and synthetic, and the real index showed its threshold wrong before
+anything shipped: the real index sets it. `decision_detail.past` keeps every distance for
+re-measuring on live use.
+
+**The real build** (2026-10-04, AC, the peer session running beside it): `vesper conversations
+index`, 4,498 turns, 12,666 chunks in 2,049 s (12,459 embedded, 207 reused); every chunk
+local-only, 52 rated above NORMAL, integrity all zero. A past question: catch-up 424 ms (15
+new turns), retrieval 96-154 ms on 12,666 chunks.
+
+**Found on the way: the answer cache served answers built from the owner's own material in a
+later session.** Its in-session rule kept a grounded answer and an answer using a remembered
+fact out, but the next session's lookup (exact and semantic) treated both as ordinary model
+answers: an answer from files could outlive the files, one using a fact could outlive the
+fact's forgetting. `_TRUSTED` now excludes `plan_json.corpus`, `plan_json.past` and any
+`decision_detail.facts.surfaced`; the three new test cases fail on the old code.
+
 ## 5. Mistakes made in Phase 5, and the guard each now has
 
 | # | Mistake | Guard |
@@ -808,13 +878,17 @@ made dense retrieval worse (recall@1 41.9% to 38.7%) and left hybrid unchanged (
 | 20 | The audit's own fix to the walker (a repository's rules from its top down) made the slice index **0 chunks**: the slice's files sit in vesper's `data/`, which the repository ignores | Caught by measuring before committing; a source its repository ignores is not held to that repository's rules, with a test. A change to what is read is measured on the slice before it is trusted |
 | 21 | The slice's cache key lacked the readers' version, so a chunker change would have been "measured" on the old chunks | Found when deciding how to measure the chunker change; the key carries `CHUNKER_VERSION` |
 | 22 | A new test used this machine's real account path as test data | Caught by the repository's own rule test (`test_precommit_user_paths`); a placeholder (`someone`) is used |
+| 23 | Minutes after writing "without exception" into row 19, an edit script carried `\"` escapes again (the session's conversations opener, then the CLAUDE.md bullet for this feature) | Read back: correct. Recorded because the rule failed again, not because harm came of it |
+| 24 | The audit (4.16) read the answer cache's rules and did not see that its exclusion of grounded and remembered answers held only within a session | Found while making past-conversation answers uncacheable; the cache's own trust clause now excludes them, with tests that fail on the old code. An exclusion is checked where the data is read, not where it is written |
+| 26 | `corpus.reindex`'s new conversations sync read the index's default path, so once the owner's real index existed a test running the reindex reached toward it (stopped only by conftest's `stored_key` guard) | Found by the peer session `vesper-09`; an autouse conftest guard (`never_the_owners_conversations`) gives every test a scratch path, as the voice and OCR settings already had. A new store gets its test guard in the same commit |
+| 25 | The recall rule was first placed in `run_request` only; `vesper eval` and `vesper replay` call the router directly and would not have seen it | Moved into `decide_route(..., text)` before the golden entries were run |
 
 ## 6. Built, but waiting for data
 
 | Thing | Waiting for |
 |---|---|
 | The calendar (4.11) | A calendar of the owner's exported as `.ics` and registered: none exists on this machine (searched 2026-10-04) |
-| `corpus.nightly_reindex` | The owner's own command (section 9a item 8) |
+| `corpus.nightly_reindex` | **Enabled at AUTO** (2026-10-04, the owner's word): runs at 07:00 while the prompt or the tray is open; a missed run is caught up once |
 | OCR in use (4.14) | **On since 2026-10-04** (`vesper ocr enable windows`, the owner's yes); waits for a window with no named control |
 | The library in use (4.9) | **A source since 2026-10-04** (the owner's yes): 1 file so far, indexed on every run |
 
@@ -854,8 +928,8 @@ made dense retrieval worse (recall@1 41.9% to 38.7%) and left hybrid unchanged (
    corpus preview <folder>` first (counts only; it opens no file), then `vesper corpus add`.
 2. ~~Review the three unreviewed Phase 4 commits~~ **Reviewed and fixed** (section 4.15, the
    owner's go-ahead of 2026-10-04): they reach `main` with `phase-5`, with their fixes.
-3. **Conversation recall** (Phase 4 handover 4.17): whether past requests and answers should
-   ever be searchable is still your open decision; this phase does not index the trace history.
+3. ~~Conversation recall~~ **Built** (4.17, the owner's yes of 2026-10-04): `vesper
+   conversations index` once (done for you), then ask "what did I ask you about ...".
 4. **A calendar** (4.11): the owner said yes, but **no `.ics` file exists on this machine**
    (searched 2026-10-04). Export yours (Google Calendar: Settings, Import and export, Export;
    Outlook: File, Save Calendar) and run `vesper calendar add FILE`; vesper only reads it.
@@ -863,7 +937,8 @@ made dense retrieval worse (recall@1 41.9% to 38.7%) and left hybrid unchanged (
 6. ~~OCR~~ **On** (4.14, 2026-10-04): `vesper ocr` shows it; `vesper ocr disable` turns it off.
 7. ~~The embedder~~ **Decided** (4.3, delegated to this session on 2026-10-04): the GPU route was
    measured and is not adopted; bge-small stays.
-8. **The nightly reindex** (decided by this session, 2026-10-04: AUTO is the right level, since
+8. ~~The nightly reindex~~ **Enabled at AUTO** on the owner's explicit word (2026-10-04, after
+   the refusal below). Before that: (decided by this session: AUTO is the right level, since
    `corpus.reindex` reads only the folders you added and writes only vesper's own index, while
    NOTIFY_ONLY would never update it and CONFIRM would need an approval every day). The session's
    permission system refused to set a trigger to AUTO without the promotion record, and that
@@ -874,11 +949,18 @@ made dense retrieval worse (recall@1 41.9% to 38.7%) and left hybrid unchanged (
 
 ## 10. What the next session builds
 
-Every Phase 5 deliverable is built or measured (section 1). What remains is the owner's
-(section 9a). If item 7 is a yes: serve the GGUF with `llama-server --embedding`, re-run
-`vesper eval --corpus --embedder ...` on the pinned slice, refit the necessity gate (4.7), then
-re-embed the owner's index. Otherwise Phase 6 (measurement) is next, from `main` once `phase-5`
-is reviewed and merged.
+Every Phase 5 deliverable is built or measured (section 1), the conversations are searchable
+(4.17), and `phase-5` is merged into `main` (with every earlier branch). Next:
+
+1. **Follow-up questions** (a peer session's finding, not built): a model answer is given only
+   the current sentence, so "and in python?" after a question has nothing to follow. The fix is
+   to pass the last few NORMAL turns of this conversation to the answer model; it changes every
+   model answer's input (cost, and whether an answer may be cached), so it needs a measurement
+   on the owner's own use before it ships.
+2. **Re-measure the recall threshold** (`FOUND_DISTANCE`, fitted on 16 synthetic turns) on live
+   rows: `decision_detail.past` keeps every distance.
+3. Phase 6 (measurement) from `main`; it needs daily use (the Phase 2 window is judged on
+   2026-10-12).
 
 ## 9. Starting a new session from this file
 

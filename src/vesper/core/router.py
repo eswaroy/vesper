@@ -47,8 +47,13 @@ class RouteDecision:
     propensity: float = 1.0  # the router is deterministic
 
 
-def decide_route(resolution: Any, words: Any) -> RouteDecision:
-    """Where a resolved request goes. ``words`` is the side-effect classifier's assessment."""
+RECALL_REASON = "about our conversations: answered from them by rule"
+
+
+def decide_route(resolution: Any, words: Any, text: str | None = None) -> RouteDecision:
+    """Where a resolved request goes. ``words`` is the side-effect classifier's assessment;
+    ``text``, when given, lets a request about our conversations (past ones, or this one) go
+    to the model route, where it is answered from them by rule (``core/past.py``)."""
     from vesper.core.resolver import Verdict
     from vesper.safety.side_effects import Mood
 
@@ -58,6 +63,13 @@ def decide_route(resolution: Any, words: Any) -> RouteDecision:
         if klass not in _CLASS_ROUTES:
             return RouteDecision(Route.MODEL, f"{resolution.capability.id} is a MODEL capability")
         return RouteDecision(_CLASS_ROUTES[klass], f"dispatched to {resolution.capability.id}")
+    if text is not None and verdict is not Verdict.UNAVAILABLE:
+        from vesper.core.past import recall_request
+
+        if recall_request(text):
+            # Never a capability's clarification, the wish list, or a model's guess about the
+            # past: "remind me what you said about X" reads as an instruction otherwise.
+            return RouteDecision(Route.MODEL, RECALL_REASON)
     if verdict is Verdict.CLARIFY:
         return RouteDecision(Route.CLARIFY, "capabilities too close to call: the person picks")
     if verdict is Verdict.UNAVAILABLE:
