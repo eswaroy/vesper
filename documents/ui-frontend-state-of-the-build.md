@@ -1,0 +1,193 @@
+# The local web front end — state of the build
+
+*The running handover for branch `ui-frontend`, started 2026-10-04 (checked against the system
+clock) from `origin/main` at `ab39439` (the merge of `phase-6`, PR #28). Why this work exists,
+what it pulls forward from Phase 10 and what it does not: `documents/ui-frontend-decision.md`.*
+
+## 1. State
+
+| Deliverable | State | Commit |
+|---|---|---|
+| 0. Decision record and inventory | done | `d5fc9fa` |
+| 1. Entry points `ui` and `ui_voice`, their surfaces, every list of a person's entry points | done | `d17873b` |
+| 2. The server, `vesper ui`, the session thread, the display-driven renderer | done | (this commit) |
+| 3. The motion page (spiral, prompt box), measured frame rate | | |
+| 4. The colon commands' views: undo, why, ratings, briefing, models, gaps, jobs, triggers | | |
+| 5. Voice through the page | | |
+| 6. Compare and `:ask` | | |
+
+## 2. Baseline, before any code (2026-10-04, on AC power, 74%)
+
+| Check | Result |
+|---|---|
+| `pytest -q` | 3063 passed, 4 skipped (all opt-in: 2 live providers, Credential Manager, the real Recycle Bin), 174 s |
+| `ruff check .` / `ruff format --check .` | all passed / 366 files formatted |
+| `vesper capabilities check` | 50 specs valid |
+| `vesper triggers check` | 7 specs: 6 active, 1 planned; valid |
+| `vesper eval` | golden set v28, 252 entries: routing 86.9%, recall@1 88.4%, **false dispatch 0.0%, 0 wrong**, refusal 84.1%, route accuracy 84.9%, 15/15 executed and verified, 0 model calls; no held-out slice reported (none drawn yet) |
+
+**The PowerShell parity check.** Every later commit re-runs one script and diffs it against
+this baseline: on a **fresh scratch home** (`VESPER_HOME`, `tools/` and `tests/` linked by
+junction, a new folder per run that is never deleted, because deleting a folder that holds a
+junction can reach the real `tools/`), it runs `vesper --version`, `--help`, bare `vesper`,
+`vesper shell`, a real request (`extract the text from report.pdf`), a `--dry-run` and a `--yes`
+action (`fs.make_folder` inside the scratch folder), `vesper undo --list` and `undo --yes` (the
+folder is made, then gone), `what can you do` (a rule), `vesper ui --help`, `voice check`,
+`tray --startup-command`, `jobs`, `triggers`, `trace --stats --no-text`, and a scripted shell
+session (`:help`, a request, `:why`, `:undo list`, `:good`, `:exit`). Output is normalised for
+ids, timings and dates; two runs of unchanged code are identical. The script lives in the
+session's scratchpad; its exact list is above so any session can rebuild it.
+
+Expected differences, accepted by the owner: `vesper --help` gains one line (`ui`), and
+`vesper ui --help` prints the new command's help instead of the bare-request parser's (before
+this work, `vesper ui` was a request: a free model answered "How can I help you today?").
+
+## 3. Decisions and why
+
+In `documents/ui-frontend-decision.md`: the server (standard library, a streamed response of JSON lines, POST),
+the session thread (a subclass of the tray's `RequestRunner`, no line of `overlay.py` changed),
+the two entry points and the new `HEARD` surface (the owner's choice), voice captured in the
+page and heard on this machine, the launch code and cookie, and what is deliberately left out.
+
+## 4. Deliverables as built
+
+### 4.1 The two entry points (deliverable 1)
+
+- `core/enums.FIXED_ENTRY_POINTS` gains `ui` (typed into the page) and `ui_voice` (spoken into
+  it, transcribed on this machine).
+- `safety/confirm.Surface` gains one field, `heard` (the words were transcribed, not typed),
+  true for `SPOKEN` and the new **`HEARD`** surface: can ask, may **not** confirm what always
+  asks, asks at **every** dispatch, answered by a click on the page. `SURFACES["ui"] = WINDOW`
+  (its four fields fit exactly: the tray's prompt window and the page are the same kind of
+  place), `SURFACES["ui_voice"] = HEARD`. `HEARD_ENTRY_POINTS` (`voice`, `ui_voice`) replaces
+  `SPOKEN_ENTRY_POINTS` in exactly one place, the orchestrator's `_worth_reading` (a heard
+  request nothing dispatched is always read by the interpreter); `SPOKEN_ENTRY_POINTS` stays
+  `{"voice"}` for what is genuinely spoken aloud (short answers, questions put by voice).
+- The decline reason for `ui_voice` says what is true there ("a spoken request never runs it:
+  send it typed"); `voice` keeps its sentence word for word.
+- Every list of a person's entry points names both: `eval/holdout.PERSON` and `_SOURCES`
+  (`typed` / `spoken`), `eval/metrics.PERSON`, `memory/corpus/conversations.LIVE_ENTRY_POINTS`.
+  A new test (`test_every_person_list_names_the_same_entry_points`) ties them to one rule:
+  where a person makes a request is where a person can be asked.
+- `cli/ask.latest_by_you` is left alone (it does not include `hotkey` either; widening it would
+  change what `vesper rate good` rates in PowerShell).
+
+Tests (`tests/test_ui_entry_points.py`, `tests/test_surfaces.py`): the same words through `cli`
+and `ui` give identical decision and execution columns (17 compared) and identical gate
+reasons, with only the recorded surface differing (`terminal` / `window`); a `ui_voice` request
+asks even when typed it would not, runs once approved, and never runs what always asks (not
+even with pre-approval, nobody asked); the interpreter reads every heard request and a typed one
+only when something came near.
+
+**Numbers.** pytest 3075 passed, 4 skipped (12 new); `vesper eval` identical to the baseline
+line for line apart from latency (resolve p95 0.91 -> 0.92 ms); the parity check identical.
+
+### 4.2 The server, `vesper ui`, the page (deliverable 2)
+
+`src/vesper/api/` (plan section 37's `api/`), one module per concern:
+
+- **`access.py`**: `Keys` (a per-run token and one-time launch codes, compared in constant time,
+  in memory only) and `refusal(path, headers, keys, port)`, pure: `Host` must be exactly
+  `127.0.0.1:<port>`, any `Origin` / `Sec-Fetch-Site` the page's own, and every `/api/` call
+  (except `/api/launch`) needs the token in `X-Vesper-Token`. **Not a cookie** (decision 5,
+  corrected while building): cookies on 127.0.0.1 are shared by every port.
+- **`events.py`**: `EventHub`. Every page gets every event; a question waits for one answer
+  (first wins), is shown again to a page that reloads, and is **declined (`None`) when no page
+  is connected for 30 s or nobody answers in 10 minutes**, never assumed.
+- **`present.py`**: an outcome as data, decision for decision with `cli/request._report` (whose
+  helpers it imports, so the two cannot drift): the same headline for every status,
+  `gate_view` row for row as `print_gate` prints it, every output field by its declared
+  `display`, hidden fields hidden. It reads the outcome only.
+- **`runner.py`**: `SessionThread`, a subclass of the tray's `RequestRunner` adding `call` /
+  `submit_call` (run a function on the session thread); **`overlay.py` is unchanged** and the
+  tray's own path goes through `super()`. `PageConfirm` (only an explicit `true` from the page
+  approves; anything else declines) and `PageChooser` (an index into the top three, never a
+  bool).
+- **`server.py`**: `App` (the calls, socket-free) and `PageServer` (`ThreadingHTTPServer` on
+  127.0.0.1, port 0 unless `--port`). Routes: the page and `/static/*` (a fixed list read once,
+  content types by suffix: `mimetypes` reads the registry on Windows and can call a script
+  `text/plain`), `/api/launch`, `/api/events` (one JSON object per line, a ping every 15 s),
+  `/api/state`, `/api/request`, `/api/answer`. Every response carries a strict
+  Content-Security-Policy (`default-src 'none'`, scripts and styles from itself only, no
+  frames), `nosniff`, `no-referrer`, `no-store`, and a Permissions-Policy allowing the
+  microphone to the page itself and nothing else. Bodies up to 256 KB; one request's words up
+  to 100,000 characters (refused past that, never cut). **Nothing is logged.**
+- **`cli/ui.py`**: `vesper ui [--no-browser] [--port N]`. Opens the session on the session
+  thread (`open_session("ui")`), starts the job pool there (a job's end becomes a notice on the
+  page, not a toast), **not the trigger bus**, serves the page, opens the one-time address in
+  the default browser (or prints it), and gives a new one-time address on each Enter.
+- **The page** (`api/static/`): the prompt box anchored at the bottom (Enter sends,
+  Shift+Enter a new line; an options row for dry run, fresh, offline and a copy-to folder,
+  which reset after each request except offline, as a command's flags would); the transcript;
+  the question sheet (the gate's plan exactly as the terminal prints it, the heard words for a
+  spoken request, **focus on No and Escape always the safe answer**, as the terminal's `[y/N]`);
+  one renderer per `display` value and none per capability. Everything is set as text, never
+  HTML; only `http(s)` addresses become links, opened with `noopener noreferrer`; system fonts
+  only; nothing loaded from anywhere but 127.0.0.1.
+
+`cli/main.py` gains one import and one registration line (the owner's yes); `pyproject.toml`
+ships `api/static/*`.
+
+Tests (`tests/test_ui_server.py`, 48): launch codes work once; every `/api/` call needs the token
+and every other host, origin or site is refused even with it; the hub's questions (first answer
+wins, replay on reload, declined when nobody is there); only an explicit Go ahead confirms;
+`SessionThread` runs calls on the one thread, survives a failing one, and the tray's path still
+works; **the page's headline, detail, note and problems appear in the terminal's own output
+for executed, declined, dry run, no capability and needs input** (a decline additionally shows
+its recorded reason); `gate_view` equals `print_gate` line for line; **each of the 15 displays
+has a renderer in `app.js` and in the presenter, and no capability id or class appears in
+`app.js`**; the static files contain no outside address, no `innerHTML`, no `eval`, and none
+of the browser's speech APIs; a real socket bound to 127.0.0.1 only; end to end on a real
+session opened on the session thread, a typed request runs and is traced `ui`, an always-asking
+one is put to the page and its No runs nothing (surface `window`), a spoken one shows what was
+heard, asks at every dispatch, and its always-asking request is declined unasked with the words
+offered back to send typed (`not_by_voice`); `vesper ui` is a command and a quoted request
+starting with "ui" is still a request.
+
+**Measured live** (scratch home, AC power, the real `vesper ui --no-browser`, a Python client):
+loaded in 1.9 s; no token 401, a reused launch code 403, a call with another site's `Origin`
+403; **round trip from POST to the result event, 12 requests each after one warm-up: "what can
+you do" (a rule) p50 27 ms, max 49 ms; "extract the text from report.pdf" (a sandboxed tool) p50
+364 ms, max 421 ms**. The same requests' own stored `latency_ms_total` were p50 17 ms and
+339 ms, so **the page's path adds about 10-25 ms**. The first request on the fresh home took
+8.4 s inside `run_request` (one-time work on a new home, the same for any front door), excluded
+as the warm-up. An always-asking request was put to the page once, declined, file intact. From
+this machine's network address (192.168.1.18) the port did not answer, and `netstat` shows it
+listening on `127.0.0.1` only. **In a real browser** (headless Chrome, a throwaway profile, its
+background networking off, against a preview server of the real `App` and page): the launch
+exchange, the stream, the question sheet and every result kind and display render as intended;
+the first screenshot showed the transcript through the sheet, fixed (an opaque sheet and the
+transcript dimmed while vesper asks).
+
+**Numbers at commit** (the laptop had gone onto battery, 37%): pytest **3122 passed, 1 failed,
+4 skipped** (48 new); the one failure is the known battery case,
+`test_sensitivity.py::test_classification_fits_the_stage_4_budget` (median 14.6 ms against its
+10 ms budget with the CPU throttled; the sensitivity gate is untouched by this work), not
+loosened, to be re-run on AC. `vesper eval` identical to the baseline apart from latency
+(battery: resolve p50 2.53 ms). The parity check differs from the baseline in exactly the two
+accepted places (`--help` gains `ui`; `vesper ui --help`).
+
+## 5. Mistakes and the guard each now has
+
+- **A scratch home holds a junction to the real `tools/`** (3 GB: LibreOffice, the models,
+  llama.cpp). The first draft of the parity script ended each run with `rm -rf` on the scratch
+  home; it was caught before it ran a second time, the junction removed with `rmdir` (which
+  removes the link, never the target) and `tools/` checked intact. Guard: the script makes a new
+  folder per run and contains no delete command at all.
+- **`msedge.exe --version` starts Edge** instead of printing a version (it hung the shell for
+  two minutes; no window was left open, checked with `tasklist`). Guard: browsers are only ever
+  started headless, with a throwaway `--user-data-dir` in the scratchpad, never the owner's
+  profile.
+- **The decision record said "cookie"**; building it showed cookies on 127.0.0.1 are shared by
+  every port. Corrected in the record (decision 5) before any cookie code existed.
+
+## 6. What only the owner can do
+
+- **Open it for real**: `vesper ui` in PowerShell, from the folder you want plain file names to
+  be read in. It opens your default browser on a one-time address; Enter in the terminal gives
+  another; Ctrl+C stops it. Everything so far was checked on a scratch home and in a headless
+  browser, never on your store or in your browser profile.
+
+## 7. What comes next
+
+Deliverable 3: the motion page (the spiral), its frame rate measured on this machine.
