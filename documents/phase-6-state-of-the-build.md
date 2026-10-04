@@ -30,7 +30,7 @@ answer "did that change help?" with a number, and you know your tool coverage %.
 | # | Deliverable (plan section 36, Phase 6) | Status |
 |---|---|---|
 | 1 | Golden set to 200-400, stratified, with a held-out slice | **done, waiting for the owner's labels** (4.1, 4.2): visible set v28, 252 entries; the held-out slice (~100) is labelled by the owner |
-| 2 | Eval harness: automated scoring, versioned results in git | not started |
+| 2 | Eval harness: automated scoring, versioned results in git | **done** (4.3): `vesper eval --record`, `--history`, the held-out gate |
 | 3 | Replay harness: offline policy comparison | **used** (4.2): two policies compared on the golden set, the live window and the imported history; no named-policy registry needed |
 | 4 | Feedback capture: explicit, implicit, undo-as-label | not started |
 | 5 | Capability health: smoke tests, weekly job, DEGRADED | not started |
@@ -184,6 +184,43 @@ an instruction nothing does; in live use the interpreter (stage 7, a model call)
 request before the wish list does, which a replay cannot see. The golden set's known misses
 `neg-06` and `neg-53..56` are this same limit.
 
+### 4.3 Versioned results in git (deliverable 2)
+
+*Code: `eval/results.py` (`build_line`, `append`, `read`, `held_out_regression`,
+`format_history`), `cli/eval.py` (`--record [--note]`, `--history`, the held-out gate),
+`tests/conftest.py` (`never_the_committed_results`). The history:
+`src/vesper/eval/results/golden.jsonl`. Tests: `test_eval_results.py` (11).*
+
+**What it adds beyond the version comment in the golden YAML.** Twenty-seven versions left their
+numbers in commit messages and handover prose, so finding "what was recall@1 at v19" meant reading
+history. Now `vesper eval --record --note "..."` appends one line to a committed, append-only
+JSONL: the golden set's version and content hash (line endings folded), every headline number
+with its counterpart (routing, recall@1, false dispatch, refusal, clarify, route accuracy, model
+answered wrongly, unanswered, the uncopied subset), the ids of the visible entries that failed
+(so a diff shows which flipped), execution and resolve p50/p95, the other slices' wrong counts,
+the held-out slice's aggregates and hash, the commit the tree sat on and whether it differed, and
+whether the laptop was on battery. **`git log -p src/vesper/eval/results/golden.jsonl` is the
+measurement history**; `vesper eval --history` prints it as a table.
+
+**Decisions:**
+
+- **Append-only, in order, content-free**: a line older than the last is refused; nothing
+  rewrites the file; ids and numbers only (the held-out slice's words never, and only its
+  aggregates). Written as bytes, LF on every platform.
+- **The commit recorded is the one the working tree sat on** (`git rev-parse` through the
+  project's own MinGit), with `dirty` saying it had changes: the line is committed together with
+  the change it measures, so the commit that adds the line is the one measured.
+- **The held-out gate is relative, never absolute.** The slice is real requests labelled by the
+  owner and will never be perfect, so `vesper eval` fails only when the held-out slice, *with the
+  same hash*, has more wrong decisions than its last record. A new slice (labels added or
+  forgotten) has no baseline until a run is recorded. A failure names the kind of outcome expected
+  where it went wrong, never the entry.
+- `--record` measures the shipped golden set whole (refused with `--golden` or `--only`). Tests
+  can never append to the committed file (conftest points it at a scratch one).
+
+**The rule from here on** (evaluation skill's ship gate, `CLAUDE.md`): a commit that changes
+routing, thresholds, prompts, models or the golden set records a line with it.
+
 ## 5. Mistakes made in Phase 6, and the guard each now has
 
 | # | Mistake | Guard |
@@ -191,6 +228,7 @@ request before the wish list does, which a replay cannot see. The golden set's k
 | 1 | The brief said `vesper rate` did not exist and that ~50 specs declare a smoke test; neither held | Read the code before planning; both corrected in section 2 |
 | 2 | The `CLAUDE.md` edit for 4.1 went through a Python heredoc carrying `\"` escapes, the exact habit the owner's memory note and Phase 5's mistakes 4, 5, 18, 19 and 23 forbid | Read back byte for byte: no backslash, no control character, LF only. Recorded because the rule failed, not because harm came of it; every later edit holding a backslash goes through the Edit tool |
 | 3 | The first run of golden v28 found a **wrong dispatch**: `in notes.docx change "Monday" to "Tuesday"` reached `docx.append_text` (0.850) | Not tuned away, and not committed with a failing gate: the instrument (v27) landed first; v28 lands with the structural fix and its replay comparison (4.2) |
+| 4 | Again, during deliverable 2: an edit script carried `\"` and `\n` escapes (`eval/results.py`, its tests). Strictly, every earlier script in this phase that used `\n` in a Python string broke the rule's letter too | Each file read back: parses, no control character, LF only. **From here on every in-place edit uses the Edit tool**, whatever it holds; scripts only append or create |
 
 ## 6. Built, but waiting for data
 
@@ -210,6 +248,8 @@ request before the wish list does, which a replay cannot see. The golden set's k
 .venv\Scripts\vesper.exe holdout label           # you, at your terminal: label your drawn requests
 .venv\Scripts\vesper.exe holdout status          # counts only
 .venv\Scripts\vesper.exe eval                    # now also: the held-out slice, in aggregate
+.venv\Scripts\vesper.exe eval --record --note "what changed"   # append to eval/results/golden.jsonl
+.venv\Scripts\vesper.exe eval --history          # every recorded run, oldest first
 ```
 
 ## 9a. What only the owner can do next

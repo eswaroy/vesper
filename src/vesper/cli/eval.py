@@ -95,6 +95,18 @@ def register(subparsers: Any) -> None:
         action="store_true",
         help="score finding past conversations (golden/conversations.yaml, synthetic), and stop",
     )
+    parser.add_argument(
+        "--record",
+        action="store_true",
+        help="append this run's numbers to eval/results/golden.jsonl (committed with the change "
+        "it measures: the project's measurement history in git)",
+    )
+    parser.add_argument("--note", default="", help="with --record: a few words on what changed")
+    parser.add_argument(
+        "--history",
+        action="store_true",
+        help="print every recorded run, oldest first, and stop (runs nothing)",
+    )
     parser.set_defaults(handler=_run)
 
 
@@ -187,6 +199,15 @@ def _corpus(args: argparse.Namespace) -> int:
 
 def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
+    if getattr(args, "history", False):
+        from vesper.eval import results
+
+        print(results.format_history(results.read()))
+        return 0
+    if getattr(args, "record", False) and (args.golden is not None or args.only):
+        print("error: --record measures the shipped golden set whole (no --golden or --only)",
+              file=sys.stderr)  # fmt: skip
+        return 1
     if getattr(args, "corpus", False):
         return _corpus(args)
     if getattr(args, "facts", False):
@@ -288,6 +309,32 @@ def _run(args: argparse.Namespace) -> int:
             from vesper.eval.understanding import format_understanding
 
             print(format_understanding(understanding))
+        # The held-out gate (eval/results.py): no more wrong decisions than this exact slice's
+        # last record. Never "zero": the slice is real requests, labelled by the owner.
+        from vesper.eval import results
+
+        recorded = results.read()
+        held_wrong = None
+        if held_out is not None and held_out.report is not None:
+            summary = held_out.report.sealed_summary()
+            held_wrong = results.held_out_regression(
+                recorded, held_out.sealed.hash, summary["wrong"]
+            )
+            if held_wrong and not args.json:
+                print(f"\n{held_wrong}")
+        if getattr(args, "record", False):
+            line = _results_line(
+                golden, report, held_out,
+                {"side_effects": len(side_effects.regressions),
+                 "sensitivity": len(sensitivity.regressions),
+                 "cache_rules": len(cache_rules.regressions),
+                 "extraction": len(extraction.regressions),
+                 "understanding": len(understanding.regressions) if understanding else None},
+                args.note,
+            )  # fmt: skip
+            path = results.append(line)
+            if not args.json:
+                print(f"\nrecorded in {path.name} (commit it with the change it measures)")
     # Only a wrong decision fails the command. Asking instead of deciding is reported
     # but never gates: it is what the resolver is meant to do near its threshold. A
     # derived instruction classified below its level is a wrong decision, and so is a
@@ -301,8 +348,28 @@ def _run(args: argparse.Namespace) -> int:
         or cache_rules.regressions
         or extraction.regressions
         or (understanding is not None and understanding.regressions)
+        or held_wrong
     )
     return 1 if wrong else 0
+
+
+def _results_line(golden, report, held_out, slices, note) -> dict[str, Any]:
+    """One content-free line of the measurement history (eval/results.py)."""
+    from vesper.core import power
+    from vesper.eval import results
+    from vesper.eval.golden import _repo_root
+
+    state = power.read()
+    commit, dirty = results.base_commit(_repo_root())
+    held = None
+    if held_out is not None:
+        held = held_out.as_dict()
+    return results.build_line(
+        golden_version=golden.version, golden_sha=results.golden_hash(golden.source),
+        visible=report.as_dict(), held_out=held, slices=slices, commit=commit, dirty=dirty,
+        power="unknown" if state is None else ("battery" if state.on_battery else "AC"),
+        note=note,
+    )  # fmt: skip
 
 
 class HeldOutRun:
