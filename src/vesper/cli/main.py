@@ -25,6 +25,7 @@ from vesper.cli import jobs as jobs_cli
 from vesper.cli import lifecycle as lifecycle_cli
 from vesper.cli import memory as memory_cli
 from vesper.cli import models as models_cli
+from vesper.cli import ocr as ocr_cli
 from vesper.cli import office as office_cli
 from vesper.cli import replay as replay_cli
 from vesper.cli import request as request_cli
@@ -70,6 +71,7 @@ def build_parser() -> argparse.ArgumentParser:
     lifecycle_cli.register(subparsers)
     memory_cli.register(subparsers)
     models_cli.register(subparsers)
+    ocr_cli.register(subparsers)
     office_cli.register(subparsers)
     replay_cli.register(subparsers)
     request_cli.register(subparsers)

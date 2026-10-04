@@ -178,3 +178,7 @@ Hard rules:
 - **Retrieval necessity as built** (`core/grounded.needed`): a measured rule over the retrieval's
   own distances plus an own-work cue, not an LR head (31 positives cannot train one). Fitted on
   slice v1 without a held-out set: re-measure on live rows (`decision_detail.corpus`).
+- **Screenshots via OCR: not built.** Phase 5's OCR (deliverable 13, `core/ocr.py`, Windows' own
+  engine, off until the owner enables it) serves only the screen route's fallback, reply-only.
+  Reading screenshots or scanned PDFs into the corpus with it is a separate decision with its own
+  measurement (handover 4.14).
