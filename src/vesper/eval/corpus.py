@@ -76,6 +76,7 @@ class ModeResult:
 
 
 def load_slice(path: Path = SLICE) -> tuple[list[SliceEntry], int]:
+    """The entries and k. The commit the corpus is built from is ``slice_commit``."""
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     entries = []
     for item in data["entries"]:
@@ -94,21 +95,26 @@ def load_slice(path: Path = SLICE) -> tuple[list[SliceEntry], int]:
     return entries, int(data.get("k", 5))
 
 
-def tree_id(repo: Path) -> str:
-    """The git tree of the slice's scope at HEAD: its content, in one hash."""
+def slice_commit(path: Path = SLICE) -> str:
+    """The commit whose tree is the slice's corpus (pinned: HEAD moves, the slice must not)."""
+    return str(yaml.safe_load(path.read_text(encoding="utf-8")).get("commit") or "HEAD")
+
+
+def tree_id(repo: Path, commit: str = "HEAD") -> str:
+    """The git tree of the slice's scope at ``commit``: its content, in one hash."""
     git = _git()
     listing = subprocess.run(
-        [str(git), "-C", str(repo), "ls-tree", "-r", "HEAD", "--", *SCOPE],
+        [str(git), "-C", str(repo), "ls-tree", "-r", commit, "--", *SCOPE],
         capture_output=True, text=True, check=True,
     ).stdout  # fmt: skip
     return hashlib.sha256(listing.encode()).hexdigest()[:16]
 
 
-def materialise(repo: Path, target: Path) -> int:
-    """Write the scope's committed files at HEAD under ``target``. Returns how many."""
+def materialise(repo: Path, target: Path, commit: str = "HEAD") -> int:
+    """Write the scope's files at ``commit`` under ``target``. Returns how many."""
     git = _git()
     archive = subprocess.run(
-        [str(git), "-C", str(repo), "archive", "--format=tar", "HEAD", "--", *SCOPE],
+        [str(git), "-C", str(repo), "archive", "--format=tar", commit, "--", *SCOPE],
         capture_output=True, check=True,
     ).stdout  # fmt: skip
     count = 0
@@ -131,17 +137,18 @@ def materialise(repo: Path, target: Path) -> int:
 def build(
     repo: Path, cache_dir: Path, embedder: Any, gate: Any, *, log: Callable[[str], None] = print
 ) -> Path:
-    """The slice corpus for this commit and embedder, indexed once and cached."""
+    """The slice corpus (at the slice's pinned commit) for this embedder, indexed once, cached."""
     from vesper.memory.corpus.indexer import Indexer
     from vesper.memory.corpus.store import CorpusStore
 
-    tree = tree_id(repo)
+    commit = slice_commit()
+    tree = tree_id(repo, commit)
     safe_model = re.sub(r"[^A-Za-z0-9_.-]+", "_", embedder.model_name)[:60]
     store_path = cache_dir / f"{safe_model}-{tree}.sqlite"
     source = cache_dir / f"src-{tree}"
     if not source.is_dir():
-        log(f"writing the slice's files at HEAD ({tree}) ...")
-        files = materialise(repo, source)
+        log(f"writing the slice's files at {commit} ({tree}) ...")
+        files = materialise(repo, source, commit)
         log(f"  {files} committed files")
     if store_path.is_file():
         return store_path

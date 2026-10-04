@@ -1,0 +1,68 @@
+# memory.remember — keep one fact or preference the owner said to remember (Phase 5, Revision 5:
+# "a small facts-and-preferences memory, additive-only, written only on an explicit 'remember
+# that'"). Not the corpus, not an inference, not conversation recall (Phase 4 handover 4.17).
+# Offered only when the words say "remember that" / "remember:" (intent.needs: [fact]); the fact
+# is every word after it, by a rule. Writes vesper's own store only; `vesper memory forget N`,
+# `vesper forget` of this request and `vesper purge` take it back.
+id: memory.remember
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Remember a fact or a preference I tell you, to use in later answers
+  needs: [fact]
+  examples:
+    - remember that my laptop has an MX450 graphics card
+    - remember that I prefer answers in short bullet points
+    - remember that the project deadline is the end of October
+    - vesper, remember that my main project is vesper
+    - 'remember: I write Python with type hints'
+  anti_examples:
+    - do you remember what we talked about yesterday
+    - remind me to call the bank tomorrow
+    - what do you remember about me
+    - forget about spotify
+    - write this down in my notes file
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+|hey\s+)?(?:vesper[,\s]+)?(?:please\s+)?remember\s*(?:that\b|:)'
+
+input_schema:
+  type: object
+  required: [fact]
+  properties:
+    fact: {type: string, source: fact_in_request}
+
+output_schema:
+  type: object
+  required: [remembered, count]
+  properties:
+    remembered: {type: string, display: paragraph}
+    fact_id: {type: integer}
+    already: {type: integer}
+    count: {type: integer}
+    sensitivity: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store, never a file of the owner's
+reversible: true               # vesper memory forget N, vesper forget, vesper purge
+confirmation: AUTO             # what is kept is printed at once; a spoken request is asked anyway
+requires_network: false
+max_sensitivity: HIGH          # CRITICAL facts are refused by the handler; HIGH stays local
+
+# Measured 2026-10-04 (handover 4.12), AC power, 30 runs in process: p50 10.3 / p95 12.5 ms
+# with the embedder loaded; the first call in a process also loads it (~320 ms).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 11
+  latency_ms_p95: 330
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - fact_is_kept
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.memory:remember
+  sandbox: false
+  timeout_s: 30

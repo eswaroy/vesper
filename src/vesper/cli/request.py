@@ -372,6 +372,7 @@ def run_in_session(
         understand=UNDERSTAND,
         corpus=getattr(session, "corpus", None),
         offline=offline,
+        facts=getattr(session, "facts", None),
     )
 
 
@@ -705,6 +706,12 @@ def _print_displayed(display: str, value: Any) -> None:
         for item in value:
             via = f" with {item['via']}" if item.get("via") else ""
             print(f"    {item.get('target')}{via}")
+        return
+    if display == "events":  # calendar.agenda: soonest first, one line each
+        print(f"\n  {len(value)} on the calendar:" if value else "\n  Nothing on the calendar.")
+        for item in value:
+            where = f"  ({item.get('location')})" if item.get("location") else ""
+            print(f"  {item.get('day')}  {item.get('when'):<13} {item.get('title')}{where}")
         return
     if display == "results":
         print(f"\n  Found {len(value)}:" if value else "\n  Nothing found.")

@@ -274,6 +274,17 @@ to hold it, you get an ordinary answer. Text from a folder you marked `--local-o
 personal, is only ever shown to the local model. Saying "in my notes" or "my files" always looks.
 `vesper trace` shows which excerpts were used and why (a FILES block).
 
+`vesper corpus add --library` also makes searchable what you asked vesper to make: papers it
+fetched, study notes it wrote, documents and decks it drafted (kept with the request that made
+them: `vesper forget` of that request removes them too).
+
+Tell it things to keep: `vesper "remember that I prefer short answers"`. Only an explicit
+"remember that" is kept, and later answers use it when it is relevant. `vesper memory` lists
+what is kept; `vesper memory forget N` removes one. It never keeps a card or ID number.
+
+Your calendar, read-only: export it as an `.ics` file, `vesper calendar add FILE`, then ask
+"what's on my calendar today" (or tomorrow, this week, or a day by name). vesper only reads it.
+
 Offline, vesper notices on its own (or add `--offline`): anything that needs the network is not
 offered, and questions go to the local model only.
 

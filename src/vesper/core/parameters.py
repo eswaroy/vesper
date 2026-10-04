@@ -146,6 +146,8 @@ def named_in_request(spec: Any, name: str, text: str) -> bool:
         return any(pattern.search(text) for pattern, _ in _OFFICE_WORDS)
     if source == "app_name_in_request":  # app.open: a named, installed application
         return bool(_app_name_keys(text))
+    if source == "fact_in_request":  # memory.remember: "remember that" and something after it
+        return FACT.match(text) is not None
     return True  # not a words-only source: never used to hide a capability
 
 
@@ -218,6 +220,9 @@ def _value_for(
 
     if source == "content_in_request":
         return _content(name, text)
+
+    if source == "fact_in_request":
+        return _fact(name, text)
 
     if source == "post_in_request":
         return _post_text(name, text)
@@ -482,6 +487,23 @@ def _content(name: str, text: str) -> tuple[Any, str, str]:
         if body:
             return body, f"{name}: {body!r}", ""
     return None, "", f"the request does not say what text to write ({name})"
+
+
+# ------------------------------------------------ a fact to remember (Phase 5, rev 5)
+# Only an explicit "remember that ..." or "remember: ...": everything after it, as typed (a final
+# full stop dropped). Never a model's reading, never a fact inferred from another request.
+FACT = re.compile(
+    r"^\s*(?:please\s+|hey\s+)?(?:vesper[,\s]+)?(?:please\s+)?remember\s*(?:that\b|:)\s*(.+?)[\s.!]*$",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _fact(name: str, text: str) -> tuple[Any, str, str]:
+    found = FACT.match(text)
+    body = found.group(1).strip() if found else ""
+    if not body:
+        return None, "", f'say what to remember after "remember that" ({name})'
+    return body, f"{name}: {body!r}", ""
 
 
 # ------------------------------------------------ acting in the app on screen (2026-10-03)

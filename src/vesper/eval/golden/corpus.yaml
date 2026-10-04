@@ -2,9 +2,9 @@
 #
 # WHAT IT MEASURES. Whether retrieval puts a chunk that answers a question in the top k, over a
 # corpus of the owner's own project: this repository's COMMITTED documents/ and three code
-# packages (src/vesper/core, safety, memory), indexed fresh into a scratch store by
-# `vesper eval --corpus` (eval/corpus.py). Committed files only (`git ls-files`), so the slice is
-# public, reproducible at a commit, and never holds a private file.
+# packages (src/vesper/core, safety, memory) at the commit named below, indexed into a scratch
+# store by `vesper eval --corpus` (eval/corpus.py). Committed files only, so the slice is
+# public, reproducible, and never holds a private file.
 #
 # WHY THESE QUESTIONS. The Phase 5 exit asks "what did I decide about X in that project": the
 # handovers and plan of this project are exactly a record of decisions, written by and for its
@@ -21,6 +21,9 @@
 # "nothing relevant" cut are measured on (deliverable 7). Never scored as recall.
 version: 1
 k: 5
+# The corpus is this commit's tree, not HEAD's: every embedder and reranker is measured on the
+# same files, and later documents (which describe this slice and its answers) never enter it.
+commit: 49a9e89
 
 entries:
   # ---------------------------------------------------------------- decisions in the documents

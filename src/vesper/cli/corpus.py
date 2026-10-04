@@ -41,7 +41,13 @@ def register(subparsers: Any) -> None:
     preview.set_defaults(handler=_preview)
 
     add = sub.add_parser("add", help="index a folder")
-    add.add_argument("folder", type=Path)
+    add.add_argument("folder", type=Path, nargs="?")
+    add.add_argument(
+        "--library",
+        action="store_true",
+        help="index what you asked vesper to make: fetched papers, study notes, drafted "
+        "documents and decks (copied into data/corpus/library/, kept with their requests)",
+    )
     add.add_argument(
         "--local-only",
         action="store_true",
@@ -96,6 +102,25 @@ def gate_factory() -> Any:
         return EgressGate(secrets_cli.vault_factory().redactor())
     except Exception:  # noqa: BLE001 - a locked vault: patterns still mask keys
         return EgressGate(Redactor())
+
+
+def sync_library(store: Any) -> Any:
+    """Copy the library's new files in, when the library is a source (read-only on traces)."""
+    from vesper.memory.corpus.library import library_dir, sync
+
+    if store.source(library_dir().resolve()) is None:
+        return None
+    from vesper.cli.store import store_key
+    from vesper.memory import sqlite as db
+    from vesper.memory.traces import default_db_path
+
+    if not default_db_path().is_file():
+        return None
+    conn = db.connect(default_db_path(), store_key(default_db_path()), read_only=True)
+    try:
+        return sync(conn)
+    finally:
+        conn.close()
 
 
 def writer_factory(gate: Any) -> Any:
@@ -178,6 +203,18 @@ def _preview(args: argparse.Namespace) -> int:
 def _add(args: argparse.Namespace) -> int:
     from vesper.memory.corpus import sources
 
+    if args.library:
+        from vesper.memory.corpus.library import library_dir
+
+        library_dir().mkdir(parents=True, exist_ok=True)  # vesper's own: no source check
+        with open_store() as store:
+            store.add_source(library_dir().resolve(), kind="index", local_only=args.local_only)
+        print("added the library of what you asked vesper to make. Each `vesper corpus index` "
+              "copies new ones in first.")  # fmt: skip
+        return 0
+    if args.folder is None:
+        print("vesper corpus add: name a folder, or --library", file=sys.stderr)
+        return 1
     try:
         root = sources.check_source(args.folder.expanduser())
     except sources.SourceError as error:
@@ -266,6 +303,10 @@ def _index(args: argparse.Namespace) -> int:
                     flush=True,
                 )
 
+        synced = sync_library(store)
+        if synced is not None and (synced.added or synced.removed):
+            print(f"library: {synced.added} new file(s) copied in, {synced.removed} removed "
+                  "(their requests are gone)")  # fmt: skip
         indexer = Indexer(store, embedder_factory(), gate, on_progress=progress)
         error = None
         started = time.perf_counter()

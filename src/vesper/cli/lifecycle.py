@@ -82,6 +82,8 @@ def _trash() -> Any:
 
 # ------------------------------------------------------------------ purge
 def _purge(args: argparse.Namespace) -> int:
+    from vesper.memory.facts import default_path as facts_store_path
+
     tolerant_stdout()
     from vesper.memory.encryption import snapshot
     from vesper.safety.retention import plan_purge, purge
@@ -118,8 +120,11 @@ def _purge(args: argparse.Namespace) -> int:
         places["store"], places["backups"], places["runs"], now=now, before=before,
         key=key, trash=_trash(),
         take_snapshot=lambda: snapshot(places["store"], places["backups"], "before-purge", key),
+        facts_path=facts_store_path(),
     )  # fmt: skip
     print(f"Purged {report.requests} request(s), {report.rows} row(s).")
+    if report.facts:
+        print(f"  remembered facts they wrote: {report.facts}")
     for name, rows in report.snapshot_rows.items():
         print(f"  also from snapshot {name}: {rows} row(s)")
     print(f"  run folders pruned: {len(report.runs)}; snapshots pruned: "
@@ -130,7 +135,10 @@ def _purge(args: argparse.Namespace) -> int:
 # ------------------------------------------------------------------ forget
 def _forget(args: argparse.Namespace) -> int:
     tolerant_stdout()
+    from vesper.memory.corpus.library import library_dir
+    from vesper.memory.corpus.store import default_path as corpus_store_path
     from vesper.memory.encryption import snapshot
+    from vesper.memory.facts import default_path as facts_path
     from vesper.memory.traces import TraceStore
     from vesper.safety.retention import RetentionError, forget
     from vesper.safety.undo import UndoJournal
@@ -163,12 +171,17 @@ def _forget(args: argparse.Namespace) -> int:
                     places["store"], places["backups"], "before-forget", key
                 ),
                 derived_sources=sorted(places["side_effects"].glob("derived*_sources.json")),
+                corpus_path=corpus_store_path(), library_root=library_dir(),
+                facts_path=facts_path(),
             )  # fmt: skip
     except RetentionError as error:
         print(f"Nothing was forgotten: {error}")
         return EXIT_REFUSED
     print(f"Forgotten: {report.rows} row(s), {len(report.runs)} run folder(s), "
           f"{report.journal_entries} undo entr(ies).")  # fmt: skip
+    if report.library:
+        print(f"  from the corpus library: {len(report.library)} file folder(s), "
+              f"{report.corpus_chunks} chunk(s) out of the index")  # fmt: skip
     for name, rows in report.snapshot_rows.items():
         print(f"  from snapshot {name}: {rows} row(s)")
     for path, removed in report.private_mentions.items():
