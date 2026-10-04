@@ -71,6 +71,7 @@ verifier:
 
 smoke_test:
   fixture: tests/fixtures/notes.md
+  params: {markdown: "{fixture_text}"}
   expect: {headings: 1, words: 29}
 
 handler:

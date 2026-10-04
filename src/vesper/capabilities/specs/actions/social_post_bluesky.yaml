@@ -83,7 +83,10 @@ verifier:
   - post_is_what_was_confirmed
 
 smoke_test:
-  fixture: tests/fixtures/bluesky/get_record.json
+  # Plan only, always: a public post cannot be unsaid. The plan sends nothing (it checks the
+  # words against the egress gate and the length). Not configured until the owner adds the keys.
+  params: {text: "vesper's weekly health check"}
+  plan_only: true
   expect: {planned: 1}
 
 handler:

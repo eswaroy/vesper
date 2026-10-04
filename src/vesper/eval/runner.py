@@ -46,6 +46,7 @@ class EntryResult:
     expected_route: str | None = None
     route: str | None = None  # what core.router decided
     route_outcome: str | None = None  # CORRECT, CLARIFIED, MODEL_ANSWERED, UNANSWERED, WRONG_ROUTE
+    top: str | None = None  # the resolver's top candidate, dispatched or not (score's owner)
 
     @property
     def routed_correctly(self) -> bool:
@@ -68,6 +69,11 @@ class EvalReport:
     golden_source: str = ""
     executed: bool = True
     known_misses: frozenset[str] = frozenset()
+    # The held-out slice: every view of it is aggregate (sealed_summary), never an entry.
+    sealed: bool = False
+    # Entries whose words are, exactly, some spec's intent example or anti-example (Phase 6
+    # audit: 66 of 224 at version 27). They score by memory, so the rest are reported apart.
+    copied: frozenset[str] = frozenset()
 
     # -------------------------------------------------------------- metrics
     @property
@@ -106,6 +112,24 @@ class EvalReport:
     def routing_accuracy(self) -> float:
         """The headline: every entry, routed the way the golden set says."""
         return _share([r.routed_correctly for r in self.results])
+
+    @property
+    def fresh(self) -> list[EntryResult]:
+        """Entries not copied from a spec: what generalisation, not memory, is measured on."""
+        return [r for r in self.results if r.entry.id not in self.copied]
+
+    def fresh_metrics(self) -> dict[str, Any]:
+        fresh = self.fresh
+        positives = [r for r in fresh if r.entry.is_positive]
+        wrong = [r.outcome in {WRONG_CAPABILITY, FALSE_DISPATCH} for r in fresh]
+        return {
+            "entries": len(fresh),
+            "copied_from_specs": len(self.results) - len(fresh),
+            "routing_accuracy": round(_share([r.routed_correctly for r in fresh]), 4),
+            "recall_at_1": round(_share([r.routed_correctly for r in positives]), 4),
+            "should_dispatch": len(positives),
+            "false_dispatch_rate": round(_share(wrong), 4),
+        }
 
     @property
     def route_results(self) -> list[EntryResult]:
@@ -155,6 +179,40 @@ class EvalReport:
         both = [r.routed_correctly and bool(r.executed_correctly) for r in self.execution_results]
         return _share(both)
 
+    def reliability(self) -> dict[str, Any]:
+        """How far the resolver's score can be trusted, band by band (Phase 6).
+
+        The score is a cosine, never a probability: it gates through measured cut-offs (floor
+        0.76, direct 0.80). Here, per band, how many entries scored there and how often the
+        top candidate was the capability expected (a negative's never is). ``ece`` is the
+        calibration error *if* the score were read as the chance the top candidate is right
+        (ten bins): a large one is the reason a raw score is never thresholded as a probability.
+        """
+        bands = ((0.80, 9.0, ">= 0.80"), (0.76, 0.80, "0.76-0.80"), (0.70, 0.76, "0.70-0.76"),
+                 (-9.0, 0.70, "< 0.70"))  # fmt: skip
+        scored = [r for r in self.results if r.score is not None]
+        rows = []
+        for low, high, name in bands:
+            inside = [r for r in scored if low <= r.score < high]
+            right = sum(1 for r in inside if r.entry.is_positive and r.top == r.entry.capability)
+            rows.append({
+                "band": name, "entries": len(inside),
+                "should_dispatch": sum(1 for r in inside if r.entry.is_positive),
+                "top_is_right": right,
+                "share_right": round(right / len(inside), 4) if inside else None,
+            })  # fmt: skip
+        ece = 0.0
+        for index in range(10):
+            low, high = index / 10, (index + 1) / 10
+            inside = [r for r in scored if low <= min(max(r.score, 0.0), 0.9999) < high]
+            if inside:
+                accuracy = sum(
+                    1 for r in inside if r.entry.is_positive and r.top == r.entry.capability
+                ) / len(inside)
+                confidence = sum(r.score for r in inside) / len(inside)
+                ece += abs(accuracy - confidence) * len(inside) / len(scored)
+        return {"bands": rows, "ece": round(ece, 4) if scored else None, "scored": len(scored)}
+
     def resolve_latency(self) -> tuple[float, float]:
         return _percentiles([r.resolve_ms for r in self.results])
 
@@ -200,7 +258,42 @@ class EvalReport:
             and r.route_correct is not False
         ]
 
+    def sealed_summary(self) -> dict[str, Any]:
+        """Aggregates only: no entry, id or request. The only view of the held-out slice.
+
+        ``wrong_by_expected`` counts wrong decisions by the kind of outcome expected (tool,
+        action, composite, model, wish, clarify): enough to know where to sample new visible
+        entries, never which request failed.
+        """
+        resolve_p50, resolve_p95 = self.resolve_latency()
+        wrong_by: dict[str, int] = {}
+        for result in self.regressions:
+            kind = result.expected_route or ("dispatch" if result.entry.is_positive else "none")
+            wrong_by[kind] = wrong_by.get(kind, 0) + 1
+        return {
+            "entries": self.total,
+            "should_dispatch": len(self.positives),
+            "should_not": len(self.negatives),
+            "routing_accuracy": round(self.routing_accuracy, 4),
+            "recall_at_1": round(self.recall_at_1, 4),
+            "false_dispatch_rate": round(self.false_dispatch_rate, 4),
+            "refusal_accuracy": round(self.refusal_accuracy, 4),
+            "clarify_rate": round(self.clarify_rate, 4),
+            "route_accuracy": round(self.route_accuracy, 4),
+            "model_answered": len(self.model_answered),
+            "unanswered": len(self.unanswered),
+            "wrong": len(self.regressions),
+            "wrong_by_expected": dict(sorted(wrong_by.items())),
+            "asked_instead": sum(
+                1 for r in self.failures if r.outcome == CLARIFIED and r not in self.regressions
+            ),
+            "resolve_ms_p50": round(resolve_p50, 3),
+            "resolve_ms_p95": round(resolve_p95, 3),
+        }
+
     def as_dict(self) -> dict[str, Any]:
+        if self.sealed:
+            return self.sealed_summary()
         resolve_p50, resolve_p95 = self.resolve_latency()
         execute_p50, execute_p95 = self.execution_latency()
         return {
@@ -225,6 +318,8 @@ class EvalReport:
             "execution_ms_p50": round(execute_p50, 1),
             "execution_ms_p95": round(execute_p95, 1),
             "model_calls": 0,  # Phase 1 makes none, and the runner never opens a path to one
+            "not_copied_from_specs": self.fresh_metrics(),
+            "reliability": self.reliability(),
             "regressions": len(self.regressions),
             "known_misses": len(self.known_misses),
             "fixed_misses": [r.entry.id for r in self.fixed_misses],
@@ -266,11 +361,34 @@ def run_eval(
     vectors = embedder.embed([entry.request for entry in golden.entries])
 
     report = EvalReport(
-        golden_source=str(golden.source), executed=execute, known_misses=golden.known_misses
+        golden_source=str(golden.source),
+        executed=execute and not golden.sealed,  # the held-out slice is routing only
+        known_misses=golden.known_misses,
+        sealed=golden.sealed,
     )
+    if golden.sealed:
+        executor = None
+    else:
+        report.copied = copied_from_specs(golden, registry)
     for entry, vector in zip(golden.entries, vectors, strict=True):
         report.results.append(_run_entry(entry, vector, resolver, registry, executor, golden.home))
     return report
+
+
+def copied_from_specs(golden: GoldenSet, registry) -> frozenset[str]:
+    """Ids of entries whose words are exactly a spec's intent example or anti-example.
+
+    Compared in the trace store's normal form (case, Unicode and spacing folded). A registry
+    without specs (a test's stand-in) copies nothing.
+    """
+    from vesper.memory.traces import normalize_request
+
+    texts = {
+        normalize_request(text)
+        for spec in getattr(registry, "specs", ()) or ()
+        for text in (*spec.intent.examples, *spec.intent.anti_examples)
+    }
+    return frozenset(e.id for e in golden.entries if normalize_request(e.request) in texts)
 
 
 def _run_entry(entry: GoldenEntry, vector, resolver, registry, executor, home=None) -> EntryResult:
@@ -307,6 +425,7 @@ def _run_entry(entry: GoldenEntry, vector, resolver, registry, executor, home=No
         verdict=verdict,
         capability=capability,
         score=resolution.top.score if resolution.top else None,
+        top=resolution.top.spec.id if resolution.top else None,
         path=resolution.path.value,
         resolve_ms=resolve_ms,
         execution_status=status,

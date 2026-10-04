@@ -7,10 +7,10 @@ Three of the plan's starter triggers are about vesper itself, not a capability a
   (``documents/data-lifecycle.md``), so the trigger reports and the owner decides.
 - ``budget`` (daily 23:00, the plan's "budget rollup"): month-to-date model spend against the
   budget, the same numbers as ``vesper cost``.
-- ``health`` (weekly Sunday 02:00): the spec checks ``vesper capabilities check`` runs (every
-  handler imports, every check and fixture exists). The plan's full health job also runs every
-  smoke test (section 25, not in Phase 4's table); this is the part that needs no execution and
-  sends nothing anywhere.
+- ``health`` (weekly Sunday 02:00): since Phase 6 the plan's full health job (section 25):
+  every capability's smoke test and the programs and services its preconditions name, exactly
+  as `vesper health` (``capabilities/checkup.py``); what fails is set aside, what passes taken
+  back. Smoke tests run on committed fixtures and scratch copies; nothing is sent anywhere.
 
 Each returns one line for the notification and a content-free detail for the trace row: counts,
 dollars and capability ids, never the text of a request.
@@ -79,14 +79,26 @@ def budget(context: Any) -> tuple[str, dict[str, Any]]:
 
 
 def health(context: Any) -> tuple[str, dict[str, Any]]:
+    """The weekly check (Phase 6): every smoke test and environment precondition, the same run
+    as `vesper health` (capabilities/checkup.py). A failure sets the capability aside; a pass
+    takes it back. That is a change to vesper's own state at any autonomy level, on purpose: it
+    only ever *restricts* what vesper offers (fail closed), it is undone by the next passing
+    check, and it is what the notification reports."""
+    from vesper.capabilities import checkup
+    from vesper.capabilities.health import HealthState
     from vesper.capabilities.registry import Registry, RegistryError
+    from vesper.cli.health import secret_names
 
+    state = HealthState.open()
     try:
-        registry = Registry.load(embedder=context.embedder, cache=context.vector_cache)
+        registry = Registry.load(
+            embedder=context.embedder, cache=context.vector_cache, health=state
+        )
     except RegistryError as error:
         problems = [str(p) for p in getattr(error, "problems", [str(error)])]
         return f"capability specs have {len(problems)} problem(s): vesper capabilities check", {
             "healthy": False,
             "problems": len(problems),
         }
-    return f"{len(registry)} capability specs valid", {"healthy": True, "specs": len(registry)}
+    report = checkup.run(registry, state, secrets_present=secret_names())
+    return report.line(), {"healthy": not report.failed} | report.trace_detail()

@@ -76,7 +76,7 @@ verifier:
   - new_workbook_opens
 
 smoke_test:
-  fixture: tests/fixtures/organise_sample
+  params: {path: "{scratch_dir}/health.xlsx"}
   expect: {created: 1}
 
 handler:

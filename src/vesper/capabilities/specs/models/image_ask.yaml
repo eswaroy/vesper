@@ -70,3 +70,7 @@ handler:
   entrypoint: vesper.capabilities.models.images:ask_image
   sandbox: false
   timeout_s: 60
+
+# Phase 6 health (capabilities/smoke.py): skipped, with the reason `vesper health` prints.
+smoke_test:
+  skip: a model's answer cannot be checked without calling a model; every live answer is checked by this spec's verifier in the cascade

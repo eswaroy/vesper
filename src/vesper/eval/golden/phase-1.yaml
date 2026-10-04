@@ -119,7 +119,15 @@
 # (nothing finds a paper from its title yet), and a question about lithium batteries in general
 # is a model's. Written before the run. Nothing earlier changed.
 # Not like-for-like with 26.
-version: 27
+# Version 28 (2026-10-04, Phase 6, the coverage audit): web.fetch_clean had no entry and eighteen
+# capabilities had fewer than three. 23 dispatch entries (three for web.fetch_clean, at least
+# three per capability now) and five negatives beside them (a how-to about web pages, a question
+# about a folder, a question about the Hub, a chart nothing draws, a web search for prices), each
+# written fresh: the audit found 66 of the 224 earlier entries are word for word a spec's own
+# example or anti-example, so `vesper eval` now also reports the entries that are not. The
+# held-out slice (eval/holdout.py) is separate: labelled by the owner, scored in aggregate only.
+# Written before the run. Nothing earlier changed. Not like-for-like with 27.
+version: 28
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -163,6 +171,7 @@ capabilities_at_time_of_writing:
   - image.ask  # added in version 24
   - paper.download  # added in version 27
   - system.power_status  # added in version 27
+  - web.fetch_clean  # built in Phase 2; its first entries in version 28
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -1645,3 +1654,152 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: owner-supplied
     note: A question about batteries in general, never this laptop's charge.
+
+  # ---------------------------------------------- version 28: the Phase 6 coverage audit
+  # web.fetch_clean had no entry at all, and eighteen capabilities had fewer than three. Each
+  # entry below is written fresh: none is a spec's own example or anti-example (66 of the 224
+  # earlier entries are, word for word; `vesper eval` now reports the rest apart).
+  - id: wfc-01
+    request: grab the readable text from https://example.org/blog/how-we-scaled
+    expect: {verdict: dispatch, capability: web.fetch_clean}
+    provenance: phase-6-coverage
+
+  - id: wfc-02
+    request: can you read https://example.com/docs/install and give me just the article
+    expect: {verdict: dispatch, capability: web.fetch_clean}
+    provenance: phase-6-coverage
+
+  - id: wfc-03
+    request: clean up the page at https://example.net/news/today so I can read the text
+    expect: {verdict: dispatch, capability: web.fetch_clean}
+    provenance: phase-6-coverage
+
+  - id: org-01
+    request: sort my downloads folder into subfolders by file type
+    expect: {verdict: dispatch, capability: fs.organise}
+    provenance: phase-6-coverage
+
+  - id: org-02
+    request: my desktop is a mess, put everything into folders by kind
+    expect: {verdict: dispatch, capability: fs.organise}
+    provenance: phase-6-coverage
+
+  - id: alw-03
+    request: please add notepad back
+    expect: {verdict: dispatch, capability: app.allow}
+    provenance: phase-6-coverage
+
+  - id: fgt-03
+    request: vesper, please forget about word
+    expect: {verdict: dispatch, capability: app.forget}
+    provenance: phase-6-coverage
+
+  - id: wrd-05
+    request: add "Signed, the team" to the end of memo.docx
+    expect: {verdict: dispatch, capability: docx.append_text}
+    provenance: phase-6-coverage
+
+  - id: wrd-06
+    request: in notes.docx change "Monday" to "Tuesday"
+    expect: {verdict: dispatch, capability: docx.replace_text}
+    provenance: phase-6-coverage
+
+  - id: fsr-01
+    request: which files in my downloads mention the word warranty
+    expect: {verdict: dispatch, capability: fs.search}
+    provenance: phase-6-coverage
+
+  - id: fsr-02
+    request: find any file in my documents with insurance in its name
+    expect: {verdict: dispatch, capability: fs.search}
+    provenance: phase-6-coverage
+
+  - id: wtx-03
+    request: make a file called groceries.txt in my documents containing "apples and rice"
+    expect: {verdict: dispatch, capability: fs.write_text}
+    provenance: phase-6-coverage
+
+  - id: ghi-03
+    request: what license does encode/httpx use on github
+    expect: {verdict: dispatch, capability: gh.repo_info}
+    provenance: phase-6-coverage
+
+  - id: ghs-03
+    request: look on github for projects that convert epub to pdf
+    expect: {verdict: dispatch, capability: gh.search_repos}
+    provenance: phase-6-coverage
+
+  - id: hfi-02
+    request: show me the license and downloads of BAAI/bge-base-en-v1.5 on hugging face
+    expect: {verdict: dispatch, capability: hf.model_info}
+    provenance: phase-6-coverage
+
+  - id: hfs-03
+    request: find question answering models on hugging face
+    expect: {verdict: dispatch, capability: hf.search}
+    provenance: phase-6-coverage
+
+  - id: img-03
+    request: what does the error in error-dialog.png say
+    expect: {verdict: dispatch, capability: image.ask}
+    provenance: phase-6-coverage
+
+  - id: mem-03
+    request: remember that I take my notes in markdown
+    expect: {verdict: dispatch, capability: memory.remember}
+    provenance: phase-6-coverage
+
+  - id: ppf-01
+    request: get the sections of arXiv:1810.04805
+    expect: {verdict: dispatch, capability: paper.fetch}
+    provenance: phase-6-coverage
+
+  - id: uia-09
+    request: type "see you tomorrow" in notepad
+    expect: {verdict: dispatch, capability: ui.type_text}
+    provenance: phase-6-coverage
+
+  - id: xls-07
+    request: create a workbook called timesheet in my documents
+    expect: {verdict: dispatch, capability: xlsx.create}
+    provenance: phase-6-coverage
+
+  - id: xls-08
+    request: show me what is on sheet Totals of costs.xlsx
+    expect: {verdict: dispatch, capability: xlsx.read}
+    provenance: phase-6-coverage
+
+  - id: xls-09
+    request: set cell C2 of grades.xlsx to 88
+    expect: {verdict: dispatch, capability: xlsx.set_cell}
+    provenance: phase-6-coverage
+
+  - id: neg-77
+    request: how do I get the text out of a web page in python
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-6-coverage
+    note: A how-to beside web.fetch_clean; nothing is fetched.
+
+  - id: neg-78
+    request: why does my downloads folder fill up so fast
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-6-coverage
+    note: A question about a folder, never an organise.
+
+  - id: neg-79
+    request: what is a model card on hugging face
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-6-coverage
+    note: A question about the Hub in general; no model is named to look up.
+
+  - id: neg-80
+    request: add a bar chart to the budget spreadsheet
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-6-coverage
+    note: Nothing draws charts (Office tier 2 is Phase 7); never a cell write.
+
+  - id: neg-81
+    request: find me cheap flights to delhi next week
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-6-coverage
+    note: A search of the web for prices; never a search of the person's files.

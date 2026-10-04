@@ -108,3 +108,8 @@ handler:
   entrypoint: vesper.capabilities.actions.clone:clone
   sandbox: false  # an ACTION needs the real filesystem; reviewed instead (action-safety)
   timeout_s: 1800
+
+# Phase 6 health (capabilities/smoke.py): skipped, with the reason `vesper health` prints. Its
+# program is still checked: binary_available git is part of every health run.
+smoke_test:
+  skip: its plan asks GitHub's API through a lookup with no seam for a recorded answer, and applying it clones over the network; git itself is checked by the environment check

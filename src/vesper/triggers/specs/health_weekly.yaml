@@ -1,15 +1,19 @@
-# Weekly Sunday 02:00 capability health (plan section 7, starter 4). Phase 4 runs the spec
-# checks (every handler imports, every check and fixture exists); the smoke tests of plan
-# section 25 are not in Phase 4's table. Read-only: worst case is a notification.
+# Weekly Sunday 02:00 capability health (plan sections 7 and 25). Since Phase 6 it runs exactly
+# `vesper health` (capabilities/checkup.py): every smoke test on committed fixtures and scratch
+# copies, and every program and service the preconditions name. What fails is set aside
+# (DEGRADED: the resolver says it cannot run); what passes is taken back. That writes vesper's
+# own health marks at any autonomy level, on purpose: it only ever restricts what vesper offers,
+# and the next passing check undoes it. Nothing is sent anywhere; worst case is a notification.
+# Disabled until the owner enables it.
 id: health.weekly
-description: the weekly check that every capability still loads
+description: the weekly check that every capability still works (its smoke test)
 source: SCHEDULE
 enabled: false
 config:
   at: weekly sun 02:00
 action:
   maintenance: health
-  request: check that every capability still loads
+  request: check that every capability still works
 autonomy: NOTIFY_ONLY
 rate_limit: {max_per_hour: 1, max_per_day: 2}
 loop_guard: {max_depth: 0, ignore_self_writes: true}

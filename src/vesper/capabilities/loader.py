@@ -193,10 +193,13 @@ def check_fixtures(specs: Iterable[CapabilitySpec], home: Path) -> list[str]:
     """Return one message per smoke-test fixture missing from disk.
 
     A fixture may be a directory: a capability whose input is a folder
-    (``code.context_bundle``) needs a tree to smoke-test against, not a file.
+    (``code.context_bundle``) needs a tree to smoke-test against, not a file. A recorded
+    answer (``http``) is a fixture too; a skipped smoke test names none.
     """
     return [
-        f"{spec.id}: smoke_test fixture not found: {spec.smoke_test.fixture}"
+        f"{spec.id}: smoke_test {kind} not found: {path}"
         for spec in specs
-        if spec.smoke_test is not None and not (home / spec.smoke_test.fixture).exists()
+        if spec.smoke_test is not None
+        for kind, path in (("fixture", spec.smoke_test.fixture), ("http", spec.smoke_test.http))
+        if path and not (home / path).exists()
     ]

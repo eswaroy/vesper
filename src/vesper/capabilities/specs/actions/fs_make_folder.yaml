@@ -84,7 +84,7 @@ verifier:
 
 # A smoke run must use a scratch parent: it makes a folder.
 smoke_test:
-  fixture: tests/fixtures/organise_sample
+  params: {path: "{scratch_dir}/health-check"}
   expect: {folders_created: 1}
 
 handler:

@@ -108,7 +108,8 @@ verifier:
 
 # A smoke run must work on a COPY of a workbook: it edits one.
 smoke_test:
-  fixture: tests/fixtures/organise_sample
+  fixture: tests/fixtures/budget.xlsx
+  params: {workbook: "{scratch}", cell: C1, value: checked}
   expect: {edited: 1}
 
 handler:

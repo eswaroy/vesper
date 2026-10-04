@@ -75,7 +75,8 @@ verifier:
   - listing_holds
 
 smoke_test:
-  fixture: tests/fixtures/lookup/arxiv_search.xml
+  http: tests/fixtures/lookup/arxiv_search.xml  # every request answered with it: nothing sent
+  params: {query: diffusion}
   expect: {count_at_least: 1}
 
 handler:

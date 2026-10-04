@@ -85,12 +85,26 @@ def sheet_csv() -> None:
     (HERE / "sheet.csv").write_text("region,q1,q2\nNorth,120,140\nSouth,95,110\n", encoding="utf-8")
 
 
+def budget_xlsx() -> None:
+    """One sheet, a header row, two costs and a formula: the Excel smoke tests' workbook
+    (Phase 6: xlsx.read reads it, xlsx.set_cell edits a scratch copy of it)."""
+    import openpyxl
+
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    sheet.title = "Budget"
+    for row in (("Item", "Cost"), ("Rent", 1200), ("Food", 300), ("Total", "=SUM(B2:B3)")):
+        sheet.append(row)
+    workbook.save(HERE / "budget.xlsx")
+
+
 if __name__ == "__main__":
     report_docx()
     three_page_pdf()
     scanned_pdf()
     notes_md()
     sheet_csv()
+    budget_xlsx()
     for path in sorted(HERE.iterdir()):
         if path.suffix != ".py":
             print(f"{path.name}: {path.stat().st_size} bytes")

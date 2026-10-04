@@ -87,7 +87,8 @@ verifier:
 # A smoke run must work on a COPY of the fixture: renaming changes it.
 smoke_test:
   fixture: tests/fixtures/paper_sample.pdf
-  expect: {renamed_to_name: Counting Sheep at Scale.pdf}
+  params: {source_path: "{scratch}"}
+  expect: {applied_at_least: 1}
 
 handler:
   type: python

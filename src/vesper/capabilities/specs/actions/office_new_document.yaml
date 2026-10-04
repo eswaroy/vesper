@@ -68,7 +68,9 @@ verifier:
   - app_action_done
 
 smoke_test:
-  fixture: tests/fixtures/organise_sample
+  # Plan only: applying it would start Word. The plan reads which Office windows are open.
+  params: {app: word}
+  plan_only: true
   expect: {planned: 1}
 
 handler:

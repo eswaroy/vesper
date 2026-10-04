@@ -77,3 +77,7 @@ handler:
   entrypoint: vesper.capabilities.tools.calendar:agenda
   sandbox: false
   timeout_s: 30
+
+# Phase 6 health (capabilities/smoke.py): skipped, with the reason `vesper health` prints.
+smoke_test:
+  skip: it reads only the calendars the owner registers (vesper calendar add), and with none there is nothing to read; its parser is tested on tests/fixtures/calendar/sample.ics
