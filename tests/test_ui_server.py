@@ -594,6 +594,30 @@ def test_a_dry_run_from_the_page_shows_the_plan_and_runs_nothing(page):
 
 
 # ------------------------------------------------------------------ the command
+def test_the_page_keeps_one_port_so_the_browser_keeps_its_microphone_permission():
+    """47613 by default; taken, any free port (said); a port asked for is that port or nothing."""
+    from vesper.cli import ui as ui_cli
+
+    tried = []
+
+    class Fake:
+        def __init__(self, app, *, port):
+            tried.append(port)
+            if port == ui_cli.DEFAULT_PORT and app == "taken":
+                raise OSError("in use")
+            self.port = port
+
+        def start(self):
+            return self
+
+    assert ui_cli._serve(Fake, "free", None).port == ui_cli.DEFAULT_PORT  # noqa: SLF001
+    assert ui_cli._serve(Fake, "taken", None).port == 0  # noqa: SLF001
+    assert tried == [ui_cli.DEFAULT_PORT, ui_cli.DEFAULT_PORT, 0]
+    assert ui_cli._serve(Fake, "free", 8765).port == 8765  # noqa: SLF001
+    with pytest.raises(OSError):
+        ui_cli._serve(Fake, "taken", ui_cli.DEFAULT_PORT)  # noqa: SLF001
+
+
 def test_vesper_ui_is_a_command_and_a_quoted_request_starting_with_ui_is_still_a_request():
     parser = cli_main.build_parser()
     assert not cli_main._is_bare_request(parser, ["ui"])  # noqa: SLF001

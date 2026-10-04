@@ -381,6 +381,16 @@ button.link {
 
 button.link:hover { color: var(--ink); }
 
+/* ---------------------------------------------------------------- voice */
+.box .mic.loading { color: var(--warm); border-color: var(--warm); animation: working 0.8s ease-in-out infinite alternate; }
+.heard-line, .said-line { margin: 0 0 10px; padding: 6px 18px; font-size: 14px; color: var(--muted); }
+.heard-line .words { color: var(--ink); margin: 0 10px; }
+.said-line { font-style: italic; }
+.heard-line .who, .said-line .who { font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--faint); margin-right: 10px; font-style: normal; }
+.tasks { margin-bottom: 8px; display: grid; gap: 6px; }
+.task { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--glass-strong); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+.task .words { flex: 1; overflow-wrap: anywhere; }
+
 /* ---------------------------------------------------------------- locked, notices */
 .locked {
   position: fixed;

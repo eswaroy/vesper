@@ -2,7 +2,7 @@
 
     vesper ui                 start the page and open it in your browser
     vesper ui --no-browser    print the page's address instead of opening it
-    vesper ui --port 8765     use this port (default: one the system picks, new each run)
+    vesper ui --port 8765     use this port (default: 47613, else one the system picks)
 
 The same front door as the terminal, in a browser: what you type there goes to ``run_request``
 with ``entry_point = ui``, through every gate, into the same trace; a question (Go ahead? which
@@ -27,6 +27,10 @@ from vesper.cli.console import tolerant_stdout
 
 EXIT_FAILED = 1
 LOAD_TIMEOUT_S = 180.0
+# The same port each run, so the browser remembers the microphone permission it gave the page
+# (a permission belongs to an origin, and an origin includes its port). The token is still new
+# each run. Taken by something else: a port the system picks, said in the terminal.
+DEFAULT_PORT = 47613
 
 
 def register(subparsers: Any) -> None:
@@ -38,20 +42,22 @@ def register(subparsers: Any) -> None:
     )
     parser.add_argument("--no-browser", action="store_true",
                         help="print the page's address instead of opening it")  # fmt: skip
-    parser.add_argument("--port", type=int, default=0,
-                        help="the port on 127.0.0.1 (default: one the system picks)")  # fmt: skip
+    parser.add_argument(
+        "--port", type=int, default=None,
+        help=f"the port on 127.0.0.1 (default {DEFAULT_PORT}; 0: any free one)",
+    )  # fmt: skip
     parser.set_defaults(handler=_run)
 
 
 def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
-    if not 0 <= args.port <= 65535:
+    if args.port is not None and not 0 <= args.port <= 65535:
         print("error: --port must be between 0 and 65535", file=sys.stderr)
         return EXIT_FAILED
     return run_ui(open_browser=not args.no_browser, port=args.port)
 
 
-def run_ui(*, open_browser: bool = True, port: int = 0) -> int:
+def run_ui(*, open_browser: bool = True, port: int | None = None) -> int:
     from vesper.api.access import HOST, Keys
     from vesper.api.events import EventHub
     from vesper.api.runner import SessionThread
@@ -80,7 +86,7 @@ def run_ui(*, open_browser: bool = True, port: int = 0) -> int:
     app = App(hub=hub, keys=keys, runner=runner, cwd=Path.cwd(), output=output)
     app.info = runner.call(describe)
     try:
-        server = PageServer(app, port=port).start()
+        server = _serve(PageServer, app, port)
     except OSError as error:
         print(f"error: the page could not be served on {HOST}:{port}: {error}", file=sys.stderr)
         _stop(runner)
@@ -100,6 +106,18 @@ def run_ui(*, open_browser: bool = True, port: int = 0) -> int:
         _stop(runner)
         print("vesper ui stopped.")
     return 0
+
+
+def _serve(page_server: Any, app: Any, port: int | None) -> Any:
+    """The server on the port asked for; with none asked, DEFAULT_PORT, else any free one."""
+    if port is not None:
+        return page_server(app, port=port).start()
+    try:
+        return page_server(app, port=DEFAULT_PORT).start()
+    except OSError:
+        print(f"Port {DEFAULT_PORT} is taken here, so another was picked: the browser may ask "
+              "again for the microphone.")  # fmt: skip
+        return page_server(app, port=0).start()
 
 
 def _open(address: str, keys: Any, open_browser: bool) -> None:

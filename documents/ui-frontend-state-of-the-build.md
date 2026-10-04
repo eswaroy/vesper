@@ -12,8 +12,8 @@ what it pulls forward from Phase 10 and what it does not: `documents/ui-frontend
 | 1. Entry points `ui` and `ui_voice`, their surfaces, every list of a person's entry points | done | `d17873b` |
 | 2. The server, `vesper ui`, the session thread, the display-driven renderer | done | `0124108` |
 | 3. The motion page (spiral, prompt box), measured frame rate | done | `0baa0d9` |
-| 4. The colon commands' views: undo, why, ratings, briefing, models, gaps, jobs, triggers | done | (this commit) |
-| 5. Voice through the page | | |
+| 4. The colon commands' views: undo, why, ratings, briefing, models, gaps, jobs, triggers | done | `5a83390` |
+| 5. Voice through the page | done | (this commit) |
 | 6. Compare and `:ask` | | |
 
 ## 2. Baseline, before any code (2026-10-04, on AC power, 74%)
@@ -104,7 +104,7 @@ line for line apart from latency (resolve p95 0.91 -> 0.92 ms); the parity check
   approves; anything else declines) and `PageChooser` (an index into the top three, never a
   bool).
 - **`server.py`**: `App` (the calls, socket-free) and `PageServer` (`ThreadingHTTPServer` on
-  127.0.0.1, port 0 unless `--port`). Routes: the page and `/static/*` (a fixed list read once,
+  127.0.0.1; from deliverable 5 port 47613 by default, see 4.5). Routes: the page and `/static/*` (a fixed list read once,
   content types by suffix: `mimetypes` reads the registry on Windows and can call a script
   `text/plain`), `/api/launch`, `/api/events` (one JSON object per line, a ping every 15 s),
   `/api/state`, `/api/request`, `/api/answer`. Every response carries a strict
@@ -256,6 +256,70 @@ and 3, **passes on AC**, as the battery explanation said. `vesper eval` identica
 baseline apart from latency; the parity check identical to deliverable 2's; 50 specs and 7
 triggers valid.
 
+### 4.5 Voice through the page (deliverable 5)
+
+**In the page** (`static/voice.js`, `static/voice-worklet.js`): the microphone button appears
+only when voice can run here (the pinned speech-to-text files and faster-whisper; checked once
+when `vesper ui` starts, since it hashes 145 MB). Pressing it asks the server to start a
+conversation; once the server says it is listening, the page asks for the microphone **with the
+browser's echo cancellation, noise suppression and gain off**, turns it into 80 ms blocks of
+16 kHz 16-bit samples in an AudioWorklet (the AudioContext itself runs at 16 kHz; another rate
+is averaged down), and posts two blocks at a time, in order, **to `/api/voice/audio` on
+127.0.0.1, nowhere else**. The browser's own speech recognition and speech synthesis are never
+used (tested: no file of the page names them). Pressing the button again, "go to sleep", or two
+quiet minutes turn the microphone off (the tracks are stopped). The transcript shows what was
+heard (with its confidence) and what vesper says; voice tasks still going get Wait / Continue /
+Cancel. A "Speak replies" switch (off by default) has vesper's lines said aloud by Windows' own
+local SAPI voice.
+
+**On the server** (`api/voice.py`): `PageMicrophone` (the page's blocks as 80 ms frames in a
+bounded queue in memory; a listener that falls behind drops blocks, none is kept),
+`PageConversation` (a subclass of `core/conversation.Conversation` that starts awake, because
+**the click is the wake word**, and turns the page's microphone off when it sleeps; no wake-word
+model runs), `TaskRunner` with one worker and the rule splitter, as in the tray, whose steps
+are `App.run_heard`: a `ui_voice` request on the session thread, its gate on the page with the
+heard words (**every dispatch asks; what always asks is declined unasked and offered back to
+type**), a low-confidence transcription read back first as a Yes/No on the page. **The module
+imports nothing and calls nothing that reaches a file or a network** (tested from its code with
+`ast`). `core/conversation.py` and `core/voice.py` are unchanged.
+
+**Two decisions made while building** (recorded in the decision record):
+
+- **Port 47613 by default**: a browser keeps a page's microphone permission per origin, and an
+  origin includes its port, so a new port each run would ask for the microphone each run. A
+  taken port falls back to one the system picks (said in the terminal); the token is still new
+  each run.
+- **The microphone is muted only while vesper's voice is actually coming out of the speakers**
+  ("Speak replies" on). The conversation's own muting (for `vesper voice`, which always speaks)
+  dropped the person's next words for 0.35 s after every line shown, even with nothing said
+  aloud; found by the tests, the page mutes in `PageMicrophone` instead.
+
+Tests (`tests/test_ui_voice.py`, 8, no microphone, speaker or browser: synthetic blocks and a
+fake transcriber, every outgoing socket refused): frames in memory, bounded, nothing after close;
+audio refused unless listening, and over 64 KB a post; **a spoken request is heard here, shown,
+asked even where typed it would not be, run as `ui_voice` (surface `heard`), "go to sleep" turns
+the microphone off, and no socket was opened**; a shaky transcription is read back and a No runs
+nothing; what always asks is never run from speech and is offered back to type; voice says what
+is missing when it cannot run; the page captures for this machine only.
+
+**Live in a real browser** (headless Chrome, a throwaway profile, its fake microphone playing a
+WAV that Windows' SAPI voice spoke, the real `vesper ui` and the real pinned faster-whisper on a
+scratch home, the DevTools Network domain recording every request): the button lit 1.2-3.0 s
+after the press (the model loads on the first one); **heard "Extract the text from report.pdf."
+at 0.86**, 6.7-10.3 s after the press (1.5 s of leading silence, 2.4 s of speech, 0.8 s to end
+the utterance, then transcription, on AC); the page showed "I heard: ..." with the plan, Go
+ahead was clicked, the request ran as `ui_voice`; the microphone went off; **every request the
+page made went to 127.0.0.1** (56-92 audio posts per run); no JavaScript exception; **4 runs, all
+passed**. A first run without leading silence heard "Text from report.pdf": Chrome's fake
+microphone starts playing as capture starts, before the audio graph is connected (a harness
+artefact: a person speaks after the light comes on); the request was still shown as heard
+before anything ran, which is the protection working.
+
+**Numbers at commit** (battery, 49%): pytest **3142 passed, 4 skipped, 0 failed** (9 new);
+`vesper eval` identical to the baseline apart from latency; the parity check identical to
+deliverable 2's except `vesper ui --help`'s own `--port` line; the non-voice browser run (4.4)
+passed again with no JavaScript exception; 50 specs and 7 triggers valid.
+
 ## 5. Mistakes and the guard each now has
 
 - **A scratch home holds a junction to the real `tools/`** (3 GB: LibreOffice, the models,
@@ -274,6 +338,9 @@ triggers valid.
   `print_models` falls back to the real vault. Guard: `tests/test_ui_views.py` hands every vault
   lookup the in-memory fake (`fakes.vault_with_keys`) and points `VESPER_HOME` at a temporary
   folder for every test.
+- **A live voice run seemed to stop after the question**: it had not. The page's curly quotes,
+  printed in the console's cp1252, are not UTF-8, and `grep` then treated the rest of the output
+  as binary and printed nothing more. Guard: `grep -a` on any output that holds the page's text.
 - **A shared class name broke the header** (`.bar` for both the header and a progress bar),
   found only by looking at the page in a browser, not by any unit test. Guard: the end-to-end
   browser run (section 4.4) is part of each page deliverable's check.
@@ -284,8 +351,13 @@ triggers valid.
   be read in. It opens your default browser on a one-time address; Enter in the terminal gives
   another; Ctrl+C stops it. Everything so far was checked on a scratch home and in a headless
   browser, never on your store or in your browser profile.
+- **Talk to it with your own microphone and voice**: the microphone button, then speak. The
+  browser asks once for the microphone (kept for port 47613). Only your room, your microphone and
+  your voice can say whether the page hears you as well as `vesper voice` does: the live check
+  used Windows' synthetic voice through Chrome's fake microphone. If it hears you poorly,
+  `vesper voice tune` sets the speech level both use.
 
 ## 7. What comes next
 
-Deliverable 5: voice through the page (`ui_voice`): captured in the page, heard on this
-machine, every dispatch asked on screen.
+Deliverable 6: `:ask` and `:compare` in the page (the last two colon commands), then a review
+of the whole branch and the closing handover.
