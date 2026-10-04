@@ -145,7 +145,11 @@ _CAPABILITY_QUESTION = re.compile(
     r"|what\s+are\s+you\s+capable\s+of\b"
     r"|what\s+are\s+your\s+capabilities\b"
     r"|list\s+(?:your|the)\s+capabilities\b"
-    r"|what\s+tasks\s+can\s+you\s+do\b)",
+    r"|what\s+tasks\s+can\s+you\s+do\b)"
+    # The whole request, anchored (Phase 5 review, 2026-10-04): "what can you do with
+    # report.pdf" is a request about that file, not this question. Only a short courtesy
+    # may follow ("for me", "here", "vesper").
+    r"(?:,?\s+(?:for\s+me|here|now|today|exactly|vesper))?\s*$",
     re.IGNORECASE,
 )
 _PUNCTUATION = re.compile(r"[?.!]+\s*$")
@@ -159,6 +163,10 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("app.", "office.", "ui."), "opening and working inside apps"),
     (("arxiv.", "paper.", "notes.", "project."), "research papers and project write-ups"),
     (("gh.", "hf.", "web."), "GitHub, Hugging Face and the web"),
+    (("corpus.",), "answering from your own files"),
+    (("calendar.",), "reading your calendar"),
+    (("memory.",), "remembering what you tell me to"),
+    (("image.",), "questions about a picture"),
     (("social.",), "posting online, always with your say-so first"),
 )
 

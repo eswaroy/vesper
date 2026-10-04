@@ -4,7 +4,7 @@
 # forgetting would be a one-way trip. Writes to the same small denylist app.forget does
 # (apps.forgotten_apps, data/apps/forgotten.json); nothing about the application changes.
 id: app.allow
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 
@@ -37,7 +37,7 @@ input_schema:
   properties:
     application:
       type: string
-      source: app_name_in_request  # "add spotify back"; two named together is a question
+      source: app_object_in_request  # the command's whole object, resolved exactly (1.1.0)
 
 output_schema:
   type: object
