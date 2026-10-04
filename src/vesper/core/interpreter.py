@@ -199,6 +199,42 @@ def capability_summary(registry: Any) -> str:
     )
 
 
+# A download the rules could not place: say what is missing, never deny the capability.
+# Measured failure, the owner's voice session (2026-10-04): "download attention is all you need
+# paper" got "I cannot download papers yet" from a model, although paper.download exists; the
+# request had no arXiv number and no folder, so the capability was not offered to the model.
+_DOWNLOAD_ASK = re.compile(
+    r"^\s*(?:please\s+|can\s+you\s+|could\s+you\s+)?(?:download|save|get|grab|fetch|pull|clone)\b",
+    re.IGNORECASE,
+)
+_PAPER_WORDS = re.compile(r"\b(?:paper|papers|arxiv)\b", re.IGNORECASE)
+_REPO_WORDS = re.compile(r"\b(?:repo|repos|repository|repositories|github)\b", re.IGNORECASE)
+# "save this spreadsheet as a pdf" is a conversion, not a download: never this rule's reply.
+_CONVERSION = re.compile(
+    r"\b(?:convert|as\s+(?:a\s+)?(?:pdf|word|docx|excel|xlsx|powerpoint|pptx))\b", re.IGNORECASE
+)
+
+
+def download_reply(text: str) -> str | None:
+    if not _DOWNLOAD_ASK.match(text) or _CONVERSION.search(text):
+        return None
+    if _PAPER_WORDS.search(text):
+        return (
+            "I can download a paper's PDF and save it in a folder you name. I need the paper's "
+            "arXiv number, like 1706.03762, or the address of its PDF, and the folder, for "
+            "example: save it to my downloads. I cannot find a paper from its title alone yet."
+        )
+    if _REPO_WORDS.search(text):
+        return (
+            "I can clone a GitHub repository into a folder you name. I need its owner and name, "
+            "like pallets slash flask, and the folder, for example: into my documents."
+        )
+    return (
+        "I can save a paper or clone a GitHub repository into a folder you name. Tell me which "
+        "one: its arXiv number, or its owner and name, and the folder."
+    )
+
+
 def _listing(specs: Iterable[Any]) -> str:
     from vesper.core.extractor import model_extractable
 
@@ -268,6 +304,10 @@ def interpret(
         reply = capability_summary(registry)
         return Interpretation("chat", reply=reply, duration_ms=(time.perf_counter() - started)
                               * 1000, notes=("rule: what_can_you_do",))  # fmt: skip
+    asked = download_reply(text)
+    if asked is not None:
+        return Interpretation("chat", reply=asked, duration_ms=(time.perf_counter() - started)
+                              * 1000, notes=("rule: download_ask",))  # fmt: skip
     choices = {spec.id: spec for spec in offered(registry, resolution, specs)}
     front = f"Application in front: {app}." if app else "No application window is in front."
     messages = [
