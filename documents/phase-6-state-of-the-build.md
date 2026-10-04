@@ -32,9 +32,15 @@ answer "did that change help?" with a number, and you know your tool coverage %.
 | 1 | Golden set to 200-400, stratified, with a held-out slice | **done, waiting for the owner's labels** (4.1, 4.2): visible set v28, 252 entries; the held-out slice (~100) is labelled by the owner |
 | 2 | Eval harness: automated scoring, versioned results in git | **done** (4.3): `vesper eval --record`, `--history`, the held-out gate |
 | 3 | Replay harness: offline policy comparison | **used** (4.2): two policies compared on the golden set, the live window and the imported history; no named-policy registry needed |
-| 4 | Feedback capture: explicit, implicit, undo-as-label | not started |
+| 4 | Feedback capture: explicit, implicit, undo-as-label | **done** (4.5): collection already existed; the analysis is `vesper metrics`, plus the score's reliability in `vesper eval` and a fixed usage miscount |
 | 5 | Capability health: smoke tests, weekly job, DEGRADED | **done** (4.4): 32 smoke tests pass here; `vesper health`, the weekly job and three-in-a-row set aside and take back; `health.weekly` disabled until the owner enables it |
-| 6 | First metrics report and **tool coverage %** | not started |
+| 6 | First metrics report and **tool coverage %** | **done** (4.6): **14.4%** of 236 live requests (21.8% of those handled); the history, by today's rules, 2.3%: **below the plan's 15% line** |
+
+**The exit, as of 2026-10-04.** "Did that change help?" has a number: the golden set's record in
+git, the held-out gate, and a two-policy comparison on the golden set, the live window and the
+history (4.2, 4.3). Tool coverage is known (4.6). What remains is the owner's: labelling the
+held-out slice (the independent number), and judging the fork on organic use, not on nine days
+of mostly development.
 
 ## 2. Baseline before any Phase 6 change (2026-10-04, `f95fb48`, on battery, 90%)
 
@@ -299,10 +305,112 @@ cannot run offline. All 50 specs declare one. It runs **on the path a request ta
 - `vesper eval` measures the policy without this machine's marks (the golden set stays
   comparable), and notes any. `vesper health --dry-run` checks without setting anything aside.
 
-**Measured** (this machine, battery 38%, `vesper health --dry-run`, the first time any smoke
-test ever ran): **32 passed, 0 failed**, 13 skipped with a reason, 1 not configured, 4 composites
+**Measured** (this machine, battery, `vesper health --dry-run`, the first time any smoke test
+ever ran; the real run afterwards: the same 32 passed in 11.0 s, nothing set aside, one trace row
+of counts): **32 passed, 0 failed**, 13 skipped with a reason, 1 not configured, 4 composites
 following their steps; **9.9 s** for the whole run. Slowest: `web.fetch_clean` 1.07 s,
 `pptx.create_from_markdown` 0.87 s, `doc.convert` 0.84 s (the LibreOffice listener).
+
+### 4.5 Feedback: the analysis on top of what was already collected (deliverable 4)
+
+*Code: `eval/metrics.py` (`feedback`, `undo_counts`, `latency`), `cli/metrics.py` (`vesper
+metrics`), `eval/runner.py` (`EvalReport.reliability`), `eval/usage.py` (`capability_of`, a
+fix). Tests: `test_eval_metrics.py` (27), additions to `test_eval_runner.py` and
+`test_usage.py`.*
+
+**Collection was already complete** (checked in the code and on real rows, counts only):
+`:good`/`:bad` and `vesper rate` write `explicit_feedback`; every request writes the previous
+one's `implicit_signals.next_request_after_s` and `re_asked`; `vesper undo` sets `undone`; the
+confirmation gate's answer is in `side_effect_detail.gate`. What was missing was analysis, so
+nothing new is collected. `vesper metrics` reads only content-free columns (never words, output,
+parameters or errors) and writes no trace ("looking is not a use", as for `vesper usage`).
+
+**What the owner's 236 live requests say** (all live history to 2026-10-04, counts only):
+
+| Signal | Value | Read |
+|---|---|---|
+| Explicit ratings | **0 of 236** | The one-keystroke signal is not used; it cannot be a label source yet |
+| Re-asked within the window | 1 of 97 model answers (1.0%) | Few complaints by repetition |
+| Answer cache | 0 hits, 0 false | No question was asked twice closely enough |
+| Confirmation gate | asked 55: approved 42, `--yes` 8, rejected 3, not by voice 1, not asked 1 (declined 7.3%) | The gate is answered, rarely refused |
+| Undo, by action that ran | `fs.organise` 4 of 4, `fs.make_folder` 2 of 2, every other action 0 (`ui.act` 0/15, `app.open` 0/10, `pdf.index_and_rename` 0/6, `ui.type_text` 0/4) | The 100%s are the Phase 2 exit's undo demonstrations: the metric "cuts both ways", and here it measures demos, not a mis-tuned gate |
+
+**Calibration of the one score vesper thresholds.** The resolver's score is a cosine, never a
+probability; the gate is measured cut-offs (floor 0.76, direct 0.80). `vesper eval` now prints
+its reliability on the golden set (v28, visible):
+
+| Score | Entries | Top candidate right |
+|---|---|---|
+| >= 0.80 (dispatches, given the lead) | 124 | 116 (93.5%) |
+| 0.76-0.80 (asks the person) | 37 | 15 (40.5%) |
+| 0.70-0.76 | 35 | 8 (22.9%) |
+| < 0.70 | 56 | 5 (8.9%) |
+
+ECE would be **0.262** were the score read as a probability: exactly why it never is. In the band
+where vesper asks, the top candidate is right four times in ten, so asking (not dispatching) is
+right; below the floor it is right two in ten, and the 2026-09-18 measurement (18.5% of ordinary
+questions asked about at 0.70) still decides the floor. **No threshold change proposed**; the
+held-out slice, once labelled, is the independent check.
+
+**A measurement bug found and fixed**: `vesper usage --by-capability` counted a question a model
+answered as a use of its closest capability (the router keeps that candidate in
+`matched_capability`): in the week of 2026-09-28, 11 spoken questions were "uses" of
+`deck.compose`, 12 of `social.post_bluesky`, others of `pptx.create_from_markdown` and
+`code.context_bundle`. A capability is now used when it ran (or was dispatched and stopped);
+that week's "(no capability)" went from 50 to 131. The Phase 2 daily-use window's
+"conversion and organisation" count reads this report: it is now honest.
+
+### 4.6 Tool coverage % (deliverable 6): the headline
+
+*`vesper metrics [--since DATE] [--history] [--record]`; recorded in
+`src/vesper/eval/results/metrics.jsonl`.*
+
+**Definition** (`eval/metrics.py`'s table): of the requests the owner typed or spoke, the share
+handled with **zero model calls anywhere in the request's tree** (grandchildren included, shadows
+excluded), by a capability or a rule. A cached model answer is never coverage. Dry runs, rows
+from before outcomes were recorded, `vesper compare` rows, vesper's own commands and trigger
+firings are left out and counted apart.
+
+**The number** (all live history, 2026-09-15 to 2026-10-04, 9 days with use, battery):
+
+| | |
+|---|---|
+| **Tool coverage** | **14.4%** (34 of 236: 30 by a capability, 4 by a rule) |
+| of the requests handled at all | 21.8% (34 of 156) |
+| typed / spoken | **26.8%** (22 of 82) / **7.8%** (12 of 154) |
+| by week | 39.1% (week of 09-14, 23 requests), 17.9% (09-21, 39), 10.3% (09-28, 174) |
+| a model answered | 41.1% (97) |
+| a capability ran after a model read the request (`assisted`) | 10.6% (25: `ui.act` 15, `arxiv.search` 5, `gh.search_repos` 2, `app.open` 2, `hf.search` 1) |
+| nothing did it (wish list / no model) | 22.5% (53; 43 of them spoken) |
+| asked back / stopped / failed | 5.9% / 2.1% / 3.4% |
+| **The imported chat history, decided by today's rules** (3,845 distinct questions) | **2.3%** would reach a tool or an action (89; an upper bound, unlabelled); 68.5% the wish list by rule, 26.7% a model |
+
+**What it means, plainly.** By the plan's own table this is **below 15%**: the owner's mix is
+dominated by open-ended reasoning, the model tier stays central, and Flywheel B (making the model
+path better and cheaper) matters more than Flywheel A (more capabilities). Both measures agree,
+and the honest reading is that the true steady state is *lower* than 14.4%, not higher:
+
+- The live window is nine days, mostly development and demonstration of new capabilities (the
+  week of 09-14 was the Phase 2 exit's conversions and organising), and it is still falling as use
+  shifts to speaking questions. What the owner asks assistants in general (the history) reaches a
+  tool 2.3% of the time.
+- Typed requests reach a tool three times as often as spoken ones (26.8% against 7.8%): spoken
+  use is conversation and questions.
+- The largest lever for Flywheel A is small and specific: the `assisted` 10.6% are tools a model
+  had to place first (the interpreter rescuing what the rules missed: `arxiv.search`,
+  `gh.search_repos`, `app.open`, `hf.search` account for 10 of them; `ui.act`'s 15 need the screen
+  planner by design). Sharper rules for those would add about four points.
+- The second finding matters more than the number: decided by rules alone, **68.5% of the
+  history goes to the wish list**, because most of what the owner asks is phrased as an
+  instruction ("write ...", "fix ..."), and the mood reader reads an instruction nothing does as a
+  wish. Live, the interpreter (a model call) reads such requests before the wish list, so the
+  owner gets an answer, at the cost of an extra call; the golden set's known misses `neg-06`,
+  `neg-53..56` are this limit. Fixing it is safety code with its own measurement rules, so it is
+  recorded here as the first item for the next phase, not changed.
+
+**Measure it again, not once**: `vesper metrics --since 2026-09-28 --record` weekly, and judge
+the fork on a window of organic daily use (the Phase 2 window is judged on 2026-10-12). The plan
+(Part C) says to re-plan Phases 7-10 at this fork: that is the owner's decision, with this table.
 
 ## 5. Mistakes made in Phase 6, and the guard each now has
 
@@ -319,13 +427,21 @@ following their steps; **9.9 s** for the whole run. Slowest: `web.fetch_clean` 1
 
 | Thing | Waiting for |
 |---|---|
-| The held-out slice (4.1) | **The owner's labelling session**: `vesper holdout label` (about 30-45 minutes; resumable) |
+| The held-out slice (4.1) | **The owner's labelling session**: `vesper holdout label` (about 30-45 minutes; resumable). The gate starts with the first `vesper eval --record` after it |
+| Tool coverage on organic use (4.6) | Weeks of daily use: `vesper metrics --since 2026-09-28 --record` weekly |
+| Explicit feedback (4.5) | Ratings: 0 of 236 so far (`:good`/`:bad`, `vesper rate`) |
+| `health.weekly` (4.4) | The owner's `vesper triggers enable health.weekly` |
 
 ## 7. Deliberately not built in Phase 6 (so far)
 
 | Thing | Why |
 |---|---|
 | Golden reference *outputs* from a frontier model | The golden set scores decisions, not answers; no model-as-judge exists to use them, and the no-paid-frontier decision stands |
+| A named-policy registry for `vesper replay` | Phase 4's reason still holds: the candidate policy is the checkout. Phase 6 compared two real policies (4.2) by running before and after, which needed nothing more |
+| `vesper replay --history` as a command | The history projection lives in `vesper metrics --history` (`eval/metrics.history_projection`), which uses `eval/replay.replay` itself |
+| Smoke tests for MODELs from recorded answers | A recorded answer would check the prompt and the parser, which unit tests already cover; the rot that matters (the provider) needs a live call. MODELs `skip` |
+| A fix to the mood reader (68.5% of the history to the wish list by rule, 4.6) | Safety code with its own measurement rules; changing it needs its own measured round, and the held-out slice to check it. First item for the next phase |
+| Running `vesper health --fix` | Nothing needs it; it is the owner's to run |
 
 ## 8. Commands added in Phase 6
 
@@ -339,6 +455,9 @@ following their steps; **9.9 s** for the whole run. Slowest: `web.fetch_clean` 1
 .venv\Scripts\vesper.exe health --dry-run        # the same, changing nothing
 .venv\Scripts\vesper.exe health --list           # what is set aside, and why
 .venv\Scripts\vesper.exe health --fix            # repair what vesper can, after asking
+.venv\Scripts\vesper.exe metrics                 # tool coverage % and the feedback, counts only
+.venv\Scripts\vesper.exe metrics --history       # also the imported history by today's rules
+.venv\Scripts\vesper.exe metrics --since 2026-09-28 --record   # append to eval/results/metrics.jsonl
 ```
 
 ## 9a. What only the owner can do next
@@ -352,10 +471,30 @@ following their steps; **9.9 s** for the whole run. Slowest: `web.fetch_clean` 1
    when it works again; it sends nothing anywhere. `vesper health` does the same on demand.
 3. **`vesper health --fix`** is yours to run: today it can only offer a fresh LibreOffice
    profile (to the Recycle Bin, restorable) when LibreOffice will not start. Nothing needs it now.
+4. **The fork (section 4.6)**: tool coverage is 14.4% on nine days of mostly development and
+   2.3% on your chat history by today's rules: both below the plan's 15% line, which says the
+   model tier stays central and Flywheel B matters more than A. The plan says to re-plan
+   Phases 7-10 here. That choice is yours; measure a week or two of ordinary use first
+   (`vesper metrics --since 2026-09-28`).
+5. **Rate answers when they are good or bad** (`:good`/`:bad`, `vesper rate good|bad`): 0 of
+   236 requests carry a rating, so the cheapest label in the system is not being produced.
+6. **Read and merge `phase-6`** into `main` (five commits; never committed to `main` here).
 
 ## 10. What the next session builds
 
-Deliverables 2-6, in order (section 1).
+Every Phase 6 deliverable is built (section 1). Next, in order:
+
+1. **After the owner labels the held-out slice**: run `vesper eval --record --note "held-out
+   slice labelled"` once, so the gate has its baseline, and read its aggregates for the first
+   independent number. Never the entries.
+2. **The mood reader** (4.6): 68.5% of the owner's history goes to the wish list by rule. A
+   measured round under `side-effect-classifier.md`'s protocol, scored on the golden set and the
+   held-out slice, before anything changes.
+3. **The `assisted` requests** (4.6): rules for the interpreter's rescues (`arxiv.search`,
+   `gh.search_repos`, `app.open`, `hf.search`), each with golden entries, a `vesper replay`
+   comparison and a recorded line.
+4. Re-measure coverage weekly (`vesper metrics --since 2026-09-28 --record`), and with the owner,
+   re-plan Phases 7-10 at the fork (the plan's Part C).
 
 ## 9. Starting a new session from this file
 
@@ -365,8 +504,11 @@ Deliverables 2-6, in order (section 1).
 > check .`, `vesper capabilities check`, `vesper triggers check`, `vesper eval`) before changing
 > anything. **Never read `data/eval/held-out/`, never run `vesper holdout label`, never look up
 > the slice's trace ids, and never change code because of a held-out number** except by adding
-> visible entries of the failing kind. Section 1's table says what is built; section 10 what is
-> next; section 9a what only the owner can do. Check every date you write against `date`.
+> visible entries of the failing kind. A change to routing, thresholds, prompts, models or the
+> golden set records a line (`vesper eval --record --note ...`) in the same commit. Never enable
+> `health.weekly` or run `vesper health --fix` without the owner's yes; `vesper health
+> --dry-run` changes nothing. Section 1's table says what is built; section 10 what is next;
+> section 9a what only the owner can do. Check every date you write against `date`.
 > Commit as `eswaroy <rangaeswar890@gmail.com>` with explicit paths only, never stage
 > `capabilities_improvements.txt`, `cap's and their (commands)`, `run.txt`, `wakeupword/` or
 > `documents/local-models-analysis.md`, no `Co-Authored-By` trailer, and push `phase-6` after

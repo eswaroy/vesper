@@ -202,14 +202,24 @@ ORGANISATION = frozenset({"fs.organise"})
 def capability_of(
     executed: str | None, resolution_path: str | None, matched: str | None, outcome: str | None
 ) -> str:
-    """The capability a top-level request row used, from its columns alone."""
+    """The capability a top-level request row used, from its columns alone.
+
+    Phase 6 fix: since the Phase 3 router, a question a model answers keeps its closest
+    capability in ``matched_capability`` with outcome ``answered``, and was counted as that
+    capability's use (11 spoken questions as "deck.compose", 12 as "social.post_bluesky").
+    A capability is used when it ran, or when resolution dispatched it (a dry run, a
+    confirmation declined); never by an answer it did not give.
+    """
     if executed == "vesper.undo":
         return UNDO
     if resolution_path is None:  # only `vesper ask` rows skip resolution
         return ASK
-    if matched is None or outcome in _NOT_DISPATCHED_OUTCOMES:
+    ran = (executed or "").split("@", 1)[0] if "@" in (executed or "") else None
+    if ran:
+        return ran  # it ran (the interpreter may have dispatched other than the top match)
+    if matched is None or outcome in _NOT_DISPATCHED_OUTCOMES or outcome == "answered":
         return NOT_DISPATCHED
-    if outcome is None and resolution_path in _NOT_DISPATCHED_PATHS:
+    if resolution_path in _NOT_DISPATCHED_PATHS:
         return NOT_DISPATCHED
     return matched
 

@@ -46,6 +46,7 @@ class EntryResult:
     expected_route: str | None = None
     route: str | None = None  # what core.router decided
     route_outcome: str | None = None  # CORRECT, CLARIFIED, MODEL_ANSWERED, UNANSWERED, WRONG_ROUTE
+    top: str | None = None  # the resolver's top candidate, dispatched or not (score's owner)
 
     @property
     def routed_correctly(self) -> bool:
@@ -178,6 +179,40 @@ class EvalReport:
         both = [r.routed_correctly and bool(r.executed_correctly) for r in self.execution_results]
         return _share(both)
 
+    def reliability(self) -> dict[str, Any]:
+        """How far the resolver's score can be trusted, band by band (Phase 6).
+
+        The score is a cosine, never a probability: it gates through measured cut-offs (floor
+        0.76, direct 0.80). Here, per band, how many entries scored there and how often the
+        top candidate was the capability expected (a negative's never is). ``ece`` is the
+        calibration error *if* the score were read as the chance the top candidate is right
+        (ten bins): a large one is the reason a raw score is never thresholded as a probability.
+        """
+        bands = ((0.80, 9.0, ">= 0.80"), (0.76, 0.80, "0.76-0.80"), (0.70, 0.76, "0.70-0.76"),
+                 (-9.0, 0.70, "< 0.70"))  # fmt: skip
+        scored = [r for r in self.results if r.score is not None]
+        rows = []
+        for low, high, name in bands:
+            inside = [r for r in scored if low <= r.score < high]
+            right = sum(1 for r in inside if r.entry.is_positive and r.top == r.entry.capability)
+            rows.append({
+                "band": name, "entries": len(inside),
+                "should_dispatch": sum(1 for r in inside if r.entry.is_positive),
+                "top_is_right": right,
+                "share_right": round(right / len(inside), 4) if inside else None,
+            })  # fmt: skip
+        ece = 0.0
+        for index in range(10):
+            low, high = index / 10, (index + 1) / 10
+            inside = [r for r in scored if low <= min(max(r.score, 0.0), 0.9999) < high]
+            if inside:
+                accuracy = sum(
+                    1 for r in inside if r.entry.is_positive and r.top == r.entry.capability
+                ) / len(inside)
+                confidence = sum(r.score for r in inside) / len(inside)
+                ece += abs(accuracy - confidence) * len(inside) / len(scored)
+        return {"bands": rows, "ece": round(ece, 4) if scored else None, "scored": len(scored)}
+
     def resolve_latency(self) -> tuple[float, float]:
         return _percentiles([r.resolve_ms for r in self.results])
 
@@ -284,6 +319,7 @@ class EvalReport:
             "execution_ms_p95": round(execute_p95, 1),
             "model_calls": 0,  # Phase 1 makes none, and the runner never opens a path to one
             "not_copied_from_specs": self.fresh_metrics(),
+            "reliability": self.reliability(),
             "regressions": len(self.regressions),
             "known_misses": len(self.known_misses),
             "fixed_misses": [r.entry.id for r in self.fixed_misses],
@@ -389,6 +425,7 @@ def _run_entry(entry: GoldenEntry, vector, resolver, registry, executor, home=No
         verdict=verdict,
         capability=capability,
         score=resolution.top.score if resolution.top else None,
+        top=resolution.top.spec.id if resolution.top else None,
         path=resolution.path.value,
         resolve_ms=resolve_ms,
         execution_status=status,

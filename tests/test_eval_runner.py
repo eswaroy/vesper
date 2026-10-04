@@ -410,3 +410,21 @@ def test_asking_is_a_cautious_route_not_a_regression():
     report = run_routes(entries, {"what is a b-tree": ("clarify", None)})
     assert report.results[0].route_outcome == CLARIFIED
     assert report.regressions == []
+
+
+def test_score_reliability_counts_how_often_the_top_candidate_was_right():
+    entries = [
+        entry("a", "dispatch", "doc.convert"),
+        entry("b", "dispatch", "fs.organise"),
+        entry("n", "no_capability"),  # a negative's top candidate is never right
+    ]
+    report = run(entries, {"a": ("dispatch", "doc.convert"), "b": ("dispatch", "fs.organise"),
+                           "n": ("dispatch", "doc.convert")}, execute=False)  # fmt: skip
+    found = report.reliability()
+    top_band = found["bands"][0]
+    assert top_band["band"] == ">= 0.80" and (top_band["entries"], top_band["top_is_right"]) == (
+        3,
+        2,
+    )
+    assert found["ece"] == round(abs(2 / 3 - 0.9), 4)  # one bin: 0.9 confidence, 2/3 right
+    assert "score reliability" in format_report(report)
