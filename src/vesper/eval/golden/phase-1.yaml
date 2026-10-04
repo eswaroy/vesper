@@ -110,7 +110,16 @@
 # them by rule (core/past.py), never a clarification, the wish list or a model's guess. Three
 # entries; neg-59 (forget everything we talked about) stays a wish. Written before the run.
 # Nothing earlier changed. Not like-for-like with 25.
-version: 26
+# Version 27 (2026-10-04, the owner's requests to download papers and repositories and to know
+# the battery): paper.download (a paper's PDF saved into a folder the person names) and
+# system.power_status (battery charge and plug state, a rule over Windows' own reading). Ten
+# dispatch entries (three paper, a paper.fetch collision guard, two repository, a hf.download
+# collision guard, three battery) and four negatives: battery advice is a question for a model,
+# "fix my battery" is an instruction nothing does, a paper named by its title alone is a wish
+# (nothing finds a paper from its title yet), and a question about lithium batteries in general
+# is a model's. Written before the run. Nothing earlier changed.
+# Not like-for-like with 26.
+version: 27
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -152,6 +161,8 @@ capabilities_at_time_of_writing:
   - calendar.agenda  # added in version 22
   - memory.remember  # added in version 23
   - image.ask  # added in version 24
+  - paper.download  # added in version 27
+  - system.power_status  # added in version 27
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -1555,3 +1566,82 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: phase-5-conversations
     note: This conversation's own first question, by rule; never a model's guess.
+
+  # ---------------------------------------------------------------- paper.download, gh.clone, system.power_status (v27)
+  - id: dlp-01
+    request: download arxiv paper 1706.03762 and save it to my downloads
+    expect: {verdict: dispatch, capability: paper.download}
+    provenance: owner-supplied
+    note: The owner's own request shape; the folder is extracted from the words, the PDF is saved there.
+
+  - id: dlp-02
+    request: get the pdf of arXiv:2310.06825 and put it in my documents
+    expect: {verdict: dispatch, capability: paper.download}
+    provenance: owner-supplied
+
+  - id: dlp-03
+    request: download the pdf at https://example.org/paper.pdf into my downloads folder
+    expect: {verdict: dispatch, capability: paper.download}
+    provenance: owner-supplied
+
+  - id: dlp-04
+    request: download this arxiv paper and split it into sections
+    expect: {verdict: dispatch, capability: paper.fetch}
+    provenance: owner-supplied
+    note: Collision guard. Splitting into sections is paper.fetch's; "into" is not a folder, so paper.download must not take it.
+
+  - id: dlg-01
+    request: download the repository tensorflow/tensorflow to my code folder
+    expect: {verdict: dispatch, capability: gh.clone}
+    provenance: owner-supplied
+    note: The owner's report that repositories could not be downloaded; "download" with "repository" reaches the clone.
+
+  - id: dlg-02
+    request: download github.com/pallets/flask into D:\code
+    expect: {verdict: dispatch, capability: gh.clone}
+    provenance: owner-supplied
+
+  - id: hfg-01
+    request: download the model BAAI/bge-small-en-v1.5 from hugging face
+    expect: {verdict: dispatch, capability: hf.download}
+    provenance: owner-supplied
+    note: Collision guard; a model from Hugging Face is never a GitHub clone.
+
+  - id: pow-01
+    request: what is my battery percentage in this laptop
+    expect: {verdict: dispatch, capability: system.power_status}
+    provenance: owner-supplied
+
+  - id: pow-02
+    request: am I on battery right now
+    expect: {verdict: dispatch, capability: system.power_status}
+    provenance: owner-supplied
+
+  - id: pow-03
+    request: is my laptop plugged in
+    expect: {verdict: dispatch, capability: system.power_status}
+    provenance: owner-supplied
+
+  - id: neg-73
+    request: how do I improve my battery life
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-supplied
+    note: Advice is a question for a model, never a read of the power state.
+
+  - id: neg-74
+    request: fix my laptop battery
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-supplied
+    note: An instruction nothing does; a status read is not a repair.
+
+  - id: neg-75
+    request: download attention is all you need paper
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-supplied
+    note: A paper named by title alone; nothing finds it yet. Answered with what is missing (interpreter rule, not run here).
+
+  - id: neg-76
+    request: what is a lithium battery
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-supplied
+    note: A question about batteries in general, never this laptop's charge.
