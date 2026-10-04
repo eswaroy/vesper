@@ -261,15 +261,20 @@ class CorpusStore:
         if rows.get("chunker_version") == str(version):
             return False
         conn = self.conn
+        # A store with files but no version was indexed before versions were kept (the Phase 5
+        # review found the owner's index so: its old readers' failures were never retried).
+        stale = "chunker_version" in rows or bool(
+            conn.execute("SELECT 1 FROM corpus_files LIMIT 1").fetchone()
+        )
         with db.transaction(conn):
-            if "chunker_version" in rows:
+            if stale:
                 conn.execute("UPDATE corpus_files SET mtime_ns = -1, sha256 = NULL")
             conn.execute(
                 "INSERT INTO corpus_meta(key, value) VALUES ('chunker_version', ?) "
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 (str(version),),
             )
-        return "chunker_version" in rows
+        return stale
 
     # ------------------------------------------------------------------ sources
     def add_source(self, path: Path, *, kind: str = "index", local_only: bool = False) -> SourceRow:

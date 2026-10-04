@@ -166,3 +166,22 @@ def test_nothing_acts_on_an_image_answer(registry):
         rule.matches("click the button in shot.png")
         for rule in registry.get("image.ask").intent.anti_triggers
     )
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        r"what does C:\Users\someone\Pictures\shot.png say",
+        "what does c:/users/someone/pictures/shot.png say",
+        "what does C:/Users/someone/Pictures/shot.png say",
+        r"compare it with D:\old\earlier.jpg please",
+        r"and \\nas\share\photos\team.webp too",
+    ],
+)
+def test_no_way_of_writing_an_image_path_leaves(question):
+    """Phase 5 review: only the exact normalised path was replaced before."""
+    from vesper.capabilities.models.images import without_paths
+
+    cleaned = without_paths(question, r"C:\Users\someone\Pictures\shot.png")
+    assert "Users" not in cleaned and "users" not in cleaned and ":" not in cleaned.split()[2]
+    assert "\\" not in cleaned and "/" not in cleaned

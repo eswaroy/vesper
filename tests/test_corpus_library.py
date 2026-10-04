@@ -86,15 +86,16 @@ def test_sync_copies_once_and_drops_what_has_no_trace(world):
     binned: list[str] = []
     conn = db.connect(store_path, read_only=True)
     try:
-        first = library.sync(conn, root=root, trash=binned.append)
+        first = library.sync(conn, root=root, trash=binned.append, runs_root=tmp / "runs")
         assert (first.added, first.removed) == (2, 0)
         copy = root / rows["kept"].id / "study-notes.md"
         assert copy.read_text("utf-8").startswith("# Study notes")
         copy.write_text("edited by hand", "utf-8")
-        again = library.sync(conn, root=root, trash=binned.append)
+        again = library.sync(conn, root=root, trash=binned.append, runs_root=tmp / "runs")
         assert again.added == 0 and copy.read_text("utf-8") == "edited by hand"  # never over
         (root / ("0" * 32)).mkdir()  # a folder whose request was forgotten elsewhere
-        assert library.sync(conn, root=root, trash=binned.append).removed == 1
+        third = library.sync(conn, root=root, trash=binned.append, runs_root=tmp / "runs")
+        assert third.removed == 1
         assert binned == [str(root / ("0" * 32))]
     finally:
         conn.close()
@@ -105,7 +106,7 @@ def test_forget_takes_the_library_folder_and_its_chunks(world):
     root = tmp / "library"
     conn = db.connect(store_path, read_only=True)
     try:
-        library.sync(conn, root=root, trash=lambda path: None)
+        library.sync(conn, root=root, trash=lambda path: None, runs_root=tmp / "runs")
     finally:
         conn.close()
     corpus_path = tmp / "corpus.sqlite"
@@ -132,8 +133,8 @@ def test_vesper_corpus_add_library_then_index_copies_and_indexes(tmp_path, monke
     home = tmp_path / "home"
     (home / "data").mkdir(parents=True)
     monkeypatch.setenv("VESPER_HOME", str(home))
-    paper = tmp_path / "run" / "paper.md"
-    paper.parent.mkdir()
+    paper = home / "data" / "runs" / "r1" / "paper.md"  # where a real run writes
+    paper.parent.mkdir(parents=True)
     paper.write_text("# A paper\n\n## Method\n\nWe used gradient descent.\n", "utf-8")
     with TraceWriter(home / "data" / "traces.sqlite") as writer:
         writer.submit(TraceRecord(entry_point="cli", raw_text="fetch arxiv 1706.03762",
@@ -152,3 +153,24 @@ def test_vesper_corpus_add_library_then_index_copies_and_indexes(tmp_path, monke
     with CorpusStore(store_path) as corpus:
         (row,) = corpus.files()
         assert row.path.endswith("paper.md") and "library" in row.path
+
+
+def test_a_row_naming_a_file_outside_the_run_folders_is_never_copied(tmp_path):
+    """Phase 5 review: the library copies only what vesper wrote into a run folder."""
+    private = tmp_path / "elsewhere" / "diary.md"
+    private.parent.mkdir()
+    private.write_text("# Not a vesper output\n", "utf-8")
+    (tmp_path / "runs").mkdir()
+    store_path = tmp_path / "traces.sqlite"
+    with TraceWriter(store_path) as writer:
+        writer.submit(TraceRecord(entry_point="cli", raw_text="write a report",
+                                  executed="doc.compose@1.0.0", outcome="executed",
+                                  output_text=json.dumps({"artifact": str(private)})))  # fmt: skip
+    conn = db.connect(store_path, read_only=True)
+    try:
+        report = library.sync(conn, root=tmp_path / "library", trash=lambda path: None,
+                              runs_root=tmp_path / "runs")  # fmt: skip
+    finally:
+        conn.close()
+    assert (report.added, report.outside) == (0, 1)
+    assert not any((tmp_path / "library").rglob("*.md"))
