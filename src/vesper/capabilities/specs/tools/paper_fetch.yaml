@@ -3,7 +3,7 @@
 # C45). A TOOL, not a COMPOSITE: fetching, extracting and splitting are deterministic;
 # choosing which sections to read is a model's job over this output, later.
 id: paper.fetch
-version: 1.1.0
+version: 1.1.1
 class: TOOL
 status: ACTIVE
 
@@ -40,7 +40,9 @@ intent:
     # 1.1.0 (2026-09-27): not when the request asks for notes or a study guide from the paper
     # ("give me study notes on arXiv ..."): that is notes.compose's, and two firing triggers
     # are a bug in the specs.
-    - regex: '(?i)(?![^\n]*\b(?:study\s+notes|notes|study\s+guide)\b)(?:^|[.!?;]\s+)(?:please\s+)?(?:can you\s+)?(?:fetch|get|grab|download|pull|read|split|give me)\s[^\n]{0,60}?(?:arxiv\.org/(?:abs|pdf|html)/|\barxiv:\s*\d{4}\.\d{4,5}|\barxiv\b[^\n]{0,30}?\b\d{4}\.\d{4,5}\b|https?://[^\s]*\.pdf(?:[?#\s]|$))'
+    # 1.1.1 (2026-10-04): not when the request also names a destination folder ("... and save
+    # it to my downloads"): that is paper.download's, which saves the file, never extracts it.
+    - regex: '(?i)(?![^\n]*\b(?:study\s+notes|notes|study\s+guide)\b)(?![^\n]*\b(?:to|into|in|at)\s+(?:(?:my|the|this|that)\s+)?(?:[\w-]+\s+){0,2}?(?:downloads?|desktop|documents?|pictures|music|videos|folder|directory|[A-Za-z]:[\\/]))(?:^|[.!?;]\s+)(?:please\s+)?(?:can you\s+)?(?:fetch|get|grab|download|pull|read|split|give me)\s[^\n]{0,60}?(?:arxiv\.org/(?:abs|pdf|html)/|\barxiv:\s*\d{4}\.\d{4,5}|\barxiv\b[^\n]{0,30}?\b\d{4}\.\d{4,5}\b|https?://[^\s]*\.pdf(?:[?#\s]|$))'
 
 input_schema:
   type: object

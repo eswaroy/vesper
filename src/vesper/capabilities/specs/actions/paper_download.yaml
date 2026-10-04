@@ -1,0 +1,103 @@
+# paper.download — fetch a paper's PDF (an arXiv paper, or a PDF's own address) and save it,
+# exactly as published, into a folder the person chooses. The owner's request (2026-10-04):
+# "vesper... should be able to download [papers]... and save wherever location I want." The
+# sibling of paper.fetch (a TOOL: extracts titled sections inside vesper's own run folder,
+# never reaching the person's files) — this ACTION never opens or parses the PDF, only saves
+# it, so a password-protected or scanned paper paper.fetch would refuse is saved here without
+# complaint.
+id: paper.download
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Download a paper's PDF (from arXiv or a direct address) and save it into a folder you choose
+  mood: instruction
+  # Offered only when the request names a paper (an arXiv id/address, or a PDF's own address).
+  needs: [paper]
+  examples:
+    - download arxiv paper 1706.03762 and save it to my downloads
+    - download this paper and save it in D:\Papers
+    - get the pdf of arXiv:2310.06825 and put it in my documents
+    - save this paper to my desktop https://arxiv.org/abs/2401.00001
+    - download the pdf at https://example.org/paper.pdf into my downloads folder
+    - fetch arxiv 1409.0473 and save the pdf to my research folder
+  anti_examples:
+    - fetch arxiv paper 1706.03762
+    - download this arxiv paper and split it into sections
+    - get me the introduction and method sections of this arxiv paper
+    - summarise this paper for me
+    - make study notes from arxiv 1706.03762
+    - download the model BAAI/bge-small-en-v1.5 from hugging face
+    - clone psf/requests into my documents
+  triggers:
+    # A download/save verb, then (within 60 characters) an arXiv reference or a PDF address,
+    # then (within 40 characters) "to/into/in/at" a recognisable destination — a known folder
+    # word, a drive-letter path, or "folder"/"directory" written out. The destination word is
+    # deliberately narrow: paper.fetch's own "split it into sections" also uses "into", and
+    # must never fire this trigger (sections is not a folder).
+    - regex: '(?i)(?:download|save|get|fetch|pull)\b[^\n]{0,60}?(?:arxiv\.org/(?:abs|pdf|html)/|\barxiv:\s*\d{4}\.\d{4,5}|\barxiv\b[^\n]{0,30}?\b\d{4}\.\d{4,5}\b|https?://[^\s]*\.pdf(?:[?#\s]|$))[^\n]{0,40}?\b(?:to|into|in|at)\b\s+(?:(?:my|the|this|that)\s+)?(?:[\w-]+\s+){0,2}?(?:downloads?|desktop|documents?|pictures|music|videos|folder|directory|[A-Za-z]:[\\/])'
+
+input_schema:
+  type: object
+  required: [paper, folder]
+  properties:
+    paper:
+      type: string
+      source: paper_in_request  # an arXiv id or address, or a PDF's address
+    folder:
+      type: string
+      format: dir-path
+      must_exist: true
+      source: folder_in_request  # a written path, or "my downloads" located by Windows
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    applied: {type: array, display: changes}
+    skipped: {type: array, display: skipped}
+    journal: {type: string, display: hidden}
+    paper: {type: string}
+    title: {type: string}
+    path: {type: string}
+    bytes: {type: integer}
+    sha256: {type: string, display: hidden}
+
+preconditions:
+  - disk_free_mb: 100
+  - dir_exists: '{folder}'
+
+side_effects: FILESYSTEM_WRITE  # the PDF lands in the person's own chosen folder
+reversible: true                # vesper undo removes the file in one step
+confirmation: CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.papers:download_egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-10-04 on this laptop, the real handler (plan and apply, the PDF fetched from arXiv
+# and written through the undo journal): one paper (1706.03762, 2.2 MB), five runs spaced 3 s
+# apart as arXiv asks: p50 1,403 ms, slowest 2,193 ms (n=5, so the p95 is the slowest run),
+# rounded up. arXiv's own response time is inside these numbers, and varies.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1400
+  latency_ms_p95: 2200
+  runs_local: true
+
+verifier:
+  - changes_are_journalled
+  - changes_took_effect
+  - every_planned_change_applied
+  - paper_download_is_the_paper_asked
+
+smoke_test:
+  fixture: tests/fixtures/paper_sample.pdf
+  expect: {planned: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.papers:download_paper
+  sandbox: false  # an ACTION needs the real filesystem; reviewed instead (action-safety)
+  timeout_s: 120
