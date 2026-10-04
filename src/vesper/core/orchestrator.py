@@ -711,9 +711,15 @@ def _understand(
     plan = seeing.plan_screen(text, screen, runtime)
     if plan.call is not None:
         calls.append((f"screen@{seeing.PROMPT_VERSION}", plan.call, plan.duration_ms,
-                      {"controls": len(screen.controls), "steps": len(plan.steps)}))  # fmt: skip
+                      {"controls": len(screen.controls), "steps": len(plan.steps),
+                       "ocr_lines": len(screen.seen_text)}))  # fmt: skip
     detail["screen"] = {"app": screen.window.app, "controls": len(screen.controls),
-                        "steps": len(plan.steps), "replied": bool(plan.reply)}  # fmt: skip
+                        "ocr_lines": len(screen.seen_text), "steps": len(plan.steps),
+                        "replied": bool(plan.reply)}  # fmt: skip
+    if plan.steps and screen.read_from_image:  # parse refuses these; never act from OCR's words
+        plan = seeing.ScreenPlan(call=plan.call, duration_ms=plan.duration_ms,
+                                 problem="only its image could be read, not its controls, and "
+                                         "vesper never acts from an image")  # fmt: skip
     if plan.reply:
         return Understood(resolution, talk, detail, {}, plan.reply, answered=True, calls=calls)
     if not plan.steps:

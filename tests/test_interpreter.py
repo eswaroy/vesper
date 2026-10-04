@@ -384,8 +384,8 @@ def test_the_app_in_front_is_planned_in_and_acted_on_after_the_gate(world, regis
     assert "vesper undo" not in outcome.gate.undo
     assert ("invoke", EXCEL.handle, "Blank workbook", "ListItem") in desk.done
     row = world.store.get(outcome.trace_id)
-    assert row["decision_detail"]["screen"] == {"app": "excel", "controls": 3, "steps": 1,
-                                                "replied": False}  # fmt: skip
+    assert row["decision_detail"]["screen"] == {"app": "excel", "controls": 3, "ocr_lines": 0,
+                                                "steps": 1, "replied": False}  # fmt: skip
     executed = {c["executed"] for c in world.store.children(outcome.trace_id)}
     assert {
         f"interpreter@{interpreter.PROMPT_VERSION}",
