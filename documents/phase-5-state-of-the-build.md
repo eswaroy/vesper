@@ -25,14 +25,14 @@ What was found on 2026-10-03:
 
 **Goal** (plan section 36): it answers from the owner's own files, the thing no API can do.
 **Exit:** "what did I decide about X in that project" returns the right answer from the owner's
-own files. **Met (section 4b)**: live on the owner's real index, and measured on the slice: 23 of
-31 questions answered from the files with verified citations, 20 citing an excerpt that answers.
+own files. **Met (section 4b)**: live on the owner's real index, and measured on the pinned slice: 22 of
+31 questions answered from the files with verified citations, 18 citing an excerpt that answers.
 
 | # | Deliverable (plan section 36, Phase 5, with Revision 5) | Status |
 |---|---|---|
 | 1 | Personal corpus indexer: sources, structure-aware chunking, incremental (mtime + hash), the watcher | **done** (section 4.1) |
 | 2 | Cold index run, measured | **done** (section 4.2): the owner's approved folders, 4,174 chunks |
-| 3 | Local embeddings for the corpus (EmbeddingGemma-300M, Qwen3-Embedding-0.6B vs bge-small) | not started |
+| 3 | Local embeddings for the corpus (EmbeddingGemma-300M, Qwen3-Embedding-0.6B vs bge-small) | **measured, not admitted** (section 4.3): Qwen3-Embedding hybrid recall@1 64.5% (bge-small 48.4%) but 349 ms a question on this CPU; recommended only through a GPU route, the owner's decision |
 | 4 | Hybrid retrieval: FTS5 BM25 + sqlite-vec dense, RRF | **done** (section 4.4): recall@5 90.3% on the corpus slice |
 | 5 | Reranking (Qwen3-Reranker-0.6B; latency first) | **measured, not admitted** (section 4.5): +12.9 points recall@1, but a median 186 s per question on this CPU |
 | 6 | Context assembly: additive only, `local_only` by column read | **done** (section 4.6) |
@@ -197,6 +197,61 @@ by its byte-order mark (UTF-16 or UTF-8), and the chunkers carry a version
 (`CHUNKER_VERSION`), so a reader fix re-reads every file on the next run while unchanged text
 keeps its vector.
 
+### 4.3 Local embedders against bge-small (deliverable 3): measured, not admitted
+
+*Code: `eval/candidates.py` (`GemmaEmbedder`, `QwenEmbedder`: measurement only, each model file
+SHA-256-checked before loading, safetensors only, torch and transformers imported lazily and
+undeclared), `vesper eval --corpus --embedder embeddinggemma|qwen3-embedding`.*
+
+The owner's two downloaded candidates, each indexing the **pinned slice** (4.10: `49a9e89`'s
+tree, 1,975 chunks) from scratch and answering the same 31 questions. BM25 does not depend on
+the embedder, so its row is the same in every run.
+
+| Embedder | Mode | recall@1 | recall@5 | MRR@10 | not in the top 5 |
+|---|---|---|---|---|---|
+| bge-small-en-v1.5 (in use, 384-d) | dense | 41.9% | 80.6% | 0.567 | |
+| | **hybrid** | **48.4%** | **90.3%** | **0.646** | dec-22, code-03, code-05 |
+| EmbeddingGemma-300M (768-d) | dense | 67.7% | 90.3% | 0.763 | |
+| | **hybrid** | **51.6%** | **93.5%** | **0.704** | code-03, code-05 |
+| Qwen3-Embedding-0.6B (1024-d) | dense | 67.7% | 87.1% | 0.758 | |
+| | **hybrid** | **64.5%** | **96.8%** | **0.762** | code-05 |
+| (BM25 alone, any) | | 45.2% | 87.1% | 0.621 | |
+
+| Cost on this CPU (fp32 torch, 4 threads) | bge-small | EmbeddingGemma | Qwen3-Embedding |
+|---|---|---|---|
+| Indexing the slice | 271 s (battery), 7.3 chunks/s | 1,476 s (AC), 1.34 chunks/s | 5,865 s, **0.34 chunks/s** (battery for part of it, and the full test suite shared the CPU for 10 minutes; ~0.57/s alone on AC) |
+| The owner's 4,174-chunk index | 11.9 min measured on battery (4.2), ~6.5 min on AC | ~52 min, by its rate | **~2-3.4 h**, by its rates |
+| Embedding one question, p50 / p95 | 5.4 / 6.8 ms | 69 / 82 ms | **349-366 / 462-501 ms** |
+
+**What the numbers say.** Both candidates read meaning far better than bge-small (dense recall@1
+42% → 68%). Fused with BM25, Qwen keeps most of that (hybrid recall@1 64.5%, recall@5 96.8%:
+only `code-05` missed); EmbeddingGemma's dense lead is mostly lost in the fusion (51.6%), because
+reciprocal rank fusion weights both lists equally and BM25's rank 1 is often wrong (45.2%). The
+fusion's k is the paper's, deliberately not fitted. Qwen's hybrid is about what the reranker gave
+bge-small (4.5: 61.3% / 93.5%), at 1/500th of its cost per question. **31 questions is a small
+sample**: Qwen's +16 points at rank 1 is 5 more questions answered first, so it shows a
+direction, not a precise size. There is no held-out slice.
+
+**Recommendation (the owner decides; nothing is switched):** keep bge-small in use for now.
+**Qwen3-Embedding-0.6B is the one to adopt, and only by a faster route**, because on this CPU it
+costs 349 ms on every grounded question (the request's own bge-small vector cannot be reused
+with another model's corpus, so the question is embedded twice) and 2-3 hours to rebuild the
+owner's index. Before any switch:
+
+1. Serve it from a GGUF through the llama.cpp server vesper already runs on the GPU
+   (`llama-server --embedding`; the owner would download a GGUF of it, pinned by SHA-256), and
+   measure query time and indexing rate there. A target worth meeting: a question embedded in
+   under 50 ms, the index rebuilt in under 30 minutes.
+2. Re-run this slice with that route, which must give the same recall as here (a quantisation
+   can lose it).
+3. Refit the retrieval-necessity gate (4.7): its distances (0.25, and 0.35 with an own-work cue)
+   were fitted on bge-small's scale and mean nothing under another model.
+4. Then the owner's yes, and `corpus.use_embedder` re-embeds everything once.
+
+EmbeddingGemma is not recommended: a smaller gain once fused, a 13x slower question than
+bge-small, and the Gemma Terms of Use carry use restrictions that Qwen3-Embedding's Apache 2.0
+licence does not.
+
 ### 4.4 Hybrid retrieval and the corpus slice (deliverable 4)
 
 *Code: `memory/corpus/retrieve.py` (`Retriever`, `Hit`, `Retrieval`, `bm25_query`),
@@ -340,6 +395,27 @@ first query, the answer 1.3 s).
 Not answered from an answering excerpt: dec-03, dec-04, dec-08, dec-11, dec-19, dec-22, dec-23,
 code-02, code-03, code-05, code-06 (eight kept out by the gate, three answered from a nearby
 excerpt). The gate is the limit, then retrieval's rank 1 (the reranker would help: 4.5).
+
+**The clean record, on the pinned tree (2026-10-04, 07:15-07:20, AC).** The run above used
+`af20e1d`'s tree (1,998 chunks), before the slice was pinned (4.10). Re-run on `49a9e89`'s tree
+(1,975 chunks), the same command:
+
+| | unpinned (`af20e1d`) | **pinned (`49a9e89`)** |
+|---|---|---|
+| gate let through (of 31) | 23 | **23** |
+| answered from the files, citations verified | 23 | **22** (1 said "not in your files") |
+| citing an excerpt that holds the answer | 20 | **18** |
+| answer text holding the exact facts | 16 | **14** |
+| general questions answered from the files (of 5) | 0 | **0** |
+| failed | 0 | **0** |
+| time when the files were asked, p50 / p95 | 1.0 / 1.3 s | **1.16 / 1.65 s** |
+
+Retrieval was identical (hybrid recall@5 90.3% on both); the gate let the same 23 through. The
+difference is the free-tier model's answers from run to run: `dec-05` and `dec-20` were now
+answered from a nearby excerpt rather than the answering one. **The pinned numbers are the record**:
+the exit holds (22 of 31 answered from the files with verified citations, 18 from the excerpt that
+answers, none of the 5 general questions), and the variance between two runs is about 2 questions
+in 31, the size of difference no single run can resolve.
 
 ### 4.8 Offline mode (deliverable 8)
 
@@ -579,22 +655,40 @@ impossible rather than guessed at. Tier 4 (acting from pixels) stays banned.
   covered window is read as drawn, not what lies on top of it), with every Win32 handle typed
   (the shared `windll` functions return a 32-bit int by default, which could cut a 64-bit handle).
 
-**Measured** (2026-10-04, AC, with the Qwen3-Embedding measurement using the CPU at the same
-time, so these are upper bounds):
+**Measured** (2026-10-04, AC; the two rendered images `ocr_window.png`, 978x550, and
+`ocr_page.png`, 827x1170, nothing of the owner's):
 
 | What | Result |
 |---|---|
 | A window rendered for the test (menu, tabs, buttons, 15 known words) | 13 of 15 words read (it missed "Save" and "Cancel", small text in outlined buttons) |
 | A page of the repository's fixture PDF at 100 dpi | 12 of 12 known words |
-| Recognition alone (inside PowerShell) | ~150 ms an image |
-| End to end (`read_lines`, PowerShell starting included) | 1.8-2.1 s |
-| `capture` of a real 1299x726 window | 876 ms the first time (numpy and PyMuPDF imported), then 118-169 ms |
+| Recognition alone (inside PowerShell) | 79-98 ms an image |
+| **End to end** (`read_lines`, PowerShell starting included), the CPU otherwise idle | **315-502 ms** (3 runs each image; the first is the slowest) |
+| End to end while the Qwen3-Embedding run held the CPU (first measurement, committed in `55cdad5`) | 1.8-2.1 s: an upper bound, not the number (mistake 17) |
+| `capture` of a real 1299x726 window (Qwen running) | 876 ms the first time (numpy and PyMuPDF imported), then 118-169 ms |
 | A real window, captured and read | 13-14 lines (content not printed, stored or sent) |
 
-Almost all of the cost is Windows PowerShell starting. That is acceptable for a fallback that
-runs only when a window has no named control, after the person asked about it; it is never on
-the always-run path. Granite-Docling-258M is compared on the same two images in section 4.3,
-after the embedding measurement stops using the CPU.
+Most of the cost is Windows PowerShell starting. That is fine for a fallback that runs only when
+a window has no named control, after the person asked about it; it is never on the always-run
+path. Granite-Docling-258M is compared on the same two images below.
+
+**Granite-Docling-258M, the plan's candidate, on the same two images** (2026-10-04, AC, the CPU
+otherwise idle; the owner's download, SHA-256-checked before loading; transformers 5.18, fp32,
+4 threads, greedy; `scratchpad` scripts, measurement only, nothing built):
+
+| | Windows OCR | Granite-Docling-258M (CPU) |
+|---|---|---|
+| Window image | 13/15 words, 315-502 ms | 877 input tokens; **14.8 s to the first token**, then 0.97 s a token |
+| Page image | 12/12 words, 315-346 ms | 878 input tokens; **13.4 s to the first token**, then 1.11 s a token |
+| A whole read | under half a second | a full read of the window ran **31 minutes without finishing** (cap 1,024 tokens) and was stopped; 1,024 tokens at the measured rate is 17-19 min, and the rate falls as the output grows |
+
+**Words found by Granite: not measured**, because no read finished in a usable time, and a number
+from a truncated output would mislead. Its output format (DocTags) also attaches `<loc_...>`
+coordinates to what it reads (its card); vesper's Windows script prints none, and a Granite
+engine would have to strip them before anything else saw the text. **Decision: Windows OCR stays
+the engine; Granite is not built.** On this CPU its first token alone comes 30-45 times later than
+Windows' whole answer, and a whole read is over 4,000 times slower, for no measured gain. It could be measured again only on a GPU route (llama.cpp's multimodal server with a GGUF
+of it), and for documents, its purpose, not for a screen fallback.
 
 **What this unblocks, not built**: the `screenshots.new_file` trigger (Phase 4's planned starter)
 and OCR of scanned PDFs (for the corpus and for `pdf.index_and_rename`'s untitled ones) could use
@@ -620,6 +714,8 @@ the same engine. Each is a new decision with its own measurement; none is switch
 | 14 | `WindowsDesktop.capture` first called GDI through the shared `windll` functions, whose default return type is a 32-bit int: a 64-bit handle could be cut short. It worked live, which proved nothing | Found on review before committing; each function is now declared with its types on a private `WinDLL`, and a failed handle raises instead of drawing into nothing |
 | 15 | `ocr.disable()` first sent its setting file to the Recycle Bin, which a test calling it would have reached (tests never touch the real Recycle Bin) | Caught while writing the tests; the file is vesper's own one-line setting and is unlinked, with the reason on the line |
 | 16 | The first live capture assumed a window in front; from a command run by this session there was none (`foreground()` returned None) | The capture is tested on the window the screen route itself would choose (`working_window`), the same path a request takes |
+| 17 | Windows OCR's "1.8-2.1 s end to end" went into the deliverable 13 commit as an upper bound, measured while the Qwen3-Embedding run held the CPU; measured again with the CPU idle it is 315-502 ms | Corrected in 4.14, `CLAUDE.md` and the module docstring in the next commit. An upper bound is not the number: a latency is re-measured on an idle machine before it is the one quoted |
+| 18 | Once more, an edit script carried a backslash (`\n` in a Python string, updating the exit numbers) | Its assertion matched and the result was read back byte for byte: correct, LF endings. The rule (mistake 5) stands; this row records that it was broken again, not that it was safe |
 
 ## 6. Built, but waiting for data
 
@@ -675,12 +771,16 @@ the same engine. Each is a new decision with its own measurement; none is switch
    `data/corpus/library/`, removed with their request by `vesper forget`).
 6. **OCR** (4.14): `vesper ocr enable windows` lets vesper read a window that has no named
    control, to describe it; it never acts from what it read.
+7. **The embedder** (4.3): whether to pursue Qwen3-Embedding-0.6B through the GPU (it needs a
+   GGUF of it downloaded by you, pinned by SHA-256). Until you say so, bge-small stays.
 
 ## 10. What the next session builds
 
-Deliverable 3's record (section 4.3: EmbeddingGemma-300M and Qwen3-Embedding-0.6B against
-bge-small on the pinned slice, and the admission recommendation), then the Granite-Docling
-comparison for 4.14, then a clean `vesper eval --corpus --live` on the pinned tree for 4b.
+Every Phase 5 deliverable is built or measured (section 1). What remains is the owner's
+(section 9a). If item 7 is a yes: serve the GGUF with `llama-server --embedding`, re-run
+`vesper eval --corpus --embedder ...` on the pinned slice, refit the necessity gate (4.7), then
+re-embed the owner's index. Otherwise Phase 6 (measurement) is next, from `main` once `phase-5`
+is reviewed and merged.
 
 ## 9. Starting a new session from this file
 
