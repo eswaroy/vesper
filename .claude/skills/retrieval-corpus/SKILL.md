@@ -182,3 +182,8 @@ Hard rules:
   engine, off until the owner enables it) serves only the screen route's fallback, reply-only.
   Reading screenshots or scanned PDFs into the corpus with it is a separate decision with its own
   measurement (handover 4.14).
+- **Local embedders, measured on the pinned slice (deliverable 3, handover 4.3), not admitted:**
+  hybrid recall@1 / @5: bge-small 48.4% / 90.3%, EmbeddingGemma-300M 51.6% / 93.5%,
+  Qwen3-Embedding-0.6B 64.5% / 96.8%. On this CPU Qwen costs 349 ms a question and 2-3 h to
+  rebuild the owner's index. Switching needs a faster route (GGUF on the GPU), a re-run of the
+  slice, the necessity gate refitted (its distances are bge-small's) and the owner's yes.

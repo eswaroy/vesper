@@ -9,9 +9,9 @@ else**: the engine knows where each word is, and the script never prints it, so 
 can reach anything that acts (tier 4, the banned vision GUI agent, stays banned).
 
 The image is written to vesper's own ``data/ocr/`` for the moment the script reads it, then
-removed. Measured 2026-10-04 (AC, another measurement using the CPU, so upper bounds): the
-recognition ~150 ms an image (a 978x550 window, an A4 page at 100 dpi), **1.8-1.9 s end to end**,
-almost all of it Windows PowerShell starting.
+removed. Measured 2026-10-04 (AC, the CPU otherwise idle): recognition 79-98 ms an image (a
+978x550 window, an A4 page at 100 dpi), **315-502 ms end to end**, most of it Windows PowerShell
+starting (1.8-2.1 s while another measurement held the CPU).
 """
 
 import base64
