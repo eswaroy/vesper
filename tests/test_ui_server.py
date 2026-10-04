@@ -350,6 +350,18 @@ def test_the_page_loads_nothing_from_anywhere_else_and_never_the_browsers_speech
                 assert banned not in text, f"{path.name} contains {banned}"
 
 
+def test_the_sky_is_only_drawing_and_is_drawn_before_the_page_runs():
+    """spiral.js reads nothing and sends nothing; it keeps still for reduced motion and draws
+    at most 30 frames a second (measured: the handover, 4.3)."""
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert page.index('src="/static/spiral.js"') < page.index('src="/static/app.js"')
+    sky = (STATIC / "spiral.js").read_text(encoding="utf-8")
+    for sends in ("fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "EventSource",
+                  "localStorage", "sessionStorage", "getUserMedia"):  # fmt: skip
+        assert sends not in sky, sends
+    assert "prefers-reduced-motion" in sky and "FRAME_MS = 1000 / 30" in sky
+
+
 def test_only_the_pages_own_files_are_served():
     files = load_static()
     assert set(files) >= {"/", "/static/index.html", "/static/app.js", "/static/style.css"}
