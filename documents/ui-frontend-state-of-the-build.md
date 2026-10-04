@@ -11,8 +11,8 @@ what it pulls forward from Phase 10 and what it does not: `documents/ui-frontend
 | 0. Decision record and inventory | done | `d5fc9fa` |
 | 1. Entry points `ui` and `ui_voice`, their surfaces, every list of a person's entry points | done | `d17873b` |
 | 2. The server, `vesper ui`, the session thread, the display-driven renderer | done | `0124108` |
-| 3. The motion page (spiral, prompt box), measured frame rate | done | (this commit) |
-| 4. The colon commands' views: undo, why, ratings, briefing, models, gaps, jobs, triggers | | |
+| 3. The motion page (spiral, prompt box), measured frame rate | done | `0baa0d9` |
+| 4. The colon commands' views: undo, why, ratings, briefing, models, gaps, jobs, triggers | done | (this commit) |
 | 5. Voice through the page | | |
 | 6. Compare and `:ask` | | |
 
@@ -207,6 +207,55 @@ Not measured: a real (non-headless) window, which composites to the screen inste
 The CPU figures above are headless and on battery; on AC and in a window they should be lower,
 and the readout under "vesper" shows the person's own numbers.
 
+### 4.4 The prompt's colon commands, as views (deliverable 4)
+
+`api/views.py` and `api/static/views.js`. **Each view runs the terminal's own code** and shows
+what it prints or returns, so the page and the prompt cannot disagree:
+
+| Colon command | The page | Code it runs | Where |
+|---|---|---|---|
+| `:undo`, `:undo list`, `:undo N` | the Undo view (the numbered list, an Undo button per row), a per-request "undo" on any result with changes, or typed | `cli/undo.undo_operations` with `entry_point="ui"`: its own plan text is put to the page as the question (**Undo these changes / No, focus on No**), its own trace row | session thread |
+| `:why [id]` | "why" on every result, or typed | `cli/trace.print_explanation`: stored columns only | the server's thread (its own read-only connection, after a writer flush) |
+| `:good`, `:bad` | "good" / "bad" on every result (**that** request, not "the last") | `TraceWriter.record_feedback` | session thread |
+| `:briefing` | the Briefing view; **shown once when the page opens** unless quiet, as the prompt and tray do | `cli/briefing.gather` / `render` / `mark_given` with the session's own stores | the server's thread |
+| `:models` | the Models view | `cli/models.print_models` (key names and presence only) | the server's thread |
+| `:gaps` | the Wish list view, **only when opened** (it shows request text) | `cli/gaps.build_report` / `render` | session thread |
+| `:help` | the Help view | (the page's own text) | - |
+| `vesper jobs` | the Jobs view: state, a progress bar from the job row, age, trace, **Cancel** (pending at once, running at its next check) | `JobStore.recent` / `cancel` | the server's thread |
+| `vesper triggers` | the Triggers view: the kill switch (**Pause every trigger / Resume**, the same `PAUSED` file), each trigger's state, and **the exact command to type** to enable or disable one | `load_triggers`, `TriggerStore` | the server's thread |
+
+Typed colon commands go to these views and never to `run_request`, as at the prompt. `:ask` and
+`:compare` say they are not in the page yet (deliverable 6). Things that touch the session's undo
+journal or trace store connection run on the session thread; the rest answers even while a
+request waits at the gate (tested). **No view or route enables, disables, promotes or demotes a
+trigger, or approves a proposal** (tested by reading the server's source); approving is
+deferred (decision record, inventory).
+
+Tests (`tests/test_ui_views.py`, 9, `VESPER_HOME` a temporary folder and the vault an in-memory
+fake for every one): why reads the stored row (`ENTRY    ui`); a rating lands on that request's
+row and bad ones are refused; the undo list in the prompt's words; **undo shows its plan, a No
+puts nothing back, a yes does** ("Undid 1 of 1 change(s).") and undo by trace; jobs listed and
+cancelled in the queue itself; triggers shown with the command to type, the kill switch moves,
+nothing else does; briefing, models and the wish list are the commands' own words; a view
+answers while a request waits at the gate.
+
+**End to end in a real browser** (headless Chrome driven through its DevTools protocol, a
+throwaway profile, the real `vesper ui` on a scratch home): a typed request ran; a folder
+request put the gate on the page, Go ahead was clicked and the folder made; `:undo list`
+showed it; the request's own "undo" showed the plan and, on yes, put the folder back; "why"
+showed the stored explanation; Jobs, Triggers, Briefing, Models and Help rendered; the kill
+switch wrote and removed the real `PAUSED` file; **no JavaScript exception**. It found two
+defects, both fixed: undo's printed output arrived as an event with no request and made an
+empty card (console events without a request id are now ignored: the question and the notice
+carry it), and the jobs view's progress bar shared the header's class name `.bar`, which shrank
+the header to 70 px (renamed `.progress`).
+
+**Numbers at commit** (back on AC power, 41%): pytest **3133 passed, 4 skipped, 0 failed** (10
+new); `test_classification_fits_the_stage_4_budget`, which failed on battery at deliverables 2
+and 3, **passes on AC**, as the battery explanation said. `vesper eval` identical to the
+baseline apart from latency; the parity check identical to deliverable 2's; 50 specs and 7
+triggers valid.
+
 ## 5. Mistakes and the guard each now has
 
 - **A scratch home holds a junction to the real `tools/`** (3 GB: LibreOffice, the models,
@@ -220,6 +269,14 @@ and the readout under "vesper" shows the person's own numbers.
   profile.
 - **The decision record said "cookie"**; building it showed cookies on 127.0.0.1 are shared by
   every port. Corrected in the record (decision 5) before any cookie code existed.
+- **A test of `:models` asked the real Credential Manager which keys exist** (names and
+  presence only, read-only, no value): the conftest guard covers only the trace store's key, and
+  `print_models` falls back to the real vault. Guard: `tests/test_ui_views.py` hands every vault
+  lookup the in-memory fake (`fakes.vault_with_keys`) and points `VESPER_HOME` at a temporary
+  folder for every test.
+- **A shared class name broke the header** (`.bar` for both the header and a progress bar),
+  found only by looking at the page in a browser, not by any unit test. Guard: the end-to-end
+  browser run (section 4.4) is part of each page deliverable's check.
 
 ## 6. What only the owner can do
 
@@ -230,5 +287,5 @@ and the readout under "vesper" shows the person's own numbers.
 
 ## 7. What comes next
 
-Deliverable 4: the colon commands' views (undo, why, ratings, briefing, models, gaps, jobs,
-triggers, help).
+Deliverable 5: voice through the page (`ui_voice`): captured in the page, heard on this
+machine, every dispatch asked on screen.

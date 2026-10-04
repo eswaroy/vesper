@@ -331,7 +331,7 @@ def test_every_display_has_one_renderer_on_the_page_and_in_the_presenter(display
 
 def test_no_capability_has_a_view_of_its_own_on_the_page(registry):
     """Invariant 4: the page renders by display, never by capability id or class."""
-    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    script = "\n".join(p.read_text(encoding="utf-8") for p in sorted(STATIC.glob("*.js")))
     for spec in registry.specs:
         assert f'"{spec.id}"' not in script and f"'{spec.id}'" not in script, spec.id
     for name in ("TOOL", "ACTION", "MODEL", "COMPOSITE"):

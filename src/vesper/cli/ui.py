@@ -77,7 +77,7 @@ def run_ui(*, open_browser: bool = True, port: int = 0) -> int:
         print(f"error: {runner.error or 'vesper did not load'}", file=sys.stderr)
         return EXIT_FAILED
     keys = Keys()
-    app = App(hub=hub, keys=keys, runner=runner, cwd=Path.cwd())
+    app = App(hub=hub, keys=keys, runner=runner, cwd=Path.cwd(), output=output)
     app.info = runner.call(describe)
     try:
         server = PageServer(app, port=port).start()

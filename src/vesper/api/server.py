@@ -18,6 +18,15 @@ Routes::
     GET  /api/state         what the page shows before anything is asked
     POST /api/request       {text, dry_run, fresh, offline, out}: queued on the session thread
     POST /api/answer        {id, value}: the answer to a question the page was asked
+
+The prompt's colon commands (``api/views.py``, each the terminal's own code)::
+
+    GET  /api/why?trace=ID  :why          GET  /api/briefing   :briefing
+    GET  /api/models        :models       GET  /api/gaps       :gaps (only when opened)
+    GET  /api/undo          :undo list    POST /api/undo       {number | trace}: asked first
+    POST /api/rate          {trace, verdict}: :good / :bad, for that request
+    GET  /api/jobs          the queue     POST /api/jobs/cancel {job}
+    GET  /api/triggers      read-only     POST /api/triggers/pause {paused}: the kill switch
 """
 
 import json
@@ -28,7 +37,7 @@ from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from vesper.api.access import HOST, Keys, refusal
 from vesper.api.events import EventHub
@@ -89,12 +98,16 @@ class App:
     def __init__(
         self, *, hub: EventHub, keys: Keys, runner: Any, cwd: Path,
         static: dict[str, tuple[bytes, str]] | None = None,
-        run: Callable[..., Any] | None = None,
+        run: Callable[..., Any] | None = None, output: Any = None,
     ) -> None:  # fmt: skip
+        from vesper.api.views import Views
+
         self.hub = hub
         self.keys = keys
         self.runner = runner
         self.cwd = cwd
+        self.output = output  # cli/overlay.ThreadOutput: what a view prints, on its own thread
+        self.views = Views(self)
         self.static = load_static() if static is None else static
         self.port = 0  # set once the socket is bound
         self.info: dict[str, Any] = {}  # set once the session is open (``describe``)
@@ -228,13 +241,22 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             return refused is not None
 
         def do_GET(self) -> None:  # noqa: N802 - the name http.server calls
-            path = urlsplit(self.path).path
+            address = urlsplit(self.path)
+            path = address.path
             if self._refused(path):
                 return
+            views = app.views
+            reads = {"/api/briefing": views.briefing, "/api/models": views.models,
+                     "/api/gaps": views.gaps, "/api/undo": views.undo_list,
+                     "/api/jobs": views.jobs, "/api/triggers": views.triggers}  # fmt: skip
             if path == "/api/events":
                 self._stream()
             elif path == "/api/state":
                 self._json(200, app.state())
+            elif path == "/api/why":
+                self._json(*views.why(parse_qs(address.query).get("trace", [""])[0]))
+            elif path in reads:
+                self._json(*reads[path]())
             elif path in app.static:
                 self._send(200, *app.static[path])
             else:
@@ -247,8 +269,11 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             body = self._body()
             if body is None:
                 return
+            views = app.views
             route = {"/api/launch": app.launch, "/api/request": app.submit,
-                     "/api/answer": app.answer}.get(path)  # fmt: skip
+                     "/api/answer": app.answer, "/api/rate": views.rate,
+                     "/api/undo": views.undo, "/api/jobs/cancel": views.cancel_job,
+                     "/api/triggers/pause": views.pause_triggers}.get(path)  # fmt: skip
             if route is None:
                 self._json(404, {"error": "not found"})
                 return
