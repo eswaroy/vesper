@@ -278,6 +278,10 @@ personal, is only ever shown to the local model. Saying "in my notes" or "my fil
 fetched, study notes it wrote, documents and decks it drafted (kept with the request that made
 them: `vesper forget` of that request removes them too).
 
+Ask about a picture: `vesper "what does the error in screenshot.png say"`. It asks before
+sending the image (vesper cannot check what a picture shows, and it goes to Google's free
+tier), answers in words, and never clicks or types anything because of it.
+
 Tell it things to keep: `vesper "remember that I prefer short answers"`. Only an explicit
 "remember that" is kept, and later answers use it when it is relevant. `vesper memory` lists
 what is kept; `vesper memory forget N` removes one. It never keeps a card or ID number.

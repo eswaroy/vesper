@@ -41,7 +41,7 @@ own files. **Met (section 4b)**: live on the owner's real index, and measured on
 | 9 | Taught papers and the owner's own writing in the corpus | **done** (section 4.9); not switched on for the owner's index (section 9a) |
 | 10 | Calendar, read-only *(rev 5)* | **done** (section 4.11): `calendar.agenda`; no calendar of the owner's registered yet |
 | 11 | A small facts-and-preferences memory *(rev 5)* | **done** (section 4.12): `memory.remember`, `vesper memory` |
-| 12 | Passive image Q&A *(rev 5)* | not started |
+| 12 | Passive image Q&A *(rev 5)* | **done** (section 4.13): `image.ask`, Gemini only, asked every time |
 | 13 | OCR as a screen-reading fallback *(rev 5)* | not started |
 | - | (built early in Phase 4) The local model rung | done, `core/local_llm.py` (Phase 4 handover 4.15) |
 
@@ -492,6 +492,45 @@ call loads it, ~320 ms); the relevance scan over 30 facts p50 1.24 / p95 1.47 ms
 v23** (201 entries): `mem-01`, `mem-02` dispatch, `neg-67` to a model, `neg-68` to the wish list;
 routing 87.1%, **false dispatch 0.0%**, route accuracy 84.6%, 0 wrong.
 
+### 4.13 Passive image Q&A (deliverable 12, Revision 5)
+
+*Code: `capabilities/models/images.py` (`AskImage`, prompt `image-1`, `egress`), spec
+`models/image_ask.yaml` (`image.ask`), `core/providers.py` (`message_text`, `images_in`, an image
+refused to a model that cannot read it), `core/provider_config.py` (`accepts_images`, Gemini
+only), `core/governor.py` (`IMAGE_TOKENS`), `core/executor.py` (a handler that `reads_images`
+is given only the rungs that do), golden set v24. Tests: `test_image_ask.py` (9).*
+
+**The boundary, held structurally**: it answers about a picture the person names and never acts.
+No composite takes `image.ask` as a step and the screen route never calls it (a test checks
+both); an anti-trigger keeps every click/press/type/select/drag/scroll/open request away; the
+prompt forbids coordinates and operating steps, and an answer holding coordinates is sent back for
+a repair. Acting from pixels stays the banned vision GUI agent (Category E).
+
+**Decisions (owner's delegation):**
+
+- **Consent is the control for what an image shows.** The egress gate reads text, not pixels, so
+  an image's content cannot be classified before it leaves. `image.ask` is CONFIRM (asked every
+  time; the gate's line names the file, its size, "whatever it shows", and the destination), only
+  NORMAL words, and the image goes **only to a model that reads images**: Gemini's free tier
+  (`accepts_images`, checked live), never Groq or the local model (no vision projector is
+  downloaded for it). `stream_chat` itself refuses an image to any other config before sending
+  (defence in depth); the executor leaves those rungs out rather than letting each refuse (a
+  refusal would open their circuit breakers).
+- **The path never leaves**: in what is sent, the image's full path is replaced by its file name.
+- **The egress path changed, narrowly**: text parts of a multi-part message pass the gate exactly
+  as before; the governor counts an image as 3,000 tokens (an upper bound over Gemini's 258 a tile),
+  not its base64.
+- PNG, JPEG and WebP by their bytes, at most 4 MB.
+
+**Measured live** (Gemini flash-lite, a 14 KB image rendered for the test, nothing of the
+owner's; the one-shot command end to end, AC): it read "Release checklist / Tests: 2,805 passed /
+Golden set: version 23" exactly; 5 runs 1,164-1,814 ms, median 1,433 ms. Found on the way: a
+question naming the image by a long absolute path (over 60 characters between "what" and ".png")
+missed the trigger and fell below the floor, so the router gave an ordinary answer that could not
+see the image; with the file named as a person types it, it dispatches. **Golden set v24** (205
+entries): `img-01`, `img-02` dispatch, `neg-69` to the wish list, `neg-70` to a model; false
+dispatch 0.0%, route accuracy 84.9%, 0 wrong.
+
 ## 5. Mistakes made in Phase 5, and the guard each now has
 
 | # | Mistake | Guard |
@@ -506,6 +545,7 @@ routing 87.1%, **false dispatch 0.0%**, route accuracy 84.6%, 0 wrong.
 | 8 | The live-exit timer first included the pause between questions it said it excluded | Read back before running: the time is taken before the pause |
 | 10 | The memory's relevance threshold was first written as 0.80 "measured on the facts slice" before the slice existed; measured, 0.80 surfaces nothing | The slice was written, measured and the number replaced (0.65) before any commit; a constant that claims a measurement is checked against one, the same as a cost model |
 | 11 | `memory.remember`'s result carried `already: None` where its schema says integer, so every first fact failed the schema check | Caught by the request-path test; empty keys are left out |
+| 12 | A `from dataclasses import replace` inside a new branch of `Executor._run_model` made `replace` local to the whole method, so every MODEL capability that did not read images failed (11 tests) | The full suite caught it before any commit; the module's own import is used. A local import never reuses a module-level name |
 | 9 | The reranker run was reported as 90 minutes old after one hour; the laptop had slept 5.5 hours on battery mid-run, which only `Get-Date` and the power log showed | Times are read from the clock and the event log, never estimated from the conversation; a sleep mid-measurement is said beside its numbers |
 
 ## 6. Built, but waiting for data
