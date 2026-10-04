@@ -42,7 +42,7 @@ own files. **Met (section 4b)**: live on the owner's real index, and measured on
 | 10 | Calendar, read-only *(rev 5)* | **done** (section 4.11): `calendar.agenda`; no calendar of the owner's registered yet |
 | 11 | A small facts-and-preferences memory *(rev 5)* | **done** (section 4.12): `memory.remember`, `vesper memory` |
 | 12 | Passive image Q&A *(rev 5)* | **done** (section 4.13): `image.ask`, Gemini only, asked every time |
-| 13 | OCR as a screen-reading fallback *(rev 5)* | not started |
+| 13 | OCR as a screen-reading fallback *(rev 5)* | **done, off until the owner enables it** (section 4.14): Windows' own OCR, reply-only |
 | - | (built early in Phase 4) The local model rung | done, `core/local_llm.py` (Phase 4 handover 4.15) |
 
 ## 2. Baseline before any Phase 5 change (2026-10-03, `88f8801`, AC power)
@@ -531,6 +531,75 @@ see the image; with the file named as a person types it, it dispatches. **Golden
 entries): `img-01`, `img-02` dispatch, `neg-69` to the wish list, `neg-70` to a model; false
 dispatch 0.0%, route accuracy 84.9%, 0 wrong.
 
+### 4.14 OCR as a screen-reading fallback (deliverable 13, Revision 5)
+
+*Code: `core/ocr.py` (the setting, `read_image`, `read_window`), `capabilities/actions/ocr.py`
+(the Windows engine), `capabilities/actions/desktop.py` (`WindowsDesktop.capture`),
+`core/screen.py` (`Screen.seen_text`, `read_from_image`, the reply-only rule),
+`core/orchestrator.py` (a second guard, `decision_detail.screen.ocr_lines`), `cli/ocr.py`
+(`vesper ocr`). Tests: `test_ocr.py` (17); `tests/conftest.py` keeps the owner's setting out of
+every test.*
+
+**Where it is used, and only there**: the screen route (Phase 4 handover 4.14), when UI
+Automation finds **no named control at all** in the window in front (a canvas, a game, a remote
+desktop, an app drawn without accessibility). Then the window's image is read for its lines of
+text, and the screen planner is given them under a header saying they are **text read from the
+image, not controls**, unnumbered. A window with even one named control is never captured.
+
+**It reads; it never acts.** Three layers, each tested:
+
+1. The engine returns **lines of text and nothing else**: Windows' OCR knows where each word is,
+   and the fixed script never prints it (a test checks the script holds no bounding box or
+   coordinate), so no position can reach anything that presses.
+2. `screen.parse` refuses **every step** (click, type, key) when the screen was read from its
+   image, as a repairable answer: the model is told to reply instead, and a second refusal ends
+   with nothing to do.
+3. The orchestrator drops any steps from an image-read screen again before `ui.act` is reached,
+   so a future change to `parse` cannot open the path alone.
+
+So "what does this window say" can be answered; "click Open" in such a window is said to be
+impossible rather than guessed at. Tier 4 (acting from pixels) stays banned.
+
+**Decisions (owner's delegation):**
+
+- **Off by default, the owner's to turn on** (`vesper ocr enable windows`; `vesper ocr disable`).
+  An OCR engine is a model reading the screen, and admitting one into real use is the owner's
+  decision (plan section 28). Nothing is enabled on the owner's machine.
+- **Windows' own OCR (`Windows.Media.Ocr`) is the engine built**, not Granite-Docling-258M (the
+  plan's candidate): it ships with Windows, runs offline, downloads nothing, and needs no
+  admission of a new model file. It is reached through Windows PowerShell 5.1 from
+  `KNOWN_BINARIES`, as the toast is: a fixed script passed `-EncodedCommand` (Windows
+  PowerShell reads `-Command -` line by line, which broke its multi-line blocks and returned
+  nothing), the image's path in an environment variable so nothing passed becomes code. The image
+  is written to vesper's own `data/ocr/` for the moment it is read, then removed.
+- **What leaves**: the lines read (at most 120) go to the screen planner through the egress gate,
+  exactly as control names do; a screen showing personal information is refused to the hosted
+  models, and the local model may describe but never plan. The image itself never leaves.
+- `WindowsDesktop.capture` draws the window with `PrintWindow` (`PW_RENDERFULLCONTENT`, so a
+  covered window is read as drawn, not what lies on top of it), with every Win32 handle typed
+  (the shared `windll` functions return a 32-bit int by default, which could cut a 64-bit handle).
+
+**Measured** (2026-10-04, AC, with the Qwen3-Embedding measurement using the CPU at the same
+time, so these are upper bounds):
+
+| What | Result |
+|---|---|
+| A window rendered for the test (menu, tabs, buttons, 15 known words) | 13 of 15 words read (it missed "Save" and "Cancel", small text in outlined buttons) |
+| A page of the repository's fixture PDF at 100 dpi | 12 of 12 known words |
+| Recognition alone (inside PowerShell) | ~150 ms an image |
+| End to end (`read_lines`, PowerShell starting included) | 1.8-2.1 s |
+| `capture` of a real 1299x726 window | 876 ms the first time (numpy and PyMuPDF imported), then 118-169 ms |
+| A real window, captured and read | 13-14 lines (content not printed, stored or sent) |
+
+Almost all of the cost is Windows PowerShell starting. That is acceptable for a fallback that
+runs only when a window has no named control, after the person asked about it; it is never on
+the always-run path. Granite-Docling-258M is compared on the same two images in section 4.3,
+after the embedding measurement stops using the CPU.
+
+**What this unblocks, not built**: the `screenshots.new_file` trigger (Phase 4's planned starter)
+and OCR of scanned PDFs (for the corpus and for `pdf.index_and_rename`'s untitled ones) could use
+the same engine. Each is a new decision with its own measurement; none is switched on here.
+
 ## 5. Mistakes made in Phase 5, and the guard each now has
 
 | # | Mistake | Guard |
@@ -543,16 +612,23 @@ dispatch 0.0%, route accuracy 84.9%, 0 wrong.
 | 6 | `ruff --fix` rewrote the stopword string into a 1,055-character list on one line | Read after the fix; restored as a named text constant split at import. Read what an automatic fix changed before staging it |
 | 7 | The slice's corpus followed HEAD, so two measurements ran on different trees and later documents (this handover) could leak the slice's answers into it | Found before comparing embedders; the slice now pins its commit (4.10), and each result names its tree |
 | 8 | The live-exit timer first included the pause between questions it said it excluded | Read back before running: the time is taken before the pause |
+| 9 | The reranker run was reported as 90 minutes old after one hour; the laptop had slept 5.5 hours on battery mid-run, which only `Get-Date` and the power log showed | Times are read from the clock and the event log, never estimated from the conversation; a sleep mid-measurement is said beside its numbers |
 | 10 | The memory's relevance threshold was first written as 0.80 "measured on the facts slice" before the slice existed; measured, 0.80 surfaces nothing | The slice was written, measured and the number replaced (0.65) before any commit; a constant that claims a measurement is checked against one, the same as a cost model |
 | 11 | `memory.remember`'s result carried `already: None` where its schema says integer, so every first fact failed the schema check | Caught by the request-path test; empty keys are left out |
 | 12 | A `from dataclasses import replace` inside a new branch of `Executor._run_model` made `replace` local to the whole method, so every MODEL capability that did not read images failed (11 tests) | The full suite caught it before any commit; the module's own import is used. A local import never reuses a module-level name |
-| 9 | The reranker run was reported as 90 minutes old after one hour; the laptop had slept 5.5 hours on battery mid-run, which only `Get-Date` and the power log showed | Times are read from the clock and the event log, never estimated from the conversation; a sleep mid-measurement is said beside its numbers |
+| 13 | Windows OCR was first described as taking ~150 ms; that was recognition inside PowerShell only | Measured end to end before writing it down: 1.8-2.1 s, almost all PowerShell starting. A latency is stated for the path a caller actually waits on |
+| 14 | `WindowsDesktop.capture` first called GDI through the shared `windll` functions, whose default return type is a 32-bit int: a 64-bit handle could be cut short. It worked live, which proved nothing | Found on review before committing; each function is now declared with its types on a private `WinDLL`, and a failed handle raises instead of drawing into nothing |
+| 15 | `ocr.disable()` first sent its setting file to the Recycle Bin, which a test calling it would have reached (tests never touch the real Recycle Bin) | Caught while writing the tests; the file is vesper's own one-line setting and is unlinked, with the reason on the line |
+| 16 | The first live capture assumed a window in front; from a command run by this session there was none (`foreground()` returned None) | The capture is tested on the window the screen route itself would choose (`working_window`), the same path a request takes |
 
 ## 6. Built, but waiting for data
 
 | Thing | Waiting for |
 |---|---|
-| The corpus on the owner's own files | The owner's yes on which folders (section 9a item 1) |
+| The library (4.9) | The owner's `vesper corpus add --library` |
+| The calendar (4.11) | A calendar of the owner's exported as `.ics` and registered |
+| OCR (4.14) | The owner's `vesper ocr enable windows`, then a window with no named control |
+| `corpus.nightly_reindex` | Enabled by the owner (disabled and NOTIFY_ONLY, like every starter) |
 
 ## 7. Deliberately not built in Phase 5 (so far)
 
@@ -574,15 +650,20 @@ dispatch 0.0%, route accuracy 84.9%, 0 wrong.
 .venv\Scripts\vesper.exe corpus index [--source FOLDER] # what changed; Ctrl+C keeps finished files
 .venv\Scripts\vesper.exe corpus reset                   # the whole index to the Recycle Bin
 .venv\Scripts\vesper.exe "reindex my files"             # corpus.reindex, the same incremental run
+.venv\Scripts\vesper.exe corpus add --library           # what vesper fetched and drafted (4.9)
+.venv\Scripts\vesper.exe calendar add FILE.ics          # a calendar to read (4.11); vesper calendar
+.venv\Scripts\vesper.exe memory [forget N]              # what "remember that ..." kept (4.12)
+.venv\Scripts\vesper.exe ocr [enable windows|disable]   # the screen fallback, off by default (4.14)
+.venv\Scripts\vesper.exe eval --corpus [--embedder X] [--rerank] [--live]   # the corpus slice
+.venv\Scripts\vesper.exe eval --facts                   # the facts slice
+.venv\Scripts\vesper.exe "what did I decide about X" --offline   # answered here, nothing sent
 ```
 
 ## 9a. What only the owner can do next
 
-1. **Which folders to index first.** Nothing of yours has been read. Run `vesper corpus preview
-   <folder>` on candidates (counts by type, skip reasons, size; it opens no file), then tell this
-   session which to add, and which (if any) should be `--local-only` (searched here, never sent
-   to a hosted model). The plan's starting list (section 18): your documents folder, your code
-   projects, and a notes folder.
+1. **More folders, when you want them.** Your Documents folder (local-only) and the vesper
+   repository's `documents/` and `src/` are indexed (section 3, 4.2). Add others with `vesper
+   corpus preview <folder>` first (counts only; it opens no file), then `vesper corpus add`.
 2. **Review the three unreviewed Phase 4 commits** (`1b67fa1`, `bfa8bc7`, `88f8801`, section 1):
    they will reach `main` with `phase-5`.
 3. **Conversation recall** (Phase 4 handover 4.17): whether past requests and answers should
@@ -592,13 +673,14 @@ dispatch 0.0%, route accuracy 84.9%, 0 wrong.
 5. **The library** (4.9): `vesper corpus add --library` makes the papers vesper fetched for
    you, the study notes it wrote and the documents and decks it drafted searchable (copied into
    `data/corpus/library/`, removed with their request by `vesper forget`).
+6. **OCR** (4.14): `vesper ocr enable windows` lets vesper read a window that has no named
+   control, to describe it; it never acts from what it read.
 
 ## 10. What the next session builds
 
-Deliverable 3 (EmbeddingGemma-300M and Qwen3-Embedding-0.6B against bge-small on the slice:
-`vesper eval --corpus --embedder embeddinggemma`), then 9 (taught papers and the owner's own
-writing), then the four rev-5 items (calendar read-only, the facts-and-preferences memory,
-passive image Q&A, OCR as a screen-reading fallback).
+Deliverable 3's record (section 4.3: EmbeddingGemma-300M and Qwen3-Embedding-0.6B against
+bge-small on the pinned slice, and the admission recommendation), then the Granite-Docling
+comparison for 4.14, then a clean `vesper eval --corpus --live` on the pinned tree for 4b.
 
 ## 9. Starting a new session from this file
 
@@ -607,7 +689,7 @@ passive image Q&A, OCR as a screen-reading fallback).
 > `vesper-guardrails` skill, then `retrieval-corpus` (and the skill the routing table in
 > `.claude/skills/README.md` names for the next step). Verify the baseline yourself (`pytest`,
 > `ruff check .`, `vesper capabilities check`, `vesper triggers check`, `vesper eval`, golden
-> set v21, 191 entries) before changing anything. Section 1's table says what is built; section
+> set v24, 205 entries) before changing anything. Section 1's table says what is built; section
 > 10 says what is next; section 9a is what only the owner can do: do not wait on it, but never
 > index a real folder of the owner's, admit a local model, enable a trigger or build anything
 > near the three requests Phase 4 handover 4.17 declined without the owner's yes. Check every
