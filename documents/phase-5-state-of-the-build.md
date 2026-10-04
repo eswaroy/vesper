@@ -771,6 +771,12 @@ through (unchanged), 2/55 general ones (was 3/55 on the same set). The owner's i
 the fixes: 312 files, 310 indexed, 2 skipped (the analysis document, `desktop.ini`), 0 failed,
 4,416 chunks, integrity all zero; 184 s on battery (1,027 chunks embedded, 3,389 reused).
 
+**The exit, live, after the audit** (`vesper eval --corpus --live`, the pinned slice with the new
+chunks, Gemini flash-lite, battery): 23 through the gate, **23 answered from the files**, 20
+citing an answering excerpt, 17 holding the exact facts, 0 of 5 general questions; p50 1.45 s,
+p95 1.91 s. At or above the pinned record (22 / 18 / 14, AC), within the model's run-to-run
+variance of about two questions: no regression, not claimed as a gain.
+
 **Measured and not adopted: BGE's query instruction.** bge-small's card advises prefixing a
 search query with "Represent this sentence for searching relevant passages: ". On the slice it
 made dense retrieval worse (recall@1 41.9% to 38.7%) and left hybrid unchanged (48.4% / 90.3%; MRR
