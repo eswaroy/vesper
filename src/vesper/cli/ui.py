@@ -1,0 +1,132 @@
+"""``vesper ui`` — vesper in a page on this machine (2026-10-04).
+
+    vesper ui                 start the page and open it in your browser
+    vesper ui --no-browser    print the page's address instead of opening it
+    vesper ui --port 8765     use this port (default: one the system picks, new each run)
+
+The same front door as the terminal, in a browser: what you type there goes to ``run_request``
+with ``entry_point = ui``, through every gate, into the same trace; a question (Go ahead? which
+one?) is put on the page. It is served to **127.0.0.1 only**, never to the network, and only to
+the page this command opened: the address carries a one-time code that the page trades for this
+run's token. Press Enter here for another window's address; Ctrl+C stops it.
+
+One process: the session loads once (the tray's single request thread, ``api/runner.py``), and
+the job workers run here, so a long request queued from the page runs and reports to it.
+**Triggers do not run here** (the shell and the tray run them; two buses would fire every event
+twice). Nothing is logged: request text goes only to the encrypted trace store.
+Why it exists, what it is not: documents/ui-frontend-decision.md.
+"""
+
+import argparse
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from vesper.cli.console import tolerant_stdout
+
+EXIT_FAILED = 1
+LOAD_TIMEOUT_S = 180.0
+
+
+def register(subparsers: Any) -> None:
+    parser = subparsers.add_parser(
+        "ui",
+        help="vesper in a page on this machine (127.0.0.1 only): type or say what you want",
+        description="A local web page over the same front door as the terminal: every request "
+        "goes through the same gates into the same trace. Served to this machine only.",
+    )
+    parser.add_argument("--no-browser", action="store_true",
+                        help="print the page's address instead of opening it")  # fmt: skip
+    parser.add_argument("--port", type=int, default=0,
+                        help="the port on 127.0.0.1 (default: one the system picks)")  # fmt: skip
+    parser.set_defaults(handler=_run)
+
+
+def _run(args: argparse.Namespace) -> int:
+    tolerant_stdout()
+    if not 0 <= args.port <= 65535:
+        print("error: --port must be between 0 and 65535", file=sys.stderr)
+        return EXIT_FAILED
+    return run_ui(open_browser=not args.no_browser, port=args.port)
+
+
+def run_ui(*, open_browser: bool = True, port: int = 0) -> int:
+    from vesper.api.access import HOST, Keys
+    from vesper.api.events import EventHub
+    from vesper.api.runner import SessionThread
+    from vesper.api.server import App, PageServer, describe
+    from vesper.cli.overlay import install_thread_output
+    from vesper.cli.session import open_session
+
+    output = install_thread_output()  # what a request prints lands on its own page
+    hub = EventHub()
+
+    def on_ready(session: Any) -> Any:
+        from vesper.cli.jobs import start_pool
+
+        # Long work runs here; its end is said on the page rather than as a Windows toast.
+        return start_pool(session, notify=lambda title, body: hub.publish(
+            {"type": "notice", "title": title, "body": body}))  # fmt: skip
+
+    runner = SessionThread(lambda: open_session("ui"), output=output, on_ready=on_ready)
+    started = time.perf_counter()
+    runner.start()
+    runner.ready.wait(LOAD_TIMEOUT_S)
+    if runner.error or runner.session is None:
+        print(f"error: {runner.error or 'vesper did not load'}", file=sys.stderr)
+        return EXIT_FAILED
+    keys = Keys()
+    app = App(hub=hub, keys=keys, runner=runner, cwd=Path.cwd())
+    app.info = runner.call(describe)
+    try:
+        server = PageServer(app, port=port).start()
+    except OSError as error:
+        print(f"error: the page could not be served on {HOST}:{port}: {error}", file=sys.stderr)
+        _stop(runner)
+        return EXIT_FAILED
+    address = f"http://{HOST}:{server.port}/"
+    print(f"vesper ui is ready at {address} (this machine only; loaded in "
+          f"{time.perf_counter() - started:.1f} s). Files named without a folder are looked "
+          f"for in {app.cwd}.")  # fmt: skip
+    _open(address, keys, open_browser)
+    print("Press Enter here for another window; Ctrl+C stops vesper ui.", flush=True)
+    try:
+        _wait_for_enter(lambda: _open(address, keys, open_browser))
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.stop()
+        _stop(runner)
+        print("vesper ui stopped.")
+    return 0
+
+
+def _open(address: str, keys: Any, open_browser: bool) -> None:
+    """A one-time address for one more page: opened in the browser, or printed."""
+    link = f"{address}#launch={keys.new_code()}"
+    if open_browser:
+        import webbrowser
+
+        if webbrowser.open(link):
+            print("Opened in your browser.", flush=True)
+            return
+    print(f"Open this address (it works once): {link}", flush=True)
+
+
+def _wait_for_enter(again: Any) -> None:
+    """Each Enter opens another window; without a console, wait for Ctrl+C."""
+    while True:
+        try:
+            input()
+        except EOFError:
+            while True:  # time.sleep, unlike an untimed wait, lets Ctrl+C through on Windows
+                time.sleep(0.5)
+        again()
+
+
+def _stop(runner: Any) -> None:
+    pool = runner.started
+    if pool is not None:
+        pool.stop(timeout=1.0)
+    runner.stop()

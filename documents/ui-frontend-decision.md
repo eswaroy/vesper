@@ -63,13 +63,14 @@ are decided exactly as before.
 `http.server.ThreadingHTTPServer`, the same module the trigger webhook already uses (and for
 the same reason: "FastAPI is not installed and one endpoint does not need it"). Server-to-page
 streaming (a model's answer as it arrives, the gate's questions, job progress, what voice
-heard) uses **Server-Sent Events**, a plain long-lived HTTP response. Page-to-server traffic
-(a request, an answer, a click, audio) is ordinary `POST`.
+heard) uses **one long-lived HTTP response of JSON lines**, the Server-Sent Events idea read with
+`fetch` (as built: the browser's `EventSource` cannot send the token header, decision 5).
+Page-to-server traffic (a request, an answer, a click, audio) is ordinary `POST`.
 
 | Option | Verdict |
 |---|---|
-| **stdlib HTTP + Server-Sent Events + POST** (chosen) | Zero new dependencies; every part is a few dozen lines that the tests drive directly; the same posture as the webhook. Least powerful sufficient technology (invariant 3) |
-| stdlib HTTP + a hand-written WebSocket | Framing, masking and close handling are security-relevant code to own, for no capability SSE + POST lacks here |
+| **stdlib HTTP + a streamed response of JSON lines + POST** (chosen) | Zero new dependencies; every part is a few dozen lines that the tests drive directly; the same posture as the webhook. Least powerful sufficient technology (invariant 3) |
+| stdlib HTTP + a hand-written WebSocket | Framing, masking and close handling are security-relevant code to own, for no capability a streamed response + POST lacks here |
 | `websockets` | One small dependency; useful only for audio upload, which loopback POSTs handle (measured) |
 | uvicorn + Starlette or FastAPI | Several packages and an async runtime for one page on one machine |
 
@@ -131,13 +132,20 @@ PowerShell. The page rates a specific trace by its id instead.
 ### 5. Security
 
 - **Bound to 127.0.0.1**, always; no host option. A port the OS picks per run (or `--port`).
-- **A one-time launch code** in the address `vesper ui` opens. The first visit trades it for an
-  `HttpOnly`, `SameSite=Strict` cookie holding a per-run token (never logged, never committed,
-  never on disk), then the code is spent. A launch address left in browser history (which a
+- **A one-time launch code** in the fragment of the address `vesper ui` opens (a fragment is
+  never sent to any server and never appears in a `Referer`). The page trades it once for the
+  run's token, then the code is spent. A launch address left in browser history (which a
   browser may sync to its vendor) is useless: spent, and the port and token die with the run.
-- Every request is checked in constant time against the token; the `Host` header must be
-  `127.0.0.1:<port>` (DNS rebinding) and any `Origin` must be the page's own; state-changing
-  calls also need a custom header (a cross-site form cannot send one).
+  Enter in the `vesper ui` terminal gives another one-time address.
+- **The token travels in a header, not a cookie** (corrected while building, 2026-10-04: the
+  first draft of this record said a `SameSite=Strict` cookie). Cookies on 127.0.0.1 are shared
+  by **every port**, so any other local server the browser visited would be sent it; a header is
+  sent only by the page's own script. The page keeps the token in its tab's session storage
+  (gone with the tab, useless once the run ends). A header is also something a page on another
+  site cannot send without a preflight, which this server never answers.
+- Every call is checked in constant time against the token; the `Host` header must be exactly
+  `127.0.0.1:<port>` (DNS rebinding) and any `Origin` or `Sec-Fetch-Site` must be the page's
+  own. The page's own files need no token (they hold nothing secret).
 - A strict Content-Security-Policy (`default-src 'self'`, no inline script, no frames), and no
   logging: the server writes no request text anywhere but the encrypted trace store.
 - **No shortcut past a gate.** Requests go through `run_request` with the page's own confirm
@@ -304,7 +312,7 @@ Recorded as mine, not the owner's: the standard-library server (1); the subclass
 `overlay.py` untouched (2); no trigger bus in `vesper ui` (2); reusing `WINDOW` for `ui` (3);
 the `heard` field (3); leaving `latest_by_you` alone (3); no wake word for the page and the
 click as the wake (4); turning off the browser's audio processing (4); the one-time launch code
-and the cookie (5); no trigger enabling, no file picker, no `--yes`, no browser speech
+and the header token (5); no trigger enabling, no file picker, no `--yes`, no browser speech
 (deferred table). **The owner's own answers (2026-10-04)**: voice through the page uses a new
 surface, every dispatch asked on screen and "always" requests declined (`HEARD`); the command is
 `vesper ui`, a subcommand, accepting that an unquoted `vesper ui <words>` stops being a request
