@@ -1,0 +1,282 @@
+"""An outcome as data the page renders: the terminal's report, decision for decision (2026-10-04).
+
+``cli/request._report`` decides what a person is told about each way a request can end, and
+``_print_displayed`` renders each output field by the ``display`` its spec declares. This module
+makes the same decisions as data, so the page says what the terminal says: the same headline
+for every status, the gate's plan row for row (``gate_view``), and every output field under its
+declared ``display``, which the page renders with **one component per display value, never one
+per capability** (invariant 4: nothing here branches on a capability's id or class). Hidden
+fields stay hidden; a file is a path. The tests hold each headline to the terminal's own words.
+
+Nothing here runs anything or reads a store: it reads the outcome ``run_request`` returned.
+"""
+
+from pathlib import Path
+from typing import Any
+
+# The terminal's own helpers, imported rather than copied so the two can never drift apart.
+from vesper.cli.request import (
+    WISH_NOTE,
+    _changes_folder,
+    _common_folder,
+    _folder_of,
+    _purpose,
+    _relative_to,
+    _routed_to_a_model,
+)
+
+CANDIDATES = 3  # the person picks from the top three, as at the terminal
+
+
+def jsonable(value: Any) -> Any:
+    """Plain JSON values: paths and other objects as their text."""
+    if isinstance(value, dict):
+        return {str(key): jsonable(item) for key, item in value.items()}
+    if isinstance(value, list | tuple | set | frozenset):
+        return [jsonable(item) for item in value]
+    if value is None or isinstance(value, bool | int | float | str):
+        return value
+    return str(value)
+
+
+# ------------------------------------------------------------------ the gate
+def gate_view(gate: Any) -> dict[str, Any]:
+    """The gate's plan, exactly as ``print_gate`` prints it (no limit, as a dry run shows it)."""
+    base = _common_folder(gate)
+    rows: list[list[str]] = []
+    if base is not None:
+        rows.append(["in", base])
+    for label, items in (
+        ("reads", gate.reads),
+        ("opens", gate.opens),
+        ("acts", getattr(gate, "acts", ())),
+        ("writes", gate.writes),
+        ("sends", gate.sends),
+    ):
+        if base is not None and label == "reads":
+            continue  # the folder itself, already shown
+        rows.extend([label, _relative_to(item, base)] for item in items)
+    rows.append(["undo", gate.undo])
+    rows.append(["cost", gate.cost])
+    return {
+        "capability": gate.capability,
+        "headline": f"{gate.capability} asks first, because:"
+        if gate.reasons
+        else f"{gate.capability} would run without asking.",
+        "reasons": list(gate.reasons),
+        "rows": rows,
+        "required": bool(gate.required),
+        "always": bool(gate.always),
+        "reversible": bool(gate.reversible),
+        "level": str(gate.level),
+    }
+
+
+# ------------------------------------------------------------------ an outcome
+def present(outcome: Any, *, heard: str | None = None) -> dict[str, Any]:
+    """What the page shows for ``outcome``. ``heard``: the words, when the request was spoken
+    into the page (a declined "always" request offers to put them in the text box)."""
+    view: dict[str, Any] = {
+        "status": outcome.status,
+        "trace": outcome.trace_id,
+        "short": outcome.trace_id[:8],
+    }
+    resolution = outcome.resolution
+    reply = getattr(outcome, "reply", None)
+    if reply and outcome.status in ("answered", "no_capability"):
+        route = getattr(outcome, "route", None)
+        by = "read by a rule" if route and "a rule" in route.reason else "read by a model"
+        return view | {"kind": "reply", "text": reply, "footer": by}
+    if _routed_to_a_model(outcome):
+        return view | _model(outcome)
+    if outcome.status == "no_capability":
+        return view | {
+            "kind": "unmet", "headline": "Nothing here does that.", "detail": resolution.reason,
+            "candidates": _candidates(resolution), "note": WISH_NOTE,
+        }  # fmt: skip
+    if outcome.status == "unavailable":
+        return view | {
+            "kind": "unmet", "headline": "That capability cannot run right now.",
+            "detail": resolution.reason, "note": WISH_NOTE,
+        }  # fmt: skip
+    if outcome.status == "ambiguous":
+        return view | {
+            "kind": "ambiguous",
+            "headline": "That could mean more than one thing, so I have not picked:",
+            "candidates": _candidates(resolution),
+            "detail": "Say which one, or phrase the request the way that capability describes it.",
+        }
+    spec = resolution.capability
+    if outcome.status == "queued":
+        return view | {
+            "kind": "queued", "job": outcome.job.id, "capability": spec.id,
+            "headline": f"{spec.id} takes a while: queued as job {outcome.job.id[:8]}.",
+            "detail": "It runs in the background; Jobs shows its progress, and you are told "
+            "when it is done.",
+        }  # fmt: skip
+    if spec is None and outcome.question:  # "do it again" with nothing that can be repeated
+        return view | {"kind": "question", "headline": f"Nothing was run: {outcome.question}."}
+    if outcome.status == "needs_input" and outcome.question:
+        return view | {
+            "kind": "question", "headline": f"{spec.id} is ready, but {outcome.question}.",
+            "detail": "Nothing was run.",
+        }  # fmt: skip
+    if outcome.status == "blocked":
+        sends = list(outcome.gate.sends) if outcome.gate is not None else []
+        return view | {
+            "kind": "blocked",
+            "headline": f"{spec.id} was not run, and nothing left this machine.",
+            "detail": outcome.reason, "sends": sends,
+        }  # fmt: skip
+    if outcome.status == "dry_run":
+        return view | {
+            "kind": "dry_run", "headline": f"Would run {spec.id} ({_purpose(spec)})",
+            "using": _notes(outcome.extraction), "gate": gate_view(outcome.gate),
+            "detail": "It would ask you before running." if outcome.gate.required else None,
+        }  # fmt: skip
+    if outcome.status == "declined":
+        declined = view | {
+            "kind": "declined", "headline": "Nothing was run.", "detail": outcome.reason,
+        }  # fmt: skip
+        if heard and outcome.gate is not None and outcome.gate.always:
+            declined["retype"] = heard  # one click puts the words in the box, to send typed
+        return declined
+    if outcome.status == "needs_input":
+        return view | {
+            "kind": "question", "headline": f"{spec.id} is the right tool, but I need more:",
+            "problems": list(outcome.extraction.problems), "using": _notes(outcome.extraction),
+        }  # fmt: skip
+    if outcome.status == "nothing_to_do":
+        return view | {
+            "kind": "nothing", "headline": f"Nothing to change: {spec.id} found nothing to do.",
+        }  # fmt: skip
+    execution = outcome.execution
+    if outcome.status == "failed" and execution is None:
+        return view | {"kind": "failed", "headline": f"{spec.id} cannot run: {outcome.reason}"}
+    if outcome.status == "failed" and not execution.succeeded:
+        return view | {"kind": "failed", "headline": f"{spec.id} did not work: {execution.reason}"}
+    done = view | {"kind": "done", **_success(outcome, spec)}
+    if outcome.status == "failed":  # it ran, but the copy to the person's folder did not
+        done["headline"] = f"{spec.id} worked, but the result could not be copied where you asked."
+        done["kind"] = "failed"
+    else:
+        done["footer"] = f"{spec.id} | {execution.duration_ms:.0f} ms | verified"
+    return done
+
+
+def _model(outcome: Any) -> dict[str, Any]:
+    """A request the router sent to a model (``_report_model``): the answer streamed already."""
+    from vesper.cli.ask import PRIVACY_NOTE, _summary
+
+    short = outcome.trace_id[:8]
+    answer = outcome.answer
+    found = getattr(outcome, "grounded", None)
+    if outcome.status == "answered" and found is not None:  # from the owner's files
+        where = "on this machine" if found.local else found.call.result.config.executed_id
+        return {"kind": "answer", "footer": f"from {len(found.sources)} excerpt(s) of your "
+                f"files, answered by {where}"}  # fmt: skip
+    if outcome.status == "answered" and answer is None:  # served from the answer cache
+        return {"kind": "answer", "footer": "an earlier answer, from the cache: rate it bad if it "
+                "no longer holds; ask again with Fresh to ask a model"}  # fmt: skip
+    if outcome.status == "dry_run":
+        from vesper.core.model_registry import ladder
+
+        order = " -> ".join(c.executed_id for c in ladder())
+        return {"kind": "dry_run", "headline": f"No tool does this, so a model would answer it "
+                f"({order}). Nothing was sent."}  # fmt: skip
+    cascade = answer.cascade
+    if outcome.status == "answered" and cascade and cascade.completion:
+        return {"kind": "answer", "text": cascade.completion.text,
+                "footer": _summary(cascade, short)[3:] + " | no tool does this, so a model "
+                "answered"}  # fmt: skip
+    if outcome.status == "blocked":
+        return {"kind": "blocked", "headline": f"Not sent to any model: {outcome.reason}",
+                "detail": PRIVACY_NOTE}  # fmt: skip
+    if outcome.status == "cancelled":
+        return {"kind": "cancelled", "headline": "Cancelled."}
+    error = outcome.reason or (cascade.error if cascade else "no provider answered")
+    return {"kind": "failed", "headline": f"No model answered. {error}"}
+
+
+def _success(outcome: Any, spec: Any) -> dict[str, Any]:
+    """``_print_success`` as data: the files, every shown field by its display, the copies."""
+    execution = outcome.execution
+    result = execution.result or {}
+    properties = spec.output_schema.get("properties", {})
+    files = [
+        str(result[name]) for name, prop in properties.items()
+        if prop.get("type") == "file" and isinstance(result.get(name), str)
+    ]  # fmt: skip
+    shown = set(files)
+    fields: list[dict[str, Any]] = []
+    for name, value in result.items():
+        if name in shown or (isinstance(value, str) and value in shown):
+            continue
+        display = properties.get(name, {}).get("display")
+        if display == "hidden" or (display and not value):
+            continue
+        fields.append({"name": name, "display": display, **_field(display, value)})
+    view: dict[str, Any] = {
+        "headline": f"Done: {_purpose(spec).lower()}",
+        "references": [b.describe() for b in getattr(outcome, "references", ())],
+        "files": files,
+        "fields": fields,
+    }
+    if outcome.deliveries:
+        view["copies"] = {
+            "folder": str(outcome.deliveries[0].destination.parent),
+            "names": [
+                {"name": d.destination.name, "renamed": d.destination.name != d.source.name}
+                for d in outcome.deliveries
+            ],
+            "undo": "vesper undo takes the copies back.",
+        }
+    return view
+
+
+def _field(display: str | None, value: Any) -> dict[str, Any]:
+    """The value, plus what the terminal works out for its display (folders, descriptions)."""
+    if display == "changes":
+        from vesper.capabilities.actions.filesystem import Change
+
+        changes = [
+            Change(
+                item["operation"],
+                Path(item["target"]),
+                Path(item["source"]) if item.get("source") else None,
+                size=item.get("bytes"),
+                note=item.get("note"),
+            )  # fmt: skip
+            for item in value
+        ]
+        base = _changes_folder(changes)
+        return {"base": base, "value": [_relative_to(c.describe(), base) for c in changes]}
+    if display == "files":
+        base = _folder_of([Path(str(item)) for item in value])
+        return {"base": base, "value": [_relative_to(str(item), base) for item in value]}
+    if display == "lines":
+        base = _folder_of([Path(str(item.get("path"))) for item in value])
+        return {
+            "base": base,
+            "value": [
+                {
+                    "where": f"{_relative_to(str(item.get('path')), base)}:{item.get('line')}",
+                    "text": str(item.get("text", "")).strip(),
+                }  # fmt: skip
+                for item in value
+            ],
+        }
+    if display == "grid":
+        return {"value": [["" if cell is None else str(cell) for cell in row] for row in value]}
+    return {"value": jsonable(value)}
+
+
+def _candidates(resolution: Any) -> list[dict[str, Any]]:
+    return [
+        {"id": m.spec.id, "score": round(float(m.score), 2), "description": _purpose(m.spec)}
+        for m in list(resolution.candidates or ())[:CANDIDATES]
+    ]
+
+
+def _notes(extraction: Any) -> list[str]:
+    return list(getattr(extraction, "notes", None) or ())

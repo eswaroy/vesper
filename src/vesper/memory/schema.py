@@ -23,7 +23,7 @@ _V1_COLUMNS: tuple[tuple[str, str], ...] = (
     ("parent_id", "TEXT"),  # plan steps and shadow runs point at their parent
     ("session_id", "TEXT"),
     ("ts", "REAL NOT NULL"),
-    ("entry_point", "TEXT NOT NULL"),  # cli | hotkey | api | schedule | trigger:<id> | import:<src>
+    ("entry_point", "TEXT NOT NULL"),  # core/enums.FIXED_ENTRY_POINTS | trigger:<id> | import:<src>
     ("raw_text", "TEXT"),
     ("text_hash", "TEXT"),
     ("is_bootstrap", "INTEGER NOT NULL DEFAULT 0 CHECK (is_bootstrap IN (0, 1))"),

@@ -21,7 +21,7 @@ CREATE TABLE traces (
   parent_id         TEXT,                  -- for steps within a plan
   session_id        TEXT,
   ts                REAL,
-  entry_point       TEXT,                  -- cli | shell | voice | hotkey | trigger:<id> | api | schedule | import:<source>
+  entry_point       TEXT,                  -- cli | shell | voice | hotkey | ui | ui_voice | trigger:<id> | api | schedule | import:<source>
   raw_text          TEXT,
   text_hash         TEXT,
   is_bootstrap      INTEGER DEFAULT 0,     -- imported history, excluded from cost metrics
@@ -284,7 +284,8 @@ Gotchas already hit:
 - Never let a shadow run perform a side effect
 - Never ship the model cascade without shadow sampling and `propensity` logging — neither can be backfilled
 - Never add a code path, stage, entry point or capability class without deciding which columns it populates
-- Every front door (one-shot command, the `vesper` prompt, later voice and hotkey) calls `run_request` with its own `entry_point` (`core/enums.FIXED_ENTRY_POINTS`); a new surface is one more value there, never a second request path. `latest_request` is per entry point, so signals never cross surfaces
+- Every front door (one-shot command, the `vesper` prompt, voice, hotkey, the web page) calls `run_request` with its own `entry_point` (`core/enums.FIXED_ENTRY_POINTS`); a new surface is one more value there, never a second request path. `latest_request` is per entry point, so signals never cross surfaces
+- **A new entry point lands in every list of "where a person makes a request"** (the web page, 2026-10-04, added `ui` and `ui_voice`): `core/enums.FIXED_ENTRY_POINTS`, `safety/confirm.SURFACES` (and `HEARD_ENTRY_POINTS` follows from its surface's `heard`), `eval/holdout.PERSON` and `_SOURCES`, `eval/metrics.PERSON`, `memory/corpus/conversations.LIVE_ENTRY_POINTS`. `tests/test_surfaces.py::test_every_person_list_names_the_same_entry_points` fails when one is missed. `cli/ask.latest_by_you` (what `vesper rate` with no id rates) is deliberately narrower: widening it changes a PowerShell command
 - **The wish list reads columns, it adds none**: `TraceStore.unmet_requests` (outcome `no_capability` or `unavailable`) and `capability_outcomes` back `vesper gaps`. A request that ends without a capability must therefore keep writing `outcome`, `matched_capability` and `match_score`; do not stop recording them on a refusal path
 - A command that asks the same question of several models on purpose (`vesper compare`) passes `signal_previous=False` to `ask`, so its repeats are not recorded as `re_asked`, and writes its verdict to `implicit_signals.compare`
 - Never drop or repurpose a column — add a new one; old traces are irreplaceable

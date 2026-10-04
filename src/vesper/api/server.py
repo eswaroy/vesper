@@ -1,0 +1,329 @@
+"""``vesper ui``'s HTTP server: the local page and its calls (2026-10-04).
+
+**Off the always-run path** (invariant 5). This is a front end, like the terminal: its work
+happens before stage 1 (receiving the words) and after stage 16 (showing what came back). The
+request in between is ``run_request``'s, on the session thread, with every stage budget exactly
+as before. The server's own cost is measured instead (handover, section 4).
+
+Standard library only (``http.server``), as the trigger webhook is: no framework and no new
+dependency (documents/ui-frontend-decision.md, decision 1). **Bound to 127.0.0.1**, with no host
+setting; every call passes ``access.refusal`` first. **Nothing is logged**: the words of a
+request go only to the trace store, through ``run_request``.
+
+Routes::
+
+    GET  /                  the page (and GET /static/<name>: its script and style, read once)
+    POST /api/launch        {code}: a one-time launch code for the run's token
+    GET  /api/events        the stream: one JSON object per line, a ping every PING_S seconds
+    GET  /api/state         what the page shows before anything is asked
+    POST /api/request       {text, dry_run, fresh, offline, out}: queued on the session thread
+    POST /api/answer        {id, value}: the answer to a question the page was asked
+"""
+
+import json
+import queue
+import threading
+import uuid
+from collections.abc import Callable
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from vesper.api.access import HOST, Keys, refusal
+from vesper.api.events import EventHub
+from vesper.api.present import present
+from vesper.api.runner import PageChooser, PageConfirm
+
+STATIC = Path(__file__).with_name("static")
+MAX_BODY = 262_144  # a JSON call; a long pasted traceback fits, a file does not
+MAX_TEXT = 100_000  # characters in one request; more is refused, never cut
+PING_S = 15.0
+# Every response: the page runs only its own script, is never framed, sends no referrer, and
+# may use the microphone (voice through the page) and nothing else of the machine's.
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+        "connect-src 'self'; font-src 'self'; media-src 'self'; worker-src 'self'; "
+        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Permissions-Policy": "microphone=(self), camera=(), geolocation=(), usb=(), payment=()",
+    "Cache-Control": "no-store",
+}
+ENTRY_POINTS = frozenset({"ui", "ui_voice"})
+
+
+# By suffix, not `mimetypes`: on Windows that reads the registry, which can call a script
+# text/plain, and `nosniff` would then refuse to run it. Any other suffix is not served.
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+}
+
+
+def load_static(root: Path = STATIC) -> dict[str, tuple[bytes, str]]:
+    """Every file the page may load, read once: {address: (bytes, content type)}. A fixed list,
+    so no address can name a file outside it."""
+    files: dict[str, tuple[bytes, str]] = {}
+    for path in sorted(root.rglob("*")):
+        kind = CONTENT_TYPES.get(path.suffix.lower())
+        if path.is_file() and kind is not None:
+            files["/static/" + path.relative_to(root).as_posix()] = (path.read_bytes(), kind)
+    if "/static/index.html" in files:
+        files["/"] = files["/static/index.html"]
+    return files
+
+
+class App:
+    """What the server does, apart from sockets (the tests drive it directly)."""
+
+    def __init__(
+        self, *, hub: EventHub, keys: Keys, runner: Any, cwd: Path,
+        static: dict[str, tuple[bytes, str]] | None = None,
+        run: Callable[..., Any] | None = None,
+    ) -> None:  # fmt: skip
+        self.hub = hub
+        self.keys = keys
+        self.runner = runner
+        self.cwd = cwd
+        self.static = load_static() if static is None else static
+        self.port = 0  # set once the socket is bound
+        self.info: dict[str, Any] = {}  # set once the session is open (``describe``)
+        self.stopping = threading.Event()
+        self._run = run  # run_in_session; replaced in the tests
+
+    # ------------------------------------------------------------ calls
+    def launch(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        token = self.keys.redeem(str(body.get("code") or ""))
+        if token is None:
+            return 403, {"error": "that address was used already or belongs to another run: "
+                         "press Enter in the vesper ui terminal for a new one"}  # fmt: skip
+        return 200, {"token": token}
+
+    def state(self) -> dict[str, Any]:
+        return {**self.info, "cwd": str(self.cwd), "pages": self.hub.pages}
+
+    def answer(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        if self.hub.answer(str(body.get("id") or ""), body.get("value")):
+            return 200, {"ok": True}
+        return 409, {"error": "that question is no longer waiting"}
+
+    def submit(
+        self, body: dict[str, Any], *, entry_point: str = "ui", heard: str | None = None
+    ) -> tuple[int, dict[str, Any]]:
+        """Queue a request on the session thread; its events and result stream to the page."""
+        if entry_point not in ENTRY_POINTS:
+            raise ValueError(f"the page's requests are ui or ui_voice, not {entry_point}")
+        text = str(body.get("text") or "").strip()
+        if not text:
+            return 400, {"error": "type what you want first"}
+        if len(text) > MAX_TEXT:
+            return 413, {"error": f"that is {len(text):,} characters; one request takes up to "
+                         f"{MAX_TEXT:,}. Save it to a file and name the file"}  # fmt: skip
+        options = {
+            "dry_run": body.get("dry_run") is True,
+            "fresh": body.get("fresh") is True,
+            "offline": True if body.get("offline") is True else None,
+            "deliver_to": self._folder(body.get("out")),
+        }
+        request_id = "r" + uuid.uuid4().hex[:12]
+        self.hub.publish({"type": "request", "rid": request_id, "text": text,
+                          "entry": entry_point, "options": _shown(options)})  # fmt: skip
+        self.runner.submit_call(
+            lambda session: self.run_one(session, request_id, text, options, entry_point, heard),
+            sink=lambda printed: self.hub.publish(
+                {"type": "console", "rid": request_id, "text": printed}
+            ),
+        )
+        return 202, {"rid": request_id}
+
+    def _folder(self, out: Any) -> Path | None:
+        """``--out``, as typed: read against the folder ``vesper ui`` started in, exactly as the
+        terminal reads it (a missing folder is the request path's question, never created)."""
+        if not isinstance(out, str) or not out.strip():
+            return None
+        return (self.cwd / Path(out.strip()).expanduser()).resolve()
+
+    # ------------------------------------------------------------ on the session thread
+    def run_one(
+        self, session: Any, request_id: str, text: str, options: dict[str, Any],
+        entry_point: str, heard: str | None,
+    ) -> Any:  # fmt: skip
+        from vesper.cli.session import model_answerer
+
+        run = self._run
+        if run is None:
+            from vesper.cli.request import run_in_session as run
+        answerer = model_answerer(
+            session,
+            lambda piece: self.hub.publish(
+                {"type": "text", "rid": request_id, "piece": piece}
+            ),  # fmt: skip
+        )
+        try:
+            outcome = run(
+                session, text, confirm=PageConfirm(self.hub, request_id, heard=heard),
+                disambiguator=PageChooser(self.hub, request_id), answerer=answerer,
+                entry_point=entry_point, **options,
+            )  # fmt: skip
+        except Exception as error:  # noqa: BLE001 - said on the page; the thread lives on
+            self.hub.publish({"type": "result", "rid": request_id, "status": "error",
+                              "kind": "failed",
+                              "headline": f"error: {type(error).__name__}: {error}"})  # fmt: skip
+            return None
+        self.hub.publish({"type": "result", "rid": request_id, **present(outcome, heard=heard)})
+        return outcome
+
+
+def describe(session: Any) -> dict[str, Any]:
+    """What the page shows from the start (run once, on the session thread)."""
+    from vesper import __version__
+
+    return {"version": __version__, "capabilities": len(session.registry),
+            "models": session.vault is not None}  # fmt: skip
+
+
+def _shown(options: dict[str, Any]) -> dict[str, Any]:
+    return {k: (str(v) if isinstance(v, Path) else v) for k, v in options.items() if v}
+
+
+# ------------------------------------------------------------------ the socket
+def _handler(app: App) -> type[BaseHTTPRequestHandler]:
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        server_version = "vesper"
+        sys_version = ""
+
+        def log_message(self, *args: Any) -> None:  # nothing is logged: the trace is the record
+            return
+
+        def _lowered(self) -> dict[str, str]:
+            return {key.lower(): value for key, value in self.headers.items()}
+
+        def _send(self, status: int, body: bytes, kind: str) -> None:
+            self.send_response(status)
+            for name, value in SECURITY_HEADERS.items():
+                self.send_header(name, value)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, status: int, reply: dict[str, Any]) -> None:
+            self._send(status, json.dumps(reply).encode("utf-8"), "application/json")
+
+        def _refused(self, path: str) -> bool:
+            refused = refusal(path, self._lowered(), app.keys, app.port)
+            if refused is not None:
+                self._json(refused[0], {"error": refused[1]})
+            return refused is not None
+
+        def do_GET(self) -> None:  # noqa: N802 - the name http.server calls
+            path = urlsplit(self.path).path
+            if self._refused(path):
+                return
+            if path == "/api/events":
+                self._stream()
+            elif path == "/api/state":
+                self._json(200, app.state())
+            elif path in app.static:
+                self._send(200, *app.static[path])
+            else:
+                self._json(404, {"error": "not found"})
+
+        def do_POST(self) -> None:  # noqa: N802 - the name http.server calls
+            path = urlsplit(self.path).path
+            if self._refused(path):
+                return
+            body = self._body()
+            if body is None:
+                return
+            route = {"/api/launch": app.launch, "/api/request": app.submit,
+                     "/api/answer": app.answer}.get(path)  # fmt: skip
+            if route is None:
+                self._json(404, {"error": "not found"})
+                return
+            self._json(*route(body))
+
+        def _body(self) -> dict[str, Any] | None:
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if length < 0 or length > MAX_BODY:
+                self.close_connection = True
+                self._json(413, {"error": f"a call carries at most {MAX_BODY:,} bytes"})
+                return None
+            try:
+                data = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+            except (UnicodeDecodeError, ValueError):
+                self._json(400, {"error": "the body must be JSON"})
+                return None
+            if not isinstance(data, dict):
+                self._json(400, {"error": "the body must be a JSON object"})
+                return None
+            return data
+
+        def _stream(self) -> None:
+            page = app.hub.subscribe()
+            self.close_connection = True
+            try:
+                self.send_response(200)
+                for name, value in SECURITY_HEADERS.items():
+                    self.send_header(name, value)
+                self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self._line({"type": "hello", **app.state()})
+                while not app.stopping.is_set():
+                    try:
+                        event = page.get(timeout=PING_S)
+                    except queue.Empty:
+                        event = {"type": "ping"}
+                    self._line(event)
+            except OSError:  # the page went away (closed, reloaded): nothing to do
+                pass
+            finally:
+                app.hub.unsubscribe(page)
+
+        def _line(self, event: dict[str, Any]) -> None:
+            self.wfile.write(json.dumps(event, default=str).encode("utf-8") + b"\n")
+            self.wfile.flush()
+
+    return Handler
+
+
+class PageServer:
+    """The listening socket, bound to 127.0.0.1 only. ``port`` 0: the system picks one."""
+
+    def __init__(self, app: App, *, port: int = 0) -> None:
+        self.app = app
+        self._server = ThreadingHTTPServer((HOST, port), _handler(app))
+        self._server.daemon_threads = True
+        app.port = self.port
+        self._thread: threading.Thread | None = None
+
+    @property
+    def port(self) -> int:
+        return int(self._server.server_address[1])
+
+    def start(self) -> "PageServer":
+        self._thread = threading.Thread(
+            target=self._server.serve_forever, name="vesper-ui-server", daemon=True
+        )
+        self._thread.start()
+        return self
+
+    def stop(self) -> None:
+        self.app.stopping.set()
+        self._server.shutdown()
+        self._server.server_close()
