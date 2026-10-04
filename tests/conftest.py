@@ -94,6 +94,15 @@ def never_the_owners_held_out_slice(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_committed_results(monkeypatch, tmp_path):
+    """`vesper eval --record` appends to eval/results/golden.jsonl, the project's measurement
+    history in git: no test may write it. A test that records sees a scratch file."""
+    from vesper.eval import results
+
+    monkeypatch.setattr(results, "RESULTS", tmp_path / "results" / "golden.jsonl")
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_ocr_setting(monkeypatch, tmp_path):
     """OCR is the owner's to turn on (core/ocr.py); a test sees it off unless it enables it here,
     and enabling it here never writes the owner's own setting."""

@@ -139,10 +139,10 @@ Before merging any change that alters routing, thresholds, prompts, models, chun
 - [ ] The headline metric for the affected subsystem reported, plus its asymmetric counterpart
 - [ ] p50 **and p95** latency checked against the stage budget (invariant 5)
 - [ ] Cost per request checked
-- [ ] Result committed to `eval/` alongside the change — **versioned results in git**
+- [ ] Result committed to `eval/` alongside the change — **versioned results in git**: `vesper eval --record --note "..."` appends one line to `src/vesper/eval/results/golden.jsonl` (append-only, content-free); commit it with the change. `vesper eval --history` reads it back
 - [ ] If a probabilistic output changed: ECE reported and thresholds re-derived
 - [ ] If the change touches safety classification: recall on CRITICAL / IRREVERSIBLE confirmed at ~1.0
-- [ ] Held-out slice untouched
+- [ ] Held-out slice untouched (and `vesper eval` passing: it fails when the held-out slice has more wrong decisions than its last recorded run with the same hash)
 
 **If a number is not available, say so explicitly rather than describing the change as an improvement.** "This should be faster" is a hypothesis; the harness turns it into a result. Being honest that a change is unmeasured is fine — calling an unmeasured change an improvement is not.
 
