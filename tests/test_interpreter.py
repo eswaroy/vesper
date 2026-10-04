@@ -46,6 +46,61 @@ def test_offered_is_what_the_resolver_would_offer_never_a_step_or_a_held_back_on
     assert not any(registry.get(i).intent.step_only for i in ids)
 
 
+# ------------------------------------------------------------------ "what can you do" (2026-10-05)
+@pytest.mark.parametrize(
+    "text",
+    [
+        "what can you do",
+        "What can you do?",
+        "what can you help with",
+        "what can you help me with?",
+        "tell me what you can do",
+        "show me what you can do.",
+        "what are you capable of",
+        "what are your capabilities",
+        "list your capabilities",
+        "what tasks can you do",
+    ],
+)
+def test_asks_what_it_can_do_catches_the_family_of_phrasings(text):
+    assert interpreter.asks_what_it_can_do(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "can you open excel",
+        "what can you tell me about attention is all you need",
+        "do you know what time it is",
+        "what is vesper",
+    ],
+)
+def test_an_ordinary_request_is_not_caught_by_the_rule(text):
+    assert not interpreter.asks_what_it_can_do(text)
+
+
+def test_the_summary_is_grounded_in_the_registry_never_a_guess(registry):
+    summary = interpreter.capability_summary(registry)
+    assert "spreadsheets" in summary and "files and folders" in summary
+    assert "GitHub, Hugging Face and the web" in summary
+    assert "vesper capabilities list" in summary
+    offerable = sum(1 for spec in registry.specs if spec.resolvable and not spec.intent.step_only)
+    assert str(offerable) in summary
+
+
+def test_what_can_you_do_never_calls_a_model(registry):
+    """The rule fires before `interpret` builds a single message."""
+
+    class ExplodingRuntime:
+        def complete(self, *args, **kwargs):
+            raise AssertionError("a model must not be asked for this")
+
+    found = interpreter.interpret("what can you do", nothing(), registry, ExplodingRuntime())
+    assert found.kind == "chat" and found.call is None
+    assert "vesper capabilities list" in found.reply
+    assert found.as_trace_detail()["notes"] == ["rule: what_can_you_do"]
+
+
 def choices(registry, *ids):
     return {i: registry.get(i) for i in ids}
 
@@ -329,8 +384,8 @@ def test_the_app_in_front_is_planned_in_and_acted_on_after_the_gate(world, regis
     assert "vesper undo" not in outcome.gate.undo
     assert ("invoke", EXCEL.handle, "Blank workbook", "ListItem") in desk.done
     row = world.store.get(outcome.trace_id)
-    assert row["decision_detail"]["screen"] == {"app": "excel", "controls": 3, "steps": 1,
-                                                "replied": False}  # fmt: skip
+    assert row["decision_detail"]["screen"] == {"app": "excel", "controls": 3, "ocr_lines": 0,
+                                                "steps": 1, "replied": False}  # fmt: skip
     executed = {c["executed"] for c in world.store.children(outcome.trace_id)}
     assert {
         f"interpreter@{interpreter.PROMPT_VERSION}",

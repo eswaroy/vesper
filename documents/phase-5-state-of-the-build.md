@@ -1,0 +1,699 @@
+# vesper — state of the build during Phase 5
+
+*Started 2026-10-03. Written incrementally, one section per deliverable as it lands, so that a
+new session can resume from this file alone. Read it with `CLAUDE.md` (the standing rules,
+which win wherever the two differ), `.claude/skills/vesper-guardrails/SKILL.md`,
+`.claude/skills/retrieval-corpus/SKILL.md` and `documents/phase-4-state-of-the-build.md`
+(everything before Phase 5). Section 9 is a prompt that starts a new session from this file.*
+
+---
+
+## 1. Where Phase 5 stands
+
+**Branch `phase-5`**, created from the **local** `phase-4` at `88f8801`, **not from `main`**.
+What was found on 2026-10-03:
+
+- `origin/main` already holds Phase 4: PR #25 was **merged** at `fe0578f` ("Phase 4 exit met").
+- Three later commits on `phase-4` were **never pushed** and are in no pull request: `1b67fa1`
+  (a schemeless GitHub address; "what can you do" answered by a rule), `bfa8bc7` (every
+  installed application openable; `app.forget`/`app.allow`) and `88f8801` (a date correction).
+  The Phase 4 handover's assumption that "the PR tracks the branch, so it already carries them"
+  did not hold: the PR was merged before they were made.
+- So the most advanced commit holding all of Phase 4 is local `88f8801`; `phase-5` starts there
+  and its push carries those three commits to `origin` as ancestors. Merging `phase-5` into
+  `main` brings them too; **they have not been reviewed in a pull request** (section 9a).
+
+**Goal** (plan section 36): it answers from the owner's own files, the thing no API can do.
+**Exit:** "what did I decide about X in that project" returns the right answer from the owner's
+own files. **Met (section 4b)**: live on the owner's real index, and measured on the slice: 23 of
+31 questions answered from the files with verified citations, 20 citing an excerpt that answers.
+
+| # | Deliverable (plan section 36, Phase 5, with Revision 5) | Status |
+|---|---|---|
+| 1 | Personal corpus indexer: sources, structure-aware chunking, incremental (mtime + hash), the watcher | **done** (section 4.1) |
+| 2 | Cold index run, measured | **done** (section 4.2): the owner's approved folders, 4,174 chunks |
+| 3 | Local embeddings for the corpus (EmbeddingGemma-300M, Qwen3-Embedding-0.6B vs bge-small) | not started |
+| 4 | Hybrid retrieval: FTS5 BM25 + sqlite-vec dense, RRF | **done** (section 4.4): recall@5 90.3% on the corpus slice |
+| 5 | Reranking (Qwen3-Reranker-0.6B; latency first) | **measured, not admitted** (section 4.5): +12.9 points recall@1, but a median 186 s per question on this CPU |
+| 6 | Context assembly: additive only, `local_only` by column read | **done** (section 4.6) |
+| 7 | Retrieval-necessity classifier (ablation) | **done as a measured rule** (section 4.7): 23/31 file questions through, 3/51 general ones |
+| 8 | Offline mode | **done** (section 4.8) |
+| 9 | Taught papers and the owner's own writing in the corpus | **done** (section 4.9); not switched on for the owner's index (section 9a) |
+| 10 | Calendar, read-only *(rev 5)* | **done** (section 4.11): `calendar.agenda`; no calendar of the owner's registered yet |
+| 11 | A small facts-and-preferences memory *(rev 5)* | **done** (section 4.12): `memory.remember`, `vesper memory` |
+| 12 | Passive image Q&A *(rev 5)* | **done** (section 4.13): `image.ask`, Gemini only, asked every time |
+| 13 | OCR as a screen-reading fallback *(rev 5)* | **done, off until the owner enables it** (section 4.14): Windows' own OCR, reply-only |
+| - | (built early in Phase 4) The local model rung | done, `core/local_llm.py` (Phase 4 handover 4.15) |
+
+## 2. Baseline before any Phase 5 change (2026-10-03, `88f8801`, AC power)
+
+| Check | Result |
+|---|---|
+| `pytest` | **2,707 passed, 4 skipped** (opt-in), **0 failed** (the stage-4 timing test passed: AC power) |
+| `ruff check .`, `ruff format --check .` | clean (303 files) |
+| `vesper capabilities check` | 44 specs valid |
+| `vesper triggers check` | 7 specs: 5 active, 2 planned; valid |
+| `vesper eval` (golden set **v20**) | 186 entries; routing 86.6%, recall@1 89.3%, **false dispatch 0.0%**, refusal 81.5%, route accuracy 83.9%, **0 wrong decisions**, model answered wrongly 2 (the known misses), resolve p50 3.54 / p95 6.36 ms, 15/15 executed and verified, 0 model calls. Matches the Phase 4 handover |
+| `vesper secrets list` | `gemini_api_key`, `groq_api_key`, `trace_store_key` (names only) |
+| `vesper cost` | $0.00 of $20.00 this month; 137 calls (133 Gemini, 4 local, 2 Groq) |
+
+**Daily use** (`vesper usage --since 2026-09-28 --by-capability`, counts only): the Phase 2
+window's first week (2026-09-28 to 2026-10-04) has uses on **one day** (2026-10-03, 167 uses,
+1% failed), so its condition 1 (used on 5 of 7 days) can no longer be met for that week. Judged
+2026-10-12 as decided; this is recorded, not acted on.
+
+**The Phase 3 triage labelling session** is still the owner's (Phase 3 handover 9a item 4).
+
+**A date fix first** (`a5f38a1`): the Phase 4 "Jarvis" work and Revision 5 were labelled
+2026-10-04, a day after git's own timestamps for them; corrected in 25 places (section 5).
+
+## 3. The owner's decisions for Phase 5
+
+| Asked (2026-10-03) | Decision | What it means |
+|---|---|---|
+| Which folders to index first (previews were counts only, nothing opened) | **Documents + the vesper repository** | The Windows Documents folder and the repository's `documents/` and `src/` (added as two sources, so the owner's four scratch files at the repository's root are never read) |
+| Anything local-only? | **Documents local-only** | Its 11 PDFs are the likeliest to be personal; the repository is already public on GitHub |
+
+Still the owner's: admitting any local model (the gate only recommends), and anything near the
+three requests Phase 4 handover 4.17 declined or deferred.
+
+## 4. What each deliverable built, and its numbers
+
+### 4.1 The personal corpus indexer (deliverable 1)
+
+*Code: `memory/corpus/store.py` (`CorpusStore`, `store_key`), `memory/corpus/sources.py`
+(`check_source`, `walk`), `memory/corpus/chunkers.py` (`chunk_file`, `pack`),
+`memory/corpus/indexer.py` (`Indexer`, `IndexReport`, `trace_record`), `cli/corpus.py`
+(`vesper corpus`), `capabilities/tools/corpus.py` and `specs/tools/corpus_reindex.yaml`
+(`corpus.reindex`), `verify/checks/corpus.py` (`corpus_index_consistent`),
+`triggers/specs/corpus_nightly_reindex.yaml` (now active, still disabled), golden set v21.
+Tests: `test_corpus_index.py` (36).*
+
+**Decisions (owner's delegation):**
+
+- **Its own store, encrypted like the trace store.** `data/corpus/corpus.sqlite`, opened with
+  the trace store's key whenever the trace store is encrypted (the real one is), so the owner's
+  file contents are never less protected than their history, and there is no second key to
+  lose. A plaintext corpus beside an encrypted trace store is refused (reset and index again).
+  A separate file because it is derived data: removing a source or resetting is a deletion
+  here only, and the trace store's append-only rules never bend for it.
+- **Three tables, one row id, one deletion.** `corpus_chunks` (text, title, locator,
+  sensitivity, `local_only`), `corpus_fts` (FTS5 with external content: the text is stored
+  once; porter stemming) and `corpus_vec` (sqlite-vec, cosine) share an explicit
+  `chunk_no INTEGER PRIMARY KEY` (an implicit rowid may be renumbered by VACUUM). One trigger
+  deletes a chunk from all three; another refuses editing a chunk's text in place (the FTS
+  index would silently disagree). `CorpusStore.integrity()` counts rows one table has and
+  another lacks; the verifier re-reads it after every run.
+- **Nothing is indexed that the owner did not add.** Sources are explicit (`vesper corpus
+  add`); `never_index` and `local_only` entries apply to folders or files inside a source, and
+  update already-stored chunks at once (the flag is a column, read at assembly, never a path
+  test at that point). A nested source is walked on its own, so a file belongs to one source.
+- **Never read, whatever is added**: vesper's own private folders by absolute path (`data`,
+  `exported_data` (the chat exports, never read into a prompt), `tools`, `models`, `.venv`,
+  `wakeupword`); hidden folders and build, cache and environment folders; anything a
+  `.gitignore` ignores (git's semantics, nested files relative to their folder); files named
+  like credentials (`code.context_bundle`'s rules); Office lock and temporary files; cloud
+  placeholders (Windows file attributes OFFLINE / RECALL_ON_OPEN / RECALL_ON_DATA_ACCESS:
+  opening one downloads it); empty files; size caps (PDF and decks 50 MB, Word 20 MB, Excel and
+  notebooks 10 MB, text and code 2 MB). Refused as a source: a drive root, a system folder, the
+  home folder itself and AppData. Unsupported types (photos, archives, installers) are passed
+  over without a word; supported ones not read are counted with the reason.
+- **Chunked by structure, never by window** (`chunkers.py`): Markdown and Word by heading
+  path; Python by top-level symbol through `ast` (a class longer than one chunk by method; the
+  module's docstring, imports and constants as one more; a syntax error falls back to blocks);
+  other code and config by blank-line blocks; PDF by page, then the page's own text blocks; Excel
+  by sheet with the header row repeated in every chunk and named ranges listed; PowerPoint by
+  slide; notebooks by cell, outputs never indexed. A section over 1,500 characters (about 375
+  tokens: inside bge-small's 512 with the title) splits at paragraphs, then sentences, then
+  words, never inside a word. Every chunk has a title (`file > heading > ...`, indexed for BM25
+  and prepended for the embedding) and a locator (page, heading, symbol and line, sheet and
+  rows, slide, cell) so a citation can resolve to a real span.
+- **Classified, masked and redacted before storing.** Each chunk goes through the egress
+  gate's rules: its level is a column; CRITICAL values are masked (`[PII:...]`) and secrets
+  redacted (the vault's values too, when the vault is open) before the text is written, the
+  trace store's own rule. A card number in a note is therefore not searchable either. Names
+  of people are not detected (the gate has no NER), the same honest limit as everywhere else.
+- **Incremental: mtime and size, then the hash.** Unchanged files are not opened; a file whose
+  time moved but content did not is "touched" (time updated, nothing read); a changed file's
+  chunks are replaced in one transaction; a vanished or newly ignored file loses its chunks.
+  Vectors are reused by a hash of the embedded text and the embedder's name, so an unchanged
+  section of an edited file is not embedded again. A different embedder (deliverable 3) drops
+  every vector and clears every stored hash, so the next run reads every file again.
+- **The watcher is the incremental scan on a schedule.** As in Phase 4 (polling, not
+  `watchdog`), the run that finds nothing changed is a stat walk (50 ms for 278 files), so a
+  short schedule is a watcher. `corpus.nightly_reindex` (the plan's starter, daily 07:00) is
+  now active, still disabled and NOTIFY_ONLY; the owner may set `every 30m` for near-live
+  updates. Enabling and promoting it is the owner's.
+- **Traced (invariant 1).** `vesper corpus index` writes one row: `executed = corpus.index`,
+  route tool, `plan_json.corpus` with the counts and per-stage milliseconds, outcome executed,
+  cancelled (Ctrl+C: every finished file is kept) or failed; **no path and no word of a file**
+  (a test checks). Typed and triggered runs are ordinary `run_request` rows for
+  `corpus.reindex`.
+- **`corpus.reindex`, a TOOL run in process** (a written reason, as for `env.diagnose_error`):
+  the sandbox strips the environment that locates vesper's home and the vault holding the
+  index's key. It writes no file output, only counts; it reads only the owner's added folders
+  and writes only vesper's own index, so FILESYSTEM_READ, AUTO, reversible (the index is
+  derived). `folder` may name one indexed source, nothing else. `mood: instruction`, triggers
+  for "reindex ..." and "update/refresh the ... index", anti-examples for `pdf.index_and_rename`,
+  `fs.search` and "index" in other senses.
+
+**Measured** (AC power, real bge-small, 2026-10-03; public material only: this repository's
+`documents/` and a scratch copy of `src/`, never the owner's files):
+
+| Run | Result |
+|---|---|
+| Cold, 278 files | **3,682 chunks in 352.6 s**: embedding 345.3 s (**10.7 chunks/s**), classification 3.4 s, hashing 2.5 s, chunking 0.5 s, writing 0.8 s; 35 chunks rated above NORMAL (test card numbers and emails in this repo's own docs and fixtures), masked |
+| Nothing changed | **50 ms** (the stat walk) |
+| One file edited | 1 file read, 1 chunk embedded, 3 vectors reused, ~120 ms |
+| Store | 14.7 MB for 3,682 chunks; integrity all zero (no orphan in any table) |
+| Embedder load | 319 ms |
+
+**The plan's sizing does not hold on this CPU.** Section 18 estimates 50-100 chunks/s and
+10-15 minutes for 50,000 chunks; measured, bge-small embeds 10.7 chunks of up to 1,500
+characters a second (about 3,200 tokens a second), so 50,000 chunks would take about 78
+minutes. Still an overnight job, as the plan says; recorded rather than tuned (the embedder's
+4 threads leave the machine room to work, and a faster or different embedder is deliverable
+3's measurement).
+
+**Golden set v21** (written before the run): `cix-01..03` dispatch to `corpus.reindex`;
+`neg-62` (what an index is) and `neg-63` (writing an index of chapters) go to a model. All five
+passed on the first run, nothing changed after it: **191 entries, routing 86.9%, false
+dispatch 0.0%, route accuracy 84.3%, 0 wrong decisions**, 0 model calls.
+
+**Found by the tests, fixed before committing**: a changed embedder dropped the vectors and reset
+only the stored time, so the hash check then judged every file unchanged and left its chunks
+with no vector; the hash is now cleared too (tested). An embedder that returns vectors of the
+wrong size is refused with a clear error before anything of that batch is stored (tested).
+
+### 4.2 The first real index (deliverable 2, 2026-10-03)
+
+The owner's three sources (section 3), indexed with `vesper corpus index` on the real store,
+**on battery** (the times are upper bounds): **295 files, 4,174 chunks in 713.4 s (5.9
+chunks/s)**, about half the AC rate of 4.1. 434 chunks are local-only (Documents), 42 rated
+above NORMAL by the egress gate (masked before storing). Integrity all zero. The run's trace
+row: `corpus.index`, counts only. One file could not be read: a code file holding NUL bytes,
+most likely a UTF-16 script (Windows PowerShell's default encoding); **fixed**: text is now read
+by its byte-order mark (UTF-16 or UTF-8), and the chunkers carry a version
+(`CHUNKER_VERSION`), so a reader fix re-reads every file on the next run while unchanged text
+keeps its vector.
+
+### 4.4 Hybrid retrieval and the corpus slice (deliverable 4)
+
+*Code: `memory/corpus/retrieve.py` (`Retriever`, `Hit`, `Retrieval`, `bm25_query`),
+`eval/corpus.py` and `golden/corpus.yaml` (`vesper eval --corpus`), `eval/candidates.py`
+(measurement-only wrappers for the downloaded candidates). Tests: `test_corpus_retrieve.py`
+(12).*
+
+**The instrument first.** The corpus slice (v1) was written **before any retrieval code ran**:
+31 questions phrased as the owner would ask ("what did I decide about ...", "where is the
+function that ..."), each checked by phrases that must appear in a retrieved chunk, plus 5
+questions nothing in the corpus answers (for deliverable 7). Its corpus is the repository's
+**committed** `documents/` and `src/vesper/{core,safety,memory}` at HEAD (`git archive` through
+the project-local git; never the local-only `local-models-analysis.md`), indexed into
+`data/eval/corpus/` once per commit and embedder. An entry no chunk anywhere answers is a slice
+error, reported apart, never a miss: **none** in v1.
+
+**Decisions:** BM25 and dense always run, fused by reciprocal rank with the paper's k = 60 (not
+fitted). The BM25 query is the question's words, each quoted (so nothing typed is FTS5 syntax),
+stopwords dropped, any may match; a chunk's title counts double. The query is embedded by the
+model the corpus was built with, or retrieval refuses (vectors of two models do not compare);
+on the request path the request's own stage-6 vector is reused. Retrieval is **not on the
+always-run path**: it runs only on the model route or for an explicit search.
+
+**Measured** (`vesper eval --corpus`, bge-small, 1,975 chunks, **battery**):
+
+| Mode | recall@1 | recall@5 | MRR@10 |
+|---|---|---|---|
+| BM25 alone | 45.2% | 87.1% | 0.621 |
+| dense alone | 41.9% | 80.6% | 0.567 |
+| **hybrid (RRF)** | **48.4%** | **90.3%** | **0.646** |
+
+Hybrid beats each list alone, as the skill predicts. Missed in the top 5: `dec-22`, `code-03`,
+`code-05`. Latency (battery, upper bounds): BM25 p50 1.2 / p95 2.0 ms, query embedding p50
+5.4 / p95 6.8 ms, vector scan p50 4.5 / p95 4.9 ms, fusion 0.5 ms: **about 12 ms in all**.
+
+### 4.5 Reranking: measured, not admitted (deliverable 5)
+
+Qwen3-Reranker-0.6B (the owner's download, `models/qwen3-reranker-local`, SHA-256-checked) run by
+`eval/candidates.QwenReranker` with its own prompt and its yes/no logits, over the hybrid top 20:
+
+| | recall@1 | recall@5 | MRR@10 |
+|---|---|---|---|
+| hybrid | 48.4% | 90.3% | 0.646 |
+| **hybrid + Qwen3-Reranker-0.6B** | **61.3%** | **93.5%** | **0.748** |
+
+**Latency: a median 186.5 s, p95 227.2 s per question** (20 passages, about 9 s each), PyTorch
+fp32 on this CPU, mostly on battery (the laptop also slept for 5.5 hours mid-run; the median, not
+the maximum, is reported). The plan expected seconds; it is minutes. **Not admitted, and not
+proposed for admission in this form**: it would hold every answer from the files for three
+minutes. The quality is real (+12.9 points at rank 1), so the route worth measuring is the same
+model on the GPU through llama.cpp (`llama-server --reranking` with a GGUF conversion, which the
+owner would have to download): a decision for the owner, not taken here. Retrieval stays hybrid
+without a reranker; `Retriever` keeps the slot.
+
+### 4.6 Context assembly and answering from the files (deliverable 6, and the exit)
+
+*Code: `memory/corpus/context.py` (`assemble`, `may_leave`, `citation_problems`, prompt
+`ground-1`), `core/grounded.py` (`Corpus`, `needed`, `answer`, `render`),
+`core/orchestrator.py` (`_ground`, `run_request(corpus=)`), `cli/session.py` (the corpus opened
+once per session, with the trace store's key), `cli/request.py` (the report line),
+`memory/explorer.py` (the FILES block). Tests: `test_corpus_context.py` (7), `test_grounded.py`
+(8).*
+
+**Decisions (owner's delegation):**
+
+- **Additive only.** The person's words go to the model exactly as typed, in their own message;
+  a message before them holds the numbered excerpts with their citations (file, heading path,
+  page or line). Nothing rewrites the question and no model shortens anything: over the budget
+  (6,000 characters, sized for Groq's free 8,000 tokens a minute and the local model's 4,096),
+  the lowest-ranked excerpts are left out whole.
+- **What may leave is two column reads**: `local_only` and `sensitivity`. An excerpt whose chunk
+  is local-only or rated above NORMAL when indexed is never put in a prompt for a hosted model;
+  it is counted and the answer says how many were kept back. The egress gate still checks every
+  outgoing prompt inside `stream_chat`.
+- **Where it is answered: the top excerpt decides.** If it may not leave, only the local model is
+  asked, with every excerpt; otherwise the ordinary ladder with the excerpts that may. Without a
+  local model a question whose best excerpt is local-only is answered without its files rather
+  than sending them (tested: nothing private in any request).
+- **Verified before shown.** One `run_verified` call: every `[n]` must name an excerpt given,
+  and an answer must cite at least one or say exactly "I couldn't find that in your files." A bad
+  citation is repaired once, then one rung up. Whether the cited excerpt *supports* the claim is a
+  groundedness model's question (MiniCheck, `local-models-analysis.md` 3.3), not measured yet.
+- **"Not in your files" falls back** to the ordinary answer, so a general question the gate lets
+  through costs one more call, never a refusal.
+- **Never from the answer cache, never into it**: an answer that depends on files that change is
+  not served again later.
+- **Traced (invariant 1)**: `decision_detail.corpus` (the gate's verdict and reason, the five
+  chunk ids with their ranks and scores, the answer's status, excerpts used and withheld), stages
+  `7_retrieval` and `13_grounded`, and a `grounded@ground-1` child row with its provider calls and
+  cost. Ids and numbers only, never an excerpt's text (tested). `vesper trace` shows it in a
+  FILES block.
+
+### 4.7 The retrieval-necessity gate (deliverable 7)
+
+**What was measured.** For every slice question (31 the files answer) and every general question
+(the slice's 5 plus the golden set's 46 model-route requests), the retrieval's own evidence:
+the closest chunk's cosine distance, BM25 matches, and whether BM25 and the vectors agree on the
+top chunk.
+
+| Rule | File questions through | General questions through |
+|---|---|---|
+| BM25 and vectors agree on the top chunk | 31/31 | **49/51**: worthless, dropped |
+| closest chunk <= 0.22 | 11/31 | 0/51 |
+| closest chunk <= 0.25 | 21/31 | 3/51 |
+| closest chunk <= 0.28 | 27/31 | 10/51 |
+| **<= 0.25, or <= 0.35 when the words point at the person's own work** | **23/31** | **3/51** |
+
+The own-work cue ("did I", "we decided", "my notes", "our project": written before measuring)
+matched 6 of 31 file questions and 0 of 51 general ones. **Chosen: the last row.** A general
+question let through costs one model call and falls back (4.6); a file question kept out gets a
+general answer, which is the worse miss, so the cut leans to letting through. **Honestly: fitted
+on slice v1, with no held-out set until Phase 6.** Every distance is in the trace, so live use
+can re-measure it; saying "in my files" or "my notes" always reaches the files. The plan's
+"logistic-regression head on the query embedding" was not built: 31 positives cannot train or
+calibrate one, and the corpus's own distances carry what a query-only head cannot know (what is
+in the files).
+
+### 4b. The Phase 5 exit (2026-10-04)
+
+**Live, on the owner's real index** (the real session, the free-tier model, public repository
+chunks only): "what did I decide about the resolver's floor threshold in vesper" was answered
+"raised from 0.70 to 0.76 on September 18, after measuring 400 random questions ... 18.5%
+clarifications at 0.70, 4.2% at 0.76", citing the Phase 0-1 handover and `resolver.py`; "why did
+we choose polling instead of watchdog for the folder triggers" and "which platform did I choose
+for publishing posts" were answered correctly from `watchers.py`, the plan and the Phase 4
+handover. Each about 1.4 s end to end (a cold one-shot: retrieval 68 ms on the encrypted store's
+first query, the answer 1.3 s).
+
+**Measured** (`vesper eval --corpus --live`, the slice corpus, Gemini flash-lite, AC power):
+
+| | |
+|---|---|
+| Questions the files answer | 31 |
+| the gate let through | 23 |
+| answered from the files, citations verified | **23 of 23** |
+| citing an excerpt that holds the answer | **20** |
+| answer text holding the exact facts (stricter) | 16 |
+| General questions nothing answers | 5: gate let through **0**, answered from the files **0** |
+| Time when the files were asked | p50 1.0 s, p95 1.3 s |
+
+Not answered from an answering excerpt: dec-03, dec-04, dec-08, dec-11, dec-19, dec-22, dec-23,
+code-02, code-03, code-05, code-06 (eight kept out by the gate, three answered from a nearby
+excerpt). The gate is the limit, then retrieval's rank 1 (the reranker would help: 4.5).
+
+### 4.8 Offline mode (deliverable 8)
+
+*Code: `core/network.py` (`connected`, `offline_now`), `core/orchestrator.py`
+(`run_request(offline=)`), `cli/request.py` (`--offline`), `tests/conftest.py` (online unless a
+test says otherwise). Tests: `test_offline.py` (5).*
+
+- **Detected without sending anything**: WinINet's `InternetGetConnectedState`, one local call,
+  cached 5 s. It can say "connected" for a network with no internet behind it; that case is
+  still caught by the cascade's first-word timeout and failover, so the check only ever saves
+  time. Off Windows or on failure: "not known to be offline", never offline by guesswork.
+  `--offline` forces it.
+- **Offline is a mode**: the resolver leaves out every networked capability (and says when one
+  fit best: "it needs the network and vesper is offline"), no model reads the request (stage 7),
+  and a model answer goes straight to the local model (no ten-second wait per hosted rung); with
+  no local model it says so in one sentence. Tools, actions and the corpus keep working. The row
+  records `decision_detail.offline` as `forced` or `detected`.
+- Not built: queueing hosted-model work for when the connection returns (the plan's last bullet):
+  there is no paid frontier whose work would be worth holding.
+
+### 4.9 Taught papers and the owner's own writing (deliverable 9)
+
+*Code: `memory/corpus/library.py` (`candidates`, `sync`, `forget`), `cli/corpus.py`
+(`vesper corpus add --library`, the sync before each index run), `capabilities/tools/corpus.py`
+(the same sync for `corpus.reindex`), `safety/retention.py` and `cli/lifecycle.py` (`vesper
+forget` reaches the library). Tests: `test_corpus_library.py` (4).*
+
+**Decisions (owner's delegation):**
+
+- **What counts**: the result file (`artifact`) of a request that ran and verified, from the
+  owner's own live use (not imported history, not a shadow), at NORMAL, for four capabilities:
+  `paper.fetch` (a paper fetched for them, in sections), `notes.compose` (study notes that teach
+  one), `doc.compose` and `deck.compose` (documents and decks drafted for them). Files the owner
+  already keeps in an indexed folder are indexed there; `project.scaffold_docs` writes into the
+  owner's own project, so it needs no library.
+- **Copied, not read in place**: run folders are pruned after 90 days and the walker never
+  reads vesper's private folders, so each file is copied once into
+  `data/corpus/library/<trace id>/` and the library is an ordinary source (`vesper corpus add
+  --library`); a copy is never overwritten, the original never changed.
+- **Never more than its trace**: `vesper forget` of the request sends its library folder to the
+  Recycle Bin and takes its chunks out of the index at once; every sync also removes any folder
+  whose trace has gone (forgotten or purged), so retention reaches the library without a second
+  rule.
+- **Documents, not conversations**: no request's words and no answer to a question enter the
+  library. The owner's deferred request for full conversation recall (Phase 4 handover 4.17) is
+  not answered by this and stays open.
+- **Not switched on for the owner's index**: the real trace store holds one such file today (a
+  fetched paper); adding the library is the owner's `vesper corpus add --library` (section 9a).
+
+### 4.10 The slice pinned to its commit
+
+Found while measuring the candidates: the slice's corpus was built from HEAD, and HEAD moved.
+The first bge-small numbers came from `49a9e89`'s tree (1,975 chunks); the live exit run came
+from `af20e1d`'s (1,998 chunks: `retrieve.py` and this file's sections 4.2/4.4 had been added;
+retrieval scores were identical); a third tree would have held this handover's own account of the
+slice's answers, so later documents could leak into the instrument. **The slice now names its
+commit (`commit: 49a9e89` in `corpus.yaml`)**: every embedder and reranker is measured on the
+same files, and nothing written about the slice can enter it.
+
+### 4.11 The calendar, read-only (deliverable 10, Revision 5)
+
+*Code: `capabilities/tools/calendar.py` (`parse`, `agenda`, `window`), spec
+`tools/calendar_agenda.yaml`, `verify/checks/calendar.py` (`agenda_matches_calendar`),
+`cli/calendar.py` (`vesper calendar add|remove`), the `events` display (`cli/request.py`) and its
+spoken form (`core/voice.spoken_result`), fixture `tests/fixtures/calendar/sample.ics`, golden set
+v22. Tests: `test_calendar.py` (9).*
+
+**Decisions (owner's delegation):**
+
+- **An `.ics` file, not Windows' own store.** The store is reached through WinRT with an
+  app-identity permission prompt; an `.ics` export is the one format every calendar writes, reads
+  the same everywhere, and needs no new permission. **No address is fetched**: a calendar's
+  subscription address carries a secret token, which the egress gate rightly refuses. The owner
+  registers files with `vesper calendar add FILE`; vesper only reads them.
+- **Read-only by construction**: there is no code that writes a calendar. `calendar.create_event`
+  is a separate decision of the owner's (not built), and an anti-trigger keeps every request that
+  would add, book, move or cancel something away from the reader (golden `neg-66` asks instead).
+- **RFC 5545's essentials**, tested: folded lines, escapes, all-day events, `DTSTART` as UTC, with a
+  `TZID` (IANA, or a Windows name through dateutil) or floating; `DURATION`; `RRULE` expanded by
+  `dateutil` (now a declared dependency; it was already installed through trafilatura) with
+  `EXDATE`, `RECURRENCE-ID` overrides and `STATUS:CANCELLED`; at most 500 occurrences a series.
+- **Which day**: today, tomorrow, the week, or a weekday by name (the next one), read by rule from
+  the words (`choice_in_request`). Found while writing the golden entries: before weekdays were
+  added, "am I busy on thursday afternoon" would have listed **today's** events, a confident
+  answer about the wrong day.
+- **Offered only when the words name something a calendar holds** (calendar, agenda, schedule,
+  meeting, appointment, event, busy, free, booked): measured, "what should I do today" (0.832),
+  "plan my day for me" (0.854) and "what day is it today" (0.828) reached it by meaning alone; an
+  anti-trigger matching any request without such a word now holds it back.
+- **The check re-reads the files** (`agenda_matches_calendar`): every listed event must be in a
+  registered file at that time, under that title, once; an invented appointment fails it.
+- Local only (`requires_network: false`, `max_sensitivity: CRITICAL`): event titles can be
+  personal and nothing leaves the machine.
+
+**Measured**: a 300-event file with 50 weekly series, 30 runs in process: today (40 events) p50
+22.9 / p95 62.9 ms, a week (53) p50 22.9 / p95 28.5 ms, on AC power with another measurement using
+the CPU (upper bounds). **Golden set v22** (197 entries, written before the run): `cal-01..03`
+dispatch, `neg-64` and `neg-65` go to a model, `neg-66` (a write) asks instead of choosing; routing
+86.8%, **false dispatch 0.0%**, route accuracy 84.3%, 0 wrong.
+
+### 4.12 The facts-and-preferences memory (deliverable 11, Revision 5)
+
+*Code: `memory/facts.py` (`FactStore`, `RELEVANT`, `RECALL`), `capabilities/tools/memory.py` and
+spec `tools/memory_remember.yaml` (`memory.remember`), `core/parameters.py` (`fact_in_request`,
+also an `intent.needs` source), `verify/checks/memory.py` (`fact_is_kept`),
+`core/orchestrator.py` (`_remembered`, `_recall`, `remembered=` on both answer paths),
+`cli/session.py` (opened once per session), `cli/memory.py` (`vesper memory [forget N]`),
+`safety/retention.py` (forget and purge), `eval/facts.py` and `golden/facts.yaml` (`vesper eval
+--facts`), golden set v23. Tests: `test_facts.py` (14).*
+
+**Decisions (owner's delegation), inside the plan's boundary:**
+
+- **Written only on an explicit "remember that ..." or "remember: ..."**: the fact is every word
+  after it, read by a rule; never a model's reading, never inferred from another request, never a
+  summary. `intent.needs: [fact]` hides the capability from any request without those words
+  ("do you remember ...", "remember the milk" never reach it: golden `neg-67`, `neg-68`).
+- **Not conversation recall.** No request's words and no answer are kept: the owner's separate,
+  deferred request (Phase 4 handover 4.17) stays open, and is not answered by this.
+- **Refused**: a fact the egress gate rates CRITICAL (a card, an ID number, a key: vesper never
+  keeps those, as the trace store never stores them), over 500 characters, past 500 facts. A fact
+  already kept is not kept twice.
+- **Surfaced as labelled context**, the way the session surfaces "that file": on the model route
+  a fact whose cosine to the request (stage 6's bge-small vector, no second embedding) is at least
+  `RELEVANT` is added after the persona as "the person asked you to remember", never inside the
+  person's words (tested: the user message is exactly the question). A HIGH fact is never put in
+  a hosted model's prompt (withheld and counted). An answer built on a fact is never served from,
+  or stored in, the answer cache (a fact forgotten later must not live on in a cached answer).
+  "What do you remember" is answered from the store by a rule, no model.
+- **Removed like everything else**: `vesper memory forget N`; and the fact's id is in the result
+  of the request that wrote it, so `vesper forget` of that request and `vesper purge` take the
+  fact too (tested).
+- Its own small store (`data/memory/facts.sqlite`), encrypted with the trace store's key when the
+  trace store is; in process, not sandboxed (the key and vesper's home, as for `corpus.reindex`).
+
+**Measured.** `RELEVANT` on the facts slice (`golden/facts.yaml`: ten invented facts, ten
+questions each needs one of them, ten unrelated questions; written before any similarity was
+computed), with bge-small:
+
+| Threshold | Own fact surfaced | Wrong (fact, question) pairs | Unrelated questions given a fact |
+|---|---|---|---|
+| 0.60 | 7/10 | 6 | 1/10 |
+| **0.65** | **6/10** | **0** | **0/10** |
+| 0.70 | 4/10 | 0 | 0/10 |
+| 0.80 (the first guess) | **0/10** | 0 | 0/10 |
+
+Chosen 0.65: the guess would have surfaced nothing at all. Fitted on that synthetic slice with no
+held-out set; `decision_detail.facts` keeps the similarities for live re-measure. Latency (AC):
+`remember` p50 10.3 / p95 12.5 ms with the embedder loaded (it is cached per process; the first
+call loads it, ~320 ms); the relevance scan over 30 facts p50 1.24 / p95 1.47 ms. **Golden set
+v23** (201 entries): `mem-01`, `mem-02` dispatch, `neg-67` to a model, `neg-68` to the wish list;
+routing 87.1%, **false dispatch 0.0%**, route accuracy 84.6%, 0 wrong.
+
+### 4.13 Passive image Q&A (deliverable 12, Revision 5)
+
+*Code: `capabilities/models/images.py` (`AskImage`, prompt `image-1`, `egress`), spec
+`models/image_ask.yaml` (`image.ask`), `core/providers.py` (`message_text`, `images_in`, an image
+refused to a model that cannot read it), `core/provider_config.py` (`accepts_images`, Gemini
+only), `core/governor.py` (`IMAGE_TOKENS`), `core/executor.py` (a handler that `reads_images`
+is given only the rungs that do), golden set v24. Tests: `test_image_ask.py` (9).*
+
+**The boundary, held structurally**: it answers about a picture the person names and never acts.
+No composite takes `image.ask` as a step and the screen route never calls it (a test checks
+both); an anti-trigger keeps every click/press/type/select/drag/scroll/open request away; the
+prompt forbids coordinates and operating steps, and an answer holding coordinates is sent back for
+a repair. Acting from pixels stays the banned vision GUI agent (Category E).
+
+**Decisions (owner's delegation):**
+
+- **Consent is the control for what an image shows.** The egress gate reads text, not pixels, so
+  an image's content cannot be classified before it leaves. `image.ask` is CONFIRM (asked every
+  time; the gate's line names the file, its size, "whatever it shows", and the destination), only
+  NORMAL words, and the image goes **only to a model that reads images**: Gemini's free tier
+  (`accepts_images`, checked live), never Groq or the local model (no vision projector is
+  downloaded for it). `stream_chat` itself refuses an image to any other config before sending
+  (defence in depth); the executor leaves those rungs out rather than letting each refuse (a
+  refusal would open their circuit breakers).
+- **The path never leaves**: in what is sent, the image's full path is replaced by its file name.
+- **The egress path changed, narrowly**: text parts of a multi-part message pass the gate exactly
+  as before; the governor counts an image as 3,000 tokens (an upper bound over Gemini's 258 a tile),
+  not its base64.
+- PNG, JPEG and WebP by their bytes, at most 4 MB.
+
+**Measured live** (Gemini flash-lite, a 14 KB image rendered for the test, nothing of the
+owner's; the one-shot command end to end, AC): it read "Release checklist / Tests: 2,805 passed /
+Golden set: version 23" exactly; 5 runs 1,164-1,814 ms, median 1,433 ms. Found on the way: a
+question naming the image by a long absolute path (over 60 characters between "what" and ".png")
+missed the trigger and fell below the floor, so the router gave an ordinary answer that could not
+see the image; with the file named as a person types it, it dispatches. **Golden set v24** (205
+entries): `img-01`, `img-02` dispatch, `neg-69` to the wish list, `neg-70` to a model; false
+dispatch 0.0%, route accuracy 84.9%, 0 wrong.
+
+### 4.14 OCR as a screen-reading fallback (deliverable 13, Revision 5)
+
+*Code: `core/ocr.py` (the setting, `read_image`, `read_window`), `capabilities/actions/ocr.py`
+(the Windows engine), `capabilities/actions/desktop.py` (`WindowsDesktop.capture`),
+`core/screen.py` (`Screen.seen_text`, `read_from_image`, the reply-only rule),
+`core/orchestrator.py` (a second guard, `decision_detail.screen.ocr_lines`), `cli/ocr.py`
+(`vesper ocr`). Tests: `test_ocr.py` (17); `tests/conftest.py` keeps the owner's setting out of
+every test.*
+
+**Where it is used, and only there**: the screen route (Phase 4 handover 4.14), when UI
+Automation finds **no named control at all** in the window in front (a canvas, a game, a remote
+desktop, an app drawn without accessibility). Then the window's image is read for its lines of
+text, and the screen planner is given them under a header saying they are **text read from the
+image, not controls**, unnumbered. A window with even one named control is never captured.
+
+**It reads; it never acts.** Three layers, each tested:
+
+1. The engine returns **lines of text and nothing else**: Windows' OCR knows where each word is,
+   and the fixed script never prints it (a test checks the script holds no bounding box or
+   coordinate), so no position can reach anything that presses.
+2. `screen.parse` refuses **every step** (click, type, key) when the screen was read from its
+   image, as a repairable answer: the model is told to reply instead, and a second refusal ends
+   with nothing to do.
+3. The orchestrator drops any steps from an image-read screen again before `ui.act` is reached,
+   so a future change to `parse` cannot open the path alone.
+
+So "what does this window say" can be answered; "click Open" in such a window is said to be
+impossible rather than guessed at. Tier 4 (acting from pixels) stays banned.
+
+**Decisions (owner's delegation):**
+
+- **Off by default, the owner's to turn on** (`vesper ocr enable windows`; `vesper ocr disable`).
+  An OCR engine is a model reading the screen, and admitting one into real use is the owner's
+  decision (plan section 28). Nothing is enabled on the owner's machine.
+- **Windows' own OCR (`Windows.Media.Ocr`) is the engine built**, not Granite-Docling-258M (the
+  plan's candidate): it ships with Windows, runs offline, downloads nothing, and needs no
+  admission of a new model file. It is reached through Windows PowerShell 5.1 from
+  `KNOWN_BINARIES`, as the toast is: a fixed script passed `-EncodedCommand` (Windows
+  PowerShell reads `-Command -` line by line, which broke its multi-line blocks and returned
+  nothing), the image's path in an environment variable so nothing passed becomes code. The image
+  is written to vesper's own `data/ocr/` for the moment it is read, then removed.
+- **What leaves**: the lines read (at most 120) go to the screen planner through the egress gate,
+  exactly as control names do; a screen showing personal information is refused to the hosted
+  models, and the local model may describe but never plan. The image itself never leaves.
+- `WindowsDesktop.capture` draws the window with `PrintWindow` (`PW_RENDERFULLCONTENT`, so a
+  covered window is read as drawn, not what lies on top of it), with every Win32 handle typed
+  (the shared `windll` functions return a 32-bit int by default, which could cut a 64-bit handle).
+
+**Measured** (2026-10-04, AC, with the Qwen3-Embedding measurement using the CPU at the same
+time, so these are upper bounds):
+
+| What | Result |
+|---|---|
+| A window rendered for the test (menu, tabs, buttons, 15 known words) | 13 of 15 words read (it missed "Save" and "Cancel", small text in outlined buttons) |
+| A page of the repository's fixture PDF at 100 dpi | 12 of 12 known words |
+| Recognition alone (inside PowerShell) | ~150 ms an image |
+| End to end (`read_lines`, PowerShell starting included) | 1.8-2.1 s |
+| `capture` of a real 1299x726 window | 876 ms the first time (numpy and PyMuPDF imported), then 118-169 ms |
+| A real window, captured and read | 13-14 lines (content not printed, stored or sent) |
+
+Almost all of the cost is Windows PowerShell starting. That is acceptable for a fallback that
+runs only when a window has no named control, after the person asked about it; it is never on
+the always-run path. Granite-Docling-258M is compared on the same two images in section 4.3,
+after the embedding measurement stops using the CPU.
+
+**What this unblocks, not built**: the `screenshots.new_file` trigger (Phase 4's planned starter)
+and OCR of scanned PDFs (for the corpus and for `pdf.index_and_rename`'s untitled ones) could use
+the same engine. Each is a new decision with its own measurement; none is switched on here.
+
+## 5. Mistakes made in Phase 5, and the guard each now has
+
+| # | Mistake | Guard |
+|---|---|---|
+| 1 | Inherited from Phase 4: the "Jarvis" work and Revision 5 were dated 2026-10-04, a day after git's own commit times; the earlier pass had fixed only 2026-10-05 | Found by checking `date` and `git log --date=iso` before writing anything; fixed in 25 places (`a5f38a1`), keeping the two real week windows. The search is every date later than `date`, not one known-wrong value |
+| 2 | The first baseline run used `pytest -x`, which would have stopped at the battery-only timing test and hidden every test after it | Stopped and re-run without `-x` before reading any number |
+| 3 | A first draft of `set_local_only` used SQL `LIKE prefix_%`: `_` matches any character, so a sibling folder (`docs2`) would have been marked as inside `docs` | Caught on reading it back; paths are now compared with `Path.is_relative_to`, and a test checks the sibling case |
+| 4 | An edit script carried a `\n` inside its anchor (in `indexer.py`) and its assertion refused it | The memory rule held: backslash edits go through the Edit tool; the script's other half had already written cleanly |
+| 5 | Then the rule was broken outright: an edit script wiring grounded answers into `orchestrator.py` carried `"\\n"` in its replacement, and a real line break landed inside a string literal. Twice more the same evening, a documentation script held backslashes and its own assertion refused it before writing | The first caught by reading the result (the module would not compile), fixed with the Edit tool; the others stopped by the assertions. The rule stands without exception: **search an edit script for a backslash before running it**, and put anything with one through the Edit tool |
+| 6 | `ruff --fix` rewrote the stopword string into a 1,055-character list on one line | Read after the fix; restored as a named text constant split at import. Read what an automatic fix changed before staging it |
+| 7 | The slice's corpus followed HEAD, so two measurements ran on different trees and later documents (this handover) could leak the slice's answers into it | Found before comparing embedders; the slice now pins its commit (4.10), and each result names its tree |
+| 8 | The live-exit timer first included the pause between questions it said it excluded | Read back before running: the time is taken before the pause |
+| 9 | The reranker run was reported as 90 minutes old after one hour; the laptop had slept 5.5 hours on battery mid-run, which only `Get-Date` and the power log showed | Times are read from the clock and the event log, never estimated from the conversation; a sleep mid-measurement is said beside its numbers |
+| 10 | The memory's relevance threshold was first written as 0.80 "measured on the facts slice" before the slice existed; measured, 0.80 surfaces nothing | The slice was written, measured and the number replaced (0.65) before any commit; a constant that claims a measurement is checked against one, the same as a cost model |
+| 11 | `memory.remember`'s result carried `already: None` where its schema says integer, so every first fact failed the schema check | Caught by the request-path test; empty keys are left out |
+| 12 | A `from dataclasses import replace` inside a new branch of `Executor._run_model` made `replace` local to the whole method, so every MODEL capability that did not read images failed (11 tests) | The full suite caught it before any commit; the module's own import is used. A local import never reuses a module-level name |
+| 13 | Windows OCR was first described as taking ~150 ms; that was recognition inside PowerShell only | Measured end to end before writing it down: 1.8-2.1 s, almost all PowerShell starting. A latency is stated for the path a caller actually waits on |
+| 14 | `WindowsDesktop.capture` first called GDI through the shared `windll` functions, whose default return type is a 32-bit int: a 64-bit handle could be cut short. It worked live, which proved nothing | Found on review before committing; each function is now declared with its types on a private `WinDLL`, and a failed handle raises instead of drawing into nothing |
+| 15 | `ocr.disable()` first sent its setting file to the Recycle Bin, which a test calling it would have reached (tests never touch the real Recycle Bin) | Caught while writing the tests; the file is vesper's own one-line setting and is unlinked, with the reason on the line |
+| 16 | The first live capture assumed a window in front; from a command run by this session there was none (`foreground()` returned None) | The capture is tested on the window the screen route itself would choose (`working_window`), the same path a request takes |
+
+## 6. Built, but waiting for data
+
+| Thing | Waiting for |
+|---|---|
+| The library (4.9) | The owner's `vesper corpus add --library` |
+| The calendar (4.11) | A calendar of the owner's exported as `.ics` and registered |
+| OCR (4.14) | The owner's `vesper ocr enable windows`, then a window with no named control |
+| `corpus.nightly_reindex` | Enabled by the owner (disabled and NOTIFY_ONLY, like every starter) |
+
+## 7. Deliberately not built in Phase 5 (so far)
+
+| Thing | Why |
+|---|---|
+| The trace history as a corpus source (plan section 18's table lists it) | It would make past conversations retrievable, which is the owner's **separate, deferred request for full conversation recall** (Phase 4 handover 4.17), not something to build around. Asked, not assumed (section 9a) |
+| Downloads as a default source | Installers and one-off files; the owner chooses sources |
+| `watchdog` or a Windows change-notification watcher | Phase 4's measured choice: polling, no duplicate events, nothing missed across sleep; the no-change scan is 50 ms |
+
+## 8. Commands added in Phase 5
+
+```powershell
+.venv\Scripts\vesper.exe corpus                         # sources and totals (counts only)
+.venv\Scripts\vesper.exe corpus preview FOLDER          # what indexing FOLDER would read; opens nothing
+.venv\Scripts\vesper.exe corpus add FOLDER [--local-only]
+.venv\Scripts\vesper.exe corpus exclude PATH            # never read; removes what was indexed from it
+.venv\Scripts\vesper.exe corpus local-only PATH         # keep its text on this machine
+.venv\Scripts\vesper.exe corpus remove PATH
+.venv\Scripts\vesper.exe corpus index [--source FOLDER] # what changed; Ctrl+C keeps finished files
+.venv\Scripts\vesper.exe corpus reset                   # the whole index to the Recycle Bin
+.venv\Scripts\vesper.exe "reindex my files"             # corpus.reindex, the same incremental run
+.venv\Scripts\vesper.exe corpus add --library           # what vesper fetched and drafted (4.9)
+.venv\Scripts\vesper.exe calendar add FILE.ics          # a calendar to read (4.11); vesper calendar
+.venv\Scripts\vesper.exe memory [forget N]              # what "remember that ..." kept (4.12)
+.venv\Scripts\vesper.exe ocr [enable windows|disable]   # the screen fallback, off by default (4.14)
+.venv\Scripts\vesper.exe eval --corpus [--embedder X] [--rerank] [--live]   # the corpus slice
+.venv\Scripts\vesper.exe eval --facts                   # the facts slice
+.venv\Scripts\vesper.exe "what did I decide about X" --offline   # answered here, nothing sent
+```
+
+## 9a. What only the owner can do next
+
+1. **More folders, when you want them.** Your Documents folder (local-only) and the vesper
+   repository's `documents/` and `src/` are indexed (section 3, 4.2). Add others with `vesper
+   corpus preview <folder>` first (counts only; it opens no file), then `vesper corpus add`.
+2. **Review the three unreviewed Phase 4 commits** (`1b67fa1`, `bfa8bc7`, `88f8801`, section 1):
+   they will reach `main` with `phase-5`.
+3. **Conversation recall** (Phase 4 handover 4.17): whether past requests and answers should
+   ever be searchable is still your open decision; this phase does not index the trace history.
+4. **A calendar** (4.11): export yours as an `.ics` file and `vesper calendar add FILE`; then
+   "what's on my calendar today". vesper only reads it. A calendar write is a separate decision.
+5. **The library** (4.9): `vesper corpus add --library` makes the papers vesper fetched for
+   you, the study notes it wrote and the documents and decks it drafted searchable (copied into
+   `data/corpus/library/`, removed with their request by `vesper forget`).
+6. **OCR** (4.14): `vesper ocr enable windows` lets vesper read a window that has no named
+   control, to describe it; it never acts from what it read.
+
+## 10. What the next session builds
+
+Deliverable 3's record (section 4.3: EmbeddingGemma-300M and Qwen3-Embedding-0.6B against
+bge-small on the pinned slice, and the admission recommendation), then the Granite-Docling
+comparison for 4.14, then a clean `vesper eval --corpus --live` on the pinned tree for 4b.
+
+## 9. Starting a new session from this file
+
+> You are continuing **vesper** Phase 5 on branch `phase-5` (Windows 11, Python 3.12, `.venv`).
+> Read, in order: `documents/phase-5-state-of-the-build.md` (this file), `CLAUDE.md`, the
+> `vesper-guardrails` skill, then `retrieval-corpus` (and the skill the routing table in
+> `.claude/skills/README.md` names for the next step). Verify the baseline yourself (`pytest`,
+> `ruff check .`, `vesper capabilities check`, `vesper triggers check`, `vesper eval`, golden
+> set v24, 205 entries) before changing anything. Section 1's table says what is built; section
+> 10 says what is next; section 9a is what only the owner can do: do not wait on it, but never
+> index a real folder of the owner's, admit a local model, enable a trigger or build anything
+> near the three requests Phase 4 handover 4.17 declined without the owner's yes. Check every
+> date you write against `date`. Commit as `eswaroy <rangaeswar890@gmail.com>` with explicit
+> paths only, never stage `capabilities_improvements.txt`, `cap's and their (commands)`,
+> `run.txt`, `wakeupword/` or `documents/local-models-analysis.md` (local only), no
+> `Co-Authored-By` trailer, and push `phase-5` after each deliverable.

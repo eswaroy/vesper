@@ -157,6 +157,29 @@ def opened_what_was_asked(
     return CheckResult.ok(f"{target.name} was the one thing opened, and it is still allowed")
 
 
+@check("forget_took_effect")
+def forget_took_effect(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """app.forget / app.allow: the "forget about an application" list, read back from its
+    own file, now agrees with what the result claims happened — never trusted from memory.
+    """
+    from vesper.capabilities.actions.apps import forgotten_apps
+
+    application = result.get("application")
+    restored = result.get("restored")
+    if not isinstance(application, str) or not application or not isinstance(restored, bool):
+        return CheckResult.failed(f"the result does not say what changed: {result!r}")
+    forgotten_now = application in forgotten_apps()
+    if restored and forgotten_now:
+        return CheckResult.failed(f"{application} is still on the forgotten list")
+    if not restored and not forgotten_now:
+        return CheckResult.failed(f"{application} is not on the forgotten list")
+    return CheckResult.ok(
+        f"{application} is {'not ' if restored else ''}on the forgotten list, as reported"
+    )
+
+
 @check("folder_created_where_asked")
 def folder_created_where_asked(
     result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext

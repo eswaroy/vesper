@@ -53,6 +53,9 @@ from typing import Any
 from vesper.core.provider_config import ProviderConfig
 
 MESSAGE_OVERHEAD_TOKENS = 8  # role markers and separators, per message; generous
+# An image in a message (passive image Q&A, Phase 5): Gemini counts 258 tokens per 768x768 tile;
+# 3,000 covers a large screenshot's tiles with room to spare (an upper bound, like the rest).
+IMAGE_TOKENS = 3_000
 # A repair request (cascade.REPAIR_PROMPT with a check's reason, at most a few hundred
 # characters) plus two messages' overhead, as a byte bound: generous, as bounds here are.
 REPAIR_OVERHEAD_TOKENS = 600
@@ -90,10 +93,11 @@ BUDGET = Budget()
 
 def estimate_input_tokens(messages: Sequence[Mapping[str, str]]) -> int:
     """An upper bound on the input tokens of ``messages`` (see the module docstring)."""
+    from vesper.core.providers import images_in, message_text
+
     return sum(
-        len(str(message.get("content", "")).encode("utf-8")) + MESSAGE_OVERHEAD_TOKENS
-        for message in messages
-    )
+        len(message_text(message).encode("utf-8")) + MESSAGE_OVERHEAD_TOKENS for message in messages
+    ) + IMAGE_TOKENS * images_in(messages)  # an image counts by its own size, not its base64
 
 
 def period_start(now: float, reset_day: int = 1) -> float:

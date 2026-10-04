@@ -217,7 +217,7 @@ def test_session_lookup_fits_the_stage_5_budget(harness):
     assert statistics.median(session_ms) < 5, session_ms
 
 
-# ------------------------------------------------------------------ persona (2026-10-04)
+# ------------------------------------------------------------------ persona (2026-10-03)
 def test_every_answer_carries_vespers_persona_first(harness):
     harness.ask("what is a b-tree")
     body = json.loads(harness.recorder.requests[0].content)

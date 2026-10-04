@@ -25,6 +25,15 @@ always-run"): it runs only after the deterministic stages failed to dispatch, ne
 run, and only for NORMAL words (the egress gate checks again inside every call). One call,
 verified (one repair, one rung up: ``ModelRuntime``), traced beneath the request as
 ``interpreter@<version>`` with its cost.
+
+**"What can you do" is answered by a rule, not a guess (2026-10-03, the owner's request).**
+Asking it that directly used to reach ``chat`` and get a model's free-text guess ("I can help
+with documents, files, and more!") — true in spirit, not grounded in what is actually
+registered, and a model call where a rule is enough (invariant 3). ``_CAPABILITY_QUESTION``
+catches that one family of request before the model is ever asked and answers from
+``registry.specs`` itself (``capability_summary``): never wrong, never a model call, costs
+nothing. It does not try to catch every way of asking — "can you open excel" is still an
+ordinary instruction, not this.
 """
 
 import json
@@ -126,6 +135,62 @@ def offered(registry: Any, resolution: Any, specs: Iterable[Any] | None = None) 
     ]
 
 
+# "what can you do", "what do you know how to do", "list your capabilities", and close
+# variants. Deliberately narrow: an ordinary instruction ("can you open excel") never matches.
+_CAPABILITY_QUESTION = re.compile(
+    r"^(?:so\s+|okay\s+)?(?:tell|show)?\s*(?:me\s+)?"
+    r"(?:what\s+(?:can\s+you\s+do|you\s+can\s+do|do\s+you\s+know\s+how\s+to\s+do|"
+    r"you\s+know\s+how\s+to\s+do|can\s+you\s+help(?:\s+me)?\s+with|"
+    r"you\s+can\s+help(?:\s+me)?\s+with)\b"
+    r"|what\s+are\s+you\s+capable\s+of\b"
+    r"|what\s+are\s+your\s+capabilities\b"
+    r"|list\s+(?:your|the)\s+capabilities\b"
+    r"|what\s+tasks\s+can\s+you\s+do\b)",
+    re.IGNORECASE,
+)
+_PUNCTUATION = re.compile(r"[?.!]+\s*$")
+# id prefix -> a plain-words category, in the order shown. A capability matching none is
+# still counted in the total, just not named in the sentence.
+_CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("doc.", "docx.", "pdf.", "text.", "code.", "env."), "documents, text and code"),
+    (("xlsx.",), "spreadsheets"),
+    (("pptx.", "deck."), "presentations"),
+    (("fs.",), "files and folders"),
+    (("app.", "office.", "ui."), "opening and working inside apps"),
+    (("arxiv.", "paper.", "notes.", "project."), "research papers and project write-ups"),
+    (("gh.", "hf.", "web."), "GitHub, Hugging Face and the web"),
+    (("social.",), "posting online, always with your say-so first"),
+)
+
+
+def asks_what_it_can_do(text: str) -> bool:
+    return bool(_CAPABILITY_QUESTION.match(_PUNCTUATION.sub("", text.strip())))
+
+
+def capability_summary(registry: Any) -> str:
+    """A short, grounded answer to "what can you do" — read from the registry itself, never
+    guessed. The full, exact list is `vesper capabilities list`; this is an orientation."""
+    offerable = [spec for spec in registry.specs if spec.resolvable and not spec.intent.step_only]
+    named: list[str] = []
+    for spec in offerable:
+        for prefixes, label in _CATEGORIES:
+            if spec.id.startswith(prefixes) and label not in named:
+                named.append(label)
+                break
+    if not named:
+        where = "nothing yet"
+    elif len(named) == 1:
+        where = named[0]
+    else:
+        where = ", ".join(named[:-1]) + " and " + named[-1]
+    count = len(offerable)
+    return (
+        f"I can work with {where} directly, verified after each one runs ({count} things in "
+        "all). Ask me for something specific and I will tell you plainly if I cannot do it; "
+        "vesper capabilities list shows the exact names."
+    )
+
+
 def _listing(specs: Iterable[Any]) -> str:
     from vesper.core.extractor import model_extractable
 
@@ -191,6 +256,10 @@ def interpret(
     from vesper.core.cascade import Check
 
     started = time.perf_counter()
+    if asks_what_it_can_do(text):
+        reply = capability_summary(registry)
+        return Interpretation("chat", reply=reply, duration_ms=(time.perf_counter() - started)
+                              * 1000, notes=("rule: what_can_you_do",))  # fmt: skip
     choices = {spec.id: spec for spec in offered(registry, resolution, specs)}
     front = f"Application in front: {app}." if app else "No application window is in front."
     messages = [

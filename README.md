@@ -245,6 +245,58 @@ number it prints is a stored column; nothing is re-run to explain it.
 
 At the prompt, `:why` explains the request you just made.
 
+## Your own files (Phase 5, being built)
+
+vesper can index folders you choose so it can search them later. **Nothing is indexed until you
+add a folder**, and some things are never read whatever you add: vesper's own private folders,
+anything a `.gitignore` ignores, files named like credentials (`.env`, keys), cloud placeholders
+that are not on this disk, and hidden or build folders. Card numbers and similar identifiers are
+masked and secrets redacted before anything is stored; the index is encrypted with the trace
+store's key when the trace store is.
+
+```powershell
+.venv\Scripts\vesper.exe corpus preview D:\notes   # what it would read (counts; opens nothing)
+.venv\Scripts\vesper.exe corpus add D:\notes       # add it (--local-only: never sent to a hosted model)
+.venv\Scripts\vesper.exe corpus exclude D:\notes\private   # never read this
+.venv\Scripts\vesper.exe corpus index      # index what changed (mtime, then content hash)
+.venv\Scripts\vesper.exe corpus            # sources and totals
+.venv\Scripts\vesper.exe corpus remove D:\notes    # take it out again
+```
+
+Indexing is about 11 chunks a second on this laptop's CPU (a 3,700-chunk folder took six minutes
+the first time and 50 ms the next). `vesper "reindex my files"` and the `corpus.nightly_reindex`
+trigger run the same incremental update.
+
+Then ask about them, the way you would ask a colleague: `vesper "what did I decide about the
+cache threshold in vesper"`. When your files have something close to the question, the answer
+is written from excerpts of them and cites each one (file, heading, page); if they turn out not
+to hold it, you get an ordinary answer. Text from a folder you marked `--local-only`, or anything
+personal, is only ever shown to the local model. Saying "in my notes" or "my files" always looks.
+`vesper trace` shows which excerpts were used and why (a FILES block).
+
+`vesper corpus add --library` also makes searchable what you asked vesper to make: papers it
+fetched, study notes it wrote, documents and decks it drafted (kept with the request that made
+them: `vesper forget` of that request removes them too).
+
+Ask about a picture: `vesper "what does the error in screenshot.png say"`. It asks before
+sending the image (vesper cannot check what a picture shows, and it goes to Google's free
+tier), answers in words, and never clicks or types anything because of it.
+
+Some windows show no control vesper can name (a canvas, a game, a remote desktop). `vesper ocr
+enable windows` lets it read such a window's text with Windows' own OCR (offline, nothing
+downloaded), so "can you see the screen" gets an answer there too. It is off until you turn it
+on, and vesper never clicks or types anything because of what it read that way.
+
+Tell it things to keep: `vesper "remember that I prefer short answers"`. Only an explicit
+"remember that" is kept, and later answers use it when it is relevant. `vesper memory` lists
+what is kept; `vesper memory forget N` removes one. It never keeps a card or ID number.
+
+Your calendar, read-only: export it as an `.ics` file, `vesper calendar add FILE`, then ask
+"what's on my calendar today" (or tomorrow, this week, or a day by name). vesper only reads it.
+
+Offline, vesper notices on its own (or add `--offline`): anything that needs the network is not
+offered, and questions go to the local model only.
+
 ## Triggers: vesper acting on events
 
 A trigger watches for something (a new file in a folder, a time of day, a webhook from an editor)

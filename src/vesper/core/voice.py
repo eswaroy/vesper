@@ -527,6 +527,13 @@ def spoken_result(result: Any) -> str:
     looked up, or what was done in an app. "" when the result holds nothing to say."""
     if not isinstance(result, dict):
         return ""
+    events = result.get("events")
+    if isinstance(events, list):  # calendar.agenda
+        if not events:
+            return "Nothing is on your calendar then."
+        said = [f"{e.get('when')}, {e.get('title')}" for e in events[:3] if isinstance(e, dict)]
+        more = f", and {len(events) - 3} more" if len(events) > 3 else ""
+        return f"You have {len(events)}: " + "; ".join(said) + more + "."
     items = result.get("results")
     if isinstance(items, list):
         titles = [str(i.get("title") or i.get("id") or "").strip() for i in items

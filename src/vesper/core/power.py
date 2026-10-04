@@ -1,4 +1,4 @@
-"""Whether this laptop is on battery right now (2026-10-04, the owner's "it should know the
+"""Whether this laptop is on battery right now (2026-10-03, the owner's "it should know the
 laptop's power state" request).
 
 A rule, not a model, and cheap enough to read on every request that reaches the confirmation

@@ -1,4 +1,4 @@
-"""``app.open`` — open a file or a folder, or start Excel, Word, PowerPoint or Notepad.
+"""``app.open`` — open a file or a folder, or start an installed application.
 
 Added on the owner's written decision of 2026-09-25 (``documents/capability-expansion.md``);
 the owner approved flipping the golden entry ``neg-14`` ("open this document in word",
@@ -16,9 +16,28 @@ What it will open, and what it will not, is fixed in code:
   ``OPENABLE``. Programs and scripts, macro-enabled Office files (``.docm``, ``.xlsm``),
   web pages, shortcuts, installers and every type not listed are refused: an allowlist,
   because a denylist of what Windows can run is never complete.
-- **Applications by name only**: Excel, Word, PowerPoint and Notepad, each located from the
-  registry's App Paths (an absolute path), never found on ``PATH`` and never typed by the
-  person. An application is never asked to open a file it does not handle.
+- **Any installed application, by the name a person would actually say** (2026-10-03, the
+  owner's "it should be able to open every single application" request) — never ``PATH``,
+  never a name the person's words alone would make up. ``installed_applications`` reads two
+  records Windows itself keeps, the same way the Start menu and the "Run" box do: the
+  registry's **App Paths** (``HKLM``/``HKCU``, every subkey, not only Excel/Word/PowerPoint/
+  Notepad) and the **Start Menu's own shortcuts** (``.lnk`` files, resolved to their target
+  through the ``WScript.Shell`` COM object when ``pywin32`` is installed; skipped, not
+  refused, otherwise). Reading it again is how a newly installed application becomes
+  openable: there is nothing to separately "add," and nothing trusts an executable that
+  is not one of these two records. The Start Menu scan is too slow to read fresh on every
+  request (measured, not guessed: 1.2 s for 130 shortcuts, almost all of it COM), so the
+  merged result is cached to disk for five minutes (``_CATALOG_CACHE_TTL_S``) — a newly
+  installed application is found within that window, not instantly. Excel, Word, PowerPoint
+  and Notepad keep their own
+  curated entry (``APPLICATIONS``), which also says which file types each is asked to open;
+  an application found only through the live catalog has no such list, so a file named
+  alongside it is opened with it on the person's own explicit word, after the same
+  dangerous-type refusal every other open goes through.
+- **"Forget about" an application** (``app.forget``, a separate ACTION) and its reverse
+  (``app.allow``): a small, explicit, reversible denylist (``forgotten_apps``,
+  ``data/apps/forgotten.json``) checked before anything else opens by name. Nothing about
+  the application itself changes either way.
 - **Local paths only**: a network share or a web address can pull in remote content, so
   ``\\\\server\\...`` and ``http://...`` are refused.
 
@@ -82,12 +101,11 @@ _RUNS = frozenset({
 _APP_PATHS = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths"
 
 
-def application_path(key: str) -> Path | None:
-    """Where the application is installed, from the registry's App Paths; None if it is not.
-
-    An absolute path Windows itself recorded when the program was installed: the request
-    never supplies one, and ``PATH`` is never searched.
-    """
+def _curated_application_path(key: str) -> Path | None:
+    """Where one of the four curated applications (``APPLICATIONS``) is installed, from the
+    registry's App Paths; None if it is not. An absolute path Windows itself recorded when
+    the program was installed: the request never supplies one, and ``PATH`` is never
+    searched."""
     app = APPLICATIONS[key]
     if app.executable is None:  # Notepad ships with Windows
         system_root = os.environ.get("SYSTEMROOT", r"C:\Windows")
@@ -107,6 +125,306 @@ def application_path(key: str) -> Path | None:
     return None
 
 
+# ------------------------------------------------------------------ every installed application
+@dataclass(frozen=True, slots=True)
+class InstalledApp:
+    """One application found live, not curated: its label as a person would see it, its
+    executable, and which record named it (for the trace; never a security claim)."""
+
+    label: str
+    executable: Path
+    source: str  # "app_paths" | "start_menu"
+
+
+def _normalise_name(text: str) -> str:
+    """A name, folded for matching: a trailing ".exe" dropped, then letters and digits only,
+    lowercase. "Visual Studio Code" and "visual-studio-code.exe" compare equal; nothing else
+    does — there is no fuzzy or partial match anywhere in this module, because a near-miss
+    here starts a program."""
+    if text.lower().endswith(".exe"):
+        text = text[:-4]
+    return "".join(ch for ch in text.lower() if ch.isalnum())
+
+
+def _scan_app_paths() -> dict[str, InstalledApp]:
+    """Every program the registry's App Paths names (``HKLM`` then ``HKCU``), keyed by its
+    own file name. The same record Excel and Word were already found through, read for
+    every subkey instead of four named ones."""
+    import winreg
+
+    found: dict[str, InstalledApp] = {}
+    for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            app_paths = winreg.OpenKey(root, _APP_PATHS)
+        except OSError:
+            continue
+        with app_paths:
+            index = 0
+            while True:
+                try:
+                    name = winreg.EnumKey(app_paths, index)
+                except OSError:
+                    break
+                index += 1
+                try:
+                    with winreg.OpenKey(app_paths, name) as entry:
+                        value, _ = winreg.QueryValueEx(entry, "")
+                except OSError:
+                    continue
+                path = Path(str(value).strip().strip('"'))
+                if not (path.is_file() and path.suffix.lower() == ".exe"):
+                    continue
+                label = path.stem.replace("_", " ").replace("-", " ").strip().title()
+                found.setdefault(_normalise_name(path.stem), InstalledApp(label, path, "app_paths"))
+    return found
+
+
+def _start_menu_folders() -> list[Path]:
+    folders = []
+    for variable in ("PROGRAMDATA", "APPDATA"):
+        base = os.environ.get(variable)
+        if base:
+            folders.append(Path(base) / "Microsoft" / "Windows" / "Start Menu" / "Programs")
+    return folders
+
+
+def _scan_start_menu() -> dict[str, InstalledApp]:
+    """Every shortcut the Start Menu itself shows (the shared one, then the person's own),
+    resolved to its target — the friendliest source of names, because the shortcut's own
+    file name is what a person would actually say. Needs ``pywin32`` (the optional
+    ``desktop`` group, already used for Office COM); skipped, never refused, without it."""
+    try:
+        import win32com.client
+    except ImportError:
+        return {}
+
+    shell = win32com.client.Dispatch("WScript.Shell")
+    found: dict[str, InstalledApp] = {}
+    for folder in _start_menu_folders():
+        if not folder.is_dir():
+            continue
+        for link in folder.rglob("*.lnk"):
+            try:
+                target = Path(shell.CreateShortCut(str(link)).TargetPath)
+            except Exception:  # noqa: BLE001, S112 - an unreadable shortcut is skipped, not fatal
+                continue
+            if not (target.is_file() and target.suffix.lower() == ".exe"):
+                continue
+            found.setdefault(
+                _normalise_name(link.stem), InstalledApp(link.stem, target, "start_menu")
+            )
+    return found
+
+
+_CATALOG_CACHE_TTL_S = 300  # 5 minutes: short enough that a fresh install is found soon
+
+
+def _catalog_cache_path() -> Path:
+    from vesper.core.paths import data_dir
+
+    return data_dir() / "apps" / "catalog_cache.json"
+
+
+def installed_applications(
+    *,
+    app_paths: Any = _scan_app_paths,
+    start_menu: Any = _scan_start_menu,
+    cache_path: Path | None = None,
+    max_age_s: float = _CATALOG_CACHE_TTL_S,
+) -> dict[str, InstalledApp]:
+    """Every application vesper can open by name, keyed by its normalised name.
+
+    **Measured 2026-10-03, this machine**: App Paths alone is fast (15.7 ms, 42 entries);
+    the Start Menu's shortcuts, resolved one COM call at a time, are not (1,191.5 ms, 130
+    entries) — the first docstring here claimed "under 150 ms" without having measured it,
+    which was wrong by almost an order of magnitude. A result this expensive cannot be read
+    fresh on every parameter extraction, so it is cached to disk for ``max_age_s`` (five
+    minutes): a newly installed application is found within that window, with nothing to
+    separately register, and every call in between costs a JSON read. Start Menu shortcuts
+    win the label where both records name the same program, because that is the name a
+    person would say.
+    """
+    import json
+    import time
+
+    path = cache_path or _catalog_cache_path()
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if time.time() - payload["at"] < max_age_s:
+            return {
+                key: InstalledApp(entry["label"], Path(entry["executable"]), entry["source"])
+                for key, entry in payload["apps"].items()
+            }
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+
+    found = dict(app_paths())
+    found.update(start_menu())
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps({
+                "at": time.time(),
+                "apps": {
+                    key: {
+                        "label": app.label,
+                        "executable": str(app.executable),
+                        "source": app.source,
+                    }
+                    for key, app in found.items()
+                },
+            }),
+            encoding="utf-8",
+        )  # fmt: skip
+    except OSError:
+        pass
+    return found
+
+
+def resolve_application_name(name: str) -> str | None:
+    """The catalog key for ``name`` — one of the four curated keys, or a live one — or
+    ``None`` when nothing by that exact name (folded for case and punctuation only) can be
+    found. No partial or fuzzy match: "code" never silently becomes "visual studio code"."""
+    normalised = _normalise_name(name)
+    if not normalised:
+        return None
+    for key in APPLICATIONS:
+        if _normalise_name(key) == normalised:
+            return key
+    for key, app in installed_applications().items():
+        if key == normalised or _normalise_name(app.label) == normalised:
+            return key
+    return None
+
+
+def application_path(key: str) -> Path | None:
+    """Where the application is installed: the curated lookup for one of the four, else a
+    live look in the installed-applications catalog. ``None`` if it cannot be found by
+    either — never ``PATH``, never a guess."""
+    if key in APPLICATIONS:
+        return _curated_application_path(key)
+    found = installed_applications().get(key)
+    return found.executable if found else None
+
+
+def application_label_and_handles(key: str) -> tuple[str, frozenset[str] | None]:
+    """The name to show, and (for the curated four only) the file types it is asked to
+    open. ``None`` handles means no restriction is known: a file named alongside a live-
+    catalog application is opened with it on the person's own explicit word, after the same
+    dangerous-type refusal (``_refuse_type``) every open already goes through."""
+    if key in APPLICATIONS:
+        app = APPLICATIONS[key]
+        return app.label, app.handles
+    found = installed_applications().get(key)
+    return (found.label, None) if found is not None else (key, None)
+
+
+# ------------------------------------------------------------------ "forget about" an application
+def _forgotten_path() -> Path:
+    from vesper.core.paths import data_dir
+
+    return data_dir() / "apps" / "forgotten.json"
+
+
+def forgotten_apps(path: Path | None = None) -> set[str]:
+    """Catalog keys of applications the person said to forget. Checked before anything else
+    opens by name; forgetting changes nothing about the application itself, and is reversed
+    by asking to open it (or add it back) again."""
+    import json
+
+    found = path or _forgotten_path()
+    if not found.is_file():
+        return set()
+    try:
+        return set(json.loads(found.read_text(encoding="utf-8")))
+    except (ValueError, OSError):
+        return set()
+
+
+def forget_application(key: str, path: Path | None = None) -> None:
+    import json
+
+    found = path or _forgotten_path()
+    names = forgotten_apps(found) | {key}
+    found.parent.mkdir(parents=True, exist_ok=True)
+    found.write_text(json.dumps(sorted(names)), encoding="utf-8")
+
+
+def unforget_application(key: str, path: Path | None = None) -> None:
+    import json
+
+    found = path or _forgotten_path()
+    names = forgotten_apps(found) - {key}
+    found.parent.mkdir(parents=True, exist_ok=True)
+    found.write_text(json.dumps(sorted(names)), encoding="utf-8")
+
+
+@dataclass(slots=True)
+class ForgetPlan:
+    """What will change in the "forget about an application" list. Nothing has changed yet."""
+
+    application: str = ""
+    label: str = ""
+    restore: bool = False
+    already: bool = False  # already forgotten, or already not forgotten: nothing to do
+
+
+def plan_forget(application: str = NONE, restore: bool = False) -> ForgetPlan:
+    """Add or remove one catalog key from the "forget about" list. ``application`` is
+    already a catalog key (``resolve_application_name`` has checked it exists); this
+    never invents one, and it changes nothing about the application itself — only
+    whether ``app.open`` will refuse it by name."""
+    if application == NONE or not application:
+        raise PlanError("say which application to forget, or to stop forgetting")
+    label, _ = application_label_and_handles(application)
+    currently = application in forgotten_apps()
+    if restore and not currently:
+        return ForgetPlan(application, label, restore=True, already=True)
+    if not restore and currently:
+        return ForgetPlan(application, label, restore=False, already=True)
+    return ForgetPlan(application, label, restore=restore, already=False)
+
+
+class ForgetAction:
+    """An ACTION handler for the "forget about an application" list. Calling it plans;
+    ``apply`` writes the change. Nothing on the person's own files, and nothing about the
+    application itself — only vesper's own small record of what to leave alone."""
+
+    def __call__(self, **params: Any) -> ForgetPlan:
+        return self.plan(**params)
+
+    def plan(self, **params: Any) -> ForgetPlan:
+        return plan_forget(**params)
+
+    def apply(self, plan: ForgetPlan, *, journal: Any, trace_id: str) -> dict[str, Any]:
+        if not plan.already:
+            if plan.restore:
+                unforget_application(plan.application)
+            else:
+                forget_application(plan.application)
+        return {
+            "application": plan.application,
+            "label": plan.label,
+            "restored": plan.restore,
+            "already": plan.already,
+        }
+
+
+forget_app = ForgetAction()
+
+
+class AllowAction(ForgetAction):
+    """``app.allow``: the same denylist, always restoring. A separate capability, not a
+    parameter, because a boolean read from the words ("forget" vs. "add back") is exactly
+    the kind of guess this module does not make elsewhere."""
+
+    def plan(self, **params: Any) -> ForgetPlan:
+        return plan_forget(application=params.get("application", NONE), restore=True)
+
+
+allow_app = AllowAction()
+
+
 @dataclass(slots=True)
 class OpenPlan:
     """What will be opened, exactly, and how. Nothing has been opened."""
@@ -117,11 +435,16 @@ class OpenPlan:
 
 
 def plan_open(path: str = "", application: str = NONE) -> OpenPlan:
-    """The one thing that will be opened; refused, with the reason, if it must not be."""
-    if application not in CHOICES:
-        raise PlanError(f"vesper opens {', '.join(APPLICATIONS)}, not {application!r}")
+    """The one thing that will be opened; refused, with the reason, if it must not be.
+
+    ``application`` is a catalog key (``resolve_application_name`` has already turned the
+    person's words into one, or refused if nothing matched) — never raw, untrusted text.
+    """
     if not path and application == NONE:
-        raise PlanError("say what to open: a file, a folder, or Excel, Word, PowerPoint or Notepad")
+        raise PlanError("say what to open: a file, a folder, or a named application")
+    if application != NONE and application in forgotten_apps():
+        label, _ = application_label_and_handles(application)
+        raise PlanError(f"you asked me to forget {label}; say to add it back to undo that")
 
     target: Path | None = None
     if path:
@@ -138,19 +461,18 @@ def plan_open(path: str = "", application: str = NONE) -> OpenPlan:
         if target.is_file():
             _refuse_type(target)
         elif application != NONE:
-            label = APPLICATIONS[application].label
+            label, _ = application_label_and_handles(application)
             raise PlanError(f"{label} opens files, not the folder {target}")
 
     exe: Path | None = None
     label: str | None = None
     if application != NONE:
-        app = APPLICATIONS[application]
-        label = app.label
-        if target is not None and target.suffix.lower() not in app.handles:
-            raise PlanError(f"{app.label} is not asked to open {target.suffix or 'this'} files")
+        label, handles = application_label_and_handles(application)
+        if handles is not None and target is not None and target.suffix.lower() not in handles:
+            raise PlanError(f"{label} is not asked to open {target.suffix or 'this'} files")
         exe = application_path(application)
         if exe is None:
-            raise PlanError(f"{app.label} is not installed on this machine (no registered path)")
+            raise PlanError(f"{label} is not installed on this machine (no registered path)")
 
     plan = OpenPlan(params={"path": str(path or ""), "application": application})
     if target is not None:

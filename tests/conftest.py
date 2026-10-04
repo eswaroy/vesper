@@ -40,6 +40,15 @@ def reproducible_model_choices(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def online_unless_a_test_says_otherwise(monkeypatch):
+    """Offline mode (core/network.py) asks Windows whether a connection is up; a test must not
+    pass or fail by this machine's Wi-Fi. Tests of offline mode pass ``offline=True``."""
+    from vesper.core import network
+
+    monkeypatch.setattr(network, "offline_now", lambda clock=None: False)
+
+
+@pytest.fixture(autouse=True)
 def never_the_real_local_model(monkeypatch):
     """No test may start llama-server on the owner's GPU (core/local_llm.py). The local rung is
     refused as if it could not run safely; tests of it build a LocalModel with fakes."""
@@ -64,6 +73,15 @@ def never_the_owners_voice_settings(monkeypatch, tmp_path):
     from vesper.core import voice
 
     monkeypatch.setattr(voice, "settings_path", lambda: tmp_path / "voice-settings.json")
+
+
+@pytest.fixture(autouse=True)
+def never_the_owners_ocr_setting(monkeypatch, tmp_path):
+    """OCR is the owner's to turn on (core/ocr.py); a test sees it off unless it enables it here,
+    and enabling it here never writes the owner's own setting."""
+    from vesper.core import ocr
+
+    monkeypatch.setattr(ocr, "settings_path", lambda: tmp_path / "ocr-settings.json")
 
 
 @pytest.fixture

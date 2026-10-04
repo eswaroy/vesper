@@ -271,6 +271,13 @@ def test_what_to_search_for_is_read_never_guessed(text, query):
         ("what is Qwen/Qwen2.5-1.5B-Instruct", ["Qwen/Qwen2.5-1.5B-Instruct"]),
         ("open docs/readme.md", []),
         ("compare torvalds/linux and rust-lang/rust", ["torvalds/linux", "rust-lang/rust"]),
+        # The owner's report (2026-10-05): typed without a scheme, as people actually write it.
+        ("clone github.com/pytorch/pytorch into my projects folder", ["pytorch/pytorch"]),
+        ("clone www.github.com/pytorch/pytorch.git", ["pytorch/pytorch"]),
+        ("download huggingface.co/Qwen/Qwen2.5-1.5B-Instruct", ["Qwen/Qwen2.5-1.5B-Instruct"]),
+        # Still never a false match on a word that merely contains "github"/"huggingface":
+        # no owner/name boundary is readable around a domain glued onto another word either.
+        ("read mygithub.com/owner/name", []),
     ],
 )
 def test_owner_names_are_read_and_a_file_path_is_not_one(text, ids):

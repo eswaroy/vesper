@@ -77,7 +77,7 @@ def interactive() -> bool:
 
 def _opening_briefing(session: Any) -> None:
     """What happened since the shell was last opened, printed once, unprompted — the owner's
-    "it should feel like Jarvis" list, 2026-10-04. Never holds up the prompt: a failure here
+    "it should feel like Jarvis" list, 2026-10-03. Never holds up the prompt: a failure here
     is swallowed, because the shell opening is not the place to surface it."""
     try:
         from vesper.cli import briefing as briefing_cli

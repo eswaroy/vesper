@@ -1,4 +1,4 @@
-"""``vesper briefing`` — what happened since you were last here, in one glance (2026-10-04,
+"""``vesper briefing`` — what happened since you were last here, in one glance (2026-10-03,
 the owner's "it should feel like Jarvis" list: a morning briefing).
 
     vesper briefing                     since the last briefing (or 24 hours, the first time)
