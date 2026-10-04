@@ -14,7 +14,7 @@
 # embedded objects, text that is not in the document, and a replacement with nothing in it
 # (vesper does not delete text this way).
 id: docx.replace_text
-version: 1.1.0
+version: 1.2.0
 class: ACTION
 status: ACTIVE
 
@@ -32,6 +32,9 @@ intent:
     # Only the unmistakable form: a replace/change verb opening the request, a quoted or bare
     # phrase, "with/to/for" and a replacement, and a .docx it applies to.
     - regex: '^\s*(?:please\s+)?(?:replace|change|swap)\s+(?:all\s+|every\s+|each\s+)?(?:occurrences?\s+of\s+)?(?:the\s+word\s+)?(?:"[^"]+"|''[^'']+''|\S+)\s+(?:with|by|to|for)\s+.+\s+(?:in|inside|throughout|within)\s+(?:the\s+)?\S*\.docx\b'
+    # 1.2.0 (golden v28): the same edit with the file named first, "in notes.docx, change X to
+    # Y". Without it no trigger fired and docx.append_text won on meaning (0.850): a wrong ACTION.
+    - regex: '^\s*(?:please\s+)?in\s+(?:the\s+)?\S*\.docx,?\s+(?:please\s+)?(?:replace|change|swap)\s+(?:all\s+|every\s+|each\s+)?(?:occurrences?\s+of\s+)?(?:the\s+word\s+)?(?:"[^"]+"|''[^'']+''|\S+)\s+(?:with|by|to|for)\s+\S'
   anti_examples:
     - add the line "meeting moved to friday" to report.docx
     - append "see attached invoice" to letter.docx

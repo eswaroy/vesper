@@ -466,6 +466,40 @@ independently. Run 3: **0 wrong dispatches**, 9 dispatches the rules missed reco
 missed), 55/61 non-dispatch entries routed right; run 4 repeated: 0 wrong again, 9 recovered,
 57/61 routed right.
 
+Versions 20-27 are recorded in the YAML's header and in the Phase 4 and Phase 5 handovers.
+
+## Version 28 — 2026-10-04, Phase 6: the coverage audit (a changed instrument)
+
+Phase 6 audited the set by class and coverage before growing it
+(`documents/phase-6-state-of-the-build.md`, 4.1-4.2). `web.fetch_clean` had no entry; eighteen capabilities had fewer than three;
+and **66 of the 224 entries were word for word a spec's own example or anti-example**, which score
+by memory. Version 28 adds 23 dispatch entries (`wfc-01..03`, `org-01..02`, `alw-03`, `fgt-03`,
+`wrd-05..06`, `fsr-01..02`, `wtx-03`, `ghi-03`, `ghs-03`, `hfi-02`, `hfs-03`, `img-03`,
+`mem-03`, `ppf-01`, `uia-09`, `xls-07..09`) and five negatives (`neg-77..81`), every one written
+fresh and before the run. `vesper eval` now prints "not copied from a spec" beside the headline.
+
+**The first run found a wrong dispatch.** `wrd-06`, `in notes.docx change "Monday" to "Tuesday"`,
+reached `docx.append_text` (0.850, lead 0.065): `docx.replace_text`'s trigger knew only the
+verb-first form, and by meaning alone the append spec scored higher. The gate would have shown
+"append ... to notes.docx" and asked, but it is a wrong ACTION. **Fixed structurally**, never by
+copying the entry: `docx.replace_text` 1.2.0 gains a trigger for the file-first form, and
+`docx.append_text` 1.2.0 an anti-trigger, a request opening with replace/change/swap (or with the
+file and then one of them) is never an append.
+
+| Policy (same golden v28) | A: before the fix | B: after |
+|---|---|---|
+| Routing accuracy | 86.5% (218/252) | **86.9% (219/252)** |
+| Recall@1 | 87.8% (144/164) | **88.4% (145/164)** |
+| **False dispatch** | 0.4% (1 wrong) | **0.0% (0 wrong)** |
+| Not copied from a spec: routing / recall@1 | 83.3% / 83.5% | 83.9% / 84.4% |
+| Entries that changed outcome | - | exactly one: `wrd-06` |
+| `vesper replay --last 30d` (245 live requests) | 10 would change from what was stored | **identical to A** |
+| The imported history's 3,845 distinct questions, decided again | 98 dispatch, 93 clarify | **identical to A** |
+
+The other seven new misses are cautious (asked instead): `wfc-02` (lead 0.049), `wrd-05`,
+`fsr-01`, `fsr-02`, `ghi-03`, `xls-09`, and `neg-80` asked rather than sent to the wish list.
+Recorded as they are; nothing was tuned for them.
+
 ## What the first run found
 
 The set paid for itself on the first run, at 82.4%. Four failures were a real coverage

@@ -10,7 +10,7 @@
 # Refused, with the reason: .doc and .docm, a document open in Word (its ~$ lock file), a
 # document with tracked changes, macros or embedded objects, an empty text.
 id: docx.append_text
-version: 1.1.0
+version: 1.2.0
 class: ACTION
 status: ACTIVE
 
@@ -28,6 +28,11 @@ intent:
     # Only the unmistakable form: an add/append verb opening the request, some text, and a
     # .docx it goes onto.
     - regex: '^\s*(?:please\s+)?(?:add|append|insert|put)\s+.+\s+(?:to|onto|at the end of|at the bottom of|in|into)\s+(?:the\s+)?\S*\.docx\b'
+  anti_triggers:
+    # 1.2.0 (golden v28): an edit in place is never an append. A request that opens with
+    # replace/change/swap, or names the file first and then one of them, is docx.replace_text's;
+    # "in notes.docx change X to Y" reached this capability at 0.850 by meaning alone.
+    - regex: '^\s*(?:please\s+)?(?:in\s+(?:the\s+)?\S*\.docx,?\s+(?:please\s+)?)?(?:replace|change|swap)\b'
   anti_examples:
     - replace colour with color in report.docx
     - create a word document from this text
