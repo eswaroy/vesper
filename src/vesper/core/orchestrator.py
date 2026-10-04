@@ -41,7 +41,7 @@ from vesper.core.model_registry import next_rung
 from vesper.core.persona import PERSONA
 from vesper.core.policy import DETERMINISTIC, ModelPolicy
 from vesper.core.provider_config import ProviderConfig
-from vesper.core.router import decide_route
+from vesper.core.router import RECALL_REASON, decide_route
 from vesper.core.shadow import ShadowRunner
 from vesper.jobs.queue import queueable, runs_as_job
 from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter, request_hash
@@ -818,6 +818,7 @@ def run_request(
     corpus: Any = None,
     offline: bool | None = None,
     facts: Any = None,
+    conversations: Any = None,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
 
@@ -984,10 +985,13 @@ def run_request(
     # `error` holds real failures only. Everything else a request can end as is an
     # outcome, and why it ended that way goes to `outcome_reason` (schema migration 4).
     reason: str | None = None
-    route = decide_route(resolution, words)
+    # A request about our conversations (past ones, or this one) is answered from them by rule
+    # (core/router.py, core/past.py); never for a preset firing or a "do it again".
+    route = decide_route(resolution, words, text if preset is None and repeat is None else None)
     if isinstance(repeat, str):
         route = RouteDecision(Route.CLARIFY, "asked to repeat, and it cannot be done as asked: "
                               "one question back, never a guess")  # fmt: skip
+    asks_the_past = route.reason == RECALL_REASON
     # Stage 7: the rules did not dispatch, so a model reads the request (core/interpreter.py).
     understood: Understood | None = None
     if (
@@ -997,6 +1001,7 @@ def run_request(
         and not dry_run
         and preset is None
         and repeat is None
+        and not asks_the_past
         and (sensitivity.level.value == "NORMAL" or _reads_locally(answerer))
         and resolution.verdict in (Verdict.NO_CAPABILITY, Verdict.CLARIFY, Verdict.MULTI_STEP)
         and _worth_reading(route, resolution, entry_point)
@@ -1309,9 +1314,20 @@ def run_request(
     elif route.route is Route.MODEL and dry_run:
         status = "dry_run"
         reason = "dry run: a model would answer this (" + route.reason + ")"
+    elif route.route is Route.MODEL and asks_the_past and _asks_about_this_session(text):
+        status = "answered"  # this conversation's own earlier questions, by a rule: no model
+        recall_reply = _session_recall(text, record, writer, store)
     elif route.route is Route.MODEL and facts is not None and _asks_what_is_remembered(text):
         status = "answered"  # by a rule over the fact store: no model
         recall_reply = _recall(facts, record)
+    elif route.route is Route.MODEL and asks_the_past:
+        # About our past conversations: answered from them only, on this machine, or "not
+        # found"; never a model's guess about the past (core/past.py).
+        status = "answered"
+        recall_reply = _recall_past(
+            text, vector, record, conversations, answerer, egress_gate, store, writer,
+            entry_point, extra_rows,
+        )  # fmt: skip
     elif (
         route.route is Route.MODEL
         and answerer is not None
@@ -1526,6 +1542,83 @@ def _ground(
     record.output_hash = hashlib.sha256(shown.encode("utf-8")).hexdigest()
     record.plan_json = {"corpus": {"sources": [hit.chunk_id for hit in found.sources]}}
     return found
+
+
+def _asks_about_this_session(text: str) -> bool:
+    from vesper.core.past import asks_about_this_session
+
+    return asks_about_this_session(text)
+
+
+def _session_recall(text: str, record: TraceRecord, writer: Any, store: TraceStore) -> str:
+    """Answer "what was my first question?" from this session's own rows, by a rule."""
+    from vesper.core.past import session_answer
+
+    if writer is not None:
+        writer.flush()  # the turns just before this one may still be queued for writing
+    turns = [t for t in store.session_turns(record.session_id or record.id) if t["id"] != record.id]
+    reply = session_answer(text, turns)
+    record.executed = "past.session"
+    record.decision_detail["past"] = {"session_turns": len(turns), "rule": "this conversation"}
+    record.decision_detail["route_reason"] = "about this conversation: its own earlier questions"
+    record.plan_json = {"past": {"session_turns": len(turns)}}  # never served by the cache
+    record.output_text = record.output_preview = reply
+    record.output_hash = hashlib.sha256(reply.encode("utf-8")).hexdigest()
+    return reply
+
+
+def _recall_past(
+    text: str, vector: Any, record: TraceRecord, conversations: Any, answerer: Any,
+    gate: EgressGate, store: TraceStore, writer: Any, entry_point: str, rows: list[TraceRecord],
+) -> str:  # fmt: skip
+    """Stage 13 for a question about the past: the past conversations, the local model only.
+    The row keeps ids and distances (``decision_detail.past``), never a past turn's words in a
+    column other than the answer itself; ``plan_json.past`` keeps it out of the answer cache."""
+    from vesper.core import past
+    from vesper.core.model_registry import ladder
+
+    caught_up = 0
+    if conversations is not None:
+        stage = time.perf_counter()
+        try:
+            if writer is not None:
+                writer.flush()  # this session's turns, so "what did I ask earlier today" finds them
+            caught_up = conversations.catch_up(store._conn(), gate)  # noqa: SLF001 - read-only
+        except Exception:  # noqa: BLE001, S110 - an index that cannot catch up is searched as it is
+            pass
+        record.add_stage_latency("13_past_catch_up", (time.perf_counter() - stage) * 1000)
+    providers = (answerer.providers or ladder()) if answerer is not None else []
+    try:
+        found = past.recall(
+            text, vector, conversations, providers=providers,
+            runtime_for=lambda rungs: _model_runtime(answerer, gate, store, rungs),
+            preamble=PERSONA, spoken=SPOKEN_ANSWER if _spoken(entry_point) else None,
+        )  # fmt: skip
+    except Exception as error:  # noqa: BLE001 - said plainly, never a guess about the past
+        record.decision_detail["past"] = {"error": type(error).__name__}
+        found = past.PastAnswer("failed", "I couldn't search our past conversations just now.")
+    else:
+        record.decision_detail["past"] = found.as_trace_detail() | {"caught_up": caught_up}
+    record.add_stage_latency("13_past", found.duration_ms)
+    record.decision_detail["route_reason"] = "about our past conversations: answered from them"
+    grounded_call = getattr(found.grounded, "call", None)
+    if grounded_call is not None:
+        rows.extend(model_call_records(
+            record, executed=f"past@{past.PROMPT_VERSION}", call=grounded_call,
+            duration_ms=found.grounded.duration_ms,
+            params={"turns": len(found.grounded.assembled.used) if found.grounded.assembled
+                    else 0, "status": found.grounded.status},
+        ))  # fmt: skip
+    if found.status == "answered":
+        config = grounded_call.result.config
+        record.executed, record.tier = config.executed_id, config.tier
+    else:
+        record.executed = "past.recall"  # a rule over the index: no model answered
+    hits = found.retrieval.hits if found.retrieval is not None else []
+    record.plan_json = {"past": {"turns": [hit.chunk_id for hit in hits]}}
+    record.output_text = record.output_preview = found.text
+    record.output_hash = hashlib.sha256(found.text.encode("utf-8")).hexdigest()
+    return found.text
 
 
 def _with_remembered(preamble: str, remembered: Sequence[str]) -> str:

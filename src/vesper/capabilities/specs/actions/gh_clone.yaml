@@ -6,12 +6,12 @@
 # Nothing in the repository is ever run, built or installed. Not in the starter twelve: the
 # owner's wish list places it (documents/capability-expansion.md).
 id: gh.clone
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 
 intent:
-  description: Clone a public GitHub repository into a folder you choose
+  description: Clone (download) a public GitHub repository into a folder you choose
   mood: instruction
   # Offered only when the request names an owner/name repository.
   needs: [repo]
@@ -22,11 +22,22 @@ intent:
     - make a local copy of the repo encode/httpx in my documents
     - clone github.com/pypa/pip into D:\code
     - get a clone of django/django in my documents folder
+    # 1.1.0 (2026-10-04, the owner's report: "vesper still can't download repos from
+    # GitHub"): "download" alone is too overloaded (hf.download, paper.download) to trigger
+    # on, but these phrasings are common and real; the embedding match still has them.
+    - download the repository tensorflow/tensorflow to my code folder
+    - download this github repo and save it in my documents
+    - download github.com/pallets/flask into D:\code
   # The verb followed directly by the repository ("clone psf/requests", "clone the github repo
   # psf/requests"): golden v17's first run found "delete my clone of psf/requests" firing a looser
   # rule that matched the noun. A deletion is never offered this capability at all.
   triggers:
     - regex: '\b(?:git\s+)?clone\s+(?:the\s+)?(?:github\s+)?(?:repo(?:sitory)?\s+)?(?:https?://)?(?:github\.com/)?[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*\b'
+    # 1.1.0: "download", only when paired with a repo-flavoured word ("repo"/"repository"/
+    # "github") or an explicit github.com address — never a bare "download owner/name",
+    # which is exactly as plausibly a Hugging Face model (hf.download's own territory).
+    - regex: '\bdownload\b.{0,40}\b(?:repo(?:sitory)?|github)\b.{0,40}(?:https?://)?(?:github\.com/)?[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*\b'
+    - regex: '\bdownload\b.{0,60}(?:https?://)?github\.com/[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*\b'
   anti_triggers:
     - regex: '\b(?:delete|remove|erase|uninstall|trash)\b'
   anti_examples:
@@ -34,6 +45,7 @@ intent:
     - search github for markdown editors
     - how do I clone a git repository
     - download the model BAAI/bge-small-en-v1.5 from hugging face
+    - download the paper arxiv 1706.03762 and save it to my downloads
     - install the package requests
     - run the tests of psf/requests
 

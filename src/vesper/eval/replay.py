@@ -148,7 +148,7 @@ def replay(
             vector, source = list(embedder.embed([text])[0]), "embedded"
         sensitivity = Sensitivity(row["sensitivity"]) if row.get("sensitivity") else None
         resolution = resolver.resolve(text, vector, sensitivity=sensitivity)
-        route = decide_route(resolution, classify(text))
+        route = decide_route(resolution, classify(text), text)
         now = Decision(
             str(resolution.verdict),
             str(route.route),

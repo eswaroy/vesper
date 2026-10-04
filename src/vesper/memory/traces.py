@@ -619,6 +619,22 @@ class TraceStore:
         )
         return [_decode(row) for row in rows]
 
+    def session_turns(self, session_id: str, limit: int = 200) -> list[dict[str, Any]]:
+        """Every request of a live session, oldest first: what "my first question" and "what
+        did I just ask" read (``core/past.py``). Unlike ``session_requests``, plain questions and
+        chat count too; never imported history or a shadow."""
+        rows = (
+            self._conn()
+            .execute(
+                "SELECT id, ts, raw_text FROM traces WHERE session_id = ? AND parent_id IS NULL "
+                "AND is_bootstrap = 0 AND is_shadow = 0 AND raw_text IS NOT NULL "
+                "ORDER BY ts LIMIT ?",
+                (session_id, limit),
+            )
+            .fetchall()
+        )
+        return [dict(row) for row in rows]
+
     def delivered_copies(self, parent_ids: Sequence[str]) -> dict[str, list[tuple[str, str]]]:
         """{request id: [(folder, file name), ...]}: the copies ``--out`` made, which are what
         the person has (``workspace.deliver`` child rows that did not fail)."""

@@ -17,6 +17,7 @@ from vesper.capabilities.registry import Registry
 from vesper.core.binaries import resolve_binary
 from vesper.core.executor import Executor
 from vesper.core.orchestrator import run_job, run_request
+from vesper.core.resolver import Resolver, Verdict
 from vesper.jobs.queue import JobStore
 from vesper.memory.traces import TraceStore, TraceWriter
 from vesper.safety.redaction import Redactor
@@ -244,3 +245,33 @@ def test_a_clone_is_confirmed_queued_and_applied_by_the_worker(registry, folder,
         assert (folder / "Hello-World" / ".git").is_dir()
         journal.undo(outcome.trace_id)
     assert not (folder / "Hello-World").exists()
+
+
+# ------------------------------------------------------------------ "download", not only "clone"
+# 1.1.0 (2026-10-04, the owner's report: "vesper still can't download repos from GitHub"):
+# "clone" alone always triggered; "download" needed a repo-flavoured word or a github.com
+# address, since a bare "download owner/name" is exactly as plausibly a Hugging Face model.
+@pytest.mark.parametrize(
+    "text",
+    [
+        "download the repository tensorflow/tensorflow to my code folder",
+        "download github.com/pallets/flask into D:\\code",
+        "download this github repo pallets/flask and save it in my documents",
+    ],
+)
+def test_download_phrasing_dispatches_to_clone(registry, text):
+    resolution = Resolver(registry).resolve(text, RealisticEmbedder().embed([text])[0])
+    assert resolution.verdict is Verdict.DISPATCH and resolution.capability.id == "gh.clone"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "download the model BAAI/bge-small-en-v1.5 from hugging face",
+        "download sentence-transformers/all-MiniLM-L6-v2",
+        "download arxiv paper 1706.03762 and save it to my downloads",
+    ],
+)
+def test_download_phrasing_never_misroutes_to_clone(registry, text):
+    resolution = Resolver(registry).resolve(text, RealisticEmbedder().embed([text])[0])
+    assert resolution.capability is None or resolution.capability.id != "gh.clone"

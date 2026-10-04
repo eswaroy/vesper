@@ -154,9 +154,14 @@ def answer(
     runtime_for: Callable[[Sequence[Any]], Any],
     preamble: str | None = None,
     spoken: str | None = None,
+    instructions: str | None = None,
+    excerpts_label: str | None = None,
+    not_found: str = NOT_FOUND,
 ) -> GroundedAnswer:
     """One verified answer from the excerpts. ``runtime_for(ladder)`` builds the model runtime
-    (governor, breaker, egress gate) for the rungs chosen here."""
+    (governor, breaker, egress gate) for the rungs chosen here. ``instructions``,
+    ``excerpts_label`` and ``not_found`` are the past conversations' own (``core/past.py``);
+    left out, the files' prompt is used, unchanged."""
     started = time.perf_counter()
     hits = grounding.retrieval.hits
     local = [p for p in providers if p.tier is Tier.LOCAL]
@@ -165,7 +170,12 @@ def answer(
     # machine, with every excerpt. Otherwise the ladder, with the excerpts that may leave.
     on_machine = bool(local) and (not off or (bool(hits) and not may_leave(hits[0])))
     system = "\n\n".join(part for part in (preamble, spoken) if part) or None
-    built = assemble(text, hits, off_machine=not on_machine, system_preamble=system)
+    wording: dict[str, str] = {}
+    if instructions is not None:
+        wording["instructions"] = instructions
+    if excerpts_label is not None:
+        wording["excerpts_label"] = excerpts_label
+    built = assemble(text, hits, off_machine=not on_machine, system_preamble=system, **wording)
     notes = list(built.notes)
     if not built.used:
         notes.append("no excerpt could be shown to an available model")
@@ -178,7 +188,7 @@ def answer(
         from vesper.core.cascade import Check
 
         cleaned = output.strip()
-        problems = citation_problems(cleaned, used)
+        problems = citation_problems(cleaned, used, not_found)
         if problems:
             return Check(False, "; ".join(problems), repairable=True)
         return Check(True, "every citation names an excerpt given", value=cleaned)
