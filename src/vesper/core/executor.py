@@ -432,7 +432,19 @@ class Executor:
                 verification.passed, verification.diagnosis(), verification.repairable, result
             )
 
-        call = self.models.complete(handler.messages(params), check, max_tokens=handler.max_tokens)
+        models = self.models
+        if getattr(handler, "reads_images", False):
+            # Only a rung that reads images is asked (provider_config.accepts_images); the others
+            # are left out rather than refused one by one (a refusal would open their breaker).
+            seeing = [p for p in models.ladder if getattr(p, "accepts_images", False)]
+            if not seeing:
+                return finish(
+                    ExecutionStatus.REFUSED,
+                    f"{spec.id} needs a model that reads images, and none is configured",
+                    clean=params,
+                )
+            models = replace(models, ladder=seeing)
+        call = models.complete(handler.messages(params), check, max_tokens=handler.max_tokens)
         if call.result is None:
             return finish(
                 ExecutionStatus.REFUSED, f"{spec.id} was not run: {call.refused}", clean=params

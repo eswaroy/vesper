@@ -63,6 +63,9 @@ class ProviderConfig:
     # What a call costs. A paid provider must state real prices before its first call: the
     # cost governor refuses a provider that is not free and has no prices (Phase 3).
     pricing: Pricing = FREE
+    # Whether the model reads an image in a message (Phase 5, passive image Q&A). Only a rung
+    # that says so is ever sent one; stream_chat refuses an image to any other.
+    accepts_images: bool = False
 
     def __post_init__(self) -> None:
         if not self.free_tier and self.pricing.free:
@@ -84,6 +87,8 @@ GEMINI = ProviderConfig(
     tier=Tier.HOSTED,
     max_sensitivity=Sensitivity.NORMAL,  # unpaid terms: used for training, human review
     free_tier=True,
+    # Reads an image in a message: checked live 2026-10-04 (Phase 5 handover 4.13).
+    accepts_images=True,
 )
 
 GROQ = ProviderConfig(
