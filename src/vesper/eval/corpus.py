@@ -138,13 +138,16 @@ def build(
     repo: Path, cache_dir: Path, embedder: Any, gate: Any, *, log: Callable[[str], None] = print
 ) -> Path:
     """The slice corpus (at the slice's pinned commit) for this embedder, indexed once, cached."""
+    from vesper.memory.corpus.chunkers import CHUNKER_VERSION
     from vesper.memory.corpus.indexer import Indexer
     from vesper.memory.corpus.store import CorpusStore
 
     commit = slice_commit()
     tree = tree_id(repo, commit)
     safe_model = re.sub(r"[^A-Za-z0-9_.-]+", "_", embedder.model_name)[:60]
-    store_path = cache_dir / f"{safe_model}-{tree}.sqlite"
+    # The readers' version is part of the key (Phase 5 review): a chunker change would
+    # otherwise be measured on the chunks the old readers made.
+    store_path = cache_dir / f"{safe_model}-{tree}-c{CHUNKER_VERSION}.sqlite"
     source = cache_dir / f"src-{tree}"
     if not source.is_dir():
         log(f"writing the slice's files at {commit} ({tree}) ...")

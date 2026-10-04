@@ -21,19 +21,48 @@ The run's numbers (counts and per-stage milliseconds, never a path or a word of 
 the ``IndexReport``, which the caller writes to the trace store.
 """
 
+import contextlib
 import hashlib
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
 from vesper.core.enums import Sensitivity
 from vesper.memory.corpus import chunkers, sources
-from vesper.memory.corpus.store import CorpusStore, StoredChunk
+from vesper.memory.corpus.store import CorpusError, CorpusStore, StoredChunk
 
 EMBED_BATCH = 64  # chunks per embedding call: per-chunk calls are ten times slower (skill s4)
+UNOPENED = "could not be opened (in use or no access)"  # tried again on the next run
 _ORDER = (Sensitivity.NORMAL, Sensitivity.HIGH, Sensitivity.CRITICAL)
+
+
+class IndexBusy(CorpusError):
+    """Another index run holds the corpus (the nightly trigger, or another window)."""
+
+
+@contextlib.contextmanager
+def index_lock(store_path: Path) -> Iterator[None]:
+    """One index run at a time, across processes (Phase 5 review: the tray's nightly trigger
+    and a `vesper corpus index` could both be writing). An empty SQLite file beside the store,
+    held with an exclusive transaction: a second run is refused at once, and the operating
+    system releases the lock if a process dies. Readers of the corpus are never blocked."""
+    import sqlite3  # an empty lock file, never the corpus or its key
+
+    lock = Path(store_path).with_name(Path(store_path).name + ".lock")
+    conn = sqlite3.connect(lock, timeout=0, isolation_level=None)
+    try:
+        try:
+            conn.execute("BEGIN EXCLUSIVE")
+        except sqlite3.OperationalError:
+            raise IndexBusy(
+                "another index run is going (the nightly reindex, or another window): "
+                "try again when it finishes"
+            ) from None
+        yield
+    finally:
+        conn.close()  # ends the transaction: the lock is released
 
 
 @dataclass(slots=True)
@@ -115,7 +144,12 @@ class Indexer:
         self._pending: list[_Pending] = []
         self.report = IndexReport()  # the run so far: what a Ctrl+C reports
 
-    def run(self, only: Path | None = None) -> IndexReport:
+    def run(self, only: Path | None = None, *, lock: bool = True) -> IndexReport:
+        """One run over every source (or ``only``). ``lock=False`` when the caller already
+        holds ``index_lock`` (it syncs the library under the same lock first)."""
+        if lock:
+            with index_lock(self.store.path):
+                return self.run(only, lock=False)
         started = time.perf_counter()
         report = self.report = IndexReport()
         self.store.use_embedder(self.embedder.model_name, self.embedder.dim)
@@ -195,7 +229,11 @@ class Indexer:
     def _candidate(self, item: sources.Candidate, source_id: int, report: IndexReport) -> None:
         path = str(item.path)
         row = self.store.file(path)
-        if row is not None and row.mtime_ns == item.mtime_ns and row.size == item.size:
+        # Unchanged means read before and nothing to try again (Phase 5 review): a file that was
+        # skipped may be readable now (an exclusion lifted, a .gitignore changed, a cloud file
+        # downloaded), and one that could not be opened (in use) is tried again.
+        settled = row is not None and row.status != "skipped" and row.reason != UNOPENED
+        if settled and row.mtime_ns == item.mtime_ns and row.size == item.size:
             report.unchanged += 1
             return
         stage = time.perf_counter()
@@ -203,7 +241,7 @@ class Indexer:
             digest = _sha256(item.path)
         except OSError:
             report.add_stage("hash", stage)
-            self._failed(item, source_id, None, "could not be opened (in use or no access)", report)
+            self._failed(item, source_id, None, UNOPENED, report)
             return
         report.add_stage("hash", stage)
         if row is not None and row.sha256 == digest and row.status != "skipped":

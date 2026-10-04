@@ -32,8 +32,9 @@ from pathlib import Path
 from typing import Any
 
 # Bumped whenever a reader or a boundary changes: the next index run re-reads every file (an
-# unchanged chunk's text still reuses its vector). 1: first build; 2: byte-order marks (UTF-16).
-CHUNKER_VERSION = 2
+# unchanged chunk's text still reuses its vector). 1: first build; 2: byte-order marks (UTF-16);
+# 3: long code split at lines, not sentences, and exact line numbers (Phase 5 review).
+CHUNKER_VERSION = 3
 MAX_CHARS = 1_500  # ~375 tokens: inside bge-small's 512 with the title, and one idea long
 MAX_SHEET_ROWS = 5_000  # rows read per sheet: past it a sheet is data, said in the last chunk
 SEPARATOR = " > "
@@ -127,6 +128,42 @@ def _by_words(text: str, limit: int) -> list[str]:
     return parts
 
 
+def pack_code(text: str, limit: int = MAX_CHARS) -> list[str]:
+    """Code up to ``limit`` characters a piece, split **between lines** (Phase 5 review: the
+    prose packer split long code at sentence ends and joined it with spaces, so an excerpt lost
+    its line structure); a single line longer than ``limit`` is split at words."""
+    if len(text) <= limit:
+        return [text]
+    out: list[str] = []
+    current: list[str] = []
+    size = 0
+    for line in text.splitlines():
+        parts = [line] if len(line) <= limit else _by_words(line, limit)
+        for part in parts:
+            if current and size + len(part) + 1 > limit:
+                out.append("\n".join(current).strip("\n"))
+                current, size = [], 0
+            current.append(part)
+            size += len(part) + 1
+    if current:
+        out.append("\n".join(current).strip("\n"))
+    return [piece for piece in out if piece.strip()]
+
+
+def _blocks(text: str) -> Iterator[tuple[int, str]]:
+    """The text's blank-line-separated blocks, each with the line it starts on (exact: a
+    separator may be several blank lines, or carry spaces)."""
+    position = 0
+    for match in [*_BLANK.finditer(text), None]:
+        end = match.start() if match is not None else len(text)
+        block = text[position:end]
+        if block.strip():
+            leading = len(block) - len(block.lstrip("\r\n"))
+            yield text.count("\n", 0, position + leading) + 1, block.strip("\r\n")
+        if match is not None:
+            position = match.end()
+
+
 def _sections_to_pieces(
     sections: list[tuple[tuple[str, ...], list[str]]], chunk_type: str
 ) -> Iterator[Piece]:
@@ -196,12 +233,7 @@ def _markdown(path: Path) -> Iterator[Piece]:
 
 def _text(path: Path) -> Iterator[Piece]:
     text = read_text(path)
-    line = 1
-    paragraphs: list[tuple[int, str]] = []
-    for block in _BLANK.split(text):
-        if block.strip():
-            paragraphs.append((line, block))
-        line += block.count("\n") + 2
+    paragraphs = list(_blocks(text))
     current: list[str] = []
     start = 1
     size = 0
@@ -238,12 +270,12 @@ def _python(path: Path) -> Iterator[Piece]:
         if isinstance(node, ast.ClassDef) and len(segment) > MAX_CHARS:
             yield from _class_by_method(node, lines)
             continue
-        for part in pack([segment]) if len(segment) > MAX_CHARS else [segment]:
+        for part in pack_code(segment):
             yield Piece((node.name,), part, "code", {"symbol": node.name, "line": start})
     rest = [line for number, line in enumerate(lines, start=1) if number not in covered]
     module_text = "\n".join(rest).strip()  # the docstring, imports and constants
     if module_text:
-        for part in pack(_BLANK.split(module_text)):
+        for part in pack_code(module_text):
             yield Piece(("module",), part, "code", {"symbol": "<module>", "line": 1})
 
 
@@ -251,14 +283,15 @@ def _class_by_method(node: ast.ClassDef, lines: list[str]) -> Iterator[Piece]:
     methods = [n for n in node.body if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)]
     first_method = min((m.lineno for m in methods), default=node.end_lineno or node.lineno)
     header = "\n".join(lines[node.lineno - 1 : first_method - 1]).rstrip()
-    yield Piece((node.name,), pack([header])[0] if header else f"class {node.name}", "code",
-                {"symbol": node.name, "line": node.lineno})  # fmt: skip
+    # Every part of a long header (a class's docstring and fields), not only the first.
+    for part in pack_code(header) if header else [f"class {node.name}"]:
+        yield Piece((node.name,), part, "code", {"symbol": node.name, "line": node.lineno})
     for method in methods:
         start = min([method.lineno, *(d.lineno for d in method.decorator_list)])
         end = method.end_lineno or method.lineno
         segment = "\n".join(lines[start - 1 : end])
         symbol = f"{node.name}.{method.name}"
-        for part in pack([segment]) if len(segment) > MAX_CHARS else [segment]:
+        for part in pack_code(segment):
             yield Piece((symbol,), part, "code", {"symbol": symbol, "line": start})
 
 
@@ -267,25 +300,24 @@ def _code(path: Path) -> Iterator[Piece]:
 
 
 def _code_blocks(text: str) -> Iterator[Piece]:
-    line = 1
     current: list[str] = []
     start = 1
     size = 0
-    for block in _BLANK.split(text):
-        if block.strip():
-            if current and size + len(block) > MAX_CHARS:
-                yield from _emit_code(current, start)
-                current, size = [], 0
-            if not current:
-                start = line
-            current.append(block)
-            size += len(block) + 2
-        line += block.count("\n") + 2
+    for line, block in _blocks(text):
+        if current and size + len(block) > MAX_CHARS:
+            yield from _emit_code(current, start)
+            current, size = [], 0
+        if not current:
+            start = line
+        current.append(block)
+        size += len(block) + 2
     yield from _emit_code(current, start)
 
 
 def _emit_code(blocks: list[str], start: int) -> Iterator[Piece]:
-    for part in pack(blocks):
+    if not blocks:
+        return
+    for part in pack_code("\n\n".join(blocks)):
         yield Piece((f"line {start}",), part, "code", {"line": start})
 
 
