@@ -100,7 +100,12 @@
 # Version 24 (2026-10-04, Phase 5, Revision 5): image.ask, passive image Q&A. Two dispatch
 # entries and two negatives (converting an image: a wish; what a file format is: a model's).
 # Written before the run. Nothing earlier changed. Not like-for-like with 23.
-version: 24
+# Version 25 (2026-10-04, the review of the unreviewed Phase 4 commits): app.forget and
+# app.allow need the command's whole object to be one application. Two negatives where an
+# application's name sits inside the object (the word count; an Excel chart): an
+# instruction nothing does, never forgetting or allowing Word or Excel. Written before the
+# run. Nothing earlier changed. Not like-for-like with 24.
+version: 25
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -1515,3 +1520,15 @@ Hire two engineers.
     request: what is the difference between a png and a jpeg file
     expect: {verdict: no_capability, route: model}
     provenance: phase-5-image
+
+  - id: neg-71
+    request: forget about the word count
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-4-review
+    note: Word is named inside the object, not as it; app.forget must not offer to forget Word.
+
+  - id: neg-72
+    request: add the excel chart back
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-4-review
+    note: Excel is named inside the object; app.allow must not offer to allow Excel again.

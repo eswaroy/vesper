@@ -81,8 +81,8 @@ SCHEMA_FORMATS = frozenset({"file-path", "dir-path", "glob", "url", "date", "dur
 # "named", "for" and the like. `url_in_request` is one web address written out (inferred
 # from `format: url`); two are a question. `paper_in_request` names one paper: an arXiv id or
 # address, a DOI, or a PDF's address. `app_name_in_request` is an installed application named
-# anywhere in the words, matched like a choice but against the live catalog (app.open,
-# app.forget), never a closed enum — a name nothing installs is refused later, by the plan.
+# anywhere in the words, matched like a choice but against the live catalog (app.open),
+# never a closed enum — a name nothing installs is refused later, by the plan.
 SCHEMA_SOURCES = frozenset(
     {
         "request_text",
@@ -113,6 +113,7 @@ SCHEMA_SOURCES = frozenset(
         "sheet_in_request",  # "on sheet Budget", "in the Sales tab"
         "value_in_request",  # what to put in a cell: quoted, a formula, or after "to"
         "app_name_in_request",  # an installed application, named anywhere: curated or live
+        "app_object_in_request",  # the whole object of "forget X" / "add X back": one application
         "fact_in_request",  # what to remember: everything after an explicit "remember that"
     }
 )
@@ -156,6 +157,7 @@ NEEDS_SOURCES = frozenset(
         "typed_text_in_request",
         "office_app_in_request",
         "app_name_in_request",
+        "app_object_in_request",  # app.forget, app.allow: the command's whole object
         "fact_in_request",  # memory.remember: only an explicit "remember that ..."
     }
 )

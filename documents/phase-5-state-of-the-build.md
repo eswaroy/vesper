@@ -25,14 +25,14 @@ What was found on 2026-10-03:
 
 **Goal** (plan section 36): it answers from the owner's own files, the thing no API can do.
 **Exit:** "what did I decide about X in that project" returns the right answer from the owner's
-own files. **Met (section 4b)**: live on the owner's real index, and measured on the slice: 23 of
-31 questions answered from the files with verified citations, 20 citing an excerpt that answers.
+own files. **Met (section 4b)**: live on the owner's real index, and measured on the pinned slice: 22 of
+31 questions answered from the files with verified citations, 18 citing an excerpt that answers.
 
 | # | Deliverable (plan section 36, Phase 5, with Revision 5) | Status |
 |---|---|---|
 | 1 | Personal corpus indexer: sources, structure-aware chunking, incremental (mtime + hash), the watcher | **done** (section 4.1) |
 | 2 | Cold index run, measured | **done** (section 4.2): the owner's approved folders, 4,174 chunks |
-| 3 | Local embeddings for the corpus (EmbeddingGemma-300M, Qwen3-Embedding-0.6B vs bge-small) | not started |
+| 3 | Local embeddings for the corpus (EmbeddingGemma-300M, Qwen3-Embedding-0.6B vs bge-small) | **measured, not admitted** (section 4.3): Qwen3-Embedding hybrid recall@1 64.5% (bge-small 48.4%) but 349 ms a question on this CPU and 56-59 ms on the GPU, which cannot also hold the local model; bge-small stays (decided 2026-10-04) |
 | 4 | Hybrid retrieval: FTS5 BM25 + sqlite-vec dense, RRF | **done** (section 4.4): recall@5 90.3% on the corpus slice |
 | 5 | Reranking (Qwen3-Reranker-0.6B; latency first) | **measured, not admitted** (section 4.5): +12.9 points recall@1, but a median 186 s per question on this CPU |
 | 6 | Context assembly: additive only, `local_only` by column read | **done** (section 4.6) |
@@ -197,6 +197,86 @@ by its byte-order mark (UTF-16 or UTF-8), and the chunkers carry a version
 (`CHUNKER_VERSION`), so a reader fix re-reads every file on the next run while unchanged text
 keeps its vector.
 
+### 4.3 Local embedders against bge-small (deliverable 3): measured, not admitted
+
+*Code: `eval/candidates.py` (`GemmaEmbedder`, `QwenEmbedder`: measurement only, each model file
+SHA-256-checked before loading, safetensors only, torch and transformers imported lazily and
+undeclared), `vesper eval --corpus --embedder embeddinggemma|qwen3-embedding`.*
+
+The owner's two downloaded candidates, each indexing the **pinned slice** (4.10: `49a9e89`'s
+tree, 1,975 chunks) from scratch and answering the same 31 questions. BM25 does not depend on
+the embedder, so its row is the same in every run.
+
+| Embedder | Mode | recall@1 | recall@5 | MRR@10 | not in the top 5 |
+|---|---|---|---|---|---|
+| bge-small-en-v1.5 (in use, 384-d) | dense | 41.9% | 80.6% | 0.567 | |
+| | **hybrid** | **48.4%** | **90.3%** | **0.646** | dec-22, code-03, code-05 |
+| EmbeddingGemma-300M (768-d) | dense | 67.7% | 90.3% | 0.763 | |
+| | **hybrid** | **51.6%** | **93.5%** | **0.704** | code-03, code-05 |
+| Qwen3-Embedding-0.6B (1024-d) | dense | 67.7% | 87.1% | 0.758 | |
+| | **hybrid** | **64.5%** | **96.8%** | **0.762** | code-05 |
+| (BM25 alone, any) | | 45.2% | 87.1% | 0.621 | |
+
+| Cost on this CPU (fp32 torch, 4 threads) | bge-small | EmbeddingGemma | Qwen3-Embedding |
+|---|---|---|---|
+| Indexing the slice | 271 s (battery), 7.3 chunks/s | 1,476 s (AC), 1.34 chunks/s | 5,865 s, **0.34 chunks/s** (battery for part of it, and the full test suite shared the CPU for 10 minutes; ~0.57/s alone on AC) |
+| The owner's 4,174-chunk index | 11.9 min measured on battery (4.2), ~6.5 min on AC | ~52 min, by its rate | **~2-3.4 h**, by its rates |
+| Embedding one question, p50 / p95 | 5.4 / 6.8 ms | 69 / 82 ms | **349-366 / 462-501 ms** |
+
+**What the numbers say.** Both candidates read meaning far better than bge-small (dense recall@1
+42% → 68%). Fused with BM25, Qwen keeps most of that (hybrid recall@1 64.5%, recall@5 96.8%:
+only `code-05` missed); EmbeddingGemma's dense lead is mostly lost in the fusion (51.6%), because
+reciprocal rank fusion weights both lists equally and BM25's rank 1 is often wrong (45.2%). The
+fusion's k is the paper's, deliberately not fitted. Qwen's hybrid is about what the reranker gave
+bge-small (4.5: 61.3% / 93.5%), at 1/500th of its cost per question. **31 questions is a small
+sample**: Qwen's +16 points at rank 1 is 5 more questions answered first, so it shows a
+direction, not a precise size. There is no held-out slice.
+
+**Recommendation (the owner decides; nothing is switched):** keep bge-small in use for now.
+**Qwen3-Embedding-0.6B is the one to adopt, and only by a faster route**, because on this CPU it
+costs 349 ms on every grounded question (the request's own bge-small vector cannot be reused
+with another model's corpus, so the question is embedded twice) and 2-3 hours to rebuild the
+owner's index. Before any switch:
+
+1. Serve it from a GGUF through the llama.cpp server vesper already runs on the GPU
+   (`llama-server --embedding`; the owner would download a GGUF of it, pinned by SHA-256), and
+   measure query time and indexing rate there. A target worth meeting: a question embedded in
+   under 50 ms, the index rebuilt in under 30 minutes.
+2. Re-run this slice with that route, which must give the same recall as here (a quantisation
+   can lose it).
+3. Refit the retrieval-necessity gate (4.7): its distances (0.25, and 0.35 with an own-work cue)
+   were fitted on bge-small's scale and mean nothing under another model.
+4. Then the owner's yes, and `corpus.use_embedder` re-embeds everything once.
+
+EmbeddingGemma is not recommended: a smaller gain once fused, a 13x slower question than
+bge-small, and the Gemma Terms of Use carry use restrictions that Qwen3-Embedding's Apache 2.0
+licence does not.
+
+**The GPU route, measured, and the decision (2026-10-04; the owner delegated it: "whichever is
+good for the system and vesper").** Qwen's own `Qwen3-Embedding-0.6B-Q8_0.gguf` (639 MB, SHA-256
+`06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439`, matching the Hub's) in
+`models/qwen3-embed-gguf-local/` (local only), served by vesper's own `llama-server` b11371
+(`--embedding --pooling last`, the end token appended as Qwen's card says), against the targets
+written above **before** measuring; the slice's own questions and chunks, AC power:
+
+| Route | A question, p50 / p95 | Chunks/s (4,174 chunks) | Card memory |
+|---|---|---|---|
+| GPU, context 8192, batch 2048 | 59.0 / 74.3 ms | 2.22 (~31 min) | 1,883 MiB (92% of the card) |
+| GPU, lean: context 2048, batch 512, flash attention | 56.5 / 72.1 ms | 2.34 (~30 min) | 1,193 MiB (58%) |
+| CPU (3 threads) | 239.4 / 274.2 ms | 0.53 (~130 min) | none |
+| target | **< 50 ms** | **>= 2.3 (< 30 min)** | |
+
+Its vectors are the model's: cosine with the torch measurement's 0.993-0.996 (GPU and CPU, 20
+chunks), so the 64.5% recall would hold. **Decision: not adopted; bge-small stays.** The GPU
+route misses the question target (56-59 ms) and only ties the rebuild target. Decisively, the
+2 GB card cannot hold it **and** the local model at once (1,193 MiB + at least 1,261 MiB for the
+smallest local quantisation, against the 80% limit `local_llm.Limits` enforces), and grounded
+answers over the owner's Documents folder, which is local-only, are answered by that local
+model: an embedding server on the card would push every such answer onto the CPU (11 s instead
+of 4.4 s per 786-token prompt) or swap two models per question. The CPU route is no faster than
+torch's. Revisit with a larger GPU, or if a smaller embedder with Qwen's quality appears; the
+GGUF stays in `models/` for that.
+
 ### 4.4 Hybrid retrieval and the corpus slice (deliverable 4)
 
 *Code: `memory/corpus/retrieve.py` (`Retriever`, `Hit`, `Retrieval`, `bm25_query`),
@@ -340,6 +420,27 @@ first query, the answer 1.3 s).
 Not answered from an answering excerpt: dec-03, dec-04, dec-08, dec-11, dec-19, dec-22, dec-23,
 code-02, code-03, code-05, code-06 (eight kept out by the gate, three answered from a nearby
 excerpt). The gate is the limit, then retrieval's rank 1 (the reranker would help: 4.5).
+
+**The clean record, on the pinned tree (2026-10-04, 07:15-07:20, AC).** The run above used
+`af20e1d`'s tree (1,998 chunks), before the slice was pinned (4.10). Re-run on `49a9e89`'s tree
+(1,975 chunks), the same command:
+
+| | unpinned (`af20e1d`) | **pinned (`49a9e89`)** |
+|---|---|---|
+| gate let through (of 31) | 23 | **23** |
+| answered from the files, citations verified | 23 | **22** (1 said "not in your files") |
+| citing an excerpt that holds the answer | 20 | **18** |
+| answer text holding the exact facts | 16 | **14** |
+| general questions answered from the files (of 5) | 0 | **0** |
+| failed | 0 | **0** |
+| time when the files were asked, p50 / p95 | 1.0 / 1.3 s | **1.16 / 1.65 s** |
+
+Retrieval was identical (hybrid recall@5 90.3% on both); the gate let the same 23 through. The
+difference is the free-tier model's answers from run to run: `dec-05` and `dec-20` were now
+answered from a nearby excerpt rather than the answering one. **The pinned numbers are the record**:
+the exit holds (22 of 31 answered from the files with verified citations, 18 from the excerpt that
+answers, none of the 5 general questions), and the variance between two runs is about 2 questions
+in 31, the size of difference no single run can resolve.
 
 ### 4.8 Offline mode (deliverable 8)
 
@@ -579,26 +680,101 @@ impossible rather than guessed at. Tier 4 (acting from pixels) stays banned.
   covered window is read as drawn, not what lies on top of it), with every Win32 handle typed
   (the shared `windll` functions return a 32-bit int by default, which could cut a 64-bit handle).
 
-**Measured** (2026-10-04, AC, with the Qwen3-Embedding measurement using the CPU at the same
-time, so these are upper bounds):
+**Measured** (2026-10-04, AC; the two rendered images `ocr_window.png`, 978x550, and
+`ocr_page.png`, 827x1170, nothing of the owner's):
 
 | What | Result |
 |---|---|
 | A window rendered for the test (menu, tabs, buttons, 15 known words) | 13 of 15 words read (it missed "Save" and "Cancel", small text in outlined buttons) |
 | A page of the repository's fixture PDF at 100 dpi | 12 of 12 known words |
-| Recognition alone (inside PowerShell) | ~150 ms an image |
-| End to end (`read_lines`, PowerShell starting included) | 1.8-2.1 s |
-| `capture` of a real 1299x726 window | 876 ms the first time (numpy and PyMuPDF imported), then 118-169 ms |
+| Recognition alone (inside PowerShell) | 79-98 ms an image |
+| **End to end** (`read_lines`, PowerShell starting included), the CPU otherwise idle | **315-502 ms** (3 runs each image; the first is the slowest) |
+| End to end while the Qwen3-Embedding run held the CPU (first measurement, committed in `55cdad5`) | 1.8-2.1 s: an upper bound, not the number (mistake 17) |
+| `capture` of a real 1299x726 window (Qwen running) | 876 ms the first time (numpy and PyMuPDF imported), then 118-169 ms |
 | A real window, captured and read | 13-14 lines (content not printed, stored or sent) |
 
-Almost all of the cost is Windows PowerShell starting. That is acceptable for a fallback that
-runs only when a window has no named control, after the person asked about it; it is never on
-the always-run path. Granite-Docling-258M is compared on the same two images in section 4.3,
-after the embedding measurement stops using the CPU.
+Most of the cost is Windows PowerShell starting. That is fine for a fallback that runs only when
+a window has no named control, after the person asked about it; it is never on the always-run
+path. Granite-Docling-258M is compared on the same two images below.
+
+**Granite-Docling-258M, the plan's candidate, on the same two images** (2026-10-04, AC, the CPU
+otherwise idle; the owner's download, SHA-256-checked before loading; transformers 5.18, fp32,
+4 threads, greedy; `scratchpad` scripts, measurement only, nothing built):
+
+| | Windows OCR | Granite-Docling-258M (CPU) |
+|---|---|---|
+| Window image | 13/15 words, 315-502 ms | 877 input tokens; **14.8 s to the first token**, then 0.97 s a token |
+| Page image | 12/12 words, 315-346 ms | 878 input tokens; **13.4 s to the first token**, then 1.11 s a token |
+| A whole read | under half a second | a full read of the window ran **31 minutes without finishing** (cap 1,024 tokens) and was stopped; 1,024 tokens at the measured rate is 17-19 min, and the rate falls as the output grows |
+
+**Words found by Granite: not measured**, because no read finished in a usable time, and a number
+from a truncated output would mislead. Its output format (DocTags) also attaches `<loc_...>`
+coordinates to what it reads (its card); vesper's Windows script prints none, and a Granite
+engine would have to strip them before anything else saw the text. **Decision: Windows OCR stays
+the engine; Granite is not built.** On this CPU its first token alone comes 30-45 times later than
+Windows' whole answer, and a whole read is over 4,000 times slower, for no measured gain. It could be measured again only on a GPU route (llama.cpp's multimodal server with a GGUF
+of it), and for documents, its purpose, not for a screen fallback.
 
 **What this unblocks, not built**: the `screenshots.new_file` trigger (Phase 4's planned starter)
 and OCR of scanned PDFs (for the corpus and for `pdf.index_and_rename`'s untitled ones) could use
 the same engine. Each is a new decision with its own measurement; none is switched on here.
+
+### 4.15 The review of the three unreviewed Phase 4 commits (2026-10-04, the owner's request)
+
+`1b67fa1`, `bfa8bc7` and `88f8801` reached `origin` only as `phase-5`'s ancestors, never
+through a pull request (section 1). Each was read line by line and its claims re-checked on this
+machine. Found, fixed and tested (one commit):
+
+| Commit | Found | Fixed |
+|---|---|---|
+| `1b67fa1` | "what can you do" was matched by its opening words only: "what can you do with report.pdf" got the canned summary instead of being read | The rule is the whole request, with only a short courtesy after it ("for me", ", vesper") |
+| `1b67fa1` | The schemeless address rule read `gist.github.com/user/<id>`, `docs.github.com/en/...`, `huggingface.co/datasets/owner/name` and `github.com/orgs/x/...` as repositories | The domain must stand on its own (no subdomain before it) and a reserved first segment is not an owner |
+| `1b67fa1` | The capability summary predates Phase 5: it never said vesper answers from your files, reads a calendar, remembers or reads a picture | Four categories added |
+| `bfa8bc7` | **`intent.needs` is checked on every request**, and `app.forget`/`app.allow` read the app catalog for it: the first request after the 5-minute cache expired paid the whole Start Menu scan, **252 ms measured, on the always-run path** (invariant 5) | A catalog that exists is never rescanned on a request: an old one is answered at once (32.5 ms the first read, then memoised by file time: 0.08 ms) and refreshed in a background thread (COM initialised for that thread). Only a machine with no catalog at all scans while it waits (1.27 s, once) |
+| `bfa8bc7` | **Wrong dispatches the golden set did not cover**: "forget about the word count" dispatched `app.forget` (forget Word) and "add the excel chart back" dispatched `app.allow`, because a catalog name anywhere in the words satisfied the needs; this machine's catalog also holds ordinary words as names (Access, Code, Docs, Slides, Store) | New rule-only source `app_object_in_request`: the application must be the command's **whole object** ("forget about X", "add X back", "let vesper open X again", "don't let vesper open X anymore"), resolved exactly, else nothing is offered. `app.forget`/`app.allow` 1.1.0. Shown dispatching wrongly with the old source, then not: golden set v25 (`neg-71`, `neg-72`) |
+| `bfa8bc7` | **53 of this machine's 166 applications** are Start Menu shortcuts with their own arguments (browsers' web apps: Docs, Sheets, Gmail are `chrome_proxy.exe --app-id=...`); only the bare executable was kept, so "open docs" would have opened an empty browser window | Such a shortcut is kept and launched as the shortcut, as the Start menu does; it is refused as the application to open a file with |
+| `bfa8bc7` | Uninstallers ("Uninstall Python", `unins000.exe`) were applications `app.open` would start by name | Left out of the catalog |
+| `bfa8bc7` | The forgotten list and the catalog were written in place: a crash mid-write read back as empty, and every forgotten application would silently be openable again | Both written atomically (a temporary file, then one rename); a test crashes the rename and finds the old list whole |
+| `bfa8bc7` | COM objects were released after `CoUninitialize` ("Win32 exception occurred releasing IUnknown") | The shortcut reading runs in its own frame, released before COM is uninitialised |
+| `88f8801` | Three test comments still carried the wrong date 2026-10-05 | Corrected (the calendar fixture's 2026-10-05 week and the daily-use windows are real dates and stay) |
+
+**Golden set v25** (written before the run): 207 entries, routing 87.4%, false dispatch 0.0%,
+route accuracy 85.0%, 0 wrong. pytest 2,863 passed, 4 skipped.
+
+### 4.16 The Phase 5 audit (2026-10-04, the owner's request: "make vesper the best in Phase 5")
+
+Every Phase 5 module was read again, line by line, for bugs, privacy, robustness and cost; each
+finding below was reproduced or measured before it was fixed, and each fix has a test
+(`test_corpus_review.py` and additions to the calendar, library, facts and image tests).
+
+| Where | Found | Fixed |
+|---|---|---|
+| Walker | **The owner's git-excluded `documents/local-models-analysis.md` was in the index**: 23 chunks, not local-only, so an excerpt could have gone to a hosted model. The walker read `.gitignore` files only from the source down, never the repository's root `.gitignore` above a source nor `.git/info/exclude`. **Checked in the traces: none of its chunks was ever used** (3 grounded answers so far, none from it) | A source inside a git work tree keeps git's own rules: `.git/info/exclude` and every `.gitignore` from the repository's top down. Two guards: a repository at the home folder or above is a dotfiles repository, never a project's; and a source its repository ignores (an export in a data folder) is not held to that repository's rules. On the real index: the file is skipped, 0 chunks |
+| Walker | Hidden and system files and folders were read (`desktop.ini` failed as "binary"); a junction (Windows' folder link, not a symlink to Python) was followed, out of the source or in a circle | Both skipped; a hidden file of a supported type is counted as skipped, with its reason |
+| Walker | A nested `.gitignore` was rewritten wrongly: `!keep.md` became `sub/!keep.md`, and `*.log` in `sub/` stopped applying below `sub/` | Git's meaning kept: negations stay negations, a slash-less pattern applies at every depth below its folder |
+| Chunkers | Code longer than a chunk went through the prose packer: split at sentence ends and **joined with spaces**, so an excerpt shown to a model lost its lines; a long class header kept only its first part; line numbers in citations drifted after a multi-line gap | Code is split between lines (`pack_code`), every header part kept, line numbers read from offsets. `CHUNKER_VERSION` 3 |
+| Store | `CHUNKER_VERSION` arrived with version 2, and a populated store without the key was taken as new: **the owner's old readers' failures were never retried** | A store with files and no version is read again |
+| Indexer | A file once skipped stayed skipped when its reason went away (an exclusion lifted, a `.gitignore` changed, a cloud file downloaded): same time and size counted as "unchanged". A file that could not be opened (in use) was never tried again | Neither counts as unchanged |
+| Indexer | Nothing stopped two runs at once (the tray's nightly trigger and `vesper corpus index`) | `index_lock`: an empty SQLite file held with an exclusive transaction; a second run is refused at once, a dead process releases it, readers are never blocked. The CLI and `corpus.reindex` hold it over the library sync and the run |
+| Library | A trace row's result path was copied whatever it named | Only files inside vesper's own run folders are copied; anything else is counted (`outside`), never copied |
+| Calendar | A recurring event kept in another zone was expanded in local wall time: a weekly 09:00 New York meeting stayed at 18:30 here after New York's clocks changed (19:30 is right) | Expanded in its own zone, then converted; a rule dateutil cannot read with a zone falls back to local expansion |
+| Calendar | One event with an unreadable date raised out of the parser and lost the whole agenda | That event is left out and counted ("1 event(s) could not be read") |
+| Facts | Relevance looped in Python over every fact on every model answer: **21.4 ms p50 / 31.2 ms p95** at the 500-fact cap | One matrix product: **2.60 / 3.20 ms**; facts slice unchanged (6/10, 0 wrong pairs) |
+| Images | The image's path was removed from the question only when written exactly as stored, so `c:/users/.../x.png` (other slashes or case) left in full | Every spelling of the path, and any other image path, reduced to the file's name |
+| Slice | The slice's cached index was keyed by commit and embedder, not by the readers' version: a chunker change would have been measured on the old chunks | The key carries `CHUNKER_VERSION` |
+
+**Measured after the fixes** (pinned slice, bge-small, battery): 1,950 chunks (was 1,975, the
+new code splits); **hybrid recall@1 48.4%, recall@5 90.3% (unchanged), MRR 0.666 (was 0.646)**;
+BM25 alone 41.9% @1 (was 45.2%), dense alone 38.7% (was 41.9%): each list lost one question at
+rank 1, the fused ranking none. The necessity gate on the new chunks: 23/31 file questions
+through (unchanged), 2/55 general ones (was 3/55 on the same set). The owner's index re-read with
+the fixes: 312 files, 310 indexed, 2 skipped (the analysis document, `desktop.ini`), 0 failed,
+4,416 chunks, integrity all zero; 184 s on battery (1,027 chunks embedded, 3,389 reused).
+
+**Measured and not adopted: BGE's query instruction.** bge-small's card advises prefixing a
+search query with "Represent this sentence for searching relevant passages: ". On the slice it
+made dense retrieval worse (recall@1 41.9% to 38.7%) and left hybrid unchanged (48.4% / 90.3%; MRR
+0.646 to 0.660, noise at 31 questions). Not used.
 
 ## 5. Mistakes made in Phase 5, and the guard each now has
 
@@ -620,15 +796,21 @@ the same engine. Each is a new decision with its own measurement; none is switch
 | 14 | `WindowsDesktop.capture` first called GDI through the shared `windll` functions, whose default return type is a 32-bit int: a 64-bit handle could be cut short. It worked live, which proved nothing | Found on review before committing; each function is now declared with its types on a private `WinDLL`, and a failed handle raises instead of drawing into nothing |
 | 15 | `ocr.disable()` first sent its setting file to the Recycle Bin, which a test calling it would have reached (tests never touch the real Recycle Bin) | Caught while writing the tests; the file is vesper's own one-line setting and is unlinked, with the reason on the line |
 | 16 | The first live capture assumed a window in front; from a command run by this session there was none (`foreground()` returned None) | The capture is tested on the window the screen route itself would choose (`working_window`), the same path a request takes |
+| 17 | Windows OCR's "1.8-2.1 s end to end" went into the deliverable 13 commit as an upper bound, measured while the Qwen3-Embedding run held the CPU; measured again with the CPU idle it is 315-502 ms | Corrected in 4.14, `CLAUDE.md` and the module docstring in the next commit. An upper bound is not the number: a latency is re-measured on an idle machine before it is the one quoted |
+| 18 | Once more, an edit script carried a backslash (`\n` in a Python string, updating the exit numbers) | Its assertion matched and the result was read back byte for byte: correct, LF endings. The rule (mistake 5) stands; this row records that it was broken again, not that it was safe |
+| 19 | And again, three times in the audit: `\"` escapes in two edit scripts (the index lock, the CLI), `\\d` in a third (Python warned), and a shell heredoc that turned a test's `\\nas` into `\nas` | Each read back: the code was right, the test data was not (the test caught it). From then on every backslash went through the Edit tool, without exception. Rows 4, 5, 18 and 19 are one habit; the guard is the tool, not attention |
+| 20 | The audit's own fix to the walker (a repository's rules from its top down) made the slice index **0 chunks**: the slice's files sit in vesper's `data/`, which the repository ignores | Caught by measuring before committing; a source its repository ignores is not held to that repository's rules, with a test. A change to what is read is measured on the slice before it is trusted |
+| 21 | The slice's cache key lacked the readers' version, so a chunker change would have been "measured" on the old chunks | Found when deciding how to measure the chunker change; the key carries `CHUNKER_VERSION` |
+| 22 | A new test used this machine's real account path as test data | Caught by the repository's own rule test (`test_precommit_user_paths`); a placeholder (`someone`) is used |
 
 ## 6. Built, but waiting for data
 
 | Thing | Waiting for |
 |---|---|
-| The library (4.9) | The owner's `vesper corpus add --library` |
-| The calendar (4.11) | A calendar of the owner's exported as `.ics` and registered |
-| OCR (4.14) | The owner's `vesper ocr enable windows`, then a window with no named control |
-| `corpus.nightly_reindex` | Enabled by the owner (disabled and NOTIFY_ONLY, like every starter) |
+| The calendar (4.11) | A calendar of the owner's exported as `.ics` and registered: none exists on this machine (searched 2026-10-04) |
+| `corpus.nightly_reindex` | The owner's own command (section 9a item 8) |
+| OCR in use (4.14) | **On since 2026-10-04** (`vesper ocr enable windows`, the owner's yes); waits for a window with no named control |
+| The library in use (4.9) | **A source since 2026-10-04** (the owner's yes): 1 file so far, indexed on every run |
 
 ## 7. Deliberately not built in Phase 5 (so far)
 
@@ -664,23 +846,33 @@ the same engine. Each is a new decision with its own measurement; none is switch
 1. **More folders, when you want them.** Your Documents folder (local-only) and the vesper
    repository's `documents/` and `src/` are indexed (section 3, 4.2). Add others with `vesper
    corpus preview <folder>` first (counts only; it opens no file), then `vesper corpus add`.
-2. **Review the three unreviewed Phase 4 commits** (`1b67fa1`, `bfa8bc7`, `88f8801`, section 1):
-   they will reach `main` with `phase-5`.
+2. ~~Review the three unreviewed Phase 4 commits~~ **Reviewed and fixed** (section 4.15, the
+   owner's go-ahead of 2026-10-04): they reach `main` with `phase-5`, with their fixes.
 3. **Conversation recall** (Phase 4 handover 4.17): whether past requests and answers should
    ever be searchable is still your open decision; this phase does not index the trace history.
-4. **A calendar** (4.11): export yours as an `.ics` file and `vesper calendar add FILE`; then
-   "what's on my calendar today". vesper only reads it. A calendar write is a separate decision.
-5. **The library** (4.9): `vesper corpus add --library` makes the papers vesper fetched for
-   you, the study notes it wrote and the documents and decks it drafted searchable (copied into
-   `data/corpus/library/`, removed with their request by `vesper forget`).
-6. **OCR** (4.14): `vesper ocr enable windows` lets vesper read a window that has no named
-   control, to describe it; it never acts from what it read.
+4. **A calendar** (4.11): the owner said yes, but **no `.ics` file exists on this machine**
+   (searched 2026-10-04). Export yours (Google Calendar: Settings, Import and export, Export;
+   Outlook: File, Save Calendar) and run `vesper calendar add FILE`; vesper only reads it.
+5. ~~The library~~ **On** (4.9, 2026-10-04): a corpus source, synced on every index run.
+6. ~~OCR~~ **On** (4.14, 2026-10-04): `vesper ocr` shows it; `vesper ocr disable` turns it off.
+7. ~~The embedder~~ **Decided** (4.3, delegated to this session on 2026-10-04): the GPU route was
+   measured and is not adopted; bge-small stays.
+8. **The nightly reindex** (decided by this session, 2026-10-04: AUTO is the right level, since
+   `corpus.reindex` reads only the folders you added and writes only vesper's own index, while
+   NOTIFY_ONLY would never update it and CONFIRM would need an approval every day). The session's
+   permission system refused to set a trigger to AUTO without the promotion record, and that
+   was not worked around. Your choice: `vesper triggers enable corpus.nightly_reindex` (it then
+   climbs the ladder: `vesper triggers promote corpus.nightly_reindex` after 10 firings, twice),
+   or allow a session to set it to AUTO directly. It fires while the prompt or the tray runs;
+   a missed 07:00 is caught up once when either starts.
 
 ## 10. What the next session builds
 
-Deliverable 3's record (section 4.3: EmbeddingGemma-300M and Qwen3-Embedding-0.6B against
-bge-small on the pinned slice, and the admission recommendation), then the Granite-Docling
-comparison for 4.14, then a clean `vesper eval --corpus --live` on the pinned tree for 4b.
+Every Phase 5 deliverable is built or measured (section 1). What remains is the owner's
+(section 9a). If item 7 is a yes: serve the GGUF with `llama-server --embedding`, re-run
+`vesper eval --corpus --embedder ...` on the pinned slice, refit the necessity gate (4.7), then
+re-embed the owner's index. Otherwise Phase 6 (measurement) is next, from `main` once `phase-5`
+is reviewed and merged.
 
 ## 9. Starting a new session from this file
 
