@@ -12,8 +12,9 @@ a model reading the owner's screen, and admitting a local model into real use is
 (plan section 28). The choice of engine is recorded with the date it was enabled.
 
 Engines: ``windows`` (Windows' own ``Windows.Media.Ocr``: built in, offline, nothing downloaded;
-about 1.8-2.1 s an image end to end, ``capabilities/actions/ocr.py``). Granite-Docling-258M, the
-plan's candidate, is compared against it in the Phase 5 handover (4.14), not built.
+315-502 ms an image end to end, ``capabilities/actions/ocr.py``). Granite-Docling-258M, the
+plan's candidate, was measured on the same images and not built: 13-15 s to its first token on
+this CPU, a whole read over 30 minutes (Phase 5 handover 4.14).
 """
 
 import json
