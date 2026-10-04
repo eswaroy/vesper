@@ -741,6 +741,41 @@ machine. Found, fixed and tested (one commit):
 **Golden set v25** (written before the run): 207 entries, routing 87.4%, false dispatch 0.0%,
 route accuracy 85.0%, 0 wrong. pytest 2,863 passed, 4 skipped.
 
+### 4.16 The Phase 5 audit (2026-10-04, the owner's request: "make vesper the best in Phase 5")
+
+Every Phase 5 module was read again, line by line, for bugs, privacy, robustness and cost; each
+finding below was reproduced or measured before it was fixed, and each fix has a test
+(`test_corpus_review.py` and additions to the calendar, library, facts and image tests).
+
+| Where | Found | Fixed |
+|---|---|---|
+| Walker | **The owner's git-excluded `documents/local-models-analysis.md` was in the index**: 23 chunks, not local-only, so an excerpt could have gone to a hosted model. The walker read `.gitignore` files only from the source down, never the repository's root `.gitignore` above a source nor `.git/info/exclude`. **Checked in the traces: none of its chunks was ever used** (3 grounded answers so far, none from it) | A source inside a git work tree keeps git's own rules: `.git/info/exclude` and every `.gitignore` from the repository's top down. Two guards: a repository at the home folder or above is a dotfiles repository, never a project's; and a source its repository ignores (an export in a data folder) is not held to that repository's rules. On the real index: the file is skipped, 0 chunks |
+| Walker | Hidden and system files and folders were read (`desktop.ini` failed as "binary"); a junction (Windows' folder link, not a symlink to Python) was followed, out of the source or in a circle | Both skipped; a hidden file of a supported type is counted as skipped, with its reason |
+| Walker | A nested `.gitignore` was rewritten wrongly: `!keep.md` became `sub/!keep.md`, and `*.log` in `sub/` stopped applying below `sub/` | Git's meaning kept: negations stay negations, a slash-less pattern applies at every depth below its folder |
+| Chunkers | Code longer than a chunk went through the prose packer: split at sentence ends and **joined with spaces**, so an excerpt shown to a model lost its lines; a long class header kept only its first part; line numbers in citations drifted after a multi-line gap | Code is split between lines (`pack_code`), every header part kept, line numbers read from offsets. `CHUNKER_VERSION` 3 |
+| Store | `CHUNKER_VERSION` arrived with version 2, and a populated store without the key was taken as new: **the owner's old readers' failures were never retried** | A store with files and no version is read again |
+| Indexer | A file once skipped stayed skipped when its reason went away (an exclusion lifted, a `.gitignore` changed, a cloud file downloaded): same time and size counted as "unchanged". A file that could not be opened (in use) was never tried again | Neither counts as unchanged |
+| Indexer | Nothing stopped two runs at once (the tray's nightly trigger and `vesper corpus index`) | `index_lock`: an empty SQLite file held with an exclusive transaction; a second run is refused at once, a dead process releases it, readers are never blocked. The CLI and `corpus.reindex` hold it over the library sync and the run |
+| Library | A trace row's result path was copied whatever it named | Only files inside vesper's own run folders are copied; anything else is counted (`outside`), never copied |
+| Calendar | A recurring event kept in another zone was expanded in local wall time: a weekly 09:00 New York meeting stayed at 18:30 here after New York's clocks changed (19:30 is right) | Expanded in its own zone, then converted; a rule dateutil cannot read with a zone falls back to local expansion |
+| Calendar | One event with an unreadable date raised out of the parser and lost the whole agenda | That event is left out and counted ("1 event(s) could not be read") |
+| Facts | Relevance looped in Python over every fact on every model answer: **21.4 ms p50 / 31.2 ms p95** at the 500-fact cap | One matrix product: **2.60 / 3.20 ms**; facts slice unchanged (6/10, 0 wrong pairs) |
+| Images | The image's path was removed from the question only when written exactly as stored, so `c:/users/.../x.png` (other slashes or case) left in full | Every spelling of the path, and any other image path, reduced to the file's name |
+| Slice | The slice's cached index was keyed by commit and embedder, not by the readers' version: a chunker change would have been measured on the old chunks | The key carries `CHUNKER_VERSION` |
+
+**Measured after the fixes** (pinned slice, bge-small, battery): 1,950 chunks (was 1,975, the
+new code splits); **hybrid recall@1 48.4%, recall@5 90.3% (unchanged), MRR 0.666 (was 0.646)**;
+BM25 alone 41.9% @1 (was 45.2%), dense alone 38.7% (was 41.9%): each list lost one question at
+rank 1, the fused ranking none. The necessity gate on the new chunks: 23/31 file questions
+through (unchanged), 2/55 general ones (was 3/55 on the same set). The owner's index re-read with
+the fixes: 312 files, 310 indexed, 2 skipped (the analysis document, `desktop.ini`), 0 failed,
+4,416 chunks, integrity all zero; 184 s on battery (1,027 chunks embedded, 3,389 reused).
+
+**Measured and not adopted: BGE's query instruction.** bge-small's card advises prefixing a
+search query with "Represent this sentence for searching relevant passages: ". On the slice it
+made dense retrieval worse (recall@1 41.9% to 38.7%) and left hybrid unchanged (48.4% / 90.3%; MRR
+0.646 to 0.660, noise at 31 questions). Not used.
+
 ## 5. Mistakes made in Phase 5, and the guard each now has
 
 | # | Mistake | Guard |
@@ -763,6 +798,10 @@ route accuracy 85.0%, 0 wrong. pytest 2,863 passed, 4 skipped.
 | 16 | The first live capture assumed a window in front; from a command run by this session there was none (`foreground()` returned None) | The capture is tested on the window the screen route itself would choose (`working_window`), the same path a request takes |
 | 17 | Windows OCR's "1.8-2.1 s end to end" went into the deliverable 13 commit as an upper bound, measured while the Qwen3-Embedding run held the CPU; measured again with the CPU idle it is 315-502 ms | Corrected in 4.14, `CLAUDE.md` and the module docstring in the next commit. An upper bound is not the number: a latency is re-measured on an idle machine before it is the one quoted |
 | 18 | Once more, an edit script carried a backslash (`\n` in a Python string, updating the exit numbers) | Its assertion matched and the result was read back byte for byte: correct, LF endings. The rule (mistake 5) stands; this row records that it was broken again, not that it was safe |
+| 19 | And again, three times in the audit: `\"` escapes in two edit scripts (the index lock, the CLI), `\\d` in a third (Python warned), and a shell heredoc that turned a test's `\\nas` into `\nas` | Each read back: the code was right, the test data was not (the test caught it). From then on every backslash went through the Edit tool, without exception. Rows 4, 5, 18 and 19 are one habit; the guard is the tool, not attention |
+| 20 | The audit's own fix to the walker (a repository's rules from its top down) made the slice index **0 chunks**: the slice's files sit in vesper's `data/`, which the repository ignores | Caught by measuring before committing; a source its repository ignores is not held to that repository's rules, with a test. A change to what is read is measured on the slice before it is trusted |
+| 21 | The slice's cache key lacked the readers' version, so a chunker change would have been "measured" on the old chunks | Found when deciding how to measure the chunker change; the key carries `CHUNKER_VERSION` |
+| 22 | A new test used this machine's real account path as test data | Caught by the repository's own rule test (`test_precommit_user_paths`); a placeholder (`someone`) is used |
 
 ## 6. Built, but waiting for data
 

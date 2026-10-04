@@ -109,3 +109,39 @@ def test_a_weekday_named_is_the_next_one(registered):
     assert calendar.window("monday", MONDAY)[0] == datetime(2026, 10, 5)  # today is Monday
     events = calendar.agenda("friday")["events"]
     assert [e["title"] for e in events] == ["Team standup (moved)"]
+
+
+# ------------------------------------------------------------------ the Phase 5 review
+NEW_YORK_WEEKLY = """BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:sync@example
+DTSTART;TZID=America/New_York:20261026T090000
+DTEND;TZID=America/New_York:20261026T093000
+RRULE:FREQ=WEEKLY;COUNT=3
+SUMMARY:Sync with New York
+END:VEVENT
+END:VCALENDAR
+"""
+
+
+def test_a_series_kept_in_another_zone_follows_its_clock_changes():
+    """New York leaves daylight time on 2026-11-01: the 09:00 meeting there moves here."""
+    window = (datetime(2026, 10, 1), datetime(2026, 12, 1))
+    found = calendar.parse(NEW_YORK_WEEKLY, "work.ics", *window)
+    zone = ZoneInfo("America/New_York")
+    expected = [
+        datetime(2026, 10, 26, 9, 0, tzinfo=zone).astimezone().replace(tzinfo=None),
+        datetime(2026, 11, 2, 9, 0, tzinfo=zone).astimezone().replace(tzinfo=None),
+        datetime(2026, 11, 9, 9, 0, tzinfo=zone).astimezone().replace(tzinfo=None),
+    ]
+    assert [event.start for event in found] == expected
+
+
+def test_one_unreadable_event_does_not_hide_the_others():
+    text = NEW_YORK_WEEKLY.replace(
+        "END:VCALENDAR",
+        "BEGIN:VEVENT\nUID:broken\nDTSTART:not-a-date\nSUMMARY:Broken\nEND:VEVENT\nEND:VCALENDAR",
+    )
+    problems: list[str] = []
+    found = calendar.parse(text, "work.ics", datetime(2026, 10, 1), datetime(2026, 12, 1), problems)
+    assert len(found) == 3 and problems == ["work.ics: 1 event(s) could not be read"]

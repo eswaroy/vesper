@@ -119,17 +119,32 @@ class FactStore:
     def relevant(
         self, vector: Sequence[float], model: str, *, threshold: float | None = None
     ) -> list[tuple[Fact, float]]:
-        """Facts near the request (same embedder only), closest first, at most MAX_SURFACED."""
+        """Facts near the request (same embedder only), closest first, at most MAX_SURFACED.
+
+        One matrix product over the stored vectors (Phase 5 review: a Python loop over every
+        fact cost 21 ms p50 / 31 ms p95 at the 500-fact cap on every model answer)."""
+        import numpy as np
+
         threshold = RELEVANT if threshold is None else threshold  # read now, not at import
-        scored = []
-        for fact in self.all():
-            if fact.model != model or len(fact.vector) != len(vector):
-                continue
-            similarity = sum(a * b for a, b in zip(fact.vector, vector, strict=True))
-            if similarity >= threshold:
-                scored.append((fact, similarity))
-        scored.sort(key=lambda pair: -pair[1])
-        return scored[:MAX_SURFACED]
+        query = np.asarray(vector, dtype=np.float32)
+        rows = [
+            row
+            for row in self.conn.execute(
+                "SELECT * FROM facts WHERE model = ? ORDER BY id", (model,)
+            ).fetchall()
+            if len(row["vector"]) == query.size * 4  # float32: the same embedder's size
+        ]
+        if not rows:
+            return []
+        matrix = np.frombuffer(b"".join(row["vector"] for row in rows), dtype=np.float32)
+        scores = matrix.reshape(len(rows), query.size) @ query
+        order = [i for i in np.argsort(-scores, kind="stable") if scores[i] >= threshold]
+        return [
+            (Fact(rows[i]["id"], rows[i]["text"], rows[i]["created_at"], rows[i]["sensitivity"],
+                  rows[i]["model"], tuple(np.frombuffer(rows[i]["vector"], np.float32).tolist())),
+             float(scores[i]))
+            for i in order[:MAX_SURFACED]
+        ]  # fmt: skip
 
 
 def store_key() -> Any:

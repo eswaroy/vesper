@@ -57,6 +57,7 @@ class SyncReport:
     added: int = 0
     removed: int = 0  # folders whose trace has gone
     missing: int = 0  # rows whose file is no longer in its run folder
+    outside: int = 0  # rows naming a file outside vesper's run folders: never copied
 
 
 def candidates(conn: Any) -> list[Kept]:
@@ -84,7 +85,11 @@ def candidates(conn: Any) -> list[Kept]:
 
 
 def sync(
-    conn: Any, *, root: Path | None = None, trash: Callable[[str], None] | None = None
+    conn: Any,
+    *,
+    root: Path | None = None,
+    trash: Callable[[str], None] | None = None,
+    runs_root: Path | None = None,
 ) -> SyncReport:
     """Copy new kept files in; send folders whose trace has gone to the Recycle Bin."""
     root = root or library_dir()
@@ -92,10 +97,20 @@ def sync(
     report = SyncReport()
     wanted = candidates(conn)
     live = {kept.trace_id for kept in wanted}
+    runs = runs_root.resolve() if runs_root is not None else paths.data_dir().resolve() / "runs"
     for kept in wanted:
         folder = root / kept.trace_id
         target = folder / kept.source.name
         if target.exists():
+            continue
+        # Only a file vesper itself wrote into a run folder (Phase 5 review): a result naming
+        # any other path is never copied, whatever a row says.
+        try:
+            inside = kept.source.resolve().is_relative_to(runs)
+        except OSError:
+            inside = False
+        if not inside:
+            report.outside += 1
             continue
         if not kept.source.is_file():
             report.missing += 1

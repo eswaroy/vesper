@@ -61,7 +61,7 @@ def _sync_library(store: Any) -> None:
 def reindex(folder: str = "") -> dict[str, Any]:
     from pathlib import Path
 
-    from vesper.memory.corpus.indexer import Indexer
+    from vesper.memory.corpus.indexer import IndexBusy, Indexer, index_lock
 
     with _store() as store:
         roots = [source.path for source in store.sources() if source.kind == "index"]
@@ -78,8 +78,12 @@ def reindex(folder: str = "") -> dict[str, Any]:
                 raise PreconditionError(
                     f"{folder} is not one of the indexed folders (vesper corpus lists them)"
                 )
-        _sync_library(store)
-        report = Indexer(store, _embedder(), _gate()).run(only=only)
+        try:
+            with index_lock(store.path):  # never two runs at once (the trigger, a window)
+                _sync_library(store)
+                report = Indexer(store, _embedder(), _gate()).run(only=only, lock=False)
+        except IndexBusy as busy:
+            raise PreconditionError(str(busy)) from None
         totals = store.counts()
     return {
         "summary": report.summary(),
