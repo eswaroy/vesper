@@ -29,9 +29,9 @@ answer "did that change help?" with a number, and you know your tool coverage %.
 
 | # | Deliverable (plan section 36, Phase 6) | Status |
 |---|---|---|
-| 1 | Golden set to 200-400, stratified, with a held-out slice | **machinery built** (4.1): the owner labels the held-out slice; the coverage audit grows the visible set (4.2) |
+| 1 | Golden set to 200-400, stratified, with a held-out slice | **done, waiting for the owner's labels** (4.1, 4.2): visible set v28, 252 entries; the held-out slice (~100) is labelled by the owner |
 | 2 | Eval harness: automated scoring, versioned results in git | not started |
-| 3 | Replay harness: offline policy comparison | not started |
+| 3 | Replay harness: offline policy comparison | **used** (4.2): two policies compared on the golden set, the live window and the imported history; no named-policy registry needed |
 | 4 | Feedback capture: explicit, implicit, undo-as-label | not started |
 | 5 | Capability health: smoke tests, weekly job, DEGRADED | not started |
 | 6 | First metrics report and **tool coverage %** | not started |
@@ -132,6 +132,57 @@ vesper never sees it, and the tuner is a session like this one. So:
 0.0%, 0 wrong, exactly as before. **Not copied from a spec: routing 85.4%, recall@1 87.0% (of
 92), false dispatch 0.0% (158 entries).** That is the visible set's honest generalisation
 number; the held-out slice will be the independent one.
+
+### 4.2 Golden set v28, the wrong dispatch it found, and the first policy comparison (deliverables 1 and 3)
+
+*Code: `eval/golden/phase-1.yaml` (v28), `specs/actions/docx_replace_text.yaml` and
+`docx_append_text.yaml` (1.2.0). Record: `documents/golden-set-phase-1.md`, Version 28.*
+
+**Version 28** fills the audit's gaps, every entry written fresh and before the run: 23 dispatch
+entries (three for `web.fetch_clean`, and at least three for every capability), five negatives
+beside them (a how-to about web pages, a question about a folder, a question about the Hub, a
+chart nothing draws, a web search for prices). 252 entries: 164 should dispatch, 88 should not.
+
+**Its first run found a wrong decision**: `wrd-06`, `in notes.docx change "Monday" to "Tuesday"`,
+dispatched `docx.append_text` (0.850, lead 0.065). `docx.replace_text`'s trigger knew only the
+verb-first form; with the file named first no trigger fired, and by meaning the append spec won.
+The gate would have shown "append ... to notes.docx" and asked first, so nothing would have been
+changed unseen, but it is a wrong ACTION on a document. **Fixed by structure, not by the entry**:
+`docx.replace_text` 1.2.0 adds a trigger for the file-first form; `docx.append_text` 1.2.0 adds
+an anti-trigger (a request opening with replace/change/swap, or with the file and then one of
+them, is never an append). The loader checks that no append example is refused by it and that
+the new trigger fires on no other capability's example.
+
+**The comparison (deliverable 3's first real use).** Two policies, A (before) and B (after), on
+the same instruments:
+
+| | A | B |
+|---|---|---|
+| Golden v28: routing / recall@1 | 86.5% / 87.8% | **86.9% / 88.4%** |
+| Golden v28: false dispatch | 0.4% (1 wrong) | **0.0% (0 wrong)** |
+| Golden v28: not copied from a spec, routing / recall@1 | 83.3% / 83.5% | 83.9% / 84.4% |
+| Entries whose outcome changed | | exactly one, `wrd-06` |
+| `vesper replay --last 30d --json` (245 live requests) | 10 would change from what was stored | **identical** |
+| The imported history, decided again (3,845 distinct NORMAL questions, stored vectors, counts only) | 98 dispatch, 93 clarify, 1 multi-step | **identical** |
+
+So the fix moves only the phrasing it targets, which no real request has used yet: a measured
+gain on the instrument and no change on real traffic. The seven other new misses are cautious
+(asked instead of deciding: `wfc-02`, `wrd-05`, `fsr-01`, `fsr-02`, `ghi-03`, `xls-09`, and
+`neg-80` asked rather than going to the wish list); nothing was tuned for them.
+
+**Replay needs no named-policy registry for this.** The candidate policy is the checkout (the
+Phase 4 design): run before, change, run after. The history comparison used a measurement script
+(not shipped) over `eval/replay.replay`, the same function `vesper replay` uses, on the imported
+rows' stored vectors (3.5 minutes on battery). Whether to ship it as `vesper replay --history`
+is decided with deliverable 6, which needs the same projection.
+
+**Found on the way, for deliverable 6**: decided by today's rules alone, the owner's imported
+history (what they ask chat assistants) goes **2,634 of 3,845 (68.5%) to the wish list**, 1,025
+(26.7%) to a model, 98 (2.5%) to a capability, 93 (2.4%) to a question back. Most of what the
+owner asks is phrased as an instruction ("write ...", "fix ..."), which the mood reader treats as
+an instruction nothing does; in live use the interpreter (stage 7, a model call) reads such a
+request before the wish list does, which a replay cannot see. The golden set's known misses
+`neg-06` and `neg-53..56` are this same limit.
 
 ## 5. Mistakes made in Phase 6, and the guard each now has
 
