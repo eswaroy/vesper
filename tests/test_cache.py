@@ -143,6 +143,10 @@ def test_semantic_never_serves_a_question_with_different_numbers(db):
         {"route": "cache"},
         {"outcome": "failed"},
         {"ts": NOW - 40 * 24 * 3600},  # older than 30 days
+        # Phase 5 review: an answer built from the owner's own material, in a later session.
+        {"plan_json": {"corpus": {"sources": ["c1"]}}},  # from their files
+        {"plan_json": {"past": {"turns": ["t1"]}}},  # from their past conversations
+        {"decision_detail": {"facts": {"surfaced": [3], "withheld": 0}}},  # a remembered fact
     ],
 )
 def test_only_trusted_recent_live_model_answers_are_served(db, fields):

@@ -39,6 +39,7 @@ class Session:
     jobs: Any = None  # the job queue (jobs/queue.JobStore): long work waits there (Phase 4)
     corpus: Any = None  # the owner's indexed files (core/grounded.Corpus), or None (Phase 5)
     facts: Any = None  # what the owner said to remember (memory/facts.FactStore) (Phase 5)
+    conversations: Any = None  # the owner's past conversations (core/past.Conversations)
 
     def close_models(self) -> None:
         """Finish shadow runs, then close the HTTP client. Before the trace writer closes."""
@@ -132,6 +133,7 @@ def open_session(entry_point: str = "cli") -> Iterator[Session]:
             session.jobs = JobStore()
             session.corpus = _open_corpus(embedder)
             session.facts = _open_facts()
+            session.conversations = _open_conversations(embedder)
             try:
                 yield session
             finally:
@@ -140,6 +142,8 @@ def open_session(entry_point: str = "cli") -> Iterator[Session]:
                     session.corpus.close()
                 if session.facts is not None:
                     session.facts.close()
+                if session.conversations is not None:
+                    session.conversations.close()
     except StoreLockedError as error:
         raise SessionError(str(error)) from error
 
@@ -154,6 +158,19 @@ def _open_corpus(embedder: Any) -> Any:
     try:
         return Corpus.open(embedder, key=store_key(default_db_path()))
     except Exception:  # noqa: BLE001 - answers without the files are still answers
+        return None
+
+
+def _open_conversations(embedder: Any) -> Any:
+    """The past-conversations index, opened with the trace store's key; None when it was never
+    built (`vesper conversations index`) or cannot be opened. Never stops vesper."""
+    from vesper.cli.store import store_key
+    from vesper.core.past import Conversations
+    from vesper.memory.traces import default_db_path
+
+    try:
+        return Conversations.open(embedder, key=store_key(default_db_path()))
+    except Exception:  # noqa: BLE001 - answers without the past are still answers
         return None
 
 

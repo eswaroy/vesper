@@ -71,9 +71,13 @@ def assemble(
     off_machine: bool,
     budget_chars: int = BUDGET_CHARS,
     system_preamble: str | None = None,
+    instructions: str = INSTRUCTIONS,
+    excerpts_label: str = "Excerpts from my files",
 ) -> Assembled:
     """The question with its excerpts added. ``off_machine``: the model that will read it runs
-    somewhere else (a hosted rung), so only chunks that ``may_leave`` are used."""
+    somewhere else (a hosted rung), so only chunks that ``may_leave`` are used. ``instructions``
+    and ``excerpts_label`` differ for past conversations (``core/past.py``); the files' own
+    prompt is unchanged by them."""
     used: list[Any] = []
     withheld: list[Any] = []
     over: list[Any] = []
@@ -96,17 +100,17 @@ def assemble(
             f"{len(withheld)} excerpt(s) were kept on this machine (local-only or personal) "
             "and not shown to the model"
         )
-    system = INSTRUCTIONS if system_preamble is None else f"{system_preamble}\n\n{INSTRUCTIONS}"
+    system = instructions if system_preamble is None else f"{system_preamble}\n\n{instructions}"
     excerpts = "\n\n".join(blocks) if blocks else "(no excerpts)"
     messages = (
         {"role": "system", "content": system},  # stable first: the governor's caching order
-        {"role": "user", "content": f"Excerpts from my files:\n\n{excerpts}"},
+        {"role": "user", "content": f"{excerpts_label}:\n\n{excerpts}"},
         {"role": "user", "content": question},  # the person's words, exactly as typed
     )
     return Assembled(messages, tuple(used), tuple(withheld), tuple(over), off_machine, tuple(notes))
 
 
-def citation_problems(answer: str, used: int) -> list[str]:
+def citation_problems(answer: str, used: int, not_found: str = NOT_FOUND) -> list[str]:
     """Why an answer does not cite its excerpts properly; empty when it does (deterministic).
 
     Every ``[n]`` must name an excerpt that was given; an answer must cite at least one, unless
@@ -119,8 +123,8 @@ def citation_problems(answer: str, used: int) -> list[str]:
     problems = [
         f"[{n}] is not one of the {used} excerpt(s) given" for n in cited if not 1 <= n <= used
     ]
-    if not cited and NOT_FOUND.lower().rstrip(".") not in answer.lower():
+    if not cited and not_found.lower().rstrip(".") not in answer.lower():
         problems.append(
-            f'the answer cites no excerpt: cite each claim as [n], or reply exactly "{NOT_FOUND}"'
+            f'the answer cites no excerpt: cite each claim as [n], or reply exactly "{not_found}"'
         )
     return list(dict.fromkeys(problems))

@@ -76,6 +76,15 @@ def never_the_owners_voice_settings(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_conversations(monkeypatch, tmp_path):
+    """The owner's past-conversations index (memory/corpus/conversations.py) holds their private
+    history: no test may open it. Every test sees a scratch path, absent unless it builds one."""
+    from vesper.memory.corpus import conversations
+
+    monkeypatch.setattr(conversations, "default_path", lambda: tmp_path / "conversations.sqlite")
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_ocr_setting(monkeypatch, tmp_path):
     """OCR is the owner's to turn on (core/ocr.py); a test sees it off unless it enables it here,
     and enabling it here never writes the owner's own setting."""

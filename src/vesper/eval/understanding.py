@@ -64,7 +64,7 @@ def measure(
         report.entries += 1
         text = entry.request
         resolution = resolver.resolve(text, embedder.embed([text])[0])
-        route = decide_route(resolution, classify(text))
+        route = decide_route(resolution, classify(text), text)
         chosen: str | None = resolution.capability.id if resolution.verdict is Verdict.DISPATCH \
             else None  # fmt: skip
         where = str(route.route)

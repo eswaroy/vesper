@@ -1,0 +1,81 @@
+# The conversations slice (Phase 5, the owner's decision of 2026-10-04 to make past
+# conversations searchable). Version 1, 2026-10-04. Synthetic: invented turns in the owner's
+# register, never the owner's own. Written before any distance was computed. `vesper eval
+# --conversations` indexes the turns as past conversations, then scores:
+#   - the cue: every recall question must be read as about the past, and none of the golden
+#     set's general questions, the corpus slice's file questions or the facts slice's questions;
+#   - retrieval: the turn a recall question is about is found (recall@1, @5);
+#   - the found distance: the closest turn's distance for answerable recall questions against
+#     the ones about something never discussed, which must be answered "not found".
+version: 1
+turns:
+  sqlite_wal: {source: ChatGPT, day: "2025-03-14",
+    question: "why does my sqlite database say it is locked when two threads write",
+    answer: "SQLite allows one writer at a time. Turn on WAL mode with PRAGMA journal_mode=WAL so readers do not block the writer, and give each thread its own connection with a busy timeout."}
+  decorators: {source: ChatGPT, day: "2025-04-02",
+    question: "explain python decorators with a simple example",
+    answer: "A decorator is a function that takes a function and returns a new one. For example a timing decorator wraps the call, records the start and end time and prints the difference."}
+  docker_volumes: {source: Claude, day: "2025-05-20",
+    question: "my docker container loses its data when I restart it",
+    answer: "Containers are ephemeral. Mount a named volume with -v mydata:/var/lib/data so the data lives outside the container and survives restarts."}
+  resume: {source: ChatGPT, day: "2025-06-11",
+    question: "how should I structure my resume for a machine learning internship",
+    answer: "Put projects first with measurable results, then skills grouped by area, then education. Keep it to one page and lead each bullet with an action verb."}
+  transformer: {source: ChatGPT, day: "2025-07-03",
+    question: "what is multi head attention in transformers",
+    answer: "Multi-head attention runs several attention functions in parallel, each with its own learned projections, so the model can attend to different relationships at once; the heads are concatenated and projected."}
+  git_rebase: {source: Claude, day: "2025-07-19",
+    question: "should I use git rebase or merge for my feature branch",
+    answer: "Rebase keeps a linear history and is fine for a private branch; merge preserves the true history and is safer once a branch is shared. Never rebase commits others have pulled."}
+  laptop_gpu: {source: ChatGPT, day: "2025-08-05",
+    question: "can an MX450 with 2 GB run stable diffusion",
+    answer: "Barely: 2 GB of video memory needs a heavily optimised build, low resolution and half precision. Expect long generation times; a cloud GPU is more practical."}
+  pandas_merge: {source: ChatGPT, day: "2025-08-22",
+    question: "pandas merge gives me duplicate rows",
+    answer: "Duplicates come from non-unique keys on one side. Check df.duplicated on the join columns, drop or aggregate them first, or use validate='one_to_one' to catch it."}
+  interview: {source: Claude, day: "2025-09-09",
+    question: "how do I answer tell me about yourself in an interview",
+    answer: "Give a two minute story: who you are now, the one or two experiences that led here, and why this role is the next step. Practise it, but do not memorise it word for word."}
+  react_state: {source: ChatGPT, day: "2025-10-01",
+    question: "why does my react component not re-render when I change the array",
+    answer: "React compares state by reference. Mutating the array keeps the same reference, so create a new one with the spread operator or map before calling setState."}
+  sleep: {source: ChatGPT, day: "2025-11-15",
+    question: "tips to fix my sleep schedule after exams",
+    answer: "Wake at the same time every day, get morning light, avoid screens an hour before bed and shift bedtime by fifteen minutes a night rather than all at once."}
+  regex_email: {source: Claude, day: "2025-12-03",
+    question: "write a regex to validate an email address",
+    answer: "A practical pattern is ^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$ ; full RFC validation is not worth it, so send a confirmation email instead."}
+  kubernetes: {source: ChatGPT, day: "2026-01-12",
+    question: "difference between a kubernetes deployment and a statefulset",
+    answer: "A Deployment manages interchangeable pods; a StatefulSet gives each pod a stable name and its own persistent volume, for databases and anything that needs identity."}
+  gradient: {source: ChatGPT, day: "2026-02-08",
+    question: "my neural network loss becomes nan after a few epochs",
+    answer: "Usually exploding gradients or a learning rate that is too high. Lower the learning rate, add gradient clipping, and check for log of zero or division by zero in the loss."}
+  trip: {source: Claude, day: "2026-03-21",
+    question: "plan a three day trip to goa on a student budget",
+    answer: "Stay in north Goa hostels, rent a scooter, spend day one on the beaches, day two at Fort Aguada and the markets, day three in Panjim's Latin quarter."}
+  vesper_floor: {source: vesper, day: "2026-09-18",
+    question: "why did the resolver floor move to 0.76",
+    answer: "At 0.70, 18.5% of ordinary questions produced a clarification; at 0.76 only 4.2% did, with no loss of dispatches, so the floor moved to 0.76."}
+
+questions:
+  - {q: what did I ask you about sqlite being locked, turn: sqlite_wal}
+  - {q: you told me something about decorators once, what was it, turn: decorators}
+  - {q: did I ever ask about docker losing data, turn: docker_volumes}
+  - {q: remind me what you said about structuring my resume, turn: resume}
+  - {q: what did you explain to me about attention heads, turn: transformer}
+  - {q: what did you recommend for rebase versus merge in our last conversation, turn: git_rebase}
+  - {q: did I ask whether my graphics card can run image generation, turn: laptop_gpu}
+  - {q: what did you tell me about duplicate rows in pandas, turn: pandas_merge}
+  - {q: did we talk about answering tell me about yourself, turn: interview}
+  - {q: what did you say about react not updating my list, turn: react_state}
+  - {q: did I ask you about fixing my sleep, turn: sleep}
+  - {q: what did you tell me when my loss went nan, turn: gradient}
+  - {q: did I ever ask you about a trip to goa, turn: trip}
+  - {q: what did I ask you about the resolver floor, turn: vesper_floor}
+  - {q: did I ever ask you about learning the guitar, turn: none}
+  - {q: what did you tell me about filing my taxes, turn: none}
+  - {q: did we talk about rust's borrow checker, turn: none}
+  - {q: what did you recommend for my wedding speech, turn: none}
+  - {q: did I ask you about growing tomatoes on a balcony, turn: none}
+  - {q: what did you tell me about learning japanese, turn: none}

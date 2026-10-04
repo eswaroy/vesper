@@ -373,6 +373,7 @@ def run_in_session(
         corpus=getattr(session, "corpus", None),
         offline=offline,
         facts=getattr(session, "facts", None),
+        conversations=getattr(session, "conversations", None),
     )
 
 

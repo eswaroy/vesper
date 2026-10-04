@@ -194,3 +194,8 @@ Hard rules:
   the repository's top (`.git/info/exclude` included), never a repository at or above home, never
   when the repository ignores the source itself; hidden/system files and junctions are not read;
   long code is split between lines (`CHUNKER_VERSION` 3); one index run at a time (`index_lock`).
+- **Past conversations (2026-10-04, handover 4.17):** a separate index of the same schema
+  (`memory/corpus/conversations.py`), every chunk `local_only`, read only by the local model and
+  only for a `recall_request` (`core/past.py`); never mixed into the files' index, so file
+  questions and their gate are unaffected. The answer cache never serves an answer built from
+  the corpus, the past or a remembered fact (`plan_json.corpus` / `.past`, `facts.surfaced`).

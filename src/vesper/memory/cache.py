@@ -143,7 +143,15 @@ _TRUSTED = (
     "OR coalesce(json_extract(implicit_signals, '$.re_asked'), 0) = 1) "
     # A NULL in a NOT IN list makes the test NULL for every row: the cache would silently
     # serve nothing. Every hit row names its source today; this keeps it true (audit 2026-09-27).
-    "AND json_extract(plan_json, '$.cache.source') IS NOT NULL)"
+    "AND json_extract(plan_json, '$.cache.source') IS NOT NULL) "
+    # Never an answer built from the owner's own material (Phase 5 review, 2026-10-04): from
+    # their files (plan_json.corpus), their past conversations (plan_json.past) or a fact they
+    # asked to keep (decision_detail.facts.surfaced). Such an answer goes stale with the files
+    # and must not outlive a fact forgotten later; the in-session rule alone did not stop the
+    # next session from serving it.
+    "AND json_extract(plan_json, '$.corpus') IS NULL "
+    "AND json_extract(plan_json, '$.past') IS NULL "
+    "AND coalesce(json_array_length(json_extract(decision_detail, '$.facts.surfaced')), 0) = 0"
 )
 
 
