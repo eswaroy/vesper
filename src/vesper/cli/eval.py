@@ -90,7 +90,24 @@ def register(subparsers: Any) -> None:
         action="store_true",
         help="score when a remembered fact is surfaced (golden/facts.yaml), and stop",
     )
+    parser.add_argument(
+        "--conversations",
+        action="store_true",
+        help="score finding past conversations (golden/conversations.yaml, synthetic), and stop",
+    )
     parser.set_defaults(handler=_run)
+
+
+def _conversations(args: argparse.Namespace) -> int:
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core.past import FOUND_DISTANCE
+    from vesper.eval.conversations import cue_counts, format_results, score
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.sensitivity import EgressGate
+
+    found = score(embedder_factory(), EgressGate(Redactor()))
+    print(format_results(found, cue_counts(), FOUND_DISTANCE))
+    return 0
 
 
 def _facts(args: argparse.Namespace) -> int:
@@ -174,6 +191,8 @@ def _run(args: argparse.Namespace) -> int:
         return _corpus(args)
     if getattr(args, "facts", False):
         return _facts(args)
+    if getattr(args, "conversations", False):
+        return _conversations(args)
     from vesper.capabilities.registry import Registry, RegistryError, default_cache
     from vesper.core.paths import data_dir
     from vesper.eval import (

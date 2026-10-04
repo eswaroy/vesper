@@ -85,6 +85,7 @@ def reindex(folder: str = "") -> dict[str, Any]:
         except IndexBusy as busy:
             raise PreconditionError(str(busy)) from None
         totals = store.counts()
+    turns = _sync_conversations()
     return {
         "summary": report.summary(),
         "files_seen": report.seen,
@@ -97,4 +98,30 @@ def reindex(folder: str = "") -> dict[str, Any]:
         "chunks_removed": report.chunks_removed,
         "chunks_total": totals["chunks"],
         "stage_ms": {k: round(v, 1) for k, v in report.stage_ms.items()},
+        **({"past_turns_added": turns} if turns is not None else {}),
     }
+
+
+def _sync_conversations() -> int | None:
+    """New past turns into the conversations index, when the owner built one (`vesper
+    conversations index`); None when there is none. Its own lock; a busy index is left for the
+    next run rather than failing the reindex of the files."""
+    from vesper.memory import sqlite as db
+    from vesper.memory.corpus import conversations
+    from vesper.memory.corpus.indexer import IndexBusy, index_lock
+    from vesper.memory.corpus.store import CorpusStore, store_key
+    from vesper.memory.traces import default_db_path
+
+    path = conversations.default_path()
+    if not path.is_file() or not default_db_path().is_file():
+        return None
+    key = store_key()
+    try:
+        with CorpusStore(path, key=key) as store, index_lock(store.path):
+            traces = db.connect(default_db_path(), key, read_only=True)
+            try:
+                return conversations.sync(store, traces, _embedder(), _gate()).added
+            finally:
+                traces.close()
+    except IndexBusy:
+        return None

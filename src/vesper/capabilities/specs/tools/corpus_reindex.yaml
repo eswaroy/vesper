@@ -8,7 +8,7 @@
 # In process, not sandboxed: the sandbox strips the environment that locates vesper's home and
 # the vault the index's key comes from (handler module docstring).
 id: corpus.reindex
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
@@ -55,6 +55,7 @@ output_schema:
     chunks_added: {type: integer}
     chunks_removed: {type: integer}
     chunks_total: {type: integer}
+    past_turns_added: {type: integer}  # 1.1.0: new past turns, when that index exists
     stage_ms: {type: object, display: hidden}
 
 side_effects: FILESYSTEM_READ  # reads the owner's chosen folders; writes only vesper's own index
