@@ -521,6 +521,8 @@ Measure it honestly. Counting a cached model answer as tool coverage flatters th
 
 **Exit:** You can answer "did that change help?" with a number, and you know your tool coverage %.
 
+**Progress (2026-10-04), branch `phase-6`:** deliverable 1's held-out slice is the owner's to label (`vesper holdout label`; words never leave the encrypted store, scored in aggregate only); the audit found 66 of 224 visible entries copied word for word from specs, now reported apart. Detail: `documents/phase-6-state-of-the-build.md`.
+
 ### Phases 7–10 — Months 6–12
 
 Unchanged from the reference plan except where noted. Detail decays with distance; re-plan these at the Week 23 fork.

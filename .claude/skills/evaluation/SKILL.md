@@ -32,6 +32,13 @@ The held-out slice only works if you genuinely never look at it. Looking once co
 
 Re-sample the golden set when the task distribution shifts (new capabilities in daily use, a change in what you work on). A golden set from month 1 stops describing the system by month 6.
 
+### As built (Phase 6, 2026-10-04)
+
+- **The held-out slice is the owner's, never a session's** (`eval/holdout.py`, `vesper holdout`). About 100 real requests drawn from the trace store (seeded, stratified: live dispatched / model-routed / other, plus imported history; NORMAL only; never a visible entry), labelled by the owner at their terminal with vesper's decision hidden. The file `data/eval/held-out/held-out.json` holds trace ids and labels, no words; words come from the encrypted store at scoring time. **A session never reads that folder, never runs `vesper holdout label`, never looks up its trace ids.**
+- **Sealed in code**: a sealed `GoldenSet` gives a sealed `EvalReport`; its only views are `sealed_summary()` and `format_sealed()` (rates, counts, wrong decisions by the kind of outcome expected). `format_report` refuses it. A held-out failure is answered by adding visible entries of that kind, never by looking.
+- **The visible set is now a fixing set**: once the held-out slice exists, a wrong decision in the visible set may be fixed by a *structural* rule (trigger, anti-trigger, anti-example), never by copying the entry into a spec.
+- **Copies are reported apart.** 66 of the 224 v27 entries are word for word some spec's example or anti-example (they score by memory). `vesper eval` prints "not copied from a spec" beside the headline; `tests/test_golden_copies.py` freezes the list so it only shrinks. Report both numbers.
+
 ---
 
 ## 2. Metrics

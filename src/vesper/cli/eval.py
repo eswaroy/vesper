@@ -259,6 +259,8 @@ def _run(args: argparse.Namespace) -> int:
             from vesper.eval.understanding import measure
 
             understanding = measure(golden, registry, embedder, _live_runtime())
+        # The held-out slice runs with the shipped golden set only (not --golden or --only).
+        held_out = _held_out(registry, embedder) if args.golden is None and not args.only else None
         if args.json:
             print(
                 json.dumps(
@@ -269,12 +271,16 @@ def _run(args: argparse.Namespace) -> int:
                         "cache_rules": cache_rules.as_dict(),
                         "extraction": extraction.as_dict(),
                         "understanding": understanding.as_dict() if understanding else None,
+                        "held_out": held_out.as_dict() if held_out else None,
                     },
                     indent=2,
                 )
             )
         else:
             print(format_report(report))
+            if held_out is not None:
+                print()
+                print(held_out.text())
             print(format_side_effects(side_effects))
             print(format_sensitivity(sensitivity))
             print(format_cache_rules(cache_rules))
@@ -297,6 +303,63 @@ def _run(args: argparse.Namespace) -> int:
         or (understanding is not None and understanding.regressions)
     )
     return 1 if wrong else 0
+
+
+class HeldOutRun:
+    """The held-out slice's result, or why it was not scored: aggregate only (eval/holdout.py)."""
+
+    def __init__(self, report=None, sealed=None, why: str = "") -> None:
+        self.report, self.sealed, self.why = report, sealed, why
+
+    def as_dict(self) -> dict[str, Any]:
+        if self.report is None:
+            return {"scored": False, "why": self.why}
+        return {"scored": True, "hash": self.sealed.hash, "gone": self.sealed.gone,
+                "stale": self.sealed.stale} | self.report.sealed_summary()  # fmt: skip
+
+    def text(self) -> str:
+        if self.report is None:
+            return f"held-out slice: not scored ({self.why})"
+        from vesper.eval.report import format_sealed
+
+        return format_sealed(
+            self.report, slice_hash=self.sealed.hash, gone=self.sealed.gone,
+            stale=self.sealed.stale,
+        )  # fmt: skip
+
+
+def _held_out(registry, embedder) -> HeldOutRun | None:
+    """Score the held-out slice, routing only, when the owner has labelled one. None: no slice."""
+    from vesper.cli.store import store_key
+    from vesper.eval import holdout, run_eval
+    from vesper.memory import sqlite as db
+    from vesper.memory.traces import default_db_path
+
+    try:
+        data = holdout.load()
+    except holdout.HeldOutError as error:
+        return HeldOutRun(why=str(error))
+    if data is None or not holdout.status(data).get("labelled"):
+        return None
+    store = default_db_path()
+    if not store.is_file():
+        return HeldOutRun(why="no trace store here: its words live there")
+    try:
+        conn = db.connect(store, store_key(store), read_only=True)
+    except Exception as error:  # noqa: BLE001 - a locked vault or store: say so, score the rest
+        return HeldOutRun(why=f"the trace store could not be opened ({type(error).__name__})")
+    try:
+        sealed = holdout.to_golden(
+            data, holdout.store_texts(conn), known=[spec.id for spec in registry.specs]
+        )
+    except holdout.HeldOutError as error:
+        return HeldOutRun(why=str(error))
+    finally:
+        conn.close()
+    if not sealed.golden.entries:
+        return HeldOutRun(why="every labelled request was forgotten or names a gone capability")
+    report = run_eval(sealed.golden, registry, embedder, execute=False)
+    return HeldOutRun(report, sealed)
 
 
 def _live_runtime():

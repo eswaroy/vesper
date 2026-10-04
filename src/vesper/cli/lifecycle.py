@@ -62,6 +62,8 @@ def _places() -> dict[str, Path]:
         "side_effects": data / "side_effects",
         "sensitivity": data / "sensitivity",
         "reports": data / "reports",
+        # the held-out golden slice (eval/holdout.py): trace ids and labels, cleaned by forget
+        "held_out": data / "eval" / "held-out",
     }
 
 
@@ -171,7 +173,8 @@ def _forget(args: argparse.Namespace) -> int:
         with UndoJournal() as journal:
             report = forget(
                 places["store"], found["id"], places["backups"], places["runs"],
-                [places["side_effects"], places["sensitivity"]], journal=journal,
+                [places["side_effects"], places["sensitivity"], places["held_out"]],
+                journal=journal,
                 key=key, trash=_trash(),
                 take_snapshot=lambda: snapshot(
                     places["store"], places["backups"], "before-forget", key

@@ -85,6 +85,15 @@ def never_the_owners_conversations(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_held_out_slice(monkeypatch, tmp_path):
+    """The held-out golden slice (eval/holdout.py) is labelled by the owner and seen by no one:
+    no test may read it, and `vesper eval` in a test scores no slice unless the test builds one."""
+    from vesper.eval import holdout
+
+    monkeypatch.setattr(holdout, "default_path", lambda: tmp_path / "held-out" / "held-out.json")
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_ocr_setting(monkeypatch, tmp_path):
     """OCR is the owner's to turn on (core/ocr.py); a test sees it off unless it enables it here,
     and enabling it here never writes the owner's own setting."""
