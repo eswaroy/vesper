@@ -1,0 +1,591 @@
+"""``vesper ui``'s server, page and request path (2026-10-04, documents/ui-frontend-decision.md).
+
+What these hold: the page is reachable only from 127.0.0.1 and only with this run's token; a
+request from the page runs on the one session thread through the same ``run_request``, gates and
+trace as the terminal; the page is told what the terminal would print (the same headline for
+every status, the gate row for row); every output ``display`` has exactly one renderer on the
+page and no capability has its own; nothing on the page reaches anything but 127.0.0.1.
+No browser, network, microphone, real store or real file of the owner's is touched.
+"""
+
+import contextlib
+import http.client
+import io
+import json
+import queue
+import shutil
+import socket
+import sys
+import threading
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from test_request_path import RAISED, RealisticEmbedder
+from vesper.api import access
+from vesper.api.access import Keys, refusal
+from vesper.api.events import EventHub
+from vesper.api.present import gate_view, present
+from vesper.api.runner import PageChooser, PageConfirm, SessionThread
+from vesper.api.server import STATIC, App, PageServer, load_static
+from vesper.capabilities.registry import Registry
+from vesper.capabilities.spec import SCHEMA_DISPLAYS
+from vesper.cli import main as cli_main
+from vesper.cli.overlay import ThreadOutput
+from vesper.cli.request import _report, print_gate
+from vesper.cli.session import Session
+from vesper.core.executor import Executor
+from vesper.core.orchestrator import run_request
+from vesper.memory.traces import TraceStore, TraceWriter
+from vesper.safety.redaction import Redactor
+from vesper.safety.sensitivity import EgressGate
+from vesper.safety.undo import UndoJournal
+
+FIXTURES = Path(__file__).parent / "fixtures"
+PORT = 50123
+
+
+@pytest.fixture(scope="module")
+def registry():
+    return Registry.load(embedder=RealisticEmbedder())
+
+
+@pytest.fixture
+def work(tmp_path, monkeypatch):
+    shutil.copy(FIXTURES / "three_page.pdf", tmp_path / "report.pdf")
+    monkeypatch.chdir(tmp_path)  # a file named without its folder is looked for here
+    return tmp_path
+
+
+def headers(**extra):
+    base = {"host": f"127.0.0.1:{PORT}"}
+    return base | {key.replace("_", "-"): value for key, value in extra.items()}
+
+
+# ------------------------------------------------------------------ who may use it
+def test_a_launch_code_works_once_and_only_its_own():
+    keys = Keys()
+    code = keys.new_code()
+    assert keys.redeem("not-the-code") is None
+    assert keys.redeem(code) == keys.token
+    assert keys.redeem(code) is None  # spent: a launch address in history is useless
+    second = keys.new_code()
+    assert keys.redeem(second) == keys.token and second != code
+
+
+def test_the_api_needs_this_runs_token_and_the_pages_own_files_do_not():
+    keys = Keys()
+    assert refusal("/", headers(), keys, PORT) is None
+    assert refusal("/static/app.js", headers(), keys, PORT) is None
+    assert refusal("/api/launch", headers(), keys, PORT) is None  # the code is checked there
+    assert refusal("/api/state", headers(), keys, PORT)[0] == 401
+    wrong = {access.TOKEN_HEADER: "a-guess"}
+    assert refusal("/api/state", headers() | wrong, keys, PORT)[0] == 401
+    right = {access.TOKEN_HEADER: keys.token}
+    assert refusal("/api/state", headers() | right, keys, PORT) is None
+    assert refusal("/api/events", headers() | right, keys, PORT) is None
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        {"host": "evil.example:50123"},  # DNS rebinding: another site's name pointed here
+        {"host": "localhost:50123"},  # only the exact address the page was opened at
+        {"host": "127.0.0.1:50124"},
+        {},  # no Host at all
+    ],
+)
+def test_any_other_host_is_refused_even_with_the_token(sent):
+    keys = Keys()
+    assert refusal("/api/state", sent | {access.TOKEN_HEADER: keys.token}, keys, PORT)[0] == 403
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        {"origin": "https://evil.example"},
+        {"origin": "null"},
+        {"origin": f"http://localhost:{PORT}"},
+        {"sec-fetch-site": "cross-site"},
+        {"sec-fetch-site": "same-site"},
+    ],
+)
+def test_a_call_from_another_site_is_refused_even_with_the_token(sent):
+    keys = Keys()
+    assert refusal("/api/request", headers(**{}) | sent | {access.TOKEN_HEADER: keys.token},
+                   keys, PORT)[0] == 403  # fmt: skip
+
+
+# ------------------------------------------------------------------ the event hub
+def test_every_page_gets_every_event_and_a_question_waits_for_its_answer():
+    hub = EventHub()
+    first, second = hub.subscribe(), hub.subscribe()
+    hub.publish({"type": "text", "piece": "hi"})
+    assert first.get_nowait()["piece"] == second.get_nowait()["piece"] == "hi"
+    box = {}
+    asking = threading.Thread(target=lambda: box.update(answer=hub.ask("confirm", {"rid": "r"})))
+    asking.start()
+    question = first.get(timeout=2)
+    assert question["type"] == "question" and question["kind"] == "confirm"
+    assert hub.answer(question["id"], True) is True
+    assert hub.answer(question["id"], False) is False  # the first answer settles it
+    asking.join(2)
+    assert box["answer"] is True
+    assert first.get(timeout=2) == {"type": "question_closed", "id": question["id"]}
+
+
+def test_a_page_that_reloads_mid_question_is_asked_again():
+    hub = EventHub()
+    hub.subscribe()
+    threading.Thread(
+        target=lambda: hub.ask("confirm", {"rid": "r"}, timeout=3), daemon=True
+    ).start()
+    deadline = time.monotonic() + 2
+    while not hub.open_questions() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    reloaded = hub.subscribe()
+    assert reloaded.get_nowait()["kind"] == "confirm"
+
+
+def test_a_question_nobody_can_answer_is_declined_never_assumed(monkeypatch):
+    from vesper.api import events
+
+    monkeypatch.setattr(events, "NOBODY_THERE_S", 0.3)
+    hub = EventHub()  # no page connected at all
+    started = time.monotonic()
+    assert hub.ask("confirm", {"rid": "r"}) is None
+    assert time.monotonic() - started < 3
+    page = hub.subscribe()
+    assert hub.ask("confirm", {"rid": "r"}, timeout=0.3) is None  # a page there, no answer
+    assert page.get_nowait()["type"] == "question"
+
+
+def test_the_page_confirms_only_with_an_explicit_go_ahead():
+    gate = SimpleNamespace(capability="x.y", reasons=("x.y asks first",), reads=(), opens=(),
+                           acts=(), writes=(), sends=(), undo="u", cost="c", required=True,
+                           always=False, reversible=True, level="FILESYSTEM_WRITE")  # fmt: skip
+    for given, expected in ((True, True), (False, False), ("yes", False), (1, False),
+                            (None, None)):  # fmt: skip
+        hub = EventHub()
+        page = hub.subscribe()
+        confirm = PageConfirm(hub, "r1", heard="convert it")
+        threading.Thread(target=lambda p=page, g=given, h=hub: h.answer(p.get(timeout=2)["id"], g),
+                         daemon=True).start()  # fmt: skip
+        if given is None:
+            hub.answer = lambda *_: True  # nobody's answer arrives
+            from vesper.api import events
+
+            with pytest.MonkeyPatch.context() as patch:
+                patch.setattr(events, "ANSWER_TIMEOUT_S", 0.2)
+                assert hub.ask("confirm", {}, timeout=0.2) is None
+            continue
+        assert confirm(gate) is expected
+
+
+def test_the_page_picks_one_of_the_three_or_none():
+    shortlist = [SimpleNamespace(spec=SimpleNamespace(id=f"c.{n}", intent=SimpleNamespace(
+        description=f"does {n}")), score=0.8 - n / 100) for n in range(4)]  # fmt: skip
+    for given, expected in ((1, shortlist[1]), (True, None), (7, None), ("0", None), (None, None)):
+        hub = EventHub()
+        page = hub.subscribe()
+        threading.Thread(target=lambda p=page, g=given, h=hub: h.answer(p.get(timeout=2)["id"], g),
+                         daemon=True).start()  # fmt: skip
+        chosen = PageChooser(hub, "r1").choose("words", shortlist)
+        assert chosen is expected
+        assert len(page.queue) <= 1  # the question showed three, never four
+
+
+# ------------------------------------------------------------------ the session thread
+@contextlib.contextmanager
+def thread_session():
+    yield SimpleNamespace(entry_point="ui", thread=threading.get_ident())
+
+
+def test_calls_run_on_the_one_session_thread_and_the_trays_requests_still_do():
+    routed = ThreadOutput(None)
+    seen = []
+
+    def run(session, text, *, confirm, disambiguator, entry_point):
+        seen.append(session.thread == threading.get_ident())
+        return SimpleNamespace(trace_id="t1", status="executed")
+
+    runner = SessionThread(thread_session, output=routed, run=run,
+                           report=lambda outcome: None).start()  # fmt: skip
+    try:
+        assert runner.ready.wait(5)
+        assert runner.call(lambda s: s.thread == threading.get_ident()) is True
+        with pytest.raises(ValueError, match="kept"):
+            runner.call(lambda s: (_ for _ in ()).throw(ValueError("kept")))
+        printed = []
+        original = sys.stdout
+        sys.stdout = routed
+        try:
+            runner.call(lambda s: print("from the call"), sink=printed.append)
+        finally:
+            sys.stdout = original
+        assert "from the call" in "".join(printed)
+        outcome = runner.run_and_wait("open excel", entry_point="voice", confirm=None,
+                                      chooser=None, sink=lambda _: None)  # fmt: skip
+        assert outcome.trace_id == "t1" and seen == [True]
+        assert runner.call(lambda s: "still alive") == "still alive"  # an error did not stop it
+    finally:
+        runner.stop()
+
+
+# ------------------------------------------------------------------ what the page is told
+def _outcomes(registry, tmp_path, work):
+    """Real outcomes for the statuses the deterministic embedder reaches."""
+    shown = {}
+    with (
+        TraceWriter(tmp_path / "traces.sqlite", redactor=Redactor()) as writer,
+        TraceStore(writer.db_path) as store,
+    ):
+
+        def ask(text, **options):
+            asked = []
+            outcome = run_request(
+                text, registry=registry, embedder=RealisticEmbedder(),
+                executor=Executor(runs_root=tmp_path / "runs"), writer=writer, store=store,
+                gate=EgressGate(Redactor()), cwd=work,
+                confirm=lambda gate: asked.append(gate) or options.get("answer", False),
+                dry_run=options.get("dry_run", False),
+            )  # fmt: skip
+            return outcome, asked
+
+        shown["executed"] = ask("convert report.pdf to word")
+        shown["declined"] = ask(RAISED)
+        shown["dry_run"] = ask("convert report.pdf to word", dry_run=True)
+        shown["no_capability"] = ask("book a table at an italian restaurant")
+        shown["needs_input"] = ask("convert missing.pdf to word")
+    return shown
+
+
+def _terminal(outcome, monkeypatch):
+    """What the terminal prints, as at an interactive console (where the page's person, like
+    the terminal's, was there to be asked)."""
+    out, err = io.StringIO(), io.StringIO()
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        _report(outcome, SimpleNamespace(dry_run=False, out=None, yes=False, text=[]))
+    return out.getvalue() + err.getvalue()
+
+
+def test_the_page_says_what_the_terminal_says_for_every_status(
+    registry, tmp_path, work, monkeypatch
+):
+    for status, (outcome, _) in _outcomes(registry, tmp_path, work).items():
+        assert outcome.status == status
+        view = present(outcome)
+        printed = _terminal(outcome, monkeypatch)
+        assert view["headline"] in printed, status
+        # The page adds one line the terminal does not print: a decline's recorded reason (for
+        # a spoken request, "send it typed"). Everything the terminal says, the page says.
+        detail = None if status == "declined" else view.get("detail")
+        for line in [detail, view.get("note"), *view.get("problems", [])]:
+            if line:
+                assert line in printed, (status, line)
+        for candidate in view.get("candidates", []):
+            assert candidate["id"] in printed
+        assert view["trace"] == outcome.trace_id
+
+
+def test_the_gate_is_shown_row_for_row_as_the_terminal_prints_it(registry, tmp_path, work):
+    _, asked = _outcomes(registry, tmp_path, work)["declined"]
+    gate = asked[0]
+    view = gate_view(gate)
+    printed = io.StringIO()
+    print_gate(gate, file=printed)
+    lines = printed.getvalue().splitlines()
+    assert lines[0] == view["headline"]
+    assert [f"  - {r}" for r in view["reasons"]] == lines[1 : 1 + len(view["reasons"])]
+    assert [f"  {label:7} {text}" for label, text in view["rows"]] == lines[
+        1 + len(view["reasons"]) :
+    ]
+    assert view["always"] is True
+
+
+@pytest.mark.parametrize("display", sorted(SCHEMA_DISPLAYS))
+def test_every_display_has_one_renderer_on_the_page_and_in_the_presenter(display):
+    from vesper.api import present as presenting
+
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    block = script[
+        script.index("const DISPLAYS = {") : script.index(
+            "\n};", script.index("const DISPLAYS = {")
+        )
+    ]
+    assert f"\n  {display}: " in block, f"app.js has no renderer for display {display!r}"
+    samples = {
+        "changes": [{"operation": "mkdir", "target": "C:/x/new"}],
+        "files": ["C:/x/a.txt", "C:/x/b.txt"],
+        "lines": [{"path": "C:/x/a.txt", "line": 3, "text": " found "}],
+        "grid": [[1, None, "a"]],
+    }
+    value = samples.get(display, [{"title": "t"}])
+    shaped = presenting._field(display, value)
+    assert "value" in shaped
+    json.dumps(shaped)  # it travels to the page as JSON
+
+
+def test_no_capability_has_a_view_of_its_own_on_the_page(registry):
+    """Invariant 4: the page renders by display, never by capability id or class."""
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    for spec in registry.specs:
+        assert f'"{spec.id}"' not in script and f"'{spec.id}'" not in script, spec.id
+    for name in ("TOOL", "ACTION", "MODEL", "COMPOSITE"):
+        assert f'"{name}"' not in script
+
+
+def test_the_page_loads_nothing_from_anywhere_else_and_never_the_browsers_speech():
+    """Audio and text never leave the machine: no outside address, no browser speech API."""
+    for path in STATIC.rglob("*"):
+        if path.is_file() and path.suffix in {".html", ".js", ".css", ".svg"}:
+            text = path.read_text(encoding="utf-8")
+            for banned in ("http://", "https://", "//cdn", "SpeechRecognition", "webkitSpeech",
+                           "speechSynthesis", "SpeechSynthesis", "innerHTML", "eval("):  # fmt: skip
+                if banned == "http://" and path.suffix == ".svg":
+                    continue  # the SVG namespace is a name, not an address loaded
+                assert banned not in text, f"{path.name} contains {banned}"
+
+
+def test_only_the_pages_own_files_are_served():
+    files = load_static()
+    assert set(files) >= {"/", "/static/index.html", "/static/app.js", "/static/style.css"}
+    assert all(key == "/" or key.startswith("/static/") for key in files)
+    assert files["/static/app.js"][1].startswith("text/javascript")
+
+
+# ------------------------------------------------------------------ the server, on a real socket
+class Inline:
+    """A session thread that runs each call at once on its own thread (the server tests)."""
+
+    def __init__(self, session):
+        self.session = session
+
+    def submit_call(self, function, *, sink=None):
+        threading.Thread(target=function, args=(self.session,), daemon=True).start()
+
+
+@pytest.fixture
+def served():
+    hub, keys = EventHub(), Keys()
+
+    def run(session, text, **options):
+        return SimpleNamespace(
+            trace_id="0123456789abcdef", status="answered", reply=f"heard {text}",
+            route=SimpleNamespace(reason="a rule"), resolution=None,
+        )  # fmt: skip
+
+    app = App(hub=hub, keys=keys, runner=Inline(SimpleNamespace(vault=None)), cwd=Path.cwd(),
+              run=run)  # fmt: skip
+    server = PageServer(app).start()
+    try:
+        yield app, server
+    finally:
+        server.stop()
+
+
+def _call(server, method, path, body=None, *, token=None, host=None):
+    conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
+    sent = {"Host": host or f"127.0.0.1:{server.port}"}
+    if token:
+        sent[access.TOKEN_HEADER] = token
+    payload = None
+    if body is not None:
+        payload = json.dumps(body).encode()
+        sent["Content-Type"] = "application/json"
+    conn.request(method, path, body=payload, headers=sent)
+    reply = conn.getresponse()
+    data = reply.read()
+    conn.close()
+    return reply, data
+
+
+def test_the_server_listens_on_127_0_0_1_only(served):
+    app, server = served
+    assert server._server.server_address[0] == "127.0.0.1"  # noqa: SLF001
+    try:
+        address = socket.gethostbyname(socket.gethostname())
+    except OSError:
+        address = "127.0.0.1"
+    if address.startswith("127."):
+        pytest.skip("this machine has no other address to try from")
+    with pytest.raises(OSError), socket.create_connection((address, server.port), timeout=2):
+        pass  # from this machine's network address, nothing is listening
+
+
+def test_the_page_is_served_with_its_protections(served):
+    app, server = served
+    reply, body = _call(server, "GET", "/")
+    assert reply.status == 200 and b"<title>vesper</title>" in body
+    assert "default-src 'none'" in reply.getheader("Content-Security-Policy")
+    assert reply.getheader("X-Frame-Options") == "DENY"
+    assert reply.getheader("Referrer-Policy") == "no-referrer"
+    assert _call(server, "GET", "/static/../server.py")[0].status == 404
+    assert _call(server, "GET", "/", host="evil.example")[0].status == 403
+
+
+def test_a_page_trades_its_code_for_the_token_and_then_talks(served):
+    app, server = served
+    assert _call(server, "GET", "/api/state")[0].status == 401
+    code = app.keys.new_code()
+    reply, body = _call(server, "POST", "/api/launch", {"code": code})
+    token = json.loads(body)["token"]
+    assert reply.status == 200 and token == app.keys.token
+    assert _call(server, "POST", "/api/launch", {"code": code})[0].status == 403
+    reply, body = _call(server, "GET", "/api/state", token=token)
+    assert reply.status == 200 and json.loads(body)["cwd"] == str(Path.cwd())
+
+
+def test_a_request_from_the_page_streams_its_events_and_result(served):
+    app, server = served
+    events: queue.Queue = queue.Queue()
+
+    def stream():
+        conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=10)
+        sent = {"Host": f"127.0.0.1:{server.port}", access.TOKEN_HEADER: app.keys.token}
+        conn.request("GET", "/api/events", headers=sent)
+        reply = conn.getresponse()
+        # The stream ends when the test's server stops: that is not a failure of this test.
+        with contextlib.suppress(OSError, http.client.HTTPException):
+            for line in reply:
+                events.put(json.loads(line))
+
+    threading.Thread(target=stream, daemon=True).start()
+    assert events.get(timeout=5)["type"] == "hello"
+    reply, body = _call(server, "POST", "/api/request", {"text": "what can you do"},
+                        token=app.keys.token)  # fmt: skip
+    assert reply.status == 202
+    rid = json.loads(body)["rid"]
+    seen = {}
+    deadline = time.monotonic() + 5
+    while "result" not in seen and time.monotonic() < deadline:
+        event = events.get(timeout=5)
+        seen[event["type"]] = event
+    assert seen["request"]["rid"] == rid and seen["request"]["text"] == "what can you do"
+    assert seen["result"]["rid"] == rid and seen["result"]["text"] == "heard what can you do"
+
+
+def test_a_request_the_page_cannot_send_is_refused_and_says_why(served):
+    app, server = served
+    token = app.keys.token
+    assert _call(server, "POST", "/api/request", {"text": "  "}, token=token)[0].status == 400
+    huge = {"text": "x" * 100_001}
+    assert _call(server, "POST", "/api/request", huge, token=token)[0].status == 413
+    assert _call(server, "POST", "/api/request", ["not", "an", "object"],
+                 token=token)[0].status == 400  # fmt: skip
+    assert _call(server, "POST", "/api/answer", {"id": "q99", "value": True},
+                 token=token)[0].status == 409  # fmt: skip
+    with pytest.raises(ValueError):
+        app.submit({"text": "hi"}, entry_point="cli")
+
+
+def test_out_is_read_against_the_folder_vesper_ui_started_in(tmp_path):
+    app = App(hub=EventHub(), keys=Keys(), runner=None, cwd=tmp_path, static={})
+    assert app._folder("reports") == (tmp_path / "reports").resolve()  # noqa: SLF001
+    assert app._folder(str(tmp_path / "x")) == (tmp_path / "x").resolve()  # noqa: SLF001
+    assert app._folder("  ") is None and app._folder(None) is None  # noqa: SLF001
+
+
+# ------------------------------------------------------------------ end to end, a real request
+@pytest.fixture
+def page(registry, tmp_path, work):
+    """The real path: a session opened on the session thread, the App, a page's event queue."""
+    store_path = tmp_path / "traces.sqlite"
+
+    @contextlib.contextmanager
+    def open_page_session():
+        with (
+            TraceWriter(store_path, redactor=Redactor()) as writer,
+            TraceStore(writer.db_path) as store,
+            UndoJournal(tmp_path / "undo") as journal,
+        ):
+            yield Session(registry, RealisticEmbedder(), Executor(runs_root=tmp_path / "runs"),
+                          writer, store, EgressGate(Redactor()), journal, None, "ui")  # fmt: skip
+
+    hub = EventHub()
+    runner = SessionThread(open_page_session).start()
+    assert runner.ready.wait(10) and runner.error is None
+    app = App(hub=hub, keys=Keys(), runner=runner, cwd=work, static={})
+    events = hub.subscribe()
+    try:
+        yield app, events, runner, store_path
+    finally:
+        runner.stop()
+
+
+def _until_result(events, answer=None):
+    """Read the page's events to the result, answering any question with ``answer``."""
+    asked = []
+    while True:
+        event = events.get(timeout=30)
+        if event["type"] == "question":
+            asked.append(event)
+            answer(event)
+        if event["type"] == "result":
+            return event, asked
+
+
+def _row(runner, trace):
+    def read(session):
+        session.writer.flush()
+        return session.store.get(trace)
+
+    return runner.call(read)
+
+
+def test_a_typed_page_request_runs_through_the_gate_into_the_trace(page):
+    app, events, runner, _ = page
+    status, body = app.submit({"text": "convert report.pdf to word"})
+    assert status == 202
+    result, asked = _until_result(events)
+    assert result["kind"] == "done" and asked == []  # a plain conversion asks nobody
+    assert result["files"] and result["files"][0].endswith(".docx")
+    row = _row(runner, result["trace"])
+    assert row["entry_point"] == "ui" and row["matched_capability"] == "doc.convert"
+
+
+def test_the_page_is_asked_what_always_asks_and_its_no_runs_nothing(page):
+    app, events, runner, _ = page
+    app.submit({"text": RAISED})
+    result, asked = _until_result(events, lambda q: app.hub.answer(q["id"], False))
+    assert len(asked) == 1 and asked[0]["kind"] == "confirm" and asked[0]["gate"]["always"]
+    assert result["status"] == "declined" and (app.cwd / "report.pdf").exists()
+    gate = _row(runner, result["trace"])["side_effect_detail"]["gate"]
+    assert gate["surface"] == "window" and gate["answer"] == "rejected"
+
+
+def test_a_spoken_page_request_shows_what_was_heard_and_never_runs_what_always_asks(page):
+    app, events, runner, _ = page
+    app.submit({"text": "convert report.pdf to word"}, entry_point="ui_voice",
+               heard="convert report.pdf to word")  # fmt: skip
+    result, asked = _until_result(events, lambda q: app.hub.answer(q["id"], True))
+    assert result["kind"] == "done" and len(asked) == 1  # spoken: every dispatch asks
+    assert asked[0]["heard"] == "convert report.pdf to word"
+    app.submit({"text": RAISED}, entry_point="ui_voice", heard=RAISED)
+    result, asked = _until_result(events, lambda q: app.hub.answer(q["id"], True))
+    assert asked == [] and result["status"] == "declined"  # never even asked
+    assert result["retype"] == RAISED  # one click puts the words in the box, to send typed
+    row = _row(runner, result["trace"])
+    assert row["entry_point"] == "ui_voice"
+    assert row["side_effect_detail"]["gate"]["answer"] == "not_by_voice"
+
+
+def test_a_dry_run_from_the_page_shows_the_plan_and_runs_nothing(page):
+    app, events, runner, _ = page
+    app.submit({"text": RAISED, "dry_run": True})
+    result, asked = _until_result(events)
+    assert result["kind"] == "dry_run" and asked == []
+    assert result["gate"]["always"] and (app.cwd / "report.pdf").exists()
+
+
+# ------------------------------------------------------------------ the command
+def test_vesper_ui_is_a_command_and_a_quoted_request_starting_with_ui_is_still_a_request():
+    parser = cli_main.build_parser()
+    assert not cli_main._is_bare_request(parser, ["ui"])  # noqa: SLF001
+    assert not cli_main._is_bare_request(parser, ["ui", "--no-browser"])  # noqa: SLF001
+    assert cli_main._is_bare_request(parser, ["ui something to do"])  # noqa: SLF001
+    args = parser.parse_args(["ui", "--no-browser", "--port", "8765"])
+    assert args.no_browser and args.port == 8765

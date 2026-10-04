@@ -1,0 +1,503 @@
+"use strict";
+// vesper ui: the page's script (2026-10-04, documents/ui-frontend-decision.md).
+//
+// It talks only to the server that served it (127.0.0.1), with this run's token in a header.
+// Everything shown is set as text, never as HTML, so nothing in an answer, a file name or a web
+// page's title can become markup. A result is rendered by the `display` its capability's output
+// schema declares: one function per display value (DISPLAYS), never one per capability.
+
+const $ = (id) => document.getElementById(id);
+const TOKEN_KEY = "vesper-ui-token";
+const state = { token: null, turns: new Map(), asked: [], showing: null, info: {}, retry: 1000 };
+
+// ------------------------------------------------------------------ small helpers
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function add(parent, ...children) {
+  for (const child of children) if (child) parent.append(child);
+  return parent;
+}
+
+function stored(get, value) {
+  try {
+    if (get) return sessionStorage.getItem(TOKEN_KEY);
+    if (value === null) sessionStorage.removeItem(TOKEN_KEY);
+    else sessionStorage.setItem(TOKEN_KEY, value);
+  } catch (_) { /* storage blocked: the token lives in memory only */ }
+  return null;
+}
+
+function copyButton(text) {
+  const button = el("button", "copy", "copy");
+  button.type = "button";
+  button.title = "Copy";
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      button.textContent = "copied";
+    } catch (_) {
+      button.textContent = "select it";
+    }
+    setTimeout(() => { button.textContent = "copy"; }, 1500);
+  });
+  return button;
+}
+
+function link(url, text) {
+  // Only an ordinary web address becomes a link, and it opens elsewhere, telling nobody where from.
+  if (typeof url === "string" && /^https?:\/\//i.test(url)) {
+    const a = el("a", null, text || url);
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    return a;
+  }
+  return el("span", null, text || url || "");
+}
+
+function list(items, render) {
+  const ul = el("ul");
+  for (const item of items || []) add(ul, add(el("li"), ...[].concat(render(item))));
+  return ul;
+}
+
+function short(value) {
+  if (value === null || value === undefined) return "";
+  return typeof value === "string" ? value : JSON.stringify(value);
+}
+
+// ------------------------------------------------------------------ the server
+async function call(path, body) {
+  const headers = { "Content-Type": "application/json" };
+  if (state.token) headers["X-Vesper-Token"] = state.token;
+  try {
+    const reply = await fetch(path, { method: "POST", headers, body: JSON.stringify(body || {}) });
+    const data = await reply.json().catch(() => ({}));
+    if (reply.status === 401) lock(data.error);
+    return { ok: reply.ok, status: reply.status, body: data };
+  } catch (error) {
+    return { ok: false, status: 0, body: { error: "vesper ui is not answering: is it still running?" } };
+  }
+}
+
+async function get(path) {
+  try {
+    const reply = await fetch(path, { headers: { "X-Vesper-Token": state.token } });
+    const data = await reply.json().catch(() => ({}));
+    if (reply.status === 401) lock(data.error);
+    return { ok: reply.ok, status: reply.status, body: data };
+  } catch (error) {
+    return { ok: false, status: 0, body: { error: String(error) } };
+  }
+}
+
+async function start() {
+  const launchCode = new URLSearchParams(location.hash.slice(1)).get("launch");
+  if (launchCode) {
+    history.replaceState(null, "", location.pathname); // the code leaves the address bar at once
+    const reply = await call("/api/launch", { code: launchCode });
+    if (!reply.ok) return lock(reply.body.error);
+    state.token = reply.body.token;
+    stored(false, state.token);
+  } else {
+    state.token = stored(true);
+    if (!state.token) return lock("This page was opened without its address from vesper ui.");
+  }
+  wirePrompt();
+  listen();
+}
+
+function lock(why) {
+  stored(false, null);
+  state.token = null;
+  $("locked-why").textContent = why || "This page is not connected to a running vesper ui.";
+  $("locked").hidden = false;
+  $("prompt").hidden = true;
+  connected(false);
+}
+
+function connected(yes, words) {
+  const dot = $("link-dot");
+  dot.classList.toggle("on", yes);
+  dot.title = yes ? "connected to vesper on this machine" : "not connected";
+  if (!yes && words) $("hint").textContent = words;
+}
+
+async function listen() {
+  while (state.token) {
+    try {
+      const reply = await fetch("/api/events", { headers: { "X-Vesper-Token": state.token } });
+      if (reply.status === 401) return lock((await reply.json().catch(() => ({}))).error);
+      if (!reply.ok || !reply.body) throw new Error(`status ${reply.status}`);
+      const reader = reply.body.getReader();
+      const decoder = new TextDecoder();
+      let held = "";
+      state.retry = 1000;
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        held += decoder.decode(value, { stream: true });
+        let cut;
+        while ((cut = held.indexOf("\n")) >= 0) {
+          const line = held.slice(0, cut);
+          held = held.slice(cut + 1);
+          if (line.trim()) dispatch(JSON.parse(line));
+        }
+      }
+    } catch (_) { /* reconnect below */ }
+    if (!state.token) return;
+    connected(false, "Not connected to vesper ui: trying again…");
+    await new Promise((resolve) => setTimeout(resolve, state.retry));
+    state.retry = Math.min(state.retry * 2, 8000);
+  }
+}
+
+// ------------------------------------------------------------------ events
+const HANDLERS = {
+  hello: (e) => { state.info = e; showInfo(); connected(true); },
+  ping: () => {},
+  request: (e) => { const turn = turnFor(e.rid); fillSaid(turn, e.text, e.entry, e.options); },
+  text: (e) => { const turn = turnFor(e.rid); turn.answer.textContent += e.piece; scrollDown(); },
+  console: (e) => {
+    const turn = turnFor(e.rid);
+    turn.console.hidden = false;
+    turn.console.textContent += e.text;
+  },
+  result: (e) => showResult(turnFor(e.rid), e),
+  question: (e) => ask(e),
+  question_closed: (e) => closeQuestion(e.id),
+  notice: (e) => toast(e.title, e.body),
+};
+
+function dispatch(event) {
+  const handle = HANDLERS[event.type];
+  if (handle) handle(event);
+}
+
+function showInfo() {
+  const info = state.info;
+  const parts = [];
+  if (info.capabilities) parts.push(`${info.capabilities} capabilities`);
+  parts.push(info.models ? "models ready" : "no model key: local work only");
+  $("status").textContent = parts.join(" · ");
+  $("hint").textContent = info.cwd ? `A file named without its folder is looked for in ${info.cwd}` : "";
+}
+
+// ------------------------------------------------------------------ turns
+function turnFor(rid) {
+  let turn = state.turns.get(rid);
+  if (turn) return turn;
+  const node = el("article", "turn busy");
+  node.dataset.rid = rid;
+  turn = {
+    node,
+    said: el("div", "said"),
+    answer: el("div", "answer"),
+    console: el("pre", "console"),
+    result: el("div", "result"),
+    meta: el("footer", "meta"),
+  };
+  turn.console.hidden = true;
+  add(node, turn.said, turn.answer, turn.console, turn.result, turn.meta);
+  state.turns.set(rid, turn);
+  $("transcript").append(node);
+  scrollDown();
+  return turn;
+}
+
+function fillSaid(turn, text, entry, options) {
+  if (turn.said.childElementCount) return;
+  add(turn.said, el("span", "who", entry === "ui_voice" ? "you said" : "you"), el("span", "words", text));
+  for (const [name, value] of Object.entries(options || {})) {
+    const label = { dry_run: "dry run", fresh: "fresh", offline: "offline", deliver_to: `copy into ${value}` }[name];
+    if (label) add(turn.said, el("span", "chip", label));
+  }
+}
+
+function scrollDown() {
+  const main = $("transcript");
+  main.scrollTop = main.scrollHeight;
+}
+
+function showResult(turn, view) {
+  turn.node.classList.remove("busy");
+  turn.node.classList.add(`kind-${view.kind || "done"}`);
+  const render = KINDS[view.kind] || KINDS.done;
+  add(turn.result, ...[].concat(render(view, turn)));
+  const meta = [];
+  if (view.footer) meta.push(view.footer);
+  if (view.short) meta.push(`trace ${view.short}`);
+  turn.meta.textContent = meta.join(" · ");
+  scrollDown();
+}
+
+// One renderer per way a request can end, with the terminal's words (api/present.py).
+const KINDS = {
+  reply: (v) => el("p", "reply", v.text),
+  answer: (v, turn) => (turn.answer.textContent ? null : el("div", "answer", v.text || "")),
+  unmet: (v) => [
+    el("p", "headline", v.headline),
+    el("p", "detail", v.detail),
+    v.candidates && v.candidates.length ? el("p", "sub", "The closest things it does:") : null,
+    candidates(v.candidates),
+    el("p", "note", v.note),
+  ],
+  ambiguous: (v) => [el("p", "headline", v.headline), candidates(v.candidates), el("p", "detail", v.detail)],
+  queued: (v) => [el("p", "headline", v.headline), el("p", "detail", v.detail)],
+  question: (v) => [
+    el("p", "headline", v.headline),
+    v.problems ? list(v.problems, (p) => el("span", null, p)) : null,
+    using(v.using),
+    v.detail ? el("p", "detail", v.detail) : null,
+  ],
+  blocked: (v) => [
+    el("p", "headline", v.headline),
+    el("p", "detail", v.detail),
+    v.sends && v.sends.length ? el("p", "sub", "It would have sent:") : null,
+    v.sends && v.sends.length ? list(v.sends, (s) => el("span", null, s)) : null,
+  ],
+  dry_run: (v) => [el("p", "headline", v.headline), using(v.using), v.gate ? gateView(v.gate) : null,
+    v.detail ? el("p", "detail", v.detail) : null],
+  declined: (v) => [
+    el("p", "headline", v.headline),
+    v.detail ? el("p", "detail", v.detail) : null,
+    v.retype ? retypeButton(v.retype) : null,
+  ],
+  nothing: (v) => el("p", "headline", v.headline),
+  cancelled: (v) => el("p", "headline", v.headline),
+  failed: (v) => [el("p", "headline", v.headline), ...(v.fields ? success(v) : [])],
+  done: (v) => [el("p", "headline", v.headline), ...success(v)],
+};
+
+function candidates(items) {
+  if (!items || !items.length) return null;
+  return list(items, (c) => [el("code", null, c.id), el("span", "score", c.score.toFixed(2)), el("span", "desc", c.description)]);
+}
+
+function using(notes) {
+  if (!notes || !notes.length) return null;
+  return add(el("div", "using"), el("p", "sub", "Using:"), list(notes, (n) => el("span", null, n)));
+}
+
+function retypeButton(words) {
+  const button = el("button", "secondary", "Put these words in the box, to send them typed");
+  button.type = "button";
+  button.addEventListener("click", () => { $("words").value = words; autosize(); $("words").focus(); });
+  return button;
+}
+
+function success(view) {
+  const parts = [];
+  for (const ref of view.references || []) parts.push(el("p", "sub", `from your session: ${ref}`));
+  if (view.files && view.files.length) {
+    parts.push(list(view.files, (path) => [el("code", "path", path), copyButton(path)]));
+  }
+  const plain = [];
+  for (const field of view.fields || []) {
+    if (field.display) {
+      const render = DISPLAYS[field.display];
+      if (render) parts.push(add(el("section", `field display-${field.display}`), ...[].concat(render(field))));
+    } else {
+      plain.push(field);
+    }
+  }
+  if (plain.length) {
+    const dl = el("dl", "plain");
+    for (const field of plain) add(dl, el("dt", null, field.name), el("dd", null, short(field.value)));
+    parts.splice(view.files && view.files.length ? 1 : 0, 0, dl);
+  }
+  if (view.copies) {
+    parts.push(el("p", "sub", `Copied into ${view.copies.folder}:`));
+    parts.push(list(view.copies.names, (c) => el("span", null, c.name + (c.renamed ? "  (renamed: that name was taken)" : ""))));
+    parts.push(el("p", "note", view.copies.undo));
+  }
+  return parts;
+}
+
+function titled(title, body) {
+  return [el("h3", null, title), body];
+}
+
+function inBase(field) {
+  return field.base ? el("p", "base", `in ${field.base}`) : null;
+}
+
+// One renderer per `display` value an output schema may declare (capabilities/spec.SCHEMA_DISPLAYS).
+const DISPLAYS = {
+  results: (f) => (f.value.length
+    ? titled(`Found ${f.value.length}:`, list(f.value, (r) => [link(r.url, r.title), r.detail ? el("small", null, r.detail) : null]))
+    : el("p", "sub", "Nothing found.")),
+  paragraph: (f) => el("p", "paragraph", f.value),
+  statements: (f) => titled("What is true on this machine:",
+    list(f.value, (s) => el("span", null, typeof s === "object" && s ? s.statement : s))),
+  commands: (f) => titled("What would fix it (nothing here has been run):",
+    list(f.value, (c) => [el("code", "command", c), copyButton(String(c))])),
+  changes: (f) => [el("h3", null, `Changed (${f.value.length}; vesper undo puts them back):`), inBase(f),
+    list(f.value, (c) => el("span", null, c))],
+  skipped: (f) => titled(`Not changed (${f.value.length}):`,
+    list(f.value, (s) => el("span", null, `${s.target}: ${s.reason}`))),
+  hidden: () => null,
+  files: (f) => [el("h3", null, `Files named like it (${f.value.length}):`), inBase(f),
+    list(f.value, (p) => [el("code", "path", p), copyButton(f.base ? `${f.base}\\${p}` : p)])],
+  lines: (f) => [el("h3", null, `Lines that mention it (${f.value.length}):`), inBase(f),
+    list(f.value, (l) => [el("code", "path", l.where), el("span", "line", l.text)])],
+  sections: (f) => titled(`Sections (${f.value.length}):`, list(f.value, (s) => {
+    const item = el("span", `level-${Math.min(Number(s.level) || 1, 4)}`, s.title);
+    return [item, el("small", null, `page ${s.page}, ${s.words} words`)];
+  })),
+  opened: (f) => titled(`Opened (${f.value.length}; close the program yourself to take it back):`,
+    list(f.value, (o) => el("span", null, `${o.target}${o.via ? ` with ${o.via}` : ""}`))),
+  grid: (f) => {
+    const table = el("table", "grid");
+    for (const row of f.value) add(table, add(el("tr"), ...row.map((cell) => el("td", null, cell))));
+    return add(el("div", "scroll"), table);
+  },
+  posted: (f) => titled(`Posted publicly (${f.value.length}; vesper cannot take a post back: delete it on Bluesky, and it may already have been seen):`,
+    list(f.value, (p) => [link(p.url), el("p", null, p.text)])),
+  acted: (f) => titled(`Done in the app (${f.value.length}; nothing on disk changed, and vesper cannot take this back):`,
+    list(f.value, (a) => el("span", null, `${a.action} '${a.target}' in ${a.where} (${a.how})`))),
+  events: (f) => (f.value.length
+    ? titled(`${f.value.length} on the calendar:`, list(f.value, (e) => el("span", null,
+      `${e.day}  ${e.when}  ${e.title}${e.location ? `  (${e.location})` : ""}`)))
+    : el("p", "sub", "Nothing on the calendar.")),
+};
+
+// ------------------------------------------------------------------ the gate and other questions
+function gateView(gate) {
+  const box = el("div", "gate");
+  add(box, el("p", "gate-head", gate.headline));
+  if (gate.reasons.length) add(box, list(gate.reasons, (r) => el("span", null, r)));
+  const table = el("table", "plan");
+  for (const [label, text] of gate.rows) add(table, add(el("tr"), el("th", null, label), el("td", null, text)));
+  add(box, table);
+  if (gate.always) add(box, el("p", "always", "This always asks: nothing can pre-approve it."));
+  return box;
+}
+
+function ask(question) {
+  if (state.asked.some((q) => q.id === question.id) || (state.showing && state.showing.id === question.id)) return;
+  state.asked.push(question);
+  if (!state.showing) nextQuestion();
+}
+
+function nextQuestion() {
+  const sheet = $("sheet");
+  sheet.replaceChildren();
+  state.showing = state.asked.shift() || null;
+  document.body.classList.toggle("asking", Boolean(state.showing));
+  if (!state.showing) { sheet.hidden = true; return; }
+  const q = state.showing;
+  add(sheet, el("h2", null, "vesper asks"));
+  const buttons = el("div", "buttons");
+  let safe;
+  if (q.kind === "confirm") {
+    if (q.heard) add(sheet, el("p", "heard", `I heard: “${q.heard}”`));
+    add(sheet, gateView(q.gate));
+    safe = button("No", "secondary", () => answer(q, false));
+    add(buttons, safe, button("Go ahead", "primary", () => answer(q, true)));
+  } else if (q.kind === "choose") {
+    add(sheet, el("p", null, "That could mean more than one thing:"));
+    q.candidates.forEach((c, i) => add(buttons, button(`${c.id}  (${c.score.toFixed(2)})`, "choice", () => answer(q, i), c.description)));
+    safe = button("None of these", "secondary", () => answer(q, null));
+    add(buttons, safe);
+  } else {
+    safe = button("No", "secondary", () => answer(q, false));
+    add(sheet, el("p", null, q.text || ""), buttons);
+    add(buttons, safe, button("Yes", "primary", () => answer(q, true)));
+  }
+  add(sheet, buttons);
+  sheet.hidden = false;
+  if (safe) safe.focus(); // the safe answer has the focus, as the terminal's [y/N] does
+}
+
+function button(text, cls, onClick, title) {
+  const b = el("button", cls, text);
+  b.type = "button";
+  if (title) b.title = title;
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+async function answer(question, value) {
+  if (!state.showing || state.showing.id !== question.id) return;
+  state.showing = null;
+  await call("/api/answer", { id: question.id, value });
+  nextQuestion();
+}
+
+function closeQuestion(id) {
+  state.asked = state.asked.filter((q) => q.id !== id);
+  if (state.showing && state.showing.id === id) {
+    state.showing = null;
+    nextQuestion();
+  }
+}
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && state.showing) {
+    const q = state.showing;
+    answer(q, q.kind === "choose" ? null : false); // Escape is always the safe answer
+  }
+});
+
+// ------------------------------------------------------------------ the prompt
+function autosize() {
+  const words = $("words");
+  words.style.height = "auto";
+  words.style.height = `${Math.min(words.scrollHeight, 240)}px`;
+}
+
+function wirePrompt() {
+  const words = $("words");
+  words.addEventListener("input", autosize);
+  words.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      $("prompt").requestSubmit();
+    }
+  });
+  $("options-button").addEventListener("click", () => {
+    const options = $("options");
+    options.hidden = !options.hidden;
+    $("options-button").setAttribute("aria-expanded", String(!options.hidden));
+  });
+  $("prompt").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = words.value.trim();
+    if (!text) return;
+    const body = {
+      text,
+      dry_run: $("opt-dry-run").checked,
+      fresh: $("opt-fresh").checked,
+      offline: $("opt-offline").checked,
+      out: $("opt-out").value.trim() || null,
+    };
+    const reply = await call("/api/request", body);
+    if (!reply.ok) {
+      toast("Not sent", reply.body.error || `status ${reply.status}`);
+      return;
+    }
+    fillSaid(turnFor(reply.body.rid), text, "ui", body.dry_run || body.fresh || body.offline || body.out
+      ? { dry_run: body.dry_run, fresh: body.fresh, offline: body.offline, deliver_to: body.out } : {});
+    words.value = "";
+    $("opt-dry-run").checked = false; // one request's switches, as a command's flags are
+    $("opt-fresh").checked = false;
+    $("opt-out").value = "";
+    autosize();
+  });
+  words.focus();
+}
+
+// ------------------------------------------------------------------ notices
+function toast(title, body) {
+  const note = add(el("div", "toast"), el("strong", null, title), el("p", null, body || ""));
+  $("toasts").append(note);
+  setTimeout(() => note.remove(), 9000);
+}
+
+document.addEventListener("DOMContentLoaded", start);

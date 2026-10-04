@@ -73,6 +73,7 @@ vesper = [
     "capabilities/specs/**/*.yml",
     "eval/golden/*.yaml",  # the golden set travels with the code it scores
     "triggers/specs/*.yaml",  # trigger specs, like capability specs, are code
+    "api/static/*",  # the local web page (vesper ui): its HTML, script, style and icon
 ]
 
 # ---------------------------------------------------------------- ruff
