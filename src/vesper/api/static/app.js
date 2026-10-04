@@ -183,6 +183,7 @@ const HANDLERS = {
     state.info = e;
     showInfo();
     connected(true);
+    wireVoice(); // voice.js: the microphone button, when voice can run here
     if (!state.greeted) { state.greeted = true; openingBriefing(); } // views.js
   },
   ping: () => {},

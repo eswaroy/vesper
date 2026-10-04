@@ -27,6 +27,14 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
     POST /api/rate          {trace, verdict}: :good / :bad, for that request
     GET  /api/jobs          the queue     POST /api/jobs/cancel {job}
     GET  /api/triggers      read-only     POST /api/triggers/pause {paused}: the kill switch
+
+Voice through the page (``api/voice.py``; the audio stays on this machine and is never kept)::
+
+    POST /api/voice/start   the microphone button: a conversation, awake at once
+    POST /api/voice/audio   raw 16 kHz 16-bit samples from the page, in memory only
+    POST /api/voice/stop    the button again (or "go to sleep", or two quiet minutes)
+    POST /api/voice/speak   {on}: say replies aloud through Windows' own local voice
+    POST /api/voice/control {action, every}: pause, resume or cancel voice tasks
 """
 
 import json
@@ -43,6 +51,7 @@ from vesper.api.access import HOST, Keys, refusal
 from vesper.api.events import EventHub
 from vesper.api.present import present
 from vesper.api.runner import PageChooser, PageConfirm
+from vesper.api.voice import MAX_CHUNK as VOICE_CHUNK
 
 STATIC = Path(__file__).with_name("static")
 MAX_BODY = 262_144  # a JSON call; a long pasted traceback fits, a file does not
@@ -108,6 +117,9 @@ class App:
         self.cwd = cwd
         self.output = output  # cli/overlay.ThreadOutput: what a view prints, on its own thread
         self.views = Views(self)
+        from vesper.api.voice import PageVoice
+
+        self.voice = PageVoice(self)  # nothing loads until the microphone button is pressed
         self.static = load_static() if static is None else static
         self.port = 0  # set once the socket is bound
         self.info: dict[str, Any] = {}  # set once the session is open (``describe``)
@@ -166,6 +178,20 @@ class App:
             return None
         return (self.cwd / Path(out.strip()).expanduser()).resolve()
 
+    def run_heard(self, text: str) -> Any:
+        """One thing said into the page (a step of a voice task): a ``ui_voice`` request on the
+        session thread, shown and asked about on the page; returns its outcome."""
+        request_id = "r" + uuid.uuid4().hex[:12]
+        self.hub.publish({"type": "request", "rid": request_id, "text": text,
+                          "entry": "ui_voice", "options": {}})  # fmt: skip
+        return self.runner.call(
+            lambda session: self.run_one(session, request_id, text, {}, "ui_voice", text),
+            sink=lambda printed: self.hub.publish(
+                {"type": "console", "rid": request_id, "text": printed}
+            ),
+            timeout=3600.0,  # the gate waits for the person; the hub declines it after 10 minutes
+        )
+
     # ------------------------------------------------------------ on the session thread
     def run_one(
         self, session: Any, request_id: str, text: str, options: dict[str, Any],
@@ -198,11 +224,15 @@ class App:
 
 
 def describe(session: Any) -> dict[str, Any]:
-    """What the page shows from the start (run once, on the session thread)."""
+    """What the page shows from the start (run once, on the session thread). Whether voice can
+    run is checked here once: it hashes the pinned speech files, too slow for every page load."""
     from vesper import __version__
+    from vesper.api import voice
 
+    why = voice.ready()
     return {"version": __version__, "capabilities": len(session.registry),
-            "models": session.vault is not None}  # fmt: skip
+            "models": session.vault is not None, "voice": why is None,
+            "voice_why": why}  # fmt: skip
 
 
 def _shown(options: dict[str, Any]) -> dict[str, Any]:
@@ -266,18 +296,39 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             path = urlsplit(self.path).path
             if self._refused(path):
                 return
+            if path == "/api/voice/audio":  # raw 16-bit samples, not JSON; never kept
+                audio = self._raw()
+                if audio is not None:
+                    self._json(*app.voice.feed(audio))
+                return
             body = self._body()
             if body is None:
                 return
-            views = app.views
+            views, voice = app.views, app.voice
             route = {"/api/launch": app.launch, "/api/request": app.submit,
                      "/api/answer": app.answer, "/api/rate": views.rate,
                      "/api/undo": views.undo, "/api/jobs/cancel": views.cancel_job,
-                     "/api/triggers/pause": views.pause_triggers}.get(path)  # fmt: skip
+                     "/api/triggers/pause": views.pause_triggers,
+                     "/api/voice/start": lambda _: voice.start(),
+                     "/api/voice/stop": lambda _: voice.stop(),
+                     "/api/voice/speak": voice.speak,
+                     "/api/voice/control": voice.control}.get(path)  # fmt: skip
             if route is None:
                 self._json(404, {"error": "not found"})
                 return
             self._json(*route(body))
+
+        def _raw(self) -> bytes | None:
+            """A post's bytes as they came (the page's audio), at most VOICE_CHUNK."""
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if length < 0 or length > VOICE_CHUNK:
+                self.close_connection = True
+                self._json(413, {"error": f"at most {VOICE_CHUNK:,} bytes of audio in one post"})
+                return None
+            return self.rfile.read(length)
 
         def _body(self) -> dict[str, Any] | None:
             try:

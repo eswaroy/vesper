@@ -10,6 +10,7 @@
   <script src="/static/spiral.js" defer></script>
   <script src="/static/app.js" defer></script>
   <script src="/static/views.js" defer></script>
+  <script src="/static/voice.js" defer></script>
 </head>
 <body>
   <canvas id="sky" aria-hidden="true"></canvas>
@@ -23,10 +24,12 @@
   <main id="transcript" aria-live="polite"></main>
 
   <form id="prompt" autocomplete="off">
+    <div class="tasks" id="tasks" hidden aria-label="what you asked by voice, still going"></div>
     <div class="options" id="options" hidden>
       <label><input type="checkbox" id="opt-dry-run"> Dry run <small>show the plan, run nothing</small></label>
       <label><input type="checkbox" id="opt-fresh"> Fresh <small>ask a model again, not the cache</small></label>
       <label><input type="checkbox" id="opt-offline"> Offline <small>nothing networked; the local model only</small></label>
+      <label class="wide"><input type="checkbox" id="opt-speak"> Speak replies <small>when talking: vesper's lines said aloud by Windows' own voice, on this machine</small></label>
       <label class="wide">Copy the result into <input type="text" id="opt-out" placeholder="an existing folder (never overwrites; undoable)" spellcheck="false"></label>
     </div>
     <div class="box">

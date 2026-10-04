@@ -131,7 +131,11 @@ PowerShell. The page rates a specific trace by its id instead.
 
 ### 5. Security
 
-- **Bound to 127.0.0.1**, always; no host option. A port the OS picks per run (or `--port`).
+- **Bound to 127.0.0.1**, always; no host option. **Port 47613 by default** (changed while
+  building voice, deliverable 5: a browser keeps a page's microphone permission per origin, and
+  an origin includes its port, so a new port each run would ask for the microphone each run);
+  taken by something else, a port the system picks, said in the terminal; `--port` to choose.
+  The token is still new each run, so a fixed port gives an old address nothing.
 - **A one-time launch code** in the fragment of the address `vesper ui` opens (a fragment is
   never sent to any server and never appears in a `Referer`). The page trades it once for the
   run's token, then the code is spent. A launch address left in browser history (which a
