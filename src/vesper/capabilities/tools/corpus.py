@@ -42,6 +42,22 @@ def _gate() -> Any:
         return EgressGate(Redactor())
 
 
+def _sync_library(store: Any) -> None:
+    """Copy the library's new files in first, when the library is a source (deliverable 9)."""
+    from vesper.memory import sqlite as db
+    from vesper.memory.corpus.library import library_dir, sync
+    from vesper.memory.traces import default_db_path
+
+    if store.source(library_dir().resolve()) is None or not default_db_path().is_file():
+        return
+    key = db.stored_key() if db.is_encrypted(default_db_path()) else None
+    conn = db.connect(default_db_path(), key, read_only=True)
+    try:
+        sync(conn)
+    finally:
+        conn.close()
+
+
 def reindex(folder: str = "") -> dict[str, Any]:
     from pathlib import Path
 
@@ -62,6 +78,7 @@ def reindex(folder: str = "") -> dict[str, Any]:
                 raise PreconditionError(
                     f"{folder} is not one of the indexed folders (vesper corpus lists them)"
                 )
+        _sync_library(store)
         report = Indexer(store, _embedder(), _gate()).run(only=only)
         totals = store.counts()
     return {

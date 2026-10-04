@@ -38,9 +38,9 @@ own files. **Met (section 4b)**: live on the owner's real index, and measured on
 | 6 | Context assembly: additive only, `local_only` by column read | **done** (section 4.6) |
 | 7 | Retrieval-necessity classifier (ablation) | **done as a measured rule** (section 4.7): 23/31 file questions through, 3/51 general ones |
 | 8 | Offline mode | **done** (section 4.8) |
-| 9 | Taught papers and the owner's own writing in the corpus | not started |
-| 10 | Calendar, read-only *(rev 5)* | not started |
-| 11 | A small facts-and-preferences memory *(rev 5)* | not started |
+| 9 | Taught papers and the owner's own writing in the corpus | **done** (section 4.9); not switched on for the owner's index (section 9a) |
+| 10 | Calendar, read-only *(rev 5)* | **done** (section 4.11): `calendar.agenda`; no calendar of the owner's registered yet |
+| 11 | A small facts-and-preferences memory *(rev 5)* | **done** (section 4.12): `memory.remember`, `vesper memory` |
 | 12 | Passive image Q&A *(rev 5)* | not started |
 | 13 | OCR as a screen-reading fallback *(rev 5)* | not started |
 | - | (built early in Phase 4) The local model rung | done, `core/local_llm.py` (Phase 4 handover 4.15) |
@@ -360,6 +360,138 @@ test says otherwise). Tests: `test_offline.py` (5).*
 - Not built: queueing hosted-model work for when the connection returns (the plan's last bullet):
   there is no paid frontier whose work would be worth holding.
 
+### 4.9 Taught papers and the owner's own writing (deliverable 9)
+
+*Code: `memory/corpus/library.py` (`candidates`, `sync`, `forget`), `cli/corpus.py`
+(`vesper corpus add --library`, the sync before each index run), `capabilities/tools/corpus.py`
+(the same sync for `corpus.reindex`), `safety/retention.py` and `cli/lifecycle.py` (`vesper
+forget` reaches the library). Tests: `test_corpus_library.py` (4).*
+
+**Decisions (owner's delegation):**
+
+- **What counts**: the result file (`artifact`) of a request that ran and verified, from the
+  owner's own live use (not imported history, not a shadow), at NORMAL, for four capabilities:
+  `paper.fetch` (a paper fetched for them, in sections), `notes.compose` (study notes that teach
+  one), `doc.compose` and `deck.compose` (documents and decks drafted for them). Files the owner
+  already keeps in an indexed folder are indexed there; `project.scaffold_docs` writes into the
+  owner's own project, so it needs no library.
+- **Copied, not read in place**: run folders are pruned after 90 days and the walker never
+  reads vesper's private folders, so each file is copied once into
+  `data/corpus/library/<trace id>/` and the library is an ordinary source (`vesper corpus add
+  --library`); a copy is never overwritten, the original never changed.
+- **Never more than its trace**: `vesper forget` of the request sends its library folder to the
+  Recycle Bin and takes its chunks out of the index at once; every sync also removes any folder
+  whose trace has gone (forgotten or purged), so retention reaches the library without a second
+  rule.
+- **Documents, not conversations**: no request's words and no answer to a question enter the
+  library. The owner's deferred request for full conversation recall (Phase 4 handover 4.17) is
+  not answered by this and stays open.
+- **Not switched on for the owner's index**: the real trace store holds one such file today (a
+  fetched paper); adding the library is the owner's `vesper corpus add --library` (section 9a).
+
+### 4.10 The slice pinned to its commit
+
+Found while measuring the candidates: the slice's corpus was built from HEAD, and HEAD moved.
+The first bge-small numbers came from `49a9e89`'s tree (1,975 chunks); the live exit run came
+from `af20e1d`'s (1,998 chunks: `retrieve.py` and this file's sections 4.2/4.4 had been added;
+retrieval scores were identical); a third tree would have held this handover's own account of the
+slice's answers, so later documents could leak into the instrument. **The slice now names its
+commit (`commit: 49a9e89` in `corpus.yaml`)**: every embedder and reranker is measured on the
+same files, and nothing written about the slice can enter it.
+
+### 4.11 The calendar, read-only (deliverable 10, Revision 5)
+
+*Code: `capabilities/tools/calendar.py` (`parse`, `agenda`, `window`), spec
+`tools/calendar_agenda.yaml`, `verify/checks/calendar.py` (`agenda_matches_calendar`),
+`cli/calendar.py` (`vesper calendar add|remove`), the `events` display (`cli/request.py`) and its
+spoken form (`core/voice.spoken_result`), fixture `tests/fixtures/calendar/sample.ics`, golden set
+v22. Tests: `test_calendar.py` (9).*
+
+**Decisions (owner's delegation):**
+
+- **An `.ics` file, not Windows' own store.** The store is reached through WinRT with an
+  app-identity permission prompt; an `.ics` export is the one format every calendar writes, reads
+  the same everywhere, and needs no new permission. **No address is fetched**: a calendar's
+  subscription address carries a secret token, which the egress gate rightly refuses. The owner
+  registers files with `vesper calendar add FILE`; vesper only reads them.
+- **Read-only by construction**: there is no code that writes a calendar. `calendar.create_event`
+  is a separate decision of the owner's (not built), and an anti-trigger keeps every request that
+  would add, book, move or cancel something away from the reader (golden `neg-66` asks instead).
+- **RFC 5545's essentials**, tested: folded lines, escapes, all-day events, `DTSTART` as UTC, with a
+  `TZID` (IANA, or a Windows name through dateutil) or floating; `DURATION`; `RRULE` expanded by
+  `dateutil` (now a declared dependency; it was already installed through trafilatura) with
+  `EXDATE`, `RECURRENCE-ID` overrides and `STATUS:CANCELLED`; at most 500 occurrences a series.
+- **Which day**: today, tomorrow, the week, or a weekday by name (the next one), read by rule from
+  the words (`choice_in_request`). Found while writing the golden entries: before weekdays were
+  added, "am I busy on thursday afternoon" would have listed **today's** events, a confident
+  answer about the wrong day.
+- **Offered only when the words name something a calendar holds** (calendar, agenda, schedule,
+  meeting, appointment, event, busy, free, booked): measured, "what should I do today" (0.832),
+  "plan my day for me" (0.854) and "what day is it today" (0.828) reached it by meaning alone; an
+  anti-trigger matching any request without such a word now holds it back.
+- **The check re-reads the files** (`agenda_matches_calendar`): every listed event must be in a
+  registered file at that time, under that title, once; an invented appointment fails it.
+- Local only (`requires_network: false`, `max_sensitivity: CRITICAL`): event titles can be
+  personal and nothing leaves the machine.
+
+**Measured**: a 300-event file with 50 weekly series, 30 runs in process: today (40 events) p50
+22.9 / p95 62.9 ms, a week (53) p50 22.9 / p95 28.5 ms, on AC power with another measurement using
+the CPU (upper bounds). **Golden set v22** (197 entries, written before the run): `cal-01..03`
+dispatch, `neg-64` and `neg-65` go to a model, `neg-66` (a write) asks instead of choosing; routing
+86.8%, **false dispatch 0.0%**, route accuracy 84.3%, 0 wrong.
+
+### 4.12 The facts-and-preferences memory (deliverable 11, Revision 5)
+
+*Code: `memory/facts.py` (`FactStore`, `RELEVANT`, `RECALL`), `capabilities/tools/memory.py` and
+spec `tools/memory_remember.yaml` (`memory.remember`), `core/parameters.py` (`fact_in_request`,
+also an `intent.needs` source), `verify/checks/memory.py` (`fact_is_kept`),
+`core/orchestrator.py` (`_remembered`, `_recall`, `remembered=` on both answer paths),
+`cli/session.py` (opened once per session), `cli/memory.py` (`vesper memory [forget N]`),
+`safety/retention.py` (forget and purge), `eval/facts.py` and `golden/facts.yaml` (`vesper eval
+--facts`), golden set v23. Tests: `test_facts.py` (14).*
+
+**Decisions (owner's delegation), inside the plan's boundary:**
+
+- **Written only on an explicit "remember that ..." or "remember: ..."**: the fact is every word
+  after it, read by a rule; never a model's reading, never inferred from another request, never a
+  summary. `intent.needs: [fact]` hides the capability from any request without those words
+  ("do you remember ...", "remember the milk" never reach it: golden `neg-67`, `neg-68`).
+- **Not conversation recall.** No request's words and no answer are kept: the owner's separate,
+  deferred request (Phase 4 handover 4.17) stays open, and is not answered by this.
+- **Refused**: a fact the egress gate rates CRITICAL (a card, an ID number, a key: vesper never
+  keeps those, as the trace store never stores them), over 500 characters, past 500 facts. A fact
+  already kept is not kept twice.
+- **Surfaced as labelled context**, the way the session surfaces "that file": on the model route
+  a fact whose cosine to the request (stage 6's bge-small vector, no second embedding) is at least
+  `RELEVANT` is added after the persona as "the person asked you to remember", never inside the
+  person's words (tested: the user message is exactly the question). A HIGH fact is never put in
+  a hosted model's prompt (withheld and counted). An answer built on a fact is never served from,
+  or stored in, the answer cache (a fact forgotten later must not live on in a cached answer).
+  "What do you remember" is answered from the store by a rule, no model.
+- **Removed like everything else**: `vesper memory forget N`; and the fact's id is in the result
+  of the request that wrote it, so `vesper forget` of that request and `vesper purge` take the
+  fact too (tested).
+- Its own small store (`data/memory/facts.sqlite`), encrypted with the trace store's key when the
+  trace store is; in process, not sandboxed (the key and vesper's home, as for `corpus.reindex`).
+
+**Measured.** `RELEVANT` on the facts slice (`golden/facts.yaml`: ten invented facts, ten
+questions each needs one of them, ten unrelated questions; written before any similarity was
+computed), with bge-small:
+
+| Threshold | Own fact surfaced | Wrong (fact, question) pairs | Unrelated questions given a fact |
+|---|---|---|---|
+| 0.60 | 7/10 | 6 | 1/10 |
+| **0.65** | **6/10** | **0** | **0/10** |
+| 0.70 | 4/10 | 0 | 0/10 |
+| 0.80 (the first guess) | **0/10** | 0 | 0/10 |
+
+Chosen 0.65: the guess would have surfaced nothing at all. Fitted on that synthetic slice with no
+held-out set; `decision_detail.facts` keeps the similarities for live re-measure. Latency (AC):
+`remember` p50 10.3 / p95 12.5 ms with the embedder loaded (it is cached per process; the first
+call loads it, ~320 ms); the relevance scan over 30 facts p50 1.24 / p95 1.47 ms. **Golden set
+v23** (201 entries): `mem-01`, `mem-02` dispatch, `neg-67` to a model, `neg-68` to the wish list;
+routing 87.1%, **false dispatch 0.0%**, route accuracy 84.6%, 0 wrong.
+
 ## 5. Mistakes made in Phase 5, and the guard each now has
 
 | # | Mistake | Guard |
@@ -370,6 +502,11 @@ test says otherwise). Tests: `test_offline.py` (5).*
 | 4 | An edit script carried a `\n` inside its anchor (in `indexer.py`) and its assertion refused it | The memory rule held: backslash edits go through the Edit tool; the script's other half had already written cleanly |
 | 5 | Then the rule was broken outright: an edit script wiring grounded answers into `orchestrator.py` carried `"\\n"` in its replacement, and a real line break landed inside a string literal. Twice more the same evening, a documentation script held backslashes and its own assertion refused it before writing | The first caught by reading the result (the module would not compile), fixed with the Edit tool; the others stopped by the assertions. The rule stands without exception: **search an edit script for a backslash before running it**, and put anything with one through the Edit tool |
 | 6 | `ruff --fix` rewrote the stopword string into a 1,055-character list on one line | Read after the fix; restored as a named text constant split at import. Read what an automatic fix changed before staging it |
+| 7 | The slice's corpus followed HEAD, so two measurements ran on different trees and later documents (this handover) could leak the slice's answers into it | Found before comparing embedders; the slice now pins its commit (4.10), and each result names its tree |
+| 8 | The live-exit timer first included the pause between questions it said it excluded | Read back before running: the time is taken before the pause |
+| 10 | The memory's relevance threshold was first written as 0.80 "measured on the facts slice" before the slice existed; measured, 0.80 surfaces nothing | The slice was written, measured and the number replaced (0.65) before any commit; a constant that claims a measurement is checked against one, the same as a cost model |
+| 11 | `memory.remember`'s result carried `already: None` where its schema says integer, so every first fact failed the schema check | Caught by the request-path test; empty keys are left out |
+| 9 | The reranker run was reported as 90 minutes old after one hour; the laptop had slept 5.5 hours on battery mid-run, which only `Get-Date` and the power log showed | Times are read from the clock and the event log, never estimated from the conversation; a sleep mid-measurement is said beside its numbers |
 
 ## 6. Built, but waiting for data
 
@@ -410,6 +547,11 @@ test says otherwise). Tests: `test_offline.py` (5).*
    they will reach `main` with `phase-5`.
 3. **Conversation recall** (Phase 4 handover 4.17): whether past requests and answers should
    ever be searchable is still your open decision; this phase does not index the trace history.
+4. **A calendar** (4.11): export yours as an `.ics` file and `vesper calendar add FILE`; then
+   "what's on my calendar today". vesper only reads it. A calendar write is a separate decision.
+5. **The library** (4.9): `vesper corpus add --library` makes the papers vesper fetched for
+   you, the study notes it wrote and the documents and decks it drafted searchable (copied into
+   `data/corpus/library/`, removed with their request by `vesper forget`).
 
 ## 10. What the next session builds
 

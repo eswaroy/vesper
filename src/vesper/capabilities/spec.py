@@ -113,6 +113,7 @@ SCHEMA_SOURCES = frozenset(
         "sheet_in_request",  # "on sheet Budget", "in the Sales tab"
         "value_in_request",  # what to put in a cell: quoted, a formula, or after "to"
         "app_name_in_request",  # an installed application, named anywhere: curated or live
+        "fact_in_request",  # what to remember: everything after an explicit "remember that"
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -135,6 +136,7 @@ SCHEMA_DISPLAYS = frozenset(
         "grid",  # a list of rows, each a list of cell values (xlsx.read)
         "posted",  # a list of {url, text} published (social.post_bluesky): cannot be taken back
         "acted",  # a list of {action, target, where, how} done in an application (ui.*)
+        "events",  # a list of {day, when, title, location} from a calendar (calendar.agenda)
     }
 )
 
@@ -154,6 +156,7 @@ NEEDS_SOURCES = frozenset(
         "typed_text_in_request",
         "office_app_in_request",
         "app_name_in_request",
+        "fact_in_request",  # memory.remember: only an explicit "remember that ..."
     }
 )
 

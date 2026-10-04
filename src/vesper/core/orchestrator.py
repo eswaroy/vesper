@@ -174,8 +174,12 @@ def _answer_with_model(
     store: TraceStore,
     gate: EgressGate,
     spoken: bool = False,
+    remembered: Sequence[str] = (),
 ) -> ModelAnswer:
     """Stages 11 (cost), 13 (the cascade) and 16 (outcome) of a model answer, into ``record``.
+
+    ``remembered``: facts the person asked vesper to keep that are near this question
+    (``memory/facts.py``), added as context after the persona, never mixed into their words.
 
     Shared by `vesper ask` and the router's model route, so a model answer means the same
     thing whichever door it came through. The record's ``propensity`` is multiplied by the
@@ -206,6 +210,10 @@ def _answer_with_model(
                                             {"role": "user", "content": text})  # fmt: skip
     if spoken:  # read aloud: short, plain sentences (2026-10-03)
         messages = (messages[0], {"role": "system", "content": SPOKEN_ANSWER}, messages[1])
+    if remembered:  # Phase 5: what the person asked to be remembered, labelled as such
+        kept = "\n".join(f"- {fact}" for fact in remembered)
+        note = {"role": "system", "content": f"{REMEMBERED_INTRO}\n{kept}"}
+        messages = (*messages[:-1], note, messages[-1])
     cascade: CascadeResult | None = None
     status: Status = "failed"
     cost_check: CostCheck | None = None
@@ -599,6 +607,10 @@ def _spoken(entry_point: str) -> bool:
 
 
 NEAR = 0.70  # a typed question this far from every capability goes straight to a model
+REMEMBERED_INTRO = (
+    "The person asked you to remember these facts about them. Use them only where they bear "
+    "on the question; never mention them otherwise:"
+)
 
 
 def _worth_reading(route: Any, resolution: Any, entry_point: str) -> bool:
@@ -799,6 +811,7 @@ def run_request(
     screen_reader: Callable[[], Any] | None = None,
     corpus: Any = None,
     offline: bool | None = None,
+    facts: Any = None,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
 
@@ -839,6 +852,10 @@ def run_request(
     vector searches the owner's indexed files; when the necessity gate lets it through, a
     verified answer citing the excerpts is given instead of a plain one (never from the cache),
     and a "not in your files" falls back to the plain answer.
+
+    ``facts`` (Phase 5, ``memory/facts.FactStore``): on the model route, facts the person asked
+    vesper to remember that are near the question are added as context (NORMAL ones only), and
+    "what do you remember" is answered from them by a rule.
 
     ``offline`` (Phase 5, ``core/network.py``): True forces offline mode, None asks Windows.
     Offline, capabilities that need the network are not offered (the resolver says when one
@@ -1038,6 +1055,10 @@ def run_request(
     queued: Any = None  # jobs.queue.Job, when the work went to the queue
     grounded_answer: Any = None  # core.grounded.GroundedAnswer, from the owner's files
     extra_rows: list[TraceRecord] = []  # child rows of helper model calls (a grounded answer)
+    recall_reply: str | None = None  # "what do you remember": the facts, by a rule
+    remembered: list[str] = []  # facts near this question, added to a model's context
+    if facts is not None and route.route is Route.MODEL and answerer is not None and not dry_run:
+        remembered = _remembered(facts, vector, embedder, record)
     if isinstance(repeat, str):
         status, question = "needs_input", repeat
 
@@ -1282,12 +1303,24 @@ def run_request(
     elif route.route is Route.MODEL and dry_run:
         status = "dry_run"
         reason = "dry run: a model would answer this (" + route.reason + ")"
+    elif route.route is Route.MODEL and facts is not None and _asks_what_is_remembered(text):
+        status = "answered"  # by a rule over the fact store: no model
+        recall_reply = _recall(facts, record)
     elif (
         route.route is Route.MODEL
         and answerer is not None
         and (
             grounded_answer := _ground(
-                text, vector, record, corpus, answerer, egress_gate, store, entry_point, extra_rows
+                text,
+                vector,
+                record,
+                corpus,
+                answerer,
+                egress_gate,
+                store,
+                entry_point,
+                extra_rows,
+                remembered,
             )
         )
         is not None
@@ -1297,7 +1330,9 @@ def run_request(
         # Stage 2: the answer cache, consulted only once the route is a model's, so an earlier
         # answer can never stand in for a tool. A hit is served, traced and never re-asked.
         lookup = None
-        if cache is not None and sensitivity.level.value == "NORMAL":
+        # An answer built on remembered facts depends on them: never served from, or into, the
+        # cache (a fact forgotten later must not survive in an answer served again).
+        if cache is not None and sensitivity.level.value == "NORMAL" and not remembered:
             bypass = (
                 "fresh: asked to skip the cache"
                 if fresh
@@ -1313,11 +1348,12 @@ def run_request(
         else:
             model_answer = _answer_with_model(
                 record, text, sensitivity, answerer, store, egress_gate,
-                spoken=_spoken(entry_point),
+                spoken=_spoken(entry_point), remembered=remembered,
             )  # fmt: skip
             status = model_answer.status
             reason = record.outcome_reason
-            if cache is not None and status == "answered" and sensitivity.level.value == "NORMAL":
+            cacheable = sensitivity.level.value == "NORMAL" and not remembered
+            if cache is not None and status == "answered" and cacheable:
                 cache.remember(record.id, vector)  # servable by meaning later this session
         if lookup is not None:
             record.plan_json = (
@@ -1391,14 +1427,54 @@ def run_request(
         model_answer,
         references,
         queued,
-        understood.reply if understood is not None else None,
+        understood.reply if understood is not None else recall_reply,
         grounded_answer,
     )
+
+
+def _asks_what_is_remembered(text: str) -> bool:
+    from vesper.memory.facts import RECALL
+
+    return RECALL.match(text) is not None
+
+
+def _recall(facts: Any, record: TraceRecord) -> str:
+    """Every fact kept, numbered: a rule over the store, never a model's account of it."""
+    kept = facts.all()
+    record.decision_detail["facts"] = {"recalled": len(kept)}
+    record.decision_detail["route_reason"] = "what you asked me to remember: a rule, no model"
+    if not kept:
+        reply = 'Nothing yet. Say "remember that ..." and I will keep it.'
+    else:
+        lines = [f"{fact.id}. {fact.text}" for fact in kept]
+        reply = "You asked me to remember:" + "".join(f" {line};" for line in lines)
+        reply = reply.rstrip(";") + ". (vesper memory forget N removes one.)"
+    record.output_text = record.output_preview = reply
+    record.output_hash = hashlib.sha256(reply.encode("utf-8")).hexdigest()
+    return reply
+
+
+def _remembered(facts: Any, vector: Any, embedder: Any, record: TraceRecord) -> list[str]:
+    """Facts near the question, NORMAL ones only (the rest never go to a hosted model)."""
+    try:
+        near = facts.relevant(vector, getattr(embedder, "model_name", ""))
+    except Exception:  # noqa: BLE001 - a memory problem never stops an answer
+        return []
+    if not near:
+        return []
+    shared = [fact for fact, _ in near if fact.sensitivity == "NORMAL"]
+    record.decision_detail["facts"] = {
+        "surfaced": [fact.id for fact in shared],
+        "withheld": len(near) - len(shared),
+        "similarity": [round(score, 3) for _, score in near],
+    }
+    return [fact.text for fact in shared]
 
 
 def _ground(
     text: str, vector: Any, record: TraceRecord, corpus: Any, answerer: ModelAnswerer,
     gate: EgressGate, store: TraceStore, entry_point: str, rows: list[TraceRecord],
+    remembered: Sequence[str] = (),
 ) -> Any:  # fmt: skip
     """Stage 7 on the model route (Phase 5): the owner's files, when they have something to
     say. Returns the GroundedAnswer shown, or None for the ordinary answer (no corpus, the gate
@@ -1422,7 +1498,8 @@ def _ground(
     found = grounded.answer(
         text, grounding, providers=answerer.providers or ladder(),
         runtime_for=lambda rungs: _model_runtime(answerer, gate, store, rungs),
-        preamble=PERSONA, spoken=SPOKEN_ANSWER if _spoken(entry_point) else None,
+        preamble=_with_remembered(PERSONA, remembered),
+        spoken=SPOKEN_ANSWER if _spoken(entry_point) else None,
     )  # fmt: skip
     record.add_stage_latency("13_grounded", found.duration_ms)
     record.decision_detail["corpus"]["answer"] = found.as_trace_detail()
@@ -1443,6 +1520,14 @@ def _ground(
     record.output_hash = hashlib.sha256(shown.encode("utf-8")).hexdigest()
     record.plan_json = {"corpus": {"sources": [hit.chunk_id for hit in found.sources]}}
     return found
+
+
+def _with_remembered(preamble: str, remembered: Sequence[str]) -> str:
+    if not remembered:
+        return preamble
+    newline = chr(10)
+    kept = newline.join(f"- {fact}" for fact in remembered)
+    return f"{preamble}{newline}{newline}{REMEMBERED_INTRO}{newline}{kept}"
 
 
 def _deliver_outputs(

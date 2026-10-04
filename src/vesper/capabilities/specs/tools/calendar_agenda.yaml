@@ -1,0 +1,79 @@
+# calendar.agenda — what is on the owner's calendar, read-only (Phase 5, Revision 5 placed it:
+# the foundation for anything that reads as proactive). Reads .ics files the owner registered
+# with `vesper calendar add FILE`; writes nothing anywhere; sends nothing. A calendar write
+# (calendar.create_event) is a separate decision of the owner's, not built.
+id: calendar.agenda
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Read my calendar and list what is on it today, tomorrow or this week
+  examples:
+    - what's on my calendar today
+    - do I have any meetings tomorrow
+    - what does my week look like on the calendar
+    - show my agenda for today
+    - am I free this afternoon according to my calendar
+    - what's my schedule tomorrow
+  anti_examples:
+    - add a meeting to my calendar
+    - schedule a call with the team on friday
+    - what day of the week is it
+    - make a calendar template in excel
+    - schedule a post on bluesky
+    - how do I share my google calendar
+  triggers:
+    - regex: '(?i)\bwhat(?:''s| is)\s+on\s+my\s+(?:calendar|agenda|schedule)\b'
+    - regex: '(?i)\b(?:show|read)\s+(?:me\s+)?my\s+(?:calendar|agenda)\b'
+  # Anything that would put something on the calendar is a write, which this never does.
+  anti_triggers:
+    - regex: '(?i)\b(?:add|put|create|book|schedule|move|cancel|delete|remove)\b.{0,40}\b(?:calendar|meeting|appointment|event|call)\b'
+    # Offered only when the words name something a calendar holds: measured 2026-10-04,
+    # "what should I do today" (0.832), "plan my day for me" (0.854) and "what day is it
+    # today" (0.828) reached it by meaning alone. Matches any request with none of these words.
+    - regex: '(?is)^(?!.*\b(?:calendar|agenda|schedule|meetings?|appointments?|events?|busy|free|booked)\b)'
+
+input_schema:
+  type: object
+  properties:
+    day:
+      type: string
+      enum: [today, tomorrow, week, monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+      default: today
+      source: choice_in_request
+
+output_schema:
+  type: object
+  required: [events, count, window, calendars]
+  properties:
+    events: {type: array, display: events}
+    count: {type: integer}
+    window: {type: string}
+    calendars: {type: array, display: hidden}
+    unreadable: {type: array}
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL  # nothing leaves the machine; event titles can be personal
+
+# Measured 2026-10-04 (handover 4.11): a 300-event file with 50 weekly series, 30 runs each in
+# process: today (40 events) p50 22.9 / p95 62.9 ms, a week (53) p50 22.9 / p95 28.5 ms; on AC
+# power with another measurement using the CPU, so upper bounds.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 25
+  latency_ms_p95: 65
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - agenda_matches_calendar
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.calendar:agenda
+  sandbox: false
+  timeout_s: 30

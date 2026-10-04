@@ -38,6 +38,7 @@ class Session:
     triage: Any = None  # the installed triage heads (triage/heads.py), or None: none trained
     jobs: Any = None  # the job queue (jobs/queue.JobStore): long work waits there (Phase 4)
     corpus: Any = None  # the owner's indexed files (core/grounded.Corpus), or None (Phase 5)
+    facts: Any = None  # what the owner said to remember (memory/facts.FactStore) (Phase 5)
 
     def close_models(self) -> None:
         """Finish shadow runs, then close the HTTP client. Before the trace writer closes."""
@@ -130,12 +131,15 @@ def open_session(entry_point: str = "cli") -> Iterator[Session]:
 
             session.jobs = JobStore()
             session.corpus = _open_corpus(embedder)
+            session.facts = _open_facts()
             try:
                 yield session
             finally:
                 session.close_models()
                 if session.corpus is not None:
                     session.corpus.close()
+                if session.facts is not None:
+                    session.facts.close()
     except StoreLockedError as error:
         raise SessionError(str(error)) from error
 
@@ -150,6 +154,19 @@ def _open_corpus(embedder: Any) -> Any:
     try:
         return Corpus.open(embedder, key=store_key(default_db_path()))
     except Exception:  # noqa: BLE001 - answers without the files are still answers
+        return None
+
+
+def _open_facts() -> Any:
+    """The facts store, opened with the trace store's key (created empty on first use); None
+    when it cannot be opened. A memory problem never stops vesper."""
+    from vesper.cli.store import store_key
+    from vesper.memory.facts import FactStore
+    from vesper.memory.traces import default_db_path
+
+    try:
+        return FactStore(key=store_key(default_db_path()))
+    except Exception:  # noqa: BLE001 - answers without remembered facts are still answers
         return None
 
 

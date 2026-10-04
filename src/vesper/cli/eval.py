@@ -85,7 +85,24 @@ def register(subparsers: Any) -> None:
         help="with --corpus: also ask every slice question through the gate and a grounded "
         "answer from the free-tier model (the slice's corpus is public; NORMAL only, $0)",
     )
+    parser.add_argument(
+        "--facts",
+        action="store_true",
+        help="score when a remembered fact is surfaced (golden/facts.yaml), and stop",
+    )
     parser.set_defaults(handler=_run)
+
+
+def _facts(args: argparse.Namespace) -> int:
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.eval.facts import score
+    from vesper.memory.facts import RELEVANT
+
+    found = score(embedder_factory(), RELEVANT)
+    print(f"facts slice v1 at {RELEVANT}: own fact surfaced {found['own']}/{found['asked']}, "
+          f"wrong pairs {found['wrong_pairs']}, unrelated questions given a fact "
+          f"{found['unrelated']}/{found['unrelated_asked']}")  # fmt: skip
+    return 0
 
 
 def _corpus(args: argparse.Namespace) -> int:
@@ -155,6 +172,8 @@ def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
     if getattr(args, "corpus", False):
         return _corpus(args)
+    if getattr(args, "facts", False):
+        return _facts(args)
     from vesper.capabilities.registry import Registry, RegistryError, default_cache
     from vesper.core.paths import data_dir
     from vesper.eval import (
