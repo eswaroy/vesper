@@ -1,0 +1,39 @@
+# The facts slice (Phase 5, Revision 5): when is a remembered fact relevant to a question?
+# Version 1, 2026-10-04. Synthetic: invented facts in the owner's register, never the owner's own.
+# Written before any similarity was computed. `vesper eval --facts` scores each threshold: a fact
+# surfaced for its own questions (recall) and for the unrelated ones (false surfacing, which only
+# costs context, never a wrong action: a fact is labelled as remembered, never mixed into words).
+version: 1
+facts:
+  gpu: my laptop has an NVIDIA MX450 with 2 GB of memory
+  style: I prefer answers in short bullet points
+  python: I write Python with type hints and run ruff
+  deadline: the project deadline is the end of October
+  city: I live in Hyderabad
+  editor: I use VS Code with the vim keybindings
+  diet: I am vegetarian
+  project: my main project is vesper, a personal AI layer
+  time: I usually work late at night
+  sister: my sister's name is Priya
+
+questions:
+  - {q: can my graphics card run a 7B model, fact: gpu}
+  - {q: how much VRAM do I have, fact: gpu}
+  - {q: how should you format your answers for me, fact: style}
+  - {q: write a function to parse dates, fact: python}
+  - {q: when is my project due, fact: deadline}
+  - {q: what's a good restaurant near me, fact: city}
+  - {q: suggest some dinner recipes, fact: diet}
+  - {q: what keyboard shortcuts should I learn in my editor, fact: editor}
+  - {q: what am I building these days, fact: project}
+  - {q: what gift should I get for my sister's birthday, fact: sister}
+  - {q: explain how quicksort works, fact: none}
+  - {q: what is the capital of japan, fact: none}
+  - {q: how do plants make energy, fact: none}
+  - {q: what is a b-tree, fact: none}
+  - {q: translate good morning into french, fact: none}
+  - {q: who wrote pride and prejudice, fact: none}
+  - {q: how does compound interest work, fact: none}
+  - {q: what causes the seasons, fact: none}
+  - {q: give me a fun fact about octopuses, fact: none}
+  - {q: what is the speed of light, fact: none}

@@ -25,6 +25,7 @@ dependencies = [
     "cryptography>=44",   # AES-256-GCM for the store key's recovery file (Apache-2.0/BSD)
     "openpyxl>=3.1",      # Excel files (xlsx.*), tier 1: the app never opens; MIT, pure Python
     "python-docx>=1.1",   # Word files (docx.*), tier 1; MIT. Was only a transitive dependency
+    "python-dateutil>=2.9",  # calendar recurrence rules (calendar.agenda); BSD/Apache. Was transitive
 ]
 
 [project.optional-dependencies]

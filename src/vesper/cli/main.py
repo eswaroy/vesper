@@ -13,6 +13,7 @@ from vesper.cli import analyze as analyze_cli
 from vesper.cli import ask as ask_cli
 from vesper.cli import briefing as briefing_cli
 from vesper.cli import cache as cache_cli
+from vesper.cli import calendar as calendar_cli
 from vesper.cli import capabilities as capabilities_cli
 from vesper.cli import compare as compare_cli
 from vesper.cli import corpus as corpus_cli
@@ -22,6 +23,7 @@ from vesper.cli import gaps as gaps_cli
 from vesper.cli import importer as import_cli
 from vesper.cli import jobs as jobs_cli
 from vesper.cli import lifecycle as lifecycle_cli
+from vesper.cli import memory as memory_cli
 from vesper.cli import models as models_cli
 from vesper.cli import office as office_cli
 from vesper.cli import replay as replay_cli
@@ -56,6 +58,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask_cli.register(subparsers)
     briefing_cli.register(subparsers)
     cache_cli.register(subparsers)
+    calendar_cli.register(subparsers)
     capabilities_cli.register(subparsers)
     compare_cli.register(subparsers)
     corpus_cli.register(subparsers)
@@ -65,6 +68,7 @@ def build_parser() -> argparse.ArgumentParser:
     import_cli.register(subparsers)
     jobs_cli.register(subparsers)
     lifecycle_cli.register(subparsers)
+    memory_cli.register(subparsers)
     models_cli.register(subparsers)
     office_cli.register(subparsers)
     replay_cli.register(subparsers)

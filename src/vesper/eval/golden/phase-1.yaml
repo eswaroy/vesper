@@ -89,7 +89,15 @@
 # folders. Three dispatch entries and two negatives (what an index is: a model's; writing an
 # index of chapters: text, a model's). Written before the run. Nothing earlier changed. Not
 # like-for-like with 20.
-version: 21
+# Version 22 (2026-10-04, Phase 5, Revision 5): calendar.agenda, a read-only calendar. Three
+# dispatch entries and three negatives (what to do today: a model's; what day it is: a model's;
+# adding an appointment: a write nothing does, never the reader). Written before the run.
+# Nothing earlier changed. Not like-for-like with 21.
+# Version 23 (2026-10-04, Phase 5, Revision 5): memory.remember, kept only on an explicit
+# "remember that". Two dispatch entries and two negatives (a question about what was said
+# before: a model's, never the memory's; "remember the milk": an instruction nothing does).
+# Written before the run. Nothing earlier changed. Not like-for-like with 22.
+version: 23
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -128,6 +136,8 @@ capabilities_at_time_of_writing:
   - app.forget  # added in version 20
   - app.allow  # added in version 20
   - corpus.reindex  # added in version 21
+  - calendar.agenda  # added in version 22
+  - memory.remember  # added in version 23
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -1426,3 +1436,57 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: phase-5-corpus
     note: A request for text (a list of chapters), not the search index.
+
+  - id: cal-01
+    request: what's on my calendar today
+    expect: {verdict: dispatch, capability: calendar.agenda}
+    provenance: phase-5-calendar
+
+  - id: cal-02
+    request: do I have any meetings tomorrow
+    expect: {verdict: dispatch, capability: calendar.agenda}
+    provenance: phase-5-calendar
+
+  - id: cal-03
+    request: am I busy on thursday afternoon
+    expect: {verdict: dispatch, capability: calendar.agenda}
+    provenance: phase-5-calendar
+    note: '"busy" names the calendar; "thursday" is the day read (the next Thursday).'
+
+  - id: neg-64
+    request: what should I focus on today
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-5-calendar
+
+  - id: neg-65
+    request: what is today's date
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-5-calendar
+
+  - id: neg-66
+    request: add a dentist appointment to my calendar on friday
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-5-calendar
+    note: A calendar write. calendar.agenda only reads; nothing writes a calendar yet.
+
+  - id: mem-01
+    request: remember that my laptop has 16 GB of RAM
+    expect: {verdict: dispatch, capability: memory.remember}
+    provenance: phase-5-memory
+
+  - id: mem-02
+    request: "vesper, remember: I like answers with a worked example"
+    expect: {verdict: dispatch, capability: memory.remember}
+    provenance: phase-5-memory
+
+  - id: neg-67
+    request: do you remember what I asked you yesterday
+    expect: {verdict: no_capability, route: model}
+    provenance: phase-5-memory
+    note: A question about past conversations, not a fact to keep (conversation recall is deferred).
+
+  - id: neg-68
+    request: remember the milk on the way home
+    expect: {verdict: no_capability, route: wish}
+    provenance: phase-5-memory
+    note: 'No "remember that", which memory.remember needs; nothing here sets reminders.'
