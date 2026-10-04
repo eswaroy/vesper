@@ -285,10 +285,21 @@ class Step:
 
 @dataclass(frozen=True, slots=True)
 class SmokeTest:
-    """Weekly health check. Capabilities rot; this catches it before you do."""
+    """Weekly health check (plan section 25, ``capabilities/smoke.py``): rot caught before you do.
 
-    fixture: str  # repo-relative path
-    expect: Mapping[str, Any]
+    Either the call and what it must give, or ``skip``: why it cannot be run offline.
+    ``params`` may name ``{fixture}`` (the committed fixture), ``{fixture_text}`` (its text),
+    ``{scratch}`` (a scratch copy of it) and ``{scratch_dir}`` (an empty scratch folder).
+    ``expect``: ``name: value`` is equality on the result; ``name_at_least: n`` a floor on a
+    number or a list's length; for ``plan_only``, ``planned: n`` counts the planned changes.
+    """
+
+    fixture: str = ""  # repo-relative path to a committed fixture
+    expect: Mapping[str, Any] = field(default_factory=dict)
+    params: Mapping[str, Any] = field(default_factory=dict)
+    http: str = ""  # networked: every HTTP request is answered with this fixture; nothing leaves
+    plan_only: bool = False  # an ACTION: plan only, never applied
+    skip: str = ""  # why this capability cannot be smoke-tested offline
 
 
 @dataclass(frozen=True, slots=True)
@@ -435,6 +446,11 @@ class CapabilitySpec:
             max_sensitivity=max_sensitivity,
             problems=problems,
         )
+        if capability_class is not None and side_effects is not None:
+            _smoke_rules(
+                smoke_test, capability_class=capability_class, side_effects=side_effects,
+                requires_network=requires_network, input_schema=input_schema, problems=problems,
+            )  # fmt: skip
 
         if problems.items:
             raise SpecError(source, problems.items)
@@ -840,21 +856,113 @@ def _steps(value: Any, problems: _Problems) -> tuple[Step, ...]:
     return tuple(steps)
 
 
+_SMOKE_FIELDS = frozenset({"fixture", "expect", "params", "http", "plan_only", "skip"})
+_SMOKE_FIXTURE_PLACEHOLDERS = ("{fixture}", "{fixture_text}", "{scratch}")
+
+
 def _smoke_test(value: Any, problems: _Problems) -> SmokeTest | None:
     if value is None:
         return None
     if not isinstance(value, Mapping):
         problems.add("smoke_test must be a mapping")
         return None
-    unknown = set(value) - {"fixture", "expect"}
+    unknown = set(value) - _SMOKE_FIELDS
     if unknown:
         problems.add(f"smoke_test: unknown field(s): {', '.join(sorted(unknown))}")
-    fixture = _string(value.get("fixture"), "smoke_test.fixture", problems)
-    expect = value.get("expect")
-    if not isinstance(expect, Mapping) or not expect:
-        problems.add("smoke_test.expect must be a non-empty mapping of assertions")
+    skip = value.get("skip")
+    if skip is not None:
+        if not isinstance(skip, str) or not skip.strip():
+            problems.add("smoke_test.skip must say why the capability cannot be smoke-tested")
+        if set(value) - {"skip"}:
+            problems.add("smoke_test.skip stands alone: a skipped smoke test declares nothing else")
+        return SmokeTest(skip=str(skip or "").strip())
+    params = value.get("params")
+    if not isinstance(params, Mapping):
+        problems.add("smoke_test.params must be a mapping: the call the smoke test makes")
+        params = {}
+    expect = value.get("expect", {})
+    if not isinstance(expect, Mapping):
+        problems.add("smoke_test.expect must be a mapping of assertions")
         expect = {}
-    return SmokeTest(fixture, dict(expect))
+    fixture = value.get("fixture", "")
+    if not isinstance(fixture, str):
+        problems.add("smoke_test.fixture must be a repo-relative path")
+        fixture = ""
+    uses_fixture = any(
+        isinstance(v, str) and any(p in v for p in _SMOKE_FIXTURE_PLACEHOLDERS)
+        for v in params.values()
+    )
+    if uses_fixture and not fixture:
+        problems.add("smoke_test.params use the fixture, but smoke_test.fixture names none")
+    http = value.get("http", "")
+    if not isinstance(http, str):
+        problems.add("smoke_test.http must be a repo-relative path to a recorded answer")
+        http = ""
+    plan_only = value.get("plan_only", False)
+    if not isinstance(plan_only, bool):
+        problems.add("smoke_test.plan_only must be true or false")
+        plan_only = False
+    return SmokeTest(fixture, dict(expect), dict(params), http, plan_only)
+
+
+def _smoke_rules(
+    smoke: SmokeTest | None,
+    *,
+    capability_class: CapabilityClass,
+    side_effects: SideEffectLevel,
+    requires_network: bool,
+    input_schema: Mapping[str, Any],
+    problems: _Problems,
+) -> None:
+    """Rules between the smoke test and the rest of the spec. The last ones are the safety
+    boundary: a smoke test that applies an ACTION touches scratch copies only, and never one
+    that opens an app, publishes, or sends anything."""
+    if smoke is None or smoke.skip:
+        return
+    if capability_class in {CapabilityClass.MODEL, CapabilityClass.COMPOSITE}:
+        problems.add(
+            f"a {capability_class} smoke test can only be skip (a model's answer needs a model; "
+            "a composite follows its steps)"
+        )
+        return
+    properties = input_schema.get("properties", {}) if isinstance(input_schema, Mapping) else {}
+    unknown = sorted(set(smoke.params) - set(properties))
+    if unknown:
+        problems.add(f"smoke_test.params {unknown} are not in the input schema")
+    required = input_schema.get("required", []) if isinstance(input_schema, Mapping) else []
+    missing = sorted(set(required) - set(smoke.params))
+    if missing:
+        problems.add(f"smoke_test.params lack required parameter(s) {missing}")
+    if smoke.plan_only and capability_class is not CapabilityClass.ACTION:
+        problems.add("smoke_test.plan_only is for an ACTION (only an ACTION plans)")
+    if smoke.http and not requires_network:
+        problems.add("smoke_test.http is a recorded answer for a networked capability only")
+    if capability_class is not CapabilityClass.ACTION or smoke.plan_only:
+        return
+    if (
+        side_effects in {SideEffectLevel.APP_STATE, SideEffectLevel.IRREVERSIBLE}
+        or requires_network
+    ):
+        problems.add(
+            "this ACTION's smoke test must be plan_only: applying it would open an app, change "
+            "what cannot be undone, or send something"
+        )
+    values = [v for v in smoke.params.values() if isinstance(v, str)]
+    if any("{fixture}" in v for v in values) or not any("{scratch" in v for v in values):
+        problems.add(
+            "an applied smoke test works on scratch copies only: use {scratch} or {scratch_dir}, "
+            "never {fixture}, or make it plan_only"
+        )
+    for name, prop in properties.items():
+        value = smoke.params.get(name)
+        if (
+            isinstance(prop, Mapping)
+            and prop.get("format") in {"file-path", "dir-path"}
+            and isinstance(value, str)
+            and value
+            and not value.startswith("{scratch")
+        ):
+            problems.add(f"smoke_test.params.{name} must be a scratch path ({{scratch...}})")
 
 
 def _cross_field_rules(

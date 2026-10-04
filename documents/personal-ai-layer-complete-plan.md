@@ -1202,6 +1202,8 @@ Capabilities rot silently. LibreOffice updates, a package breaks, Excel changes 
 
 Without this, the resolver confidently dispatches into a broken capability and you debug the router instead of the package.
 
+**Built (Phase 6, 2026-10-04):** a smoke test now states its call (`params`, a recorded answer for a networked capability, `plan_only` for an ACTION) or `skip` with its reason; the 36 declared before had never been runnable. It runs on the request's own path, nothing leaves the machine, and an ACTION is applied only to scratch copies. DEGRADED is a per-version mark in `data/health/status.json` that the registry applies as a copy (re-read once per request, 43 µs), so a set-aside capability is answered as unavailable, never silently routed around; three *environment* failures in a row (a missing program or service, never a bad input) set one aside too, read from the traces. `vesper health` (`--dry-run`, `--list`, `--fix`: a fresh LibreOffice profile only) and the weekly trigger run the same check. First run on the owner's machine: 32 passed, 13 skipped with a reason, 9.9 s. Detail in `documents/phase-6-state-of-the-build.md` 4.4.
+
 ## 26. Trace explorer and observability
 
 Not a dashboard. A CLI that replays one decision.

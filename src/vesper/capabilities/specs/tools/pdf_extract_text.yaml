@@ -65,7 +65,8 @@ verifier:
 
 smoke_test:
   fixture: tests/fixtures/three_page.pdf
-  expect: {page_count: 3, form_fields: 1}
+  params: {source_path: "{fixture}"}
+  expect: {page_count: 3, form_fields_at_least: 1}
 
 handler:
   type: python

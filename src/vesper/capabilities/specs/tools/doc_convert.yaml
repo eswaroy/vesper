@@ -83,6 +83,7 @@ verifier:
 
 smoke_test:
   fixture: tests/fixtures/report.docx
+  params: {source_path: "{fixture}", target_format: pdf}
   expect: {target_format: pdf, engine: libreoffice-listener}
 
 handler:

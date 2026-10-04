@@ -94,7 +94,8 @@ verifier:
   - paper_sections_hold
 
 smoke_test:
-  fixture: tests/fixtures/paper_sample.pdf
+  http: tests/fixtures/paper_sample.pdf  # the PDF's address answered with it: nothing sent
+  params: {paper: "https://example.org/paper.pdf"}
   expect: {method: outline, sections_at_least: 4}
 
 handler:

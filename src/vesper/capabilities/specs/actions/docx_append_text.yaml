@@ -95,7 +95,8 @@ verifier:
   - only_the_asked_paragraphs_added
 
 smoke_test:
-  fixture: tests/fixtures/organise_sample
+  fixture: tests/fixtures/report.docx
+  params: {document: "{scratch}", text: "Checked by vesper health."}
   expect: {edited: 1}
 
 handler:

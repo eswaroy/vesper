@@ -67,8 +67,10 @@ verifier:
   - forget_took_effect
 
 smoke_test:
-  fixture: tests/fixtures/organise_sample
-  expect: {already: true}
+  # Plan only: applying it would change vesper's own forgotten list on this machine. The plan
+  # reads that list and the application catalog; it succeeding is the check.
+  params: {application: notepad}
+  plan_only: true
 
 handler:
   type: python

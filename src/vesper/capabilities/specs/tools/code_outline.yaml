@@ -55,6 +55,7 @@ verifier:
 
 smoke_test:
   fixture: tests/fixtures/sample_project
+  params: {root_path: "{fixture}"}
   expect: {files: 4}
 
 handler:

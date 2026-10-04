@@ -109,7 +109,9 @@ verifier:
 
 # A smoke run must not really open anything: it checks the plan only.
 smoke_test:
-  fixture: tests/fixtures/organise_sample
+  # Plan only: applying it would open an application.
+  params: {application: notepad}
+  plan_only: true
   expect: {planned: 1}
 
 handler:

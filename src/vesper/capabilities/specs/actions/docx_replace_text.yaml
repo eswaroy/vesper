@@ -101,7 +101,8 @@ verifier:
   - only_the_asked_text_replaced
 
 smoke_test:
-  fixture: tests/fixtures/organise_sample
+  fixture: tests/fixtures/report.docx
+  params: {document: "{scratch}", find: Revenue, replace: Income}
   expect: {edited: 1}
 
 handler:

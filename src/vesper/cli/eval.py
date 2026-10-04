@@ -302,6 +302,12 @@ def _run(args: argparse.Namespace) -> int:
             if held_out is not None:
                 print()
                 print(held_out.text())
+            from vesper.capabilities.health import HealthState
+
+            aside = sorted(HealthState.open().marks)
+            if aside:  # the golden set measures the policy, never this machine's health
+                print(f"\nnote: set aside on this machine and still scored here: "
+                      f"{', '.join(aside)} (vesper health --list)")  # fmt: skip
             print(format_side_effects(side_effects))
             print(format_sensitivity(sensitivity))
             print(format_cache_rules(cache_rules))

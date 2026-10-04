@@ -73,7 +73,8 @@ verifier:
   - record_is_the_one_asked
 
 smoke_test:
-  fixture: tests/fixtures/lookup/hf_model.json
+  http: tests/fixtures/lookup/hf_model.json  # every request answered with it: nothing sent
+  params: {model: example-org/embed-small}
   expect: {safetensors: true}
 
 handler:

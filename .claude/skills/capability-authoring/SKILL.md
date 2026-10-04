@@ -72,9 +72,14 @@ verifier:                        # names resolved by verify/dispatch.py
   - page_count_matches_source
   - output_non_empty
 
-smoke_test:                      # weekly health check — capabilities rot
+smoke_test:                      # weekly health check — capabilities rot (Phase 6: it runs)
   fixture: tests/fixtures/three_page.pdf
-  assert: {output_exists: true, page_count: 3}
+  params: {source_path: "{fixture}"}   # the call: {fixture} {fixture_text} {scratch} {scratch_dir}
+  expect: {page_count: 3}        # equality, or name_at_least: n on a number or a list
+  # http: tests/fixtures/x.json  # networked: every request answered with it, nothing leaves
+  # plan_only: true              # an ACTION: plan, never apply (required for APP_STATE,
+  #                              #   IRREVERSIBLE and networked ACTIONs)
+  # or, alone: skip: <why it cannot be smoke-tested offline> (MODEL and COMPOSITE: always)
 
 handler:                         # the ONLY field that differs by class
   type: python
@@ -223,7 +228,7 @@ Semver, and it is enforced by the registry:
 Every promotion writes a manifest to `manifests/` and a row in `capability_versions`. The previous version is copied to `capabilities/.versions/<id>-<version>/`. **Keep the last three versions.** `vesper rollback capability <id>` restores, re-embeds the registry, and logs the rollback.
 
 `status` transitions:
-- `ACTIVE` → `DEGRADED` automatically on smoke-test failure or three consecutive runtime precondition failures. The resolver excludes DEGRADED capabilities.
+- `ACTIVE` → `DEGRADED` automatically on smoke-test failure or three consecutive runtime *environment* precondition failures (a program, a service, a fixed path; never a bad input). **Built in Phase 6**: never written into the YAML; it is a per-version mark in `data/health/status.json` the registry applies as a copy, and the resolver answers it as UNAVAILABLE with why. `vesper health` checks again and takes it back. A new version is ACTIVE until checked.
 - `DEPRECATED` keeps it loadable for existing plans but excluded from new matches.
 - `QUARANTINED` is factory output pending review — never resolvable.
 
@@ -244,7 +249,7 @@ Every promotion writes a manifest to `manifests/` and a row in `capability_versi
 - [ ] `confirmation` is not `AUTO` if `side_effects: APP_STATE` (the loader refuses it)
 - [ ] `cost_model` latencies measured, not guessed
 - [ ] `verifier` has at least one deterministic check
-- [ ] `smoke_test` has a committed fixture under `tests/fixtures/`
+- [ ] `smoke_test` states its call (`params`) on a committed fixture under `tests/fixtures/`, or says why it cannot run (`skip`); an applied ACTION smoke test uses scratch paths only; `vesper health --dry-run --only <id>` passes
 - [ ] `handler.entrypoint` resolves; registry startup validation passes
 - [ ] Unit tests exist under `tests/` — specs are code
 - [ ] Registry reloaded and embeddings recomputed

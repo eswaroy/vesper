@@ -328,17 +328,20 @@ def test_unknown_cost_field():
 
 
 # ------------------------------------------------------------------ smoke test
-def test_smoke_test_needs_assertions():
-    assert "non-empty mapping of assertions" in problems(
-        tool(smoke_test={"fixture": "tests/fixtures/three_page.pdf"})
+def test_smoke_test_states_its_call():
+    # Phase 6: a fixture and assertions were never enough to run one; the call is declared.
+    assert "the call the smoke test makes" in problems(
+        tool(smoke_test={"fixture": "tests/fixtures/three_page.pdf", "expect": {"page_count": 3}})
     )
 
 
 def test_smoke_test_parses():
     spec = parse(
-        tool(smoke_test={"fixture": "tests/fixtures/three_page.pdf", "expect": {"page_count": 3}})
-    )
+        tool(smoke_test={"fixture": "tests/fixtures/three_page.pdf",
+                         "params": {"source_path": "{fixture}"}, "expect": {"page_count": 3}})
+    )  # fmt: skip
     assert spec.smoke_test.expect == {"page_count": 3}
+    assert spec.smoke_test.params == {"source_path": "{fixture}"}
 
 
 # ------------------------------------------------------------------ enums and services

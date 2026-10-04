@@ -69,3 +69,8 @@ handler:
   entrypoint: vesper.capabilities.tools.power:power_status
   sandbox: false  # reads the real Windows power state; the sandbox would not change what it reads
   timeout_s: 10
+
+# Phase 6 health (capabilities/smoke.py): one read of Windows' power state, checked by the spec's
+# own verifier against the OS. No fixture: there is no input.
+smoke_test:
+  params: {}
