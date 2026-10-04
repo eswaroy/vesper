@@ -32,7 +32,7 @@ own files. **Met (section 4b)**: live on the owner's real index, and measured on
 |---|---|---|
 | 1 | Personal corpus indexer: sources, structure-aware chunking, incremental (mtime + hash), the watcher | **done** (section 4.1) |
 | 2 | Cold index run, measured | **done** (section 4.2): the owner's approved folders, 4,174 chunks |
-| 3 | Local embeddings for the corpus (EmbeddingGemma-300M, Qwen3-Embedding-0.6B vs bge-small) | **measured, not admitted** (section 4.3): Qwen3-Embedding hybrid recall@1 64.5% (bge-small 48.4%) but 349 ms a question on this CPU; recommended only through a GPU route, the owner's decision |
+| 3 | Local embeddings for the corpus (EmbeddingGemma-300M, Qwen3-Embedding-0.6B vs bge-small) | **measured, not admitted** (section 4.3): Qwen3-Embedding hybrid recall@1 64.5% (bge-small 48.4%) but 349 ms a question on this CPU and 56-59 ms on the GPU, which cannot also hold the local model; bge-small stays (decided 2026-10-04) |
 | 4 | Hybrid retrieval: FTS5 BM25 + sqlite-vec dense, RRF | **done** (section 4.4): recall@5 90.3% on the corpus slice |
 | 5 | Reranking (Qwen3-Reranker-0.6B; latency first) | **measured, not admitted** (section 4.5): +12.9 points recall@1, but a median 186 s per question on this CPU |
 | 6 | Context assembly: additive only, `local_only` by column read | **done** (section 4.6) |
@@ -251,6 +251,31 @@ owner's index. Before any switch:
 EmbeddingGemma is not recommended: a smaller gain once fused, a 13x slower question than
 bge-small, and the Gemma Terms of Use carry use restrictions that Qwen3-Embedding's Apache 2.0
 licence does not.
+
+**The GPU route, measured, and the decision (2026-10-04; the owner delegated it: "whichever is
+good for the system and vesper").** Qwen's own `Qwen3-Embedding-0.6B-Q8_0.gguf` (639 MB, SHA-256
+`06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439`, matching the Hub's) in
+`models/qwen3-embed-gguf-local/` (local only), served by vesper's own `llama-server` b11371
+(`--embedding --pooling last`, the end token appended as Qwen's card says), against the targets
+written above **before** measuring; the slice's own questions and chunks, AC power:
+
+| Route | A question, p50 / p95 | Chunks/s (4,174 chunks) | Card memory |
+|---|---|---|---|
+| GPU, context 8192, batch 2048 | 59.0 / 74.3 ms | 2.22 (~31 min) | 1,883 MiB (92% of the card) |
+| GPU, lean: context 2048, batch 512, flash attention | 56.5 / 72.1 ms | 2.34 (~30 min) | 1,193 MiB (58%) |
+| CPU (3 threads) | 239.4 / 274.2 ms | 0.53 (~130 min) | none |
+| target | **< 50 ms** | **>= 2.3 (< 30 min)** | |
+
+Its vectors are the model's: cosine with the torch measurement's 0.993-0.996 (GPU and CPU, 20
+chunks), so the 64.5% recall would hold. **Decision: not adopted; bge-small stays.** The GPU
+route misses the question target (56-59 ms) and only ties the rebuild target. Decisively, the
+2 GB card cannot hold it **and** the local model at once (1,193 MiB + at least 1,261 MiB for the
+smallest local quantisation, against the 80% limit `local_llm.Limits` enforces), and grounded
+answers over the owner's Documents folder, which is local-only, are answered by that local
+model: an embedding server on the card would push every such answer onto the CPU (11 s instead
+of 4.4 s per 786-token prompt) or swap two models per question. The CPU route is no faster than
+torch's. Revisit with a larger GPU, or if a smaller embedder with Qwen's quality appears; the
+GGUF stays in `models/` for that.
 
 ### 4.4 Hybrid retrieval and the corpus slice (deliverable 4)
 
@@ -694,6 +719,28 @@ of it), and for documents, its purpose, not for a screen fallback.
 and OCR of scanned PDFs (for the corpus and for `pdf.index_and_rename`'s untitled ones) could use
 the same engine. Each is a new decision with its own measurement; none is switched on here.
 
+### 4.15 The review of the three unreviewed Phase 4 commits (2026-10-04, the owner's request)
+
+`1b67fa1`, `bfa8bc7` and `88f8801` reached `origin` only as `phase-5`'s ancestors, never
+through a pull request (section 1). Each was read line by line and its claims re-checked on this
+machine. Found, fixed and tested (one commit):
+
+| Commit | Found | Fixed |
+|---|---|---|
+| `1b67fa1` | "what can you do" was matched by its opening words only: "what can you do with report.pdf" got the canned summary instead of being read | The rule is the whole request, with only a short courtesy after it ("for me", ", vesper") |
+| `1b67fa1` | The schemeless address rule read `gist.github.com/user/<id>`, `docs.github.com/en/...`, `huggingface.co/datasets/owner/name` and `github.com/orgs/x/...` as repositories | The domain must stand on its own (no subdomain before it) and a reserved first segment is not an owner |
+| `1b67fa1` | The capability summary predates Phase 5: it never said vesper answers from your files, reads a calendar, remembers or reads a picture | Four categories added |
+| `bfa8bc7` | **`intent.needs` is checked on every request**, and `app.forget`/`app.allow` read the app catalog for it: the first request after the 5-minute cache expired paid the whole Start Menu scan, **252 ms measured, on the always-run path** (invariant 5) | A catalog that exists is never rescanned on a request: an old one is answered at once (32.5 ms the first read, then memoised by file time: 0.08 ms) and refreshed in a background thread (COM initialised for that thread). Only a machine with no catalog at all scans while it waits (1.27 s, once) |
+| `bfa8bc7` | **Wrong dispatches the golden set did not cover**: "forget about the word count" dispatched `app.forget` (forget Word) and "add the excel chart back" dispatched `app.allow`, because a catalog name anywhere in the words satisfied the needs; this machine's catalog also holds ordinary words as names (Access, Code, Docs, Slides, Store) | New rule-only source `app_object_in_request`: the application must be the command's **whole object** ("forget about X", "add X back", "let vesper open X again", "don't let vesper open X anymore"), resolved exactly, else nothing is offered. `app.forget`/`app.allow` 1.1.0. Shown dispatching wrongly with the old source, then not: golden set v25 (`neg-71`, `neg-72`) |
+| `bfa8bc7` | **53 of this machine's 166 applications** are Start Menu shortcuts with their own arguments (browsers' web apps: Docs, Sheets, Gmail are `chrome_proxy.exe --app-id=...`); only the bare executable was kept, so "open docs" would have opened an empty browser window | Such a shortcut is kept and launched as the shortcut, as the Start menu does; it is refused as the application to open a file with |
+| `bfa8bc7` | Uninstallers ("Uninstall Python", `unins000.exe`) were applications `app.open` would start by name | Left out of the catalog |
+| `bfa8bc7` | The forgotten list and the catalog were written in place: a crash mid-write read back as empty, and every forgotten application would silently be openable again | Both written atomically (a temporary file, then one rename); a test crashes the rename and finds the old list whole |
+| `bfa8bc7` | COM objects were released after `CoUninitialize` ("Win32 exception occurred releasing IUnknown") | The shortcut reading runs in its own frame, released before COM is uninitialised |
+| `88f8801` | Three test comments still carried the wrong date 2026-10-05 | Corrected (the calendar fixture's 2026-10-05 week and the daily-use windows are real dates and stay) |
+
+**Golden set v25** (written before the run): 207 entries, routing 87.4%, false dispatch 0.0%,
+route accuracy 85.0%, 0 wrong. pytest 2,863 passed, 4 skipped.
+
 ## 5. Mistakes made in Phase 5, and the guard each now has
 
 | # | Mistake | Guard |
@@ -721,10 +768,10 @@ the same engine. Each is a new decision with its own measurement; none is switch
 
 | Thing | Waiting for |
 |---|---|
-| The library (4.9) | The owner's `vesper corpus add --library` |
-| The calendar (4.11) | A calendar of the owner's exported as `.ics` and registered |
-| OCR (4.14) | The owner's `vesper ocr enable windows`, then a window with no named control |
-| `corpus.nightly_reindex` | Enabled by the owner (disabled and NOTIFY_ONLY, like every starter) |
+| The calendar (4.11) | A calendar of the owner's exported as `.ics` and registered: none exists on this machine (searched 2026-10-04) |
+| `corpus.nightly_reindex` | The owner's own command (section 9a item 8) |
+| OCR in use (4.14) | **On since 2026-10-04** (`vesper ocr enable windows`, the owner's yes); waits for a window with no named control |
+| The library in use (4.9) | **A source since 2026-10-04** (the owner's yes): 1 file so far, indexed on every run |
 
 ## 7. Deliberately not built in Phase 5 (so far)
 
@@ -760,19 +807,25 @@ the same engine. Each is a new decision with its own measurement; none is switch
 1. **More folders, when you want them.** Your Documents folder (local-only) and the vesper
    repository's `documents/` and `src/` are indexed (section 3, 4.2). Add others with `vesper
    corpus preview <folder>` first (counts only; it opens no file), then `vesper corpus add`.
-2. **Review the three unreviewed Phase 4 commits** (`1b67fa1`, `bfa8bc7`, `88f8801`, section 1):
-   they will reach `main` with `phase-5`.
+2. ~~Review the three unreviewed Phase 4 commits~~ **Reviewed and fixed** (section 4.15, the
+   owner's go-ahead of 2026-10-04): they reach `main` with `phase-5`, with their fixes.
 3. **Conversation recall** (Phase 4 handover 4.17): whether past requests and answers should
    ever be searchable is still your open decision; this phase does not index the trace history.
-4. **A calendar** (4.11): export yours as an `.ics` file and `vesper calendar add FILE`; then
-   "what's on my calendar today". vesper only reads it. A calendar write is a separate decision.
-5. **The library** (4.9): `vesper corpus add --library` makes the papers vesper fetched for
-   you, the study notes it wrote and the documents and decks it drafted searchable (copied into
-   `data/corpus/library/`, removed with their request by `vesper forget`).
-6. **OCR** (4.14): `vesper ocr enable windows` lets vesper read a window that has no named
-   control, to describe it; it never acts from what it read.
-7. **The embedder** (4.3): whether to pursue Qwen3-Embedding-0.6B through the GPU (it needs a
-   GGUF of it downloaded by you, pinned by SHA-256). Until you say so, bge-small stays.
+4. **A calendar** (4.11): the owner said yes, but **no `.ics` file exists on this machine**
+   (searched 2026-10-04). Export yours (Google Calendar: Settings, Import and export, Export;
+   Outlook: File, Save Calendar) and run `vesper calendar add FILE`; vesper only reads it.
+5. ~~The library~~ **On** (4.9, 2026-10-04): a corpus source, synced on every index run.
+6. ~~OCR~~ **On** (4.14, 2026-10-04): `vesper ocr` shows it; `vesper ocr disable` turns it off.
+7. ~~The embedder~~ **Decided** (4.3, delegated to this session on 2026-10-04): the GPU route was
+   measured and is not adopted; bge-small stays.
+8. **The nightly reindex** (decided by this session, 2026-10-04: AUTO is the right level, since
+   `corpus.reindex` reads only the folders you added and writes only vesper's own index, while
+   NOTIFY_ONLY would never update it and CONFIRM would need an approval every day). The session's
+   permission system refused to set a trigger to AUTO without the promotion record, and that
+   was not worked around. Your choice: `vesper triggers enable corpus.nightly_reindex` (it then
+   climbs the ladder: `vesper triggers promote corpus.nightly_reindex` after 10 firings, twice),
+   or allow a session to set it to AUTO directly. It fires while the prompt or the tray runs;
+   a missed 07:00 is caught up once when either starts.
 
 ## 10. What the next session builds
 

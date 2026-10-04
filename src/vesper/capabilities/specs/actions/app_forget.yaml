@@ -4,7 +4,7 @@
 # (apps.forgotten_apps, data/apps/forgotten.json): nothing about the application itself
 # changes, and app.open checks the list before anything else. The reverse is app.allow.
 id: app.forget
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 
@@ -39,7 +39,7 @@ input_schema:
   properties:
     application:
       type: string
-      source: app_name_in_request  # "forget spotify"; two named together is a question
+      source: app_object_in_request  # the command's whole object, resolved exactly (1.1.0)
 
 output_schema:
   type: object

@@ -46,7 +46,7 @@ def test_offered_is_what_the_resolver_would_offer_never_a_step_or_a_held_back_on
     assert not any(registry.get(i).intent.step_only for i in ids)
 
 
-# ------------------------------------------------------------------ "what can you do" (2026-10-05)
+# ------------------------------------------------------------------ "what can you do" (2026-10-03)
 @pytest.mark.parametrize(
     "text",
     [
@@ -73,16 +73,27 @@ def test_asks_what_it_can_do_catches_the_family_of_phrasings(text):
         "what can you tell me about attention is all you need",
         "do you know what time it is",
         "what is vesper",
+        # Phase 5 review: the rule is the whole request, not its opening words.
+        "what can you do with report.pdf",
+        "what can you help me with on my resume",
+        "what are your capabilities as a pdf converter compared to word",
     ],
 )
 def test_an_ordinary_request_is_not_caught_by_the_rule(text):
     assert not interpreter.asks_what_it_can_do(text)
 
 
+@pytest.mark.parametrize("text", ["what can you do for me", "what can you do, vesper?",
+                                  "so what can you help me with here"])  # fmt: skip
+def test_a_short_courtesy_after_the_question_still_counts(text):
+    assert interpreter.asks_what_it_can_do(text)
+
+
 def test_the_summary_is_grounded_in_the_registry_never_a_guess(registry):
     summary = interpreter.capability_summary(registry)
     assert "spreadsheets" in summary and "files and folders" in summary
     assert "GitHub, Hugging Face and the web" in summary
+    assert "answering from your own files" in summary and "reading your calendar" in summary
     assert "vesper capabilities list" in summary
     offerable = sum(1 for spec in registry.specs if spec.resolvable and not spec.intent.step_only)
     assert str(offerable) in summary
