@@ -333,7 +333,7 @@ def test_neighbours_keep_their_own_requests(registry):
         assert Resolver(registry).resolve(text, None).capability.id == expected
 
 
-# ------------------------------------------------------------------ the live catalog (2026-10-05)
+# ------------------------------------------------------------------ the live catalog (2026-10-03)
 @pytest.fixture
 def fake_catalog(monkeypatch):
     """One application the registry and curated list both know nothing about."""
@@ -380,10 +380,10 @@ def test_installed_applications_is_cached_until_it_is_stale(tmp_path):
     )
     assert first == second and calls["app_paths"] == 1  # the second call was served from disk
 
-    stale = _real_installed_applications(
-        app_paths=app_paths, start_menu=lambda: {}, cache_path=cache_path, max_age_s=0
+    fresh = _real_installed_applications(
+        app_paths=app_paths, start_menu=lambda: {}, cache_path=cache_path, wait=True
     )
-    assert stale == first and calls["app_paths"] == 2  # max_age_s=0 forces a fresh scan
+    assert fresh == first and calls["app_paths"] == 2  # wait=True scans while it waits
 
 
 def test_resolve_application_name_is_exact_only_no_fuzzy_match(fake_catalog):
@@ -515,6 +515,118 @@ def test_allow_dispatches_and_extracts_the_application(fake_embed_registry, fake
 def test_forget_is_not_offered_without_a_real_application_named(registry):
     resolution = Resolver(registry).resolve("forget about my exam tomorrow", None)
     assert resolution.capability is None or resolution.capability.id != "app.forget"
+
+
+@pytest.fixture
+def word_named_apps(monkeypatch):
+    """Ordinary words installed as application names, as on the owner's machine."""
+    catalog = {
+        "code": apps.InstalledApp("Code", Path("C:/Apps/code.exe"), "start_menu"),
+        "docs": apps.InstalledApp("Docs", Path("C:/Apps/chrome_proxy.exe"), "start_menu",
+                                  Path("C:/Start/Docs.lnk")),
+        "spotify": apps.InstalledApp("Spotify", Path("C:/Apps/Spotify.exe"), "start_menu"),
+    }  # fmt: skip
+    monkeypatch.setattr(apps, "installed_applications", lambda: catalog)
+    return catalog
+
+
+@pytest.mark.parametrize(
+    ("text", "key"),
+    [
+        ("forget about spotify", "spotify"),
+        ("vesper, forget the spotify app", "spotify"),
+        ("don't let vesper open excel anymore", "excel"),
+        ("add spotify back", "spotify"),
+        ("stop forgetting about word", "word"),
+        ("let vesper open notepad again", "notepad"),
+        ("unforget code", "code"),
+        # Phase 5 review: an application name inside the object is not the object.
+        ("forget about the code review", None),
+        ("forget about the docs for tomorrow", None),
+        ("add the slides about code back", None),
+        ("forget my last request", None),
+    ],
+)
+def test_forget_and_allow_need_the_commands_whole_object(word_named_apps, text, key):
+    from vesper.core.parameters import _app_object_key
+
+    assert _app_object_key(text) == key
+
+
+def test_a_word_named_application_does_not_offer_forget_for_a_sentence(word_named_apps):
+    from vesper.core.parameters import named_in_request
+
+    registry = Registry.load()
+    spec = registry.get("app.forget")
+    assert not named_in_request(spec, "application", "forget about the code review")
+    assert named_in_request(spec, "application", "forget about code")
+
+
+# ------------------------------------------------------------------ the catalog, Phase 5 review
+def test_a_stale_catalog_is_answered_at_once_and_refreshed_later(tmp_path, monkeypatch):
+    cache_path = tmp_path / "catalog_cache.json"
+    first = _real_installed_applications(
+        app_paths=lambda: {"a": apps.InstalledApp("A", Path("C:/a.exe"), "app_paths")},
+        start_menu=lambda: {}, cache_path=cache_path,
+    )  # fmt: skip
+    refreshes = []
+    monkeypatch.setattr(apps, "_start_refresh", lambda *args: refreshes.append(args))
+
+    def never(*args):
+        raise AssertionError("a request must never wait for a scan once a catalog exists")
+
+    served = _real_installed_applications(app_paths=never, start_menu=never,
+                                          cache_path=cache_path, max_age_s=0)  # fmt: skip
+    assert served == first and len(refreshes) == 1
+
+
+def test_an_old_catalog_version_is_rebuilt_and_shortcuts_survive_the_cache(tmp_path):
+    import json
+
+    cache_path = tmp_path / "catalog_cache.json"
+    cache_path.write_text(json.dumps({"at": 9e12, "apps": {}}), encoding="utf-8")  # no version
+    docs = apps.InstalledApp("Docs", Path("C:/chrome_proxy.exe"), "start_menu",
+                             Path("C:/Start/Docs.lnk"))  # fmt: skip
+    rebuilt = _real_installed_applications(app_paths=lambda: {}, start_menu=lambda: {"docs": docs},
+                                           cache_path=cache_path)  # fmt: skip
+    assert rebuilt == {"docs": docs}
+    again = _real_installed_applications(app_paths=lambda: {}, start_menu=lambda: {},
+                                         cache_path=cache_path)  # fmt: skip
+    assert again["docs"].shortcut == Path("C:/Start/Docs.lnk")
+
+
+@pytest.mark.parametrize(
+    ("names", "uninstaller"),
+    [(("Uninstall Python 3.12",), True), (("unins000",), True), (("Zoom Uninstaller",), True),
+     (("Python 3.12 (64-bit)",), False), (("Install Shield Wizard",), False)],
+)  # fmt: skip
+def test_uninstallers_are_not_applications(names, uninstaller):
+    assert apps._is_uninstaller(*names) is uninstaller
+
+
+def test_a_web_app_shortcut_is_launched_as_the_shortcut_and_opens_no_files(
+    word_named_apps, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(apps, "_forgotten_path", lambda: tmp_path / "forgotten.json")
+    plan = plan_open(application="docs")
+    assert plan.launches == [(Path("C:/Start/Docs.lnk"), None)]  # not bare chrome_proxy.exe
+    note = tmp_path / "note.txt"
+    note.write_text("x", encoding="utf-8")
+    with pytest.raises(PreconditionError, match="opens Docs itself, not files"):
+        plan_open(path=str(note), application="docs")
+
+
+def test_the_forgotten_list_is_written_whole_or_not_at_all(tmp_path, monkeypatch):
+    path = tmp_path / "forgotten.json"
+    apps.forget_application("excel", path)
+
+    def crash(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Path, "replace", crash)
+    with pytest.raises(OSError):
+        apps.forget_application("word", path)
+    assert apps.forgotten_apps(path) == {"excel"}  # the old list is intact
 
 
 # ------------------------------------------------------------------ this machine
