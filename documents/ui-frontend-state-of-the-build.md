@@ -8,8 +8,8 @@ what it pulls forward from Phase 10 and what it does not: `documents/ui-frontend
 
 | Deliverable | State | Commit |
 |---|---|---|
-| 0. Decision record and inventory | done | (this commit) |
-| 1. Entry points `ui` and `ui_voice`, their surfaces, every list of a person's entry points | next | |
+| 0. Decision record and inventory | done | `d5fc9fa` |
+| 1. Entry points `ui` and `ui_voice`, their surfaces, every list of a person's entry points | done | (this commit) |
 | 2. The server, `vesper ui`, the session thread, the display-driven renderer | | |
 | 3. The motion page (spiral, prompt box), measured frame rate | | |
 | 4. The colon commands' views: undo, why, ratings, briefing, models, gaps, jobs, triggers | | |
@@ -49,9 +49,38 @@ the session thread (a subclass of the tray's `RequestRunner`, no line of `overla
 the two entry points and the new `HEARD` surface (the owner's choice), voice captured in the
 page and heard on this machine, the launch code and cookie, and what is deliberately left out.
 
-## 4. Numbers
+## 4. Deliverables as built
 
-(Filled in as each deliverable lands.)
+### 4.1 The two entry points (deliverable 1)
+
+- `core/enums.FIXED_ENTRY_POINTS` gains `ui` (typed into the page) and `ui_voice` (spoken into
+  it, transcribed on this machine).
+- `safety/confirm.Surface` gains one field, `heard` (the words were transcribed, not typed),
+  true for `SPOKEN` and the new **`HEARD`** surface: can ask, may **not** confirm what always
+  asks, asks at **every** dispatch, answered by a click on the page. `SURFACES["ui"] = WINDOW`
+  (its four fields fit exactly: the tray's prompt window and the page are the same kind of
+  place), `SURFACES["ui_voice"] = HEARD`. `HEARD_ENTRY_POINTS` (`voice`, `ui_voice`) replaces
+  `SPOKEN_ENTRY_POINTS` in exactly one place, the orchestrator's `_worth_reading` (a heard
+  request nothing dispatched is always read by the interpreter); `SPOKEN_ENTRY_POINTS` stays
+  `{"voice"}` for what is genuinely spoken aloud (short answers, questions put by voice).
+- The decline reason for `ui_voice` says what is true there ("a spoken request never runs it:
+  send it typed"); `voice` keeps its sentence word for word.
+- Every list of a person's entry points names both: `eval/holdout.PERSON` and `_SOURCES`
+  (`typed` / `spoken`), `eval/metrics.PERSON`, `memory/corpus/conversations.LIVE_ENTRY_POINTS`.
+  A new test (`test_every_person_list_names_the_same_entry_points`) ties them to one rule:
+  where a person makes a request is where a person can be asked.
+- `cli/ask.latest_by_you` is left alone (it does not include `hotkey` either; widening it would
+  change what `vesper rate good` rates in PowerShell).
+
+Tests (`tests/test_ui_entry_points.py`, `tests/test_surfaces.py`): the same words through `cli`
+and `ui` give identical decision and execution columns (17 compared) and identical gate
+reasons, with only the recorded surface differing (`terminal` / `window`); a `ui_voice` request
+asks even when typed it would not, runs once approved, and never runs what always asks (not
+even with pre-approval, nobody asked); the interpreter reads every heard request and a typed one
+only when something came near.
+
+**Numbers.** pytest 3075 passed, 4 skipped (12 new); `vesper eval` identical to the baseline
+line for line apart from latency (resolve p95 0.91 -> 0.92 ms); the parity check identical.
 
 ## 5. Mistakes and the guard each now has
 
@@ -67,4 +96,4 @@ page and heard on this machine, the launch code and cookie, and what is delibera
 
 ## 7. What comes next
 
-Deliverable 1: the entry points.
+Deliverable 2: the server, `vesper ui`, the session thread and the display-driven renderer.

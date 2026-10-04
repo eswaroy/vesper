@@ -3,8 +3,8 @@ Phase 4 handover 4.17 had deferred: "yes, I want this").
 
 What is a past conversation: every question the owner asked, with the answer they were given:
 their imported ChatGPT and Claude history (``import:*`` rows) and their own requests to vesper
-(typed, spoken, from the hotkey window). Never vesper's own work (triggers, schedules, index
-runs), never a shadow run.
+(typed, spoken, from the hotkey window or the web page). Never vesper's own work (triggers,
+schedules, index runs), never a shadow run.
 
 **Its own index, never the files' one.** ``data/corpus/conversations.sqlite`` has the corpus
 schema (chunks, BM25 and vectors deleted together), is encrypted with the trace store's key
@@ -38,7 +38,7 @@ from vesper.memory.corpus.store import CorpusStore, StoredChunk
 FILENAME = "conversations.sqlite"
 SOURCE = Path("past-conversations")  # the one source row: not a folder, never walked
 FILE_TYPE = "conversation"
-LIVE_ENTRY_POINTS = ("cli", "shell", "voice", "hotkey", "api")
+LIVE_ENTRY_POINTS = ("cli", "shell", "voice", "hotkey", "api", "ui", "ui_voice")
 MAX_QUESTION_CHARS = 3_000  # a pasted document is not what a question is remembered by
 MAX_ANSWER_CHARS = 6_000  # 90% of the imported answers are shorter (5,908 measured)
 EMBED_BATCH = 64

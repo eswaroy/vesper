@@ -61,6 +61,7 @@ class Surface:
     may_confirm_always: bool  # may an answer here confirm IRREVERSIBLE / ALWAYS_CONFIRM
     asks_every_dispatch: bool  # must every dispatch be confirmed (a mis-hearing can reroute)
     how: str  # in words, for the trace explorer and the handover
+    heard: bool = False  # the words were transcribed from speech, not typed (2026-10-04)
 
 
 TERMINAL = Surface(
@@ -75,6 +76,20 @@ SPOKEN = Surface(
     False,
     True,
     "asked aloud with the heard words read back; a spoken yes never confirms what always asks",
+    heard=True,
+)
+# A request spoken into the local web page (`ui_voice`, the owner's choice, 2026-10-04): the
+# heard words and the full plan are shown on the page and answered with a click, so nothing is
+# read aloud to be confirmed. SPOKEN's two protections stay: every dispatch asks (a mis-hearing
+# can reroute), and a spoken request never runs what always asks (it is sent typed instead).
+HEARD = Surface(
+    "heard",
+    True,
+    False,
+    True,
+    "asked on the page with the heard words and the full plan shown; Go ahead or No. What "
+    "always asks is never run from speech: send it typed",
+    heard=True,
 )
 NOBODY = Surface(
     "nobody",
@@ -87,19 +102,27 @@ NOBODY = Surface(
 # Every entry point there is (core/enums.FIXED_ENTRY_POINTS, plus trigger:<id> and
 # import:<source> by prefix). A trigger never asks: the bus decides (a dry run, a proposal
 # approved later at the terminal, or AUTO pre-approval). Imports never execute anything.
+# `ui` is the local web page typed into: someone is there and sees the full plan, exactly as
+# in the tray's prompt window.
 SURFACES: dict[str, Surface] = {
     "cli": TERMINAL,
     "shell": TERMINAL,
     "hotkey": WINDOW,
+    "ui": WINDOW,
     "voice": SPOKEN,
+    "ui_voice": HEARD,
     "api": NOBODY,
     "schedule": NOBODY,
     "trigger:": NOBODY,
     "import:": NOBODY,
 }
-SURFACES_BY_NAME = {s.name: s for s in (TERMINAL, WINDOW, SPOKEN, NOBODY)}
-# Kept for readers of Phase 4's voice deliverable: the entry points whose answers are spoken.
+SURFACES_BY_NAME = {s.name: s for s in (TERMINAL, WINDOW, SPOKEN, HEARD, NOBODY)}
+# Kept for readers of Phase 4's voice deliverable: the entry points whose answers are spoken
+# aloud and whose questions are put by voice (`vesper voice`, the tray's listener).
 SPOKEN_ENTRY_POINTS = frozenset(e for e, s in SURFACES.items() if s is SPOKEN)
+# Every entry point whose words were heard rather than typed (`voice`, `ui_voice`): speech is
+# loose, so an undispatched request is always read by the interpreter (core/orchestrator.py).
+HEARD_ENTRY_POINTS = frozenset(e for e, s in SURFACES.items() if s.heard)
 
 
 def surface_for(entry_point: str, override: str | None = None) -> Surface:
