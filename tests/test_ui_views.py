@@ -111,11 +111,11 @@ def _until(events, kind, *, answer=None, app=None):
     asked = []
     while True:
         event = events.get(timeout=30)
+        if event["type"] == kind:  # waiting for a question itself: returned, not answered
+            return event, asked
         if event["type"] == "question":
             asked.append(event)
             app.hub.answer(event["id"], answer)
-        if event["type"] == kind:
-            return event, asked
 
 
 def _request(app, events, text):
@@ -260,3 +260,96 @@ def test_a_view_answers_while_a_request_waits_at_the_gate(page):
     assert answered.wait(5)  # while the gate still waits for the person
     app.hub.answer(event["id"], False)
     _until(events, "result")
+
+
+# ------------------------------------------------------------------ :ask and :compare
+def fake_models(monkeypatch, *, answers=None):
+    """``orchestrator.ask`` replaced: each provider answers at once, nothing is sent anywhere."""
+    from types import SimpleNamespace
+
+    from vesper.core import orchestrator
+
+    calls = []
+
+    def ask(text, *, providers, on_text, entry_point, **_):
+        config = providers[0]
+        calls.append({"text": text, "provider": config.name, "entry_point": entry_point,
+                      "providers": len(providers)})  # fmt: skip
+        body = (answers or {}).get(config.name, f"{config.name} says hello")
+        on_text(body)
+        completion = SimpleNamespace(
+            text=body, provider=config.name, model=config.model, ttft_ms=100, total_ms=300,
+            tokens_in=5, tokens_out=7,
+        )  # fmt: skip
+        return SimpleNamespace(
+            status="answered", trace_id=uuid.uuid4().hex, session_id="s",
+            sensitivity=SimpleNamespace(kinds=[], level="NORMAL"),
+            cascade=SimpleNamespace(completion=completion, attempts=[], error=None),
+        )  # fmt: skip
+
+    monkeypatch.setattr(orchestrator, "ask", ask)
+    return calls
+
+
+def test_ask_asks_a_model_directly_and_streams_its_answer_into_the_page(page, monkeypatch):
+    app, events, _ = page
+    calls = fake_models(monkeypatch)
+    status, body = app.views.ask({"text": "what is a write-ahead log"})
+    assert status == 202
+    request, _ = _until(events, "request")
+    assert request["text"] == "what is a write-ahead log" and request["options"] == {"ask": True}
+    text, _ = _until(events, "text")
+    result, _ = _until(events, "result")
+    assert text["piece"] == result["text"] and result["kind"] == "answer"
+    assert result["footer"].endswith("asked a model directly")
+    assert "trace" not in result["footer"]  # the page shows the trace beside it, once
+    assert calls[0]["entry_point"] == "ui" and calls[0]["providers"] >= 2  # the whole order
+    assert app.views.ask({"text": " "})[0] == 400
+
+
+def test_compare_shows_the_answers_blind_records_the_pick_and_then_who_said_what(page, monkeypatch):
+    app, events, _ = page
+    calls = fake_models(monkeypatch)
+    with printing(app.routed):
+        assert app.views.compare({"text": "explain recursion"})[0] == 202
+        question, _ = _until(events, "question")
+        assert question["kind"] == "compare" and len(question["letters"]) >= 2
+        assert "===== Answer A =====" in question["answers"]
+        assert "says hello" in question["answers"] and "gemini" not in question["letters"]
+        app.hub.answer(question["id"], "A")
+        done, _ = _until(events, "command_done")
+    assert done["name"] == "compare" and "<- your pick" in done["text"]
+    assert "Recorded." in done["text"]
+    assert all(call["providers"] == 1 for call in calls)  # each model asked on its own
+    assert {call["entry_point"] for call in calls} == {"ui"}
+
+
+def test_a_skipped_compare_records_no_verdict(page, monkeypatch):
+    app, events, _ = page
+    fake_models(monkeypatch)
+    with printing(app.routed):
+        app.views.compare({"text": "explain recursion"})
+        question, _ = _until(events, "question")
+        app.hub.answer(question["id"], "")
+        done, _ = _until(events, "command_done")
+    assert "No verdict recorded." in done["text"]
+    assert app.views.compare({"text": ""})[0] == 400
+
+
+def test_the_reports_are_the_commands_own_text_and_record_nothing(page, monkeypatch):
+    from vesper.eval import results
+
+    app, events, _ = page
+    _request(app, events, "extract the text from report.pdf")
+    appended = []
+    monkeypatch.setattr(results, "append", lambda *a, **k: appended.append(a))
+    with printing(app.routed):
+        cost, usage, metrics = (app.views.report(n) for n in ("cost", "usage", "metrics"))
+    assert cost[0] == usage[0] == metrics[0] == 200
+    assert "budget" in cost[1]["text"].lower()
+    assert usage[1]["text"].strip() and metrics[1]["text"].strip()
+    assert appended == []  # metrics --record is a terminal decision, never the page's
+    with printing(app.routed):
+        health = app.views.report("health")  # --list: what is set aside, nothing run
+    assert health[0] == 200 and health[1]["text"].strip()
+    assert app.views.report("purge")[0] == 404

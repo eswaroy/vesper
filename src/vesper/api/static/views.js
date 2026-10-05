@@ -10,6 +10,7 @@ const VIEWS = {
   briefing: { title: "Briefing", open: () => showText("/api/briefing", "Briefing") },
   models: { title: "Models", open: () => showText("/api/models", "Models") },
   gaps: { title: "Wish list", open: () => showText("/api/gaps", "Wish list") },
+  reports: { title: "Reports", open: showReports },
   help: { title: "Help", open: showHelp },
 };
 
@@ -84,6 +85,11 @@ async function undo(which) {
 }
 
 HANDLERS.command_done = (event) => {
+  if (event.name === "compare") {
+    const body = drawer("Compare");
+    body.append(el("pre", "text", (event.text || "").trim()));
+    return;
+  }
   if (event.name === "undo") {
     const text = (event.text || "").trim();
     toast("Undo", text.split("\n").filter((line) => line && !line.startsWith("Operation") && !line.startsWith("  ")).join(" ") || text);
@@ -156,6 +162,23 @@ async function showTriggers() {
   }
 }
 
+// ------------------------------------------------------------------ reports
+// vesper cost, usage and metrics, as typed with no options: counts only, never request text.
+function showReports() {
+  const body = drawer("Reports");
+  const out = el("pre", "text", "");
+  const row = el("div", "buttons");
+  for (const [name, label] of [["cost", "Model spend"], ["usage", "Daily use"], ["metrics", "Tool coverage"],
+    ["health", "Set aside"]]) {
+    row.append(button(label, "secondary small", async () => {
+      out.textContent = "…";
+      const reply = await get(`/api/report?name=${name}`);
+      out.textContent = reply.ok ? reply.body.text : reply.body.error || "not available";
+    }));
+  }
+  add(body, el("p", "sub", "What `vesper cost`, `vesper usage`, `vesper metrics` and `vesper health --list` print:"), row, out);
+}
+
 // ------------------------------------------------------------------ help
 function showHelp() {
   const body = drawer("Help");
@@ -172,6 +195,8 @@ function showHelp() {
       [":models", "which models vesper can use"],
       [":briefing", "what happened since you were last here"],
       [":jobs, :triggers", "long work, and the ambient triggers"],
+      [":ask <question>", "ask a hosted model directly (free tier: nothing private, please)"],
+      [":compare <question>", "ask each model the same question, blind, and pick the better answer"],
     ], ([c, d]) => [el("code", null, c), el("span", "desc", `  ${d}`)]),
     el("h3", null, "Keys:"),
     list(["Enter sends; Shift+Enter starts a new line", "Escape answers No to a question, and closes this panel",
@@ -229,7 +254,11 @@ function colonCommand(line) {
     case "help": return VIEWS.help.open();
     case "ask":
     case "compare":
-      return toast(`:${name} is not in the page yet`, "Use it at the vesper prompt for now.");
+      if (!arg) return toast("Usage", `:${name.toLowerCase()} <question>`);
+      return call(`/api/${name.toLowerCase()}`, { text: arg }).then((r) => {
+        if (!r.ok) toast(`:${name.toLowerCase()}`, r.body.error || `status ${r.status}`);
+        else if (name.toLowerCase() === "compare") toast("Compare", "Asking each model; their answers come back blind.");
+      });
     default: return toast(`I do not know :${name}`, ":help lists what I do.");
   }
 }
