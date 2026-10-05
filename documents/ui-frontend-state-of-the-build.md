@@ -13,8 +13,8 @@ what it pulls forward from Phase 10 and what it does not: `documents/ui-frontend
 | 2. The server, `vesper ui`, the session thread, the display-driven renderer | done | `0124108` |
 | 3. The motion page (spiral, prompt box), measured frame rate | done | `0baa0d9` |
 | 4. The colon commands' views: undo, why, ratings, briefing, models, gaps, jobs, triggers | done | `5a83390` |
-| 5. Voice through the page | done | (this commit) |
-| 6. Compare and `:ask` | | |
+| 5. Voice through the page | done | `924df2f` |
+| 6. `:ask`, `:compare`, the reports, the closing review and handover | done | (this commit) |
 
 ## 2. Baseline, before any code (2026-10-04, on AC power, 74%)
 
@@ -320,6 +320,83 @@ before anything ran, which is the protection working.
 deliverable 2's except `vesper ui --help`'s own `--port` line; the non-voice browser run (4.4)
 passed again with no JavaScript exception; 50 specs and 7 triggers valid.
 
+### 4.6 `:ask`, `:compare` and the reports (deliverable 6)
+
+- **`:ask <question>`** (`views.ask`): `orchestrator.ask` with the shell's provider order
+  (`DEFAULT_ORDER`), its exploring policy and the session's shadow runner and HTTP client, the
+  egress gate in the provider path as everywhere; the answer streams into an ordinary turn
+  (marked "asked a model directly"); entry point `ui`. `present.asked` says what
+  `cli/ask.run_ask` says for answered, blocked, cancelled and failed.
+- **`:compare <question>`** (`views.compare`): `cli/compare.compare_in_session` itself. Its
+  `read` is the page: the blind answers it printed become the question (A, B, About the same,
+  Skip; Escape skips), the pick is recorded exactly as at the prompt
+  (`implicit_signals.compare`), and who said what is shown afterwards.
+- **Reports** (`views.report`, the Reports view): `vesper cost`, `vesper usage`, `vesper metrics`
+  and `vesper health --list`, each built by the command's own `register` and run as typed with no
+  options, their text shown as printed. Counts only. `metrics --record` and running the smoke
+  tests stay at the terminal.
+- A model answer's footer no longer repeats the trace id (the page shows it beside the footer).
+
+Tests (4 more in `tests/test_ui_views.py`, `orchestrator.ask` replaced by a fake, nothing sent):
+`:ask` streams and presents (one trace id, the whole provider order, entry point `ui`); a compare
+shows the answers blind, records the pick and reveals; a skipped compare records nothing; each
+report is its command's text and nothing is recorded.
+
+**Live in a real browser** (headless Chrome, scratch home, the owner's free keys, three public
+questions): a typed question went to a model and streamed, first text on the page at 4.2 s (the
+session's first model call; Gemini's own first word 1.1 s), done at 4.6 s; `:ask` first text at
+1.2 s, done at 1.4 s; `:compare` showed A and B blind, "A" was picked, the reveal named
+gpt-oss-120b, recorded in the scratch store (never the owner's); no JavaScript exception.
+
+**Numbers at commit** (battery, 45%): pytest **3145 passed, 1 failed, 4 skipped** (the one
+failure is the known battery timing case `test_classification_fits_the_stage_4_budget`, 14.1 ms
+against 10, which passed on AC at deliverable 4; not loosened). `vesper eval` identical to the
+baseline apart from latency; 50 specs and 7 triggers valid; the browser run (4.4, with Reports)
+passed with no JavaScript exception. **The parity check, baseline against this commit**,
+differs in exactly the two accepted places (`--help` gains `ui`; `vesper ui --help`); the
+normaliser now absorbs the padding of right-aligned timings (a slower `:why` stage had shifted
+one space).
+
+### 4.7 The inventory, as built
+
+Every row of the decision record's inventory, and where it is. **Nothing is left out silently**:
+what is not on the page says why.
+
+| Inventory row | On the page | Where |
+|---|---|---|
+| All 50 capabilities (42 reachable by a request, 8 step-only) | yes: a typed or spoken request, the same `run_request`; step-only ones inside their composites, whose mid-chain gates the page shows | the prompt box, voice; `present.py` |
+| The 15 output displays | yes: one renderer each, none per capability (tested) | `app.js` `DISPLAYS`, `present._field` |
+| Every request outcome the terminal reports | yes: the terminal's words (tested against `_report`) | `present.present`, `app.js` `KINDS` |
+| The confirmation gate | yes: reasons and every row as `print_gate` prints them, focus on No, Escape is No; **no "remember this" anywhere** | the question sheet |
+| The top-three pick | yes | the question sheet |
+| `--dry-run`, `--fresh`, `--offline`, `--out` | yes: the options row | the prompt box |
+| `--yes` | **no**: the page can always ask; pre-approval is for scripts | - |
+| `:undo`, `:undo list`, `:undo N` | yes, plus "undo" on each result with changes | Undo view |
+| `:why` | yes, plus "why" on each result | Why view |
+| `:good`, `:bad` | yes, on each result (that request) | the result's actions |
+| `:gaps` | yes, only when opened | Wish list view |
+| `:models` | yes | Models view |
+| `:briefing` | yes, and once when the page opens unless quiet | Briefing view |
+| `:ask`, `:compare` | yes | typed; the compare question; Compare view |
+| `:help` | yes | Help view |
+| `:exit` | no: close the tab; Ctrl+C in the terminal | - |
+| `vesper jobs` (list, progress, cancel) | yes: cancel reaches the queue and the sandbox | Jobs view |
+| `vesper triggers` (list, runs) | yes, read-only | Triggers view |
+| `vesper triggers pause` / `resume` | yes: the kill-switch file | Triggers view |
+| `vesper triggers enable/disable/promote/demote/run/schedule-command` | **no**: shown as the command to type (the owner's rule: never easier than a terminal) | Triggers view |
+| `vesper triggers approve` | **deferred**: a second copy of `cli/triggers._approve` would be needed, and no trigger proposes anything today; the page shows the command | Triggers view |
+| `vesper cost`, `usage`, `metrics` | yes, read-only | Reports view |
+| `vesper health` | `--list` only (what is set aside); running smoke tests stays at a terminal | Reports view |
+| `vesper memory` | "what do you remember" is a request (a rule); forgetting a fact stays at a terminal (a deletion) | the prompt box |
+| `vesper secrets`, `purge`, `forget`, `store`, `import` | **no**: credentials and the data lifecycle stay at the terminal | - |
+| `vesper eval`, `replay`, `holdout`, `analyze`, `triage`, `cache`, `capabilities` | **no**: measurement instruments; the held-out slice is never shown in any UI | - |
+| `vesper corpus`, `conversations`, `calendar`, `ocr`, `office` | **no**: configuration and indexing, owner decisions at a terminal | - |
+| `vesper voice` setup/check/tune/bench, `tray`, `shell` | **no**: other front doors and their setup | - |
+| Voice control phrases (wait, continue, cancel, status, sleep, briefing, "all") | yes: spoken, by the same rules; Wait/Continue/Cancel buttons on voice tasks | voice, the task strip |
+| Speaking replies aloud | yes, a switch (off by default), local SAPI only | options |
+| A file picker | **no**: browsers hide real paths; files are named in words | - |
+| Phone, LAN, Tailscale access | **no**: 127.0.0.1 only; Phase 10's separate decision | - |
+
 ## 5. Mistakes and the guard each now has
 
 - **A scratch home holds a junction to the real `tools/`** (3 GB: LibreOffice, the models,
@@ -338,6 +415,11 @@ passed again with no JavaScript exception; 50 specs and 7 triggers valid.
   `print_models` falls back to the real vault. Guard: `tests/test_ui_views.py` hands every vault
   lookup the in-memory fake (`fakes.vault_with_keys`) and points `VESPER_HOME` at a temporary
   folder for every test.
+- **The first draft of section 8's start prompt named the repository by its absolute path
+  under the owner's user folder**, which the repository's own rule forbids (a user name in a
+  committed file). `tests/test_precommit_user_paths.py` caught it in the full suite before the
+  commit (the pre-commit hook would have refused it too); the prompt now says "the vesper
+  repository on the owner's laptop".
 - **A live voice run seemed to stop after the question**: it had not. The page's curly quotes,
   printed in the console's cp1252, are not UTF-8, and `grep` then treated the rest of the output
   as binary and printed nothing more. Guard: `grep -a` on any output that holds the page's text.
@@ -357,7 +439,37 @@ passed again with no JavaScript exception; 50 specs and 7 triggers valid.
   used Windows' synthetic voice through Chrome's fake microphone. If it hears you poorly,
   `vesper voice tune` sets the speech level both use.
 
+- **Decide whether `ui-frontend` merges into `main`.** It is pushed and complete; nothing here
+  merges it.
+- **Approving a trigger's proposal from the page** is deferred (4.7). If a trigger is ever
+  promoted to CONFIRM and approving from the page is wanted, say so: it means one shared approve
+  function that `vesper triggers approve` and the page both call.
+
 ## 7. What comes next
 
-Deliverable 6: `:ask` and `:compare` in the page (the last two colon commands), then a review
-of the whole branch and the closing handover.
+Nothing is left of the owner's request on this branch. Open, in order of value:
+
+1. **The owner's own session with the page**: real voice through their microphone (6), and
+   anything that reads wrongly on their screen; the browser readout under "vesper" gives the
+   frame rate on their machine, which a headless measurement can only bound.
+2. **The sky's cost in a real window**: the 0.3-core figure is headless and on battery (4.3);
+   a real window composites differently. Measure with the page's own readout if it matters.
+3. **Approve from the page** (6), if a trigger is promoted to CONFIRM.
+
+## 8. Start a new session from this file
+
+Paste this to begin:
+
+> You are continuing vesper's local web front end, branch `ui-frontend` of the vesper
+> repository on the owner's laptop (GitHub `eswaroy/vesper`). Read `CLAUDE.md` in full, load
+> `vesper-guardrails`, then read `documents/ui-frontend-decision.md` and
+> `documents/ui-frontend-state-of-the-build.md` (this file) before touching anything.
+> **PowerShell behaviour must not change**: re-run the parity check of section 2 on a fresh
+> scratch home after every commit, and never edit `cli/main.py`'s dispatch, `cli/shell.py` or
+> `cli/overlay.py` without asking the owner. The page is 127.0.0.1 only; never bind elsewhere,
+> never make enabling a trigger easier than typing it, never add a "remember this
+> confirmation", never use the browser's speech APIs. Commit only as
+> `eswaroy <rangaeswar890@gmail.com>`, explicit paths, no Co-Authored-By, never the owner's four
+> untracked items. Tests of the page: `tests/test_ui_*.py`; a browser check is headless Chrome
+> with a throwaway profile, driven through the DevTools protocol, against a scratch home.
+> Check every date against `date`.

@@ -101,6 +101,32 @@ class Views:
         briefing_cli.mark_given()
         return 200, {"text": briefing_cli.render(report), "quiet": bool(report.quiet)}
 
+    # ------------------------------------------------------------ vesper cost / usage / metrics
+    def report(self, name: str) -> tuple[int, dict[str, Any]]:
+        """``vesper cost``, ``vesper usage`` or ``vesper metrics`` exactly as typed with no
+        options (their arguments are built by the commands' own ``register``, so a default can
+        never drift), and what each prints. Counts only; each opens the store read-only.
+        ``metrics --record`` is never run from the page: recording is a terminal decision."""
+        import argparse
+
+        from vesper.cli import cost, health, metrics, usage
+
+        # What each report types. `health --list` shows what is set aside and runs nothing;
+        # running the smoke tests (`vesper health`) runs capabilities: a terminal command.
+        commands = {
+            "cost": (cost, ["cost"]), "usage": (usage, ["usage"]),
+            "metrics": (metrics, ["metrics"]), "health": (health, ["health", "--list"]),
+        }  # fmt: skip
+        if name not in commands:
+            return 404, {"error": "a report is cost, usage, metrics or health"}
+        module, argv = commands[name]
+        parser = argparse.ArgumentParser(prog="vesper")
+        module.register(parser.add_subparsers(dest="command"))
+        args = parser.parse_args(argv)
+        self.session.writer.flush()  # a request just made counts
+        text, _ = self._captured(lambda: args.handler(args))
+        return 200, {"text": text}
+
     # ------------------------------------------------------------ :models
     def models(self) -> tuple[int, dict[str, Any]]:
         from vesper.cli import models as models_cli
@@ -182,6 +208,91 @@ class Views:
                     is True,
                 )  # fmt: skip
             hub.publish({"type": "command_done", "cid": command_id, "name": "undo",
+                         "text": "".join(printed), "code": code})  # fmt: skip
+
+        self.app.runner.submit_call(work, sink=sink)
+        return 202, {"cid": command_id}
+
+    # ------------------------------------------------------------ :ask and :compare
+    def ask(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """``:ask``: a model, asked directly, as the prompt's ``:ask`` asks it (the same order of
+        providers, the same exploring policy and shadow runs, the egress gate in the provider
+        path), its answer streamed into the page. Traced with entry point ``ui``."""
+        question = str(body.get("text") or "").strip()
+        if not question:
+            return 400, {"error": "Usage: :ask <question>"}
+        hub = self.app.hub
+        request_id = "r" + uuid.uuid4().hex[:12]
+        hub.publish({"type": "request", "rid": request_id, "text": question, "entry": "ui",
+                     "options": {"ask": True}})  # fmt: skip
+
+        def work(session: Any) -> None:
+            from vesper.api.present import asked
+            from vesper.cli import ask as ask_cli
+            from vesper.cli import secrets as secrets_cli
+            from vesper.core.orchestrator import ask
+            from vesper.core.provider_config import DEFAULT_ORDER, PROVIDERS
+            from vesper.safety.secrets import VaultError
+
+            try:
+                vault = session.vault or secrets_cli.vault_factory()
+            except VaultError as error:
+                hub.publish({"type": "result", "rid": request_id, "status": "failed",
+                             "kind": "failed", "headline": f"error: {error}"})  # fmt: skip
+                return
+            if session.http is None:
+                session.http = ask_cli.http_client_factory()
+            if session.shadow is None:
+                session.shadow = ask_cli.shadow_runner(
+                    vault=vault, gate=session.gate, client=session.http,
+                    writer=session.writer, store=session.store,
+                )  # fmt: skip
+            session.writer.flush()  # the page's earlier rows are visible to the session logic
+            outcome = ask(
+                question, providers=[PROVIDERS[name] for name in DEFAULT_ORDER],
+                writer=session.writer, store=session.store, vault=vault, gate=session.gate,
+                client=session.http, entry_point="ui", policy=ask_cli.policy_factory(),
+                shadow=session.shadow,
+                on_text=lambda piece: hub.publish({"type": "text", "rid": request_id,
+                                                   "piece": piece}),
+            )  # fmt: skip
+            hub.publish({"type": "result", "rid": request_id, **asked(outcome)})
+
+        self.app.runner.submit_call(work, sink=lambda printed: hub.publish(
+            {"type": "console", "rid": request_id, "text": printed}))  # fmt: skip
+        return 202, {"rid": request_id}
+
+    def compare(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """``:compare``: ``cli/compare.compare_in_session`` itself. Each model answers, the
+        answers are put to the page blind and in random order, the pick is recorded exactly as
+        at the prompt (``implicit_signals.compare``), and who said what is shown after."""
+        question = str(body.get("text") or "").strip()
+        if not question:
+            return 400, {"error": "Usage: :compare <question>"}
+        hub = self.app.hub
+        command_id = "c" + uuid.uuid4().hex[:12]
+        printed: list[str] = []
+
+        def sink(text: str) -> None:
+            printed.append(text)
+            hub.publish({"type": "console", "cid": command_id, "text": text})
+
+        def read(prompt: str) -> str:
+            found = re.search(r"\[([A-Z](?:/[A-Z])*),", prompt)
+            letters = found.group(1).split("/") if found else []
+            pick = hub.ask("compare", {"cid": command_id, "answers": "".join(printed),
+                                       "letters": letters})  # fmt: skip
+            return pick if isinstance(pick, str) else ""
+
+        def work(session: Any) -> None:
+            from vesper.cli import ask as ask_cli
+            from vesper.cli import compare as compare_cli
+
+            if session.http is None:
+                session.http = ask_cli.http_client_factory()
+            code = compare_cli.compare_in_session(session, question, client=session.http,
+                                                  read=read)  # fmt: skip
+            hub.publish({"type": "command_done", "cid": command_id, "name": "compare",
                          "text": "".join(printed), "code": code})  # fmt: skip
 
         self.app.runner.submit_call(work, sink=sink)

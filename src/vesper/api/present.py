@@ -166,7 +166,7 @@ def present(outcome: Any, *, heard: str | None = None) -> dict[str, Any]:
 
 def _model(outcome: Any) -> dict[str, Any]:
     """A request the router sent to a model (``_report_model``): the answer streamed already."""
-    from vesper.cli.ask import PRIVACY_NOTE, _summary
+    from vesper.cli.ask import PRIVACY_NOTE
 
     short = outcome.trace_id[:8]
     answer = outcome.answer
@@ -187,7 +187,7 @@ def _model(outcome: Any) -> dict[str, Any]:
     cascade = answer.cascade
     if outcome.status == "answered" and cascade and cascade.completion:
         return {"kind": "answer", "text": cascade.completion.text,
-                "footer": _summary(cascade, short)[3:] + " | no tool does this, so a model "
+                "footer": _footer(cascade, short) + " | no tool does this, so a model "
                 "answered"}  # fmt: skip
     if outcome.status == "blocked":
         return {"kind": "blocked", "headline": f"Not sent to any model: {outcome.reason}",
@@ -196,6 +196,37 @@ def _model(outcome: Any) -> dict[str, Any]:
         return {"kind": "cancelled", "headline": "Cancelled."}
     error = outcome.reason or (cascade.error if cascade else "no provider answered")
     return {"kind": "failed", "headline": f"No model answered. {error}"}
+
+
+def asked(outcome: Any) -> dict[str, Any]:
+    """``:ask``'s outcome (``orchestrator.ask``), in ``cli/ask.run_ask``'s words."""
+    from vesper.cli.ask import PRIVACY_NOTE
+
+    short = outcome.trace_id[:8]
+    view: dict[str, Any] = {"status": outcome.status, "trace": outcome.trace_id, "short": short}
+    cascade = outcome.cascade
+    if outcome.status == "answered" and cascade and cascade.completion:
+        footer = _footer(cascade, short) + " | asked a model directly"
+        return view | {"kind": "answer", "text": cascade.completion.text, "footer": footer}
+    if outcome.status == "blocked":
+        kinds = ", ".join(outcome.sensitivity.kinds)
+        return view | {
+            "kind": "blocked",
+            "headline": f"Not sent. This request contains {kinds} ({outcome.sensitivity.level}).",
+            "detail": f"{PRIVACY_NOTE}\nRemove those details and ask again.",
+        }
+    if outcome.status == "cancelled":
+        return view | {"kind": "cancelled", "headline": "Cancelled."}
+    error = cascade.error if cascade else ""
+    return view | {"kind": "failed", "headline": f"No provider answered. {error}".strip()}
+
+
+def _footer(cascade: Any, short: str) -> str:
+    """The terminal's one-line summary of a model's answer, without its trace id: the page shows
+    the trace beside it already."""
+    from vesper.cli.ask import _summary
+
+    return _summary(cascade, short)[3:].replace(f" | trace {short}", "")
 
 
 def _success(outcome: Any, spec: Any) -> dict[str, Any]:

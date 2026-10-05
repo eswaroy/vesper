@@ -25,8 +25,10 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
     GET  /api/models        :models       GET  /api/gaps       :gaps (only when opened)
     GET  /api/undo          :undo list    POST /api/undo       {number | trace}: asked first
     POST /api/rate          {trace, verdict}: :good / :bad, for that request
+    POST /api/ask           {text}: :ask        POST /api/compare {text}: :compare, picked blind
     GET  /api/jobs          the queue     POST /api/jobs/cancel {job}
     GET  /api/triggers      read-only     POST /api/triggers/pause {paused}: the kill switch
+    GET  /api/report?name=  vesper cost, usage or metrics, as typed with no options
 
 Voice through the page (``api/voice.py``; the audio stays on this machine and is never kept)::
 
@@ -285,6 +287,8 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(200, app.state())
             elif path == "/api/why":
                 self._json(*views.why(parse_qs(address.query).get("trace", [""])[0]))
+            elif path == "/api/report":
+                self._json(*views.report(parse_qs(address.query).get("name", [""])[0]))
             elif path in reads:
                 self._json(*reads[path]())
             elif path in app.static:
@@ -308,6 +312,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             route = {"/api/launch": app.launch, "/api/request": app.submit,
                      "/api/answer": app.answer, "/api/rate": views.rate,
                      "/api/undo": views.undo, "/api/jobs/cancel": views.cancel_job,
+                     "/api/ask": views.ask, "/api/compare": views.compare,
                      "/api/triggers/pause": views.pause_triggers,
                      "/api/voice/start": lambda _: voice.start(),
                      "/api/voice/stop": lambda _: voice.stop(),

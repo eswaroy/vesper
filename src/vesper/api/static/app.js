@@ -242,7 +242,7 @@ function fillSaid(turn, text, entry, options) {
   if (turn.said.childElementCount) return;
   add(turn.said, el("span", "who", entry === "ui_voice" ? "you said" : "you"), el("span", "words", text));
   for (const [name, value] of Object.entries(options || {})) {
-    const label = { dry_run: "dry run", fresh: "fresh", offline: "offline", deliver_to: `copy into ${value}` }[name];
+    const label = { dry_run: "dry run", fresh: "fresh", offline: "offline", ask: "asked a model directly", deliver_to: `copy into ${value}` }[name];
     if (label) add(turn.said, el("span", "chip", label));
   }
 }
@@ -441,6 +441,14 @@ function nextQuestion() {
     q.candidates.forEach((c, i) => add(buttons, button(`${c.id}  (${c.score.toFixed(2)})`, "choice", () => answer(q, i), c.description)));
     safe = button("None of these", "secondary", () => answer(q, null));
     add(buttons, safe);
+  } else if (q.kind === "compare") {
+    // Blind, in random order, as `vesper compare` shows them: who said what comes after the pick.
+    add(sheet, el("p", null, "Which answer is better? (Who said which is shown after you pick.)"),
+      el("pre", "text", (q.answers || "").trim()));
+    for (const letter of q.letters || []) add(buttons, button(letter, "primary", () => answer(q, letter)));
+    add(buttons, button("About the same", "secondary", () => answer(q, "T")));
+    safe = button("Skip", "secondary", () => answer(q, ""));
+    add(buttons, safe);
   } else if (q.kind === "undo") {
     add(sheet, el("p", null, "Undo these changes?"), el("pre", "text", q.plan || ""));
     safe = button("No", "secondary", () => answer(q, false));
@@ -482,7 +490,8 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && state.showing) {
     event.preventDefault(); // this Escape is the question's, not the drawer's
     const q = state.showing;
-    answer(q, q.kind === "choose" ? null : false); // Escape is always the safe answer
+    // Escape is always the safe answer: none of these, skip the pick, or No.
+    answer(q, q.kind === "choose" ? null : q.kind === "compare" ? "" : false);
   }
 });
 
