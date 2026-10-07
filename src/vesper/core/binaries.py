@@ -67,6 +67,13 @@ def _llama_server() -> Path:
     return tools_dir() / "llama.cpp" / "llama-server.exe"
 
 
+def _llama_server_cpu() -> Path:
+    # The same release's CPU-only build (no CUDA backend), checksum-verified
+    # (tools/llama.cpp-cpu/SOURCE.txt), for the local rung's CPU mode only: the CUDA build run
+    # with the GPU hidden crashed in 15 of 39 measured runs on this laptop, this one in 0 of 28.
+    return tools_dir() / "llama.cpp-cpu" / "llama-server.exe"
+
+
 def _nvidia_smi() -> Path:
     # Installed by the NVIDIA driver into System32: from SystemRoot, never PATH. Read-only use:
     # how much GPU memory is used and how hot it is (core/local_llm.py's limits).
@@ -85,6 +92,7 @@ KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "git": _git,
     "powershell": _powershell,
     "llama_server": _llama_server,
+    "llama_server_cpu": _llama_server_cpu,
     "nvidia_smi": _nvidia_smi,
 }
 

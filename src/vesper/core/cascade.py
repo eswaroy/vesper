@@ -407,7 +407,8 @@ def _try_local(
     attempt: Callable[..., Attempt],
 ) -> _ProviderOutcome:
     """The local rung (core/local_llm.py): started within its memory limits, or refused with
-    the reason, one request at a time; nothing it reads leaves the machine."""
+    the reason, one request at a time; nothing it reads leaves the machine. ``config.model``
+    names the family (Qwen3.5-2B, or a specialist): another family's server is swapped out."""
     from dataclasses import replace
 
     from vesper.core import local_llm
@@ -415,7 +416,7 @@ def _try_local(
 
     model = local_llm.shared()
     try:
-        with model.serving() as served:
+        with model.serving(config.model) as served:
             label = served.choice.label
             local = replace(config, base_url=served.base_url)
             try:

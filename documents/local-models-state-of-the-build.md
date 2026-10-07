@@ -10,7 +10,8 @@ Why this work exists, what it pulls forward and what it does not:
 | Deliverable | State | Commit |
 |---|---|---|
 | 1. Decision record and the audit of `models/` (list, never delete) | done | (this commit) |
-| 2. Specialist local models: measured, shown to the owner, then wired by a rule | next (the owner answered which model is for which specialty) | |
+| 2a. The specialists as candidates: families of the one local server, measured footprints, the CPU-only build for the CPU mode | done | (this commit) |
+| 2b. Quality on each specialty, shown to the owner; then routing by a rule, with a golden slice | next | |
 | 3. The selectable-model contract for the web page's model picker | | |
 
 ## 2. Baseline, before any code (2026-10-07, on battery, 86%)
@@ -50,6 +51,76 @@ stored; delete unless wanted as a candidate, and then a GGUF is the form to get)
 safetensors Qwen3.5-2B (delete, low priority). Two new small candidates found and verified
 against the Hub: Gemma 3 1B-it (1.000B, `ggml-org`) and OLMo-2-0425-1B-Instruct (1.485B,
 `allenai`). Nothing was deleted.
+
+### 4.2 The specialists as candidates (deliverable 2a)
+
+**What changed.** `core/local_llm.py` gains `Family` (a model's folder and pinned files, in order
+of preference) and `FAMILIES`: Qwen3.5-2B (unchanged), Gemma 3 1B-it and OLMo 2 1B, each pinned
+by SHA-256 and size. `LocalModel` serves **one family at a time**: `ensure(model)` /
+`serving(model)` reuse the running server for the same family and **swap** (stop, then start)
+for another; `choose()` applies the unchanged `Limits` to each family's own measured need; a
+safety stop steps only that family down (`_State.skip` is per family). The cascade passes the
+rung's `config.model` (`_try_local`), so `executed` names the model that answered and
+`params_json.served_by` its quantisation and device. `provider_config` gains `label` and
+`specialties` (validated: only a local model, only the owner's four kinds) and two candidates,
+`local-gemma3-1b` (coding, summarizing, teaching; Google's sampling) and `local-olmo2-1b` (math;
+greedy, AllenAI's default); `model_registry` records both as **candidates** at rung 3 (the local
+rung's place), with `LOCAL_INCUMBENT = local/qwen3.5-2b` as what each must beat;
+`vesper models` lists them and what each would load now; `vesper models --results`' gate report
+judges each specialist against the local model; `vesper compare --with local-olmo2-1b --with
+local` and `vesper ask --provider local-olmo2-1b` reach them by name. **No routing changed**: the
+ladder is still gemini -> groq -> local, and `vesper eval` is identical to the baseline.
+
+**Footprints, measured 2026-10-07 on battery** with the server's own flags (a scratch script
+starting `llama-server` exactly as `_start` does, the job object included; nvidia-smi and
+psutil every 0.25 s; a ~1,000-token prompt):
+
+| | GPU peak | RAM (working set) GPU / CPU | committed GPU / CPU | ~1,000-token prompt GPU / CPU | answer GPU / CPU | load (warm) |
+|---|---|---|---|---|---|---|
+| Qwen3.5-2B Q4_K_M | 1,459 MiB (as on 2026-10-03) | 985 / 2,027 MB | 2,855 / 1,181 MB | 2.9 s / 10.0 s | 38-43 / 15-16 tok/s | 2.2-5.0 s |
+| Gemma 3 1B-it Q4_K_M | 925 MiB | 910 / 1,022 MB | 1,857 / 306 MB | 1.6-1.7 s / 9.4 s | 58-62 / 22 tok/s | 1.2-2.2 s |
+| OLMo 2 1B Q4_K_M | 1,423 MiB | 750 / 1,900 MB | 1,960 / 1,145 MB | 2.0 s / 6.3 s | 63-68 / 21 tok/s | 1.4-4.6 s |
+
+Every committed peak is under the job object's caps (3,584 MB GPU, 2,560 MB CPU), so `Limits`
+needed no change. OLMo's GPU peak is nearly Qwen's: its 4,096-token cache is large (16 layers,
+no grouped-query attention), so on the GPU it fits only with under ~73 MiB of the card already in
+use. In RAM both specialists are under the banned list's 1.5B line (1.000B and 1.485B
+parameters), so even their CPU mode needs no exception. The first request to a new family on a
+fresh CUDA kernel cache took 11-14 s once (kernels compiled for its shapes), then 1.4-2.0 s.
+
+**Found and fixed: the CPU mode crashed, for every family, Qwen included.** Measuring the CPU
+mode, `llama-server` died with an access violation (`0xC0000005`) in **15 of 39** CPU runs
+(Qwen 11 of 22, OLMo 3 of 13, Gemma 1 of 4, counting the variations below; mid-request or
+right after loading), and in 0 of 10
+GPU runs. One change at a time on Qwen: without the job object 3 of 5 crashed; without
+memory-mapping (`--load-mode none`) 2 of 5; with `--no-host` 4 of 8; with the GPU left visible
+and nothing offloaded 0 of 6 (but a 49 MiB blip on the card, which the CPU mode exists to avoid).
+From a copy of the folder **without the CUDA backend DLL: 6 of 6**, and with AVX2 kernels only
+6 of 6 (slower). So the CUDA build loaded in a process whose GPU is hidden was the cause. The fix:
+llama.cpp's own **CPU-only build of the same release** (b11371, `llama-b11371-bin-win-cpu-x64.zip`,
+SHA-256 `085d650f...` matching GitHub's digest, extracted with every path checked) in
+`tools/llama.cpp-cpu/` (`KNOWN_BINARIES["llama_server_cpu"]`, `SOURCE.txt`): **16 of 16** runs
+across the three families, at the same speed and ~125 MB less RAM. `_start` runs it for the CPU
+mode; without it the CPU mode is refused, never run on the CUDA build. This was a live bug in
+the production local rung's fallback (a request that fell to the CPU failed about one time in
+three); it is fixed for Qwen as much as for the specialists. Installed under the owner's
+delegation of design decisions (it changes no limit; it is the same release's other build).
+
+**Live, through the real cascade** (one process, scratch home): Qwen -> Gemma -> OLMo -> Qwen on
+the GPU, each answering one question; each swap left exactly one model on the card (1,455 ->
+919 -> 1,419 -> 1,455 MiB); a call including its swap 3.6-4.3 s (the first, 7.9 s, includes
+hashing the 1.4 GB file once). The same on the CPU (GPU unreadable): all four answered on the
+CPU-only build, 0 MiB on the card, 4.0-5.6 s. No server was left after the process ended.
+
+**Numbers.** Tests: `test_local_llm.py` (the fixture now fakes every family; 9 new: limits per
+family, pins and folders, an unknown family refused, a swap, a per-family step-down, the CPU-only
+build for the CPU mode, refused without it, a specialist served through the rung, a personal
+request reaching a specialist) and `test_local_specialists.py` (10 new: the owner's assignment,
+never off the machine, every local provider a family, validation, candidates not in the ladder,
+never a shadow or explored first, `compare` by name, the gate report, `ask --provider`, `vesper
+models`). `conftest.py`'s refusal of the real local model now takes the family argument (its
+refusal unchanged: no test starts a local model of any family). `vesper eval`: identical to the
+baseline.
 
 ## 5. Questions for the owner
 
