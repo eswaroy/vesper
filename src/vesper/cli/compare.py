@@ -80,6 +80,10 @@ def parse_models(specs: list[str] | None) -> list[Any]:
         if name not in PROVIDERS:
             raise ValueError(f"{name!r} is not a provider; choose from {', '.join(PROVIDERS)}")
         config = PROVIDERS[name]
+        if model and config.tier is Tier.LOCAL and model != config.model:
+            # Each local model is its own provider, with its own pinned files and footprint.
+            local = ", ".join(n for n, c in PROVIDERS.items() if c.tier is Tier.LOCAL)
+            raise ValueError(f"{spec!r}: a local model is chosen by its name ({local})")
         if model:
             if "latest" in model.lower() or model != model.strip():
                 raise ValueError(

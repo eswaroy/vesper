@@ -56,7 +56,7 @@ def never_the_real_local_model(monkeypatch):
 
     class Refused:
         @staticmethod
-        def serving():
+        def serving(model=None):  # any family, specialists included (2026-10-07)
             raise local_llm.LocalModelUnavailable("tests never start the local model")
 
         @staticmethod

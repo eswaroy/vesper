@@ -172,6 +172,14 @@ asked one** (a swap); everything else is unchanged:
 This is decided under the owner's standing delegation of design forks
 (it does not change any safety ceiling); it is recorded here so it can be reversed.
 
+**The CPU mode gets its own binary (decided 2026-10-07, after measuring).** Re-measuring each
+family's footprint found the existing CPU mode crashing: the CUDA build of `llama-server`, run
+with the GPU hidden, died with an access violation in 15 of 39 CPU runs, for all three families
+(Qwen3.5-2B included: a live bug in the production fallback). Without the CUDA backend DLL it was
+0 of 28. The CPU mode now runs llama.cpp's own CPU-only build of the same release
+(`tools/llama.cpp-cpu/`, digest-verified), and is refused, never run on the CUDA build, if that
+build is missing. No limit changed. The numbers are in the handover, section 4.2.
+
 ### 2. Which local model answers: a rule over the words, at the local rung's place
 
 **The owner's answers (2026-10-07, asked after the audit, recorded as given):**
@@ -198,9 +206,19 @@ label, and the owner sees the numbers before anything is wired (deliverable 2).
 
 ### 3. The selectable-model contract
 
-To be completed in deliverable 3; the shape agreed with the session that wrote the UI brief
-(vesper-4c, 2026-10-07): a no-network function in `core/model_registry.py` returning one record
-per selectable model (`id`, `label`, `rung`, `where`: hosted or local, `available`), built from
-`provider_config.PROVIDERS` so a new provider appears without anyone editing the page, and one
-optional per-request model choice that `run_request` honours for the `ui` and `ui_voice` entry
-points only.
+The shape agreed with the session that wrote the UI brief (vesper-4c, 2026-10-07): a no-network
+function in `core/model_registry.py` returning one record per selectable model (`id`, `label`,
+`rung`, `where`: hosted or local, `available`), built from `provider_config.PROVIDERS` so a new
+provider appears without anyone editing the page, and one optional per-request model choice that
+`run_request` honours for the `ui` and `ui_voice` entry points only. The rules it keeps:
+
+| Rule | Why |
+|---|---|
+| No choice means the ladder, exactly as today | The picker is an override, never a new default |
+| A choice is **one** model, no fallback | `vesper ask --provider`'s meaning; a fallback would answer with a model the person did not pick |
+| It narrows only the **answer**: the interpreter's reading, parameter extraction and a composite's model steps keep the ladder | A local reading never dispatches; picking OLMo must not cost a spoken request its capability |
+| The egress gate is not overridden | Picking Gemini for a personal request ends `blocked`, said plainly; a local pick answers anything |
+| Offline, a hosted pick is not available | The same rule as the ladder's offline mode |
+| Never explored, never shadowed; never served from the answer cache, never stored into it | The person chose the model: a cached answer from another model, or this answer served later as the ladder's, would misreport who answered |
+| Traced: `decision_detail.model_choice` | Invariant 1: `vesper trace` must show that the person chose, and whether a model was used at all |
+| Any other entry point passing a choice is a programming error (refused) | The terminal has `vesper ask --provider`; voice, triggers, the API and the tray keep the ladder |
