@@ -36,6 +36,30 @@ So, in order (``Limits`` holds every number):
    answer; no prompt cache in RAM (its default is 8 GB); unloaded after 10 idle minutes.
 
 Each GGUF file is checked against its pinned SHA-256 before its first start in a process.
+
+**Several model families, one server (2026-10-07, `documents/local-models-decision.md`).** The
+owner added two small specialists beside Qwen3.5-2B: Gemma 3 1B-it (coding, summarizing,
+teaching) and OLMo-2-0425-1B-Instruct (math). Each is a ``Family`` with its own pinned files and
+its own footprint, measured on this laptop the same way (whole-card peak, RAM held):
+
+=========================  ==========  ===========  ===========  ===========  ==========
+2026-10-07, battery        GPU peak    RAM (GPU)    RAM (CPU)    ~1,000 tok   answer GPU
+=========================  ==========  ===========  ===========  ===========  ==========
+Qwen3.5-2B Q4_K_M          1,459 MiB   ~0.99 GB     ~2.0 GB      2.9 s        38-43 tok/s
+Gemma 3 1B-it Q4_K_M       925 MiB     ~0.91 GB     ~1.0 GB      1.6-1.7 s    58-62 tok/s
+OLMo 2 1B Q4_K_M           1,423 MiB   ~0.75 GB     ~1.9 GB      2.0 s        63-68 tok/s
+=========================  ==========  ===========  ===========  ===========  ==========
+
+(OLMo's peak is nearly Qwen's: its 4,096-token cache is large, 16 layers with no grouped-query
+attention.) **One server runs at a time**: a request for another family stops the running one
+and starts the asked one (a swap: one load, 1.6-4.6 s measured warm); ``Limits`` is unchanged,
+applied to each family's own measured need; a safety stop steps only that family down. Two
+models never share the card: no two of these fit in the 80% of it the rung may take.
+
+**The CPU mode runs llama.cpp's CPU-only build** (``tools/llama.cpp-cpu``, the same release):
+the CUDA build with the GPU hidden crashed with an access violation in 15 of 39 CPU runs here,
+all three families alike; the CPU-only build in 0 of 28, at the same speed. Without it the CPU
+mode is refused, never run on the CUDA build.
 """
 
 import contextlib
@@ -65,10 +89,11 @@ class Variant:
     gpu_mib: int  # measured peak whole-card use with every layer on the GPU (2026-10-03)
     host_gpu_mb: int  # RAM the server holds then
     host_cpu_mb: int  # RAM the server holds on the CPU alone
+    family: str = MODEL_FAMILY  # the Family (and provider_config ``model``) it belongs to
 
     @property
     def model_id(self) -> str:
-        return f"{MODEL_FAMILY}-{self.name}"
+        return f"{self.family}-{self.name}"
 
 
 VARIANTS: tuple[Variant, ...] = (
@@ -79,6 +104,43 @@ VARIANTS: tuple[Variant, ...] = (
             "17a10e2a91e5169d45b70290b3fa5008ed3e4733d8b0ddc983226d2560cf4c40", 1_187_859_552,
             gpu_mib=1261, host_gpu_mb=1000, host_cpu_mb=2000),
 )  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
+class Family:
+    """One local model: the folder under ``models/`` holding its pinned files, in order of
+    preference. ``model`` is the ``provider_config`` model id of the rung that serves it."""
+
+    model: str
+    folder: str
+    variants: tuple[Variant, ...]
+
+
+QWEN = Family(MODEL_FAMILY, MODEL_FOLDER, VARIANTS)
+# Measured 2026-10-07 with the server's own flags (the table above): GPU peak whole-card, RAM the
+# server's working set at its peak (CPU mode: the CPU-only build). Provenance from the Hub's
+# download record, checked against the Hub's listing at that commit and a SHA-256 taken here.
+GEMMA3 = Family("gemma-3-1b-it", "gemma-3-1b-it", (
+    # ggml-org/gemma-3-1b-it-GGUF at f9c28bcd85737ffc5aef028638d3341d49869c27
+    Variant("q4_k_m", "gemma-3-1b-it-Q4_K_M.gguf",
+            "8ccc5cd1f1b3602548715ae25a66ed73fd5dc68a210412eea643eb20eb75a135", 806_058_240,
+            gpu_mib=925, host_gpu_mb=950, host_cpu_mb=1100, family="gemma-3-1b-it"),
+))  # fmt: skip
+OLMO2 = Family("olmo-2-0425-1b-instruct", "olmo-2-1b", (
+    # allenai/OLMo-2-0425-1B-Instruct-GGUF at 62f8c199538474c3e33ed5d7e0580abd66686a27
+    Variant("q4_k_m", "OLMo-2-0425-1B-Instruct-Q4_K_M.gguf",
+            "abd8187934a438fbf7cfff0a1de5b9d2793ce913f158794df1951dcba6c93cc6", 935_515_296,
+            gpu_mib=1423, host_gpu_mb=800, host_cpu_mb=2000, family="olmo-2-0425-1b-instruct"),
+))  # fmt: skip
+FAMILIES: dict[str, Family] = {family.model: family for family in (QWEN, GEMMA3, OLMO2)}
+
+
+def family_for(model: str) -> Family:
+    """The family a rung's ``model`` names; refused (never guessed) when there is none."""
+    try:
+        return FAMILIES[model]
+    except KeyError:
+        raise LocalModelUnavailable(f"{model!r} is not a local model vesper knows") from None
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,20 +191,25 @@ class Choice:
         return f"{self.variant.model_id} on the {self.device.upper()}"
 
 
-def options() -> list[tuple[Variant, str]]:
+def options(family: Family | None = None) -> list[tuple[Variant, str]]:
     """The order of preference: every variant on the GPU, then every variant on the CPU."""
-    return [(v, "gpu") for v in VARIANTS] + [(v, "cpu") for v in VARIANTS]
+    variants = (family or QWEN).variants
+    return [(v, "gpu") for v in variants] + [(v, "cpu") for v in variants]
 
 
 def choose(gpu: Gpu | None, ram_mb: int, limits: Limits = LIMITS, *, skip: int = 0,
-           present: Callable[[Variant], bool] = lambda v: True) -> Choice | str:  # fmt: skip
-    """The first safe option at or after ``skip``, or why none is (pure: the tests use it)."""
+           present: Callable[[Variant], bool] = lambda v: True,
+           family: Family | None = None) -> Choice | str:  # fmt: skip
+    """The first safe option at or after ``skip``, or why none is (pure: the tests use it).
+    ``family`` is Qwen3.5-2B unless named: every family meets the same ``limits`` with its own
+    measured need."""
+    family = family or QWEN
     refused: list[str] = []
-    for step, (variant, device) in enumerate(options()):
+    for step, (variant, device) in enumerate(options(family)):
         if step < skip:
             continue
         if not present(variant):
-            refused.append(f"{variant.file} is not in models/{MODEL_FOLDER}")
+            refused.append(f"{variant.file} is not in models/{family.folder}")
             continue
         if device == "gpu":
             if gpu is None:
@@ -230,14 +297,16 @@ class _State:
     job: Any = None
     last_used: float = 0.0
     in_use: int = 0
-    skip: int = 0  # steps down after a safety stop; never climbs back within a process
+    # Steps down after a safety stop, per family; never climbs back within a process.
+    skip: dict[str, int] = field(default_factory=dict)
     stopped_because: str = ""
     verified: set[str] = field(default_factory=set)
     log: deque[str] = field(default_factory=lambda: deque(maxlen=20))
 
 
 class LocalModel:
-    """The one local server of this vesper process: started on demand, watched, stopped."""
+    """The one local server of this vesper process: started on demand, watched, stopped. It
+    serves one family at a time, and a request for another family swaps it (stop, then start)."""
 
     def __init__(self, limits: Limits = LIMITS, *, folder: Path | None = None,
                  gpu: Callable[[], Gpu | None] = read_gpu,
@@ -245,7 +314,10 @@ class LocalModel:
         from vesper.core.paths import home
 
         self.limits = limits
-        self.folder = folder or home() / "models" / MODEL_FOLDER
+        # ``folder`` holds every family's files (the tests); otherwise each family has its own
+        # folder under models/.
+        self._folder = folder
+        self._models = home() / "models"
         self._gpu, self._ram = gpu, ram
         self._state = _State()
         self._lock = threading.Lock()  # starting and stopping
@@ -253,13 +325,17 @@ class LocalModel:
         self._watcher: threading.Thread | None = None
         self._blind = 0  # GPU readings in a row that got no answer
 
+    def folder(self, family: Family) -> Path:
+        return self._folder or self._models / family.folder
+
     # -- what the cascade calls
     @contextlib.contextmanager
-    def serving(self) -> Iterator[Serving]:
-        """A running server for one request; it is neither idled out nor restarted meanwhile
-        (a safety stop still stops it: the request then fails, and the next one starts lower)."""
+    def serving(self, model: str = MODEL_FAMILY) -> Iterator[Serving]:
+        """A running server of ``model``'s family for one request; it is neither idled out,
+        restarted nor swapped meanwhile (a safety stop still stops it: the request then fails,
+        and the next one starts lower)."""
         with self._calls:
-            served = self.ensure()
+            served = self.ensure(model)
             with self._lock:
                 self._state.in_use += 1
             try:
@@ -269,20 +345,23 @@ class LocalModel:
                     self._state.in_use -= 1
                     self._state.last_used = time.monotonic()
 
-    def ensure(self) -> Serving:
+    def ensure(self, model: str = MODEL_FAMILY) -> Serving:
+        family = family_for(model)
         with self._lock:
             state = self._state
-            if state.process is not None and state.process.poll() is None and state.choice:
+            running = state.process is not None and state.process.poll() is None
+            if running and state.choice and state.choice.variant.family == family.model:
                 state.last_used = time.monotonic()
                 return Serving(f"http://127.0.0.1:{state.port}/v1", state.choice.variant.model_id,
                                state.choice)  # fmt: skip
+            if running:  # another family holds the server: one model at a time, so swap
+                self._kill(f"swapped for {family.model}")
             self._reset()
-            choice = choose(self._gpu(), self._ram(), self.limits, skip=state.skip,
-                            present=lambda v: (self.folder / v.file).is_file())  # fmt: skip
+            choice = self._choose(family)
             if isinstance(choice, str):
                 raise LocalModelUnavailable(choice)
-            self._verify(choice.variant)
-            self._start(choice)
+            self._verify(family, choice.variant)
+            self._start(family, choice)
             return Serving(f"http://127.0.0.1:{state.port}/v1", choice.variant.model_id, choice)
 
     def stop(self, reason: str = "stopped") -> bool:
@@ -294,26 +373,32 @@ class LocalModel:
     def status(self) -> dict[str, Any]:
         state = self._state
         running = state.process is not None and state.process.poll() is None
+        first = options(QWEN)
+        step = min(state.skip.get(QWEN.model, 0), len(first) - 1)
         return {
             "running": running,
             "model": state.choice.label if running and state.choice else None,
+            "family": state.choice.variant.family if running and state.choice else None,
             "why": state.choice.why if running and state.choice else None,
-            "next_start_from": options()[min(state.skip, len(options()) - 1)][0].model_id
-            + " on the "
-            + options()[min(state.skip, len(options()) - 1)][1].upper(),
+            "next_start_from": first[step][0].model_id + " on the " + first[step][1].upper(),
             "last_stop": state.stopped_because or None,
         }
 
-    def plan(self) -> Choice | str:
-        """What would start now, and why (``vesper models --local``); starts nothing."""
-        return choose(self._gpu(), self._ram(), self.limits, skip=self._state.skip,
-                      present=lambda v: (self.folder / v.file).is_file())  # fmt: skip
+    def plan(self, model: str = MODEL_FAMILY) -> Choice | str:
+        """What would start now for ``model``, and why (``vesper models``); starts nothing."""
+        return self._choose(family_for(model))
 
     # -- inside
-    def _verify(self, variant: Variant) -> None:
-        if variant.file in self._state.verified:
+    def _choose(self, family: Family) -> Choice | str:
+        folder = self.folder(family)
+        return choose(self._gpu(), self._ram(), self.limits,
+                      skip=self._state.skip.get(family.model, 0),
+                      present=lambda v: (folder / v.file).is_file(), family=family)  # fmt: skip
+
+    def _verify(self, family: Family, variant: Variant) -> None:
+        path = self.folder(family) / variant.file
+        if str(path) in self._state.verified:
             return
-        path = self.folder / variant.file
         if path.stat().st_size != variant.size:
             raise LocalModelUnavailable(f"{variant.file} is not the pinned file (size differs)")
         digest = hashlib.sha256()
@@ -322,21 +407,23 @@ class LocalModel:
                 digest.update(chunk)
         if digest.hexdigest() != variant.sha256:
             raise LocalModelUnavailable(f"{variant.file} is not the pinned file (SHA-256 differs)")
-        self._state.verified.add(variant.file)
+        self._state.verified.add(str(path))
 
-    def _start(self, choice: Choice) -> None:
+    def _start(self, family: Family, choice: Choice) -> None:
         from vesper.core.binaries import BinaryUnavailableError, resolve_binary
 
+        gpu = choice.device == "gpu"
         try:
-            server = resolve_binary("llama_server")
+            # The CPU mode never runs the CUDA build with the GPU hidden: it crashed (the
+            # module docstring); without the CPU-only build there is no CPU mode.
+            server = resolve_binary("llama_server" if gpu else "llama_server_cpu")
         except BinaryUnavailableError as error:
             raise LocalModelUnavailable(str(error)) from None
         state, limits = self._state, self.limits
         state.port = _free_port()
         self._blind = 0
-        gpu = choice.device == "gpu"
         arguments = [
-            str(server), "-m", str(self.folder / choice.variant.file),
+            str(server), "-m", str(self.folder(family) / choice.variant.file),
             "--host", "127.0.0.1", "--port", str(state.port), "--alias", choice.variant.model_id,
             "-c", str(limits.ctx), "-np", "1", "--no-webui", "--cache-ram", "0",
             "--reasoning", "off", "-t", str(limits.threads), "--fit", "off",
@@ -396,7 +483,8 @@ class LocalModel:
                     return
                 reason = self._danger()
                 if reason:
-                    state.skip = state.choice.step + 1 if state.choice else state.skip + 1
+                    if state.choice is not None:  # only this family steps down
+                        state.skip[state.choice.variant.family] = state.choice.step + 1
                     self._kill(f"safety stop: {reason}")
                     return
                 idle = time.monotonic() - state.last_used

@@ -85,10 +85,24 @@ def print_models(vault: Any = None) -> None:
                 f"           rung {record.rung}, {record.status}, evidence {record.evidence}: "
                 f"{record.evidence_note}"
             )
+    others = [name for name in PROVIDERS if name not in DEFAULT_ORDER]
+    if others:
+        print("\nLocal specialists (never tried by the ladder until admitted for a specialty; "
+              "on this machine, any sensitivity)")  # fmt: skip
+        for name in others:
+            config = PROVIDERS[name]
+            meant = ", ".join(sorted(config.specialties)) or "no specialty"
+            print(f"  {name:16} {config.model:26} for {meant}")
+            record = record_for(config.executed_id)
+            if record is not None:
+                print(f"           {record.status}, evidence {record.evidence}: "
+                      f"{record.evidence_note}")  # fmt: skip
     _print_local_plan()
     print(
         '\n  vesper ask --provider groq "..."    one model, no fallback\n'
         '  vesper compare "your question"       ask each, blind, and pick the better answer\n'
+        '  vesper compare --with local-olmo2-1b --with local "..."   a specialist against '
+        "the local model\n"
         "  vesper models --results              your picks so far\n"
         "\nFree tiers may train on what you send, so they only ever get ordinary content.\n"
         "Pins change only in src/vesper/core/provider_config.py, after a new measurement."
@@ -96,18 +110,30 @@ def print_models(vault: Any = None) -> None:
 
 
 def _print_local_plan() -> None:
-    """What the local rung would load right now, and why: the GPU and RAM limits decide."""
+    """What each local model would load right now, and why: the GPU and RAM limits decide.
+    One runs at a time; asking for another swaps it."""
     from vesper.core import local_llm
+    from vesper.core.enums import Tier
+    from vesper.core.provider_config import PROVIDERS
 
     plan = getattr(local_llm.shared(), "plan", None)
     if plan is None:
         return
-    chosen = plan()
-    if isinstance(chosen, local_llm.Choice):
-        print(f"\n  local model now: {chosen.label} ({chosen.why}); it loads only when a "
-              "request reaches it and unloads after 10 idle minutes")  # fmt: skip
-    else:
-        print(f"\n  local model now: {chosen}")
+    print()
+    for name, config in PROVIDERS.items():
+        if config.tier is not Tier.LOCAL:
+            continue
+        try:
+            chosen = plan(config.model)
+        except local_llm.LocalModelUnavailable as error:
+            chosen = str(error)
+        what = "local model" if name == "local" else name
+        if isinstance(chosen, local_llm.Choice):
+            print(f"  {what} now: {chosen.label} ({chosen.why})")
+        else:
+            print(f"  {what} now: {chosen}")
+    print("  A local model loads only when a request reaches it, one at a time (asking for "
+          "another swaps it), and unloads after 10 idle minutes.")  # fmt: skip
 
 
 def print_results() -> int:
@@ -134,20 +160,43 @@ def gate_report(rows: list[dict[str, Any]]) -> str:
     It recommends; it never changes a pin. The order changes in ``core/provider_config.py``,
     by the owner, when a verdict here says ``production`` (plan section 28).
     """
-    from vesper.core.model_registry import MIN_DECIDED, admit, ladder
+    from vesper.core.model_registry import (
+        LOCAL_INCUMBENT,
+        MIN_DECIDED,
+        admit,
+        ladder,
+        specialists,
+    )
+    from vesper.core.provider_config import PROVIDERS
 
     rungs = ladder()
     if not rungs:
         return "Admission gate: no production model."
     incumbent = rungs[0].executed_id
-    # The local model is the backup by the owner's decision, never a candidate for rung 1.
+
+    def local(executed: str) -> bool:
+        config = PROVIDERS.get(executed.split("/", 1)[0])
+        return config is not None and config.tier.value == "local"
+
+    # A local model is the backup by the owner's decision, never a candidate for rung 1.
     candidates = [c.executed_id for c in rungs[1:] if c.tier.value != "local"]
-    candidates += sorted({r["executed"] for r in rows} - {incumbent} - set(candidates))
+    seen = {r["executed"] for r in rows if not local(r["executed"])}
+    candidates += sorted(seen - {incumbent} - set(candidates))
     lines = [f"Admission gate for the first rung (now {incumbent}; needs {MIN_DECIDED} decided "
              "head-to-head picks, then a significant win):"]  # fmt: skip
     for candidate in candidates:
         verdict = admit(candidate, incumbent, rows)
         lines.append(f"  {candidate:34} {verdict.decision}: {'; '.join(verdict.reasons)}")
+    specialist_lines = []
+    for record in specialists():
+        verdict = admit(record.executed_id, LOCAL_INCUMBENT, rows)
+        meant = ", ".join(sorted(record.config.specialties))
+        specialist_lines.append(f"  {record.executed_id:40} ({meant}) {verdict.decision}: "
+                                f"{'; '.join(verdict.reasons)}")  # fmt: skip
+    if specialist_lines:
+        lines.append(f"Admission gate for the local rung's place on a specialty (now "
+                     f"{LOCAL_INCUMBENT}; the same test, on comparisons against it):")  # fmt: skip
+        lines += specialist_lines
     lines.append("It recommends only: a pin changes in core/provider_config.py, by you.")
     return "\n".join(lines)
 
