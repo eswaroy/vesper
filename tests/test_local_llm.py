@@ -8,6 +8,8 @@ import hashlib
 import json
 import threading
 import time
+from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -106,30 +108,35 @@ class FakeProcess:
 
 @pytest.fixture
 def started(monkeypatch, tmp_path):
-    """A LocalModel whose files are fakes pinned to themselves, and whose server is a fake."""
-    variants = []
-    for real in local_llm.VARIANTS:
-        body = real.name.encode() * 64
-        (tmp_path / real.file).write_bytes(body)
-        variants.append(local_llm.Variant(real.name, real.file, hashlib.sha256(body).hexdigest(),
-                                          len(body), real.gpu_mib, real.host_gpu_mb,
-                                          real.host_cpu_mb))  # fmt: skip
-    monkeypatch.setattr(local_llm, "VARIANTS", tuple(variants))
+    """A LocalModel whose files (every family's) are fakes pinned to themselves, and whose
+    server is a fake. Each binary resolves to ``<name>.exe``, so a test can see which ran."""
+    fakes = {}
+    for family in local_llm.FAMILIES.values():
+        variants = []
+        for real in family.variants:
+            body = real.model_id.encode() * 64
+            (tmp_path / real.file).write_bytes(body)
+            variants.append(replace(real, sha256=hashlib.sha256(body).hexdigest(), size=len(body)))
+        fakes[family.model] = replace(family, variants=tuple(variants))
+    monkeypatch.setattr(local_llm, "FAMILIES", fakes)
+    monkeypatch.setattr(local_llm, "QWEN", fakes[local_llm.MODEL_FAMILY])
     launched: list[list[str]] = []
+    processes: list[FakeProcess] = []
 
     def popen(arguments, **kwargs):
         launched.append(arguments)
-        return FakeProcess()
+        processes.append(FakeProcess())
+        return processes[-1]
 
     monkeypatch.setattr(local_llm.subprocess, "Popen", popen)
     monkeypatch.setattr(local_llm, "_contain", lambda pid, mb: None)
     monkeypatch.setattr(local_llm, "_healthy", lambda port: True)
     monkeypatch.setattr("vesper.core.binaries.resolve_binary",
-                        lambda name: tmp_path / "llama-server.exe")  # fmt: skip
+                        lambda name: tmp_path / f"{name}.exe")  # fmt: skip
     readings = SimpleNamespace(gpu=Gpu(CARD, 0, 50), ram=PLENTY)
     model = LocalModel(Limits(watch_s=0.01, idle_s=3600), folder=tmp_path,
                        gpu=lambda: readings.gpu, ram=lambda: readings.ram)  # fmt: skip
-    yield SimpleNamespace(model=model, launched=launched, readings=readings)
+    yield SimpleNamespace(model=model, launched=launched, readings=readings, processes=processes)
     model.stop("test over")
 
 
@@ -198,7 +205,8 @@ def test_it_unloads_when_idle_but_never_during_a_request(started, monkeypatch):
 
 
 def test_a_file_that_is_not_the_pinned_one_is_refused(started, tmp_path):
-    (tmp_path / local_llm.VARIANTS[0].file).write_bytes(b"x" * local_llm.VARIANTS[0].size)
+    pinned = local_llm.QWEN.variants[0]  # the fixture's fake pin
+    (tmp_path / pinned.file).write_bytes(b"x" * pinned.size)
     with pytest.raises(local_llm.LocalModelUnavailable, match="SHA-256 differs"):
         started.model.ensure()
     assert started.launched == []
@@ -245,9 +253,9 @@ class FakeLocal:
     """A LocalModel stand-in serving a mocked endpoint (fakes.Recorder routes by host)."""
 
     def __init__(self, available=True):
-        self.available, self.calls = available, 0
+        self.available, self.calls, self.models = available, 0, []
 
-    def serving(self):
+    def serving(self, model=local_llm.MODEL_FAMILY):
         import contextlib
 
         @contextlib.contextmanager
@@ -255,6 +263,7 @@ class FakeLocal:
             if not self.available:
                 raise local_llm.LocalModelUnavailable("the local model cannot run safely now")
             self.calls += 1
+            self.models.append(model)
             yield FakeServed("http://127.0.0.1:9999/v1")
 
         return held()
@@ -371,3 +380,112 @@ def test_a_gpu_that_cannot_be_read_is_not_used(started):
     assert wait_for(lambda: not started.model.status()["running"])
     assert "could not be read 3 times" in started.model.status()["last_stop"]
     assert started.model.ensure().choice.device == "cpu"
+
+
+# ------------------------------------------------------------------ several families (2026-10-07)
+GEMMA, OLMO = "gemma-3-1b-it", "olmo-2-0425-1b-instruct"
+
+
+def test_every_family_meets_the_same_limits_with_its_own_measured_need():
+    # 600 MiB already in use: Gemma (925 MiB x 1.10) still fits in the 1,638 allowed; Qwen's
+    # smaller quantisation (1,261 x 1.10) does not, so Qwen goes to the CPU.
+    gemma = choose(Gpu(CARD, 600, 50), PLENTY, family=local_llm.GEMMA3)
+    assert (gemma.variant.model_id, gemma.device) == ("gemma-3-1b-it-q4_k_m", "gpu")
+    assert pick(used=600).device == "cpu"
+    # OLMo's 4,096-token cache makes it nearly Qwen's size: 100 MiB in use is too much.
+    assert choose(Gpu(CARD, 100, 50), PLENTY, family=local_llm.OLMO2).device == "cpu"
+    assert local_llm.Limits() == Limits()  # one set of limits, for every family
+
+
+def test_each_family_is_pinned_and_has_its_own_folder():
+    for family in local_llm.FAMILIES.values():
+        assert family.variants and all(v.family == family.model for v in family.variants)
+        assert all(len(v.sha256) == 64 and v.size > 100_000_000 for v in family.variants)
+    folders = [family.folder for family in local_llm.FAMILIES.values()]
+    assert len(set(folders)) == len(folders)
+
+
+def test_an_unknown_family_is_refused_never_guessed(started):
+    with pytest.raises(local_llm.LocalModelUnavailable, match="not a local model"):
+        started.model.ensure("llama-3-70b")
+    assert started.launched == []
+
+
+def test_a_request_for_another_family_swaps_the_one_server(started):
+    first = started.model.ensure()
+    assert first.model_id == "qwen3.5-2b-q4_k_m"
+    swapped = started.model.ensure(GEMMA)
+    assert swapped.model_id == "gemma-3-1b-it-q4_k_m"
+    assert len(started.launched) == 2 and started.processes[0].returncode is not None
+    status = started.model.status()
+    assert status["family"] == GEMMA and status["last_stop"] == f"swapped for {GEMMA}"
+    assert started.model.ensure(GEMMA) is not None and len(started.launched) == 2  # reused
+    flags = started.launched[1]
+    assert flags[flags.index("-m") + 1].endswith("gemma-3-1b-it-Q4_K_M.gguf")
+    assert flags[flags.index("--alias") + 1] == "gemma-3-1b-it-q4_k_m"
+
+
+def test_a_safety_stop_steps_only_that_family_down(started):
+    started.model.ensure()
+    started.readings.gpu = Gpu(CARD, 1900, 60)  # over the 92% stop line
+    assert wait_for(lambda: not started.model.status()["running"])
+    started.readings.gpu = Gpu(CARD, 0, 50)
+    assert started.model.ensure(OLMO).model_id == "olmo-2-0425-1b-instruct-q4_k_m"
+    assert started.model.ensure(OLMO).choice.device == "gpu"  # OLMo starts from the top
+    assert started.model.ensure().model_id == "qwen3.5-2b-iq3_m"  # Qwen stays one step down
+
+
+def test_the_cpu_mode_runs_the_cpu_only_build_and_the_gpu_mode_the_cuda_one(started):
+    started.model.ensure(GEMMA)
+    assert started.launched[0][0].endswith("llama_server.exe")
+    started.model.stop("test")
+    started.readings.gpu = None  # no GPU to read: the CPU
+    assert started.model.ensure(GEMMA).choice.device == "cpu"
+    assert started.launched[1][0].endswith("llama_server_cpu.exe")
+
+
+def test_without_the_cpu_only_build_the_cpu_mode_is_refused(started, monkeypatch):
+    from vesper.core.binaries import BinaryUnavailableError
+
+    def resolve(name):
+        if name == "llama_server_cpu":
+            raise BinaryUnavailableError("llama_server_cpu is not installed")
+        return Path(f"{name}.exe")
+
+    monkeypatch.setattr("vesper.core.binaries.resolve_binary", resolve)
+    started.readings.gpu = None
+    with pytest.raises(local_llm.LocalModelUnavailable, match="llama_server_cpu"):
+        started.model.ensure()
+    assert started.launched == []  # never the CUDA build with the GPU hidden
+
+
+def test_a_specialist_is_served_through_the_local_rung(monkeypatch):
+    from vesper.core.provider_config import LOCAL_GEMMA3, LOCAL_OLMO2
+
+    local = FakeLocal()
+    monkeypatch.setattr(local_llm, "shared", lambda: local)
+    recorder = Recorder({"127.0.0.1": ok("4")})
+    vault = vault_with_keys()
+    for config in (LOCAL_OLMO2, LOCAL_GEMMA3):
+        result = run_cascade((config,), [{"role": "user", "content": "what is 2 + 2"}],
+                             vault=vault, gate=EgressGate(vault.redactor()),
+                             client=recorder.client(), on_text=lambda piece: None)  # fmt: skip
+        assert result.completion.text == "4" and result.attempts[-1].tier is Tier.LOCAL
+    assert local.models == [OLMO, GEMMA]
+    assert recorder.hosts() == ["127.0.0.1", "127.0.0.1"]  # never off the machine
+    sent = json.loads(recorder.requests[0].content)
+    assert sent["temperature"] == 0.0 and sent["max_tokens"] == 1024  # OLMo: greedy, bounded
+
+
+def test_a_personal_request_may_reach_a_specialist(monkeypatch):
+    from vesper.core.provider_config import LOCAL_OLMO2
+
+    monkeypatch.setattr(local_llm, "shared", lambda: FakeLocal())
+    recorder = Recorder({"127.0.0.1": ok("ok")})
+    vault = vault_with_keys()
+    personal = "my blood test results came back and my doctor is worried, what now"
+    result = run_verified((GEMINI, GROQ, LOCAL_OLMO2), [{"role": "user", "content": personal}],
+                          lambda text: Check(True, "ok", value=text), vault=vault,
+                          gate=EgressGate(vault.redactor()), client=recorder.client())  # fmt: skip
+    assert result.succeeded and result.config is LOCAL_OLMO2
+    assert recorder.hosts() == ["127.0.0.1"]

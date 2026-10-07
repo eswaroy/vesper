@@ -127,7 +127,42 @@ MODELS: tuple[ModelRecord, ...] = (
         format="gguf-q4_k_m|gguf-iq3_m",
         terms="runs on this machine: nothing it reads leaves it; any sensitivity",
     ),
+    # The owner's two specialists (2026-10-07): candidates for the local rung's place on their
+    # specialties, against the incumbent local/qwen3.5-2b; not in the ladder until admitted.
+    ModelRecord(
+        executed_id="local-gemma3-1b/gemma-3-1b-it",
+        provider="local-gemma3-1b",
+        rung=3,
+        evidence=Evidence.MODERATE,
+        evidence_note=(
+            "the owner's assignment (2026-10-07): coding, summarizing, teaching. Measured by "
+            "vesper on this laptop: 925 MiB of the GPU, a ~1,000-token prompt in 1.6 s, 58-62 "
+            "tokens a second; answer quality on its specialties not yet measured"
+        ),
+        status=ModelStatus.CANDIDATE,
+        source="third_party",
+        format="gguf-q4_k_m",
+        terms="runs on this machine: nothing it reads leaves it; any sensitivity (Gemma terms)",
+    ),
+    ModelRecord(
+        executed_id="local-olmo2-1b/olmo-2-0425-1b-instruct",
+        provider="local-olmo2-1b",
+        rung=3,
+        evidence=Evidence.MODERATE,
+        evidence_note=(
+            "the owner's assignment (2026-10-07): math. Measured by vesper on this laptop: "
+            "1,423 MiB of the GPU, a ~1,000-token prompt in 2.0 s, 63-68 tokens a second; "
+            "answer quality on its specialty not yet measured"
+        ),
+        status=ModelStatus.CANDIDATE,
+        source="third_party",
+        format="gguf-q4_k_m",
+        terms="runs on this machine: nothing it reads leaves it; any sensitivity (Apache-2.0)",
+    ),
 )
+
+# The model a specialist must beat on its specialty to take the local rung's place for it.
+LOCAL_INCUMBENT = "local/qwen3.5-2b"
 
 
 def ladder(records: Iterable[ModelRecord] = MODELS) -> tuple[ProviderConfig, ...]:
@@ -138,6 +173,11 @@ def ladder(records: Iterable[ModelRecord] = MODELS) -> tuple[ProviderConfig, ...
 
 def record_for(executed_id: str, records: Iterable[ModelRecord] = MODELS) -> ModelRecord | None:
     return next((r for r in records if r.executed_id == executed_id), None)
+
+
+def specialists(records: Iterable[ModelRecord] = MODELS) -> tuple[ModelRecord, ...]:
+    """Every local model that declares specialties, admitted or not."""
+    return tuple(r for r in records if r.config.specialties)
 
 
 def next_rung(
