@@ -331,7 +331,7 @@ def test_every_display_has_one_renderer_on_the_page_and_in_the_presenter(display
 
 def test_no_capability_has_a_view_of_its_own_on_the_page(registry):
     """Invariant 4: the page renders by display, never by capability id or class."""
-    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    script = "\n".join(p.read_text(encoding="utf-8") for p in sorted(STATIC.glob("*.js")))
     for spec in registry.specs:
         assert f'"{spec.id}"' not in script and f"'{spec.id}'" not in script, spec.id
     for name in ("TOOL", "ACTION", "MODEL", "COMPOSITE"):
@@ -348,6 +348,18 @@ def test_the_page_loads_nothing_from_anywhere_else_and_never_the_browsers_speech
                 if banned == "http://" and path.suffix == ".svg":
                     continue  # the SVG namespace is a name, not an address loaded
                 assert banned not in text, f"{path.name} contains {banned}"
+
+
+def test_the_sky_is_only_drawing_and_is_drawn_before_the_page_runs():
+    """spiral.js reads nothing and sends nothing; it keeps still for reduced motion and draws
+    at most 30 frames a second (measured: the handover, 4.3)."""
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert page.index('src="/static/spiral.js"') < page.index('src="/static/app.js"')
+    sky = (STATIC / "spiral.js").read_text(encoding="utf-8")
+    for sends in ("fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "EventSource",
+                  "localStorage", "sessionStorage", "getUserMedia"):  # fmt: skip
+        assert sends not in sky, sends
+    assert "prefers-reduced-motion" in sky and "FRAME_MS = 1000 / 30" in sky
 
 
 def test_only_the_pages_own_files_are_served():
@@ -582,6 +594,30 @@ def test_a_dry_run_from_the_page_shows_the_plan_and_runs_nothing(page):
 
 
 # ------------------------------------------------------------------ the command
+def test_the_page_keeps_one_port_so_the_browser_keeps_its_microphone_permission():
+    """47613 by default; taken, any free port (said); a port asked for is that port or nothing."""
+    from vesper.cli import ui as ui_cli
+
+    tried = []
+
+    class Fake:
+        def __init__(self, app, *, port):
+            tried.append(port)
+            if port == ui_cli.DEFAULT_PORT and app == "taken":
+                raise OSError("in use")
+            self.port = port
+
+        def start(self):
+            return self
+
+    assert ui_cli._serve(Fake, "free", None).port == ui_cli.DEFAULT_PORT  # noqa: SLF001
+    assert ui_cli._serve(Fake, "taken", None).port == 0  # noqa: SLF001
+    assert tried == [ui_cli.DEFAULT_PORT, ui_cli.DEFAULT_PORT, 0]
+    assert ui_cli._serve(Fake, "free", 8765).port == 8765  # noqa: SLF001
+    with pytest.raises(OSError):
+        ui_cli._serve(Fake, "taken", ui_cli.DEFAULT_PORT)  # noqa: SLF001
+
+
 def test_vesper_ui_is_a_command_and_a_quoted_request_starting_with_ui_is_still_a_request():
     parser = cli_main.build_parser()
     assert not cli_main._is_bare_request(parser, ["ui"])  # noqa: SLF001
@@ -589,3 +625,14 @@ def test_vesper_ui_is_a_command_and_a_quoted_request_starting_with_ui_is_still_a
     assert cli_main._is_bare_request(parser, ["ui something to do"])  # noqa: SLF001
     args = parser.parse_args(["ui", "--no-browser", "--port", "8765"])
     assert args.no_browser and args.port == 8765
+
+
+def test_a_model_picked_on_the_page_reaches_the_request_and_its_trace(page):
+    """The picker's choice (refinement 4.2) is run_request's ``model``, recorded on the request's
+    own row. This session has no vault, so the pick cannot be asked, and says so."""
+    app, events, runner, _ = page
+    app.submit({"text": "what is the capital of france", "model": "groq"})
+    result, asked = _until_result(events)
+    choice = _row(runner, result["trace"])["decision_detail"]["model_choice"]
+    assert choice["picked"] == "groq" and choice["by"] == "person" and asked == []
+    assert "you picked" in (choice["refused"] or "")
