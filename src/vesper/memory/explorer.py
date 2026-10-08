@@ -330,6 +330,11 @@ class _Explainer:
             chosen = f" -> {reading['capability']}" if reading.get("capability") else ""
             self.line("read by", f"a model ({reading.get('prompt', '-')}): "
                                  f"{reading.get('kind', '-')}{chosen}")  # fmt: skip
+        choice = detail.get("model_choice")
+        if isinstance(choice, dict):  # the person picked the answering model on the web page
+            refused = f"; not used: {choice['refused']}" if choice.get("refused") else ""
+            self.line("model", f"{choice.get('picked', '-')}, picked by the person "
+                               f"(route {choice.get('route', '-')}){refused}")  # fmt: skip
         screen = detail.get("screen")
         if isinstance(screen, dict):
             answered = ", answered about it" if screen.get("replied") else ""

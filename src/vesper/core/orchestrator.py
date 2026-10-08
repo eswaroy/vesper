@@ -633,6 +633,29 @@ def _reads_locally(answerer: Any) -> bool:
     return any(config.tier is Tier.LOCAL for config in providers)
 
 
+def _answering(
+    answerer: ModelAnswerer | None,
+    front_answerer: ModelAnswerer | None,
+    picked: ProviderConfig | None,
+    *,
+    offline: Any,
+) -> tuple[ModelAnswerer | None, str]:
+    """Who writes a model route's answer, and why nobody can when a pick cannot (run_request's
+    ``model``): the ladder (``answerer``, already narrowed when offline), or the one model the
+    person picked, with no fallback, no exploration and no shadow (2026-10-07)."""
+    if picked is None:
+        return answerer, ""
+    label = picked.label or picked.name
+    if front_answerer is None:
+        return None, f"you picked {label}, but no model can be asked here"
+    if offline and picked.tier is not Tier.LOCAL:
+        why = "vesper is offline: only a model on this machine can answer now"
+        return None, f"you picked {label}, but {why}"
+    from dataclasses import replace
+
+    return replace(front_answerer, providers=(picked,), policy=DETERMINISTIC, shadow=None), ""
+
+
 def _app_in_front() -> str:
     """The application the person is working in, for the interpreter; "" when none or unknown."""
     try:
@@ -819,6 +842,7 @@ def run_request(
     offline: bool | None = None,
     facts: Any = None,
     conversations: Any = None,
+    model: str | None = None,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
 
@@ -867,9 +891,23 @@ def run_request(
     ``offline`` (Phase 5, ``core/network.py``): True forces offline mode, None asks Windows.
     Offline, capabilities that need the network are not offered (the resolver says when one
     fit best), no model reads the request, and a model answer goes to the local model only.
+
+    ``model`` (2026-10-07, the web page's picker; ``model_registry.selectable``): the person's
+    pick of the one model that writes this request's answer, from ``ui`` or ``ui_voice`` only
+    (``model_registry.pick`` refuses any other entry point). It changes nothing else: the route,
+    the interpreter's reading, extraction and a composite's model steps keep the ladder; the
+    pick is that one model with no fallback, never explored or shadowed, never served from or
+    into the answer cache; the egress gate still decides what may leave; offline, a hosted pick
+    is refused. ``decision_detail.model_choice`` records it.
     """
     if deliver_to is not None and journal is None:
         raise ValueError("delivering files needs the undo journal: every copy must be undoable")
+    picked = None
+    if model is not None:
+        from vesper.core.model_registry import pick
+
+        picked = pick(model, entry_point)  # before any work: a wrong pick is a caller's error
+    front_answerer = answerer  # before offline narrows it: a person's pick is built from this
     from vesper.core import session as session_rules
     from vesper.core.parameters import Extraction, extract
     from vesper.core.resolver import Resolution, Resolver, Verdict
@@ -1055,6 +1093,13 @@ def run_request(
 
             local = [p for p in (answerer.providers or ladder()) if p.tier is Tier.LOCAL]
             answerer = _replace(answerer, providers=local) if local else None
+    # Who writes a model route's answer: the ladder, or the one model the person picked.
+    answering, pick_refusal = _answering(answerer, front_answerer, picked, offline=offline)
+    if picked is not None:
+        record.decision_detail["model_choice"] = {
+            "picked": picked.name, "by": "person", "route": route.route.value,
+            "refused": pick_refusal or None,
+        }  # fmt: skip
     if understood is not None:
         record.decision_detail |= understood.detail
     model_answer: ModelAnswer | None = None
@@ -1342,16 +1387,18 @@ def run_request(
             text, vector, record, conversations, answerer, egress_gate, store, writer,
             entry_point, extra_rows,
         )  # fmt: skip
+    elif route.route is Route.MODEL and pick_refusal:
+        reason = pick_refusal  # the person's pick cannot answer here, and nothing else may
     elif (
         route.route is Route.MODEL
-        and answerer is not None
+        and answering is not None
         and (
             grounded_answer := _ground(
                 text,
                 vector,
                 record,
                 corpus,
-                answerer,
+                answering,
                 egress_gate,
                 store,
                 entry_point,
@@ -1362,13 +1409,15 @@ def run_request(
         is not None
     ):
         status = "answered"  # from the owner's files: never cached, never served from cache
-    elif route.route is Route.MODEL and answerer is not None:
+    elif route.route is Route.MODEL and answering is not None:
         # Stage 2: the answer cache, consulted only once the route is a model's, so an earlier
         # answer can never stand in for a tool. A hit is served, traced and never re-asked.
         lookup = None
         # An answer built on remembered facts depends on them: never served from, or into, the
-        # cache (a fact forgotten later must not survive in an answer served again).
-        if cache is not None and sensitivity.level.value == "NORMAL" and not remembered:
+        # cache (a fact forgotten later must not survive in an answer served again). Nor is an
+        # answer from a model the person picked: it is that model's, not the ladder's.
+        uncached = remembered or picked is not None
+        if cache is not None and sensitivity.level.value == "NORMAL" and not uncached:
             bypass = (
                 "fresh: asked to skip the cache"
                 if fresh
@@ -1380,15 +1429,18 @@ def run_request(
                 record.add_stage_latency("2_cache_load", lookup.load_ms)
         if lookup is not None and lookup.hit is not None:
             status = "answered"
-            _serve_from_cache(record, lookup, answerer)
+            _serve_from_cache(record, lookup, answering)
         else:
             model_answer = _answer_with_model(
-                record, text, sensitivity, answerer, store, egress_gate,
+                record, text, sensitivity, answering, store, egress_gate,
                 spoken=_spoken(entry_point), remembered=remembered,
             )  # fmt: skip
             status = model_answer.status
+            if status == "blocked" and picked is not None and record.outcome_reason:
+                instead = "pick a model on this machine, or let vesper choose"
+                record.outcome_reason += f"; you picked {picked.label or picked.name}: {instead}"
             reason = record.outcome_reason
-            cacheable = sensitivity.level.value == "NORMAL" and not remembered
+            cacheable = sensitivity.level.value == "NORMAL" and not uncached
             if cache is not None and status == "answered" and cacheable:
                 cache.remember(record.id, vector)  # servable by meaning later this session
         if lookup is not None:
