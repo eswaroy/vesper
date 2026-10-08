@@ -12,7 +12,7 @@ Why this work exists, what it pulls forward and what it does not:
 | 1. Decision record and the audit of `models/` (list, never delete) | done; on `main` (PR #30) | `a2570ee` |
 | 2a. The specialists as candidates: families of the one local server, measured footprints, the CPU-only build for the CPU mode | done; on `main` (PR #30) | `d30bb0e` |
 | 3. The selectable-model contract for the web page's model picker | done | `c1eb5bc` |
-| 2b. Quality on each specialty, shown to the owner; then routing by a rule, with a golden slice | measured: no specialist beats Qwen3.5-2B; routing waits on the owner | (this commit) |
+| 2b. Quality on each specialty, shown to the owner; then routing by a rule, with a golden slice | measured: no specialist beats Qwen3.5-2B; **the owner: pickable only, no routing** (section 5) | `8943da4`; the decision (this commit) |
 
 ## 2. Baseline, before any code (2026-10-07, on battery, 86%)
 
@@ -209,7 +209,31 @@ Asked after the audit, 2026-10-07; answered the same day (verbatim in the decisi
 decision 2): **Gemma 3 1B-it for coding, summarizing and teaching; OLMo 2 1B for math; a
 specialist takes the local rung's place only; these two are all.**
 
-## 6. Found, not fixed (out of scope)
+Asked after the measurement (section 4.4), with four options (pickable only, route math to
+OLMo, judge blind first, route all as assigned); answered 2026-10-08: **"Pickable only
+(Recommended)"**. Neither specialist takes the local rung's place for any specialty: both stay
+candidates, reached only when named (the page's picker, `vesper compare --with ...`, `vesper ask
+--provider ...`). No specialty rule is built; `eval/golden/specialty.yaml` stays as the routing
+slice for a later admission (a draft rule scored 53 of 54 on it in a scratch file and was not
+committed). The ladder is unchanged: gemini -> groq -> local (Qwen3.5-2B).
+
+To revisit later: the admission gate (`vesper models --results`) judges each specialist against
+`local/qwen3.5-2b` once the owner's blind picks (`vesper compare --with local-olmo2-1b --with
+local "..."`) reach 20 decided comparisons; `vesper eval --local-models` re-measures quality.
+
+## 6. What only the owner can do next
+
+- **Merge** `local-models` beyond PR #30 (`c1eb5bc` the contract, `8943da4` the measurement, and
+  this decision commit). The UI session (`ui-polish`, session vesper-d6) has already merged
+  `8943da4` and builds the page's picker on `selectable()` and `run_in_session(model=)`; it was
+  promised a message before either changes.
+- **Delete, if wanted, from the audit's list** (decision record, section 4.1): the four unused
+  folders above 2B, 33.8 GiB (`rlm-qwen3-8b-v0.1`, `rlm-qwen3-8b-v0.1-Q4_K_M`,
+  `gemma-4-e2b-local`, `qwen3.5-2b-local`), each with its confidence. vesper never deletes one.
+- **Revisit a specialist**, if ever: 20+ blind picks per pair with `vesper compare --with
+  local-gemma3-1b --with local "..."` (or `local-olmo2-1b`), then `vesper models --results`.
+
+## 7. Found, not fixed (out of scope)
 
 - **`env.diagnose_error` does not know a git worktree.** `probe_git` reads `.git` as a folder;
   in a worktree it is a file (`gitdir: ...`), so a project checked out as a worktree is "not a
@@ -217,7 +241,7 @@ specialist takes the local rung's place only; these two are all.**
   entry `env-08` fail in this worktree and pass in the main tree. A fix is a capability change
   (follow `gitdir:`, read refs from the common folder), with its own version bump and tests.
 
-## 7. Commands for the next session
+## 8. Commands for the next session
 
 From the worktree's own folder (`../vesper-local-models`, beside the main tree):
 
