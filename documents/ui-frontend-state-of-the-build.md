@@ -491,11 +491,7 @@ synthetic Ctrl+C does not abort a blocking console read as a key press does, so 
 unchanged loop (main thread in `input()`) cannot be stopped that way here; with stdin from NUL
 it stopped in 0.5-0.6 s, exit 0.
 
-**Seen, not changed (the owner's call)**: `cli/indicator.Indicator._redraw` calls
-`label(self.state, self.tasks, self.app)` without `self.detail`, so `vesper voice`'s pill never
-shows the "Confirm: <plan>" text that `set_state("confirming", plan)` passes it (the red colour
-needs that text too, so it stays on the previous state). A one-word fix (`detail=self.detail`),
-not made: the brief says to ask before changing that indicator's behaviour in `vesper voice`.
+**Fixed with the owner's yes (2026-10-08)**: `cli/indicator.Indicator._redraw` called `label(self.state, self.tasks, self.app)` without `self.detail`, so `vesper voice`'s pill never showed the "Confirm: <plan>" that `set_state("confirming", plan)` passes it, nor turned red (the red needs that text too): it stayed on the previous state. Now `detail=self.detail`; `tests/test_conversation.py::test_the_pill_shows_the_plan_it_was_given` fails without it. The CLAUDE.md line "`Indicator.set_state`'s `detail` is finally used" (2026-10-03) was true of `_set`, not of what was drawn.
 
 ## 5. Mistakes and the guard each now has
 

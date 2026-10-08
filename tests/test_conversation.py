@@ -526,6 +526,25 @@ def test_a_task_update_clears_a_pending_confirmation():
     assert indicator.detail == ""  # the next task update clears the stale plan text
 
 
+def test_the_pill_shows_the_plan_it_was_given():
+    """``_redraw`` once dropped the plan (2026-10-08, found while building vesper ui's pill): the
+    pill never turned red nor said "Confirm: ..." before "Go ahead?". The window, not ``label``."""
+    from types import SimpleNamespace
+
+    from vesper.cli.indicator import Indicator
+
+    shown = {}
+    indicator = Indicator.__new__(Indicator)  # without Tk: the label widget and root are fakes
+    indicator.tasks, indicator.app = [], ""
+    indicator.text = SimpleNamespace(configure=lambda **kw: shown.update(kw))
+    indicator.root = SimpleNamespace(update_idletasks=lambda: None)
+    indicator._place = lambda: None
+    indicator.state, indicator.detail = "confirming", "click the Blank workbook tile"
+    indicator._redraw()
+    assert shown["bg"] == COLOURS["confirming"]
+    assert shown["text"] == "vesper  ·  Confirm: click the Blank workbook tile"
+
+
 # ------------------------------------------------------------------ waking on a short phrase
 @pytest.mark.parametrize(
     ("heard", "rest"),

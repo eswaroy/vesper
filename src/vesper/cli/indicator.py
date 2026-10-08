@@ -121,7 +121,7 @@ class Indicator:
         self.root.after(900, self._redraw)
 
     def _redraw(self) -> None:
-        colour, words = label(self.state, self.tasks, self.app)
+        colour, words = label(self.state, self.tasks, self.app, self.detail)
         self.text.configure(text=words[:110], bg=colour)
         self.root.update_idletasks()
         self._place()
