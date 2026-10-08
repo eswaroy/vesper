@@ -4,6 +4,10 @@
 clock) from `origin/main` at `ab39439` (the merge of `phase-6`, PR #28). Why this work exists,
 what it pulls forward from Phase 10 and what it does not: `documents/ui-frontend-decision.md`.*
 
+*From 2026-10-08 the same handover runs branch **`ui-polish`**: three refinements the owner asked
+for (a model picker, a corner pill over other applications, the sky's colours), branched from
+`origin/main` at `708b2ab`, which held only deliverables 0-2 of this work. Sections 4.8 on.*
+
 ## 1. State
 
 | Deliverable | State | Commit |
@@ -14,7 +18,11 @@ what it pulls forward from Phase 10 and what it does not: `documents/ui-frontend
 | 3. The motion page (spiral, prompt box), measured frame rate | done | `0baa0d9` |
 | 4. The colon commands' views: undo, why, ratings, briefing, models, gaps, jobs, triggers | done | `5a83390` |
 | 5. Voice through the page | done | `924df2f` |
-| 6. `:ask`, `:compare`, the reports, the closing review and handover | done | (this commit) |
+| 6. `:ask`, `:compare`, the reports, the closing review and handover | done | `65cbfb3` |
+| **ui-polish** P0. Merge `ui-frontend` (3-6) and `local-models` at `8943da4` | done | `725ea80`, `4df24b7` |
+| ui-polish 4.2. The model picker in the prompt box | done | (this commit) |
+| ui-polish 4.3. The corner pill and its quick box | built, measured live; next commit | - |
+| ui-polish 4.1. The sky's colours and sizes | waiting for the owner's reference image | - |
 
 ## 2. Baseline, before any code (2026-10-04, on AC power, 74%)
 
@@ -370,6 +378,7 @@ what is not on the page says why.
 | The confirmation gate | yes: reasons and every row as `print_gate` prints them, focus on No, Escape is No; **no "remember this" anywhere** | the question sheet |
 | The top-three pick | yes | the question sheet |
 | `--dry-run`, `--fresh`, `--offline`, `--out` | yes: the options row | the prompt box |
+| `vesper ask --provider` (choosing the model) | yes, for every question on the page (ui-polish 4.2): the picker, from `model_registry.selectable` | the prompt box |
 | `--yes` | **no**: the page can always ask; pre-approval is for scripts | - |
 | `:undo`, `:undo list`, `:undo N` | yes, plus "undo" on each result with changes | Undo view |
 | `:why` | yes, plus "why" on each result | Why view |
@@ -396,6 +405,50 @@ what is not on the page says why.
 | Speaking replies aloud | yes, a switch (off by default), local SAPI only | options |
 | A file picker | **no**: browsers hide real paths; files are named in words | - |
 | Phone, LAN, Tailscale access | **no**: 127.0.0.1 only; Phase 10's separate decision | - |
+
+### 4.8 Branch `ui-polish` and its two merges (2026-10-08)
+
+The owner's brief said `origin/main` already held all of this work; it held deliverables 0-2
+(PR #29 at `838f57b`), merged before 3-6 were pushed. `ui-polish` was made from `origin/main` at
+`708b2ab` and merged `origin/ui-frontend` (`725ea80`; one conflict, CLAUDE.md: this work's
+longer bullet kept beside main's local-models bullet) and then `origin/local-models` at
+`8943da4` (`4df24b7`), whose deliverable 3 is the picker's contract; that session (working in
+its own worktree, `../vesper-local-models`) agreed to the merge by message and never rewrites
+pushed commits. Full suite after each merge (AC): 3165 passed, 4 skipped; then 3186 passed, 4
+skipped. **Parity**: `origin/main` against the first merge differs only in `vesper ui --help`'s
+port line (deliverable 5's 47613); the second merge changes nothing in it.
+
+### 4.9 The model picker (ui-polish refinement 4.2)
+
+Decision 7 in the record. A list in the prompt box, left of the text: **Automatic** first (no
+pick), then every entry of `core/model_registry.selectable` with its label; one that cannot be
+used is listed, disabled, with its reason ("no key stored: ...", "vesper is offline", "its files
+are not in models/..."). A pick is shown in the warm colour, its title says that model answers
+and no other does, and each turn made with it carries a chip "your pick: <label>". Server:
+`GET /api/model-choices` (`views.model_choices`), `POST /api/request` reads `model` through
+`server.picked_model` (an id `selectable()` knows, else 400 and nothing runs; "automatic" or
+nothing is no pick) and passes it to `run_in_session(..., model=)`; `POST /api/voice/model` sets
+the pick for spoken requests (`App.heard_model`, used by `run_heard`). The page holds no model
+id (tested: a model pinned tomorrow appears with nothing to edit here).
+
+**Measured live** (scratch home, headless Chrome, the real free providers, NORMAL questions; on
+AC). The picker listed Automatic, Gemini, Groq, and the three local models disabled ("its files
+are not in models/...": a scratch home has none).
+
+| Request | Pick | Outcome | Provider attempts (the request's child rows) | `decision_detail.model_choice` |
+|---|---|---|---|---|
+| "in one sentence, what does a compiler do?" | GPT-OSS 120B (Groq) | answered, 0.5 s | **groq only** | `{picked: groq, by: person, route: model}` |
+| "my doctor says my cholesterol is high, what should I eat?" | GPT-OSS 120B (Groq) | **blocked**, nothing sent: "request is HIGH (personal:health); groq accepts NORMAL; you picked GPT-OSS 120B (Groq, free tier): pick a model on this machine, or let vesper choose" | none | `{picked: groq, ...}` |
+| "in one sentence, what does a linker do?" | Automatic | answered | gemini (timed out), then groq | none |
+
+The first row is the evidence the pick is honoured rather than coincidental: with Automatic the
+ladder asks Gemini first (third row: it did, and failed over); with the pick, Gemini was never
+asked. The turn's footer names the model that answered (`groq/openai/gpt-oss-120b`). No
+JavaScript exception. Tests: `tests/test_ui_models.py` (7: automatic is no pick, only a known id
+is one, the pick reaches `run_request` with its entry point, a wrong pick runs nothing, spoken
+requests follow the picker, the list with and without keys and network, the page names no
+model, the route behind the token) and one end-to-end test in `test_ui_server.py` (the real
+`run_request`: the pick lands in the request's own trace row).
 
 ## 5. Mistakes and the guard each now has
 
@@ -439,8 +492,10 @@ what is not on the page says why.
   used Windows' synthetic voice through Chrome's fake microphone. If it hears you poorly,
   `vesper voice tune` sets the speech level both use.
 
-- **Decide whether `ui-frontend` merges into `main`.** It is pushed and complete; nothing here
-  merges it.
+- **Decide whether `ui-polish` merges into `main`** (it carries `ui-frontend`'s deliverables 3-6
+  and local-models up to `8943da4` with it). Nothing here merges it.
+- **Paste the reference image for the sky** (ui-polish 4.1): the colours are matched against it
+  side by side, never guessed.
 - **Approving a trigger's proposal from the page** is deferred (4.7). If a trigger is ever
   promoted to CONFIRM and approving from the page is wanted, say so: it means one shared approve
   function that `vesper triggers approve` and the page both call.
@@ -460,13 +515,15 @@ Nothing is left of the owner's request on this branch. Open, in order of value:
 
 Paste this to begin:
 
-> You are continuing vesper's local web front end, branch `ui-frontend` of the vesper
-> repository on the owner's laptop (GitHub `eswaroy/vesper`). Read `CLAUDE.md` in full, load
+> You are continuing vesper's local web front end, branch `ui-polish` of the vesper
+> repository on the owner's laptop (GitHub `eswaroy/vesper`; `ui-frontend` holds the first six
+> deliverables, `ui-polish` the refinements from 2026-10-08). Read `CLAUDE.md` in full, load
 > `vesper-guardrails`, then read `documents/ui-frontend-decision.md` and
 > `documents/ui-frontend-state-of-the-build.md` (this file) before touching anything.
 > **PowerShell behaviour must not change**: re-run the parity check of section 2 on a fresh
-> scratch home after every commit, and never edit `cli/main.py`'s dispatch, `cli/shell.py` or
-> `cli/overlay.py` without asking the owner. The page is 127.0.0.1 only; never bind elsewhere,
+> scratch home after every commit, and never edit `cli/main.py`'s dispatch, `cli/shell.py`,
+> `cli/overlay.py` or `cli/indicator.py`'s `Indicator` (the voice pill) without asking the
+> owner. The page is 127.0.0.1 only; never bind elsewhere,
 > never make enabling a trigger easier than typing it, never add a "remember this
 > confirmation", never use the browser's speech APIs. Commit only as
 > `eswaroy <rangaeswar890@gmail.com>`, explicit paths, no Co-Authored-By, never the owner's four

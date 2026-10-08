@@ -321,3 +321,47 @@ and the header token (5); no trigger enabling, no file picker, no `--yes`, no br
 surface, every dispatch asked on screen and "always" requests declined (`HEARD`); the command is
 `vesper ui`, a subcommand, accepting that an unquoted `vesper ui <words>` stops being a request
 (0 of 359 live requests began with "ui").
+
+## Refinements on branch `ui-polish` (2026-10-08, the owner's three-part brief)
+
+Three refinements to the built page, not a rebuild; each is a deliverable of its own, measured
+before it was called done. The branch starts from `origin/main` at `708b2ab` (which held only
+deliverables 0-2 of this work, PR #29) and first merges `origin/ui-frontend` (deliverables 3-6)
+and `origin/local-models` at `8943da4` (the selectable-model contract, agreed with that
+session; not on `main` yet).
+
+### 7. A model picker in the prompt box
+
+A list beside the text box: **Automatic** (no pick: vesper's own order, exactly as before) or
+one of the models `core/model_registry.selectable` returns. The contract is the local-models
+session's (its decision record, decision 3), agreed by message before either side wrote code:
+
+- **The list is the server's**, `GET /api/model-choices` (`views.model_choices`:
+  `selectable(has_secret=vault.has, offline=network.offline_now())`, no network, no model
+  loaded), read when the page opens and again whenever the picker is about to be used (pointer
+  over it, focus, the window refocused), so a newly pinned model, a key just stored or a lost
+  network shows without a reload. **The page names no model** (tested): a new local model
+  appears with nothing to edit here. An unavailable one is listed, disabled, with its reason.
+- **The pick travels in the request**: `POST /api/request {..., model}`. `App.submit` keeps it
+  only if it is an id `selectable()` knows (else 400, nothing runs) and passes it as
+  `run_in_session(..., model=)`; "automatic" or nothing is no pick. **Whether the pick can
+  answer this request is the request path's to say, traced**: the egress gate is unchanged (a
+  hosted pick for a personal request ends `blocked` and says so), offline a hosted pick is
+  refused, and the pick narrows only who writes a model's answer (no fallback, never cached);
+  tools, the gate and the interpreter are untouched. `decision_detail.model_choice` records it.
+- **It stays until changed**, because it is always in view (the warm colour marks a pick) and a
+  turn made with it says "your pick: ...". Kept for the tab (`sessionStorage`), not across
+  browsers. Why not one question only: the owner's words were "choose which model answers a
+  specific question"; resetting after each question would make asking a model several things in
+  a row a click per question, and a forgotten pick fails safe (the gate still decides what
+  leaves, and the footer names the model that answered).
+- **Spoken requests follow the same picker** (`ui_voice` is a pickable entry point): the page
+  tells the server its pick (`POST /api/voice/model`) on load and on every change, and
+  `App.run_heard` passes it. One server, one spoken pick: with two pages open, the last one to
+  change it decides.
+- **Not reached by the pick**: `:ask` and `:compare` (the terminal's own commands,
+  unchanged).
+
+### 9. The sky's colours and sizes
+
+Pending the owner's reference image (the brief: match it by eye, side by side, never a guess).

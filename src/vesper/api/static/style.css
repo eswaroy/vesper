@@ -262,6 +262,26 @@ table.plan td { font-family: var(--mono); font-size: 13px; padding: 2px 0; overf
 }
 
 .box button:hover { color: var(--ink); border-color: rgba(255, 255, 255, 0.3); }
+
+/* Which model answers: "Automatic" quietly, a pick in the warm colour so it is never forgotten. */
+.box select.model {
+  flex: none;
+  height: 38px;
+  max-width: 11em;
+  padding: 0 6px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.box select.model:hover { color: var(--ink); border-color: rgba(255, 255, 255, 0.3); }
+.box select.model.picked { color: var(--warm); border-color: rgba(255, 194, 122, 0.55); }
+.box select.model option { background: #11131a; color: var(--ink); }
+.box select.model option:disabled { color: var(--faint); }
 .box .send { background: linear-gradient(135deg, rgba(255, 194, 122, 0.9), rgba(143, 184, 255, 0.9)); color: #08070d; border: 0; font-weight: 700; }
 .box .mic[aria-pressed="true"] { color: #08070d; background: var(--warm); border-color: var(--warm); box-shadow: 0 0 18px var(--warm); }
 
@@ -419,5 +439,6 @@ button.link:hover { color: var(--ink); }
 
 @media (max-width: 640px) {
   .options { grid-template-columns: 1fr; }
+  .box select.model { max-width: 6.5em; }
   .status { display: none; }
 }

@@ -134,6 +134,17 @@ class Views:
         text, _ = self._captured(lambda: models_cli.print_models(self.session.vault))
         return 200, {"text": text}
 
+    def model_choices(self) -> tuple[int, dict[str, Any]]:
+        """The prompt box's model picker: ``core/model_registry.selectable``, read each time the
+        picker opens, so a key just stored or a network just lost shows at once. No network, no
+        model loaded; a new pinned provider appears here with nothing else to change."""
+        from vesper.core import network
+        from vesper.core.model_registry import selectable
+
+        vault = self.session.vault
+        has = vault.has if vault is not None else (lambda _name: False)
+        return 200, {"choices": selectable(has_secret=has, offline=network.offline_now())}
+
     # ------------------------------------------------------------ :gaps
     def gaps(self) -> tuple[int, dict[str, Any]]:
         """The wish list, as ``:gaps`` prints it. Shown only when the person opens it."""
