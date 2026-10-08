@@ -20,8 +20,8 @@ for (a model picker, a corner pill over other applications, the sky's colours), 
 | 5. Voice through the page | done | `924df2f` |
 | 6. `:ask`, `:compare`, the reports, the closing review and handover | done | `65cbfb3` |
 | **ui-polish** P0. Merge `ui-frontend` (3-6) and `local-models` at `8943da4` | done | `725ea80`, `4df24b7` |
-| ui-polish 4.2. The model picker in the prompt box | done | (this commit) |
-| ui-polish 4.3. The corner pill and its quick box | built, measured live; next commit | - |
+| ui-polish 4.2. The model picker in the prompt box | done | `1005b22` |
+| ui-polish 4.3. The corner pill and its quick box | done | (this commit) |
 | ui-polish 4.1. The sky's colours and sizes | waiting for the owner's reference image | - |
 
 ## 2. Baseline, before any code (2026-10-04, on AC power, 74%)
@@ -450,8 +450,64 @@ requests follow the picker, the list with and without keys and network, the page
 model, the route behind the token) and one end-to-end test in `test_ui_server.py` (the real
 `run_request`: the pick lands in the request's own trace row).
 
+### 4.10 The corner pill and its quick box (ui-polish refinement 4.3)
+
+Decision 8 in the record. `cli/pill.py`: `PillModel` (what the pill says, from the page's
+events), `question_view` (a question as the page's sheet shows it: the same words, buttons and
+values), `Followed` (the request the box sent: its words, streamed answer and result) are pure
+and tested; `Pill` is the Tk window. `vesper ui` subscribes it to the hub and runs it on the main
+thread (`cli/ui._run_pill`); `--no-pill` keeps the old terminal loop exactly. Placement: bottom
+right, one pill-height above `vesper voice`'s indicator (both can run), draggable.
+`cli/indicator.py` is not changed (its colours are imported).
+
+**Measured live, with real input** (`SendInput` mouse and keys, on a scratch home, the page
+open in headless Chrome at the same time; a throwaway Tk window as "another application"; the
+script refuses to type unless the foreground window is the box; AC power; run twice, the second
+after the fixes below, both all-pass):
+
+| Check | Result |
+|---|---|
+| Pill visible over the other application while that application has the focus | yes: `IsWindowVisible`, `WS_EX_TOPMOST`, `WS_EX_NOACTIVATE` set; screenshot |
+| A real click on the pill | the box opens and has the keyboard (foreground = the box) |
+| Typed into the box, Enter | **the keyboard is back in the other application before the request runs** |
+| The gate | shown in the box (row for row) **and** on the page, the same question; the other application still in front while asked |
+| Folder before "Go ahead" | not made |
+| A real click on "Go ahead" in the box | the other application stays in front (the box is never activated); the folder is made; the page's copy of the question closes |
+| The request's trace row | `entry_point = ui`, executed `fs.make_folder`, gate `{answer: approved, surface: window, required: true}`: the page's own gate, not a shortcut |
+| Stray keys | none: the other application's text is unchanged |
+| JavaScript exceptions on the page | none |
+
+**Idle cost** (`vesper ui --no-browser`, 60 s idle after loading, the whole process tree, psutil,
+AC): with the pill **0.96% and 0.99%** of one core, without **0.78%**: about 0.2% of a core for
+the pill (it reads the event stream every 100 ms and redraws only on a change).
+
+**Ctrl+C in a real console** (a hidden console of its own, `GenerateConsoleCtrlEvent`): the
+first version **crashed on the way out** (exit 0xC0000005, after printing "vesper ui
+stopped.") whenever its Enter-reading side thread was still blocked in a console or pipe read at
+shutdown; the pill alone exited cleanly, as did every run with stdin from NUL. Enter is now
+polled (`msvcrt.kbhit`, never a blocking read) and nothing is read when stdin is not a console:
+**exit 0 in 0.5-0.7 s, 4 of 4 runs** (3 with a console, 1 with NUL). Note on the harness: a
+synthetic Ctrl+C does not abort a blocking console read as a key press does, so `--no-pill`'s
+unchanged loop (main thread in `input()`) cannot be stopped that way here; with stdin from NUL
+it stopped in 0.5-0.6 s, exit 0.
+
+**Seen, not changed (the owner's call)**: `cli/indicator.Indicator._redraw` calls
+`label(self.state, self.tasks, self.app)` without `self.detail`, so `vesper voice`'s pill never
+shows the "Confirm: <plan>" text that `set_state("confirming", plan)` passes it (the red colour
+needs that text too, so it stays on the previous state). A one-word fix (`detail=self.detail`),
+not made: the brief says to ask before changing that indicator's behaviour in `vesper voice`.
+
 ## 5. Mistakes and the guard each now has
 
+- **`vesper ui` with the pill crashed on Ctrl+C** (0xC0000005 after "vesper ui stopped."): the
+  Enter loop, moved to a side thread so Tk could have the main one, was still blocked in a
+  console read at shutdown. Found only by stopping it in a real console, which no earlier
+  deliverable did (they ended the process). Guard: Enter is polled; the handover's Ctrl+C check
+  (4.10) is part of any change to `vesper ui`'s threads.
+- **A heredoc edit wrote a real carriage return and line feed into a test** (`"\r"` in a
+  Python string inside a shell heredoc), the exact mistake the owner's memory note describes.
+  Caught by reading the line back; repaired with `chr()`. Guard: the note, and a control
+  character scan before staging.
 - **A scratch home holds a junction to the real `tools/`** (3 GB: LibreOffice, the models,
   llama.cpp). The first draft of the parity script ended each run with `rm -rf` on the scratch
   home; it was caught before it ran a second time, the junction removed with `rmdir` (which
