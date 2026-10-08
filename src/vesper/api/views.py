@@ -1,0 +1,368 @@
+"""The prompt's colon commands, as the page's views (2026-10-04; decision record, the inventory).
+
+Each view calls **the terminal's own code** and shows what it prints or returns, so the page and
+the prompt cannot disagree: ``:undo`` is ``cli/undo.undo_operations`` (the same plan, the same
+question, the same trace row, entry point ``ui``), ``:why`` is ``cli/trace.print_explanation``
+(stored columns only, never a recomputation), ``:good``/``:bad`` is the writer's
+``record_feedback``, ``:briefing``, ``:models`` and ``:gaps`` are their commands' own renderers.
+Jobs and triggers read their own stores, as ``vesper jobs`` and ``vesper triggers`` do.
+
+Where each runs: anything that touches the session's undo journal or trace store connection
+(undo, a rating, the wish list) runs **on the session thread** (SQLite connections never cross
+threads); the rest opens its own connections and answers at once, even while a request waits at
+the gate.
+
+What the page may change here, and only here: undo (asked first, exactly as at the prompt),
+a rating, cancelling a job, and pausing or resuming every trigger (the kill switch, as the tray
+menu does). **It never enables, disables, promotes or demotes a trigger** (the owner's rule: not
+easier than at a terminal), and it never approves a trigger's proposal (no trigger is at CONFIRM
+today; the page shows the command to type).
+"""
+
+import contextlib
+import io
+import re
+import time
+import uuid
+from collections.abc import Callable
+from typing import Any
+
+_TRACE = re.compile(r"[0-9a-f]{4,32}")
+_FULL_TRACE = re.compile(r"[0-9a-f]{32}")
+
+
+class Views:
+    """The views of one running page (``App.views``)."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    # ------------------------------------------------------------ helpers
+    @property
+    def session(self) -> Any:
+        return self.app.runner.session
+
+    def _captured(self, function: Callable[[], Any]) -> tuple[str, Any]:
+        """What ``function`` prints, and what it returns, on this thread only."""
+        output = self.app.output
+        if output is not None:
+            pieces: list[str] = []
+            with output.to(pieces.append):
+                result = function()
+            return "".join(pieces), result
+        buffer = io.StringIO()  # no per-thread output installed (the tests): the whole process
+        with contextlib.redirect_stdout(buffer):
+            result = function()
+        return buffer.getvalue(), result
+
+    def _on_session(self, function: Callable[[Any], Any]) -> tuple[str, Any]:
+        """``function(session)`` on the session thread; what it printed, and its result."""
+        pieces: list[str] = []
+        result = self.app.runner.call(function, sink=pieces.append)
+        return "".join(pieces), result
+
+    # ------------------------------------------------------------ :why
+    def why(self, trace: str) -> tuple[int, dict[str, Any]]:
+        trace = trace.strip().lower()
+        if not _TRACE.fullmatch(trace):
+            return 400, {"error": "give a trace id (at least 4 of its characters)"}
+        from vesper.cli.trace import open_read_only, print_explanation
+
+        session = self.session
+        session.writer.flush()  # the request just made must be on disk to be read
+        conn = open_read_only(session.store.db_path)
+        try:
+            text, code = self._captured(lambda: print_explanation(
+                conn, trace, session.journal.directory / "journal.sqlite"))  # fmt: skip
+        finally:
+            conn.close()
+        return 200, {"text": text, "found": code == 0}
+
+    # ------------------------------------------------------------ :good / :bad
+    def rate(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        trace, verdict = str(body.get("trace") or ""), body.get("verdict")
+        if not _FULL_TRACE.fullmatch(trace) or verdict not in (1, -1) or isinstance(verdict, bool):
+            return 400, {"error": "a rating is a request's trace id and 1 (good) or -1 (bad)"}
+        self._on_session(lambda s: s.writer.record_feedback(trace, explicit_feedback=verdict))
+        return 200, {"said": f"Rated {'good' if verdict > 0 else 'bad'}  [trace {trace[:8]}]"}
+
+    # ------------------------------------------------------------ :briefing
+    def briefing(self) -> tuple[int, dict[str, Any]]:
+        from vesper.cli import briefing as briefing_cli
+
+        session = self.session
+        session.writer.flush()  # a request just made counts in what is reported
+        data = session.store.db_path.parent  # this session's stores, never the global default
+        since = briefing_cli.last_briefing() or (time.time() - briefing_cli.DEFAULT_LOOKBACK_S)
+        report = briefing_cli.gather(
+            since, db_path=session.store.db_path, jobs_dir=data / "jobs",
+            triggers_dir=data / "triggers",
+        )  # fmt: skip
+        briefing_cli.mark_given()
+        return 200, {"text": briefing_cli.render(report), "quiet": bool(report.quiet)}
+
+    # ------------------------------------------------------------ vesper cost / usage / metrics
+    def report(self, name: str) -> tuple[int, dict[str, Any]]:
+        """``vesper cost``, ``vesper usage`` or ``vesper metrics`` exactly as typed with no
+        options (their arguments are built by the commands' own ``register``, so a default can
+        never drift), and what each prints. Counts only; each opens the store read-only.
+        ``metrics --record`` is never run from the page: recording is a terminal decision."""
+        import argparse
+
+        from vesper.cli import cost, health, metrics, usage
+
+        # What each report types. `health --list` shows what is set aside and runs nothing;
+        # running the smoke tests (`vesper health`) runs capabilities: a terminal command.
+        commands = {
+            "cost": (cost, ["cost"]), "usage": (usage, ["usage"]),
+            "metrics": (metrics, ["metrics"]), "health": (health, ["health", "--list"]),
+        }  # fmt: skip
+        if name not in commands:
+            return 404, {"error": "a report is cost, usage, metrics or health"}
+        module, argv = commands[name]
+        parser = argparse.ArgumentParser(prog="vesper")
+        module.register(parser.add_subparsers(dest="command"))
+        args = parser.parse_args(argv)
+        self.session.writer.flush()  # a request just made counts
+        text, _ = self._captured(lambda: args.handler(args))
+        return 200, {"text": text}
+
+    # ------------------------------------------------------------ :models
+    def models(self) -> tuple[int, dict[str, Any]]:
+        from vesper.cli import models as models_cli
+
+        text, _ = self._captured(lambda: models_cli.print_models(self.session.vault))
+        return 200, {"text": text}
+
+    # ------------------------------------------------------------ :gaps
+    def gaps(self) -> tuple[int, dict[str, Any]]:
+        """The wish list, as ``:gaps`` prints it. Shown only when the person opens it."""
+
+        def build(session: Any) -> str:
+            from vesper.cli import gaps as gaps_cli
+
+            session.writer.flush()
+            report = gaps_cli.build_report(
+                session.store.unmet_requests(0.0), session.store.capability_outcomes(0.0),
+                days=None, embed=session.embedder.embed,
+            )  # fmt: skip
+            return gaps_cli.render(report)
+
+        _, text = self._on_session(build)
+        return 200, {"text": text}
+
+    # ------------------------------------------------------------ :undo
+    def undo_list(self) -> tuple[int, dict[str, Any]]:
+        def listed(session: Any) -> list[dict[str, Any]]:
+            from vesper.cli import undo as undo_cli
+
+            journal = session.journal
+            return [
+                {"number": n, "trace": s.trace_id, "short": s.trace_id[:8],
+                 "when": time.strftime("%Y-%m-%d %H:%M", time.localtime(s.started)),
+                 "changes": s.changes, "undoable": s.reversible, "status": s.status,
+                 "what": undo_cli._what(journal, s.trace_id)}  # noqa: SLF001 - its own words
+                for n, s in enumerate(journal.operations(limit=undo_cli.LIST_LIMIT), start=1)
+            ]  # fmt: skip
+
+        _, operations = self._on_session(listed)
+        return 200, {"operations": operations}
+
+    def undo(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """Undo the newest operation, the Nth in the list, or one request's (by its trace id):
+        the prompt's own path, its plan put to the page before anything is put back."""
+        number, trace = body.get("number"), body.get("trace")
+        if number is not None and (isinstance(number, bool) or not isinstance(number, int)
+                                   or number < 1):  # fmt: skip
+            return 400, {"error": "an undo number is 1 or more, as in the list"}
+        if trace is not None and not (isinstance(trace, str) and _FULL_TRACE.fullmatch(trace)):
+            return 400, {"error": "undo by a request's full trace id"}
+        command_id = "c" + uuid.uuid4().hex[:12]
+        printed: list[str] = []
+        hub = self.app.hub
+
+        def sink(text: str) -> None:
+            printed.append(text)
+            hub.publish({"type": "console", "cid": command_id, "text": text})
+
+        def work(session: Any) -> None:
+            from vesper.cli import undo as undo_cli
+
+            journal = session.journal
+            if trace is not None:
+                operations: list[str] | None = [
+                    s.trace_id for s in journal.operations(limit=500) if s.trace_id == trace
+                ]
+                words = f"vesper undo --trace {trace[:8]}"
+            elif number is not None:
+                operations = undo_cli.operation_number(journal, number)
+                words = f"vesper undo {number}"
+            else:
+                operations = journal.undoable(limit=1)
+                words = "vesper undo"
+            code = None
+            if operations is not None:
+                code = undo_cli.undo_operations(
+                    journal, operations, text=words, entry_point="ui", writer=session.writer,
+                    ask=lambda: hub.ask("undo", {"cid": command_id, "plan": "".join(printed)})
+                    is True,
+                )  # fmt: skip
+            hub.publish({"type": "command_done", "cid": command_id, "name": "undo",
+                         "text": "".join(printed), "code": code})  # fmt: skip
+
+        self.app.runner.submit_call(work, sink=sink)
+        return 202, {"cid": command_id}
+
+    # ------------------------------------------------------------ :ask and :compare
+    def ask(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """``:ask``: a model, asked directly, as the prompt's ``:ask`` asks it (the same order of
+        providers, the same exploring policy and shadow runs, the egress gate in the provider
+        path), its answer streamed into the page. Traced with entry point ``ui``."""
+        question = str(body.get("text") or "").strip()
+        if not question:
+            return 400, {"error": "Usage: :ask <question>"}
+        hub = self.app.hub
+        request_id = "r" + uuid.uuid4().hex[:12]
+        hub.publish({"type": "request", "rid": request_id, "text": question, "entry": "ui",
+                     "options": {"ask": True}})  # fmt: skip
+
+        def work(session: Any) -> None:
+            from vesper.api.present import asked
+            from vesper.cli import ask as ask_cli
+            from vesper.cli import secrets as secrets_cli
+            from vesper.core.orchestrator import ask
+            from vesper.core.provider_config import DEFAULT_ORDER, PROVIDERS
+            from vesper.safety.secrets import VaultError
+
+            try:
+                vault = session.vault or secrets_cli.vault_factory()
+            except VaultError as error:
+                hub.publish({"type": "result", "rid": request_id, "status": "failed",
+                             "kind": "failed", "headline": f"error: {error}"})  # fmt: skip
+                return
+            if session.http is None:
+                session.http = ask_cli.http_client_factory()
+            if session.shadow is None:
+                session.shadow = ask_cli.shadow_runner(
+                    vault=vault, gate=session.gate, client=session.http,
+                    writer=session.writer, store=session.store,
+                )  # fmt: skip
+            session.writer.flush()  # the page's earlier rows are visible to the session logic
+            outcome = ask(
+                question, providers=[PROVIDERS[name] for name in DEFAULT_ORDER],
+                writer=session.writer, store=session.store, vault=vault, gate=session.gate,
+                client=session.http, entry_point="ui", policy=ask_cli.policy_factory(),
+                shadow=session.shadow,
+                on_text=lambda piece: hub.publish({"type": "text", "rid": request_id,
+                                                   "piece": piece}),
+            )  # fmt: skip
+            hub.publish({"type": "result", "rid": request_id, **asked(outcome)})
+
+        self.app.runner.submit_call(work, sink=lambda printed: hub.publish(
+            {"type": "console", "rid": request_id, "text": printed}))  # fmt: skip
+        return 202, {"rid": request_id}
+
+    def compare(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """``:compare``: ``cli/compare.compare_in_session`` itself. Each model answers, the
+        answers are put to the page blind and in random order, the pick is recorded exactly as
+        at the prompt (``implicit_signals.compare``), and who said what is shown after."""
+        question = str(body.get("text") or "").strip()
+        if not question:
+            return 400, {"error": "Usage: :compare <question>"}
+        hub = self.app.hub
+        command_id = "c" + uuid.uuid4().hex[:12]
+        printed: list[str] = []
+
+        def sink(text: str) -> None:
+            printed.append(text)
+            hub.publish({"type": "console", "cid": command_id, "text": text})
+
+        def read(prompt: str) -> str:
+            found = re.search(r"\[([A-Z](?:/[A-Z])*),", prompt)
+            letters = found.group(1).split("/") if found else []
+            pick = hub.ask("compare", {"cid": command_id, "answers": "".join(printed),
+                                       "letters": letters})  # fmt: skip
+            return pick if isinstance(pick, str) else ""
+
+        def work(session: Any) -> None:
+            from vesper.cli import ask as ask_cli
+            from vesper.cli import compare as compare_cli
+
+            if session.http is None:
+                session.http = ask_cli.http_client_factory()
+            code = compare_cli.compare_in_session(session, question, client=session.http,
+                                                  read=read)  # fmt: skip
+            hub.publish({"type": "command_done", "cid": command_id, "name": "compare",
+                         "text": "".join(printed), "code": code})  # fmt: skip
+
+        self.app.runner.submit_call(work, sink=sink)
+        return 202, {"cid": command_id}
+
+    # ------------------------------------------------------------ jobs
+    def jobs(self) -> tuple[int, dict[str, Any]]:
+        now = time.time()
+        return 200, {"jobs": [
+            {"id": job.id, "short": job.id[:8], "state": str(job.state).lower(),
+             "progress": job.progress_pct, "note": job.error or job.progress_msg or "",
+             "capability": job.capability, "age_s": round(now - job.created_at),
+             "trace": job.trace_id[:8]}  # fmt: skip
+            for job in self.session.jobs.recent(limit=20)
+        ]}  # fmt: skip
+
+    def cancel_job(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """Cancel one job by its full id: a waiting one at once, a running one at its next check
+        (the worker's ``should_stop``, which reaches the sandbox)."""
+        job_id = str(body.get("job") or "")
+        jobs = self.session.jobs
+        if not job_id or jobs.get(job_id) is None:
+            return 404, {"error": "no such job"}
+        state = jobs.cancel(job_id)
+        return 200, {"state": str(state).lower() if state is not None else None}
+
+    # ------------------------------------------------------------ triggers
+    def triggers(self) -> tuple[int, dict[str, Any]]:
+        from vesper.triggers.spec import load_triggers
+        from vesper.triggers.store import TriggerStore
+
+        specs, problems = load_triggers()
+        store = TriggerStore()
+        rows = []
+        for spec in specs:
+            state = store.state(spec.id)
+            enabled = spec.enabled if state.enabled is None else state.enabled
+            runs = store.runs(spec.id, limit=1)
+            rows.append({
+                "id": spec.id, "source": str(spec.source),
+                "state": "planned" if spec.planned else "enabled" if enabled else "disabled",
+                "autonomy": str(state.autonomy or spec.autonomy),
+                "last": ({"when": time.strftime("%Y-%m-%d %H:%M", time.localtime(runs[0]["ts"])),
+                          "outcome": runs[0]["outcome"]} if runs else None),  # fmt: skip
+                "command": None if spec.planned else (
+                    f"vesper triggers {'disable' if enabled else 'enable'} {spec.id}"),
+            })  # fmt: skip
+        proposals = [
+            {
+                "run": run["id"][:8],
+                "trigger": run["trigger_id"],
+                "command": f"vesper triggers approve {run['id'][:8]}",
+            }  # fmt: skip
+            for run in store.runs(limit=500)
+            if run["outcome"] == "proposed"
+        ]
+        return 200, {"paused": store.paused(), "triggers": rows, "proposals": proposals,
+                     "problems": problems}  # fmt: skip
+
+    def pause_triggers(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """The kill switch (``data/triggers/PAUSED``), exactly as ``vesper triggers pause`` and
+        the tray's menu set it: reversible, and it stops every trigger at once."""
+        from vesper.triggers.store import TriggerStore
+
+        paused = body.get("paused")
+        if not isinstance(paused, bool):
+            return 400, {"error": "paused is true or false"}
+        store = TriggerStore()
+        if paused:
+            store.pause("the vesper ui page")
+        else:
+            store.resume()
+        return 200, {"paused": store.paused()}

@@ -131,7 +131,11 @@ PowerShell. The page rates a specific trace by its id instead.
 
 ### 5. Security
 
-- **Bound to 127.0.0.1**, always; no host option. A port the OS picks per run (or `--port`).
+- **Bound to 127.0.0.1**, always; no host option. **Port 47613 by default** (changed while
+  building voice, deliverable 5: a browser keeps a page's microphone permission per origin, and
+  an origin includes its port, so a new port each run would ask for the microphone each run);
+  taken by something else, a port the system picks, said in the terminal; `--port` to choose.
+  The token is still new each run, so a fixed port gives an old address nothing.
 - **A one-time launch code** in the fragment of the address `vesper ui` opens (a fragment is
   never sent to any server and never appears in a `Referer`). The page trades it once for the
   run's token, then the code is spent. A launch address left in browser history (which a
@@ -263,7 +267,7 @@ gate).
 | `:gaps` | yes, on demand only | the wish list, rendered as `vesper gaps` renders it; never loaded unasked (it shows request text) |
 | `:good`, `:bad` | yes | a rating on each answer, for **that** trace (not "the last") |
 | `:why [id]` | yes | a Why panel showing `memory/explorer.explain` for the trace: stored columns only, never a recomputation |
-| `:ask <question>` | yes | typed in the box, the same path as the shell |
+| `:ask <question>` | yes | typed in the box: `orchestrator.ask` with the shell's provider order, policy and shadow runner, streamed into a turn |
 | `:models` | yes | which models vesper can use and whether each key is stored (names only, never values) |
 | `:compare <question>` | yes | blind answers in random order, the pick recorded exactly as the shell records it |
 | `:briefing` | yes | shown once when the page opens (as the shell and tray do) and on demand |
@@ -279,10 +283,10 @@ gate).
 | `jobs` | yes | the queue: state, progress, and cancel, which reaches the real job (`JobStore.cancel`; a running job's `should_stop`, polled by the worker and the sandbox) |
 | `triggers` (list, show, runs) | yes, read-only | each trigger's state and recent runs |
 | `triggers pause` / `resume` | yes | a switch: the same kill-switch file, as the tray menu does (reversible) |
-| `triggers approve RUN` | yes | a proposal goes through the same gate, asked on the page |
+| `triggers approve RUN` | **deferred** (decided while building, deliverable 4) | the page lists each waiting proposal with the exact command to type. Approving from the page would mean a second copy of `cli/triggers._approve`, which lives inside a PowerShell command this work does not change; and no trigger is at CONFIRM today, so nothing proposes anything yet |
 | `triggers enable/disable/promote/demote/run/schedule-command` | **no** | the owner's decision at a terminal; the page shows the command to type |
-| `cost`, `usage`, `metrics` | later, read-only | counts only, the same text the commands print |
-| `health` | the set-aside marks only, read-only | running smoke tests runs capabilities: a terminal command |
+| `cost`, `usage`, `metrics` | yes, read-only (built in deliverable 6) | the Reports view: each command as typed with no options (its arguments built by its own `register`), counts only; `metrics --record` is never run from the page |
+| `health` | `--list` only, read-only (deliverable 6) | the Reports view shows what is set aside; running the smoke tests runs capabilities: a terminal command |
 | `memory` | "what do you remember" works as a request; forgetting a fact: no | deletion stays at the terminal |
 | `secrets` | **no** | a credential is never typed into a browser |
 | `purge`, `forget`, `store`, `import` | **no** | data lifecycle and keys: the owner's terminal |

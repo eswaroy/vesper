@@ -96,7 +96,26 @@ async function get(path) {
   }
 }
 
+// Clicking the name shows how smoothly the sky is being drawn, measured on this machine.
+function wireBrand() {
+  const brand = document.querySelector(".brand");
+  brand.title = "vesper (click: how smoothly the sky is drawn here)";
+  brand.addEventListener("click", () => {
+    state.perf = !state.perf;
+    if (state.perf) perfLoop();
+    else showInfo();
+  });
+}
+
+function perfLoop() {
+  if (!state.perf) return;
+  const s = window.vesperSky && window.vesperSky.stats();
+  if (s) $("status").textContent = `${s.fps} fps · slowest 5% of frames ${s.p95_ms} ms · ${s.points} points · ${s.renderer}`;
+  setTimeout(perfLoop, 1000);
+}
+
 async function start() {
+  wireBrand();
   const launchCode = new URLSearchParams(location.hash.slice(1)).get("launch");
   if (launchCode) {
     history.replaceState(null, "", location.pathname); // the code leaves the address bar at once
@@ -109,6 +128,7 @@ async function start() {
     if (!state.token) return lock("This page was opened without its address from vesper ui.");
   }
   wirePrompt();
+  wireTools(); // views.js
   listen();
 }
 
@@ -159,11 +179,18 @@ async function listen() {
 
 // ------------------------------------------------------------------ events
 const HANDLERS = {
-  hello: (e) => { state.info = e; showInfo(); connected(true); },
+  hello: (e) => {
+    state.info = e;
+    showInfo();
+    connected(true);
+    wireVoice(); // voice.js: the microphone button, when voice can run here
+    if (!state.greeted) { state.greeted = true; openingBriefing(); } // views.js
+  },
   ping: () => {},
   request: (e) => { const turn = turnFor(e.rid); fillSaid(turn, e.text, e.entry, e.options); },
   text: (e) => { const turn = turnFor(e.rid); turn.answer.textContent += e.piece; scrollDown(); },
   console: (e) => {
+    if (!e.rid) return; // a command's own output (undo): shown by its question and its notice
     const turn = turnFor(e.rid);
     turn.console.hidden = false;
     turn.console.textContent += e.text;
@@ -207,6 +234,7 @@ function turnFor(rid) {
   state.turns.set(rid, turn);
   $("transcript").append(node);
   scrollDown();
+  mood();
   return turn;
 }
 
@@ -214,9 +242,15 @@ function fillSaid(turn, text, entry, options) {
   if (turn.said.childElementCount) return;
   add(turn.said, el("span", "who", entry === "ui_voice" ? "you said" : "you"), el("span", "words", text));
   for (const [name, value] of Object.entries(options || {})) {
-    const label = { dry_run: "dry run", fresh: "fresh", offline: "offline", deliver_to: `copy into ${value}` }[name];
+    const label = { dry_run: "dry run", fresh: "fresh", offline: "offline", ask: "asked a model directly", deliver_to: `copy into ${value}` }[name];
     if (label) add(turn.said, el("span", "chip", label));
   }
+}
+
+// The sky (spiral.js) brightens and turns a little faster while vesper is working on something.
+function mood() {
+  const working = document.querySelector(".turn.busy") !== null;
+  if (window.vesperSky) window.vesperSky.energy(working ? 1 : 0);
 }
 
 function scrollDown() {
@@ -226,6 +260,7 @@ function scrollDown() {
 
 function showResult(turn, view) {
   turn.node.classList.remove("busy");
+  mood();
   turn.node.classList.add(`kind-${view.kind || "done"}`);
   const render = KINDS[view.kind] || KINDS.done;
   add(turn.result, ...[].concat(render(view, turn)));
@@ -233,6 +268,7 @@ function showResult(turn, view) {
   if (view.footer) meta.push(view.footer);
   if (view.short) meta.push(`trace ${view.short}`);
   turn.meta.textContent = meta.join(" · ");
+  turnActions(turn, view); // views.js: why, good, bad, undo
   scrollDown();
 }
 
@@ -405,6 +441,18 @@ function nextQuestion() {
     q.candidates.forEach((c, i) => add(buttons, button(`${c.id}  (${c.score.toFixed(2)})`, "choice", () => answer(q, i), c.description)));
     safe = button("None of these", "secondary", () => answer(q, null));
     add(buttons, safe);
+  } else if (q.kind === "compare") {
+    // Blind, in random order, as `vesper compare` shows them: who said what comes after the pick.
+    add(sheet, el("p", null, "Which answer is better? (Who said which is shown after you pick.)"),
+      el("pre", "text", (q.answers || "").trim()));
+    for (const letter of q.letters || []) add(buttons, button(letter, "primary", () => answer(q, letter)));
+    add(buttons, button("About the same", "secondary", () => answer(q, "T")));
+    safe = button("Skip", "secondary", () => answer(q, ""));
+    add(buttons, safe);
+  } else if (q.kind === "undo") {
+    add(sheet, el("p", null, "Undo these changes?"), el("pre", "text", q.plan || ""));
+    safe = button("No", "secondary", () => answer(q, false));
+    add(buttons, safe, button("Undo these changes", "primary", () => answer(q, true)));
   } else {
     safe = button("No", "secondary", () => answer(q, false));
     add(sheet, el("p", null, q.text || ""), buttons);
@@ -440,8 +488,10 @@ function closeQuestion(id) {
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && state.showing) {
+    event.preventDefault(); // this Escape is the question's, not the drawer's
     const q = state.showing;
-    answer(q, q.kind === "choose" ? null : false); // Escape is always the safe answer
+    // Escape is always the safe answer: none of these, skip the pick, or No.
+    answer(q, q.kind === "choose" ? null : q.kind === "compare" ? "" : false);
   }
 });
 
@@ -470,6 +520,12 @@ function wirePrompt() {
     event.preventDefault();
     const text = words.value.trim();
     if (!text) return;
+    if (text.startsWith(":")) { // the prompt's colon commands, never a request (views.js)
+      words.value = "";
+      autosize();
+      colonCommand(text);
+      return;
+    }
     const body = {
       text,
       dry_run: $("opt-dry-run").checked,
