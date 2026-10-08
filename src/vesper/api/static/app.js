@@ -128,6 +128,7 @@ async function start() {
     if (!state.token) return lock("This page was opened without its address from vesper ui.");
   }
   wirePrompt();
+  wireModels();
   wireTools(); // views.js
   listen();
 }
@@ -242,7 +243,7 @@ function fillSaid(turn, text, entry, options) {
   if (turn.said.childElementCount) return;
   add(turn.said, el("span", "who", entry === "ui_voice" ? "you said" : "you"), el("span", "words", text));
   for (const [name, value] of Object.entries(options || {})) {
-    const label = { dry_run: "dry run", fresh: "fresh", offline: "offline", ask: "asked a model directly", deliver_to: `copy into ${value}` }[name];
+    const label = { dry_run: "dry run", fresh: "fresh", offline: "offline", ask: "asked a model directly", deliver_to: `copy into ${value}`, model: `your pick: ${modelName(value)}` }[name];
     if (label) add(turn.said, el("span", "chip", label));
   }
 }
@@ -532,6 +533,7 @@ function wirePrompt() {
       fresh: $("opt-fresh").checked,
       offline: $("opt-offline").checked,
       out: $("opt-out").value.trim() || null,
+      model: state.model || "automatic", // stays until changed: it is always in view
     };
     const reply = await call("/api/request", body);
     if (!reply.ok) {
@@ -547,6 +549,74 @@ function wirePrompt() {
     autosize();
   });
   words.focus();
+}
+
+// ------------------------------------------------------------------ which model answers
+// The picker in the prompt box: "Automatic" (vesper's own order of models, exactly as before the
+// picker) or the one model the person picks for what they type or say on this page. A pick
+// changes only who writes a model's answer: tools, the gate and what may leave this machine are
+// decided as always, and the server says when the pick cannot answer (offline, a personal
+// request for a hosted model). The list is the server's (/api/model-choices, from
+// core/model_registry.selectable) and is read again whenever the picker is about to be used, so
+// a model added to vesper's pins, a key just stored or a lost network shows without a reload.
+const MODEL_KEY = "vesper-ui-model";
+const AUTOMATIC_TITLE = "Which model answers a question no tool does. Automatic: vesper chooses, as always";
+
+function rememberedModel() {
+  try { return sessionStorage.getItem(MODEL_KEY) || "automatic"; } catch (_) { return "automatic"; }
+}
+
+function modelName(id) {
+  const option = [...$("model").options].find((o) => o.value === id);
+  return option ? option.dataset.label || option.textContent : id;
+}
+
+function modelOption(choice) {
+  const option = el("option", null, choice.available ? choice.label : `${choice.label}: ${choice.why_unavailable}`);
+  option.value = choice.id;
+  option.dataset.label = choice.label;
+  option.disabled = !choice.available;
+  const where = choice.where === "local" ? "on this machine, for any request" : `hosted, ${choice.accepts} requests`;
+  option.title = choice.available
+    ? `${choice.model}: ${where}${choice.status === "candidate" ? " (a candidate: not in vesper's own order)" : ""}`
+    : choice.why_unavailable;
+  return option;
+}
+
+async function loadModels() {
+  const reply = await get("/api/model-choices");
+  if (!reply.ok || !Array.isArray(reply.body.choices)) return;
+  const seen = JSON.stringify(reply.body.choices);
+  if (seen === state.modelList) return; // unchanged: an open list is left alone
+  state.modelList = seen;
+  const automatic = el("option", null, "Automatic");
+  automatic.value = "automatic";
+  automatic.title = "vesper chooses, as always";
+  $("model").replaceChildren(automatic, ...reply.body.choices.map(modelOption));
+  const wanted = state.model || rememberedModel();
+  const usable = [...$("model").options].some((o) => o.value === wanted && !o.disabled);
+  setModel(usable ? wanted : "automatic", !usable && wanted !== "automatic");
+}
+
+function setModel(value, tell) {
+  const picker = $("model");
+  picker.value = value;
+  state.model = value;
+  try { sessionStorage.setItem(MODEL_KEY, value); } catch (_) { /* memory only */ }
+  picker.classList.toggle("picked", value !== "automatic");
+  picker.title = value === "automatic" ? AUTOMATIC_TITLE
+    : `${modelName(value)} answers what you ask here, and no other model does (tools are unaffected). Pick Automatic to let vesper choose.`;
+  if (tell) call("/api/voice/model", { model: value }); // what is said into the page follows it
+}
+
+function wireModels() {
+  const picker = $("model");
+  picker.title = AUTOMATIC_TITLE;
+  picker.addEventListener("pointerenter", loadModels); // fresh before it is clicked
+  picker.addEventListener("focus", loadModels);
+  picker.addEventListener("change", () => setModel(picker.value, true));
+  window.addEventListener("focus", loadModels);
+  loadModels().then(() => call("/api/voice/model", { model: state.model || "automatic" }));
 }
 
 // ------------------------------------------------------------------ notices

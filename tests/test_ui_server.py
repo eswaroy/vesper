@@ -625,3 +625,14 @@ def test_vesper_ui_is_a_command_and_a_quoted_request_starting_with_ui_is_still_a
     assert cli_main._is_bare_request(parser, ["ui something to do"])  # noqa: SLF001
     args = parser.parse_args(["ui", "--no-browser", "--port", "8765"])
     assert args.no_browser and args.port == 8765
+
+
+def test_a_model_picked_on_the_page_reaches_the_request_and_its_trace(page):
+    """The picker's choice (refinement 4.2) is run_request's ``model``, recorded on the request's
+    own row. This session has no vault, so the pick cannot be asked, and says so."""
+    app, events, runner, _ = page
+    app.submit({"text": "what is the capital of france", "model": "groq"})
+    result, asked = _until_result(events)
+    choice = _row(runner, result["trace"])["decision_detail"]["model_choice"]
+    assert choice["picked"] == "groq" and choice["by"] == "person" and asked == []
+    assert "you picked" in (choice["refused"] or "")

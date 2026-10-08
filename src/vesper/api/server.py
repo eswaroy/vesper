@@ -16,8 +16,11 @@ Routes::
     POST /api/launch        {code}: a one-time launch code for the run's token
     GET  /api/events        the stream: one JSON object per line, a ping every PING_S seconds
     GET  /api/state         what the page shows before anything is asked
-    POST /api/request       {text, dry_run, fresh, offline, out}: queued on the session thread
+    POST /api/request       {text, dry_run, fresh, offline, out, model}: queued on the session
+                            thread; ``model`` is the picker's id (absent or "automatic": vesper
+                            chooses, as always)
     POST /api/answer        {id, value}: the answer to a question the page was asked
+    GET  /api/model-choices the picker's list (core/model_registry.selectable), read when opened
 
 The prompt's colon commands (``api/views.py``, each the terminal's own code)::
 
@@ -37,6 +40,7 @@ Voice through the page (``api/voice.py``; the audio stays on this machine and is
     POST /api/voice/stop    the button again (or "go to sleep", or two quiet minutes)
     POST /api/voice/speak   {on}: say replies aloud through Windows' own local voice
     POST /api/voice/control {action, every}: pause, resume or cancel voice tasks
+    POST /api/voice/model   {model}: the picker's choice, for what is said into the page
 """
 
 import json
@@ -76,6 +80,21 @@ SECURITY_HEADERS = {
     "Cache-Control": "no-store",
 }
 ENTRY_POINTS = frozenset({"ui", "ui_voice"})
+AUTOMATIC = "automatic"  # the picker's first choice: no pick, vesper's own order of models
+
+
+def picked_model(value: Any) -> tuple[str | None, str | None]:
+    """The picker's value as ``run_request``'s ``model``: (id, None), (None, None) for vesper's
+    own choice, or (None, why) for a value that is not a model vesper knows. Whether that model
+    can answer this request (offline, a personal request, a key) is the request path's to say,
+    traced (``decision_detail.model_choice``), never decided here."""
+    if value is None or value == "" or value == AUTOMATIC:
+        return None, None
+    from vesper.core.model_registry import selectable
+
+    if isinstance(value, str) and value in {entry["id"] for entry in selectable()}:
+        return value, None
+    return None, f"{value!r} is not a model vesper knows: open the model list again"
 
 
 # By suffix, not `mimetypes`: on Windows that reads the registry, which can call a script
@@ -126,6 +145,7 @@ class App:
         self.port = 0  # set once the socket is bound
         self.info: dict[str, Any] = {}  # set once the session is open (``describe``)
         self.stopping = threading.Event()
+        self.heard_model: str | None = None  # the picker's choice for spoken requests
         self._run = run  # run_in_session; replaced in the tests
 
     # ------------------------------------------------------------ calls
@@ -156,11 +176,15 @@ class App:
         if len(text) > MAX_TEXT:
             return 413, {"error": f"that is {len(text):,} characters; one request takes up to "
                          f"{MAX_TEXT:,}. Save it to a file and name the file"}  # fmt: skip
+        model, wrong = picked_model(body.get("model"))
+        if wrong:
+            return 400, {"error": wrong}
         options = {
             "dry_run": body.get("dry_run") is True,
             "fresh": body.get("fresh") is True,
             "offline": True if body.get("offline") is True else None,
             "deliver_to": self._folder(body.get("out")),
+            "model": model,
         }
         request_id = "r" + uuid.uuid4().hex[:12]
         self.hub.publish({"type": "request", "rid": request_id, "text": text,
@@ -173,6 +197,15 @@ class App:
         )
         return 202, {"rid": request_id}
 
+    def pick_for_voice(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """The picker's choice for what is said into the page (a typed request carries its own
+        in its body). The page sends it when the picker changes and when the microphone starts."""
+        model, wrong = picked_model(body.get("model"))
+        if wrong:
+            return 400, {"error": wrong}
+        self.heard_model = model
+        return 200, {"model": model or AUTOMATIC}
+
     def _folder(self, out: Any) -> Path | None:
         """``--out``, as typed: read against the folder ``vesper ui`` started in, exactly as the
         terminal reads it (a missing folder is the request path's question, never created)."""
@@ -184,10 +217,11 @@ class App:
         """One thing said into the page (a step of a voice task): a ``ui_voice`` request on the
         session thread, shown and asked about on the page; returns its outcome."""
         request_id = "r" + uuid.uuid4().hex[:12]
+        options = {"model": self.heard_model} if self.heard_model else {}
         self.hub.publish({"type": "request", "rid": request_id, "text": text,
-                          "entry": "ui_voice", "options": {}})  # fmt: skip
+                          "entry": "ui_voice", "options": options})  # fmt: skip
         return self.runner.call(
-            lambda session: self.run_one(session, request_id, text, {}, "ui_voice", text),
+            lambda session: self.run_one(session, request_id, text, options, "ui_voice", text),
             sink=lambda printed: self.hub.publish(
                 {"type": "console", "rid": request_id, "text": printed}
             ),
@@ -279,6 +313,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 return
             views = app.views
             reads = {"/api/briefing": views.briefing, "/api/models": views.models,
+                     "/api/model-choices": views.model_choices,
                      "/api/gaps": views.gaps, "/api/undo": views.undo_list,
                      "/api/jobs": views.jobs, "/api/triggers": views.triggers}  # fmt: skip
             if path == "/api/events":
@@ -317,7 +352,8 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                      "/api/voice/start": lambda _: voice.start(),
                      "/api/voice/stop": lambda _: voice.stop(),
                      "/api/voice/speak": voice.speak,
-                     "/api/voice/control": voice.control}.get(path)  # fmt: skip
+                     "/api/voice/control": voice.control,
+                     "/api/voice/model": app.pick_for_voice}.get(path)  # fmt: skip
             if route is None:
                 self._json(404, {"error": "not found"})
                 return
