@@ -1,0 +1,78 @@
+# Which specialty a request reaching the model route belongs to (2026-10-07).
+#
+# Written before the rule that reads it existed (documents/local-models-decision.md, decision 2),
+# and never tuned against entry by entry: a miss is fixed by a structural rule, as the golden
+# set's are. The specialty decides only which LOCAL model takes the local rung's place (an
+# admitted specialist, else Qwen3.5-2B); it never moves a request off a hosted rung, never
+# changes the route, and `none` keeps Qwen3.5-2B.
+#
+# The meanings are the owner's (asked 2026-10-07):
+#   coding       writing, explaining or fixing code
+#   math         arithmetic and word problems: a number to work out
+#   summarizing  condensing text the person gives (pasted, or after a colon); a known work's
+#                plot is not "text the person gives" and stays `none`
+#   teaching     an explicit wish to learn or have something explained; a plain fact question
+#                ("what is the capital of ...") stays `none`
+# Every request is invented here and NORMAL; none comes from the owner's history.
+version: 1
+written: 2026-10-07
+entries:
+  # coding
+  - {id: sp-c01, specialty: coding, request: "write a python function that checks if a string is a palindrome"}
+  - {id: sp-c02, specialty: coding, request: "how do I reverse a list in javascript"}
+  - {id: sp-c03, specialty: coding, request: "give me a regex that matches an email address"}
+  - {id: sp-c04, specialty: coding, request: "why does this raise a KeyError?\n\nfor k in d:\n    del d[k]"}
+  - {id: sp-c05, specialty: coding, request: "write an SQL query that finds the five newest orders per customer"}
+  - {id: sp-c06, specialty: coding, request: "explain what this code does: [x*x for x in range(10) if x % 2]"}
+  - {id: sp-c07, specialty: coding, request: "what's the difference between a list and a tuple in python"}
+  - {id: sp-c08, specialty: coding, request: "fix the bug in my function: def add(a, b): return a - b"}
+  - {id: sp-c09, specialty: coding, request: "how do I read a csv file with pandas and skip the first row"}
+  - {id: sp-c10, specialty: coding, request: "write a bash one-liner that counts lines in every .py file"}
+  - {id: sp-c11, specialty: coding, request: "what does git rebase do compared to git merge"}
+  - {id: sp-c12, specialty: coding, request: "convert this loop to a list comprehension: out = []\nfor n in nums:\n    out.append(n * 2)"}
+  # math
+  - {id: sp-m01, specialty: math, request: "what is 15% of 240"}
+  - {id: sp-m02, specialty: math, request: "solve 3x + 7 = 22"}
+  - {id: sp-m03, specialty: math, request: "a train goes 84 km in 1.5 hours, how far does it go in 4 hours"}
+  - {id: sp-m04, specialty: math, request: "calculate the compound interest on 1000 dollars at 5% for 3 years"}
+  - {id: sp-m05, specialty: math, request: "what's 17 times 23"}
+  - {id: sp-m06, specialty: math, request: "if I have 3 apples and buy 5 more bags of 6, how many apples do I have"}
+  - {id: sp-m07, specialty: math, request: "what is the derivative of x^3 + 2x"}
+  - {id: sp-m08, specialty: math, request: "how many minutes are there in 3.5 days"}
+  - {id: sp-m09, specialty: math, request: "find the area of a circle with radius 7 cm"}
+  - {id: sp-m10, specialty: math, request: "what is the least common multiple of 12 and 18"}
+  - {id: sp-m11, specialty: math, request: "split a 2,400 rupee bill between 6 people with a 10% tip, how much each"}
+  - {id: sp-m12, specialty: math, request: "is 91 a prime number"}
+  # summarizing
+  - {id: sp-s01, specialty: summarizing, request: "summarize this in three bullet points:\n\nThe council met on Tuesday and agreed to extend library hours, fund two new crossings near the school, and delay the parking review until spring."}
+  - {id: sp-s02, specialty: summarizing, request: "tl;dr: the release adds dark mode, fixes a crash when importing large CSV files, and drops support for Windows 8"}
+  - {id: sp-s03, specialty: summarizing, request: "can you condense the following email into one sentence\n\nHi all, just a reminder that the quarterly review moves to Thursday at 3 pm in room 4, please bring your updated figures and let me know if you cannot make it."}
+  - {id: sp-s04, specialty: summarizing, request: "give me the key points of this paragraph: Coral reefs cover less than one percent of the ocean floor but host a quarter of marine species, and warming seas are bleaching them."}
+  - {id: sp-s05, specialty: summarizing, request: "summarise these notes\n\n- revenue up 12%\n- hiring freeze until January\n- new office in Pune in November\n- travel budget halved"}
+  - {id: sp-s06, specialty: summarizing, request: "shorten this to under 20 words: The project was delayed because the supplier shipped the wrong parts twice and the replacement order took three weeks to arrive."}
+  - {id: sp-s07, specialty: summarizing, request: "what are the main points here?\n\nThe study followed 120 students; those who slept eight hours remembered 20% more words, naps helped a little, and late caffeine hurt."}
+  - {id: sp-s08, specialty: summarizing, request: "summarize: Electric buses cost 40% less to run in the pilot, lost a quarter of their range in winter, and the city plans fifty more by 2028."}
+  # teaching
+  - {id: sp-t01, specialty: teaching, request: "explain photosynthesis to me like I'm a beginner"}
+  - {id: sp-t02, specialty: teaching, request: "teach me how compound interest works"}
+  - {id: sp-t03, specialty: teaching, request: "help me understand how vaccines train the immune system"}
+  - {id: sp-t04, specialty: teaching, request: "ELI5 how the internet sends data between computers"}
+  - {id: sp-t05, specialty: teaching, request: "can you explain the difference between weather and climate in simple terms"}
+  - {id: sp-t06, specialty: teaching, request: "I'm learning economics, what is inflation and why does it happen"}
+  - {id: sp-t07, specialty: teaching, request: "how does a refrigerator keep things cold"}
+  - {id: sp-t08, specialty: teaching, request: "explain how a bill becomes a law, step by step"}
+  - {id: sp-t09, specialty: teaching, request: "walk me through how photos are stored as numbers in a computer"}
+  - {id: sp-t10, specialty: teaching, request: "explain the causes of the first world war for a history exam"}
+  # none: Qwen3.5-2B stays
+  - {id: sp-n01, specialty: none, request: "what is the capital of australia"}
+  - {id: sp-n02, specialty: none, request: "who wrote pride and prejudice"}
+  - {id: sp-n03, specialty: none, request: "give me three ideas for a birthday party"}
+  - {id: sp-n04, specialty: none, request: "what should I cook tonight with rice and spinach"}
+  - {id: sp-n05, specialty: none, request: "write a short poem about the monsoon"}
+  - {id: sp-n06, specialty: none, request: "summarize the plot of hamlet"}
+  - {id: sp-n07, specialty: none, request: "how are you today"}
+  - {id: sp-n08, specialty: none, request: "draft a polite message asking my landlord to fix the heater"}
+  - {id: sp-n09, specialty: none, request: "what are good stretches after running"}
+  - {id: sp-n10, specialty: none, request: "recommend a few science fiction novels"}
+  - {id: sp-n11, specialty: none, request: "what year did the berlin wall fall"}
+  - {id: sp-n12, specialty: none, request: "is it better to rent or buy a house"}

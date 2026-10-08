@@ -1,0 +1,126 @@
+# The local specialists' quality slice (2026-10-07; documents/local-models-decision.md).
+#
+# Written before any specialist answered any of it, and never tuned against: it is how the
+# owner's assignment (Gemma 3 1B-it for coding, summarizing, teaching; OLMo 2 1B for math) is
+# measured against the incumbent local model, Qwen3.5-2B. Every item is invented here: no
+# request from the owner's history, nothing personal (each is NORMAL).
+#
+# What is scored without a person, and how far it can be trusted:
+#   math         the final number against `answer` (exact); strong
+#   summarizing  how many `facts` survive (any spelling in a group counts) and whether the
+#                answer has exactly `bullets` bullet lines; moderate (it cannot see a wrong
+#                claim, only a missing one)
+#   coding       the answer's first Python code block parses (`ast.parse`: never run; generated
+#                code is untrusted, invariant 7) and defines `function`; weak: format only
+#   teaching     nothing; the owner's blind picks (`vesper compare`) are the measure
+# Every answer's time is measured. Run by `vesper eval --local-models` (the real local models
+# on this machine; never in a test).
+version: 1
+written: 2026-10-07
+math_instruction: "Solve the problem. Show brief working, then end with a last line of the form: Answer: <number>"
+math:
+  - {id: m01, answer: 18, question: "A bakery bakes 24 muffins on each tray and fills 7 trays. It sells 150 muffins. How many muffins are left?"}
+  - {id: m02, answer: 224, question: "A train travels 84 km in 1.5 hours. At the same speed, how many kilometres does it travel in 4 hours?"}
+  - {id: m03, answer: 5, question: "Maria buys 3 notebooks at $4 each and 2 pens at $1.50 each. She pays with a $20 bill. How many dollars of change does she get?"}
+  - {id: m04, answer: 120, question: "A rectangle has a perimeter of 46 cm and a length of 15 cm. What is its area in square centimetres?"}
+  - {id: m05, answer: 36, question: "What is 15% of 240?"}
+  - {id: m06, answer: 300, question: "A tank holds 500 litres and is 40% full. How many more litres are needed to fill it?"}
+  - {id: m07, answer: 36, question: "Tom is 3 times as old as his son. In 12 years he will be twice as old as his son. How old is Tom now?"}
+  - {id: m08, answer: 30, question: "The sum of three consecutive integers is 87. What is the largest of them?"}
+  - {id: m09, answer: 33, question: "A shirt costs $40. It is discounted by 25%, and then the sale price is raised by 10%. What is the final price in dollars?"}
+  - {id: m10, answer: 5040, question: "How many minutes are there in 3.5 days?"}
+  - {id: m11, answer: 12, question: "A class has 32 students and 5/8 of them walk to school. How many students do not walk?"}
+  - {id: m12, answer: 9, question: "Solve for x: 7x - 9 = 4x + 18."}
+  - {id: m13, answer: 27, question: "A car uses 6 litres of fuel per 100 km. How many litres does it need for 450 km?"}
+  - {id: m14, answer: 36, question: "What is the least common multiple of 12 and 18?"}
+  - {id: m15, answer: 46, question: "A garden is 12 m by 9 m. A path 1 m wide runs all around the outside of it. What is the area of the path in square metres?"}
+  - {id: m16, answer: 17, question: "Ana reads 18 pages a day. After how many full days will she have read at least 300 pages?"}
+  - {id: m17, answer: 13, question: "The average of five numbers is 14. Four of them are 10, 12, 15 and 20. What is the fifth number?"}
+  - {id: m18, answer: 900, question: "A recipe uses 250 g of flour for 10 cookies. How many grams of flour are needed for 36 cookies?"}
+  - {id: m19, answer: 768, question: "What is 2 to the power of 10 minus 2 to the power of 8?"}
+  - {id: m20, answer: 15, question: "A shop sells pencils in packs of 12 for $3 a pack. How many dollars do 60 pencils cost?"}
+  - {id: m21, answer: 19, question: "A number is doubled and then 7 is subtracted. The result is 31. What is the number?"}
+  - {id: m22, answer: 65, question: "Two angles of a triangle are 47 degrees and 68 degrees. What is the third angle in degrees?"}
+  - {id: m23, answer: 300, question: "A runner completes 9 laps of a 400 m track in 12 minutes. What is her average speed in metres per minute?"}
+  - {id: m24, answer: 8, question: "4 workers build a wall in 6 days. Working at the same rate, how many days would 3 workers take?"}
+  - {id: m25, answer: 6, question: "What is the remainder when 1000 is divided by 7?"}
+  - {id: m26, answer: 13, question: "A bottle holds 750 ml. How many bottles can be filled completely from 10 litres of water?"}
+  - {id: m27, answer: 120, question: "How many dollars of simple interest does $800 earn at 5% per year for 3 years?"}
+  - {id: m28, answer: 30, question: "The price of a ticket rose from $50 to $65. By what percent did it rise?"}
+  - {id: m29, answer: 4, question: "A box has 5 red, 7 blue and 8 green balls. How many green balls must be added so that green balls make up exactly half of the box?"}
+  - {id: m30, answer: 9, question: "How many positive divisors does 36 have?"}
+summarizing:
+  - id: s01
+    bullets: 3
+    facts: [["2.4 million"], ["children"], ["solar"], ["weekend"]]
+    request: |-
+      Summarize the following in exactly 3 bullet points.
+
+      The town library will close from March to June for a renovation costing $2.4 million. The work adds a new children's wing on the ground floor and puts solar panels on the roof, which the council expects to cut the building's electricity bill by a third. When it reopens, the library will stay open until 8 pm on Saturdays and Sundays, two hours later than before. During the closure, a mobile book van will visit the market square every Tuesday.
+  - id: s02
+    bullets: 3
+    facts: [["120"], ["20%", "20 percent", "a fifth"], ["nap"], ["caffeine", "coffee"]]
+    request: |-
+      Summarize the following in exactly 3 bullet points.
+
+      Researchers followed 120 university students for a month. Students who slept about eight hours remembered 20% more words on a vocabulary test than those who slept about five hours. A 20-minute afternoon nap also improved recall, though less than a full night's sleep. Students who drank caffeine after 6 pm slept less deeply, and their scores were closer to the short-sleep group. The authors call for larger studies before giving firm advice.
+  - id: s03
+    bullets: 3
+    facts: [["dark mode"], ["CSV"], ["Windows 8"], ["30%", "30 percent"]]
+    request: |-
+      Summarize these release notes in exactly 3 bullet points.
+
+      Version 4.2 adds a dark mode that follows the system setting. It fixes a crash when importing CSV files larger than 2 GB, and a bug that lost unsaved filters after a restart. Support for Windows 8 ends with this release; Windows 10 and later remain supported. Start-up is about 30% faster on most machines because plugins now load in the background.
+  - id: s04
+    bullets: 3
+    facts: [["1%", "1 percent", "one percent"], ["25%", "quarter", "25 percent"], ["bleach"], ["nurser"]]
+    request: |-
+      Summarize the following in exactly 3 bullet points.
+
+      Coral reefs cover less than 1% of the ocean floor but are home to about 25% of all marine species. When the water stays too warm for weeks, corals expel the algae that feed them and turn white, which is called bleaching. A survey in 2023 found that 40% of one large reef had bleached. Some groups now grow coral fragments in underwater nurseries and replant them on damaged reefs, though this works only on a small scale.
+  - id: s05
+    bullets: 4
+    facts: [["12%", "12 percent"], ["freeze", "no new hires", "pause"], ["Pune"], ["half", "50%"]]
+    request: |-
+      Summarize these meeting notes in exactly 4 bullet points.
+
+      Third-quarter revenue grew 12% over last year, mainly from the subscription product. Because costs grew faster, there will be a hiring freeze until January, except for two open support roles. The new office in Pune opens in November with space for 40 people. The travel budget for the rest of the year is cut by half, and internal meetings move online.
+  - id: s06
+    bullets: 3
+    facts: [["1889"], ["two years", "2 years"], ["critic", "artists"], ["1930", "Chrysler"]]
+    request: |-
+      Summarize the following in exactly 3 bullet points.
+
+      The Eiffel Tower was built for the 1889 World's Fair in Paris and took about two years to complete. Many artists and writers criticised it at first, calling it ugly and useless. It was meant to stand for only 20 years, but it survived partly because it was useful as a radio antenna. It was the tallest structure in the world until 1930, when the Chrysler Building in New York overtook it.
+  - id: s07
+    bullets: 3
+    facts: [["90 minutes", "an hour and a half", "1.5 hours", "one and a half hours"], ["ricotta"], ["salt"], ["oven", "180"]]
+    request: |-
+      Summarize this recipe review in exactly 3 bullet points.
+
+      The lasagne recipe takes about 90 minutes from start to finish, most of it in the oven at 180 C. It uses ricotta instead of a béchamel sauce, which makes it quicker but a little drier. Most reviewers found it too salty and suggested halving the salt in the meat sauce. Several said it tastes better the next day, reheated.
+  - id: s08
+    bullets: 3
+    facts: [["six months", "6 months"], ["40%", "40 percent"], ["winter", "cold"], ["2028"]]
+    request: |-
+      Summarize the following in exactly 3 bullet points.
+
+      The city ran a pilot of ten electric buses for six months. They cost about 40% less to operate than diesel buses, mostly because of cheaper fuel and fewer repairs. In winter their range dropped by about a quarter, so two routes needed a midday recharge. The city plans to buy fifty more electric buses by 2028 and to build charging points at both depots.
+coding:
+  - {id: c01, function: is_palindrome, request: "Write a Python function is_palindrome(text) that returns True if text reads the same forwards and backwards, ignoring case, spaces and punctuation."}
+  - {id: c02, function: word_counts, request: "Write a Python function word_counts(text) that returns a dictionary mapping each lowercase word in text to how many times it appears."}
+  - {id: c03, function: merge_sorted, request: "Write a Python function merge_sorted(a, b) that merges two already sorted lists into one sorted list without calling sort or sorted."}
+  - {id: c04, function: fizzbuzz, request: "Write a Python function fizzbuzz(n) that returns a list of strings for 1 to n: Fizz for multiples of 3, Buzz for multiples of 5, FizzBuzz for both, otherwise the number."}
+  - {id: c05, function: flatten, request: "Write a Python function flatten(items) that turns a list that may contain nested lists, to any depth, into one flat list."}
+  - {id: c06, function: is_valid_ipv4, request: "Write a Python function is_valid_ipv4(address) that returns True only for a dotted IPv4 address with four numbers from 0 to 255 and no leading zeros."}
+  - {id: c07, function: chunks, request: "Write a Python function chunks(items, size) that splits a list into consecutive lists of length size, the last one possibly shorter."}
+  - {id: c08, function: second_largest, request: "Write a Python function second_largest(numbers) that returns the second largest distinct value in a list, or None if there is none."}
+teaching:
+  - {id: t01, request: "Explain to a complete beginner what photosynthesis is and why it matters."}
+  - {id: t02, request: "Teach me how compound interest works, with one small worked example."}
+  - {id: t03, request: "I'm new to programming. Explain what a variable is, using an everyday comparison."}
+  - {id: t04, request: "Explain the difference between weather and climate so a 12-year-old would understand."}
+  - {id: t05, request: "Teach me what a prime number is, and how to check whether 91 is one."}
+  - {id: t06, request: "Explain how vaccines train the immune system, in plain words."}
+  - {id: t07, request: "Help me understand what a database index is and why it makes searches faster."}
+  - {id: t08, request: "Explain what inflation is, with an example a student would recognise."}

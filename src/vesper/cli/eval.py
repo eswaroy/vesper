@@ -96,6 +96,12 @@ def register(subparsers: Any) -> None:
         help="score finding past conversations (golden/conversations.yaml, synthetic), and stop",
     )
     parser.add_argument(
+        "--local-models",
+        action="store_true",
+        help="ask the local specialists and the local model their slice "
+        "(golden/local_specialties.yaml) on this machine, score it, and stop (minutes; the GPU)",
+    )
+    parser.add_argument(
         "--record",
         action="store_true",
         help="append this run's numbers to eval/results/golden.jsonl (committed with the change "
@@ -119,6 +125,45 @@ def _conversations(args: argparse.Namespace) -> int:
 
     found = score(embedder_factory(), EgressGate(Redactor()))
     print(format_results(found, cue_counts(), FOUND_DISTANCE))
+    return 0
+
+
+def _local_models(args: argparse.Namespace) -> int:
+    """`vesper eval --local-models`: the specialists against Qwen3.5-2B (eval/local_bench.py)."""
+    import httpx
+
+    from vesper.core import paths, power
+    from vesper.core.cascade import run_cascade
+    from vesper.core.enums import Tier
+    from vesper.core.provider_config import PROVIDERS
+    from vesper.eval import local_bench
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.secrets import SecretsVault
+    from vesper.safety.sensitivity import EgressGate
+
+    items = local_bench.load_slice()
+    configs = [c for c in PROVIDERS.values() if c.tier is Tier.LOCAL]
+    pairs = local_bench.plan(configs, items)
+    gate, vault = EgressGate(Redactor()), SecretsVault()  # every rung here is local: no key read
+    state = power.read()
+    if state is None:
+        on = "power unknown"
+    else:
+        on = "battery: times are upper bounds" if state.on_battery else "AC power"
+    print(f"{len(pairs)} questions for {len(configs)} local models, math three times to a "
+          f"sampled model ({on}); one model at a time...")  # fmt: skip
+    with httpx.Client() as client:
+
+        def ask(config: Any, messages: Any) -> Any:
+            return run_cascade((config,), messages, vault=vault, gate=gate, client=client,
+                               on_text=lambda piece: None)  # fmt: skip
+
+        rows = local_bench.run(pairs, ask, repeats=3,
+                               on_row=lambda row: print(".", end="", flush=True))  # fmt: skip
+    print()
+    saved = local_bench.save(rows, paths.data_dir() / "eval" / "local-models")
+    header = f"local specialties slice v1 ({len(items)} items), {on}; answers in {saved}"
+    print(local_bench.format_results(local_bench.summarise(rows), header))
     return 0
 
 
@@ -214,6 +259,8 @@ def _run(args: argparse.Namespace) -> int:
         return _facts(args)
     if getattr(args, "conversations", False):
         return _conversations(args)
+    if getattr(args, "local_models", False):
+        return _local_models(args)
     from vesper.capabilities.registry import Registry, RegistryError, default_cache
     from vesper.core.paths import data_dir
     from vesper.eval import (

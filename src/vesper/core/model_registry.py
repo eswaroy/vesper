@@ -137,7 +137,9 @@ MODELS: tuple[ModelRecord, ...] = (
         evidence_note=(
             "the owner's assignment (2026-10-07): coding, summarizing, teaching. Measured by "
             "vesper on this laptop: 925 MiB of the GPU, a ~1,000-token prompt in 1.6 s, 58-62 "
-            "tokens a second; answer quality on its specialties not yet measured"
+            "tokens a second. vesper eval --local-models (2026-10-07): summaries kept 21/32 "
+            "facts (Qwen3.5-2B 29/32); code parses 8/8 like Qwen's; teaching answers a third as "
+            "long, two wrong by hand; faster at p50 everywhere. Does not beat the local model"
         ),
         status=ModelStatus.CANDIDATE,
         source="third_party",
@@ -151,8 +153,9 @@ MODELS: tuple[ModelRecord, ...] = (
         evidence=Evidence.MODERATE,
         evidence_note=(
             "the owner's assignment (2026-10-07): math. Measured by vesper on this laptop: "
-            "1,423 MiB of the GPU, a ~1,000-token prompt in 2.0 s, 63-68 tokens a second; "
-            "answer quality on its specialty not yet measured"
+            "1,423 MiB of the GPU, a ~1,000-token prompt in 2.0 s, 63-68 tokens a second. "
+            "vesper eval --local-models (2026-10-07): 28/30 (93%) word problems against "
+            "Qwen3.5-2B's 85/90 (94%), p50 1.7 s against 2.4 s: a tie, not a win"
         ),
         status=ModelStatus.CANDIDATE,
         source="third_party",
