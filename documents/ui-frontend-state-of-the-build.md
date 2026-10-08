@@ -23,7 +23,8 @@ for (a model picker, a corner pill over other applications, the sky's colours), 
 | ui-polish 4.2. The model picker in the prompt box | done | `1005b22` |
 | ui-polish 4.3. The corner pill and its quick box | done | `39e3190` |
 | ui-polish: `vesper voice`'s pill shows the plan (the owner's yes) | done | `b63fb96` |
-| ui-polish 4.1. The sky redrawn to the owner's reference picture; its arms no longer wind up | done | (this commit) |
+| ui-polish 4.1. The sky redrawn to the owner's reference picture; its arms no longer wind up | done | `05a3fbd` |
+| On `main` | PR #32 holds `ui-polish` up to `a1a0fb3`; 4.1 and after wait for a pull request | - |
 
 ## 2. Baseline, before any code (2026-10-04, on AC power, 74%)
 
@@ -618,8 +619,10 @@ nothing, and a new test keeps any speed per radius out of it.
   used Windows' synthetic voice through Chrome's fake microphone. If it hears you poorly,
   `vesper voice tune` sets the speech level both use.
 
-- **Decide whether `ui-polish` merges into `main`** (it carries `ui-frontend`'s deliverables 3-6
-  and local-models up to `8943da4` with it). Nothing here merges it.
+- **Open a pull request for the rest of `ui-polish`.** `main` already holds `ui-polish` up to
+  `a1a0fb3` (PR #32, merged 2026-10-08): the picker, the corner pill, the voice pill's fix and
+  `ui-frontend`'s deliverables 3-6. The redrawn sky (`05a3fbd`) and what follows it are not on
+  `main` yet; they merge without conflict (checked with `git merge-tree`). Nothing here merges.
 - **Look at the sky on your own screen** (ui-polish 4.1): it was matched to your picture side by
   side at your screenshot's size, in headless Chrome. A real window and your display's colour
   profile may differ; say what reads wrongly and it is a constant in `spiral.js` to change.
@@ -636,8 +639,8 @@ Nothing is left of the owner's requests on this branch (`ui-frontend`'s six deli
    corner pill over their own applications, the redrawn sky on their own display; the browser
    readout under "vesper" gives the frame rate on their machine, which a headless measurement
    can only bound.
-2. **Merging `ui-polish`** (6). When `local-models` merges into `main` first, `ui-polish` merges
-   cleanly over it (it already holds `local-models` at `8943da4`; that branch only moves forward).
+2. **The pull request for the redrawn sky** (6): the one step left between `ui-polish` and
+   `main`.
 3. **The sky's cost in a real window**: every figure is headless (4.3, 4.11); a real window
    composites differently. Measure with the page's own readout if it matters.
 4. **Approve from the page** (6), if a trigger is promoted to CONFIRM.
