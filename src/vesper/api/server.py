@@ -16,8 +16,31 @@ Routes::
     POST /api/launch        {code}: a one-time launch code for the run's token
     GET  /api/events        the stream: one JSON object per line, a ping every PING_S seconds
     GET  /api/state         what the page shows before anything is asked
-    POST /api/request       {text, dry_run, fresh, offline, out}: queued on the session thread
+    POST /api/request       {text, dry_run, fresh, offline, out, model}: queued on the session
+                            thread; ``model`` is the picker's id (absent or "automatic": vesper
+                            chooses, as always)
     POST /api/answer        {id, value}: the answer to a question the page was asked
+    GET  /api/model-choices the picker's list (core/model_registry.selectable), read when opened
+
+The prompt's colon commands (``api/views.py``, each the terminal's own code)::
+
+    GET  /api/why?trace=ID  :why          GET  /api/briefing   :briefing
+    GET  /api/models        :models       GET  /api/gaps       :gaps (only when opened)
+    GET  /api/undo          :undo list    POST /api/undo       {number | trace}: asked first
+    POST /api/rate          {trace, verdict}: :good / :bad, for that request
+    POST /api/ask           {text}: :ask        POST /api/compare {text}: :compare, picked blind
+    GET  /api/jobs          the queue     POST /api/jobs/cancel {job}
+    GET  /api/triggers      read-only     POST /api/triggers/pause {paused}: the kill switch
+    GET  /api/report?name=  vesper cost, usage or metrics, as typed with no options
+
+Voice through the page (``api/voice.py``; the audio stays on this machine and is never kept)::
+
+    POST /api/voice/start   the microphone button: a conversation, awake at once
+    POST /api/voice/audio   raw 16 kHz 16-bit samples from the page, in memory only
+    POST /api/voice/stop    the button again (or "go to sleep", or two quiet minutes)
+    POST /api/voice/speak   {on}: say replies aloud through Windows' own local voice
+    POST /api/voice/control {action, every}: pause, resume or cancel voice tasks
+    POST /api/voice/model   {model}: the picker's choice, for what is said into the page
 """
 
 import json
@@ -28,12 +51,13 @@ from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from vesper.api.access import HOST, Keys, refusal
 from vesper.api.events import EventHub
 from vesper.api.present import present
 from vesper.api.runner import PageChooser, PageConfirm
+from vesper.api.voice import MAX_CHUNK as VOICE_CHUNK
 
 STATIC = Path(__file__).with_name("static")
 MAX_BODY = 262_144  # a JSON call; a long pasted traceback fits, a file does not
@@ -56,6 +80,21 @@ SECURITY_HEADERS = {
     "Cache-Control": "no-store",
 }
 ENTRY_POINTS = frozenset({"ui", "ui_voice"})
+AUTOMATIC = "automatic"  # the picker's first choice: no pick, vesper's own order of models
+
+
+def picked_model(value: Any) -> tuple[str | None, str | None]:
+    """The picker's value as ``run_request``'s ``model``: (id, None), (None, None) for vesper's
+    own choice, or (None, why) for a value that is not a model vesper knows. Whether that model
+    can answer this request (offline, a personal request, a key) is the request path's to say,
+    traced (``decision_detail.model_choice``), never decided here."""
+    if value is None or value == "" or value == AUTOMATIC:
+        return None, None
+    from vesper.core.model_registry import selectable
+
+    if isinstance(value, str) and value in {entry["id"] for entry in selectable()}:
+        return value, None
+    return None, f"{value!r} is not a model vesper knows: open the model list again"
 
 
 # By suffix, not `mimetypes`: on Windows that reads the registry, which can call a script
@@ -89,16 +128,24 @@ class App:
     def __init__(
         self, *, hub: EventHub, keys: Keys, runner: Any, cwd: Path,
         static: dict[str, tuple[bytes, str]] | None = None,
-        run: Callable[..., Any] | None = None,
+        run: Callable[..., Any] | None = None, output: Any = None,
     ) -> None:  # fmt: skip
+        from vesper.api.views import Views
+
         self.hub = hub
         self.keys = keys
         self.runner = runner
         self.cwd = cwd
+        self.output = output  # cli/overlay.ThreadOutput: what a view prints, on its own thread
+        self.views = Views(self)
+        from vesper.api.voice import PageVoice
+
+        self.voice = PageVoice(self)  # nothing loads until the microphone button is pressed
         self.static = load_static() if static is None else static
         self.port = 0  # set once the socket is bound
         self.info: dict[str, Any] = {}  # set once the session is open (``describe``)
         self.stopping = threading.Event()
+        self.heard_model: str | None = None  # the picker's choice for spoken requests
         self._run = run  # run_in_session; replaced in the tests
 
     # ------------------------------------------------------------ calls
@@ -129,11 +176,15 @@ class App:
         if len(text) > MAX_TEXT:
             return 413, {"error": f"that is {len(text):,} characters; one request takes up to "
                          f"{MAX_TEXT:,}. Save it to a file and name the file"}  # fmt: skip
+        model, wrong = picked_model(body.get("model"))
+        if wrong:
+            return 400, {"error": wrong}
         options = {
             "dry_run": body.get("dry_run") is True,
             "fresh": body.get("fresh") is True,
             "offline": True if body.get("offline") is True else None,
             "deliver_to": self._folder(body.get("out")),
+            "model": model,
         }
         request_id = "r" + uuid.uuid4().hex[:12]
         self.hub.publish({"type": "request", "rid": request_id, "text": text,
@@ -146,12 +197,36 @@ class App:
         )
         return 202, {"rid": request_id}
 
+    def pick_for_voice(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """The picker's choice for what is said into the page (a typed request carries its own
+        in its body). The page sends it when the picker changes and when the microphone starts."""
+        model, wrong = picked_model(body.get("model"))
+        if wrong:
+            return 400, {"error": wrong}
+        self.heard_model = model
+        return 200, {"model": model or AUTOMATIC}
+
     def _folder(self, out: Any) -> Path | None:
         """``--out``, as typed: read against the folder ``vesper ui`` started in, exactly as the
         terminal reads it (a missing folder is the request path's question, never created)."""
         if not isinstance(out, str) or not out.strip():
             return None
         return (self.cwd / Path(out.strip()).expanduser()).resolve()
+
+    def run_heard(self, text: str) -> Any:
+        """One thing said into the page (a step of a voice task): a ``ui_voice`` request on the
+        session thread, shown and asked about on the page; returns its outcome."""
+        request_id = "r" + uuid.uuid4().hex[:12]
+        options = {"model": self.heard_model} if self.heard_model else {}
+        self.hub.publish({"type": "request", "rid": request_id, "text": text,
+                          "entry": "ui_voice", "options": options})  # fmt: skip
+        return self.runner.call(
+            lambda session: self.run_one(session, request_id, text, options, "ui_voice", text),
+            sink=lambda printed: self.hub.publish(
+                {"type": "console", "rid": request_id, "text": printed}
+            ),
+            timeout=3600.0,  # the gate waits for the person; the hub declines it after 10 minutes
+        )
 
     # ------------------------------------------------------------ on the session thread
     def run_one(
@@ -185,11 +260,15 @@ class App:
 
 
 def describe(session: Any) -> dict[str, Any]:
-    """What the page shows from the start (run once, on the session thread)."""
+    """What the page shows from the start (run once, on the session thread). Whether voice can
+    run is checked here once: it hashes the pinned speech files, too slow for every page load."""
     from vesper import __version__
+    from vesper.api import voice
 
+    why = voice.ready()
     return {"version": __version__, "capabilities": len(session.registry),
-            "models": session.vault is not None}  # fmt: skip
+            "models": session.vault is not None, "voice": why is None,
+            "voice_why": why}  # fmt: skip
 
 
 def _shown(options: dict[str, Any]) -> dict[str, Any]:
@@ -228,13 +307,25 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             return refused is not None
 
         def do_GET(self) -> None:  # noqa: N802 - the name http.server calls
-            path = urlsplit(self.path).path
+            address = urlsplit(self.path)
+            path = address.path
             if self._refused(path):
                 return
+            views = app.views
+            reads = {"/api/briefing": views.briefing, "/api/models": views.models,
+                     "/api/model-choices": views.model_choices,
+                     "/api/gaps": views.gaps, "/api/undo": views.undo_list,
+                     "/api/jobs": views.jobs, "/api/triggers": views.triggers}  # fmt: skip
             if path == "/api/events":
                 self._stream()
             elif path == "/api/state":
                 self._json(200, app.state())
+            elif path == "/api/why":
+                self._json(*views.why(parse_qs(address.query).get("trace", [""])[0]))
+            elif path == "/api/report":
+                self._json(*views.report(parse_qs(address.query).get("name", [""])[0]))
+            elif path in reads:
+                self._json(*reads[path]())
             elif path in app.static:
                 self._send(200, *app.static[path])
             else:
@@ -244,15 +335,41 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             path = urlsplit(self.path).path
             if self._refused(path):
                 return
+            if path == "/api/voice/audio":  # raw 16-bit samples, not JSON; never kept
+                audio = self._raw()
+                if audio is not None:
+                    self._json(*app.voice.feed(audio))
+                return
             body = self._body()
             if body is None:
                 return
+            views, voice = app.views, app.voice
             route = {"/api/launch": app.launch, "/api/request": app.submit,
-                     "/api/answer": app.answer}.get(path)  # fmt: skip
+                     "/api/answer": app.answer, "/api/rate": views.rate,
+                     "/api/undo": views.undo, "/api/jobs/cancel": views.cancel_job,
+                     "/api/ask": views.ask, "/api/compare": views.compare,
+                     "/api/triggers/pause": views.pause_triggers,
+                     "/api/voice/start": lambda _: voice.start(),
+                     "/api/voice/stop": lambda _: voice.stop(),
+                     "/api/voice/speak": voice.speak,
+                     "/api/voice/control": voice.control,
+                     "/api/voice/model": app.pick_for_voice}.get(path)  # fmt: skip
             if route is None:
                 self._json(404, {"error": "not found"})
                 return
             self._json(*route(body))
+
+        def _raw(self) -> bytes | None:
+            """A post's bytes as they came (the page's audio), at most VOICE_CHUNK."""
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if length < 0 or length > VOICE_CHUNK:
+                self.close_connection = True
+                self._json(413, {"error": f"at most {VOICE_CHUNK:,} bytes of audio in one post"})
+                return None
+            return self.rfile.read(length)
 
         def _body(self) -> dict[str, Any] | None:
             try:

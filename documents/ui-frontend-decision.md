@@ -131,7 +131,11 @@ PowerShell. The page rates a specific trace by its id instead.
 
 ### 5. Security
 
-- **Bound to 127.0.0.1**, always; no host option. A port the OS picks per run (or `--port`).
+- **Bound to 127.0.0.1**, always; no host option. **Port 47613 by default** (changed while
+  building voice, deliverable 5: a browser keeps a page's microphone permission per origin, and
+  an origin includes its port, so a new port each run would ask for the microphone each run);
+  taken by something else, a port the system picks, said in the terminal; `--port` to choose.
+  The token is still new each run, so a fixed port gives an old address nothing.
 - **A one-time launch code** in the fragment of the address `vesper ui` opens (a fragment is
   never sent to any server and never appears in a `Referer`). The page trades it once for the
   run's token, then the code is spent. A launch address left in browser history (which a
@@ -263,7 +267,7 @@ gate).
 | `:gaps` | yes, on demand only | the wish list, rendered as `vesper gaps` renders it; never loaded unasked (it shows request text) |
 | `:good`, `:bad` | yes | a rating on each answer, for **that** trace (not "the last") |
 | `:why [id]` | yes | a Why panel showing `memory/explorer.explain` for the trace: stored columns only, never a recomputation |
-| `:ask <question>` | yes | typed in the box, the same path as the shell |
+| `:ask <question>` | yes | typed in the box: `orchestrator.ask` with the shell's provider order, policy and shadow runner, streamed into a turn |
 | `:models` | yes | which models vesper can use and whether each key is stored (names only, never values) |
 | `:compare <question>` | yes | blind answers in random order, the pick recorded exactly as the shell records it |
 | `:briefing` | yes | shown once when the page opens (as the shell and tray do) and on demand |
@@ -279,10 +283,10 @@ gate).
 | `jobs` | yes | the queue: state, progress, and cancel, which reaches the real job (`JobStore.cancel`; a running job's `should_stop`, polled by the worker and the sandbox) |
 | `triggers` (list, show, runs) | yes, read-only | each trigger's state and recent runs |
 | `triggers pause` / `resume` | yes | a switch: the same kill-switch file, as the tray menu does (reversible) |
-| `triggers approve RUN` | yes | a proposal goes through the same gate, asked on the page |
+| `triggers approve RUN` | **deferred** (decided while building, deliverable 4) | the page lists each waiting proposal with the exact command to type. Approving from the page would mean a second copy of `cli/triggers._approve`, which lives inside a PowerShell command this work does not change; and no trigger is at CONFIRM today, so nothing proposes anything yet |
 | `triggers enable/disable/promote/demote/run/schedule-command` | **no** | the owner's decision at a terminal; the page shows the command to type |
-| `cost`, `usage`, `metrics` | later, read-only | counts only, the same text the commands print |
-| `health` | the set-aside marks only, read-only | running smoke tests runs capabilities: a terminal command |
+| `cost`, `usage`, `metrics` | yes, read-only (built in deliverable 6) | the Reports view: each command as typed with no options (its arguments built by its own `register`), counts only; `metrics --record` is never run from the page |
+| `health` | `--list` only, read-only (deliverable 6) | the Reports view shows what is set aside; running the smoke tests runs capabilities: a terminal command |
 | `memory` | "what do you remember" works as a request; forgetting a fact: no | deletion stays at the terminal |
 | `secrets` | **no** | a credential is never typed into a browser |
 | `purge`, `forget`, `store`, `import` | **no** | data lifecycle and keys: the owner's terminal |
@@ -317,3 +321,80 @@ and the header token (5); no trigger enabling, no file picker, no `--yes`, no br
 surface, every dispatch asked on screen and "always" requests declined (`HEARD`); the command is
 `vesper ui`, a subcommand, accepting that an unquoted `vesper ui <words>` stops being a request
 (0 of 359 live requests began with "ui").
+
+## Refinements on branch `ui-polish` (2026-10-08, the owner's three-part brief)
+
+Three refinements to the built page, not a rebuild; each is a deliverable of its own, measured
+before it was called done. The branch starts from `origin/main` at `708b2ab` (which held only
+deliverables 0-2 of this work, PR #29) and first merges `origin/ui-frontend` (deliverables 3-6)
+and `origin/local-models` at `8943da4` (the selectable-model contract, agreed with that
+session; not on `main` yet).
+
+### 7. A model picker in the prompt box
+
+A list beside the text box: **Automatic** (no pick: vesper's own order, exactly as before) or
+one of the models `core/model_registry.selectable` returns. The contract is the local-models
+session's (its decision record, decision 3), agreed by message before either side wrote code:
+
+- **The list is the server's**, `GET /api/model-choices` (`views.model_choices`:
+  `selectable(has_secret=vault.has, offline=network.offline_now())`, no network, no model
+  loaded), read when the page opens and again whenever the picker is about to be used (pointer
+  over it, focus, the window refocused), so a newly pinned model, a key just stored or a lost
+  network shows without a reload. **The page names no model** (tested): a new local model
+  appears with nothing to edit here. An unavailable one is listed, disabled, with its reason.
+- **The pick travels in the request**: `POST /api/request {..., model}`. `App.submit` keeps it
+  only if it is an id `selectable()` knows (else 400, nothing runs) and passes it as
+  `run_in_session(..., model=)`; "automatic" or nothing is no pick. **Whether the pick can
+  answer this request is the request path's to say, traced**: the egress gate is unchanged (a
+  hosted pick for a personal request ends `blocked` and says so), offline a hosted pick is
+  refused, and the pick narrows only who writes a model's answer (no fallback, never cached);
+  tools, the gate and the interpreter are untouched. `decision_detail.model_choice` records it.
+- **It stays until changed**, because it is always in view (the warm colour marks a pick) and a
+  turn made with it says "your pick: ...". Kept for the tab (`sessionStorage`), not across
+  browsers. Why not one question only: the owner's words were "choose which model answers a
+  specific question"; resetting after each question would make asking a model several things in
+  a row a click per question, and a forgotten pick fails safe (the gate still decides what
+  leaves, and the footer names the model that answered).
+- **Spoken requests follow the same picker** (`ui_voice` is a pickable entry point): the page
+  tells the server its pick (`POST /api/voice/model`) on load and on every change, and
+  `App.run_heard` passes it. One server, one spoken pick: with two pages open, the last one to
+  change it decides.
+- **Not reached by the pick**: the corner pill's quick box (decision 8; vesper's own order),
+  `:ask` and `:compare` (the terminal's own commands, unchanged).
+
+### 8. The corner pill and its quick box
+
+A page cannot float above other applications, and once vesper has acted in one, the tab is out
+of sight. So `vesper ui` shows a **native pill** (`cli/pill.py`), the same kind of window as
+`vesper voice`'s indicator (`cli/indicator.py`, **unchanged**: the new module reads only its
+colours): Tk, always on top, **never activated** (`WS_EX_NOACTIVATE`, so clicks and keys stay
+with the person's application), bottom-right, one pill-height above where the voice indicator
+sits, draggable. It says Ready / Listening (the page's microphone) / Working: <words> / a
+question waiting (red, the plan in a few words) / what just finished.
+
+- **It is a listener on the page's own event stream** (`EventHub.subscribe`): no second
+  pipeline. It therefore counts as somebody there to ask, which it is.
+- **Clicking it opens the quick box**: a line to type in. On Enter it **gives the keyboard back
+  to the application that was in front before sending** (that is what `ui.click`, `ui.type_text`
+  and the screen route act on), then calls `App.submit({"text": ...}, entry_point="ui")`: the
+  page's own call, the same session thread, `run_request`, gate and trace. Colon commands stay
+  on the page.
+- **A question is answered exactly as on the page**: the box shows the gate's plan row for row
+  (`question_view` mirrors `app.js`'s sheet, the same values sent), with the page's buttons, in
+  a window that is never activated, so the application stays in front while the person decides.
+  The answer goes to `EventHub.answer`; the first window to answer settles it and the other's
+  copy closes. Only an explicit "Go ahead" approves: there is no keyboard shortcut for it. A
+  `compare` question (blind answers) is left to the page.
+- **Same entry point, `ui`**: the box is the same surface (a window on this machine that may
+  confirm what always asks). A separate entry point would mean a new `SURFACES` row and every
+  list of a person's entry points for what is, to the gate, the same surface; the cost is that
+  the trace cannot tell the box from the page.
+- **On by default, `vesper ui --no-pill` to go without**; if Tk cannot start, the page carries on
+  and says so. `vesper ui` runs it on the main thread (Tk's); Ctrl+C closes the pill, then stops
+  the server. **Enter is polled on a side thread, never read with a blocking call** (measured: a
+  thread still blocked reading the console at shutdown crashed `vesper ui` on its way out);
+  `--no-pill` keeps the old loop exactly.
+
+### 9. The sky's colours and sizes
+
+Pending the owner's reference image (the brief: match it by eye, side by side, never a guess).

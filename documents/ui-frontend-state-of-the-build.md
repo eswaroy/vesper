@@ -4,17 +4,25 @@
 clock) from `origin/main` at `ab39439` (the merge of `phase-6`, PR #28). Why this work exists,
 what it pulls forward from Phase 10 and what it does not: `documents/ui-frontend-decision.md`.*
 
+*From 2026-10-08 the same handover runs branch **`ui-polish`**: three refinements the owner asked
+for (a model picker, a corner pill over other applications, the sky's colours), branched from
+`origin/main` at `708b2ab`, which held only deliverables 0-2 of this work. Sections 4.8 on.*
+
 ## 1. State
 
 | Deliverable | State | Commit |
 |---|---|---|
 | 0. Decision record and inventory | done | `d5fc9fa` |
 | 1. Entry points `ui` and `ui_voice`, their surfaces, every list of a person's entry points | done | `d17873b` |
-| 2. The server, `vesper ui`, the session thread, the display-driven renderer | done | (this commit) |
-| 3. The motion page (spiral, prompt box), measured frame rate | | |
-| 4. The colon commands' views: undo, why, ratings, briefing, models, gaps, jobs, triggers | | |
-| 5. Voice through the page | | |
-| 6. Compare and `:ask` | | |
+| 2. The server, `vesper ui`, the session thread, the display-driven renderer | done | `0124108` |
+| 3. The motion page (spiral, prompt box), measured frame rate | done | `0baa0d9` |
+| 4. The colon commands' views: undo, why, ratings, briefing, models, gaps, jobs, triggers | done | `5a83390` |
+| 5. Voice through the page | done | `924df2f` |
+| 6. `:ask`, `:compare`, the reports, the closing review and handover | done | `65cbfb3` |
+| **ui-polish** P0. Merge `ui-frontend` (3-6) and `local-models` at `8943da4` | done | `725ea80`, `4df24b7` |
+| ui-polish 4.2. The model picker in the prompt box | done | `1005b22` |
+| ui-polish 4.3. The corner pill and its quick box | done | (this commit) |
+| ui-polish 4.1. The sky's colours and sizes | waiting for the owner's reference image | - |
 
 ## 2. Baseline, before any code (2026-10-04, on AC power, 74%)
 
@@ -104,7 +112,7 @@ line for line apart from latency (resolve p95 0.91 -> 0.92 ms); the parity check
   approves; anything else declines) and `PageChooser` (an index into the top three, never a
   bool).
 - **`server.py`**: `App` (the calls, socket-free) and `PageServer` (`ThreadingHTTPServer` on
-  127.0.0.1, port 0 unless `--port`). Routes: the page and `/static/*` (a fixed list read once,
+  127.0.0.1; from deliverable 5 port 47613 by default, see 4.5). Routes: the page and `/static/*` (a fixed list read once,
   content types by suffix: `mimetypes` reads the registry on Windows and can call a script
   `text/plain`), `/api/launch`, `/api/events` (one JSON object per line, a ping every 15 s),
   `/api/state`, `/api/request`, `/api/answer`. Every response carries a strict
@@ -167,8 +175,335 @@ loosened, to be re-run on AC. `vesper eval` identical to the baseline apart from
 (battery: resolve p50 2.53 ms). The parity check differs from the baseline in exactly the two
 accepted places (`--help` gains `ui`; `vesper ui --help`).
 
+### 4.3 The motion: the sky (deliverable 3)
+
+`api/static/spiral.js`, loaded before the page's own script: **concentric spiral arms of small
+points of light** (four arms winding 6.6 radians from the core to the edge, 20,000 points plus
+420 large faint ones for the haze between them, a crowded bright core, a scattering of field
+stars), **turning slowly with inner arms faster than outer ones** (about 40 s a turn near the
+core, two minutes further out), each point twinkling on its own rhythm, **warm near the core and
+cool towards the edges**; light adds up (additive blending). A soft core glow is painted once by
+CSS underneath. A seeded generator gives the same sky every time. WebGL point sprites in one
+draw call, written by hand (no library); a 2D canvas when WebGL is unavailable; **a still
+picture under `prefers-reduced-motion`**; nothing drawn while the tab is hidden. It brightens and
+turns a little faster while a request is running. It reads nothing and sends nothing (tested).
+Clicking "vesper" in the corner shows the measured frame rate, the slowest 5% of frames and the
+renderer, on the person's own machine.
+
+**Measured on this laptop** (headless Chrome with a throwaway profile, real time, the page's own
+frame-time meter; **on battery, 37-25%**, so CPU figures are upper bounds). WebGL ran on the
+**real GPU** (ANGLE, Intel Iris Xe, Direct3D 11), not a software renderer.
+
+| Condition | Frames | CPU of all Chrome processes |
+|---|---|---|
+| About:blank (Chrome's own floor here) | - | 0.50 cores |
+| The page, motion off (reduced motion) | - | 0.44-0.51 cores: nothing above the floor |
+| First version: 60 fps, glass blur on the cards | **60 fps, p95 16.9 ms** (1366x768 and 1920x1080 alike) | 1.16-1.19 cores |
+| Without the blur, 30 fps | 30 fps, p95 33.5 ms | 0.80 cores |
+| **As committed**: WebGL, 30 fps, no blur | **30 fps, p95 33.5 ms, 20,420 points** | **0.82-0.86 cores: ~0.3-0.36 above the floor** |
+| 2D fallback, first version (colour string per point) | 30 fps | 1.41 cores |
+| **As committed**: 2D fallback (colours computed once, 1,000 points) | 30 fps, p95 33.4 ms | 1.03 cores: ~0.53 above the floor |
+
+What the measurements changed: the cards' `backdrop-filter: blur()` re-blurred everything
+behind them on every frame of the sky (about a quarter of a core): removed, the cards made a
+little more opaque instead. The motion is slow enough that **30 frames a second look as smooth
+as 60**: capped at 30, and **15 while the window is not the one in use** (still moving, half the
+cost). The 2D fallback built a colour string per point per frame: colours are now worked out
+once.
+
+Not measured: a real (non-headless) window, which composites to the screen instead of off it.
+The CPU figures above are headless and on battery; on AC and in a window they should be lower,
+and the readout under "vesper" shows the person's own numbers.
+
+### 4.4 The prompt's colon commands, as views (deliverable 4)
+
+`api/views.py` and `api/static/views.js`. **Each view runs the terminal's own code** and shows
+what it prints or returns, so the page and the prompt cannot disagree:
+
+| Colon command | The page | Code it runs | Where |
+|---|---|---|---|
+| `:undo`, `:undo list`, `:undo N` | the Undo view (the numbered list, an Undo button per row), a per-request "undo" on any result with changes, or typed | `cli/undo.undo_operations` with `entry_point="ui"`: its own plan text is put to the page as the question (**Undo these changes / No, focus on No**), its own trace row | session thread |
+| `:why [id]` | "why" on every result, or typed | `cli/trace.print_explanation`: stored columns only | the server's thread (its own read-only connection, after a writer flush) |
+| `:good`, `:bad` | "good" / "bad" on every result (**that** request, not "the last") | `TraceWriter.record_feedback` | session thread |
+| `:briefing` | the Briefing view; **shown once when the page opens** unless quiet, as the prompt and tray do | `cli/briefing.gather` / `render` / `mark_given` with the session's own stores | the server's thread |
+| `:models` | the Models view | `cli/models.print_models` (key names and presence only) | the server's thread |
+| `:gaps` | the Wish list view, **only when opened** (it shows request text) | `cli/gaps.build_report` / `render` | session thread |
+| `:help` | the Help view | (the page's own text) | - |
+| `vesper jobs` | the Jobs view: state, a progress bar from the job row, age, trace, **Cancel** (pending at once, running at its next check) | `JobStore.recent` / `cancel` | the server's thread |
+| `vesper triggers` | the Triggers view: the kill switch (**Pause every trigger / Resume**, the same `PAUSED` file), each trigger's state, and **the exact command to type** to enable or disable one | `load_triggers`, `TriggerStore` | the server's thread |
+
+Typed colon commands go to these views and never to `run_request`, as at the prompt. `:ask` and
+`:compare` say they are not in the page yet (deliverable 6). Things that touch the session's undo
+journal or trace store connection run on the session thread; the rest answers even while a
+request waits at the gate (tested). **No view or route enables, disables, promotes or demotes a
+trigger, or approves a proposal** (tested by reading the server's source); approving is
+deferred (decision record, inventory).
+
+Tests (`tests/test_ui_views.py`, 9, `VESPER_HOME` a temporary folder and the vault an in-memory
+fake for every one): why reads the stored row (`ENTRY    ui`); a rating lands on that request's
+row and bad ones are refused; the undo list in the prompt's words; **undo shows its plan, a No
+puts nothing back, a yes does** ("Undid 1 of 1 change(s).") and undo by trace; jobs listed and
+cancelled in the queue itself; triggers shown with the command to type, the kill switch moves,
+nothing else does; briefing, models and the wish list are the commands' own words; a view
+answers while a request waits at the gate.
+
+**End to end in a real browser** (headless Chrome driven through its DevTools protocol, a
+throwaway profile, the real `vesper ui` on a scratch home): a typed request ran; a folder
+request put the gate on the page, Go ahead was clicked and the folder made; `:undo list`
+showed it; the request's own "undo" showed the plan and, on yes, put the folder back; "why"
+showed the stored explanation; Jobs, Triggers, Briefing, Models and Help rendered; the kill
+switch wrote and removed the real `PAUSED` file; **no JavaScript exception**. It found two
+defects, both fixed: undo's printed output arrived as an event with no request and made an
+empty card (console events without a request id are now ignored: the question and the notice
+carry it), and the jobs view's progress bar shared the header's class name `.bar`, which shrank
+the header to 70 px (renamed `.progress`).
+
+**Numbers at commit** (back on AC power, 41%): pytest **3133 passed, 4 skipped, 0 failed** (10
+new); `test_classification_fits_the_stage_4_budget`, which failed on battery at deliverables 2
+and 3, **passes on AC**, as the battery explanation said. `vesper eval` identical to the
+baseline apart from latency; the parity check identical to deliverable 2's; 50 specs and 7
+triggers valid.
+
+### 4.5 Voice through the page (deliverable 5)
+
+**In the page** (`static/voice.js`, `static/voice-worklet.js`): the microphone button appears
+only when voice can run here (the pinned speech-to-text files and faster-whisper; checked once
+when `vesper ui` starts, since it hashes 145 MB). Pressing it asks the server to start a
+conversation; once the server says it is listening, the page asks for the microphone **with the
+browser's echo cancellation, noise suppression and gain off**, turns it into 80 ms blocks of
+16 kHz 16-bit samples in an AudioWorklet (the AudioContext itself runs at 16 kHz; another rate
+is averaged down), and posts two blocks at a time, in order, **to `/api/voice/audio` on
+127.0.0.1, nowhere else**. The browser's own speech recognition and speech synthesis are never
+used (tested: no file of the page names them). Pressing the button again, "go to sleep", or two
+quiet minutes turn the microphone off (the tracks are stopped). The transcript shows what was
+heard (with its confidence) and what vesper says; voice tasks still going get Wait / Continue /
+Cancel. A "Speak replies" switch (off by default) has vesper's lines said aloud by Windows' own
+local SAPI voice.
+
+**On the server** (`api/voice.py`): `PageMicrophone` (the page's blocks as 80 ms frames in a
+bounded queue in memory; a listener that falls behind drops blocks, none is kept),
+`PageConversation` (a subclass of `core/conversation.Conversation` that starts awake, because
+**the click is the wake word**, and turns the page's microphone off when it sleeps; no wake-word
+model runs), `TaskRunner` with one worker and the rule splitter, as in the tray, whose steps
+are `App.run_heard`: a `ui_voice` request on the session thread, its gate on the page with the
+heard words (**every dispatch asks; what always asks is declined unasked and offered back to
+type**), a low-confidence transcription read back first as a Yes/No on the page. **The module
+imports nothing and calls nothing that reaches a file or a network** (tested from its code with
+`ast`). `core/conversation.py` and `core/voice.py` are unchanged.
+
+**Two decisions made while building** (recorded in the decision record):
+
+- **Port 47613 by default**: a browser keeps a page's microphone permission per origin, and an
+  origin includes its port, so a new port each run would ask for the microphone each run. A
+  taken port falls back to one the system picks (said in the terminal); the token is still new
+  each run.
+- **The microphone is muted only while vesper's voice is actually coming out of the speakers**
+  ("Speak replies" on). The conversation's own muting (for `vesper voice`, which always speaks)
+  dropped the person's next words for 0.35 s after every line shown, even with nothing said
+  aloud; found by the tests, the page mutes in `PageMicrophone` instead.
+
+Tests (`tests/test_ui_voice.py`, 8, no microphone, speaker or browser: synthetic blocks and a
+fake transcriber, every outgoing socket refused): frames in memory, bounded, nothing after close;
+audio refused unless listening, and over 64 KB a post; **a spoken request is heard here, shown,
+asked even where typed it would not be, run as `ui_voice` (surface `heard`), "go to sleep" turns
+the microphone off, and no socket was opened**; a shaky transcription is read back and a No runs
+nothing; what always asks is never run from speech and is offered back to type; voice says what
+is missing when it cannot run; the page captures for this machine only.
+
+**Live in a real browser** (headless Chrome, a throwaway profile, its fake microphone playing a
+WAV that Windows' SAPI voice spoke, the real `vesper ui` and the real pinned faster-whisper on a
+scratch home, the DevTools Network domain recording every request): the button lit 1.2-3.0 s
+after the press (the model loads on the first one); **heard "Extract the text from report.pdf."
+at 0.86**, 6.7-10.3 s after the press (1.5 s of leading silence, 2.4 s of speech, 0.8 s to end
+the utterance, then transcription, on AC); the page showed "I heard: ..." with the plan, Go
+ahead was clicked, the request ran as `ui_voice`; the microphone went off; **every request the
+page made went to 127.0.0.1** (56-92 audio posts per run); no JavaScript exception; **4 runs, all
+passed**. A first run without leading silence heard "Text from report.pdf": Chrome's fake
+microphone starts playing as capture starts, before the audio graph is connected (a harness
+artefact: a person speaks after the light comes on); the request was still shown as heard
+before anything ran, which is the protection working.
+
+**Numbers at commit** (battery, 49%): pytest **3142 passed, 4 skipped, 0 failed** (9 new);
+`vesper eval` identical to the baseline apart from latency; the parity check identical to
+deliverable 2's except `vesper ui --help`'s own `--port` line; the non-voice browser run (4.4)
+passed again with no JavaScript exception; 50 specs and 7 triggers valid.
+
+### 4.6 `:ask`, `:compare` and the reports (deliverable 6)
+
+- **`:ask <question>`** (`views.ask`): `orchestrator.ask` with the shell's provider order
+  (`DEFAULT_ORDER`), its exploring policy and the session's shadow runner and HTTP client, the
+  egress gate in the provider path as everywhere; the answer streams into an ordinary turn
+  (marked "asked a model directly"); entry point `ui`. `present.asked` says what
+  `cli/ask.run_ask` says for answered, blocked, cancelled and failed.
+- **`:compare <question>`** (`views.compare`): `cli/compare.compare_in_session` itself. Its
+  `read` is the page: the blind answers it printed become the question (A, B, About the same,
+  Skip; Escape skips), the pick is recorded exactly as at the prompt
+  (`implicit_signals.compare`), and who said what is shown afterwards.
+- **Reports** (`views.report`, the Reports view): `vesper cost`, `vesper usage`, `vesper metrics`
+  and `vesper health --list`, each built by the command's own `register` and run as typed with no
+  options, their text shown as printed. Counts only. `metrics --record` and running the smoke
+  tests stay at the terminal.
+- A model answer's footer no longer repeats the trace id (the page shows it beside the footer).
+
+Tests (4 more in `tests/test_ui_views.py`, `orchestrator.ask` replaced by a fake, nothing sent):
+`:ask` streams and presents (one trace id, the whole provider order, entry point `ui`); a compare
+shows the answers blind, records the pick and reveals; a skipped compare records nothing; each
+report is its command's text and nothing is recorded.
+
+**Live in a real browser** (headless Chrome, scratch home, the owner's free keys, three public
+questions): a typed question went to a model and streamed, first text on the page at 4.2 s (the
+session's first model call; Gemini's own first word 1.1 s), done at 4.6 s; `:ask` first text at
+1.2 s, done at 1.4 s; `:compare` showed A and B blind, "A" was picked, the reveal named
+gpt-oss-120b, recorded in the scratch store (never the owner's); no JavaScript exception.
+
+**Numbers at commit** (battery, 45%): pytest **3145 passed, 1 failed, 4 skipped** (the one
+failure is the known battery timing case `test_classification_fits_the_stage_4_budget`, 14.1 ms
+against 10, which passed on AC at deliverable 4; not loosened). `vesper eval` identical to the
+baseline apart from latency; 50 specs and 7 triggers valid; the browser run (4.4, with Reports)
+passed with no JavaScript exception. **The parity check, baseline against this commit**,
+differs in exactly the two accepted places (`--help` gains `ui`; `vesper ui --help`); the
+normaliser now absorbs the padding of right-aligned timings (a slower `:why` stage had shifted
+one space).
+
+### 4.7 The inventory, as built
+
+Every row of the decision record's inventory, and where it is. **Nothing is left out silently**:
+what is not on the page says why.
+
+| Inventory row | On the page | Where |
+|---|---|---|
+| All 50 capabilities (42 reachable by a request, 8 step-only) | yes: a typed or spoken request, the same `run_request`; step-only ones inside their composites, whose mid-chain gates the page shows | the prompt box, voice; `present.py` |
+| The 15 output displays | yes: one renderer each, none per capability (tested) | `app.js` `DISPLAYS`, `present._field` |
+| Every request outcome the terminal reports | yes: the terminal's words (tested against `_report`) | `present.present`, `app.js` `KINDS` |
+| The confirmation gate | yes: reasons and every row as `print_gate` prints them, focus on No, Escape is No; **no "remember this" anywhere** | the question sheet |
+| The top-three pick | yes | the question sheet |
+| `--dry-run`, `--fresh`, `--offline`, `--out` | yes: the options row | the prompt box |
+| `vesper ask --provider` (choosing the model) | yes, for every question on the page (ui-polish 4.2): the picker, from `model_registry.selectable` | the prompt box |
+| `--yes` | **no**: the page can always ask; pre-approval is for scripts | - |
+| `:undo`, `:undo list`, `:undo N` | yes, plus "undo" on each result with changes | Undo view |
+| `:why` | yes, plus "why" on each result | Why view |
+| `:good`, `:bad` | yes, on each result (that request) | the result's actions |
+| `:gaps` | yes, only when opened | Wish list view |
+| `:models` | yes | Models view |
+| `:briefing` | yes, and once when the page opens unless quiet | Briefing view |
+| `:ask`, `:compare` | yes | typed; the compare question; Compare view |
+| `:help` | yes | Help view |
+| `:exit` | no: close the tab; Ctrl+C in the terminal | - |
+| `vesper jobs` (list, progress, cancel) | yes: cancel reaches the queue and the sandbox | Jobs view |
+| `vesper triggers` (list, runs) | yes, read-only | Triggers view |
+| `vesper triggers pause` / `resume` | yes: the kill-switch file | Triggers view |
+| `vesper triggers enable/disable/promote/demote/run/schedule-command` | **no**: shown as the command to type (the owner's rule: never easier than a terminal) | Triggers view |
+| `vesper triggers approve` | **deferred**: a second copy of `cli/triggers._approve` would be needed, and no trigger proposes anything today; the page shows the command | Triggers view |
+| `vesper cost`, `usage`, `metrics` | yes, read-only | Reports view |
+| `vesper health` | `--list` only (what is set aside); running smoke tests stays at a terminal | Reports view |
+| `vesper memory` | "what do you remember" is a request (a rule); forgetting a fact stays at a terminal (a deletion) | the prompt box |
+| `vesper secrets`, `purge`, `forget`, `store`, `import` | **no**: credentials and the data lifecycle stay at the terminal | - |
+| `vesper eval`, `replay`, `holdout`, `analyze`, `triage`, `cache`, `capabilities` | **no**: measurement instruments; the held-out slice is never shown in any UI | - |
+| `vesper corpus`, `conversations`, `calendar`, `ocr`, `office` | **no**: configuration and indexing, owner decisions at a terminal | - |
+| `vesper voice` setup/check/tune/bench, `tray`, `shell` | **no**: other front doors and their setup | - |
+| Voice control phrases (wait, continue, cancel, status, sleep, briefing, "all") | yes: spoken, by the same rules; Wait/Continue/Cancel buttons on voice tasks | voice, the task strip |
+| Speaking replies aloud | yes, a switch (off by default), local SAPI only | options |
+| A file picker | **no**: browsers hide real paths; files are named in words | - |
+| Phone, LAN, Tailscale access | **no**: 127.0.0.1 only; Phase 10's separate decision | - |
+
+### 4.8 Branch `ui-polish` and its two merges (2026-10-08)
+
+The owner's brief said `origin/main` already held all of this work; it held deliverables 0-2
+(PR #29 at `838f57b`), merged before 3-6 were pushed. `ui-polish` was made from `origin/main` at
+`708b2ab` and merged `origin/ui-frontend` (`725ea80`; one conflict, CLAUDE.md: this work's
+longer bullet kept beside main's local-models bullet) and then `origin/local-models` at
+`8943da4` (`4df24b7`), whose deliverable 3 is the picker's contract; that session (working in
+its own worktree, `../vesper-local-models`) agreed to the merge by message and never rewrites
+pushed commits. Full suite after each merge (AC): 3165 passed, 4 skipped; then 3186 passed, 4
+skipped. **Parity**: `origin/main` against the first merge differs only in `vesper ui --help`'s
+port line (deliverable 5's 47613); the second merge changes nothing in it.
+
+### 4.9 The model picker (ui-polish refinement 4.2)
+
+Decision 7 in the record. A list in the prompt box, left of the text: **Automatic** first (no
+pick), then every entry of `core/model_registry.selectable` with its label; one that cannot be
+used is listed, disabled, with its reason ("no key stored: ...", "vesper is offline", "its files
+are not in models/..."). A pick is shown in the warm colour, its title says that model answers
+and no other does, and each turn made with it carries a chip "your pick: <label>". Server:
+`GET /api/model-choices` (`views.model_choices`), `POST /api/request` reads `model` through
+`server.picked_model` (an id `selectable()` knows, else 400 and nothing runs; "automatic" or
+nothing is no pick) and passes it to `run_in_session(..., model=)`; `POST /api/voice/model` sets
+the pick for spoken requests (`App.heard_model`, used by `run_heard`). The page holds no model
+id (tested: a model pinned tomorrow appears with nothing to edit here).
+
+**Measured live** (scratch home, headless Chrome, the real free providers, NORMAL questions; on
+AC). The picker listed Automatic, Gemini, Groq, and the three local models disabled ("its files
+are not in models/...": a scratch home has none).
+
+| Request | Pick | Outcome | Provider attempts (the request's child rows) | `decision_detail.model_choice` |
+|---|---|---|---|---|
+| "in one sentence, what does a compiler do?" | GPT-OSS 120B (Groq) | answered, 0.5 s | **groq only** | `{picked: groq, by: person, route: model}` |
+| "my doctor says my cholesterol is high, what should I eat?" | GPT-OSS 120B (Groq) | **blocked**, nothing sent: "request is HIGH (personal:health); groq accepts NORMAL; you picked GPT-OSS 120B (Groq, free tier): pick a model on this machine, or let vesper choose" | none | `{picked: groq, ...}` |
+| "in one sentence, what does a linker do?" | Automatic | answered | gemini (timed out), then groq | none |
+
+The first row is the evidence the pick is honoured rather than coincidental: with Automatic the
+ladder asks Gemini first (third row: it did, and failed over); with the pick, Gemini was never
+asked. The turn's footer names the model that answered (`groq/openai/gpt-oss-120b`). No
+JavaScript exception. Tests: `tests/test_ui_models.py` (7: automatic is no pick, only a known id
+is one, the pick reaches `run_request` with its entry point, a wrong pick runs nothing, spoken
+requests follow the picker, the list with and without keys and network, the page names no
+model, the route behind the token) and one end-to-end test in `test_ui_server.py` (the real
+`run_request`: the pick lands in the request's own trace row).
+
+### 4.10 The corner pill and its quick box (ui-polish refinement 4.3)
+
+Decision 8 in the record. `cli/pill.py`: `PillModel` (what the pill says, from the page's
+events), `question_view` (a question as the page's sheet shows it: the same words, buttons and
+values), `Followed` (the request the box sent: its words, streamed answer and result) are pure
+and tested; `Pill` is the Tk window. `vesper ui` subscribes it to the hub and runs it on the main
+thread (`cli/ui._run_pill`); `--no-pill` keeps the old terminal loop exactly. Placement: bottom
+right, one pill-height above `vesper voice`'s indicator (both can run), draggable.
+`cli/indicator.py` is not changed (its colours are imported).
+
+**Measured live, with real input** (`SendInput` mouse and keys, on a scratch home, the page
+open in headless Chrome at the same time; a throwaway Tk window as "another application"; the
+script refuses to type unless the foreground window is the box; AC power; run twice, the second
+after the fixes below, both all-pass):
+
+| Check | Result |
+|---|---|
+| Pill visible over the other application while that application has the focus | yes: `IsWindowVisible`, `WS_EX_TOPMOST`, `WS_EX_NOACTIVATE` set; screenshot |
+| A real click on the pill | the box opens and has the keyboard (foreground = the box) |
+| Typed into the box, Enter | **the keyboard is back in the other application before the request runs** |
+| The gate | shown in the box (row for row) **and** on the page, the same question; the other application still in front while asked |
+| Folder before "Go ahead" | not made |
+| A real click on "Go ahead" in the box | the other application stays in front (the box is never activated); the folder is made; the page's copy of the question closes |
+| The request's trace row | `entry_point = ui`, executed `fs.make_folder`, gate `{answer: approved, surface: window, required: true}`: the page's own gate, not a shortcut |
+| Stray keys | none: the other application's text is unchanged |
+| JavaScript exceptions on the page | none |
+
+**Idle cost** (`vesper ui --no-browser`, 60 s idle after loading, the whole process tree, psutil,
+AC): with the pill **0.96% and 0.99%** of one core, without **0.78%**: about 0.2% of a core for
+the pill (it reads the event stream every 100 ms and redraws only on a change).
+
+**Ctrl+C in a real console** (a hidden console of its own, `GenerateConsoleCtrlEvent`): the
+first version **crashed on the way out** (exit 0xC0000005, after printing "vesper ui
+stopped.") whenever its Enter-reading side thread was still blocked in a console or pipe read at
+shutdown; the pill alone exited cleanly, as did every run with stdin from NUL. Enter is now
+polled (`msvcrt.kbhit`, never a blocking read) and nothing is read when stdin is not a console:
+**exit 0 in 0.5-0.7 s, 4 of 4 runs** (3 with a console, 1 with NUL). Note on the harness: a
+synthetic Ctrl+C does not abort a blocking console read as a key press does, so `--no-pill`'s
+unchanged loop (main thread in `input()`) cannot be stopped that way here; with stdin from NUL
+it stopped in 0.5-0.6 s, exit 0.
+
+**Fixed with the owner's yes (2026-10-08)**: `cli/indicator.Indicator._redraw` called `label(self.state, self.tasks, self.app)` without `self.detail`, so `vesper voice`'s pill never showed the "Confirm: <plan>" that `set_state("confirming", plan)` passes it, nor turned red (the red needs that text too): it stayed on the previous state. Now `detail=self.detail`; `tests/test_conversation.py::test_the_pill_shows_the_plan_it_was_given` fails without it. The CLAUDE.md line "`Indicator.set_state`'s `detail` is finally used" (2026-10-03) was true of `_set`, not of what was drawn.
+
 ## 5. Mistakes and the guard each now has
 
+- **`vesper ui` with the pill crashed on Ctrl+C** (0xC0000005 after "vesper ui stopped."): the
+  Enter loop, moved to a side thread so Tk could have the main one, was still blocked in a
+  console read at shutdown. Found only by stopping it in a real console, which no earlier
+  deliverable did (they ended the process). Guard: Enter is polled; the handover's Ctrl+C check
+  (4.10) is part of any change to `vesper ui`'s threads.
+- **A heredoc edit wrote a real carriage return and line feed into a test** (`"\r"` in a
+  Python string inside a shell heredoc), the exact mistake the owner's memory note describes.
+  Caught by reading the line back; repaired with `chr()`. Guard: the note, and a control
+  character scan before staging.
 - **A scratch home holds a junction to the real `tools/`** (3 GB: LibreOffice, the models,
   llama.cpp). The first draft of the parity script ended each run with `rm -rf` on the scratch
   home; it was caught before it ran a second time, the junction removed with `rmdir` (which
@@ -180,6 +515,22 @@ accepted places (`--help` gains `ui`; `vesper ui --help`).
   profile.
 - **The decision record said "cookie"**; building it showed cookies on 127.0.0.1 are shared by
   every port. Corrected in the record (decision 5) before any cookie code existed.
+- **A test of `:models` asked the real Credential Manager which keys exist** (names and
+  presence only, read-only, no value): the conftest guard covers only the trace store's key, and
+  `print_models` falls back to the real vault. Guard: `tests/test_ui_views.py` hands every vault
+  lookup the in-memory fake (`fakes.vault_with_keys`) and points `VESPER_HOME` at a temporary
+  folder for every test.
+- **The first draft of section 8's start prompt named the repository by its absolute path
+  under the owner's user folder**, which the repository's own rule forbids (a user name in a
+  committed file). `tests/test_precommit_user_paths.py` caught it in the full suite before the
+  commit (the pre-commit hook would have refused it too); the prompt now says "the vesper
+  repository on the owner's laptop".
+- **A live voice run seemed to stop after the question**: it had not. The page's curly quotes,
+  printed in the console's cp1252, are not UTF-8, and `grep` then treated the rest of the output
+  as binary and printed nothing more. Guard: `grep -a` on any output that holds the page's text.
+- **A shared class name broke the header** (`.bar` for both the header and a progress bar),
+  found only by looking at the page in a browser, not by any unit test. Guard: the end-to-end
+  browser run (section 4.4) is part of each page deliverable's check.
 
 ## 6. What only the owner can do
 
@@ -187,7 +538,47 @@ accepted places (`--help` gains `ui`; `vesper ui --help`).
   be read in. It opens your default browser on a one-time address; Enter in the terminal gives
   another; Ctrl+C stops it. Everything so far was checked on a scratch home and in a headless
   browser, never on your store or in your browser profile.
+- **Talk to it with your own microphone and voice**: the microphone button, then speak. The
+  browser asks once for the microphone (kept for port 47613). Only your room, your microphone and
+  your voice can say whether the page hears you as well as `vesper voice` does: the live check
+  used Windows' synthetic voice through Chrome's fake microphone. If it hears you poorly,
+  `vesper voice tune` sets the speech level both use.
+
+- **Decide whether `ui-polish` merges into `main`** (it carries `ui-frontend`'s deliverables 3-6
+  and local-models up to `8943da4` with it). Nothing here merges it.
+- **Paste the reference image for the sky** (ui-polish 4.1): the colours are matched against it
+  side by side, never guessed.
+- **Approving a trigger's proposal from the page** is deferred (4.7). If a trigger is ever
+  promoted to CONFIRM and approving from the page is wanted, say so: it means one shared approve
+  function that `vesper triggers approve` and the page both call.
 
 ## 7. What comes next
 
-Deliverable 3: the motion page (the spiral), its frame rate measured on this machine.
+Nothing is left of the owner's request on this branch. Open, in order of value:
+
+1. **The owner's own session with the page**: real voice through their microphone (6), and
+   anything that reads wrongly on their screen; the browser readout under "vesper" gives the
+   frame rate on their machine, which a headless measurement can only bound.
+2. **The sky's cost in a real window**: the 0.3-core figure is headless and on battery (4.3);
+   a real window composites differently. Measure with the page's own readout if it matters.
+3. **Approve from the page** (6), if a trigger is promoted to CONFIRM.
+
+## 8. Start a new session from this file
+
+Paste this to begin:
+
+> You are continuing vesper's local web front end, branch `ui-polish` of the vesper
+> repository on the owner's laptop (GitHub `eswaroy/vesper`; `ui-frontend` holds the first six
+> deliverables, `ui-polish` the refinements from 2026-10-08). Read `CLAUDE.md` in full, load
+> `vesper-guardrails`, then read `documents/ui-frontend-decision.md` and
+> `documents/ui-frontend-state-of-the-build.md` (this file) before touching anything.
+> **PowerShell behaviour must not change**: re-run the parity check of section 2 on a fresh
+> scratch home after every commit, and never edit `cli/main.py`'s dispatch, `cli/shell.py`,
+> `cli/overlay.py` or `cli/indicator.py`'s `Indicator` (the voice pill) without asking the
+> owner. The page is 127.0.0.1 only; never bind elsewhere,
+> never make enabling a trigger easier than typing it, never add a "remember this
+> confirmation", never use the browser's speech APIs. Commit only as
+> `eswaroy <rangaeswar890@gmail.com>`, explicit paths, no Co-Authored-By, never the owner's four
+> untracked items. Tests of the page: `tests/test_ui_*.py`; a browser check is headless Chrome
+> with a throwaway profile, driven through the DevTools protocol, against a scratch home.
+> Check every date against `date`.
