@@ -12,7 +12,7 @@ Why this work exists, what it pulls forward and what it does not:
 | 1. Decision record and the audit of `models/` (list, never delete) | done | (this commit) |
 | 2a. The specialists as candidates: families of the one local server, measured footprints, the CPU-only build for the CPU mode | done | (this commit) |
 | 2b. Quality on each specialty, shown to the owner; then routing by a rule, with a golden slice | next | |
-| 3. The selectable-model contract for the web page's model picker | | |
+| 3. The selectable-model contract for the web page's model picker | done | (this commit) |
 
 ## 2. Baseline, before any code (2026-10-07, on battery, 86%)
 
@@ -121,6 +121,60 @@ never a shadow or explored first, `compare` by name, the gate report, `ask --pro
 models`). `conftest.py`'s refusal of the real local model now takes the family argument (its
 refusal unchanged: no test starts a local model of any family). `vesper eval`: identical to the
 baseline.
+
+### 4.3 The selectable-model contract (deliverable 3)
+
+For the web page's model picker (a separate UI session builds the dropdown; its brief was
+written by session vesper-4c, which agreed this shape on 2026-10-07). The rules are the decision
+record's decision 3. What exists:
+
+**The list: `vesper.core.model_registry.selectable(*, has_secret=None, offline=False)`.** No
+network, no model loaded. One dict per `provider_config.PROVIDERS` entry, the ladder's order
+first (`gemini`, `groq`, `local`), then the rest (`local-gemma3-1b`, `local-olmo2-1b`): a
+provider added to the pins appears with nothing else to change (tested).
+
+| Field | Meaning |
+|---|---|
+| `id` | What the page sends back as `model`; the `PROVIDERS` key |
+| `label` | What the person sees (`ProviderConfig.label`), e.g. "OLMo 2 1B (on this machine)" |
+| `model` | The exact model id |
+| `where` | `hosted` or `local` (on this machine) |
+| `rung` | Its place on the ladder (3 for every local model); `None` if unregistered |
+| `status` | `production`, `candidate` (a specialist not yet admitted), ... |
+| `specialties` | The owner's assignment, sorted (`[]` for the general models) |
+| `accepts` | `NORMAL only` (the free tiers) or `any` (local) |
+| `available`, `why_unavailable` | False with the reason when offline (hosted), no key is stored (`has_secret`, e.g. a vault's `has`), or a local model's files are not in `models/`; whether the GPU can take a local model is decided when it is asked |
+
+`vesper models --json` prints the same list with this machine's keys and network state.
+
+**The pick: `run_in_session(..., model=ID)` -> `run_request(..., model=ID)`**, for entry points
+`ui` and `ui_voice` only (`model_registry.PICKABLE_ENTRY_POINTS`; `model_registry.pick` raises
+`ValueError` for any other entry point or an unknown id, before any work). No `model` is the
+ladder, exactly as before. With one: that model alone writes the answer (no fallback, never
+explored, never shadowed, propensity 1); the route, the interpreter's reading, extraction and a
+composite's model steps keep the ladder; the egress gate is unchanged (a hosted pick for a
+personal request ends `blocked`, its reason ending "you picked Gemini 3.5 Flash-Lite (Google,
+free tier): pick a model on this machine, or let vesper choose"); offline, a hosted pick is
+refused with its reason; the answer is neither served from the answer cache nor servable from
+it later (`memory/cache.py`'s eligibility excludes `decision_detail.model_choice`). Traced:
+`decision_detail.model_choice = {picked, by: "person", route, refused}`; `vesper trace
+--explain` prints "model  groq, picked by the person (route model)".
+
+**What the UI session's backend adds** (deliberately not done here: `api/server.py` differs
+between `main` and `ui-frontend`, and the page is that session's): in `submit`, read
+`body["model"]`, keep it only if it is an `id` of `selectable()`, and pass it in `options`
+(`run_in_session` takes `model=`); serve the list, either beside the `:models` view's text
+(`/api/models` on `ui-frontend` already returns `{"text": ...}` from `print_models`, which now
+lists the specialists too) or as its own route, with `has_secret=session.vault.has` and
+`offline=core.network.offline_now()`. Show "Automatic" (send no `model`) as the default.
+
+**Numbers.** `tests/test_model_choice.py`, 15 tests: the list's fields and order, its reasons,
+a new provider appearing by itself, `pick`'s refusals, the narrowed answerer, and through
+`run_request` with recorded providers: no pick is the ladder; a pick answers alone and is
+traced; a failing pick has no fallback; a picked specialist answers on 127.0.0.1; a hosted pick
+never takes a personal request off the machine; offline refusal; another front door refused
+before anything runs; never into or out of the cache; the explorer's line; `run_in_session`
+passes it through.
 
 ## 5. Questions for the owner
 

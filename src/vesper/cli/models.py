@@ -30,6 +30,12 @@ def register(subparsers: Any) -> None:
     parser.add_argument(
         "--results", action="store_true", help="wins and losses from your `vesper compare` picks"
     )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="the models a person may pick for one question, as JSON: the same list the web "
+        "page's model picker reads (core/model_registry.selectable)",
+    )
     parser.add_argument("action", nargs="?", choices=("install",), help="install a download")
     parser.add_argument("trace_id", nargs="?", help="the hf.download request's trace id")
     parser.set_defaults(handler=_run)
@@ -41,7 +47,29 @@ def _run(args: argparse.Namespace) -> int:
         return install(args.trace_id)
     if args.results:
         return print_results()
+    if getattr(args, "json", False):
+        return print_selectable()
     print_models()
+    return 0
+
+
+def print_selectable(vault: Any = None) -> int:
+    """`vesper models --json`: ``model_registry.selectable`` with this machine's keys and network
+    state, the list a picker offers (no model is loaded, nothing is sent)."""
+    import json
+
+    from vesper.cli import secrets as secrets_cli
+    from vesper.core.model_registry import selectable
+    from vesper.core.network import offline_now
+    from vesper.safety.secrets import VaultError
+
+    if vault is None:
+        try:
+            vault = secrets_cli.vault_factory()
+        except VaultError:
+            vault = None
+    has = vault.has if vault is not None else None  # a locked vault: keys unknown, not missing
+    print(json.dumps(selectable(has_secret=has, offline=offline_now()), indent=2))
     return 0
 
 
