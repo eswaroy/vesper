@@ -204,6 +204,12 @@ hypothesis; the measurement decides whether it holds for each (model, specialty)
 specialist that does not beat Qwen3.5-2B on its specialty is not routed to for it, whatever its
 label, and the owner sees the numbers before anything is wired (deliverable 2).
 
+**The outcome (2026-10-08).** Measured on this machine (`vesper eval --local-models`, handover
+4.4), neither beats Qwen3.5-2B: OLMo ties it on math (93% against 94%, faster), Gemma keeps fewer
+facts when summarizing and was twice wrong when teaching. Shown the numbers, the owner chose
+**"Pickable only"**: no specialty rule, no routing; both remain candidates a person picks by
+name, on the web page or at the terminal.
+
 ### 3. The selectable-model contract
 
 The shape agreed with the session that wrote the UI brief (vesper-4c, 2026-10-07): a no-network
