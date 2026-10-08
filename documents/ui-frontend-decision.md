@@ -359,8 +359,41 @@ session's (its decision record, decision 3), agreed by message before either sid
   tells the server its pick (`POST /api/voice/model`) on load and on every change, and
   `App.run_heard` passes it. One server, one spoken pick: with two pages open, the last one to
   change it decides.
-- **Not reached by the pick**: `:ask` and `:compare` (the terminal's own commands,
-  unchanged).
+- **Not reached by the pick**: the corner pill's quick box (decision 8; vesper's own order),
+  `:ask` and `:compare` (the terminal's own commands, unchanged).
+
+### 8. The corner pill and its quick box
+
+A page cannot float above other applications, and once vesper has acted in one, the tab is out
+of sight. So `vesper ui` shows a **native pill** (`cli/pill.py`), the same kind of window as
+`vesper voice`'s indicator (`cli/indicator.py`, **unchanged**: the new module reads only its
+colours): Tk, always on top, **never activated** (`WS_EX_NOACTIVATE`, so clicks and keys stay
+with the person's application), bottom-right, one pill-height above where the voice indicator
+sits, draggable. It says Ready / Listening (the page's microphone) / Working: <words> / a
+question waiting (red, the plan in a few words) / what just finished.
+
+- **It is a listener on the page's own event stream** (`EventHub.subscribe`): no second
+  pipeline. It therefore counts as somebody there to ask, which it is.
+- **Clicking it opens the quick box**: a line to type in. On Enter it **gives the keyboard back
+  to the application that was in front before sending** (that is what `ui.click`, `ui.type_text`
+  and the screen route act on), then calls `App.submit({"text": ...}, entry_point="ui")`: the
+  page's own call, the same session thread, `run_request`, gate and trace. Colon commands stay
+  on the page.
+- **A question is answered exactly as on the page**: the box shows the gate's plan row for row
+  (`question_view` mirrors `app.js`'s sheet, the same values sent), with the page's buttons, in
+  a window that is never activated, so the application stays in front while the person decides.
+  The answer goes to `EventHub.answer`; the first window to answer settles it and the other's
+  copy closes. Only an explicit "Go ahead" approves: there is no keyboard shortcut for it. A
+  `compare` question (blind answers) is left to the page.
+- **Same entry point, `ui`**: the box is the same surface (a window on this machine that may
+  confirm what always asks). A separate entry point would mean a new `SURFACES` row and every
+  list of a person's entry points for what is, to the gate, the same surface; the cost is that
+  the trace cannot tell the box from the page.
+- **On by default, `vesper ui --no-pill` to go without**; if Tk cannot start, the page carries on
+  and says so. `vesper ui` runs it on the main thread (Tk's); Ctrl+C closes the pill, then stops
+  the server. **Enter is polled on a side thread, never read with a blocking call** (measured: a
+  thread still blocked reading the console at shutdown crashed `vesper ui` on its way out);
+  `--no-pill` keeps the old loop exactly.
 
 ### 9. The sky's colours and sizes
 
