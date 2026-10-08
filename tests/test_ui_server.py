@@ -362,6 +362,16 @@ def test_the_sky_is_only_drawing_and_is_drawn_before_the_page_runs():
     assert "prefers-reduced-motion" in sky and "FRAME_MS = 1000 / 30" in sky
 
 
+def test_the_spiral_turns_as_one_shape_so_its_arms_last():
+    """The first sky turned each star at a speed set by its radius; that winds a spiral into an
+    even disc (photographed: arms gone 30 s after the page opened; handover 4.11). The arms now
+    share one angle, integrated frame by frame, so a change of speed never jumps them."""
+    sky = (STATIC / "spiral.js").read_text(encoding="utf-8")
+    assert "uniform float u_spin;" in sky and "a_place.y + u_spin" in sky
+    assert "spin += " in sky  # integrated, not time multiplied by a speed that changes
+    assert "omega" not in sky and "/ (0.16 + r)" not in sky  # no speed per radius
+
+
 def test_only_the_pages_own_files_are_served():
     files = load_static()
     assert set(files) >= {"/", "/static/index.html", "/static/app.js", "/static/style.css"}

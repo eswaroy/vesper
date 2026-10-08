@@ -21,8 +21,9 @@ for (a model picker, a corner pill over other applications, the sky's colours), 
 | 6. `:ask`, `:compare`, the reports, the closing review and handover | done | `65cbfb3` |
 | **ui-polish** P0. Merge `ui-frontend` (3-6) and `local-models` at `8943da4` | done | `725ea80`, `4df24b7` |
 | ui-polish 4.2. The model picker in the prompt box | done | `1005b22` |
-| ui-polish 4.3. The corner pill and its quick box | done | (this commit) |
-| ui-polish 4.1. The sky's colours and sizes | waiting for the owner's reference image | - |
+| ui-polish 4.3. The corner pill and its quick box | done | `39e3190` |
+| ui-polish: `vesper voice`'s pill shows the plan (the owner's yes) | done | `b63fb96` |
+| ui-polish 4.1. The sky redrawn to the owner's reference picture; its arms no longer wind up | done | (this commit) |
 
 ## 2. Baseline, before any code (2026-10-04, on AC power, 74%)
 
@@ -176,6 +177,9 @@ loosened, to be re-run on AC. `vesper eval` identical to the baseline apart from
 accepted places (`--help` gains `ui`; `vesper ui --help`).
 
 ### 4.3 The motion: the sky (deliverable 3)
+
+*Redrawn on 2026-10-08 to the owner's reference picture (4.11): what follows describes and
+measures the first sky, whose arms, it turned out, wound into a disc within half a minute.*
 
 `api/static/spiral.js`, loaded before the page's own script: **concentric spiral arms of small
 points of light** (four arms winding 6.6 radians from the core to the edge, 20,000 points plus
@@ -493,8 +497,78 @@ it stopped in 0.5-0.6 s, exit 0.
 
 **Fixed with the owner's yes (2026-10-08)**: `cli/indicator.Indicator._redraw` called `label(self.state, self.tasks, self.app)` without `self.detail`, so `vesper voice`'s pill never showed the "Confirm: <plan>" that `set_state("confirming", plan)` passes it, nor turned red (the red needs that text too): it stayed on the previous state. Now `detail=self.detail`; `tests/test_conversation.py::test_the_pill_shows_the_plan_it_was_given` fails without it. The CLAUDE.md line "`Indicator.set_state`'s `detail` is finally used" (2026-10-03) was true of `_set`, not of what was drawn.
 
+### 4.11 The sky, redrawn to the owner's reference picture (ui-polish refinement 4.1)
+
+Decision 9 in the record. The owner pasted the picture into the session (it is theirs and stays
+out of the repository). `spiral.js` was redrawn in about twenty rounds, each one photographed in
+headless Chrome at the picture's own size (1918 x 901) and put beside it, the same region of
+both at 2x and 3x, and counted, so that "closer" was a number and not an impression.
+
+**What the rounds found** (the ones that changed the design, not the constants):
+
+- **The arms did not last.** Photographed at 4 s, 30 s and 300 s after the page opened, the
+  first sky's four arms were clear at 4 s and gone at 30 s: each star turned at a speed set by
+  its radius (inner ones faster, plus a per-star jitter), which winds any spiral into an even
+  disc. Nobody had watched it for longer than a few seconds; the frame-rate measurement of
+  deliverable 3 could not see it. Now the arms turn as one shape.
+- **A gaussian star is a quarter of its sprite.** Every "make them bigger" round grew the
+  sprite, not the star, and the halos that did show ran together into white tubes along the
+  arms. A star is now a disc of its colour with a soft rim, a white centre when bright, and a
+  glow outside it.
+- **Too many bright stars is white, not bright.** 1,300 beads on a narrow strand overlapped
+  into continuous white; 560 leave the gaps the reference has.
+- **The reference's arms are strands, not bands**: beads on the middle line, specks around,
+  about 2¼ turns (the first sky: four arms, 1⅔ turns, wide bands of dust).
+
+**Measured against the picture** (the galaxy's region, the same size; pixels counted by colour
+class: white = every channel over 200, blue = blue over 120 and 40 over red, orange = red over
+120 and 50 over blue, lit = any channel over 60):
+
+| | Lit | White | Blue | Orange | Orange : blue |
+|---|---|---|---|---|---|
+| The reference picture | 195,291 | 17,401 | 11,999 | 3,770 | 0.31 |
+| **The redrawn sky** | 58,188 | 15,993 | 9,682 | 2,388 | 0.25 |
+| The first sky (same size) | 2,000 | 32 | 0 | 443 | - (no blue pixel: small, faint points) |
+
+White, blue and the orange share are within a fifth to a third of the picture's. The lit area is
+not, on purpose: the picture's broad haze lights about four times the area, and the page's
+words sit over the sky.
+
+**Over time** (1366 x 768, the committed file): arms intact at 4 s, 60 s and 300 s (the first
+sky: gone by 30 s). **Reduced motion**: the still frame is the spiral (the first sky's still
+frame, drawn at its time 30, was the wound-up disc). **The 2D fallback** (`--disable-3d-apis`):
+974 points, the same spiral and colours with canvas sprites; its hazes got a sprite of their own
+(the stars' white-centred one made the core a white blob).
+
+**Frame rate and CPU** (headless Chrome, Chrome's own processes over 10 s after 5 s of settling,
+the page's frame meter; the laptop changed from battery to AC during the runs, so each pair was
+run back to back under the same power):
+
+| Run | Power | Size | First sky | Redrawn sky |
+|---|---|---|---|---|
+| 1 | battery | 1366 x 768 | 0.49 cores | 0.62 cores |
+| 2 | battery | 1366 x 768 | 0.55 | 0.65 |
+| 3 | battery | 1920 x 1080 | 0.56 | 0.55 |
+| 4 | AC | 1366 x 768 | 0.20 | 0.34 |
+| 5 | AC | 1366 x 768 | 0.31 | 0.24 |
+| Chrome's floor (no sky drawn) | AC | 1366 x 768 | 0.17 | |
+
+Every run: **30 frames a second, p95 33.5 ms** (the cap), 20,420 points before and 5,934 now.
+The redrawn sky costs the same within the noise, perhaps up to 0.1 core more on battery; the
+30 fps cap, 15 unfocused, and no `backdrop-filter` stand. Tests: the sky still reads and sends
+nothing, and a new test keeps any speed per radius out of it.
+
 ## 5. Mistakes and the guard each now has
 
+- **The first sky's arms wound into a disc within half a minute**, and nobody saw it: deliverable
+  3 measured frame rate and CPU in runs of seconds, and every screenshot was taken seconds after
+  the page opened. Found while preparing the colour match (4.11). Guard: a photograph at 30 s and
+  300 s is part of any change to the sky's motion, and a test keeps any speed per radius out.
+- **Round after round of "bigger stars" grew the sprites, not the stars**: a gaussian's visible part
+  is a quarter of its sprite. Found only by zooming the two pictures side by side at 3x with no
+  smoothing. Guard: compare at the pixel level and count colours, not only by eye at full size.
+- **Two headless browsers at once share the harness's DevTools port**: a five-minute run was cut
+  off by a second capture started beside it. Guard: one browser at a time.
 - **`vesper ui` with the pill crashed on Ctrl+C** (0xC0000005 after "vesper ui stopped."): the
   Enter loop, moved to a side thread so Tk could have the main one, was still blocked in a
   console read at shutdown. Found only by stopping it in a real console, which no earlier
@@ -546,22 +620,27 @@ it stopped in 0.5-0.6 s, exit 0.
 
 - **Decide whether `ui-polish` merges into `main`** (it carries `ui-frontend`'s deliverables 3-6
   and local-models up to `8943da4` with it). Nothing here merges it.
-- **Paste the reference image for the sky** (ui-polish 4.1): the colours are matched against it
-  side by side, never guessed.
+- **Look at the sky on your own screen** (ui-polish 4.1): it was matched to your picture side by
+  side at your screenshot's size, in headless Chrome. A real window and your display's colour
+  profile may differ; say what reads wrongly and it is a constant in `spiral.js` to change.
 - **Approving a trigger's proposal from the page** is deferred (4.7). If a trigger is ever
   promoted to CONFIRM and approving from the page is wanted, say so: it means one shared approve
   function that `vesper triggers approve` and the page both call.
 
 ## 7. What comes next
 
-Nothing is left of the owner's request on this branch. Open, in order of value:
+Nothing is left of the owner's requests on this branch (`ui-frontend`'s six deliverables and
+`ui-polish`'s three refinements). Open, in order of value:
 
-1. **The owner's own session with the page**: real voice through their microphone (6), and
-   anything that reads wrongly on their screen; the browser readout under "vesper" gives the
-   frame rate on their machine, which a headless measurement can only bound.
-2. **The sky's cost in a real window**: the 0.3-core figure is headless and on battery (4.3);
-   a real window composites differently. Measure with the page's own readout if it matters.
-3. **Approve from the page** (6), if a trigger is promoted to CONFIRM.
+1. **The owner's own session with the page**: real voice through their microphone (6), the
+   corner pill over their own applications, the redrawn sky on their own display; the browser
+   readout under "vesper" gives the frame rate on their machine, which a headless measurement
+   can only bound.
+2. **Merging `ui-polish`** (6). When `local-models` merges into `main` first, `ui-polish` merges
+   cleanly over it (it already holds `local-models` at `8943da4`; that branch only moves forward).
+3. **The sky's cost in a real window**: every figure is headless (4.3, 4.11); a real window
+   composites differently. Measure with the page's own readout if it matters.
+4. **Approve from the page** (6), if a trigger is promoted to CONFIRM.
 
 ## 8. Start a new session from this file
 
