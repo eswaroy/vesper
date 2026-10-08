@@ -2,13 +2,18 @@
 
     vesper ui                 start the page and open it in your browser
     vesper ui --no-browser    print the page's address instead of opening it
-    vesper ui --port 8765     use this port (default: one the system picks, new each run)
+    vesper ui --port 8765     use this port (default: 47613, else one the system picks)
+    vesper ui --no-pill       without the corner pill (``cli/pill.py``)
 
 The same front door as the terminal, in a browser: what you type there goes to ``run_request``
 with ``entry_point = ui``, through every gate, into the same trace; a question (Go ahead? which
 one?) is put on the page. It is served to **127.0.0.1 only**, never to the network, and only to
 the page this command opened: the address carries a one-time code that the page trades for this
 run's token. Press Enter here for another window's address; Ctrl+C stops it.
+
+A small pill stays in the corner of the screen over every application (2026-10-08): it says what
+vesper is doing, and a click opens a quick box that sends a request through the page's own call
+and shows the gate's question as the page does (``cli/pill.py``; decision 8 of the record).
 
 One process: the session loads once (the tray's single request thread, ``api/runner.py``), and
 the job workers run here, so a long request queued from the page runs and reports to it.
@@ -18,6 +23,7 @@ Why it exists, what it is not: documents/ui-frontend-decision.md.
 """
 
 import argparse
+import functools
 import sys
 import time
 from pathlib import Path
@@ -27,6 +33,10 @@ from vesper.cli.console import tolerant_stdout
 
 EXIT_FAILED = 1
 LOAD_TIMEOUT_S = 180.0
+# The same port each run, so the browser remembers the microphone permission it gave the page
+# (a permission belongs to an origin, and an origin includes its port). The token is still new
+# each run. Taken by something else: a port the system picks, said in the terminal.
+DEFAULT_PORT = 47613
 
 
 def register(subparsers: Any) -> None:
@@ -38,20 +48,25 @@ def register(subparsers: Any) -> None:
     )
     parser.add_argument("--no-browser", action="store_true",
                         help="print the page's address instead of opening it")  # fmt: skip
-    parser.add_argument("--port", type=int, default=0,
-                        help="the port on 127.0.0.1 (default: one the system picks)")  # fmt: skip
+    parser.add_argument(
+        "--port", type=int, default=None,
+        help=f"the port on 127.0.0.1 (default {DEFAULT_PORT}; 0: any free one)",
+    )  # fmt: skip
+    parser.add_argument("--no-pill", action="store_true",
+                        help="no corner pill (it stays over other windows, says what vesper is "
+                        "doing and opens a quick box when clicked)")  # fmt: skip
     parser.set_defaults(handler=_run)
 
 
 def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
-    if not 0 <= args.port <= 65535:
+    if args.port is not None and not 0 <= args.port <= 65535:
         print("error: --port must be between 0 and 65535", file=sys.stderr)
         return EXIT_FAILED
-    return run_ui(open_browser=not args.no_browser, port=args.port)
+    return run_ui(open_browser=not args.no_browser, port=args.port, pill=not args.no_pill)
 
 
-def run_ui(*, open_browser: bool = True, port: int = 0) -> int:
+def run_ui(*, open_browser: bool = True, port: int | None = None, pill: bool = True) -> int:
     from vesper.api.access import HOST, Keys
     from vesper.api.events import EventHub
     from vesper.api.runner import SessionThread
@@ -77,10 +92,10 @@ def run_ui(*, open_browser: bool = True, port: int = 0) -> int:
         print(f"error: {runner.error or 'vesper did not load'}", file=sys.stderr)
         return EXIT_FAILED
     keys = Keys()
-    app = App(hub=hub, keys=keys, runner=runner, cwd=Path.cwd())
+    app = App(hub=hub, keys=keys, runner=runner, cwd=Path.cwd(), output=output)
     app.info = runner.call(describe)
     try:
-        server = PageServer(app, port=port).start()
+        server = _serve(PageServer, app, port)
     except OSError as error:
         print(f"error: the page could not be served on {HOST}:{port}: {error}", file=sys.stderr)
         _stop(runner)
@@ -91,8 +106,10 @@ def run_ui(*, open_browser: bool = True, port: int = 0) -> int:
           f"for in {app.cwd}.")  # fmt: skip
     _open(address, keys, open_browser)
     print("Press Enter here for another window; Ctrl+C stops vesper ui.", flush=True)
+    again = functools.partial(_open, address, keys, open_browser)  # another page, on its own code
     try:
-        _wait_for_enter(lambda: _open(address, keys, open_browser))
+        if not (pill and _run_pill(app, again)):
+            _wait_for_enter(again)
     except KeyboardInterrupt:
         pass
     finally:
@@ -100,6 +117,18 @@ def run_ui(*, open_browser: bool = True, port: int = 0) -> int:
         _stop(runner)
         print("vesper ui stopped.")
     return 0
+
+
+def _serve(page_server: Any, app: Any, port: int | None) -> Any:
+    """The server on the port asked for; with none asked, DEFAULT_PORT, else any free one."""
+    if port is not None:
+        return page_server(app, port=port).start()
+    try:
+        return page_server(app, port=DEFAULT_PORT).start()
+    except OSError:
+        print(f"Port {DEFAULT_PORT} is taken here, so another was picked: the browser may ask "
+              "again for the microphone.")  # fmt: skip
+        return page_server(app, port=0).start()
 
 
 def _open(address: str, keys: Any, open_browser: bool) -> None:
@@ -112,6 +141,58 @@ def _open(address: str, keys: Any, open_browser: bool) -> None:
             print("Opened in your browser.", flush=True)
             return
     print(f"Open this address (it works once): {link}", flush=True)
+
+
+def _run_pill(app: Any, again: Any) -> bool:
+    """The corner pill (``cli/pill.py``) on this thread, the main one (Tk's), until Ctrl+C;
+    Enter is read on another thread. False when it cannot be shown: the page works without."""
+    import signal
+    import threading
+
+    events = app.hub.subscribe()
+    try:
+        from vesper.cli.pill import Pill
+
+        pill = Pill(
+            events=events, answer=app.hub.answer, open_page=again,
+            submit=lambda text: app.submit({"text": text}, entry_point="ui"),
+        )  # fmt: skip
+    except Exception as error:  # noqa: BLE001 - no Tk, no display: said, and carried on without
+        app.hub.unsubscribe(events)
+        print(f"The corner pill could not be shown ({type(error).__name__}: {error}); the page "
+              "works without it.", flush=True)  # fmt: skip
+        return False
+    print("The pill in the corner of the screen shows what vesper is doing over any window; "
+          "click it to type a request there.", flush=True)  # fmt: skip
+    threading.Thread(target=_poll_for_enter, args=(again,), name="vesper-ui-enter",
+                     daemon=True).start()  # fmt: skip
+    previous = signal.signal(signal.SIGINT, lambda *_: pill.close())
+    try:
+        pill.run()
+    finally:
+        signal.signal(signal.SIGINT, previous)
+        app.hub.unsubscribe(events)
+    return True
+
+
+def _poll_for_enter(again: Any, *, console: Any = None, nap: float = 0.2) -> None:
+    """Enter, on the pill's side thread: the console is polled, never read with a blocking call.
+
+    Measured (handover 4.10): a thread still blocked reading the console (or a pipe) when the
+    interpreter shuts down crashed ``vesper ui`` on its way out (0xC0000005, after "vesper ui
+    stopped."). Polled, this thread is only ever asleep at exit. Without a console there is
+    nothing to read: the pill's "Open the page" and Ctrl+C remain."""
+    if console is None:
+        if not sys.stdin.isatty():
+            return
+        import msvcrt
+
+        console = msvcrt
+    while True:
+        if not console.kbhit():
+            time.sleep(nap)
+        elif console.getwch() in ("\r", "\n"):  # any other key is read and set aside
+            again()
 
 
 def _wait_for_enter(again: Any) -> None:
