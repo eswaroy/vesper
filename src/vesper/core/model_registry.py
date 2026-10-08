@@ -30,7 +30,7 @@ reviewed decision rather than something that happened on its own.
 """
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from statistics import median
@@ -178,6 +178,85 @@ def record_for(executed_id: str, records: Iterable[ModelRecord] = MODELS) -> Mod
 def specialists(records: Iterable[ModelRecord] = MODELS) -> tuple[ModelRecord, ...]:
     """Every local model that declares specialties, admitted or not."""
     return tuple(r for r in records if r.config.specialties)
+
+
+# ------------------------------------------------------------------ the person's own pick
+# The front doors where a person may pick the model for one question (2026-10-07: the web page's
+# picker; documents/local-models-decision.md, decision 3). The terminal has `vesper ask
+# --provider`; voice, the tray, triggers and the API keep the ladder.
+PICKABLE_ENTRY_POINTS = frozenset({"ui", "ui_voice"})
+
+
+def selectable(
+    *,
+    has_secret: Callable[[str], bool] | None = None,
+    offline: bool = False,
+    records: Iterable[ModelRecord] = MODELS,
+) -> list[dict[str, Any]]:
+    """The models a person may pick to answer one question: the picker's whole list.
+
+    One entry per ``provider_config.PROVIDERS`` entry, the ladder's order first, then the rest,
+    so a provider added there appears here with nothing else to change. No network, no model
+    loaded: ``has_secret`` (a vault's ``has``) says whether a hosted model's key is stored, and
+    ``offline`` marks hosted models unavailable; a local model is available when its pinned
+    files are in ``models/`` (whether the GPU can take it is decided when it is asked). The
+    ``id`` is what ``pick`` takes back; sending none means the ladder, as always.
+    """
+    from vesper.core.enums import Sensitivity, Tier
+
+    records = tuple(records)
+    names = list(DEFAULT_ORDER) + [name for name in PROVIDERS if name not in DEFAULT_ORDER]
+    entries = []
+    for name in names:
+        config = PROVIDERS[name]
+        record = record_for(config.executed_id, records)
+        local = config.tier is Tier.LOCAL
+        if local:
+            why = _local_files_missing(config.model)
+        elif offline:
+            why = "vesper is offline"
+        elif has_secret is not None and not has_secret(config.secret_name):
+            why = f"no key stored: vesper secrets set {config.secret_name}"
+        else:
+            why = None
+        entries.append({
+            "id": name,
+            "label": config.label or name,
+            "model": config.model,
+            "where": "local" if local else "hosted",
+            "rung": record.rung if record else None,
+            "status": str(record.status) if record else "unregistered",
+            "specialties": sorted(config.specialties),
+            "accepts": "any" if config.max_sensitivity is Sensitivity.CRITICAL
+            else f"{config.max_sensitivity.value} only",
+            "available": why is None,
+            "why_unavailable": why,
+        })  # fmt: skip
+    return entries
+
+
+def pick(model: str, entry_point: str) -> ProviderConfig:
+    """The person's pick for one question, checked: a known model, from a front door that offers
+    the choice. Anything else is a programming error, refused, never quietly ignored."""
+    if entry_point not in PICKABLE_ENTRY_POINTS:
+        raise ValueError(f"a model is picked on the web page only ({sorted(PICKABLE_ENTRY_POINTS)}"
+                         f"), not from {entry_point!r}")  # fmt: skip
+    if model not in PROVIDERS:
+        raise ValueError(f"{model!r} is not a model vesper knows ({', '.join(PROVIDERS)})")
+    return PROVIDERS[model]
+
+
+def _local_files_missing(model: str) -> str | None:
+    from vesper.core import local_llm
+    from vesper.core.paths import home
+
+    family = local_llm.FAMILIES.get(model)
+    if family is None:
+        return f"{model} is not a local model vesper knows"
+    folder = home() / "models" / family.folder
+    if any((folder / variant.file).is_file() for variant in family.variants):
+        return None
+    return f"its files are not in models/{family.folder}"
 
 
 def next_rung(
