@@ -9,10 +9,10 @@ Why this work exists, what it pulls forward and what it does not:
 
 | Deliverable | State | Commit |
 |---|---|---|
-| 1. Decision record and the audit of `models/` (list, never delete) | done | (this commit) |
-| 2a. The specialists as candidates: families of the one local server, measured footprints, the CPU-only build for the CPU mode | done | (this commit) |
-| 2b. Quality on each specialty, shown to the owner; then routing by a rule, with a golden slice | next | |
-| 3. The selectable-model contract for the web page's model picker | | |
+| 1. Decision record and the audit of `models/` (list, never delete) | done; on `main` (PR #30) | `a2570ee` |
+| 2a. The specialists as candidates: families of the one local server, measured footprints, the CPU-only build for the CPU mode | done; on `main` (PR #30) | `d30bb0e` |
+| 3. The selectable-model contract for the web page's model picker | done | `c1eb5bc` |
+| 2b. Quality on each specialty, shown to the owner; then routing by a rule, with a golden slice | measured: no specialist beats Qwen3.5-2B; **the owner: pickable only, no routing** (section 5) | `8943da4`; the decision (this commit) |
 
 ## 2. Baseline, before any code (2026-10-07, on battery, 86%)
 
@@ -122,13 +122,118 @@ models`). `conftest.py`'s refusal of the real local model now takes the family a
 refusal unchanged: no test starts a local model of any family). `vesper eval`: identical to the
 baseline.
 
+### 4.3 The selectable-model contract (deliverable 3)
+
+For the web page's model picker (a separate UI session builds the dropdown; its brief was
+written by session vesper-4c, which agreed this shape on 2026-10-07). The rules are the decision
+record's decision 3. What exists:
+
+**The list: `vesper.core.model_registry.selectable(*, has_secret=None, offline=False)`.** No
+network, no model loaded. One dict per `provider_config.PROVIDERS` entry, the ladder's order
+first (`gemini`, `groq`, `local`), then the rest (`local-gemma3-1b`, `local-olmo2-1b`): a
+provider added to the pins appears with nothing else to change (tested).
+
+| Field | Meaning |
+|---|---|
+| `id` | What the page sends back as `model`; the `PROVIDERS` key |
+| `label` | What the person sees (`ProviderConfig.label`), e.g. "OLMo 2 1B (on this machine)" |
+| `model` | The exact model id |
+| `where` | `hosted` or `local` (on this machine) |
+| `rung` | Its place on the ladder (3 for every local model); `None` if unregistered |
+| `status` | `production`, `candidate` (a specialist not yet admitted), ... |
+| `specialties` | The owner's assignment, sorted (`[]` for the general models) |
+| `accepts` | `NORMAL only` (the free tiers) or `any` (local) |
+| `available`, `why_unavailable` | False with the reason when offline (hosted), no key is stored (`has_secret`, e.g. a vault's `has`), or a local model's files are not in `models/`; whether the GPU can take a local model is decided when it is asked |
+
+`vesper models --json` prints the same list with this machine's keys and network state.
+
+**The pick: `run_in_session(..., model=ID)` -> `run_request(..., model=ID)`**, for entry points
+`ui` and `ui_voice` only (`model_registry.PICKABLE_ENTRY_POINTS`; `model_registry.pick` raises
+`ValueError` for any other entry point or an unknown id, before any work). No `model` is the
+ladder, exactly as before. With one: that model alone writes the answer (no fallback, never
+explored, never shadowed, propensity 1); the route, the interpreter's reading, extraction and a
+composite's model steps keep the ladder; the egress gate is unchanged (a hosted pick for a
+personal request ends `blocked`, its reason ending "you picked Gemini 3.5 Flash-Lite (Google,
+free tier): pick a model on this machine, or let vesper choose"); offline, a hosted pick is
+refused with its reason; the answer is neither served from the answer cache nor servable from
+it later (`memory/cache.py`'s eligibility excludes `decision_detail.model_choice`). Traced:
+`decision_detail.model_choice = {picked, by: "person", route, refused}`; `vesper trace
+--explain` prints "model  groq, picked by the person (route model)".
+
+**What the UI session's backend adds** (deliberately not done here: `api/server.py` differs
+between `main` and `ui-frontend`, and the page is that session's): in `submit`, read
+`body["model"]`, keep it only if it is an `id` of `selectable()`, and pass it in `options`
+(`run_in_session` takes `model=`); serve the list, either beside the `:models` view's text
+(`/api/models` on `ui-frontend` already returns `{"text": ...}` from `print_models`, which now
+lists the specialists too) or as its own route, with `has_secret=session.vault.has` and
+`offline=core.network.offline_now()`. Show "Automatic" (send no `model`) as the default.
+
+**Numbers.** `tests/test_model_choice.py`, 15 tests: the list's fields and order, its reasons,
+a new provider appearing by itself, `pick`'s refusals, the narrowed answerer, and through
+`run_request` with recorded providers: no pick is the ladder; a pick answers alone and is
+traced; a failing pick has no fallback; a picked specialist answers on 127.0.0.1; a hosted pick
+never takes a personal request off the machine; offline refusal; another front door refused
+before anything runs; never into or out of the cache; the explorer's line; `run_in_session`
+passes it through.
+
+### 4.4 Quality on each specialty, measured (deliverable 2b, the measurement)
+
+`vesper eval --local-models` (`eval/local_bench.py`, the slice `eval/golden/local_specialties.yaml`,
+written before any model answered it): each specialist answers its own specialties and the
+incumbent, Qwen3.5-2B, answers everything, through the real cascade (one model loaded at a time,
+the persona first, as a request's answer is asked), on this machine. Run 2026-10-07 on AC
+power: 108 questions, 168 answers (a sampled model answers each math item three times; OLMo is
+greedy, so once); every answer kept in the scratch home's `data/eval/local-models/` for reading.
+
+| Specialty | Qwen3.5-2B (incumbent) | Specialist | Read by hand |
+|---|---|---|---|
+| Math (30 word problems, exact answers) | **85/90 (94%)**, p50 2.4 s | OLMo 2 1B: **28/30 (93%)**, p50 1.7 s | Every miss a real error (OLMo listed the nine divisors of 36 and answered 8; Qwen once called a solvable problem impossible) |
+| Summarizing (8 texts, 4 facts each that must survive) | **29/32 facts**, exact bullet count 6/8, p50 3.0 s | Gemma 3 1B: **21/32 facts**, bullet count 8/8, p50 1.6 s | Gemma follows the format and drops content |
+| Coding (8 functions; parsed, never run) | parses 8/8, defines it 8/8, p50 3.9 s | Gemma: 8/8, 8/8, p50 2.6 s | A format tie. By eye: Gemma's `is_valid_ipv4` is wrong (it measures the whole string and indexes characters); Qwen's `second_largest` would fail comparing with `None` |
+| Teaching (8 explanations; no automatic score) | median 124 words, p50 6.6 s | Gemma: median 36 words, p50 1.4 s | Gemma is terse and twice wrong: "91 is a prime number" (Qwen: 7 x 13), and a compound-interest example that does not compute |
+
+**What the numbers say.** No specialist beats the incumbent on its own specialty. OLMo ties
+Qwen on math (one point on 30 items is noise) and answers 1.4x faster at p50; Gemma answers
+1.5-1.9x faster on coding and summaries (4.7x on teaching, mostly because its answers are a
+third as long) but keeps fewer facts when summarizing and is shorter and sometimes wrong when
+teaching; coding is undecided without the owner's blind picks. By the admission gate's own rule
+("beats the tier it would displace", plan section 28) none is admitted on this evidence; each
+stays a candidate, reachable by name (`vesper compare`, `vesper ask --provider`, the page's
+picker). The routing slice for a specialty rule (`eval/golden/specialty.yaml`, 54 requests)
+was written before any rule and is committed with this measurement; no rule is built unless a
+specialist is admitted (section 5).
+
 ## 5. Questions for the owner
 
 Asked after the audit, 2026-10-07; answered the same day (verbatim in the decision record,
 decision 2): **Gemma 3 1B-it for coding, summarizing and teaching; OLMo 2 1B for math; a
 specialist takes the local rung's place only; these two are all.**
 
-## 6. Found, not fixed (out of scope)
+Asked after the measurement (section 4.4), with four options (pickable only, route math to
+OLMo, judge blind first, route all as assigned); answered 2026-10-08: **"Pickable only
+(Recommended)"**. Neither specialist takes the local rung's place for any specialty: both stay
+candidates, reached only when named (the page's picker, `vesper compare --with ...`, `vesper ask
+--provider ...`). No specialty rule is built; `eval/golden/specialty.yaml` stays as the routing
+slice for a later admission (a draft rule scored 53 of 54 on it in a scratch file and was not
+committed). The ladder is unchanged: gemini -> groq -> local (Qwen3.5-2B).
+
+To revisit later: the admission gate (`vesper models --results`) judges each specialist against
+`local/qwen3.5-2b` once the owner's blind picks (`vesper compare --with local-olmo2-1b --with
+local "..."`) reach 20 decided comparisons; `vesper eval --local-models` re-measures quality.
+
+## 6. What only the owner can do next
+
+- **Merge** `local-models` beyond PR #30 (`c1eb5bc` the contract, `8943da4` the measurement, and
+  this decision commit). The UI session (`ui-polish`, session vesper-d6) has already merged
+  `8943da4` and builds the page's picker on `selectable()` and `run_in_session(model=)`; it was
+  promised a message before either changes.
+- **Delete, if wanted, from the audit's list** (decision record, section 4.1): the four unused
+  folders above 2B, 33.8 GiB (`rlm-qwen3-8b-v0.1`, `rlm-qwen3-8b-v0.1-Q4_K_M`,
+  `gemma-4-e2b-local`, `qwen3.5-2b-local`), each with its confidence. vesper never deletes one.
+- **Revisit a specialist**, if ever: 20+ blind picks per pair with `vesper compare --with
+  local-gemma3-1b --with local "..."` (or `local-olmo2-1b`), then `vesper models --results`.
+
+## 7. Found, not fixed (out of scope)
 
 - **`env.diagnose_error` does not know a git worktree.** `probe_git` reads `.git` as a folder;
   in a worktree it is a file (`gitdir: ...`), so a project checked out as a worktree is "not a
@@ -136,7 +241,7 @@ specialist takes the local rung's place only; these two are all.**
   entry `env-08` fail in this worktree and pass in the main tree. A fix is a capability change
   (follow `gitdir:`, read refs from the common folder), with its own version bump and tests.
 
-## 7. Commands for the next session
+## 8. Commands for the next session
 
 From the worktree's own folder (`../vesper-local-models`, beside the main tree):
 
