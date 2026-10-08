@@ -395,6 +395,36 @@ question waiting (red, the plan in a few words) / what just finished.
   thread still blocked reading the console at shutdown crashed `vesper ui` on its way out);
   `--no-pill` keeps the old loop exactly.
 
-### 9. The sky's colours and sizes
+### 9. The sky's colours, sizes and motion (matched to the owner's reference picture)
 
-Pending the owner's reference image (the brief: match it by eye, side by side, never a guess).
+The owner pasted a reference picture (2026-10-08): a two-armed spiral of light on a near-black
+sky. Each arm is a strand of glowing beads, blue-white with white centres and about a quarter of
+them peach, with small blue and orange specks scattered around the strand; a warm-white core;
+fixed stars over the rest of the screen; a soft bloom. `spiral.js` was redrawn to it, side by
+side at the same size, and by measurement where an eye can be fooled (handover 4.11):
+
+- **The shape**: two arms of a logarithmic spiral (pitch 0.21, about 2¼ turns from core to
+  rim), a round galaxy whose radius is half the screen's shorter side, a little above centre (the
+  outer arms run off the edge, as the reference's top arm does). Beads on
+  the arm's middle line; specks scattered about three times wider; the arms fade a little to
+  their tips; a soft haze of light along each arm and around the core.
+- **The look of a star**: a round disc of its colour with a soft rim, a white centre when it is
+  bright, and a glow around it. The first attempts drew a gaussian, whose visible part is a
+  quarter of its sprite: stars read too small, and the glows that made them bigger ran together
+  into white.
+- **The palette**: specks blue `[0.35, 0.68, 1.0]` and orange `[1.0, 0.47, 0.18]` (about two in
+  five orange), beads blue-white `[0.45, 0.72, 1.0]` or peach (the orange with a white centre),
+  core warm white `[1.0, 0.94, 0.86]`; the page's background `#04070d` with the faintest navy
+  (the old purple and amber haze removed: the core's glow is drawn with the stars and turns with
+  them).
+- **The motion: the arms turn together.** The first sky turned each star at a speed set by its
+  radius, as real galaxies do, which winds a spiral into an even disc: photographed, its arms
+  were gone 30 seconds after the page opened (handover 4.11). Now the whole spiral turns once in
+  160 s as one shape (an angle integrated frame by frame, so speeding up while vesper works never
+  jumps it), and each star shimmers and drifts a little on its own. A test keeps any speed per
+  radius out.
+- **Deliberately not matched**: the reference's broad haze over the whole galaxy (it lights
+  about four times the area). The page's text sits over the sky; a bright haze behind it would
+  cost the words their contrast.
+- **The budget is kept**: 30 frames a second (15 unfocused), no `backdrop-filter`, 5,934 points
+  in one draw call (was 20,420), the same CPU within the noise (handover 4.11).
