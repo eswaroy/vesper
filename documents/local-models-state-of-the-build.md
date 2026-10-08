@@ -9,10 +9,10 @@ Why this work exists, what it pulls forward and what it does not:
 
 | Deliverable | State | Commit |
 |---|---|---|
-| 1. Decision record and the audit of `models/` (list, never delete) | done | (this commit) |
-| 2a. The specialists as candidates: families of the one local server, measured footprints, the CPU-only build for the CPU mode | done | (this commit) |
-| 2b. Quality on each specialty, shown to the owner; then routing by a rule, with a golden slice | next | |
-| 3. The selectable-model contract for the web page's model picker | done | (this commit) |
+| 1. Decision record and the audit of `models/` (list, never delete) | done; on `main` (PR #30) | `a2570ee` |
+| 2a. The specialists as candidates: families of the one local server, measured footprints, the CPU-only build for the CPU mode | done; on `main` (PR #30) | `d30bb0e` |
+| 3. The selectable-model contract for the web page's model picker | done | `c1eb5bc` |
+| 2b. Quality on each specialty, shown to the owner; then routing by a rule, with a golden slice | measured: no specialist beats Qwen3.5-2B; routing waits on the owner | (this commit) |
 
 ## 2. Baseline, before any code (2026-10-07, on battery, 86%)
 
@@ -175,6 +175,33 @@ traced; a failing pick has no fallback; a picked specialist answers on 127.0.0.1
 never takes a personal request off the machine; offline refusal; another front door refused
 before anything runs; never into or out of the cache; the explorer's line; `run_in_session`
 passes it through.
+
+### 4.4 Quality on each specialty, measured (deliverable 2b, the measurement)
+
+`vesper eval --local-models` (`eval/local_bench.py`, the slice `eval/golden/local_specialties.yaml`,
+written before any model answered it): each specialist answers its own specialties and the
+incumbent, Qwen3.5-2B, answers everything, through the real cascade (one model loaded at a time,
+the persona first, as a request's answer is asked), on this machine. Run 2026-10-07 on AC
+power: 108 questions, 168 answers (a sampled model answers each math item three times; OLMo is
+greedy, so once); every answer kept in the scratch home's `data/eval/local-models/` for reading.
+
+| Specialty | Qwen3.5-2B (incumbent) | Specialist | Read by hand |
+|---|---|---|---|
+| Math (30 word problems, exact answers) | **85/90 (94%)**, p50 2.4 s | OLMo 2 1B: **28/30 (93%)**, p50 1.7 s | Every miss a real error (OLMo listed the nine divisors of 36 and answered 8; Qwen once called a solvable problem impossible) |
+| Summarizing (8 texts, 4 facts each that must survive) | **29/32 facts**, exact bullet count 6/8, p50 3.0 s | Gemma 3 1B: **21/32 facts**, bullet count 8/8, p50 1.6 s | Gemma follows the format and drops content |
+| Coding (8 functions; parsed, never run) | parses 8/8, defines it 8/8, p50 3.9 s | Gemma: 8/8, 8/8, p50 2.6 s | A format tie. By eye: Gemma's `is_valid_ipv4` is wrong (it measures the whole string and indexes characters); Qwen's `second_largest` would fail comparing with `None` |
+| Teaching (8 explanations; no automatic score) | median 124 words, p50 6.6 s | Gemma: median 36 words, p50 1.4 s | Gemma is terse and twice wrong: "91 is a prime number" (Qwen: 7 x 13), and a compound-interest example that does not compute |
+
+**What the numbers say.** No specialist beats the incumbent on its own specialty. OLMo ties
+Qwen on math (one point on 30 items is noise) and answers 1.4x faster at p50; Gemma answers
+1.5-1.9x faster on coding and summaries (4.7x on teaching, mostly because its answers are a
+third as long) but keeps fewer facts when summarizing and is shorter and sometimes wrong when
+teaching; coding is undecided without the owner's blind picks. By the admission gate's own rule
+("beats the tier it would displace", plan section 28) none is admitted on this evidence; each
+stays a candidate, reachable by name (`vesper compare`, `vesper ask --provider`, the page's
+picker). The routing slice for a specialty rule (`eval/golden/specialty.yaml`, 54 requests)
+was written before any rule and is committed with this measurement; no rule is built unless a
+specialist is admitted (section 5).
 
 ## 5. Questions for the owner
 
