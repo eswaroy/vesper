@@ -11,8 +11,8 @@ Why this work exists, what it pulls forward and what it does not:
 |---|---|---|
 | 1. Decision record and the audit of `models/` (list, never delete) | done; on `main` (PR #30) | `a2570ee` |
 | 2a. The specialists as candidates: families of the one local server, measured footprints, the CPU-only build for the CPU mode | done; on `main` (PR #30) | `d30bb0e` |
-| 3. The selectable-model contract for the web page's model picker | done | `c1eb5bc` |
-| 2b. Quality on each specialty, shown to the owner; then routing by a rule, with a golden slice | measured: no specialist beats Qwen3.5-2B; **the owner: pickable only, no routing** (section 5) | `8943da4`; the decision (this commit) |
+| 3. The selectable-model contract for the web page's model picker | done; on `main` (PR #31); the page's picker built on it by the UI session (PR #32) | `c1eb5bc` |
+| 2b. Quality on each specialty, shown to the owner; then routing by a rule, with a golden slice | measured: no specialist beats Qwen3.5-2B; **the owner: pickable only, no routing** (section 5); on `main` (PR #31) | `8943da4`, `6dcdbc9` |
 
 ## 2. Baseline, before any code (2026-10-07, on battery, 86%)
 
@@ -160,13 +160,15 @@ it later (`memory/cache.py`'s eligibility excludes `decision_detail.model_choice
 `decision_detail.model_choice = {picked, by: "person", route, refused}`; `vesper trace
 --explain` prints "model  groq, picked by the person (route model)".
 
-**What the UI session's backend adds** (deliberately not done here: `api/server.py` differs
-between `main` and `ui-frontend`, and the page is that session's): in `submit`, read
-`body["model"]`, keep it only if it is an `id` of `selectable()`, and pass it in `options`
-(`run_in_session` takes `model=`); serve the list, either beside the `:models` view's text
-(`/api/models` on `ui-frontend` already returns `{"text": ...}` from `print_models`, which now
-lists the specialists too) or as its own route, with `has_secret=session.vault.has` and
-`offline=core.network.offline_now()`. Show "Automatic" (send no `model`) as the default.
+**The page's side, built by the UI session** (`ui-polish`, session vesper-d6, PR #32, on `main`
+since 2026-10-08; not done here because `api/server.py` was that session's): `GET
+/api/model-choices` serves `selectable()` when the picker opens; `POST /api/request {model}` and
+`POST /api/voice/model` keep a model only if it is an `id` of `selectable()` ("automatic" or
+none is the ladder) and pass it to `run_in_session(model=)`; the page names no model itself.
+**`tests/test_ui_models.py` is the test that notices if `selectable()`'s fields or the `model=`
+parameter change**: change neither without running it, and tell the UI's owner. Its live check:
+a Groq pick asked Groq alone; a hosted pick for a personal question ended blocked with this
+contract's refusal reason.
 
 **Numbers.** `tests/test_model_choice.py`, 15 tests: the list's fields and order, its reasons,
 a new provider appearing by itself, `pick`'s refusals, the narrowed answerer, and through
@@ -223,10 +225,6 @@ local "..."`) reach 20 decided comparisons; `vesper eval --local-models` re-meas
 
 ## 6. What only the owner can do next
 
-- **Merge** `local-models` beyond PR #30 (`c1eb5bc` the contract, `8943da4` the measurement, and
-  this decision commit). The UI session (`ui-polish`, session vesper-d6) has already merged
-  `8943da4` and builds the page's picker on `selectable()` and `run_in_session(model=)`; it was
-  promised a message before either changes.
 - **Delete, if wanted, from the audit's list** (decision record, section 4.1): the four unused
   folders above 2B, 33.8 GiB (`rlm-qwen3-8b-v0.1`, `rlm-qwen3-8b-v0.1-Q4_K_M`,
   `gemma-4-e2b-local`, `qwen3.5-2b-local`), each with its confidence. vesper never deletes one.
