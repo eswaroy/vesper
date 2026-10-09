@@ -21,8 +21,11 @@ for (a model picker, a corner pill over other applications, the sky's colours), 
 | 6. `:ask`, `:compare`, the reports, the closing review and handover | done | `65cbfb3` |
 | **ui-polish** P0. Merge `ui-frontend` (3-6) and `local-models` at `8943da4` | done | `725ea80`, `4df24b7` |
 | ui-polish 4.2. The model picker in the prompt box | done | `1005b22` |
-| ui-polish 4.3. The corner pill and its quick box | done | (this commit) |
-| ui-polish 4.1. The sky's colours and sizes | waiting for the owner's reference image | - |
+| ui-polish 4.3. The corner pill and its quick box | done | `39e3190` |
+| ui-polish: `vesper voice`'s pill shows the plan (the owner's yes) | done | `b63fb96` |
+| ui-polish 4.1. The sky redrawn to the owner's reference picture; its arms no longer wind up | done | `05a3fbd` |
+| ui-polish 4.4. The sky as a 3D object: it rolls with the conversation; fewer fat stars; a drifting background | done | (this commit) |
+| On `main` | PR #32 holds `ui-polish` up to `a1a0fb3`; 4.1 and after wait for a pull request | - |
 
 ## 2. Baseline, before any code (2026-10-04, on AC power, 74%)
 
@@ -176,6 +179,9 @@ loosened, to be re-run on AC. `vesper eval` identical to the baseline apart from
 accepted places (`--help` gains `ui`; `vesper ui --help`).
 
 ### 4.3 The motion: the sky (deliverable 3)
+
+*Redrawn on 2026-10-08 to the owner's reference picture (4.11): what follows describes and
+measures the first sky, whose arms, it turned out, wound into a disc within half a minute.*
 
 `api/static/spiral.js`, loaded before the page's own script: **concentric spiral arms of small
 points of light** (four arms winding 6.6 radians from the core to the edge, 20,000 points plus
@@ -373,7 +379,7 @@ what is not on the page says why.
 | Inventory row | On the page | Where |
 |---|---|---|
 | All 50 capabilities (42 reachable by a request, 8 step-only) | yes: a typed or spoken request, the same `run_request`; step-only ones inside their composites, whose mid-chain gates the page shows | the prompt box, voice; `present.py` |
-| The 15 output displays | yes: one renderer each, none per capability (tested) | `app.js` `DISPLAYS`, `present._field` |
+| The 15 output displays (16 on `main` since PR #34: `reminders`, added with its renderer and the terminal's wording by the `assistant-capabilities` branch, agreed with this one) | yes: one renderer each, none per capability (tested) | `app.js` `DISPLAYS`, `present._field` |
 | Every request outcome the terminal reports | yes: the terminal's words (tested against `_report`) | `present.present`, `app.js` `KINDS` |
 | The confirmation gate | yes: reasons and every row as `print_gate` prints them, focus on No, Escape is No; **no "remember this" anywhere** | the question sheet |
 | The top-three pick | yes | the question sheet |
@@ -493,8 +499,141 @@ it stopped in 0.5-0.6 s, exit 0.
 
 **Fixed with the owner's yes (2026-10-08)**: `cli/indicator.Indicator._redraw` called `label(self.state, self.tasks, self.app)` without `self.detail`, so `vesper voice`'s pill never showed the "Confirm: <plan>" that `set_state("confirming", plan)` passes it, nor turned red (the red needs that text too): it stayed on the previous state. Now `detail=self.detail`; `tests/test_conversation.py::test_the_pill_shows_the_plan_it_was_given` fails without it. The CLAUDE.md line "`Indicator.set_state`'s `detail` is finally used" (2026-10-03) was true of `_set`, not of what was drawn.
 
+### 4.11 The sky, redrawn to the owner's reference picture (ui-polish refinement 4.1)
+
+Decision 9 in the record. The owner pasted the picture into the session (it is theirs and stays
+out of the repository). `spiral.js` was redrawn in about twenty rounds, each one photographed in
+headless Chrome at the picture's own size (1918 x 901) and put beside it, the same region of
+both at 2x and 3x, and counted, so that "closer" was a number and not an impression.
+
+**What the rounds found** (the ones that changed the design, not the constants):
+
+- **The arms did not last.** Photographed at 4 s, 30 s and 300 s after the page opened, the
+  first sky's four arms were clear at 4 s and gone at 30 s: each star turned at a speed set by
+  its radius (inner ones faster, plus a per-star jitter), which winds any spiral into an even
+  disc. Nobody had watched it for longer than a few seconds; the frame-rate measurement of
+  deliverable 3 could not see it. Now the arms turn as one shape.
+- **A gaussian star is a quarter of its sprite.** Every "make them bigger" round grew the
+  sprite, not the star, and the halos that did show ran together into white tubes along the
+  arms. A star is now a disc of its colour with a soft rim, a white centre when bright, and a
+  glow outside it.
+- **Too many bright stars is white, not bright.** 1,300 beads on a narrow strand overlapped
+  into continuous white; 560 leave the gaps the reference has.
+- **The reference's arms are strands, not bands**: beads on the middle line, specks around,
+  about 2¼ turns (the first sky: four arms, 1⅔ turns, wide bands of dust).
+
+**Measured against the picture** (the galaxy's region, the same size; pixels counted by colour
+class: white = every channel over 200, blue = blue over 120 and 40 over red, orange = red over
+120 and 50 over blue, lit = any channel over 60):
+
+| | Lit | White | Blue | Orange | Orange : blue |
+|---|---|---|---|---|---|
+| The reference picture | 195,291 | 17,401 | 11,999 | 3,770 | 0.31 |
+| **The redrawn sky** | 58,188 | 15,993 | 9,682 | 2,388 | 0.25 |
+| The first sky (same size) | 2,000 | 32 | 0 | 443 | - (no blue pixel: small, faint points) |
+
+White, blue and the orange share are within a fifth to a third of the picture's. The lit area is
+not, on purpose: the picture's broad haze lights about four times the area, and the page's
+words sit over the sky.
+
+**Over time** (1366 x 768, the committed file): arms intact at 4 s, 60 s and 300 s (the first
+sky: gone by 30 s). **Reduced motion**: the still frame is the spiral (the first sky's still
+frame, drawn at its time 30, was the wound-up disc). **The 2D fallback** (`--disable-3d-apis`):
+974 points, the same spiral and colours with canvas sprites; its hazes got a sprite of their own
+(the stars' white-centred one made the core a white blob).
+
+**Frame rate and CPU** (headless Chrome, Chrome's own processes over 10 s after 5 s of settling,
+the page's frame meter; the laptop changed from battery to AC during the runs, so each pair was
+run back to back under the same power):
+
+| Run | Power | Size | First sky | Redrawn sky |
+|---|---|---|---|---|
+| 1 | battery | 1366 x 768 | 0.49 cores | 0.62 cores |
+| 2 | battery | 1366 x 768 | 0.55 | 0.65 |
+| 3 | battery | 1920 x 1080 | 0.56 | 0.55 |
+| 4 | AC | 1366 x 768 | 0.20 | 0.34 |
+| 5 | AC | 1366 x 768 | 0.31 | 0.24 |
+| Chrome's floor (no sky drawn) | AC | 1366 x 768 | 0.17 | |
+
+Every run: **30 frames a second, p95 33.5 ms** (the cap), 20,420 points before and 5,934 now.
+The redrawn sky costs the same within the noise, perhaps up to 0.1 core more on battery; the
+30 fps cap, 15 unfocused, and no `backdrop-filter` stand. Tests: the sky still reads and sends
+nothing, and a new test keeps any speed per radius out of it.
+
+### 4.12 The sky as a 3D object: the roll, fewer fat stars, a travelling background (ui-polish 4.4)
+
+Decision 10 in the record; the owner's request of 2026-10-09, planned and approved before any
+code. All of it is in `spiral.js` (and its tests); `app.js` did not change: its `scrollDown()`
+already moves `#transcript`, which the sky reads.
+
+**The roll, measured** (headless Chrome, 1366 x 768, a preview with 40 answered questions so the
+transcript scrolls 5,652 px; R = 335 CSS px; the transcript set to each position, then 1.6 s to
+settle; the drawn roll read from `vesperSky.stats()`):
+
+| scrollTop | Drawn roll (rad) | scrollTop / R | WebGL | 2D fallback | Reduced motion |
+|---|---|---|---|---|---|
+| 300 | 0.8955 | 0.8955 | yes | yes | 0 (no roll) |
+| 900 | 2.6866 | 2.6866 | yes | yes | 0 |
+| 1,800 | 5.3731 | 5.3731 | yes | yes | 0 |
+| back to 900 | 2.6866 | 2.6866 | yes | yes | 0 |
+| back to 0 | 0 | 0 | yes | yes | 0 |
+
+Every reading within 0.00003 rad of `scrollTop / R`, there and back; the first reading after a
+jump of 5,652 px back to the top was still easing in (2.5 px to go) and settled at exactly 0.
+Photographed at 0°, 45°, 90°, 135°, 200° and back at 0°: each drawn within 0.06° of the angle
+asked; the disc tilts in perspective, is a thin line of light edge-on with the core's glow at
+its middle, and shows its mirrored face from behind. **While scrolling continuously** (a step
+every 100 ms, down and back, 9 s): **30 fps, p95 33.5 ms** (2D: 33.4 ms). No JavaScript
+exception. Edge-on, the disc first burned to a solid white bar (every star stacked on one line):
+its stars are now dimmed there, to half at exactly 90°.
+
+**Fewer fat stars** (face-on, the same size, the 4.1 sky against this one): bright blobs of 30 or
+more pixels **111 -> 21**, bright pixels 12,853 -> 7,015; beads 560 -> 180 (10 large). (A first
+count, 12 and 4,232, came from a version that also dimmed every star by a tenth face-on, a
+mistake caught before committing: only the far side of a tilted disc is dimmer now, and a
+face-on star is exactly as bright as before.)
+
+**The background travels, as designed.** Measured on a test copy that drew only the background
+stars, steady and bright, each at one depth, two frames 60 s apart (1344 x 670): at the nearest
+depth **78% of the stars were found again at exactly the predicted shift** (-314.5, +64.3 px)
+against 1-3% at control shifts (reversed, mirrored, none); at the farthest depth **87% at
+(-78.6, +16.1 px)** against 1-2%. So the nearest cross the screen in about 4.3 minutes and the
+farthest in about 17. In the real sky the background stars twinkle and are dimmer (a first,
+undesigned match test on it could not separate the drift from chance), and they were brightened
+until they read; the four clouds were raised until faintly visible (the background's brightest
+off-galaxy pixels (18, 13, 32) against its base (4, 7, 13)).
+
+**Cost** (`fps2.sh`: Chrome's own processes over 10 s, the page's frame meter; every pair on
+battery, back to back; the 4.1 sky against this one):
+
+| Size | 4.1 sky | 3D sky |
+|---|---|---|
+| 1366 x 768, round 1 | 0.65 cores | 0.62 cores |
+| 1366 x 768, round 2 | 0.63 | 0.60 |
+| 1920 x 1080 | 0.64 | 0.68 |
+| Chrome's floor, no sky | 0.24 | |
+
+Every run 30 fps, p95 33.5-33.6 ms. The same within the noise (an earlier round that straddled a
+change from AC to battery is not counted). Points: 6,338 (were 5,934).
+
+**The galaxy's own motion is unchanged**: the spin (one turn in 160 s, integrated), each star's
+shimmer and drift are the same lines of the shader; photographed at 4, 60 and 300 s, the arms
+are intact and only turned, while the clouds have drifted on.
+
 ## 5. Mistakes and the guard each now has
 
+- **The first sky's arms wound into a disc within half a minute**, and nobody saw it: deliverable
+  3 measured frame rate and CPU in runs of seconds, and every screenshot was taken seconds after
+  the page opened. Found while preparing the colour match (4.11). Guard: a photograph at 30 s and
+  300 s is part of any change to the sky's motion, and a test keeps any speed per radius out.
+- **Round after round of "bigger stars" grew the sprites, not the stars**: a gaussian's visible part
+  is a quarter of its sprite. Found only by zooming the two pictures side by side at 3x with no
+  smoothing. Guard: compare at the pixel level and count colours, not only by eye at full size.
+- **Two headless browsers started in the same second shared one throwaway profile folder** (the
+  harness named it by the second): the second Chrome joined the first, and closing it closed
+  both, cutting off a five-minute run. (Recorded at first as a shared DevTools port; the driver
+  asks for a random port, so that was wrong, corrected on 2026-10-09.) Guard: profile folders are
+  named by the nanosecond, and one browser at a time.
 - **`vesper ui` with the pill crashed on Ctrl+C** (0xC0000005 after "vesper ui stopped."): the
   Enter loop, moved to a side thread so Tk could have the main one, was still blocked in a
   console read at shutdown. Found only by stopping it in a real console, which no earlier
@@ -544,24 +683,32 @@ it stopped in 0.5-0.6 s, exit 0.
   used Windows' synthetic voice through Chrome's fake microphone. If it hears you poorly,
   `vesper voice tune` sets the speech level both use.
 
-- **Decide whether `ui-polish` merges into `main`** (it carries `ui-frontend`'s deliverables 3-6
-  and local-models up to `8943da4` with it). Nothing here merges it.
-- **Paste the reference image for the sky** (ui-polish 4.1): the colours are matched against it
-  side by side, never guessed.
+- **Open a pull request for the rest of `ui-polish`.** `main` already holds `ui-polish` up to
+  `a1a0fb3` (PR #32, merged 2026-10-08): the picker, the corner pill, the voice pill's fix and
+  `ui-frontend`'s deliverables 3-6. The redrawn sky (`05a3fbd`) and what follows it are not on
+  `main` yet; they merge without conflict (checked with `git merge-tree`). Nothing here merges.
+- **Look at the sky on your own screen** (ui-polish 4.1 and 4.4): it was matched to your picture
+  side by side, and its roll measured against the scroll, in headless Chrome. Scroll a long
+  conversation down and back to feel the roll; a real window and your display's colour profile
+  may differ, and how fast it rolls is one constant (the radius it rolls by) in `spiral.js`.
 - **Approving a trigger's proposal from the page** is deferred (4.7). If a trigger is ever
   promoted to CONFIRM and approving from the page is wanted, say so: it means one shared approve
   function that `vesper triggers approve` and the page both call.
 
 ## 7. What comes next
 
-Nothing is left of the owner's request on this branch. Open, in order of value:
+Nothing is left of the owner's requests on this branch (`ui-frontend`'s six deliverables and
+`ui-polish`'s three refinements). Open, in order of value:
 
-1. **The owner's own session with the page**: real voice through their microphone (6), and
-   anything that reads wrongly on their screen; the browser readout under "vesper" gives the
-   frame rate on their machine, which a headless measurement can only bound.
-2. **The sky's cost in a real window**: the 0.3-core figure is headless and on battery (4.3);
-   a real window composites differently. Measure with the page's own readout if it matters.
-3. **Approve from the page** (6), if a trigger is promoted to CONFIRM.
+1. **The owner's own session with the page**: real voice through their microphone (6), the
+   corner pill over their own applications, the redrawn sky on their own display; the browser
+   readout under "vesper" gives the frame rate on their machine, which a headless measurement
+   can only bound.
+2. **The pull request for the redrawn sky and the 3D roll** (6): the one step left between
+   `ui-polish` and `main`.
+3. **The sky's cost in a real window**: every figure is headless (4.3, 4.11); a real window
+   composites differently. Measure with the page's own readout if it matters.
+4. **Approve from the page** (6), if a trigger is promoted to CONFIRM.
 
 ## 8. Start a new session from this file
 

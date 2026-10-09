@@ -362,6 +362,30 @@ def test_the_sky_is_only_drawing_and_is_drawn_before_the_page_runs():
     assert "prefers-reduced-motion" in sky and "FRAME_MS = 1000 / 30" in sky
 
 
+def test_the_spiral_turns_as_one_shape_so_its_arms_last():
+    """The first sky turned each star at a speed set by its radius; that winds a spiral into an
+    even disc (photographed: arms gone 30 s after the page opened; handover 4.11). The arms now
+    share one angle, integrated frame by frame, so a change of speed never jumps them."""
+    sky = (STATIC / "spiral.js").read_text(encoding="utf-8")
+    assert "uniform float u_spin;" in sky and "a_place.y + u_spin" in sky
+    assert "spin += " in sky  # integrated, not time multiplied by a speed that changes
+    assert "omega" not in sky and "/ (0.16 + r)" not in sky  # no speed per radius
+
+
+def test_the_galaxy_rolls_with_the_conversation_and_back():
+    """The owner's 3D sky (2026-10-09, handover 4.12): the galaxy rolls about the screen's
+    horizontal axis by how far the conversation is scrolled, never by time, so scrolling back
+    returns it exactly; with reduced motion it never rolls. The browser measures the rest
+    (the roll against scrollTop / R, there and back)."""
+    sky = (STATIC / "spiral.js").read_text(encoding="utf-8")
+    assert 'getElementById("transcript")' in sky and "transcript.scrollTop" in sky
+    assert "{ passive: true }" in sky  # reading the scroll never slows it
+    assert "uniform float u_roll;" in sky and 'u("u_roll"), roll' in sky
+    assert "roll = scrolled / " in sky  # position, like a ball under the page
+    assert "if (transcript && !reduced)" in sky  # reduced motion: no listener, no roll
+    assert "u_time" not in sky.split("roll = scrolled / ")[1].split("\n")[0]
+
+
 def test_only_the_pages_own_files_are_served():
     files = load_static()
     assert set(files) >= {"/", "/static/index.html", "/static/app.js", "/static/style.css"}
