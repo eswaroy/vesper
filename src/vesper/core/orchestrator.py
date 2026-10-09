@@ -1373,6 +1373,9 @@ def run_request(
     elif route.route is Route.MODEL and dry_run:
         status = "dry_run"
         reason = "dry run: a model would answer this (" + route.reason + ")"
+    elif route.route is Route.MODEL and asks_the_past and _asks_about_memory(text):
+        status = "answered"  # what vesper keeps, said truthfully by a rule: no model
+        recall_reply = _memory_reply(record, conversations)
     elif route.route is Route.MODEL and asks_the_past and _asks_about_this_session(text):
         status = "answered"  # this conversation's own earlier questions, by a rule: no model
         recall_reply = _session_recall(text, record, writer, store)
@@ -1645,6 +1648,28 @@ def _asks_about_this_session(text: str) -> bool:
     from vesper.core.past import asks_about_this_session
 
     return asks_about_this_session(text)
+
+
+def _asks_about_memory(text: str) -> bool:
+    from vesper.core.past import asks_about_memory
+
+    return asks_about_memory(text)
+
+
+def _memory_reply(record: TraceRecord, conversations: Any) -> str:
+    """ "Can you remember our conversations?": what vesper keeps, for this path, by a rule (a
+    model on the generic path had said it has no memory across sessions; 2026-10-09)."""
+    from vesper.core.past import memory_answer
+
+    reply = memory_answer(indexed=conversations is not None)
+    record.executed = "past.memory"
+    record.decision_detail["past"] = {"rule": "what vesper keeps",
+                                      "indexed": conversations is not None}  # fmt: skip
+    record.decision_detail["route_reason"] = "about vesper's memory: answered by a rule"
+    record.plan_json = {"past": {"memory": True}}  # never served by the answer cache
+    record.output_text = record.output_preview = reply
+    record.output_hash = hashlib.sha256(reply.encode("utf-8")).hexdigest()
+    return reply
 
 
 def _session_recall(text: str, record: TraceRecord, writer: Any, store: TraceStore) -> str:

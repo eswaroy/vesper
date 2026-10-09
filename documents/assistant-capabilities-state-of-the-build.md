@@ -16,8 +16,9 @@ this work exists and what it does not do: `documents/capability-expansion.md` (i
 | 2. `web.search` (Tavily) | done | `9083ba3` |
 | 3. The shared Google sign-in, and remote undo | done | `482f961` |
 | 4. `gcal.create_event`, `.move_event`, `.cancel_event` | done | `e95a661` |
-| 5. `gmail.search`, `.read`, `.draft`, `.send` | done | (this commit) |
-| 6. The recall fix (`core/past.py`'s cues) | next | |
+| 5. `gmail.search`, `.read`, `.draft`, `.send` | done | `baeffc9` |
+| 6. The recall fix (`core/past.py`'s cues) | done | (this commit) |
+| 7. The new capabilities on the web page (the owner's request of 2026-10-09) | next | |
 
 ## 2. Baseline, before any code (2026-10-09, on AC power, 81%)
 
@@ -231,6 +232,60 @@ built (deliverable 5)".
   3420 passed, 4 skipped, 2 failed. These are the same two as in 4.4: the worktree-only case,
   and the battery-only stage-4 timing test, which passes alone. `ruff` is clean and 62 specs
   are valid.
+
+### 4.6 The recall fix (2026-10-09)
+
+**Diagnosed first, as the brief asked**, on the owner's real store, read-only and
+content-free. Only trace ids, routes, outcomes and counts were printed, and never a request's
+or a reply's words. Phrasings were tested against candidate patterns, and any that matched none
+were shown only as a shape, with every non-cue word replaced by `_`.
+
+- **Of 465 live requests, 11 looked like recall.**
+  - **9 fired no cue** and fell to a generic model answer; **7 of those replies claimed "no
+    memory"** (Gemini, and the local model once). Vesper's own code never says that: it is a
+    model's text on the generic path.
+  - The 2 that fired the session cue were answered by rule.
+  - 3 other replies claimed no memory on requests that were not about recall.
+- **Of the 9, 5 opened "do you remember …".** Three asked whether vesper can remember at all
+  ("do you _ _ to remember our _"). One was a statement.
+
+The brief's prediction held: **a cue-coverage gap, not the fallback text.** The fallback text
+is unchanged.
+
+**The fix** (`core/past.py`, rules only):
+- **`PAST_CUE`** gains "do/can you remember/recall …", but not "… my/me" unless someone asked,
+  said or told it. A remembered fact's question, such as "do you remember my name", stays with
+  the facts memory. It also gains "remember when/how I …", "you mentioned/said a … last
+  week", "our conversation about …" and "I asked about …".
+- **`SESSION_CUE`** gains "do you remember my first question" (the brief's own example), "what
+  was the first thing I asked you" (it had searched all past conversations instead), "can you
+  recall what I just asked" and "do you remember what I said earlier".
+- **`MEMORY_QUESTION`** catches "can you remember our conversations?" and "do you have
+  memory?". These are **answered truthfully by a rule** (`past.memory`, no model): yes, past
+  conversations are searchable on this machine and never sent anywhere, with the phrases that
+  use them. Without an index, it says how to build one.
+- **"what do you remember"** stays the facts' own list, exactly as before.
+
+**Measured on the 9:** the broadened cues take 4 of the 5 "do you remember" requests, and the
+memory rule takes the capability questions. The fifth is a "my …" fact question, left to the
+facts path on purpose.
+
+**The golden set, v33**: 320 entries, `rcl-01..08` for exactly the phrasings added plus
+`neg-104` (a fact question that must stay outside). Routing 89.1%, false dispatch 0.0%; all
+nine pass.
+
+**Tests**: 21 more in `tests/test_conversations.py`, covering the diagnosed shapes, the
+regressions avoided, and the rule answer with no model call. The full suite: 3442 passed, 4
+skipped, 1 failed (the worktree-only case). `ruff` is clean.
+
+**Also written: `documents/fine-tuning-blockers.md`**, as the brief asked. Its main findings:
+- the exact messages a model saw are not stored;
+- there are 21 ratings and 0 shadow answers;
+- there is no answer-quality eval set;
+- `forget` must reach any training rows;
+- the owner's mail, calendar and other local data must never be training data;
+- provider terms are unchecked;
+- the store is not yet encrypted.
 
 ## 5. Questions for the owner
 
