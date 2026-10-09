@@ -119,6 +119,13 @@ SCHEMA_SOURCES = frozenset(
         "due_in_request",  # its due time, only as the words state it (memory/reminders.py)
         "reminder_ref_in_request",  # which reminder: "reminder 3", or the words naming it
         "web_query_in_request",  # web.search: the words after "search the web for", "google"
+        "event_title_in_request",  # gcal.create_event: the event's name (core/eventwords.py)
+        "event_start_in_request",  # its start, only as the words state it
+        "event_minutes_in_request",  # its length: "for 30 minutes", "from 1pm to 2:30pm"
+        "attendees_in_request",  # email addresses written in the request, never a name
+        "event_to_move_in_request",  # gcal.move_event: the words naming the event
+        "new_time_in_request",  # its new time, as written after the last "to"
+        "event_to_cancel_in_request",  # gcal.cancel_event: the words naming the event
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -167,6 +174,9 @@ NEEDS_SOURCES = frozenset(
         "reminder_in_request",  # reminders.create: only an explicit "remind me to ..." (2026-10-09)
         "reminder_ref_in_request",  # reminders.complete/.cancel: named by number or by words
         "web_query_in_request",  # web.search: only words that ask to search the web
+        "event_title_in_request",  # gcal.*: only words that ask for a calendar change
+        "event_to_move_in_request",
+        "event_to_cancel_in_request",
     }
 )
 

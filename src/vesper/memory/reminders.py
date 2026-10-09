@@ -253,6 +253,15 @@ def read_due(text: str, now: datetime | None = None) -> Reading:
     return found
 
 
+def names_a_day(text: str) -> bool:
+    """Do the words name a day ("tomorrow", "monday", "12 october", "in 3 days"), not only a
+    time? ``gcal.move_event`` reads "to 4pm" as the event's own day and "to monday" as its own
+    time (2026-10-09)."""
+    days = (_RELATIVE_DAY, _WEEKDAY, _DAY_MONTH, _MONTH_DAY, _ISO_DATE, _NEXT_WEEKDAY)
+    in_days = any(m.group(2).lower().startswith(("d", "w")) for m in _IN_SPAN.finditer(text))
+    return in_days or any(pattern.search(text) for pattern in days)
+
+
 def _count(word: str) -> int:
     return int(word) if word.isdigit() else _NUMBER_WORDS[word.lower()]
 

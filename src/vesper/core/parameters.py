@@ -160,6 +160,15 @@ def named_in_request(spec: Any, name: str, text: str) -> bool:
         return reference(text) is not None
     if source == "web_query_in_request":  # web.search: only words that ask to search the web
         return web_query(text) is not None
+    if source in CALENDAR_NEEDS:  # gcal.*: only words that ask for a calendar change
+        from vesper.core import eventwords
+
+        if source == "event_title_in_request":
+            found = eventwords.new_event(text)
+            return found is not None and bool(found.title)
+        if source == "event_to_move_in_request":
+            return eventwords.move_asked(text) is not None
+        return eventwords.cancel_ref(text) is not None
     return True  # not a words-only source: never used to hide a capability
 
 
@@ -281,6 +290,9 @@ def _value_for(
         if query is None:
             return None, "", f"the request does not say what to search the web for ({name})"
         return query, f"{name}: {query!r}", ""
+
+    if source in CALENDAR_SOURCES:
+        return _calendar_value(source, name, text)
 
     if source == "repo_id_in_request":
         found = _repo_ids(text)
@@ -1150,6 +1162,53 @@ _OWN_THINGS = re.compile(
     r"|\bwhat\s+(?:did|have)\s+i\s+(?:ask|say|tell|write)|\byou\s+told\s+me\b",
     re.IGNORECASE,
 )
+
+
+# ------------------------------------------------ gcal.* (2026-10-09; core/eventwords.py)
+# Words-only sources a calendar change needs; the others fill its parameters.
+CALENDAR_NEEDS = frozenset({
+    "event_title_in_request", "event_to_move_in_request", "event_to_cancel_in_request",
+})  # fmt: skip
+CALENDAR_SOURCES = CALENDAR_NEEDS | {
+    "event_start_in_request", "event_minutes_in_request", "attendees_in_request",
+    "new_time_in_request",
+}  # fmt: skip
+_WHEN = 'say when: a day, and a time with am or pm (such as "on friday at 10am")'
+
+
+def _calendar_value(source: str, name: str, text: str) -> tuple[Any, str, str]:
+    from vesper.core import eventwords
+
+    if source in ("event_to_move_in_request", "new_time_in_request"):
+        move = eventwords.move_asked(text)
+        if move is None:
+            return None, "", f"the request names no event to move ({name})"
+        if source == "new_time_in_request":
+            return move.to, f"{name}: {move.to!r}", ""
+        return move.event, f"{name}: {move.event!r}", ""
+    if source == "event_to_cancel_in_request":
+        found = eventwords.cancel_ref(text)
+        if found is None:
+            return None, "", f"the request names no event to cancel ({name})"
+        return found, f"{name}: {found!r}", ""
+    event = eventwords.new_event(text)
+    if event is None:
+        return None, "", f"the request names no event to make ({name})"
+    if source == "event_title_in_request":
+        if not event.title:
+            return None, "", f"say what the event is ({name})"
+        return event.title, f"{name}: {event.title!r}", ""
+    if source == "event_start_in_request":
+        if event.start is None:
+            return None, "", "; ".join(event.notes) or _WHEN
+        return event.start.iso(), f"{name}: {event.start.label()}", ""
+    if source == "event_minutes_in_request":
+        if event.minutes is None:
+            return None, "", f"no length was said ({name})"  # the default: an hour
+        return event.minutes, f"{name}: {event.minutes} minutes", ""
+    if not event.attendees:  # attendees_in_request
+        return None, "", f"nobody else is named ({name})"
+    return list(event.attendees), f"{name}: {', '.join(event.attendees)}", ""
 
 
 def web_query(text: str) -> str | None:
