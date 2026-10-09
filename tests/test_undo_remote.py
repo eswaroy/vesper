@@ -200,5 +200,5 @@ def test_run_undo_traces_a_remote_undo_as_irreversible(journal, service, tmp_pat
     assert row["side_effect_level"] == str(SideEffectLevel.IRREVERSIBLE)
 
 
-def test_no_service_registers_a_reverser_before_its_own_deliverable():
-    assert REVERSERS == {}  # gcal adds its own with gcal.* (deliverable 4)
+def test_only_google_calendar_registers_a_reverser():
+    assert REVERSERS == {"gcal": "vesper.capabilities.actions.gcal:reverser"}  # deliverable 4

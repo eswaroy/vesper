@@ -213,8 +213,22 @@ def decide(
         SideEffectLevel.FILESYSTEM_WRITE
     )
 
+    # A change on another service names it ("Google Calendar"), and says how many other people
+    # that service will tell (gcal.*, 2026-10-09). Telling people cannot be taken back: the
+    # plan, not the spec, knows it, so it raises the level and nothing may pre-approve it.
+    services = sorted({s for change in changes if (s := getattr(change, "service", ""))})
+    told = sum(int(getattr(change, "notifies", 0) or 0) for change in changes)
+    # A change may say its own effect and undo in plainer words ("it sends from your Gmail").
+    effects = [e for change in changes if (e := getattr(change, "effect", ""))]
+    undos = [u for change in changes if (u := getattr(change, "undo", ""))]
+
     always = False
-    if level is SideEffectLevel.IRREVERSIBLE:
+    if told:
+        level = SideEffectLevel.IRREVERSIBLE
+        always = True
+        people = "1 other person" if told == 1 else f"{told} other people"
+        reasons.append(f"this will notify {people} and cannot be taken back")
+    elif level is SideEffectLevel.IRREVERSIBLE:
         always = True  # declared or raised by the words: either way, never pre-approved
         if not raised:
             reasons.append("it cannot be fully undone, so it is always confirmed")
@@ -231,7 +245,11 @@ def decide(
         # APP_STATE ranks above a file write, but an action declared APP_STATE (open an app,
         # press or type in one) changes no file: saying so would be false (2026-10-03). It
         # still asks, for "asks first" and "changes a running application" above.
-        if is_action and str(spec.side_effects) != "APP_STATE":
+        if is_action and effects:
+            reasons.extend(dict.fromkeys(effects))
+        elif is_action and services:
+            reasons.append(f"it changes your {' and '.join(services)}")
+        elif is_action and str(spec.side_effects) != "APP_STATE":
             reasons.append("it changes your files")
         if deliver_to is not None:
             reasons.append(f"it copies the result into {deliver_to}")
@@ -250,10 +268,16 @@ def decide(
         # A tool with an undo note keeps something in vesper's own store (spec.py): "reading"
         # would undersell what it does (a reminder kept on "remind me", 2026-10-09).
         does = "keeps it in vesper's own store" if spec.undo_note else f"does {_describe(declared)}"
-        reasons.append(
-            f"your request mentions {mentions}{always_note}; {spec.id} itself only {does} "
-            "and will not do that"
-        )
+        if services:  # it does change something, exactly as shown below: never "will not"
+            reasons.append(
+                f"your request mentions {mentions}{always_note}; {spec.id} changes your "
+                f"{' and '.join(services)} only as shown"
+            )
+        else:
+            reasons.append(
+                f"your request mentions {mentions}{always_note}; {spec.id} itself only {does} "
+                "and will not do that"
+            )
 
     reads = tuple(
         str(value)
@@ -302,6 +326,11 @@ def decide(
         undo = "nothing to undo: it changes nothing"
     if level is SideEffectLevel.IRREVERSIBLE and not assessment.raised:
         undo = "some of it cannot be undone"
+    if told:
+        teller = " and ".join(services) or "the service"
+        undo = f"it cannot be taken back: {teller} tells the other people at once"
+    if undos:
+        undo = undos[0]
 
     if spoken:
         reasons.append(SPOKEN_REASON)
@@ -319,7 +348,9 @@ def decide(
         acts=tuple(acts),
         sends=tuple(f"{what} to {where}" for what, where in sends),
         # What the capability does, not what the words asked for: it will not do the rest.
-        reversible=bool(spec.reversible) and declared is not SideEffectLevel.IRREVERSIBLE,
+        reversible=bool(spec.reversible)
+        and declared is not SideEffectLevel.IRREVERSIBLE
+        and not told,
         undo=undo,
         cost=_cost(spec, battery),
     )

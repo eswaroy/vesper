@@ -1,0 +1,78 @@
+# gcal.cancel_event — cancel an event in the owner's live Google Calendar (2026-10-09). The plan
+# finds the real event first (read-only): none or several is a question, never a pick; an event
+# someone else organises is refused. With other people on it, Google tells them it is cancelled:
+# the gate then always asks, and it cannot be taken back. Otherwise vesper undo restores it.
+id: gcal.cancel_event
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Cancel an event in my Google Calendar
+  examples:
+    - cancel my dentist appointment on friday
+    - delete the standup event from my google calendar
+    - call off lunch with sam tomorrow
+    - remove the quarterly review from my calendar
+    - cancel my 3pm meeting
+  anti_examples:
+    - cancel the dentist reminder
+    - cancel my netflix subscription
+    - delete the old files in my downloads
+    - move my dentist appointment to monday at 2pm
+    - what's on my calendar this week
+  mood: instruction
+  needs: [event]
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:cancel|delete|remove|drop|call\s+off|scrap|clear)\s+(?=.*\b(?:meeting|appointment|event|call|lunch|dinner|breakfast|coffee|interview|session|class|lesson|standup|sync|catch-?up|review|party|demo|webinar|workshop|consultation|checkup|visit|trip|calendar)\b)'
+  anti_triggers:
+    - regex: '(?i)\b(?:reminders?|to-?dos?|todos?|tasks?|files?|folders?|documents?|subscriptions?|orders?|accounts?|downloads?)\b'
+
+input_schema:
+  type: object
+  required: [event]
+  properties:
+    event: {type: string, source: event_to_cancel_in_request}
+
+output_schema:
+  type: object
+  required: [done, changed, journal]
+  properties:
+    done: {type: string, display: paragraph}
+    link: {type: string}
+    changed: {type: array, display: hidden}
+    journal: {type: object, display: hidden}
+
+preconditions: []  # the plan finds the real event and checks its organiser
+
+side_effects: FILESYSTEM_WRITE  # raised to IRREVERSIBLE by the plan when other people are on it
+reversible: true
+confirmation: CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.gcal:find_egress
+requires_secrets: [google_client_id, google_client_secret, google_refresh_token]
+max_sensitivity: HIGH
+
+# Measured live 2026-10-09 (on battery), on the owner's calendar with one owner-only test event,
+# through the executor (plan, change, read-back, checks); one run per change: create 1,284 ms;
+# move 2,082 ms (the find and the change); cancel 1,613 and 1,663 ms. The read-only find alone:
+# 943 ms with a new connection, then p50 446 ms (slowest 542) over 5. Too few runs for a true p95:
+# p95 is the slowest change seen, 2,082 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1640
+  latency_ms_p95: 2080
+  runs_local: true
+
+verifier:
+  - gcal_change_as_confirmed
+  - gcal_change_journalled
+
+smoke_test:
+  skip: its plan reads the owner's live calendar to find the event; checked by hand (documents/google-integration-decision.md)
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.gcal:cancel_event
+  sandbox: false  # an ACTION, in process, reviewed (action-safety); the sign-in from the vault only
+  timeout_s: 60

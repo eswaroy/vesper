@@ -1,0 +1,83 @@
+# gcal.move_event — move an event in the owner's live Google Calendar (2026-10-09). The plan finds
+# the real event first (read-only): none or several is a question, never a pick; an event someone
+# else organises is refused. A time alone keeps its day ("to 4pm"), a day alone keeps its time
+# ("to monday"), and the length stays. With other people on it, Google tells them: the gate then
+# always asks, and it cannot be taken back. Otherwise vesper undo moves it back.
+id: gcal.move_event
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Move an event in my Google Calendar to a new day or time I say
+  examples:
+    - move my dentist appointment to monday at 2pm
+    - reschedule the team sync to 4pm
+    - push lunch with sam to thursday
+    - move the quarterly review on my calendar to 15 october at 11am
+    - postpone my call with the bank to tomorrow at 10am
+  anti_examples:
+    - move the pdfs in my downloads into a new folder
+    - add dentist appointment to my calendar on friday at 10am
+    - cancel my dentist appointment on friday
+    - what's on my calendar tomorrow
+    - move the files to the backup folder
+  mood: instruction
+  needs: [event]
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:move|reschedule|push|shift|postpone|bring\s+forward)\s+(?=.*\b(?:meeting|appointment|event|call|lunch|dinner|breakfast|coffee|interview|session|class|lesson|standup|sync|catch-?up|review|party|demo|webinar|workshop|consultation|checkup|visit|trip|calendar)\b).+\s+(?:to|until|till)\s+\S'
+    # "reschedule" and "postpone" say a calendar by themselves (intent.needs still keeps files,
+    # tasks and subscriptions out): "reschedule my haircut to sunday at noon"
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:reschedule|postpone)\s+.+\s+(?:to|until|till)\s+\S'
+  anti_triggers:
+    - regex: '(?i)\b(?:reminders?|to-?dos?|todos?|tasks?|files?|folders?|documents?|pdfs?|downloads?)\b'
+
+input_schema:
+  type: object
+  required: [event, to]
+  properties:
+    event: {type: string, source: event_to_move_in_request}
+    to: {type: string, source: new_time_in_request}
+
+output_schema:
+  type: object
+  required: [done, changed, journal]
+  properties:
+    done: {type: string, display: paragraph}
+    link: {type: string}
+    changed: {type: array, display: hidden}
+    journal: {type: object, display: hidden}
+
+preconditions: []  # the plan finds the real event, checks its organiser and the new time
+
+side_effects: FILESYSTEM_WRITE  # raised to IRREVERSIBLE by the plan when other people are on it
+reversible: true
+confirmation: CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.gcal:find_egress
+requires_secrets: [google_client_id, google_client_secret, google_refresh_token]
+max_sensitivity: HIGH
+
+# Measured live 2026-10-09 (on battery), on the owner's calendar with one owner-only test event,
+# through the executor (plan, change, read-back, checks); one run per change: create 1,284 ms;
+# move 2,082 ms (the find and the change); cancel 1,613 and 1,663 ms. The read-only find alone:
+# 943 ms with a new connection, then p50 446 ms (slowest 542) over 5. Too few runs for a true p95:
+# p95 is the slowest change seen, 2,082 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2080
+  latency_ms_p95: 2080
+  runs_local: true
+
+verifier:
+  - gcal_change_as_confirmed
+  - gcal_change_journalled
+
+smoke_test:
+  skip: its plan reads the owner's live calendar to find the event; checked by hand (documents/google-integration-decision.md)
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.gcal:move_event
+  sandbox: false  # an ACTION, in process, reviewed (action-safety); the sign-in from the vault only
+  timeout_s: 60

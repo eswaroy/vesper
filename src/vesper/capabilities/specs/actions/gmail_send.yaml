@@ -1,0 +1,78 @@
+# gmail.send — send an email from the owner's Gmail (2026-10-09; google-integration-decision.md).
+# Exactly like social.post_bluesky's send (the brief): IRREVERSIBLE and ALWAYS_CONFIRM. Nothing
+# pre-approves it: not --yes, not a trigger, not a spoken yes. The words are the person's own,
+# read by rules (written addresses, a subject after "about", a body after "saying" or a colon), or
+# a draft kept on this machine ("send draft 3"). The plan checks them at the HIGH ceiling and
+# reads the owner's own address for the From line; apply sends once and reads it back from Sent.
+id: gmail.send
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Send an email from my Gmail, to the addresses and with the words I write, or a draft I kept
+  examples:
+    - send an email to someone@example.com saying the report is ready
+    - email someone@example.com about lunch saying see you at noon
+    - send a message to friend@example.org "landed safely"
+    - send draft 2
+    - send the draft
+  anti_examples:
+    - draft an email to someone@example.com saying the report is ready
+    - search my email for the report
+    - send the report to my team
+    - how do I unsend an email in gmail
+    - post to bluesky that the report is ready
+  mood: instruction
+  needs: [to]
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:send|e-?mail|mail)\s+(?:(?:an?|the)\s+)?(?:(?:e-?mail|mail|message|note)\s+)?(?:to\s+)?[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.'
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?send\s+(?:the\s+|my\s+|that\s+)?(?:(?:last|latest)\s+)?draft\b'
+
+input_schema:
+  type: object
+  properties:
+    draft: {type: string, default: "", source: send_draft_in_request}
+    to: {type: array, items: {type: string}, default: [], source: send_to_in_request}
+    subject: {type: string, default: "", source: send_subject_in_request}
+    body: {type: string, default: "", source: send_body_in_request}
+
+output_schema:
+  type: object
+  required: [done, sent]
+  properties:
+    done: {type: string, display: paragraph}
+    link: {type: string}
+    sent: {type: array, display: hidden}
+
+preconditions: []  # the plan checks the addresses, the words, the egress gate and the sender
+
+side_effects: IRREVERSIBLE  # an email cannot be unsent
+reversible: false           # vesper undo cannot take it back; the gate says so
+confirmation: ALWAYS_CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.gmail:send_egress
+requires_secrets: [google_client_id, google_client_secret, google_refresh_token]
+max_sensitivity: HIGH  # the owner's own account; CRITICAL is refused before the gate
+
+# Measured live 2026-10-09, once (the owner's yes: one email to their own address): 2,643 ms
+# through the web page (plan with the From address, send, read-back from Sent, check). One run:
+# p95 is not measured, so it is set to the slowest Google call seen in these deliverables'
+# live checks rounded up (3,000 ms).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2640
+  latency_ms_p95: 3000
+  runs_local: true
+
+verifier:
+  - mail_sent_as_confirmed
+
+smoke_test:
+  skip: its plan reads the owner's address from Gmail, and an email cannot be unsent; checked by hand
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.gmail:send_email
+  sandbox: false  # an ACTION, in process, reviewed (action-safety); the sign-in from the vault only
+  timeout_s: 60

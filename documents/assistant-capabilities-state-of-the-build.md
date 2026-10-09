@@ -14,10 +14,10 @@ this work exists and what it does not do: `documents/capability-expansion.md` (i
 | 0. The decision records and this handover | done | `3d14fb3` |
 | 1. `reminders.create`, `.list`, `.complete`, `.cancel` | done | `efc505b` |
 | 2. `web.search` (Tavily) | done | `9083ba3` |
-| 3. The shared Google sign-in, and remote undo | done | (this commit) |
-| 4. `gcal.create_event`, `.move_event`, `.cancel_event` | next | |
-| 5. `gmail.search`, `.read`, `.draft`, `.send` | | |
-| 6. The recall fix (`core/past.py`'s cues) | | |
+| 3. The shared Google sign-in, and remote undo | done | `482f961` |
+| 4. `gcal.create_event`, `.move_event`, `.cancel_event` | done | `e95a661` |
+| 5. `gmail.search`, `.read`, `.draft`, `.send` | done | (this commit) |
+| 6. The recall fix (`core/past.py`'s cues) | next | |
 
 ## 2. Baseline, before any code (2026-10-09, on AC power, 81%)
 
@@ -161,6 +161,76 @@ unchanged (v30, false dispatch 0.0%).
   listener tests then passed 12 times in 12. The final run: 3356 passed, 4 skipped, and 1
   failed, the worktree-only case. `ruff` is clean, 55 specs are valid, and the eval is
   unchanged.
+
+### 4.4 `gcal.create_event`, `.move_event`, `.cancel_event` (2026-10-09)
+
+What was built, and what the live check found: `documents/google-integration-decision.md`,
+the section "As built (deliverable 4)".
+
+- **New files**: `core/eventwords.py`; `capabilities/actions/gcal.py`;
+  `verify/checks/gcal.py`; three specs at 1.0.0; seven parameter sources (three of them
+  `needs` sources).
+- **Additive changes elsewhere**:
+  - `safety/confirm.py`: a planned change's `service` and `notifies`;
+  - `safety/undo.py`: the gcal reverser, and the version hand-back;
+  - `google.Session.call(headers=)`;
+  - `safety/secrets.how_to_add`: a missing `google_refresh_token` now says "sign in with
+    `vesper google auth`" in the executor and the resolver;
+  - `memory/reminders.names_a_day`.
+- **Two fixes beyond gcal, both found by this deliverable's golden entries**:
+  - `fs.organise` 1.1.0: a scheduled or recurring request ("schedule a weekly cleanup of my
+    downloads folder") no longer dispatches a one-time organise now (`neg-97`).
+  - The create rule learnt the calendar verbs "enter", "note down", "pencil in", "jot down"
+    and "mark". "Write ... into my calendar" stays a recorded miss (`neg-99`): the mood reader
+    reads "write X" as a request for text, which is safety code with its own measurement rules.
+- **Found, not fixed (outside this deliverable)**: "delete the old files in my downloads"
+  dispatches `fs.make_folder` at 0.862, on `main` too. Nothing is deleted: it asks first, for a
+  folder name. The fix would be an anti-trigger on delete words, the `fs.organise` pattern.
+- **The golden set, v31**: 298 entries. `neg-66` was flipped with the owner's approval, and
+  its old job passed to `neg-99`. Routing 88.6%, recall@1 89.1%, false dispatch 0.0%. The only
+  wrong entry is `env-08`, the worktree case; `neg-99` is a known miss. Recorded in
+  `golden.jsonl`.
+- **Checked by hand, live, on the owner's calendar** (their yes): one owner-only test event,
+  created, moved, moved back, cancelled on the page, restored, then cancelled. Nobody was
+  notified. The details are in the record.
+- **Tests**: `tests/test_gcal.py` (41), with a fake calendar that answers like the API (ids,
+  etags, `If-Match` 412, cancelled events, a list with `q` and a time window).
+  `tests/test_undo_remote.py` now expects the gcal reverser.
+- **The full suite** (on battery, 38-45%): 3396 passed, 4 skipped, 2 failed.
+  - One is the worktree-only `env.diagnose_error` case.
+  - The other is the repo's known battery-only timing test,
+    `test_classification_fits_the_stage_4_budget` (phase-4 handover). It passes alone 3 times
+    in 3.
+  - Measured on its own text, the gate's classification takes about 4.0 ms with or without
+    deliverable 3's three redaction patterns (median of 25, 3 runs each), against its 10 ms
+    budget.
+- `ruff` is clean and 58 specs are valid.
+
+### 4.5 `gmail.search`, `.read`, `.draft`, `.send` (2026-10-09)
+
+What was built and checked live: `documents/google-integration-decision.md`, the section "As
+built (deliverable 5)".
+
+- **New files**: `core/mailwords.py`, `memory/drafts.py`, `capabilities/tools/gmail.py`
+  (search, read, draft), `capabilities/actions/gmail.py` (send), `verify/checks/gmail.py`
+  (four checks), `cli/drafts.py`, four specs at 1.0.0, and nine parameter sources (four of them
+  `needs` sources).
+- **Changes elsewhere**:
+  - The gate takes a planned change's optional `effect` and `undo` sentences.
+  - `retention.purge`/`forget` take `drafts_path`, and the lifecycle commands pass it.
+- **The brief's rule on mail and models holds structurally**: no capability passes a tool's
+  output to a model, the past-conversations index keeps no tool result, and a test asserts
+  that reading mail makes no model call.
+- **The golden set, v32**: 311 entries, 13 of them new. Routing 88.7%, recall@1 89.6%, false
+  dispatch 0.0%. The only wrong entry is `env-08`. `neg-102` ("send the slides to my manager")
+  asks between other capabilities; `gmail.send` is not offered, because no address is
+  written. Recorded in `golden.jsonl`.
+- **Checked live**: read-only, counts only; one send to the owner's own address (their yes).
+  The details are in the record.
+- **Tests**: `tests/test_gmail.py` (24), against a fake Gmail. The full suite (on battery):
+  3420 passed, 4 skipped, 2 failed. These are the same two as in 4.4: the worktree-only case,
+  and the battery-only stage-4 timing test, which passes alone. `ruff` is clean and 62 specs
+  are valid.
 
 ## 5. Questions for the owner
 

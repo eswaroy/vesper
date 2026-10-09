@@ -217,6 +217,62 @@ attendees, before anything is asked; none found, or more than one, is a question
 names is read by the same rules as a reminder's (no time without am/pm, no numeric date); an
 event with a time and no length is one hour, and the gate shows that it was not said.
 
+### As built (deliverable 4, 2026-10-09): `gcal.*`
+
+**The words**, read by rules (`core/eventwords.py`, no model):
+- **A create** is "add/put/schedule/book/enter/pencil in ... to/on/in my (google) calendar",
+  "create a calendar event called ...", or "schedule/book/set up a meeting, call or
+  appointment ...". Its time uses the reminders' rules unchanged. Its length comes from "for 30
+  minutes", "for an hour and a half" or "from 1pm to 2:30pm", which needs am or pm on both
+  ends. An event with a time and no length lasts an hour, and the gate says so. A date alone
+  makes an all-day event.
+- **Attendees** are only email addresses written in the request.
+- **Moves and cancels** need an event word or "calendar". A move toward a readable time, or a
+  cancel that names a day, also counts, unless the words name a file, task, reminder,
+  subscription, order, backup, alarm, note or photo.
+- **A move's new time** keeps what it does not say: "to 4pm" keeps the event's day, and "to
+  monday" keeps its time and length. "To 5" is a question (am or pm?).
+
+**The plan** (`capabilities/actions/gcal.py`):
+- A create sends nothing.
+- A move or a cancel lists the calendar (`q`, plus the day if one was named), matches every
+  remaining word against the title, and refuses an event someone else organises. None found,
+  or several, is a question, never a pick.
+- The planned change says how many other people Google will tell (`notifies`). **The gate**
+  (`safety/confirm.py`, additive) raises the level to IRREVERSIBLE for any such change: it
+  always asks, says "this will notify N other people and cannot be taken back", and offers no
+  undo.
+- Every gate line says "your Google Calendar", never "your files". The plan's changes go in
+  the existing `writes` row, so the page, the pill and the terminal needed no change.
+
+**Apply** goes through `journal.remote` with `If-Match` set to the version the plan read, so
+Google refuses (412) an event changed in between, and nothing changes. `sendUpdates` is `all`
+only when people are on the event. **Checks**:
+- `gcal_change_as_confirmed`: Google's own answer, read back, against the plan;
+- `gcal_change_journalled`: reversible exactly when nobody else was told.
+
+**Undo**: the gcal reverser (`REVERSERS`) deletes a created event, moves a moved one back, or
+restores a cancelled one with `PATCH status: confirmed`. It does so only after reading that the
+event is still at the version vesper left.
+- **Found in the live check:** vesper's own later changes, each already undone, had moved that
+  version on, so the original create could no longer be undone.
+- **The fix:** a reversal hands the version it leaves to the latest earlier change on the same
+  event. A test reproduces the sequence, and fails without the fix. An edit by anyone else
+  still blocks the undo.
+
+**Checked live (2026-10-09, the owner's yes, one owner-only test event, nobody notified)**:
+- **From PowerShell, on a scratch home**:
+  - `--dry-run` showed the gate.
+  - create: 1,284 ms, verified.
+  - reschedule, which found the real event: 2,082 ms, verified.
+  - `vesper undo` moved it back.
+- **On the web page (headless Chrome)**: the gate showed the event back at 09:00; Go ahead
+  cancelled it in 1,613 ms, verified.
+- **Restore**: `vesper undo` restored it. A read-only find then found it, which proves the
+  restore on Google's side: 943 ms first, then p50 446 ms over 5, on battery.
+- **Undoing the create** was refused, as described above, and the version fix followed.
+- **Cleanup**: the test event was cancelled, and a find confirms nothing is left.
+
 ## Mail content and models
 
 Mail is exactly what the personal-matters rules exist for. What `gmail.search` and `gmail.read`
@@ -228,6 +284,59 @@ A later "summarise my inbox" or "draft a reply to this thread" would be a new ca
 model step takes mail as input, so it must take it through `core/providers.stream_chat` (the
 egress gate, with the NORMAL ceiling of the free tiers: personal mail then goes to the local
 model only), never around it.
+
+### As built (deliverable 5, 2026-10-09): `gmail.*`
+
+**The words**, read by rules (`core/mailwords.py`, no model):
+- **A search** becomes a Gmail query: `from:` (an address or a name), `to:` (an address),
+  `is:unread`, `is:starred`, `has:attachment`, `in:inbox`, "today", "this week", "the last N
+  days", quoted phrases, and the rest of the words. A search that names the web, files,
+  folders, arXiv or GitHub is never a mail search.
+- **A read** is the newest message such a query finds.
+- **A draft or a send** has its recipients as written addresses (never a name), a subject from
+  "about ...", and a body after "saying", a colon, or in quotes. "draft", "write", "compose"
+  and "prepare" only draft; "send", "email" and "mail" only send. Each capability has its own
+  parameter sources, so the two can never cross.
+
+**`gmail.search` and `gmail.read`** (`capabilities/tools/gmail.py`, TOOLs, NETWORK, AUTO, HIGH
+ceiling):
+- `gmail.readonly` cannot change a label, so looking never marks anything read.
+- A search lists at most 25 messages; their headers are fetched five at a time.
+- A read gives the plain text up to 8,000 characters. An HTML-only mail is read with the
+  standard library's parser, never a script.
+- **CRITICAL values are masked and secrets redacted** in everything returned, so neither the
+  page nor the trace store holds them.
+- No model sees any of it. These are tools; nothing passes their output to a model; and the
+  past-conversations index keeps a tool's question, never its result. A test asserts that
+  reading mail makes no model call.
+
+**`gmail.draft`** keeps a draft in `data/mail/drafts.sqlite`, encrypted with the trace key. It
+is a TOOL, classified like the reminders: it writes only vesper's own store, is reversible
+(`vesper drafts delete N`), and runs without asking. It refuses CRITICAL content, and nothing
+reaches Google. `vesper forget` and `purge` remove the drafts a request kept (`draft_id`).
+`vesper drafts [--all | show N | delete N]`.
+
+**`gmail.send`** (`capabilities/actions/gmail.py`) is IRREVERSIBLE and ALWAYS_CONFIRM, like the
+Bluesky post:
+- **The plan** checks the words at HIGH (CRITICAL is refused) and reads the owner's address
+  from their Gmail profile for the From line. It takes a composed message or a kept draft
+  ("send draft N"; with no number, only when exactly one is kept, and never a pick).
+- **The gate** (two new optional fields on a planned change, `effect` and `undo`) says "it
+  sends an email from your Gmail" and "it cannot be taken back: once Gmail sends it, it is
+  delivered". Each other recipient counts as someone told.
+- **Apply** sends once, as MIME (From, To, Subject, the words), and reads the message back
+  from Sent. `mail_sent_as_confirmed` checks the SENT label, the subject, and every recipient.
+  Nothing is journalled.
+
+**Checked live (2026-10-09)**:
+- **Read-only, on the owner's mailbox** (counts and timings only; no subject, sender or word
+  was printed):
+  - search verified 7 of 7: p50 1,800 ms, slowest 2,234. The first version fetched headers one
+    after another, at p50 4,780 ms.
+  - read verified 8 of 8: p50 1,250 ms.
+- **The send** (the owner's yes): one email from them to their own address, through the web
+  page. The gate showed the exact message and "this always asks: nothing can pre-approve it".
+  Go ahead sent it, and Gmail's read-back confirmed it in Sent, in 2,643 ms.
 
 ## `calendar.agenda` stays as it is
 
