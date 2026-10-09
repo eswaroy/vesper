@@ -169,6 +169,8 @@ def named_in_request(spec: Any, name: str, text: str) -> bool:
         if source == "event_to_move_in_request":
             return eventwords.move_asked(text) is not None
         return eventwords.cancel_ref(text) is not None
+    if source in MAIL_NEEDS:  # gmail.*: only words that ask to search, read, draft or send
+        return _mail_named(source, text)
     return True  # not a words-only source: never used to hide a capability
 
 
@@ -293,6 +295,9 @@ def _value_for(
 
     if source in CALENDAR_SOURCES:
         return _calendar_value(source, name, text)
+
+    if source in MAIL_SOURCES:
+        return _mail_value(source, name, text)
 
     if source == "repo_id_in_request":
         found = _repo_ids(text)
@@ -1209,6 +1214,62 @@ def _calendar_value(source: str, name: str, text: str) -> tuple[Any, str, str]:
     if not event.attendees:  # attendees_in_request
         return None, "", f"nobody else is named ({name})"
     return list(event.attendees), f"{name}: {', '.join(event.attendees)}", ""
+
+
+# ------------------------------------------------ gmail.* (2026-10-09; core/mailwords.py)
+# A draft's words are never a send's, and a send's never a draft's: each capability has its own
+# sources, so "draft an email ..." can never reach gmail.send.
+MAIL_NEEDS = frozenset({
+    "mail_query_in_request", "mail_read_in_request", "draft_to_in_request", "send_to_in_request",
+})  # fmt: skip
+MAIL_SOURCES = MAIL_NEEDS | {
+    "draft_subject_in_request", "draft_body_in_request", "send_draft_in_request",
+    "send_subject_in_request", "send_body_in_request",
+}  # fmt: skip
+_SAYS = 'say what it says: after "saying", a colon, or in quotes'
+
+
+def _mail_named(source: str, text: str) -> bool:
+    from vesper.core import mailwords
+
+    if source == "mail_query_in_request":
+        return mailwords.search_asked(text) is not None
+    if source == "mail_read_in_request":
+        return mailwords.read_asked(text) is not None
+    compose = mailwords.compose_asked(text)
+    if source == "draft_to_in_request":
+        return compose is not None and not compose.send
+    return (compose is not None and compose.send) or mailwords.send_draft_asked(text) is not None
+
+
+def _mail_value(source: str, name: str, text: str) -> tuple[Any, str, str]:
+    from vesper.core import mailwords
+
+    if source in ("mail_query_in_request", "mail_read_in_request"):
+        asked = (mailwords.search_asked if source == "mail_query_in_request"
+                 else mailwords.read_asked)(text)  # fmt: skip
+        if asked is None:
+            return None, "", f"the request does not ask for your mail ({name})"
+        return asked.query, f"{name}: {asked.query or '(everything, newest first)'}", ""
+    if source == "send_draft_in_request":
+        which = mailwords.send_draft_asked(text)
+        if which is None:
+            return None, "", f"no draft is named ({name})"
+        return which, f"{name}: {which or 'the one kept'}", ""
+    compose = mailwords.compose_asked(text)
+    wanted_send = source.startswith("send_")
+    if compose is None or compose.send != wanted_send:
+        return None, "", f"the request names no message ({name})"
+    part = source.split("_")[1]  # to | subject | body
+    if part == "to":
+        return list(compose.to), f"{name}: {', '.join(compose.to)}", ""
+    if part == "subject":
+        if not compose.subject:
+            return None, "", f"no subject was said ({name})"
+        return compose.subject, f"{name}: {compose.subject!r}", ""
+    if not compose.body:
+        return None, "", _SAYS
+    return compose.body, f"{name}: {len(compose.body)} characters", ""
 
 
 def web_query(text: str) -> str | None:

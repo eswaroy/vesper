@@ -19,6 +19,7 @@ from vesper.cli import compare as compare_cli
 from vesper.cli import conversations as conversations_cli
 from vesper.cli import corpus as corpus_cli
 from vesper.cli import cost as cost_cli
+from vesper.cli import drafts as drafts_cli
 from vesper.cli import eval as eval_cli
 from vesper.cli import gaps as gaps_cli
 from vesper.cli import google as google_cli
@@ -72,6 +73,7 @@ def build_parser() -> argparse.ArgumentParser:
     conversations_cli.register(subparsers)
     corpus_cli.register(subparsers)
     cost_cli.register(subparsers)
+    drafts_cli.register(subparsers)
     eval_cli.register(subparsers)
     gaps_cli.register(subparsers)
     google_cli.register(subparsers)  # the owner's own sign-in (2026-10-09)

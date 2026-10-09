@@ -218,6 +218,9 @@ def decide(
     # plan, not the spec, knows it, so it raises the level and nothing may pre-approve it.
     services = sorted({s for change in changes if (s := getattr(change, "service", ""))})
     told = sum(int(getattr(change, "notifies", 0) or 0) for change in changes)
+    # A change may say its own effect and undo in plainer words ("it sends from your Gmail").
+    effects = [e for change in changes if (e := getattr(change, "effect", ""))]
+    undos = [u for change in changes if (u := getattr(change, "undo", ""))]
 
     always = False
     if told:
@@ -242,7 +245,9 @@ def decide(
         # APP_STATE ranks above a file write, but an action declared APP_STATE (open an app,
         # press or type in one) changes no file: saying so would be false (2026-10-03). It
         # still asks, for "asks first" and "changes a running application" above.
-        if is_action and services:
+        if is_action and effects:
+            reasons.extend(dict.fromkeys(effects))
+        elif is_action and services:
             reasons.append(f"it changes your {' and '.join(services)}")
         elif is_action and str(spec.side_effects) != "APP_STATE":
             reasons.append("it changes your files")
@@ -324,6 +329,8 @@ def decide(
     if told:
         teller = " and ".join(services) or "the service"
         undo = f"it cannot be taken back: {teller} tells the other people at once"
+    if undos:
+        undo = undos[0]
 
     if spoken:
         reasons.append(SPOKEN_REASON)
