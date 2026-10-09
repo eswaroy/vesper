@@ -372,6 +372,20 @@ def test_the_spiral_turns_as_one_shape_so_its_arms_last():
     assert "omega" not in sky and "/ (0.16 + r)" not in sky  # no speed per radius
 
 
+def test_the_galaxy_rolls_with_the_conversation_and_back():
+    """The owner's 3D sky (2026-10-09, handover 4.12): the galaxy rolls about the screen's
+    horizontal axis by how far the conversation is scrolled, never by time, so scrolling back
+    returns it exactly; with reduced motion it never rolls. The browser measures the rest
+    (the roll against scrollTop / R, there and back)."""
+    sky = (STATIC / "spiral.js").read_text(encoding="utf-8")
+    assert 'getElementById("transcript")' in sky and "transcript.scrollTop" in sky
+    assert "{ passive: true }" in sky  # reading the scroll never slows it
+    assert "uniform float u_roll;" in sky and 'u("u_roll"), roll' in sky
+    assert "roll = scrolled / " in sky  # position, like a ball under the page
+    assert "if (transcript && !reduced)" in sky  # reduced motion: no listener, no roll
+    assert "u_time" not in sky.split("roll = scrolled / ")[1].split("\n")[0]
+
+
 def test_only_the_pages_own_files_are_served():
     files = load_static()
     assert set(files) >= {"/", "/static/index.html", "/static/app.js", "/static/style.css"}
