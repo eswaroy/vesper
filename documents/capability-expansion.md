@@ -551,6 +551,35 @@ means tomorrow; a day with no time is due that day. **No alert fires at the due 
 is a trigger, and enabling triggers is the owner's decision; the list shows what is due and
 overdue first, and the morning briefing counts them.
 
+**As built (deliverable 1, 2026-10-09), three things the first draft did not foresee:**
+
+- **The word "remind" makes the gate ask.** The side-effect rules (v4, `8ba35a5ec401`) read
+  "remind ..." as changing system state, that is, setting an alarm, and a request's level is
+  never lower than its words' level. vesper sets no alarm, so "remind me to call the bank at
+  4pm" asks once, and the gate says why: "your request mentions changing system state;
+  reminders.create itself only keeps it in vesper's own store and will not do that". "add a
+  task: ...", "todo: ..." and "what are my reminders" ask nothing. Lowering this would be a
+  change to versioned safety rules, which needs a new measurement and the owner's yes, so it was
+  not made (handover, section 5). Two honest-wording fixes to the gate came with it:
+  - When only the words raise the level to APP_STATE, it no longer also says "it changes a
+    running application" (the IRREVERSIBLE case already worked this way).
+  - A new optional spec field, `undo_note`, is allowed only on a TOOL at NONE or
+    FILESYSTEM_READ. It replaces "nothing to undo: it changes nothing" with how to take the
+    change back ("vesper reminders cancel N").
+- **A reminder the rules cannot place is answered by a rule, not a model.** "cancel the
+  reminder" names no reminder, so `reminders.cancel` is not offered. In the manual check a model
+  then answered "I cannot manage reminders yet", which is false. `interpreter.reminder_reply`
+  (the precedent is `download_reply`) now says what is missing (a number or some of its words),
+  and "remind me" with nothing after it asks what to remind.
+- **"remind me what the capital of peru is"** is a question, and no reminder rule takes it.
+  The mood reader still reads "remind" as an instruction, so it goes to the wish list, not to a
+  model: the same limit as `neg-53..56`, recorded as the known miss `neg-82`.
+
+Measured on AC through the Executor (the handler and its checks), 30 runs after 3 warm-up, on a
+scratch store of 50 or more open reminders: create p50 7.1-7.6 ms (p95 7.7-8.6), list 5.2-5.7
+(5.9-6.6), complete 6.9-7.9 (7.1-9.4), cancel 7.3-7.6 (8.0-8.1), over two runs. The store was
+not encrypted; SQLCipher adds about 0.4 ms each time a store is opened.
+
 ### `web.search`: a general web search, through Tavily
 
 One TOOL: "search the web for X", "google X", "look up X online" -> up to 10 `{title, url,

@@ -1,0 +1,86 @@
+# reminders.list — the owner's reminders and tasks: overdue and due first (2026-10-09, the
+# owner's request). Reads vesper's own store only; with nothing kept, an empty list. Not the
+# calendar (calendar.agenda reads .ics files; gcal.* is Google Calendar), not the facts memory.
+id: reminders.list
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: List my reminders and tasks, what is due and what is overdue
+  examples:
+    - what are my reminders
+    - show my to-do list
+    - what tasks do I have left on my list
+    - list my open reminders
+    - what is overdue on my task list
+    - show all my reminders including the done ones
+  anti_examples:
+    - what's on my calendar today
+    - what do you remember about me
+    - remind me to call mom tomorrow
+    - show me the files in my downloads
+    - what can you do
+    - what kinds of tasks can you help me with
+    - list the tasks in task manager
+    - write a simple app that keeps a list of chores
+    - make me a packing checklist for a trip
+  triggers:
+    - regex: '(?i)^\s*(?:what|which|show|list|read|tell)\b[^\n]{0,30}\b(?:my|the)\s+(?:open\s+|pending\s+|overdue\s+|done\s+|remaining\s+)?(?:reminders|to-?do\s+list|todo\s+list|task\s+list|tasks|to-?dos|todos)\b'
+  anti_triggers:
+    # Making, finishing or dropping one is not listing them.
+    - regex: '(?i)\b(?:remind\s+me|add|create|set|put|mark|complete|finish|tick|cancel|delete|remove|drop)\b'
+    - regex: '(?i)\b(?:calendar|task\s+manager|process(?:es)?)\b'
+    # Asking for something to be written or built (a to-do app, a checklist) is never a listing
+    # of the owner's own reminders: measured 2026-10-09, "write a to-do list app in python"
+    # reached this at 0.852 by meaning alone.
+    - regex: '(?i)\b(?:write|build|code|implement|design|make|draft|generate|give\s+me|plan)\b'
+    - regex: '(?i)\b(?:app|application|program|script|code|template|checklist|spreadsheet)\b'
+    # About what vesper can do, not the owner's list.
+    - regex: '(?i)\b(?:can|could)\s+you\b'
+
+input_schema:
+  type: object
+  properties:
+    which:
+      type: string
+      enum: [open, today, overdue, done, all]
+      default: open
+      source: choice_in_request
+
+output_schema:
+  type: object
+  required: [reminders, count, which]
+  properties:
+    reminders: {type: array, display: reminders}
+    count: {type: integer}
+    which: {type: string, display: hidden}
+    open: {type: integer}
+    overdue: {type: integer}
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL  # nothing leaves the machine; reminders can be personal
+
+# Measured 2026-10-09 (AC power) through the Executor (handler and checks), 30 runs after
+# 3 warm-up, a scratch store of 50+ open reminders, unencrypted (SQLCipher adds ~0.4 ms an open).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 6
+  latency_ms_p95: 7
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - reminders_listing_holds
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.reminders:list_reminders
+  sandbox: false  # opens vesper's own store with the trace store's key
+  timeout_s: 30
+
+smoke_test:
+  skip: it reads only the owner's own reminders, which differ on every machine; the listing check re-reads the store on every run, and tests use scratch stores

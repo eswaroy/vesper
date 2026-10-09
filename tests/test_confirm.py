@@ -58,6 +58,26 @@ def test_app_state_asks():
     assert "it changes a running application" in decision.reasons
 
 
+def test_app_state_from_the_words_alone_is_said_once_and_never_as_the_capabilitys():
+    """A tool that keeps something in vesper's own store changes no application (2026-10-09)."""
+    decision = gate_for(spec(side_effects="FILESYSTEM_READ", undo_note="vesper x reopen N"),
+                        text="remind me to call the bank")  # fmt: skip
+    assert decision.required and not decision.always
+    assert decision.reasons == ("your request mentions changing system state; pdf.to_docx "
+                                "itself only keeps it in vesper's own store and will not do "
+                                "that",)  # fmt: skip
+    assert decision.undo == "vesper x reopen N"  # its own note, not "it changes nothing"
+
+
+def test_an_undo_note_is_only_for_a_tool_that_changes_no_file():
+    from vesper.capabilities.spec import SpecError
+
+    for overrides in ({}, {"side_effects": "FILESYSTEM_READ", "class": "ACTION"}):
+        with pytest.raises(SpecError, match="undo_note is only for a TOOL"):
+            spec(undo_note="take it back", **overrides)
+    assert gate_for(spec(side_effects="NONE")).undo == "nothing to undo: it changes nothing"
+
+
 def test_words_that_ask_for_more_than_the_capability_does_are_named():
     decision = gate_for(spec(), text="convert report.pdf to word and delete the pdf")
     assert decision.required and decision.always  # the words made it IRREVERSIBLE

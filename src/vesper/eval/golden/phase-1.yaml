@@ -127,7 +127,12 @@
 # example or anti-example, so `vesper eval` now also reports the entries that are not. The
 # held-out slice (eval/holdout.py) is separate: labelled by the owner, scored in aggregate only.
 # Written before the run. Nothing earlier changed. Not like-for-like with 27.
-version: 28
+# Version 29 (2026-10-09, branch assistant-capabilities): the owner's reminders and tasks. Twelve
+# dispatch entries (reminders.create, .list, .complete, .cancel, and one memory.remember that
+# tells "remember that" apart from "remind me") and five negatives (a question that opens
+# "remind me what", a how-to, a to-do app to write, a checklist to write, a recall of the past),
+# all fresh. Nothing earlier changed. Not like-for-like with 28.
+version: 29
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -172,6 +177,10 @@ capabilities_at_time_of_writing:
   - paper.download  # added in version 27
   - system.power_status  # added in version 27
   - web.fetch_clean  # built in Phase 2; its first entries in version 28
+  - reminders.create  # added in version 29
+  - reminders.list  # added in version 29
+  - reminders.complete  # added in version 29
+  - reminders.cancel  # added in version 29
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -221,6 +230,12 @@ known_misses:
   - neg-54
   - neg-55
   - neg-56
+  # Version 29: "remind me what the capital of peru is" is kept from reminders.create (its rule
+  # refuses "remind me what ...") and sent to the wish list instead of a model: "remind" is one
+  # of the mood reader's action verbs, read before "tell me"-style requests for text. The same
+  # limit as neg-53..56; live, the interpreter reads it before the wish list. Found on the first
+  # v29 run, written before it; not changed after it.
+  - neg-82
 
 entries:
   # ---------------------------------------------------------------- doc.convert
@@ -1803,3 +1818,96 @@ Hire two engineers.
     expect: {verdict: no_capability, route: wish}
     provenance: phase-6-coverage
     note: A search of the web for prices; never a search of the person's files.
+
+  # ---------------------------------------------------------------- v29: reminders (2026-10-09)
+  - id: rem-01
+    request: remind me to drop off the library books tomorrow
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: assistant-reminders
+
+  - id: rem-02
+    request: "add a task: send the invoice to the client by friday"
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: assistant-reminders
+
+  - id: rem-03
+    request: remind me in 15 minutes to turn off the stove
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: assistant-reminders
+    note: A time first, then what; "in 15 minutes" is read as a moment, never kept in the words.
+
+  - id: rem-04
+    request: put renew the car insurance on my to-do list
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: assistant-reminders
+
+  - id: rem-05
+    request: "todo: buy new batteries for the remote"
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: assistant-reminders
+
+  - id: rem-06
+    request: what's on my to-do list
+    expect: {verdict: dispatch, capability: reminders.list}
+    provenance: assistant-reminders
+
+  - id: rem-07
+    request: which of my reminders are overdue
+    expect: {verdict: dispatch, capability: reminders.list}
+    provenance: assistant-reminders
+
+  - id: rem-08
+    request: mark the library books reminder as done
+    expect: {verdict: dispatch, capability: reminders.complete}
+    provenance: assistant-reminders
+
+  - id: rem-09
+    request: task 3 is finished
+    expect: {verdict: dispatch, capability: reminders.complete}
+    provenance: assistant-reminders
+
+  - id: rem-10
+    request: cancel the stove reminder
+    expect: {verdict: dispatch, capability: reminders.cancel}
+    provenance: assistant-reminders
+
+  - id: rem-11
+    request: remove task number 5 from my list
+    expect: {verdict: dispatch, capability: reminders.cancel}
+    provenance: assistant-reminders
+
+  - id: rem-12
+    request: remember that my car insurance renews every march
+    expect: {verdict: dispatch, capability: memory.remember}
+    provenance: assistant-reminders
+    note: '"Remember that" keeps a fact; "remind me to" makes a reminder. Never the other.'
+
+  - id: neg-82
+    request: remind me what the capital of peru is
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-reminders
+    note: '"Remind me what" asks a question; it makes no reminder.'
+
+  - id: neg-83
+    request: how do I set a reminder on my android phone
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-reminders
+    note: A how-to about another device's reminders.
+
+  - id: neg-84
+    request: write a to-do list app in python
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-reminders
+    note: 'Code to write. Measured 2026-10-09: it reached reminders.list at 0.852 before the "write/app" anti-triggers.'
+
+  - id: neg-85
+    request: give me a checklist of things to pack for a hiking trip
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-reminders
+    note: A list to write, not the owner's own tasks.
+
+  - id: neg-86
+    request: remind me of what you told me yesterday
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-reminders
+    note: A recall of past conversations (core/past.py), never a reminder.
