@@ -22,6 +22,7 @@ import re
 import socket
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 from vesper.capabilities.errors import CapabilityError, PreconditionError
@@ -89,11 +90,13 @@ def fetch_egress(url: str, **_: object) -> list[tuple[str, str]]:
 
 
 # ------------------------------------------------------------------ before connecting
-def _check_egress(url: str, *, redirected: bool = False) -> None:
+def _check_egress(url: str, *, redirected: bool = False, ceiling: Any = None) -> None:
     """The whole address leaves the machine: it must pass the NORMAL ceiling.
 
     Host, path and query string, as written and decoded (``EgressGate.check_address``).
     Called for every hop: a redirect's address is sent too, to whichever host it names.
+    ``ceiling`` is NORMAL unless a caller names another: only the owner's own Google account
+    takes HIGH (the owner's answer, 2026-10-09; documents/google-integration-decision.md).
     """
     from vesper.safety.redaction import Redactor
     from vesper.safety.sensitivity import (
@@ -105,7 +108,7 @@ def _check_egress(url: str, *, redirected: bool = False) -> None:
 
     try:
         EgressGate(Redactor()).check_address(
-            url, destination=_host(url), ceiling=Sensitivity.NORMAL
+            url, destination=_host(url), ceiling=ceiling or Sensitivity.NORMAL
         )
     except EgressBlockedError as error:
         which = f"the redirect to {_host(url)}" if redirected else "the address"
@@ -142,11 +145,11 @@ def _host_in(host: str, allowed: tuple[str, ...]) -> bool:
     return any(host.endswith(name) if name.startswith(".") else host == name for name in allowed)
 
 
-def check_outgoing(url: str, resolve=None) -> None:
+def check_outgoing(url: str, resolve=None, *, ceiling: Any = None) -> None:
     """The two checks every fetch makes before connecting, for a program with its own network
     stack (``git`` in ``gh.clone``): the whole address through the egress gate at NORMAL, and a
     public host only. The caller must also stop that program following redirects."""
-    _check_egress(url)
+    _check_egress(url, ceiling=ceiling)
     _check_address(url, resolve or _addresses)
 
 
@@ -285,6 +288,126 @@ def post_json(
     if not isinstance(answer, dict):
         raise CapabilityError(f"the {what} at {_host(url)} sent an unexpected answer")
     return answer
+
+
+class ServiceRefused(CapabilityError):
+    """A service answered 4xx or 5xx. ``status`` and a short ``code`` (``invalid_grant``,
+    ``NOT_FOUND``) let the caller tell an expired sign-in from a gone resource; the service's
+    own prose is never kept, since it can echo what was sent."""
+
+    def __init__(self, host: str, status: int, code: str = "") -> None:
+        self.status, self.code = status, code
+        super().__init__(f"{host} answered {status}" + (f": {code}" if code else ""))
+
+
+_CODE = re.compile(r"[A-Za-z_]{1,40}")
+
+
+def _refusal(host: str, status: int, answer: Any) -> ServiceRefused:
+    error = answer.get("error") if isinstance(answer, dict) else None
+    if isinstance(error, dict):  # Google's APIs: {"error": {"code": 404, "status": "NOT_FOUND"}}
+        error = error.get("status")
+    code = str(error) if isinstance(error, str) and _CODE.fullmatch(error) else ""
+    return ServiceRefused(host, status, code)
+
+
+def _answer(response: Any, url: str, max_bytes: int, what: str) -> dict:
+    import json
+
+    if response.is_redirect:
+        raise CapabilityError(f"{_host(url)} redirected the request; it was not sent again")
+    if len(response.content) > max_bytes:
+        raise CapabilityError(f"{_host(url)} answered with more than {max_bytes} bytes")
+    try:
+        answer = json.loads(response.content.decode("utf-8") or "{}")
+    except (UnicodeDecodeError, ValueError):
+        answer = {}
+    if response.status_code >= 400:
+        raise _refusal(_host(url), response.status_code, answer)
+    if not isinstance(answer, dict):
+        raise CapabilityError(f"the {what} at {_host(url)} sent an unexpected answer")
+    return answer
+
+
+def post_form(
+    client, url: str, form: dict, *, resolve=None, max_bytes: int = 65_536, what: str = "service"
+) -> dict:
+    """A form POST to a sign-in service's token endpoint (Google's, 2026-10-09): the address
+    through the egress gate and the public-host check, **no redirect followed**, a capped JSON
+    answer. Like ``post_json``, the body is not gated: it carries the client's own secret and the
+    service's tokens, never anything of the person's."""
+    import httpx
+
+    check_outgoing(url, resolve)
+    try:
+        response = client.post(url, data=form)
+    except httpx.HTTPError as error:
+        raise CapabilityError(f"could not reach {_host(url)}: {type(error).__name__}") from None
+    return _answer(response, url, max_bytes, what)
+
+
+METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
+
+
+def request_json(
+    client,
+    method: str,
+    url: str,
+    *,
+    body: dict | None = None,
+    headers: dict | None = None,
+    resolve=None,
+    ceiling: Any = None,
+    max_bytes: int = 2_097_152,
+    what: str = "service",
+) -> dict:
+    """One call to a JSON API (Google Calendar and Gmail, 2026-10-09): GET, POST, PUT, PATCH or
+    DELETE.
+
+    The address passes the egress gate at ``ceiling`` (NORMAL unless named) and the public-host
+    check; **every string in the body passes the gate at the same ceiling** (the body is what the
+    person's words become); the headers go to this one host only, because **no redirect is ever
+    followed**; the answer is capped, and empty is ``{}`` (a DELETE answers nothing).
+    """
+    import httpx
+
+    method = method.upper()
+    if method not in METHODS:
+        raise ValueError(f"{method} is not a method vesper sends")
+    check_outgoing(url, resolve, ceiling=ceiling)
+    if body is not None:
+        _check_body(body, _host(url), ceiling)
+    try:
+        response = client.request(method, url, json=body, headers=headers or {})
+    except httpx.HTTPError as error:
+        raise CapabilityError(f"could not reach {_host(url)}: {type(error).__name__}") from None
+    return _answer(response, url, max_bytes, what)
+
+
+def _check_body(body: Any, host: str, ceiling: Any) -> None:
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.sensitivity import EgressBlockedError, EgressGate, Sensitivity
+
+    strings: list[str] = []
+
+    def walk(value: Any) -> None:
+        if isinstance(value, str):
+            strings.append(value)
+        elif isinstance(value, dict):
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, list | tuple):
+            for item in value:
+                walk(item)
+
+    walk(body)
+    try:
+        EgressGate(Redactor()).check(
+            "\n".join(strings), destination=host, ceiling=ceiling or Sensitivity.NORMAL
+        )
+    except EgressBlockedError as error:
+        kinds = ", ".join(error.result.kinds) or "private details"
+        raise PreconditionError(f"not sent to {host}: it holds {kinds}") from None
 
 
 @dataclass(frozen=True, slots=True)
