@@ -14,6 +14,9 @@ FAKE = {
     "xai_key": "xai-" + "f" * 40,
     "github_token": "ghp_" + "g" * 36,
     "aws_access_key": "AKIA" + "H" * 16,
+    "google_client_secret": "GOCSPX-" + "i" * 28,
+    "google_access_token": "ya29." + "j" * 60,
+    "google_refresh_token": "1//" + "k" * 60,
 }
 
 
@@ -152,6 +155,8 @@ def test_an_already_masked_assignment_is_not_reported_as_a_secret():
         "Authorization: Bearer abcdefghijklmnopqrstuvwxyz012345",
         'ADMIN_PASSWORD="hunter2-not-real"',
         '"client_secret": "abc123def456ghi789"',
+        "token " + "ya29." + "j" * 60 + " refresh " + "1//" + "k" * 60,
+        "secret " + "GOCSPX-" + "i" * 28,
     ],
 )
 def test_redaction_is_idempotent_for_every_pattern(text):

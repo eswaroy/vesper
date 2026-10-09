@@ -13,9 +13,9 @@ this work exists and what it does not do: `documents/capability-expansion.md` (i
 |---|---|---|
 | 0. The decision records and this handover | done | `3d14fb3` |
 | 1. `reminders.create`, `.list`, `.complete`, `.cancel` | done | `efc505b` |
-| 2. `web.search` (Tavily) | done | (this commit) |
-| 3. The shared Google sign-in, and remote undo | next | |
-| 4. `gcal.create_event`, `.move_event`, `.cancel_event` | | |
+| 2. `web.search` (Tavily) | done | `9083ba3` |
+| 3. The shared Google sign-in, and remote undo | done | (this commit) |
+| 4. `gcal.create_event`, `.move_event`, `.cancel_event` | next | |
 | 5. `gmail.search`, `.read`, `.draft`, `.send` | | |
 | 6. The recall fix (`core/past.py`'s cues) | | |
 
@@ -128,6 +128,40 @@ section "`web.search`".
 - **Tests**: `tests/test_web_search.py` (27). The full suite: 3314 passed, 4 skipped, 1
   failed (the same worktree-only case); `ruff` is clean and 55 specs are valid.
 
+### 4.3 The shared Google sign-in, and remote undo (2026-10-09)
+
+What was built and checked live: `documents/google-integration-decision.md`, the section
+"As built (deliverable 3)". No capability is added, so routing and the golden set are
+unchanged (v30, false dispatch 0.0%).
+
+- **Setup**: the owner created the Google Cloud project (Gmail API and Google Calendar API, an
+  External consent screen kept in Testing with the owner as test user, and the three scopes on
+  the Data Access page) and a Desktop client. The owner stored `google_client_id` and
+  `google_client_secret` with `vesper secrets set`; the values were never seen here.
+- **The sign-in.** The owner ran `vesper google auth` from this worktree, with `VESPER_HOME`
+  set to their real home, so the grant file and the trace row are where the merged code looks.
+  Google granted all three scopes. In Testing the sign-in ends around Fri 16 Oct 2026, 20:24;
+  `vesper google auth` renews it.
+- **The remote undo.** Every existing undo test passes unchanged. `vesper undo`, the shell and
+  the page needed no change beyond the command's wording: `Entry.where`, `.label`, and the
+  `_VERBS` for remote operations. `run_undo` records a remote undo as IRREVERSIBLE.
+- **Tests**:
+  - `tests/test_google.py` (26): PKCE; the consent address; the real 127.0.0.1 listener (one
+    answer, a 404 for anything else, nothing logged, the wrong state or a refusal storing
+    nothing, a time limit); the exchange; token caching and renewal; `invalid_grant` turned
+    into "run vesper google auth"; the Bearer header never in an address; a card number
+    refused at HIGH before sending; a 401 retried once; error prose dropped; no redirect;
+    revoke as a form body; status by name; and the command refusing without a terminal.
+  - `tests/test_undo_remote.py` (11).
+  - Redaction: 3 new patterns, plus idempotency.
+  - A `conftest` guard keeps tests off the owner's grant file.
+- **The full suite**: the first run had 2 failures. One was the worktree-only
+  `env.diagnose_error` case. The other was a race in the new listener test itself: it read
+  the browser's reply before its thread had stored it. The fix joins that thread, and the
+  listener tests then passed 12 times in 12. The final run: 3356 passed, 4 skipped, and 1
+  failed, the worktree-only case. `ruff` is clean, 55 specs are valid, and the eval is
+  unchanged.
+
 ## 5. Questions for the owner
 
 Asked 2026-10-09, before any code (verbatim in the records): the search service (**Tavily**),
@@ -138,7 +172,9 @@ Asked 2026-10-09, during deliverable 2. The answers are in the records:
 - **`neg-16` flips** to `web.search`, with a fresh negative in its place (`neg-87`).
 - **Drafts are kept on this machine**: no `gmail.compose` scope, and a draft never appears in
   Gmail.
-- **The OAuth client is published "In production", unverified**: no weekly sign-in.
+- **The OAuth client stays in "Testing"**, with the owner as test user. "In production" was
+  the first answer, but Google required a home page and privacy policy link to publish, and the
+  owner has no website. The cost is a weekly `vesper google auth`.
 - **"remind me to ..." keeps asking "Go ahead?"** for now. Stopping it would be a change to
   the versioned side-effect rules (section 4.1), with a new measurement of the derived slices
   and the private samples, and that is the owner's call. "add a task: ..." already asks
