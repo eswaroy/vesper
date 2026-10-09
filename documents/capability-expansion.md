@@ -506,3 +506,72 @@ not reversible, step-only: reachable only through the interpreter's "screen" ver
 vision, no coordinates, no model-written code. Checked live in Excel ("select a workspace" →
 Blank workbook; "go to the insert tab"; "press enter"), and in tests with a fake desktop
 (`test_interpreter.py`). Handover section 4.14.
+
+## The owner's assistant capabilities: `reminders.*` and `web.search` (2026-10-09)
+
+*The owner's written request of 2026-10-09 (branch `assistant-capabilities`, from `origin/main`
+at `37b1eea`): four capabilities and one fix, built in this order: `reminders.*`, `web.search`,
+a shared Google sign-in, `gcal.*` and `gmail.*` (those three have their own record,
+`documents/google-integration-decision.md`), and a fix to session and past-conversation recall.
+The two below fit this record's pattern exactly: capabilities the owner asked for by name, each
+landing with its spec, handler, verifier, tests, golden entries and a measurement, and each
+reachable from the terminal and the web page alike.*
+
+### `reminders.*`: a plain reminders and task list
+
+`reminders.create` ("remind me to pick up the dry cleaning tomorrow", "add a task: finish the
+report by Friday"), `reminders.list` ("what are my reminders"), `reminders.complete` ("mark the
+dry cleaning reminder done") and `reminders.cancel` ("cancel the dentist reminder").
+
+**Shaped like the facts memory, on purpose.** `memory.remember` is the precedent for a small
+write the owner asks for in so many words: its own store (`data/reminders/reminders.sqlite`,
+encrypted with the trace store's key whenever the trace store is, like the facts and the
+corpus), the words read **by a rule, never a model** (`reminder_in_request`: everything after
+"remind me to", "add a task:", "add ... to my to-do list"; `due_in_request`: a day and a time
+the words state, such as "tomorrow", "on friday", "at 5pm", "in 2 hours", "on 12 october"), and
+offered only when the words say it (`intent.needs`).
+
+**Classified as the facts memory is, not as a file ACTION** (the brief asked to justify this
+rather than default to CONFIRM): every one of the four writes only vesper's own store, never a
+file, an application or anything outside the machine, which is exactly `memory.remember`'s shape
+(a TOOL, in process, `side_effects: FILESYSTEM_READ` with the written reason "writes only
+vesper's own store", `reversible: true`, `confirmation: AUTO`). An ACTION in vesper is a change
+to the person's files, applications or the OS, planned and journalled; a row in vesper's own
+store has no file to journal. Each is reversible by its opposite: a reminder made is cancelled
+(`reminders.cancel`, or `vesper reminders cancel N`), a reminder done or cancelled is reopened
+(`vesper reminders reopen N`), and `vesper forget` / `vesper purge` of the request that made one
+removes it (its id is in that request's result, as a fact's is). What is kept is printed at
+once, with the due time as read, so a wrong reading is seen immediately. A spoken request is
+asked anyway (every spoken dispatch asks).
+
+**Never a guess about time.** A time with no am or pm ("at 5") is not set: the result says so.
+A numeric date ("10/12") is never read (day-month and month-day disagree). "Next week" and
+"later" are kept in the words, not turned into a moment. A time alone that has passed today
+means tomorrow; a day with no time is due that day. **No alert fires at the due time**: an alert
+is a trigger, and enabling triggers is the owner's decision; the list shows what is due and
+overdue first, and the morning briefing counts them.
+
+### `web.search`: a general web search, through Tavily
+
+One TOOL: "search the web for X", "google X", "look up X online" -> up to 10 `{title, url,
+detail}` results. **A search API, never browser automation** (tier 4 is banned).
+
+**The provider is the owner's choice (asked 2026-10-09): Tavily.** Checked that day against the
+providers' own pages: Brave Search, the brief's first candidate, ended its no-card free tier in
+February 2026 (a $5 monthly credit, about 1,000 searches, then $5 per 1,000 billed to a card with
+no default cap), and its terms require a plan with storage rights to keep results, which
+vesper's trace does. Tavily gives 1,000 free searches a month with no card, and authenticates
+with an `Authorization: Bearer` **header** (a POST to `https://api.tavily.com/search`), so the
+egress gate's credential-named-parameter rule needs no exception (the Hugging Face exception is
+not reopened). One basic search is one credit; vesper asks for basic results only and never for
+Tavily's generated answer (`include_answer: false`): the results are pages, not a model's words.
+
+**What leaves**: the search words, to `api.tavily.com`, after they pass the egress gate at
+NORMAL as typed (the `_check_words` rule every lookup follows). The key is the vault entry
+`tavily_api_key` (`vesper secrets set tavily_api_key`), revealed only as the header. It runs in
+process (`sandbox: false`, the written reason: the key is read from the vault in process, as
+`social.post_bluesky` reads its own, and never written into a sandbox child's request file).
+Classified like the other read-only lookups (`arxiv.search`, `gh.search_repos`): `NETWORK`,
+reversible, `AUTO`. Anti-triggers keep a paper, a model or a repository with `arxiv.search`,
+`hf.search` and `gh.search_repos`, and keep "search my files" and "what did I ask you" with the
+owner's own files and past conversations: those words must never be sent to a search engine.
