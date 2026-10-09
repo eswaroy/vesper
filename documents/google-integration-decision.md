@@ -217,6 +217,62 @@ attendees, before anything is asked; none found, or more than one, is a question
 names is read by the same rules as a reminder's (no time without am/pm, no numeric date); an
 event with a time and no length is one hour, and the gate shows that it was not said.
 
+### As built (deliverable 4, 2026-10-09): `gcal.*`
+
+**The words**, read by rules (`core/eventwords.py`, no model):
+- **A create** is "add/put/schedule/book/enter/pencil in ... to/on/in my (google) calendar",
+  "create a calendar event called ...", or "schedule/book/set up a meeting, call or
+  appointment ...". Its time uses the reminders' rules unchanged. Its length comes from "for 30
+  minutes", "for an hour and a half" or "from 1pm to 2:30pm", which needs am or pm on both
+  ends. An event with a time and no length lasts an hour, and the gate says so. A date alone
+  makes an all-day event.
+- **Attendees** are only email addresses written in the request.
+- **Moves and cancels** need an event word or "calendar". A move toward a readable time, or a
+  cancel that names a day, also counts, unless the words name a file, task, reminder,
+  subscription, order, backup, alarm, note or photo.
+- **A move's new time** keeps what it does not say: "to 4pm" keeps the event's day, and "to
+  monday" keeps its time and length. "To 5" is a question (am or pm?).
+
+**The plan** (`capabilities/actions/gcal.py`):
+- A create sends nothing.
+- A move or a cancel lists the calendar (`q`, plus the day if one was named), matches every
+  remaining word against the title, and refuses an event someone else organises. None found,
+  or several, is a question, never a pick.
+- The planned change says how many other people Google will tell (`notifies`). **The gate**
+  (`safety/confirm.py`, additive) raises the level to IRREVERSIBLE for any such change: it
+  always asks, says "this will notify N other people and cannot be taken back", and offers no
+  undo.
+- Every gate line says "your Google Calendar", never "your files". The plan's changes go in
+  the existing `writes` row, so the page, the pill and the terminal needed no change.
+
+**Apply** goes through `journal.remote` with `If-Match` set to the version the plan read, so
+Google refuses (412) an event changed in between, and nothing changes. `sendUpdates` is `all`
+only when people are on the event. **Checks**:
+- `gcal_change_as_confirmed`: Google's own answer, read back, against the plan;
+- `gcal_change_journalled`: reversible exactly when nobody else was told.
+
+**Undo**: the gcal reverser (`REVERSERS`) deletes a created event, moves a moved one back, or
+restores a cancelled one with `PATCH status: confirmed`. It does so only after reading that the
+event is still at the version vesper left.
+- **Found in the live check:** vesper's own later changes, each already undone, had moved that
+  version on, so the original create could no longer be undone.
+- **The fix:** a reversal hands the version it leaves to the latest earlier change on the same
+  event. A test reproduces the sequence, and fails without the fix. An edit by anyone else
+  still blocks the undo.
+
+**Checked live (2026-10-09, the owner's yes, one owner-only test event, nobody notified)**:
+- **From PowerShell, on a scratch home**:
+  - `--dry-run` showed the gate.
+  - create: 1,284 ms, verified.
+  - reschedule, which found the real event: 2,082 ms, verified.
+  - `vesper undo` moved it back.
+- **On the web page (headless Chrome)**: the gate showed the event back at 09:00; Go ahead
+  cancelled it in 1,613 ms, verified.
+- **Restore**: `vesper undo` restored it. A read-only find then found it, which proves the
+  restore on Google's side: 943 ms first, then p50 446 ms over 5, on battery.
+- **Undoing the create** was refused, as described above, and the version fix followed.
+- **Cleanup**: the test event was cancelled, and a find confirms nothing is left.
+
 ## Mail content and models
 
 Mail is exactly what the personal-matters rules exist for. What `gmail.search` and `gmail.read`
