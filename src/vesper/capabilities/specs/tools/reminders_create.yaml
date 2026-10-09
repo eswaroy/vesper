@@ -1,0 +1,88 @@
+# reminders.create — keep one reminder or task on the owner's list (2026-10-09, the owner's
+# request; documents/capability-expansion.md, "The owner's assistant capabilities"). Shaped and
+# classified like memory.remember: vesper's own encrypted store, the words and the due time read
+# by rules (never a model), offered only when the words ask for a reminder (intent.needs).
+# Not a calendar event (gcal.*), not a fact to remember (memory.remember). No alert fires at the
+# due time: the list and the briefing show what is due. Handler: capabilities/tools/reminders.py.
+id: reminders.create
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Keep a reminder or a task on my to-do list, with a due time if I say one
+  needs: [text]
+  examples:
+    - remind me to pick up the dry cleaning tomorrow
+    - add a task to finish the report by friday
+    - remind me to call the plumber at 5pm
+    - put buy milk on my to-do list
+    - remind me in two hours to check the oven
+    - set a reminder to renew my passport
+    - add a todo to email the landlord
+  anti_examples:
+    - remember that I prefer window seats on flights
+    - remind me what we talked about yesterday
+    - put a meeting with the team on my calendar at 3pm
+    - what are my reminders
+    - mark the dry cleaning reminder done
+    - how do I set a reminder on my phone
+    - build me a todo tracker in javascript
+  triggers:
+    # "remind me to/about/that ...", a time allowed first; never "remind me what/how ..."
+    - regex: '(?i)^\s*(?:please\s+|hey\s+)?(?:vesper[,\s]+)?(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?remind\s+me\s+(?:\S+\s+){0,5}?(?:to|about|that)\s+(?!(?:what|how|who|when|where|why|which)\b)\S'
+    # "add a task: ...", "create a reminder to ...", "set a reminder for ..."
+    - regex: '(?i)^\s*(?:please\s+)?(?:vesper[,\s]+)?(?:add|create|make|set)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:new\s+)?(?:task|to-?do|todo|reminder)\b'
+    # "add ... to my to-do list", "put ... on my task list"
+    - regex: '(?i)^\s*(?:please\s+)?(?:add|put)\s+.+\s+(?:to|on|onto)\s+(?:my\s+)?(?:to-?do|todo|task)\s+list\b'
+    # "todo: ...", "new task: ..."
+    - regex: '(?i)^\s*(?:new\s+)?(?:task|to-?do|todo|reminder)\s*:\s*\S'
+  anti_triggers:
+    # A calendar is a Google Calendar event (gcal.*), never a reminder in vesper's list.
+    - regex: '(?i)\bcalendar\b'
+
+input_schema:
+  type: object
+  required: [text]
+  properties:
+    text: {type: string, source: reminder_in_request}
+    due: {type: string, default: "", source: due_in_request}
+
+output_schema:
+  type: object
+  required: [reminders, open]
+  properties:
+    reminders: {type: array, display: reminders}
+    reminder_id: {type: integer, display: hidden}  # forget and purge read it
+    already: {type: integer}
+    open: {type: integer}
+    note: {type: string, display: paragraph}
+    sensitivity: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store, never a file of the owner's
+reversible: true               # reminders.cancel; vesper reminders cancel N; vesper forget
+confirmation: AUTO             # what is kept is printed at once, due time and all (facts' rule)
+undo_note: "cancel it by its number: vesper reminders cancel N (or vesper reminders delete N)"
+requires_network: false
+max_sensitivity: HIGH          # CRITICAL reminders are refused by the handler; HIGH stays local
+
+# Measured 2026-10-09 (AC power) through the Executor (handler and checks), 30 runs after
+# 3 warm-up, a scratch store of 50+ open reminders, unencrypted (SQLCipher adds ~0.4 ms an open).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 8
+  latency_ms_p95: 9
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - reminder_is_kept
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.reminders:create
+  sandbox: false  # opens vesper's own store with the trace store's key, as memory.remember does
+  timeout_s: 30
+
+smoke_test:
+  skip: it writes the owner's own reminders; reminder_is_kept reads the store back after every run, and tests use scratch stores

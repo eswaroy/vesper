@@ -44,7 +44,7 @@ from typing import Any
 
 PERSON = frozenset({"cli", "shell", "voice", "hotkey", "ui", "ui_voice"})  # ui*: the web page
 MODEL_TIERS = ("local", "hosted", "specialist", "frontier")
-OWN_COMMANDS = frozenset({"vesper.undo", "corpus.index", "conversations.index"})
+OWN_COMMANDS = frozenset({"vesper.undo", "corpus.index", "conversations.index", "google.auth"})
 HANDLED = frozenset({"executed", "nothing_to_do", "answered"})
 KINDS = ("tool", "rule", "assisted", "model", "cache", "asked", "unmet", "stopped", "failed")
 COVERED = frozenset({"tool", "rule"})

@@ -11,11 +11,11 @@ this work exists and what it does not do: `documents/capability-expansion.md` (i
 
 | Deliverable | State | Commit |
 |---|---|---|
-| 0. The decision records and this handover | done | (this commit) |
-| 1. `reminders.create`, `.list`, `.complete`, `.cancel` | next | |
-| 2. `web.search` (Tavily) | | |
-| 3. The shared Google sign-in, and remote undo | | |
-| 4. `gcal.create_event`, `.move_event`, `.cancel_event` | | |
+| 0. The decision records and this handover | done | `3d14fb3` |
+| 1. `reminders.create`, `.list`, `.complete`, `.cancel` | done | `efc505b` |
+| 2. `web.search` (Tavily) | done | `9083ba3` |
+| 3. The shared Google sign-in, and remote undo | done | (this commit) |
+| 4. `gcal.create_event`, `.move_event`, `.cancel_event` | next | |
 | 5. `gmail.search`, `.read`, `.draft`, `.send` | | |
 | 6. The recall fix (`core/past.py`'s cues) | | |
 
@@ -42,13 +42,143 @@ local-models bullets, and to be told before a new output display is committed).
 
 ## 4. Deliverables as built
 
+### 4.1 `reminders.*` (2026-10-09)
+
+What it does and why it is classified as it is: `documents/capability-expansion.md`, section
+"The owner's assistant capabilities".
+
+- **The rules** live in `memory/reminders.py`, along with the store:
+  - `read_due` reads a stated day and time. Anything it cannot read for sure comes back as a
+    note, never as a moment.
+  - `asked` reads the words of the reminder itself. "remind me what/how ..." and anything
+    naming a calendar are left out.
+  - `reference` reads which reminder is meant: `#N`, or some of its words.
+  - `ReminderStore` is encrypted with the trace key, as `facts.sqlite` is.
+- **The handlers** are `capabilities/tools/reminders.py`, and **the checks**
+  `verify/checks/reminders.py`: `reminder_is_kept`, `reminder_closed_as_asked` and
+  `reminders_listing_holds`, each reading the store back. There are four specs, at 1.0.0.
+- **The command**: `vesper reminders`. `delete` asks first; the others are reversible.
+- **Elsewhere**: the briefing counts what is due today or overdue. `purge` and `forget` remove
+  the reminder a request made, keyed by `reminder_id`, which only a create result carries.
+- **The display**: `reminders`, the 16th display, rendered in `app.js` and in `cli/request.py`
+  with the same words. vesper-7e (the UI session) reviewed it and asked for nothing to change.
+  It will add the display to the UI handover's inventory once this reaches `main`, and asked
+  that this branch leave `cli/pill.py` and `documents/ui-frontend-state-of-the-build.md` alone.
+- **On the gate**: `spec.undo_note`, the APP_STATE wording, and `interpreter.reminder_reply`
+  (the record explains why).
+- **The golden set, v29**: 17 new entries (`rem-01..12`, `neg-82..86`), plus the four ids in its
+  capability list. After the change: 269 entries, routing 87.7%, recall@1 89.2%, false dispatch
+  0.0%. There is 1 wrong, `env-08`, which fails only in a worktree; known misses now include
+  `neg-82`. Spec copies stay at 66; two anti-examples were reworded when
+  `test_golden_copies` caught them. Recorded in `golden.jsonl`.
+- **Checked by hand** on a scratch `VESPER_HOME`, with `tools/` and `tests/` as junctions.
+  - **From PowerShell**:
+    - `--dry-run` shows the gate.
+    - With no terminal, nothing runs (exit 2); `--yes` keeps the reminder (due Sat 10 Oct
+      09:00, read correctly on Fri 9 Oct).
+    - "add a task: ..." asks nothing. "todo: book the vet at 5" keeps the words and says why
+      no time was set.
+    - The list, done, cancel by number and by words all work. "cancel the reminder" got the
+      model's false denial, and was then fixed by the rule (exit 0, "read by a rule").
+    - `vesper reminders --all` and `vesper briefing` ("1 reminder(s) due today or overdue")
+      both work.
+  - **On the page**: the real `vesper ui` (`--port 0 --no-pill --no-browser`) in headless
+    Chrome, driven over the DevTools protocol with a throwaway profile. The gate shows its
+    reason, undo and cost, and "Go ahead" ran it. The `reminders` component rendered for a
+    create, a task and the list, and the rule answered "cancel the reminder". No JavaScript
+    exception.
+- **Tests**: `tests/test_reminders.py` (71), plus 2 in `test_confirm.py`. The full suite:
+  3287 passed, 4 skipped (opt-in), 1 failed, the worktree-only
+  `test_tool_env_diagnose_error` case from the baseline; `ruff` is clean and 54 specs are
+  valid.
+
+### 4.2 `web.search` (2026-10-09)
+
+What it does, why, and what building it found: `documents/capability-expansion.md`, the
+section "`web.search`".
+
+- **The handler** is `capabilities/tools/websearch.py`. It runs in process, reads the key from
+  the vault (seam `vault_factory`) and makes one `web.post_json` call. It lists only `http` and
+  `https` results, once each, and turns a 401, 403 or 429 answer into a plain sentence.
+- **The check** is `web_results_hold`, in `verify/checks/lookup.py`.
+- **The spec** is `web_search.yaml` at 1.0.0: `intent.needs: [query]`, two triggers, and one
+  anti-trigger for papers, repositories and models.
+- **The rule** is `web_query_in_request`, `core/parameters.web_query`. Its source is a
+  words-only `needs` source.
+- **The smoke test** answers from a recorded file, `tests/fixtures/lookup/tavily_search.json`.
+  It passed in 174 ms and sent nothing.
+- **No new display**: the existing `results` is used, as vesper-7e was told it would be.
+- **The owner's key** is `tavily_api_key`. The owner stored it on 2026-10-09 (the vault list
+  shows the name; the value was never seen).
+- **The golden set, v30**: 281 entries, routing 88.3%, recall@1 89.2%, false dispatch 0.0%.
+  The one wrong entry is `env-08`, the worktree case. The new entries pass, except `neg-87`,
+  which asks between `corpus.reindex` and `fs.search`; that is safe, and `web.search` is never
+  offered for it. Recorded in `golden.jsonl`.
+- **Checked by hand**:
+  - **From PowerShell, on the scratch home**, before the key: dispatched, then refused with
+    the command that adds the key, and nothing was sent. With the key:
+    - "search the web for reviews of the framework laptop 13" returned 5 results, verified,
+      in 2,164 ms.
+    - "google how long to boil an egg" returned 5, verified, in 1,621 ms.
+    - An email in the words was refused (HIGH content, NORMAL ceiling), and nothing was sent.
+    - `vesper health --only web.search` passed.
+  - **On the page**, in headless Chrome: the `results` component listed five live results,
+    with links `noopener noreferrer` in a new tab, and the email request was refused there
+    too.
+- **Tests**: `tests/test_web_search.py` (27). The full suite: 3314 passed, 4 skipped, 1
+  failed (the same worktree-only case); `ruff` is clean and 55 specs are valid.
+
+### 4.3 The shared Google sign-in, and remote undo (2026-10-09)
+
+What was built and checked live: `documents/google-integration-decision.md`, the section
+"As built (deliverable 3)". No capability is added, so routing and the golden set are
+unchanged (v30, false dispatch 0.0%).
+
+- **Setup**: the owner created the Google Cloud project (Gmail API and Google Calendar API, an
+  External consent screen kept in Testing with the owner as test user, and the three scopes on
+  the Data Access page) and a Desktop client. The owner stored `google_client_id` and
+  `google_client_secret` with `vesper secrets set`; the values were never seen here.
+- **The sign-in.** The owner ran `vesper google auth` from this worktree, with `VESPER_HOME`
+  set to their real home, so the grant file and the trace row are where the merged code looks.
+  Google granted all three scopes. In Testing the sign-in ends around Fri 16 Oct 2026, 20:24;
+  `vesper google auth` renews it.
+- **The remote undo.** Every existing undo test passes unchanged. `vesper undo`, the shell and
+  the page needed no change beyond the command's wording: `Entry.where`, `.label`, and the
+  `_VERBS` for remote operations. `run_undo` records a remote undo as IRREVERSIBLE.
+- **Tests**:
+  - `tests/test_google.py` (26): PKCE; the consent address; the real 127.0.0.1 listener (one
+    answer, a 404 for anything else, nothing logged, the wrong state or a refusal storing
+    nothing, a time limit); the exchange; token caching and renewal; `invalid_grant` turned
+    into "run vesper google auth"; the Bearer header never in an address; a card number
+    refused at HIGH before sending; a 401 retried once; error prose dropped; no redirect;
+    revoke as a form body; status by name; and the command refusing without a terminal.
+  - `tests/test_undo_remote.py` (11).
+  - Redaction: 3 new patterns, plus idempotency.
+  - A `conftest` guard keeps tests off the owner's grant file.
+- **The full suite**: the first run had 2 failures. One was the worktree-only
+  `env.diagnose_error` case. The other was a race in the new listener test itself: it read
+  the browser's reply before its thread had stored it. The fix joins that thread, and the
+  listener tests then passed 12 times in 12. The final run: 3356 passed, 4 skipped, and 1
+  failed, the worktree-only case. `ruff` is clean, 55 specs are valid, and the eval is
+  unchanged.
+
 ## 5. Questions for the owner
 
 Asked 2026-10-09, before any code (verbatim in the records): the search service (**Tavily**),
 what may go to the owner's own Google account (**up to HIGH; CRITICAL never**), and how `vesper
-undo` reverses a change on Google's servers (**an additive table in the same journal**). Open,
-to ask before the owner creates the OAuth client: whether to add `gmail.compose` (drafts need
-it), and "Testing" (7-day refresh tokens) or "In production" (unverified, personal use).
+undo` reverses a change on Google's servers (**an additive table in the same journal**).
+
+Asked 2026-10-09, during deliverable 2. The answers are in the records:
+- **`neg-16` flips** to `web.search`, with a fresh negative in its place (`neg-87`).
+- **Drafts are kept on this machine**: no `gmail.compose` scope, and a draft never appears in
+  Gmail.
+- **The OAuth client stays in "Testing"**, with the owner as test user. "In production" was
+  the first answer, but Google required a home page and privacy policy link to publish, and the
+  owner has no website. The cost is a weekly `vesper google auth`.
+- **"remind me to ..." keeps asking "Go ahead?"** for now. Stopping it would be a change to
+  the versioned side-effect rules (section 4.1), with a new measurement of the derived slices
+  and the private samples, and that is the owner's call. "add a task: ..." already asks
+  nothing.
 
 ## 6. Commands for the next session
 

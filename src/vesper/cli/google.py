@@ -1,0 +1,203 @@
+"""``vesper google`` — vesper's sign-in to your own Google account (2026-10-09).
+
+    vesper google auth            sign in: your browser opens Google's consent screen
+    vesper google status          what is stored (by name) and what Google granted; no network
+    vesper google status --check  also ask Google whether the sign-in still works
+    vesper google revoke          end the sign-in at Google and forget it here (asks first)
+
+``auth`` runs only when you type it at a terminal: never from the web page, a trigger, the tray
+or voice. It asks Google for exactly three permissions (calendar events; reading Gmail; sending
+Gmail) and keeps only the refresh token, in Windows Credential Manager. Your OAuth client is in
+Testing, so Google ends the sign-in after 7 days; vesper then says so and you run ``auth`` again.
+
+Why and how: documents/google-integration-decision.md.
+"""
+
+import argparse
+import sys
+import time
+from datetime import datetime
+from typing import Any
+
+from vesper.cli.console import tolerant_stdout
+
+EXIT_REFUSED = 1
+EXIT_NEEDS_INPUT = 2
+_WHAT = {
+    "https://www.googleapis.com/auth/calendar.events": "calendar events: read, add, change, delete",
+    "https://www.googleapis.com/auth/gmail.readonly": "Gmail: read and search",
+    "https://www.googleapis.com/auth/gmail.send": "Gmail: send",
+}  # fmt: skip
+
+
+def register(subparsers: Any) -> None:
+    parser = subparsers.add_parser(
+        "google",
+        help="vesper's sign-in to your Google account: auth, status, revoke",
+        description="Sign vesper in to your Google account (calendar events, reading and "
+        "sending Gmail), see what is stored, or end the sign-in.",
+    )
+    sub = parser.add_subparsers(dest="google_command", metavar="<action>")
+    auth = sub.add_parser("auth", help="sign in (opens your browser; only at a terminal)")
+    auth.set_defaults(handler=_auth)
+    state = sub.add_parser("status", help="what is stored and granted (no network)")
+    state.add_argument("--check", action="store_true", help="also ask Google if it still works")
+    state.set_defaults(handler=_status)
+    revoke = sub.add_parser("revoke", help="end the sign-in at Google and forget it (asks first)")
+    revoke.add_argument("--yes", action="store_true", help="do not ask first")
+    revoke.set_defaults(handler=_revoke)
+    parser.set_defaults(handler=_status)
+
+
+def _interactive() -> bool:
+    try:
+        return bool(sys.stdin.isatty()) and bool(sys.stdout.isatty())
+    except (AttributeError, ValueError):
+        return False
+
+
+def _vault() -> Any:
+    from vesper.safety.secrets import SecretsVault
+
+    return SecretsVault()
+
+
+def _open_browser(address: str) -> None:
+    import webbrowser
+
+    webbrowser.open(address)
+
+
+def _when(ts: float) -> str:
+    return datetime.fromtimestamp(ts).strftime("%a %d %b %Y, %H:%M")
+
+
+# ------------------------------------------------------------------ auth
+def _auth(args: argparse.Namespace) -> int:
+    tolerant_stdout()
+    from vesper.capabilities.tools import google
+
+    if not _interactive():
+        print("vesper google auth signs in to your Google account, so it runs only when you "
+              "type it at a terminal. Nothing was done.")  # fmt: skip
+        return EXIT_REFUSED
+    print("vesper asks Google for exactly these permissions:")
+    for scope in google.SCOPES:
+        print(f"  - {_WHAT[scope]}")
+    print("Your browser opens Google's consent screen. Google may first say the app is not "
+          "verified:\nthat is your own client; choose Continue. Only the refresh token is kept, "
+          "in Windows\nCredential Manager. Waiting up to 5 minutes for the browser.")  # fmt: skip
+    started = time.perf_counter()
+    try:
+        grant = google.sign_in(
+            _vault(), open_browser=_open_browser,
+            show=lambda address: print(f"\nIf the browser did not open, paste this into it:\n"
+                                       f"{address}\n", flush=True),
+        )  # fmt: skip
+    except google.SignInFailed as error:
+        print(f"\nNot signed in: {error}")
+        _trace("vesper google auth", started, error=str(error))
+        return EXIT_REFUSED
+    except KeyboardInterrupt:
+        print("\nStopped; nothing was stored.")
+        return EXIT_NEEDS_INPUT
+    print(f"\nSigned in. Google granted {len(grant.scopes)} of {len(google.SCOPES)}:")
+    for scope in grant.scopes:
+        print(f"  - {_WHAT[scope]}")
+    for scope in grant.missing:
+        print(f"  not granted: {_WHAT[scope]} (what needs it says so; run auth again to add it)")
+    ends = grant.signed_in_at + google.TESTING_DAYS * 86_400
+    print(f"While your client is in Testing, Google ends this sign-in around {_when(ends)}.")
+    _trace("vesper google auth", started, granted=len(grant.scopes))
+    return 0
+
+
+def _trace(text: str, started: float, *, error: str | None = None, granted: int = 0) -> None:
+    """One content-free row (invariant 1): what was done and how it ended; never a token."""
+    from vesper.core.enums import Outcome, ResolutionPath, SideEffectLevel
+    from vesper.memory.traces import TraceRecord, TraceWriter
+
+    record = TraceRecord(
+        entry_point="cli",
+        raw_text=text,
+        resolution_path=ResolutionPath.NONE,  # a command, not a resolved request
+        propensity=1.0,
+        executed="google.auth",
+        side_effect_level=SideEffectLevel.NETWORK,
+        params_json={"granted_scopes": granted},
+        outcome=Outcome.FAILED if error else Outcome.EXECUTED,
+        error=error,
+        latency_ms_total=round((time.perf_counter() - started) * 1000),
+        decision_detail={"route_reason": "the owner's command: sign in to Google"},
+    )
+    try:
+        from vesper.cli.store import store_key
+        from vesper.memory.traces import default_db_path
+
+        key = store_key(default_db_path())  # the store's own key when it is encrypted
+        with TraceWriter(redactor=_vault().redactor(), key=key) as writer:
+            writer.submit(record)
+    except Exception as failure:  # noqa: BLE001 - the sign-in stands; say the trace did not
+        print(f"(the sign-in was not traced: {type(failure).__name__})", file=sys.stderr)
+
+
+# ------------------------------------------------------------------ status
+def _status(args: argparse.Namespace) -> int:
+    tolerant_stdout()
+    from vesper.capabilities.tools import google
+
+    vault = _vault()
+    found = google.status(vault)
+    yes = {True: "stored", False: "missing"}
+    print(f"  OAuth client id      {yes[found['client_id']]}  (google_client_id)")
+    print(f"  OAuth client secret  {yes[found['client_secret']]}  (google_client_secret)")
+    if not found["signed_in"]:
+        print("  signed in            no: run `vesper google auth` at a terminal")
+        return 0
+    print("  signed in            yes  (google_refresh_token, kept in Credential Manager)")
+    if found["signed_in_at"]:
+        ends = found["signed_in_at"] + google.TESTING_DAYS * 86_400
+        print(f"  since                {_when(found['signed_in_at'])}; while the client is in "
+              f"Testing, Google ends it around {_when(ends)}")  # fmt: skip
+    for scope in found["scopes"]:
+        print(f"  granted              {_WHAT.get(scope, scope)}")
+    for scope in found["missing"]:
+        print(f"  not granted          {_WHAT.get(scope, scope)}")
+    if getattr(args, "check", False):
+        try:
+            with google.Session(vault) as session:
+                session.token()
+        except google.NotSignedIn as error:
+            print(f"\n{error}")
+            return EXIT_REFUSED
+        except Exception as error:  # noqa: BLE001 - reported, never a traceback
+            print(f"\nCould not check with Google: {error}")
+            return EXIT_REFUSED
+        print("\nGoogle accepted the sign-in just now.")
+    return 0
+
+
+# ------------------------------------------------------------------ revoke
+def _revoke(args: argparse.Namespace) -> int:
+    tolerant_stdout()
+    from vesper.capabilities.tools import google
+
+    vault = _vault()
+    if not vault.has(google.REFRESH_TOKEN):
+        print("vesper is not signed in to Google; nothing to revoke.")
+        return 0
+    if not args.yes:
+        if not _interactive():
+            print("Nothing was done: there is no terminal to ask in (--yes to go ahead).")
+            return EXIT_NEEDS_INPUT
+        answer = input("End vesper's sign-in to Google, there and here? [y/N] ")
+        if answer.strip().lower() not in {"y", "yes"}:
+            print("Kept.")
+            return 0
+    confirmed = google.revoke(vault)
+    if confirmed:
+        print("Signed out: Google revoked vesper's access, and the sign-in is gone from here.")
+        return 0
+    print("The sign-in is gone from here, but Google did not confirm the revocation. To be sure, "
+          "remove vesper at myaccount.google.com/permissions.")  # fmt: skip
+    return EXIT_REFUSED
