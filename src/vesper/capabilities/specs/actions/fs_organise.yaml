@@ -8,7 +8,7 @@
 # journalled before it happens and `vesper undo` reverses the whole request. It always
 # asks first (CONFIRM), showing every move; the autonomy dial is not built.
 id: fs.organise
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 
@@ -32,6 +32,11 @@ intent:
     # The verb followed directly by a written folder path: a long path pushes any folder
     # word out of reach of the rule above, and dilutes the embedding (like path-03).
     - regex: '\b(?:organi[sz]e|tidy(?:\s+up)?|declutter)\s+(?:"[A-Za-z]:[\\/][^"]*"|[A-Za-z]:[\\/]\S*)'
+  # A schedule ("every week", "nightly", "schedule a cleanup") is a job for the trigger bus,
+  # never one organise now: golden v31's neg-97 found "schedule a weekly cleanup of my
+  # downloads folder" dispatched here (2026-10-09). 1.1.0.
+  anti_triggers:
+    - regex: '(?i)\b(?:schedul(?:e|ed|es|ing)|every\s+(?:day|night|morning|evening|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|daily|nightly|weekly|monthly)\b'
   anti_examples:
     - find the pdf I downloaded last week
     - search my downloads for the invoice

@@ -843,12 +843,14 @@ def unmet_conditions(
     The argument as declared (``{source_path}``, ``soffice``) says whether the condition is
     about the request or about the machine (``capabilities.health.environment_condition``).
     """
+    from vesper.safety.secrets import how_to_add
+
     known_secrets = None if secrets_present is None else set(secrets_present)
     unmet: list[tuple[str, Any, str]] = []
 
     for name in spec.requires_secrets:
         if known_secrets is None or name not in known_secrets:
-            why = f"it needs the secret {name}; add it with `vesper secrets set {name}`"
+            why = f"it needs the secret {name}; {how_to_add(name)}"
             unmet.append(("secret_available", name, why))
     if spec.requires_network and offline:
         unmet.append(("network_available", True, "it needs the network and vesper is offline"))
@@ -883,7 +885,7 @@ def unmet_conditions(
         elif kind == "network_available" and target and offline:
             unmet.append((kind, argument, "it needs the network and vesper is offline"))
         elif kind == "secret_available" and (known_secrets is None or target not in known_secrets):
-            why = f"it needs the secret {target}; add it with `vesper secrets set {target}`"
+            why = f"it needs the secret {target}; {how_to_add(str(target))}"
             unmet.append((kind, argument, why))
     return unmet
 

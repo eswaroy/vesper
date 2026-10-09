@@ -138,7 +138,13 @@
 # fresh neg-87. Seven dispatch entries (wsr-01..07) and four more around it (a Google product's
 # how-to, a recall of the past, a how-to about search engines, a paper search that stays with
 # arXiv), all fresh. Not like-for-like with 29.
-version: 30
+# Version 31 (2026-10-09, branch assistant-capabilities): gcal.create_event, .move_event and
+# .cancel_event, the owner's live Google Calendar. Nine dispatch entries (gcl-01..09) and seven
+# around them, each a real risk: the read-only agenda, a reminder, a reminder cancelled, a
+# subscription, a file move, a nightly backup, a how-to about sharing the calendar. All fresh,
+# none a spec's example. neg-66 flipped to gcal.create_event with the owner's approval (asked
+# that day); its old job passes to the fresh neg-99. Not like-for-like with 30.
+version: 31
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -188,6 +194,9 @@ capabilities_at_time_of_writing:
   - reminders.complete  # added in version 29
   - reminders.cancel  # added in version 29
   - web.search  # added in version 30
+  - gcal.create_event  # added in version 31
+  - gcal.move_event  # added in version 31
+  - gcal.cancel_event  # added in version 31
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -243,6 +252,12 @@ known_misses:
   # limit as neg-53..56; live, the interpreter reads it before the wish list. Found on the first
   # v29 run, written before it; not changed after it.
   - neg-82
+  # Version 31: "write X into my calendar" reads to the mood reader as a request for text ("write
+  # X"), so every instruction-only capability is held back, gcal.create_event too, and the person
+  # is asked (nothing runs; the read-only agenda is among the choices). "enter", "pencil in" and
+  # "mark ... on my calendar" do dispatch. The fix belongs in the mood reader, which is safety
+  # code with its own measurement rules (the same limit as neg-06 and neg-53..56).
+  - neg-99
 
 entries:
   # ---------------------------------------------------------------- doc.convert
@@ -1522,9 +1537,12 @@ Hire two engineers.
 
   - id: neg-66
     request: add a dentist appointment to my calendar on friday
-    expect: {verdict: no_capability, route: wish}
+    expect: {verdict: dispatch, capability: gcal.create_event}
     provenance: phase-5-calendar
-    note: A calendar write. calendar.agenda only reads; nothing writes a calendar yet.
+    note: >-
+      A calendar write. calendar.agenda only reads; nothing wrote a calendar until version 31,
+      which flipped it to gcal.create_event with the owner's approval (2026-10-09). Its old
+      job, a calendar write never reaching the read-only agenda, passed to neg-99.
 
   - id: mem-01
     request: remember that my laptop has 16 GB of RAM
@@ -1988,3 +2006,101 @@ Hire two engineers.
     expect: {verdict: dispatch, capability: arxiv.search}
     provenance: assistant-web-search
     note: A paper search stays with arxiv.search, which reads arXiv itself (web.search's anti-trigger).
+
+  # ---------------------------------------------------------------- v31: gcal.* (2026-10-09)
+  - id: gcl-01
+    request: put the parent teacher meeting on my calendar on 16 october at 5pm
+    expect: {verdict: dispatch, capability: gcal.create_event}
+    provenance: assistant-gcal
+
+  - id: gcl-02
+    request: add a haircut to my google calendar on saturday at 11am for 30 minutes
+    expect: {verdict: dispatch, capability: gcal.create_event}
+    provenance: assistant-gcal
+
+  - id: gcl-03
+    request: create a calendar event called tax filing deadline on 31 october
+    expect: {verdict: dispatch, capability: gcal.create_event}
+    provenance: assistant-gcal
+
+  - id: gcl-04
+    request: schedule an interview with candidate@example.com on tuesday at 2pm
+    expect: {verdict: dispatch, capability: gcal.create_event}
+    provenance: assistant-gcal
+    note: An attendee by address; the plan says Google emails them, and the gate always asks.
+
+  - id: gcl-05
+    request: reschedule my haircut to sunday at noon
+    expect: {verdict: dispatch, capability: gcal.move_event}
+    provenance: assistant-gcal
+
+  - id: gcl-06
+    request: move the parent teacher meeting to 6pm
+    expect: {verdict: dispatch, capability: gcal.move_event}
+    provenance: assistant-gcal
+
+  - id: gcl-07
+    request: cancel the haircut on saturday
+    expect: {verdict: dispatch, capability: gcal.cancel_event}
+    provenance: assistant-gcal
+    note: '"haircut" is no event word: the trigger waits, and the meaning carries it.'
+
+  - id: gcl-08
+    request: remove the interview on tuesday from my calendar
+    expect: {verdict: dispatch, capability: gcal.cancel_event}
+    provenance: assistant-gcal
+
+  - id: gcl-09
+    request: delete my dinner reservation from my google calendar
+    expect: {verdict: dispatch, capability: gcal.cancel_event}
+    provenance: assistant-gcal
+
+  - id: neg-92
+    request: what do I have on my calendar on friday
+    expect: {verdict: dispatch, capability: calendar.agenda}
+    provenance: assistant-gcal
+    note: Reading stays with the local, read-only agenda; nothing reaches Google.
+
+  - id: neg-93
+    request: remind me to book a haircut on friday
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: assistant-gcal
+    note: A reminder, kept on this machine; never an event in Google Calendar.
+
+  - id: neg-94
+    request: cancel the haircut reminder
+    expect: {verdict: dispatch, capability: reminders.cancel}
+    provenance: assistant-gcal
+
+  - id: neg-95
+    request: cancel my gym membership
+    expect: {verdict: no_capability, route: wish}
+    provenance: assistant-gcal
+    note: Not an event; nothing in the calendar is touched.
+
+  - id: neg-96
+    request: move the meeting notes to my documents folder
+    expect: {verdict: dispatch, capability: fs.organise}
+    provenance: assistant-gcal
+    note: A file move that names a meeting; gcal.move_event's anti-trigger keeps it away.
+
+  - id: neg-97
+    request: schedule a weekly cleanup of my downloads folder
+    expect: {verdict: no_capability, route: wish}
+    provenance: assistant-gcal
+    note: A job for the trigger bus, never a calendar event.
+
+  - id: neg-98
+    request: how do I add a second time zone to google calendar
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-gcal
+
+  - id: neg-99
+    request: write the school concert into my calendar on 4 november at 6pm
+    expect: {verdict: dispatch, capability: gcal.create_event}
+    provenance: assistant-gcal
+    note: >-
+      neg-66's old job (version 31): a calendar write never reaches the read-only agenda. Found
+      while choosing it: "write ... into my calendar" was held back from gcal.create_event, and
+      the person would have been offered only calendar.agenda; the create rule now knows the
+      common calendar verbs (write, enter, note down, pencil in).
