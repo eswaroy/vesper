@@ -223,7 +223,9 @@ def decide(
         reasons.append(f"{spec.id} always asks first")
     elif str(spec.confirmation) == "CONFIRM":
         reasons.append(f"{spec.id} asks first")
-    if level is SideEffectLevel.APP_STATE:
+    if level is SideEffectLevel.APP_STATE and not raised:
+        # Raised there by the words alone, the clause below says so; the capability itself
+        # changes no application (a reminder kept on "remind me", 2026-10-09).
         reasons.append("it changes a running application")
     if rank(level) >= rank(SideEffectLevel.FILESYSTEM_WRITE):
         # APP_STATE ranks above a file write, but an action declared APP_STATE (open an app,
@@ -245,9 +247,12 @@ def decide(
             if assessment.predicted is SideEffectLevel.IRREVERSIBLE
             else ""
         )
+        # A tool with an undo note keeps something in vesper's own store (spec.py): "reading"
+        # would undersell what it does (a reminder kept on "remind me", 2026-10-09).
+        does = "keeps it in vesper's own store" if spec.undo_note else f"does {_describe(declared)}"
         reasons.append(
-            f"your request mentions {mentions}{always_note}; {spec.id} itself only does "
-            f"{_describe(declared)} and will not do that"
+            f"your request mentions {mentions}{always_note}; {spec.id} itself only {does} "
+            "and will not do that"
         )
 
     reads = tuple(
@@ -291,6 +296,8 @@ def decide(
         undo = "vesper undo puts it back"
     elif rank(declared) >= rank(SideEffectLevel.FILESYSTEM_WRITE):
         undo = "nothing of yours changes; its output stays in vesper's run folder"
+    elif spec.undo_note:
+        undo = spec.undo_note  # it keeps something in vesper's own store (spec.py)
     else:
         undo = "nothing to undo: it changes nothing"
     if level is SideEffectLevel.IRREVERSIBLE and not assessment.raised:

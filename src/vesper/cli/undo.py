@@ -36,6 +36,8 @@ _VERBS = {
     "trash": "deleted",
     "overwrite": "changed",
     "app_state": "changed an application",
+    "update": "changed",  # a change on another service (remote_changes)
+    "cancel": "cancelled",
 }
 
 
@@ -174,7 +176,7 @@ def undo_operations(
     reversed_count = len(outcome.results) - len(outcome.left)
     print(f"\nUndid {reversed_count} of {len(outcome.results)} change(s).")
     for result in outcome.left:
-        print(f"  left as it is: {result.step.entry.target_path}\n    {result.reason}")
+        print(f"  left as it is: {result.step.entry.where}\n    {result.reason}")
     sys.stdout.flush()
     print(f"[trace {outcome.trace_id[:8]}]", file=sys.stderr)
     return EXIT_PARTIAL if outcome.left else 0
@@ -187,12 +189,8 @@ def _show(plan: dict[str, list[Any]], later: dict[str, dict[str, list[Any]]] | N
         when = time.strftime("%Y-%m-%d %H:%M", time.localtime(steps[-1].entry.ts))
         print(f"Operation {trace_id[:8]} from {when}: {len(steps)} change(s)")
         for step in steps:
-            entry = step.entry
-            where = str(entry.target_path)
-            if entry.source_path is not None:
-                where = f"{entry.target_path}  ->  {entry.source_path}"
             marker = "  " if step.possible else "! "
-            print(f"  {marker}{step.action}: {where}")
+            print(f"  {marker}{step.action}: {step.entry.where}")
             if not step.possible:
                 print(f"      cannot: {step.reason}")
         touching = (later or {}).get(trace_id)
@@ -225,10 +223,8 @@ def list_operations(journal: Any) -> int:
 
 def _what(journal: Any, trace_id: str, width: int = 60) -> str:
     """What an operation did, from the journal alone: 'made folder PDF; moved a.pdf; +3 more'."""
-    entries = journal.entries(trace_id)
-    parts = [
-        f"{_VERBS.get(e.operation.value, e.operation.value)} {e.target_path.name}" for e in entries
-    ]
+    entries = [*journal.entries(trace_id), *journal.remote_entries(trace_id)]
+    parts = [f"{_VERBS.get(str(e.operation), str(e.operation))} {e.label}" for e in entries]
     shown = "; ".join(parts[:2]) + (f"; +{len(parts) - 2} more" if len(parts) > 2 else "")
     return shown if len(shown) <= width else shown[: width - 3] + "..."
 

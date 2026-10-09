@@ -1,0 +1,73 @@
+# reminders.cancel — drop one of the owner's reminders from the list (2026-10-09, the owner's
+# request): the reverse of reminders.create. Which one: its number or words naming exactly one
+# open reminder; none or several is a question, never a pick. Kept in the store as cancelled, so
+# `vesper reminders reopen N` brings it back. Never a calendar event (gcal.cancel_event).
+id: reminders.cancel
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Cancel one of my reminders or tasks so it is no longer on my list
+  needs: [which]
+  examples:
+    - cancel the dentist reminder
+    - delete the buy milk task
+    - remove reminder 2
+    - never mind the dry cleaning reminder
+    - drop the passport task from my to-do list
+  anti_examples:
+    - cancel my dentist appointment on my calendar
+    - mark the dry cleaning reminder done
+    - delete the file report.pdf
+    - remind me to cancel my gym membership
+    - cancel the download
+    - delete this email
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:cancel|delete|remove|drop|scrap|never\s+mind)\b[^\n]{0,60}\b(?:reminder|task|to-?do|todo)\b'
+  anti_triggers:
+    - regex: '(?i)\b(?:calendar|e-?mails?|mail)\b'
+    - regex: '(?i)^\s*(?:please\s+)?remind\s+me\b'
+
+input_schema:
+  type: object
+  required: [which]
+  properties:
+    which: {type: string, source: reminder_ref_in_request}
+
+output_schema:
+  type: object
+  required: [reminders, reminder, status]
+  properties:
+    reminders: {type: array, display: reminders}
+    reminder: {type: integer, display: hidden}  # the number is in the item shown
+    status: {type: string}
+    open: {type: integer}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store, never a file of the owner's
+reversible: true               # vesper reminders reopen N
+confirmation: AUTO
+undo_note: "vesper reminders reopen N opens it again"
+requires_network: false
+max_sensitivity: CRITICAL      # nothing leaves the machine
+
+# Measured 2026-10-09 (AC power) through the Executor (handler and checks), 30 runs after
+# 3 warm-up, a scratch store of 50+ open reminders, unencrypted (SQLCipher adds ~0.4 ms an open).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 8
+  latency_ms_p95: 9
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - reminder_closed_as_asked
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.reminders:cancel
+  sandbox: false  # opens vesper's own store with the trace store's key
+  timeout_s: 30
+
+smoke_test:
+  skip: it changes the owner's own reminders; reminder_closed_as_asked reads the store back after every run, and tests use scratch stores

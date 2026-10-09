@@ -1964,10 +1964,14 @@ def run_undo(
     started = time.perf_counter()
     plan = {trace_id: journal.plan(trace_id) for trace_id in operations}
     steps = [step for planned in plan.values() for step in planned]
-    # Undoing a created file sends it to the Recycle Bin: a delete, and at that level.
+    # Undoing a created file sends it to the Recycle Bin: a delete, and at that level. Taking
+    # back a change on another service (a calendar event) is a call there: classified as high.
     level = (
         SideEffectLevel.IRREVERSIBLE
-        if any(step.action == "move to the Recycle Bin" for step in steps)
+        if any(
+            step.action == "move to the Recycle Bin" or getattr(step.entry, "remote", False)
+            for step in steps
+        )
         else SideEffectLevel.FILESYSTEM_WRITE
     )
     record = TraceRecord(

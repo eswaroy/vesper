@@ -68,6 +68,7 @@ class DeletionReport:
     snapshot_taken: Path | None = None
     library: list[Path] = field(default_factory=list)  # corpus library folders (Phase 5)
     facts: int = 0  # remembered facts the deleted requests wrote (memory/facts.py, Phase 5)
+    reminders: int = 0  # reminders the deleted requests made (memory/reminders.py, 2026-10-09)
     corpus_chunks: int = 0  # chunks of those folders taken out of the corpus index
     conversation_chunks: int = 0  # the deleted requests' turns in the past-conversations index
 
@@ -200,11 +201,12 @@ def purge(
     take_snapshot: Callable[[], Path] | None = None,
     facts_path: Path | None = None,
     conversations_path: Path | None = None,
+    reminders_path: Path | None = None,
 ) -> DeletionReport:
     """Delete what is past retention (or older than ``before``) from the store and every
     snapshot; prune old run folders and snapshots. Snapshots the store first. Facts the deleted
     requests asked to be remembered go too, and their turns in the past-conversations index
-    (Phase 5)."""
+    (Phase 5), and the reminders they made (2026-10-09)."""
     now = time.time() if now is None else now
     report = DeletionReport()
     counts, due = plan_purge(store, now=now, before=before, key=key)
@@ -228,6 +230,7 @@ def purge(
     report.requests = sum(counts.values())
     report.by_class = counts
     report.facts = _remove_facts(facts_path, _fact_ids(outputs), key)
+    report.reminders = _remove_reminders(reminders_path, outputs, key)
     report.conversation_chunks = _remove_conversations(conversations_path, ids, key)
     _apply_to_snapshots(backups, ids, key, report)
     _prune_snapshots(backups, now, report.snapshot_taken, trash, report)
@@ -252,12 +255,14 @@ def forget(
     library_root: Path | None = None,
     facts_path: Path | None = None,
     conversations_path: Path | None = None,
+    reminders_path: Path | None = None,
 ) -> DeletionReport:
     """Forget one request, everywhere vesper keeps anything derived from it.
 
     Phase 5: a file vesper made for the request and kept in the corpus library
     (``memory/corpus/library.py``) goes too, with its chunks in the corpus index; and the
     request's turn in the past-conversations index (``memory/corpus/conversations.py``).
+    2026-10-09: a reminder the request made (``memory/reminders.py``) goes with it.
     """
     report = DeletionReport()
     conn = db.connect(store, key)
@@ -272,6 +277,7 @@ def forget(
         run_ids = {m for row in rows for value in row[2:] if value for m in _RUN_ID.findall(value)}
         hashes = {row[1] for row in rows if row[1]}
         fact_ids = _fact_ids([row[2] for row in rows])
+        outputs = [row[2] for row in rows]
         report.snapshot_taken = take_snapshot() if take_snapshot is not None else None
         report.rows = delete_rows(conn, ids)
     finally:
@@ -286,6 +292,7 @@ def forget(
     if journal is not None:
         report.journal_entries = journal.forget(root)
     report.facts = _remove_facts(facts_path, fact_ids, key)
+    report.reminders = _remove_reminders(reminders_path, outputs, key)
     report.conversation_chunks = _remove_conversations(conversations_path, ids, key)
     if library_root is not None:
         from vesper.memory.corpus.library import forget as forget_library
@@ -316,6 +323,17 @@ def _fact_ids(outputs: list[Any]) -> list[int]:
     from vesper.memory.facts import fact_ids_in
 
     return fact_ids_in(outputs)
+
+
+def _remove_reminders(path: Path | None, outputs: list[Any], key: Any) -> int:
+    """Reminders made by deleted requests go with them (``reminder_id`` in their results)."""
+    from vesper.memory.reminders import ReminderStore, reminder_ids_in
+
+    ids = reminder_ids_in(outputs)
+    if path is None or not ids or not Path(path).is_file():
+        return 0
+    with ReminderStore(path, key=key if db.is_encrypted(path) else None) as store:
+        return store.remove(ids)
 
 
 def _remove_conversations(path: Path | None, trace_ids: list[str], key: Any) -> int:
