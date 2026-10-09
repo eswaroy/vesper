@@ -428,3 +428,35 @@ side at the same size, and by measurement where an eye can be fooled (handover 4
   cost the words their contrast.
 - **The budget is kept**: 30 frames a second (15 unfocused), no `backdrop-filter`, 5,934 points
   in one draw call (was 20,420), the same CPU within the noise (handover 4.11).
+
+### 10. The sky as a 3D object that rolls with the conversation (the owner, 2026-10-09)
+
+The owner, looking at the redrawn sky: keep its own motion exactly as it is; make it behave like
+a 3D shape, rolling over "like a ball, very perfectly" as the conversation scrolls down and back
+as it scrolls up; fewer of the fat white-blue dots ("you can decide how many"); and a background
+that moves very slowly, like a galaxy travelling through space. Planned, approved by the owner,
+then built:
+
+- **A real 3D disc.** Each star has a height above the disc (thin: 0.012-0.03 of the radius);
+  the bulge is a ball, so edge-on the core stays round. The spin turns the disc in its own plane
+  exactly as before; then the whole disc rolls about the screen's horizontal axis; then a
+  perspective projection (the eye 4 radii away): the near side larger, the far side a little
+  dimmer (face-on, every star exactly as bright as before).
+- **The roll is the scroll position, never time.** Like a ball under the page that rolls as far
+  as the text moves: `roll = scrollTop / R`, R the galaxy's radius in CSS pixels (one radian
+  per R; a full turn every 2πR, about four screens of conversation). Scrolling down tips the
+  near edge up and towards the viewer; scrolling back returns exactly to the same angle; at the
+  top of the conversation it is face-on, as before. The drawn angle eases to the scroll in about
+  0.3 s, so a wheel's steps glide. `spiral.js` reads only `#transcript`'s `scrollTop`, through a
+  passive listener. Edge-on, the disc's stars stack on one line and are dimmed there (to half at
+  90°) so the line stays light, not a white bar.
+- **Fewer fat dots, decided by count.** Beads 560 to 180, the large ones about 45 to 10, a little
+  smaller, with smaller white centres; specks 3,600 to 4,200 carry the arms. Each population now
+  has its own seeded stream, so changing one count never moves the others.
+- **A background that travels.** The background stars are three depths drifting down and to the
+  left, the nearer the faster (about 4 minutes to cross the screen nearest, 17 farthest), wrapping
+  out of view, and nudged a little by the scroll in proportion to their depth; four faint deep-
+  blue and violet clouds drift with the farthest. All in the same single draw.
+- **Kept**: the spin, shimmer and drift of the galaxy's stars, the palette, 30 fps (15
+  unfocused), no `backdrop-filter`, one draw call, the 2D fallback (which rolls and drifts the
+  same way), a still face-on picture under reduced motion (no roll, no drift).
