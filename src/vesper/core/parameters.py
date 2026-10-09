@@ -150,6 +150,14 @@ def named_in_request(spec: Any, name: str, text: str) -> bool:
         return _app_object_key(text) is not None
     if source == "fact_in_request":  # memory.remember: "remember that" and something after it
         return FACT.match(text) is not None
+    if source == "reminder_in_request":  # reminders.create: "remind me to ...", "add a task: ..."
+        from vesper.memory.reminders import asked
+
+        return asked(text) is not None
+    if source == "reminder_ref_in_request":  # reminders.complete/.cancel: which reminder
+        from vesper.memory.reminders import reference
+
+        return reference(text) is not None
     return True  # not a words-only source: never used to hide a capability
 
 
@@ -225,6 +233,15 @@ def _value_for(
 
     if source == "fact_in_request":
         return _fact(name, text)
+
+    if source == "reminder_in_request":
+        return _reminder(name, text)
+
+    if source == "due_in_request":
+        return _due(name, text)
+
+    if source == "reminder_ref_in_request":
+        return _reminder_ref(name, text)
 
     if source == "post_in_request":
         return _post_text(name, text)
@@ -509,6 +526,36 @@ def _fact(name: str, text: str) -> tuple[Any, str, str]:
     if not body:
         return None, "", f'say what to remember after "remember that" ({name})'
     return body, f"{name}: {body!r}", ""
+
+
+# ------------------------------------------------ reminders (2026-10-09; memory/reminders.py)
+def _reminder(name: str, text: str) -> tuple[Any, str, str]:
+    from vesper.memory.reminders import asked
+
+    found = asked(text)
+    if found is None:
+        return None, "", f'say what to be reminded of after "remind me to" ({name})'
+    return found.text, f"{name}: {found.text!r}", ""
+
+
+def _due(name: str, text: str) -> tuple[Any, str, str]:
+    """The due time the words state, as an ISO date or date-time; nothing when none is stated
+    (the spec's default, ""), never a guess (memory/reminders.read_due's rules)."""
+    from vesper.memory.reminders import asked
+
+    found = asked(text)
+    if found is None or found.due is None:
+        return None, "", f"the request names no due time ({name})"
+    return found.due.iso(), f"{name}: {found.due.label()}", ""
+
+
+def _reminder_ref(name: str, text: str) -> tuple[Any, str, str]:
+    from vesper.memory.reminders import reference
+
+    found = reference(text)
+    if found is None:
+        return None, "", f'say which reminder: its number ("reminder 3") or its words ({name})'
+    return found, f"{name}: {found!r}", ""
 
 
 # ------------------------------------------------ acting in the app on screen (2026-10-03)

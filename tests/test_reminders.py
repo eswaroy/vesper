@@ -1,0 +1,348 @@
+"""Reminders and tasks (2026-10-09, the owner's request; documents/capability-expansion.md).
+
+Words and due times are read by rules, never a model, and a time the rules cannot read is never
+guessed. Scratch stores only; the clock is fixed (Thursday 8 October 2026, 14:00)."""
+
+from datetime import datetime
+from types import SimpleNamespace
+
+import pytest
+
+from fakes import Recorder, vault_with_keys
+from test_request_path import RealisticEmbedder
+from vesper.capabilities.errors import PreconditionError
+from vesper.capabilities.registry import Registry
+from vesper.capabilities.tools import reminders as handler
+from vesper.core.executor import Executor
+from vesper.core.model_registry import ladder
+from vesper.core.orchestrator import ModelAnswerer, run_request
+from vesper.core.parameters import named_in_request
+from vesper.memory import reminders as rules
+from vesper.memory.reminders import ReminderStore, asked, matches, read_due, reference, without
+from vesper.memory.traces import TraceStore, TraceWriter
+from vesper.safety.sensitivity import EgressGate
+from vesper.verify.checks import reminders as checks
+
+NOW = datetime(2026, 10, 8, 14, 0)  # a Thursday
+CARD = "4111 1111 1111 1111"
+
+
+@pytest.fixture(autouse=True)
+def fixed_clock(monkeypatch):
+    monkeypatch.setattr(rules, "_clock", lambda: NOW)
+
+
+@pytest.fixture(scope="module")
+def registry():
+    return Registry.load(embedder=RealisticEmbedder())
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    path = tmp_path / "reminders.sqlite"
+    monkeypatch.setattr(handler, "_store", lambda: ReminderStore(path))
+    monkeypatch.setattr(handler, "_store_if_any",
+                        lambda: ReminderStore(path) if path.is_file() else None)  # fmt: skip
+    monkeypatch.setattr(checks, "open_reminders", lambda: ReminderStore(path))
+    with TraceWriter(tmp_path / "t.sqlite") as writer, TraceStore(writer.db_path) as store:
+        yield SimpleNamespace(writer=writer, store=store, tmp=tmp_path, path=path)
+
+
+# ------------------------------------------------------------------ the time rules
+@pytest.mark.parametrize(("words", "due", "kept"), [
+    ("pick up the dry cleaning tomorrow", "2026-10-09", "pick up the dry cleaning"),
+    ("finish the report by Friday", "2026-10-09", "finish the report"),
+    ("call mom at 5pm", "2026-10-08T17:00", "call mom"),
+    ("call at 1pm", "2026-10-09T13:00", "call"),  # a time alone that has passed: tomorrow
+    ("check the oven in 20 minutes", "2026-10-08T14:20", "check the oven"),
+    ("pay rent on 1 november", "2026-11-01", "pay rent"),
+    ("go to the dentist tomorrow at 10am", "2026-10-09T10:00", "go to the dentist"),
+    ("standup at 09:30", "2026-10-09T09:30", "standup"),
+    ("meet at 17:45", "2026-10-08T17:45", "meet"),
+    ("lunch at noon", "2026-10-09T12:00", "lunch"),
+    ("buy a gift by october 20th", "2026-10-20", "buy a gift"),
+    ("pay fees 2026-11-05", "2026-11-05", "pay fees"),
+    ("water plants in a week", "2026-10-15", "water plants"),
+    ("call mom tomorrow evening", "2026-10-09", "call mom tomorrow evening"),  # evening kept
+    ("on thursday file the claim", "2026-10-08", "file the claim"),  # today is Thursday
+])  # fmt: skip
+def test_a_stated_time_is_read_and_taken_out_of_the_words(words, due, kept):
+    reading = read_due(words, NOW)
+    assert reading.due is not None and reading.due.iso() == due
+    assert without(words, reading.spans) == kept
+
+
+@pytest.mark.parametrize(("words", "said"), [
+    ("call mom at 5", "am or pm"),
+    ("water plants at 9:30", "am or pm"),
+    ("submit form by next friday", "this coming Friday or the one after"),
+    ("pay the bill on 10/12", "write the month"),
+    ("renew the license on 31 february", "is not a date"),
+    ("call at midnight", "midnight"),
+    ("dinner tomorrow and on saturday", "two different days"),
+])  # fmt: skip
+def test_an_unclear_time_is_never_guessed_and_says_why(words, said):
+    reading = read_due(words, NOW)
+    assert reading.due is None
+    assert any(said in note for note in reading.notes), reading.notes
+
+
+def test_words_with_no_time_have_no_due_and_no_note():
+    reading = read_due("renew my passport next month", NOW)
+    assert reading.due is None and reading.notes == []
+
+
+# ------------------------------------------------------------------ what a request asks for
+@pytest.mark.parametrize(("request_words", "text", "due"), [
+    ("remind me to pick up the dry cleaning tomorrow", "pick up the dry cleaning", "2026-10-09"),
+    ("add a task: finish the report by Friday", "finish the report", "2026-10-09"),
+    ("remind me tomorrow to call mom", "call mom", "2026-10-09"),
+    ("remind me in 2 hours to check the oven", "check the oven", "2026-10-08T16:00"),
+    ("vesper, remind me about the dentist on 12 october", "the dentist", "2026-10-12"),
+    ("add buy milk to my to-do list", "buy milk", None),
+    ("put call the plumber on my task list for friday", "call the plumber", "2026-10-09"),
+    ("todo: water the plants", "water the plants", None),
+    ("set a reminder for my passport renewal", "my passport renewal", None),
+    ("can you remind me to stretch at 4pm?", "stretch", "2026-10-08T16:00"),
+])  # fmt: skip
+def test_a_reminder_is_read_by_rules(request_words, text, due):
+    found = asked(request_words, NOW)
+    assert found is not None and found.text == text
+    assert (found.due.iso() if found.due else None) == due
+
+
+@pytest.mark.parametrize("request_words", [
+    "remind me what to buy",
+    "remind me what the capital of peru is",
+    "remind me of what you said yesterday",
+    "add a reminder to my calendar for the dentist",
+    "remember that I like tea",
+    "make a to-do list for my wedding planning",
+    "how do I set a reminder on my phone",
+])  # fmt: skip
+def test_questions_facts_and_calendar_events_are_never_reminders(request_words):
+    assert asked(request_words, NOW) is None
+
+
+def test_intent_needs_offers_reminders_only_when_the_words_ask(registry):
+    create = registry.get("reminders.create")
+    assert named_in_request(create, "text", "remind me to water the plants")
+    assert not named_in_request(create, "text", "remind me what the plants need")
+    complete = registry.get("reminders.complete")
+    assert named_in_request(complete, "which", "mark the plants reminder done")
+    assert not named_in_request(complete, "which", "mark this email as read")
+
+
+@pytest.mark.parametrize(("words", "ref"), [
+    ("mark the dry cleaning reminder done", "dry cleaning"),
+    ("complete reminder 3", "#3"),
+    ("delete task #4", "#4"),
+    ("remove task number 5 from my list", "#5"),
+    ("I finished the report task", "report"),
+    ("cancel my dentist appointment", None),  # no reminder word: never a reminder
+])  # fmt: skip
+def test_which_reminder_is_read_from_the_words(words, ref):
+    assert reference(words) == ref
+
+
+def test_a_reference_matches_every_word_plurals_forgiven():
+    assert matches("dry cleaning", "pick up the dry cleaning")
+    assert matches("book", "return the library books")
+    assert not matches("dry cleaning", "pick up the shirts")
+
+
+@pytest.mark.parametrize("request_words", [
+    "cancel the reminder",
+    "mark my task done",
+    "can you delete a todo",
+    "remind me",
+    "set a reminder",
+])  # fmt: skip
+def test_a_reminder_the_rules_cannot_place_is_answered_with_what_is_missing(request_words):
+    """Never "I cannot manage reminders yet" from a model (found in the manual check)."""
+    from vesper.core import interpreter
+
+    reply = interpreter.reminder_reply(request_words)
+    assert reply is not None and "cannot" not in reply
+
+
+@pytest.mark.parametrize("request_words", [
+    "cancel my dentist appointment",
+    "delete the meeting from my calendar",
+    "remind me what the capital of peru is",
+    "remove the old files from my downloads",
+    "mark this email as read",
+])  # fmt: skip
+def test_the_reminder_reply_never_answers_anything_else(request_words):
+    from vesper.core import interpreter
+
+    assert interpreter.reminder_reply(request_words) is None
+
+
+# ------------------------------------------------------------------ the handlers
+def test_create_keeps_the_words_and_the_due_time_and_reads_them_back(world):
+    result = handler.create("pick up the dry cleaning", "2026-10-09")
+    assert result["reminder_id"] == 1 and result["open"] == 1
+    item = result["reminders"][0]
+    assert item["text"] == "pick up the dry cleaning" and item["due"] == "Fri 09 Oct"
+    params = {"text": "pick up the dry cleaning", "due": "2026-10-09"}
+    assert checks.reminder_is_kept(result, params, None).passed
+
+
+def test_create_says_why_a_time_was_not_set(world):
+    result = handler.create("call mom at 5")
+    assert result["reminders"][0]["due"] == ""
+    assert "am or pm" in result["note"]
+
+
+def test_a_reminder_already_open_is_not_kept_twice(world):
+    first = handler.create("buy milk")
+    second = handler.create("Buy milk")
+    assert second["already"] == first["reminder_id"] and "reminder_id" not in second
+
+
+def test_a_card_number_is_never_kept(world):
+    with pytest.raises(PreconditionError, match="never keeps"):
+        handler.create(f"pay the card {CARD}")
+    assert not world.path.exists() or ReminderStore(world.path).all() == []
+
+
+def test_the_list_puts_overdue_and_due_first_and_filters(world):
+    handler.create("someday thing")
+    handler.create("late thing", "2026-10-07")
+    handler.create("today thing", "2026-10-08T18:00")
+    done = handler.create("finished thing")
+    handler.complete(f"#{done['reminder_id']}")
+    listed = handler.list_reminders()
+    assert [r["text"] for r in listed["reminders"]] == ["late thing", "today thing",
+                                                        "someday thing"]  # fmt: skip
+    assert listed["overdue"] == 1 and listed["reminders"][0]["overdue"]
+    assert [r["text"] for r in handler.list_reminders("today")["reminders"]] == [
+        "late thing", "today thing"]  # fmt: skip
+    assert [r["text"] for r in handler.list_reminders("done")["reminders"]] == ["finished thing"]
+    assert checks.reminders_listing_holds(listed, {"which": "open"}, None).passed
+
+
+def test_listing_with_nothing_kept_creates_no_store(world):
+    assert handler.list_reminders()["reminders"] == [] and not world.path.exists()
+
+
+def test_complete_and_cancel_by_number_or_words_and_never_a_guess(world):
+    handler.create("pick up the dry cleaning")
+    handler.create("pick up the kids")
+    handler.create("cancel the gym membership")
+    with pytest.raises(PreconditionError, match="more than one"):
+        handler.complete("pick up")
+    with pytest.raises(PreconditionError, match="no open reminder matches"):
+        handler.complete("dentist")
+    done = handler.complete("dry cleaning")
+    assert done["status"] == "done" and done["reminder"] == 1 and "reminder_id" not in done
+    assert checks.reminder_closed_as_asked(done, {"which": "dry cleaning"}, None).passed
+    gone = handler.cancel("#3")
+    assert gone["status"] == "cancelled"
+    with pytest.raises(PreconditionError, match="cancelled already"):
+        handler.complete("#3")
+
+
+def test_a_check_fails_when_the_store_disagrees(world):
+    result = handler.create("water the plants")
+    with ReminderStore(world.path) as store:
+        store.set_status(result["reminder_id"], "done")
+    verdict = checks.reminder_is_kept(result, {"text": "water the plants", "due": ""}, None)
+    assert not verdict.passed and "not open" in verdict.reason
+
+
+# ------------------------------------------------------------------ the request path
+def ask(world, registry, text, answer=True):
+    from vesper.safety.undo import UndoJournal
+
+    vault = vault_with_keys()
+    asked: list = []
+    with UndoJournal(world.tmp / "undo") as journal:
+        outcome = run_request(
+            text, registry=registry, embedder=RealisticEmbedder(),
+            executor=Executor(runs_root=world.tmp / "runs"), writer=world.writer,
+            store=world.store, gate=EgressGate(vault.redactor()), cwd=world.tmp,
+            journal=journal, confirm=lambda gate: asked.append(gate) or answer,
+            answerer=ModelAnswerer(ladder(), vault, Recorder({}).client(), lambda piece: None),
+        )  # fmt: skip
+    world.writer.flush()
+    world.asked = asked
+    return outcome, world.store.get(outcome.trace_id)
+
+
+def test_remind_me_runs_end_to_end_with_no_model(world, registry):
+    outcome, row = ask(world, registry, "remind me to pick up the dry cleaning tomorrow")
+    assert outcome.status == "executed" and row["executed"].startswith("reminders.create@")
+    assert row["params_json"]["text"] == "pick up the dry cleaning"
+    assert row["params_json"]["due"] == "2026-10-09"
+    assert row["verifier_score"] == 1.0
+    listed, _ = ask(world, registry, "what are my reminders")
+    assert listed.status == "executed" and not world.asked  # reading asks nothing
+    done, _ = ask(world, registry, "mark the dry cleaning reminder done")
+    assert done.status == "executed"
+    with ReminderStore(world.path) as store:
+        assert store.get(1).status == "done"
+
+
+def test_the_word_remind_asks_first_and_says_no_alert_is_set(world, registry):
+    """The side-effect rules (v4) read "remind" as changing system state, an OS alarm; vesper
+    keeps the reminder and sets no alarm, so the gate asks and says so. A task asks nothing."""
+    outcome, _ = ask(world, registry, "remind me to call the bank at 4pm", answer=False)
+    assert outcome.status == "declined"
+    [gate] = world.asked
+    assert gate.reasons == ("your request mentions changing system state; reminders.create "
+                            "itself only keeps it in vesper's own store and will not do "
+                            "that",)  # fmt: skip
+    assert gate.undo.startswith("cancel it by its number")  # never "it changes nothing"
+    assert not world.path.exists() or ReminderStore(world.path).all() == []
+    task, _ = ask(world, registry, "add a task: call the bank", answer=False)
+    assert task.status == "executed" and not world.asked
+
+
+def test_forgetting_the_request_that_made_a_reminder_removes_it(world, registry):
+    from vesper.safety.retention import forget
+
+    made, _ = ask(world, registry, "remind me to water the plants tomorrow")
+    closed, _ = ask(world, registry, "cancel the plants reminder")
+    report = forget(world.store.db_path, closed.trace_id[:8], world.tmp / "backups",
+                    world.tmp / "runs", [], trash=lambda path: None,
+                    reminders_path=world.path)  # fmt: skip
+    assert report.reminders == 0  # cancelling named it; only the request that made it takes it
+    report = forget(world.store.db_path, made.trace_id[:8], world.tmp / "backups",
+                    world.tmp / "runs", [], trash=lambda path: None,
+                    reminders_path=world.path)  # fmt: skip
+    assert report.reminders == 1
+    with ReminderStore(world.path) as store:
+        assert store.all() == []
+
+
+# ------------------------------------------------------------------ the briefing and the command
+def test_the_briefing_counts_what_is_due_and_never_prints_the_words(world, monkeypatch):
+    from vesper.cli import briefing
+
+    handler.create("late thing", "2026-10-07")
+    handler.create("someday thing")
+    (world.tmp / "reminders").mkdir()
+    world.path.rename(world.tmp / "reminders" / "reminders.sqlite")
+    count = briefing._reminders_due(world.tmp / "traces.sqlite")  # noqa: SLF001
+    assert count == 1
+    text = briefing.render(briefing.Briefing(since=0.0, reminders_due=count))
+    assert "1 reminder(s) due today or overdue" in text and "late thing" not in text
+
+
+def test_vesper_reminders_lists_closes_and_reopens(world, monkeypatch, capsys):
+    from vesper.cli import reminders as reminders_cli
+    from vesper.cli.main import main
+
+    handler.create("pick up the dry cleaning", "2026-10-07")
+    monkeypatch.setattr(reminders_cli, "open_reminders", lambda: ReminderStore(world.path))
+    assert main(["reminders"]) == 0
+    assert "1. pick up the dry cleaning  (due Wed 07 Oct" in capsys.readouterr().out
+    assert main(["reminders", "done", "1"]) == 0
+    assert main(["reminders", "reopen", "1"]) == 0
+    with ReminderStore(world.path) as store:
+        assert store.get(1).status == "open"
+    assert main(["reminders", "delete", "1", "--yes"]) == 0
+    with ReminderStore(world.path) as store:
+        assert store.all() == []

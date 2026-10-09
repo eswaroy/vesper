@@ -31,6 +31,7 @@ from vesper.cli import metrics as metrics_cli
 from vesper.cli import models as models_cli
 from vesper.cli import ocr as ocr_cli
 from vesper.cli import office as office_cli
+from vesper.cli import reminders as reminders_cli
 from vesper.cli import replay as replay_cli
 from vesper.cli import request as request_cli
 from vesper.cli import secrets as secrets_cli
@@ -82,6 +83,7 @@ def build_parser() -> argparse.ArgumentParser:
     models_cli.register(subparsers)
     ocr_cli.register(subparsers)
     office_cli.register(subparsers)
+    reminders_cli.register(subparsers)
     replay_cli.register(subparsers)
     request_cli.register(subparsers)
     secrets_cli.register(subparsers)

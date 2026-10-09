@@ -55,6 +55,7 @@ class Briefing:
     trigger_firings: int = 0
     triggers_fired: tuple[str, ...] = ()
     wish_list: int = 0
+    reminders_due: int = 0  # open reminders due today or overdue (2026-10-09; a count only)
     month_to_date_usd: float = 0.0
     monthly_cap_usd: float = 0.0
     used_pct: float = 0.0
@@ -62,7 +63,8 @@ class Briefing:
     @property
     def quiet(self) -> bool:
         """Nothing happened: the briefing is "all quiet", not an empty report."""
-        return not (self.requests or self.jobs_active or self.jobs_done or self.trigger_firings)
+        return not (self.requests or self.jobs_active or self.jobs_done or self.trigger_firings
+                    or self.reminders_due)  # fmt: skip
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -76,6 +78,7 @@ class Briefing:
             "trigger_firings": self.trigger_firings,
             "triggers_fired": list(self.triggers_fired),
             "wish_list": self.wish_list,
+            "reminders_due": self.reminders_due,
             "month_to_date_usd": round(self.month_to_date_usd, 4),
             "monthly_cap_usd": self.monthly_cap_usd,
             "used_pct": round(self.used_pct, 1),
@@ -135,6 +138,9 @@ def render(briefing: Briefing, *, spoken: bool = False) -> str:
         parts.append(f"{briefing.trigger_firings} trigger firing(s) ({names})")
     if briefing.wish_list:
         parts.append(f"{briefing.wish_list} new thing(s) on the wish list")
+    if briefing.reminders_due:
+        parts.append(f"{briefing.reminders_due} reminder(s) due today or overdue"
+                     + ("" if spoken else " (vesper reminders)"))  # fmt: skip
     if spoken:
         sentence = "Since " + since + ": " + "; ".join(parts) + "."
         if briefing.used_pct >= 70:
@@ -231,7 +237,28 @@ def gather(
         budget=BUDGET,
     )  # fmt: skip
     report.wish_list = wish_list
+    report.reminders_due = _reminders_due(path)
     return report
+
+
+def _reminders_due(db_path: Path) -> int:
+    """Open reminders due today or already late, counted (the words are never printed here).
+    The reminder store sits beside the trace store and shares its key."""
+    from datetime import datetime as moment
+
+    from vesper.memory.reminders import REMINDERS_FILENAME, ReminderStore
+
+    store_path = db_path.parent / "reminders" / REMINDERS_FILENAME
+    if not store_path.is_file():
+        return 0
+    from vesper.cli.store import store_key
+    from vesper.memory import sqlite as db
+
+    key = store_key(db_path) if db.is_encrypted(store_path) else None
+    now = moment.now()
+    with ReminderStore(store_path, key=key) as store:
+        due = [r.due for r in store.all("open")]
+    return sum(1 for d in due if d is not None and (d.at.date() <= now.date()))
 
 
 def _run(args: argparse.Namespace) -> int:

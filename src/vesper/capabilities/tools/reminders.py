@@ -1,0 +1,200 @@
+"""``reminders.*``: a plain reminders and task list (2026-10-09, the owner's request).
+
+Four capabilities over one small store (``memory/reminders.py``): ``create`` keeps one,
+``list_reminders`` shows them, ``complete`` marks one done, ``cancel`` drops one. Shaped like the
+facts memory (``capabilities/tools/memory.py``), and classified like it: each writes only
+vesper's own store, never a file of the owner's, so each is a TOOL run in process (a written
+reason: the store is opened with the trace store's key) with ``confirmation: AUTO``, and each
+is reversible by its opposite (cancel what was made; ``vesper reminders reopen N`` what was
+closed; ``vesper forget`` of the request that made one).
+
+The words and the due time come from the request by rules (``core/parameters``:
+``reminder_in_request``, ``due_in_request``, ``reminder_ref_in_request``), never a model. A
+phrase the rules would not turn into a time ("at 5") stays in the reminder's words and the
+result says why it was not set. Refused: a reminder carrying a CRITICAL value (a card, an ID
+number, a key: vesper never keeps those), more than ``MAX_CHARS``, past ``MAX_OPEN`` open ones.
+"""
+
+from datetime import datetime
+from typing import Any
+
+from vesper.capabilities.errors import PreconditionError
+
+WHICH = ("open", "today", "overdue", "done", "all")
+
+
+def _store() -> Any:
+    """The store the capabilities write (tests replace this)."""
+    from vesper.memory.reminders import ReminderStore, store_key
+
+    return ReminderStore(key=store_key())
+
+
+def _store_if_any() -> Any:
+    """The store when one exists, else None: a listing never creates it (tests replace this)."""
+    from vesper.memory.reminders import open_if_any, store_key
+
+    return open_if_any(key=store_key())
+
+
+def _gate() -> Any:
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.sensitivity import EgressGate
+
+    return EgressGate(Redactor())
+
+
+def _now() -> datetime:
+    from vesper.memory import reminders
+
+    return reminders._clock()  # noqa: SLF001 - one clock for the rules and the handlers
+
+
+def _due(value: str) -> Any:
+    from vesper.memory.reminders import Due
+
+    if not value:
+        return None
+    try:
+        if "T" in value:
+            return Due(datetime.fromisoformat(value), True)
+        return Due(datetime.fromisoformat(value), False)
+    except ValueError:
+        raise PreconditionError(f"{value!r} is not a date vesper wrote") from None
+
+
+# ------------------------------------------------------------------ create
+def create(text: str, due: str = "") -> dict[str, Any]:
+    from vesper.core.enums import Sensitivity
+    from vesper.memory.reminders import MAX_CHARS, MAX_OPEN, read_due
+
+    words = " ".join(str(text).split())
+    if not words:
+        raise PreconditionError('say what to be reminded of after "remind me to"')
+    if len(words) > MAX_CHARS:
+        raise PreconditionError(f"a reminder is at most {MAX_CHARS} characters; this is "
+                                f"{len(words)}")  # fmt: skip
+    found = _gate().classify(words)
+    if found.level is Sensitivity.CRITICAL:
+        raise PreconditionError(
+            "vesper never keeps a card number, an ID number or a key "
+            f"({', '.join(found.kinds)}); no reminder was made"
+        )
+    when = _due(due)
+    now = _now()
+    notes = list(read_due(words, now).notes)  # what stayed in the words, unread, and why
+    if when is not None and when.has_time and when.at <= now:
+        notes.append(f"{when.label()} has already passed: it is due at once")
+    with _store() as store:
+        existing = store.find_open(words)
+        if existing is not None and existing.due_at == (when.at.timestamp() if when else None):
+            # No reminder_id: forgetting this request must leave the first one's reminder alone.
+            return {"reminders": [existing.as_item(now)], "already": existing.id,
+                    "open": store.count_open(), "sensitivity": existing.sensitivity}  # fmt: skip
+        if store.count_open() >= MAX_OPEN:
+            raise PreconditionError(
+                f"{MAX_OPEN} reminders are open already: finish or cancel some first "
+                "(vesper reminders)"
+            )
+        reminder_id = store.add(words, when, sensitivity=str(found.level))
+        made = store.get(reminder_id)
+        count = store.count_open()
+    result: dict[str, Any] = {
+        "reminders": [made.as_item(now)] if made else [],
+        "reminder_id": reminder_id,
+        "open": count,
+        "sensitivity": str(found.level),
+    }
+    if notes:
+        result["note"] = "; ".join(notes)
+    return result
+
+
+# ------------------------------------------------------------------ list
+def list_reminders(which: str = "open") -> dict[str, Any]:
+    from vesper.memory.reminders import ordered
+
+    if which not in WHICH:
+        raise PreconditionError(f"which must be one of {', '.join(WHICH)}")
+    now = _now()
+    store = _store_if_any()
+    if store is None:
+        return {"reminders": [], "count": 0, "which": which, "open": 0, "overdue": 0}
+    with store:
+        everything = store.all()
+    chosen = [r for r in everything if _shown(r, which, now)]
+    items = [r.as_item(now) for r in ordered(chosen, now)]
+    open_ones = [r for r in everything if r.status == "open"]
+    return {
+        "reminders": items,
+        "count": len(items),
+        "which": which,
+        "open": len(open_ones),
+        "overdue": sum(1 for r in open_ones if r.overdue(now)),
+    }
+
+
+def _shown(reminder: Any, which: str, now: datetime) -> bool:
+    if which == "all":
+        return True
+    if which == "done":
+        return reminder.status == "done"
+    if reminder.status != "open":
+        return False
+    if which == "overdue":
+        return reminder.overdue(now)
+    if which == "today":
+        due = reminder.due
+        return due is not None and (reminder.overdue(now) or due.at.date() == now.date())
+    return True
+
+
+# ------------------------------------------------------------------ complete, cancel
+def complete(which: str) -> dict[str, Any]:
+    return _close(which, "done")
+
+
+def cancel(which: str) -> dict[str, Any]:
+    return _close(which, "cancelled")
+
+
+def _close(which: str, status: str) -> dict[str, Any]:
+    from vesper.memory.reminders import matches
+
+    reference = " ".join(str(which).split())
+    if not reference:
+        raise PreconditionError('say which reminder: its number ("reminder 3") or its words')
+    now = _now()
+    with _store() as store:
+        if reference.startswith("#") and reference[1:].isdigit():
+            reminder = store.get(int(reference[1:]))
+            if reminder is None:
+                raise PreconditionError(f"there is no reminder {reference[1:]} (vesper reminders)")
+            if reminder.status != "open":
+                raise PreconditionError(
+                    f"reminder {reminder.id} is {reminder.status} already "
+                    f"(vesper reminders reopen {reminder.id} opens it again)"
+                )
+        else:
+            candidates = [r for r in store.all("open") if matches(reference, r.text)]
+            if not candidates:
+                raise PreconditionError(f"no open reminder matches {reference!r}: "
+                                        f"{_listing(store.all('open'))}")  # fmt: skip
+            if len(candidates) > 1:
+                raise PreconditionError(f"more than one open reminder matches {reference!r}; "
+                                        f"say its number: {_listing(candidates)}")  # fmt: skip
+            reminder = candidates[0]
+        closed = store.set_status(reminder.id, status)
+        count = store.count_open()
+    # "reminder", never "reminder_id": only the request that MADE a reminder takes it with it
+    # when forgotten (memory/reminders.reminder_ids_in).
+    return {"reminders": [closed.as_item(now)], "reminder": closed.id, "status": status,
+            "open": count}  # fmt: skip
+
+
+def _listing(reminders: list[Any]) -> str:
+    if not reminders:
+        return "there are none open"
+    shown = "; ".join(f"{r.id}. {r.text}" for r in reminders[:8])
+    more = f"; and {len(reminders) - 8} more" if len(reminders) > 8 else ""
+    return f"{shown}{more}"

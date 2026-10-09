@@ -402,6 +402,11 @@ const DISPLAYS = {
     ? titled(`${f.value.length} on the calendar:`, list(f.value, (e) => el("span", null,
       `${e.day}  ${e.when}  ${e.title}${e.location ? `  (${e.location})` : ""}`)))
     : el("p", "sub", "Nothing on the calendar.")),
+  reminders: (f) => (f.value.length
+    ? titled(`Reminders (${f.value.length}):`, list(f.value, (r) => el("span", null,
+      `${r.id}. ${r.text}${r.due ? `  (due ${r.due}${r.overdue ? ", overdue" : ""})` : ""}`
+      + `${r.status !== "open" ? `  [${r.status}]` : ""}`)))
+    : el("p", "sub", "No reminders.")),
 };
 
 // ------------------------------------------------------------------ the gate and other questions
