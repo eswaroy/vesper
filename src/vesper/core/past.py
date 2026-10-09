@@ -54,7 +54,21 @@ PAST_CUE = re.compile(
     r"|\b(?:our|my|a|the)\s+(?:last|previous|earlier|past|old|other)\s+"
     r"(?:conversations?|chats?|discussions?|sessions?)\b"
     r"|\b(?:past|previous|earlier|old)\s+(?:conversations?|chats?)\b"
-    r"|\bremind\s+me\s+what\s+(?:i|you|we)\s+(?:asked|said|told|discussed|decided)\b",
+    r"|\bremind\s+me\s+what\s+(?:i|you|we)\s+(?:asked|said|told|discussed|decided)\b"
+    # 2026-10-09 (deliverable 6): what the owner's own history shows. Of 11 live requests that
+    # looked like recall, 9 fired no cue and fell to a generic model answer, 7 of which said it
+    # had no memory; 5 of the 9 opened "do you remember". Each line below is one diagnosed shape.
+    # "do you remember my name" is a remembered fact's question (memory/facts.py), not a past
+    # conversation's: "my"/"me" right after is left to it, unless someone asked or said it.
+    r"|\b(?:do|can|could|did)\s+you\s+(?:still\s+)?(?:remember|recall)\b(?!\s+(?:my|me)\b)"
+    r"|\b(?:do|can|could|did)\s+you\s+(?:still\s+)?(?:remember|recall)\b.*\b(?:i|we|you)\s+"
+    r"(?:asked|said|told|talked|discussed|mentioned|gave|recommended|suggested)\b"
+    r"|\bremember\s+(?:when|how)\s+(?:i|we|you)\b"
+    r"|\byou\s+(?:once\s+|previously\s+|earlier\s+|already\s+)?(?:mentioned|said|told\s+me|"
+    r"suggested|recommended)\s+(?:a|an|the|that|some|something|earlier|before|last|yesterday)\b"
+    r"|\b(?:our|that|the)\s+(?:earlier\s+|previous\s+|last\s+|other\s+)?(?:conversation|chat|"
+    r"discussion)\s+(?:about|on|regarding)\b"
+    r"|\b(?:i|we)\s+(?:once\s+|already\s+|previously\s+|earlier\s+)?(?:asked|spoke)\s+about\b",
     re.IGNORECASE,
 )
 
@@ -80,12 +94,19 @@ def asks_about_the_past(text: str) -> bool:
 SESSION_CUE = re.compile(
     r"^\s*(?:(?:and|so|okay|ok|vesper),?\s+)*(?:"
     r"what(?:'s|\s+is|\s+was)\s+(?:my|the)\s+(?P<which>first|last|previous|earlier|latest|"
-    r"most\s+recent)\s+(?:question|request|message|thing\s+i\s+(?:asked|said))"
+    r"most\s+recent)\s+(?:question|request|message|thing\s+i\s+(?:asked|said)(?:\s+you)?)"
     r"|what\s+did\s+i\s+(?P<just>just|last)\s+(?:ask|say|type)(?:\s+you)?"
     r"|what\s+(?:did|have)\s+i\s+(?:asked?|said|say)(?:\s+you)?\s+(?P<when>before(?:\s+this)?|"
     r"earlier|so\s+far|until\s+now|till\s+now|a\s+(?:minute|moment)\s+ago|just\s+now)"
     r"|(?:repeat|remind\s+me\s+of)\s+my\s+(?P<which2>first|last|previous)\s+"
     r"(?:question|request|message)"
+    # 2026-10-09: "do you remember my first question" (the brief's own example), "can you recall
+    # what I just asked", "do you remember what I said earlier".
+    r"|(?:do|can|could)\s+you\s+(?:still\s+)?(?:remember|recall|tell\s+me)\s+(?:what\s+)?my\s+"
+    r"(?P<which3>first|last|previous)\s+(?:question|request|message)(?:\s+was)?"
+    r"|(?:do|can|could)\s+you\s+(?:still\s+)?(?:remember|recall)\s+what\s+i\s+(?:"
+    r"(?P<just2>just)\s+(?:asked|said|typed)(?:\s+you)?|(?:asked|said)(?:\s+you)?\s+"
+    r"(?P<when2>before(?:\s+this)?|earlier|so\s+far|a\s+(?:minute|moment)\s+ago|just\s+now))"
     r")(?:\s+(?:in\s+)?(?:this|our)\s+(?:session|conversation|chat))?\s*[?.!]*\s*$",
     re.IGNORECASE,
 )
@@ -93,9 +114,44 @@ SESSION_CUE = re.compile(
 # ("forget everything we talked about" is an instruction nothing does, and stays one).
 _ASKS = re.compile(
     r"^\s*(?:(?:and|so|okay|ok|vesper),?\s+)*(?:what|which|when|where|who|why|how|did|do|does|"
-    r"have|has|had|is|was|were|can|could|remind\s+me|tell\s+me|show\s+me|list|repeat)\b",
+    r"have|has|had|is|was|were|can|could|remind\s+me|tell\s+me|show\s+me|list|repeat|"
+    r"remember\s+(?:when|how)|you\s+(?:once\s+|previously\s+|earlier\s+|already\s+)?"
+    r"(?:mentioned|said|told\s+me|suggested|recommended))\b",
     re.IGNORECASE,
 )
+# "Can you remember our conversations?", "do you have memory?": a question about vesper itself,
+# answered truthfully by a rule (2026-10-09). On the generic model path a model had answered
+# that it has no memory across sessions, which is not true of vesper: 3 of the owner's live
+# requests asked this, and each was told no.
+MEMORY_QUESTION = re.compile(
+    r"^\s*(?:(?:and|so|okay|ok|vesper|hey),?\s+)*(?:do|can|could|will|does|are)\s+(?:you|vesper)\s+"
+    r"(?:(?:have|keep|get)\s+(?:a\s+|any\s+|the\s+)?(?:memory|memories|ability\s+to\s+remember|"
+    r"way\s+to\s+remember)(?:\s+of)?|(?:still\s+)?(?:remember|recall|keep|save|store)|"
+    r"able\s+to\s+(?:remember|recall))"
+    r"(?:\s+(?:our|my|the|any|all|past|previous|earlier|old|other)){0,3}"
+    r"(?:\s+(?:conversations?|chats?|questions?|history|sessions?|me|things\s+i\s+(?:say|said|"
+    r"ask(?:ed)?)))?(?:\s+(?:across|between)\s+(?:sessions|conversations|chats))?\s*[?.!]*\s*$",
+    re.IGNORECASE,
+)
+
+
+def asks_about_memory(text: str) -> bool:
+    return MEMORY_QUESTION.match(text) is not None
+
+
+def memory_answer(indexed: bool) -> str:
+    """The truth about what vesper keeps, for the path this request is on (no model)."""
+    if indexed:
+        past = ("Yes. I keep our past conversations (and the history you imported) searchable "
+                "on this machine; they are never sent to any service. Ask \"what did I ask you "
+                "about ...\" or \"do you remember when we talked about ...\".")  # fmt: skip
+    else:
+        past = ("I can search our past conversations once they are indexed on this machine "
+                "(`vesper conversations index`); nothing is indexed yet.")  # fmt: skip
+    return (
+        past + ' "What was my first question?" reads this conversation, and "remember '
+        'that ..." keeps a fact I use in later answers.'
+    )
 
 
 def asks_about_this_session(text: str) -> bool:
@@ -105,8 +161,12 @@ def asks_about_this_session(text: str) -> bool:
 def recall_request(text: str) -> bool:
     """The words ask about our past conversations or this one: answered from them by the rules
     here, never routed to a capability's clarification, the wish list or a model's reading."""
-    if asks_about_this_session(text):
+    from vesper.memory.facts import RECALL as LIST_OF_FACTS
+
+    if asks_about_this_session(text) or asks_about_memory(text):
         return True
+    if LIST_OF_FACTS.match(text):  # "what do you remember": the facts' own list, as before
+        return False
     return asks_about_the_past(text) and _ASKS.match(text) is not None
 
 
@@ -125,8 +185,9 @@ def session_answer(text: str, turns: Sequence[dict[str, Any]]) -> str:
         words = words if len(words) <= 200 else words[:197] + "..."
         return f'"{words}" (at {datetime.fromtimestamp(turn["ts"]):%H:%M})'
 
-    which = ((match.group("which") or match.group("which2") or "") if match else "").lower()
-    when = ((match.group("when") or "") if match else "").lower()
+    which = ((match.group("which") or match.group("which2") or match.group("which3") or "")
+             if match else "").lower()  # fmt: skip
+    when = ((match.group("when") or match.group("when2") or "") if match else "").lower()
     if which == "first":
         return f"Your first question in this conversation was {said(asked[0])}."
     if when in {"so far", "until now", "till now"}:
