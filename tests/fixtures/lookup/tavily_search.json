@@ -1,0 +1,9 @@
+{
+  "query": "mechanical keyboards",
+  "response_time": 0.62,
+  "results": [
+    {"title": "An invented keyboard review for a test fixture", "url": "https://keyboards.example.com/reviews/budget", "content": "A made-up page about budget mechanical keyboards, written for vesper's tests.", "score": 0.91},
+    {"title": "Another invented page", "url": "https://forum.example.org/t/switches", "content": "Linear, tactile and clicky switches, described for a test fixture.", "score": 0.84},
+    {"title": "Not a web address", "url": "javascript:alert(1)", "content": "Must never be listed.", "score": 0.5}
+  ]
+}

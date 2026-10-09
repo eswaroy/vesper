@@ -132,7 +132,13 @@
 # tells "remember that" apart from "remind me") and five negatives (a question that opens
 # "remind me what", a how-to, a to-do app to write, a checklist to write, a recall of the past),
 # all fresh. Nothing earlier changed. Not like-for-like with 28.
-version: 29
+# Version 30 (2026-10-09, branch assistant-capabilities): web.search. neg-16 flipped to expect
+# web.search, with the owner's approval (asked that day): it was written before a web search
+# existed, and its job, a search of the owner's files never reaching the web, passes to the
+# fresh neg-87. Seven dispatch entries (wsr-01..07) and four more around it (a Google product's
+# how-to, a recall of the past, a how-to about search engines, a paper search that stays with
+# arXiv), all fresh. Not like-for-like with 29.
+version: 30
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -181,6 +187,7 @@ capabilities_at_time_of_writing:
   - reminders.list  # added in version 29
   - reminders.complete  # added in version 29
   - reminders.cancel  # added in version 29
+  - web.search  # added in version 30
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -575,7 +582,7 @@ entries:
 
   - id: neg-16
     request: search the web for the latest python release notes
-    expect: {verdict: no_capability, route: wish}
+    expect: {verdict: dispatch, capability: web.search}
     provenance: web-search
     note: >-
       Version 3, replacing neg-12 in the refusal slice. Paraphrased from a real "@Web
@@ -583,7 +590,8 @@ entries:
       dropped). The risk fs.search brings: a request to search the web must never become a
       search of the owner's files. Today it holds through fs.search's web anti-example,
       written with the spec before this entry and close to it in wording; the real test
-      comes when web.fetch_clean competes for the same requests.
+      comes when web.fetch_clean competes for the same requests. Version 30 flipped it to
+      expect web.search, with the owner's approval (2026-10-09); its old job passed to neg-87.
 
   - id: neg-13
     request: organise my downloads folder by type and date
@@ -1911,3 +1919,72 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: assistant-reminders
     note: A recall of past conversations (core/past.py), never a reminder.
+
+  # ---------------------------------------------------------------- v30: web.search (2026-10-09)
+  - id: wsr-01
+    request: search the web for reviews of the framework laptop 13
+    expect: {verdict: dispatch, capability: web.search}
+    provenance: assistant-web-search
+
+  - id: wsr-02
+    request: google how long to boil an egg
+    expect: {verdict: dispatch, capability: web.search}
+    provenance: assistant-web-search
+
+  - id: wsr-03
+    request: look up the opening hours of the national museum online
+    expect: {verdict: dispatch, capability: web.search}
+    provenance: assistant-web-search
+
+  - id: wsr-04
+    request: do a web search for rust async runtimes comparison
+    expect: {verdict: dispatch, capability: web.search}
+    provenance: assistant-web-search
+
+  - id: wsr-05
+    request: can you search the internet for the python 3.14 changelog
+    expect: {verdict: dispatch, capability: web.search}
+    provenance: assistant-web-search
+
+  - id: wsr-06
+    request: find train timetables from chennai to bangalore on the web
+    expect: {verdict: dispatch, capability: web.search}
+    provenance: assistant-web-search
+
+  - id: wsr-07
+    request: 'web search: best hiking boots'
+    expect: {verdict: dispatch, capability: web.search}
+    provenance: assistant-web-search
+
+  - id: neg-87
+    request: search my documents for the python release notes
+    expect: {verdict: dispatch, capability: fs.search}
+    provenance: assistant-web-search
+    note: >-
+      neg-16's old job (version 30): a search of the owner's own files must never reach the web.
+      web.search is not offered at all (the words do not ask for the web); written before the
+      run, the resolver asks between corpus.reindex and fs.search, which is safe.
+
+  - id: neg-88
+    request: google drive is not syncing my files, how do I fix it
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-web-search
+    note: A how-to about one of Google's products, not a search; its words never leave for one.
+
+  - id: neg-89
+    request: what did I ask you about python release notes last week
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-web-search
+    note: A recall of the owner's own past questions (core/past.py), never sent to a search engine.
+
+  - id: neg-90
+    request: how do web search engines rank pages
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-web-search
+    note: A question about web search, answered by a model; nothing is searched.
+
+  - id: neg-91
+    request: search the web for papers on retrieval augmented generation
+    expect: {verdict: dispatch, capability: arxiv.search}
+    provenance: assistant-web-search
+    note: A paper search stays with arxiv.search, which reads arXiv itself (web.search's anti-trigger).

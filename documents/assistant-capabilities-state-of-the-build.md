@@ -12,9 +12,9 @@ this work exists and what it does not do: `documents/capability-expansion.md` (i
 | Deliverable | State | Commit |
 |---|---|---|
 | 0. The decision records and this handover | done | `3d14fb3` |
-| 1. `reminders.create`, `.list`, `.complete`, `.cancel` | done | (this commit) |
-| 2. `web.search` (Tavily) | next | |
-| 3. The shared Google sign-in, and remote undo | | |
+| 1. `reminders.create`, `.list`, `.complete`, `.cancel` | done | `efc505b` |
+| 2. `web.search` (Tavily) | done | (this commit) |
+| 3. The shared Google sign-in, and remote undo | next | |
 | 4. `gcal.create_event`, `.move_event`, `.cancel_event` | | |
 | 5. `gmail.search`, `.read`, `.draft`, `.send` | | |
 | 6. The recall fix (`core/past.py`'s cues) | | |
@@ -92,19 +92,57 @@ What it does and why it is classified as it is: `documents/capability-expansion.
   `test_tool_env_diagnose_error` case from the baseline; `ruff` is clean and 54 specs are
   valid.
 
+### 4.2 `web.search` (2026-10-09)
+
+What it does, why, and what building it found: `documents/capability-expansion.md`, the
+section "`web.search`".
+
+- **The handler** is `capabilities/tools/websearch.py`. It runs in process, reads the key from
+  the vault (seam `vault_factory`) and makes one `web.post_json` call. It lists only `http` and
+  `https` results, once each, and turns a 401, 403 or 429 answer into a plain sentence.
+- **The check** is `web_results_hold`, in `verify/checks/lookup.py`.
+- **The spec** is `web_search.yaml` at 1.0.0: `intent.needs: [query]`, two triggers, and one
+  anti-trigger for papers, repositories and models.
+- **The rule** is `web_query_in_request`, `core/parameters.web_query`. Its source is a
+  words-only `needs` source.
+- **The smoke test** answers from a recorded file, `tests/fixtures/lookup/tavily_search.json`.
+  It passed in 174 ms and sent nothing.
+- **No new display**: the existing `results` is used, as vesper-7e was told it would be.
+- **The owner's key** is `tavily_api_key`. The owner stored it on 2026-10-09 (the vault list
+  shows the name; the value was never seen).
+- **The golden set, v30**: 281 entries, routing 88.3%, recall@1 89.2%, false dispatch 0.0%.
+  The one wrong entry is `env-08`, the worktree case. The new entries pass, except `neg-87`,
+  which asks between `corpus.reindex` and `fs.search`; that is safe, and `web.search` is never
+  offered for it. Recorded in `golden.jsonl`.
+- **Checked by hand**:
+  - **From PowerShell, on the scratch home**, before the key: dispatched, then refused with
+    the command that adds the key, and nothing was sent. With the key:
+    - "search the web for reviews of the framework laptop 13" returned 5 results, verified,
+      in 2,164 ms.
+    - "google how long to boil an egg" returned 5, verified, in 1,621 ms.
+    - An email in the words was refused (HIGH content, NORMAL ceiling), and nothing was sent.
+    - `vesper health --only web.search` passed.
+  - **On the page**, in headless Chrome: the `results` component listed five live results,
+    with links `noopener noreferrer` in a new tab, and the email request was refused there
+    too.
+- **Tests**: `tests/test_web_search.py` (27). The full suite: 3314 passed, 4 skipped, 1
+  failed (the same worktree-only case); `ruff` is clean and 55 specs are valid.
+
 ## 5. Questions for the owner
 
 Asked 2026-10-09, before any code (verbatim in the records): the search service (**Tavily**),
 what may go to the owner's own Google account (**up to HIGH; CRITICAL never**), and how `vesper
-undo` reverses a change on Google's servers (**an additive table in the same journal**). Open,
-to ask before the owner creates the OAuth client: whether to add `gmail.compose` (drafts need
-it), and "Testing" (7-day refresh tokens) or "In production" (unverified, personal use).
+undo` reverses a change on Google's servers (**an additive table in the same journal**).
 
-Open from deliverable 1, and left as it is meanwhile: **should "remind me to ..." stop asking
-"Go ahead?"** It asks because side-effect rules v4 read "remind" as setting an alarm (section
-4.1). Making it stop means changing those versioned safety rules, with a new measurement of
-the derived slices and the private samples. That is the owner's call, not this branch's.
-"add a task: ..." already asks nothing.
+Asked 2026-10-09, during deliverable 2. The answers are in the records:
+- **`neg-16` flips** to `web.search`, with a fresh negative in its place (`neg-87`).
+- **Drafts are kept on this machine**: no `gmail.compose` scope, and a draft never appears in
+  Gmail.
+- **The OAuth client is published "In production", unverified**: no weekly sign-in.
+- **"remind me to ..." keeps asking "Go ahead?"** for now. Stopping it would be a change to
+  the versioned side-effect rules (section 4.1), with a new measurement of the derived slices
+  and the private samples, and that is the owner's call. "add a task: ..." already asks
+  nothing.
 
 ## 6. Commands for the next session
 

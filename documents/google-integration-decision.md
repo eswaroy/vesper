@@ -20,7 +20,8 @@ built once:
    tokens made from it on demand and sent only as an `Authorization: Bearer` header.
 2. **`gcal.create_event`, `gcal.move_event`, `gcal.cancel_event`**: ACTIONs on the owner's
    Google Calendar.
-3. **`gmail.search`, `gmail.read`** (TOOLs) **and `gmail.draft`, `gmail.send`** (ACTIONs).
+3. **`gmail.search`, `gmail.read`** (TOOLs), **`gmail.send`** (an ACTION) **and `gmail.draft`**
+   (a draft kept on this machine: the owner's answer below).
 
 It is **materially bigger than a tier-1 exception** (`capability-expansion.md`'s pattern): a new
 kind of credential, a one-time interactive consent, a destination that is the owner's own account
@@ -66,18 +67,27 @@ Scopes, and never broader (never `gmail.modify`, `https://mail.google.com/` or f
 | `https://www.googleapis.com/auth/calendar.events` | `gcal.*`: read, create, change and delete events | events only, not calendars' settings or sharing |
 | `https://www.googleapis.com/auth/gmail.readonly` | `gmail.search`, `gmail.read` | "View your email messages and settings" |
 | `https://www.googleapis.com/auth/gmail.send` | `gmail.send` | "Send email on your behalf" |
-| `https://www.googleapis.com/auth/gmail.compose` | **open question**: `gmail.draft` needs it | "Manage drafts and send emails" |
+| `https://www.googleapis.com/auth/gmail.compose` | **not requested** (the owner's answer below) | "Manage drafts and send emails" |
 
-**Open question for the owner, before the client is made: drafts.** Checked 2026-10-09 against
-Google's scope table: `gmail.send` only sends; creating and deleting a draft needs
-`gmail.compose` (narrower than `gmail.modify`: no reading, no labels, no deleting mail). The brief
-listed three scopes, so either `gmail.compose` is added or `gmail.draft` is not built.
+**Drafts are kept on this machine (the owner's answer, 2026-10-09).** Checked that day against
+Google's scope table: `gmail.send` only sends, and making a draft in Gmail needs
+`gmail.compose`, which the brief's three scopes do not include. Asked, the owner chose local
+drafts and no fourth scope:
+- `gmail.draft` keeps the draft in vesper's own store on this machine and shows it in full.
+- `gmail.send` sends a kept draft, or words written out, after Go ahead.
+- A draft never appears in Gmail's Drafts folder, and making one changes nothing on Google's
+  servers.
 
-**Open question for the owner, at setup: "Testing" or "In production".** Checked 2026-10-09: an
-External app left in "Testing" gets refresh tokens that **expire after 7 days** (a fresh `vesper
-google auth` every week); an unverified app the owner moves to "In production" for personal use
-(under 100 users) keeps its refresh token, behind Google's "unverified app" warning screen the
-owner clicks through once. Both are the owner's to choose in their own console.
+How `gmail.draft` is classified is settled when it is built (deliverable 5), on the reminders'
+pattern: vesper's own store, never Google's.
+
+**The OAuth client is published "In production", unverified (the owner's answer, 2026-10-09).**
+Checked that day: a client left in "Testing" gets refresh tokens that expire after 7 days, so
+`vesper google auth` would be needed every week. An unverified client the owner publishes for
+personal use keeps its refresh token until it is revoked. The cost is Google's "unverified app"
+warning screen, which the owner clicks through once at sign-in. The owner sets this in their
+own console; vesper never does. Google's current wording is checked again before deliverable 3
+is built.
 
 **Secrets** (vault only; `vesper secrets set <name>` for the first two; never pasted into chat,
 never in a spec, trace, log or job row): `google_client_id`, `google_client_secret` (Google says
@@ -99,10 +109,10 @@ kept in memory until a minute before they expire, sent only as `Authorization: B
 as a query parameter, never traced (the trace writer's redactor masks bearer tokens as well).
 
 **Every call through vesper's guarded HTTP functions** (`capabilities/tools/web.py`): the address
-through the egress gate and the public-host check, no redirect followed, a capped answer. Two
-additive extensions there, used only by this client and `web.search`: request headers (sent
-to the first host only, a redirect is never followed with them) and the PATCH/DELETE/form-POST
-methods Google's APIs use. **The ceiling is HIGH for the owner's own Google account** (the
+through the egress gate and the public-host check, no redirect followed, a capped answer.
+`web.post_json` already sends a header on one request and follows no redirect, so
+`web.search` (deliverable 2) needed no change there. This client needs one additive
+extension: the PATCH, DELETE and form-POST methods Google's APIs use, under the same rules. **The ceiling is HIGH for the owner's own Google account** (the
 owner's answer): every address and every body vesper composes (an event's title and notes, a
 mail's subject and body, a mail search) passes the egress gate at HIGH before it is sent, so a
 CRITICAL value is refused with no override. The token exchange's own body carries the client
@@ -111,8 +121,8 @@ secret and the refresh token and is not gated (Bluesky's sign-in is the preceden
 ## Undo for a change on Google's servers
 
 Every primitive `vesper undo` knows reverses a **file on this machine**. Creating, moving or
-cancelling an event, or making a draft, changes **Google's servers**. The owner chose the
-additive design:
+cancelling an event changes **Google's servers** (a draft does not: it is kept on this machine).
+The owner chose the additive design:
 
 - **A second table in the same journal, `data/undo/journal.sqlite`**: `remote_changes`, beside the
   existing `undo_journal`, which is not altered (its `CHECK` list of operations, its rows and its
@@ -123,10 +133,10 @@ additive design:
   anyone is noticed).
 - **What is saved before each call**: for a create, nothing yet (the new id is recorded after);
   for a move, the event's full previous body (start, end, title and the rest); for a cancel, the
-  same; for a draft, nothing yet (its id after).
+  same.
 - **Undoing is a compensating call**, made by a reverser for that service, which `vesper undo`
   passes in (it needs the network and the owner's sign-in; without them the step is reported
-  "needs Google" and left for a later undo, never dropped): a created event or draft is deleted;
+  "needs Google" and left for a later undo, never dropped): a created event is deleted;
   a moved event gets its previous start and end back; a cancelled event is restored.
 - **"Undo never overwrites", for a remote resource**: before reversing, the reverser reads the
   resource as it is now; if its `etag` is not the one vesper left (someone changed it since), the
@@ -142,7 +152,7 @@ additive design:
 |---|---|---|---|
 | Create, move or cancel an event **with no attendee but the owner** | CONFIRM | yes | Nobody else is told; undo deletes, moves back or restores it |
 | Create, move or cancel an event **with any other attendee** (or one already invited) | **ALWAYS_CONFIRM** | **no** | Google sends each attendee an invitation, an update or a cancellation that cannot be unsent: the reasoning `social.post_bluesky` applies to a public post. The gate says so: "this will notify N other people and cannot be taken back" |
-| Make a draft | CONFIRM | yes | A draft is private; undo deletes it |
+| Make a draft | (deliverable 5) | yes | Kept on this machine, never in Gmail (the owner's answer): nobody is told, and it can be deleted |
 | Send an email | **ALWAYS_CONFIRM** | **no** | Like the Bluesky post: nothing pre-approves it, not `--yes`, not a trigger, not a spoken yes |
 
 Attendees are never assumed: a create has attendees only when the request writes email

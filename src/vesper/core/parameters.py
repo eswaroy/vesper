@@ -158,6 +158,8 @@ def named_in_request(spec: Any, name: str, text: str) -> bool:
         from vesper.memory.reminders import reference
 
         return reference(text) is not None
+    if source == "web_query_in_request":  # web.search: only words that ask to search the web
+        return web_query(text) is not None
     return True  # not a words-only source: never used to hide a capability
 
 
@@ -272,6 +274,12 @@ def _value_for(
         query = _query(text)
         if query is None:
             return None, "", f"the request does not say what to search for ({name})"
+        return query, f"{name}: {query!r}", ""
+
+    if source == "web_query_in_request":
+        query = web_query(text)
+        if query is None:
+            return None, "", f"the request does not say what to search the web for ({name})"
         return query, f"{name}: {query!r}", ""
 
     if source == "repo_id_in_request":
@@ -1108,6 +1116,51 @@ _QUERY_KIND = re.compile(
     r"|libraries|library|code)\s+(?:about|on|for|related\s+to|matching|covering|regarding)\s+)",
     re.IGNORECASE,
 )
+
+
+# ------------------------------------------------ web.search (2026-10-09)
+# Only words that ask for a search of the web, by rule: "search the web for X", "do a web search
+# for X", "google X", "look up X online". The words leave the machine, so a question that does not
+# say "the web" is never one of these (it goes to a model, or the wish list), and "google" naming
+# one of Google's products ("google drive is not syncing") is not a search.
+_ASKING = r"^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?"
+_GOOGLE_PRODUCT = (
+    r"(?:drive|docs?|sheets?|slides?|calendar|maps?|photos?|chrome|mail|gmail|meet|play|cloud"
+    r"|accounts?|assistant|home|pixel|keep|forms?|classroom|colab|analytics|ads|fit|translate"
+    r"|search\s+console|workspace|pay|news|scholar|lens|earth|one|voice|tv|sites|books|trends"
+    r"|fonts|domains|authenticator|wallet|nest|fi|takeout|password|passwords)\b"
+)
+_WEB_QUERY = re.compile(
+    _ASKING + r"(?:"
+    r"(?:search|look|check)\s+(?:on\s+)?(?:the\s+)?(?:web|internet|online)\s+"
+    r"(?:for|about|on)\s+(?P<a>.+)"
+    r"|(?:do\s+|run\s+)?(?:an?\s+)?(?:web|internet|online)\s+search\s*(?:for|about|on|:)?\s*(?P<b>.+)"
+    r"|google\s+(?:search\s+)?(?:for\s+)?(?!" + _GOOGLE_PRODUCT + r")(?P<c>.+)"
+    r"|(?:look\s+up|search\s+for|search|find)\s+(?P<d>.+?)\s+(?:online|on\s+the\s+(?:web|internet)"
+    r"|on\s+google|with\s+google|using\s+google)"
+    r")\s*[?.!]*\s*$",
+    re.IGNORECASE | re.DOTALL,
+)
+# What is the owner's own never goes to a search engine: their files, mail, calendar, notes and
+# what they asked vesper before (documents/capability-expansion.md, "web.search").
+_OWN_THINGS = re.compile(
+    r"\b(?:my|our)\s+(?:own\s+)?(?:files?|documents?|docs|folders?|downloads|desktop|notes|"
+    r"computer|pc|laptop|drive|disk|emails?|e-mails?|mail|inbox|calendar|messages|chats?|"
+    r"history|reminders|tasks|photos|pictures)\b"
+    r"|\bwhat\s+(?:did|have)\s+i\s+(?:ask|say|tell|write)|\byou\s+told\s+me\b",
+    re.IGNORECASE,
+)
+
+
+def web_query(text: str) -> str | None:
+    """The words to search the web for, or None when the request does not ask for that."""
+    found = _WEB_QUERY.match(text)
+    if found is None or _OWN_THINGS.search(text):
+        return None
+    words = next(group for group in found.groups() if group is not None)
+    words = re.sub(r"\s+(?:please|for\s+me)\s*$", "", words.strip(), flags=re.IGNORECASE)
+    words = words.strip(" .,;:!?\"'“”‘’").strip()
+    return words or None
 
 
 # An owner/name (a GitHub repository, a Hugging Face model): written out, or read from a
