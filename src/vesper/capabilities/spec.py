@@ -126,6 +126,15 @@ SCHEMA_SOURCES = frozenset(
         "event_to_move_in_request",  # gcal.move_event: the words naming the event
         "new_time_in_request",  # its new time, as written after the last "to"
         "event_to_cancel_in_request",  # gcal.cancel_event: the words naming the event
+        "mail_query_in_request",  # gmail.search: a Gmail query from the words (core/mailwords)
+        "mail_read_in_request",  # gmail.read: the query whose newest message is read
+        "draft_to_in_request",  # gmail.draft: written addresses only, draft words only
+        "draft_subject_in_request",
+        "draft_body_in_request",
+        "send_draft_in_request",  # gmail.send: "send draft 3"
+        "send_to_in_request",  # gmail.send: written addresses only, send words only
+        "send_subject_in_request",
+        "send_body_in_request",
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -177,6 +186,10 @@ NEEDS_SOURCES = frozenset(
         "event_title_in_request",  # gcal.*: only words that ask for a calendar change
         "event_to_move_in_request",
         "event_to_cancel_in_request",
+        "mail_query_in_request",  # gmail.*: only words that ask for the owner's mail
+        "mail_read_in_request",
+        "draft_to_in_request",
+        "send_to_in_request",
     }
 )
 

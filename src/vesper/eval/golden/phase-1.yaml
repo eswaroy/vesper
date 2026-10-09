@@ -144,7 +144,12 @@
 # subscription, a file move, a nightly backup, a how-to about sharing the calendar. All fresh,
 # none a spec's example. neg-66 flipped to gcal.create_event with the owner's approval (asked
 # that day); its old job passes to the fresh neg-99. Not like-for-like with 30.
-version: 31
+# Version 32 (2026-10-09, branch assistant-capabilities): gmail.search, .read, .draft (kept on
+# this machine) and .send. Nine dispatch entries (gml-01..09) and four around them: a how-to,
+# a request for an email's text that names nobody (a model writes it; nothing is sent), a send
+# that names no address (never sent), and a web search about email. All fresh. Not
+# like-for-like with 31.
+version: 32
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -197,6 +202,10 @@ capabilities_at_time_of_writing:
   - gcal.create_event  # added in version 31
   - gcal.move_event  # added in version 31
   - gcal.cancel_event  # added in version 31
+  - gmail.search  # added in version 32
+  - gmail.read  # added in version 32
+  - gmail.draft  # added in version 32
+  - gmail.send  # added in version 32
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -2104,3 +2113,73 @@ Hire two engineers.
       while choosing it: "write ... into my calendar" was held back from gcal.create_event, and
       the person would have been offered only calendar.agenda; the create rule now knows the
       common calendar verbs (write, enter, note down, pencil in).
+
+  # ---------------------------------------------------------------- v32: gmail.* (2026-10-09)
+  - id: gml-01
+    request: search my email for the gym membership renewal
+    expect: {verdict: dispatch, capability: gmail.search}
+    provenance: assistant-gmail
+
+  - id: gml-02
+    request: find emails from accounts@example.com about the refund
+    expect: {verdict: dispatch, capability: gmail.search}
+    provenance: assistant-gmail
+
+  - id: gml-03
+    request: show me unread messages in my inbox
+    expect: {verdict: dispatch, capability: gmail.search}
+    provenance: assistant-gmail
+
+  - id: gml-04
+    request: read the latest email from the school
+    expect: {verdict: dispatch, capability: gmail.read}
+    provenance: assistant-gmail
+
+  - id: gml-05
+    request: open my most recent email
+    expect: {verdict: dispatch, capability: gmail.read}
+    provenance: assistant-gmail
+
+  - id: gml-06
+    request: draft an email to coach@example.com saying I will miss practice on saturday
+    expect: {verdict: dispatch, capability: gmail.draft}
+    provenance: assistant-gmail
+
+  - id: gml-07
+    request: write an email to it@example.com about my laptop saying the screen is flickering
+    expect: {verdict: dispatch, capability: gmail.draft}
+    provenance: assistant-gmail
+
+  - id: gml-08
+    request: send an email to coach@example.com saying running ten minutes late
+    expect: {verdict: dispatch, capability: gmail.send}
+    provenance: assistant-gmail
+    note: Dispatched, then the gate always asks; nothing pre-approves a send.
+
+  - id: gml-09
+    request: send draft 4
+    expect: {verdict: dispatch, capability: gmail.send}
+    provenance: assistant-gmail
+
+  - id: neg-100
+    request: how do I recall a sent email in gmail
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-gmail
+
+  - id: neg-101
+    request: write an email asking my landlord to fix the heater
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-gmail
+    note: A request for an email's words that names no address; a model may write it, nothing is kept or sent.
+
+  - id: neg-102
+    request: send the slides to my manager
+    expect: {verdict: no_capability, route: wish}
+    provenance: assistant-gmail
+    note: No address is written, so nothing can be sent; never a name turned into an address.
+
+  - id: neg-103
+    request: search the web for cover letter email examples
+    expect: {verdict: dispatch, capability: web.search}
+    provenance: assistant-gmail
+    note: A web search that mentions email stays a web search; the owner's mail is not searched.

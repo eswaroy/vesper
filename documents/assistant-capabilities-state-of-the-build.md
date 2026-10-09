@@ -15,9 +15,9 @@ this work exists and what it does not do: `documents/capability-expansion.md` (i
 | 1. `reminders.create`, `.list`, `.complete`, `.cancel` | done | `efc505b` |
 | 2. `web.search` (Tavily) | done | `9083ba3` |
 | 3. The shared Google sign-in, and remote undo | done | `482f961` |
-| 4. `gcal.create_event`, `.move_event`, `.cancel_event` | done | (this commit) |
-| 5. `gmail.search`, `.read`, `.draft`, `.send` | next | |
-| 6. The recall fix (`core/past.py`'s cues) | | |
+| 4. `gcal.create_event`, `.move_event`, `.cancel_event` | done | `e95a661` |
+| 5. `gmail.search`, `.read`, `.draft`, `.send` | done | (this commit) |
+| 6. The recall fix (`core/past.py`'s cues) | next | |
 
 ## 2. Baseline, before any code (2026-10-09, on AC power, 81%)
 
@@ -205,6 +205,32 @@ the section "As built (deliverable 4)".
     deliverable 3's three redaction patterns (median of 25, 3 runs each), against its 10 ms
     budget.
 - `ruff` is clean and 58 specs are valid.
+
+### 4.5 `gmail.search`, `.read`, `.draft`, `.send` (2026-10-09)
+
+What was built and checked live: `documents/google-integration-decision.md`, the section "As
+built (deliverable 5)".
+
+- **New files**: `core/mailwords.py`, `memory/drafts.py`, `capabilities/tools/gmail.py`
+  (search, read, draft), `capabilities/actions/gmail.py` (send), `verify/checks/gmail.py`
+  (four checks), `cli/drafts.py`, four specs at 1.0.0, and nine parameter sources (four of them
+  `needs` sources).
+- **Changes elsewhere**:
+  - The gate takes a planned change's optional `effect` and `undo` sentences.
+  - `retention.purge`/`forget` take `drafts_path`, and the lifecycle commands pass it.
+- **The brief's rule on mail and models holds structurally**: no capability passes a tool's
+  output to a model, the past-conversations index keeps no tool result, and a test asserts
+  that reading mail makes no model call.
+- **The golden set, v32**: 311 entries, 13 of them new. Routing 88.7%, recall@1 89.6%, false
+  dispatch 0.0%. The only wrong entry is `env-08`. `neg-102` ("send the slides to my manager")
+  asks between other capabilities; `gmail.send` is not offered, because no address is
+  written. Recorded in `golden.jsonl`.
+- **Checked live**: read-only, counts only; one send to the owner's own address (their yes).
+  The details are in the record.
+- **Tests**: `tests/test_gmail.py` (24), against a fake Gmail. The full suite (on battery):
+  3420 passed, 4 skipped, 2 failed. These are the same two as in 4.4: the worktree-only case,
+  and the battery-only stage-4 timing test, which passes alone. `ruff` is clean and 62 specs
+  are valid.
 
 ## 5. Questions for the owner
 
