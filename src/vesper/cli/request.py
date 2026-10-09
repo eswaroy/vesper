@@ -717,6 +717,14 @@ def _print_displayed(display: str, value: Any) -> None:
             where = f"  ({item.get('location')})" if item.get("location") else ""
             print(f"  {item.get('day')}  {item.get('when'):<13} {item.get('title')}{where}")
         return
+    if display == "reminders":  # reminders.*: overdue and due first, each with its number
+        print(f"\n  Reminders ({len(value)}):" if value else "\n  No reminders.")
+        for item in value:
+            late = ", overdue" if item.get("overdue") else ""
+            due = f"  (due {item.get('due')}{late})" if item.get("due") else ""
+            state = f"  [{item.get('status')}]" if item.get("status") != "open" else ""
+            print(f"  {item.get('id'):>3}. {item.get('text')}{due}{state}")
+        return
     if display == "results":
         print(f"\n  Found {len(value)}:" if value else "\n  Nothing found.")
         for number, item in enumerate(value, start=1):

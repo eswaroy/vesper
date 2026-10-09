@@ -235,6 +235,42 @@ def download_reply(text: str) -> str | None:
     )
 
 
+# A reminder the rules could not place: say what is missing, never deny it (download_reply's
+# rule). Found in the manual check (2026-10-09): "cancel the reminder" names no reminder, so
+# reminders.cancel was not offered, and a model answered "I cannot manage reminders yet".
+_REMINDER_CHANGE = re.compile(
+    r"^\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?"
+    r"(?:mark|tick|check|complete|finish|cancel|delete|remove|drop|scrap|clear|close)\b"
+    r"(?=.*\b(?:reminders?|tasks?|to-?dos?|todos?)\b)",
+    re.IGNORECASE | re.DOTALL,
+)
+_REMIND_BARE = re.compile(
+    r"^\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?"
+    r"(?:remind\s+me|(?:set|add|create|make)\s+(?:me\s+)?(?:a\s+)?(?:new\s+)?"
+    r"(?:reminder|task|to-?do|todo))(?:\s+(?:to|about|for|that))?\s*[.!?]*\s*$",
+    re.IGNORECASE,
+)
+_NOT_A_REMINDER = re.compile(r"\b(?:calendar|e-?mails?|mail|inbox|events?|meetings?)\b",
+                             re.IGNORECASE)  # fmt: skip
+
+
+def reminder_reply(text: str) -> str | None:
+    if _NOT_A_REMINDER.search(text):
+        return None
+    if _REMIND_BARE.match(text):
+        return (
+            "What should I remind you of? Say it with the time, like: remind me to call the "
+            "bank at 4pm. I keep it on your list; I do not sound an alert at that time."
+        )
+    if _REMINDER_CHANGE.match(text):
+        return (
+            "I can mark a reminder done or cancel it, one at a time. Tell me which one by its "
+            "number, like cancel reminder 2, or by its words, like mark the dentist reminder "
+            "done. Ask what are my reminders to see their numbers."
+        )
+    return None
+
+
 def _listing(specs: Iterable[Any]) -> str:
     from vesper.core.extractor import model_extractable
 
@@ -308,6 +344,10 @@ def interpret(
     if asked is not None:
         return Interpretation("chat", reply=asked, duration_ms=(time.perf_counter() - started)
                               * 1000, notes=("rule: download_ask",))  # fmt: skip
+    asked = reminder_reply(text)
+    if asked is not None:
+        return Interpretation("chat", reply=asked, duration_ms=(time.perf_counter() - started)
+                              * 1000, notes=("rule: reminder_ask",))  # fmt: skip
     choices = {spec.id: spec for spec in offered(registry, resolution, specs)}
     front = f"Application in front: {app}." if app else "No application window is in front."
     messages = [
