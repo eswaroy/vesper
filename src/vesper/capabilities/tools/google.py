@@ -354,14 +354,17 @@ class Session:
         self._expires_at = self._clock() + float(answer.get("expires_in") or 0)
         return self._token
 
-    def call(self, method: str, url: str, body: dict | None = None) -> dict:
-        """One call to a Google API at the HIGH ceiling; a 401 renews the token once."""
+    def call(
+        self, method: str, url: str, body: dict | None = None, *, headers: dict | None = None
+    ) -> dict:
+        """One call to a Google API at the HIGH ceiling; a 401 renews the token once.
+        ``headers`` adds to the authorization (``If-Match``: change only that version)."""
         from vesper.safety.sensitivity import Sensitivity
 
         def send() -> dict:
-            headers = {"Authorization": f"Bearer {self.token().reveal()}"}
+            sent = {**(headers or {}), "Authorization": f"Bearer {self.token().reveal()}"}
             return web.request_json(
-                self._client, method, url, body=body, headers=headers,
+                self._client, method, url, body=body, headers=sent,
                 resolve=self._resolve, ceiling=Sensitivity.HIGH, what="Google API",
             )  # fmt: skip
 

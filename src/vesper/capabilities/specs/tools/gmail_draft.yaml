@@ -1,0 +1,71 @@
+# gmail.draft — keep an email draft on this machine (2026-10-09; the owner's answer: drafts stay
+# local, no gmail.compose scope). Classified like the reminders and the facts memory: a TOOL that
+# writes only vesper's own store (data/mail/drafts.sqlite, encrypted with the trace key), so it
+# changes nothing on Google's servers and tells nobody. The words are the person's own, read by
+# rules (core/mailwords.py): written addresses only, never a model's words. `send draft N`
+# (gmail.send) is the only way one leaves, through a gate that always asks.
+id: gmail.draft
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Keep an email draft on this machine, to the addresses and with the words I write
+  examples:
+    - draft an email to someone@example.com saying the report is ready
+    - write an email to someone@example.com about the meeting saying see you at 3
+    - compose a message to friend@example.org "happy birthday!"
+    - 'prepare an email to team@example.com about friday: no standup this week'
+  anti_examples:
+    - send an email to someone@example.com saying the report is ready
+    - write a poem about the sea
+    - draft a blog post about our launch
+    - search my email for the report
+    - how do I write a polite follow-up email
+  needs: [to]
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:draft|write|compose|prepare)\s+(?:(?:an?|the|a\s+new)\s+)?(?:e-?mail|mail|message|note)\s+to\s+\S+@\S+'
+
+input_schema:
+  type: object
+  required: [to, body]
+  properties:
+    to: {type: array, items: {type: string}, source: draft_to_in_request}
+    subject: {type: string, default: "", source: draft_subject_in_request}
+    body: {type: string, source: draft_body_in_request}
+
+output_schema:
+  type: object
+  required: [done, draft_id]
+  properties:
+    done: {type: string, display: paragraph}
+    draft_id: {type: integer, display: hidden}  # forget and purge read it
+    draft: {type: object, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store, never a file of the owner's
+reversible: true               # vesper drafts delete N
+confirmation: AUTO             # what is kept is shown at once, and nothing leaves the machine
+undo_note: "vesper drafts delete N removes it; nothing was sent"
+requires_network: false
+max_sensitivity: HIGH          # CRITICAL is refused by the handler; HIGH stays local
+
+# Measured 2026-10-09 (on battery) through the executor (handler and checks), 30 runs after 3
+# warm-up, a scratch store, unencrypted (SQLCipher adds about 0.4 ms an open).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 13
+  latency_ms_p95: 25
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - draft_is_kept
+
+smoke_test:
+  skip: it writes vesper's own drafts store; its tests use a scratch store (tests/test_gmail.py)
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.gmail:draft
+  sandbox: false  # in process: it writes vesper's own encrypted store
+  timeout_s: 30

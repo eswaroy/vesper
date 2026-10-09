@@ -63,6 +63,15 @@ class InsecureBackendError(VaultError):
     pass
 
 
+# A secret nobody types: written by a sign-in the owner runs (2026-10-09, the Google client).
+_WRITTEN_BY = {"google_refresh_token": "sign in with `vesper google auth` at a terminal"}
+
+
+def how_to_add(name: str) -> str:
+    """The command that stores ``name``, as a clause: "add it with `vesper secrets set x`"."""
+    return _WRITTEN_BY.get(name, f"add it with `vesper secrets set {name}`")
+
+
 class MissingSecretsError(VaultError):
     """One or more secrets a caller requires are not stored."""
 
