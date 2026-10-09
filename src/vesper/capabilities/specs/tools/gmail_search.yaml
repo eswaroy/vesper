@@ -1,0 +1,74 @@
+# gmail.search — list messages in the owner's Gmail (2026-10-09; google-integration-decision.md).
+# Read-only: the sign-in's gmail.readonly scope cannot change a label, so nothing is marked read.
+# The query is built from the person's words by rules (core/mailwords.py). CRITICAL values in
+# subjects and snippets are masked before anything is shown or kept; no model sees the results.
+id: gmail.search
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Search my Gmail and list the messages that match, newest first
+  examples:
+    - search my email for the electricity bill
+    - find emails from someone@example.com about the lease
+    - show my unread emails
+    - any emails from the bank this week
+    - check my inbox for messages about the trip
+    - list emails with attachments from the last 10 days
+  anti_examples:
+    - search the web for email etiquette tips
+    - read the latest email from my landlord
+    - send an email to someone@example.com saying thanks
+    - search my documents for the lease
+    - how do I set up email filters in gmail
+  needs: [query]
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:search|look\s+(?:through|in|at)|check|find|show(?:\s+me)?|list|get)\s+(?:(?:my|the|all|any|all\s+my|new|unread|recent)\s+)*(?:e-?mails?|mail|inbox|gmail|messages)\b'
+    - regex: '(?i)^\s*(?:are\s+there|do\s+i\s+have|any)\s+(?:(?:any|new|unread|recent)\s+)*(?:e-?mails?|mail|messages)\b'
+
+input_schema:
+  type: object
+  required: [query]
+  properties:
+    query: {type: string, source: mail_query_in_request}
+    max_results: {type: integer, default: 10}
+
+output_schema:
+  type: object
+  required: [query, source, count, results]
+  properties:
+    query: {type: string}
+    source: {type: string, display: hidden}
+    count: {type: integer}
+    results: {type: array, display: results}
+
+side_effects: NETWORK  # reads the owner's mailbox; changes nothing there
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.gmail:search_egress
+requires_secrets: [google_client_id, google_client_secret, google_refresh_token]
+max_sensitivity: HIGH  # an address or a personal word may go to the owner's own account
+
+# Measured live 2026-10-09 (AC), the owner's mailbox, through the executor (calls and checks),
+# headers fetched five at a time: 7 searches of 5-10 messages, all verified, p50 1,800 ms,
+# slowest 2,234 (p95 = the slowest). In series it had been p50 4,780 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1800
+  latency_ms_p95: 2240
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - mail_results_hold
+
+smoke_test:
+  skip: it reads the owner's live mailbox; checked by hand, counts only (documents/google-integration-decision.md)
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.gmail:search
+  sandbox: false  # in process: the sign-in is read from the vault here, never a child's request file
+  timeout_s: 60

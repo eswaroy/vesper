@@ -285,6 +285,59 @@ model step takes mail as input, so it must take it through `core/providers.strea
 egress gate, with the NORMAL ceiling of the free tiers: personal mail then goes to the local
 model only), never around it.
 
+### As built (deliverable 5, 2026-10-09): `gmail.*`
+
+**The words**, read by rules (`core/mailwords.py`, no model):
+- **A search** becomes a Gmail query: `from:` (an address or a name), `to:` (an address),
+  `is:unread`, `is:starred`, `has:attachment`, `in:inbox`, "today", "this week", "the last N
+  days", quoted phrases, and the rest of the words. A search that names the web, files,
+  folders, arXiv or GitHub is never a mail search.
+- **A read** is the newest message such a query finds.
+- **A draft or a send** has its recipients as written addresses (never a name), a subject from
+  "about ...", and a body after "saying", a colon, or in quotes. "draft", "write", "compose"
+  and "prepare" only draft; "send", "email" and "mail" only send. Each capability has its own
+  parameter sources, so the two can never cross.
+
+**`gmail.search` and `gmail.read`** (`capabilities/tools/gmail.py`, TOOLs, NETWORK, AUTO, HIGH
+ceiling):
+- `gmail.readonly` cannot change a label, so looking never marks anything read.
+- A search lists at most 25 messages; their headers are fetched five at a time.
+- A read gives the plain text up to 8,000 characters. An HTML-only mail is read with the
+  standard library's parser, never a script.
+- **CRITICAL values are masked and secrets redacted** in everything returned, so neither the
+  page nor the trace store holds them.
+- No model sees any of it. These are tools; nothing passes their output to a model; and the
+  past-conversations index keeps a tool's question, never its result. A test asserts that
+  reading mail makes no model call.
+
+**`gmail.draft`** keeps a draft in `data/mail/drafts.sqlite`, encrypted with the trace key. It
+is a TOOL, classified like the reminders: it writes only vesper's own store, is reversible
+(`vesper drafts delete N`), and runs without asking. It refuses CRITICAL content, and nothing
+reaches Google. `vesper forget` and `purge` remove the drafts a request kept (`draft_id`).
+`vesper drafts [--all | show N | delete N]`.
+
+**`gmail.send`** (`capabilities/actions/gmail.py`) is IRREVERSIBLE and ALWAYS_CONFIRM, like the
+Bluesky post:
+- **The plan** checks the words at HIGH (CRITICAL is refused) and reads the owner's address
+  from their Gmail profile for the From line. It takes a composed message or a kept draft
+  ("send draft N"; with no number, only when exactly one is kept, and never a pick).
+- **The gate** (two new optional fields on a planned change, `effect` and `undo`) says "it
+  sends an email from your Gmail" and "it cannot be taken back: once Gmail sends it, it is
+  delivered". Each other recipient counts as someone told.
+- **Apply** sends once, as MIME (From, To, Subject, the words), and reads the message back
+  from Sent. `mail_sent_as_confirmed` checks the SENT label, the subject, and every recipient.
+  Nothing is journalled.
+
+**Checked live (2026-10-09)**:
+- **Read-only, on the owner's mailbox** (counts and timings only; no subject, sender or word
+  was printed):
+  - search verified 7 of 7: p50 1,800 ms, slowest 2,234. The first version fetched headers one
+    after another, at p50 4,780 ms.
+  - read verified 8 of 8: p50 1,250 ms.
+- **The send** (the owner's yes): one email from them to their own address, through the web
+  page. The gate showed the exact message and "this always asks: nothing can pre-approve it".
+  Go ahead sent it, and Gmail's read-back confirmed it in Sent, in 2,643 ms.
+
 ## `calendar.agenda` stays as it is
 
 `calendar.agenda` reads the owner's `.ics` files and nothing else; `gcal.*` changes the owner's

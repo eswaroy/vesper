@@ -85,6 +85,7 @@ def _trash() -> Any:
 # ------------------------------------------------------------------ purge
 def _purge(args: argparse.Namespace) -> int:
     from vesper.memory.corpus.conversations import default_path as conversations_path
+    from vesper.memory.drafts import default_path as drafts_store_path
     from vesper.memory.facts import default_path as facts_store_path
     from vesper.memory.reminders import default_path as reminders_store_path
 
@@ -125,13 +126,15 @@ def _purge(args: argparse.Namespace) -> int:
         key=key, trash=_trash(),
         take_snapshot=lambda: snapshot(places["store"], places["backups"], "before-purge", key),
         facts_path=facts_store_path(), conversations_path=conversations_path(),
-        reminders_path=reminders_store_path(),
+        reminders_path=reminders_store_path(), drafts_path=drafts_store_path(),
     )  # fmt: skip
     print(f"Purged {report.requests} request(s), {report.rows} row(s).")
     if report.facts:
         print(f"  remembered facts they wrote: {report.facts}")
     if report.reminders:
         print(f"  reminders they made: {report.reminders}")
+    if report.drafts:
+        print(f"  mail drafts they kept: {report.drafts}")
     if report.conversation_chunks:
         print(
             f"  their turns in the past-conversations index: {report.conversation_chunks} chunk(s)"
@@ -149,6 +152,7 @@ def _forget(args: argparse.Namespace) -> int:
     from vesper.memory.corpus.conversations import default_path as conversations_path
     from vesper.memory.corpus.library import library_dir
     from vesper.memory.corpus.store import default_path as corpus_store_path
+    from vesper.memory.drafts import default_path as drafts_path
     from vesper.memory.encryption import snapshot
     from vesper.memory.facts import default_path as facts_path
     from vesper.memory.reminders import default_path as reminders_path
@@ -187,7 +191,7 @@ def _forget(args: argparse.Namespace) -> int:
                 derived_sources=sorted(places["side_effects"].glob("derived*_sources.json")),
                 corpus_path=corpus_store_path(), library_root=library_dir(),
                 facts_path=facts_path(), conversations_path=conversations_path(),
-                reminders_path=reminders_path(),
+                reminders_path=reminders_path(), drafts_path=drafts_path(),
             )  # fmt: skip
     except RetentionError as error:
         print(f"Nothing was forgotten: {error}")
@@ -201,6 +205,8 @@ def _forget(args: argparse.Namespace) -> int:
         print(f"  from the past-conversations index: {report.conversation_chunks} chunk(s)")
     if report.reminders:
         print(f"  the reminder it made: {report.reminders}")
+    if report.drafts:
+        print(f"  the mail draft it kept: {report.drafts}")
     for name, rows in report.snapshot_rows.items():
         print(f"  from snapshot {name}: {rows} row(s)")
     for path, removed in report.private_mentions.items():
