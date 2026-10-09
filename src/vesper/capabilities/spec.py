@@ -118,6 +118,7 @@ SCHEMA_SOURCES = frozenset(
         "reminder_in_request",  # a reminder's words: after "remind me to", "add a task:" (rules)
         "due_in_request",  # its due time, only as the words state it (memory/reminders.py)
         "reminder_ref_in_request",  # which reminder: "reminder 3", or the words naming it
+        "web_query_in_request",  # web.search: the words after "search the web for", "google"
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -165,6 +166,7 @@ NEEDS_SOURCES = frozenset(
         "fact_in_request",  # memory.remember: only an explicit "remember that ..."
         "reminder_in_request",  # reminders.create: only an explicit "remind me to ..." (2026-10-09)
         "reminder_ref_in_request",  # reminders.complete/.cancel: named by number or by words
+        "web_query_in_request",  # web.search: only words that ask to search the web
     }
 )
 

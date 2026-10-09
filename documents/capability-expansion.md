@@ -604,3 +604,33 @@ Classified like the other read-only lookups (`arxiv.search`, `gh.search_repos`):
 reversible, `AUTO`. Anti-triggers keep a paper, a model or a repository with `arxiv.search`,
 `hf.search` and `gh.search_repos`, and keep "search my files" and "what did I ask you" with the
 owner's own files and past conversations: those words must never be sent to a search engine.
+
+**As built (deliverable 2, 2026-10-09):**
+
+- **Offered only when the words ask for the web.** `web_query_in_request` is a rule in
+  `core/parameters.py`, and the capability needs it (`intent.needs`), so no trigger, ranking or
+  model reading can reach it otherwise. It accepts these forms:
+  - "search the web, the internet or online for X";
+  - "do a web search for X", or "web search: X";
+  - "google X";
+  - "look up, find or search X online, on the web, or with Google".
+- **What it turns down.** "google" followed by one of Google's own products ("google drive is
+  not syncing") is not a search. Any mention of the owner's own files, mail, calendar, notes or
+  past questions ("my documents", "what did I ask") is never searched. A question that never
+  says "the web" is not one either: "cheap flights to delhi" stays on the wish list, and "how do
+  web search engines rank pages" goes to a model.
+- **Measured routing.** All seven new dispatch entries go by trigger. A paper search stays with
+  `arxiv.search`.
+- **No change to `web.py` was needed.** `web.post_json` already sends a header on one request,
+  and refuses rather than follows a redirect. A test answers with a redirect and checks that
+  it is refused and that the key reached only `api.tavily.com`.
+- **What comes back.** The results are untrusted. Only `http` and `https` addresses are listed,
+  once each. The web page links them with `noopener noreferrer`; `javascript:` is dropped.
+- **The check is new.** `web_results_hold` has no fixed host, because results come from
+  anywhere: each must be an ordinary address, appear once, carry a title, and answer the words
+  asked, with no more results than were asked for.
+- **Golden set v30.** `neg-16` was flipped with the owner's approval (asked that day). Its old
+  job, keeping a search of the owner's files away from the web, passes to the fresh `neg-87`.
+- **Measured live (AC).** Ten searches went through the executor, 3 s apart: 10 of 10
+  verified, five results each. p50 was 2,143 ms and the slowest 3,409 ms, and each cost one
+  of the free plan's 1,000 credits.

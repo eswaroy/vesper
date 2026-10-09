@@ -1,0 +1,90 @@
+# web.search — a general web search through Tavily's API (2026-10-09, the owner's request and
+# choice of service; documents/capability-expansion.md, "web.search"). A search API, never browser
+# automation. Read-only. What leaves: the search words, to api.tavily.com, after the egress gate;
+# the key travels only as a Bearer header on one POST that follows no redirect. Offered only when
+# the words ask for a search of the web (web_query_in_request): a question that does not say "the
+# web" never sends its words to a search engine, and the owner's own files, mail, calendar and
+# past conversations never do.
+id: web.search
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Search the web for pages about something and list them with their links
+  examples:
+    - search the web for the best budget mechanical keyboards
+    - google how to descale a coffee machine
+    - look up the weather forecast for chennai online
+    - do a web search for the latest node.js lts version
+    - search online for vegetarian lasagna recipes
+    - can you search the internet for reviews of the kindle paperwhite
+    - find the opening hours of the city library on the web
+  anti_examples:
+    - search my documents for the tax invoice
+    - search arxiv for papers about diffusion models
+    - search github for markdown editors
+    - what did I ask you about keyboards last week
+    - how do search engines rank web pages
+    - google drive keeps asking me to sign in, what do I do
+    - fetch the text of https://example.com/article
+  needs: [query]
+  triggers:
+    # "search the web for ...", "do a web search for ...", "google ..." opening the request
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:(?:search|look|check)\s+(?:on\s+)?(?:the\s+)?(?:web|internet|online)\s+(?:for|about|on)\s+\S|(?:do\s+|run\s+)?(?:an?\s+)?(?:web|internet|online)\s+search\b|google\s+\S)'
+    # "look up ... online", "find ... on the web", ending the request
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:look\s+up|search\s+for|search|find)\s+.+\s+(?:online|on\s+the\s+(?:web|internet)|on\s+google|with\s+google|using\s+google)\s*[?.!]*\s*$'
+  anti_triggers:
+    # A paper, a repository or a model has its own search (arxiv.search, gh.search_repos,
+    # hf.search), which reads the source itself rather than pages about it.
+    - regex: '(?i)\b(?:arxiv|papers?\s+(?:on|about)|preprints?|github\s+(?:repos?|repositories|projects)|repos?\s+on\s+github|hugging\s*face\s+models?|models?\s+on\s+hugging\s*face)\b'
+
+input_schema:
+  type: object
+  required: [query]
+  properties:
+    query: {type: string, source: web_query_in_request}
+    max_results: {type: integer, default: 5}
+
+output_schema:
+  type: object
+  required: [query, source, count, results]
+  properties:
+    query: {type: string}
+    source: {type: string, display: hidden}
+    count: {type: integer}
+    results: {type: array, display: results}
+
+side_effects: NETWORK
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.websearch:web_search_egress
+requires_secrets: [tavily_api_key]
+max_sensitivity: NORMAL
+
+# Measured 2026-10-09 (AC power): 10 live searches through the executor (handler and checks),
+# 3 s apart, five results each, 10 of 10 verified; includes the service's own time. p95 = the
+# slowest of ten. Each search is one of the free plan's 1,000 monthly credits ($0).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2140
+  latency_ms_p95: 3410
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - web_results_hold
+
+smoke_test:
+  http: tests/fixtures/lookup/tavily_search.json  # every request answered with it: nothing sent
+  params: {query: mechanical keyboards}
+  expect: {count_at_least: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.websearch:web_search
+  # In process: the key is read from the vault here and never written into a sandbox child's
+  # request file (social.post_bluesky's reason).
+  sandbox: false
+  timeout_s: 30
