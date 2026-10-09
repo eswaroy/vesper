@@ -1,0 +1,182 @@
+# Google sign-in, Google Calendar writes and Gmail — decision record
+
+*2026-10-09 (checked against the system clock). The owner's explicit, written request, made at
+the start of branch `assistant-capabilities` (from `origin/main` at `37b1eea`). Not a plan phase:
+the plan places nothing like it before Phase 10, and this record is the same kind of
+out-of-sequence, owner-requested record as `documents/ui-frontend-decision.md` and
+`documents/local-models-decision.md`. Its smaller siblings, `reminders.*` and `web.search`, are in
+`documents/capability-expansion.md`; the running handover for the whole branch is
+`documents/assistant-capabilities-state-of-the-build.md`.*
+
+## The decision
+
+The owner asked for vesper to work with their **real, live Google account**: write to their
+Google Calendar (create, move and cancel events) and use their Gmail (search, read, draft,
+send). Both need the same thing first, a way for vesper to act as the owner at Google, so it is
+built once:
+
+1. **A shared Google sign-in** (OAuth 2.0, an installed "Desktop app" client): a one-time consent
+   the owner gives in their own browser, a refresh token kept in the vault, short-lived access
+   tokens made from it on demand and sent only as an `Authorization: Bearer` header.
+2. **`gcal.create_event`, `gcal.move_event`, `gcal.cancel_event`**: ACTIONs on the owner's
+   Google Calendar.
+3. **`gmail.search`, `gmail.read`** (TOOLs) **and `gmail.draft`, `gmail.send`** (ACTIONs).
+
+It is **materially bigger than a tier-1 exception** (`capability-expansion.md`'s pattern): a new
+kind of credential, a one-time interactive consent, a destination that is the owner's own account
+at a third party, and a new question for `vesper undo`, which has only ever reversed changes to
+files on this machine. Hence its own record.
+
+### The owner's choices (2026-10-09, recorded as given)
+
+| Question | Answer |
+|---|---|
+| Email method | Gmail, through Google's OAuth 2.0 (the brief) |
+| Calendar target | A real, live calendar through OAuth, **not** the local `.ics` files `calendar.agenda` reads (the brief); Google Calendar |
+| What may be sent to the owner's own Google account (event titles, mail search words, mail the owner sends)? | **"Personal OK, secrets never (Recommended)"**: up to HIGH (a personal matter such as "dentist appointment" may go to the owner's own calendar and mail); CRITICAL never (card numbers, Aadhaar/PAN/SSN, keys and passwords are always refused) |
+| How should `vesper undo` reverse a change on Google's servers? | **"Additive, same journal (Recommended)"**: a new table beside the existing one in the undo journal (below) |
+
+### What stays deferred, explicitly
+
+| Not built | Why |
+|---|---|
+| Google Drive, Docs, Sheets, Contacts or any other Google API | Not asked for. The consent asks for no scope beyond the ones listed below |
+| Outlook / Microsoft 365 | The owner's target is Google; a second provider is a second decision |
+| Reading the Google Calendar ("what's on my calendar") | `calendar.agenda` stays exactly as it is: local `.ics` files only. Reading Google's calendar through it was not asked |
+| Summarising the inbox, drafting a reply from a thread | Would put mail content into a model prompt. Not built; the rule for when it is: section "Mail content and models" |
+| Looking up a recipient by name | Recipients and attendees are **email addresses written in the request**, never a name turned into an address (that needs the contacts scope, and a guess would mail the wrong person) |
+| An alert at an event's time | Google Calendar already alerts; vesper adds nothing |
+| Running the consent from the web page, a trigger or voice | `vesper google auth` runs only when the owner types it at a terminal |
+
+## The shared Google sign-in
+
+**Where it lives: `src/vesper/capabilities/tools/google.py`** (the client: consent URL, the
+loopback exchange, refresh to access token, the guarded API calls) **and `src/vesper/cli/google.py`**
+(`vesper google auth|status|revoke`). Not `core/`: `core/` holds the request lifecycle and is never
+specific to one outside service; this is a service client used only by capabilities and their
+command, the same place and role as `capabilities/tools/web.py` and `lookup.py`.
+
+**What the owner creates, once** (their own action in the Google Cloud console; vesper cannot and
+does not do it): a project, the **Gmail API** and **Google Calendar API** enabled, an OAuth consent
+screen (External, the owner as the only user) and an **OAuth 2.0 client of type "Desktop app"**.
+Scopes, and never broader (never `gmail.modify`, `https://mail.google.com/` or full `calendar`):
+
+| Scope | For | Google's own words |
+|---|---|---|
+| `https://www.googleapis.com/auth/calendar.events` | `gcal.*`: read, create, change and delete events | events only, not calendars' settings or sharing |
+| `https://www.googleapis.com/auth/gmail.readonly` | `gmail.search`, `gmail.read` | "View your email messages and settings" |
+| `https://www.googleapis.com/auth/gmail.send` | `gmail.send` | "Send email on your behalf" |
+| `https://www.googleapis.com/auth/gmail.compose` | **open question**: `gmail.draft` needs it | "Manage drafts and send emails" |
+
+**Open question for the owner, before the client is made: drafts.** Checked 2026-10-09 against
+Google's scope table: `gmail.send` only sends; creating and deleting a draft needs
+`gmail.compose` (narrower than `gmail.modify`: no reading, no labels, no deleting mail). The brief
+listed three scopes, so either `gmail.compose` is added or `gmail.draft` is not built.
+
+**Open question for the owner, at setup: "Testing" or "In production".** Checked 2026-10-09: an
+External app left in "Testing" gets refresh tokens that **expire after 7 days** (a fresh `vesper
+google auth` every week); an unverified app the owner moves to "In production" for personal use
+(under 100 users) keeps its refresh token, behind Google's "unverified app" warning screen the
+owner clicks through once. Both are the owner's to choose in their own console.
+
+**Secrets** (vault only; `vesper secrets set <name>` for the first two; never pasted into chat,
+never in a spec, trace, log or job row): `google_client_id`, `google_client_secret` (Google says
+a Desktop app's secret is not truly confidential; it is still treated as a secret) and
+`google_refresh_token` (written by `vesper google auth`, never typed by anyone).
+
+**`vesper google auth`** (a terminal, the owner, explicitly; never the web page, a trigger, the
+tray or voice): builds the consent address with **PKCE (S256)** and a random `state`, starts a
+listener on **127.0.0.1 on an ephemeral port** that accepts exactly one request, opens the owner's
+browser at Google's consent screen, takes the one redirect (checking `state`), stops listening at
+once (and after 5 minutes regardless), exchanges the code for tokens at
+`https://oauth2.googleapis.com/token`, and stores only the refresh token in the vault. `vesper
+google status` names which of the three secrets exist and the scopes last granted (no network
+unless `--check`); `vesper google revoke` revokes the token at Google and removes it, after
+asking.
+
+**Access tokens are never stored**: made from the refresh token when a capability needs one,
+kept in memory until a minute before they expire, sent only as `Authorization: Bearer`, never
+as a query parameter, never traced (the trace writer's redactor masks bearer tokens as well).
+
+**Every call through vesper's guarded HTTP functions** (`capabilities/tools/web.py`): the address
+through the egress gate and the public-host check, no redirect followed, a capped answer. Two
+additive extensions there, used only by this client and `web.search`: request headers (sent
+to the first host only, a redirect is never followed with them) and the PATCH/DELETE/form-POST
+methods Google's APIs use. **The ceiling is HIGH for the owner's own Google account** (the
+owner's answer): every address and every body vesper composes (an event's title and notes, a
+mail's subject and body, a mail search) passes the egress gate at HIGH before it is sent, so a
+CRITICAL value is refused with no override. The token exchange's own body carries the client
+secret and the refresh token and is not gated (Bluesky's sign-in is the precedent).
+
+## Undo for a change on Google's servers
+
+Every primitive `vesper undo` knows reverses a **file on this machine**. Creating, moving or
+cancelling an event, or making a draft, changes **Google's servers**. The owner chose the
+additive design:
+
+- **A second table in the same journal, `data/undo/journal.sqlite`**: `remote_changes`, beside the
+  existing `undo_journal`, which is not altered (its `CHECK` list of operations, its rows and its
+  five primitives stay exactly as they are). One new primitive, `UndoJournal.remote(...)`, keeps
+  the rule the file primitives keep: **the row is written and committed, with the state needed to
+  reverse the change, before the call that makes the change**; then the call; then the row is
+  marked done with what vesper left (the resource's id, and its `etag` so a later edit by
+  anyone is noticed).
+- **What is saved before each call**: for a create, nothing yet (the new id is recorded after);
+  for a move, the event's full previous body (start, end, title and the rest); for a cancel, the
+  same; for a draft, nothing yet (its id after).
+- **Undoing is a compensating call**, made by a reverser for that service, which `vesper undo`
+  passes in (it needs the network and the owner's sign-in; without them the step is reported
+  "needs Google" and left for a later undo, never dropped): a created event or draft is deleted;
+  a moved event gets its previous start and end back; a cancelled event is restored.
+- **"Undo never overwrites", for a remote resource**: before reversing, the reverser reads the
+  resource as it is now; if its `etag` is not the one vesper left (someone changed it since), the
+  step is refused and reported, exactly as a file changed since vesper wrote it is.
+- `vesper undo --list`, `--dry-run`, partial success and the undone request's `undone` mark work
+  for remote rows as for file rows; `vesper forget` removes a request's remote rows too.
+
+**A change that cannot be reversed is never treated as reversible because undo "could try"**:
+
+## When it cannot be taken back: ALWAYS_CONFIRM
+
+| Change | Confirmation | Reversible | Why |
+|---|---|---|---|
+| Create, move or cancel an event **with no attendee but the owner** | CONFIRM | yes | Nobody else is told; undo deletes, moves back or restores it |
+| Create, move or cancel an event **with any other attendee** (or one already invited) | **ALWAYS_CONFIRM** | **no** | Google sends each attendee an invitation, an update or a cancellation that cannot be unsent: the reasoning `social.post_bluesky` applies to a public post. The gate says so: "this will notify N other people and cannot be taken back" |
+| Make a draft | CONFIRM | yes | A draft is private; undo deletes it |
+| Send an email | **ALWAYS_CONFIRM** | **no** | Like the Bluesky post: nothing pre-approves it, not `--yes`, not a trigger, not a spoken yes |
+
+Attendees are never assumed: a create has attendees only when the request writes email
+addresses; a move or a cancel reads the real event first (below) and sees who is on it. Because
+one capability can be either, the plan raises the effective level to IRREVERSIBLE when other
+people would be told, and the gate then always asks (the spec cannot know in advance).
+
+## Never from the words alone: read the real event first
+
+`gcal.move_event` and `gcal.cancel_event` find the event the words describe in the real calendar
+(the Calendar API, read-only, in the plan) and show it as Google holds it, with its time and its
+attendees, before anything is asked; none found, or more than one, is a question, never a pick
+(the discipline `gh.clone`'s plan follows for GitHub's real repository). The time a request
+names is read by the same rules as a reminder's (no time without am/pm, no numeric date); an
+event with a time and no length is one hour, and the gate shows that it was not said.
+
+## Mail content and models
+
+Mail is exactly what the personal-matters rules exist for. What `gmail.search` and `gmail.read`
+return is shown to the owner and kept in the trace like any tool's result, after every CRITICAL
+value in it is masked (a card number in a statement, a one-time code: the corpus rule) and the
+result's sensitivity is recorded. **Nothing built here sends mail content to any model**: no
+step feeds a tool's output into a prompt, and the interpreter reads only the request's own words.
+A later "summarise my inbox" or "draft a reply to this thread" would be a new capability whose
+model step takes mail as input, so it must take it through `core/providers.stream_chat` (the
+egress gate, with the NORMAL ceiling of the free tiers: personal mail then goes to the local
+model only), never around it.
+
+## `calendar.agenda` stays as it is
+
+`calendar.agenda` reads the owner's `.ics` files and nothing else; `gcal.*` changes the owner's
+Google Calendar and reads it only to find the event a change names. The names say which is which
+(`calendar.*` local and read-only, `gcal.*` Google and live), and every result and gate line says
+"Google Calendar" where Google is touched. `calendar.agenda`'s anti-trigger on add/book/move/
+cancel wording is **kept**, not removed: it keeps write requests off the read-only capability
+whatever their meaning scores, while `gcal.*`'s own triggers take those words. The two never
+compete: an anti-trigger hides only its own capability (the resolver's `held_back.rule`).
