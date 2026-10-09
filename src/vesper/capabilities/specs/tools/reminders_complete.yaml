@@ -1,0 +1,75 @@
+# reminders.complete — mark one of the owner's reminders done (2026-10-09, the owner's request).
+# Which one: its number ("reminder 3") or words that name exactly one open reminder; none or
+# several is a question (the open ones are listed), never a pick. Reversible: `vesper reminders
+# reopen N`. Writes only vesper's own store.
+id: reminders.complete
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Mark one of my reminders or tasks as done
+  needs: [which]
+  examples:
+    - mark the dry cleaning reminder done
+    - I finished the report task
+    - complete reminder 3
+    - tick off the gym task
+    - the dentist reminder is done
+    - check off the buy milk task on my to-do list
+  anti_examples:
+    - cancel the dentist reminder
+    - remind me to go to the gym
+    - what are my reminders
+    - mark this email as read
+    - is the report done yet
+    - mark the meeting as done on my calendar
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:mark|tick\s+off|check\s+off|complete|finish)\b[^\n]{0,60}\b(?:reminder|task|to-?do|todo)\b'
+    - regex: '(?i)\b(?:reminder|task|to-?do|todo)\s+(?:#?\d+\s+)?(?:is\s+)?(?:done|complete|completed|finished)\b'
+  anti_triggers:
+    - regex: '(?i)\b(?:cancel|delete|remove|drop|scrap|never\s+mind)\b'
+    - regex: '(?i)\b(?:calendar|e-?mails?|mail)\b'
+
+input_schema:
+  type: object
+  required: [which]
+  properties:
+    which: {type: string, source: reminder_ref_in_request}
+
+output_schema:
+  type: object
+  required: [reminders, reminder, status]
+  properties:
+    reminders: {type: array, display: reminders}
+    reminder: {type: integer, display: hidden}  # the number is in the item shown
+    status: {type: string}
+    open: {type: integer}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store, never a file of the owner's
+reversible: true               # vesper reminders reopen N
+confirmation: AUTO
+undo_note: "vesper reminders reopen N opens it again"
+requires_network: false
+max_sensitivity: CRITICAL      # nothing leaves the machine
+
+# Measured 2026-10-09 (AC power) through the Executor (handler and checks), 30 runs after
+# 3 warm-up, a scratch store of 50+ open reminders, unencrypted (SQLCipher adds ~0.4 ms an open).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 8
+  latency_ms_p95: 10
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - reminder_closed_as_asked
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.reminders:complete
+  sandbox: false  # opens vesper's own store with the trace store's key
+  timeout_s: 30
+
+smoke_test:
+  skip: it changes the owner's own reminders; reminder_closed_as_asked reads the store back after every run, and tests use scratch stores

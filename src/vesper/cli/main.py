@@ -21,6 +21,7 @@ from vesper.cli import corpus as corpus_cli
 from vesper.cli import cost as cost_cli
 from vesper.cli import eval as eval_cli
 from vesper.cli import gaps as gaps_cli
+from vesper.cli import google as google_cli
 from vesper.cli import health as health_cli
 from vesper.cli import holdout as holdout_cli
 from vesper.cli import importer as import_cli
@@ -31,6 +32,7 @@ from vesper.cli import metrics as metrics_cli
 from vesper.cli import models as models_cli
 from vesper.cli import ocr as ocr_cli
 from vesper.cli import office as office_cli
+from vesper.cli import reminders as reminders_cli
 from vesper.cli import replay as replay_cli
 from vesper.cli import request as request_cli
 from vesper.cli import secrets as secrets_cli
@@ -72,6 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
     cost_cli.register(subparsers)
     eval_cli.register(subparsers)
     gaps_cli.register(subparsers)
+    google_cli.register(subparsers)  # the owner's own sign-in (2026-10-09)
     health_cli.register(subparsers)
     holdout_cli.register(subparsers)
     import_cli.register(subparsers)
@@ -82,6 +85,7 @@ def build_parser() -> argparse.ArgumentParser:
     models_cli.register(subparsers)
     ocr_cli.register(subparsers)
     office_cli.register(subparsers)
+    reminders_cli.register(subparsers)
     replay_cli.register(subparsers)
     request_cli.register(subparsers)
     secrets_cli.register(subparsers)

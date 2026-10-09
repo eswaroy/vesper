@@ -115,6 +115,10 @@ SCHEMA_SOURCES = frozenset(
         "app_name_in_request",  # an installed application, named anywhere: curated or live
         "app_object_in_request",  # the whole object of "forget X" / "add X back": one application
         "fact_in_request",  # what to remember: everything after an explicit "remember that"
+        "reminder_in_request",  # a reminder's words: after "remind me to", "add a task:" (rules)
+        "due_in_request",  # its due time, only as the words state it (memory/reminders.py)
+        "reminder_ref_in_request",  # which reminder: "reminder 3", or the words naming it
+        "web_query_in_request",  # web.search: the words after "search the web for", "google"
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -138,6 +142,7 @@ SCHEMA_DISPLAYS = frozenset(
         "posted",  # a list of {url, text} published (social.post_bluesky): cannot be taken back
         "acted",  # a list of {action, target, where, how} done in an application (ui.*)
         "events",  # a list of {day, when, title, location} from a calendar (calendar.agenda)
+        "reminders",  # a list of {id, text, due, status, overdue} (reminders.*, 2026-10-09)
     }
 )
 
@@ -159,6 +164,9 @@ NEEDS_SOURCES = frozenset(
         "app_name_in_request",
         "app_object_in_request",  # app.forget, app.allow: the command's whole object
         "fact_in_request",  # memory.remember: only an explicit "remember that ..."
+        "reminder_in_request",  # reminders.create: only an explicit "remind me to ..." (2026-10-09)
+        "reminder_ref_in_request",  # reminders.complete/.cancel: named by number or by words
+        "web_query_in_request",  # web.search: only words that ask to search the web
     }
 )
 
@@ -331,6 +339,9 @@ class CapabilitySpec:
     # Queue it instead of running in the foreground when its measured p95 exceeds this
     # (plan section 24; jobs/queue.py). None: the queue's default threshold.
     async_threshold_ms: int | None = None
+    # How to take it back, for a TOOL that keeps something in vesper's own store (a reminder):
+    # shown by the gate instead of "it changes nothing" (2026-10-09).
+    undo_note: str | None = None
     source: str = "<memory>"  # where it was loaded from, for error messages
 
     # ------------------------------------------------------------------ views
@@ -435,6 +446,7 @@ class CapabilitySpec:
         ):
             problems.add("async_threshold_ms must be a whole number of milliseconds, >= 0")
             async_threshold = None
+        undo_note = _undo_note(data.get("undo_note"), capability_class, side_effects, problems)
 
         _cross_field_rules(
             side_effects=side_effects,
@@ -477,6 +489,7 @@ class CapabilitySpec:
             steps=steps,
             smoke_test=smoke_test,
             async_threshold_ms=async_threshold,
+            undo_note=undo_note,
             source=source,
         )
 
@@ -485,8 +498,33 @@ _SPEC_KEYS = frozenset({
     "id", "version", "class", "status", "intent", "input_schema", "output_schema",
     "preconditions", "side_effects", "reversible", "confirmation", "requires_network",
     "egress", "requires_secrets", "max_sensitivity", "cost_model", "verifier", "smoke_test",
-    "handler", "steps", "async_threshold_ms",
+    "handler", "steps", "async_threshold_ms", "undo_note",
 })  # fmt: skip
+
+
+def _undo_note(
+    value: Any,
+    capability_class: CapabilityClass | None,
+    side_effects: SideEffectLevel | None,
+    problems: _Problems,
+) -> str | None:
+    """Only where the gate would otherwise say "it changes nothing": a TOOL below a file write.
+
+    An ACTION's or a file-writing tool's undo line is the gate's own (the journal, the run
+    folder), and a note there could promise what vesper undo does not do.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip() or len(value) > 200:
+        problems.add("undo_note must be a sentence of at most 200 characters")
+        return None
+    if capability_class is not CapabilityClass.TOOL or (
+        side_effects is not None
+        and side_effects not in (SideEffectLevel.NONE, SideEffectLevel.FILESYSTEM_READ)
+    ):
+        problems.add("undo_note is only for a TOOL whose side_effects are NONE or FILESYSTEM_READ")
+        return None
+    return value.strip()
 
 
 # ---------------------------------------------------------------- field parsers

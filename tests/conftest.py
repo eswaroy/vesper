@@ -120,6 +120,15 @@ def never_the_owners_ocr_setting(monkeypatch, tmp_path):
     monkeypatch.setattr(ocr, "settings_path", lambda: tmp_path / "ocr-settings.json")
 
 
+@pytest.fixture(autouse=True)
+def never_the_owners_google_sign_in(monkeypatch, tmp_path):
+    """What Google granted the owner (capabilities/tools/google.py, data/google/grant.json) is
+    never read or written by a test; a test's sign-in writes a scratch file."""
+    from vesper.capabilities.tools import google
+
+    monkeypatch.setattr(google, "grant_path", lambda: tmp_path / "google" / "grant.json")
+
+
 @pytest.fixture
 def db_path(tmp_path):
     return tmp_path / "traces.sqlite"

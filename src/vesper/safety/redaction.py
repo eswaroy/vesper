@@ -38,6 +38,11 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("github_token", re.compile(r"gh[pousr]_[A-Za-z0-9]{36,}")),
     ("aws_access_key", re.compile(r"AKIA[0-9A-Z]{16}(?![0-9A-Z])")),
     ("bearer_token", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/\-]{20,}=*")),
+    # Google's own sign-in (2026-10-09, the Google client): a Desktop client's secret, an access
+    # token and a refresh token, each by the prefix Google gives it, wherever one turns up bare.
+    ("google_client_secret", re.compile(r"GOCSPX-[0-9A-Za-z_\-]{20,}")),
+    ("google_access_token", re.compile(r"ya29\.[0-9A-Za-z_\-]{20,}")),
+    ("google_refresh_token", re.compile(r"(?<![0-9A-Za-z/])1//[0-9A-Za-z_\-]{20,}")),
 )
 
 # scheme://user:PASSWORD@host -> keep scheme and user, redact the password.

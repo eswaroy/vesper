@@ -551,6 +551,35 @@ means tomorrow; a day with no time is due that day. **No alert fires at the due 
 is a trigger, and enabling triggers is the owner's decision; the list shows what is due and
 overdue first, and the morning briefing counts them.
 
+**As built (deliverable 1, 2026-10-09), three things the first draft did not foresee:**
+
+- **The word "remind" makes the gate ask.** The side-effect rules (v4, `8ba35a5ec401`) read
+  "remind ..." as changing system state, that is, setting an alarm, and a request's level is
+  never lower than its words' level. vesper sets no alarm, so "remind me to call the bank at
+  4pm" asks once, and the gate says why: "your request mentions changing system state;
+  reminders.create itself only keeps it in vesper's own store and will not do that". "add a
+  task: ...", "todo: ..." and "what are my reminders" ask nothing. Lowering this would be a
+  change to versioned safety rules, which needs a new measurement and the owner's yes, so it was
+  not made (handover, section 5). Two honest-wording fixes to the gate came with it:
+  - When only the words raise the level to APP_STATE, it no longer also says "it changes a
+    running application" (the IRREVERSIBLE case already worked this way).
+  - A new optional spec field, `undo_note`, is allowed only on a TOOL at NONE or
+    FILESYSTEM_READ. It replaces "nothing to undo: it changes nothing" with how to take the
+    change back ("vesper reminders cancel N").
+- **A reminder the rules cannot place is answered by a rule, not a model.** "cancel the
+  reminder" names no reminder, so `reminders.cancel` is not offered. In the manual check a model
+  then answered "I cannot manage reminders yet", which is false. `interpreter.reminder_reply`
+  (the precedent is `download_reply`) now says what is missing (a number or some of its words),
+  and "remind me" with nothing after it asks what to remind.
+- **"remind me what the capital of peru is"** is a question, and no reminder rule takes it.
+  The mood reader still reads "remind" as an instruction, so it goes to the wish list, not to a
+  model: the same limit as `neg-53..56`, recorded as the known miss `neg-82`.
+
+Measured on AC through the Executor (the handler and its checks), 30 runs after 3 warm-up, on a
+scratch store of 50 or more open reminders: create p50 7.1-7.6 ms (p95 7.7-8.6), list 5.2-5.7
+(5.9-6.6), complete 6.9-7.9 (7.1-9.4), cancel 7.3-7.6 (8.0-8.1), over two runs. The store was
+not encrypted; SQLCipher adds about 0.4 ms each time a store is opened.
+
 ### `web.search`: a general web search, through Tavily
 
 One TOOL: "search the web for X", "google X", "look up X online" -> up to 10 `{title, url,
@@ -575,3 +604,33 @@ Classified like the other read-only lookups (`arxiv.search`, `gh.search_repos`):
 reversible, `AUTO`. Anti-triggers keep a paper, a model or a repository with `arxiv.search`,
 `hf.search` and `gh.search_repos`, and keep "search my files" and "what did I ask you" with the
 owner's own files and past conversations: those words must never be sent to a search engine.
+
+**As built (deliverable 2, 2026-10-09):**
+
+- **Offered only when the words ask for the web.** `web_query_in_request` is a rule in
+  `core/parameters.py`, and the capability needs it (`intent.needs`), so no trigger, ranking or
+  model reading can reach it otherwise. It accepts these forms:
+  - "search the web, the internet or online for X";
+  - "do a web search for X", or "web search: X";
+  - "google X";
+  - "look up, find or search X online, on the web, or with Google".
+- **What it turns down.** "google" followed by one of Google's own products ("google drive is
+  not syncing") is not a search. Any mention of the owner's own files, mail, calendar, notes or
+  past questions ("my documents", "what did I ask") is never searched. A question that never
+  says "the web" is not one either: "cheap flights to delhi" stays on the wish list, and "how do
+  web search engines rank pages" goes to a model.
+- **Measured routing.** All seven new dispatch entries go by trigger. A paper search stays with
+  `arxiv.search`.
+- **No change to `web.py` was needed.** `web.post_json` already sends a header on one request,
+  and refuses rather than follows a redirect. A test answers with a redirect and checks that
+  it is refused and that the key reached only `api.tavily.com`.
+- **What comes back.** The results are untrusted. Only `http` and `https` addresses are listed,
+  once each. The web page links them with `noopener noreferrer`; `javascript:` is dropped.
+- **The check is new.** `web_results_hold` has no fixed host, because results come from
+  anywhere: each must be an ordinary address, appear once, carry a title, and answer the words
+  asked, with no more results than were asked for.
+- **Golden set v30.** `neg-16` was flipped with the owner's approval (asked that day). Its old
+  job, keeping a search of the owner's files away from the web, passes to the fresh `neg-87`.
+- **Measured live (AC).** Ten searches went through the executor, 3 s apart: 10 of 10
+  verified, five results each. p50 was 2,143 ms and the slowest 3,409 ms, and each cost one
+  of the free plan's 1,000 credits.

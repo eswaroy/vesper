@@ -49,6 +49,41 @@ def listing_holds(
     return CheckResult.ok(f"{len(items)} result(s), every link on {host}")
 
 
+@check("web_results_hold")
+def web_results_hold(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """web.search (2026-10-09): results come from anywhere, so no host is fixed; each must be an
+    ordinary web address, once, with a title, no more than asked for, for the words asked."""
+    items = result.get("results")
+    if not isinstance(items, list):
+        return CheckResult.failed("results is not a list")
+    problems = []
+    asked = " ".join(str(params.get("query") or "").split())
+    if result.get("query") != asked:
+        problems.append("the results are for other words than the ones asked")
+    if result.get("count") != len(items):
+        problems.append(f"reports {result.get('count')} results, holds {len(items)}")
+    limit = int(params.get("max_results", 5))
+    if len(items) > limit:
+        problems.append(f"{len(items)} results, more than the {limit} asked for")
+    seen: set[str] = set()
+    for position, item in enumerate(items, start=1):
+        if not isinstance(item, Mapping) or not str(item.get("title") or "").strip():
+            problems.append(f"result {position} has no title")
+            continue
+        url = str(item.get("url") or "")
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            problems.append(f"result {position} is not an ordinary web address")
+        elif url in seen:
+            problems.append(f"result {position} repeats an address")
+        seen.add(url)
+    if problems:
+        return CheckResult.failed("; ".join(problems[:5]), repairable=False)
+    return CheckResult.ok(f"{len(items)} result(s), each an ordinary web address, once")
+
+
 @check("record_is_the_one_asked")
 def record_is_the_one_asked(
     result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
