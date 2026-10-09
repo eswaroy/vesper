@@ -81,13 +81,16 @@ drafts and no fourth scope:
 How `gmail.draft` is classified is settled when it is built (deliverable 5), on the reminders'
 pattern: vesper's own store, never Google's.
 
-**The OAuth client is published "In production", unverified (the owner's answer, 2026-10-09).**
-Checked that day: a client left in "Testing" gets refresh tokens that expire after 7 days, so
-`vesper google auth` would be needed every week. An unverified client the owner publishes for
-personal use keeps its refresh token until it is revoked. The cost is Google's "unverified app"
-warning screen, which the owner clicks through once at sign-in. The owner sets this in their
-own console; vesper never does. Google's current wording is checked again before deliverable 3
-is built.
+**The OAuth client stays in "Testing", with the owner as its one test user (the owner's
+answer, 2026-10-09).** The owner first chose "In production", unverified. Google then refused to
+publish: "To publish your app, you must complete your configuration on the Branding page".
+Google's help (checked that day) says an External app in production needs a home page link and
+a privacy policy link on an authorized domain, and the owner has no website. Asked again, the
+owner chose Testing. Its cost: Google ends a Testing app's sign-in **7 days** after consent,
+so `vesper google auth` is needed about once a week. vesper says so in plain words when it
+happens, and `vesper google status` shows the date. Moving to production later needs only those
+two links; the client and the stored secrets stay as they are. The owner sets this in their own
+console; vesper never does.
 
 **Secrets** (vault only; `vesper secrets set <name>` for the first two; never pasted into chat,
 never in a spec, trace, log or job row): `google_client_id`, `google_client_secret` (Google says
@@ -112,11 +115,56 @@ as a query parameter, never traced (the trace writer's redactor masks bearer tok
 through the egress gate and the public-host check, no redirect followed, a capped answer.
 `web.post_json` already sends a header on one request and follows no redirect, so
 `web.search` (deliverable 2) needed no change there. This client needs one additive
-extension: the PATCH, DELETE and form-POST methods Google's APIs use, under the same rules. **The ceiling is HIGH for the owner's own Google account** (the
-owner's answer): every address and every body vesper composes (an event's title and notes, a
-mail's subject and body, a mail search) passes the egress gate at HIGH before it is sent, so a
-CRITICAL value is refused with no override. The token exchange's own body carries the client
-secret and the refresh token and is not gated (Bluesky's sign-in is the precedent).
+extension: the PATCH, DELETE and form-POST methods Google's APIs use, under the same rules.
+**The ceiling is HIGH for the owner's own Google account** (the owner's answer). Every address
+and every body vesper composes passes the egress gate at HIGH before it is sent, so a CRITICAL
+value is refused with no override. That covers an event's title and notes, a mail's subject and
+body, and a mail search. The token exchange's own body carries the client secret and the
+refresh token and is not gated (Bluesky's sign-in is the precedent).
+
+### As built (deliverable 3, 2026-10-09)
+
+**`capabilities/tools/google.py`**:
+- `sign_in`: PKCE S256, a random `state`, and a `Listener` on 127.0.0.1 with an ephemeral
+  port. The listener answers one sign-in and a 404 to anything else. It serves a page with no
+  script and a `default-src 'none'` CSP, and logs nothing, because the address it receives
+  carries the one-time code.
+- `Session`: the access token is a `SecretValue` held in memory only. `call()` sends it at the
+  HIGH ceiling and renews it once on a 401.
+- `revoke`: the token goes in a form body, never in an address. The local copy is removed
+  whatever Google answers.
+- `status`: names only.
+- What Google granted, and when, is kept in `data/google/grant.json`: the scopes and the time,
+  never a token.
+
+**`vesper google auth|status [--check]|revoke`** (`cli/google.py`): `auth` refuses without an
+interactive terminal. Each sign-in writes one trace row (`executed = google.auth`) with the
+count of scopes granted. That command is added to the own-command lists in
+`eval/metrics.py` and `eval/holdout.py`, so it is never counted as a request of the owner's.
+
+**`web.py`**, additive only:
+- a `ceiling` parameter on the egress check, NORMAL unless named;
+- `post_form`, for the token endpoint;
+- `request_json`: GET, POST, PUT, PATCH or DELETE, no redirect, every string in the body
+  gated at the ceiling;
+- `ServiceRefused`, which keeps the status and a short code (`invalid_grant`, `NOT_FOUND`) and
+  never the service's prose.
+
+**Redaction**: three new patterns, `google_client_secret` (`GOCSPX-`), `google_access_token`
+(`ya29.`) and `google_refresh_token` (`1//`). The trace writer masks them, and the egress gate
+counts them as credentials. The synthetic gate measure is unchanged (every kind 100/100).
+
+**Remote undo**: built as designed below (`remote_changes`, `UndoJournal.remote`, reversers
+in `REVERSERS`). No service registers one yet; gcal's arrives with deliverable 4.
+
+**Checked live (2026-10-09)**:
+- The owner ran `vesper google auth` from the branch's worktree, with `VESPER_HOME` set to
+  their real home. Google granted all three scopes.
+- `vesper google status --check` asked Google for one access token, and Google gave it.
+- `data/google/grant.json` holds the three scopes and a time, and no token shape.
+- The one `google.auth` trace row is `executed`, with `{"granted_scopes": 3}` and no token
+  shape in any column.
+- Without a terminal, `auth` refused and did nothing.
 
 ## Undo for a change on Google's servers
 

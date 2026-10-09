@@ -27,6 +27,15 @@ under ``data/undo/backups/``, never an unlink. Backups are kept 30 days
 
 The journal lives in ``data/undo/`` — its own database and backup folder, never
 ``data/backups/``, which holds trace-store snapshots that pruning must never touch.
+
+**Changes on another service** (2026-10-09, the owner's choice; documents/google-integration-
+decision.md): a second table, ``remote_changes``, beside ``undo_journal``, which is not altered.
+``remote`` keeps the same rule: the row, with the state needed to reverse the change, is written
+and committed **before** the call; then the call; then the row is marked done with what vesper
+left (the resource's id and version). Undoing one is a compensating call made by that service's
+*reverser* (``REVERSERS``), which first reads the resource as it is now and refuses if anyone
+changed it since: undo never overwrites, here either. ``plan``, ``undo``, ``operations``,
+``undoable``, ``forget`` and ``prune`` cover both tables, so ``vesper undo`` needs nothing new.
 """
 
 import hashlib
@@ -39,7 +48,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, Protocol
 
 from send2trash import send2trash
 
@@ -66,7 +75,28 @@ _SCHEMA = (
     " detail TEXT,"  # why a row failed, or could not be reversed
     " reversed_at REAL)",
     "CREATE INDEX IF NOT EXISTS idx_undo_trace ON undo_journal(trace_id, id)",
+    # Additive (2026-10-09): changes on another service, beside the file journal, never in it.
+    "CREATE TABLE IF NOT EXISTS remote_changes ("
+    " id INTEGER PRIMARY KEY,"
+    " trace_id TEXT NOT NULL,"
+    " ts REAL NOT NULL,"
+    " service TEXT NOT NULL,"  # whose reverser takes it back: 'gcal'
+    " operation TEXT NOT NULL CHECK (operation IN ('create', 'move', 'update', 'cancel')),"
+    " resource TEXT NOT NULL,"  # what it acted on (a create's id once it exists)
+    " summary TEXT NOT NULL,"  # how a person reads it: "event 'Dentist' on Fri 10 Oct"
+    " prior_state TEXT,"  # JSON: the resource as it was, saved BEFORE the call
+    " after_state TEXT,"  # JSON: what vesper left, with its version (etag)
+    " reversible INTEGER NOT NULL CHECK (reversible IN (0, 1)),"
+    " status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN"
+    "   ('pending', 'done', 'failed', 'reversed', 'expired')),"
+    " detail TEXT,"
+    " reversed_at REAL)",
+    "CREATE INDEX IF NOT EXISTS idx_remote_trace ON remote_changes(trace_id, id)",
 )
+SERVICE_NAMES = {"gcal": "Google Calendar"}
+# Who takes a remote change back: service -> "module:factory". Each service's deliverable adds
+# its own (gcal, deliverable 4); a service with none here is reported, never guessed at.
+REVERSERS: dict[str, str] = {}
 
 
 class Operation(StrEnum):
@@ -112,6 +142,78 @@ class Entry:
             detail=row["detail"],
         )
 
+    remote = False
+
+    @property
+    def where(self) -> str:
+        """What the change touched, as ``vesper undo`` shows it."""
+        if self.source_path is not None:
+            return f"{self.target_path}  ->  {self.source_path}"
+        return str(self.target_path)
+
+    @property
+    def label(self) -> str:
+        return self.target_path.name
+
+
+@dataclass(frozen=True, slots=True)
+class RemoteEntry:
+    """One change on another service (``remote_changes``)."""
+
+    id: int
+    trace_id: str
+    ts: float
+    service: str
+    operation: str
+    resource: str
+    summary: str
+    prior_state: dict[str, Any] | None
+    after_state: dict[str, Any] | None
+    reversible: bool
+    status: str
+    detail: str | None
+
+    remote = True
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> "RemoteEntry":
+        return cls(
+            id=row["id"],
+            trace_id=row["trace_id"],
+            ts=row["ts"],
+            service=row["service"],
+            operation=row["operation"],
+            resource=row["resource"],
+            summary=row["summary"],
+            prior_state=json.loads(row["prior_state"]) if row["prior_state"] else None,
+            after_state=json.loads(row["after_state"]) if row["after_state"] else None,
+            reversible=bool(row["reversible"]),
+            status=row["status"],
+            detail=row["detail"],
+        )
+
+    @property
+    def where(self) -> str:
+        return f"{self.summary} ({SERVICE_NAMES.get(self.service, self.service)})"
+
+    @property
+    def label(self) -> str:
+        return self.summary
+
+
+class Reverser(Protocol):
+    """How one service's changes are taken back. Each method may call the service."""
+
+    def describe(self, entry: RemoteEntry) -> str:
+        """What undoing it does, in a few words: "delete the event", "move it back"."""
+
+    def check(self, entry: RemoteEntry) -> str:
+        """Empty when it can be taken back now; otherwise why not (read from the service as
+        it is now: a resource changed since vesper left it is never overwritten)."""
+
+    def reverse(self, entry: RemoteEntry) -> None:
+        """The compensating call. Raises when it did not happen."""
+
 
 @dataclass(frozen=True, slots=True)
 class OperationSummary:
@@ -128,7 +230,7 @@ class OperationSummary:
 class UndoStep:
     """What undoing one journal row would do, and whether it can."""
 
-    entry: Entry
+    entry: Entry | RemoteEntry
     action: str  # "move back", "move to the Recycle Bin", "restore from backup", ...
     possible: bool
     reason: str  # why not, when it is not possible; empty otherwise
@@ -154,10 +256,13 @@ class UndoJournal:
         *,
         clock: Callable[[], float] = time.time,
         trash: Callable[[Path], None] | None = None,
+        reversers: dict[str, Reverser] | None = None,
     ):
         self.directory = Path(directory) if directory is not None else default_journal_dir()
         self.backups = self.directory / "backups"
         self._clock = clock
+        # A service's reverser, made on first need from REVERSERS; tests pass their own.
+        self._reversers: dict[str, Reverser] = dict(reversers or {})
         # The Recycle Bin by default; tests pass a folder so they never fill the real one.
         self._trash = trash or _recycle
         self.directory.mkdir(parents=True, exist_ok=True)
@@ -245,7 +350,69 @@ class UndoJournal:
             temporary.replace(path)
         return self._done(entry_id, backup_path=backup, after_sha256=_sha256(path))
 
+    def remote(
+        self,
+        trace_id: str,
+        *,
+        service: str,
+        operation: str,
+        resource: str,
+        summary: str,
+        prior_state: dict[str, Any] | None,
+        call: Callable[[], dict[str, Any]],
+        reversible: bool = True,
+    ) -> RemoteEntry:
+        """Make one change on another service, written down first.
+
+        The row, with ``prior_state`` (what reversing needs: an event's whole previous body),
+        is committed before ``call`` runs. ``call`` makes the change and returns what vesper
+        left, JSON-serialisable, with ``resource`` (a create's new id) and ``etag`` (its
+        version, so a later edit by anyone is noticed). If ``call`` raises, the row is
+        ``failed`` and the error is raised: nothing is reversed that may not have happened.
+        """
+        cursor = self._db.execute(
+            "INSERT INTO remote_changes (trace_id, ts, service, operation, resource, summary,"
+            " prior_state, reversible) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                trace_id,
+                self._clock(),
+                service,
+                operation,
+                resource,
+                summary,
+                json.dumps(prior_state) if prior_state is not None else None,
+                int(reversible),
+            ),
+        )  # autocommit: durable before the call
+        entry_id = int(cursor.lastrowid)
+        try:
+            after = call()
+        except BaseException as error:
+            self._db.execute(
+                "UPDATE remote_changes SET status = 'failed', detail = ? WHERE id = ?",
+                (f"{type(error).__name__}: {error}"[:500], entry_id),
+            )
+            raise
+        self._db.execute(
+            "UPDATE remote_changes SET status = 'done', after_state = ?, resource = ? WHERE id = ?",
+            (json.dumps(after), str(after.get("resource") or resource), entry_id),
+        )
+        found = self.remote_entry(entry_id)
+        if found is None:  # written just above, in this connection: never expected
+            raise UndoError(f"remote change {entry_id} was not found after it was recorded")
+        return found
+
     # ------------------------------------------------------------- reading
+    def remote_entry(self, entry_id: int) -> RemoteEntry | None:
+        row = self._db.execute("SELECT * FROM remote_changes WHERE id = ?", (entry_id,)).fetchone()
+        return RemoteEntry.from_row(row) if row is not None else None
+
+    def remote_entries(self, trace_id: str) -> list[RemoteEntry]:
+        rows = self._db.execute(
+            "SELECT * FROM remote_changes WHERE trace_id = ? ORDER BY id", (trace_id,)
+        )
+        return [RemoteEntry.from_row(row) for row in rows]
+
     def entry(self, entry_id: int) -> Entry | None:
         row = self._db.execute("SELECT * FROM undo_journal WHERE id = ?", (entry_id,)).fetchone()
         return Entry.from_row(row) if row is not None else None
@@ -263,7 +430,9 @@ class UndoJournal:
             " sum(status = 'done' AND reversible = 1) AS open,"
             " sum(status = 'reversed') AS undone, sum(status = 'expired') AS expired,"
             " sum(status IN ('done', 'reversed', 'expired')) AS happened"
-            " FROM undo_journal GROUP BY trace_id ORDER BY max(id) DESC LIMIT ?",
+            " FROM (SELECT trace_id, ts, id, status, reversible FROM undo_journal"
+            " UNION ALL SELECT trace_id, ts, id, status, reversible FROM remote_changes)"
+            " GROUP BY trace_id ORDER BY max(ts) DESC, max(id) DESC LIMIT ?",
             (limit,),
         )
         summaries = []
@@ -316,8 +485,11 @@ class UndoJournal:
     def undoable(self, limit: int = 1) -> list[str]:
         """The newest ``limit`` operations with anything left to undo, newest first."""
         rows = self._db.execute(
-            "SELECT trace_id FROM undo_journal WHERE status = 'done' AND reversible = 1"
-            " GROUP BY trace_id ORDER BY max(id) DESC LIMIT ?",
+            "SELECT trace_id"
+            " FROM (SELECT trace_id, ts, id, status, reversible FROM undo_journal"
+            " UNION ALL SELECT trace_id, ts, id, status, reversible FROM remote_changes)"
+            " WHERE status = 'done' AND reversible = 1"
+            " GROUP BY trace_id ORDER BY max(ts) DESC, max(id) DESC LIMIT ?",
             (limit,),
         )
         return [row["trace_id"] for row in rows]
@@ -341,12 +513,22 @@ class UndoJournal:
             steps.append(step)
             if step.possible:
                 _simulate(entry, leaving, arriving)
+        remote = [
+            self._plan_remote(entry)
+            for entry in reversed(self.remote_entries(trace_id))
+            if entry.status == "done" and entry.reversible
+        ]
+        if remote:  # newest first across both kinds; a stable sort keeps the file order
+            steps = sorted(steps + remote, key=lambda step: -step.entry.ts)
         return steps
 
     def undo(self, trace_id: str) -> list[UndoResult]:
         """Reverse an operation, newest change first. Partial success is reported."""
         results = []
         for step in self.plan(trace_id):
+            if isinstance(step.entry, RemoteEntry):
+                results.append(self._undo_remote(step.entry))
+                continue
             fresh = _plan_step(step.entry)  # the disk may have changed since planning
             if not fresh.possible:
                 self._note(step.entry.id, fresh.reason)
@@ -382,7 +564,9 @@ class UndoJournal:
                 if folder.exists() and folder.parent == self.backups:
                     self._trash(folder)
         self._db.execute("DELETE FROM undo_journal WHERE trace_id = ?", (trace_id,))
-        return len(rows)
+        # A remote change's row holds what it changed (an event's title, its previous body).
+        remote = self._db.execute("DELETE FROM remote_changes WHERE trace_id = ?", (trace_id,))
+        return len(rows) + remote.rowcount
 
     def prune(self, days: int = BACKUP_DAYS) -> int:
         """Move backups older than ``days`` to the Recycle Bin; their rows expire."""
@@ -401,7 +585,59 @@ class UndoJournal:
                 " ELSE status END, reversible = 0, detail = 'backup pruned' WHERE id = ?",
                 (row["id"],),
             )
-        return len(rows)
+        # A remote change's saved state is its backup: dropped at the same age, the row expires.
+        remote = self._db.execute(
+            "UPDATE remote_changes SET status = CASE status WHEN 'done' THEN 'expired'"
+            " ELSE status END, reversible = 0, prior_state = NULL,"
+            " detail = 'saved state pruned' WHERE status IN ('done', 'reversed')"
+            " AND prior_state IS NOT NULL AND ts < ?",
+            (cutoff,),
+        )
+        return len(rows) + remote.rowcount
+
+    # ------------------------------------------------------------- remote internals
+    def _reverser(self, service: str) -> Reverser | None:
+        if service not in self._reversers and service in REVERSERS:
+            import importlib
+
+            module_name, factory = REVERSERS[service].split(":", 1)
+            self._reversers[service] = getattr(importlib.import_module(module_name), factory)()
+        return self._reversers.get(service)
+
+    def _plan_remote(self, entry: RemoteEntry) -> UndoStep:
+        name = SERVICE_NAMES.get(entry.service, entry.service)
+        reverser = self._reverser(entry.service)
+        if reverser is None:
+            return UndoStep(entry, f"take it back in {name}", False,
+                            f"nothing here can take back a change in {name} yet")  # fmt: skip
+        try:
+            action, why_not = reverser.describe(entry), reverser.check(entry)
+        except Exception as error:  # noqa: BLE001 - offline, signed out: reported, never raised
+            return UndoStep(entry, f"take it back in {name}", False, _reason(error, name))
+        return UndoStep(entry, action, not why_not, why_not)
+
+    def _undo_remote(self, entry: RemoteEntry) -> UndoResult:
+        fresh = self._plan_remote(entry)  # the service may have changed since planning
+        if not fresh.possible:
+            self._note_remote(entry.id, fresh.reason)
+            return UndoResult(fresh, reversed=False, reason=fresh.reason)
+        reverser = self._reverser(entry.service)
+        try:
+            reverser.reverse(entry)  # planned as possible: the reverser exists
+        except Exception as error:  # noqa: BLE001 - reported per step, like a file that failed
+            reason = f"could not {fresh.action}: " + _reason(
+                error, SERVICE_NAMES.get(entry.service, entry.service)
+            )
+            self._note_remote(entry.id, reason)
+            return UndoResult(fresh, reversed=False, reason=reason)
+        self._db.execute(
+            "UPDATE remote_changes SET status = 'reversed', reversed_at = ? WHERE id = ?",
+            (self._clock(), entry.id),
+        )
+        return UndoResult(fresh, reversed=True, reason="")
+
+    def _note_remote(self, entry_id: int, reason: str) -> None:
+        self._db.execute("UPDATE remote_changes SET detail = ? WHERE id = ?", (reason, entry_id))
 
     # ------------------------------------------------------------- internals
     def _record(
@@ -469,6 +705,12 @@ class UndoJournal:
 
 
 # ---------------------------------------------------------------- undo steps
+def _reason(error: BaseException, name: str) -> str:
+    """Why a remote step could not be judged or made: the service's own sentence, or its kind."""
+    said = str(error).strip() or type(error).__name__
+    return f"needs {name}: {said}"[:300]
+
+
 def _simulate(entry: Entry, leaving: set[Path], arriving: set[Path]) -> None:
     """Record what reversing ``entry`` will do to the disk, for the steps after it."""
     target = entry.target_path
