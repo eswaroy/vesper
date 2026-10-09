@@ -96,7 +96,7 @@ _SCHEMA = (
 SERVICE_NAMES = {"gcal": "Google Calendar"}
 # Who takes a remote change back: service -> "module:factory". Each service's deliverable adds
 # its own (gcal, deliverable 4); a service with none here is reported, never guessed at.
-REVERSERS: dict[str, str] = {}
+REVERSERS: dict[str, str] = {"gcal": "vesper.capabilities.actions.gcal:reverser"}
 
 
 class Operation(StrEnum):
@@ -211,8 +211,9 @@ class Reverser(Protocol):
         """Empty when it can be taken back now; otherwise why not (read from the service as
         it is now: a resource changed since vesper left it is never overwritten)."""
 
-    def reverse(self, entry: RemoteEntry) -> None:
-        """The compensating call. Raises when it did not happen."""
+    def reverse(self, entry: RemoteEntry) -> dict[str, Any] | None:
+        """The compensating call. Raises when it did not happen. Returns what it left (its
+        ``etag``), or None when nothing is left (a deleted event)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -623,7 +624,7 @@ class UndoJournal:
             return UndoResult(fresh, reversed=False, reason=fresh.reason)
         reverser = self._reverser(entry.service)
         try:
-            reverser.reverse(entry)  # planned as possible: the reverser exists
+            left = reverser.reverse(entry)  # planned as possible: the reverser exists
         except Exception as error:  # noqa: BLE001 - reported per step, like a file that failed
             reason = f"could not {fresh.action}: " + _reason(
                 error, SERVICE_NAMES.get(entry.service, entry.service)
@@ -634,7 +635,29 @@ class UndoJournal:
             "UPDATE remote_changes SET status = 'reversed', reversed_at = ? WHERE id = ?",
             (self._clock(), entry.id),
         )
+        self._hand_back(entry, left)
         return UndoResult(fresh, reversed=True, reason="")
+
+    def _hand_back(self, entry: RemoteEntry, left: dict[str, Any] | None) -> None:
+        """Taking back a change puts the resource where the change before it on that resource
+        left it, under a new version: that change's row learns the version, so its own undo is
+        not refused as "changed since" by vesper's own reversal (found live, 2026-10-09: an
+        event created, moved, moved back, cancelled and restored could not then be deleted)."""
+        etag = (left or {}).get("etag")
+        if not etag:
+            return
+        row = self._db.execute(
+            "SELECT id, after_state FROM remote_changes WHERE service = ? AND resource = ?"
+            " AND id < ? AND status = 'done' ORDER BY id DESC LIMIT 1",
+            (entry.service, entry.resource, entry.id),
+        ).fetchone()
+        if row is None:
+            return
+        after = json.loads(row["after_state"]) if row["after_state"] else {}
+        after["etag"] = etag
+        self._db.execute(
+            "UPDATE remote_changes SET after_state = ? WHERE id = ?", (json.dumps(after), row["id"])
+        )
 
     def _note_remote(self, entry_id: int, reason: str) -> None:
         self._db.execute("UPDATE remote_changes SET detail = ? WHERE id = ?", (reason, entry_id))

@@ -463,7 +463,10 @@ def _why_unavailable(
     if secrets is not None:
         missing = [name for name in spec.requires_secrets if name not in secrets]
         if missing:
-            return f"it needs {', '.join(missing)}; add it with `vesper secrets set`"
+            from vesper.safety.secrets import how_to_add
+
+            ways = sorted({how_to_add(name).replace(f" {name}", "") for name in missing})
+            return f"it needs {', '.join(missing)}; {'; '.join(ways)}"
     if spec.status is Status.DEGRADED:
         why = f": {degraded}" if degraded else ""
         return f"it is set aside on this machine{why} (`vesper health` checks it again)"

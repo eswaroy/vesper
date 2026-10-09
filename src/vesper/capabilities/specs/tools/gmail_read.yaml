@@ -1,0 +1,75 @@
+# gmail.read — read the newest message the words find in the owner's Gmail (2026-10-09).
+# Read-only (gmail.readonly cannot mark it read). Plain text up to 8,000 characters; CRITICAL
+# values masked and secrets redacted before it is shown or kept; no model sees it.
+id: gmail.read
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Read the newest email in my Gmail that matches what I say
+  examples:
+    - read the latest email from my landlord
+    - read my last email
+    - open the email from the airline about my booking
+    - what does the newest email from someone@example.com say
+    - show me the most recent message in my inbox
+  anti_examples:
+    - search my email for the electricity bill
+    - read this pdf aloud
+    - read the file notes.txt
+    - send an email to someone@example.com saying thanks
+    - how do I read emails offline in gmail
+  needs: [query]
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:read|open|show(?:\s+me)?)\s+(?:me\s+)?(?:the|my)\s+(?:(?:latest|last|newest|most\s+recent|recent)\s+)?(?:e-?mail|mail|message)\b'
+    - regex: '(?i)^\s*what\s+(?:does|did)\s+(?:the|my)\s+(?:(?:latest|last|newest|most\s+recent)\s+)?(?:e-?mail|mail|message)\b.*\bsay\s*\??\s*$'
+
+input_schema:
+  type: object
+  required: [query]
+  properties:
+    query: {type: string, source: mail_read_in_request}
+
+output_schema:
+  type: object
+  required: [id, body, link]
+  properties:
+    id: {type: string, display: hidden}
+    from: {type: string}
+    to: {type: string}
+    subject: {type: string}
+    date: {type: string}
+    body: {type: string, display: paragraph}
+    attachments: {type: array}
+    link: {type: string}
+    note: {type: string}
+
+side_effects: NETWORK  # reads the owner's mailbox; changes nothing there
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.gmail:search_egress
+requires_secrets: [google_client_id, google_client_secret, google_refresh_token]
+max_sensitivity: HIGH
+
+# Measured live 2026-10-09 (AC), the owner's newest message, through the executor: 8 reads,
+# all verified, p50 1,250 ms, slowest 1,436 (p95 = the slowest).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1250
+  latency_ms_p95: 1440
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - mail_message_holds
+
+smoke_test:
+  skip: it reads the owner's live mailbox; checked by hand, counts only (documents/google-integration-decision.md)
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.gmail:read
+  sandbox: false  # in process: the sign-in is read from the vault here, never a child's request file
+  timeout_s: 60

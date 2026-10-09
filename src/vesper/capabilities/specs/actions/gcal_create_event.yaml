@@ -1,0 +1,96 @@
+# gcal.create_event — an event in the owner's live Google Calendar (2026-10-09, the owner's request;
+# documents/google-integration-decision.md). The words are read by rules only (core/eventwords.py):
+# no time without am or pm, no numeric date, attendees only as written email addresses. An event
+# with nobody else on it can be taken back (vesper undo deletes it); inviting anyone makes Google
+# email them, which cannot be unsent: the plan says how many, and the gate then always asks.
+id: gcal.create_event
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Add an event to my Google Calendar at a time I say, inviting only the email addresses I write
+  examples:
+    - add dentist appointment to my google calendar on friday at 10am
+    - put lunch with sam on my calendar tomorrow at 1pm
+    - create a calendar event called quarterly review on 14 october at 11am
+    - schedule a meeting with someone@example.com tomorrow at 3pm
+    - add the school play to my calendar on 20 october at 6pm for two hours
+    - book a call on my calendar for monday at 9am
+  anti_examples:
+    - what's on my calendar today
+    - remind me to call the dentist tomorrow
+    - move my dentist appointment to monday at 2pm
+    - cancel my dentist appointment on friday
+    - add buy milk to my to-do list
+    - how do I share my google calendar with my family
+    - schedule a nightly backup of my documents
+  mood: instruction
+  needs: [title]
+  triggers:
+    # "add/put/schedule ... to/on my (google) calendar"
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:add|put|schedule|book|create|make|set\s+up|block(?:\s+out)?|write|enter|mark|note(?:\s+down)?|jot(?:\s+down)?|pencil(?:\s+in)?)\s+.+\s+(?:to|on|in|into|onto)\s+(?:(?:my|the|our)\s+)?(?:google\s+)?calendar\b'
+    # "create a (google) calendar event called ..."
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:add|create|make|schedule|put|set\s+up|book)\s+(?:(?:an?|new)\s+)*(?:google\s+)?calendar\s+(?:event|entry|appointment)\b'
+    # "schedule a meeting / book an appointment / set up a call ..."
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:schedule|book|set\s+up)\s+(?:(?:an?|the|my)\s+)?(?:\w+\s+){0,2}?(?:meeting|appointment|call|interview|session|catch-?up|sync|event|consultation)\b'
+  anti_triggers:
+    # A reminder or a task is reminders.*, a backup or a job is the trigger bus: never an event.
+    - regex: '(?i)\b(?:reminders?|remind|to-?dos?|todos?|tasks?|backups?|jobs?)\b'
+
+input_schema:
+  type: object
+  required: [title, start]
+  properties:
+    title: {type: string, source: event_title_in_request}
+    start: {type: string, source: event_start_in_request}
+    minutes: {type: integer, default: 0, source: event_minutes_in_request}
+    attendees: {type: array, items: {type: string}, default: [], source: attendees_in_request}
+
+output_schema:
+  type: object
+  required: [done, changed, journal]
+  properties:
+    done: {type: string, display: paragraph}
+    link: {type: string}
+    changed: {type: array, display: hidden}
+    journal: {type: object, display: hidden}
+
+preconditions: []  # the plan checks the name, the time, the addresses and the egress gate
+
+# The level of a reversible change to the owner's own data (here their calendar, through the
+# remote journal). The plan raises it to IRREVERSIBLE, always asking, when anyone is invited.
+side_effects: FILESYSTEM_WRITE
+reversible: true
+confirmation: CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.gcal:event_egress
+requires_secrets: [google_client_id, google_client_secret, google_refresh_token]
+max_sensitivity: HIGH  # the owner's answer: personal is fine in their own account; CRITICAL never
+
+# Measured live 2026-10-09 (on battery), on the owner's calendar with one owner-only test event,
+# through the executor (plan, change, read-back, checks); one run per change: create 1,284 ms;
+# move 2,082 ms (the find and the change); cancel 1,613 and 1,663 ms. The read-only find alone:
+# 943 ms with a new connection, then p50 446 ms (slowest 542) over 5. Too few runs for a true p95:
+# p95 is the slowest change seen, 2,082 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1280
+  latency_ms_p95: 2080
+  runs_local: true
+
+verifier:
+  - gcal_change_as_confirmed
+  - gcal_change_journalled
+
+smoke_test:
+  # Plan only: a create's plan sends nothing (it composes the event and checks the egress gate).
+  params: {title: "vesper health check", start: "2099-01-01T09:00"}
+  plan_only: true
+  expect: {planned: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.gcal:create_event
+  sandbox: false  # an ACTION, in process, reviewed (action-safety); the sign-in from the vault only
+  timeout_s: 60
