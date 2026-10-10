@@ -32,6 +32,10 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
     GET  /api/jobs          the queue     POST /api/jobs/cancel {job}
     GET  /api/triggers      read-only     POST /api/triggers/pause {paused}: the kill switch
     GET  /api/report?name=  vesper cost, usage or metrics, as typed with no options
+    GET  /api/reminders?all=1  vesper reminders [--all]
+    POST /api/reminders/status {number, status}: done, cancelled or open again (reversible)
+    GET  /api/google        vesper google status (names only, never a value) and vesper drafts
+    GET  /api/drafts?number=N  vesper drafts show N (signing in is a command to copy, never a call)
 
 Voice through the page (``api/voice.py``; the audio stays on this machine and is never kept)::
 
@@ -255,8 +259,20 @@ class App:
                               "kind": "failed",
                               "headline": f"error: {type(error).__name__}: {error}"})  # fmt: skip
             return None
-        self.hub.publish({"type": "result", "rid": request_id, **present(outcome, heard=heard)})
+        self.hub.publish({"type": "result", "rid": request_id, **present(outcome, heard=heard),
+                          "undoable": undoable(session, outcome)})  # fmt: skip
         return outcome
+
+
+def undoable(session: Any, outcome: Any) -> bool:
+    """Would ``vesper undo`` find something of this request's? A reversible change it made, in
+    the undo journal (a file, or a change on another service such as a calendar event). Read
+    from the outcome's own trace, never from which capability ran (2026-10-09)."""
+    journal, trace = getattr(session, "journal", None), getattr(outcome, "trace_id", None)
+    if journal is None or not trace:
+        return False
+    entries = [*journal.entries(trace), *getattr(journal, "remote_entries", lambda t: [])(trace)]
+    return any(entry.status == "done" and entry.reversible for entry in entries)
 
 
 def describe(session: Any) -> dict[str, Any]:
@@ -324,6 +340,13 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(*views.why(parse_qs(address.query).get("trace", [""])[0]))
             elif path == "/api/report":
                 self._json(*views.report(parse_qs(address.query).get("name", [""])[0]))
+            elif path == "/api/reminders":
+                every = parse_qs(address.query).get("all", [""])[0] == "1"
+                self._json(*views.reminders(every))
+            elif path == "/api/google":
+                self._json(*views.google())
+            elif path == "/api/drafts":
+                self._json(*views.draft(parse_qs(address.query).get("number", [""])[0]))
             elif path in reads:
                 self._json(*reads[path]())
             elif path in app.static:
@@ -349,6 +372,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                      "/api/undo": views.undo, "/api/jobs/cancel": views.cancel_job,
                      "/api/ask": views.ask, "/api/compare": views.compare,
                      "/api/triggers/pause": views.pause_triggers,
+                     "/api/reminders/status": views.reminder_status,
                      "/api/voice/start": lambda _: voice.start(),
                      "/api/voice/stop": lambda _: voice.stop(),
                      "/api/voice/speak": voice.speak,

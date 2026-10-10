@@ -11,6 +11,8 @@ const VIEWS = {
   models: { title: "Models", open: () => showText("/api/models", "Models") },
   gaps: { title: "Wish list", open: () => showText("/api/gaps", "Wish list") },
   reports: { title: "Reports", open: showReports },
+  reminders: { title: "Reminders", open: () => showReminders(false) },
+  google: { title: "Google", open: showGoogle },
   help: { title: "Help", open: showHelp },
 };
 
@@ -179,6 +181,98 @@ function showReports() {
   add(body, el("p", "sub", "What `vesper cost`, `vesper usage`, `vesper metrics` and `vesper health --list` print:"), row, out);
 }
 
+// ------------------------------------------------------------------ reminders (2026-10-09)
+// `vesper reminders [--all]`: overdue and due first. Done, cancel and reopen are reversible and
+// ask nothing, as the terminal's commands; deleting one for good stays a command to type.
+async function showReminders(every) {
+  const body = state.drawer === "Reminders" ? $("drawer").querySelector(".drawer-body") : drawer("Reminders");
+  const reply = await get(`/api/reminders${every ? "?all=1" : ""}`);
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const items = reply.body.reminders;
+  body.replaceChildren();
+  const toggle = button(every ? "Open ones only" : "Show done and cancelled too", "secondary small", () => showReminders(!every));
+  if (!items.length) {
+    add(body, el("p", "sub", every ? "No reminders." : "Nothing open. Say “remind me to …” or “add a task: …” to keep one."), toggle);
+    return;
+  }
+  const table = el("table", "rows");
+  add(table, add(el("tr"), ...["#", "reminder", "due", "status", ""].map((h) => el("th", null, h))));
+  const set = (number, status) => async () => {
+    const r = await call("/api/reminders/status", { number, status });
+    toast("Reminder", r.ok ? `${r.body.reminder.id} is ${r.body.reminder.status}: ${r.body.reminder.text}` : r.body.error);
+    showReminders(every);
+  };
+  for (const item of items) {
+    const cell = el("td");
+    if (item.status === "open") {
+      add(cell, button("Done", "secondary small", set(item.id, "done")), button("Cancel", "link", set(item.id, "cancelled")));
+    } else {
+      cell.append(button("Reopen", "link", set(item.id, "open")));
+    }
+    const due = item.due ? `${item.due}${item.overdue ? ", overdue" : ""}` : "-";
+    table.append(add(el("tr"), el("td", null, item.id), el("td", "what", item.text),
+      el("td", item.overdue ? "warn" : null, due), el("td", null, item.status), cell));
+  }
+  add(body, table, toggle, el("p", "note", "Deleting a reminder for good stays at a terminal, where it asks first:"),
+    add(el("p", "command-line"), el("code", "command", "vesper reminders delete N"), copyButton("vesper reminders delete N")));
+}
+
+// ------------------------------------------------------------------ google (2026-10-09)
+// `vesper google status` (by name: never a value) and `vesper drafts`. Signing in is never a
+// button: it opens a browser at a terminal you are at, so it is a command to copy. Sending a
+// draft is the typed request "send draft N", through the gate like any other (it always asks).
+async function showGoogle() {
+  const body = drawer("Google");
+  const reply = await get("/api/google");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const g = reply.body;
+  body.replaceChildren();
+  const stored = (yes, name) => `${yes ? "stored" : "missing"} (${name})`;
+  const table = el("table", "rows");
+  add(table,
+    add(el("tr"), el("td", null, "OAuth client id"), el("td", null, stored(g.client_id, "google_client_id"))),
+    add(el("tr"), el("td", null, "OAuth client secret"), el("td", null, stored(g.client_secret, "google_client_secret"))),
+    add(el("tr"), el("td", null, "signed in"), el("td", g.signed_in ? null : "warn", g.signed_in ? (g.since ? `yes, since ${g.since}` : "yes") : "no")));
+  if (g.ends_around) table.append(add(el("tr"), el("td", null, "Google ends it"), el("td", null, `around ${g.ends_around} (the client is in Testing)`)));
+  if (g.signed_in && !g.recorded) table.append(add(el("tr"), el("td", null, "granted"), el("td", null, "not recorded in this vesper home (signing in again records it)")));
+  for (const words of g.granted) table.append(add(el("tr"), el("td", null, "granted"), el("td", null, words)));
+  for (const words of g.missing) table.append(add(el("tr"), el("td", null, "not granted"), el("td", "warn", words)));
+  add(body, table, el("p", "note", g.signed_in
+    ? "To sign in again (when Google ends it, or to add a permission), type this at a terminal:"
+    : "To sign in, type this at a terminal: your browser opens Google's own page."),
+  add(el("p", "command-line"), el("code", "command", g.command), copyButton(g.command)));
+  add(body, el("h3", null, "Drafts kept on this machine:"));
+  if (!g.drafts.length) {
+    body.append(el("p", "sub", "None. Say “draft an email to someone@example.com saying …” to keep one."));
+    return;
+  }
+  const drafts = el("table", "rows");
+  add(drafts, add(el("tr"), ...["#", "to", "subject", "length", ""].map((h) => el("th", null, h))));
+  const text = el("pre", "text", "");
+  text.hidden = true;
+  for (const d of g.drafts) {
+    const cell = add(el("td"),
+      button("Show", "link", async () => {
+        const r = await get(`/api/drafts?number=${d.id}`);
+        text.hidden = false;
+        text.textContent = r.ok
+          ? `Draft ${r.body.draft.id}\nto:      ${r.body.draft.to.join(", ")}\nsubject: ${r.body.draft.subject || "(no subject)"}\n\n${r.body.draft.body}`
+          : r.body.error || "not available";
+      }),
+      button("Send…", "secondary small", () => sendDraft(d.id), "Asks first, as typing “send draft N” does"));
+    drafts.append(add(el("tr"), el("td", null, d.id), el("td", null, d.to.join(", ")),
+      el("td", "what", d.subject || "(no subject)"), el("td", null, `${d.characters} characters`), cell));
+  }
+  add(body, drafts, text, el("p", "note", "Sending is the request “send draft N”: vesper shows the email and always asks first."));
+}
+
+function sendDraft(number) {
+  const words = $("words");
+  words.value = `send draft ${number}`;
+  autosize();
+  $("prompt").requestSubmit(); // the typed request's own path: the gate asks before anything leaves
+}
+
 // ------------------------------------------------------------------ help
 function showHelp() {
   const body = drawer("Help");
@@ -195,6 +289,8 @@ function showHelp() {
       [":models", "which models vesper can use"],
       [":briefing", "what happened since you were last here"],
       [":jobs, :triggers", "long work, and the ambient triggers"],
+      [":reminders", "your reminders and tasks: mark one done, cancel or reopen it"],
+      [":google, :drafts", "the Google sign-in (by name, never a value) and the email drafts kept here"],
       [":ask <question>", "ask a hosted model directly (free tier: nothing private, please)"],
       [":compare <question>", "ask each model the same question, blind, and pick the better answer"],
     ], ([c, d]) => [el("code", null, c), el("span", "desc", `  ${d}`)]),
@@ -216,7 +312,9 @@ function turnActions(turn, view) {
     button("why", "link", () => why(view.trace)),
     button("good", "link", rate(1)),
     button("bad", "link", rate(-1)));
-  if ((view.fields || []).some((f) => f.display === "changes")) add(actions, button("undo", "link", () => undo({ trace: view.trace })));
+  // A change the undo journal holds (a file, or an event on another service): the server reads it
+  // from the request's own trace (`undoable`); a "changes" field is the older sign of the same.
+  if (view.undoable || (view.fields || []).some((f) => f.display === "changes")) add(actions, button("undo", "link", () => undo({ trace: view.trace })));
   turn.meta.append(actions);
   state.lastTrace = view.trace;
 }
@@ -251,6 +349,9 @@ function colonCommand(line) {
     case "briefing": return VIEWS.briefing.open();
     case "jobs": return VIEWS.jobs.open();
     case "triggers": return VIEWS.triggers.open();
+    case "reminders": return showReminders(arg.toLowerCase() === "all");
+    case "google":
+    case "drafts": return VIEWS.google.open();
     case "help": return VIEWS.help.open();
     case "ask":
     case "compare":
