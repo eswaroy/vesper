@@ -396,6 +396,17 @@ def interpret(
         why = call.refused or (result.error if result is not None else "no model answered")
         return Interpretation("none", call=call, duration_ms=elapsed, notes=(str(why),))
     parsed: Interpretation = result.value
+    if parsed.kind in ("wish", "chat"):
+        # Never a model's denial of something vesper has (core/missing.py; found live
+        # 2026-10-10: "I cannot send emails yet", with gmail.send held back for no address).
+        from vesper.core import missing
+
+        held = missing.denial_replaced(parsed.reply, text, resolution)
+        if held is not None:
+            return Interpretation("chat", reply=missing.reply(held), call=call,
+                                  duration_ms=elapsed,
+                                  notes=(f"rule: missing {held.id} (a model's denial "
+                                         "replaced)",))  # fmt: skip
     if parsed.kind in DISPATCHING and result.config is not None and result.config.tier is LOCAL:
         # Measured 2026-10-03 on the golden set: the local 2B model as the interpreter made 13
         # wrong dispatches in 74 readings (Gemini: 0; "post to mastodon" chose Bluesky). Its

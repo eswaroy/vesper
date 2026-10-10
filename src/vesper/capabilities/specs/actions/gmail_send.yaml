@@ -5,7 +5,7 @@
 # a draft kept on this machine ("send draft 3"). The plan checks them at the HIGH ceiling and
 # reads the owner's own address for the From line; apply sends once and reads it back from Sent.
 id: gmail.send
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 
@@ -28,6 +28,11 @@ intent:
   triggers:
     - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:send|e-?mail|mail)\s+(?:(?:an?|the)\s+)?(?:(?:e-?mail|mail|message|note)\s+)?(?:to\s+)?[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.'
     - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?send\s+(?:the\s+|my\s+|that\s+)?(?:(?:last|latest)\s+)?draft\b'
+    # 1.1.0 (2026-10-10, the owner's spoken requests): to myself ("email me ...", "send an email
+    # to myself ..."), and an address as speech-to-text writes it ("... at the rate gmail.com",
+    # "... at gmail dot com"). intent.needs still reads a real recipient first.
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:send|e-?mail|mail)\s+(?:(?:an?|the)\s+)?(?:(?:e-?mail|mail|message|note)\s+)?(?:to\s+)?(?:me|myself)\b'
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:send|e-?mail|mail)\s+(?:(?:an?|the)\s+)?(?:(?:e-?mail|mail|message|note)\s+)?(?:to\s+)?(?:[A-Za-z0-9._%+-]+\s+){1,4}?at\s+(?:the\s*rate\b|(?:the\s*rate|therate|thereat)?[A-Za-z0-9-]+\s*(?:\.|\s+dot\s+)\s*(?:com|in|net|org|co|edu|io|me)\b)'
 
 input_schema:
   type: object
