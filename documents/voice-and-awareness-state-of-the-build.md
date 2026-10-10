@@ -1,0 +1,148 @@
+# Voice and awareness — state of the build
+
+*The running handover for branch `voice-and-awareness`, started 2026-10-10 (checked against
+the system clock) from `origin/main` at `a05b99e` (the merge of `assistant-capabilities`, pull
+request 37), in its own git worktree, the sibling folder `../vesper-voice-awareness`. The owner's
+written brief has three parts: voice stops listening mid-sentence (3.1), the wake word on the
+web page (3.2: its decision record is decision 11 of `documents/ui-frontend-decision.md`, with
+the owner's yes of 2026-10-10, committed with its code), and trigger control and self-knowledge
+in words (3.3: recorded in `documents/capability-expansion.md` when built).*
+
+## 1. State
+
+| Deliverable | State | Commit |
+|---|---|---|
+| 3.1 Where a spoken request ends (both voice paths) | done | (this commit) |
+| 3.2 The wake word on the page | next | |
+| 3.3 Trigger control, self-knowledge, the views in words | after 3.2 | |
+
+## 2. Baseline, before any code (2026-10-10, on battery)
+
+| Check | Result |
+|---|---|
+| `pytest -q` | **3454 passed, 1 failed, 4 skipped** (opt-in), 467 s. The failure is the worktree-only `test_tool_env_diagnose_error.py::...[! [rejected] ...]` (`.git` is a file in a worktree; `documents/local-models-state-of-the-build.md`, section 7) |
+| `ruff check .` | all passed |
+| `vesper capabilities check` | 62 specs valid |
+| `vesper triggers check` | 7 trigger specs: 6 active, 1 planned; valid |
+| `vesper voice check` | all 8 pinned voice files in place and matching; 22 input devices |
+
+## 3. How this branch is worked on
+
+In its own worktree, set up as `../vesper-assistant` was: a three-line `.venv` whose `.pth` puts
+this worktree's `src` first and chains the main `.venv`'s packages (so the sandbox's `python -I`
+child runs this branch's code), and `tools/` and `models/` as junctions to the main tree's.
+Live checks run against a scratch `VESPER_HOME` made per run in the session's scratchpad (with
+`tools/` and `tests/` as junctions), never the owner's `data/`; browsers only headless, with a
+throwaway profile named by the nanosecond. Evidence read from the owner's real trace store is
+content-free: counts of a fixed list of function words at a request's end, never a request's
+words. No other session held these files: the `ui-polish` worktree is gone and that branch is
+merged; three idle peer sessions were seen and none was working here.
+
+## 4. Deliverables as built
+
+### 4.1 Where a spoken request ends (2026-10-10)
+
+**What the owner saw**: voice stops listening mid-sentence.
+
+**Reproduced before anything was changed**, three ways:
+
+- **On the owner's own use** (the real trace store, counts only): of the spoken requests, 8 of
+  154 through `vesper voice` (5.2%) and 2 of 46 through the page (4.3%) end on a word an English
+  sentence cannot end on (an article, a preposition, a conjunction, a possessive, "um"); **0 of
+  241 typed live requests** do, and 55 of 4,191 imported questions (1.3%). None of those ten did
+  anything useful: 4 went to the wish list, 4 were answered by a model as fragments, 1 was
+  declined. Four of the eight native ones were followed within 20 s by another spoken request
+  with new words: the rest of the sentence, run as a second task.
+- **Through the real code and the real Whisper** (SAPI speech, each request in two halves with
+  a pause of known length between, frames fed to `core/conversation.Conversation`): a pause of
+  800 ms or more split every request in two ("Remind me to call the..." and "Dentist tomorrow
+  at 9."); 600 ms or less kept them whole.
+- **Live on the page** (headless Chrome, its fake microphone playing one sentence with a 1 s
+  pause, the real `vesper ui` on a scratch home): heard as "Find a research paper about." and
+  "Attention is all you need.", two requests, each answered "I need more to go on". Every one of
+  the page's 188 requests went to 127.0.0.1; no JavaScript exception.
+
+**Why, from the code.** Both paths end an awake utterance in one place, `core/voice.utterance`:
+800 ms of blocks under the speech level after speech, a constant chosen with the first voice
+loop and never measured (handover 4.8 of Phase 4 states it as a design choice). The page runs
+the same `Conversation` on the server, so the cause is shared. The native path has two more of
+its own: asleep, a phrase ends after **560 ms** (`END_GAP_MS`), so "hey vesper, find a paper
+[pause] about ..." was cut sooner still; and vesper says "On it." the moment a task is taken,
+and the microphone is muted while it speaks and for 0.35 s after, so the first second of the
+rest of a cut sentence was thrown away too (found while reproducing: offline, with the frames
+arriving faster than real time, the whole second half vanished). The owner's tuned speech level
+is 60, the lowest tuning allows: a quiet microphone, on which soft syllables count as quiet.
+
+**What changed** (`core/voice.py`, `core/conversation.py`):
+
+- **Words that end unfinished wait for the rest** (`unfinished`, `UNFINISHED_WORDS`,
+  `hold_for_more`): when the words heard end on an article, a conjunction, a preposition, a
+  possessive, "if/because/unless", a filler, or trail off as Whisper writes it ("and..."),
+  vesper keeps listening for up to `HOLD_MS` more quiet; what is said next is joined to the
+  audio, pause included, and the whole is transcribed once more (Whisper hears a sentence
+  better than its pieces). The word list is the owner's own data (above); left out on purpose
+  because requests do end on them: "it", "this", "that", "you", "her", "do", "is", "please". A
+  control phrase ("go on" ends on "on"), an acknowledgement and the answer to a question asked
+  are never held. At most two holds; the cap still applies.
+- **The end of a request** (`END_SILENCE_MS`): see the measurement below.
+- **Asleep, once the wake word has fired**, the phrase ends as an awake utterance does, and a
+  request after "vesper" that ends unfinished waits for its rest.
+- **The cap** goes from 12 s to 15 s (`MAX_UTTERANCE_MS`, and the asleep phrase with it): the
+  longest spoken golden request is 8.2 s at SAPI's pace (20 words; p99 7.2 s over 320), and a
+  held pause adds up to about 3.4 s, so 12 s would have traded a cut at a pause for a cut at the
+  cap.
+- **Traced** (invariant 1): every spoken request's row carries `decision_detail.heard`: its
+  length, its pauses (count and longest), whether it was held and joined, and the
+  transcription's confidence. Numbers only, never audio; only for the spoken entry points
+  (`voice`, `ui_voice`). From now on the owner's own pauses are measurable from their traces.
+
+**Measured** with `vesper voice bench --pauses` (`eval/endpoint_bench.py`, new). Windows' SAPI
+voice reads 80 spoken golden requests in two halves, with a pause between them drawn from
+published conversation data: within-speaker pauses in two Map Task corpora, median 580-640 ms,
+28-31% over one second (Heldner & Edlund 2010, *Journal of Phonetics* 38, Table 7 and section
+4.3), fitted as a log-normal with median 610 ms and 29% over 1 s. The real `Conversation` and
+Whisper decide where each request ends. The pause falls either at any word boundary, or right
+after a word a sentence cannot end on, where speakers characteristically stop to think (Clark &
+Wasow 1998). Every request is also said whole. On battery; **synthetic speech, an upper bound**.
+Two full runs gave identical counts.
+
+| End quiet | Hold | Pause anywhere: heard whole | Pause at a hesitation: heard whole | Unpaused: whole, held | Quiet waited p50 / p95 |
+|---|---|---|---|---|---|
+| 800 ms (before) | none | 57/80 (71.2%) | 54/80 (67.5%) | 80/80, 0 | 800 / 880 ms |
+| 1000 ms | none | 64/80 (80.0%) | 63/80 (78.8%) | 80/80, 0 | 1,040 / 1,120 ms |
+| 1200 ms | none | 68/80 (85.0%) | 70/80 (87.5%) | 80/80, 0 | 1,200 / 1,280 ms |
+| 800 ms | 2.4 s | 63/80 (78.8%) | 75/80 (93.8%) | 80/80, 0 | 800 / 880 ms |
+| **1000 ms (chosen)** | **2.4 s** | **69/80 (86.2%)** | **76/80 (95.0%)** | 80/80, 0 | 1,040 / 1,120 ms |
+| 1200 ms | 2.4 s | 72/80 (90.0%) | 78/80 (97.5%) | 80/80, 0 | 1,200 / 1,280 ms |
+
+Transcription after the quiet: p50 0.64-0.82 s, p95 0.78-1.71 s at every setting. The setting
+does not change it; the spread is battery and load.
+
+**The decision (mine, under the owner's delegation), and the turn-taking cost**: 1000 ms with the
+hold. Compared with before, it hears 86.2% of paused requests whole instead of 71.2% when the
+pause falls anywhere, and 95.0% instead of 67.5% at a hesitation. The cost is **240 ms more quiet
+before every finished request** (1000 ms is 13 blocks of 80 ms, so 1,040 ms in practice). 1200 ms
+would add 3.8 and 2.5 points more for 400 ms on every turn. The hold costs a finished request
+nothing unless its words end unfinished: 0 of 80 unpaused golden requests were held, 0 of 241
+typed live requests end that way, and 55 of 4,191 imported questions (1.3%) do; such a request
+waits up to 2.4 s more. By pause length, at the chosen setting: under 800 ms, all 112 whole;
+800-1,200 ms, 19 of 24; 1.2-2 s, 10 of 18; 2-3 s, 3 of 5.
+
+**What it does not fix, on purpose or not yet:**
+
+- A pause of more than a second after words that *look* finished ("open the report [pause] in
+  my downloads folder") still splits: 11 of 80 with the pause anywhere. Waiting longer on every
+  turn is the only rule-based fix, and it costs every request.
+- After such a split, `vesper voice` still says "On it." and mutes the microphone while it
+  speaks, so the start of the rest is lost. The page mutes only while "Speak replies" is on.
+  Listening during vesper's own speech is the barge-in decision declined on 2026-10-03, gated on
+  the owner's live measurement.
+- The owner's own pauses are not measured; synthetic pauses stand in for them. From this commit,
+  every spoken request records its longest pause and whether it was held
+  (`decision_detail.heard`), so a later choice can be fitted to the owner's real voice.
+- Whether the browser's capture is quieter than the native one, with gain control off, and so
+  splits sooner on the owner's quiet microphone: that needs the real microphone, so it is the
+  owner's to measure.
+
+**Tests**: `tests/test_voice_endpoint.py` (new), plus `test_request_path.py` (the trace),
+`test_cli_voice.py` and `test_voice.py` updated.
