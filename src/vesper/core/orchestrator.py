@@ -843,6 +843,7 @@ def run_request(
     facts: Any = None,
     conversations: Any = None,
     model: str | None = None,
+    heard: dict[str, Any] | None = None,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
 
@@ -899,6 +900,11 @@ def run_request(
     pick is that one model with no fallback, never explored or shadowed, never served from or
     into the answer cache; the egress gate still decides what may leave; offline, a hosted pick
     is refused. ``decision_detail.model_choice`` records it.
+
+    ``heard`` (2026-10-10, a spoken request only: ``safety/confirm.HEARD_ENTRY_POINTS``): how its
+    words were cut from the sound (``core/voice.Endpoint``: length, pauses, whether listening
+    went on after unfinished words, the transcription's confidence), numbers only, never audio.
+    ``decision_detail.heard`` records it; it changes nothing about the decision.
     """
     if deliver_to is not None and journal is None:
         raise ValueError("delivering files needs the undo journal: every copy must be undoable")
@@ -1083,6 +1089,11 @@ def run_request(
     }
     if preset is not None:
         record.decision_detail["trigger"] = dict(preset.detail)
+    if heard is not None:
+        from vesper.safety.confirm import HEARD_ENTRY_POINTS
+
+        if entry_point in HEARD_ENTRY_POINTS:
+            record.decision_detail["heard"] = dict(heard)
     if offline:
         record.decision_detail["offline"] = offline_why
         if answerer is not None:
