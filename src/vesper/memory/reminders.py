@@ -312,11 +312,14 @@ _REMIND_ME = re.compile(
     _ASK + r"remind\s+me\s+(?P<before>[^\n]{0,40}?)\b(?:to|about|that|of)\s+(?P<body>.+?)" + _END,
     re.IGNORECASE | re.DOTALL,
 )
-# "add a task: X", "add a todo to X", "set a reminder for X", "create a reminder to X"
+# "add a task: X", "add a todo to X", "set a reminder for X", "create a reminder to X". A time
+# may stand before the noun or between it and the connector ("set a 7am reminder to X", "set a
+# reminder at 7am today that X": found live 2026-10-10, spoken). As with "remind me ... to",
+# what stands there must all be a time, or the next pattern is tried.
 _ADD_A_TASK = re.compile(
     _ASK + r"(?:add|create|make|set|put|new)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:new\s+)?"
-    r"(?:task|to-?do|todo|reminder)(?:\s+item)?\s*(?::|-|\bto\b|\bfor\b|\babout\b|\bthat\b)\s*"
-    r"(?P<body>.+?)" + _END,
+    r"(?P<pre>[^\n]{0,24}?)(?:task|to-?do|todo|reminder)(?:\s+item)?(?P<before>[^\n]{0,40}?)\s*"
+    r"(?::|-|\bto\b|\bfor\b|\babout\b|\bthat\b)\s*(?P<body>.+?)" + _END,
     re.IGNORECASE | re.DOTALL,
 )
 # "add X to my to-do list", "put X on my task list"
@@ -370,10 +373,21 @@ def asked(request: str, now: datetime | None = None) -> Asked | None:
         match = pattern.match(request)
         if match is None:
             continue
+        parts = match.groupdict()
+        lead = " ".join(f"{parts.get('pre') or ''} {parts.get('before') or ''}".split())
+        if lead:
+            leading = read_due(lead, now)
+            if leading.due is None or without(lead, leading.spans):
+                continue  # "make a task list for me": what stands there is not a time
         body = match.group("body")
-        after = match.groupdict().get("after") or ""
-        reading = read_due(f"{body} {after}", now)
-        body_spans = [(s, e) for s, e in reading.spans if e <= len(body)]
+        after = parts.get("after") or ""
+        offset = len(lead) + 1 if lead else 0
+        reading = read_due(f"{lead} {body} {after}" if lead else f"{body} {after}", now)
+        body_spans = [
+            (s - offset, e - offset)
+            for s, e in reading.spans
+            if s >= offset and e - offset <= len(body)
+        ]
         return _asked(without(body, body_spans), reading)
     return None
 
