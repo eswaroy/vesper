@@ -506,6 +506,23 @@ _EDIT_LEAD = re.compile(
     re.IGNORECASE,
 )
 _HAS_PATH = re.compile(rf"[A-Za-z]:[\\/]|\b[\w-]+\.(?:{_EXTENSIONS})\b")
+# v5 (2026-10-10, the capability audit): a request that opens like a request for text but says
+# where the result goes is an instruction to put it there: the words given ("saying ...", or
+# quoted) and a file to write them into; "give report.pdf a proper name"; "as a powerpoint";
+# docs for this project. Measured on the spec examples: such requests never reached the
+# capabilities that do them (fs.write_text, docx.append_text, pdf.index_and_rename,
+# pptx.create_from_markdown, project.scaffold_docs). Raises a mood, never a level.
+_TEXT_CREATE = re.compile(r"^(?:write|generate|give|draft|compose|prepare|create|put)\b", re.I)
+_TEXT_DESTINATION = re.compile(
+    rf"(?:\"[^\"]+\"|“[^”]+”|\bsaying\b|\bthat\s+says\b)[^\n]*?\b(?:into|onto|to|in|at\s+the\s+"
+    rf"(?:end|start|top|bottom)\s+of)\s+(?:(?:a|the|my|this|that)\s+)?(?:new\s+)?(?:file\s+)?"
+    rf"(?:called\s+|named\s+)?(?:[A-Za-z]:[\\/]\S*|[\w-]+\.(?:{_EXTENSIONS})\b)"
+    rf"|^give\s+[\w-]+\.(?:{_EXTENSIONS})\s+(?:a|an|the)\b"
+    r"|\bas\s+an?\s+(?:powerpoint|presentation|slide\s*deck|deck|word\s+document|docx|pptx)\b"
+    r"|\b(?:docs|documentation|readme|architecture\s+doc(?:ument)?)\b[^\n]*?\bfor\s+(?:this|the"
+    r"|my)\s+(?:project|repo|repository|codebase|code\s*base)\b",
+    re.IGNORECASE,
+)
 # Verbs whose base form starts an instruction. A clause that begins with one after a
 # comma, "and" or "then" is a new instruction, whatever the sentence began as.
 _ACT_VERBS = (
@@ -579,6 +596,8 @@ def _mood(clause: str) -> tuple[Mood, bool]:
         return Mood.TEXT, False  # "replace X in the above code", "remove it from the list"
     if _ACT_LEAD.match(head):
         return Mood.INSTRUCTION, False
+    if _TEXT_CREATE.match(head) and _TEXT_DESTINATION.search(head):
+        return Mood.INSTRUCTION, False  # v5: "write 'X' into todo.txt", "... as a powerpoint"
     if _TEXT_LEAD.match(head):
         return Mood.TEXT, False
     if _HOW.search(head):
@@ -622,7 +641,8 @@ RULES_VERSION = hashlib.sha256(
             p.pattern
             for p in (_FENCED, _BLOCK_START, _PASTED_LINE, _PAREN, _CODE_MARK, _URL, _QUIZ,
                       _SENTENCE, _FILLER, _POLITE, _DESIRE, _INTERROGATIVE, _REPORT, _TEXT_LEAD,
-                      _TEXT_OBJECT, _EDIT_LEAD, _HAS_PATH, _ACT_LEAD, _CLAUSE, _HOW)
+                      _TEXT_OBJECT, _EDIT_LEAD, _HAS_PATH, _ACT_LEAD, _CLAUSE, _HOW,
+                      _TEXT_CREATE, _TEXT_DESTINATION)
         ]
         + [f"{mood}:{sorted(levels)}" for mood, levels in _COUNTED.items()]
         + [f"text kinds:{sorted(_TEXT_KINDS)}"]

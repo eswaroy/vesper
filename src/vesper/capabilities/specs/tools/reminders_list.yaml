@@ -2,7 +2,7 @@
 # owner's request). Reads vesper's own store only; with nothing kept, an empty list. Not the
 # calendar (calendar.agenda reads .ics files; gcal.* is Google Calendar), not the facts memory.
 id: reminders.list
-version: 1.0.0
+version: 1.1.0  # 1.1.0 (2026-10-10): "can you show my to-do list" is a listing
 class: TOOL
 status: ACTIVE
 
@@ -26,7 +26,7 @@ intent:
     - write a simple app that keeps a list of chores
     - make me a packing checklist for a trip
   triggers:
-    - regex: '(?i)^\s*(?:what|which|show|list|read|tell)\b[^\n]{0,30}\b(?:my|the)\s+(?:open\s+|pending\s+|overdue\s+|done\s+|remaining\s+)?(?:reminders|to-?do\s+list|todo\s+list|task\s+list|tasks|to-?dos|todos)\b'
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:what|which|show|list|read|tell)\b[^\n]{0,30}\b(?:my|the)\s+(?:open\s+|pending\s+|overdue\s+|done\s+|remaining\s+)?(?:reminders|to-?do\s+list|todo\s+list|task\s+list|tasks|to-?dos|todos)\b'
   anti_triggers:
     # Making, finishing or dropping one is not listing them.
     - regex: '(?i)\b(?:remind\s+me|add|create|set|put|mark|complete|finish|tick|cancel|delete|remove|drop)\b'
@@ -36,8 +36,9 @@ intent:
     # reached this at 0.852 by meaning alone.
     - regex: '(?i)\b(?:write|build|code|implement|design|make|draft|generate|give\s+me|plan)\b'
     - regex: '(?i)\b(?:app|application|program|script|code|template|checklist|spreadsheet)\b'
-    # About what vesper can do, not the owner's list.
-    - regex: '(?i)\b(?:can|could)\s+you\b'
+    # About what vesper can do, not the owner's list ("can you keep a to-do list?"). 1.1.0
+    # (audit 2026-10-10): only those forms; "can you show my to-do list" asks for the list.
+    - regex: '(?i)\b(?:can|could)\s+you\s+(?:also\s+)?(?:keep|make|manage|handle|track|do|set\s+up|create|maintain|support)\b'
 
 input_schema:
   type: object
