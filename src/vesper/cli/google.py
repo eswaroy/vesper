@@ -23,11 +23,7 @@ from vesper.cli.console import tolerant_stdout
 
 EXIT_REFUSED = 1
 EXIT_NEEDS_INPUT = 2
-_WHAT = {
-    "https://www.googleapis.com/auth/calendar.events": "calendar events: read, add, change, delete",
-    "https://www.googleapis.com/auth/gmail.readonly": "Gmail: read and search",
-    "https://www.googleapis.com/auth/gmail.send": "Gmail: send",
-}  # fmt: skip
+_WHAT: dict[str, str] = {}  # filled from google.SCOPE_WORDS on first use
 
 
 def register(subparsers: Any) -> None:
@@ -77,6 +73,7 @@ def _auth(args: argparse.Namespace) -> int:
     tolerant_stdout()
     from vesper.capabilities.tools import google
 
+    _WHAT.update(google.SCOPE_WORDS)
     if not _interactive():
         print("vesper google auth signs in to your Google account, so it runs only when you "
               "type it at a terminal. Nothing was done.")  # fmt: skip
@@ -146,6 +143,7 @@ def _status(args: argparse.Namespace) -> int:
     tolerant_stdout()
     from vesper.capabilities.tools import google
 
+    _WHAT.update(google.SCOPE_WORDS)
     vault = _vault()
     found = google.status(vault)
     yes = {True: "stored", False: "missing"}
@@ -159,9 +157,13 @@ def _status(args: argparse.Namespace) -> int:
         ends = found["signed_in_at"] + google.TESTING_DAYS * 86_400
         print(f"  since                {_when(found['signed_in_at'])}; while the client is in "
               f"Testing, Google ends it around {_when(ends)}")  # fmt: skip
+    if not found["recorded"]:
+        print("  granted              not recorded in this vesper home (--check asks Google "
+              "whether the sign-in works;\n                       `vesper google auth` records "
+              "what it grants)")  # fmt: skip
     for scope in found["scopes"]:
         print(f"  granted              {_WHAT.get(scope, scope)}")
-    for scope in found["missing"]:
+    for scope in found["missing"] if found["recorded"] else []:
         print(f"  not granted          {_WHAT.get(scope, scope)}")
     if getattr(args, "check", False):
         try:

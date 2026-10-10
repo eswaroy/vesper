@@ -335,6 +335,7 @@ def test_status_names_what_is_stored_and_never_a_value(vault, tmp_path):
     found = google.status(signed_in(vault), grant_file=tmp_path / "none.json")
     assert found["client_id"] and found["client_secret"] and found["signed_in"]
     assert found["missing"] == list(google.SCOPES)  # nothing granted on record
+    assert found["recorded"] is False  # ...which the command and the page say as unknown
     assert all(value not in json.dumps(found) for value in (CLIENT_ID, CLIENT_SECRET, REFRESH))
 
 
@@ -359,6 +360,12 @@ def test_vesper_google_status_prints_names_never_values(monkeypatch, capsys, vau
     out = capsys.readouterr().out
     assert "google_client_id" in out and "signed in            yes" in out
     assert all(value not in out for value in (CLIENT_ID, CLIENT_SECRET, REFRESH))
+    # No grant record in this home: unknown, never "not granted" (found live, 2026-10-10).
+    assert "not recorded in this vesper home" in out and "not granted" not in out
+    google._write_grant(google.Grant(google.SCOPES[:1], 1_760_000_000.0))  # noqa: SLF001
+    assert main(["google", "status"]) == 0
+    out = capsys.readouterr().out
+    assert "not recorded" not in out and out.count("not granted") == 2
 
 
 def test_the_redactor_masks_googles_token_shapes_wherever_they_turn_up():
