@@ -12,8 +12,8 @@ in words (3.3: recorded in `documents/capability-expansion.md` when built).*
 
 | Deliverable | State | Commit |
 |---|---|---|
-| 3.1 Where a spoken request ends (both voice paths) | done | (this commit) |
-| 3.2 The wake word on the page | next | |
+| 3.1 Where a spoken request ends (both voice paths) | done | `ccf539d` |
+| 3.2 The wake word on the page | done | (this commit) |
 | 3.3 Trigger control, self-knowledge, the views in words | after 3.2 | |
 
 ## 2. Baseline, before any code (2026-10-10, on battery)
@@ -146,3 +146,56 @@ waits up to 2.4 s more. By pause length, at the chosen setting: under 800 ms, al
 
 **Tests**: `tests/test_voice_endpoint.py` (new), plus `test_request_path.py` (the trace),
 `test_cli_voice.py` and `test_voice.py` updated.
+
+### 4.2 The wake word on the page (2026-10-10)
+
+**What the owner asked for, and why it needed a yes**: the same "vesper" / "hey vesper" wake
+word on the page that `vesper voice` has. The page had been built with the click as the wake
+word, so that its microphone captured audio only after an explicit click. A wake word needs the
+microphone live before anyone speaks, so this reverses a privacy choice. **Asked before any code
+(2026-10-10), in the decision record's words**:
+
+- **Continuous listening, as `vesper voice` does it (the wake-word model and spotting): yes.**
+- **The switch is off again on every page load: yes.**
+
+The record is decision 11 of `documents/ui-frontend-decision.md`, and it holds the full
+measurement table.
+
+**Confirmed before building**: the page had no wake word at all. `api/voice.NoWakeWord` scored
+every block 0, and `PageConversation._asleep` closed the microphone.
+
+**What changed** (`api/voice.py`, `static/voice.js`, `index.html`, `style.css`, one check in
+`core/conversation.py`):
+
+- **The switch, "Listen for hey vesper"**, sits in the prompt's options. It is shown only where
+  the pinned wake-word files are in place (`ready(wake=True)`, `describe()["wake"]`), and it is
+  never restored from storage. On, it calls `POST /api/voice/wake {on: true}`, and the server
+  starts the conversation asleep, in the state "standby".
+- **Server-side, the native pipeline.** `PageConversation` with `wake_mode` set runs
+  `Conversation._asleep` itself, scoring each block with `core/voice.WakeWord`: pins checked,
+  automatic gain, the owner's tuned threshold, spotting. Going to sleep goes back to standby
+  instead of closing the microphone. The models load the first time the switch is turned on, and
+  a conversation already running is given them then (`_arm`). No wake-word code runs in the
+  browser.
+- **The page shows standby as live**: the mic button glows, and its tooltip says it is
+  listening for "hey vesper". The button wakes vesper at once from standby; pressed while
+  listening, it turns everything off and unticks the switch. The browser's own recording
+  indicator shows throughout.
+- **A page that stops posting audio is taken as gone after 15 s** (`STALE_S`). Found while
+  reading the code: a closed tab had left the server's conversation waiting forever.
+
+**Measured**: decision 11's table. 18/18 wakes and 0 false wakes in 12.7 minutes through the
+page, with the highest score on that audio 0.004 against the owner's 0.15. Standby costs
+`vesper ui` 9-14% of one core in a quiet room, and about 1.4 cores while people talk nearby
+(spotting). Battery and Chrome's share could not be resolved. All synthetic, through the page's
+real capture path.
+
+**For the owner to try** (the real microphone and room, which no session here should run without
+them): start `vesper ui`, tick "Listen for hey vesper" in the prompt's options, and say "hey
+vesper" from where you usually sit. Every spoken request's row now records how it was heard
+(`decision_detail.heard`), and `vesper voice tune` stays the way to re-measure the threshold.
+
+**Tests**: `tests/test_ui_voice.py` gains 8 tests: the wake word wakes it, talk not for vesper
+wakes nothing, sleep returns to standby with the microphone live, the button wakes and the switch
+turns the microphone off, the switch arms a running conversation, a silent page is taken as gone,
+missing models are explained, and the switch is never remembered.
