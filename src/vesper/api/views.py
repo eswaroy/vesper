@@ -377,3 +377,94 @@ class Views:
         else:
             store.resume()
         return 200, {"paused": store.paused()}
+
+    # ------------------------------------------------------------ reminders (2026-10-09)
+    def reminders(self, include_closed: bool = False) -> tuple[int, dict[str, Any]]:
+        """``vesper reminders [--all]``: overdue and due first, each with its number."""
+        from datetime import datetime
+
+        from vesper.cli import reminders as reminders_cli
+        from vesper.memory.reminders import ordered
+
+        store = reminders_cli.open_reminders()
+        if store is None:
+            return 200, {"reminders": []}
+        with store:
+            kept = store.all()
+        now = datetime.now()
+        shown = kept if include_closed else [r for r in kept if r.status == "open"]
+        return 200, {"reminders": [r.as_item(now) for r in ordered(shown, now)]}
+
+    def reminder_status(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """Done, cancelled, or open again: reversible, exactly as ``vesper reminders done N``,
+        ``cancel N`` and ``reopen N`` (which ask nothing). Deleting one for good stays at a
+        terminal (``vesper reminders delete N`` asks first)."""
+        from datetime import datetime
+
+        from vesper.cli import reminders as reminders_cli
+
+        number, status = body.get("number"), body.get("status")
+        if isinstance(number, bool) or not isinstance(number, int) or number < 1:
+            return 400, {"error": "a reminder's number is 1 or more, as in the list"}
+        if status not in ("done", "cancelled", "open"):
+            return 400, {"error": "a reminder is done, cancelled or open"}
+        store = reminders_cli.open_reminders()
+        if store is None:
+            return 404, {"error": "there are no reminders"}
+        with store:
+            found = store.get(number)
+            if found is None:
+                return 404, {"error": f"there is no reminder {number}"}
+            already = found.status == status
+            changed = found if already else store.set_status(number, status)
+        return 200, {"reminder": changed.as_item(datetime.now()), "already": already}
+
+    # ------------------------------------------------------------ google (2026-10-09)
+    def google(self) -> tuple[int, dict[str, Any]]:
+        """``vesper google status`` (what is stored, **by name, never a value**; what Google
+        granted; no network) and ``vesper drafts`` (the drafts kept on this machine). Signing in
+        is never a button: the page shows the command to type at a terminal."""
+        from vesper.capabilities.tools import google
+        from vesper.cli import drafts as drafts_cli
+        from vesper.cli import secrets as secrets_cli
+
+        found = google.status(self.session.vault or secrets_cli.vault_factory())
+        ends = None
+        if found["signed_in"] and found["signed_in_at"]:
+            ends = time.strftime(
+                "%a %d %b %Y, %H:%M",
+                time.localtime(found["signed_in_at"] + google.TESTING_DAYS * 86_400),
+            )
+        return 200, {
+            "client_id": found["client_id"],
+            "client_secret": found["client_secret"],
+            "signed_in": found["signed_in"],
+            "since": (
+                time.strftime("%a %d %b %Y, %H:%M", time.localtime(found["signed_in_at"]))
+                if found["signed_in_at"]
+                else None
+            ),  # fmt: skip
+            "ends_around": ends,
+            "recorded": found["recorded"],  # false: what Google granted is unknown here
+            "granted": [google.SCOPE_WORDS.get(s, s) for s in found["scopes"]],
+            "missing": [google.SCOPE_WORDS.get(s, s) for s in found["missing"]]
+            if found["signed_in"] and found["recorded"]
+            else [],
+            "command": "vesper google auth",
+            "drafts": drafts_cli.listing(),
+        }
+
+    def draft(self, number: str) -> tuple[int, dict[str, Any]]:
+        """``vesper drafts show N``: one draft in full, the owner's own words, on this machine."""
+        from vesper.cli import drafts as drafts_cli
+
+        if not number.isdigit():
+            return 400, {"error": "a draft's number is 1 or more, as in the list"}
+        store = drafts_cli.open_drafts()
+        found = None
+        if store is not None:
+            with store:
+                found = store.get(int(number))
+        if found is None:
+            return 404, {"error": f"there is no draft {number}"}
+        return 200, {"draft": {**found.as_item(), "body": found.body}}

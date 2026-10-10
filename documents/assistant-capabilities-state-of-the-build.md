@@ -17,8 +17,8 @@ this work exists and what it does not do: `documents/capability-expansion.md` (i
 | 3. The shared Google sign-in, and remote undo | done | `482f961` |
 | 4. `gcal.create_event`, `.move_event`, `.cancel_event` | done | `e95a661` |
 | 5. `gmail.search`, `.read`, `.draft`, `.send` | done | `baeffc9` |
-| 6. The recall fix (`core/past.py`'s cues) | done | (this commit) |
-| 7. The new capabilities on the web page (the owner's request of 2026-10-09) | next | |
+| 6. The recall fix (`core/past.py`'s cues) | done | `f954eab` |
+| 7. The new capabilities on the web page (the owner's request of 2026-10-09) | done | (this commit) |
 
 ## 2. Baseline, before any code (2026-10-09, on AC power, 81%)
 
@@ -247,7 +247,7 @@ were shown only as a shape, with every non-cue word replaced by `_`.
   - The 2 that fired the session cue were answered by rule.
   - 3 other replies claimed no memory on requests that were not about recall.
 - **Of the 9, 5 opened "do you remember …".** Three asked whether vesper can remember at all
-  ("do you _ _ to remember our _"). One was a statement.
+  (`do you _ _ to remember our _`). One was a statement.
 
 The brief's prediction held: **a cue-coverage gap, not the fallback text.** The fallback text
 is unchanged.
@@ -286,6 +286,83 @@ skipped, 1 failed (the worktree-only case). `ruff` is clean.
 - the owner's mail, calendar and other local data must never be training data;
 - provider terms are unchecked;
 - the store is not yet encrypted.
+
+### 4.7 The new capabilities on the web page (2026-10-10)
+
+The owner asked for this on 2026-10-09 ("wire them to vesper ui too"). Every request these
+deliverables added already worked on the page, because the page calls `run_in_session` like
+the prompt, through the same gate. What was missing were the terminal's own commands, so they
+were added as views. Each view runs the command's own code, as `:undo` and `:jobs` do.
+
+- **Reminders** (`:reminders`, `:reminders all`, a Reminders button): `vesper reminders
+  [--all]`, overdue first. **Done**, **Cancel** and **Reopen** are `POST
+  /api/reminders/status`, the same calls as `vesper reminders done|cancel|reopen N`. They are
+  reversible and ask nothing, as at the terminal. **Deleting one for good stays a typed
+  command** (`vesper reminders delete N`, which asks first); the page shows it to copy.
+- **Google** (`:google`, `:drafts`, a Google button): `vesper google status` and `vesper
+  drafts`.
+  - **The sign-in is shown by name, never a value**: client id and secret "stored" or
+    "missing", signed in or not, since when, when Google ends it (Testing: 7 days), and what
+    was granted, in words.
+  - **Signing in is never a button.** `vesper google auth` is shown as a command to copy, and
+    the server has no route that signs in (tested).
+  - A draft's body is fetched only when **Show** is pressed (`GET /api/drafts?number=N`).
+  - **Send…** types the request "send draft N" into the prompt and sends it, so it takes the
+    typed path: `gmail.send` by its trigger, the draft read by rule, and the gate, which always
+    asks (tested).
+- **Undo on a request's result**: the server now adds `undoable` to every result. It is read
+  from the request's own rows in the undo journal (a reversible change that is `done`: a file,
+  or an event on Google Calendar), never from which capability ran. The page shows its **undo**
+  link when it is set. Before, only a result with a `changes` field showed the link, so a
+  calendar event could not be undone from the page.
+- **Help**: the page's help lists `:reminders` and `:google, :drafts`. These colon commands
+  are the page's only; **the terminal shell's `:help` is unchanged**. vesper-7e asked that
+  `cli/shell.py` not change without the owner's brief.
+
+**Two fixes found by the live check:**
+- **The question sheet.** It is centred by a transform, and its arrival animation replaced
+  that transform. Every question appeared 360 px right of centre for 0.25 s, then jumped
+  (measured in headless Chrome; it predates this branch). The sheet now has its own keyframes,
+  `sheet-arrive`, and stays centred throughout (measured).
+- **An unknown grant.** The sign-in lives in Credential Manager, but its record lives under the
+  vesper home's `data/google/grant.json`. A home without the record (any scratch home) listed
+  all three permissions as "not granted". `google.status` now returns `recorded`. Both
+  `vesper google status` and the page say "not recorded in this vesper home" instead. Tested
+  both ways.
+
+**Checked live** (headless Chrome, a scratch `VESPER_HOME`, with the real vault read by name
+only):
+- Requests: a reminder, with the gate's "Go ahead", and a task, which asks nothing.
+- `:reminders`: Done, then the closed reminders shown, then Reopen. Each toast said what
+  changed.
+- A local draft made by a request, then `:google`: the draft listed, and Show displayed it.
+- Send…: the gate showed the email and "This always asks". Answered No, so nothing was sent.
+- A folder made by a request: the undo link was on its result, and undo through it put the
+  folder back.
+- The page's whole HTML held no secret-shaped string (`GOCSPX`, `1//0`, `ya29.`, a client id)
+  at any point.
+
+**Not checked live**: the undo link on a calendar event's result. Covered by a test of
+`undoable` over a real journal with a `gcal` row. Making one needs a live event on the owner's
+calendar, and they approved that only for deliverable 4.
+
+**Tests**: `tests/test_ui_assistant.py` (10), with a temporary `VESPER_HOME` and the
+in-memory vault, plus two more assertions in `tests/test_google.py`.
+
+**Parity**: the PowerShell parity check (ui-frontend handover, section 2) was rebuilt from its
+listed commands. The original script lived in another session's scratchpad. It was run on
+`HEAD` (via `git archive`) and on this commit, each on a fresh scratch home, and the two
+outputs are identical except for:
+- each run's own folder in a header line;
+- `trace --stats`'s latency columns (3,805 against 4,076 ms for the PDF request).
+
+The rebuilt script cannot drive the scripted shell session: with input piped, `vesper shell`
+answers "The shell needs a terminal", identically in both runs. That part went unexercised;
+`cli/shell.py` is unchanged.
+
+**Full suite**: 3452 passed, 4 skipped, 1 failed. The failure is the worktree-only
+`env.diagnose_error` case; it passes from a normal checkout with this branch's code. `ruff` is
+clean, and 62 specs are valid.
 
 ## 5. Questions for the owner
 
