@@ -252,6 +252,18 @@ _REMIND_BARE = re.compile(
 )
 _NOT_A_REMINDER = re.compile(r"\b(?:calendar|e-?mails?|mail|inbox|events?|meetings?)\b",
                              re.IGNORECASE)  # fmt: skip
+# Asked for a reminder the rules could not read (found live 2026-10-10: "set a reminder at 7am
+# today that ..." reached a model, which answered "I cannot set reminders yet"). Reaching the
+# interpreter at all means reminders.create was not offered: say how to put it, never deny it.
+_REMIND_CREATE = re.compile(
+    r"^\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?"
+    r"(?:remind\s+me\b(?!\s+(?:of\s+)?(?:what|how|who|whom|when|where|why|which|whether|if)\b)"
+    r"|(?:set|add|create|make|put)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:new\s+)?"
+    r"(?:\S+\s+){0,2}?reminders?\b)",
+    re.IGNORECASE,
+)
+_REPEATING = re.compile(r"\b(?:every|each|daily|weekly|monthly|hourly|recurring|repeating)\b",
+                        re.IGNORECASE)  # fmt: skip
 
 
 def reminder_reply(text: str) -> str | None:
@@ -267,6 +279,17 @@ def reminder_reply(text: str) -> str | None:
             "I can mark a reminder done or cancel it, one at a time. Tell me which one by its "
             "number, like cancel reminder 2, or by its words, like mark the dentist reminder "
             "done. Ask what are my reminders to see their numbers."
+        )
+    if _REMIND_CREATE.match(text):
+        if _REPEATING.search(text):
+            return (
+                "I keep one reminder at a time, not a repeating one yet. Say it once with its "
+                "time, like: remind me to take my pills tomorrow at 7am."
+            )
+        return (
+            "I couldn't read that as a reminder. Say what and when, like: remind me to call "
+            "the plumber at 7pm, or set a reminder in 10 minutes to check the oven. I keep it "
+            "on your list; I do not sound an alert at that time."
         )
     return None
 

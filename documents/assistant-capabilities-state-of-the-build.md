@@ -18,7 +18,8 @@ this work exists and what it does not do: `documents/capability-expansion.md` (i
 | 4. `gcal.create_event`, `.move_event`, `.cancel_event` | done | `e95a661` |
 | 5. `gmail.search`, `.read`, `.draft`, `.send` | done | `baeffc9` |
 | 6. The recall fix (`core/past.py`'s cues) | done | `f954eab` |
-| 7. The new capabilities on the web page (the owner's request of 2026-10-09) | done | (this commit) |
+| 7. The new capabilities on the web page (the owner's request of 2026-10-09) | done | `81db3e8` (merged: PR #37) |
+| 8. Reminders as spoken (a live miss, 2026-10-10), branch `assistant-fixes` | done | (this commit) |
 
 ## 2. Baseline, before any code (2026-10-09, on AC power, 81%)
 
@@ -363,6 +364,48 @@ answers "The shell needs a terminal", identically in both runs. That part went u
 **Full suite**: 3452 passed, 4 skipped, 1 failed. The failure is the worktree-only
 `env.diagnose_error` case; it passes from a normal checkout with this branch's code. `ruff` is
 clean, and 62 specs are valid.
+
+**After the merge (2026-10-10, the owner's request):** the main folder was switched from
+`ui-polish` to `main`, tracking `origin/main`. The old local `main`, which held the history from
+before the author rewrite, was kept as `main-old-hashes`. vesper-d2 and vesper-6d confirmed they
+had nothing in flight there.
+
+### 4.8 Reminders as spoken (2026-10-10, branch `assistant-fixes`)
+
+**Found live.** The owner said "Set a reminder at 7am today that I have a call with Plumber"
+into the page, and a model answered "I cannot set reminders yet". The trace explains why, from
+stored columns only:
+- `reminders.create` was **not offered**: its `intent.needs` reader (`memory/reminders.asked`)
+  found no reminder in the words. Its trigger did fire.
+- The reader's "set/add/create a reminder" pattern wanted "to", "for", "that" or a colon
+  **right after** the noun, so "at 7am today" in between made the whole request unreadable.
+- The interpreter could only choose among what was offered, so its model wrote the denial.
+
+**The fix:**
+- **`asked()`** takes a time between the noun and the connector ("set a reminder at 7pm to
+  ...") or before the noun ("set a 6pm reminder to ..."). As with "remind me ... to", what
+  stands there must all be a time. If it isn't, the next pattern is tried, so "make a task list
+  for me" and "a reminder system" are still not reminders.
+- **`reminders.create` 1.1.0**: the "set a reminder" trigger allows "can/could/would you" and
+  "please" first, and a time before the noun. The reader still gates the capability.
+- **`interpreter.reminder_reply`** gains a rule for a reminder request the rules cannot read.
+  It says how to put it, and that a repeating reminder ("every monday") is not kept yet. It
+  never denies the capability. Questions ("remind me what ...", "remind me how ...") still go
+  to a model.
+
+**Measured.**
+- **The golden set, v34**: 327 entries. `rem-13..17` dispatch, and `neg-105` (a repeating
+  reminder) and `neg-106` ("a reminder system") stay out. Routing went from 285/320 to
+  **292/327**, with the same 35 misses as before. False dispatch is 0.0%, and the only wrong
+  entry is still `env-08`, the worktree case. Recorded in `golden.jsonl`.
+- **The tests**: 16 more in `tests/test_reminders.py`. They cover the found request end to end
+  with no model call, the new forms, the look-alikes and the rule replies.
+- **The full suite** (on battery, 68%): 3469 passed, 4 skipped, 2 failed. One is the
+  worktree-only `env.diagnose_error` case. The other is the battery-only stage-4 timing test,
+  which passes alone 3 times in 3. `ruff` is clean, and 62 specs are valid.
+
+**Not built:** repeating reminders, and "10 minutes from now" or "half an hour" as times. Both
+get the rule reply, which says what to say instead ("in 10 minutes").
 
 ## 5. Questions for the owner
 
