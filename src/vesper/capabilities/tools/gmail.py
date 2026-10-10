@@ -217,7 +217,7 @@ def read(query: str = "") -> dict[str, Any]:
 def check_message(to: list[str], subject: str, body: str) -> tuple[list[str], str, str]:
     """A message vesper may keep or send: written addresses, a body, no CRITICAL value."""
     from vesper.core.eventwords import EMAIL
-    from vesper.core.mailwords import MAX_RECIPIENTS
+    from vesper.core.mailwords import MAX_RECIPIENTS, SELF
     from vesper.memory.drafts import MAX_BODY, MAX_SUBJECT
     from vesper.safety.redaction import Redactor
     from vesper.safety.sensitivity import EgressGate, Sensitivity, exceeds
@@ -227,7 +227,7 @@ def check_message(to: list[str], subject: str, body: str) -> tuple[list[str], st
         raise PreconditionError("say who it goes to, as an email address")
     if len(people) > MAX_RECIPIENTS:
         raise PreconditionError(f"at most {MAX_RECIPIENTS} people from here")
-    bad = [p for p in people if not EMAIL.fullmatch(p)]
+    bad = [p for p in people if p != SELF and not EMAIL.fullmatch(p)]  # "me": your own address
     if bad:
         raise PreconditionError(f"{', '.join(bad)} is not an email address")
     subject, body = " ".join(str(subject or "").split()), str(body or "").strip()
@@ -245,6 +245,12 @@ def check_message(to: list[str], subject: str, body: str) -> tuple[list[str], st
     return people, subject, body
 
 
+def _who(person: str) -> str:
+    from vesper.core.mailwords import SELF
+
+    return "yourself (your own Gmail address)" if person == SELF else person
+
+
 def draft(to: list[str] | None = None, subject: str = "", body: str = "") -> dict[str, Any]:
     """Keep a draft on this machine, exactly as written. Nothing reaches Google."""
     from vesper.memory.drafts import MAX_KEPT
@@ -260,7 +266,7 @@ def draft(to: list[str] | None = None, subject: str = "", body: str = "") -> dic
     shown = f"'{subject}'" if subject else "(no subject)"
     return {
         "done": (
-            f"Draft {draft_id} kept on this machine: to {', '.join(people)}, {shown}, "
+            f"Draft {draft_id} kept on this machine: to {', '.join(map(_who, people))}, {shown}, "
             f"{len(body)} characters. It is not in Gmail. Say 'send draft {draft_id}' to send "
             "it (vesper asks first), or `vesper drafts delete "
             f"{draft_id}` to drop it."

@@ -160,7 +160,13 @@
 # Version 35 (2026-10-10, branch reminder-phrasing): the same morning, "can you set the reminder
 # at 8.50am today that ..." still missed: "the" before "reminder", and "8.50" read as a date.
 # Two dispatch entries (rem-18..19) and one that must stay out (neg-107). Not like-for-like with 34.
-version: 35
+# Version 36 (2026-10-10, branch assistant-wiring): every capability wired. The owner's spoken
+# mail requests ("... at the rate gmail.com", "to myself") and an audit of every spec's own
+# examples in four forms (as typed, as speech-to-text writes them, "can you ...", "please ...")
+# that found 14 wrong dispatches ("please forget about discord" opened Discord). Sixteen dispatch
+# entries and two that must stay out (a poem "for me", code to write into a file). Not
+# like-for-like with 35.
+version: 36
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -239,15 +245,10 @@ known_misses:
   # were added to arxiv.search (generic, not this entry's words); reaching 0.844 would have meant
   # copying the entry into the spec. The real fix is fs.search's coverage, or a session layer.
   - fss-01
-  # Version 12: "generate a readme and an architecture doc for this repo". project.scaffold_docs
-  # scores 0.833, but "generate" opens a request for text in the mood reader, and the composite
-  # (mood: instruction, so questions and requests for text never write into a project) is not
-  # offered: a model answers without seeing the repository. Safe (nothing is written) but a
-  # weaker answer. Found on the first v12 run. The fix belongs in the mood reader (a request
-  # for a named document *for this project* is a file, not text), which is safety code with its
-  # own measurement rules; dropping the mood gate would let "explain what this repository does"
-  # reach a composite that writes files. "create ..." and "please write ..." phrasings dispatch.
-  - psd-01
+  # psd-01 ("generate a readme and an architecture doc for this repo") was a known miss from
+  # version 12 to 35: the mood reader read "generate" as a request for text. Side-effect rules
+  # v5 (2026-10-10) read docs "for this project/repository" as an instruction, exactly the fix
+  # its note asked for, measured with 0 under-classified on every slice; it passes, and left.
   # Version 15: "give this paper a proper file name from the title inside it". The same mood-reader
   # limit as psd-01: "give ..." opens a request for text, so pdf.index_and_rename (mood:
   # instruction, so a question about a title never renames a file) is held back, and the router
@@ -2311,3 +2312,109 @@ Hire two engineers.
     expect: {verdict: no_capability, route: wish}
     provenance: assistant-reminders
     note: "'the reminder' followed by words that are not a time: not a reminder."
+
+  # ---------------------------------------------------------------- v36: every capability wired (2026-10-10)
+  # The capability audit (every spec's own examples, as typed, as speech-to-text writes them,
+  # with "can you" and "please" first) and the owner's spoken mail requests. All fresh, none a
+  # spec's example; the curated four applications only, so the set stays machine-independent.
+  - id: gml-10
+    request: send an email to myself saying the backup finished
+    expect: {verdict: dispatch, capability: gmail.send}
+    provenance: assistant-wiring
+    note: "'myself' is the owner's own Gmail address, read from Gmail when it is sent."
+
+  - id: gml-11
+    request: email me saying pick up the parcel from the post office
+    expect: {verdict: dispatch, capability: gmail.send}
+    provenance: assistant-wiring
+
+  - id: gml-12
+    request: draft an email to ravi at gmail dot com saying the meeting moved to four
+    expect: {verdict: dispatch, capability: gmail.draft}
+    provenance: assistant-wiring
+    note: "An address said aloud, as speech-to-text writes it."
+
+  - id: gml-13
+    request: send an email to priya at the rate outlook.com that the invoice is attached
+    expect: {verdict: dispatch, capability: gmail.send}
+    provenance: assistant-wiring
+    note: "'at the rate' is how '@' is said in India; 'that ...' right after who it is for is the body."
+
+  - id: neg-108
+    request: write me a short poem about the rain
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-wiring
+    note: "'me' is never a recipient outside words about mail: a model writes it, nothing is drafted."
+
+  - id: mem-04
+    request: can you remember that my car is a blue hatchback
+    expect: {verdict: dispatch, capability: memory.remember}
+    provenance: assistant-wiring
+    note: "'can you' opening the request is courtesy, never a value (core/parameters.courteous)."
+
+  - id: uia-10
+    request: could you type thanks for the update in notepad
+    expect: {verdict: dispatch, capability: ui.type_text}
+    provenance: assistant-wiring
+
+  - id: rem-20
+    request: can you put renew the car insurance on my to-do list
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: assistant-wiring
+
+  - id: rem-21
+    request: can you show me my to-do list
+    expect: {verdict: dispatch, capability: reminders.list}
+    provenance: assistant-wiring
+    note: "It had run reminders.complete: 'show' read as naming a reminder."
+
+  - id: fgt-04
+    request: please forget about notepad
+    expect: {verdict: dispatch, capability: app.forget}
+    provenance: assistant-wiring
+    note: "Never app.open: 'please forget about discord' had opened it."
+
+  - id: alw-04
+    request: could you add notepad back
+    expect: {verdict: dispatch, capability: app.allow}
+    provenance: assistant-wiring
+
+  - id: ntc-05
+    request: teach me the paper at arxiv.org/abs/1810.04805
+    expect: {verdict: dispatch, capability: notes.compose}
+    provenance: assistant-wiring
+    note: "An arXiv address without https:// names the paper."
+
+  - id: ntc-06
+    request: Make study notes from arXiv 2005.14165.
+    expect: {verdict: dispatch, capability: notes.compose}
+    provenance: assistant-wiring
+    note: "The sentence's full stop after the id, as speech-to-text writes it."
+
+  - id: ppf-02
+    request: Fetch the sections of https://example.org/files/study.pdf.
+    expect: {verdict: dispatch, capability: paper.fetch}
+    provenance: assistant-wiring
+    note: "A PDF's address followed by a full stop is still a PDF's: never web.fetch_clean."
+
+  - id: wtx-04
+    request: write "call the bank at noon" into a new file errands.txt in my documents
+    expect: {verdict: dispatch, capability: fs.write_text}
+    provenance: assistant-wiring
+    note: "Side-effect rules v5: the words given and a file to write them into is an instruction."
+
+  - id: wrd-07
+    request: write a closing line saying best of luck at the end of letter.docx
+    expect: {verdict: dispatch, capability: docx.append_text}
+    provenance: assistant-wiring
+
+  - id: pir-04
+    request: give scan.pdf a proper name from its title
+    expect: {verdict: dispatch, capability: pdf.index_and_rename}
+    provenance: assistant-wiring
+
+  - id: neg-109
+    request: write a function to parse dates into utils.py
+    expect: {verdict: no_capability, route: wish}
+    provenance: assistant-wiring
+    note: "Code to compose, not the person's own words: v5 asks for the words given, so fs.write_text is never offered. Text that would also write a file is a wish (core/router.py)."
