@@ -103,14 +103,19 @@ _MONTH_DAY = re.compile(
     re.IGNORECASE,
 )
 _ISO_DATE = re.compile(r"\b(?:(?:on|by)\s+)?(\d{4})-(\d{2})-(\d{2})\b")
-_NUMERIC_DATE = re.compile(r"\b\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?\b")
+# Never a time: "8.50 am" is 8:50 (found live 2026-10-10: speech-to-text writes the dot). Only
+# hour, dot, two-digit minutes and am/pm: "3.5 pm" stays unread, never "5 pm".
+_NUMERIC_DATE = re.compile(
+    r"\b(?!\d{1,2}\.\d{2}\s*(?:a\.?m|p\.?m))\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?\b", re.IGNORECASE
+)
 _IN_SPAN = re.compile(
     r"\bin\s+(\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty"
     r"|thirty|forty-five|ninety)\s+(minutes?|mins?|hours?|hrs?|days?|weeks?)\b",
     re.IGNORECASE,
 )
+# "8:50am", and "8.50am" / "8.50 a.m." as speech-to-text writes it: the am or pm makes it a time.
 _TIME_12 = re.compile(
-    r"\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?![a-z])", re.IGNORECASE
+    r"\b(?:at\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?![a-z])", re.IGNORECASE
 )
 _TIME_24 = re.compile(r"\b(?:at\s+)?(\d{1,2}):(\d{2})\b(?!\s*(?:a\.?m|p\.?m))", re.IGNORECASE)
 _NOON = re.compile(r"\b(?:at\s+)?(?:noon|midday)\b", re.IGNORECASE)
@@ -312,11 +317,15 @@ _REMIND_ME = re.compile(
     _ASK + r"remind\s+me\s+(?P<before>[^\n]{0,40}?)\b(?:to|about|that|of)\s+(?P<body>.+?)" + _END,
     re.IGNORECASE | re.DOTALL,
 )
-# "add a task: X", "add a todo to X", "set a reminder for X", "create a reminder to X"
+# "add a task: X", "add a todo to X", "set a reminder for X", "create a reminder to X". A time
+# may stand before the noun or between it and the connector ("set a 7am reminder to X", "set a
+# reminder at 7am today that X": found live 2026-10-10, spoken). As with "remind me ... to",
+# what stands there must all be a time, or the next pattern is tried. "the" and "my" count as
+# "a" ("can you set the reminder at 8.50am today that ...", found live the same day).
 _ADD_A_TASK = re.compile(
-    _ASK + r"(?:add|create|make|set|put|new)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:new\s+)?"
-    r"(?:task|to-?do|todo|reminder)(?:\s+item)?\s*(?::|-|\bto\b|\bfor\b|\babout\b|\bthat\b)\s*"
-    r"(?P<body>.+?)" + _END,
+    _ASK + r"(?:add|create|make|set|put|new)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+|my\s+)?(?:new\s+)?"
+    r"(?P<pre>[^\n]{0,24}?)(?:task|to-?do|todo|reminder)(?:\s+item)?(?P<before>[^\n]{0,40}?)\s*"
+    r"(?::|-|\bto\b|\bfor\b|\babout\b|\bthat\b)\s*(?P<body>.+?)" + _END,
     re.IGNORECASE | re.DOTALL,
 )
 # "add X to my to-do list", "put X on my task list"
@@ -370,10 +379,21 @@ def asked(request: str, now: datetime | None = None) -> Asked | None:
         match = pattern.match(request)
         if match is None:
             continue
+        parts = match.groupdict()
+        lead = " ".join(f"{parts.get('pre') or ''} {parts.get('before') or ''}".split())
+        if lead:
+            leading = read_due(lead, now)
+            if leading.due is None or without(lead, leading.spans):
+                continue  # "make a task list for me": what stands there is not a time
         body = match.group("body")
-        after = match.groupdict().get("after") or ""
-        reading = read_due(f"{body} {after}", now)
-        body_spans = [(s, e) for s, e in reading.spans if e <= len(body)]
+        after = parts.get("after") or ""
+        offset = len(lead) + 1 if lead else 0
+        reading = read_due(f"{lead} {body} {after}" if lead else f"{body} {after}", now)
+        body_spans = [
+            (s - offset, e - offset)
+            for s, e in reading.spans
+            if s >= offset and e - offset <= len(body)
+        ]
         return _asked(without(body, body_spans), reading)
     return None
 

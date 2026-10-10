@@ -580,6 +580,25 @@ scratch store of 50 or more open reminders: create p50 7.1-7.6 ms (p95 7.7-8.6),
 (5.9-6.6), complete 6.9-7.9 (7.1-9.4), cancel 7.3-7.6 (8.0-8.1), over two runs. The store was
 not encrypted; SQLCipher adds about 0.4 ms each time a store is opened.
 
+**`reminders.create` 1.1.0 (2026-10-10, a live miss).** The owner said "Set a reminder at 7am
+today that I have a call with Plumber" into the page, and a model answered "I cannot set
+reminders yet". The reader wanted "to/for/that" right after "a reminder", so the time in between
+made the request unreadable, and `intent.needs` held the capability back.
+- The reader now takes a time between the noun and the connector, or before the noun ("set a
+  6pm reminder"). What stands there must all be a time, as with "remind me ... to".
+- The trigger allows "can/could you" first and a time before the noun.
+- `interpreter.reminder_reply` answers an unreadable reminder request by rule. A repeating one
+  is said to be not kept yet; it is never denied.
+- Golden set v34; the handover's section 4.8.
+
+**`reminders.create` 1.2.0 (2026-10-10, the same morning).** "can you set the reminder at 8.50am
+today that ..." still missed on two points:
+- "the" before "reminder": the reader and the trigger now take "the" and "my" as they take "a".
+- "8.50am", the dot speech-to-text writes: it now reads as 8:50 when am or pm follows. "3.5 pm"
+  is still refused, never read as 5 pm.
+
+Golden set v35; the handover's section 4.9.
+
 ### `web.search`: a general web search, through Tavily
 
 One TOOL: "search the web for X", "google X", "look up X online" -> up to 10 `{title, url,

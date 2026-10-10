@@ -65,6 +65,9 @@ def world(tmp_path, monkeypatch):
     ("water plants in a week", "2026-10-15", "water plants"),
     ("call mom tomorrow evening", "2026-10-09", "call mom tomorrow evening"),  # evening kept
     ("on thursday file the claim", "2026-10-08", "file the claim"),  # today is Thursday
+    # The dot speech-to-text writes between hour and minutes (found live 2026-10-10):
+    ("call someone at 8.50pm", "2026-10-08T20:50", "call someone"),
+    ("call the bank at 8.50 a.m. tomorrow", "2026-10-09T08:50", "call the bank"),
 ])  # fmt: skip
 def test_a_stated_time_is_read_and_taken_out_of_the_words(words, due, kept):
     reading = read_due(words, NOW)
@@ -80,6 +83,7 @@ def test_a_stated_time_is_read_and_taken_out_of_the_words(words, due, kept):
     ("renew the license on 31 february", "is not a date"),
     ("call at midnight", "midnight"),
     ("dinner tomorrow and on saturday", "two different days"),
+    ("call at 3.5 pm", "write the month"),  # never "5 pm": only hour.two-digit minutes is a time
 ])  # fmt: skip
 def test_an_unclear_time_is_never_guessed_and_says_why(words, said):
     reading = read_due(words, NOW)
@@ -104,6 +108,18 @@ def test_words_with_no_time_have_no_due_and_no_note():
     ("todo: water the plants", "water the plants", None),
     ("set a reminder for my passport renewal", "my passport renewal", None),
     ("can you remind me to stretch at 4pm?", "stretch", "2026-10-08T16:00"),
+    # A time between the noun and "to/that", or before the noun (found live 2026-10-10, spoken):
+    ("Set a reminder at 7am today that I have a call with Plumber", "I have a call with Plumber",
+     "2026-10-08T07:00"),
+    ("set a reminder at 7 a.m. tomorrow to call the plumber", "call the plumber",
+     "2026-10-09T07:00"),
+    ("set a 7pm reminder to call the plumber", "call the plumber", "2026-10-08T19:00"),
+    ("set me a reminder at 5pm to call mom", "call mom", "2026-10-08T17:00"),
+    ("add a reminder tomorrow at 9am to water the plants", "water the plants", "2026-10-09T09:00"),
+    # "the/my reminder" and "8.50am" (found live 2026-10-10, spoken, after the fix above):
+    ("can you set the reminder at 8.50pm today that I want to call someone?",
+     "I want to call someone", "2026-10-08T20:50"),
+    ("set my reminder for 9.15pm to take my medicine", "take my medicine", "2026-10-08T21:15"),
 ])  # fmt: skip
 def test_a_reminder_is_read_by_rules(request_words, text, due):
     found = asked(request_words, NOW)
@@ -119,6 +135,13 @@ def test_a_reminder_is_read_by_rules(request_words, text, due):
     "remember that I like tea",
     "make a to-do list for my wedding planning",
     "how do I set a reminder on my phone",
+    # What stands between "a reminder" and "to/for" must all be a time:
+    "make a task list for me",
+    "create a task manager app for my team",
+    "set the reminder sound to chime",
+    "set the reminder to 9pm",  # a time and nothing to remind of
+    "set the dentist reminder to 5pm",  # moving one is not built: never a new one
+    "set a reminder every day at 7am to take my pills",  # repeating: never one reminder
 ])  # fmt: skip
 def test_questions_facts_and_calendar_events_are_never_reminders(request_words):
     assert asked(request_words, NOW) is None
@@ -157,13 +180,23 @@ def test_a_reference_matches_every_word_plurals_forgiven():
     "can you delete a todo",
     "remind me",
     "set a reminder",
+    "set a reminder 10 minutes from now to stretch",  # a time the rules do not read
+    "set a daily reminder to drink water",
 ])  # fmt: skip
 def test_a_reminder_the_rules_cannot_place_is_answered_with_what_is_missing(request_words):
-    """Never "I cannot manage reminders yet" from a model (found in the manual check)."""
+    """Never "I cannot manage reminders yet" from a model (found in the manual check), nor
+    "I cannot set reminders yet" (found live 2026-10-10)."""
     from vesper.core import interpreter
 
     reply = interpreter.reminder_reply(request_words)
     assert reply is not None and "cannot" not in reply
+
+
+def test_a_repeating_reminder_is_said_to_be_one_at_a_time():
+    from vesper.core import interpreter
+
+    reply = interpreter.reminder_reply("set a reminder every day at 7am to take my pills")
+    assert reply is not None and "not a repeating one" in reply
 
 
 @pytest.mark.parametrize("request_words", [
@@ -172,6 +205,9 @@ def test_a_reminder_the_rules_cannot_place_is_answered_with_what_is_missing(requ
     "remind me what the capital of peru is",
     "remove the old files from my downloads",
     "mark this email as read",
+    "remind me how to tie a tie",
+    "remind me of what you said yesterday",
+    "what is a good reminder app",
 ])  # fmt: skip
 def test_the_reminder_reply_never_answers_anything_else(request_words):
     from vesper.core import interpreter
@@ -283,6 +319,22 @@ def test_remind_me_runs_end_to_end_with_no_model(world, registry):
     assert done.status == "executed"
     with ReminderStore(world.path) as store:
         assert store.get(1).status == "done"
+
+
+def test_the_spoken_request_found_live_keeps_a_reminder_with_no_model(world, registry):
+    """2026-10-10, said into the page: it had reached a model, which answered "I cannot set
+    reminders yet" (reminders.create was held back: its reader found no reminder)."""
+    outcome, row = ask(world, registry,
+                       "Set a reminder at 7am today that I have a call with Plumber")  # fmt: skip
+    assert outcome.status == "executed" and row["executed"].startswith("reminders.create@")
+    assert row["params_json"]["text"] == "I have a call with Plumber"
+    assert row["params_json"]["due"] == "2026-10-08T07:00"
+    # The same morning, after that fix: "the reminder" and "8.50am" (the dot Whisper writes).
+    outcome, row = ask(world, registry, "can you set the reminder at 8.50pm today that I want "
+                                        "to call someone?")  # fmt: skip
+    assert outcome.status == "executed" and row["executed"].startswith("reminders.create@")
+    assert row["params_json"]["text"] == "I want to call someone"
+    assert row["params_json"]["due"] == "2026-10-08T20:50"
 
 
 def test_the_word_remind_asks_first_and_says_no_alert_is_set(world, registry):

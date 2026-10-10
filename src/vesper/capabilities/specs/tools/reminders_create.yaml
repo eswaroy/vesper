@@ -5,7 +5,7 @@
 # Not a calendar event (gcal.*), not a fact to remember (memory.remember). No alert fires at the
 # due time: the list and the briefing show what is due. Handler: capabilities/tools/reminders.py.
 id: reminders.create
-version: 1.0.0
+version: 1.2.0  # 1.1.0 (2026-10-10): a time before "reminder", "can/could you" first; 1.2.0: "the/my reminder"
 class: TOOL
 status: ACTIVE
 
@@ -31,8 +31,10 @@ intent:
   triggers:
     # "remind me to/about/that ...", a time allowed first; never "remind me what/how ..."
     - regex: '(?i)^\s*(?:please\s+|hey\s+)?(?:vesper[,\s]+)?(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?remind\s+me\s+(?:\S+\s+){0,5}?(?:to|about|that)\s+(?!(?:what|how|who|when|where|why|which)\b)\S'
-    # "add a task: ...", "create a reminder to ...", "set a reminder for ..."
-    - regex: '(?i)^\s*(?:please\s+)?(?:vesper[,\s]+)?(?:add|create|make|set)\s+(?:me\s+)?(?:a\s+|an\s+)?(?:new\s+)?(?:task|to-?do|todo|reminder)\b'
+    # "add a task: ...", "create a reminder to ...", "set a reminder for ...", "could you set a
+    # 6pm reminder to ...", "can you set the reminder at 8.50am ..." (spoken, 2026-10-10).
+    # intent.needs still reads a reminder first.
+    - regex: '(?i)^\s*(?:please\s+)?(?:vesper[,\s]+)?(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:add|create|make|set)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+|my\s+)?(?:new\s+)?(?:\d{1,2}(?:[:.]\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\s+)?(?:task|to-?do|todo|reminder)\b'
     # "add ... to my to-do list", "put ... on my task list"
     - regex: '(?i)^\s*(?:please\s+)?(?:add|put)\s+.+\s+(?:to|on|onto)\s+(?:my\s+)?(?:to-?do|todo|task)\s+list\b'
     # "todo: ...", "new task: ..."

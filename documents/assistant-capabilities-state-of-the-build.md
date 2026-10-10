@@ -18,7 +18,9 @@ this work exists and what it does not do: `documents/capability-expansion.md` (i
 | 4. `gcal.create_event`, `.move_event`, `.cancel_event` | done | `e95a661` |
 | 5. `gmail.search`, `.read`, `.draft`, `.send` | done | `baeffc9` |
 | 6. The recall fix (`core/past.py`'s cues) | done | `f954eab` |
-| 7. The new capabilities on the web page (the owner's request of 2026-10-09) | done | (this commit) |
+| 7. The new capabilities on the web page (the owner's request of 2026-10-09) | done | `81db3e8` (merged: PR #37) |
+| 8. Reminders as spoken (a live miss, 2026-10-10), branch `assistant-fixes` | done | `d7c7dc9` (merged: PR #38) |
+| 9. "the reminder" and "8.50am" (a second live miss), branch `reminder-phrasing` | done | (this commit) |
 
 ## 2. Baseline, before any code (2026-10-09, on AC power, 81%)
 
@@ -363,6 +365,76 @@ answers "The shell needs a terminal", identically in both runs. That part went u
 **Full suite**: 3452 passed, 4 skipped, 1 failed. The failure is the worktree-only
 `env.diagnose_error` case; it passes from a normal checkout with this branch's code. `ruff` is
 clean, and 62 specs are valid.
+
+**After the merge (2026-10-10, the owner's request):** the main folder was switched from
+`ui-polish` to `main`, tracking `origin/main`. The old local `main`, which held the history from
+before the author rewrite, was kept as `main-old-hashes`. vesper-d2 and vesper-6d confirmed they
+had nothing in flight there.
+
+### 4.8 Reminders as spoken (2026-10-10, branch `assistant-fixes`)
+
+**Found live.** The owner said "Set a reminder at 7am today that I have a call with Plumber"
+into the page, and a model answered "I cannot set reminders yet". The trace explains why, from
+stored columns only:
+- `reminders.create` was **not offered**: its `intent.needs` reader (`memory/reminders.asked`)
+  found no reminder in the words. Its trigger did fire.
+- The reader's "set/add/create a reminder" pattern wanted "to", "for", "that" or a colon
+  **right after** the noun, so "at 7am today" in between made the whole request unreadable.
+- The interpreter could only choose among what was offered, so its model wrote the denial.
+
+**The fix:**
+- **`asked()`** takes a time between the noun and the connector ("set a reminder at 7pm to
+  ...") or before the noun ("set a 6pm reminder to ..."). As with "remind me ... to", what
+  stands there must all be a time. If it isn't, the next pattern is tried, so "make a task list
+  for me" and "a reminder system" are still not reminders.
+- **`reminders.create` 1.1.0**: the "set a reminder" trigger allows "can/could/would you" and
+  "please" first, and a time before the noun. The reader still gates the capability.
+- **`interpreter.reminder_reply`** gains a rule for a reminder request the rules cannot read.
+  It says how to put it, and that a repeating reminder ("every monday") is not kept yet. It
+  never denies the capability. Questions ("remind me what ...", "remind me how ...") still go
+  to a model.
+
+**Measured.**
+- **The golden set, v34**: 327 entries. `rem-13..17` dispatch, and `neg-105` (a repeating
+  reminder) and `neg-106` ("a reminder system") stay out. Routing went from 285/320 to
+  **292/327**, with the same 35 misses as before. False dispatch is 0.0%, and the only wrong
+  entry is still `env-08`, the worktree case. Recorded in `golden.jsonl`.
+- **The tests**: 16 more in `tests/test_reminders.py`. They cover the found request end to end
+  with no model call, the new forms, the look-alikes and the rule replies.
+- **The full suite** (on battery, 68%): 3469 passed, 4 skipped, 2 failed. One is the
+  worktree-only `env.diagnose_error` case. The other is the battery-only stage-4 timing test,
+  which passes alone 3 times in 3. `ruff` is clean, and 62 specs are valid.
+
+**Not built:** repeating reminders, and "10 minutes from now" or "half an hour" as times. Both
+get the rule reply, which says what to say instead ("in 10 minutes").
+
+### 4.9 "the reminder" and "8.50am" (2026-10-10, branch `reminder-phrasing`)
+
+**Found live, the same morning.** The owner merged PR #38, but the main folder was never
+pulled, so the page still ran the old code. The owner then said "can you set the reminder at
+8.50am today that I want to call someone?", and the reply was the old model denial. The folder
+was pulled (a fast-forward). On the merged code, the sentence still had two gaps:
+- **"the reminder"**: the reader allowed only "a" or "an" before the noun.
+- **"8.50am"**, the dot Whisper writes: the time rules read only "8:50". The text "8.50" fell
+  to the numeric-date rule, which refuses it ("write the month"), and "50am" was "not a time".
+
+**The fix:**
+- The reader and the `reminders.create` trigger (**1.2.0**) take "the" and "my" as they take
+  "a".
+- `_TIME_12` takes a dot between the hour and the minutes when am or pm follows.
+- The numeric-date rule leaves out exactly hour, dot, two-digit minutes and am/pm. "3.5 pm"
+  stays unread with its note; a first draft read it as 5 pm, which a test now refuses.
+
+**Measured.**
+- **The golden set, v35**: 330 entries. `rem-18..19` dispatch. `neg-107` ("set the reminder
+  sound to something softer") is kept from `reminders.create`, but the person is asked:
+  `reminders.complete` scores 0.760, at the floor. The code before v35 asks the same
+  (measured), so it is recorded as a known miss. Routing is **294/330**, false dispatch
+  0.0%. Recorded.
+- **The tests**: 7 more cases in `tests/test_reminders.py`. The live-request test also runs
+  the second sentence end to end, with no model call.
+- **The full suite**: 3477 passed, 4 skipped, 1 failed (the worktree-only case). `ruff` is
+  clean, and 62 specs are valid.
 
 ## 5. Questions for the owner
 
