@@ -65,6 +65,9 @@ def world(tmp_path, monkeypatch):
     ("water plants in a week", "2026-10-15", "water plants"),
     ("call mom tomorrow evening", "2026-10-09", "call mom tomorrow evening"),  # evening kept
     ("on thursday file the claim", "2026-10-08", "file the claim"),  # today is Thursday
+    # The dot speech-to-text writes between hour and minutes (found live 2026-10-10):
+    ("call someone at 8.50pm", "2026-10-08T20:50", "call someone"),
+    ("call the bank at 8.50 a.m. tomorrow", "2026-10-09T08:50", "call the bank"),
 ])  # fmt: skip
 def test_a_stated_time_is_read_and_taken_out_of_the_words(words, due, kept):
     reading = read_due(words, NOW)
@@ -80,6 +83,7 @@ def test_a_stated_time_is_read_and_taken_out_of_the_words(words, due, kept):
     ("renew the license on 31 february", "is not a date"),
     ("call at midnight", "midnight"),
     ("dinner tomorrow and on saturday", "two different days"),
+    ("call at 3.5 pm", "write the month"),  # never "5 pm": only hour.two-digit minutes is a time
 ])  # fmt: skip
 def test_an_unclear_time_is_never_guessed_and_says_why(words, said):
     reading = read_due(words, NOW)
@@ -112,6 +116,10 @@ def test_words_with_no_time_have_no_due_and_no_note():
     ("set a 7pm reminder to call the plumber", "call the plumber", "2026-10-08T19:00"),
     ("set me a reminder at 5pm to call mom", "call mom", "2026-10-08T17:00"),
     ("add a reminder tomorrow at 9am to water the plants", "water the plants", "2026-10-09T09:00"),
+    # "the/my reminder" and "8.50am" (found live 2026-10-10, spoken, after the fix above):
+    ("can you set the reminder at 8.50pm today that I want to call someone?",
+     "I want to call someone", "2026-10-08T20:50"),
+    ("set my reminder for 9.15pm to take my medicine", "take my medicine", "2026-10-08T21:15"),
 ])  # fmt: skip
 def test_a_reminder_is_read_by_rules(request_words, text, due):
     found = asked(request_words, NOW)
@@ -131,6 +139,8 @@ def test_a_reminder_is_read_by_rules(request_words, text, due):
     "make a task list for me",
     "create a task manager app for my team",
     "set the reminder sound to chime",
+    "set the reminder to 9pm",  # a time and nothing to remind of
+    "set the dentist reminder to 5pm",  # moving one is not built: never a new one
     "set a reminder every day at 7am to take my pills",  # repeating: never one reminder
 ])  # fmt: skip
 def test_questions_facts_and_calendar_events_are_never_reminders(request_words):
@@ -319,6 +329,12 @@ def test_the_spoken_request_found_live_keeps_a_reminder_with_no_model(world, reg
     assert outcome.status == "executed" and row["executed"].startswith("reminders.create@")
     assert row["params_json"]["text"] == "I have a call with Plumber"
     assert row["params_json"]["due"] == "2026-10-08T07:00"
+    # The same morning, after that fix: "the reminder" and "8.50am" (the dot Whisper writes).
+    outcome, row = ask(world, registry, "can you set the reminder at 8.50pm today that I want "
+                                        "to call someone?")  # fmt: skip
+    assert outcome.status == "executed" and row["executed"].startswith("reminders.create@")
+    assert row["params_json"]["text"] == "I want to call someone"
+    assert row["params_json"]["due"] == "2026-10-08T20:50"
 
 
 def test_the_word_remind_asks_first_and_says_no_alert_is_set(world, registry):
