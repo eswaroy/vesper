@@ -409,3 +409,70 @@ def test_a_past_question_with_nothing_indexed_says_how_never_guesses(world, regi
     recorder = Recorder({GEMINI_HOST: ok("guess"), GROQ_HOST: ok("guess")})
     outcome = ask(world, registry, "what did you tell me about decorators", recorder)
     assert "vesper conversations index" in outcome.reply and recorder.hosts() == []
+
+
+# ------------------------------------------------------------------ 2026-10-09: the recall fix
+# Diagnosed on the owner's own history, content-free (assistant-capabilities handover 4.6): of
+# 11 live requests that looked like recall, 9 fired no cue and fell to a generic model answer,
+# 7 of which claimed no memory; 5 of the 9 opened "do you remember". One case per shape added.
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [
+        ("do you remember my first question", "session"),  # the brief's own example
+        ("what was the first thing I asked you", "session"),
+        ("can you recall what I said earlier", "session"),
+        ("can you recall what I just asked", "session"),
+        ("do you remember what I asked you earlier", "session"),
+        ("do you remember our conversation about the trip", "past"),
+        ("remember when I asked about python decorators", "past"),
+        ("you mentioned a book last week, which one was it", "past"),
+        ("do you remember the recipe you gave me", "past"),
+        ("do you remember my question I asked earlier about tea", "past"),
+        ("can you remember our conversations?", "memory"),
+        ("do you have the ability to remember our conversations", "memory"),
+        ("are you able to remember past chats", "memory"),
+        ("do you have memory?", "memory"),
+    ],
+)
+def test_the_diagnosed_recall_phrasings_now_reach_their_rule(text, kind):
+    assert past.recall_request(text)
+    found = (
+        "memory" if past.asks_about_memory(text)
+        else "session" if past.asks_about_this_session(text) else "past"
+    )  # fmt: skip
+    assert found == kind
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "what do you remember",  # the facts' own list (memory/facts.py), exactly as before
+        "do you remember my name",  # a remembered fact's question, with no conversation named
+        "remember that I like tea",  # an instruction: memory.remember
+        "how do I remember things better",
+        "do what you said",
+    ],
+)
+def test_the_broader_cues_take_nothing_that_was_not_recall(text):
+    assert not past.recall_request(text)
+
+
+def test_do_you_remember_my_first_question_reads_this_conversation():
+    turns = [{"raw_text": "what is a heap", "ts": 0.0}, {"raw_text": "and a b-tree?", "ts": 60.0}]
+    reply = past.session_answer("do you remember my first question", turns)
+    assert reply.startswith('Your first question in this conversation was "what is a heap"')
+
+
+def test_can_you_remember_is_answered_truthfully_by_a_rule_with_no_model(world, registry):
+    from fakes import GEMINI_HOST, GROQ_HOST, Recorder, ok
+
+    recorder = Recorder({GEMINI_HOST: ok("I have no memory"), GROQ_HOST: ok("no memory")})
+    outcome = ask(world, registry, "can you remember our conversations?", recorder,
+                  conversations=CatchingUp(hit("c1", 0.12)))  # fmt: skip
+    assert outcome.status == "answered" and recorder.hosts() == []
+    assert outcome.reply.startswith("Yes. I keep our past conversations")
+    assert "never sent to any service" in outcome.reply
+    row = world.store.get(outcome.trace_id)
+    assert row["executed"] == "past.memory" and row["decision_detail"]["past"]["indexed"]
+    unindexed = ask(world, registry, "do you have memory?", recorder)  # nothing indexed here
+    assert "vesper conversations index" in unindexed.reply and recorder.hosts() == []

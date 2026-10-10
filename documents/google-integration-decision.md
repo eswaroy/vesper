@@ -338,6 +338,25 @@ Bluesky post:
   page. The gate showed the exact message and "this always asks: nothing can pre-approve it".
   Go ahead sent it, and Gmail's read-back confirmed it in Sent, in 2,643 ms.
 
+## On the web page (deliverable 7, 2026-10-10)
+
+The owner asked for the new capabilities on `vesper ui`. The rules above hold there unchanged.
+- **The page shows the sign-in by name, never a value.** The Google view (`GET /api/google`)
+  is `vesper google status`: client id and secret "stored" or "missing", signed in or not,
+  since when, when Google ends it, and what was granted, in words.
+- **Signing in is never a button.** `vesper google auth` appears as a command to copy, and the
+  server has no route that reaches `sign_in` (a test reads `server.py` and the page's scripts).
+- **A kept draft is sent by the typed request** "send draft N". The view's Send… button puts
+  those words in the prompt and sends them, so `gmail.send` is reached by its trigger, the draft
+  is read by rule, and the gate always asks. Nothing on the page can pre-approve it.
+- **Undo for a Google change is offered on the request's result.** The page reads it from the
+  request's own `remote_changes` rows (done and reversible), so an owner-only event's result has
+  an undo link. A change that notified anyone is journalled as not reversible and shows none.
+- **Found on the way:** the sign-in lives in Credential Manager, but its grant record lives
+  under the vesper home. A home without the record said all three permissions were "not
+  granted". `google.status` now returns `recorded`, and both the command and the page say
+  "not recorded in this vesper home" instead.
+
 ## `calendar.agenda` stays as it is
 
 `calendar.agenda` reads the owner's `.ics` files and nothing else; `gcal.*` changes the owner's
