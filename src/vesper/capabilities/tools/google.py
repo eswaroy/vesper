@@ -49,6 +49,12 @@ SCOPES = (
     "https://www.googleapis.com/auth/gmail.readonly",
     "https://www.googleapis.com/auth/gmail.send",
 )
+# How each scope reads to the owner (the terminal and the web page say the same words).
+SCOPE_WORDS = {
+    SCOPES[0]: "calendar events: read, add, change, delete",
+    SCOPES[1]: "Gmail: read and search",
+    SCOPES[2]: "Gmail: send",
+}
 CLIENT_ID = "google_client_id"
 CLIENT_SECRET = "google_client_secret"  # noqa: S105 - the vault entry's name, not a value
 REFRESH_TOKEN = "google_refresh_token"  # noqa: S105 - the vault entry's name, not a value
@@ -378,12 +384,17 @@ class Session:
 
 
 def status(vault: Any, grant_file: Path | None = None) -> dict[str, Any]:
-    """What is stored, by name, and what was granted when: never a value. No network."""
+    """What is stored, by name, and what was granted when: never a value. No network.
+
+    ``recorded`` is false when this vesper home holds no record of the grant (the sign-in lives
+    in Credential Manager, the record under ``data/``): what Google granted is then unknown here,
+    which is not the same as nothing granted."""
     grant = read_grant(grant_file)
     return {
         "client_id": vault.has(CLIENT_ID),
         "client_secret": vault.has(CLIENT_SECRET),
         "signed_in": vault.has(REFRESH_TOKEN),
+        "recorded": grant is not None,
         "scopes": list(grant.scopes) if grant else [],
         "missing": list(grant.missing) if grant else list(SCOPES),
         "signed_in_at": grant.signed_in_at if grant else None,

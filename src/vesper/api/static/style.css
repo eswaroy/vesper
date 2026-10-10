@@ -122,6 +122,9 @@ body {
 }
 
 @keyframes arrive { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* The question sheet is centred by its transform, so its arrival keeps the centring (measured
+   2026-10-10: with `arrive` it sat 360 px right of centre for 0.25 s, then jumped). */
+@keyframes sheet-arrive { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translateX(-50%); } }
 
 .turn.busy { border-color: rgba(143, 184, 255, 0.35); }
 .turn.busy .said::after {
@@ -328,7 +331,7 @@ table.plan td { font-family: var(--mono); font-size: 13px; padding: 2px 0; overf
   border: 1px solid rgba(255, 194, 122, 0.5);
   border-radius: var(--radius);
   box-shadow: 0 20px 70px rgba(0, 0, 0, 0.7);
-  animation: arrive 0.25s ease-out;
+  animation: sheet-arrive 0.25s ease-out;
 }
 
 /* While vesper asks, everything else steps back: the question is the only thing to answer. */

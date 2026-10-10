@@ -149,7 +149,10 @@
 # a request for an email's text that names nobody (a model writes it; nothing is sent), a send
 # that names no address (never sent), and a web search about email. All fresh. Not
 # like-for-like with 31.
-version: 32
+# Version 33 (2026-10-09, branch assistant-capabilities): the recall fix. One entry per phrasing
+# added to core/past.py's cues (rcl-01..08), each diagnosed on the owner's own history first,
+# and one that must stay outside them (a remembered fact's question). Not like-for-like with 32.
+version: 33
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -2183,3 +2186,58 @@ Hire two engineers.
     expect: {verdict: dispatch, capability: web.search}
     provenance: assistant-gmail
     note: A web search that mentions email stays a web search; the owner's mail is not searched.
+
+  # ---------------------------------------------------------------- v33: the recall fix (2026-10-09)
+  - id: rcl-01
+    request: do you remember my first question
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-recall
+    note: "This conversation's own first question, by rule (the brief's own example)."
+
+  - id: rcl-02
+    request: what was the first thing I asked you
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-recall
+    note: This conversation, by rule; it had gone to a search of all past conversations.
+
+  - id: rcl-03
+    request: can you recall what I said earlier
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-recall
+    note: "This conversation's earlier question, by rule."
+
+  - id: rcl-04
+    request: do you remember our conversation about the garden
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-recall
+    note: Past conversations, searched on this machine.
+
+  - id: rcl-05
+    request: remember when I asked about sourdough starters
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-recall
+    note: Past conversations; it had read as an instruction.
+
+  - id: rcl-06
+    request: you mentioned a podcast last week, which one was it
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-recall
+    note: Past conversations.
+
+  - id: rcl-07
+    request: do you remember the workout plan you gave me
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-recall
+    note: "Past conversations; 5 of the owner's 9 missed recall requests opened this way."
+
+  - id: rcl-08
+    request: can you remember our conversations?
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-recall
+    note: "About vesper itself, answered truthfully by a rule; never a model's 'I have no memory'."
+
+  - id: neg-104
+    request: do you remember my name
+    expect: {verdict: no_capability, route: model}
+    provenance: assistant-recall
+    note: "A remembered fact's question (memory/facts.py), left outside the recall cues; no conversation is named."
