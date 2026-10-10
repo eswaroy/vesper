@@ -152,7 +152,15 @@
 # Version 33 (2026-10-09, branch assistant-capabilities): the recall fix. One entry per phrasing
 # added to core/past.py's cues (rcl-01..08), each diagnosed on the owner's own history first,
 # and one that must stay outside them (a remembered fact's question). Not like-for-like with 32.
-version: 33
+# Version 34 (2026-10-10, branch assistant-fixes): reminders as the owner says them. "Set a
+# reminder at 7am today that ..." reached a model, which answered "I cannot set reminders yet":
+# the reader wanted "to/that" right after "a reminder". Five dispatch entries (rem-13..17: a time
+# before or after the noun, "could you ...") and two that must stay out (a repeating reminder,
+# "a reminder system"). All fresh, none a spec's example. Not like-for-like with 33.
+# Version 35 (2026-10-10, branch reminder-phrasing): the same morning, "can you set the reminder
+# at 8.50am today that ..." still missed: "the" before "reminder", and "8.50" read as a date.
+# Two dispatch entries (rem-18..19) and one that must stay out (neg-107). Not like-for-like with 34.
+version: 35
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -270,6 +278,11 @@ known_misses:
   # "mark ... on my calendar" do dispatch. The fix belongs in the mood reader, which is safety
   # code with its own measurement rules (the same limit as neg-06 and neg-53..56).
   - neg-99
+  # Version 35: "set the reminder sound to something softer" is kept from reminders.create (what
+  # follows "the reminder" is not a time), but reminders.complete scores 0.760, at the floor, so
+  # the person is asked instead of the wish list. Nothing runs. The code before v35 asks the same
+  # (measured); a meaning score at the floor, not a rule. Written before the run; not changed.
+  - neg-107
 
 entries:
   # ---------------------------------------------------------------- doc.convert
@@ -2241,3 +2254,60 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: assistant-recall
     note: "A remembered fact's question (memory/facts.py), left outside the recall cues; no conversation is named."
+
+  # ---------------------------------------------------------------- v34: reminders as spoken (2026-10-10)
+  - id: rem-13
+    request: set a reminder at 8am tomorrow that the electrician is coming
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: assistant-reminders
+    note: "A time between 'a reminder' and 'that' (the live miss: a model answered 'I cannot set reminders yet')."
+
+  - id: rem-14
+    request: set a 6pm reminder to pick up the kids
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: assistant-reminders
+
+  - id: rem-15
+    request: could you add a reminder for tomorrow to buy stamps
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: assistant-reminders
+
+  - id: rem-16
+    request: set me a reminder in 20 minutes to take the bread out
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: assistant-reminders
+
+  - id: rem-17
+    request: create a reminder at 3pm that the parcel arrives
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: assistant-reminders
+
+  - id: neg-105
+    request: set a reminder every monday at 9am to water the plants
+    expect: {verdict: no_capability, route: wish}
+    provenance: assistant-reminders
+    note: "Repeating reminders are not kept; never one reminder made from it. Live, a rule says so (interpreter.reminder_reply)."
+
+  - id: neg-106
+    request: set up a reminder system for my team
+    expect: {verdict: no_capability, route: wish}
+    provenance: assistant-reminders
+    note: "What stands between the verb and 'reminder' is not a time: not a reminder."
+
+  # ---------------------------------------------------------------- v35: "the reminder", "8.50am" (2026-10-10)
+  - id: rem-18
+    request: can you set the reminder for 6.45pm today that the guests arrive
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: assistant-reminders
+    note: "'the reminder' and the dot speech-to-text writes in a time (the second live miss that morning)."
+
+  - id: rem-19
+    request: set my reminder at 10.15 a.m. tomorrow to renew the car tax
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: assistant-reminders
+
+  - id: neg-107
+    request: set the reminder sound to something softer
+    expect: {verdict: no_capability, route: wish}
+    provenance: assistant-reminders
+    note: "'the reminder' followed by words that are not a time: not a reminder."
