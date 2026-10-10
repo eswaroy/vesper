@@ -40,6 +40,7 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
 Voice through the page (``api/voice.py``; the audio stays on this machine and is never kept)::
 
     POST /api/voice/start   the microphone button: a conversation, awake at once
+    POST /api/voice/wake    {on}: the "Listen for hey vesper" switch (decision 11)
     POST /api/voice/audio   raw 16 kHz 16-bit samples from the page, in memory only
     POST /api/voice/stop    the button again (or "go to sleep", or two quiet minutes)
     POST /api/voice/speak   {on}: say replies aloud through Windows' own local voice
@@ -287,7 +288,7 @@ def describe(session: Any) -> dict[str, Any]:
     why = voice.ready()
     return {"version": __version__, "capabilities": len(session.registry),
             "models": session.vault is not None, "voice": why is None,
-            "voice_why": why}  # fmt: skip
+            "voice_why": why, "wake": why is None and voice.ready(wake=True) is None}  # fmt: skip
 
 
 def _shown(options: dict[str, Any]) -> dict[str, Any]:
@@ -377,6 +378,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                      "/api/triggers/pause": views.pause_triggers,
                      "/api/reminders/status": views.reminder_status,
                      "/api/voice/start": lambda _: voice.start(),
+                     "/api/voice/wake": voice.wake,
                      "/api/voice/stop": lambda _: voice.stop(),
                      "/api/voice/speak": voice.speak,
                      "/api/voice/control": voice.control,
