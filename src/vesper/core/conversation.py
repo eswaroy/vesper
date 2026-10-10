@@ -56,8 +56,13 @@ from typing import Any
 
 from vesper.core.speech import clean_for_speech
 from vesper.core.voice import (
+    END_SILENCE_MS,
+    HOLD_MS,
+    MAX_UTTERANCE_MS,
     READ_BACK_BELOW,
     WAKE_THRESHOLD,
+    endpoint,
+    hold_for_more,
     number,
     spoken_id,
     spoken_reply,
@@ -76,8 +81,11 @@ ECHO_TAIL_S = 0.35  # after vesper stops speaking, the room still carries its vo
 WORKERS = 2
 FRAME_MS = 80
 PRE_ROLL = 4  # frames kept from just before a phrase starts (320 ms), so its first word is whole
-END_GAP_MS = 560  # quiet that ends a phrase while asleep
-MAX_PHRASE_MS = 12_000
+# Quiet that ends a phrase while asleep, before the wake word is heard in it. Once the wake word
+# has fired, the phrase is a request and ends as an awake utterance does (end_silence_ms), so
+# "hey vesper, find a paper [pause] about transformers" is not cut at the pause (2026-10-10).
+END_GAP_MS = 560
+MAX_PHRASE_MS = MAX_UTTERANCE_MS  # a phrase with the wake word in it is a request
 SPOT_MAX_MS = 3500  # a phrase this short is checked by speech-to-text for "vesper" while asleep
 # Step outcomes after which the task goes on to its next step.
 GOES_ON = frozenset({"executed", "answered", "queued", "nothing_to_do", "dry_run"})
@@ -334,6 +342,7 @@ class Task:
     id: int
     words: str
     unsure: bool = False  # heard with low confidence: read back before anything is done
+    heard: dict[str, Any] | None = None  # how the words were cut from the sound (numbers only)
     steps: list[str] = field(default_factory=list)
     index: int = 0
     state: str = "queued"  # queued | running | paused | done | stopped | cancelled
@@ -416,8 +425,9 @@ class TaskRunner:
         return self
 
     # -- the listener's side
-    def submit(self, words: str, *, unsure: bool = False) -> Task:
-        task = Task(next(self._ids), words, unsure)
+    def submit(self, words: str, *, unsure: bool = False,
+               heard: dict[str, Any] | None = None) -> Task:  # fmt: skip
+        task = Task(next(self._ids), words, unsure, heard)
         with self._lock:
             self.tasks.append(task)
         self._queue.put(task)
@@ -586,8 +596,11 @@ class Conversation:
         idle_s: float = IDLE_S, threshold: float | None = None,
         clock: Callable[[], float] = time.monotonic, mute_while_speaking: bool = True,
         on_heard: Callable[[str, float], None] | None = None, spotting: bool = True,
+        end_silence_ms: int = END_SILENCE_MS, hold_ms: int = HOLD_MS,
     ) -> None:  # fmt: skip
         self.spotting = spotting
+        self.end_silence_ms = end_silence_ms
+        self.hold_ms = hold_ms  # 0: words that end unfinished are handed on at once
         muted = speech.busy if mute_while_speaking else (lambda: False)
         self.frames = _Frames(frames, muted)
         self.wake = wake
@@ -619,12 +632,14 @@ class Conversation:
                 self._asleep()
                 continue
             audio = utterance(self.frames, no_speech_ms=LISTEN_WINDOW_MS,
-                              silence_rms=self.silence)  # fmt: skip
+                              silence_rms=self.silence,
+                              end_silence_ms=self.end_silence_ms)  # fmt: skip
             if audio is None:
                 if self.clock() - self.last_heard >= self.idle_s and not self.box.waiting:
                     self.sleep("I'll go quiet. Say hey vesper when you need me.")
                 continue
             heard = self.transcriber.transcribe(audio)
+            audio, heard, cut = self._hold(audio, heard, lambda h: strip_wake_word(h.text))
             del audio  # held only until it was transcribed
             text = strip_wake_word(heard.text)
             if not text:
@@ -632,8 +647,25 @@ class Conversation:
             self.last_heard = self.clock()
             if self.on_heard is not None:
                 self.on_heard(text, heard.confidence)
-            self.handle(text, heard.confidence)
+            self.handle(text, heard.confidence, cut)
         return self.handled
+
+    def _hold(self, audio: Any, heard: Any, words: Callable[[Any], str]) -> tuple[Any, Any, Any]:
+        """Words that end unfinished wait for the rest (``voice.hold_for_more``): never a control
+        phrase ("go on" ends on "on"), an acknowledgement, or the answer to a question asked."""
+
+        def judged(h: Any) -> str:
+            said = words(h)
+            if self.box.waiting or control_of(said) or acknowledgement(said):
+                return ""
+            return said
+
+        audio, heard, held, joined = hold_for_more(
+            self.frames, self.transcriber, audio, heard, words=judged,
+            silence_rms=self.silence, end_silence_ms=self.end_silence_ms, hold_ms=self.hold_ms,
+            frame_ms=FRAME_MS,
+        )  # fmt: skip
+        return audio, heard, endpoint(audio, heard, held, joined, self.silence)
 
     def _asleep(self) -> None:
         """Listen for one phrase while asleep, and wake if it was for vesper.
@@ -671,22 +703,30 @@ class Conversation:
                 continue
             burst.append(frame)
             silent_ms = 0 if loud else silent_ms + FRAME_MS
-            if silent_ms >= END_GAP_MS or len(burst) * FRAME_MS >= MAX_PHRASE_MS:
+            gap = self.end_silence_ms if fired else END_GAP_MS
+            if silent_ms >= gap or len(burst) * FRAME_MS >= MAX_PHRASE_MS:
                 break
         else:
             return  # the frames ended
         if not fired and (not self.spotting or len(burst) * FRAME_MS > SPOT_MAX_MS):
             return  # long speech without the wake word: someone talking, not to vesper
         audio = np.concatenate([np.asarray(f, dtype=np.int16) for f in burst])
-        heard = self.transcriber.transcribe(audio.astype(np.float32) / 32768.0)
-        del audio, burst  # held only until transcribed
+        audio = audio.astype(np.float32) / 32768.0
+        del burst
+        heard = self.transcriber.transcribe(audio)
         rest = after_wake_word(heard.text)
         if rest is None and not fired:
+            del audio
             return  # not for vesper: the words are dropped here
         self.wake.reset()
-        self._woken(rest or "", heard.confidence)
+        cut = None
+        if rest:  # "vesper, find a paper about [pause]": the request waits for the rest
+            audio, heard, cut = self._hold(audio, heard, lambda h: after_wake_word(h.text) or "")
+            rest = after_wake_word(heard.text) or rest
+        del audio  # held only until transcribed
+        self._woken(rest or "", heard.confidence, cut)
 
-    def _woken(self, request: str, confidence: float) -> None:
+    def _woken(self, request: str, confidence: float, cut: Any = None) -> None:
         if not request:
             self.wake_up()
             return
@@ -695,7 +735,7 @@ class Conversation:
         self.show("listening", "")
         if self.on_heard is not None:
             self.on_heard(request, confidence)
-        self.handle(request, confidence)
+        self.handle(request, confidence, cut)
 
     def wake_up(self) -> None:
         self.awake = True
@@ -710,8 +750,9 @@ class Conversation:
         if said:
             self.speech.say(said)
 
-    def handle(self, text: str, confidence: float = 1.0) -> None:
-        """One thing the person said while vesper was awake."""
+    def handle(self, text: str, confidence: float = 1.0, cut: Any = None) -> None:
+        """One thing the person said while vesper was awake. ``cut`` (``voice.Endpoint``) is
+        how its words were cut from the sound; a task carries it into its trace."""
         self.handled += 1
         if self.box.waiting and self.box.answer(text):
             return  # it answered a task's question
@@ -741,7 +782,8 @@ class Conversation:
             self.speech.say(self._briefing())
         else:
             busy = bool(runner.active())
-            runner.submit(text, unsure=confidence < READ_BACK_BELOW)
+            runner.submit(text, unsure=confidence < READ_BACK_BELOW,
+                          heard=cut.as_trace_detail() if cut is not None else None)  # fmt: skip
             self.speech.say("On it, alongside the rest." if busy else "On it.")
 
     @staticmethod

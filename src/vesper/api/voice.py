@@ -250,7 +250,7 @@ class PageVoice:
             box = talk.QuestionBox(speaking.say_and_wait)  # never asked: questions go to the page
             runner = self.runner = talk.TaskRunner(
                 lambda: contextlib.nullcontext(None),
-                lambda session, step, task: self.app.run_heard(step),
+                lambda session, step, task: self.app.run_heard(step, heard=task.heard),
                 say=speaking.say, split=lambda session, words: list(split(words).steps),
                 ask_yes_no=lambda question: hub.ask("heard", {"text": question}) is True,
                 workers=1, on_change=self._tasks,

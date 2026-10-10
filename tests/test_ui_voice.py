@@ -36,7 +36,7 @@ from vesper.safety.undo import UndoJournal
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SPEECH = (np.sin(np.arange(16_000) * 2 * np.pi * 220 / 16_000) * 6000).astype("<i2")  # 1 s, loud
-QUIET = np.zeros(16_000, dtype="<i2")  # 1 s of silence: ends an utterance (0.8 s)
+QUIET = np.zeros(24_000, dtype="<i2")  # 1.5 s of silence: ends an utterance (1 s)
 
 
 @pytest.fixture(autouse=True)
