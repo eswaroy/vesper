@@ -32,6 +32,7 @@ from vesper.verify.checks import (
     search,
     spreadsheets,
     text,
+    triggers,
     web,
     wordfiles,
 )
@@ -59,6 +60,7 @@ __all__ = [
     "search",
     "spreadsheets",
     "text",
+    "triggers",
     "web",
     "wordfiles",
 ]

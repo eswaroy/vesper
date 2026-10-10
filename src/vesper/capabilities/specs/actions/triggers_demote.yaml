@@ -1,0 +1,74 @@
+# triggers.demote — one step down AUTO -> CONFIRM -> NOTIFY_ONLY (2026-10-10, the owner's request;
+# documents/capability-expansion.md). The safe direction, still asked (CONFIRM). Promoting it again
+# needs its record at the lower level (triggers.promote, the same rule as the terminal's).
+id: triggers.demote
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Demote one named ambient trigger a step back, so it does less on its own
+  mood: instruction
+  needs: [trigger]
+  examples:
+    - demote the downloads trigger
+    - stop automating the downloads trigger
+    - move the reindex trigger down a level
+    - take autonomy away from the weekly health check trigger
+    - the project docs trigger should only tell me, not act
+  anti_examples:
+    - promote the downloads trigger
+    - disable the downloads trigger
+    - pause my triggers
+    - what triggers do I have
+    - stop the download
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:can\s+you\s+)?(?:demote|stop\s+automating|un-?automate)\s+(?:the\s+|my\s+)?[\w .-]{1,40}?\s+trigger\s*[.!]?\s*$'
+  anti_triggers:
+    - regex: '(?i)\b(?:promote|enable|activate|more\s+autonomy|up\s+a\s+level|pause|resume)\b'
+
+input_schema:
+  type: object
+  required: [trigger]
+  properties:
+    trigger:
+      type: string
+      source: trigger_in_request
+
+output_schema:
+  type: object
+  required: [action, after, said]
+  properties:
+    said: {type: string, display: paragraph}
+    action: {type: string, display: hidden}
+    trigger: {type: string, display: hidden}
+    after: {type: object, display: hidden}
+
+side_effects: FILESYSTEM_WRITE  # vesper's own data/triggers/triggers.sqlite; never the person's files
+reversible: true                # triggers.promote, when the record earns it again
+confirmation: CONFIRM
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-10-10 through the Executor (plan and apply, the check), 30 runs after 3 warm-up,
+# on a scratch trigger store, on AC, rounded up
+# to whole milliseconds.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 21
+  latency_ms_p95: 36
+  runs_local: true
+
+verifier:
+  - trigger_state_as_planned
+
+smoke_test:
+  # Plan only: applying it would change a real trigger on this machine.
+  params: {trigger: health.weekly}
+  plan_only: true
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.triggers:demote_trigger
+  sandbox: false  # writes vesper's own trigger state directly; reviewed instead (action-safety)
+  timeout_s: 10

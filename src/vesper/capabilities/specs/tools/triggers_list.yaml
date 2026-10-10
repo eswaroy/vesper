@@ -1,0 +1,78 @@
+# triggers.list — every ambient trigger, what starts it, and its state on this machine (2026-10-10,
+# the owner's request; documents/capability-expansion.md). "what triggers do I have", "are my
+# triggers paused": the same rows the page's Triggers view shows (triggers/listing.py, one function
+# for both). Reads vesper's own trigger store; changes nothing.
+id: triggers.list
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: List my ambient triggers, what each one does, and whether it is enabled, paused or automated
+  examples:
+    - what triggers do I have
+    - list my triggers
+    - show me the triggers and what they do
+    - are my triggers paused
+    - which triggers are enabled
+    - what automations do you have set up for me
+  anti_examples:
+    - pause my triggers
+    - enable the downloads trigger
+    - what can you do
+    - what are my reminders
+    - what jobs are running
+    - what triggers a migraine
+    - what is a trigger in a database
+  triggers:
+    - regex: '(?i)^\s*(?:so\s+|okay\s+)?(?:what|which)\s+triggers\s+(?:do\s+i\s+have|have\s+i\s+got|are\s+(?:there|set\s+up|enabled|on|running|paused|automated))\b[^\n]{0,30}$'
+    - regex: '(?i)^\s*(?:please\s+)?(?:list|show)\s+(?:me\s+)?(?:all\s+)?(?:my|the)\s+(?:ambient\s+)?triggers\b[^\n]{0,40}$'
+    - regex: '(?i)^\s*are\s+(?:my|the)\s+triggers\s+(?:paused|on|off|running|enabled)\s*[?.!]*\s*$'
+  anti_triggers:
+    - regex: '(?i)\b(?:pause|resume|enable|disable|promote|demote|automate|turn\s+(?:on|off)|switch\s+(?:on|off))\s+(?:my|the|all|every)\b'
+
+input_schema:
+  type: object
+  properties:
+    request:
+      type: string
+      source: request_text  # nothing to fill in: every trigger is listed
+      default: ""
+
+output_schema:
+  type: object
+  required: [said, triggers, count, enabled, paused]
+  properties:
+    said: {type: string, display: paragraph}
+    triggers: {type: array, display: statements}
+    count: {type: integer, display: hidden}
+    enabled: {type: integer, display: hidden}
+    paused: {type: boolean, display: hidden}
+
+side_effects: FILESYSTEM_READ  # vesper's own trigger store and the trigger specs
+reversible: true
+confirmation: AUTO
+requires_network: false
+
+# Measured 2026-10-10 through the Executor (handler and checks), 30 runs after 3 warm-up, on a
+# scratch trigger store, on AC, rounded up
+# to whole milliseconds.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 54
+  latency_ms_p95: 67
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - trigger_listing_holds
+
+smoke_test:
+  params: {}
+  expect: {count_at_least: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.awareness:list_triggers
+  sandbox: false  # reads vesper's own trigger store directly
+  timeout_s: 15

@@ -332,25 +332,20 @@ class Views:
 
     # ------------------------------------------------------------ triggers
     def triggers(self) -> tuple[int, dict[str, Any]]:
+        from vesper.triggers.listing import rows as listed
         from vesper.triggers.spec import load_triggers
         from vesper.triggers.store import TriggerStore
 
         specs, problems = load_triggers()
         store = TriggerStore()
-        rows = []
-        for spec in specs:
-            state = store.state(spec.id)
-            enabled = spec.enabled if state.enabled is None else state.enabled
-            runs = store.runs(spec.id, limit=1)
-            rows.append({
-                "id": spec.id, "source": str(spec.source),
-                "state": "planned" if spec.planned else "enabled" if enabled else "disabled",
-                "autonomy": str(state.autonomy or spec.autonomy),
-                "last": ({"when": time.strftime("%Y-%m-%d %H:%M", time.localtime(runs[0]["ts"])),
-                          "outcome": runs[0]["outcome"]} if runs else None),  # fmt: skip
-                "command": None if spec.planned else (
-                    f"vesper triggers {'disable' if enabled else 'enable'} {spec.id}"),
-            })  # fmt: skip
+        rows = [
+            {"id": row["id"], "source": row["source"], "state": row["state"],
+             "autonomy": row["autonomy"], "last": row["last"],
+             "command": None if row["state"] == "planned" else (
+                 f"vesper triggers {'disable' if row['state'] == 'enabled' else 'enable'} "
+                 f"{row['id']}")}
+            for row in listed(specs, store)
+        ]  # fmt: skip
         proposals = [
             {
                 "run": run["id"][:8],
