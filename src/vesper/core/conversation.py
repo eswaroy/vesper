@@ -687,6 +687,8 @@ class Conversation:
         burst: list[Any] = []
         fired, previous, silent_ms = False, 0.0, 0
         for frame in self.frames:
+            if not burst and (self.awake or self.box.waiting):
+                return  # woken another way (the page's button), or a task asks: listen now
             score = self.wake.score(frame)
             fired = fired or triggered(score, previous, self.threshold)
             previous = score
