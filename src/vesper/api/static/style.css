@@ -2,7 +2,7 @@
    interface. System fonts only: the page loads nothing from anywhere but 127.0.0.1. */
 
 :root {
-  --bg: #03040a;
+  --bg: #04070d;
   --ink: #e9e6f2;
   --muted: #9a97ad;
   --faint: #6c6a80;
@@ -31,11 +31,11 @@ html, body {
   overflow: hidden;
 }
 
-/* The core's glow and the deep edges: painted once by CSS, under the moving points. */
+/* A near-black sky with the faintest navy around the galaxy: painted once by CSS, under the
+   moving points. The core's own glow is drawn with the stars, so it turns with them. */
 body {
   background:
-    radial-gradient(ellipse 38% 30% at 50% 45%, rgba(255, 176, 104, 0.10), transparent 70%),
-    radial-gradient(ellipse 80% 70% at 50% 45%, rgba(40, 52, 110, 0.22), transparent 75%),
+    radial-gradient(ellipse 55% 60% at 50% 46%, rgba(26, 44, 78, 0.20), transparent 75%),
     var(--bg);
 }
 
