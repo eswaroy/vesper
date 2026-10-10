@@ -418,6 +418,10 @@ _REF_NOISE = frozenset({
     "list", "mark", "mind", "my", "never", "number", "of", "off", "on", "one", "please", "remove",
     "reminder", "reminders", "rid", "scrap", "set", "task", "tasks", "that", "the", "this",
     "tick", "to", "to-do", "to-dos", "todo", "todos", "vesper", "was", "with", "you",
+    # Words that ask to see the list, never name one reminder (audit 2026-10-10: "can you show
+    # my to-do list" named "show", so reminders.complete was offered, and ran).
+    "show", "what", "which", "are", "see", "view", "tell", "me", "left", "overdue", "all",
+    "including", "ones", "open", "pending", "remaining", "any", "there",
 })  # fmt: skip
 
 

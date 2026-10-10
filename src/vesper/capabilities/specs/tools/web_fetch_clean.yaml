@@ -3,7 +3,7 @@
 # so it passes the egress gate (NORMAL only) in the handler as well as the orchestrator;
 # only public addresses are fetched, every redirect hop checked.
 id: web.fetch_clean
-version: 1.0.0
+version: 1.0.1
 class: TOOL
 status: ACTIVE
 
@@ -31,8 +31,9 @@ intent:
     # not a PDF, an arXiv page or a DOI (paper.fetch's). Not at a line start (pasted logs),
     # never fetch( (pasted code), never "give me steps to download ... from <address>".
     # Fires on none of the 4,367 imported questions; an earlier, looser form fired on 2,
-    # both wrong.
-    - regex: '(?i)(?:^|[.!?;]\s+)(?:please\s+)?(?:can you\s+)?(?:(?:fetch|grab|scrape)\s|(?:get|read|save|pull|give me|keep)\s+(?:me\s+)?(?:(?:the|this|that)\s+)?(?:(?:clean|plain|main|full)\s+)?(?:text|article|content|contents|web ?page|page|post|blog post)\b)[^\n]{0,80}?https?://(?![^\s]*\.pdf(?:[?#\s]|$))(?!(?:www\.)?(?:arxiv\.org|doi\.org|dx\.doi\.org)/)'
+    # both wrong. 1.0.1 (audit 2026-10-10): "... /paper.pdf." with a sentence's full stop
+    # is a PDF's address too, left to paper.fetch.
+    - regex: '(?i)(?:^|[.!?;]\s+)(?:please\s+)?(?:can you\s+)?(?:(?:fetch|grab|scrape)\s|(?:get|read|save|pull|give me|keep)\s+(?:me\s+)?(?:(?:the|this|that)\s+)?(?:(?:clean|plain|main|full)\s+)?(?:text|article|content|contents|web ?page|page|post|blog post)\b)[^\n]{0,80}?https?://(?![^\s]*\.pdf(?:[?#\s.,;!]|$))(?!(?:www\.)?(?:arxiv\.org|doi\.org|dx\.doi\.org)/)'
 
 input_schema:
   type: object
