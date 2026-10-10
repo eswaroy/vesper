@@ -6,15 +6,18 @@ request 37), in its own git worktree, the sibling folder `../vesper-voice-awaren
 written brief has three parts: voice stops listening mid-sentence (3.1), the wake word on the
 web page (3.2: its decision record is decision 11 of `documents/ui-frontend-decision.md`, with
 the owner's yes of 2026-10-10, committed with its code), and trigger control and self-knowledge
-in words (3.3: recorded in `documents/capability-expansion.md` when built).*
+in words (3.3: recorded in the last section of `documents/capability-expansion.md`, written
+before its code).*
 
 ## 1. State
 
 | Deliverable | State | Commit |
 |---|---|---|
 | 3.1 Where a spoken request ends (both voice paths) | done | `ccf539d` |
-| 3.2 The wake word on the page | done | (this commit) |
-| 3.3 Trigger control, self-knowledge, the views in words | after 3.2 | |
+| 3.2 The wake word on the page | done | `df0be83` |
+| (merge) `origin/main` at `4cfb4e8`: reminder phrasing, golden v35 | done | `8f8d475` |
+| 3.3a Trigger control in words | done | (this commit) |
+| 3.3b The views in words; 3.3c self-knowledge; 3.3d undo | next | |
 
 ## 2. Baseline, before any code (2026-10-10, on battery)
 
@@ -199,3 +202,41 @@ vesper" from where you usually sit. Every spoken request's row now records how i
 wakes nothing, sleep returns to standby with the microphone live, the button wakes and the switch
 turns the microphone off, the switch arms a running conversation, a silent page is taken as gone,
 missing models are explained, and the switch is never remembered.
+
+### 4.3 Trigger control in words (3.3a, 2026-10-10)
+
+**Found first**: `vesper triggers pause | resume | enable | disable | promote | demote` were
+terminal commands only. "pause my triggers" scored `reminders.list` at 0.711 and asked which
+reminder capability was meant. The page's view offers only the kill switch.
+
+**Built** (the record's "As built" paragraph has the files):
+
+- Six ACTIONs: `triggers.pause`, `.resume`, `.enable`, `.disable`, `.promote` and `.demote`.
+  Each writes only vesper's own trigger state and is reversed by its opposite. Each is CONFIRM,
+  so it is never easier than the command, which asks nothing.
+- `triggers.promote` is ALWAYS_CONFIRM, the owner's answer: a spoken yes never promotes, and a
+  test proves it at the gate (`not_by_voice`). It enforces the terminal's own earned-promotion
+  rule, now one function for both, and a test shows both refuse with the same sentence. AUTO is
+  refused by `check_against` for a capability that always asks, and the bus re-checks that at
+  every firing.
+- `triggers.list` gives the same rows as the page's Triggers view.
+- **The trigger is named by its id's own words, and the word "trigger" must be said.** "organise
+  my downloads" is never offered a trigger control. "turn off the nightly trigger" dispatches
+  and then asks which one (two triggers are nightly). **A watched folder is never read from the
+  words**: it is the folder recorded for the trigger, or the spec's own (Downloads), or else
+  "type vesper triggers enable ID --path <folder>".
+- A conftest guard keeps every test off the owner's trigger store.
+
+**Measured**: Executor latencies are in the specs, on AC: 5-6 ms for the kill switch, 21-36 ms
+p95 for one trigger, 54/67 ms for the listing. The first promotion in a process reads every spec
+once (~0.5 s); before that was cached, it cost 516 ms every time. The naming rule costs 31 µs
+p50 per request after a 65 ms first read. `vesper health --only`: six smoke tests pass, and
+promote is skipped with its reason. Golden v36 (344 entries): trg-01..09 all dispatch as
+expected; neg-200..203 stay out. neg-204 ("turn on notifications for new downloads") asks
+among `app.open` and the file capabilities, exactly as it did on `main` before this work (0.785).
+The trigger controls are held back there by their needs rule.
+
+**Known roughness, not changed here** (it belongs to the shared request path): a refusal reads
+"triggers.promote cannot run: triggers.promote cannot run on this input: ...". And a request with
+nothing to change says "Nothing to change: triggers.resume found nothing to do", not the plan's
+own sentence ("The triggers were not paused").
