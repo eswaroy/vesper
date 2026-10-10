@@ -13,7 +13,7 @@
 # macro-enabled Office files, web pages and network locations are refused. APP_STATE, so it
 # always asks (CONFIRM), and it says plainly that vesper undo cannot close a program.
 id: app.open
-version: 1.1.0
+version: 1.2.0  # 1.2.0 (2026-10-10): never for "forget", "allow" or "add X back"
 class: ACTION
 status: ACTIVE
 
@@ -46,6 +46,13 @@ intent:
     - regex: '^\s*(?:please\s+)?open\s+(?:my|the)\s+(?:downloads|desktop|documents|pictures|music|videos)(?:\s+folder)?\s*[.!]?\s*$'
     - regex: '^\s*(?:please\s+)?open\s+(?:"[A-Za-z]:[\\/][^"]+"|[A-Za-z]:[\\/]\S+)(?:\s+(?:in|with)\s+(?:microsoft\s+|ms\s+)?(?:excel|word|powerpoint|notepad))?\s*[.!]?\s*$'
     - regex: '^\s*(?:please\s+)?open\s+.{1,80}?\s+(?:in|with)\s+(?:microsoft\s+|ms\s+)?(?:excel|word|powerpoint|notepad)\s*[.!]?\s*$'
+  anti_triggers:
+    # 1.2.0 (audit 2026-10-10): forgetting or allowing an application is app.forget/app.allow,
+    # never opening it. "please forget about discord" and "add spotify back" had reached this
+    # by meaning (app.forget/allow held back: the app is not installed here, or "can you" first).
+    - regex: '(?i)(?<![\w.])(?:forget|forgetting|unforget|allow|allowing|block|unblock)(?![\w.])'
+    - regex: '(?i)\b(?:don.?t|do\s+not|stop|never)\s+let(?:ting)?\b|\blet\s+vesper\b'
+    - regex: '(?i)\badd\s+\S+(?:\s+\S+){0,2}\s+back\b'
   anti_examples:
     - organise my downloads by type and date
     - find the file called invoice in my downloads

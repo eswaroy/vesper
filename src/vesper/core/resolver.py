@@ -86,6 +86,12 @@ class Resolution:
     held_back_by_mood: tuple[str, ...] = ()  # intent.mood the request's grammar did not meet
     held_back_by_needs: tuple[str, ...] = ()  # intent.needs the request did not name
     held_back_by_rule: tuple[str, ...] = ()  # an intent.anti_triggers rule matched
+    # The capabilities held back only because the words did not name what they need (not by
+    # mood, a rule, or availability), ranked as if offered, and those whose trigger fired: what
+    # the request was probably for, so vesper can say what is missing rather than deny it
+    # (core/missing.py; found live 2026-10-10: "I cannot send emails yet").
+    held_back_matches: tuple[Match, ...] = ()
+    held_back_fired: tuple[str, ...] = ()
 
     @property
     def top(self) -> Match | None:
@@ -154,6 +160,10 @@ class Resolution:
                 "mood": list(self.held_back_by_mood),
                 "needs": list(self.held_back_by_needs),
                 "rule": list(self.held_back_by_rule),
+                "closest": [
+                    [match.spec.id, round(match.score, 4)] for match in self.held_back_matches[:3]
+                ],
+                "fired": list(self.held_back_fired),
             },
             "resolve_ms": round(self.duration_ms, 3),
         }
@@ -213,15 +223,20 @@ class Resolver:
             if any(rule.matches(text) for rule in spec.intent.anti_triggers)
         )
         self._unsuited = by_mood | unnamed | by_rule
-        available = [
-            spec
-            for spec in self.registry.available(
-                offline=offline, sensitivity=sensitivity, secrets_present=secrets
-            )
-            if spec.id not in self._unsuited
-        ]
+        everything = self.registry.available(
+            offline=offline, sensitivity=sensitivity, secrets_present=secrets
+        )
+        available = [spec for spec in everything if spec.id not in self._unsuited]
         available_ids = {spec.id for spec in available}
         ranked = self._rank(vector, available)
+        # Held back only for a missing name (never mood or a rule): ranked, for what to say.
+        needs_only = unnamed - by_mood - by_rule
+        held_ranked = (
+            self._rank(vector, [spec for spec in everything if spec.id in needs_only])
+            if needs_only
+            else ()
+        )
+        held_fired = tuple(spec.id for spec in self._triggered(text) if spec.id in needs_only)
 
         resolution = self._decide(
             text, vector, ranked, available_ids, offline, sensitivity, secrets
@@ -247,8 +262,24 @@ class Resolver:
             held_back_by_mood=tuple(sorted(by_mood)),
             held_back_by_needs=tuple(sorted(unnamed)),
             held_back_by_rule=tuple(sorted(by_rule)),
+            held_back_matches=tuple(held_ranked),
+            held_back_fired=held_fired,
         )
         return _with_duration(resolution, started)
+
+    def _triggered(self, text: str) -> list[CapabilitySpec]:
+        """The specs whose exact trigger fires on the request as written, or on it without the
+        courtesy that opens it ("can you remember that ...": core/parameters.courteous). Most
+        triggers are anchored at the command's verb; measured 2026-10-10 over every spec's own
+        examples, "can you" in front cost 31 of 337 their dispatch."""
+        from vesper.core.parameters import courteous
+
+        found = list(self.registry.triggers(text))
+        bare = courteous(text)
+        if bare != text:
+            seen = {spec.id for spec in found}
+            found += [spec for spec in self.registry.triggers(bare) if spec.id not in seen]
+        return found
 
     # ------------------------------------------------------------------ stages
     def _decide(
@@ -262,7 +293,7 @@ class Resolver:
         secrets: frozenset[str] | None,
     ) -> Resolution:
         limits = self.thresholds
-        fired = tuple(s for s in self.registry.triggers(text) if s.id not in self._unsuited)
+        fired = tuple(s for s in self._triggered(text) if s.id not in self._unsuited)
         self._fired = tuple(spec.id for spec in fired)
         trigger_note = ""
 

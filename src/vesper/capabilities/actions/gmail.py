@@ -22,6 +22,7 @@ from typing import Any
 from vesper.capabilities.actions.filesystem import PlanError
 from vesper.capabilities.errors import CapabilityError, PreconditionError
 from vesper.capabilities.tools import gmail
+from vesper.core.mailwords import SELF
 
 SERVICE = "Gmail"
 PREVIEW = 160
@@ -80,7 +81,9 @@ class MailPlan:
 
 
 def send_egress(to: list[str] | None = None, draft: str = "", **_: object) -> list[tuple[str, str]]:
-    who = ", ".join(to or []) or "the people on the draft"
+    who = ", ".join("your own address" if p == SELF else p for p in to or []) or (
+        "the people on the draft"
+    )
     return [(f"the email for {who} (its subject and words)", gmail.HOST)]
 
 
@@ -119,6 +122,8 @@ def plan_send(
     sender = str(profile.get("emailAddress") or "").lower()
     if not sender:
         raise PlanError("Gmail did not say which address you send from")
+    # "me": the owner's own address as Gmail says it now (core/mailwords.SELF); the gate shows it.
+    people = list(dict.fromkeys(sender if person == SELF else person for person in people))
     return MailPlan([MailChange(sender, tuple(people), subject, body, number)])
 
 

@@ -1,6 +1,6 @@
 # Side-effect classifier — Phase 2, step 1
 
-*2026-09-18. Rules v4 (`8ba35a5ec401`; v3 `14a6a9764854` plus elevation). Code: `src/vesper/safety/side_effects.py`;
+*2026-09-18. Rules v5 (`b552904a2aa7`, 2026-10-10; v4 `8ba35a5ec401`, v3 `14a6a9764854` plus elevation). Code: `src/vesper/safety/side_effects.py`;
 scoring: `src/vesper/eval/side_effects.py`; derived slices: `src/vesper/eval/golden/side-effects-derived*.yaml`.*
 
 ## What it does
@@ -177,6 +177,50 @@ a category — "as administrator", "with admin rights", "elevated", "run as root
 0 on every sample and both slices; over-classified unchanged on train (60) and the first
 held-out (65), 58 → 59 on the second sample (to IRREVERSIBLE 28 → 29). A how-to ("how do
 I open it as administrator") stays NONE.
+
+## Version 5 — a request for text that says where it goes (2026-10-10)
+
+**Found by the capability audit** (branch `assistant-wiring`): every spec's own examples, as
+written, as speech-to-text writes them, with "can you" and with "please" in front. Six
+examples of five capabilities never reached them:
+- `fs.write_text`: `write "..." into a new file todo.txt`;
+- `docx.append_text`: `write a new paragraph saying ... at the end of cover.docx`;
+- `pdf.index_and_rename`: `give report.pdf a proper name from its title`;
+- `pptx.create_from_markdown`: `write this up as a powerpoint`;
+- `project.scaffold_docs`: `generate the project docs for this repository`.
+
+Each opens with a verb the mood reader takes as a request for text in the conversation, so
+the instruction-mood capability that does it was held back. This is the limit the known
+misses `psd-01` and `pir-03` named, which said the fix belongs here.
+
+**v5 (`b552904a2aa7`) adds one rule, which only raises a mood.** A clause that opens with
+write, generate, give, draft, compose, prepare, create or put is an **instruction**, not a
+request for text, when it also says where the result goes. That means one of:
+- the words are given (quoted, or after "saying" / "that says") and a file to write them into
+  is named;
+- `give <file.ext> a/the ...`;
+- `as a powerpoint / presentation / deck / word document`;
+- docs, documentation or a readme `for this project / repo / repository / codebase`.
+
+An instruction counts every rule. A request for text already counts reading, network and
+producing a file. So the level can only stay or rise.
+
+The look-alikes stay requests for text:
+- `write a summary of report.pdf` (no words given);
+- `explain what this repository does` (not a creation verb);
+- `write a function to parse dates into utils.py` (no words given);
+- `write me an email saying hi` (no file named).
+
+**Measured, before and after, on the same samples, counts only:**
+- under-classified: **0** in both derived slices and all three private samples, before and
+  after;
+- over-classified: unchanged (derived-2: 1; train 56 of 184; held_out_1 61 of 156;
+  held_out_2 57 of 162).
+
+Golden set v36: `psd-01` passes and leaves the known misses; `wtx-04`, `wrd-07`, `pir-04`
+dispatch. `pir-03` ("give this paper a proper file name ...") names no file and stays a known
+miss. Replayed on the owner's last 30 days (407 requests, no words), the branch changes no
+decision through this rule.
 
 ## The measure from here on
 
