@@ -158,6 +158,8 @@ def named_in_request(spec: Any, name: str, text: str) -> bool:
         from vesper.memory.reminders import reference
 
         return reference(text) is not None
+    if source == "trigger_in_request":  # triggers.*: the words say "trigger" and name one or two
+        return bool(_trigger_candidates(text))
     if source == "web_query_in_request":  # web.search: only words that ask to search the web
         return web_query(text) is not None
     if source in CALENDAR_NEEDS:  # gcal.*: only words that ask for a calendar change
@@ -255,6 +257,15 @@ def _value_for(
 
     if source == "reminder_ref_in_request":
         return _reminder_ref(name, text)
+
+    if source == "trigger_in_request":
+        found = _trigger_candidates(text)
+        if len(found) == 1:
+            return found[0], f"{name}: {found[0]!r}", ""
+        if found:
+            return None, "", f"say which trigger: {' or '.join(found)} ({name})"
+        return None, "", (f'say which trigger ("the downloads trigger"); "what triggers do I '
+                          f'have" lists them ({name})')  # fmt: skip
 
     if source == "post_in_request":
         return _post_text(name, text)
@@ -572,6 +583,13 @@ def _due(name: str, text: str) -> tuple[Any, str, str]:
     if found is None or found.due is None:
         return None, "", f"the request names no due time ({name})"
     return found.due.iso(), f"{name}: {found.due.label()}", ""
+
+
+def _trigger_candidates(text: str) -> list[str]:
+    """The triggers the words may mean (``triggers/named.py``): one is used, two are a question."""
+    from vesper.triggers.named import candidates, trigger_ids
+
+    return candidates(text, trigger_ids())
 
 
 def _reminder_ref(name: str, text: str) -> tuple[Any, str, str]:

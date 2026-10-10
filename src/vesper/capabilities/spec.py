@@ -135,6 +135,7 @@ SCHEMA_SOURCES = frozenset(
         "send_to_in_request",  # gmail.send: written addresses only, send words only
         "send_subject_in_request",
         "send_body_in_request",
+        "trigger_in_request",  # triggers.*: which trigger the words name, by its id's own words
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -190,6 +191,7 @@ NEEDS_SOURCES = frozenset(
         "mail_read_in_request",
         "draft_to_in_request",
         "send_to_in_request",
+        "trigger_in_request",  # triggers.enable/.disable/.promote/.demote: one trigger named
     }
 )
 

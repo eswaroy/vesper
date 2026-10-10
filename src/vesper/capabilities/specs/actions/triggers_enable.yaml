@@ -1,0 +1,82 @@
+# triggers.enable — one trigger starts firing while vesper runs, at the autonomy level this machine
+# holds for it (2026-10-10, the owner's request; documents/capability-expansion.md). `vesper
+# triggers enable ID` asks nothing; this always asks (CONFIRM), so enabling never gets easier by
+# accident. The trigger is the one the words name (trigger_in_request: by its id's own words, and
+# the word "trigger" said); a watched folder is the one already recorded or the spec's own, never
+# read from the words: "type vesper triggers enable ID --path <folder>" is the answer otherwise.
+# Reversed by triggers.disable.
+id: triggers.enable
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Enable one named ambient trigger so it fires while vesper runs
+  mood: instruction
+  needs: [trigger]
+  examples:
+    - enable the downloads trigger
+    - turn on the downloads pdf trigger
+    - switch on the weekly health check trigger
+    - start the reindex trigger
+    - activate the project docs trigger
+    - turn the hotkey trigger on
+  anti_examples:
+    - disable the downloads trigger
+    - pause my triggers
+    - resume my triggers
+    - what triggers do I have
+    - automate the downloads trigger
+    - open my downloads folder
+    - enable dark mode
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:can\s+you\s+)?(?:enable|turn\s+on|switch\s+on|activate|start)\s+(?:the\s+|my\s+)?[\w .-]{1,40}?\s+trigger\s*[.!]?\s*$'
+    - regex: '(?i)^\s*(?:please\s+)?(?:can\s+you\s+)?(?:turn|switch)\s+(?:the\s+|my\s+)?[\w .-]{1,40}?\s+trigger\s+on\s*[.!]?\s*$'
+  anti_triggers:
+    - regex: '(?i)\b(?:disable|deactivate|turn\s+off|switch\s+off|promote|automate|demote|pause|resume)\b'
+
+input_schema:
+  type: object
+  required: [trigger]
+  properties:
+    trigger:
+      type: string
+      source: trigger_in_request
+
+output_schema:
+  type: object
+  required: [action, after, said]
+  properties:
+    said: {type: string, display: paragraph}
+    action: {type: string, display: hidden}
+    trigger: {type: string, display: hidden}
+    after: {type: object, display: hidden}
+
+side_effects: FILESYSTEM_WRITE  # vesper's own data/triggers/triggers.sqlite; never the person's files
+reversible: true                # triggers.disable (or vesper triggers disable ID)
+confirmation: CONFIRM
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-10-10 through the Executor (plan and apply, the check), 30 runs after 3 warm-up,
+# on a scratch trigger store, on AC, rounded up
+# to whole milliseconds.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 24
+  latency_ms_p95: 30
+  runs_local: true
+
+verifier:
+  - trigger_state_as_planned
+
+smoke_test:
+  # Plan only: applying it would enable a real trigger on this machine.
+  params: {trigger: health.weekly}
+  plan_only: true
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.triggers:enable_trigger
+  sandbox: false  # writes vesper's own trigger state directly; reviewed instead (action-safety)
+  timeout_s: 10

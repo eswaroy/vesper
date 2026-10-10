@@ -1,0 +1,83 @@
+# triggers.promote — one step up NOTIFY_ONLY -> CONFIRM -> AUTO, only when the trigger has earned it
+# (2026-10-10, the owner's request; documents/capability-expansion.md). The earned-promotion rule is
+# `vesper triggers promote`'s own, from one shared function (triggers/promotion.py: 10 firings at
+# the current level in 30 days, none failed, declined or undone), and AUTO is refused for an
+# IRREVERSIBLE or ALWAYS_CONFIRM capability by triggers/spec.check_against, which the bus runs again
+# at every firing. Not earned is a refusal in the plan that says what is still needed.
+# **ALWAYS_CONFIRM: the owner's answer (2026-10-10), a promotion is confirmed by a typed yes only**:
+# a spoken yes never promotes (the gate's not_by_voice), and --yes cannot cover it.
+# Reversed by triggers.demote.
+id: triggers.promote
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Promote one named ambient trigger a step towards running on its own, once its record has earned it
+  mood: instruction
+  needs: [trigger]
+  examples:
+    - automate the downloads trigger
+    - promote the downloads pdf trigger
+    - let the weekly health check trigger run on its own
+    - give the reindex trigger more autonomy
+    - move the downloads trigger up a level
+    - let the project docs trigger propose instead of just telling me
+  anti_examples:
+    - demote the downloads trigger
+    - enable the downloads trigger
+    - what triggers do I have
+    - pause my triggers
+    - automate my downloads folder
+    - write a script to automate my backups
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:can\s+you\s+)?(?:promote|automate)\s+(?:the\s+|my\s+)?[\w .-]{1,40}?\s+trigger\s*[.!]?\s*$'
+  anti_triggers:
+    - regex: '(?i)\b(?:demote|disable|stop\s+automating|un-?automate|less\s+autonomy|down\s+a\s+level|pause|resume)\b'
+    # Writing something that automates is a request for code or a document, never a promotion.
+    - regex: '(?i)\b(?:write|build|code|script|program|make\s+me)\b'
+
+input_schema:
+  type: object
+  required: [trigger]
+  properties:
+    trigger:
+      type: string
+      source: trigger_in_request
+
+output_schema:
+  type: object
+  required: [action, after, said]
+  properties:
+    said: {type: string, display: paragraph}
+    action: {type: string, display: hidden}
+    trigger: {type: string, display: hidden}
+    after: {type: object, display: hidden}
+
+side_effects: FILESYSTEM_WRITE  # vesper's own data/triggers/triggers.sqlite; never the person's files
+reversible: true                # triggers.demote (or vesper triggers demote ID)
+confirmation: ALWAYS_CONFIRM    # the owner's answer, 2026-10-10: a typed yes only, never a spoken one
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-10-10 through the Executor (plan and apply, the check), 30 runs after 3 warm-up,
+# on a scratch trigger store whose record had earned it, on AC, rounded up
+# to whole milliseconds. The plan reads the trace store (undone runs) and the capability specs
+# (check_against): ~0.5 s the first time in a process, then cached, as the registry is.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 23
+  latency_ms_p95: 29
+  runs_local: true
+
+verifier:
+  - trigger_state_as_planned
+
+smoke_test:
+  skip: on a fresh machine no trigger has earned a promotion, so the plan refuses by design; the tests build a record that earns it on a scratch store and check both outcomes
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.triggers:promote_trigger
+  sandbox: false  # writes vesper's own trigger state directly; reviewed instead (action-safety)
+  timeout_s: 15

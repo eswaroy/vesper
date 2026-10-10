@@ -160,7 +160,14 @@
 # Version 35 (2026-10-10, branch reminder-phrasing): the same morning, "can you set the reminder
 # at 8.50am today that ..." still missed: "the" before "reminder", and "8.50" read as a date.
 # Two dispatch entries (rem-18..19) and one that must stay out (neg-107). Not like-for-like with 34.
-version: 35
+# Version 36 (2026-10-10, branch voice-and-awareness): trigger control in words, the owner's
+# request (documents/capability-expansion.md, its last section). Nine dispatch entries for
+# triggers.pause/.resume/.enable/.disable/.promote/.demote/.list (trg-01..09; trg-09 names two
+# triggers, so it dispatches and then asks which) and five that must stay out (neg-200..204: a
+# "triggers" that is a verb, a pause that is not about triggers, code about triggers, a database
+# question, notifications without the word trigger). All fresh, none a spec's example. Not
+# like-for-like with 35.
+version: 36
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -217,6 +224,13 @@ capabilities_at_time_of_writing:
   - gmail.read  # added in version 32
   - gmail.draft  # added in version 32
   - gmail.send  # added in version 32
+  - triggers.pause  # added in version 36
+  - triggers.resume  # added in version 36
+  - triggers.enable  # added in version 36
+  - triggers.disable  # added in version 36
+  - triggers.promote  # added in version 36
+  - triggers.demote  # added in version 36
+  - triggers.list  # added in version 36
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -2311,3 +2325,79 @@ Hire two engineers.
     expect: {verdict: no_capability, route: wish}
     provenance: assistant-reminders
     note: "'the reminder' followed by words that are not a time: not a reminder."
+
+  # ---------------------------------------------------------------- v36: trigger control in words (2026-10-10)
+  - id: trg-01
+    request: please pause all of my triggers
+    expect: {verdict: dispatch, capability: triggers.pause}
+    provenance: awareness-triggers
+
+  - id: trg-02
+    request: can you switch my triggers back on
+    expect: {verdict: dispatch, capability: triggers.resume}
+    provenance: awareness-triggers
+
+  - id: trg-03
+    request: activate the health check trigger
+    expect: {verdict: dispatch, capability: triggers.enable}
+    provenance: awareness-triggers
+
+  - id: trg-04
+    request: deactivate the retention budget trigger
+    expect: {verdict: dispatch, capability: triggers.disable}
+    provenance: awareness-triggers
+
+  - id: trg-05
+    request: promote the weekly health trigger
+    expect: {verdict: dispatch, capability: triggers.promote}
+    provenance: awareness-triggers
+    note: "Asked with a typed yes only (ALWAYS_CONFIRM, the owner's answer); refused in the plan until earned."
+
+  - id: trg-06
+    request: demote the reindex trigger
+    expect: {verdict: dispatch, capability: triggers.demote}
+    provenance: awareness-triggers
+
+  - id: trg-07
+    request: which triggers are set up
+    expect: {verdict: dispatch, capability: triggers.list}
+    provenance: awareness-triggers
+
+  - id: trg-08
+    request: show me all the triggers
+    expect: {verdict: dispatch, capability: triggers.list}
+    provenance: awareness-triggers
+
+  - id: trg-09
+    request: turn off the nightly trigger
+    expect: {verdict: dispatch, capability: triggers.disable}
+    provenance: awareness-triggers
+    note: "Two triggers are nightly: it dispatches, then asks which (never a pick)."
+
+  - id: neg-200
+    request: what triggers my migraines
+    expect: {verdict: no_capability, route: model}
+    provenance: awareness-triggers
+    note: "'triggers' as a verb: a health question, never the trigger list."
+
+  - id: neg-201
+    request: pause the video for a second
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-triggers
+
+  - id: neg-202
+    request: write a python script that turns my triggers on at night
+    expect: {verdict: no_capability, route: model}
+    provenance: awareness-triggers
+    note: "A request for code about triggers is text, never a trigger control."
+
+  - id: neg-203
+    request: how do triggers work in sql databases
+    expect: {verdict: no_capability, route: model}
+    provenance: awareness-triggers
+
+  - id: neg-204
+    request: turn on notifications for new downloads
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-triggers
+    note: "No 'trigger' said: triggers.enable (0.835 by meaning) is held back by its needs rule. Today it asks among app.open and the file capabilities, exactly as before the trigger capabilities existed (0.785 on main); a trigger control here would be a wrong dispatch."
