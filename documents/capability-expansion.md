@@ -591,6 +591,14 @@ made the request unreadable, and `intent.needs` held the capability back.
   is said to be not kept yet; it is never denied.
 - Golden set v34; the handover's section 4.8.
 
+**`reminders.create` 1.2.0 (2026-10-10, the same morning).** "can you set the reminder at 8.50am
+today that ..." still missed on two points:
+- "the" before "reminder": the reader and the trigger now take "the" and "my" as they take "a".
+- "8.50am", the dot speech-to-text writes: it now reads as 8:50 when am or pm follows. "3.5 pm"
+  is still refused, never read as 5 pm.
+
+Golden set v35; the handover's section 4.9.
+
 ### `web.search`: a general web search, through Tavily
 
 One TOOL: "search the web for X", "google X", "look up X online" -> up to 10 `{title, url,
