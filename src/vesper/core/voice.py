@@ -44,9 +44,38 @@ GAIN_FLOOR_RMS = 120.0
 # (``decide(..., spoken=True)``). To be re-measured on the owner's own voice.
 READ_BACK_BELOW = 0.60
 SILENCE_RMS = 350  # int16 RMS under which a block counts as silence (a quiet room is ~50-150)
-END_SILENCE_MS = 800  # this much silence after speech ends the utterance
+# This much quiet after speech ends the utterance. 800 ms until 2026-10-10 (never measured; the
+# owner: "it stops listening mid-sentence"). Chosen by `vesper voice bench --pauses` (80 golden
+# requests, SAPI, each split at a pause drawn from published conversation data): with the hold
+# below, 1000 ms hears 86.2% of paused requests whole when the pause falls at any word (800 ms
+# with no hold: 71.2%) and 95.0% when it falls after a word a sentence cannot end on (67.5%), for
+# 240 ms more quiet on every finished request (1000 ms is 13 blocks of 80 ms: 1,040 ms); 1200 ms
+# gained only 3.8 and 2.5 points more, for 400 ms. No unpaused request was held or split.
+END_SILENCE_MS = 1000
 NO_SPEECH_MS = 4000  # nothing said this long after the wake word: back to listening
-MAX_UTTERANCE_MS = 12_000
+# Raised from 12 s on 2026-10-10, with the hold below: the longest spoken golden request is 8.2 s
+# at SAPI's pace (20 words; p99 7.2 s, 320 requests), and a held pause adds up to ~3.4 s, so 12 s
+# would turn a cut at a pause into a cut at the cap. Whisper hears up to 30 s at once.
+MAX_UTTERANCE_MS = 15_000
+# Words a request cannot end on (2026-10-10, the owner: "it stops listening mid-sentence").
+# When the words heard end on one, the person paused mid-sentence: listening goes on for up to
+# HOLD_MS more quiet, and what they say next is joined to it and transcribed again. Chosen from
+# the owner's own requests (counts only, documents/voice-and-awareness-state-of-the-build.md):
+# 0 of 241 typed live requests end on one, 55 of 4,191 imported questions (1.3%); 10 of 200
+# spoken ones did, and none of those 10 did anything useful. Left out on purpose because
+# requests do end on them: "it", "this", "that", "you", "her", "do", "is", "please", "so".
+UNFINISHED_WORDS = frozenset((
+    "a", "an", "the",  # articles
+    "and", "or", "but", "nor",  # conjunctions
+    "to", "of", "for", "about", "with", "into", "onto", "from", "in", "on", "at", "by", "as",
+    "than", "via",  # prepositions
+    "my", "your", "our", "their", "its",  # possessives ("her" is also "call her": left out)
+    "if", "because", "unless", "although", "whether",  # a clause still to come
+    "um", "uh", "er", "erm", "hmm",  # thinking aloud
+))  # fmt: skip
+HOLD_MS = 2400
+MAX_HOLDS = 2  # a sentence paused in more places than this is handed on as heard
+PAUSE_MS = 240  # a quiet run this long between words counts as a pause (for the trace)
 
 
 class Scorer(Protocol):
@@ -249,12 +278,16 @@ def utterance(
     frame_ms: int = 80,
     no_speech_ms: int = NO_SPEECH_MS,
     silence_rms: float = SILENCE_RMS,
+    end_silence_ms: int = END_SILENCE_MS,
+    max_ms: int = MAX_UTTERANCE_MS,
+    keep_lead: bool = False,
 ) -> Any:
     """The blocks after the wake word until the speaker stops: float32 samples, or None.
 
-    Ends after ``END_SILENCE_MS`` of silence following speech, at ``MAX_UTTERANCE_MS``, or with
-    None when nothing is said within ``no_speech_ms``. ``silence_rms`` is where speech starts
-    (``vesper voice tune`` measures it for a quiet microphone).
+    Ends after ``end_silence_ms`` of silence following speech, at ``max_ms``, or with None when
+    nothing is said within ``no_speech_ms``. ``silence_rms`` is where speech starts (``vesper
+    voice tune`` measures it for a quiet microphone). ``keep_lead`` keeps the quiet before the
+    speech too (a sentence's pause, when its rest is joined to what came before).
     """
     import numpy as np
 
@@ -270,14 +303,108 @@ def utterance(
             silent_ms += frame_ms
         if heard_speech:
             kept.append(frame)
-            if silent_ms >= END_SILENCE_MS or elapsed_ms >= MAX_UTTERANCE_MS:
+            if silent_ms >= end_silence_ms or elapsed_ms >= max_ms:
                 break
         elif elapsed_ms >= no_speech_ms:
             return None
+        elif keep_lead:
+            kept.append(frame)
     if not heard_speech:
         return None
     audio = np.concatenate([np.asarray(f, dtype=np.int16) for f in kept])
     return audio.astype(np.float32) / 32768.0
+
+
+def unfinished(text: str) -> bool:
+    """True when the words heard stop where a sentence cannot: on a word in
+    ``UNFINISHED_WORDS`` ("find a paper about"), or trailing off as Whisper writes it ("open the
+    downloads folder and...")."""
+    stripped = text.strip()
+    if stripped.endswith(("...", "…", ",", "-", "—")):
+        return True
+    words = _TOKEN.findall(stripped.lower())
+    return bool(words) and words[-1].strip("'") in UNFINISHED_WORDS
+
+
+@dataclass(frozen=True, slots=True)
+class Endpoint:
+    """How one spoken request was cut from the sound, for its trace (numbers only, never audio):
+    how long it was, its pauses, and whether listening went on after unfinished words."""
+
+    speech_ms: int
+    pauses: int  # quiet runs of at least PAUSE_MS between words
+    longest_pause_ms: int
+    held: int  # times the words ended unfinished and vesper kept listening
+    joined: int  # times the person went on during a hold (their words joined to what came before)
+    confidence: float
+
+    def as_trace_detail(self) -> dict[str, Any]:
+        return {"speech_ms": self.speech_ms, "pauses": self.pauses,
+                "longest_pause_ms": self.longest_pause_ms, "held": self.held,
+                "joined": self.joined, "confidence": round(self.confidence, 3)}  # fmt: skip
+
+
+def pauses(audio: Any, silence_rms: float, frame_ms: int = 80) -> list[int]:
+    """The quiet runs between speech in ``audio`` (float32 at 16 kHz), in ms, at least
+    ``PAUSE_MS`` long; the quiet before the first word and after the last is not a pause."""
+    import numpy as np
+
+    samples = np.asarray(audio, dtype=np.float32) * 32768.0
+    step = SAMPLE_RATE * frame_ms // 1000
+    loud = [rms(samples[i : i + step]) >= silence_rms for i in range(0, len(samples) - step + 1,
+                                                                      step)]  # fmt: skip
+    found, quiet, spoke = [], 0, False
+    for is_loud in loud:
+        if is_loud:
+            if spoke and quiet * frame_ms >= PAUSE_MS:
+                found.append(quiet * frame_ms)
+            spoke, quiet = True, 0
+        else:
+            quiet += 1
+    return found
+
+
+def hold_for_more(
+    frames: Iterator[Any],
+    transcriber: Transcribes,
+    audio: Any,
+    heard: Heard,
+    *,
+    words: Callable[[Heard], str] = lambda heard: heard.text,
+    silence_rms: float = SILENCE_RMS,
+    end_silence_ms: int = END_SILENCE_MS,
+    hold_ms: int = HOLD_MS,
+    frame_ms: int = 80,
+) -> tuple[Any, Heard, int, int]:
+    """While the words end ``unfinished``, keep listening for up to ``hold_ms`` more; speech
+    that comes back is joined to the audio and everything is transcribed again (Whisper hears a
+    whole sentence better than its pieces). Returns (audio, heard, held, joined).
+
+    ``words`` is what is judged (the request without the wake word). With ``hold_ms`` 0, or at
+    ``MAX_UTTERANCE_MS``, nothing waits: the words are handed on as heard."""
+    import numpy as np
+
+    held = joined = 0
+    while hold_ms > 0 and held < MAX_HOLDS and unfinished(words(heard)):
+        left = MAX_UTTERANCE_MS - len(audio) * 1000 // SAMPLE_RATE
+        if left <= frame_ms:
+            break
+        held += 1
+        more = utterance(frames, frame_ms=frame_ms, no_speech_ms=hold_ms,
+                         silence_rms=silence_rms, end_silence_ms=end_silence_ms,
+                         max_ms=left, keep_lead=True)  # fmt: skip
+        if more is None:
+            break  # nothing more was said: the words go on as they are
+        joined += 1
+        audio = np.concatenate([audio, more])
+        heard = transcriber.transcribe(audio)
+    return audio, heard, held, joined
+
+
+def endpoint(audio: Any, heard: Heard, held: int, joined: int, silence_rms: float) -> Endpoint:
+    found = pauses(audio, silence_rms)
+    return Endpoint(len(audio) * 1000 // SAMPLE_RATE, len(found), max(found, default=0), held,
+                    joined, heard.confidence)  # fmt: skip
 
 
 # ------------------------------------------------------------------ yes, no, which one
@@ -382,6 +509,7 @@ class VoiceLoop:
             threshold if threshold is not None else getattr(wake, "threshold", WAKE_THRESHOLD)
         )
         self.silence = tuned_silence()
+        self.endpoint: Endpoint | None = None  # how the last utterance was cut (for the trace)
 
     def run(self, should_stop: Callable[[], bool] = lambda: False) -> int:
         """Listen until the frames end or ``should_stop()``; returns the turns handled."""
@@ -408,6 +536,11 @@ class VoiceLoop:
         if audio is None:
             return None
         heard = self.transcriber.transcribe(audio)
+        audio, heard, held, joined = hold_for_more(
+            self.frames, self.transcriber, audio, heard,
+            words=lambda h: strip_wake_word(h.text), silence_rms=self.silence,
+        )  # fmt: skip
+        self.endpoint = endpoint(audio, heard, held, joined, self.silence)
         del audio  # held only until it was transcribed
         text = strip_wake_word(heard.text)
         return replace(heard, text=text) if text else None
