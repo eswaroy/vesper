@@ -707,6 +707,20 @@ more)". Golden v36: trg-01..09 and neg-200..204.
 never a number from a document; the triggers and their states; and what each view holds. It
 quotes no request of the owner's (the wish list is counted, not read out).
 
+**As built (2026-10-11):** the rule had sat behind stage 7's conditions for a model. So a typed
+"what are your capabilities" that nothing came near went to a model's guess, and offline or with
+no model the request was never answered. It now runs before stage 7 wherever it is asked
+(`orchestrator._what_it_can_do`). The answer keeps its first sentence and adds:
+
+- every category in the table's order (23 of 66 offerable capabilities had none);
+- the views that are registered, with how to ask for one;
+- the counts read now (`interpreter.state_now`): the wish list's size (`TraceStore.unmet_count`,
+  never the words), active jobs, the triggers with how many are enabled and whether the kill
+  switch is on, and the models available, with keys by name.
+
+A count that cannot be read is left out. The answer cache never serves a reply a rule wrote.
+Measured on battery: ~60 ms warm, ~0.3 s the first time in a session.
+
 **The views in words.** The informational colon commands get a thin TOOL each, calling the very
 function the colon command calls, so "what's on my wish list", "what jobs are running", "give me
 my briefing" and "which models can you use" dispatch through the resolver: `gaps.list`,
