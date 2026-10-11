@@ -86,7 +86,11 @@ def test_the_decision_is_stored_at_decision_time(recorded):
     assert detail["thresholds"] == {"floor": 0.76, "direct": 0.80, "gap": 0.05}
     assert detail["triggers"] == ["env.diagnose_error"]
     assert detail["route_reason"].startswith("dispatched to")
-    assert set(detail["held_back"]) == {"mood", "needs", "rule"}
+    # closest/fired (2026-10-10, core/missing.py): what was held back for a missing name, as
+    # ids and scores only, never words.
+    assert set(detail["held_back"]) == {"mood", "needs", "rule", "closest", "fired"}
+    assert all(isinstance(cid, str) and isinstance(score, float)
+               for cid, score in detail["held_back"]["closest"])  # fmt: skip
 
 
 def test_the_decision_detail_never_holds_the_request_words(recorded):

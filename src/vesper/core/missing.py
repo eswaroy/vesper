@@ -1,0 +1,141 @@
+"""What a request is missing, said by rule: never a model's "I cannot do that yet" (2026-10-10).
+
+A capability with ``intent.needs`` is offered only when the words name what it needs (an email
+address, a repository's owner/name, a paper, an event). When they do not, it is held back, and
+the interpreter's model, shown only what is offered, answered "I cannot send emails yet" about
+a capability vesper has (found live 2026-10-10, three times in a row, spoken).
+
+The resolver now ranks what it held back for a missing name only (``held_back_matches``; never
+what mood or a rule held back). When the model's reply **denies** something, and names the
+subject of a capability held back that way ("emails", "your calendar", "reminders"), vesper
+replaces the denial with what that capability does and what to add, from its spec and from one
+sentence per needs source below. Rules only: no model, no store, well under a millisecond.
+
+Why after the model and not before it (measured 2026-10-10 on the golden set's 134 entries the
+rules do not dispatch): a score alone would have answered 14 of them for the wrong capability,
+questions among them ("how do I recall a sent email in gmail" scores 0.83 for gmail.read). The
+model reads the meaning; the rule only corrects a denial of what vesper has.
+"""
+
+import re
+from typing import Any
+
+# What each needs source reads, as the person would supply it. Every source in
+# capabilities/spec.NEEDS_SOURCES has a line (tests/test_missing.py holds them together).
+HINTS: dict[str, str] = {
+    "repo_id_in_request": "its exact owner and name, like pallets/flask",
+    "url_in_request": "the full web address, starting with https://",
+    "paper_in_request": "the paper's arXiv number (like 1706.03762) or its PDF's address",
+    "format_in_request": "that you want it as a Word document (.docx)",
+    "ui_target_in_request": "the name of the button, tab or menu item as it shows on screen",
+    "typed_text_in_request": "the words to type, in quotes",
+    "office_app_in_request": "which app: Excel, Word or PowerPoint",
+    "app_name_in_request": "the application's name as it is installed",
+    "app_object_in_request": "the application's name as it is installed",
+    "fact_in_request": 'the fact itself, starting with "remember that ..."',
+    "reminder_in_request": "what to remind you of, and when if you like",
+    "reminder_ref_in_request": "which reminder: its number from the list, or some of its words",
+    "web_query_in_request": 'that it is a web search: "search the web for ..."',
+    "event_title_in_request": "what the event is and when",
+    "event_to_move_in_request": "which event, and the new day or time",
+    "event_to_cancel_in_request": "which event, by its name or its day",
+    "mail_query_in_request": "what to look for in your mail: a sender, a subject, words in it",
+    "mail_read_in_request": "which email: from whom, or about what",
+    "draft_to_in_request": (
+        'who it goes to, as an email address or "to myself", and the words after "saying"'
+    ),
+    "send_to_in_request": (
+        'who it goes to, as an email address or "to myself", and the words after "saying"'
+    ),
+    # voice-and-awareness (2026-10-11): trigger control and the views in words.
+    "trigger_in_request": (
+        'which trigger, by its name, and the word "trigger": "the downloads trigger"'
+    ),
+    "trigger_words_in_request": 'the word "trigger": "pause my triggers"',
+    "own_models_in_request": 'that it is about my own models: "which models can you use"',
+    "briefing_in_request": (
+        'that you want your briefing: "give me my briefing" or "what did I miss"'
+    ),
+    "wishes_in_request": 'that you mean the wish list: "what\'s on my wish list"',
+}
+
+# The subject a capability family is about, as a denial would name it ("I cannot send emails
+# yet"). Keyed by the id's domain; a denial must name one of these to be replaced.
+SUBJECTS: dict[str, re.Pattern[str]] = {
+    domain: re.compile(pattern, re.IGNORECASE)
+    for domain, pattern in {
+        "gmail": r"\b(?:e-?mails?|mails?|gmail|inbox)\b",
+        "gcal": r"\b(?:calendars?|events?|meetings?|appointments?)\b",
+        "reminders": r"\b(?:remind\w*|tasks?|to-?dos?|todos?)\b",
+        "gh": r"\b(?:github|repos?|repositor(?:y|ies)|clon\w*)\b",
+        "hf": r"\b(?:hugging\s*face|huggingface)\b",
+        "paper": r"\b(?:papers?|arxiv)\b",
+        "notes": r"\b(?:study\s+notes|notes\s+(?:on|from)\s+(?:a|the|this)\s+paper)\b",
+        "web": r"\b(?:web|internet|online|browse|browsing)\b",
+        "app": r"\b(?:apps?|applications?)\b",
+        "office": r"\b(?:excel|powerpoint|workbooks?|spreadsheets?|presentations?)\b",
+        "ui": r"\b(?:click\w*|press\w*|type|typing)\b",
+        "memory": r"\b(?:remember\w*|facts?|preferences?)\b",
+        "doc": r"\b(?:word\s+documents?|docx)\b",
+        # voice-and-awareness (2026-10-11). Narrow on purpose: "migraine triggers", "train a
+        # model" or "software updates" in a denial must never bring back vesper's own views.
+        # A miss is better than a wrong answer: "your triggers" can be a migraine's, "your
+        # models" the person's own, "updates" a program's.
+        "triggers": r"\b(?:ambient|vesper'?s)\s+triggers?\b",
+        "models": r"\b(?:(?:which|what)\s+(?:ai\s+)?models\s+(?:i|you)\s+(?:can\s+)?"
+        r"(?:use|have|run)|my\s+(?:own\s+)?(?:ai\s+)?models)\b",  # fmt: skip
+        "briefing": r"\b(?:briefings?|brief\s+(?:me|you))\b",
+        "gaps": r"\bwish\s*-?\s*list\b",
+    }.items()
+}
+
+DENIAL = re.compile(
+    r"\b(?:can(?:no|['’])t|can\s+not|unable\s+to|not\s+able\s+to|(?:do|does)\s*(?:n['’]t|\s+not)"
+    r"\s+(?:have|support|know\s+how)|isn['’]t\s+(?:possible|supported)|not\s+(?:yet\s+)?"
+    r"(?:supported|available|possible)|no\s+way\s+to)\b",
+    re.IGNORECASE,
+)
+
+
+def _source(spec: Any, name: str) -> str:
+    from vesper.core.parameters import _infer_source
+
+    prop = spec.input_schema.get("properties", {}).get(name, {})
+    return str(prop.get("source") or _infer_source(prop) or "")
+
+
+def what_is_missing(spec: Any) -> str:
+    hints = [HINTS.get(_source(spec, name), "") for name in spec.intent.needs]
+    return "; ".join(dict.fromkeys(h for h in hints if h)) or "a little more detail"
+
+
+def reply(spec: Any) -> str:
+    """One answer, in vesper's voice: what it can do, what it needs, how to say it."""
+    can = spec.intent.description[0].lower() + spec.intent.description[1:]
+    example = spec.intent.examples[0] if spec.intent.examples else ""
+    text = f"I can {can.rstrip('.')}. I need {what_is_missing(spec)}."
+    if example:
+        text += f' Say it like: "{example}".'
+    if str(getattr(spec.confirmation, "value", spec.confirmation)) == "ALWAYS_CONFIRM":
+        text += " It always asks first, and only a typed request can confirm it."
+    return text
+
+
+def denies(text: str) -> bool:
+    return bool(text) and bool(DENIAL.search(text))
+
+
+def denial_replaced(reply_text: str, request: str, resolution: Any) -> Any:
+    """The held-back capability a model's denial was about, or None.
+
+    Only a denial, only a capability held back for a missing name, and only one whose subject
+    the denial names (else the request itself); the best-scoring such one."""
+    if not denies(reply_text):
+        return None
+    held = getattr(resolution, "held_back_matches", ())
+    for words in (reply_text, request):  # what the denial was about comes first
+        for match in held:
+            subject = SUBJECTS.get(match.spec.id.split(".")[0])
+            if subject is not None and subject.search(words):
+                return match.spec
+    return None

@@ -19,7 +19,8 @@ before its code).*
 | 3.3a Trigger control in words | done | `74d638e` |
 | 3.3b The views in words | done | `e2ca415` |
 | 3.3c "What can you do": a rule wherever it is asked, with the counts read now | done | `083e6f8` |
-| 3.3d Undo in words: measured, nothing built | decided | (this commit) |
+| 3.3d Undo in words: measured, nothing built | decided | `b8a9907` |
+| (merge) `origin/main` at `016ed0b`: assistant-wiring, golden v36 (348 entries); this branch's golden versions renumbered 37, 38 and 39 | done | (this commit) |
 
 ## 2. Baseline, before any code (2026-10-10, on battery)
 
@@ -41,7 +42,12 @@ Live checks run against a scratch `VESPER_HOME` made per run in the session's sc
 throwaway profile named by the nanosecond. Evidence read from the owner's real trace store is
 content-free: counts of a fixed list of function words at a request's end, never a request's
 words. No other session held these files: the `ui-polish` worktree is gone and that branch is
-merged; three idle peer sessions were seen and none was working here.
+merged; three idle peer sessions were seen and none was working here. From 2026-10-11 a peer
+session works on branch `email-and-alerts` in `../vesper-assistant`. It touches some of the same
+files, in different places; the files were named to each other before either merge. Whoever
+merges second takes the next golden version numbers. Each session tells the other before a full
+`pytest` run, because both worktrees share `tools/libreoffice`, and two runs at once failed a
+`doc.convert` test.
 
 ## 4. Deliverables as built
 
@@ -459,3 +465,51 @@ In a `vesper voice` conversation, "pause", "pause everything" and "stop everythi
 phrases (`conversation.control_of`), read before the resolver. "Turn everything back on" and
 "resume what you were doing" are not, so they could reach it by voice as well as typed. Every
 spoken dispatch asks first.
+
+### 4.7 Merge of `origin/main` at `016ed0b` (2026-10-11)
+
+assistant-wiring (PR #40) landed on `main` while this branch was in progress. Three files
+conflicted:
+
+- **CLAUDE.md**: `main`'s assistant bullet, and this branch's bullet after it.
+- **The golden set**: `main`'s version 36 stays. This branch's 36, 37 and 38 became 37, 38 and
+  39, each saying which number it had here. Every entry from both sides is kept, with no id
+  repeated.
+- **The results file**: both sides' lines, in timestamp order. The file only refuses a line
+  older than the last one.
+
+`core/interpreter.py`, `core/orchestrator.py` and `core/parameters.py` merged without conflict.
+
+**One thing the merge needed, found by `main`'s own tests.** `core/missing.py` (assistant-wiring)
+replaces a model's denial of a capability held back for a missing word with what that capability
+does. It wants a hint for every needs source and a subject for every gated family. This branch's
+five sources and four families had neither, so `tests/test_missing.py` failed on the merged tree.
+
+- **Added**: the five hints, plus subjects for `triggers`, `models`, `briefing` and `gaps`.
+- **The subjects are deliberately narrow**: "ambient/vesper's triggers", "which models I can
+  use", "my own models", "briefing", "wish list". The reason: a denial about migraine triggers,
+  training the person's models or software updates must never be answered with vesper's own
+  views. A miss is better than a wrong answer. `tests/test_awareness_views.py` holds four pairs,
+  one replaced and one not for each.
+- **One wording change.** `gaps.list`'s description now says "could not do" instead of "cannot
+  do yet". The replacement quotes the description, and a replacement for a denial never says
+  "cannot".
+
+**Full suite on the merged tree** (on battery), before the `missing.py` fix: 3,591 passed,
+4 failed, 4 skipped, 723 s. The four were:
+
+- the two `test_missing.py` failures, fixed above;
+- the worktree-only `env.diagnose_error` case;
+- the stage-4 timing budget, which the base also fails on battery (4.5).
+
+After the fix, the touched tests pass: `test_missing.py`, `test_awareness_views.py`,
+`test_interpreter.py` and `test_self_knowledge.py`, 121 passed. The golden set and the replay are
+unchanged by the new description: v39 routing 90.8%, and 0 of 4,274 replayed decisions change
+against `origin/main`.
+
+**Measured on the merged tree**:
+
+- **Golden v39**: 380 entries. Routing 90.8% (345/380), recall@1 92.0%, false dispatch 0.0%,
+  route accuracy 89.2%. The one wrong entry is env-08, which fails only in a worktree.
+- **Replay against `origin/main`'s own code**: 0 of 4,274 decisions change (429 live, 3,845
+  distinct imported).

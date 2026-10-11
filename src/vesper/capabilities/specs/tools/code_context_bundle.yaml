@@ -3,7 +3,7 @@
 # the coding questions in the imported history overwhelmingly begin by pasting files
 # one at a time. .gitignore decides what is in; credentials never are.
 id: code.context_bundle
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
@@ -22,6 +22,11 @@ intent:
     - organise these files into folders
   triggers:
     - regex: '\bcontext bundle\b'
+  anti_triggers:
+    # 1.1.0 (audit 2026-10-10): documenting a project is writing about it (a model's answer,
+    # or project.scaffold_docs), never a bundle of its files: "document this code project for
+    # me" had reached this by meaning.
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?document\s+(?:this|the|my)\b'
 
 input_schema:
   type: object

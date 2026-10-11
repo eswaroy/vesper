@@ -243,3 +243,40 @@ def test_every_view_example_says_what_its_needs_read():
                 spec.id,
                 example,
             )
+
+
+# core/missing.py (main's, 2026-10-10) replaces a model's denial of a held-back capability. The
+# views' subjects are narrow: a denial about something else is never answered with them.
+@pytest.mark.parametrize(
+    ("capability", "denial", "replaced"),
+    [
+        ("triggers.enable", "I can't identify your migraine triggers.", False),
+        ("triggers.enable", "I can't change vesper's triggers from here.", True),
+        ("models.list", "I can't train your models.", False),
+        ("models.list", "I can't tell you which models I can use.", True),
+        ("briefing.give", "I can't check for software updates.", False),
+        ("briefing.give", "I can't give you a briefing yet.", True),
+        ("gaps.list", "I can't add that to your Amazon cart.", False),
+        ("gaps.list", "I can't read the wish list.", True),
+    ],
+)
+def test_a_denial_is_replaced_only_when_it_names_the_view(capability, denial, replaced):
+    from vesper.capabilities.index import Match
+    from vesper.capabilities.registry import Registry
+    from vesper.core import missing
+    from vesper.core.enums import ResolutionPath
+    from vesper.core.resolver import Resolution, Verdict
+
+    scratch = os.environ.pop("VESPER_HOME", None)
+    try:
+        registry = Registry.load()
+    finally:
+        if scratch is not None:
+            os.environ["VESPER_HOME"] = scratch
+    resolution = Resolution(
+        Verdict.NO_CAPABILITY, ResolutionPath.NONE, "nothing scored enough",
+        held_back_by_needs=(capability,),
+        held_back_matches=(Match(registry.get(capability), 0.74, 0.74, 0.0, ""),),
+    )  # fmt: skip
+    found = missing.denial_replaced(denial, "something else entirely", resolution)
+    assert (found is not None) is replaced

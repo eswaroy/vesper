@@ -20,7 +20,8 @@ this work exists and what it does not do: `documents/capability-expansion.md` (i
 | 6. The recall fix (`core/past.py`'s cues) | done | `f954eab` |
 | 7. The new capabilities on the web page (the owner's request of 2026-10-09) | done | `81db3e8` (merged: PR #37) |
 | 8. Reminders as spoken (a live miss, 2026-10-10), branch `assistant-fixes` | done | `d7c7dc9` (merged: PR #38) |
-| 9. "the reminder" and "8.50am" (a second live miss), branch `reminder-phrasing` | done | (this commit) |
+| 9. "the reminder" and "8.50am" (a second live miss), branch `reminder-phrasing` | done | `d6854b0` (merged: PR #39) |
+| 10. Every capability wired: no model denials, spoken mail, the audit, branch `assistant-wiring` | done | (this commit) |
 
 ## 2. Baseline, before any code (2026-10-09, on AC power, 81%)
 
@@ -435,6 +436,106 @@ was pulled (a fast-forward). On the merged code, the sentence still had two gaps
   the second sentence end to end, with no model call.
 - **The full suite**: 3477 passed, 4 skipped, 1 failed (the worktree-only case). `ruff` is
   clean, and 62 specs are valid.
+
+### 4.10 Every capability wired (2026-10-10, branch `assistant-wiring`)
+
+**Found live, three times in a row, spoken.** Each of these was answered by a model with "I
+cannot send emails yet":
+- "Draft an email to run the issue 890 at the rate gmail.com. Say"
+- "Send an email to Rangayishwar890 at thereatgmail.com that I have worked today"
+- "I mean like sending mail"
+
+The owner asked for every capability to be wired, not one phrase. The traces (ids and scores
+only) showed the cause was general, not mail's:
+- **A capability held back by `intent.needs` was invisible to the interpreter.** The model saw
+  only what was offered, and its instructions said to answer "vesper cannot do it yet".
+- **A spoken address is never written.** "at the rate" is how "@" is said in India.
+
+**1. Never a model's denial of something vesper has** (`core/missing.py`).
+- The resolver now ranks what it held back for a missing name only (`held_back_matches`,
+  `held_back_fired`; ids and scores in `decision_detail.held_back.closest`).
+- When the interpreter's model replies with a denial, and the denial (else the request) names
+  the subject of such a capability ("emails", "your calendar", "reminders", "Hugging Face"),
+  a rule replaces it with what that capability does, what to add, and an example. The page
+  says "read by a model, then a rule".
+- Every needs source has its sentence (`HINTS`; a test ties them to `NEEDS_SOURCES`).
+- **Why after the model, not before** (measured on the golden set's 134 entries the rules do
+  not dispatch): a score alone would have answered 14 of them for the wrong capability, among
+  them questions such as "how do I recall a sent email in gmail" (0.83 for `gmail.read`).
+- A typed request near a held-back capability ("can you send emails?") is now read by the
+  interpreter, rather than answered blind.
+
+**2. Mail as it is spoken** (`core/mailwords.py`).
+- **Addresses said aloud are written**: "at the rate", "at gmail dot com", even the glued
+  "thereatgmail.com". A plain "at" before an ordinary domain counts only after to/from/cc
+  ("lunch at olive.com" is not an address).
+- **"email me", "send me an email", "to myself"**: the owner's own address, filled in from
+  Gmail's profile when it is sent, and never stored. The gate shows the real address.
+- A bare "me" after the verb counts only for send/email verbs: "write me an email to my
+  landlord" is written *for* the owner, not *to* them.
+- "... to X **that** ..." starts the body.
+- `gmail.send` and `gmail.draft` 1.1.0 have triggers for these forms; the needs gate still
+  reads a real recipient first.
+- **Speech mangles unusual names**: "run the issue 890" for the owner's address. That address
+  appears in the gate, and the owner says no. "to myself" is the dependable spoken form.
+
+**3. The audit.**
+- Every spec's own examples went through the real resolver in four forms: as written, as
+  speech-to-text writes them, with "can you" in front, and with "please" in front.
+- **Before**: 14 wrong dispatches. Among them, "please forget about discord" **opened
+  Discord**, and "can you show my to-do list" ran `reminders.complete`. Also: typed 323/337,
+  spoken 317, "can you" 306, "please" 328.
+- **After**: **0 wrong**; typed 331, spoken 331, "can you" 331, "please" 332.
+
+The fixes, each at its cause:
+- **`core/parameters.courteous`**: "can you", "please" and "hey vesper," are stripped before
+  every rule reader. The resolver also matches triggers on the stripped words
+  (`Resolver._triggered`).
+- **arXiv ids** followed by a sentence's full stop are read; so are `arxiv.org/abs/...`
+  addresses without https://.
+- **"... /paper.pdf."** with a full stop: `paper.fetch` 1.2.0, `web.fetch_clean` 1.0.1.
+- **`app.open` 1.2.0** never takes "forget", "allow" or "add X back".
+- **`paper.fetch` 1.2.0** never takes "save it into ...", which is `paper.download`'s.
+- **`code.context_bundle` 1.1.0** never takes "document this ...".
+- **`reminders.list` 1.1.0**: "can you show my to-do list" is a listing; only capability
+  questions ("can you keep a to-do list?") stay out. The reminder reference reader ignores
+  listing words.
+- **`reminders.create` 1.3.0**: "can you put X on my to-do list".
+- **`fs.write_text` 1.2.0**: quoted words written into a named text file.
+- **`gmail.read`**: "what does the newest email ... say." with a full stop.
+- **Side-effect rules v5** (`b552904a2aa7`; `documents/side-effect-classifier.md`): one
+  rule, which only raises a mood, for a request for text that says where it goes. It is
+  measured **0 under-classified** on the derived slices and all three private samples, before
+  and after, with over-classification unchanged.
+
+What the audit leaves, by design:
+- `app.forget`/`app.allow` examples name applications not installed here (only installed
+  ones count).
+- "download this repo/paper ..." names nothing to download; the rule replies say what is
+  needed.
+- "document this code project" is a model's answer.
+
+**Measured.**
+- **The golden set, v36**: 348 entries, 16 new dispatch entries and 2 that must stay out.
+  - **Routing 90.2%** (314/348; v35: 89.1%), recall@1 91.5% (89.9%), route accuracy 88.5%
+    (87.3%), "model answered wrongly" 1 (2), **false dispatch 0.0%**.
+  - The only wrong entry is still `env-08`, the worktree case.
+  - `psd-01` passes and leaves the known misses. Recorded.
+- **Replayed on the owner's last 30 days** (407 requests, `--no-text`; it runs and sends
+  nothing): against `main`, exactly **3** decisions change.
+  - The two spoken mail requests now reach `gmail.draft` and `gmail.send`.
+  - One request that named no paper no longer reaches `paper.fetch`.
+- **The tests**: `tests/test_missing.py` (27): every needs source has a sentence, every gated
+  capability a subject and a reply; the three live denials are replaced; look-alikes are left
+  alone; the denial's own subject wins; the resolver's ranking; the typed reading; spoken
+  addresses and "me"; a send to myself planned to the address Gmail names.
+
+**The full suite** (AC): 3504 passed, 4 skipped, 1 failed (the worktree-only
+`env.diagnose_error` case). `ruff` is clean and formatted, and 62 specs are valid.
+
+**Not measured live**: the model's own replies after the change (`vesper eval
+--live-understanding` was not run). The interpreter's prompt is unchanged (`interpret-3`); the
+rule only edits a denial after it.
 
 ## 5. Questions for the owner
 

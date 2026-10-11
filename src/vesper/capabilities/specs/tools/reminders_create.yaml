@@ -5,7 +5,7 @@
 # Not a calendar event (gcal.*), not a fact to remember (memory.remember). No alert fires at the
 # due time: the list and the briefing show what is due. Handler: capabilities/tools/reminders.py.
 id: reminders.create
-version: 1.2.0  # 1.1.0 (2026-10-10): a time before "reminder", "can/could you" first; 1.2.0: "the/my reminder"
+version: 1.3.0  # 1.1.0 (2026-10-10): a time before "reminder", "can/could you" first; 1.2.0: "the/my reminder"; 1.3.0: "can you put X on my to-do list"
 class: TOOL
 status: ACTIVE
 
@@ -35,8 +35,8 @@ intent:
     # 6pm reminder to ...", "can you set the reminder at 8.50am ..." (spoken, 2026-10-10).
     # intent.needs still reads a reminder first.
     - regex: '(?i)^\s*(?:please\s+)?(?:vesper[,\s]+)?(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:add|create|make|set)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+|my\s+)?(?:new\s+)?(?:\d{1,2}(?:[:.]\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\s+)?(?:task|to-?do|todo|reminder)\b'
-    # "add ... to my to-do list", "put ... on my task list"
-    - regex: '(?i)^\s*(?:please\s+)?(?:add|put)\s+.+\s+(?:to|on|onto)\s+(?:my\s+)?(?:to-?do|todo|task)\s+list\b'
+    # "add ... to my to-do list", "put ... on my task list", "can you put ..." (1.3.0, audit)
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:add|put)\s+.+\s+(?:to|on|onto)\s+(?:my\s+)?(?:to-?do|todo|task)\s+list\b'
     # "todo: ...", "new task: ..."
     - regex: '(?i)^\s*(?:new\s+)?(?:task|to-?do|todo|reminder)\s*:\s*\S'
   anti_triggers:
