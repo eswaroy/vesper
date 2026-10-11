@@ -4,7 +4,7 @@
 # after the person agrees (CONFIRM: asked every time), only to a model that reads images, and
 # its content cannot be checked by the egress gate (it reads text), which the question says.
 id: image.ask
-version: 1.0.0
+version: 1.1.0  # 1.1.0 (2026-10-10): never offered a request that names a document or code file
 class: MODEL
 status: ACTIVE
 
@@ -28,6 +28,9 @@ intent:
   # Anything that would act on what the picture shows is never this (Category E).
   anti_triggers:
     - regex: '(?i)\b(?:click|press|tap|type|select|drag|scroll|open)\b'
+    # A file that is not an image is never this one's (found live 2026-10-10: Gemini, as the
+    # interpreter, chose image.ask for "summarise the key points of the slides in deck.pptx").
+    - regex: '(?i)\.(?:pptx?|docx?|xlsx?|odt|ods|odp|pdf|txt|md|csv|json|py|js|ts|html?|zip|rtf)\b'
 
 input_schema:
   type: object

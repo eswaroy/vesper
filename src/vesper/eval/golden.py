@@ -25,6 +25,8 @@ VERDICTS = frozenset({"dispatch", "clarify", "no_capability"})
 # class and is not written out.
 ROUTES = frozenset({"model", "wish", "clarify"})
 ROUTE_REQUIRED_FROM = 9
+# What an entry may say the session supplies (GoldenEntry.context).
+CONTEXT_KEYS = frozenset({"draft_in_focus"})
 
 
 class GoldenSetError(ValueError):
@@ -50,6 +52,9 @@ class GoldenEntry:
     provenance: str = ""
     note: str = ""
     route: str | None = None  # model | wish | clarify, for entries nothing should dispatch
+    # What the session supplies, as run_request passes it: {"draft_in_focus": N} is a request
+    # made right after one that wrote, showed or changed draft N (2026-10-10, mail.revise).
+    context: dict[str, Any] | None = None
 
     @property
     def executes(self) -> bool:
@@ -204,6 +209,13 @@ def _parse_entry(
 
     params, from_request, param_problems = _parse_execute(raw.get("execute"), where, verdict, home)
     problems.extend(param_problems)
+    context = raw.get("context")
+    if context is not None and (
+        not isinstance(context, dict)
+        or set(context) - CONTEXT_KEYS
+        or not all(isinstance(v, int) and not isinstance(v, bool) for v in context.values())
+    ):
+        problems.append(f"{where}: context holds only {sorted(CONTEXT_KEYS)}, each a number")
     if problems:
         return None, problems
     return (
@@ -217,6 +229,7 @@ def _parse_entry(
             provenance=str(raw.get("provenance", "")),
             note=str(raw.get("note", "")),
             route=route,
+            context=dict(context) if context else None,
         ),
         [],
     )

@@ -130,6 +130,15 @@ def never_the_owners_google_sign_in(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_alert_setting(monkeypatch, tmp_path):
+    """Whether reminders are said when due is the owner's setting (core/alarms.py,
+    data/reminders/alerts.json): a test sees the defaults, and changing them writes scratch."""
+    from vesper.core import alarms
+
+    monkeypatch.setattr(alarms, "settings_path", lambda: tmp_path / "alerts.json")
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_triggers(monkeypatch, tmp_path):
     """The owner's trigger state and kill switch (data/triggers/) are never read or written by a
     test (2026-10-10: requests in words can now change them); a default store is a scratch one."""

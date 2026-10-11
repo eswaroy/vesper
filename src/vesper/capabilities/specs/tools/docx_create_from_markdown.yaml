@@ -3,7 +3,7 @@
 # markdown straight from the request, which is how most "...as a Word document"
 # asks actually arrive.
 id: docx.create_from_markdown
-version: 1.1.0
+version: 1.2.0
 class: TOOL
 status: ACTIVE
 
@@ -32,6 +32,10 @@ intent:
     # draft also caught doc.convert's "turn the docx into a pdf", which the startup
     # collision check refused.
     - regex: '(?<![.\w])markdown\b[^\n]{0,60}\b(as|in|into|to)\b[^\n]{0,20}\b(word document|word file|docx)\b'
+  # 1.2.0 (2026-10-10, mail.compose): an email is the mail capabilities', never a Word file
+  # ("draft an email for me" offered only this one, at 0.768, while those were held back).
+  anti_triggers:
+    - regex: '(?i)\b(?:e-?mails?|mails?)\b'
 
 input_schema:
   type: object

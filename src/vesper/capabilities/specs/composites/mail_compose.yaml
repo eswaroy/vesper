@@ -1,0 +1,91 @@
+# mail.compose — "write an email to my landlord asking him to fix the heater" (2026-10-10, the
+# owner's request: "if I say to generate an email (on some context) first it should generate it
+# and when I say send it to X person it should do it, or save it as a draft").
+#
+# A model writes the email (model.compose_email: local for anything personal, else the ladder)
+# and gmail.draft keeps it at once, on this machine only: the person reads it in the result and
+# then says "send it to bob@example.com", "make it shorter", or nothing. Nothing is sent here;
+# gmail.send sends a kept draft only after the gate, which shows the exact email and always asks.
+#
+# Not gmail.draft (the person's own words, after "saying" or in quotes) and not gmail.send:
+# their needs read the words to send, so a request that gives none ("asking him to fix the
+# heater") comes here. A question about writing email ("how do I write a follow-up") is not a
+# request for one (mood: not_question).
+id: mail.compose
+version: 1.0.0
+class: COMPOSITE
+status: ACTIVE
+
+intent:
+  description: Write an email for me from what I say it should be about, and keep it as a draft I can read, change or send
+  needs: [brief]  # says "email", gives none of its words (mailwords.asks_for_written_email)
+  mood: not_question
+  examples:
+    - write an email to my landlord asking him to fix the heater
+    - generate an email to the team about friday's outing
+    - compose a polite email declining the meeting invitation
+    - write a mail to hr@example.com asking for leave on monday
+    - draft an email asking my professor for an extension on the assignment
+    - can you write an email thanking ravi for his help with the move
+    - prepare a short email to the client saying the delivery will be late, apologetic tone
+  triggers:
+    # A verb that makes or sends, "an email" (a few describing words allowed), and no words of
+    # the person's own to put in it (those are gmail.draft's and gmail.send's: "saying ...",
+    # quoted, after a colon, "... to bob@... that ..."). Never a Word document, and never "this
+    # email" or "the email": a pointer at one already written (gmail.send, mail.show_draft).
+    - regex: '(?i)^(?![^\n]*(?:\bsaying\b|\b(?:that|which)\s+says\b|\bto\s+say\b|["“]|:\s|@\S+\s+that\s|\b(?:me|myself)\s+that\s|\bword\s+(?:document|doc|file)\b|\bdocx\b))\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:write|generate|compose|draft|prepare|create|send)\s+(?:me\s+)?(?:an?\s+)?(?!(?:this|that|it|the)\s)(?:[\w''-]+\s+){0,3}?(?:e-?mail|mail)\b'
+  anti_examples:
+    - draft an email to someone@example.com saying the report is ready
+    - send an email to someone@example.com saying see you at noon
+    - how do I write a polite follow-up email
+    - search my email for the invoice
+    - write a report about renewable energy as a word document
+    - write a poem about the sea
+    - show me the draft
+    - make the draft shorter
+
+input_schema:
+  type: object
+  required: [brief]
+  properties:
+    brief: {type: string, source: email_brief_in_request}
+    to: {type: array, items: {type: string}, default: [], source: compose_to_in_request}
+
+output_schema:
+  type: object
+  properties:
+    done: {type: string, display: paragraph}
+    draft_id: {type: integer, display: hidden}  # forget and purge read it
+    placeholders: {type: integer, display: hidden}
+
+steps:
+  - id: write
+    capability: model.compose_email
+    params: {brief: $brief}
+    produces: [subject, body, placeholders]
+  - id: keep
+    capability: gmail.draft
+    params: {to: $to, subject: $subject, body: $body}
+    produces: [done, draft_id]
+
+side_effects: NETWORK  # the words about the email go to a model; the draft stays on this machine
+reversible: true       # vesper drafts delete N
+confirmation: AUTO     # nothing is sent; the draft is shown in full
+requires_network: true
+max_sensitivity: HIGH  # personal words are written by the model on this machine only
+
+# Measured live 2026-10-10 on battery (prompt email-2, with email_is_grounded), end to
+# end: 6 synthetic briefs on Gemini, 6/6 first time, p50 1,644 ms, slowest
+# 1,789. Personal briefs on the local model: 2.7-2.8 s warm, 20.1 s with the server's start;
+# 1 of 5 refused (it invented details again after its repair). p95 = the local warm time.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1650
+  latency_ms_p95: 2800
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  skip: a composite follows its steps; it is set aside whenever one of them is

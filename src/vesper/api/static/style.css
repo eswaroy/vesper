@@ -437,6 +437,8 @@ button.link:hover { color: var(--ink); }
 .toasts { position: fixed; left: 18px; top: 52px; z-index: 7; display: grid; gap: 8px; width: min(360px, calc(100vw - 36px)); }
 .toast { padding: 10px 14px; background: var(--glass-strong); border: 1px solid var(--line); border-radius: 10px; animation: arrive 0.3s ease-out; }
 .toast p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.toast.reminder { border-color: var(--warm); }
+.toast.reminder .actions { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

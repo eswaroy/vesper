@@ -243,9 +243,10 @@ async function showGoogle() {
   add(el("p", "command-line"), el("code", "command", g.command), copyButton(g.command)));
   add(body, el("h3", null, "Drafts kept on this machine:"));
   if (!g.drafts.length) {
-    body.append(el("p", "sub", "None. Say “draft an email to someone@example.com saying …” to keep one."));
+    body.append(el("p", "sub", "None. Say “write an email to the team about …” and one is written and kept here."));
     return;
   }
+  const who = (to) => (to.length ? to.join(", ") : "nobody yet");
   const drafts = el("table", "rows");
   add(drafts, add(el("tr"), ...["#", "to", "subject", "length", ""].map((h) => el("th", null, h))));
   const text = el("pre", "text", "");
@@ -256,18 +257,25 @@ async function showGoogle() {
         const r = await get(`/api/drafts?number=${d.id}`);
         text.hidden = false;
         text.textContent = r.ok
-          ? `Draft ${r.body.draft.id}\nto:      ${r.body.draft.to.join(", ")}\nsubject: ${r.body.draft.subject || "(no subject)"}\n\n${r.body.draft.body}`
+          ? `Draft ${r.body.draft.id}\nto:      ${who(r.body.draft.to)}\nsubject: ${r.body.draft.subject || "(no subject)"}\n\n${r.body.draft.body}`
           : r.body.error || "not available";
       }),
-      button("Send…", "secondary small", () => sendDraft(d.id), "Asks first, as typing “send draft N” does"));
-    drafts.append(add(el("tr"), el("td", null, d.id), el("td", null, d.to.join(", ")),
+      button("Send…", "secondary small", () => sendDraft(d.id, d.to.length > 0), "Asks first, as typing “send draft N” does"));
+    drafts.append(add(el("tr"), el("td", null, d.id), el("td", null, who(d.to)),
       el("td", "what", d.subject || "(no subject)"), el("td", null, `${d.characters} characters`), cell));
   }
   add(body, drafts, text, el("p", "note", "Sending is the request “send draft N”: vesper shows the email and always asks first."));
 }
 
-function sendDraft(number) {
+function sendDraft(number, addressed) {
   const words = $("words");
+  if (!addressed) {
+    // A draft vesper wrote before anyone was named: the person types who, then sends it.
+    words.value = `send draft ${number} to `;
+    autosize();
+    words.focus();
+    return;
+  }
   words.value = `send draft ${number}`;
   autosize();
   $("prompt").requestSubmit(); // the typed request's own path: the gate asks before anything leaves

@@ -88,8 +88,9 @@ def send_egress(to: list[str] | None = None, draft: str = "", **_: object) -> li
 
 
 def _kept_draft(which: str) -> Any:
+    """ "#N" is that draft; "" is the one written or changed most recently (2026-10-10: "the
+    draft" after mail.compose). The gate shows the whole email, and which draft, before it goes."""
     with gmail.open_drafts() as store:
-        kept = store.all("kept")
         if which.startswith("#") and which[1:].isdigit():
             found = store.get(int(which[1:]))
             if found is None:
@@ -97,23 +98,28 @@ def _kept_draft(which: str) -> Any:
             if found.status != "kept":
                 raise PlanError(f"draft {found.id} was sent already")
             return found
-    if not kept:
+        found = store.latest()
+    if found is None:
         raise PlanError("no draft is kept: say who to and what it says, or draft one first")
-    if len(kept) > 1:
-        listed = "; ".join(f"{d.id}: to {', '.join(d.to)}, '{d.subject or '(no subject)'}'"
-                           for d in kept[-5:])  # fmt: skip
-        raise PlanError(f"{len(kept)} drafts are kept ({listed}). Say which: 'send draft N'")
-    return kept[0]
+    return found
 
 
 def plan_send(
     draft: str = "", to: list[str] | None = None, subject: str = "", body: str = ""
 ) -> MailPlan:
-    """The one message to send, exactly. Reads the owner's address; sends nothing."""
+    """The one message to send, exactly. Reads the owner's address; sends nothing.
+
+    No words given means a kept draft: "send draft 3", "send the draft", and "send it to
+    bob@example.com" (the draft in focus, to the people named now, else its own)."""
     number = 0
-    if not to and not body:  # "send draft 3", "send the draft"
+    if not body:
         kept = _kept_draft(draft or "")
-        to, subject, body, number = list(kept.to), kept.subject, kept.body, kept.id
+        to = list(to or []) or list(kept.to)
+        subject, body, number = kept.subject, kept.body, kept.id
+        if not to:
+            raise PlanError(
+                f"draft {kept.id} is to nobody yet: say who, like 'send it to name@example.com'"
+            )
     try:
         people, subject, body = gmail.check_message(to or [], subject, body)
     except PreconditionError as refusal:

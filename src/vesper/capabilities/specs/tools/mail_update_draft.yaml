@@ -1,0 +1,58 @@
+# mail.update_draft — mail.revise's last step: the changed words kept, the earlier ones too
+# (2026-10-10). Writes vesper's own drafts store only, like gmail.draft; `vesper drafts revert N`
+# puts the earlier version back. Nothing reaches Google.
+id: mail.update_draft
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Keep the changed words of an email draft, and its earlier version for revert
+  step_only: true
+  examples:
+    - save the changed draft
+    - keep the new version of an email draft
+    - store a revised draft and its previous version
+
+input_schema:
+  type: object
+  required: [draft_number, subject, body]
+  properties:
+    draft_number: {type: integer}
+    subject: {type: string}
+    body: {type: string}
+
+output_schema:
+  type: object
+  required: [done, draft_number]
+  properties:
+    done: {type: string, display: paragraph}
+    draft_number: {type: integer, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store, never a file of the owner's
+reversible: true               # vesper drafts revert N
+confirmation: AUTO
+undo_note: "vesper drafts revert N puts the earlier version back; nothing was sent"
+requires_network: false
+max_sensitivity: HIGH
+
+# Measured 2026-10-10 on battery, the real handler through the executor, 30 runs:
+# p50 32 ms, p95 36 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 32
+  latency_ms_p95: 36
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - draft_change_is_kept
+
+smoke_test:
+  skip: it writes vesper's own drafts store; its tests use a scratch store (tests/test_mail_drafts.py)
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.maildrafts:update_draft
+  sandbox: false
+  timeout_s: 30
