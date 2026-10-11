@@ -265,3 +265,19 @@ def test_a_spoken_yes_never_promotes(registry, traces, tmp_path):
                   confirm=lambda gate: typed.append(gate) or True)  # fmt: skip
     assert outcome.status == "executed" and typed[0].always
     assert TriggerStore().state("downloads.new_pdf").autonomy == "CONFIRM"
+
+
+# 1.1.0 (2026-10-11): the kill switch is offered only when the words say trigger or automation.
+# Found while undo was measured (3.3d): "pause everything" dispatched triggers.pause at 0.897.
+@pytest.mark.parametrize("capability", ["triggers.pause", "triggers.resume"])
+def test_the_kill_switch_needs_the_word_trigger(capability):
+    from vesper.capabilities.loader import load_specs
+    from vesper.core.parameters import named_in_request
+
+    spec = next(s for s in load_specs() if s.id == capability)
+    assert tuple(spec.intent.needs) == ("asked",)
+    for example in spec.intent.examples:
+        assert named_in_request(spec, "asked", example), example
+    for words in ("pause everything", "stop everything", "pause", "turn everything back on",
+                  "resume what you were doing", "undo my last change"):  # fmt: skip
+        assert not named_in_request(spec, "asked", words), words

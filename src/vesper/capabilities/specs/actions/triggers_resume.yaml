@@ -2,13 +2,18 @@
 # request; documents/capability-expansion.md). Removes data/triggers/PAUSED, exactly as `vesper
 # triggers resume` does. Asked first (CONFIRM). Reversed by triggers.pause.
 id: triggers.resume
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 
 intent:
   description: Resume the ambient triggers after a pause, so the enabled ones fire again
   mood: instruction
+  # 1.1.0 (2026-10-11): only words that say trigger or automation (trigger_words_in_request).
+  # Measured while deciding undo (3.3d): without it, "turn everything back on" dispatched here at
+  # 0.806, and "resume what you were doing" at 0.801: the gate would have asked, but they were
+  # never about triggers.
+  needs: [asked]
   examples:
     - resume my triggers
     - turn my triggers back on
@@ -35,6 +40,10 @@ input_schema:
     request:
       type: string
       source: request_text  # nothing to fill in: it changes every trigger at once
+      default: ""
+    asked:
+      type: string
+      source: trigger_words_in_request  # the word that says this is about triggers
       default: ""
 
 output_schema:

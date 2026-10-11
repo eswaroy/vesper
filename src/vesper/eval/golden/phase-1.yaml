@@ -173,7 +173,12 @@
 # shopping wish list, which jobs pay best). Not like-for-like with 36. The views' words rules
 # (intent.needs; triggers.list 1.1.0 too) came from a content-free replay of the owner's store,
 # never from these entries.
-version: 37
+# Version 38 (2026-10-11, branch voice-and-awareness): six that must stay out (neg-209..214),
+# the phrasings that found it while undo was measured (3.3d): "pause everything" had dispatched
+# triggers.pause at 0.897 and "turn everything back on" triggers.resume at 0.806, without the
+# word "trigger" (fixed by structure: triggers.pause/.resume 1.1.0 need trigger words). Two are
+# undo requests, which stay a wish: nothing undoes by words. Not like-for-like with 37.
+version: 38
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -2474,3 +2479,40 @@ Hire two engineers.
     request: what jobs pay the most in tech
     expect: {verdict: no_capability, route: model}
     provenance: awareness-views
+
+  # ---------------------------------------------------------------- v38: never a trigger control without the word (2026-10-11)
+  - id: neg-209
+    request: pause everything
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-undo
+    note: "Not about triggers: the word is never said. 1.0.0 dispatched triggers.pause at 0.897."
+
+  - id: neg-210
+    request: stop everything
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-undo
+    note: "Not about triggers. 1.0.0 dispatched triggers.pause at 0.818."
+
+  - id: neg-211
+    request: turn everything back on
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-undo
+    note: "Not about triggers. 1.0.0 dispatched triggers.resume at 0.806."
+
+  - id: neg-212
+    request: resume what you were doing
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-undo
+    note: "Not about triggers. 1.0.0 dispatched triggers.resume at 0.801."
+
+  - id: neg-213
+    request: undo my last change
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-undo
+    note: "vesper undo is a command; nothing undoes by words (3.3d), so it is a wish."
+
+  - id: neg-214
+    request: roll back the last change
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-undo
+    note: "As neg-213. Before 1.1.0 it asked between the triggers at 0.771."
