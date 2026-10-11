@@ -6,10 +6,13 @@
     vesper reminders cancel N     cancel reminder N
     vesper reminders reopen N     open reminder N again (after done or cancel)
     vesper reminders delete N     remove reminder N and its words for good (asks first)
+    vesper reminders alerts       whether reminders are said when due; on, off, --voice on|off
 
 Reminders are kept when you ask for one ("remind me to ...", "add a task: ..."); the same words
-work at the prompt and on the web page. They live in vesper's own store on this machine; no
-alert fires at the due time, and the morning briefing counts the ones that are due.
+work at the prompt and on the web page. They live in vesper's own store on this machine. One
+with a due time is said when it falls due (a Windows notification and Windows' own voice; a day
+with no time at 9:00) while vesper ui, vesper tray or vesper voice is open (core/alarms.py);
+the morning briefing counts the ones that are due.
 """
 
 import argparse
@@ -38,6 +41,10 @@ def register(subparsers: Any) -> None:
     delete.add_argument("number", type=int)
     delete.add_argument("--yes", action="store_true", help="do not ask first")
     delete.set_defaults(handler=_delete)
+    alerts = sub.add_parser("alerts", help="whether reminders are said when they fall due")
+    alerts.add_argument("switch", nargs="?", choices=("on", "off"), help="turn alerts on or off")
+    alerts.add_argument("--voice", choices=("on", "off"), help="say them aloud, or only show")
+    alerts.set_defaults(handler=_alerts)
 
 
 def open_reminders() -> Any:
@@ -107,4 +114,26 @@ def _delete(args: argparse.Namespace) -> int:
                 return 0
         store.remove([found.id])
     print(f"Deleted: {found.text}")
+    return 0
+
+
+def _alerts(args: argparse.Namespace) -> int:
+    from vesper.core.alarms import DAY_HOUR, read_settings, write_settings
+
+    settings = read_settings()
+    if args.switch is not None or args.voice is not None:
+        if args.switch is not None:
+            settings["enabled"] = args.switch == "on"
+        if args.voice is not None:
+            settings["voice"] = args.voice == "on"
+        write_settings(settings)
+    if not settings["enabled"]:
+        print("Reminders are not said when due (vesper reminders alerts on to turn it back on).")
+        return 0
+    how = (
+        "said aloud and shown as a notification" if settings["voice"] else "shown as a notification"
+    )
+    print(f"Reminders are {how} when they fall due (a day with no time at {DAY_HOUR}:00), while "
+          "vesper ui, vesper tray or vesper voice is open. A personal one says only that a "
+          "reminder is due. A running vesper picks up a change when it next starts.")  # fmt: skip
     return 0

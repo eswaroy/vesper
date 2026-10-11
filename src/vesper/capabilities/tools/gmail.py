@@ -214,8 +214,11 @@ def read(query: str = "") -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ gmail.draft
-def check_message(to: list[str], subject: str, body: str) -> tuple[list[str], str, str]:
-    """A message vesper may keep or send: written addresses, a body, no CRITICAL value."""
+def check_message(
+    to: list[str], subject: str, body: str, *, need_recipients: bool = True
+) -> tuple[list[str], str, str]:
+    """A message vesper may keep or send: written addresses, a body, no CRITICAL value. A
+    draft may wait for its recipients (``need_recipients=False``, mail.compose); a send never."""
     from vesper.core.eventwords import EMAIL
     from vesper.core.mailwords import MAX_RECIPIENTS, SELF
     from vesper.memory.drafts import MAX_BODY, MAX_SUBJECT
@@ -223,7 +226,7 @@ def check_message(to: list[str], subject: str, body: str) -> tuple[list[str], st
     from vesper.safety.sensitivity import EgressGate, Sensitivity, exceeds
 
     people = list(dict.fromkeys(str(a).strip().lower() for a in to or []))
-    if not people:
+    if not people and need_recipients:
         raise PreconditionError("say who it goes to, as an email address")
     if len(people) > MAX_RECIPIENTS:
         raise PreconditionError(f"at most {MAX_RECIPIENTS} people from here")
@@ -252,10 +255,11 @@ def _who(person: str) -> str:
 
 
 def draft(to: list[str] | None = None, subject: str = "", body: str = "") -> dict[str, Any]:
-    """Keep a draft on this machine, exactly as written. Nothing reaches Google."""
+    """Keep a draft on this machine, exactly as given. Nothing reaches Google. As a step of
+    mail.compose the words are a model's and nobody may be named yet (said when it is sent)."""
     from vesper.memory.drafts import MAX_KEPT
 
-    people, subject, body = check_message(to or [], subject, body)
+    people, subject, body = check_message(to or [], subject, body, need_recipients=False)
     with open_drafts() as store:
         if len(store.all("kept")) >= MAX_KEPT:
             raise PreconditionError(f"{MAX_KEPT} drafts are kept already; send or delete some")
@@ -263,14 +267,26 @@ def draft(to: list[str] | None = None, subject: str = "", body: str = "") -> dic
         kept = store.get(draft_id)
     if kept is None:
         raise CapabilityError("the draft was not kept")
-    shown = f"'{subject}'" if subject else "(no subject)"
-    return {
-        "done": (
-            f"Draft {draft_id} kept on this machine: to {', '.join(map(_who, people))}, {shown}, "
-            f"{len(body)} characters. It is not in Gmail. Say 'send draft {draft_id}' to send "
-            "it (vesper asks first), or `vesper drafts delete "
-            f"{draft_id}` to drop it."
-        ),  # fmt: skip
-        "draft_id": draft_id,
-        "draft": kept.as_item(),
-    }
+    return {"done": shown_draft(kept, kept_now=True), "draft_id": draft_id,
+            "draft": kept.as_item()}  # fmt: skip
+
+
+def shown_draft(kept: Any, *, kept_now: bool = False, changed: bool = False) -> str:
+    """A kept draft as the person reads it: who, subject, every word, and what to say next."""
+    who = ", ".join(map(_who, kept.to)) if kept.to else "nobody yet"
+    state = "sent" if kept.status == "sent" else "kept on this machine, not in Gmail"
+    lead = ("Changed. " if changed else "") + (
+        f"Draft {kept.id} ({state})" if not kept_now else f"Draft {kept.id} kept on this machine "
+        "(not in Gmail)"
+    )  # fmt: skip
+    nxt = (
+        f"Say 'send it to name@example.com' (vesper shows it and asks first), 'make it shorter' "
+        f"or any change, or `vesper drafts delete {kept.id}` to drop it."
+        if not kept.to
+        else f"Say 'send it' or 'send draft {kept.id}' (vesper shows it and asks first), any "
+        f"change you want, or `vesper drafts delete {kept.id}` to drop it."
+    )  # fmt: skip
+    if kept.status == "sent":
+        nxt = "It has been sent; a change now would not reach anyone."
+    subject = kept.subject or "(no subject)"
+    return f"{lead}, to {who}.\n\nSubject: {subject}\n\n{kept.body}\n\n{nxt}"

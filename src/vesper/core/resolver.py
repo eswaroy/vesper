@@ -30,7 +30,7 @@ beating "ask the person" on the golden set.
 """
 
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Any, Protocol
@@ -201,11 +201,13 @@ class Resolver:
         offline: bool = False,
         sensitivity: Sensitivity | None = None,
         secrets_present: Iterable[str] | None = None,
+        context: Mapping[str, Any] | None = None,
     ) -> Resolution:
         """Decide what a request should run. Never raises for an unmatched request.
 
         ``vector`` is the request embedding from triage; without it only exact
-        triggers can resolve.
+        triggers can resolve. ``context`` is what the session knows that the words point at
+        (``draft_in_focus``: "send it" after an email was written; core/session.py).
         """
         started = time.perf_counter()
         secrets = None if secrets_present is None else frozenset(secrets_present)
@@ -216,7 +218,7 @@ class Resolver:
         # A capability that needs a named thing (intent.needs: "psf/requests") is not offered
         # for a request that names none ("clone the flask repository").
         by_mood = _unsuited_for(text, self.registry.specs)
-        unnamed = _unnamed_for(text, self.registry.specs)
+        unnamed = _unnamed_for(text, self.registry.specs, context)
         by_rule = frozenset(
             spec.id
             for spec in self.registry.specs
@@ -437,7 +439,9 @@ class Resolver:
         return matches[0]
 
 
-def _unnamed_for(text: str, specs: Iterable[CapabilitySpec]) -> frozenset[str]:
+def _unnamed_for(
+    text: str, specs: Iterable[CapabilitySpec], context: Mapping[str, Any] | None = None
+) -> frozenset[str]:
     """Capabilities whose ``intent.needs`` the request does not name (rules, under 1 ms)."""
     wanting = [spec for spec in specs if spec.intent.needs]
     if not wanting:
@@ -447,7 +451,7 @@ def _unnamed_for(text: str, specs: Iterable[CapabilitySpec]) -> frozenset[str]:
     return frozenset(
         spec.id
         for spec in wanting
-        if not all(named_in_request(spec, name, text) for name in spec.intent.needs)
+        if not all(named_in_request(spec, name, text, context) for name in spec.intent.needs)
     )
 
 

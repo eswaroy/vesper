@@ -222,8 +222,14 @@ def _converse(args: argparse.Namespace) -> int:
     def on_ready(session: Any, number: int) -> None:
         if number == 0:  # one job pool: downloads and clones a step queues still run
             from vesper.cli.jobs import start_pool
+            from vesper.core.alarms import start_reminder_alarm
 
             pools.append(start_pool(session))
+            # Reminders said when due, in the conversation's own voice (the microphone is
+            # dropped while it speaks) and as a Windows notification (core/alarms.py).
+            alarm = start_reminder_alarm(session.writer, say=speaking.say_and_wait)
+            if alarm is not None:
+                pools.append(alarm)  # stopped with the pool
 
     def split_steps(session: Any, words: str) -> list[str]:
         from vesper.core.enums import Sensitivity

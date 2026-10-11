@@ -151,7 +151,8 @@ def test_a_read_shows_the_newest_match_as_plain_text(mailbox):
 def test_a_draft_stays_on_this_machine_word_for_word(mailbox):
     params = {"to": ["Bob@example.com"], "subject": "", "body": "the numbers are in"}
     result = gmail.draft(**params)
-    assert result["draft_id"] == 1 and "It is not in Gmail" in result["done"]
+    assert result["draft_id"] == 1 and "(not in Gmail)" in result["done"]
+    assert "the numbers are in" in result["done"]  # every word, shown (2026-10-10)
     assert checks.draft_is_kept(result, params, None).passed
     assert mailbox.calls == []  # nothing reached Google
 
@@ -159,10 +160,18 @@ def test_a_draft_stays_on_this_machine_word_for_word(mailbox):
 def test_a_draft_refuses_what_must_never_be_kept(mailbox):
     with pytest.raises(PreconditionError, match="never keeps or sends"):
         gmail.draft(["bob@example.com"], "", f"pay with {CARD}")
-    with pytest.raises(PreconditionError, match="say who it goes to"):
-        gmail.draft([], "", "hello")
     with pytest.raises(PreconditionError, match="not an email address"):
         gmail.draft(["bob"], "", "hello")
+
+
+def test_a_draft_may_wait_for_its_recipient_but_a_send_never_does(mailbox):
+    """mail.compose keeps what a model wrote before anyone is named (2026-10-10)."""
+    result = gmail.draft([], "Leave on monday", "Could I take Monday off?")
+    assert "to nobody yet" in result["done"] and "send it to name@example.com" in result["done"]
+    with pytest.raises(PlanError, match="is to nobody yet"):
+        send_module.plan_send(draft=f"#{result['draft_id']}")
+    plan = send_module.plan_send(draft=f"#{result['draft_id']}", to=["hr@example.com"])
+    assert plan.message.to == ("hr@example.com",) and plan.message.subject == "Leave on monday"
 
 
 # ------------------------------------------------------------------ sending
@@ -192,14 +201,19 @@ def test_a_send_goes_once_and_is_read_back_from_sent(mailbox):
         send_module.plan_send(draft="#1")
 
 
-def test_which_draft_is_never_a_pick(mailbox):
+def test_the_draft_is_the_one_written_or_changed_last_and_the_gate_names_it(mailbox):
+    """2026-10-10 (mail.compose): "the draft" is the newest one touched; a send always asks and
+    its plan names the draft and every word, so which one goes is never hidden."""
     with pytest.raises(PlanError, match="no draft is kept"):
         send_module.plan_send(draft="")
     gmail.draft(["a@example.com"], "", "one")
     assert send_module.plan_send(draft="").message.draft == 1  # the only one kept
     gmail.draft(["b@example.com"], "", "two")
-    with pytest.raises(PlanError, match="2 drafts are kept"):
-        send_module.plan_send(draft="")
+    plan = send_module.plan_send(draft="")
+    assert plan.message.draft == 2 and "send draft 2: " in plan.message.describe()
+    with DraftStore(mailbox.store) as store:
+        store.revise(1, body="one, changed")  # now draft 1 was touched last
+    assert send_module.plan_send(draft="").message.draft == 1
 
 
 def test_a_critical_value_is_never_sent(mailbox):

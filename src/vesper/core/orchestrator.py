@@ -767,6 +767,23 @@ def _understand(
     return Understood(chosen, decide_route(chosen, words), detail, params, calls=calls)
 
 
+def _draft_binding(extraction: Any, text: str, focus: tuple[int, str]) -> tuple[Any, ...]:
+    """The draft a parameter took from the session ("send it", "make it shorter"), as a
+    reference: shown and recorded in ``decision_detail.references`` like a file's (level 1).
+    None when the words named the draft's number themselves."""
+    from vesper.core import mailwords
+    from vesper.core.session import Binding
+
+    number, trace = focus
+    if mailwords.draft_ref(text) == f"#{number}":
+        return ()  # "draft 3" said in words: not taken from the session
+    return tuple(
+        Binding(name, value, 1, "the draft the last request was about", trace, "draft")
+        for name, value in extraction.params.items()
+        if value == f"#{number}"
+    )
+
+
 def _with_interpreted(extraction: Any, values: dict[str, Any]) -> Any:
     """The rules' extraction, with what the model read filling only what the rules missed."""
     from dataclasses import replace
@@ -915,8 +932,9 @@ def run_request(
 
         picked = pick(model, entry_point)  # before any work: a wrong pick is a caller's error
     front_answerer = answerer  # before offline narrows it: a person's pick is built from this
+    from vesper.core import mailwords
     from vesper.core import session as session_rules
-    from vesper.core.parameters import Extraction, extract
+    from vesper.core.parameters import Extraction, courteous, extract
     from vesper.core.resolver import Resolution, Resolver, Verdict
     from vesper.core.router import RouteDecision
 
@@ -958,7 +976,12 @@ def run_request(
     # on disk first: flushed only when the words point back at something (a regex, < 0.1 ms).
     wants_repeat = preset is None and session_rules.asks_to_repeat(text)
     points_back = preset is None and (wants_repeat or session_rules.refers(text))
-    if points_back:
+    # "mention I'll be late", "show me what you wrote": words with no pointer read only the
+    # draft in focus (below), never a file (2026-10-10).
+    about_a_draft = (
+        preset is None and not points_back and mailwords.points_at_draft(courteous(text))
+    )
+    if points_back or about_a_draft:
         writer.flush(timeout=2.0)
 
     # Stage 5: session
@@ -980,6 +1003,18 @@ def run_request(
             text, session_state, registry, Path(cwd) if cwd is not None else Path.cwd()
         )
         record.add_stage_latency("5_references", (time.perf_counter() - stage) * 1000)
+    # Stage 5, level 1 for an email draft (2026-10-10): "send it", "make it shorter", "the
+    # draft" right after a request that wrote, showed or changed one mean that draft; anything
+    # else in between, and "it" means no draft at all (never a guess). Read only when the words
+    # point back, like every other reference, or open with an edit.
+    focus: tuple[int, str] | None = None
+    if (points_back or about_a_draft) and preset is None and repeat is None:
+        stage = time.perf_counter()
+        if session_state is None:
+            session_state = session_rules.load_session(store, record.session_id, registry)
+        focus = session_rules.draft_in_focus(session_state)
+        record.add_stage_latency("5_references", (time.perf_counter() - stage) * 1000)
+    context = {"draft_in_focus": focus[0]} if focus is not None else None
 
     # Stage 6: resolution
     stage = time.perf_counter()
@@ -1006,7 +1041,7 @@ def run_request(
         if reads and disambiguator is not None:
             resolver = Resolver(registry)
         resolution = resolver.resolve(
-            text, vector, sensitivity=sensitivity.level, offline=bool(offline)
+            text, vector, sensitivity=sensitivity.level, offline=bool(offline), context=context
         )
     record.add_stage_latency("6_resolution", (time.perf_counter() - stage) * 1000)
     for name, value in resolution.as_trace_fields().items():
@@ -1071,8 +1106,9 @@ def run_request(
             # Nothing usable from the model: the person picks, exactly as before.
             resolver = Resolver(registry, disambiguator=disambiguator)
             resolution = resolver.resolve(
-                text, vector, sensitivity=sensitivity.level, offline=bool(offline)
-            )
+                text, vector, sensitivity=sensitivity.level, offline=bool(offline),
+                context=context,
+            )  # fmt: skip
             for name, value in resolution.as_trace_fields().items():
                 setattr(record, name, value)
             route = decide_route(resolution, words)
@@ -1161,9 +1197,11 @@ def run_request(
                 notes=(f"from the trigger: {preset.reason}",),
             )  # fmt: skip
         else:
-            extraction = extract(spec, text, cwd=cwd)
+            extraction = extract(spec, text, cwd=cwd, context=context)
             if understood is not None and understood.params:
                 extraction = _with_interpreted(extraction, understood.params)
+            if focus is not None:
+                references = references + _draft_binding(extraction, text, focus)
         record.add_stage_latency("9_parameters", (time.perf_counter() - stage) * 1000)
         if not extraction.complete and points_back:
             # Stage 5, the ladder's levels 1 and 3: a file the words point at ("convert it",

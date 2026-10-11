@@ -19,6 +19,7 @@ property's ``format`` and ``enum``. The extractor never contains a capability id
 """
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -85,8 +86,13 @@ class Extraction:
 # sources read the command after it, so "can you remember that ..." is "remember that ...".
 # Measured 2026-10-10 over every spec's own examples: with "can you" in front, 31 of 337 failed
 # (memory.remember, ui.type_text, app.forget/allow among them), against 14 as written.
+# 2026-10-10 (mail.compose): a reply to what vesper just showed opens with an acknowledgement
+# ("yes send it now", "great, make it shorter"). A word that is also a verb or an adjective
+# ("perfect the essay", "great ideas for ...") counts only with a comma or a stop after it.
 _COURTESY = re.compile(
-    r"^\s*(?:(?:hey|hi|ok(?:ay)?)[,!.]?\s+)?(?:vesper[,!.]?\s+)?(?:please[,]?\s+)?"
+    r"^\s*(?:(?:(?:hey|hi|ok(?:ay)?|yes|yeah|yep|alright|all\s+right)[,!.]?|(?:great|perfect"
+    r"|cool|sure|thanks|thank\s+you|nice|good)[,!.])\s+(?:(?:now|then|and)\s+)?)?"
+    r"(?:vesper[,!.]?\s+)?(?:please[,]?\s+)?"
     r"(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?)?(?:vesper[,!.]?\s+)?(?:please[,]?\s+)?",
     re.IGNORECASE,
 )
@@ -98,9 +104,15 @@ def courteous(text: str) -> str:
     return stripped if stripped.strip(" ?.!") else text
 
 
-def extract(spec, text: str, *, cwd: Path | None = None) -> Extraction:
-    """Fill ``spec``'s parameters from ``text``. Never raises; reports instead."""
+def extract(
+    spec, text: str, *, cwd: Path | None = None, context: Mapping[str, Any] | None = None
+) -> Extraction:
+    """Fill ``spec``'s parameters from ``text``. Never raises; reports instead.
+
+    ``context`` holds what the session knows that the words point at without naming: today
+    only ``draft_in_focus``, the draft the request just before was about (core/session.py)."""
     text = courteous(text)
+    focus = (context or {}).get("draft_in_focus")
     cwd = cwd or Path.cwd()
     schema = spec.input_schema
     properties: dict[str, Any] = dict(schema.get("properties", {}))
@@ -116,7 +128,9 @@ def extract(spec, text: str, *, cwd: Path | None = None) -> Extraction:
 
     for name, prop in properties.items():
         source = prop.get("source") or _infer_source(prop)
-        value, note, problem = _value_for(name, prop, source, text, cwd, paths, formats)
+        value, note, problem = _value_for(
+            name, prop, source, text, cwd, paths, formats, focus=focus
+        )
         if value is not None:
             params[name] = value
             notes.append(note)
@@ -140,9 +154,13 @@ def extract(spec, text: str, *, cwd: Path | None = None) -> Extraction:
 _FILE_NAME_TOKEN = re.compile(r"[^\s\"'`]+\.[A-Za-z0-9]{1,5}\b")
 
 
-def named_in_request(spec: Any, name: str, text: str) -> bool:
-    """Does ``text`` itself name a value for ``name``? For ``intent.needs``: words only."""
+def named_in_request(
+    spec: Any, name: str, text: str, context: Mapping[str, Any] | None = None
+) -> bool:
+    """Does ``text`` itself name a value for ``name``? For ``intent.needs``: words only, plus
+    the session's ``draft_in_focus`` (``extract``'s context) for "it" after a draft."""
     text = courteous(text)
+    focus = (context or {}).get("draft_in_focus")
     prop = spec.input_schema.get("properties", {}).get(name, {})
     source = prop.get("source") or _infer_source(prop)
     if source == "repo_id_in_request":
@@ -189,13 +207,18 @@ def named_in_request(spec: Any, name: str, text: str) -> bool:
             return eventwords.move_asked(text) is not None
         return eventwords.cancel_ref(text) is not None
     if source in MAIL_NEEDS:  # gmail.*: only words that ask to search, read, draft or send
-        return _mail_named(source, text)
+        return _mail_named(source, text, focus)
+    if source == "draft_ref_in_request":  # mail.show_draft/.revise: which kept draft
+        from vesper.core import mailwords
+
+        return mailwords.draft_ref(text, focus) is not None
     return True  # not a words-only source: never used to hide a capability
 
 
 def _value_for(
-    name: str, prop: dict, source: str | None, text: str, cwd: Path, paths, formats
-) -> tuple[Any, str, str]:
+    name: str, prop: dict, source: str | None, text: str, cwd: Path, paths, formats,
+    *, focus: int | None = None,
+) -> tuple[Any, str, str]:  # fmt: skip
     if source == "request_text":
         return text, f"{name}: the request itself", ""
 
@@ -316,7 +339,7 @@ def _value_for(
         return _calendar_value(source, name, text)
 
     if source in MAIL_SOURCES:
-        return _mail_value(source, name, text)
+        return _mail_value(source, name, text, focus)
 
     if source == "repo_id_in_request":
         found = _repo_ids(text)
@@ -1240,28 +1263,41 @@ def _calendar_value(source: str, name: str, text: str) -> tuple[Any, str, str]:
 # sources, so "draft an email ..." can never reach gmail.send.
 MAIL_NEEDS = frozenset({
     "mail_query_in_request", "mail_read_in_request", "draft_to_in_request", "send_to_in_request",
+    "email_brief_in_request",  # mail.compose: an email asked for, with no words to send in it
 })  # fmt: skip
 MAIL_SOURCES = MAIL_NEEDS | {
     "draft_subject_in_request", "draft_body_in_request", "send_draft_in_request",
     "send_subject_in_request", "send_body_in_request",
+    # 2026-10-10 (mail.compose, mail.revise, mail.show_draft): who an email vesper writes is
+    # for, and which kept draft the words (or the session's focus) mean.
+    "compose_to_in_request", "draft_ref_in_request",
 }  # fmt: skip
 _SAYS = 'say what it says: after "saying", a colon, or in quotes'
 
 
-def _mail_named(source: str, text: str) -> bool:
+def _mail_named(source: str, text: str, focus: int | None = None) -> bool:
+    """A draft or a send is offered only with the words to send, or a kept draft to send:
+    "write an email to bob asking for leave" gives no words, so a model writes it
+    (mail.compose, 2026-10-10) rather than a draft or a send asking for them."""
     from vesper.core import mailwords
 
     if source == "mail_query_in_request":
         return mailwords.search_asked(text) is not None
     if source == "mail_read_in_request":
         return mailwords.read_asked(text) is not None
+    if source == "email_brief_in_request":
+        return mailwords.asks_for_written_email(text)
     compose = mailwords.compose_asked(text)
     if source == "draft_to_in_request":
-        return compose is not None and not compose.send
-    return (compose is not None and compose.send) or mailwords.send_draft_asked(text) is not None
+        return compose is not None and not compose.send and bool(compose.body)
+    if mailwords.send_draft_asked(text, focus) is not None:
+        return True
+    return compose is not None and compose.send and bool(compose.body)
 
 
-def _mail_value(source: str, name: str, text: str) -> tuple[Any, str, str]:
+def _mail_value(
+    source: str, name: str, text: str, focus: int | None = None
+) -> tuple[Any, str, str]:
     from vesper.core import mailwords
 
     if source in ("mail_query_in_request", "mail_read_in_request"):
@@ -1271,10 +1307,22 @@ def _mail_value(source: str, name: str, text: str) -> tuple[Any, str, str]:
             return None, "", f"the request does not ask for your mail ({name})"
         return asked.query, f"{name}: {asked.query or '(everything, newest first)'}", ""
     if source == "send_draft_in_request":
-        which = mailwords.send_draft_asked(text)
+        which = mailwords.send_draft_asked(text, focus)
         if which is None:
             return None, "", f"no draft is named ({name})"
-        return which, f"{name}: {which or 'the one kept'}", ""
+        return which, f"{name}: {which or 'the newest kept'}", ""
+    if source == "draft_ref_in_request":
+        which = mailwords.draft_ref(text, focus)
+        if which is None:
+            return None, "", f"which draft? say its number, like draft 2 ({name})"
+        return which, f"{name}: {which or 'the newest kept'}", ""
+    if source == "email_brief_in_request":  # the whole request is the brief
+        return text, f"{name}: the request itself", ""
+    if source == "compose_to_in_request":
+        people = list(mailwords.recipients(text))
+        if not people:
+            return None, "", f"nobody was named ({name}); say who later: send it to ..."
+        return people, f"{name}: {', '.join(people)}", ""
     compose = mailwords.compose_asked(text)
     wanted_send = source.startswith("send_")
     if compose is None or compose.send != wanted_send:
