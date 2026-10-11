@@ -28,10 +28,11 @@ is on, by Windows' own local SAPI voice, never the browser's.
 import contextlib
 import queue
 import threading
+import time
 from collections.abc import Callable
 from typing import Any
 
-from vesper.core.conversation import Conversation
+from vesper.core.conversation import ECHO_TAIL_S, Conversation
 from vesper.core.voice import FRAME_SAMPLES
 
 MAX_CHUNK = 65_536  # bytes of audio in one post: about two seconds, far more than the page sends
@@ -180,6 +181,32 @@ class PageVoice:
         self.state = "off"
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
+        self._announcing = threading.Event()  # the microphone is muted while it is set
+        self._announce_lock = threading.Lock()
+
+    def announce(self, text: str) -> None:
+        """Say ``text`` aloud now, whatever the replies switch says: a reminder falling due
+        (``core/alarms.py``), which the owner asked to hear. Windows' own voice, on this machine;
+        a listening microphone is muted while it is said and drained after the room's echo, so
+        the reminder is never heard back as a request."""
+        with self._announce_lock:
+            self._announcing.set()
+            try:
+                factory = self.speaker._factory
+                if factory is None:
+                    from vesper.core.speech import Speaker as factory
+                voice = factory()
+                try:
+                    voice.say(text)
+                finally:
+                    with contextlib.suppress(Exception):
+                        voice.close()
+            finally:
+                time.sleep(ECHO_TAIL_S)
+                microphone = self.microphone
+                if microphone is not None:
+                    microphone.drain()
+                self._announcing.clear()
 
     def _say_state(self, state: str, detail: str = "") -> None:
         self.state = state
@@ -246,7 +273,9 @@ class PageVoice:
                     from vesper.core.speech import Transcriber as factory
                 self._transcriber = factory()
             speaking = talk.SpeechQueue(self.speaker)
-            microphone.muted = lambda: self.speaker.aloud and speaking.busy()
+            microphone.muted = lambda: (
+                (self.speaker.aloud and speaking.busy()) or self._announcing.is_set()
+            )
             box = talk.QuestionBox(speaking.say_and_wait)  # never asked: questions go to the page
             runner = self.runner = talk.TaskRunner(
                 lambda: contextlib.nullcontext(None),

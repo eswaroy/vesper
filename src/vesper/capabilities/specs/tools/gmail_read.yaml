@@ -2,7 +2,7 @@
 # Read-only (gmail.readonly cannot mark it read). Plain text up to 8,000 characters; CRITICAL
 # values masked and secrets redacted before it is shown or kept; no model sees it.
 id: gmail.read
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
@@ -24,6 +24,10 @@ intent:
   triggers:
     - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:read|open|show(?:\s+me)?)\s+(?:me\s+)?(?:the|my)\s+(?:(?:latest|last|newest|most\s+recent|recent)\s+)?(?:e-?mail|mail|message)\b'
     - regex: '(?i)^\s*what\s+(?:does|did)\s+(?:the|my)\s+(?:(?:latest|last|newest|most\s+recent)\s+)?(?:e-?mail|mail|message)\b.*\bsay\s*\??\s*$'
+  # 1.1.0 (2026-10-10, mail.compose): "read the email back to me", "show me what you wrote" are
+  # about the email vesper just wrote (mail.show_draft), never the newest one in the inbox.
+  anti_triggers:
+    - regex: '(?i)\b(?:read|show)\s+(?:me\s+)?(?:it|this|that|(?:the|this|that|my)\s+(?:e-?mail|mail|message|draft))\s+(?:back|again)\b|\bwhat\s+you(?:[''’]ve|\s+have)?\s+(?:just\s+)?(?:wrote|written|drafted|made|composed)\b'
 
 input_schema:
   type: object

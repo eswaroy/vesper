@@ -21,7 +21,8 @@ this work exists and what it does not do: `documents/capability-expansion.md` (i
 | 7. The new capabilities on the web page (the owner's request of 2026-10-09) | done | `81db3e8` (merged: PR #37) |
 | 8. Reminders as spoken (a live miss, 2026-10-10), branch `assistant-fixes` | done | `d7c7dc9` (merged: PR #38) |
 | 9. "the reminder" and "8.50am" (a second live miss), branch `reminder-phrasing` | done | `d6854b0` (merged: PR #39) |
-| 10. Every capability wired: no model denials, spoken mail, the audit, branch `assistant-wiring` | done | (this commit) |
+| 10. Every capability wired: no model denials, spoken mail, the audit, branch `assistant-wiring` | done | `4064b0f` (merged: PR #40) |
+| 11. Emails vesper writes, reminders said when due, local readers measured, branch `email-and-alerts` | done | (this commit) |
 
 ## 2. Baseline, before any code (2026-10-09, on AC power, 81%)
 
@@ -537,6 +538,150 @@ What the audit leaves, by design:
 --live-understanding` was not run). The interpreter's prompt is unchanged (`interpret-3`); the
 rule only edits a denial after it.
 
+### 4.11 Emails vesper writes, reminders said when due, local readers (2026-10-10, branch `email-and-alerts`)
+
+The owner's request, three parts:
+1. "If I say to generate an email (on some context) first it should generate it". Then
+   "send it to X" sends it, "save it as a draft" keeps it, a particular draft can be shown, and
+   "some changes to it" are made by the local models or the API models.
+2. "If I set a reminder at 1pm it should notify me with voice and a notification."
+3. "The commands seem hard-coded: if I change the phrase it says it cannot do that. It should
+   understand the meaning; use local 1B models for that." Asked how far, the owner chose
+   **"Measure, then decide"**: a 1B model may pick what runs only with 0 wrong picks on the
+   golden set; Gemini stays first until then.
+
+**1. Emails** (record: `documents/google-integration-decision.md`, "Emails vesper writes").
+- **`mail.compose`**: `model.compose_email` writes the email, then `gmail.draft` keeps it on
+  this machine, shown in full, with nobody named yet if none was said.
+  - It is offered only when the words say "email" and give none of its words
+    (`email_brief_in_request`, the same reader as `gmail.draft`/`gmail.send`: the three never
+    overlap). "Draft a polite reply declining ..." names no email, so a model answers it
+    (`mdl-03` stays a model answer).
+- **`mail.revise`**: read the draft, `model.revise_email`, keep it with the earlier version
+  beside it (`vesper drafts revert N`).
+- **`mail.show_draft`**: shows a draft. **`gmail.send` 1.2.0** sends the draft in focus to
+  whoever "send it to X" names. A draft to nobody is refused until someone is named, and the
+  gate still always asks, the whole email in view.
+- **What the models see**: the words, every address as "the recipient". A personal brief is
+  HIGH, so the egress gate gives it to the local model only. Checked live: a personal brief
+  reached `127.0.0.1` and no other host.
+- **"it" means a draft only in focus** (`core/session.draft_in_focus`): the newest request of
+  the conversation wrote, showed or changed it.
+  - `core/mailwords.draft_ref`: "it", "this email", an edit opening the request ("change the
+    greeting ...", "mention I'll be late"), "show me what you wrote".
+  - Never when the words name another thing before the email's own words ("the report", "my
+    documents folder", "the meeting"). "change the subject to meeting moved" is still the
+    draft, because what follows "subject to" is the new subject.
+  - The binding is a reference like a file's (`decision_detail.references`, kind `draft`).
+  - Loaded only when the words point back or open with an edit.
+- **Triggers that cannot misfire**: `mail.revise` and `mail.show_draft` carry broad triggers
+  ("make it shorter", "read it back to me"), because `needs: [which]` hides them, triggers
+  included, unless a draft is named or in focus.
+  - `gmail.read` 1.1.0 never takes "... back to me".
+  - `mail.compose`'s trigger never takes "this/the email".
+- **Courtesy** (`parameters.courteous`) now strips "yes", "yeah", "alright" and, with a comma,
+  "great," "perfect," "sure," "thanks,", then "now/then/and": "yes send it now" is a send.
+  "perfect the essay" keeps its verb.
+- **Never the person's facts invented: `email_is_grounded`** (repairable).
+  - Found live: the local 2B model wrote "Dr. Smith", "tomorrow at 10:00 AM", "a family
+    emergency" and the signature "Alex Johnson" for "write an email to my doctor asking to move
+    my appointment".
+  - The check reports every time, day, date, number, titled or greeted name, and signed name
+    that is not in the person's words. The model is told which, to mark them
+    `[to fill in: ...]`.
+  - On the eight other live drafts it flagged nothing, and on the doctor draft exactly those
+    six.
+  - Prose cannot be checked by rules (the local model still added "I have already called the
+    technician"). Prompt `email-2` names it; the send gate shows every word.
+  - A model's "[Your Name]" becomes a counted `[to fill in: your name]`.
+- **`vesper drafts revert N`**; the page's drafts say "to nobody yet", and Send… on such a
+  draft types "send draft N to " for the person to finish.
+- **Measured live on battery** (synthetic briefs, scratch stores, nothing sent):
+  - Gemini, `email-2`: compose 6/6 first time, p50 1,644 ms; change 6/6, p50 1,710 ms.
+  - Five personal briefs: 3 written by the local model (2.7-2.8 s warm, 20.1 s with the
+    server's start) and 1 rated NORMAL (Gemini). The doctor brief was refused once (it
+    invented again after its repair) and passed when re-run.
+  - The draft tools: show 24 ms, read 16 ms, update 32 ms (p50, 30 runs).
+- **Golden set v37** (`eval/golden.py` entries may now carry `context: {draft_in_focus: N}`,
+  passed to the resolver and the extractor as `run_request` does):
+  - 381 entries, 24 new dispatch entries, 4 look-alikes and 5 that must stay out.
+  - `neg-101` flipped to `mail.compose`, the owner's request exactly; its job went to
+    `neg-110`.
+  - **Routing 90.8%** (346/381; v36: 90.2%), route accuracy 89.2%, **false dispatch 0.0%**.
+    Only `env-08` is wrong (worktree).
+  - A draft in focus changes none of the other 348 entries' decisions (checked by re-deciding
+    them all with and without one).
+- **Replayed on the owner's last 30 days** (437 requests, `--no-text`; it runs and sends
+  nothing): against `main`, exactly **8** decisions change.
+  - All 8 are the owner's own email requests from the page. By their shape (counts only, no
+    words printed): each says "email" or "draft" and gives no words to send. 6 now reach
+    `mail.compose`, 2 reach `mail.show_draft`. One of them reached `gmail.draft` on `main`.
+  - A ninth, three words long ("email" and "draft" and nothing else), would have had a
+    model write an email about nothing. Now `mail.compose` needs at least two words about what
+    it is (`MIN_TOPIC_WORDS`). Without them, a model asks what the email is about (`neg-114`).
+  - `docx.create_from_markdown` 1.2.0 is never offered a request that says "email": it was
+    the only candidate for "draft an email for me".
+
+**2. Reminders said when due** (`core/alarms.py`).
+- Once each, when its time comes: a Windows notification, Windows' own voice (SAPI, on this
+  machine), and a notice on the page that stays until dismissed. A day with no time is said at
+  9:00.
+- It runs while `vesper ui`, `vesper tray` or `vesper voice` is open; nothing is registered
+  with Windows. A reminder missed while none was open is said on start within 12 hours; older
+  ones are left to the briefing.
+- **Never twice**: `ReminderStore.claim_due` is one conditional UPDATE per reminder, so two
+  open front doors cannot both say one. `alerted_at` is an additive column; reopening clears
+  it.
+- **Never heard back as a request**: on the page, the alert is spoken through
+  `PageVoice.announce`, which mutes the page's microphone while it speaks and drains it after
+  the room's echo. A test feeds the spoken reminder into the microphone and the transcriber
+  receives nothing, while the control (the same audio from the person) is heard. The tray and
+  `vesper voice` speak it through their conversation's own queue.
+- **A personal reminder** (HIGH) is said and shown only as "You have a reminder due, number
+  N": a notification can show on the lock screen and a voice carries.
+- One content-free trace row per alert (`executed = maintenance.reminder_alert`, entry point
+  `schedule`, the reminder's number and lateness, never its words), through the front door's
+  own writer.
+- `vesper reminders alerts [on|off] [--voice on|off]` (`data/reminders/alerts.json`; tests
+  never read it). `reminders.create` 1.4.0 says in its result when it will be said.
+
+**3. The local models as readers: measured, none admitted.**
+- **What "understand the meaning" is today.** The rules decide first. Anything they do not
+  dispatch is read by a model (`core/interpreter.py`, Gemini first). A local reading may answer,
+  chat or decline, but **never picks what runs** (`interpreter.DISPATCHING`; 2026-10-03: Qwen 2B
+  made 13 wrong picks of 74).
+- **How it was measured.** `vesper eval --live-understanding --reader MODEL`.
+  - It asks that one model about every golden entry the rules do not dispatch.
+  - A local model's pick is kept on the reading (`Interpretation.withheld`, never run) and
+    scored as if it had run.
+  - Golden v37, as if spoken, on battery, 2026-10-10/11:
+
+| Reader (alone) | Readings | Picks | Right | Wrong | Nothing usable | p50 per reading |
+|---|---|---|---|---|---|---|
+| Gemma 3 1B | 138 | 71 | 1 | **70** | 25 | 1,931 ms |
+| OLMo 2 1B | 138 | 3 | 0 | **3** | 85 | 2,370 ms |
+| Qwen 3.5 2B (today's local rung) | 139 | 40 | 9 | **31** | 8 | 2,709 ms |
+| The ladder (Gemini first) | 138 | 16 | 15 | **1** | 1 | 1,413 ms |
+
+- **The owner's rule** ("measure, then decide": a 1B model may pick what runs only with 0 wrong
+  picks): **no local model is admitted.** Gemini stays first; local models keep writing,
+  changing and answering.
+- **Gemini's one wrong pick**: "summarise the key points of the slides in deck.pptx" chose
+  `image.ask`. Fixed by structure: `image.ask` 1.1.0 is never offered a request that names a
+  document or code file.
+- **In the ladder run one reading fell to the local rung** (`fsr-02`, a screen reading). That
+  never runs on the request path; the measure now scores withheld picks only for a named
+  reader.
+- **What would change the decision.** A local reader would need 0 wrong on this set before it
+  may dispatch. That likely means a model trained for the job (Phase 9's plan: a head on
+  bge-small or a fine-tuned small model), not a general 1B chat model.
+
+**The full suite** (battery): 3587 passed, 4 skipped, 1 failed (the worktree-only
+`env.diagnose_error` case). `ruff` is clean and formatted; 69 specs are valid. A run that
+overlapped the peer session's (both worktrees share `tools/libreoffice`) once failed the
+LibreOffice cold-conversion test, which passed alone. The stage-4 timing test fails on battery
+on `main` too (17 ms against 10).
+
 ## 5. Questions for the owner
 
 Asked 2026-10-09, before any code (verbatim in the records): the search service (**Tavily**),
@@ -554,6 +699,17 @@ Asked 2026-10-09, during deliverable 2. The answers are in the records:
   the versioned side-effect rules (section 4.1), with a new measurement of the derived slices
   and the private samples, and that is the owner's call. "add a task: ..." already asks
   nothing.
+
+Asked 2026-10-10, during deliverable 11: **may a local 1B model pick what runs?** The answer
+was "measure, then decide". It was measured (section 4.11, part 3), and none qualifies.
+
+Open, the owner's to decide (decided here by the safer default, and easy to change):
+- **A personal reminder is said only as "a reminder is due, number N".** A notification can
+  show on the lock screen, and a voice is heard by whoever is in the room. Showing its words
+  would be a one-line change in `core/alarms.py`.
+- **The alarm runs only while `vesper ui`, the tray or `vesper voice` is open.** Saying
+  reminders with nothing open would need a program started at sign-in, which is the owner's
+  decision (plan: "Nothing registers at sign-in").
 
 ## 6. Commands for the next session
 

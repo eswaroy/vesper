@@ -49,6 +49,7 @@ PROMPT_VERSION = "interpret-3"
 MAX_TOKENS = 300
 KINDS = ("capability", "screen", "answer", "chat", "wish")
 DISPATCHING = frozenset({"capability", "screen"})  # the kinds that make something run
+SCREEN_PICK = "ui.act (the app on screen)"  # a "screen" reading, named like a capability
 LOCAL = Tier.LOCAL
 # Pressing and typing in the app in front is the screen route's, which sees the real controls.
 NOT_OFFERED = frozenset({"ui.click", "ui.type_text", "ui.act"})
@@ -107,6 +108,9 @@ class Interpretation:
     call: Any = None  # core.model_runtime.ModelCall
     duration_ms: float = 0.0
     notes: tuple[str, ...] = ()
+    # What a local model's reading would have run, withheld (DISPATCHING below): kept so the
+    # local readers can be measured against the golden set (eval/understanding.py), never run.
+    withheld: str | None = None
 
     def as_trace_detail(self) -> dict[str, Any]:
         """For ``decision_detail.interpreter``: names and ids only, never the words."""
@@ -116,6 +120,7 @@ class Interpretation:
             "arguments": sorted(self.arguments),
             "prompt": PROMPT_VERSION,
             "notes": list(self.notes),
+            "withheld": self.withheld,
         }
 
 
@@ -411,8 +416,9 @@ def interpret(
         # Measured 2026-10-03 on the golden set: the local 2B model as the interpreter made 13
         # wrong dispatches in 74 readings (Gemini: 0; "post to mastodon" chose Bluesky). Its
         # reading may answer, chat or decline; it never dispatches: the rules' verdict stands.
+        withheld = parsed.capability if parsed.kind == "capability" else SCREEN_PICK
         return Interpretation("none", call=call, duration_ms=elapsed,
                               notes=(f"a local model chose {parsed.kind}: not trusted to "
-                                     "dispatch",))  # fmt: skip
+                                     "dispatch",), withheld=withheld)  # fmt: skip
     return Interpretation(parsed.kind, parsed.capability, parsed.arguments, parsed.reply, call,
                           elapsed, parsed.notes)  # fmt: skip

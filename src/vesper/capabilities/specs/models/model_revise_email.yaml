@@ -1,0 +1,62 @@
+# model.revise_email — a kept draft changed as the person asks (2026-10-10, the owner's request:
+# "if I say some changes to it, it should make those using local models or from API models"). A
+# step of mail.revise only. The draft and the change go to a model without any address; a
+# personal draft goes only to the model on this machine. Everything not asked to change stays.
+id: model.revise_email
+version: 1.0.0
+class: MODEL
+status: ACTIVE
+
+intent:
+  description: Change an email's subject and body exactly as the person asks, keeping the rest
+  step_only: true
+  examples:
+    - an email's subject and body with one requested change made
+    - a draft email rewritten in the tone the person asked for
+    - an email changed as asked, everything else kept
+
+input_schema:
+  type: object
+  required: [subject, body, change]
+  properties:
+    subject: {type: string}
+    body: {type: string}
+    change: {type: string}
+
+output_schema:
+  type: object
+  properties:
+    subject: {type: string}
+    body: {type: string}
+    placeholders: {type: integer}
+
+side_effects: NETWORK  # the draft and the change go to a model (hosted when NORMAL, else local)
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.models.mail:revise_egress
+requires_secrets: []
+max_sensitivity: HIGH
+
+# Measured live 2026-10-10 on battery (prompt email-2), as mail.revise's step: 6 changes on
+# Gemini, 6/6 first time, p50 1,710 ms, slowest 1,960; a personal draft's change on the local
+# model 3,061 ms. p95 = the local time.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1700
+  latency_ms_p95: 3100
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+  - email_text_is_usable
+  - email_is_grounded
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.models.mail:revise_email
+  sandbox: false
+  timeout_s: 90
+
+smoke_test:
+  skip: a model's answer cannot be checked without calling a model; every live answer is checked by this spec's verifier in the cascade

@@ -1,0 +1,89 @@
+# mail.revise — "make it shorter", "change draft 2 to sound more formal" (2026-10-10, the
+# owner's request: "if I say some changes to it it should make those using local models or from
+# API models").
+#
+# mail.read_draft reads the kept draft, model.revise_email changes it as asked (local for
+# anything personal, else the ladder), and mail.update_draft keeps the new words with the old
+# ones beside them (`vesper drafts revert N`). Nothing is sent. "It" means the draft only when
+# the request just before, in this conversation, was about one (core/session.draft_in_focus);
+# otherwise the words must name it ("the draft", "draft 2"), or vesper asks which.
+id: mail.revise
+version: 1.0.0
+class: COMPOSITE
+status: ACTIVE
+
+intent:
+  description: Change one of my kept email drafts the way I say, keeping the earlier version
+  needs: [which]
+  mood: not_question
+  examples:
+    - make the draft shorter
+    - change draft 2 to sound more formal
+    - rewrite the draft in a friendlier tone
+    - add to the draft that I will be late on monday
+    - make it more polite
+    - remove the last paragraph from the draft
+    - change the greeting in draft 3 to dear sir
+    - change the subject to quick question
+  triggers:
+    # The ways an email is changed. Safe broad as it is: `needs: [which]` hides this spec, its
+    # trigger included, unless the words name a draft or one is in focus (the request just
+    # before wrote, showed or changed it), and never when they name a report, file or meeting
+    # (core/mailwords.draft_ref). "make it shorter" scored 0.808 against the 0.80 line.
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:(?:make|keep)\s+(?:it|this|that|the\s+(?:draft|e-?mail|mail|message|tone|wording))\s+(?:(?:a\s+(?:bit|little|lot)\s+|much\s+|even\s+)?(?:more|less)\s+[\w-]+|(?:a\s+(?:bit|little|lot)\s+|much\s+|even\s+)?(?:shorter|longer|briefer|simpler|clearer|friendlier|warmer|nicer|politer|firmer|stronger|softer|tighter|formal|informal|polite|professional|casual|concise|brief|friendly|warm|apologetic|urgent)|sound\s+[\w-]+)|(?:shorten|lengthen|soften|tighten|simplify|polish|rewrite|reword|rephrase|redo|proofread|improve)\s+(?:it|this|that|the\s+(?:draft|e-?mail|mail|message|wording|tone|subject|greeting|opening|ending|closing|sign-?off|(?:first|second|third|last|final|opening|closing)\s+(?:paragraph|line|sentence)))|(?:change|replace|fix|edit|update)\s+the\s+(?:subject(?:\s+line)?|greeting|salutation|opening|ending|closing|sign-?off|tone|wording|(?:first|second|third|last|final)\s+(?:paragraph|line|sentence))|(?:add|mention|say|include)\s+(?:that\s|(?:i|we)(?:\s|[''’](?:m|re|ll|d|ve)\s))|(?:remove|delete|cut|drop)\s+the\s+(?:(?:first|second|third|last|final)\s+)?(?:paragraph|line|sentence|greeting|sign-?off)|sign\s+(?:it\s+)?(?:off\s+)?(?:as|with)\s)'
+  anti_examples:
+    - show me the draft
+    - send draft 2
+    - write an email to my landlord asking him to fix the heater
+    - delete draft 2
+    - make the report shorter
+    - change the meeting to 4pm
+
+input_schema:
+  type: object
+  required: [which, change]
+  properties:
+    which: {type: string, source: draft_ref_in_request}
+    change: {type: string, source: request_text}
+
+output_schema:
+  type: object
+  properties:
+    done: {type: string, display: paragraph}
+    draft_number: {type: integer, display: hidden}
+    placeholders: {type: integer, display: hidden}
+
+steps:
+  - id: read
+    capability: mail.read_draft
+    params: {which: $which}
+    produces: [draft_number, old_subject=subject, old_body=body]
+  - id: change
+    capability: model.revise_email
+    params: {subject: $old_subject, body: $old_body, change: $change}
+    produces: [new_subject=subject, new_body=body, placeholders]
+  - id: keep
+    capability: mail.update_draft
+    params: {draft_number: $draft_number, subject: $new_subject, body: $new_body}
+    produces: [done]
+
+side_effects: NETWORK  # the draft and the change go to a model; the draft stays on this machine
+reversible: true       # vesper drafts revert N
+confirmation: AUTO     # nothing is sent; the changed draft is shown in full
+requires_network: true
+max_sensitivity: HIGH
+
+# Measured live 2026-10-10 on battery (prompt email-2), end to end: 6 changes on
+# Gemini, 6/6 first time, p50 1,710 ms, slowest 1,960; a personal draft's change on the local
+# model 3,061 ms. p95 = the local time.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1700
+  latency_ms_p95: 3100
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  skip: a composite follows its steps; it is set aside whenever one of them is

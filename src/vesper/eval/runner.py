@@ -393,7 +393,7 @@ def copied_from_specs(golden: GoldenSet, registry) -> frozenset[str]:
 
 def _run_entry(entry: GoldenEntry, vector, resolver, registry, executor, home=None) -> EntryResult:
     started = time.perf_counter()
-    resolution = resolver.resolve(entry.request, vector)
+    resolution = resolver.resolve(entry.request, vector, context=entry.context)
     resolve_ms = (time.perf_counter() - started) * 1000
 
     verdict = resolution.verdict.value
@@ -472,7 +472,7 @@ def _params_for(entry: GoldenEntry, spec, home) -> tuple[dict, str]:
         return dict(entry.params or {}), ""
     from vesper.core.parameters import extract
 
-    extraction = extract(spec, entry.request, cwd=home)
+    extraction = extract(spec, entry.request, cwd=home, context=entry.context)
     if not extraction.complete:
         return {}, "; ".join(extraction.problems)
     return dict(extraction.params), ""

@@ -226,3 +226,21 @@ def test_the_committed_set_names_a_route_for_every_entry_nothing_should_dispatch
     assert negatives and all(e.route in {"model", "wish"} for e in negatives)
     assert sum(e.route == "model" for e in negatives) >= 20
     assert sum(e.route == "wish" for e in negatives) >= 8
+
+
+@pytest.mark.parametrize(("context", "ok"), [
+    ({"draft_in_focus": 4}, True),
+    ({"draft_in_focus": "4"}, False),
+    ({"draft_in_focus": True}, False),
+    ({"file_in_focus": 4}, False),
+    ("draft 4", False),
+])  # fmt: skip
+def test_an_entry_may_say_what_the_session_supplies(tmp_path, context, ok):
+    """v37 (mail.revise): "make it shorter" right after a draft is measured with that draft."""
+    document = {**VALID, "entries": [{**VALID["entries"][0], "context": context}]}
+    if ok:
+        entry = load_golden(write(tmp_path, document), home=tmp_path).entries[0]
+        assert entry.context == {"draft_in_focus": 4}
+    else:
+        with pytest.raises(GoldenSetError, match="context holds only"):
+            load_golden(write(tmp_path, document), home=tmp_path)

@@ -129,6 +129,15 @@ def never_the_owners_google_sign_in(monkeypatch, tmp_path):
     monkeypatch.setattr(google, "grant_path", lambda: tmp_path / "google" / "grant.json")
 
 
+@pytest.fixture(autouse=True)
+def never_the_owners_alert_setting(monkeypatch, tmp_path):
+    """Whether reminders are said when due is the owner's setting (core/alarms.py,
+    data/reminders/alerts.json): a test sees the defaults, and changing them writes scratch."""
+    from vesper.core import alarms
+
+    monkeypatch.setattr(alarms, "settings_path", lambda: tmp_path / "alerts.json")
+
+
 @pytest.fixture
 def db_path(tmp_path):
     return tmp_path / "traces.sqlite"
