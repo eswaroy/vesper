@@ -320,6 +320,32 @@ def test_a_spoken_request_asks_even_when_typed_it_would_not(registry, traces, wo
     assert parent_row(traces, outcome)["side_effect_detail"]["gate"]["answer"] == "rejected"
 
 
+HEARD = {
+    "speech_ms": 3200,
+    "pauses": 1,
+    "longest_pause_ms": 1200,
+    "held": 1,
+    "joined": 1,
+    "confidence": 0.9,
+}
+
+
+@pytest.mark.parametrize(("entry_point", "kept"), [("voice", True), ("ui_voice", True),
+                                                   ("cli", False)])  # fmt: skip
+def test_how_a_spoken_request_was_heard_is_in_its_trace(registry, traces, work, tmp_path,
+                                                        entry_point, kept):  # fmt: skip
+    """2026-10-10: the endpoint's numbers (never audio) for a spoken request only."""
+    writer, store = traces
+    outcome = run_request(
+        "convert report.pdf to word", registry=registry, embedder=RealisticEmbedder(),
+        executor=Executor(runs_root=tmp_path / "runs"), writer=writer, store=store,
+        gate=EgressGate(Redactor()), cwd=work, confirm=lambda gate: False,
+        entry_point=entry_point, heard=HEARD,
+    )  # fmt: skip
+    detail = parent_row(traces, outcome)["decision_detail"]
+    assert detail.get("heard") == (HEARD if kept else None)
+
+
 def test_a_refusal_at_the_gate_runs_nothing_and_is_recorded(registry, traces, work, tmp_path):
     outcome = gated(
         RAISED, registry=registry, traces=traces, work=work, tmp_path=tmp_path,

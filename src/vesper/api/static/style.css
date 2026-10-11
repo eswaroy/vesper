@@ -406,6 +406,8 @@ button.link:hover { color: var(--ink); }
 
 /* ---------------------------------------------------------------- voice */
 .box .mic.loading { color: var(--warm); border-color: var(--warm); animation: working 0.8s ease-in-out infinite alternate; }
+/* Listening for the wake word (decision 11): the microphone is live, so it never looks off. */
+.box .mic.standby { color: var(--warm); border-color: var(--warm); box-shadow: 0 0 8px var(--warm); }
 .heard-line, .said-line { margin: 0 0 10px; padding: 6px 18px; font-size: 14px; color: var(--muted); }
 .heard-line .words { color: var(--ink); margin: 0 10px; }
 .said-line { font-style: italic; }

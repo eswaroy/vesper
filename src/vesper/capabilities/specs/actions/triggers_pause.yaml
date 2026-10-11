@@ -1,0 +1,90 @@
+# triggers.pause — every trigger stops firing: the kill switch, in words (2026-10-10, the owner's
+# request; documents/capability-expansion.md, its last section). The same data/triggers/PAUSED
+# file `vesper triggers pause` and the tray's menu set, checked by the bus before every event.
+# The safe direction, and still asked (CONFIRM): the terminal command asks nothing, so a request
+# in words is never easier than typing it. Reversed by triggers.resume.
+id: triggers.pause
+version: 1.1.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Pause every ambient trigger, the kill switch, so that none fires until they are resumed
+  mood: instruction
+  # 1.1.0 (2026-10-11): only words that say trigger or automation (trigger_words_in_request).
+  # Measured while deciding undo (3.3d): without it, "pause everything" dispatched here at
+  # 0.897, and "stop everything" at 0.818: the gate would have asked, but they were
+  # never about triggers.
+  needs: [asked]
+  examples:
+    - pause my triggers
+    - pause all the triggers
+    - stop every trigger for now
+    - turn off all my triggers
+    - flip the trigger kill switch
+    - put the triggers on hold
+    - don't let any trigger fire until I say so
+  anti_examples:
+    - resume my triggers
+    - what triggers do I have
+    - disable the downloads trigger
+    - pause the download
+    - pause the music
+    - pause that task
+    - cancel my reminder
+  triggers:
+    # Every trigger, said as a whole: the plural, nothing after it. One named trigger ("disable
+    # the downloads trigger") is triggers.disable's.
+    - regex: '(?i)^\s*(?:please\s+)?(?:can\s+you\s+)?(?:pause|stop|halt|freeze|suspend|turn\s+off|switch\s+off|disable)\s+(?:all\s+(?:of\s+)?|every\s+|each\s+)?(?:my\s+|the\s+)?(?:ambient\s+)?triggers\s*[.!]?\s*$'
+  anti_triggers:
+    - regex: '(?i)\b(?:resume|unpause|restart|re-?enable|back\s+on|turn\s+on|switch\s+on)\b'
+
+input_schema:
+  type: object
+  properties:
+    request:
+      type: string
+      source: request_text  # nothing to fill in: it changes every trigger at once
+      default: ""
+    asked:
+      type: string
+      source: trigger_words_in_request  # the word that says this is about triggers
+      default: ""
+
+output_schema:
+  type: object
+  required: [action, after, said]
+  properties:
+    said: {type: string, display: paragraph}
+    action: {type: string, display: hidden}
+    trigger: {type: string, display: hidden}
+    after: {type: object, display: hidden}
+
+side_effects: FILESYSTEM_WRITE  # vesper's own data/triggers/PAUSED; never the person's files
+reversible: true                # triggers.resume (or vesper triggers resume)
+confirmation: CONFIRM
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-10-10 through the Executor (plan and apply, the check), 30 runs after 3 warm-up,
+# on a scratch trigger store, on AC, rounded up
+# to whole milliseconds.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 6
+  latency_ms_p95: 6
+  runs_local: true
+
+verifier:
+  - trigger_state_as_planned
+
+smoke_test:
+  # Plan only: applying it would pause this machine's real triggers.
+  params: {}
+  plan_only: true
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.triggers:pause_triggers
+  sandbox: false  # writes vesper's own trigger state directly; reviewed instead (action-safety)
+  timeout_s: 10
