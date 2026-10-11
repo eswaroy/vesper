@@ -3,12 +3,16 @@
 # triggers paused": the same rows the page's Triggers view shows (triggers/listing.py, one function
 # for both). Reads vesper's own trigger store; changes nothing.
 id: triggers.list
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
 intent:
   description: List my ambient triggers, what each one does, and whether it is enabled, paused or automated
+  # 1.1.0: only words that say trigger or automation (trigger_words_in_request). Replayed on the
+  # owner's real requests, a four-word request for their reminders scored 0.768 here, inside the
+  # gap below reminders.list, so it was asked about instead of answered.
+  needs: [asked]
   examples:
     - what triggers do I have
     - list my triggers
@@ -37,6 +41,10 @@ input_schema:
     request:
       type: string
       source: request_text  # nothing to fill in: every trigger is listed
+      default: ""
+    asked:
+      type: string
+      source: trigger_words_in_request  # the word that asks about triggers
       default: ""
 
 output_schema:
