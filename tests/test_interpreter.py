@@ -494,3 +494,27 @@ def test_the_understanding_measure_counts_recoveries_and_wrong_dispatches(regist
     assert report.routes_right == 1 and report.routes_total == 1
     assert report.wrong == ["c: nothing -> gh.search_repos"] and report.regressions
     assert "wrong dispatches      1" in understanding.format_understanding(report)
+
+
+def test_a_local_readers_withheld_picks_are_scored_as_if_they_ran(registry, monkeypatch):
+    """2026-10-10, the owner's rule: a 1B model may pick what runs only with 0 wrong picks on
+    the golden set. On the request path its pick is withheld; the measure scores it."""
+    from vesper.eval import understanding
+    from vesper.eval.golden import GoldenEntry
+
+    golden = SimpleNamespace(entries=[
+        GoldenEntry("a", "find papers about attention", "dispatch", "arxiv.search"),
+        GoldenEntry("b", "post this to mastodon", "no_capability", route="wish"),
+    ])  # fmt: skip
+    monkeypatch.setattr(Resolver, "resolve", lambda self, text, vector, **kw: nothing())
+    verdicts = {
+        "find papers about attention": interpreter.Interpretation("none", withheld="arxiv.search"),
+        "post this to mastodon": interpreter.Interpretation("none", withheld="social.post_bluesky"),
+    }
+    monkeypatch.setattr(interpreter, "interpret", lambda text, *a, **k: verdicts[text])
+    report = understanding.measure(golden, registry, RealisticEmbedder(), None, pause_s=0,
+                                   reader="local-gemma3-1b")  # fmt: skip
+    assert report.withheld == 2 and report.recovered == 1
+    assert report.wrong == ["b: nothing -> social.post_bluesky"]
+    shown = understanding.format_understanding(report)
+    assert "read by local-gemma3-1b alone" in shown and "scored as if they ran  2" in shown

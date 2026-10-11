@@ -62,6 +62,12 @@ def register(subparsers: Any) -> None:
         "dispatch, calling the free-tier model (NORMAL content only, $0)",
     )
     parser.add_argument(
+        "--reader",
+        metavar="MODEL",
+        help="with --live-understanding: ask this one model (a provider id, e.g. local-gemma3-1b) "
+        "instead of the ladder; a local model's withheld picks are scored as if they ran",
+    )
+    parser.add_argument(
         "--corpus",
         action="store_true",
         help="score retrieval on the corpus slice instead (golden/corpus.yaml: this repository's "
@@ -324,9 +330,13 @@ def _run(args: argparse.Namespace) -> int:
         )
         understanding = None
         if getattr(args, "live_understanding", False):
-            from vesper.eval.understanding import measure
+            from vesper.eval.understanding import PAUSE_S, measure
 
-            understanding = measure(golden, registry, embedder, _live_runtime())
+            reader = getattr(args, "reader", None)
+            understanding = measure(
+                golden, registry, embedder, _live_runtime(reader), reader=reader or "",
+                pause_s=0.0 if reader and reader.startswith("local") else PAUSE_S,
+            )  # fmt: skip
         # The held-out slice runs with the shipped golden set only (not --golden or --only).
         held_out = _held_out(registry, embedder) if args.golden is None and not args.only else None
         if args.json:
@@ -482,8 +492,9 @@ def _held_out(registry, embedder) -> HeldOutRun | None:
     return HeldOutRun(report, sealed)
 
 
-def _live_runtime():
-    """A model runtime for --live-extraction: the vault, a client, the governor and breaker."""
+def _live_runtime(reader: str | None = None):
+    """A model runtime for --live-extraction: the vault, a client, the governor and breaker.
+    ``reader`` (--live-understanding --reader): that one provider instead of the ladder."""
     import httpx
 
     from vesper.cli import secrets as secrets_cli
@@ -491,12 +502,17 @@ def _live_runtime():
     from vesper.core.governor import Governor
     from vesper.core.model_registry import ladder
     from vesper.core.model_runtime import ModelRuntime
+    from vesper.core.provider_config import PROVIDERS
     from vesper.memory.traces import TraceStore
     from vesper.safety.sensitivity import EgressGate
 
+    if reader is not None and reader not in PROVIDERS:
+        raise SystemExit(f"error: --reader {reader!r} is not a model vesper knows "
+                         f"({', '.join(PROVIDERS)})")  # fmt: skip
     vault = secrets_cli.vault_factory()
     store = TraceStore()
     return ModelRuntime(
-        ladder(), vault, EgressGate(vault.redactor()), httpx.Client(timeout=30),
+        (PROVIDERS[reader],) if reader else ladder(), vault, EgressGate(vault.redactor()),
+        httpx.Client(timeout=120 if reader else 30),
         Governor(store.spend_since), TraceBreaker(store.recent_provider_attempts),
     )  # fmt: skip

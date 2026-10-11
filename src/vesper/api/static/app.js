@@ -200,6 +200,7 @@ const HANDLERS = {
   question: (e) => ask(e),
   question_closed: (e) => closeQuestion(e.id),
   notice: (e) => toast(e.title, e.body),
+  reminder: (e) => reminderNotice(e), // core/alarms.py: a reminder fell due
 };
 
 function dispatch(event) {
@@ -629,6 +630,17 @@ function toast(title, body) {
   const note = add(el("div", "toast"), el("strong", null, title), el("p", null, body || ""));
   $("toasts").append(note);
   setTimeout(() => note.remove(), 9000);
+}
+
+// A reminder that fell due stays until it is dismissed: it may come while nobody is looking.
+// A personal one says only its number (the server never sends its words in the notice).
+function reminderNotice(e) {
+  const note = add(el("div", "toast reminder"), el("strong", null, e.title), el("p", null, e.body || ""),
+    add(el("div", "actions"),
+      button("Reminders", "secondary small", () => { VIEWS.reminders.open(); note.remove(); }),
+      button("Dismiss", "link", () => note.remove())));
+  note.setAttribute("role", "alert");
+  $("toasts").append(note);
 }
 
 document.addEventListener("DOMContentLoaded", start);

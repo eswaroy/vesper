@@ -459,12 +459,22 @@ class Reminder:
     status: str  # open | done | cancelled
     closed_at: float | None
     sensitivity: str
+    alerted_at: float | None = None  # when it was said as due (core/alarms.py), once
 
     @property
     def due(self) -> Due | None:
         if self.due_at is None:
             return None
         return Due(datetime.fromtimestamp(self.due_at), self.due_has_time)
+
+    def alert_moment(self, day_hour: int) -> float | None:
+        """When it should be said: its time, or ``day_hour`` o'clock on a day with no time."""
+        due = self.due
+        if due is None:
+            return None
+        if due.has_time:
+            return due.at.timestamp()
+        return due.at.replace(hour=day_hour, minute=0, second=0, microsecond=0).timestamp()
 
     def overdue(self, now: datetime) -> bool:
         due = self.due
@@ -500,6 +510,11 @@ class ReminderStore:
                 " CHECK (status IN ('open','done','cancelled')),"
                 " closed_at REAL, sensitivity TEXT NOT NULL)"
             )
+            # 2026-10-10 (alerts): when a reminder was said as due. Additive: an older store
+            # gains it, and every reminder in it starts unalerted.
+            columns = {r["name"] for r in self.conn.execute("PRAGMA table_info(reminders)")}
+            if "alerted_at" not in columns:
+                self.conn.execute("ALTER TABLE reminders ADD COLUMN alerted_at REAL")
 
     def close(self) -> None:
         self.conn.close()
@@ -547,9 +562,10 @@ class ReminderStore:
             raise ValueError(f"{status!r} is not a reminder status")
         closed = None if status == "open" else time.time()
         with db.transaction(self.conn):
-            changed = self.conn.execute(
-                "UPDATE reminders SET status = ?, closed_at = ? WHERE id = ?",
-                (status, closed, reminder_id),
+            changed = self.conn.execute(  # reopened: it may be said as due again
+                "UPDATE reminders SET status = ?, closed_at = ?,"
+                " alerted_at = CASE WHEN ? = 'open' THEN NULL ELSE alerted_at END WHERE id = ?",
+                (status, closed, status, reminder_id),
             ).rowcount
         found = self.get(reminder_id) if changed else None
         if found is None:
@@ -565,11 +581,41 @@ class ReminderStore:
                 ).rowcount
         return removed
 
+    def claim_due(self, now: float, *, day_hour: int, missed_within_s: float) -> list[Reminder]:
+        """The open reminders that have fallen due and were never said, each claimed once.
+
+        Due means its moment (``Reminder.alert_moment``) has come, the reminder was made before
+        it ("remind me today to ..." at 3 pm is not said at once for a 9 am morning), and it is
+        no older than ``missed_within_s`` (a reminder missed while vesper was closed is said on
+        start within that; older ones are left to the briefing). The claim is one conditional
+        UPDATE per reminder, so two vesper processes never say the same one twice."""
+        rows = self.conn.execute(
+            "SELECT * FROM reminders WHERE status = 'open' AND alerted_at IS NULL"
+            " AND due_at IS NOT NULL AND due_at <= ?",
+            (now,),
+        ).fetchall()
+        claimed: list[Reminder] = []
+        for reminder in map(_reminder, rows):
+            moment = reminder.alert_moment(day_hour)
+            if moment is None or moment > now or moment < reminder.created_at:
+                continue
+            if now - moment > missed_within_s:
+                continue
+            with db.transaction(self.conn):
+                taken = self.conn.execute(
+                    "UPDATE reminders SET alerted_at = ?"
+                    " WHERE id = ? AND alerted_at IS NULL AND status = 'open'",
+                    (now, reminder.id),
+                ).rowcount
+            if taken == 1:
+                claimed.append(reminder)
+        return claimed
+
 
 def _reminder(row: Any) -> Reminder:
     return Reminder(row["id"], row["text"], row["due_at"], bool(row["due_has_time"]),
                     row["created_at"], row["status"], row["closed_at"],
-                    row["sensitivity"])  # fmt: skip
+                    row["sensitivity"], row["alerted_at"])  # fmt: skip
 
 
 def ordered(reminders: Iterable[Reminder], now: datetime | None = None) -> list[Reminder]:

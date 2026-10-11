@@ -31,6 +31,8 @@ class Understanding:
     latency_ms: list[float] = field(default_factory=list)
     kinds: dict[str, int] = field(default_factory=dict)
     unread_why: dict[str, int] = field(default_factory=dict)  # why nothing usable came back
+    reader: str = ""  # the model read by; "" for the ladder (Gemini first)
+    withheld: int = 0  # local picks scored as if they had run (never run: interpreter.py)
 
     @property
     def regressions(self) -> bool:
@@ -42,28 +44,35 @@ class Understanding:
             "entries": self.entries, "read": self.read, "recovered": self.recovered,
             "missed": self.missed, "wrong": self.wrong, "routes_right": self.routes_right,
             "routes_total": self.routes_total, "unread": self.unread, "kinds": self.kinds,
-            "unread_why": self.unread_why,
+            "unread_why": self.unread_why, "reader": self.reader, "withheld": self.withheld,
             "p50_ms": round(latency[len(latency) // 2]) if latency else None,
         }  # fmt: skip
 
 
 def measure(
-    golden: Any, registry: Any, embedder: Any, runtime: Any, *, pause_s: float = PAUSE_S
-) -> Understanding:
+    golden: Any, registry: Any, embedder: Any, runtime: Any, *, pause_s: float = PAUSE_S,
+    reader: str = "",
+) -> Understanding:  # fmt: skip
     """``pause_s`` between readings keeps under the free tier's requests per minute: a burst
     of calls is refused (429), the breaker then skips the provider, and the readings would
-    measure the quota instead of the model."""
+    measure the quota instead of the model.
+
+    ``reader`` names the one model asked (a local one, 2026-10-10: may a 1B model pick what
+    runs?). A local reading never dispatches on the request path; here what it would have run
+    (``Interpretation.withheld``) is scored as if it had, so a wrong pick counts as wrong."""
     from vesper.core import interpreter
     from vesper.core.resolver import Resolver, Verdict
     from vesper.core.router import decide_route
     from vesper.safety.side_effects import classify
 
     resolver = Resolver(registry)
-    report = Understanding()
+    report = Understanding(reader=reader)
     for entry in golden.entries:
         report.entries += 1
         text = entry.request
-        resolution = resolver.resolve(text, embedder.embed([text])[0])
+        resolution = resolver.resolve(
+            text, embedder.embed([text])[0], context=getattr(entry, "context", None)
+        )
         route = decide_route(resolution, classify(text), text)
         chosen: str | None = resolution.capability.id if resolution.verdict is Verdict.DISPATCH \
             else None  # fmt: skip
@@ -76,7 +85,10 @@ def measure(
             found = interpreter.interpret(text, resolution, registry, runtime)
             report.latency_ms.append((time.perf_counter() - started) * 1000)
             report.kinds[found.kind] = report.kinds.get(found.kind, 0) + 1
-            if found.kind == "capability":
+            if found.withheld is not None and reader:  # the reader asked for: scored as if run
+                report.withheld += 1
+                chosen, where = found.withheld, "dispatch"
+            elif found.kind == "capability":
                 chosen, where = found.capability, "dispatch"
             elif found.kind == "screen":
                 chosen, where = "ui.act (the app on screen)", "dispatch"
@@ -110,7 +122,8 @@ def format_understanding(report: Understanding | None) -> str:
                 "free-tier model about every entry the rules do not dispatch)")  # fmt: skip
     data = report.as_dict()
     lines = [
-        "understanding (core/interpreter.py), live, as if spoken",
+        "understanding (core/interpreter.py), live, as if spoken"
+        + (f", read by {report.reader} alone" if report.reader else ""),
         f"  read by the model     {report.read} of {report.entries} (the rules did not dispatch)",
         f"  dispatches recovered  {report.recovered}   still missed {report.missed}",
         f"  wrong dispatches      {len(report.wrong)}   (must be 0)",
@@ -119,5 +132,7 @@ def format_understanding(report: Understanding | None) -> str:
         *(f"    {count} x {why}" for why, count in report.unread_why.items()),
         f"  latency               p50 {data['p50_ms']} ms per reading",
     ]
+    if report.withheld:
+        lines.append(f"  local picks scored as if they ran  {report.withheld} (never run)")
     lines += [f"    wrong: {item}" for item in report.wrong]
     return "\n".join(lines)

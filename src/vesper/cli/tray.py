@@ -141,6 +141,18 @@ class VoiceHost:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._microphone: Any = None
+        self._speaking: Any = None  # the conversation's voice, while it listens
+
+    def announce(self, text: str) -> None:
+        """A reminder falling due (core/alarms.py): in the conversation's own voice while it
+        listens (the microphone is dropped while it speaks), else Windows' voice once."""
+        from vesper.core.alarms import say_once
+
+        speaking = self._speaking
+        if speaking is not None:
+            speaking.say_and_wait(text)
+        else:
+            say_once(text)
 
     def start(self) -> None:
         if self.listening:
@@ -172,7 +184,7 @@ class VoiceHost:
         try:
             wake, transcriber = voice.WakeWord(), speech.Transcriber()
             speaker, self._microphone = speech.Speaker(), Microphone()
-            speaking = talk.SpeechQueue(speaker)
+            speaking = self._speaking = talk.SpeechQueue(speaker)
             box = talk.QuestionBox(speaking.say_and_wait)
 
             def run_step(session: Any, step: str, task: Any) -> Any:
@@ -194,6 +206,7 @@ class VoiceHost:
         except Exception as error:  # noqa: BLE001 - said in a notification, the tray lives on
             self.notify("vesper could not listen", f"{type(error).__name__}: {error}")
         finally:
+            self._speaking = None
             if tasks is not None:
                 tasks.stop(timeout=2.0)
             if speaking is not None:
@@ -232,6 +245,19 @@ def _opening_briefing() -> None:
 
 
 # ------------------------------------------------------------------ the process
+def _reminder_alarm(runner: Any, voice: Any) -> Any:
+    """Reminders said when they fall due while the tray runs (core/alarms.py)."""
+    from vesper.core.alarms import say_once, start_reminder_alarm
+
+    try:
+        return start_reminder_alarm(
+            runner.session.writer, say=voice.announce if voice is not None else say_once
+        )
+    except Exception as error:  # noqa: BLE001 - the tray runs without it, and says so
+        print(f"(reminders will not be said when due: {type(error).__name__})", file=sys.stderr)
+        return None
+
+
 def run_tray() -> int:
     import tkinter as tk
 
@@ -323,9 +349,12 @@ def run_tray() -> int:
     for keys, why in hotkeys.refused.items():
         print(f"  hotkey {keys}: {why}")
     _opening_briefing()
+    alarm = _reminder_alarm(runner, voice)
     try:
         root.mainloop()
     finally:
+        if alarm is not None:
+            alarm.stop()
         if voice is not None:
             voice.stop()
         hotkeys.stop()

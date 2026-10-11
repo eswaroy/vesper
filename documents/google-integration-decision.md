@@ -357,6 +357,46 @@ The owner asked for the new capabilities on `vesper ui`. The rules above hold th
   granted". `google.status` now returns `recorded`, and both the command and the page say
   "not recorded in this vesper home" instead.
 
+## Emails vesper writes (2026-10-10, the owner's request)
+
+The owner asked: "if I say to generate an email (on some context) first it should generate it,
+and when I say send it to X person it should do it, or save it as a draft; whenever I say to
+show a particular draft it should show it; if I say some changes to it, it should make those
+using local models or API models". Three capabilities and one rule of the session do it; the
+rules above hold unchanged.
+
+- **`mail.compose`** (COMPOSITE): `model.compose_email` writes a subject and body from the
+  person's words, and `gmail.draft` keeps them at once, on this machine, shown in full. It is
+  offered only when the words say "email" (or "mail") and give none of its words
+  (`email_brief_in_request`, read by the same rule as `gmail.draft` and `gmail.send`, so the
+  three never overlap). "Draft a polite reply declining ..." names no email: a model answers it.
+  Nobody need be named yet; the draft says "to nobody yet".
+- **`mail.revise`** (COMPOSITE): reads a kept draft, `model.revise_email` changes it as asked,
+  and `mail.update_draft` keeps the new words **with the old ones beside them**
+  (`vesper drafts revert N`). Nothing is sent.
+- **`mail.show_draft`** (TOOL): one draft, every word, from vesper's own store.
+- **Sending is unchanged**: `gmail.send`, IRREVERSIBLE and ALWAYS_CONFIRM, the whole email in
+  the gate. "send it to X" sends the draft in focus to X; a draft to nobody is refused until
+  someone is named.
+
+**What a model sees.** The person's words about the email, or a kept draft and the change asked
+for, with **every email address replaced by "the recipient"**: the model needs none, and an
+address alone would make the words HIGH and keep them off the hosted models. The words then go
+through `core/providers.stream_chat` like any request: NORMAL to the ladder (Gemini first), a
+personal brief or draft (HIGH: "my landlord", "my doctor") **to the local model only**, and
+CRITICAL never. This is the first model step that takes mail-shaped text as input, and it takes
+it the way the section above requires. **A message from the inbox never reaches it**: these
+steps read only the owner's own drafts store, never Gmail.
+
+**"it" means a draft only in focus** (`core/session.draft_in_focus`): when the request just
+before, in the same conversation, wrote, showed or changed that draft. A request that names
+another thing ("the report", "my documents folder", "the meeting") is never about the draft.
+"draft 3" and "the draft" (the one written or changed last) work any time. The binding is shown
+and recorded like a file's (`decision_detail.references`, kind `draft`).
+
+**Never the person's facts invented**: a name, date or figure only they know is a
+`[to fill in: ...]` mark, counted and shown, like `doc.compose`.
+
 ## `calendar.agenda` stays as it is
 
 `calendar.agenda` reads the owner's `.ics` files and nothing else; `gcal.*` changes the owner's
