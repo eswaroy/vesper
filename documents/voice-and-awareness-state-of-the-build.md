@@ -17,8 +17,9 @@ before its code).*
 | 3.2 The wake word on the page | done | `df0be83` |
 | (merge) `origin/main` at `4cfb4e8`: reminder phrasing, golden v35 | done | `8f8d475` |
 | 3.3a Trigger control in words | done | `74d638e` |
-| 3.3b The views in words | done | (this commit) |
-| 3.3c Self-knowledge; 3.3d undo | next | |
+| 3.3b The views in words | done | `e2ca415` |
+| 3.3c "What can you do": a rule wherever it is asked, with the counts read now | done | (this commit) |
+| 3.3d Undo | next | |
 
 ## 2. Baseline, before any code (2026-10-10, on battery)
 
@@ -324,3 +325,76 @@ an hour earlier, which is battery throttling: the rules themselves cost as above
 - `test_tool_doc_convert.py::test_without_the_listener_it_falls_back_to_a_cold_start`. It
   passes alone, in 56 s, a cold LibreOffice start on battery. Nothing here touches
   `doc.convert`.
+
+### 4.5 "What can you do" (3.3c, 2026-10-11)
+
+**Found first.** "What can you do" has been answered by a rule since 2026-10-03
+(`interpreter.capability_summary`). But the rule sat inside stage 7, behind the model's
+conditions: a model to read with, online, NORMAL, and a typed request only when some capability
+scored at least 0.70.
+
+- With bge-small, four of the phrasings the rule names score below that when typed: "what are
+  your capabilities" 0.652, "what are you capable of" 0.574, "tell me what you can do" 0.662,
+  "what do you know how to do" 0.657.
+- So typed, they went to a model's free-text answer. On the request path, with the providers
+  mocked, each reached Gemini.
+- Offline, or with no model at all, the request ended `no_capability`.
+- In the owner's store (counts only), of 3 live requests the rule's words catch, all typed, a
+  model answered 1.
+- The answer itself named no category for 23 of the 66 offerable capabilities: Gmail, Google
+  Calendar, reminders, the battery, triggers and the views.
+
+**Built** (`core/orchestrator.py`, `core/interpreter.py`):
+
+- **The rule runs before stage 7, wherever it is asked**: typed or spoken, online or offline,
+  with or without a model, at any level. It is skipped for a dry run, a trigger's firing and
+  "do it again". It needs no network and quotes nothing.
+- It is traced exactly as before: `decision_detail.interpreter.notes = ["rule: what_can_you_do"]`
+  and the route reason "read by a rule". A close call among capabilities is never put to the
+  person for these words.
+- **The answer is extended, not replaced.** The same first sentence, now naming every category
+  in the table's order: the count is still read from the registry. Then the views that are
+  registered and how to ask for one. Then **the counts read now** (`interpreter.state_now`):
+  - the wish list's size, from `TraceStore.unmet_count`, a count and never the words;
+  - jobs queued or running;
+  - the triggers, how many are enabled, and whether the kill switch is on;
+  - how many models are available, with keys by name from the executor's `secrets_present`.
+
+  A count that cannot be read is left out, never guessed. With keys unknown, no availability is
+  claimed. Example: "Right now: 12 requests on your wish list; no jobs running; 7 triggers, 1
+  enabled; 3 of 5 models available."
+- **The answer cache never serves a reply a rule wrote** (`memory/cache._TRUSTED`: `executed IS
+  NOT NULL`). Such a reply carries counts from when it was asked. The same holds for the other
+  rule replies, about downloads and reminders.
+
+**Measured** (on battery, 45%; a scratch home with 40 unmet requests and 20 jobs; 30 runs after
+3): the answer costs 56-59 ms p50 and 63-68 ms p95. Most of it is the trigger store, which opens
+one connection per trigger. The first answer in a session costs about 0.3 s, because it reads the
+trigger specs once.
+
+Before reusing the trigger actions' spec cache and reading only each trigger's state, it cost
+153/189 ms. The rule's words are unchanged, and so are golden v37 and its routing: stage 7 is not
+in the golden set's path.
+
+**Tests**:
+
+- `tests/test_self_knowledge.py`, 11 tests:
+  - Three typed phrasings that nothing comes near never call a model.
+  - Offline, and with no model, it is still answered; a dry run answers nothing.
+  - Every category is named.
+  - Only registered views are named.
+  - The counts come from scratch stores, the wish list's HIGH words never appear, and what
+    cannot be read is left out.
+  - On the request path, the reply carries the counts.
+- `tests/test_cache.py` gains the case of a reply a rule wrote.
+
+**Full suite** (2026-10-11, on battery, while another session's suite also ran): 3,564 passed,
+2 failed, 4 skipped (opt-in), 923 s.
+
+- The worktree-only `env.diagnose_error` case.
+- `test_sensitivity.py::test_classification_fits_the_stage_4_budget`. Alone it measured a median
+  of 22 ms against its 10 ms budget, and **the base's code fails the same way** (15 ms), on
+  battery at 35%. Nothing here touches `safety/`.
+
+The earlier `doc.convert` cold-start failure is explained too: the other session's suite shared
+`tools/libreoffice`. The two sessions now tell each other before a full run.

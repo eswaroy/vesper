@@ -599,6 +599,21 @@ class TraceStore:
         )
         return [dict(row) for row in rows]
 
+    def unmet_count(self, since: float = 0.0) -> int:
+        """How many requests ``unmet_requests`` would return: a count, never their words
+        ("what can you do", 2026-10-11)."""
+        row = (
+            self._conn()
+            .execute(
+                "SELECT count(*) FROM traces_live "
+                "WHERE parent_id IS NULL AND outcome IN ('no_capability', 'unavailable') "
+                "AND raw_text IS NOT NULL AND raw_text != '' AND ts >= ?",
+                (since,),
+            )
+            .fetchone()
+        )
+        return int(row[0])
+
     def session_requests(self, session_id: str, limit: int = 10) -> list[dict[str, Any]]:
         """A session's latest requests that dispatched a capability and ran (or were shown as a
         dry run), newest first: what the reference ladder reads (core/session.py).

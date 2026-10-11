@@ -667,6 +667,34 @@ def _app_in_front() -> str:
     return window.describe() if window is not None else ""
 
 
+def _asks_what_it_can_do(text: str) -> bool:
+    from vesper.core.interpreter import asks_what_it_can_do
+
+    return asks_what_it_can_do(text)
+
+
+def _what_it_can_do(
+    resolution: Any, registry: Any, *, store: Any, jobs: Any, executor: Any, offline: bool
+) -> Understood:
+    """ "What can you do", by its rule (``interpreter.capability_summary``) with the counts read
+    now (``state_now``): the registry, vesper's own stores, keys by name. Never a model, and
+    never a request's words. Traced as the interpreter's rule always was."""
+    from vesper.core import interpreter as reading
+    from vesper.core.router import RouteDecision
+
+    present = getattr(executor, "secrets_present", None)  # None: unknown, so no claim is made
+    state = reading.state_now(store=store, jobs=jobs, secrets_present=present, offline=offline)
+    found = reading.Interpretation(
+        "chat", reply=reading.capability_summary(registry, state), notes=("rule: what_can_you_do",)
+    )
+    detail = {
+        "interpreter": found.as_trace_detail()
+        | {"rules_verdict": str(resolution.verdict), "rules_reason": resolution.reason}
+    }
+    route = RouteDecision(Route.MODEL, "read by a rule: chat")
+    return Understood(resolution, route, detail, {}, found.reply, answered=True, calls=[])
+
+
 def _understand(
     text: str, resolution: Any, route: Any, words: Any, *, registry: Any, runtime: Any,
     app_reader: Callable[[], str] | None, screen_reader: Callable[[], Any] | None,
@@ -1001,7 +1029,8 @@ def run_request(
         )
     else:
         # With a model to read the request, close calls go to it before the person is asked.
-        reads = understand and answerer is not None and not dry_run
+        # "What can you do" is answered by its rule, never by a pick among close calls (3.3c).
+        reads = understand and not dry_run and (answerer is not None or _asks_what_it_can_do(text))
         if reads and disambiguator is not None:
             resolver = Resolver(registry)
         resolution = resolver.resolve(
@@ -1044,6 +1073,23 @@ def run_request(
     # Stage 7: the rules did not dispatch, so a model reads the request (core/interpreter.py).
     understood: Understood | None = None
     if (
+        understand
+        and not dry_run
+        and preset is None
+        and repeat is None
+        and not asks_the_past
+        and resolution.verdict in (Verdict.NO_CAPABILITY, Verdict.CLARIFY, Verdict.MULTI_STEP)
+        and _asks_what_it_can_do(text)
+    ):
+        # "What can you do" is a rule, wherever it is asked (3.3c, 2026-10-11): it sat behind
+        # the model's conditions, so a typed one nothing came near went to a model's guess, and
+        # offline or with no model it was never answered. No model, no network, any level.
+        stage = time.perf_counter()
+        understood = _what_it_can_do(resolution, registry, store=store, jobs=jobs,
+                                     executor=executor, offline=bool(offline))  # fmt: skip
+        record.add_stage_latency("7_understanding", (time.perf_counter() - stage) * 1000)
+        route = understood.route
+    elif (
         understand
         and answerer is not None
         and not offline

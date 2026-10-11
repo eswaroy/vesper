@@ -33,7 +33,7 @@ def answered(writer, text, vector, *, ts=NOW - 3600, **fields):
         text_hash=request_hash(text, Redactor()),
         route=fields.pop("route", "model"), outcome=fields.pop("outcome", "answered"),
         sensitivity=fields.pop("sensitivity", "NORMAL"), output_text=f"answer to {text}",
-        executed="gemini/gemini-3.5-flash-lite", **fields,
+        executed=fields.pop("executed", "gemini/gemini-3.5-flash-lite"), **fields,
     )  # fmt: skip
     writer.submit(record, vector=vector, vector_model="test")
     return record
@@ -147,6 +147,8 @@ def test_semantic_never_serves_a_question_with_different_numbers(db):
         {"plan_json": {"corpus": {"sources": ["c1"]}}},  # from their files
         {"plan_json": {"past": {"turns": ["t1"]}}},  # from their past conversations
         {"decision_detail": {"facts": {"surfaced": [3], "withheld": 0}}},  # a remembered fact
+        # 3.3c: a reply a rule wrote ("what can you do" with today's counts), not a model's.
+        {"executed": None},
     ],
 )
 def test_only_trusted_recent_live_model_answers_are_served(db, fields):
