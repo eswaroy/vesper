@@ -13,7 +13,8 @@
     vesper triggers schedule-command ID  the Task Scheduler command for a schedule (not run)
 
 Every trigger starts disabled and NOTIFY_ONLY. Enabling one that watches a folder or listens
-is the owner's decision; promotion needs evidence (``PROMOTION`` below) and AUTO is refused for
+is the owner's decision; promotion needs evidence (``triggers/promotion.py``, the one rule the
+``triggers.promote`` capability reads too) and AUTO is refused for
 anything IRREVERSIBLE or ALWAYS_CONFIRM, at load and at every firing.
 """
 
@@ -27,10 +28,6 @@ from typing import Any
 from vesper.cli.console import tolerant_stdout
 
 EXIT_FAILED = 1
-# Promotion one step up needs, at the current level: this many firings in the window, none
-# undone, none declined at the gate, none failed (trigger-authoring section 6).
-PROMOTION_MIN_RUNS = 10
-PROMOTION_WINDOW_DAYS = 30
 
 
 def register(subparsers: Any) -> None:
@@ -245,7 +242,9 @@ def _promote(spec: Any, store: Any, *, up: bool) -> int:
         print(f"{spec.id} opens a window for you and runs nothing itself: there is nothing to "
               "promote (what you ask for in it passes the gate with you there).")  # fmt: skip
         return 0
-    evidence = _evidence(spec, store, current)  # the record first: it needs no model loaded
+    from vesper.triggers import promotion
+
+    evidence = promotion.record(spec.id, store, current).refusal()  # needs no model loaded
     if evidence:
         print(f"Not promoted: {evidence}.")
         return 2
@@ -256,43 +255,6 @@ def _promote(spec: Any, store: Any, *, up: bool) -> int:
     store.set_state(spec.id, autonomy=str(target))
     print(f"{spec.id}: {current} -> {target}. Any undo or refusal is a reason to demote it.")
     return 0
-
-
-def _evidence(spec: Any, store: Any, level: Any) -> str | None:
-    """Why the record does not yet justify a promotion; None when it does."""
-    since = time.time() - PROMOTION_WINDOW_DAYS * 86400
-    runs = [r for r in store.runs(spec.id, since=since, limit=10_000)
-            if r["autonomy"] == str(level)]  # fmt: skip
-    fired = [r for r in runs if r["outcome"] in ("notified", "proposed", "ran", "failed",
-                                                   "approved", "declined")]  # fmt: skip
-    if len(fired) < PROMOTION_MIN_RUNS:
-        return (f"{len(fired)} firing(s) at {level} in {PROMOTION_WINDOW_DAYS} days; "
-                f"{PROMOTION_MIN_RUNS} are needed to judge it")  # fmt: skip
-    bad = [r for r in fired if r["outcome"] in ("failed", "declined")]
-    if bad:
-        return f"{len(bad)} of its firings failed or were declined"
-    undone = _undone(r["trace_id"] for r in fired if r["trace_id"])
-    if undone:
-        return f"{undone} of its runs were undone"
-    return None
-
-
-def _undone(trace_ids: Any) -> int:
-    from vesper.cli.trace import open_read_only
-    from vesper.memory.traces import default_db_path
-
-    ids = list(trace_ids)
-    if not ids or not default_db_path().is_file():
-        return 0
-    conn = open_read_only(default_db_path())
-    try:
-        marks = ", ".join("?" for _ in ids)
-        return int(conn.execute(
-            f"SELECT count(*) FROM traces WHERE undone = 1 AND id IN ({marks})",  # noqa: S608 - placeholders only
-            ids,
-        ).fetchone()[0])  # fmt: skip
-    finally:
-        conn.close()
 
 
 # ------------------------------------------------------------------ firing
@@ -652,19 +614,10 @@ def _schedule_command(spec: Any) -> int:
 
 # ------------------------------------------------------------------ helpers
 def _folder(spec: Any, store: Any) -> str | None:
-    """The watched folder: the owner's choice, else a Windows known folder, else the spec's."""
-    state = store.state(spec.id)
-    if state.path:
-        return state.path
-    configured = str(spec.config.get("path", ""))
-    if configured == "ask":
-        return None
-    if configured.startswith("known:"):
-        from vesper.capabilities.actions import known_folders
+    """The watched folder (``triggers/watchers.folder_for``: the one rule for it)."""
+    from vesper.triggers.watchers import folder_for
 
-        located = known_folders.location(configured.removeprefix("known:"))
-        return str(located) if located is not None else None
-    return configured
+    return folder_for(spec, store)
 
 
 def _registry() -> Any:

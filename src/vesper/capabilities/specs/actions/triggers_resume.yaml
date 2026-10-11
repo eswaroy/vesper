@@ -1,0 +1,85 @@
+# triggers.resume — the kill switch off: the enabled triggers fire again (2026-10-10, the owner's
+# request; documents/capability-expansion.md). Removes data/triggers/PAUSED, exactly as `vesper
+# triggers resume` does. Asked first (CONFIRM). Reversed by triggers.pause.
+id: triggers.resume
+version: 1.1.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Resume the ambient triggers after a pause, so the enabled ones fire again
+  mood: instruction
+  # 1.1.0 (2026-10-11): only words that say trigger or automation (trigger_words_in_request).
+  # Measured while deciding undo (3.3d): without it, "turn everything back on" dispatched here at
+  # 0.806, and "resume what you were doing" at 0.801: the gate would have asked, but they were
+  # never about triggers.
+  needs: [asked]
+  examples:
+    - resume my triggers
+    - turn my triggers back on
+    - unpause the triggers
+    - let the triggers run again
+    - switch the triggers back on
+    - the triggers can fire again now
+  anti_examples:
+    - pause my triggers
+    - what triggers do I have
+    - enable the downloads trigger
+    - resume the download
+    - continue the task
+    - turn the music back on
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:can\s+you\s+)?(?:resume|unpause|restart|re-?enable|turn\s+back\s+on|switch\s+back\s+on)\s+(?:all\s+(?:of\s+)?|every\s+)?(?:my\s+|the\s+)?(?:ambient\s+)?triggers\s*[.!]?\s*$'
+    - regex: '(?i)^\s*(?:please\s+)?(?:can\s+you\s+)?(?:turn|switch)\s+(?:all\s+)?(?:my\s+|the\s+)?triggers\s+back\s+on\s*[.!]?\s*$'
+  anti_triggers:
+    - regex: '(?i)\b(?:pause|halt|freeze|suspend|kill\s+switch)\b'
+
+input_schema:
+  type: object
+  properties:
+    request:
+      type: string
+      source: request_text  # nothing to fill in: it changes every trigger at once
+      default: ""
+    asked:
+      type: string
+      source: trigger_words_in_request  # the word that says this is about triggers
+      default: ""
+
+output_schema:
+  type: object
+  required: [action, after, said]
+  properties:
+    said: {type: string, display: paragraph}
+    action: {type: string, display: hidden}
+    trigger: {type: string, display: hidden}
+    after: {type: object, display: hidden}
+
+side_effects: FILESYSTEM_WRITE  # vesper's own data/triggers/PAUSED; never the person's files
+reversible: true                # triggers.pause (or vesper triggers pause)
+confirmation: CONFIRM
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-10-10 through the Executor (plan and apply, the check), 30 runs after 3 warm-up,
+# on a scratch trigger store, on AC, rounded up
+# to whole milliseconds.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 5
+  latency_ms_p95: 6
+  runs_local: true
+
+verifier:
+  - trigger_state_as_planned
+
+smoke_test:
+  # Plan only: applying it would resume this machine's real triggers.
+  params: {}
+  plan_only: true
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.triggers:resume_triggers
+  sandbox: false  # writes vesper's own trigger state directly; reviewed instead (action-safety)
+  timeout_s: 10

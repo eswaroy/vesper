@@ -36,7 +36,7 @@ So that no later session mistakes this for Phase 10's deliverable:
 |---|---|
 | **Phone, remote or LAN access; Tailscale** | This is a *local* UI. The server binds **127.0.0.1 only**, has no host setting, and refuses every other address. Reaching vesper from another device is Phase 10's separate decision, with its own threat model (another device, a network path, an account). Nothing here makes that easier, and nothing here is that |
 | FastAPI | The plan names it for `api/server.py`; it is not used (decision 1 below) |
-| Enabling, disabling, promoting or demoting a trigger from the UI | Today each is one typed command with no prompt, so any button would be at least as easy, against the owner's rule that enabling must never get easier by accident. The UI lists triggers and shows the exact command to type |
+| Enabling, disabling, promoting or demoting a trigger from the UI | Today each is one typed command with no prompt, so any button would be at least as easy, against the owner's rule that enabling must never get easier by accident. The UI lists triggers and shows the exact command to type. **Since 2026-10-10 the words reach them** ("enable the downloads trigger", typed or said on the page or anywhere: the `triggers.*` capabilities, the owner's request), and stay no easier than the command: every one asks first, a promotion with a typed yes only. Still no button |
 | A browser file picker | Browsers hide real paths from a page (`C:\fakepath\...`); a server-side folder browser would be a new read surface. Files are named in words, as at every other front door |
 | `--yes` (pre-approval) from the UI | The page can always ask; pre-approval exists for scripts. With no `--yes`, nothing the UI starts is pre-approved |
 | Any "remember this confirmation" | Invariant 6. Never for IRREVERSIBLE or ALWAYS_CONFIRM; the UI has none at all |
@@ -460,3 +460,91 @@ then built:
 - **Kept**: the spin, shimmer and drift of the galaxy's stars, the palette, 30 fps (15
   unfocused), no `backdrop-filter`, one draw call, the 2D fallback (which rolls and drifts the
   same way), a still face-on picture under reduced motion (no roll, no drift).
+
+## The wake word on the page (branch `voice-and-awareness`, 2026-10-10)
+
+### 11. "hey vesper" wakes the page too: a reversal of decision 4, with the owner's yes
+
+*Written before any of its code, on 2026-10-10 (checked against the system clock); the running
+handover is `documents/voice-and-awareness-state-of-the-build.md`.*
+
+The owner asked for the same "vesper" / "hey vesper" wake word on the page that `vesper voice`
+already has. **This reverses a deliberate choice, not a bug**: decision 4 made the click the wake
+word so that the page's microphone captured audio only after an explicit click, and turned
+itself off when the conversation went to sleep. A wake word needs the microphone live *before*
+anyone speaks to vesper, so the page's privacy posture changes, and it is recorded here as its
+own decision.
+
+**What changes about when the microphone is live** (put to the owner in these words):
+
+- A separate switch, **"Listen for hey vesper"**, in the prompt's options beside "Speak
+  replies". **Off by default, and off again on every page load**: a reload or a new tab never
+  starts the microphone by itself.
+- While it is on, the microphone streams **continuously**, in the same 16 kHz 16-bit blocks,
+  **to 127.0.0.1 only**, held in memory. The browser's own recording indicator stays lit.
+- Going to sleep (two quiet minutes, or "go to sleep") goes back to listening for the wake word
+  instead of turning the microphone off. The microphone goes off only when the switch is turned
+  off, the tab is closed, or `vesper ui` stops.
+
+**What does not change**: the browser's speech recognition and synthesis are never used; audio is
+never written or sent; every spoken dispatch is asked on the page with the heard words (`HEARD`);
+what always asks is never run from speech; the mic button still wakes vesper at once with a
+click.
+
+**How the wake word is heard: the native pipeline, server-side, never JavaScript.** The pinned,
+hash-checked openWakeWord models and `core/voice.WakeWord` (its automatic gain, its threshold:
+the owner's tuned one from `vesper voice tune`) score each 80 ms block exactly as they do for a
+local microphone, in `core/conversation.Conversation._asleep`, the code `vesper voice` runs.
+**Spotting is on, as in `vesper voice`**: a short phrase heard while asleep (3.5 s or less) is
+transcribed on this machine to look for "vesper" (the owner's bare "vesper" model scored 0.001
+through this laptop's microphone, "hey vesper" 0.995), and is dropped unless it opens with the
+wake word: never shown, never kept. Longer talk while asleep is never transcribed.
+
+**The owner's answers (2026-10-10), asked before any of this was built:**
+
+| Question | Options put | The owner's answer |
+|---|---|---|
+| Continuous listening on the page, as above | yes, as `vesper voice` (wake model and spotting); yes, the wake model only; no, keep the click | **Yes, the same as `vesper voice`** |
+| Remember the switch across page loads | no, off on every load (recommended); yes, in this browser | **No: off on every load** |
+
+**The bar it must clear before it is called done** (the native one, re-measured on this new
+audio source, because browser-captured audio can differ from a native device even with echo
+cancellation, noise suppression and gain off): detection of "vesper" and "hey vesper" through
+the page; a false-wake rate through the page; and the always-on cost (CPU of the browser and of
+`vesper ui` while listening for the wake word, against the microphone off). The numbers are
+recorded below when measured.
+
+**Measured (2026-10-10, battery 57-65%)**: the real `vesper ui` on a scratch home with the owner's
+tuned voice settings copied in (threshold 0.15, speech level 60: numbers only), headless Chrome
+with a throwaway profile, the switch ticked on the page itself, Chrome's fake microphone playing
+SAPI speech. **Synthetic speech through the page's real capture path** (the worklet, the posts,
+the server's scorer): the owner's own voice in their own room is theirs to try, and the
+handover says how.
+
+| Measure | Result |
+|---|---|
+| Wake word through the page | **18/18** ("vesper" and "hey vesper"; David, Zira and Hazel; three speaking rates). Each was answered "Yes?", and each "go to sleep" after it went back to listening for the wake word |
+| False wakes through the page | **0 in 12.7 minutes** of 160 spoken golden requests with no wake word, spotting on. The highest wake score over the same audio, scored offline, was **0.004** against the owner's 0.15; quiet room 0.002 |
+| Where the audio went | every one of the page's requests went to 127.0.0.1 (3,285 audio posts in the long run); no JavaScript exception |
+| `vesper ui`'s CPU, listening for the wake word in a quiet room | **8.9% and 14.2% of one core** over two runs, against 0.8-1.1% with the microphone off. This is the wake-word scorer itself: scored offline in the same state, it takes 15-16.5 ms of each 80 ms block (17-20% of a core; the native measurement of 2026-09-27 was 5-6%, in a faster CPU state) |
+| While people talk nearby | about **1.4 cores** while speech fills about two thirds of the time: spotting transcribes every short phrase heard while asleep, exactly as `vesper voice` does. This is the cost of the owner's choice of spotting |
+| Chrome's own share | not resolvable: 16-28% of a core with or without the microphone, dominated by the sky |
+| Battery | **not resolvable here**: Windows' discharge rate read 17-24 W (standard deviation 3-4 W) under everything else running, more than the difference being measured |
+
+**Decisions made under the owner's delegation** (mine, not the owner's):
+
+- **The mic button turns the microphone off entirely.** Pressed while vesper listens to you, it
+  turns the microphone off and unticks the switch. Pressed while vesper listens for the wake
+  word, it wakes vesper at once. "go to sleep" is how to go back to waiting for the wake word.
+  One button, one meaning: off is always one click away.
+- **A page that stops posting audio is taken as gone after 15 s** (`api/voice.STALE_S`), and the
+  microphone is closed on the server too. Before this, a closed tab left the server's
+  conversation waiting forever on audio that never came: `utterance` counts time in frames, and
+  no frames arrive. 15 s is far longer than any gap between posts (160 ms) and than any test's
+  wait between phrases.
+- **Woken by the button, the asleep loop notices at the next frame** (`Conversation._asleep`):
+  it returns as soon as the conversation is awake or a task asks something, unless a phrase is
+  in progress. The same check means a question asked while `vesper voice` sleeps is listened for
+  at once, not after the next phrase.
+- **The wake-word models load only when the switch is first turned on**, about 5 s cold, so a
+  click-only page never loads them.
