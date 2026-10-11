@@ -12,6 +12,7 @@ lists them.
 from vesper.verify.checks import (
     actions,
     authoring,
+    awareness,
     calendar,
     code,
     corpus,
@@ -32,6 +33,7 @@ from vesper.verify.checks import (
     search,
     spreadsheets,
     text,
+    triggers,
     web,
     wordfiles,
 )
@@ -39,6 +41,7 @@ from vesper.verify.checks import (
 __all__ = [
     "actions",
     "authoring",
+    "awareness",
     "calendar",
     "code",
     "corpus",
@@ -59,6 +62,7 @@ __all__ = [
     "search",
     "spreadsheets",
     "text",
+    "triggers",
     "web",
     "wordfiles",
 ]

@@ -1,0 +1,85 @@
+# briefing.give — the morning briefing in words (2026-10-10, the owner's request;
+# documents/capability-expansion.md): "give me my briefing", "what did I miss", typed or said on
+# the page. cli/briefing's own gather and render, counts only (never a request's words), marked
+# given as `:briefing` marks it. In a `vesper voice` conversation the same phrases were already a
+# control phrase (core/conversation._BRIEFING) and stay one.
+id: briefing.give
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Give my briefing, what happened since I was last here, counts only
+  # Only words that ask for one (briefing_in_request): replayed on the owner's real history, a
+  # meaning match alone sent 2 requests about other things here.
+  needs: [asked]
+  examples:
+    - give me my briefing
+    - brief me on what happened
+    - what did I miss while I was away
+    - catch me up on what happened
+    - any updates since this morning
+    - what's happened since I was last here
+  anti_examples:
+    - brief me on quantum computing
+    - give me a summary of this pdf
+    - what's the news today
+    - what triggers do I have
+    - what are my reminders
+    - what did I ask you yesterday
+  triggers:
+    - regex: '(?i)^\s*(?:so\s+|okay\s+)?(?:give\s+me\s+(?:a\s+|the\s+|my\s+)?(?:morning\s+)?briefing|brief\s+me|catch\s+me\s+up|what\s+did\s+i\s+miss)\s*[?.!]*\s*$'
+  anti_triggers:
+    # A briefing on a subject is a request for text, never vesper's own report.
+    - regex: '(?i)^\s*brief\s+me\s+on\s+(?!what\b)'
+    - regex: '(?i)\bbriefing\s+(?:on|about)\s+(?!what\b)'
+    - regex: '(?i)\b(?:news|weather|headlines|stocks?|market)\b'
+    # One word alone ("briefing", "updates") is too little to act on.
+    - regex: '(?i)^\W*[a-z'']+\W*$'
+
+input_schema:
+  type: object
+  properties:
+    request:
+      type: string
+      source: request_text  # nothing to fill in: since the last briefing
+      default: ""
+    asked:
+      type: string
+      source: briefing_in_request  # the words that ask for a briefing
+      default: ""
+
+output_schema:
+  type: object
+  required: [said, lines, quiet, since]
+  properties:
+    said: {type: string, display: paragraph}
+    lines: {type: array, display: statements}
+    quiet: {type: boolean, display: hidden}
+    since: {type: number, display: hidden}
+
+side_effects: FILESYSTEM_READ  # reads vesper's stores; writes only when it was given (data/briefing/last.json)
+reversible: true
+confirmation: AUTO
+requires_network: false
+
+# Measured 2026-10-10 through the Executor (handler and checks), 30 runs after 3 warm-up, on a
+# scratch home, on AC, rounded up to whole milliseconds.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 25
+  latency_ms_p95: 33
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - briefing_was_given
+
+smoke_test:
+  skip: giving it marks the owner's briefing as given, so the next one would start later; the tests use a scratch home
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.awareness:give_briefing
+  sandbox: false  # reads vesper's own stores directly
+  timeout_s: 30

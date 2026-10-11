@@ -55,6 +55,25 @@ def watchable(folder: Path) -> Path:
     return resolved
 
 
+def folder_for(spec: Any, store: Any) -> str | None:
+    """The folder a watch trigger watches: the owner's choice (recorded when they enabled it),
+    else a Windows known folder (``known:Downloads``), else the spec's own path; None for a spec
+    that says ``ask`` and has no choice recorded. Read by ``vesper triggers`` and by the
+    ``triggers.enable`` capability alike (2026-10-10), so neither can pick another folder."""
+    state = store.state(spec.id)
+    if state.path:
+        return state.path
+    configured = str(spec.config.get("path", ""))
+    if configured == "ask":
+        return None
+    if configured.startswith("known:"):
+        from vesper.capabilities.actions import known_folders
+
+        located = known_folders.location(configured.removeprefix("known:"))
+        return str(located) if located is not None else None
+    return configured
+
+
 class FolderWatcher:
     """Polls one folder and calls ``on_file(path)`` once per finished new file."""
 

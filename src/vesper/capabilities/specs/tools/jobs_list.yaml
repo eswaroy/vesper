@@ -1,0 +1,75 @@
+# jobs.list — the job queue in words (2026-10-10, the owner's request; documents/capability-
+# expansion.md): "what jobs are running", as `vesper jobs` and the page's Jobs view list them
+# (JobStore.recent: newest first). Reads vesper's own queue; cancelling stays `vesper jobs cancel`
+# and the view's button.
+id: jobs.list
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: List vesper's background jobs, such as downloads and clones, and whether each is still running
+  examples:
+    - what jobs are running
+    - show me the job queue
+    - is anything still running in the background
+    - list my background jobs
+    - how is the background download going
+    - what's in the queue
+  anti_examples:
+    - what triggers do I have
+    - cancel the job
+    - find me a job in data science
+    - what jobs can a biology degree get
+    - list my reminders
+    - what are you doing
+    - write a cover letter for this job
+  triggers:
+    - regex: '(?i)^\s*(?:so\s+|okay\s+)?(?:what|which)\s+(?:background\s+)?jobs\s+(?:are\s+(?:running|queued|waiting|going|left)|do\s+i\s+have|have\s+i\s+got)\b[^\n]{0,20}$'
+    - regex: '(?i)^\s*(?:please\s+)?(?:list|show)\s+(?:me\s+)?(?:all\s+)?(?:my|the|your)\s+(?:background\s+)?(?:jobs|job\s+queue)\s*[?.!]*\s*$'
+  anti_triggers:
+    - regex: '(?i)\b(?:cancel|stop|kill|apply|hire|hiring|career|salary|interview|degree|cover\s+letter|vacanc\w*)\b'
+
+input_schema:
+  type: object
+  properties:
+    request:
+      type: string
+      source: request_text  # nothing to fill in: the recent jobs
+      default: ""
+
+output_schema:
+  type: object
+  required: [said, jobs, count, active]
+  properties:
+    said: {type: string, display: paragraph}
+    jobs: {type: array, display: statements}
+    count: {type: integer, display: hidden}
+    active: {type: integer, display: hidden}
+
+side_effects: FILESYSTEM_READ  # vesper's own job queue, read
+reversible: true
+confirmation: AUTO
+requires_network: false
+
+# Measured 2026-10-10 through the Executor (handler and checks), 30 runs after 3 warm-up, on a
+# scratch queue of 20 jobs, on AC, rounded up to whole milliseconds.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 7
+  latency_ms_p95: 9
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - jobs_listing_holds
+
+smoke_test:
+  params: {}
+  expect: {count_at_least: 0}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.awareness:list_jobs
+  sandbox: false  # reads vesper's own job queue directly
+  timeout_s: 15

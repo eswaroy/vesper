@@ -1,0 +1,77 @@
+# triggers.disable — one trigger stops firing; its record and its autonomy level are kept
+# (2026-10-10, the owner's request; documents/capability-expansion.md). Asked first (CONFIRM), as
+# every trigger control in words is. Reversed by triggers.enable.
+id: triggers.disable
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Disable one named ambient trigger so it stops firing
+  mood: instruction
+  needs: [trigger]
+  examples:
+    - disable the downloads trigger
+    - turn off the downloads pdf trigger
+    - switch off the weekly health check trigger
+    - stop the reindex trigger
+    - deactivate the project docs trigger
+    - turn the hotkey trigger off
+  anti_examples:
+    - enable the downloads trigger
+    - pause my triggers
+    - what triggers do I have
+    - stop automating the downloads trigger
+    - delete my downloads folder
+    - stop the download
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:can\s+you\s+)?(?:disable|turn\s+off|switch\s+off|deactivate|stop(?!\s+automating))\s+(?:the\s+|my\s+)?[\w .-]{1,40}?\s+trigger\s*[.!]?\s*$'
+    - regex: '(?i)^\s*(?:please\s+)?(?:can\s+you\s+)?(?:turn|switch)\s+(?:the\s+|my\s+)?[\w .-]{1,40}?\s+trigger\s+off\s*[.!]?\s*$'
+  anti_triggers:
+    - regex: '(?i)\b(?:enable|activate|turn\s+on|switch\s+on|promote|automate|automating|demote|pause|resume)\b'
+
+input_schema:
+  type: object
+  required: [trigger]
+  properties:
+    trigger:
+      type: string
+      source: trigger_in_request
+
+output_schema:
+  type: object
+  required: [action, after, said]
+  properties:
+    said: {type: string, display: paragraph}
+    action: {type: string, display: hidden}
+    trigger: {type: string, display: hidden}
+    after: {type: object, display: hidden}
+
+side_effects: FILESYSTEM_WRITE  # vesper's own data/triggers/triggers.sqlite; never the person's files
+reversible: true                # triggers.enable (or vesper triggers enable ID)
+confirmation: CONFIRM
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-10-10 through the Executor (plan and apply, the check), 30 runs after 3 warm-up,
+# on a scratch trigger store, on AC, rounded up
+# to whole milliseconds.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 22
+  latency_ms_p95: 26
+  runs_local: true
+
+verifier:
+  - trigger_state_as_planned
+
+smoke_test:
+  # Plan only: applying it would change a real trigger on this machine.
+  params: {trigger: health.weekly}
+  plan_only: true
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.triggers:disable_trigger
+  sandbox: false  # writes vesper's own trigger state directly; reviewed instead (action-safety)
+  timeout_s: 10
