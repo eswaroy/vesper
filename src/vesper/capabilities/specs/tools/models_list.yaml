@@ -1,0 +1,86 @@
+# models.list — the models vesper may answer with, in words (2026-10-10, the owner's request;
+# documents/capability-expansion.md): "which models can you use", as the page's picker lists them
+# (model_registry.selectable: no network, no model loaded), each available or why not. Which keys
+# are stored is read by name, never a value. Changing the ladder stays `vesper models`/`compare`.
+id: models.list
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: List the AI models vesper can answer with, and whether each one is available right now
+  # Only words about vesper's own models (own_models_in_request): replayed on the owner's real
+  # history, a meaning match alone sent 7 questions about choosing a model for a task here.
+  needs: [about]
+  examples:
+    - which models can you use
+    - what ai models do you have
+    - list the models you can answer with
+    - is the local model available
+    - which language models are set up
+    - show me your models
+  anti_examples:
+    - train a model on my data
+    - what is a large language model
+    - download a model from hugging face
+    - search hugging face for sentiment models
+    - which laptop model should I buy
+    - show me model airplanes
+    - compare the models on this question
+  triggers:
+    - regex: '(?i)^\s*(?:so\s+|okay\s+)?(?:which|what)\s+(?:ai\s+|language\s+)?models\s+(?:can\s+you\s+use|do\s+you\s+(?:have|use)|are\s+(?:available|set\s+up))\b[^\n]{0,20}$'
+    - regex: '(?i)^\s*(?:please\s+)?(?:list|show)\s+(?:me\s+)?(?:the|your)\s+(?:ai\s+|language\s+)?models\s*[?.!]*\s*$'
+  anti_triggers:
+    - regex: '(?i)\b(?:hugging\s*face|download|train|fine-?tune|buy|airplane|car|phone|laptop|compare)\b'
+    # "models of" a thing are a product's models (of a phone, a car), never vesper's.
+    - regex: '(?i)\bmodels?\s+of\b'
+    # Which model to choose for a task is a question for a model's answer, never this list.
+    - regex: '(?i)\b(?:best|recommend\w*|should|better|vs|versus|good\s+for)\b'
+
+input_schema:
+  type: object
+  properties:
+    request:
+      type: string
+      source: request_text  # nothing to fill in: every pinned model
+      default: ""
+    about:
+      type: string
+      source: own_models_in_request  # the words that ask about vesper's own models
+      default: ""
+
+output_schema:
+  type: object
+  required: [said, models, count, available]
+  properties:
+    said: {type: string, display: paragraph}
+    models: {type: array, display: statements}
+    count: {type: integer, display: hidden}
+    available: {type: integer, display: hidden}
+
+side_effects: NONE  # reads the pinned list and which keys exist, by name
+reversible: true
+confirmation: AUTO
+requires_network: false
+
+# Measured 2026-10-10 through the Executor (handler and checks), 30 runs after 3 warm-up, with an
+# in-memory vault, on AC, rounded up to whole milliseconds.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 3
+  latency_ms_p95: 3
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - models_listing_holds
+
+smoke_test:
+  params: {}
+  expect: {count_at_least: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.awareness:list_models
+  sandbox: false  # reads which keys exist from the vault, by name
+  timeout_s: 15

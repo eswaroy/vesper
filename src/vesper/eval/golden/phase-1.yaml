@@ -167,7 +167,13 @@
 # "triggers" that is a verb, a pause that is not about triggers, code about triggers, a database
 # question, notifications without the word trigger). All fresh, none a spec's example. Not
 # like-for-like with 35.
-version: 36
+# Version 37 (2026-10-10, branch voice-and-awareness): the views in words (gaps.list, jobs.list,
+# briefing.give, models.list). Eight dispatch entries (awr-01..08), written before they were run,
+# and four that must stay out (neg-205..208: phone models, a briefing on history, adding to a
+# shopping wish list, which jobs pay best). Not like-for-like with 36. The views' words rules
+# (intent.needs; triggers.list 1.1.0 too) came from a content-free replay of the owner's store,
+# never from these entries.
+version: 37
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -231,6 +237,10 @@ capabilities_at_time_of_writing:
   - triggers.promote  # added in version 36
   - triggers.demote  # added in version 36
   - triggers.list  # added in version 36
+  - gaps.list  # added in version 37
+  - jobs.list  # added in version 37
+  - briefing.give  # added in version 37
+  - models.list  # added in version 37
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -2401,3 +2411,66 @@ Hire two engineers.
     expect: {verdict: no_capability, route: wish}
     provenance: awareness-triggers
     note: "No 'trigger' said: triggers.enable (0.835 by meaning) is held back by its needs rule. Today it asks among app.open and the file capabilities, exactly as before the trigger capabilities existed (0.785 on main); a trigger control here would be a wrong dispatch."
+
+  # ---------------------------------------------------------------- v37: the views in words (2026-10-10)
+  - id: awr-01
+    request: read me my wish list
+    expect: {verdict: dispatch, capability: gaps.list}
+    provenance: awareness-views
+
+  - id: awr-02
+    request: is there anything on the wish list
+    expect: {verdict: dispatch, capability: gaps.list}
+    provenance: awareness-views
+
+  - id: awr-03
+    request: which jobs are still running
+    expect: {verdict: dispatch, capability: jobs.list}
+    provenance: awareness-views
+
+  - id: awr-04
+    request: show the job queue
+    expect: {verdict: dispatch, capability: jobs.list}
+    provenance: awareness-views
+
+  - id: awr-05
+    request: catch me up
+    expect: {verdict: dispatch, capability: briefing.give}
+    provenance: awareness-views
+
+  - id: awr-06
+    request: what happened while I was gone
+    expect: {verdict: dispatch, capability: briefing.give}
+    provenance: awareness-views
+
+  - id: awr-07
+    request: what models do you use
+    expect: {verdict: dispatch, capability: models.list}
+    provenance: awareness-views
+
+  - id: awr-08
+    request: can you tell me which language models are available
+    expect: {verdict: dispatch, capability: models.list}
+    provenance: awareness-views
+
+  - id: neg-205
+    request: what models of iphone are there
+    expect: {verdict: no_capability, route: model}
+    provenance: awareness-views
+
+  - id: neg-206
+    request: give me a briefing on the french revolution
+    expect: {verdict: no_capability, route: model}
+    provenance: awareness-views
+    note: "A briefing on a subject is a request for text, never vesper's own report."
+
+  - id: neg-207
+    request: add noise cancelling headphones to my wish list
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-views
+    note: "A shopping wish list is not vesper's: nothing keeps one, so it is a wish."
+
+  - id: neg-208
+    request: what jobs pay the most in tech
+    expect: {verdict: no_capability, route: model}
+    provenance: awareness-views

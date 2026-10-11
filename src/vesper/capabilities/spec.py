@@ -136,6 +136,10 @@ SCHEMA_SOURCES = frozenset(
         "send_subject_in_request",
         "send_body_in_request",
         "trigger_in_request",  # triggers.*: which trigger the words name, by its id's own words
+        "own_models_in_request",  # models.list: words about vesper's own models
+        "briefing_in_request",  # briefing.give: words asking what happened while away
+        "wishes_in_request",  # gaps.list: words about the wish list or what vesper could not do
+        "trigger_words_in_request",  # triggers.list: the words say trigger or automation
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -192,6 +196,10 @@ NEEDS_SOURCES = frozenset(
         "draft_to_in_request",
         "send_to_in_request",
         "trigger_in_request",  # triggers.enable/.disable/.promote/.demote: one trigger named
+        "own_models_in_request",  # models.list: never "which model is best for X"
+        "briefing_in_request",  # briefing.give: never a one-word question
+        "wishes_in_request",  # gaps.list: never the person's own lists
+        "trigger_words_in_request",  # triggers.list: never a list that is not of triggers
     }
 )
 
