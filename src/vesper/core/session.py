@@ -115,6 +115,7 @@ class PastRequest:
     ts: float
     artifacts: tuple[Artifact, ...]
     outcome: str = "executed"  # or dry_run: decided and shown, not run ("do it" runs it)
+    draft: int | None = None  # the kept email draft it wrote, showed or changed (2026-10-10)
 
     def visible(self) -> tuple[Artifact, ...]:
         """What the person has from this request: a copy stands in for the output it copies."""
@@ -160,8 +161,13 @@ def load_session(store: Any, session_id: str | None, registry: Any) -> SessionSt
         capability = row["matched_capability"]
         for destination, name in copies.get(row["id"], ()):
             artifacts.append(Artifact(str(Path(destination) / name), "copy", row["id"], capability))
+        draft = None
         if spec is not None and row.get("outcome") == "executed":
             result = _result(row.get("output_text"))
+            for key in ("draft_id", "draft_number"):  # mail.* and gmail.draft
+                if isinstance(result.get(key), int) and not isinstance(result.get(key), bool):
+                    draft = result[key]
+                    break
             for name, prop in spec.output_schema.get("properties", {}).items():
                 value = result.get(name)
                 if isinstance(value, str) and _is_path_property(prop, output=True):
@@ -174,10 +180,22 @@ def load_session(store: Any, session_id: str | None, registry: Any) -> SessionSt
         requests.append(
             PastRequest(
                 row["id"], row["matched_capability"], params, row["ts"], tuple(artifacts),
-                row.get("outcome") or "executed",
+                row.get("outcome") or "executed", draft,
             )
         )  # fmt: skip
     return SessionState(session_id, tuple(requests))
+
+
+def draft_in_focus(state: SessionState) -> tuple[int, str] | None:
+    """The draft "it" means: the one the newest request of this conversation wrote, showed or
+    changed, and that request's trace id; None when the newest request was about anything else.
+    Only the newest: "make it shorter" after a file conversion is never about an email."""
+    if not state.requests:
+        return None
+    newest = state.requests[0]
+    if newest.outcome != "executed" or newest.draft is None:
+        return None
+    return newest.draft, newest.trace_id
 
 
 # ------------------------------------------------------------------ levels 1 and 3
@@ -210,6 +228,7 @@ class Binding:
             "output": "the file vesper made",
             "input": "the file vesper used",
             "repeat": "the same value as last time",
+            "draft": "the draft the last request was about",
         }[self.kind]
         return f"{self.parameter} = {self.value} ({what}, from request {self.from_trace[:8]})"
 

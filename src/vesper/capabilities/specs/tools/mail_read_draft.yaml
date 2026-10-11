@@ -1,0 +1,55 @@
+# mail.read_draft — mail.revise's first step: the kept draft to change, exactly as it is
+# (2026-10-10). Reads vesper's own drafts store only.
+id: mail.read_draft
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Read one kept email draft so it can be changed
+  step_only: true
+  examples:
+    - read the draft that is about to be changed
+    - load a kept email draft by its number
+    - fetch the newest draft for editing
+
+input_schema:
+  type: object
+  required: [which]
+  properties:
+    which: {type: string, source: draft_ref_in_request}
+
+output_schema:
+  type: object
+  required: [draft_number, subject, body]
+  properties:
+    draft_number: {type: integer}
+    subject: {type: string}
+    body: {type: string}
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+undo_note: "it only reads a draft"
+requires_network: false
+max_sensitivity: HIGH
+
+# Measured 2026-10-10 on battery, the real handler through the executor, 30 runs:
+# p50 16 ms, p95 18 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 16
+  latency_ms_p95: 18
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  skip: it reads vesper's own drafts store; its tests use a scratch store (tests/test_mail_drafts.py)
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.maildrafts:read_draft
+  sandbox: false
+  timeout_s: 30

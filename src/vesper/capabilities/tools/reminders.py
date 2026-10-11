@@ -23,6 +23,22 @@ from vesper.capabilities.errors import PreconditionError
 WHICH = ("open", "today", "overdue", "done", "all")
 
 
+def _alert_note(when: Any, level: Any) -> str:
+    """When and how the reminder will be said (core/alarms.py), in the result: never a promise
+    the alarm will not keep (it runs only while a front door is open)."""
+    from vesper.core.alarms import DAY_HOUR, read_settings
+
+    settings = read_settings()
+    if not settings["enabled"]:
+        return "alerts are off, so it is listed but not said (vesper reminders alerts on)"
+    at = when.label() if when.has_time else f"{when.label()} {DAY_HOUR:02d}:00"
+    how = (
+        "said aloud and shown as a notification" if settings["voice"] else "shown as a notification"
+    )
+    personal = "" if str(level) == "NORMAL" else " (personal: only that a reminder is due)"
+    return f"{how} at {at}{personal} while vesper ui, the tray or vesper voice is open"
+
+
 def _store() -> Any:
     """The store the capabilities write (tests replace this)."""
     from vesper.memory.reminders import ReminderStore, store_key
@@ -85,6 +101,8 @@ def create(text: str, due: str = "") -> dict[str, Any]:
     notes = list(read_due(words, now).notes)  # what stayed in the words, unread, and why
     if when is not None and when.has_time and when.at <= now:
         notes.append(f"{when.label()} has already passed: it is due at once")
+    elif when is not None:
+        notes.append(_alert_note(when, found.level))
     with _store() as store:
         existing = store.find_open(words)
         if existing is not None and existing.due_at == (when.at.timestamp() if when else None):

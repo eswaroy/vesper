@@ -47,6 +47,10 @@ HINTS: dict[str, str] = {
     "send_to_in_request": (
         'who it goes to, as an email address or "to myself", and the words after "saying"'
     ),
+    "draft_ref_in_request": 'which draft: its number, like draft 2, or "the draft"',
+    "email_brief_in_request": (
+        'that it is an email, and what about: "write an email to the team about friday"'
+    ),
     # voice-and-awareness (2026-10-11): trigger control and the views in words.
     "trigger_in_request": (
         'which trigger, by its name, and the word "trigger": "the downloads trigger"'
@@ -65,6 +69,7 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
     domain: re.compile(pattern, re.IGNORECASE)
     for domain, pattern in {
         "gmail": r"\b(?:e-?mails?|mails?|gmail|inbox)\b",
+        "mail": r"\b(?:e-?mails?|mails?|drafts?|letters?)\b",
         "gcal": r"\b(?:calendars?|events?|meetings?|appointments?)\b",
         "reminders": r"\b(?:remind\w*|tasks?|to-?dos?|todos?)\b",
         "gh": r"\b(?:github|repos?|repositor(?:y|ies)|clon\w*)\b",

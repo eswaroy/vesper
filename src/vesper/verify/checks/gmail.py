@@ -126,3 +126,97 @@ def mail_sent_as_confirmed(
     if problems:
         return CheckResult.failed("; ".join(problems), repairable=False)
     return CheckResult.ok("Gmail lists it as sent, to everyone confirmed, with that subject")
+
+
+# -------------------------------------------------- mail.compose / .revise / .show_draft
+@check("email_text_is_usable")
+def email_text_is_usable(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """A model's email (model.compose_email, model.revise_email), before it is kept: a one-line
+    subject, a body of real words, within the store's sizes, and no email address in it (the
+    model is told never to write one; an address it made up must never reach a draft). Every
+    failure is repairable: told why, the model can fix it."""
+    from vesper.core.eventwords import EMAIL
+    from vesper.memory.drafts import MAX_BODY, MAX_SUBJECT
+
+    subject, body = result.get("subject"), result.get("body")
+    if not isinstance(subject, str) or not subject.strip() or "\n" in subject.strip():
+        return CheckResult.failed("the subject must be one line of words", repairable=True)
+    if not isinstance(body, str) or len(body.split()) < 3:
+        return CheckResult.failed("the email has no body to speak of", repairable=True)
+    if len(subject) > MAX_SUBJECT or len(body) > MAX_BODY:
+        return CheckResult.failed(
+            f"keep the subject under {MAX_SUBJECT} and the body under {MAX_BODY:,} characters",
+            repairable=True,
+        )
+    if EMAIL.search(subject) or EMAIL.search(body):
+        return CheckResult.failed("it contains an email address; write none", repairable=True)
+    if body.lstrip().lower().startswith("subject:"):
+        return CheckResult.failed('the body repeats a "Subject:" line', repairable=True)
+    return CheckResult.ok("a one-line subject and a body of words, with no address in them")
+
+
+@check("draft_is_as_shown")
+def draft_is_as_shown(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """mail.show_draft: the draft shown is in the store, and every word of its body was shown."""
+    number = result.get("draft_number")
+    if not isinstance(number, int):
+        return CheckResult.failed("the result names no draft")
+    with open_drafts() as store:
+        kept = store.get(number)
+    if kept is None:
+        return CheckResult.failed(f"draft {number} is not in the store")
+    if kept.body not in str(result.get("done") or ""):
+        return CheckResult.failed("the words shown are not the draft's words", repairable=False)
+    return CheckResult.ok(f"draft {number} shown as kept")
+
+
+@check("draft_change_is_kept")
+def draft_change_is_kept(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """mail.update_draft: the draft now holds exactly the changed words, and its earlier
+    version is kept (``vesper drafts revert N``): a change that cannot be put back is not one."""
+    number = result.get("draft_number")
+    if not isinstance(number, int):
+        return CheckResult.failed("the result names no draft")
+    with open_drafts() as store:
+        kept = store.get(number)
+        versions = store.versions(number)
+    if kept is None:
+        return CheckResult.failed(f"draft {number} is not in the store")
+    problems = []
+    if kept.body != str(params.get("body") or "").strip():
+        problems.append("its words are not the changed words")
+    if kept.subject != " ".join(str(params.get("subject") or "").split()):
+        problems.append("its subject is not the changed subject")
+    if not versions:
+        problems.append("its earlier version was not kept")
+    if problems:
+        return CheckResult.failed("; ".join(problems), repairable=False)
+    return CheckResult.ok(f"draft {number} changed, its earlier version kept")
+
+
+@check("email_is_grounded")
+def email_is_grounded(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """A model's email names no time, day, date, number or person the person did not give:
+    each must be in their words (``brief``; or the draft and the ``change``), else it is a
+    [to fill in: ...] mark. Repairable: told which, the model can mark them. Found live
+    2026-10-10, when the local model invented a doctor's name, a time and a signature."""
+    from vesper.capabilities.models.mail import ungrounded
+
+    own = [str(params.get(key) or "") for key in ("brief", "subject", "body", "change")]
+    found = ungrounded(str(result.get("subject") or ""), str(result.get("body") or ""), *own)
+    if found:
+        named = ", ".join(f'"{item}"' for item in found[:6])
+        return CheckResult.failed(
+            f"it names {named}, which the person did not say: write [to fill in: ...] in "
+            "place of each, and invent nothing",
+            repairable=True,
+        )
+    return CheckResult.ok("every time, day, number and name in it is the person's own")

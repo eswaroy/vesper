@@ -13,6 +13,7 @@ import queue
 import shutil
 import socket
 import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -267,6 +268,32 @@ def test_the_microphone_button_reaches_the_conversations_controls(page):
     event, _ = until(events, "voice")
     assert event["state"] == "off"
     assert threading.active_count() >= 1
+
+
+def test_a_reminder_said_aloud_is_never_heard_back_as_a_request(page):
+    """core/alarms.py speaks a reminder through PageVoice.announce: the room hears it through
+    the page's microphone while it is said, and none of it reaches the transcriber."""
+    app, events, _ = page
+    transcriber = FakeTranscriber(("call the plumber", 0.95))
+    start(app, events, transcriber)
+    muted_while_said = []
+
+    class RoomVoice:
+        def say(self, text):
+            muted_while_said.append(app.voice._announcing.is_set())  # noqa: SLF001
+            say(app, "reminder")  # the microphone hears the reminder, and a second of quiet
+
+        def close(self):
+            pass
+
+    app.voice.speaker._factory = RoomVoice  # noqa: SLF001 - the speaker the page would start
+    app.voice.announce("Reminder: call the plumber.")
+    time.sleep(1.5)  # long enough for an utterance to reach the transcriber, were it heard
+    assert muted_while_said == [True] and transcriber.heard_samples == []
+    assert not app.voice._announcing.is_set()  # noqa: SLF001 - listening again after
+    say(app, "call the plumber")  # the control: the same audio, said by the person, is heard
+    event, _ = until(events, "heard")
+    assert event["text"] == "call the plumber" and len(transcriber.heard_samples) == 1
 
 
 # ------------------------------------------------------------------ the wake word (decision 11)
