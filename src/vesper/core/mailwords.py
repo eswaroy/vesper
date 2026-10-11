@@ -226,9 +226,14 @@ _COMPOSE = re.compile(
     r"(?:(?:e-?mail|mail|message|note)\s+)?(?P<rest>.+)$",
     re.IGNORECASE | re.DOTALL,
 )
-_SEND_DRAFT = re.compile(
-    _ASK + r"send\s+(?:the\s+|my\s+|that\s+)?(?:(?:last|latest)\s+)?draft"
-    r"(?:\s+(?:number\s+|no\.?\s*|#)?(?P<number>\d+))?\s*[.!]*\s*$",
+_SEND_DRAFT = re.compile(  # "send draft 3", "send the draft", "send my draft to bob@..."
+    _ASK + r"send\s+(?:the\s+|my\s+|that\s+|this\s+)?(?:(?:last|latest|new)\s+)?draft"
+    r"(?:\s+(?:number\s+|no\.?\s*|#)?(?P<number>\d+))?(?:\s+to\s+[^\n]+?)?\s*[.!]*\s*$",
+    re.IGNORECASE,
+)
+_SEND_POINTER = re.compile(  # "send it", "send this email to bob@...": the draft in focus only
+    _ASK + r"send\s+(?:it|this|that|(?:the|this|that)\s+(?:e-?mail|mail|message|letter|one))"
+    r"(?:\s+(?:e-?mail|mail|message))?(?:\s+(?:off|now|out))?(?:\s+to\s+[^\n]+?)?\s*[.!]*\s*$",
     re.IGNORECASE,
 )
 _BODY = re.compile(
@@ -290,12 +295,130 @@ def compose_asked(request: str) -> Compose | None:
     return Compose(verb not in _DRAFT_VERBS, to, subject, body.strip())
 
 
-def send_draft_asked(request: str) -> str | None:
-    """ "#3" for "send draft 3", "" for "send the draft"; None when not a draft send."""
-    found = _SEND_DRAFT.match(" ".join(request.split()))
-    if found is None:
-        return None
-    return f"#{found.group('number')}" if found.group("number") else ""
+def send_draft_asked(request: str, focus: int | None = None) -> str | None:
+    """Which kept draft a send means: "#3" for "send draft 3", "" for "send the draft" (the
+    one in focus, else the newest), None when the words send no draft. "send it to X" sends
+    the draft in focus (the session's: the request just before was about it), never a guess."""
+    text = " ".join(request.split())
+    found = _SEND_DRAFT.match(text)
+    if found is not None:
+        if found.group("number"):
+            return f"#{found.group('number')}"
+        return f"#{focus}" if focus else ""
+    if focus and _SEND_POINTER.match(text):
+        return f"#{focus}"
+    return None
+
+
+# ------------------------------------------------------------------ which draft (2026-10-10)
+# "draft 3", "the draft", "my last draft": a kept draft named in the words. "it", "this", "that"
+# and "the email" name one only when the request just before, in this conversation, was about a
+# draft (core/session.draft_in_focus): never a guess, and never Gmail's own inbox.
+_DRAFT_NUMBER = re.compile(r"\bdraft\s*(?:number\s*|no\.?\s*|#\s*)?(\d{1,4})\b", re.IGNORECASE)
+_DRAFT_NAMED = re.compile(
+    r"\b(?:the|my|this|that|last|latest|newest)\s+(?:(?:last|latest|new|newest|same)\s+)?"
+    r"draft\b",
+    re.IGNORECASE,
+)
+_FOCUS_WORDS = re.compile(
+    r"\b(?:it|this|that|this\s+one|that\s+one|(?:the|this|that|my)\s+(?:e-?mail|mail|message|"
+    r"letter))\b",
+    re.IGNORECASE,
+)
+_WHAT_YOU_WROTE = re.compile(  # "show me what you wrote": the draft in focus, with no "it"
+    r"\bwhat\s+you(?:'ve|\s+have)?\s+(?:just\s+)?(?:wrote|written|drafted|made|composed)\b",
+    re.IGNORECASE,
+)
+# What the person may name instead of the draft: "rewrite this paragraph in the report", "email
+# this report to my manager", "put it in my documents folder" are about that thing, even right
+# after a draft. Read only before the words that would go in the email ("add that the report is
+# attached" is still an edit of the draft).
+_OTHER_OBJECT = re.compile(
+    r"\b(?:reports?|documents?|docs?|docx|files?|pdfs?|presentations?|decks?|slides?|"
+    r"spreadsheets?|workbooks?|sheets?|excel|word\s+(?:document|doc|file)|folders?|directory|"
+    r"meetings?|events?|calendar|appointments?|reminders?|tasks?|notes|papers?|repo(?:sitory)?|"
+    r"code|scripts?|posts?|bluesky|pages?|websites?|images?|pictures?|photos?|screenshots?|"
+    r"videos?|apps?|applications?|windows?|inbox)\b",
+    re.IGNORECASE,
+)
+_CONTENT_STARTS = re.compile(r"\b(?:that|saying|says|to\s+say)\b|[:\"“]", re.IGNORECASE)
+# "change the subject to meeting moved": what follows is the new subject, not a meeting.
+_PART_SET_TO = re.compile(
+    r"\b(?:subject(?:\s+line)?|greeting|salutation|sign-?off|signature|closing(?:\s+line)?|"
+    r"opening(?:\s+line)?)\s+(?:to|as|with|into)\b",
+    re.IGNORECASE,
+)
+
+
+def draft_ref(request: str, focus: int | None = None) -> str | None:
+    """Which kept draft the words mean: "#N", "" (the newest), or None when they name none."""
+    numbered = _DRAFT_NUMBER.search(request)
+    if numbered is not None:
+        return f"#{numbered.group(1)}"
+    if _DRAFT_NAMED.search(request):
+        return f"#{focus}" if focus else ""
+    if focus and (points_at_draft(request) or _FOCUS_WORDS.search(request)):
+        return None if _OTHER_OBJECT.search(_head(request)) else f"#{focus}"
+    return None
+
+
+def _head(request: str) -> str:
+    """The request before the words that would go in the email."""
+    cut = [m.start() for m in (_CONTENT_STARTS.search(request), _PART_SET_TO.search(request)) if m]
+    return request[: min(cut)] if cut else request
+
+
+def points_at_draft(request: str) -> bool:
+    """ "mention I'll be late", "show me what you wrote": words that mean the draft in focus
+    with no pointer word (``core/orchestrator`` loads the session for them, like a pointer)."""
+    return _EDIT_LEAD.match(request) is not None or _WHAT_YOU_WROTE.search(request) is not None
+
+
+# Right after a draft, a request that opens with an edit ("change the greeting to Dear Sir",
+# "add that I'll be late", "shorten the second paragraph") is about that draft: in focus only.
+_EDIT_LEAD = re.compile(
+    _ASK + r"(?:change|make|add|remove|delete|cut|drop|rewrite|reword|rephrase|shorten|lengthen"
+    r"|expand|replace|fix|correct|edit|tweak|soften|sign|mention|include|put|use|say)\b",
+    re.IGNORECASE,
+)
+
+
+def recipients(request: str) -> tuple[str, ...]:
+    """Who the words say an email is for: addresses (written or said aloud) or "me"."""
+    text = written(" ".join(request.split()))
+    found = tuple(dict.fromkeys(e.lower() for e in EMAIL.findall(text)))
+    if found:
+        return found
+    return (SELF,) if _TO_SELF.search(text) else ()
+
+
+_EMAIL_WORD = re.compile(r"\b(?:e-?mails?|mails?)\b", re.IGNORECASE)
+# What asking for an email says without saying what it is about ("draft an email", "write me
+# a mail to bob@example.com"): with nothing else, a model would write an empty template.
+_ASKING_ONLY = re.compile(
+    r"\b(?:please|can|could|would|will|you|hey|vesper|ok|okay|write|generate|compose|draft"
+    r"|prepare|create|send|make|me|an?|the|new|e-?mails?|mails?|to|for|myself|quick|short"
+    r"|now)\b",
+    re.IGNORECASE,
+)
+MIN_TOPIC_WORDS = 2
+
+
+def asks_for_written_email(request: str) -> bool:
+    """mail.compose's need: the words say "email" (or "mail"), say what it is about, and give
+    none of the email's own words, so a model writes it. With words to send ("... saying ...",
+    "... to X that ...") it is gmail.draft's or gmail.send's, read by the same rule
+    (``compose_asked``), so the three never overlap. "Draft a polite reply declining ..." names
+    no email: a model answers it. "Draft an email" says about nothing: vesper asks what about
+    (``core/missing.py``), never writes a template of blanks (found in the owner's replay)."""
+    text = " ".join(request.split())
+    if not _EMAIL_WORD.search(text):
+        return False
+    topic = _ASKING_ONLY.sub(" ", EMAIL.sub(" ", written(text)))
+    if len(re.findall(r"[^\W\d_]{2,}", topic)) < MIN_TOPIC_WORDS:
+        return False
+    found = compose_asked(text)
+    return found is None or not found.body
 
 
 def mentions_mail(request: str) -> bool:

@@ -1,0 +1,62 @@
+# model.compose_email — an email written to the person's brief (2026-10-10, the owner's request:
+# "if I say to generate an email (on some context) first it should generate it"). A step of
+# mail.compose only. The words about the email go to a model without any address (it needs none);
+# a personal brief goes only to the model on this machine (the egress gate refuses the hosted
+# rungs). The person's own facts are never invented: "[to fill in: ...]" marks, counted.
+id: model.compose_email
+version: 1.0.0
+class: MODEL
+status: ACTIVE
+
+intent:
+  description: Write the subject and body of an email from what the person says it should be
+  step_only: true
+  examples:
+    - the subject and body of an email, from a short description of it
+    - a polite email's text for someone, written to a brief
+    - an email's subject line and body from what it should say
+
+input_schema:
+  type: object
+  required: [brief]
+  properties:
+    brief: {type: string}
+
+output_schema:
+  type: object
+  properties:
+    subject: {type: string}
+    body: {type: string}
+    placeholders: {type: integer}  # "[to fill in: ...]" marks where only the person knows
+
+side_effects: NETWORK  # the brief goes to a model (hosted when NORMAL, local otherwise)
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.models.mail:compose_egress
+requires_secrets: []
+max_sensitivity: HIGH  # HIGH stays on this machine: the gate refuses the hosted rungs
+
+# Measured live 2026-10-10 on battery (prompt email-2, with email_is_grounded), as
+# mail.compose's step: 6 synthetic briefs on Gemini, 6/6 first time, p50 1,644 ms, slowest
+# 1,789. Personal briefs on the local model: 2.7-2.8 s warm, 20.1 s with the server's start;
+# 1 of 5 refused (it invented details again after its repair). p95 = the local warm time.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1650
+  latency_ms_p95: 2800
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+  - email_text_is_usable
+  - email_is_grounded
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.models.mail:compose_email
+  sandbox: false
+  timeout_s: 90
+
+smoke_test:
+  skip: a model's answer cannot be checked without calling a model; every live answer is checked by this spec's verifier in the cascade

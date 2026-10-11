@@ -131,10 +131,13 @@ SCHEMA_SOURCES = frozenset(
         "draft_to_in_request",  # gmail.draft: written addresses only, draft words only
         "draft_subject_in_request",
         "draft_body_in_request",
-        "send_draft_in_request",  # gmail.send: "send draft 3"
+        "send_draft_in_request",  # gmail.send: "send draft 3", "send it to ..."
         "send_to_in_request",  # gmail.send: written addresses only, send words only
         "send_subject_in_request",
         "send_body_in_request",
+        "compose_to_in_request",  # mail.compose: who it is for, if the words say (2026-10-10)
+        "draft_ref_in_request",  # mail.show_draft/.revise: "draft 2", "the draft", "it" after one
+        "email_brief_in_request",  # mail.compose: an email asked for, none of its words given
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -190,6 +193,8 @@ NEEDS_SOURCES = frozenset(
         "mail_read_in_request",
         "draft_to_in_request",
         "send_to_in_request",
+        "draft_ref_in_request",  # mail.show_draft/.revise: a kept draft named, or in focus
+        "email_brief_in_request",  # mail.compose: the words say email and give none to send
     }
 )
 
