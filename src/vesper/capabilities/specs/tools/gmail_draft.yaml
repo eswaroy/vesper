@@ -5,7 +5,7 @@
 # rules (core/mailwords.py): written addresses only, never a model's words. `send draft N`
 # (gmail.send) is the only way one leaves, through a gate that always asks.
 id: gmail.draft
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
@@ -25,6 +25,10 @@ intent:
   needs: [to]
   triggers:
     - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:draft|write|compose|prepare)\s+(?:(?:an?|the|a\s+new)\s+)?(?:e-?mail|mail|message|note)\s+to\s+\S+@\S+'
+    # 1.1.0 (2026-10-10, the owner's spoken requests): "to myself", and an address as
+    # speech-to-text writes it. intent.needs still reads a real recipient first.
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:draft|write|compose|prepare)\s+(?:(?:an?|the|a\s+new)\s+)?(?:e-?mail|mail|message|note)\s+to\s+(?:myself|me)\b'
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:draft|write|compose|prepare)\s+(?:(?:an?|the|a\s+new)\s+)?(?:e-?mail|mail|message|note)\s+to\s+(?:[A-Za-z0-9._%+-]+\s+){1,4}?at\s+(?:the\s*rate\b|(?:the\s*rate|therate|thereat)?[A-Za-z0-9-]+\s*(?:\.|\s+dot\s+)\s*(?:com|in|net|org|co|edu|io|me)\b)'
 
 input_schema:
   type: object

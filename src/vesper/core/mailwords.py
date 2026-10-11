@@ -22,6 +22,79 @@ _ASK = r"^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(
 _MAIL_NOUN = r"(?:e-?mails?|mails?|inbox|gmail|messages?)"
 _MAIL = re.compile(r"\b" + _MAIL_NOUN + r"\b", re.IGNORECASE)
 
+# ------------------------------------------------------------------ addresses as said aloud
+# Speech-to-text writes an address the way it is said (found live 2026-10-10): "name at the rate
+# gmail.com" (how "@" is said in India), "name at gmail dot com", even "name at thereatgmail.com".
+# Rewritten to the written address before a mail rule reads it. Nothing is guessed beyond that:
+# the gate shows the address before anything is kept or sent, so a mis-heard name shows there.
+_SPOKEN_AT = r"\s+at\s+(?:the\s*rate\s+(?:of\s+)?)?"
+_WEBMAIL = (
+    r"(?:gmail|googlemail|yahoo|ymail|outlook|hotmail|icloud|protonmail|proton|rediffmail|aol"
+    r"|zoho|gmx)"
+)
+_TLD = r"(?:co\s*(?:\.|\s+dot\s+)\s*(?:in|uk)|com|in|net|org|edu|io|me)"
+_DOT = r"\s*(?:\.|\s+dot\s+)\s*"
+_SPOKEN_WEBMAIL = re.compile(  # "... at gmail dot com", "... at the rate gmail.com"
+    r"(?P<local>[A-Za-z0-9._%+-]+)" + _SPOKEN_AT + r"(?:the\s*rate|therate|thereat)?"
+    r"(?P<host>" + _WEBMAIL + r")" + _DOT + r"(?P<tld>" + _TLD + r")\b",
+    re.IGNORECASE,
+)
+_SPOKEN_DOMAIN = re.compile(  # "... at company dot com"
+    r"(?P<local>[A-Za-z0-9._%+-]+)" + _SPOKEN_AT + r"(?P<host>[A-Za-z0-9-]+)\s+dot\s+"
+    r"(?P<tld>" + _TLD + r")\b",
+    re.IGNORECASE,
+)
+_DOMAIN_WRITTEN = (
+    r"(?P<host>[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)"
+    r"\.(?P<tld>co\.(?:in|uk)|com|in|net|org|edu|io|me)\b"
+)
+_RATE_WRITTEN = re.compile(  # "... at the rate company.co.in": "at the rate" is only ever "@"
+    r"(?P<lead>)(?P<local>[A-Za-z0-9._%+-]+)\s+at\s+the\s*rate\s+(?:of\s+)?" + _DOMAIN_WRITTEN,
+    re.IGNORECASE,
+)
+_AT_WRITTEN = re.compile(  # "to bob at company.com": a plain "at" only right after to/from/cc
+    r"(?P<lead>\b(?:to|from|cc)\s+)(?P<local>[A-Za-z0-9._%+-]+)\s+at\s+" + _DOMAIN_WRITTEN,
+    re.IGNORECASE,
+)
+
+
+def _tld(said: str) -> str:
+    return re.sub(r"\s*(?:\.|\bdot\b)\s*", ".", said.lower()).replace(" ", "")
+
+
+def written(text: str) -> str:
+    """``text`` with any address said aloud written as an address; nothing else changed."""
+    for pattern in (_SPOKEN_WEBMAIL, _SPOKEN_DOMAIN, _RATE_WRITTEN, _AT_WRITTEN):
+        text = pattern.sub(
+            lambda m: (
+                f"{m.groupdict().get('lead') or ''}{m.group('local')}@"
+                f"{m.group('host').lower()}.{_tld(m.group('tld'))}"
+            ),
+            text,
+        )
+    return text
+
+
+# "email me", "send myself a message", "an email to myself": the owner's own Gmail address,
+# read from Gmail when it is sent (never stored here). Only in words about mail: "write me a
+# poem" is a request for text, never a draft to myself.
+SELF = "me"
+_TO_SELF = re.compile(  # "... to myself", "... to my own address": any verb
+    r"\bto\s+(?:me|myself|my\s+own\s+(?:e-?mail\s+)?(?:address|inbox|e-?mail|gmail)"
+    r"|my\s+(?:e-?mail|gmail|inbox)(?:\s+address)?)\b",
+    re.IGNORECASE,
+)
+# "email me ...", "send me an email ...": only after a verb that sends. "write me an email to my
+# landlord" is an email written *for* me, never one *to* me.
+_SELF_OBJECT = re.compile(r"^\s*(?:me|myself)\b", re.IGNORECASE)
+_SENDING_VERBS = frozenset({"send", "email", "e-mail", "mail"})
+_ABOUT_MAIL = re.compile(r"\b(?:e-?mails?|mails?|gmail|messages?)\b", re.IGNORECASE)
+_THAT_BODY = re.compile(
+    r"(?:" + EMAIL.pattern + r"|\bme|\bmyself)(?:\s+(?:an?\s+)?(?:e-?mail|mail|message|note))?"
+    r"\s+that\s+(?P<body>\S.*)$",
+    re.IGNORECASE | re.DOTALL,
+)
+
 # ------------------------------------------------------------------ searching and reading
 _SEARCH = re.compile(
     _ASK + r"(?:search|look\s+(?:through|in|at)|check|find|show(?:\s+me)?|list|get|any|are\s+there"
@@ -33,9 +106,9 @@ _READ = re.compile(
     r"recent|recent)\s+)?(?:e-?mail|mail|message)\b(?P<rest>.*)$",
     re.IGNORECASE | re.DOTALL,
 )
-_READ_QUESTION = re.compile(
-    r"^\s*what\s+(?:does|did)\s+(?:the|my)\s+(?:(?:latest|last|newest|most\s+recent)\s+)?"
-    r"(?:e-?mail|mail|message)\b(?P<rest>.*?)\s+say\s*\??\s*$",
+_READ_QUESTION = re.compile(  # a full stop after "say" too, as speech-to-text writes it
+    _ASK + r"what\s+(?:does|did)\s+(?:the|my)\s+(?:(?:latest|last|newest|most\s+recent)\s+)?"
+    r"(?:e-?mail|mail|message)\b(?P<rest>.*?)\s+say\s*[?.!]*\s*$",
     re.IGNORECASE | re.DOTALL,
 )
 _STOP = (
@@ -129,7 +202,7 @@ def _query(rest: str) -> str:
 
 def search_asked(request: str) -> MailQuery | None:
     """The Gmail search a request asks for, or None when it does not ask to search mail."""
-    text = " ".join(request.split()).rstrip(" ?.!")
+    text = written(" ".join(request.split()).rstrip(" ?.!"))
     found = _SEARCH.match(text)
     if found is None or not _MAIL.search(text) or _READ.match(text) or compose_asked(text):
         return None
@@ -140,7 +213,7 @@ def search_asked(request: str) -> MailQuery | None:
 
 def read_asked(request: str) -> MailQuery | None:
     """The message a request asks to read (the newest one its words find), or None."""
-    text = " ".join(request.split())
+    text = written(" ".join(request.split()))
     found = _READ.match(text.rstrip(" .!")) or _READ_QUESTION.match(text)
     if found is None:
         return None
@@ -198,9 +271,17 @@ def compose_asked(request: str) -> Compose | None:
             header, body = rest, ""
         else:
             header, body = rest[: split.start()], rest[split.end() :]
+    header = written(header)  # an address said aloud, as speech-to-text wrote it
+    if not body:  # "... to bob@example.com that I'm late": "that" right after who it is for
+        after = _THAT_BODY.search(header)
+        if after is not None:
+            header, body = header[: after.start("body")], after.group("body")
     to = tuple(dict.fromkeys(e.lower() for e in EMAIL.findall(header)))
+    to_self = _TO_SELF.search(header) or (verb in _SENDING_VERBS and _SELF_OBJECT.match(header))
+    if not to and to_self and (verb in ("email", "e-mail", "mail") or _ABOUT_MAIL.search(text)):
+        to = (SELF,)  # "email me ...", "an email to myself ...": the owner's own address
     if not to:
-        return None  # only written addresses: no recipient, no mail
+        return None  # only written addresses (or "me"): no recipient, no mail
     subject = ""
     found_subject = _SUBJECT.search(EMAIL.sub(" ", header))
     if found_subject is not None:

@@ -10,7 +10,8 @@ class: TOOL
 status: ACTIVE
 
 intent:
-  description: Show my wish list, the things I asked vesper for that it cannot do yet, grouped
+  # "could not do", never "cannot": core/missing.reply quotes this when it replaces a model's denial.
+  description: Show my wish list, the things I asked vesper for that it could not do, grouped
   # Only words about the wish list or what vesper could not do (wishes_in_request): replayed on
   # the owner's real requests, a four-word request for their reminders scored here first.
   needs: [asked]

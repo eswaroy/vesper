@@ -622,7 +622,12 @@ def _worth_reading(route: Any, resolution: Any, entry_point: str) -> bool:
     if entry_point in HEARD_ENTRY_POINTS or route.route is not Route.MODEL:
         return True
     top = resolution.top
-    return top is not None and top.score >= NEAR
+    if top is not None and top.score >= NEAR:
+        return True
+    # Near a capability held back only for a missing name ("can you send emails?"): read, so a
+    # denial of what vesper has is replaced by what to add (core/missing.py, 2026-10-10).
+    held = getattr(resolution, "held_back_matches", ())
+    return bool(held) and held[0].score >= NEAR
 
 
 def _reads_locally(answerer: Any) -> bool:
@@ -744,6 +749,8 @@ def _understand(
         # "what can you do" is answered by a rule, never a model (interpreter.py, 2026-10-03):
         # say which one actually answered, honestly, rather than always naming the model.
         by = "a model" if found.call is not None else "a rule"
+        if found.call is not None and any(n.startswith("rule: missing") for n in found.notes):
+            by = "a model, then a rule"  # core/missing.py replaced the model's denial
         next_route = RouteDecision(Route.WISH if wish else Route.MODEL,
                                    f"read by {by}: {found.kind}")  # fmt: skip
         return Understood(resolution, next_route, detail, {}, found.reply, answered=not wish,
