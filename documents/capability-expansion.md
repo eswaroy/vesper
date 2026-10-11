@@ -716,6 +716,32 @@ a TOOL's result is stored in its request's trace row, so the wish list quotes on
 NORMAL; one rated HIGH or CRITICAL is counted, never copied into a row whose retention would
 outlive it.
 
+**As built (2026-10-10):** `capabilities/tools/awareness.py` holds the four handlers. Each calls
+the function its colon command calls: `cli/gaps.build_report`, `JobStore.recent`, `cli/briefing`'s
+gather, render and mark, and `model_registry.selectable`, with keys read by name. Each has a check
+in `verify/checks/awareness.py` that reads the result back. `TraceStore.unmet_requests` now
+returns each row's sensitivity.
+
+**Each view needs words that ask for it**, a rule in `core/parameters._ASKED_READERS`:
+
+- `gaps.list`: "wish list" or "couldn't/can't do".
+- `briefing.give`: words asking what happened.
+- `models.list`: words asking which models vesper has or uses.
+- `triggers.list` 1.1.0: "trigger" or "automation".
+
+The rules came from a replay of the owner's store, counts and capability ids only. Meaning alone
+had sent questions about choosing a model for a task, and a request for the owner's reminders, to
+these views. With the rules, against the branch's base, 0 of 4,274 replayed decisions change.
+
+Measured through the Executor on AC, p50/p95:
+
+- `gaps.list`: 516/569 ms, mostly the local embedder that groups by meaning.
+- `jobs.list`: 7/9 ms.
+- `briefing.give`: 25/33 ms.
+- `models.list`: 3/3 ms.
+
+Golden v37 adds awr-01..08 and neg-205..208.
+
 **Undo, last and with care.** Measured before anything was built: no session cue covers "undo
 that", which scored `reminders.cancel` at 0.708 and "undo my last change" at 0.749 (both asked,
 neither ran). A wrongly dispatched undo is a real mutation; what is built for it, if anything, is

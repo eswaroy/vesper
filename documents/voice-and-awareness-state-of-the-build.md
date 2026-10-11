@@ -16,8 +16,9 @@ before its code).*
 | 3.1 Where a spoken request ends (both voice paths) | done | `ccf539d` |
 | 3.2 The wake word on the page | done | `df0be83` |
 | (merge) `origin/main` at `4cfb4e8`: reminder phrasing, golden v35 | done | `8f8d475` |
-| 3.3a Trigger control in words | done | (this commit) |
-| 3.3b The views in words; 3.3c self-knowledge; 3.3d undo | next | |
+| 3.3a Trigger control in words | done | `74d638e` |
+| 3.3b The views in words | done | (this commit) |
+| 3.3c Self-knowledge; 3.3d undo | next | |
 
 ## 2. Baseline, before any code (2026-10-10, on battery)
 
@@ -240,3 +241,86 @@ The trigger controls are held back there by their needs rule.
 "triggers.promote cannot run: triggers.promote cannot run on this input: ...". And a request with
 nothing to change says "Nothing to change: triggers.resume found nothing to do", not the plan's
 own sentence ("The triggers were not paused").
+
+### 4.4 The views in words (3.3b, 2026-10-10)
+
+**Found first**, on `4cfb4e8`, this branch's base: "what's on my wish list" dispatched
+`reminders.list` at 0.812 and read out the reminders. "What jobs are running", "give me my
+briefing" and "what models do you use" went to a model's answer. "Which models can you use" and
+"catch me up" went to the wish list. None of them reached what `:gaps`, `:jobs`, `:briefing` or
+`:models` show.
+
+**Built**: `gaps.list`, `jobs.list`, `briefing.give` and `models.list`, four TOOLs in
+`capabilities/tools/awareness.py`. Each calls the function its colon command or page view
+already calls: `cli/gaps.build_report`, `JobStore.recent`, `cli/briefing`'s gather, render and
+mark, and `model_registry.selectable`. They add no logic of their own. The colon commands are
+unchanged. One checker per view reads the result back (`verify/checks/awareness.py`).
+
+- **What a listing may quote.** A TOOL's result is stored in its request's trace row. So the wish
+  list quotes only requests rated NORMAL, and counts the rest ("N more, rated personal or
+  sensitive, are counted and not quoted here (vesper gaps shows them at a terminal)").
+  `TraceStore.unmet_requests` now returns each row's sensitivity for this.
+- **Keys by name.** `models.list` asks the vault only whether a key exists, never for its value.
+  Without a vault, every hosted model reads as missing, and the listing says why.
+- **The briefing is marked given**, exactly as `:briefing` marks it. In a `vesper voice`
+  conversation, the same phrases are still the conversation's control phrase, as before.
+
+**Each view needs words that ask for it.** Meaning alone was not enough. I replayed every live
+request and every distinct NORMAL imported question in the owner's store against this checkout's
+registry: no model, nothing written, counts and capability ids only, never a request's words.
+
+- **First draft.** `models.list` took 5 imported questions and 2 live requests, all about
+  choosing a model for a task. `briefing.give` took 1 and 1.
+- **First fix.** The needs rules took those away, with an anti-trigger on recommending words
+  ("best", "should", "vs"). Two more things then showed up:
+  - Two statements about "AI models" in general still matched, and three requests with "you"
+    near "model" were asked about the view.
+  - A four-word request the owner made for their reminders now scored `gaps.list` 0.820 against
+    `reminders.list` 0.818. With that fixed, it scored `triggers.list` (3.3a) 0.768, inside the
+    gap.
+- **The rules as built.** `own_models_in_request` must ask which models vesper has or uses
+  ("which models … you", "your models", "models you can use", "local/hosted model", "models
+  available/set up"). `wishes_in_request` must say "wish list" or "couldn't/can't do".
+  `briefing_in_request` must ask what happened ("brief", "catch me up", "what did I miss", "any
+  updates"); a single word is never enough. `trigger_words_in_request` must say "trigger" or
+  "automation" (`triggers.list` 1.1.0).
+- **Result.** Against `4cfb4e8`, **0 of 4,274 replayed decisions change**: 429 live, 3,845
+  imported. That covers everything this branch has added to the registry so far, 3.3a included.
+
+**Measured**: Executor latency, 30 runs after 3 warm-ups, on AC, on scratch stores:
+
+| View | p50 | p95 |
+|---|---|---|
+| `gaps.list` (40 unmet requests) | 516 ms | 569 ms |
+| `jobs.list` (20 jobs) | 7 ms | 9 ms |
+| `briefing.give` | 25 ms | 33 ms |
+| `models.list` | 3 ms | 3 ms |
+
+Nearly all of the wish list's time is loading the local embedder to group by meaning, as `:gaps`
+does. The four word rules cost 17-90 µs each, even on a 400-character request, and about 0.2 ms
+for all 32 needs-gated specs on an ordinary one. Golden v37 has 356 entries. awr-01..08 dispatch
+as expected and neg-205..208 stay out:
+
+- Routing 89.6% (319/356).
+- Recall@1 90.6%.
+- False dispatch 0.0%.
+- Route accuracy 87.9%.
+- The one wrong entry is env-08, which fails only in a worktree.
+
+This run was on battery. The resolve p50 rose from 0.70 ms to 4.23 ms against the same tree on AC
+an hour earlier, which is battery throttling: the rules themselves cost as above.
+
+**Tests**: `tests/test_awareness_views.py`, 14 tests:
+
+- Each view on a scratch home with an in-memory vault.
+- The wish list quotes NORMAL only, and its check refuses a listing that quotes more.
+- End to end, "what's on my wish list" runs, and its row holds no HIGH words.
+- Each word rule passes its spec's examples and refuses look-alikes ("show me the list", "what
+  is a large language model").
+
+**Full suite** (2026-10-11, on battery): 3,552 passed, 2 failed, 4 skipped (opt-in), 583 s.
+
+- The worktree-only `env.diagnose_error` case, as at the baseline.
+- `test_tool_doc_convert.py::test_without_the_listener_it_falls_back_to_a_cold_start`. It
+  passes alone, in 56 s, a cold LibreOffice start on battery. Nothing here touches
+  `doc.convert`.
