@@ -583,13 +583,14 @@ class TraceStore:
         ``no_capability`` (nothing scored the floor) and ``unavailable`` (a capability fits
         but cannot run here now). Read from ``traces_live``, so imported history and shadow
         runs never count, and from columns already written: the closest capability and its
-        score are what the resolver recorded at the time.
+        score are what the resolver recorded at the time. ``sensitivity`` lets a listing that is
+        itself traced quote only NORMAL requests (``gaps.list``, 2026-10-10).
         """
         rows = (
             self._conn()
             .execute(
                 "SELECT id, ts, raw_text, entry_point, matched_capability, match_score, "
-                "outcome, outcome_reason FROM traces_live "
+                "outcome, outcome_reason, sensitivity FROM traces_live "
                 "WHERE parent_id IS NULL AND outcome IN ('no_capability', 'unavailable') "
                 "AND raw_text IS NOT NULL AND raw_text != '' AND ts >= ? ORDER BY ts",
                 (since,),
@@ -597,6 +598,21 @@ class TraceStore:
             .fetchall()
         )
         return [dict(row) for row in rows]
+
+    def unmet_count(self, since: float = 0.0) -> int:
+        """How many requests ``unmet_requests`` would return: a count, never their words
+        ("what can you do", 2026-10-11)."""
+        row = (
+            self._conn()
+            .execute(
+                "SELECT count(*) FROM traces_live "
+                "WHERE parent_id IS NULL AND outcome IN ('no_capability', 'unavailable') "
+                "AND raw_text IS NOT NULL AND raw_text != '' AND ts >= ?",
+                (since,),
+            )
+            .fetchone()
+        )
+        return int(row[0])
 
     def session_requests(self, session_id: str, limit: int = 10) -> list[dict[str, Any]]:
         """A session's latest requests that dispatched a capability and ran (or were shown as a

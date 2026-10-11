@@ -5,11 +5,15 @@
 // vesper on 127.0.0.1 and nowhere else, where the same local speech-to-text as `vesper voice`
 // hears it. The browser's own speech recognition and speech synthesis are never used: both can
 // send what they hear or say to a cloud service. The microphone is on only while the button is
-// on (the click is the wake word); the conversation turns it off when it goes to sleep. Every
-// request heard is shown with what was heard and asked about on the page before it runs.
+// on, or while "Listen for hey vesper" is ticked (2026-10-10, decision 11: the same wake word as
+// `vesper voice`, heard by the pinned models on the server; the switch is never remembered, so
+// every page load starts with the microphone off). Without the switch, the conversation turns
+// the microphone off when it goes to sleep; with it, it goes back to listening for the wake
+// word. Every request heard is shown with what was heard and asked about before it runs.
 
 const VOICE = { stream: null, context: null, node: null, pending: [], sending: Promise.resolve() };
 const POST_EVERY = 2; // blocks of 80 ms per post: 160 ms, a few posts a second on 127.0.0.1
+const MIC_TITLE = "Talk to vesper (local speech-to-text; the audio never leaves this machine)";
 
 function wireVoice() {
   const mic = $("mic");
@@ -18,20 +22,32 @@ function wireVoice() {
     return;
   }
   mic.hidden = false;
-  mic.title = "Talk to vesper (local speech-to-text; the audio never leaves this machine)";
+  mic.title = MIC_TITLE;
   if (mic.dataset.wired) return;
   mic.dataset.wired = "1";
   mic.addEventListener("click", async () => {
     if (state.voice === "listening" || state.voice === "loading") {
-      await call("/api/voice/stop", {});
+      await call("/api/voice/stop", {}); // the microphone off, the switch with it
       stopCapture();
       return;
     }
+    // Off: a conversation, awake at once. Listening for the wake word: wake it now.
     const reply = await call("/api/voice/start", {});
     if (!reply.ok) toast("Voice", reply.body.error || `status ${reply.status}`);
   });
   $("opt-speak").addEventListener("change", (event) => {
     call("/api/voice/speak", { on: event.target.checked });
+  });
+  const wake = $("opt-wake");
+  $("opt-wake-row").hidden = !state.info.wake;
+  wake.checked = false; // never remembered: every load starts with the microphone off
+  wake.addEventListener("change", async () => {
+    const reply = await call("/api/voice/wake", { on: wake.checked });
+    if (!reply.ok) {
+      wake.checked = false;
+      toast("Wake word", reply.body.error || `status ${reply.status}`);
+    }
+    if (!wake.checked) stopCapture();
   });
 }
 
@@ -40,12 +56,15 @@ HANDLERS.voice = (event) => {
   const mic = $("mic");
   mic.setAttribute("aria-pressed", String(event.state === "listening"));
   mic.classList.toggle("loading", event.state === "loading");
-  if (event.state === "listening") capture();
+  mic.classList.toggle("standby", event.state === "standby");
+  mic.title = event.state === "standby" ? "Listening for “hey vesper” (click to wake it now)" : MIC_TITLE;
+  if (event.state === "listening" || event.state === "standby") capture();
   if (event.state === "off") {
     stopCapture();
+    $("opt-wake").checked = false;
     if (event.detail) toast("Voice stopped", event.detail);
   }
-  if (window.vesperSky) window.vesperSky.energy(event.state === "listening" ? 0.5 : 0);
+  if (window.vesperSky) window.vesperSky.energy(event.state === "listening" ? 0.5 : event.state === "standby" ? 0.15 : 0);
 };
 
 HANDLERS.heard = (event) => {

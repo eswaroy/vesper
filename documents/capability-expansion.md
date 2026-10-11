@@ -653,3 +653,119 @@ owner's own files and past conversations: those words must never be sent to a se
 - **Measured live (AC).** Ten searches went through the executor, 3 s apart: 10 of 10
   verified, five results each. p50 was 2,143 ms and the slowest 3,409 ms, and each cost one
   of the free plan's 1,000 credits.
+
+## The owner's awareness request: trigger control, self-knowledge, the views in words (2026-10-10)
+
+*The owner's written request of 2026-10-10 (branch `voice-and-awareness`, from `origin/main` at
+`a05b99e`; handover `documents/voice-and-awareness-state-of-the-build.md`), its third part.
+Written before any of its code. Like the pieces above: capabilities the owner asked for by name,
+each with its spec, handler, verifier, tests, golden entries and a measurement.*
+
+**Trigger control in words.** Today `vesper triggers pause | resume | enable | disable | promote
+| demote` are terminal commands only, and nothing in the registry reaches them: "pause my
+triggers" said or typed scored `reminders.list` at 0.711 and asked which reminder capability was
+meant. They become ACTIONs through the ordinary resolver (invariant 4: one contract for
+everything executable): `triggers.pause` and `triggers.resume` (the kill switch, the
+`data/triggers/PAUSED` file), `triggers.enable` and `triggers.disable` (one trigger),
+`triggers.promote` and `triggers.demote` (one step on NOTIFY_ONLY, CONFIRM, AUTO). Each writes only
+vesper's own trigger state, never a person's file, and is reversed by its opposite, as
+`app.forget` and `app.allow` are; each is an ACTION because what it changes acts later, unattended,
+on the person's files.
+
+- **CONFIRM at least, every time.** The terminal commands ask nothing, so this is never easier
+  than typing them; the deferred table of `documents/ui-frontend-decision.md` ("enabling must
+  never get easier by accident") stays true: a request in words always meets the gate.
+- **Promotion is the one place to be careful.** `triggers.promote` enforces **the same
+  earned-promotion criteria the CLI does, from one shared function** (10 firings at the current
+  level in 30 days, none failed, declined or undone; `vesper triggers promote`'s own rule, moved
+  where both can call it), and the same AUTO refusal for an IRREVERSIBLE or ALWAYS_CONFIRM
+  capability, which the bus checks again at every firing. Not yet earned is a refusal in the plan
+  that says what is missing ("3 more firings at NOTIFY_ONLY"), never a shortcut. **The owner's
+  answer (2026-10-10): a promotion is confirmed by a typed yes only**: `triggers.promote` is
+  ALWAYS_CONFIRM, so a spoken yes never promotes (the gate's `not_by_voice`); demoting, pausing,
+  enabling and disabling stay CONFIRM, and a spoken yes is enough for those.
+- **A folder is never guessed.** A watched-folder trigger is enabled on the folder the words
+  name (an existing folder, absolute, through the watcher's own refusals), on the folder
+  already recorded for it, or not at all: the plan says which folder and asks.
+
+**As built (2026-10-10):** `capabilities/actions/triggers.py` (the six ACTIONs: a plan whose
+changes carry their own `undo` sentence, so the gate never promises `vesper undo` for them),
+`triggers/promotion.py` (the rule, now also `vesper triggers promote`'s), `triggers/named.py`
+(which trigger the words name: the id's own words, the word "trigger" required, two as likely a
+question), `triggers/listing.py` (the rows the page's Triggers view and `triggers.list` share),
+`triggers/watchers.folder_for` (the folder rule, now also the CLI's), checks
+`trigger_state_as_planned` and `trigger_listing_holds` (each reads the store back). Measured
+through the Executor on AC, 30 runs: pause and resume 5-6 ms, enable, disable, promote and demote
+21-36 ms p95, the listing 54/67 ms; the first promotion in a process also reads every capability
+spec once (~0.5 s). Live on a scratch home, dry runs: each request reached its capability, the
+gate showed the change and how to take it back in words, and "automate the downloads trigger"
+was refused in the plan: "0 firing(s) at NOTIFY_ONLY in 30 days; 10 are needed to judge it (10
+more)". Golden v36: trg-01..09 and neg-200..204.
+
+**Self-knowledge.** "What can you do" (`core/interpreter.capability_summary`, a rule since
+2026-10-03) is extended, not replaced: the count read from the registry at the time of asking,
+never a number from a document; the triggers and their states; and what each view holds. It
+quotes no request of the owner's (the wish list is counted, not read out).
+
+**As built (2026-10-11):** the rule had sat behind stage 7's conditions for a model. So a typed
+"what are your capabilities" that nothing came near went to a model's guess, and offline or with
+no model the request was never answered. It now runs before stage 7 wherever it is asked
+(`orchestrator._what_it_can_do`). The answer keeps its first sentence and adds:
+
+- every category in the table's order (23 of 66 offerable capabilities had none);
+- the views that are registered, with how to ask for one;
+- the counts read now (`interpreter.state_now`): the wish list's size (`TraceStore.unmet_count`,
+  never the words), active jobs, the triggers with how many are enabled and whether the kill
+  switch is on, and the models available, with keys by name.
+
+A count that cannot be read is left out. The answer cache never serves a reply a rule wrote.
+Measured on battery: ~60 ms warm, ~0.3 s the first time in a session.
+
+**The views in words.** The informational colon commands get a thin TOOL each, calling the very
+function the colon command calls, so "what's on my wish list", "what jobs are running", "give me
+my briefing" and "which models can you use" dispatch through the resolver: `gaps.list`,
+`jobs.list`, `briefing.give`, `models.list`, and `triggers.list` for "what triggers do I have".
+The colon commands stay as they are (same function, no new logic). **What a listing may quote**:
+a TOOL's result is stored in its request's trace row, so the wish list quotes only requests rated
+NORMAL; one rated HIGH or CRITICAL is counted, never copied into a row whose retention would
+outlive it.
+
+**As built (2026-10-10):** `capabilities/tools/awareness.py` holds the four handlers. Each calls
+the function its colon command calls: `cli/gaps.build_report`, `JobStore.recent`, `cli/briefing`'s
+gather, render and mark, and `model_registry.selectable`, with keys read by name. Each has a check
+in `verify/checks/awareness.py` that reads the result back. `TraceStore.unmet_requests` now
+returns each row's sensitivity.
+
+**Each view needs words that ask for it**, a rule in `core/parameters._ASKED_READERS`:
+
+- `gaps.list`: "wish list" or "couldn't/can't do".
+- `briefing.give`: words asking what happened.
+- `models.list`: words asking which models vesper has or uses.
+- `triggers.list` 1.1.0: "trigger" or "automation".
+
+The rules came from a replay of the owner's store, counts and capability ids only. Meaning alone
+had sent questions about choosing a model for a task, and a request for the owner's reminders, to
+these views. With the rules, against the branch's base, 0 of 4,274 replayed decisions change.
+
+Measured through the Executor on AC, p50/p95:
+
+- `gaps.list`: 516/569 ms, mostly the local embedder that groups by meaning.
+- `jobs.list`: 7/9 ms.
+- `briefing.give`: 25/33 ms.
+- `models.list`: 3/3 ms.
+
+Golden v37 adds awr-01..08 and neg-205..208.
+
+**Undo, last and with care.** Measured before anything was built: no session cue covers "undo
+that", which scored `reminders.cancel` at 0.708 and "undo my last change" at 0.749 (both asked,
+neither ran). A wrongly dispatched undo is a real mutation; what is built for it, if anything, is
+decided after the rest, with its own measurement.
+
+**Decided (2026-10-11): nothing undoes by words for now.** In the owner's 544 live requests, none
+asked vesper in words to undo its own work. The owner typed `vesper undo` 10 times. The one
+spoken "undo" clicked an application's own Undo button through the screen route, and it worked;
+a vesper "undo that" would compete with it. `vesper undo`, `:undo` and the page's Undo view
+remain the way. A typed undo request lands on the wish list, so demand would show there. The
+probe also found `triggers.pause`/`.resume` dispatching "pause everything" and "turn everything
+back on" without the word "trigger". Both now need it (1.1.0), and golden v38 holds those
+phrasings (neg-209..214).

@@ -51,6 +51,16 @@ HINTS: dict[str, str] = {
     "email_brief_in_request": (
         'that it is an email, and what about: "write an email to the team about friday"'
     ),
+    # voice-and-awareness (2026-10-11): trigger control and the views in words.
+    "trigger_in_request": (
+        'which trigger, by its name, and the word "trigger": "the downloads trigger"'
+    ),
+    "trigger_words_in_request": 'the word "trigger": "pause my triggers"',
+    "own_models_in_request": 'that it is about my own models: "which models can you use"',
+    "briefing_in_request": (
+        'that you want your briefing: "give me my briefing" or "what did I miss"'
+    ),
+    "wishes_in_request": 'that you mean the wish list: "what\'s on my wish list"',
 }
 
 # The subject a capability family is about, as a denial would name it ("I cannot send emails
@@ -72,6 +82,15 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "ui": r"\b(?:click\w*|press\w*|type|typing)\b",
         "memory": r"\b(?:remember\w*|facts?|preferences?)\b",
         "doc": r"\b(?:word\s+documents?|docx)\b",
+        # voice-and-awareness (2026-10-11). Narrow on purpose: "migraine triggers", "train a
+        # model" or "software updates" in a denial must never bring back vesper's own views.
+        # A miss is better than a wrong answer: "your triggers" can be a migraine's, "your
+        # models" the person's own, "updates" a program's.
+        "triggers": r"\b(?:ambient|vesper'?s)\s+triggers?\b",
+        "models": r"\b(?:(?:which|what)\s+(?:ai\s+)?models\s+(?:i|you)\s+(?:can\s+)?"
+        r"(?:use|have|run)|my\s+(?:own\s+)?(?:ai\s+)?models)\b",  # fmt: skip
+        "briefing": r"\b(?:briefings?|brief\s+(?:me|you))\b",
+        "gaps": r"\bwish\s*-?\s*list\b",
     }.items()
 }
 

@@ -138,6 +138,15 @@ def never_the_owners_alert_setting(monkeypatch, tmp_path):
     monkeypatch.setattr(alarms, "settings_path", lambda: tmp_path / "alerts.json")
 
 
+@pytest.fixture(autouse=True)
+def never_the_owners_triggers(monkeypatch, tmp_path):
+    """The owner's trigger state and kill switch (data/triggers/) are never read or written by a
+    test (2026-10-10: requests in words can now change them); a default store is a scratch one."""
+    from vesper.triggers import store
+
+    monkeypatch.setattr(store, "default_triggers_dir", lambda: tmp_path / "triggers")
+
+
 @pytest.fixture
 def db_path(tmp_path):
     return tmp_path / "traces.sqlite"

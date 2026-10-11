@@ -331,12 +331,15 @@ def run_in_session(
     entry_point: str | None = None,
     offline: bool | None = None,
     model: str | None = None,
+    heard: dict[str, Any] | None = None,
 ) -> Any:
     """Hand one request to the request path with a loaded session's parts.
 
     ``entry_point`` overrides the session's own: the tray serves the hotkey window and voice
     from one session. ``model`` is the web page's pick of the model that answers (an ``id`` from
     ``core/model_registry.selectable``; ``ui`` and ``ui_voice`` only; None is the ladder).
+    ``heard`` is how a spoken request's words were cut from the sound (``voice.Endpoint``,
+    numbers only), recorded in its trace.
 
     The one-shot command and the interactive shell both come through here, so a request
     means the same thing whichever way it arrived. A question no tool answers goes to a
@@ -377,6 +380,7 @@ def run_in_session(
         facts=getattr(session, "facts", None),
         conversations=getattr(session, "conversations", None),
         model=model,
+        heard=heard,
     )
 
 

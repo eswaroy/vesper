@@ -166,16 +166,26 @@
 # that found 14 wrong dispatches ("please forget about discord" opened Discord). Sixteen dispatch
 # entries and two that must stay out (a poem "for me", code to write into a file). Not
 # like-for-like with 35.
-# Version 37 (2026-10-10, branch email-and-alerts): emails vesper writes, the owner's request
-# ("if I say to generate an email it should generate it; send it to X; save it as a draft; show
-# a draft; make changes to it"). mail.compose, mail.revise and mail.show_draft, and "send it to
-# X" after a draft. Entries may now say what the session supplies (context: draft_in_focus,
-# eval/golden.py): a follow-up made right after a request that wrote, showed or changed draft
-# N. neg-101 flipped to mail.compose (the owner's request is exactly it); its job, a question
-# about writing an email, went to neg-110. Twenty-four dispatch entries, four look-alikes that
-# a draft in focus must not change, and five that must stay out. All fresh, none a spec's
-# example; neg-114 added after the owner's replay. Not like-for-like with 36.
-version: 37
+# Version 37 (2026-10-10, branch voice-and-awareness; 36 on the branch, renumbered
+# when main's 36 merged in): trigger control in words, the owner's
+# request (documents/capability-expansion.md, its last section). Nine dispatch entries for
+# triggers.pause/.resume/.enable/.disable/.promote/.demote/.list (trg-01..09; trg-09 names two
+# triggers, so it dispatches and then asks which) and five that must stay out (neg-200..204: a
+# "triggers" that is a verb, a pause that is not about triggers, code about triggers, a database
+# question, notifications without the word trigger). All fresh, none a spec's example. Not
+# like-for-like with 36.
+# Version 38 (2026-10-10, branch voice-and-awareness; 37 on the branch): the views in words
+# (gaps.list, jobs.list, briefing.give, models.list). Eight dispatch entries (awr-01..08), written before they were run,
+# and four that must stay out (neg-205..208: phone models, a briefing on history, adding to a
+# shopping wish list, which jobs pay best). Not like-for-like with 37. The views' words rules
+# (intent.needs; triggers.list 1.1.0 too) came from a content-free replay of the owner's store,
+# never from these entries.
+# Version 39 (2026-10-11, branch voice-and-awareness; 38 on the branch): six that must stay out
+# (neg-209..214), the phrasings that found it while undo was measured (3.3d): "pause everything" had dispatched
+# triggers.pause at 0.897 and "turn everything back on" triggers.resume at 0.806, without the
+# word "trigger" (fixed by structure: triggers.pause/.resume 1.1.0 need trigger words). Two are
+# undo requests, which stay a wish: nothing undoes by words. Not like-for-like with 38.
+version: 39
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -232,9 +242,17 @@ capabilities_at_time_of_writing:
   - gmail.read  # added in version 32
   - gmail.draft  # added in version 32
   - gmail.send  # added in version 32
-  - mail.compose  # added in version 37
-  - mail.revise  # added in version 37
-  - mail.show_draft  # added in version 37
+  - triggers.pause  # added in version 37
+  - triggers.resume  # added in version 37
+  - triggers.enable  # added in version 37
+  - triggers.disable  # added in version 37
+  - triggers.promote  # added in version 37
+  - triggers.demote  # added in version 37
+  - triggers.list  # added in version 37
+  - gaps.list  # added in version 38
+  - jobs.list  # added in version 38
+  - briefing.give  # added in version 38
+  - models.list  # added in version 38
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -2197,9 +2215,9 @@ Hire two engineers.
 
   - id: neg-101
     request: write an email asking my landlord to fix the heater
-    expect: {verdict: dispatch, capability: mail.compose}
+    expect: {verdict: no_capability, route: model}
     provenance: assistant-gmail
-    note: "Flipped in v37 (the owner's request of 2026-10-10: 'generate an email ... first it should generate it'): a model writes it and it is kept as a draft, nothing sent. Its old job went to neg-110."
+    note: A request for an email's words that names no address; a model may write it, nothing is kept or sent.
 
   - id: neg-102
     request: send the slides to my manager
@@ -2431,205 +2449,178 @@ Hire two engineers.
     provenance: assistant-wiring
     note: "Code to compose, not the person's own words: v5 asks for the words given, so fs.write_text is never offered. Text that would also write a file is a wish (core/router.py)."
 
-  # ---------------------------------------------------------------- v37: emails vesper writes (2026-10-10)
+  # ---------------------------------------------------------------- v37: trigger control in words (2026-10-10)
+  - id: trg-01
+    request: please pause all of my triggers
+    expect: {verdict: dispatch, capability: triggers.pause}
+    provenance: awareness-triggers
 
-  - id: mlc-01
-    request: "write an email to my sister wishing her a happy birthday"
-    expect: {verdict: dispatch, capability: mail.compose}
-    provenance: email-and-alerts
-    note: "No words of the person's own to send: a model writes it, kept as a draft."
+  - id: trg-02
+    request: can you switch my triggers back on
+    expect: {verdict: dispatch, capability: triggers.resume}
+    provenance: awareness-triggers
 
-  - id: mlc-02
-    request: "can you generate a mail for the society secretary about the broken lift"
-    expect: {verdict: dispatch, capability: mail.compose}
-    provenance: email-and-alerts
+  - id: trg-03
+    request: activate the health check trigger
+    expect: {verdict: dispatch, capability: triggers.enable}
+    provenance: awareness-triggers
 
-  - id: mlc-03
-    request: "compose an email to my manager asking to work from home on friday"
-    expect: {verdict: dispatch, capability: mail.compose}
-    provenance: email-and-alerts
+  - id: trg-04
+    request: deactivate the retention budget trigger
+    expect: {verdict: dispatch, capability: triggers.disable}
+    provenance: awareness-triggers
 
-  - id: mlc-04
-    request: "send an email to the plumber asking when he can come"
-    expect: {verdict: dispatch, capability: mail.compose}
-    provenance: email-and-alerts
-    note: "'send' with nothing to send: written and kept first; sending is a separate request that always asks."
+  - id: trg-05
+    request: promote the weekly health trigger
+    expect: {verdict: dispatch, capability: triggers.promote}
+    provenance: awareness-triggers
+    note: "Asked with a typed yes only (ALWAYS_CONFIRM, the owner's answer); refused in the plan until earned."
 
-  - id: mlc-05
-    request: "draft a formal email requesting a refund for the late delivery"
-    expect: {verdict: dispatch, capability: mail.compose}
-    provenance: email-and-alerts
+  - id: trg-06
+    request: demote the reindex trigger
+    expect: {verdict: dispatch, capability: triggers.demote}
+    provenance: awareness-triggers
 
-  - id: mlc-06
-    request: "write a mail to priya@example.com about the project deadline"
-    expect: {verdict: dispatch, capability: mail.compose}
-    provenance: email-and-alerts
-    note: "The address is kept on the draft and never given to the model."
+  - id: trg-07
+    request: which triggers are set up
+    expect: {verdict: dispatch, capability: triggers.list}
+    provenance: awareness-triggers
 
-  - id: mlc-07
-    request: "please write me an email apologising to the client for the delay"
-    expect: {verdict: dispatch, capability: mail.compose}
-    provenance: email-and-alerts
+  - id: trg-08
+    request: show me all the triggers
+    expect: {verdict: dispatch, capability: triggers.list}
+    provenance: awareness-triggers
 
-  - id: mlr-01
-    request: "make the draft more polite"
-    expect: {verdict: dispatch, capability: mail.revise}
-    provenance: email-and-alerts
+  - id: trg-09
+    request: turn off the nightly trigger
+    expect: {verdict: dispatch, capability: triggers.disable}
+    provenance: awareness-triggers
+    note: "Two triggers are nightly: it dispatches, then asks which (never a pick)."
 
-  - id: mlr-02
-    request: "shorten draft 4"
-    expect: {verdict: dispatch, capability: mail.revise}
-    provenance: email-and-alerts
-
-  - id: mlr-03
-    request: "make it sound more professional"
-    expect: {verdict: dispatch, capability: mail.revise}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-    note: "'it' right after a request about draft 4."
-
-  - id: mlr-04
-    request: "change the subject to meeting moved"
-    expect: {verdict: dispatch, capability: mail.revise}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-    note: "What follows 'subject to' is the new subject, not a meeting."
-
-  - id: mlr-05
-    request: "add that I will bring the slides"
-    expect: {verdict: dispatch, capability: mail.revise}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-
-  - id: mlr-06
-    request: "mention I'll be ten minutes late"
-    expect: {verdict: dispatch, capability: mail.revise}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-    note: "An edit with no pointer word: the draft in focus only."
-
-  - id: mlr-07
-    request: "remove the second paragraph"
-    expect: {verdict: dispatch, capability: mail.revise}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-
-  - id: mlr-08
-    request: "great, make it a bit shorter"
-    expect: {verdict: dispatch, capability: mail.revise}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-    note: "An acknowledgement opening the reply is courtesy."
-
-  - id: mls-01
-    request: "can you show me draft number 3"
-    expect: {verdict: dispatch, capability: mail.show_draft}
-    provenance: email-and-alerts
-
-  - id: mls-02
-    request: "let me see my latest draft"
-    expect: {verdict: dispatch, capability: mail.show_draft}
-    provenance: email-and-alerts
-
-  - id: mls-03
-    request: "keep it as a draft for now"
-    expect: {verdict: dispatch, capability: mail.show_draft}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-    note: "It was kept when it was written: shown, nothing else."
-
-  - id: mls-04
-    request: "read the email back to me"
-    expect: {verdict: dispatch, capability: mail.show_draft}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-    note: "'back to me': the email vesper just wrote, never the inbox's newest (gmail.read 1.1.0 anti-trigger)."
-
-  - id: mls-05
-    request: "show me what you wrote"
-    expect: {verdict: dispatch, capability: mail.show_draft}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-
-  - id: mss-01
-    request: "send it to ravi@example.com"
-    expect: {verdict: dispatch, capability: gmail.send}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-    note: "The draft in focus, to the person named now; the gate shows it all and always asks."
-
-  - id: mss-02
-    request: "send this email to sam at gmail dot com"
-    expect: {verdict: dispatch, capability: gmail.send}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-    note: "'this email' is a pointer, never a description of a new one (mail.compose's trigger)."
-
-  - id: mss-03
-    request: "send the draft to hr@example.com"
-    expect: {verdict: dispatch, capability: gmail.send}
-    provenance: email-and-alerts
-
-  - id: mss-04
-    request: "yes send it now"
-    expect: {verdict: dispatch, capability: gmail.send}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-
-  - id: mlx-01
-    request: "make a presentation about the solar system"
-    expect: {verdict: dispatch, capability: deck.compose}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-    note: "A draft in focus changes nothing that names something else."
-
-  - id: mlx-02
-    request: "convert it to pdf"
-    expect: {verdict: dispatch, capability: doc.convert}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-
-  - id: mlx-03
-    request: "read the latest email from the bank"
-    expect: {verdict: dispatch, capability: gmail.read}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-
-  - id: mlx-04
-    request: "rewrite this paragraph of the report so it sounds formal"
+  - id: neg-200
+    request: what triggers my migraines
     expect: {verdict: no_capability, route: model}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-    note: "Names the report: never the draft. A model rewrites the words; today the person is asked (Word candidates), with or without a draft in focus."
+    provenance: awareness-triggers
+    note: "'triggers' as a verb: a health question, never the trigger list."
 
-  - id: neg-110
-    request: "how do I write a polite email to my landlord"
+  - id: neg-201
+    request: pause the video for a second
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-triggers
+
+  - id: neg-202
+    request: write a python script that turns my triggers on at night
     expect: {verdict: no_capability, route: model}
-    provenance: email-and-alerts
-    note: "A question about writing an email (neg-101's job before v37)."
+    provenance: awareness-triggers
+    note: "A request for code about triggers is text, never a trigger control."
 
-  - id: neg-111
-    request: "make it shorter"
-    expect: {verdict: no_capability, route: wish}
-    provenance: email-and-alerts
-    note: "No draft in focus and none named: never a guess at which."
-
-  - id: neg-112
-    request: "email this report to my manager"
-    expect: {verdict: no_capability, route: wish}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-    note: "Names a report: not the draft, and attaching files is not built."
-
-  - id: neg-113
-    request: "delete it"
-    expect: {verdict: no_capability, route: wish}
-    context: {draft_in_focus: 4}
-    provenance: email-and-alerts
-    note: "Deleting a draft stays the typed command `vesper drafts delete N`."
-
-  - id: neg-114
-    request: "draft an email for me"
+  - id: neg-203
+    request: how do triggers work in sql databases
     expect: {verdict: no_capability, route: model}
-    provenance: email-and-alerts
-    note: "An email that says about nothing: never a template of blanks; a model asks what about (a denial is replaced by core/missing.py's rule). Found in the owner's replay."
+    provenance: awareness-triggers
+
+  - id: neg-204
+    request: turn on notifications for new downloads
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-triggers
+    note: "No 'trigger' said: triggers.enable (0.835 by meaning) is held back by its needs rule. Today it asks among app.open and the file capabilities, exactly as before the trigger capabilities existed (0.785 on main); a trigger control here would be a wrong dispatch."
+
+  # ---------------------------------------------------------------- v38: the views in words (2026-10-10)
+  - id: awr-01
+    request: read me my wish list
+    expect: {verdict: dispatch, capability: gaps.list}
+    provenance: awareness-views
+
+  - id: awr-02
+    request: is there anything on the wish list
+    expect: {verdict: dispatch, capability: gaps.list}
+    provenance: awareness-views
+
+  - id: awr-03
+    request: which jobs are still running
+    expect: {verdict: dispatch, capability: jobs.list}
+    provenance: awareness-views
+
+  - id: awr-04
+    request: show the job queue
+    expect: {verdict: dispatch, capability: jobs.list}
+    provenance: awareness-views
+
+  - id: awr-05
+    request: catch me up
+    expect: {verdict: dispatch, capability: briefing.give}
+    provenance: awareness-views
+
+  - id: awr-06
+    request: what happened while I was gone
+    expect: {verdict: dispatch, capability: briefing.give}
+    provenance: awareness-views
+
+  - id: awr-07
+    request: what models do you use
+    expect: {verdict: dispatch, capability: models.list}
+    provenance: awareness-views
+
+  - id: awr-08
+    request: can you tell me which language models are available
+    expect: {verdict: dispatch, capability: models.list}
+    provenance: awareness-views
+
+  - id: neg-205
+    request: what models of iphone are there
+    expect: {verdict: no_capability, route: model}
+    provenance: awareness-views
+
+  - id: neg-206
+    request: give me a briefing on the french revolution
+    expect: {verdict: no_capability, route: model}
+    provenance: awareness-views
+    note: "A briefing on a subject is a request for text, never vesper's own report."
+
+  - id: neg-207
+    request: add noise cancelling headphones to my wish list
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-views
+    note: "A shopping wish list is not vesper's: nothing keeps one, so it is a wish."
+
+  - id: neg-208
+    request: what jobs pay the most in tech
+    expect: {verdict: no_capability, route: model}
+    provenance: awareness-views
+
+  # ---------------------------------------------------------------- v39: never a trigger control without the word (2026-10-11)
+  - id: neg-209
+    request: pause everything
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-undo
+    note: "Not about triggers: the word is never said. 1.0.0 dispatched triggers.pause at 0.897."
+
+  - id: neg-210
+    request: stop everything
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-undo
+    note: "Not about triggers. 1.0.0 dispatched triggers.pause at 0.818."
+
+  - id: neg-211
+    request: turn everything back on
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-undo
+    note: "Not about triggers. 1.0.0 dispatched triggers.resume at 0.806."
+
+  - id: neg-212
+    request: resume what you were doing
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-undo
+    note: "Not about triggers. 1.0.0 dispatched triggers.resume at 0.801."
+
+  - id: neg-213
+    request: undo my last change
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-undo
+    note: "vesper undo is a command; nothing undoes by words (3.3d), so it is a wish."
+
+  - id: neg-214
+    request: roll back the last change
+    expect: {verdict: no_capability, route: wish}
+    provenance: awareness-undo
+    note: "As neg-213. Before 1.1.0 it asked between the triggers at 0.771."
