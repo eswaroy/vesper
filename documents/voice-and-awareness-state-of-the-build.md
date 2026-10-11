@@ -18,8 +18,8 @@ before its code).*
 | (merge) `origin/main` at `4cfb4e8`: reminder phrasing, golden v35 | done | `8f8d475` |
 | 3.3a Trigger control in words | done | `74d638e` |
 | 3.3b The views in words | done | `e2ca415` |
-| 3.3c "What can you do": a rule wherever it is asked, with the counts read now | done | (this commit) |
-| 3.3d Undo | next | |
+| 3.3c "What can you do": a rule wherever it is asked, with the counts read now | done | `083e6f8` |
+| 3.3d Undo in words: measured, nothing built | decided | (this commit) |
 
 ## 2. Baseline, before any code (2026-10-10, on battery)
 
@@ -398,3 +398,64 @@ in the golden set's path.
 
 The earlier `doc.convert` cold-start failure is explained too: the other session's suite shared
 `tools/libreoffice`. The two sessions now tell each other before a full run.
+
+### 4.6 Undo in words (3.3d, 2026-10-11): measured, nothing built
+
+The brief asked for this last and with care. A wrongly dispatched undo reverses real changes.
+
+**Measured** (on the branch's code, and on the owner's store with counts and ids only):
+
+- **The session layer does not cover "undo that".** Its cues are references to a file ("it",
+  "that file", "the pdf") and "do it again" (`core/session._REPEAT`); none is about undoing.
+- **Before this branch, "undo that" scored `reminders.cancel` at 0.708, and "undo my last change"
+  0.749.** Both are below the floor: nothing runs, and a typed one is noted on the wish list.
+  On this branch, before the fix below, the closest was `triggers.resume` (0.668 and 0.739).
+- **In the owner's 544 live requests, none asked vesper in words to undo its own work.**
+  - The owner used the `vesper undo` command 10 times: 7 undone, 1 declined, 2 from before
+    outcomes were recorded.
+  - One spoken request on the page held the word "undo". It was the fourth of five words, and it
+    went through the screen route (`ui.act`) to click an application's own Undo button. The owner
+    approved it at the gate. That is an undo inside an application, not vesper's, and it worked.
+  - The imported history has 3 rows with undo words, all about other things.
+
+**Decided: build nothing that undoes by words now.**
+
+- There is no demand in the owner's own use.
+- An "undo that" capability would compete with the in-application undo that does work by voice.
+- `vesper undo`, `:undo [N]` and the page's Undo view already show what the last request changed
+  and ask before taking it back.
+- **What would change this:** requests in words to undo vesper's work. A typed one lands on the
+  wish list (`vesper gaps`, and now "what's on my wish list"), so the evidence collects itself.
+  Anything built then starts with a plan and the gate (CONFIRM, never AUTO), and with the
+  session's last request read from the trace store, never guessed.
+
+**Found on the way, and fixed: the kill switch without the word "trigger".** I probed 22 undo
+and pause phrasings against the resolver. Five dispatched 3.3a's `triggers.pause` or
+`triggers.resume` though none is about triggers:
+
+| Phrasing | Dispatched to | Score |
+|---|---|---|
+| "pause" | `triggers.pause` | 0.825 |
+| "pause everything" | `triggers.pause` | 0.897 |
+| "stop everything" | `triggers.pause` | 0.818 |
+| "turn everything back on" | `triggers.resume` | 0.806 |
+| "resume what you were doing" | `triggers.resume` | 0.801 |
+
+"Roll back the last change" asked between the two at 0.771. The gate would have asked before
+anything changed, but these were wrong dispatches. The owner's history never held such phrasings,
+so 3.3b's replay could not find them.
+
+- **The fix, by structure.** `triggers.pause` and `triggers.resume` 1.1.0 need the words to say
+  "trigger" or "automation" (`trigger_words_in_request`, as `triggers.list` 1.1.0). Every example
+  still dispatches, and all the phrasings above stay out.
+- **Golden v38** adds them as neg-209..214. Two are undo requests, which stay a wish. Result: 362
+  entries, routing 89.8% (325/362), false dispatch 0.0%, route accuracy 88.1%, the one wrong
+  entry env-08 (worktree only).
+- **Replay.** Against the base, 0 of 4,274 replayed decisions change.
+- **Test.** `tests/test_trigger_control.py` checks that both specs' examples pass the rule and
+  the six phrasings do not.
+
+In a `vesper voice` conversation, "pause", "pause everything" and "stop everything" are control
+phrases (`conversation.control_of`), read before the resolver. "Turn everything back on" and
+"resume what you were doing" are not, so they could reach it by voice as well as typed. Every
+spoken dispatch asks first.

@@ -760,3 +760,12 @@ Golden v37 adds awr-01..08 and neg-205..208.
 that", which scored `reminders.cancel` at 0.708 and "undo my last change" at 0.749 (both asked,
 neither ran). A wrongly dispatched undo is a real mutation; what is built for it, if anything, is
 decided after the rest, with its own measurement.
+
+**Decided (2026-10-11): nothing undoes by words for now.** In the owner's 544 live requests, none
+asked vesper in words to undo its own work. The owner typed `vesper undo` 10 times. The one
+spoken "undo" clicked an application's own Undo button through the screen route, and it worked;
+a vesper "undo that" would compete with it. `vesper undo`, `:undo` and the page's Undo view
+remain the way. A typed undo request lands on the wish list, so demand would show there. The
+probe also found `triggers.pause`/`.resume` dispatching "pause everything" and "turn everything
+back on" without the word "trigger". Both now need it (1.1.0), and golden v38 holds those
+phrasings (neg-209..214).
