@@ -37,7 +37,7 @@ from vesper.safety.undo import UndoJournal
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SPEECH = (np.sin(np.arange(16_000) * 2 * np.pi * 220 / 16_000) * 6000).astype("<i2")  # 1 s, loud
-QUIET = np.zeros(16_000, dtype="<i2")  # 1 s of silence: ends an utterance (0.8 s)
+QUIET = np.zeros(24_000, dtype="<i2")  # 1.5 s of silence: ends an utterance (1 s)
 
 
 @pytest.fixture(autouse=True)
@@ -294,3 +294,136 @@ def test_a_reminder_said_aloud_is_never_heard_back_as_a_request(page):
     say(app, "call the plumber")  # the control: the same audio, said by the person, is heard
     event, _ = until(events, "heard")
     assert event["text"] == "call the plumber" and len(transcriber.heard_samples) == 1
+
+
+# ------------------------------------------------------------------ the wake word (decision 11)
+class SaysWake:
+    """The wake-word models' stand-in: a loud block scores high only while ``saying``."""
+
+    threshold = 0.5
+
+    def __init__(self):
+        self.saying = False
+        self.resets = 0
+
+    def score(self, frame):
+        loud = float(np.sqrt(np.mean(np.asarray(frame, dtype=np.float32) ** 2))) > 1000
+        return 0.9 if self.saying and loud else 0.0
+
+    def reset(self):
+        self.resets += 1
+
+
+def standby(app, events, transcriber, scorer):
+    app.voice = PageVoice(
+        app, transcriber_factory=lambda: transcriber, wake_factory=lambda: scorer,
+        speaker_factory=lambda: pytest.fail("nothing is said aloud by default"),
+    )  # fmt: skip
+    assert app.voice.wake({"on": True})[0] == 202
+    event, _ = until(events, "voice")
+    assert event["state"] == "loading"
+    event, _ = until(events, "voice")
+    assert event["state"] == "standby" and event["wake"] is True
+
+
+def test_the_switch_listens_for_the_wake_word_and_hey_vesper_wakes_it(page):
+    app, events, _ = page
+    scorer = SaysWake()
+    standby(app, events, FakeTranscriber(("Hey Vesper.", 0.95)), scorer)
+    assert app.voice.feed(QUIET.tobytes()[: 2 * FRAME_SAMPLES * 2])[0] == 200  # live, asleep
+    scorer.saying = True
+    say(app, "hey vesper")
+    scorer.saying = False
+    event, _ = until(events, "voice")
+    assert event["state"] == "listening"
+    said, _ = until(events, "said")
+    assert said["text"] == "Yes?" and scorer.resets >= 1
+
+
+def test_talk_while_asleep_that_is_not_for_vesper_wakes_nothing(page):
+    app, events, _ = page
+    scorer = SaysWake()
+    transcriber = FakeTranscriber(("the weather is nice today", 0.9))
+    standby(app, events, transcriber, scorer)
+    say(app, "the weather is nice today")  # a short phrase: spotted, and it is not for vesper
+    assert until_quiet(app, lambda: transcriber.heard_samples)
+    assert app.voice.state == "standby" and not app.voice.microphone.closed
+
+
+def until_quiet(app, condition, timeout=10.0):
+    import time
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if condition():
+            time.sleep(0.2)  # let the conversation act on what it heard
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_going_to_sleep_goes_back_to_the_wake_word_and_the_microphone_stays_live(page):
+    app, events, _ = page
+    scorer = SaysWake()
+    standby(app, events, FakeTranscriber(("Hey Vesper.", 0.95), ("go to sleep", 0.95)), scorer)
+    scorer.saying = True
+    say(app, "hey vesper")
+    scorer.saying = False
+    event, _ = until(events, "voice")
+    assert event["state"] == "listening"
+    say(app, "go to sleep")
+    event, _ = until(events, "voice")
+    assert event["state"] == "standby" and not app.voice.microphone.closed
+    assert app.voice.feed(QUIET.tobytes()[: 2 * FRAME_SAMPLES * 2])[0] == 200
+
+
+def test_the_button_wakes_it_at_once_and_the_switch_off_turns_the_microphone_off(page):
+    app, events, _ = page
+    standby(app, events, FakeTranscriber(), SaysWake())
+    assert app.voice.start() == (200, {"state": "listening"})  # the click wakes it
+    event, _ = until(events, "voice")
+    assert event["state"] == "listening"
+    microphone = app.voice.microphone
+    assert app.voice.wake({"on": False}) == (200, {"state": "off"})
+    event, _ = until(events, "voice")
+    assert event["state"] == "off" and event["wake"] is False and microphone.closed
+    assert app.voice.feed(b"\x00\x00" * FRAME_SAMPLES)[0] == 409
+
+
+def test_turning_the_switch_on_mid_conversation_arms_the_wake_word(page):
+    app, events, _ = page
+    scorer = SaysWake()
+    app.voice = PageVoice(app, transcriber_factory=lambda: FakeTranscriber(("go to sleep", 0.9)),
+                          wake_factory=lambda: scorer)  # fmt: skip
+    assert app.voice.start()[0] == 202
+    until(events, "voice")
+    event, _ = until(events, "voice")
+    assert event["state"] == "listening"
+    assert app.voice.wake({"on": True})[0] == 202
+    assert until_quiet(app, lambda: app.voice.chat is not None and app.voice.chat.wake is scorer)
+    say(app, "go to sleep")
+    event, _ = until(events, "voice")
+    assert event["state"] == "standby" and not app.voice.microphone.closed
+
+
+def test_a_page_that_stops_sending_is_taken_as_gone():
+    microphone = PageMicrophone(stale_s=0.3)
+    assert list(iter(microphone)) == [] and microphone.closed  # no posts: closed, not waiting
+
+
+def test_without_the_wake_word_models_the_switch_says_why_and_nothing_listens(page):
+    app, _, _ = page
+    app.voice = PageVoice(app, transcriber_factory=lambda: FakeTranscriber())
+    status, body = app.voice.wake({"on": True})  # VESPER_HOME is a scratch folder: no models
+    assert status == 409 and "wake word is not set up" in body["error"]
+    assert app.voice.state == "off" and app.voice.microphone is None
+    assert app.voice.wake({"on": "yes"})[0] == 400
+
+
+def test_the_switch_is_never_remembered_and_starts_off():
+    voice = (STATIC / "voice.js").read_text(encoding="utf-8")
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert '"/api/voice/wake"' in voice and "wake.checked = false" in voice
+    assert "localStorage" not in voice and "sessionStorage" not in voice
+    switch = page[page.index('id="opt-wake"') - 40 : page.index('id="opt-wake"') + 20]
+    assert "checked" not in switch.replace('id="opt-wake"', "")

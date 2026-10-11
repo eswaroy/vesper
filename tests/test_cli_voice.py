@@ -61,7 +61,8 @@ def wired(monkeypatch):
         def close(self):
             self.closed = True
 
-    def run_in_session(session, step, *, confirm, disambiguator, entry_point):
+    def run_in_session(session, step, *, confirm, disambiguator, entry_point, heard):
+        assert heard["speech_ms"] > 0 and heard["held"] == 0  # how it was heard, for the trace
         ran.append((step, entry_point))
         if len(ran) == 3:
             done.set()

@@ -1,0 +1,87 @@
+# gaps.list — the wish list in words: what was asked for that vesper cannot do yet (2026-10-10, the
+# owner's request; documents/capability-expansion.md, its last section). Before it, "what's on my
+# wish list" dispatched reminders.list at 0.812 and read out the reminders instead. The
+# same grouping `:gaps` and `vesper gaps` make (cli/gaps.build_report: by meaning, locally). Its
+# result is stored in its request's row, so it quotes only requests rated NORMAL and counts the
+# rest ("vesper gaps" at a terminal shows them).
+id: gaps.list
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  # "could not do", never "cannot": core/missing.reply quotes this when it replaces a model's denial.
+  description: Show my wish list, the things I asked vesper for that it could not do, grouped
+  # Only words about the wish list or what vesper could not do (wishes_in_request): replayed on
+  # the owner's real requests, a four-word request for their reminders scored here first.
+  needs: [asked]
+  examples:
+    - what's on my wish list
+    - show me my wish list
+    - what have I asked for that you can't do yet
+    - list the things you couldn't do for me
+    - what's still on the wish list
+    - which of my requests could you not handle
+  anti_examples:
+    - what are my reminders
+    - what can you do
+    - make a wish list for my birthday
+    - add a game to my wish list
+    - what's on my calendar today
+    - what did I ask you yesterday
+    - what jobs are running
+  triggers:
+    - regex: '(?i)^\s*(?:so\s+|okay\s+)?(?:what(?:''s|\s+is)\s+(?:still\s+)?on|show(?:\s+me)?|list|read(?:\s+me)?|open)\s+(?:my|the|your)\s+wish\s*list\s*[?.!]*\s*$'
+  anti_triggers:
+    # Making or changing a list of wishes (a birthday list, a shop's list) is never vesper's own.
+    - regex: '(?i)\b(?:add|make|create|write|put|remove|delete|buy|birthday|christmas|amazon)\b'
+
+input_schema:
+  type: object
+  properties:
+    request:
+      type: string
+      source: request_text  # nothing to fill in: the whole wish list
+      default: ""
+    asked:
+      type: string
+      source: wishes_in_request  # the words that ask for the wish list
+      default: ""
+
+output_schema:
+  type: object
+  required: [said, wishes, groups, requests, withheld]
+  properties:
+    said: {type: string, display: paragraph}
+    wishes: {type: array, display: statements}
+    groups: {type: integer, display: hidden}
+    requests: {type: integer, display: hidden}
+    withheld: {type: integer, display: hidden}
+
+side_effects: FILESYSTEM_READ  # the trace store, read; nothing written but this request's own row
+reversible: true
+confirmation: AUTO
+requires_network: false
+
+# Measured 2026-10-10 through the Executor (handler and checks), 30 runs after 3 warm-up, on a
+# scratch trace store of 40 unmet requests, on AC, rounded up to whole milliseconds. Nearly all
+# of it is loading the local embedder to group by meaning, as :gaps does (not cached here: the
+# session holds one copy already, and a listing is occasional).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 516
+  latency_ms_p95: 569
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - wishes_listing_holds
+
+smoke_test:
+  skip: it reads and quotes the owner's own unmet requests, which differ on every machine and are not for a health report; the tests use scratch stores
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.awareness:list_wishes
+  sandbox: false  # reads vesper's own trace store directly
+  timeout_s: 60

@@ -170,26 +170,73 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("gh.", "hf.", "web."), "GitHub, Hugging Face and the web"),
     (("corpus.",), "answering from your own files"),
     (("calendar.",), "reading your calendar"),
+    # 2026-10-11 (3.3c): 23 of 66 offerable capabilities were in no category, so the sentence
+    # never named them.
+    (("gcal.",), "your Google Calendar"),
+    (("gmail.",), "your Gmail (a send always asks first)"),
+    (("reminders.",), "reminders"),
     (("memory.",), "remembering what you tell me to"),
     (("image.",), "questions about a picture"),
-    (("social.",), "posting online, always with your say-so first"),
+    (("system.",), "the laptop's battery"),
+    (("triggers.",), "your triggers (only your typed yes lets one run by itself)"),
+    (("social.",), "posting online (always with your say-so first)"),
 )
+# What vesper can say about itself, each the capability that answers it and how to ask, in the
+# order named (3.3c). Only those in the registry are named, so the sentence cannot promise one
+# that is not there.
+_VIEWS: tuple[tuple[str, str, str], ...] = (
+    ("gaps.list", "your wish list", "what's on my wish list"),
+    ("jobs.list", "the background jobs", "what jobs are running"),
+    ("triggers.list", "your triggers", "what triggers do I have"),
+    ("models.list", "the models I can answer with", "which models can you use"),
+    ("briefing.give", "a briefing since you were last here", "give me my briefing"),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class SelfState:
+    """Counts read when "what can you do" is asked (``state_now``): never a request's words.
+    A count that could not be read is None, and its clause is left out."""
+
+    wishes: int | None = None  # requests vesper could not act on (the wish list's material)
+    jobs_active: int | None = None  # queued or running
+    triggers: int | None = None
+    triggers_enabled: int | None = None
+    triggers_paused: bool = False  # the kill switch
+    models: int | None = None
+    models_available: int | None = None
+
+    def clauses(self) -> list[str]:
+        said = []
+        if self.wishes is not None:
+            said.append(f"{self.wishes} request{'' if self.wishes == 1 else 's'} on your wish "
+                        "list" if self.wishes else "nothing on your wish list")  # fmt: skip
+        if self.jobs_active is not None:
+            said.append(f"{self.jobs_active} job{'' if self.jobs_active == 1 else 's'} running "
+                        "or waiting" if self.jobs_active else "no jobs running")  # fmt: skip
+        if self.triggers is not None:
+            enabled = "" if self.triggers_enabled is None else f", {self.triggers_enabled} enabled"
+            paused = ", all paused" if self.triggers_paused else ""
+            said.append(f"{self.triggers} triggers{enabled}{paused}")
+        if self.models is not None and self.models_available is not None:
+            said.append(f"{self.models_available} of {self.models} models available")
+        return said
 
 
 def asks_what_it_can_do(text: str) -> bool:
     return bool(_CAPABILITY_QUESTION.match(_PUNCTUATION.sub("", text.strip())))
 
 
-def capability_summary(registry: Any) -> str:
+def capability_summary(registry: Any, state: SelfState | None = None) -> str:
     """A short, grounded answer to "what can you do" — read from the registry itself, never
-    guessed. The full, exact list is `vesper capabilities list`; this is an orientation."""
+    guessed. The full, exact list is `vesper capabilities list`; this is an orientation.
+
+    With ``state`` (3.3c, 2026-10-11) it also says what vesper can tell about itself, the views
+    in words that are registered, and the counts read just now; it never quotes a request."""
     offerable = [spec for spec in registry.specs if spec.resolvable and not spec.intent.step_only]
-    named: list[str] = []
-    for spec in offerable:
-        for prefixes, label in _CATEGORIES:
-            if spec.id.startswith(prefixes) and label not in named:
-                named.append(label)
-                break
+    # In the table's order, as its comment says (2026-10-11: they had come out in spec order).
+    named = [label for prefixes, label in _CATEGORIES
+             if any(spec.id.startswith(prefixes) for spec in offerable)]  # fmt: skip
     if not named:
         where = "nothing yet"
     elif len(named) == 1:
@@ -197,11 +244,77 @@ def capability_summary(registry: Any) -> str:
     else:
         where = ", ".join(named[:-1]) + " and " + named[-1]
     count = len(offerable)
-    return (
+    summary = (
         f"I can work with {where} directly, verified after each one runs ({count} things in "
         "all). Ask me for something specific and I will tell you plainly if I cannot do it; "
         "vesper capabilities list shows the exact names."
     )
+    if state is None:
+        return summary
+    ids = {spec.id for spec in offerable}
+    views = [(what, ask) for spec_id, what, ask in _VIEWS if spec_id in ids]
+    if views:
+        named_views = ", ".join(what for what, _ in views[:-1]) + (
+            f" and {views[-1][0]}" if len(views) > 1 else views[-1][0])  # fmt: skip
+        summary += f' I can also tell you about {named_views}: ask "{views[0][1]}", for one.'
+    clauses = state.clauses()
+    if clauses:
+        summary += " Right now: " + "; ".join(clauses) + "."
+    return summary
+
+
+def state_now(*, store: Any = None, jobs: Any = None, secrets_present: Any = None,
+              offline: bool = False) -> SelfState:  # fmt: skip
+    """The counts for ``capability_summary``, read now from vesper's own stores (3.3c): the
+    trace store (a count of unmet requests, never their words), the job queue, the trigger
+    store and its specs, and the models' list (keys by name only, no network). Each that cannot
+    be read is left as None, never guessed: a store not given is not opened."""
+    wishes = jobs_active = None
+    triggers = triggers_enabled = models = models_available = None
+    paused = False
+    if store is not None:
+        try:
+            wishes = store.unmet_count()
+        except Exception:  # noqa: BLE001 - unreadable: the clause is left out, said by omission
+            wishes = None
+    if jobs is not None:
+        try:
+            jobs_active = len(jobs.recent(limit=1000, active_only=True))
+        except Exception:  # noqa: BLE001 - as above
+            jobs_active = None
+    try:
+        # The specs read once per process (the trigger actions' own cache), and each trigger's
+        # state only, as the listing decides it: measured, the whole listing (runs too) and a
+        # fresh read of the specs cost ~155 ms of this answer's ~160.
+        from vesper.capabilities.actions.triggers import _trigger_specs
+        from vesper.triggers.store import TriggerStore
+
+        specs, problems = _trigger_specs()
+        if not problems:
+            trigger_store = TriggerStore()
+            triggers = len(specs)
+            for spec in specs:
+                if spec.planned:
+                    continue
+                held = trigger_store.state(spec.id).enabled
+                triggers_enabled = (triggers_enabled or 0) + bool(
+                    spec.enabled if held is None else held)  # fmt: skip
+            triggers_enabled = triggers_enabled or 0
+            paused = bool(trigger_store.paused())
+    except Exception:  # noqa: BLE001 - as above
+        triggers = triggers_enabled = None
+    if secrets_present is not None:  # None is "unknown": no availability is claimed
+        try:
+            from vesper.core.model_registry import selectable
+
+            present = frozenset(secrets_present)
+            choices = selectable(has_secret=present.__contains__, offline=bool(offline))
+            models = len(choices)
+            models_available = sum(1 for choice in choices if choice["available"])
+        except Exception:  # noqa: BLE001 - as above
+            models = models_available = None
+    return SelfState(wishes, jobs_active, triggers, triggers_enabled, paused, models,
+                     models_available)  # fmt: skip
 
 
 # A download the rules could not place: say what is missing, never deny the capability.

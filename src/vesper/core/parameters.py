@@ -195,6 +195,10 @@ def named_in_request(
         from vesper.memory.reminders import reference
 
         return reference(text) is not None
+    if source == "trigger_in_request":  # triggers.*: the words say "trigger" and name one or two
+        return bool(_trigger_candidates(text))
+    if source in _ASKED_READERS:  # the views (models, briefing, wish list, triggers): asked for
+        return _ASKED_READERS[source](text) is not None
     if source == "web_query_in_request":  # web.search: only words that ask to search the web
         return web_query(text) is not None
     if source in CALENDAR_NEEDS:  # gcal.*: only words that ask for a calendar change
@@ -297,6 +301,19 @@ def _value_for(
 
     if source == "reminder_ref_in_request":
         return _reminder_ref(name, text)
+
+    if source == "trigger_in_request":
+        found = _trigger_candidates(text)
+        if len(found) == 1:
+            return found[0], f"{name}: {found[0]!r}", ""
+        if found:
+            return None, "", f"say which trigger: {' or '.join(found)} ({name})"
+        return None, "", (f'say which trigger ("the downloads trigger"); "what triggers do I '
+                          f'have" lists them ({name})')  # fmt: skip
+
+    if source in _ASKED_READERS:
+        found = _ASKED_READERS[source](text)
+        return found, (f"{name}: {found!r}" if found else ""), ""
 
     if source == "post_in_request":
         return _post_text(name, text)
@@ -614,6 +631,85 @@ def _due(name: str, text: str) -> tuple[Any, str, str]:
     if found is None or found.due is None:
         return None, "", f"the request names no due time ({name})"
     return found.due.iso(), f"{name}: {found.due.label()}", ""
+
+
+def _trigger_candidates(text: str) -> list[str]:
+    """The triggers the words may mean (``triggers/named.py``): one is used, two are a question."""
+    from vesper.triggers.named import candidates, trigger_ids
+
+    return candidates(text, trigger_ids())
+
+
+# models.list (2026-10-10): only words about vesper's own models. Replayed on the owner's real
+# history (counts only), a meaning match alone sent 5 imported questions and 2 live requests there
+# at 0.80-0.87, questions about which model to choose for a task; none of them was about vesper's
+# models, and this rule (with the spec's anti-trigger on recommending words) takes all 7 away.
+# "AI model(s)" or "language model(s)" alone is not enough: replayed, two statements about AI models
+# in general still reached it through those words; nor is "you" anywhere near "model" (three
+# requests about the person's own models were then asked about it). The words must ask which models
+# vesper has or uses.
+_OWN_MODELS = re.compile(
+    r"\b(?:which|what)\s+(?:ai\s+|language\s+|llm\s+)?models?\b[^.?!]{0,30}\b(?:you|vesper)\b"
+    r"|\b(?:your|vesper'?s)\s+(?:own\s+)?(?:ai\s+|language\s+)?models?\b"
+    r"|\bmodels?\s+(?:that\s+)?(?:you|vesper)\s+(?:can|could|use|uses|have|has|run|runs)\b"
+    r"|\b(?:you|vesper)\s+(?:use|uses|run|runs|have|has)\s+(?:which|what)\s+models?\b"
+    r"|\b(?:local|hosted)\s+models?\b"
+    r"|\bmodels?\s+(?:are\s+|is\s+)?(?:available|set\s+up)\b"
+    r"|^\s*(?:please\s+)?(?:list|show)\s+(?:me\s+)?the\s+models\s*[?.!]*\s*$",
+    re.IGNORECASE,
+)
+# briefing.give (2026-10-10): only words that ask what happened while the person was away. On the
+# owner's history a one-word question and a three-word request reached it by meaning alone.
+_BRIEFING_ASKED = re.compile(
+    r"\b(?:brief(?:ing)?|catch\s+me\s+up|what\s+did\s+i\s+miss|what\s+have\s+i\s+missed"
+    r"|what(?:'s|\s+has)?\s+happened|any\s+(?:new\s+)?updates?|recap\s+(?:of\s+)?(?:today|the\s+day)"
+    r"|while\s+i\s+was\s+(?:away|gone|out)|since\s+i\s+was\s+(?:last\s+)?(?:here|away|gone))\b",
+    re.IGNORECASE,
+)
+
+
+# gaps.list (2026-10-10): only words about the wish list or what vesper could not do. Replayed, a
+# four-word request the owner made for their reminders scored gaps.list 0.820 to 0.818 by meaning.
+_WISHES_ASKED = re.compile(
+    r"\bwish\s*-?\s*list\b"
+    r"|\b(?:can'?t|cannot|couldn'?t|could\s+(?:you\s+)?not|unable\s+to|(?:were|was)n'?t\s+able\s+to)"
+    r"\b[^.?!]{0,30}\b(?:do|handle|manage)\b",
+    re.IGNORECASE,
+)
+
+
+def _wishes_asked(text: str) -> str | None:
+    found = _WISHES_ASKED.search(text)
+    return found.group(0).strip() if found else None
+
+
+# triggers.list (2026-10-10): only words that say trigger or automation. Replayed, the same request
+# for the owner's reminders scored triggers.list 0.768, inside the gap below reminders.list.
+_TRIGGER_WORDS = re.compile(r"\b(?:triggers?|automations?|automated)\b", re.IGNORECASE)
+
+
+def _trigger_words(text: str) -> str | None:
+    found = _TRIGGER_WORDS.search(text)
+    return found.group(0) if found else None
+
+
+def _own_models(text: str) -> str | None:
+    found = _OWN_MODELS.search(text)
+    return found.group(0).strip() if found else None
+
+
+def _briefing_asked(text: str) -> str | None:
+    found = _BRIEFING_ASKED.search(text)
+    return found.group(0).strip() if found else None
+
+
+# A view's words-only source -> its reader: the span that asks for it, or None.
+_ASKED_READERS = {
+    "own_models_in_request": _own_models,  # models.list: vesper's own models, not a model to pick
+    "briefing_in_request": _briefing_asked,  # briefing.give: what happened while away
+    "wishes_in_request": _wishes_asked,  # gaps.list: the wish list, not the person's own lists
+    "trigger_words_in_request": _trigger_words,  # triggers.list: says trigger or automation
+}
 
 
 def _reminder_ref(name: str, text: str) -> tuple[Any, str, str]:

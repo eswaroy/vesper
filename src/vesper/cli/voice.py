@@ -6,6 +6,7 @@
     vesper voice setup        fetch the pinned speech-to-text model (145 MB, once)
     vesper voice check        are the pinned models in place, and is there a microphone
     vesper voice bench        how spoken golden requests route (synthetic SAPI speech)
+    vesper voice bench --pauses   where a request with a pause in it ends (synthetic)
 
 **Conversation mode** (``core/conversation.py``): say "hey vesper" (or "vesper") once; vesper
 says "Yes?" and keeps listening. Say what you want, one thing after another, while earlier
@@ -54,6 +55,8 @@ def register(subparsers: Any) -> None:
     parser.add_argument("--threshold", type=float,
                         help="wake threshold for this run (default: your tuned one)")  # fmt: skip
     parser.add_argument("--limit", type=int, help="bench: only the first N spoken requests")
+    parser.add_argument("--pauses", action="store_true",
+                        help="bench: where a request with a pause in it ends")  # fmt: skip
     parser.set_defaults(handler=_run)
 
 
@@ -64,7 +67,7 @@ def _run(args: argparse.Namespace) -> int:
     if args.action == "check":
         return _check()
     if args.action == "bench":
-        return _bench(args.limit)
+        return _bench_pauses(args.limit) if args.pauses else _bench(args.limit)
     if args.action == "tune":
         return _tune()
     if args.single:
@@ -126,6 +129,18 @@ def _bench(limit: int | None) -> int:
     report = voice_bench.bench(load_golden(), registry, embedder, Transcriber(), WakeWord(),
                                limit=limit)  # fmt: skip
     print(voice_bench.render(report))
+    return 0
+
+
+def _bench_pauses(limit: int | None) -> int:
+    from vesper.core.speech import Transcriber
+    from vesper.eval import endpoint_bench
+    from vesper.eval.golden import load_golden
+
+    golden, transcriber = load_golden(), Transcriber()
+    for placement in endpoint_bench.PLACEMENTS:
+        print(endpoint_bench.render(endpoint_bench.bench(golden, transcriber, limit=limit or 60,
+                                                         placement=placement)))  # fmt: skip
     return 0
 
 
@@ -266,7 +281,7 @@ def _converse(args: argparse.Namespace) -> int:
         with output.to(pieces.append):
             outcome = run_in_session(session, step, confirm=confirm,
                                      disambiguator=talk.ConversationChooser(box),
-                                     entry_point="voice")  # fmt: skip
+                                     entry_point="voice", heard=task.heard)  # fmt: skip
             _show(outcome)
         if indicator is not None:
             indicator.set_tasks(runner.active())  # clears a "confirming" plan this step left
@@ -463,8 +478,10 @@ def _listen(threshold: float | None = None) -> int:
 
             def handle(text: str) -> str:
                 print(f"\nyou said: {text}")
+                cut = loop.endpoint
                 outcome = run_in_session(
                     session, text, confirm=confirm, disambiguator=chooser,
+                    heard=cut.as_trace_detail() if cut is not None else None,
                 )  # fmt: skip
                 _show(outcome)
                 microphone.drain()  # nothing heard while it worked is taken as a request

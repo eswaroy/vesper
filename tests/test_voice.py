@@ -39,7 +39,7 @@ def speech_(n):
 
 def said(*blocks):
     """The frames of one spoken turn: speech, then enough silence to end it."""
-    return [*blocks, *silence(12)]
+    return [*blocks, *silence(voice.END_SILENCE_MS // 80 + 2)]
 
 
 class FakeWake:
@@ -108,7 +108,8 @@ def test_numbers_and_the_wake_word():
 # ------------------------------------------------------------------ one utterance
 def test_an_utterance_ends_after_silence_and_is_float_audio():
     audio = voice.utterance(iter(speech_(10) + silence(20)))
-    assert audio.dtype == np.float32 and len(audio) == (10 + 10) * voice.FRAME_SAMPLES
+    quiet = -(-voice.END_SILENCE_MS // 80)  # the quiet blocks that end it are kept with it
+    assert audio.dtype == np.float32 and len(audio) == (10 + quiet) * voice.FRAME_SAMPLES
     assert np.abs(audio).max() <= 1.0
 
 
@@ -119,7 +120,8 @@ def test_nothing_said_after_the_wake_word_is_no_utterance():
 
 def test_a_long_utterance_is_capped():
     audio = voice.utterance(iter(speech_(1000)))
-    assert len(audio) == voice.MAX_UTTERANCE_MS // 80 * voice.FRAME_SAMPLES
+    blocks = -(-voice.MAX_UTTERANCE_MS // 80)  # the first block at or past the cap ends it
+    assert len(audio) == blocks * voice.FRAME_SAMPLES
 
 
 # ------------------------------------------------------------------ the loop

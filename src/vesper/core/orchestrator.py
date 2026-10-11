@@ -672,6 +672,34 @@ def _app_in_front() -> str:
     return window.describe() if window is not None else ""
 
 
+def _asks_what_it_can_do(text: str) -> bool:
+    from vesper.core.interpreter import asks_what_it_can_do
+
+    return asks_what_it_can_do(text)
+
+
+def _what_it_can_do(
+    resolution: Any, registry: Any, *, store: Any, jobs: Any, executor: Any, offline: bool
+) -> Understood:
+    """ "What can you do", by its rule (``interpreter.capability_summary``) with the counts read
+    now (``state_now``): the registry, vesper's own stores, keys by name. Never a model, and
+    never a request's words. Traced as the interpreter's rule always was."""
+    from vesper.core import interpreter as reading
+    from vesper.core.router import RouteDecision
+
+    present = getattr(executor, "secrets_present", None)  # None: unknown, so no claim is made
+    state = reading.state_now(store=store, jobs=jobs, secrets_present=present, offline=offline)
+    found = reading.Interpretation(
+        "chat", reply=reading.capability_summary(registry, state), notes=("rule: what_can_you_do",)
+    )
+    detail = {
+        "interpreter": found.as_trace_detail()
+        | {"rules_verdict": str(resolution.verdict), "rules_reason": resolution.reason}
+    }
+    route = RouteDecision(Route.MODEL, "read by a rule: chat")
+    return Understood(resolution, route, detail, {}, found.reply, answered=True, calls=[])
+
+
 def _understand(
     text: str, resolution: Any, route: Any, words: Any, *, registry: Any, runtime: Any,
     app_reader: Callable[[], str] | None, screen_reader: Callable[[], Any] | None,
@@ -867,6 +895,7 @@ def run_request(
     facts: Any = None,
     conversations: Any = None,
     model: str | None = None,
+    heard: dict[str, Any] | None = None,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
 
@@ -923,6 +952,11 @@ def run_request(
     pick is that one model with no fallback, never explored or shadowed, never served from or
     into the answer cache; the egress gate still decides what may leave; offline, a hosted pick
     is refused. ``decision_detail.model_choice`` records it.
+
+    ``heard`` (2026-10-10, a spoken request only: ``safety/confirm.HEARD_ENTRY_POINTS``): how its
+    words were cut from the sound (``core/voice.Endpoint``: length, pauses, whether listening
+    went on after unfinished words, the transcription's confidence), numbers only, never audio.
+    ``decision_detail.heard`` records it; it changes nothing about the decision.
     """
     if deliver_to is not None and journal is None:
         raise ValueError("delivering files needs the undo journal: every copy must be undoable")
@@ -1037,7 +1071,8 @@ def run_request(
         )
     else:
         # With a model to read the request, close calls go to it before the person is asked.
-        reads = understand and answerer is not None and not dry_run
+        # "What can you do" is answered by its rule, never by a pick among close calls (3.3c).
+        reads = understand and not dry_run and (answerer is not None or _asks_what_it_can_do(text))
         if reads and disambiguator is not None:
             resolver = Resolver(registry)
         resolution = resolver.resolve(
@@ -1080,6 +1115,23 @@ def run_request(
     # Stage 7: the rules did not dispatch, so a model reads the request (core/interpreter.py).
     understood: Understood | None = None
     if (
+        understand
+        and not dry_run
+        and preset is None
+        and repeat is None
+        and not asks_the_past
+        and resolution.verdict in (Verdict.NO_CAPABILITY, Verdict.CLARIFY, Verdict.MULTI_STEP)
+        and _asks_what_it_can_do(text)
+    ):
+        # "What can you do" is a rule, wherever it is asked (3.3c, 2026-10-11): it sat behind
+        # the model's conditions, so a typed one nothing came near went to a model's guess, and
+        # offline or with no model it was never answered. No model, no network, any level.
+        stage = time.perf_counter()
+        understood = _what_it_can_do(resolution, registry, store=store, jobs=jobs,
+                                     executor=executor, offline=bool(offline))  # fmt: skip
+        record.add_stage_latency("7_understanding", (time.perf_counter() - stage) * 1000)
+        route = understood.route
+    elif (
         understand
         and answerer is not None
         and not offline
@@ -1126,6 +1178,11 @@ def run_request(
     }
     if preset is not None:
         record.decision_detail["trigger"] = dict(preset.detail)
+    if heard is not None:
+        from vesper.safety.confirm import HEARD_ENTRY_POINTS
+
+        if entry_point in HEARD_ENTRY_POINTS:
+            record.decision_detail["heard"] = dict(heard)
     if offline:
         record.decision_detail["offline"] = offline_why
         if answerer is not None:
