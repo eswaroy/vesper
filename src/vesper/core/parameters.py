@@ -81,8 +81,26 @@ class Extraction:
         return not self.missing
 
 
+# "can you", "please", "hey vesper," opening a request: courtesy, never a value. The rule
+# sources read the command after it, so "can you remember that ..." is "remember that ...".
+# Measured 2026-10-10 over every spec's own examples: with "can you" in front, 31 of 337 failed
+# (memory.remember, ui.type_text, app.forget/allow among them), against 14 as written.
+_COURTESY = re.compile(
+    r"^\s*(?:(?:hey|hi|ok(?:ay)?)[,!.]?\s+)?(?:vesper[,!.]?\s+)?(?:please[,]?\s+)?"
+    r"(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?)?(?:vesper[,!.]?\s+)?(?:please[,]?\s+)?",
+    re.IGNORECASE,
+)
+
+
+def courteous(text: str) -> str:
+    """``text`` without the courtesy that opens it; ``text`` itself when nothing else is left."""
+    stripped = _COURTESY.sub("", text, count=1)
+    return stripped if stripped.strip(" ?.!") else text
+
+
 def extract(spec, text: str, *, cwd: Path | None = None) -> Extraction:
     """Fill ``spec``'s parameters from ``text``. Never raises; reports instead."""
+    text = courteous(text)
     cwd = cwd or Path.cwd()
     schema = spec.input_schema
     properties: dict[str, Any] = dict(schema.get("properties", {}))
@@ -124,6 +142,7 @@ _FILE_NAME_TOKEN = re.compile(r"[^\s\"'`]+\.[A-Za-z0-9]{1,5}\b")
 
 def named_in_request(spec: Any, name: str, text: str) -> bool:
     """Does ``text`` itself name a value for ``name``? For ``intent.needs``: words only."""
+    text = courteous(text)
     prop = spec.input_schema.get("properties", {}).get(name, {})
     source = prop.get("source") or _infer_source(prop)
     if source == "repo_id_in_request":
@@ -1441,12 +1460,20 @@ def _urls_in(text: str) -> list[str]:
 
 # A paper named by identifier: arXiv ("1706.03762", "arXiv:1706.03762v5", "hep-th/9901001")
 # or a DOI. Addresses are read first, so an id inside an arXiv address is not counted twice.
+# A sentence's full stop after the id is not part of it ("notes from arXiv 1706.03762.", as
+# speech-to-text writes it; audit 2026-10-10): only a "." followed by more of a word is.
 _ARXIV_ID = re.compile(
     r"(?<![\w./])(?:arxiv:\s*)?(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+(?:\.[A-Z]{2})?/\d{7}(?:v\d+)?)"
-    r"(?![\w.]|/)",
+    r"(?!\w|\.\w|/)",
     re.IGNORECASE,
 )
 _ARXIV_ADDRESS = re.compile(r"arxiv\.org/(?:abs|pdf|html)/([^\s?#]+?)(?:\.pdf)?/?$", re.IGNORECASE)
+# "arxiv.org/abs/2106.09685" written without https:// (notes.compose's own example; audit
+# 2026-10-10: it named no paper, so notes.compose was held back and paper.fetch ran instead).
+_ARXIV_BARE = re.compile(
+    r"(?<![\w./])(?:www\.)?arxiv\.org/(?:abs|pdf|html)/(\d{4}\.\d{4,5}(?:v\d+)?)(?:\.pdf)?(?!\w)",
+    re.IGNORECASE,
+)
 _DOI_ID = re.compile(r"\b10\.\d{4,9}/[^\s\"'<>]+")
 
 
@@ -1468,6 +1495,9 @@ def _papers_in(text: str) -> list[str]:
         arxiv = _ARXIV_ADDRESS.search(url)
         add(url, _arxiv_key(arxiv.group(1)) if arxiv else url)
     rest = _URL.sub(" ", text)
+    for match in _ARXIV_BARE.finditer(rest):
+        add(f"https://arxiv.org/abs/{match.group(1)}", _arxiv_key(match.group(1)))
+    rest = _ARXIV_BARE.sub(" ", rest)
     for match in _ARXIV_ID.finditer(rest):
         add(f"arXiv:{match.group(1)}", _arxiv_key(match.group(1)))
     for match in _DOI_ID.finditer(rest):

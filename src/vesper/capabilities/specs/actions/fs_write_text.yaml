@@ -8,7 +8,7 @@
 # runs are refused, and so is a Startup folder. It asks first (CONFIRM), showing the file and
 # its size; `vesper undo` removes it (only while unedited).
 id: fs.write_text
-version: 1.1.0
+version: 1.2.0
 class: ACTION
 status: ACTIVE
 
@@ -27,6 +27,10 @@ intent:
     # Only the unmistakable form: a create/write/save verb, a text or notes file, and a
     # name or place. "write me a script" and "save this as a word document" do not fire.
     - regex: '\b(?:create|make|write|save)\b[^.\n]{0,40}\b(?:text|txt|note|notes|markdown)\s+file\s+(?:named|called|titled|at|in|on)\b'
+    # 1.2.0 (the capability audit, 2026-10-10): the person's own quoted words written into a
+    # named text file ("write "call the bank" into a new file errands.txt"): their words, a
+    # text file's name, nothing composed.
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?(?:write|save|put)\s+(?:the\s+(?:text|words)\s+)?(?:"[^"\n]+"|“[^”\n]+”)\s+(?:into|in|to)\s+(?:a\s+)?(?:new\s+)?(?:text\s+)?(?:file\s+)?(?:called\s+|named\s+)?[\w-]+\.(?:txt|md|markdown|text)\b'
   anti_examples:
     - write me a python script that renames files
     - write an email to my manager about the delay
