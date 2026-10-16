@@ -41,7 +41,8 @@ def wired(monkeypatch):
     done = threading.Event()
 
     class Microphone:
-        def __init__(self):
+        def __init__(self, echo=None):
+            assert echo is None  # interrupting is off unless switched on
             self.closed = False
 
         def __iter__(self):
