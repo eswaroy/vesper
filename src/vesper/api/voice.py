@@ -135,8 +135,9 @@ class NoWakeWord:
 
 
 class PageSpeaker:
-    """What vesper says in the conversation: shown on the page, and spoken aloud by Windows' own
-    SAPI voice (``core/speech.Speaker``, local) only while the page's switch is on."""
+    """What vesper says in the conversation: shown on the page, and spoken aloud on this machine
+    in the owner's chosen voice (``core/voices.open_speaker``; Windows' SAPI voice until they
+    choose) only while the page's switch is on."""
 
     def __init__(self, publish: Callable[[dict[str, Any]], None], *, aloud: bool = False,
                  speaker_factory: Callable[[], Any] | None = None) -> None:  # fmt: skip
@@ -150,9 +151,9 @@ class PageSpeaker:
         if self.aloud:
             if self._sapi is None:
                 if self._factory is None:
-                    from vesper.core.speech import Speaker
+                    from vesper.core.voices import open_speaker
 
-                    self._factory = Speaker
+                    self._factory = open_speaker
                 self._sapi = self._factory()
             self._sapi.say(text)
 
@@ -242,7 +243,7 @@ class PageVoice:
             try:
                 factory = self.speaker._factory
                 if factory is None:
-                    from vesper.core.speech import Speaker as factory
+                    from vesper.core.voices import open_speaker as factory
                 voice = factory()
                 try:
                     voice.say(text)

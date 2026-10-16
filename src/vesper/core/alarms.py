@@ -2,12 +2,12 @@
 1pm it should notify me with voice and a notification that I have a reminder").
 
 A reminder vesper keeps (``memory/reminders.py``) is said once when its time comes: a Windows
-notification (``core/notify.toast``), a line spoken by Windows' own voice (SAPI, on this
-machine), and a notice on the page when ``vesper ui`` is open. A reminder with a day and no time
-is said at ``DAY_HOUR`` that morning. Nothing is registered with Windows: the alarm runs while
-``vesper ui``, ``vesper tray`` or ``vesper voice`` is open (the owner's rule for anything at
-sign-in), and a reminder missed while none was open is said when one starts, within
-``MISSED_WITHIN_S``; older ones are counted by the briefing.
+notification (``core/notify.toast``), a line spoken in the owner's chosen voice (on this
+machine; ``core/voices.py``), and a notice on the page when ``vesper ui`` is open. A reminder
+with a day and no time is said at ``DAY_HOUR`` that morning. Nothing is registered with
+Windows: the alarm runs while ``vesper ui``, ``vesper tray`` or ``vesper voice`` is open (the
+owner's rule for anything at sign-in), and a reminder missed while none was open is said when
+one starts, within ``MISSED_WITHIN_S``; older ones are counted by the briefing.
 
 **What is said**: the reminder's words when they are NORMAL. A personal reminder (HIGH: health,
 money, people; ``safety/personal.py``) is said only as "a reminder is due" with its number,
@@ -160,14 +160,11 @@ class ReminderAlarm:
 
 # ------------------------------------------------------------------ the front doors' wiring
 def say_once(text: str) -> None:
-    """Windows' own voice (``core/speech.Speaker``, on this machine), for one line."""
-    from vesper.core.speech import Speaker
+    """The owner's chosen voice (``core/voices.py``; Windows' SAPI voice until they choose),
+    on this machine, for one line."""
+    from vesper.core.voices import say_once as said
 
-    voice = Speaker()
-    try:
-        voice.say(text)
-    finally:
-        voice.close()
+    said(text)
 
 
 def start_reminder_alarm(

@@ -177,13 +177,13 @@ class VoiceHost:
 
         from vesper.cli.voice import Microphone
         from vesper.core import conversation as talk
-        from vesper.core import speech, voice
+        from vesper.core import speech, voice, voices
         from vesper.core.multitask import split
 
         speaker = speaking = tasks = None
         try:
             wake, transcriber = voice.WakeWord(), speech.Transcriber()
-            speaker, self._microphone = speech.Speaker(), Microphone()
+            speaker, self._microphone = voices.open_speaker(), Microphone()
             speaking = self._speaking = talk.SpeechQueue(speaker)
             box = talk.QuestionBox(speaking.say_and_wait)
 
