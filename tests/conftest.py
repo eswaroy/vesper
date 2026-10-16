@@ -163,9 +163,23 @@ def never_the_owners_conversation_memory_setting(monkeypatch, tmp_path):
 def never_the_owners_alert_setting(monkeypatch, tmp_path):
     """Whether reminders are said when due is the owner's setting (core/alarms.py,
     data/reminders/alerts.json): a test sees the defaults, and changing them writes scratch."""
-    from vesper.core import alarms
+    from vesper.core import alarms, morning
 
     monkeypatch.setattr(alarms, "settings_path", lambda: tmp_path / "alerts.json")
+    # The morning briefing's switch and each day's claim (data/briefing/) are the owner's too,
+    # and its day is read from the owner's Google account and reminders: a test passes its own.
+    monkeypatch.setattr(alarms, "morning_path", lambda: tmp_path / "briefing" / "morning.json")
+
+    def refused():
+        raise AssertionError("tests never read the owner's Google account: pass a session")
+
+    monkeypatch.setattr(morning, "_google_session", refused)
+    monkeypatch.setattr(morning, "_reminder_store", lambda: None)
+    monkeypatch.setattr(morning, "_briefing_report", lambda since: refused())
+    # When a briefing was last given (cli/briefing.py, data/briefing/last.json): the owner's.
+    from vesper.cli import briefing
+
+    monkeypatch.setattr(briefing, "_state_path", lambda: tmp_path / "briefing" / "last.json")
 
 
 @pytest.fixture(autouse=True)

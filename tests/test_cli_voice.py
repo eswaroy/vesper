@@ -184,3 +184,31 @@ def test_a_confirming_step_shows_its_plan_on_the_pill_then_clears_it():
     source = inspect.getsource(voice_cli._converse)
     assert 'indicator.set_state("confirming", talk.spoken_plan(gate))' in source
     assert "indicator.set_tasks(runner.active())" in source  # clears it once the step is done
+
+
+def test_the_morning_briefing_starts_beside_the_reminders_in_the_conversations_voice(
+        wired, monkeypatch, capsys):  # fmt: skip
+    """Feature 5 (2026-10-16): the alarm gives nothing until switched on, and one that cannot
+    start never stops voice, as the reminder alarm's."""
+    from vesper.core import alarms
+    from vesper.memory.sqlite import StoreLockedError
+
+    started = []
+
+    def start(writer, *, say=None, **kw):
+        started.append(say)
+        return SimpleNamespace(stop=lambda timeout=None: started.append("stopped"))
+
+    monkeypatch.setattr(alarms, "start_morning_alarm", start)
+    ran, speaker = wired
+    args = argparse.Namespace(no_indicator=True, workers=2, threshold=None)
+    assert voice_cli._converse(args) == 0
+    assert callable(started[0]) and started[-1] == "stopped"
+
+    def locked(writer, **kw):
+        raise StoreLockedError("the trace store is encrypted and its key is missing")
+
+    monkeypatch.setattr(alarms, "start_morning_alarm", locked)
+    ran.clear()
+    assert voice_cli._converse(args) == 0
+    assert "the morning briefing will not be given: StoreLockedError" in capsys.readouterr().err

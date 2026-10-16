@@ -881,6 +881,15 @@ class _Frames:
         raise StopIteration
 
 
+def _briefing() -> str:
+    """The day ahead, spoken (2026-10-16, feature 5; until then the counts of ``vesper
+    briefing``): today's events, the reminders due and the unread mail (``core/morning.py``),
+    with vesper's own news since the last briefing when it needs the owner. Marks itself given."""
+    from vesper.core.alarms import give_briefing
+
+    return give_briefing()
+
+
 class Conversation:
     """The listener: sleeps on the wake word, then hears one request after another."""
 
@@ -892,8 +901,11 @@ class Conversation:
         on_heard: Callable[[str, float], None] | None = None, spotting: bool = True,
         end_silence_ms: int = END_SILENCE_MS, hold_ms: int = HOLD_MS,
         owner: Any = None, on_not_owner: Callable[[Any], None] | None = None,
-        barge: BargeIn | None = None,
+        barge: BargeIn | None = None, briefing: Callable[[], str] | None = None,
     ) -> None:  # fmt: skip
+        # "brief me": the day (core/alarms.give_briefing, with the front door's trace writer);
+        # None reads it the same way without a row.
+        self.briefing = briefing
         # The owner's voiceprint (core/speaker_id.OwnerCheck; None: not enrolled or off): a
         # phrase that opens with the wake word must also be the owner's voice (2026-10-16).
         self.owner = owner
@@ -1149,7 +1161,7 @@ class Conversation:
         elif control == "status":
             self.speech.say(runner.status())
         elif control == "briefing":
-            self.speech.say(self._briefing())
+            self.speech.say((self.briefing or _briefing)())
         else:
             busy = bool(runner.active())
             heard = cut.as_trace_detail() if cut is not None else None
@@ -1164,14 +1176,3 @@ class Conversation:
         if len(tasks) > 1:
             return f"{len(tasks)} tasks"
         return f"'{tasks[0].words}'" if tasks else "it"
-
-    @staticmethod
-    def _briefing() -> str:
-        """What happened since the last briefing (or the last day), spoken aloud. Counts
-        only, the same stores ``vesper briefing`` reads; marks itself given either way."""
-        from vesper.cli import briefing as briefing_cli
-
-        since = briefing_cli.last_briefing() or (time.time() - briefing_cli.DEFAULT_LOOKBACK_S)
-        report = briefing_cli.gather(since)
-        briefing_cli.mark_given()
-        return briefing_cli.render(report, spoken=True)
