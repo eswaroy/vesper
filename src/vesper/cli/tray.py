@@ -204,8 +204,12 @@ class VoiceHost:
                 split=lambda session, words: list(split(words).steps),
                 ask_yes_no=box.ask_yes_no, workers=1,
             ).start()  # fmt: skip
+            from vesper.core import speaker_id
+
+            owner, _ = speaker_id.load_check(voice=voices.chosen())  # None: not enrolled or off
             chat = talk.Conversation(self._microphone, wake=wake, transcriber=transcriber,
-                                     speech=speaking, runner=tasks, box=box)  # fmt: skip
+                                     speech=speaking, runner=tasks, box=box,
+                                     owner=owner)  # fmt: skip
             self.notify("vesper is listening", 'Say "hey vesper" once, then keep talking.')
             chat.run(should_stop=self._stop.is_set)
         except Exception as error:  # noqa: BLE001 - said in a notification, the tray lives on

@@ -663,6 +663,32 @@ class WindowsEngine:
             self._process.kill()
 
 
+class SapiEngine(WindowsEngine):
+    """Today's voice (SAPI's default, at vesper's rate) made into audio in memory rather than
+    played: what vesper's own voice sounds like when the owner has not chosen another, for the
+    owner check (``core/speaker_id.py``). Same process and protocol as ``WindowsEngine``."""
+
+    _SCRIPT = (
+        "$ErrorActionPreference = 'Stop';"
+        "[Console]::InputEncoding = [Text.Encoding]::UTF8;"
+        "Add-Type -AssemblyName System.Speech;"
+        "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;"
+        "$s.Rate = 1;"
+        "[Console]::Out.WriteLine('ready'); [Console]::Out.Flush();"
+        "while ($null -ne ($line = [Console]::In.ReadLine())) {"
+        " try {"
+        " $ms = New-Object System.IO.MemoryStream; $s.SetOutputToWaveStream($ms);"
+        " $s.Speak($line); $s.SetOutputToNull();"
+        " [Console]::Out.WriteLine([Convert]::ToBase64String($ms.ToArray()))"
+        " } catch { [Console]::Out.WriteLine('error') };"
+        " [Console]::Out.Flush() }"
+    )
+
+    def __init__(self, *, popen: Callable[..., Any] | None = None) -> None:
+        super().__init__("default", popen=popen)
+        self.voice = DEFAULT
+
+
 def _windows_env() -> dict[str, str]:
     """All a WinRT voice script is given of vesper's environment: WinRT's synthesizer fails
     ("file not found") without WINDIR as well as SYSTEMROOT (found 2026-10-16)."""
