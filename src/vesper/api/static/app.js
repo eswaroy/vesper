@@ -203,6 +203,7 @@ const HANDLERS = {
   reminder: (e) => reminderNotice(e), // core/alarms.py: a reminder fell due
   briefing: (e) => stickyNotice("Good morning", e.text), // core/alarms.py: the briefing's time
   calendar: (e) => stickyNotice(e.title, e.body), // core/alarms.py: an event is near
+  alert: (e) => stickyNotice(e.title, e.body), // core/alarms.py: a Kaggle run ended (2026-10-16)
 };
 
 function dispatch(event) {

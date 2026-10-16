@@ -209,7 +209,12 @@
 # (neg-221..225: a web search stays web.search's, a question about a browser, a Google product
 # named in a browser, an address to read and an address to download stay theirs). All fresh,
 # none a spec's example. Not like-for-like with 41.
-version: 42
+# Version 43 (2026-10-16, branch engineer-features): training runs on Kaggle (feature 1 of
+# documents/engineer-features.md). Eight dispatch entries (kgl-01..03 start a run, kgs-01..03
+# ask how one is doing, kgq-01..02 the GPU quota) and five boundaries (neg-226..230: how to run a
+# notebook, a job interview, a model's memory, a Kaggle dataset, training on the laptop). All
+# fresh, none a spec's example. Not like-for-like with 42.
+version: 43
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -283,6 +288,9 @@ capabilities_at_time_of_writing:
   - browser.open_url  # added in version 42
   - browser.search  # added in version 42
   - browser.read_page  # added in version 42
+  - kaggle.run  # added in version 43
+  - kaggle.status  # added in version 43
+  - kaggle.quota  # added in version 43
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -3105,3 +3113,75 @@ Hire two engineers.
     expect: {verdict: dispatch, capability: paper.download}
     provenance: jarvis-features
     note: "Saving a PDF's address is paper.download's; nothing opens in the browser."
+
+  # ---------------------------------------------------------------- Kaggle runs (version 43)
+  - id: kgl-01
+    request: "train D:\\work\\finetune.ipynb on kaggle with a t4"
+    expect: {verdict: dispatch, capability: kaggle.run}
+    provenance: engineer-features
+    note: "A verb that starts work, Kaggle, and a notebook (core/kagglewords.run_asked)."
+
+  - id: kgl-02
+    request: "run sweep.py on kaggle on the cpu please"
+    expect: {verdict: dispatch, capability: kaggle.run}
+    provenance: engineer-features
+
+  - id: kgl-03
+    request: "kick off my lora notebook on kaggle"
+    expect: {verdict: dispatch, capability: kaggle.run}
+    provenance: engineer-features
+
+  - id: kgs-01
+    request: "how is my training run doing"
+    expect: {verdict: dispatch, capability: kaggle.status}
+    provenance: engineer-features
+
+  - id: kgs-02
+    request: "is my kaggle job finished yet"
+    expect: {verdict: dispatch, capability: kaggle.status}
+    provenance: engineer-features
+
+  - id: kgs-03
+    request: "what's the loss of my finetune run"
+    expect: {verdict: dispatch, capability: kaggle.status}
+    provenance: engineer-features
+
+  - id: kgq-01
+    request: "how many gpu hours do i have left on kaggle"
+    expect: {verdict: dispatch, capability: kaggle.quota}
+    provenance: engineer-features
+
+  - id: kgq-02
+    request: "what's my kaggle quota this week"
+    expect: {verdict: dispatch, capability: kaggle.quota}
+    provenance: engineer-features
+
+  - id: neg-226
+    request: "how do I run a notebook on kaggle with a gpu"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A how-to asks for words: no run starts."
+
+  - id: neg-227
+    request: "how's my job interview prep going"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "Whose run must be said: a job interview is not a Kaggle job (kagglewords.status_asked)."
+
+  - id: neg-228
+    request: "how much gpu memory does a 7b model need for inference"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A question about GPU memory is not the owner's Kaggle quota."
+
+  - id: neg-229
+    request: "get me the titanic dataset off kaggle"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Downloading a Kaggle dataset is not built: an instruction for the wish list."
+
+  - id: neg-230
+    request: "train a small transformer on my laptop tonight"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Without Kaggle and a notebook, nothing starts a run."

@@ -127,6 +127,7 @@ def _purge(args: argparse.Namespace) -> int:
         take_snapshot=lambda: snapshot(places["store"], places["backups"], "before-purge", key),
         facts_path=facts_store_path(), conversations_path=conversations_path(),
         reminders_path=reminders_store_path(), drafts_path=drafts_store_path(),
+        derived=derived_stores(),
     )  # fmt: skip
     print(f"Purged {report.requests} request(s), {report.rows} row(s).")
     if report.facts:
@@ -135,6 +136,7 @@ def _purge(args: argparse.Namespace) -> int:
         print(f"  reminders they made: {report.reminders}")
     if report.drafts:
         print(f"  mail drafts they kept: {report.drafts}")
+    _print_derived(report.derived)
     if report.conversation_chunks:
         print(
             f"  their turns in the past-conversations index: {report.conversation_chunks} chunk(s)"
@@ -144,6 +146,20 @@ def _purge(args: argparse.Namespace) -> int:
     print(f"  run folders pruned: {len(report.runs)}; snapshots pruned: "
           f"{len(report.snapshots_pruned)}")  # fmt: skip
     return 0
+
+
+def derived_stores() -> list:
+    from vesper.safety.derived import stores
+
+    return stores()
+
+
+def _print_derived(derived: dict) -> None:
+    for name, removed in derived.items():
+        if removed < 0:
+            print(f"  {name}: could not be read; nothing removed there")
+        else:
+            print(f"  {name}: {removed}")
 
 
 # ------------------------------------------------------------------ forget
@@ -192,6 +208,7 @@ def _forget(args: argparse.Namespace) -> int:
                 corpus_path=corpus_store_path(), library_root=library_dir(),
                 facts_path=facts_path(), conversations_path=conversations_path(),
                 reminders_path=reminders_path(), drafts_path=drafts_path(),
+                derived=derived_stores(),
             )  # fmt: skip
     except RetentionError as error:
         print(f"Nothing was forgotten: {error}")
@@ -207,6 +224,7 @@ def _forget(args: argparse.Namespace) -> int:
         print(f"  the reminder it made: {report.reminders}")
     if report.drafts:
         print(f"  the mail draft it kept: {report.drafts}")
+    _print_derived(report.derived)
     for name, rows in report.snapshot_rows.items():
         print(f"  from snapshot {name}: {rows} row(s)")
     for path, removed in report.private_mentions.items():

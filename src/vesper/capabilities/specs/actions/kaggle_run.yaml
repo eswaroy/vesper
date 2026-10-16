@@ -1,0 +1,95 @@
+# kaggle.run — start the owner's notebook or script on Kaggle, privately (2026-10-16, feature 1
+# of the engineer features, documents/engineer-features.md). The owner trains on Kaggle's free
+# GPUs (30 hours a week); this starts a run from a file on their disk and watches it.
+# Plan (read-only): the notebook read and its outputs emptied as Kaggle's own client does;
+# kernel-metadata.json beside it used when present; refused when it holds a key or anything above
+# NORMAL (the egress gate), when it would be public, when it is over 2 MB, or when a GPU run would
+# start with under half an hour of GPU left. Apply: one SaveKernel call (never retried), recorded
+# in vesper's run registry so kaggle.status and the run alarm can follow it.
+# Handler: capabilities/actions/kaggle.py; session: capabilities/tools/kaggle.py.
+id: kaggle.run
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Run my notebook or Python script on Kaggle, on a GPU or the CPU, and watch it
+  mood: instruction
+  # Only words that start work on Kaggle and name a notebook or script (kaggle_run_in_request).
+  needs: [asked]
+  examples:
+    - train finetune.ipynb on kaggle with a t4
+    - run D:\Work\train.py on kaggle
+    - launch my lora notebook on kaggle on a p100
+    - start experiment.ipynb on kaggle on the cpu
+    - kick off sweep.ipynb on kaggle
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:train|run|start|launch|kick\s+off)\s+\S+\.(?:ipynb|py)\s+on\s+kaggle\b'
+  anti_triggers:
+    # Questions about Kaggle, competitions and datasets are not a run of the owner's notebook.
+    - regex: '(?i)\b(?:competition|leaderboard|dataset\s+(?:on|from)\s+kaggle|download)\b'
+  anti_examples:
+    - how do I run a notebook on kaggle
+    - how's my training run doing
+    - how much gpu time do I have left on kaggle
+    - run the tests in this repo
+    - download the titanic dataset from kaggle
+    - open my notebook in vs code
+
+input_schema:
+  type: object
+  required: [source]
+  properties:
+    asked:
+      type: string
+      source: kaggle_run_in_request  # the words that start a run on Kaggle
+      default: ""
+    source:
+      type: string
+      format: file-path
+      must_exist: true
+      source: existing_path_in_request  # the .ipynb or .py, written out; never guessed
+    accelerator:
+      type: string
+      enum: [gpu, t4, p100, cpu]
+      source: accelerator_in_request  # "on a T4", "P100", "on the CPU"; else Kaggle's default GPU
+      default: gpu
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    started: {type: array, display: opened}
+    skipped: {type: array, display: skipped}
+
+preconditions: []  # the plan reads the file, the sign-in and the quota, and says why
+
+side_effects: FILESYSTEM_WRITE  # a new version of the notebook in the owner's Kaggle account
+reversible: false  # a run uses quota; vesper cannot take it back (its page on Kaggle can stop it)
+confirmation: CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.kaggle:run_egress
+requires_secrets: [kaggle_username, kaggle_key]
+max_sensitivity: NORMAL
+
+# Measured 2026-10-16 on battery (documents/engineer-features.md 1.4): plan + apply + checks
+# through the executor against a recorded Kaggle (no network), 30 runs: p50 16.8 ms, p95 20.7 ms.
+# Live, each of the plan's quota read and the start is one call to api.kaggle.com.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 17
+  latency_ms_p95: 21
+  runs_local: true
+
+verifier:
+  - every_planned_change_applied
+  - kaggle_run_started
+
+smoke_test:
+  skip: its plan needs the owner's Kaggle sign-in and a notebook of theirs; a smoke run must not spend their quota (tests/test_kaggle.py covers it against a recorded Kaggle)
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.kaggle:run
+  sandbox: false
+  timeout_s: 120

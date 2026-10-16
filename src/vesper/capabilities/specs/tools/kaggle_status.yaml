@@ -1,0 +1,82 @@
+# kaggle.status — how a Kaggle run vesper started is doing (2026-10-16, feature 1 of the engineer
+# features): its state, how long it has run, and what its log says about the loss (read by rules,
+# core/trainlog.py: improving, a plateau, diverging, NaN). The latest run, or the one the words
+# name ("my finetune run"). Only runs vesper started (memory/kaggleruns.py). The log goes to no
+# model. Output files are listed by name, never downloaded (signed addresses: see the handler).
+# Handler: capabilities/tools/kaggle.py.
+id: kaggle.status
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Say how my training run on Kaggle is doing, its status and its loss
+  needs: [asked]
+  examples:
+    - how's my training run doing
+    - is my kaggle run done
+    - status of my kaggle job
+    - what's the loss of my run
+    - check on my finetune kaggle run
+  anti_examples:
+    - how do I check a kaggle notebook's logs
+    - how much gpu time do I have left on kaggle
+    - train finetune.ipynb on kaggle
+    - how's my job interview going
+    - what's the status of my reminders
+
+input_schema:
+  type: object
+  properties:
+    asked:
+      type: string
+      source: kaggle_status_in_request  # the words that ask how a run is doing
+      default: ""
+    run:
+      type: string
+      source: kaggle_run_name_in_request  # "my finetune run"; "" is the latest
+      default: ""
+
+output_schema:
+  type: object
+  required: [run, status, said]
+  properties:
+    run: {type: string}
+    ref: {type: string, display: hidden}
+    status: {type: string}
+    url: {type: string}
+    hours: {type: number}
+    metrics: {type: string, display: paragraph}
+    reading: {type: object, display: hidden}
+    outputs: {type: array, display: hidden}
+    said: {type: string, display: hidden}
+
+side_effects: NETWORK  # reads Kaggle; writes only the run's last status in vesper's own registry
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.kaggle:status_egress
+requires_secrets: [kaggle_username, kaggle_key]
+max_sensitivity: NORMAL
+
+# Measured 2026-10-16 on battery (documents/engineer-features.md 1.4): handler and checks through
+# the executor against a recorded Kaggle (no network), 30 runs: p50 18.1 ms, p95 21.4 ms (a
+# 500-line log). A live read is two calls to api.kaggle.com.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 18
+  latency_ms_p95: 22
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - kaggle_status_holds
+
+smoke_test:
+  skip: it reads a run vesper started on the owner's Kaggle account; with none, there is nothing to read (tests/test_kaggle.py covers it against a recorded Kaggle)
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.kaggle:status
+  sandbox: false
+  timeout_s: 60
