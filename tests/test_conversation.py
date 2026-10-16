@@ -113,8 +113,8 @@ def test_control_phrases_are_whole_utterances(text, control):
 def test_one_wake_word_then_request_after_request():
     frames = [*wake(), *said(*speech_(5)), *said(*speech_(5))]
     chat, runner, steps, speaker, _ = make(
-        None, ("open excel and select a blank workbook", 0.9), ("open notepad", 0.9),
-        frames=frames,
+        None, ("Hey Vesper.", 0.9), ("open excel and select a blank workbook", 0.9),
+        ("open notepad", 0.9), frames=frames,
     )  # fmt: skip
     chat.run()
     assert runner.wait_idle(WAIT)
@@ -134,7 +134,7 @@ def test_no_wake_word_nothing_is_heard():
 
 
 def test_the_wake_word_at_the_start_of_an_utterance_is_dropped():
-    chat, runner, steps, _, _ = make(None, ("Hey Vesper, open notepad", 0.9),
+    chat, runner, steps, _, _ = make(None, ("Hey Vesper.", 0.9), ("Hey Vesper, open notepad", 0.9),
                                      frames=[*wake(), *said(*speech_(5))])  # fmt: skip
     chat.run()
     assert runner.wait_idle(WAIT) and steps.ran == [(1, "open notepad")]
@@ -321,7 +321,8 @@ def test_two_quiet_minutes_put_it_back_to_sleep():
         return now[0]
 
     frames = [*wake(), *silence(200), *said(*speech_(5))]
-    chat, runner, _, speaker, _ = make(None, ("open excel", 0.9), clock=clock, frames=frames)
+    chat, runner, _, speaker, _ = make(None, ("Hey Vesper.", 0.9), ("open excel", 0.9),
+                                       clock=clock, frames=frames)  # fmt: skip
     chat.run()
     assert "I'll go quiet. Say hey vesper when you need me." in speaker.said
     assert chat.handled == 0  # asleep again: the request without the wake word was not heard
@@ -559,17 +560,21 @@ def test_the_wake_word_opens_a_phrase_or_it_was_not_for_vesper(heard, rest):
 
 
 def test_vesper_and_a_request_in_one_breath_runs_it_without_waiting_for_yes():
+    # Checked without vesper's vocabulary first, then heard with it for the request's words.
     chat, runner, steps, speaker, _ = make(None, ("Vesper, open notepad", 0.9),
+                                           ("Vesper, open Notepad", 0.9),
                                            frames=said(*speech_(8)))  # fmt: skip
     chat.run()
-    assert runner.wait_idle(WAIT) and steps.ran == [(1, "open notepad")]
+    assert runner.wait_idle(WAIT) and steps.ran == [(1, "open Notepad")]
     assert "Yes?" not in speaker.said and chat.awake
+    assert chat.transcriber.prompts == [False, True]
 
 
 def test_the_word_vesper_alone_wakes_it():
     chat, runner, steps, speaker, _ = make(None, ("Vesper.", 0.9), frames=said(*speech_(5)))
     chat.run()
     assert speaker.said == ["Yes?"] and chat.awake and steps.ran == []
+    assert chat.transcriber.prompts == [False]  # the check heard it all: nothing more to hear
 
 
 def test_talk_not_for_vesper_is_dropped():
@@ -579,12 +584,105 @@ def test_talk_not_for_vesper_is_dropped():
     assert chat.handled == 0 and speaker.said == [] and not chat.awake
 
 
-def test_long_talk_is_never_transcribed_while_asleep():
-    transcriber = FakeTranscriber(("Vesper, open notepad", 0.9))
+@pytest.mark.parametrize("heard", ["Whisper.", "Best for.", "Jasper.", "vessel"])
+def test_a_near_miss_heard_without_the_vocabulary_wakes_nothing(heard):
+    """2026-10-16: with vesper's vocabulary as Whisper's prompt, these were heard as "Vesper"
+    (15 of 36 synthetic near-misses); the check hears them without it, as they were said."""
+    chat, runner, steps, speaker, _ = make(None, (heard, 0.8), frames=said(*speech_(5)))
+    chat.run()
+    assert not chat.awake and speaker.said == [] and chat.transcriber.prompts == [False]
+
+
+def test_long_talk_is_checked_only_at_its_start_and_dropped_unless_it_opens_with_vesper():
+    transcriber = FakeTranscriber(("the weather is nice today and the", 0.9))
     chat, runner, steps, speaker, _ = make(None, frames=said(*speech_(60)))
     chat.transcriber = transcriber
     chat.run()
-    assert transcriber.audio == [] and not chat.awake  # 4.8 s of speech: someone talking
+    assert transcriber.prompts == [False] and not chat.awake  # 4.8 s: only its start was heard
+    assert transcriber.audio[0][1] == talk.HEAD_MS * 16  # 2 s at 16 kHz, never the whole phrase
+
+
+def test_vesper_and_a_long_request_in_one_breath_is_heard():
+    """It used to be dropped unseen: only phrases up to 3.5 s were checked for "vesper"."""
+    request = "Vesper, find me a research paper about vision transformers and summarise it"
+    chat, runner, steps, speaker, _ = make(None, ("Vesper, find me a research", 0.9),
+                                           (request, 0.9), frames=said(*speech_(60)))  # fmt: skip
+    chat.run()
+    assert runner.wait_idle(WAIT) and chat.awake
+    assert steps.ran and steps.ran[0][1].startswith("find me a research paper")
+    assert chat.transcriber.prompts == [False, True]
+
+
+class HalfSure(FakeWake):
+    """The "hey vesper" model's median score for "hey there" at a quiet level (0.52, measured):
+    over the owner's threshold."""
+
+    threshold = 0.4
+
+    def score(self, block):
+        return 0.5 if block[0] == WAKE else 0.0
+
+
+def test_the_model_firing_unsure_wakes_only_when_the_words_open_with_vesper():
+    frames = said(frame(LOUD, marker=WAKE), *speech_(5))
+    chat, runner, steps, speaker, _ = make(None, ("Hey there.", 0.9), frames=frames)
+    chat.wake, chat.threshold = HalfSure(), HalfSure.threshold
+    chat.run()
+    assert not chat.awake and speaker.said == []  # "hey there" no longer wakes it
+    frames = said(frame(LOUD, marker=WAKE), *speech_(5))
+    chat, runner, steps, speaker, _ = make(None, ("Hey Vesper.", 0.9), frames=frames)
+    chat.wake, chat.threshold = HalfSure(), HalfSure.threshold
+    chat.run()
+    assert chat.awake and speaker.said == ["Yes?"]
+
+
+def test_words_said_right_after_the_wake_word_are_not_lost_to_yes():
+    """2026-10-16: "vesper ... open notepad" with a breath between. The request was recorded
+    while the wake word was being checked; vesper's "Yes?" then muted the microphone, and blocks
+    are dropped by when they are read, so the request was lost. They are kept now."""
+
+    class AfterYes(SpeechQueue):
+        def busy(self):
+            return bool(self.said)  # from "Yes?" on, vesper's own voice is in the room
+
+    class Recorded:
+        """A microphone whose blocks were all recorded before any was read."""
+
+        def __init__(self, blocks):
+            self.blocks = list(blocks)
+
+        def __iter__(self):
+            while self.blocks:
+                yield self.blocks.pop(0)
+
+        def backlog(self):
+            taken, self.blocks = self.blocks, []
+            return taken
+
+    speaker = FakeSpeaker()
+    speech = AfterYes(speaker, background=False, echo_tail_s=0.0)
+    box = QuestionBox(speech.say_and_wait)
+    steps = Steps()
+    runner = TaskRunner(lambda: contextlib.nullcontext(object()), steps, say=speech.say,
+                        split=lambda s, w: list(multitask.split(w).steps),
+                        ask_yes_no=box.ask_yes_no, workers=1).start()  # fmt: skip
+    assert runner.ready.wait(WAIT)
+    mic = Recorded([*said(*speech_(5)), *said(*speech_(8))])
+    heard = FakeTranscriber(("Vesper.", 0.9), ("open notepad", 0.9))
+    chat = Conversation(mic, wake=FakeWake(), speech=speech, runner=runner, box=box,
+                        transcriber=heard)  # fmt: skip
+    chat.run()
+    assert speaker.said[0] == "Yes?"
+    assert runner.wait_idle(WAIT) and steps.ran == [(1, "open notepad")]
+
+
+def test_even_a_confident_wake_word_model_is_checked():
+    """'hey there' scored up to 0.985 on the "hey vesper" model (synthetic, measured), above
+    the lowest real "hey vesper" (0.819): the model's score alone never wakes vesper."""
+    frames = said(frame(LOUD, marker=WAKE), *speech_(5))
+    chat, runner, steps, speaker, _ = make(None, ("Hey there.", 0.9), frames=frames)
+    chat.run()  # FakeWake scores 0.9
+    assert not chat.awake and speaker.said == [] and chat.transcriber.prompts == [False]
 
 
 def test_spotting_off_wakes_only_on_the_wake_word_model():
@@ -596,7 +694,8 @@ def test_spotting_off_wakes_only_on_the_wake_word_model():
 
 def test_the_wake_word_model_and_a_request_after_it_in_one_phrase():
     frames = said(frame(LOUD, marker=WAKE), *speech_(8))
-    chat, runner, steps, speaker, _ = make(None, ("Hey Vesper, open notepad", 0.9), frames=frames)
+    heard = ("Hey Vesper, open notepad", 0.9)  # the check, then the request's words
+    chat, runner, steps, speaker, _ = make(None, heard, heard, frames=frames)
     chat.run()
     assert runner.wait_idle(WAIT) and steps.ran == [(1, "open notepad")]
 

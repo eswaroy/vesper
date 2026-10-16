@@ -31,6 +31,11 @@ WAKE_THRESHOLD = 0.4
 # Two frames in a row this close to the threshold also wake it: a wake word said softly
 # scores a little under the threshold for several frames rather than once above it.
 NEAR_SHARE = 0.75
+# Since 2026-10-16 the model's firing is never enough to wake vesper on its own: the phrase's
+# start must also be heard to open with the wake word (``core/conversation._asleep``). On
+# synthetic speech the "hey vesper" model scored "hey there" up to 0.985, above the lowest real
+# "hey vesper" (0.819), so no score alone separates them; the owner's own "hey vesper" through
+# their microphone scored 0.03-0.47 when tuned (data/voice/settings.json, numbers only).
 # Automatic gain for the wake-word model only: a quiet microphone is raised towards this level
 # (int16 RMS) before scoring, never more than MAX_GAIN times; silence is never amplified.
 TARGET_RMS = 3000.0
@@ -84,7 +89,7 @@ class Scorer(Protocol):
 
 
 class Transcribes(Protocol):
-    def transcribe(self, audio: Any) -> Heard: ...
+    def transcribe(self, audio: Any, *, prompt: bool = True) -> Heard: ...
 
 
 class Says(Protocol):

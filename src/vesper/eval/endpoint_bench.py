@@ -90,8 +90,8 @@ class _Timed:
         self.transcriber = transcriber
         self.ms = 0.0
 
-    def transcribe(self, audio: Any) -> Any:
-        heard = self.transcriber.transcribe(audio)
+    def transcribe(self, audio: Any, *, prompt: bool = True) -> Any:
+        heard = self.transcriber.transcribe(audio, prompt=prompt)
         self.ms += heard.elapsed_ms
         return heard
 
