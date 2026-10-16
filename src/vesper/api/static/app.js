@@ -201,6 +201,7 @@ const HANDLERS = {
   question_closed: (e) => closeQuestion(e.id),
   notice: (e) => toast(e.title, e.body),
   reminder: (e) => reminderNotice(e), // core/alarms.py: a reminder fell due
+  briefing: (e) => briefingNotice(e), // core/alarms.py: the morning briefing's time came
 };
 
 function dispatch(event) {
@@ -640,6 +641,16 @@ function reminderNotice(e) {
       button("Reminders", "secondary small", () => { VIEWS.reminders.open(); note.remove(); }),
       button("Dismiss", "link", () => note.remove())));
   note.setAttribute("role", "alert");
+  $("toasts").append(note);
+}
+
+// The morning briefing (core/morning.py) stays until it is dismissed, like a reminder. Its
+// words are the voice's: private event titles are already "a private event" in them.
+function briefingNotice(e) {
+  const note = add(el("div", "toast reminder"), el("strong", null, "Good morning"),
+    el("p", null, e.text || ""),
+    add(el("div", "actions"), button("Dismiss", "link", () => note.remove())));
+  note.setAttribute("role", "status");
   $("toasts").append(note);
 }
 

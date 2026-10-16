@@ -168,6 +168,13 @@ class VoiceHost:
             self._microphone.close()
         self.listening = False
 
+    def _brief(self) -> str:
+        """The day for "brief me" (core/alarms.give_briefing), traced by the tray's writer."""
+        from vesper.core.alarms import give_briefing
+
+        session = getattr(self.runner, "session", None)
+        return give_briefing(getattr(session, "writer", None), entry_point="voice")
+
     def _listen(self) -> None:
         """The conversation, as ``vesper voice`` (core/conversation.py): "hey vesper" once,
         then request after request. Until the 2026-10-03 review the tray still used the first
@@ -209,7 +216,7 @@ class VoiceHost:
             ).start()  # fmt: skip
             chat = talk.Conversation(self._microphone, wake=wake, transcriber=transcriber,
                                      speech=speaking, runner=tasks, box=box, owner=owner,
-                                     barge=barge)  # fmt: skip
+                                     barge=barge, briefing=self._brief)  # fmt: skip
             self.notify("vesper is listening", 'Say "hey vesper" once, then keep talking.')
             chat.run(should_stop=self._stop.is_set)
         except Exception as error:  # noqa: BLE001 - said in a notification, the tray lives on
@@ -264,6 +271,21 @@ def _reminder_alarm(runner: Any, voice: Any) -> Any:
         )
     except Exception as error:  # noqa: BLE001 - the tray runs without it, and says so
         print(f"(reminders will not be said when due: {type(error).__name__})", file=sys.stderr)
+        return None
+
+
+def _morning_alarm(runner: Any, voice: Any) -> Any:
+    """The morning briefing at the owner's time while the tray runs (core/alarms.MorningAlarm);
+    nothing until ``vesper briefing morning HH:MM`` switches it on."""
+    from vesper.core.alarms import say_once, start_morning_alarm
+
+    try:
+        return start_morning_alarm(
+            runner.session.writer, say=voice.announce if voice is not None else say_once
+        )
+    except Exception as error:  # noqa: BLE001 - the tray runs without it, and says so
+        print(f"(the morning briefing will not be given: {type(error).__name__})",
+              file=sys.stderr)  # fmt: skip
         return None
 
 
@@ -358,12 +380,13 @@ def run_tray() -> int:
     for keys, why in hotkeys.refused.items():
         print(f"  hotkey {keys}: {why}")
     _opening_briefing()
-    alarm = _reminder_alarm(runner, voice)
+    alarms = [_reminder_alarm(runner, voice), _morning_alarm(runner, voice)]
     try:
         root.mainloop()
     finally:
-        if alarm is not None:
-            alarm.stop()
+        for alarm in alarms:
+            if alarm is not None:
+                alarm.stop()
         if voice is not None:
             voice.stop()
         hotkeys.stop()

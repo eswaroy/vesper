@@ -672,6 +672,26 @@ def _reminder_alarm(session: Any, say: Any) -> Any:
         return None
 
 
+def _brief(writers: list[Any]) -> str:
+    """The day for "brief me" in the conversation, traced by the first worker's writer."""
+    from vesper.core.alarms import give_briefing
+
+    return give_briefing(writers[0] if writers else None, entry_point="voice")
+
+
+def _morning_alarm(session: Any, say: Any) -> Any:
+    """The morning briefing at the owner's time (core/alarms.MorningAlarm), in the
+    conversation's own voice; it gives nothing until ``vesper briefing morning HH:MM``."""
+    from vesper.core.alarms import start_morning_alarm
+
+    try:
+        return start_morning_alarm(session.writer, say=say)
+    except Exception as error:  # noqa: BLE001 - voice runs without it, and says so
+        print(f"(the morning briefing will not be given: {type(error).__name__})",
+              file=sys.stderr)  # fmt: skip
+        return None
+
+
 def _converse(args: argparse.Namespace) -> int:
     from vesper.cli.overlay import install_thread_output
     from vesper.cli.request import print_gate, run_in_session
@@ -704,6 +724,7 @@ def _converse(args: argparse.Namespace) -> int:
     box = talk.QuestionBox(speaking.say_and_wait)
     indicator: Any = None  # shown only once vesper is ready, so it never claims to listen early
     pools: list[Any] = []
+    writers: list[Any] = []
     runtimes: dict[int, Any] = {}
     # The splitter's model call, per worker thread, until the task's first step has a trace
     # row to hang it under (split and steps run on the same worker, one after the other).
@@ -714,9 +735,11 @@ def _converse(args: argparse.Namespace) -> int:
             from vesper.cli.jobs import start_pool
 
             pools.append(start_pool(session))
-            alarm = _reminder_alarm(session, speaking.say_and_wait)
-            if alarm is not None:
-                pools.append(alarm)  # stopped with the pool
+            writers.append(session.writer)  # "brief me" writes its row through it
+            for alarm in (_reminder_alarm(session, speaking.say_and_wait),
+                          _morning_alarm(session, speaking.say_and_wait)):  # fmt: skip
+                if alarm is not None:
+                    pools.append(alarm)  # stopped with the pool
 
     def split_steps(session: Any, words: str) -> list[str]:
         from vesper.core.enums import Sensitivity
@@ -816,7 +839,7 @@ def _converse(args: argparse.Namespace) -> int:
         on_not_owner=lambda verdict: show(
             f"\n(a wake was ignored: not your voice, {verdict.score:.2f} under "
             f"{verdict.threshold:.2f})"),
-        barge=barge,
+        barge=barge, briefing=lambda: _brief(writers),
     )  # fmt: skip
     stop = threading.Event()
 
