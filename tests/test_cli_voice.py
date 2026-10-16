@@ -87,6 +87,11 @@ def wired(monkeypatch):
     monkeypatch.setattr(session_cli, "open_session",
                         lambda entry_point: contextlib.nullcontext(session))  # fmt: skip
     monkeypatch.setattr(jobs_cli, "start_pool", lambda session, **kw: pool)
+    # No reminder alarm: a real one opens the trace store found by the default path (the
+    # owner's, outside a scratch VESPER_HOME) to read its key, and claims due reminders.
+    from vesper.core import alarms
+
+    monkeypatch.setattr(alarms, "start_reminder_alarm", lambda writer, **kw: None)
     return ran, speaker
 
 
@@ -101,6 +106,24 @@ def test_wake_once_then_two_tasks_one_split_all_as_voice_requests(wired):
     assert ran.index(("open notepad", "voice")) < ran.index(("type hello", "voice"))
     assert speaker.said[0] == "Yes?" and speaker.closed
     assert "2 steps: open notepad, then type hello." in speaker.said
+
+
+def test_a_reminder_alarm_that_cannot_start_never_stops_voice(wired, monkeypatch, capsys):
+    """Found 2026-10-16: a locked trace store key made the alarm raise inside the worker's
+    `on_ready`, and `vesper voice` failed as a whole; `vesper ui` and `vesper tray` already ran
+    without it."""
+    from vesper.core import alarms
+    from vesper.memory.sqlite import StoreLockedError
+
+    def locked(writer, **kw):
+        raise StoreLockedError("the trace store is encrypted and its key is missing")
+
+    monkeypatch.setattr(alarms, "start_reminder_alarm", locked)
+    ran, speaker = wired
+    args = argparse.Namespace(no_indicator=True, workers=2, threshold=None)
+    assert voice_cli._converse(args) == 0
+    assert len(ran) == 3
+    assert "reminders will not be said when due: StoreLockedError" in capsys.readouterr().err
 
 
 def test_a_session_that_will_not_open_is_an_error_not_a_hang(wired, monkeypatch, capsys):
