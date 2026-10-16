@@ -427,34 +427,31 @@ def test_vesper_briefing_morning_now_prints_the_day_and_traces(capsys, monkeypat
 
 
 # ------------------------------------------------------------------ the front doors
-def test_the_tray_and_the_page_start_it_with_their_own_voice_and_notice(monkeypatch, capsys):
+def test_the_tray_and_the_page_start_every_alarm_with_their_own_voice(monkeypatch, capsys):
     from types import SimpleNamespace
 
     from vesper.cli import tray, ui
 
     calls = []
-    monkeypatch.setattr(alarms, "start_morning_alarm",
-                        lambda writer, **kw: calls.append((writer, kw)) or "alarm")  # fmt: skip
+
+    def start_alarms(writer, *, say=None, page=None):
+        calls.append((writer, say, page))
+        return ["alarm"], ["calendar alerts will not be given: OSError"]
+
+    monkeypatch.setattr(alarms, "start_alarms", start_alarms)
     writer = Writer()
     runner = SimpleNamespace(session=SimpleNamespace(writer=writer))
     voice = SimpleNamespace(announce=lambda text: None)
-    assert tray._morning_alarm(runner, voice) == "alarm"
-    assert calls[-1] == (writer, {"say": voice.announce})
-    assert tray._morning_alarm(runner, None) == "alarm"
-    assert calls[-1][1]["say"] is alarms.say_once  # Windows' voice once, while not listening
+    assert tray._alarms(runner, voice) == ["alarm"]
+    assert calls[-1] == (writer, voice.announce, None)
+    assert tray._alarms(runner, None) == ["alarm"]
+    assert calls[-1][1] is alarms.say_once  # Windows' voice once, while not listening
 
     app = SimpleNamespace(voice=SimpleNamespace(announce=lambda text: None))
     hub = SimpleNamespace(publish=lambda message: None)
-    assert ui._morning_alarm(runner, app, hub) == "alarm"
-    assert calls[-1] == (writer, {"say": app.voice.announce, "page": hub.publish})
-
-    def broken(writer, **kw):
-        raise OSError("disk")
-
-    monkeypatch.setattr(alarms, "start_morning_alarm", broken)
-    assert tray._morning_alarm(runner, voice) is None
-    assert ui._morning_alarm(runner, app, hub) is None
-    assert capsys.readouterr().err.count("the morning briefing will not be given: OSError") == 2
+    assert ui._alarms(runner, app, hub) == ["alarm"]
+    assert calls[-1] == (writer, app.voice.announce, hub.publish)
+    assert capsys.readouterr().err.count("(calendar alerts will not be given: OSError)") == 3
 
 
 def test_brief_me_on_the_tray_and_the_page_is_traced_by_their_writer(monkeypatch):

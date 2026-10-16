@@ -169,6 +169,9 @@ def never_the_owners_alert_setting(monkeypatch, tmp_path):
     # The morning briefing's switch and each day's claim (data/briefing/) are the owner's too,
     # and its day is read from the owner's Google account and reminders: a test passes its own.
     monkeypatch.setattr(alarms, "morning_path", lambda: tmp_path / "briefing" / "morning.json")
+    # Calendar alerts' switch and claims (data/google/) likewise (feature 6).
+    monkeypatch.setattr(alarms, "calendar_path",
+                        lambda: tmp_path / "google" / "calendar-alerts.json")  # fmt: skip
 
     def refused():
         raise AssertionError("tests never read the owner's Google account: pass a session")
