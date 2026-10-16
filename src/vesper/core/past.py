@@ -139,18 +139,35 @@ def asks_about_memory(text: str) -> bool:
     return MEMORY_QUESTION.match(text) is not None
 
 
-def memory_answer(indexed: bool) -> str:
-    """The truth about what vesper keeps, for the path this request is on (no model)."""
+def memory_answer(indexed: bool, context: Any = None) -> str:
+    """The truth about what vesper keeps, for the path this request is on (no model).
+
+    ``context``: the conversation memory's settings (``memory/conversation_memory.Settings``),
+    so the answer says what is actually on (2026-10-16)."""
+    lines = []
+    remembering = context is not None and context.enabled and context.turns > 0
+    if remembering:
+        earlier = (
+            f" and bring back related exchanges from our last {context.sessions} conversations"
+            if context.earlier != "off" and context.sessions
+            else ""
+        )
+        lines.append(
+            f"Yes. While we talk I keep the last {context.turns} turns of this conversation as "
+            f'context{earlier}, so you can just say "why?" or "explain that more simply". '
+            'Say "start a new conversation" to begin fresh.'
+        )
     if indexed:
-        past = ("Yes. I keep our past conversations (and the history you imported) searchable "
-                "on this machine; they are never sent to any service. Ask \"what did I ask you "
-                "about ...\" or \"do you remember when we talked about ...\".")  # fmt: skip
+        lines.append(("I also keep" if remembering else "Yes. I keep") + " our past "
+                     "conversations (and the history you imported) searchable on this machine; "
+                     "they are never sent to any service. Ask \"what did I ask you about ...\" "
+                     "or \"do you remember when we talked about ...\".")  # fmt: skip
     else:
-        past = ("I can search our past conversations once they are indexed on this machine "
-                "(`vesper conversations index`); nothing is indexed yet.")  # fmt: skip
+        lines.append("I can search all our past conversations once they are indexed on this "
+                     "machine (`vesper conversations index`); nothing is indexed yet.")  # fmt: skip
     return (
-        past + ' "What was my first question?" reads this conversation, and "remember '
-        'that ..." keeps a fact I use in later answers.'
+        " ".join(lines) + ' "What was my first question?" reads this conversation, and '
+        '"remember that ..." keeps a fact I use in later answers.'
     )
 
 
@@ -161,9 +178,12 @@ def asks_about_this_session(text: str) -> bool:
 def recall_request(text: str) -> bool:
     """The words ask about our past conversations or this one: answered from them by the rules
     here, never routed to a capability's clarification, the wish list or a model's reading."""
+    from vesper.memory.conversation_memory import starts_new_conversation
     from vesper.memory.facts import RECALL as LIST_OF_FACTS
 
     if asks_about_this_session(text) or asks_about_memory(text):
+        return True
+    if starts_new_conversation(text):  # "start a new conversation": a rule (2026-10-16)
         return True
     if LIST_OF_FACTS.match(text):  # "what do you remember": the facts' own list, as before
         return False

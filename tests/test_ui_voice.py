@@ -69,7 +69,7 @@ class FakeTranscriber:
         self.said = list(said)
         self.heard_samples = []
 
-    def transcribe(self, audio):
+    def transcribe(self, audio, *, prompt=True):
         self.heard_samples.append(len(audio))
         text, confidence = self.said.pop(0) if self.said else ("", 0.0)
         return Heard(text, confidence, len(audio) / 16_000, 1.0)

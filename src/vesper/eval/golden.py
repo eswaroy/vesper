@@ -25,8 +25,9 @@ VERDICTS = frozenset({"dispatch", "clarify", "no_capability"})
 # class and is not written out.
 ROUTES = frozenset({"model", "wish", "clarify"})
 ROUTE_REQUIRED_FROM = 9
-# What an entry may say the session supplies (GoldenEntry.context).
-CONTEXT_KEYS = frozenset({"draft_in_focus"})
+# What an entry may say the session supplies (GoldenEntry.context). ``answer_in_focus: 1``
+# (2026-10-16): said right after a model's answer, so a follow-up to it goes to a model.
+CONTEXT_KEYS = frozenset({"draft_in_focus", "answer_in_focus"})
 
 
 class GoldenSetError(ValueError):
@@ -53,8 +54,13 @@ class GoldenEntry:
     note: str = ""
     route: str | None = None  # model | wish | clarify, for entries nothing should dispatch
     # What the session supplies, as run_request passes it: {"draft_in_focus": N} is a request
-    # made right after one that wrote, showed or changed draft N (2026-10-10, mail.revise).
+    # made right after one that wrote, showed or changed draft N (2026-10-10, mail.revise);
+    # {"answer_in_focus": 1}, one made right after a model's answer (2026-10-16).
     context: dict[str, Any] | None = None
+
+    @property
+    def answer_in_focus(self) -> bool:
+        return bool((self.context or {}).get("answer_in_focus"))
 
     @property
     def executes(self) -> bool:

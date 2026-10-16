@@ -172,7 +172,7 @@ class Transcriber:
             str(stt_dir()), device="cpu", compute_type="int8", cpu_threads=threads
         )
 
-    def transcribe(self, audio: Any) -> Heard:
+    def transcribe(self, audio: Any, *, prompt: bool = True) -> Heard:
         """``audio``: float32 mono samples at 16 kHz, in memory. Nothing is written.
 
         Measured 2026-10-03 through this laptop's speakers and microphone (the same recordings
@@ -180,13 +180,20 @@ class Transcriber:
         what time is it" as nothing and "select a blank workbook" as nothing; with a prompt of
         vesper's own words (``VOCABULARY``), beam 5 and no filter they came back right. The
         filter dropped quiet speech; ``utterance`` already cuts the silence around it.
+
+        ``prompt=False`` hears without that vocabulary: the check of whether a phrase heard
+        while asleep opens with the wake word (2026-10-16, ``core/conversation._asleep``). With
+        the prompt, Whisper heard "Vesper" in 15 of 36 short near-misses ("whisper", "best for",
+        "Jasper", "pepper", "vessel"; SAPI's three voices, two levels); without it, in none,
+        while it still heard 71 of 72 real wake phrases as "Vesper" or "Vespa" (synthetic: an
+        upper bound, documents/conversation-memory.md).
         """
         import time
 
         started = time.perf_counter()
         segments, info = self._model.transcribe(
             audio, language="en", beam_size=5, vad_filter=False,
-            condition_on_previous_text=False, initial_prompt=VOCABULARY,
+            condition_on_previous_text=False, initial_prompt=VOCABULARY if prompt else None,
         )  # fmt: skip
         # Whisper invents words for near-silence ("Thank you."): a segment the model itself
         # rates as probably no speech, and unsure, is dropped.

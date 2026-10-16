@@ -97,6 +97,12 @@ def register(subparsers: Any) -> None:
         help="score when a remembered fact is surfaced (golden/facts.yaml), and stop",
     )
     parser.add_argument(
+        "--memory",
+        action="store_true",
+        help="score when an earlier conversation's exchange comes back (golden/memory.yaml), "
+        "and stop",
+    )
+    parser.add_argument(
         "--conversations",
         action="store_true",
         help="score finding past conversations (golden/conversations.yaml, synthetic), and stop",
@@ -185,6 +191,25 @@ def _facts(args: argparse.Namespace) -> int:
     return 0
 
 
+def _memory(args: argparse.Namespace) -> int:
+    """`vesper eval --memory`: the conversation memory's slice at each threshold (2026-10-16)."""
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.eval.memory import THRESHOLDS, similarities
+    from vesper.memory.conversation_memory import RELATED
+
+    found = similarities(embedder_factory())
+    related = sorted(s for kind, s in found if kind == "related")
+    other = sorted(s for kind, s in found if kind != "related")
+    print(f"memory slice v1: {len(related)} related pairs, {len(other)} near or unrelated")
+    for threshold in sorted({*THRESHOLDS, RELATED}):
+        mark = "  <- in force" if threshold == RELATED else ""
+        brought = sum(1 for s in related if s >= threshold)
+        wrong = sum(1 for s in other if s >= threshold)
+        print(f"  at {threshold:.2f}: related brought back {brought}/{len(related)}, "
+              f"misleading brought back {wrong}/{len(other)}{mark}")  # fmt: skip
+    return 0
+
+
 def _corpus(args: argparse.Namespace) -> int:
     """`vesper eval --corpus`: retrieval on the corpus slice, every mode (eval/corpus.py)."""
     from vesper.cli.capabilities import embedder_factory
@@ -263,6 +288,8 @@ def _run(args: argparse.Namespace) -> int:
         return _corpus(args)
     if getattr(args, "facts", False):
         return _facts(args)
+    if getattr(args, "memory", False):
+        return _memory(args)
     if getattr(args, "conversations", False):
         return _conversations(args)
     if getattr(args, "local_models", False):

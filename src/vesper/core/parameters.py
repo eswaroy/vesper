@@ -693,6 +693,19 @@ def _trigger_words(text: str) -> str | None:
     return found.group(0) if found else None
 
 
+# reminders.list 1.2.0 (2026-10-16): only words about the owner's reminders, tasks or to-dos.
+# "list the steps" (said after a model's answer, meaning its steps) reached it at 0.819 by
+# meaning alone and would have shown the reminders instead.
+_REMINDER_WORDS = re.compile(
+    r"\b(?:remind(?:ers?)?|to-?\s?dos?|todo\s+list|tasks?|chores?|overdue|due)\b", re.IGNORECASE
+)
+
+
+def _reminder_words(text: str) -> str | None:
+    found = _REMINDER_WORDS.search(text)
+    return found.group(0) if found else None
+
+
 def _own_models(text: str) -> str | None:
     found = _OWN_MODELS.search(text)
     return found.group(0).strip() if found else None
@@ -709,6 +722,7 @@ _ASKED_READERS = {
     "briefing_in_request": _briefing_asked,  # briefing.give: what happened while away
     "wishes_in_request": _wishes_asked,  # gaps.list: the wish list, not the person's own lists
     "trigger_words_in_request": _trigger_words,  # triggers.list: says trigger or automation
+    "reminder_words_in_request": _reminder_words,  # reminders.list: says reminder, task or to-do
 }
 
 

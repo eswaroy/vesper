@@ -129,7 +129,10 @@ def create(text: str, due: str = "") -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ list
-def list_reminders(which: str = "open") -> dict[str, Any]:
+def list_reminders(which: str = "open", asked: str = "") -> dict[str, Any]:
+    """``reminders.list``. ``asked`` is the word that asked for reminders (1.2.0: the resolver
+    offers this capability only when the words say reminder, task or to-do); it changes
+    nothing here."""
     from vesper.memory.reminders import ordered
 
     if which not in WHICH:
