@@ -59,9 +59,11 @@ class FakeTranscriber:
     def __init__(self, *heard):
         self.heard = list(heard)
         self.audio = []
+        self.prompts = []  # whether each was heard with vesper's vocabulary (2026-10-16)
 
-    def transcribe(self, audio):
+    def transcribe(self, audio, *, prompt=True):
         self.audio.append((audio.dtype, len(audio)))
+        self.prompts.append(prompt)
         text, confidence = self.heard.pop(0)
         return Heard(text, confidence, len(audio) / 16000, 5.0)
 

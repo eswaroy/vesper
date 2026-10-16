@@ -77,7 +77,8 @@ def wired(monkeypatch):
     monkeypatch.setattr(voice_cli, "_model_runtime", lambda session: None)
     monkeypatch.setattr(voice, "WakeWord", lambda threshold=None: FakeWake())
     monkeypatch.setattr(speech, "Transcriber", lambda: FakeTranscriber(
-        ("open notepad and type hello", 0.9), ("what time is it", 0.9)))  # fmt: skip
+        ("Vesper.", 0.9), ("open notepad and type hello", 0.9),
+        ("what time is it", 0.9)))  # fmt: skip
     monkeypatch.setattr(speech, "Speaker", lambda: speaker)
     import vesper.cli.jobs as jobs_cli
     import vesper.cli.request as request_cli
