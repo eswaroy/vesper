@@ -131,18 +131,23 @@ def test_after_the_wake_word_the_phrase_ends_as_an_awake_one_does():
     """Asleep, 560 ms of quiet ends a phrase; once the wake word fired it is a request, and
     a 640 ms pause no longer cuts it."""
     frames = [frame(LOUD, marker=WAKE), *speech_(3), *silence(8), *ends(*speech_(4))]
-    transcriber = FakeTranscriber(("Hey Vesper, open notepad please.", 0.9))
+    # The wake word's check (its first 2 s, without the vocabulary), then the whole request.
+    transcriber = FakeTranscriber(("Hey Vesper, open notepad", 0.9),
+                                  ("Hey Vesper, open notepad please.", 0.9))  # fmt: skip
     chat, runner, steps, _, _ = make(None, frames=frames)
     chat.transcriber = transcriber
     chat.run()
     assert runner.wait_idle(WAIT) and steps.ran == [(1, "open notepad please")]
-    assert len(transcriber.audio) == 1 and transcriber.audio[0][1] >= 16 * voice.FRAME_SAMPLES
+    assert transcriber.prompts == [False, True]
+    assert transcriber.audio[1][1] >= 16 * voice.FRAME_SAMPLES  # the pause did not cut it
 
 
 def test_vesper_and_an_unfinished_request_wait_for_the_rest():
     steps = Recording()
     frames = [frame(LOUD, marker=WAKE), *speech_(4), *silence(15), *ends(*speech_(4))]
+    # The wake word's check, the phrase heard for its words, then the rest joined to it.
     chat, runner, _, _, _ = make(steps, ("Hey Vesper, find a paper about", 0.9),
+                                 ("Hey Vesper, find a paper about", 0.9),
                                  ("Hey Vesper, find a paper about transformers.", 0.9),
                                  frames=frames)  # fmt: skip
     chat.run()
