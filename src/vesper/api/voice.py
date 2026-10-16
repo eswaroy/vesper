@@ -148,6 +148,10 @@ class PageSpeaker:
 
     def say(self, text: str) -> None:
         self.publish({"type": "said", "text": text})
+        self.speak(text)
+
+    def speak(self, text: str) -> None:
+        """Aloud only, not shown again: an answer the page already shows as it streams."""
         if self.aloud:
             if self._sapi is None:
                 if self._factory is None:
@@ -156,6 +160,11 @@ class PageSpeaker:
                     self._factory = open_speaker
                 self._sapi = self._factory()
             self._sapi.say(text)
+
+    def stop(self) -> None:
+        stop = getattr(self._sapi, "stop", None)
+        if stop is not None:
+            stop()
 
     def close(self) -> None:
         if self._sapi is not None:
@@ -395,9 +404,20 @@ class PageVoice:
                 (self.speaker.aloud and speaking.busy()) or self._announcing.is_set()
             )
             box = talk.QuestionBox(speaking.say_and_wait)  # never asked: questions go to the page
+
+            def run_step(session: Any, step: str, task: Any) -> Any:
+                if not self.speaker.aloud:
+                    return self.app.run_heard(step, heard=task.heard)
+                # Spoken replies on: a model's answer is said as it is written (shown already).
+                stream = talk.SpokenStream(lambda line: speaking.say(line, show=False))
+                try:
+                    return self.app.run_heard(step, heard=task.heard, on_text=stream.feed)
+                finally:
+                    stream.finish()
+                    task.streamed = stream.said
+
             runner = self.runner = talk.TaskRunner(
-                lambda: contextlib.nullcontext(None),
-                lambda session, step, task: self.app.run_heard(step, heard=task.heard),
+                lambda: contextlib.nullcontext(None), run_step,
                 say=speaking.say, split=lambda session, words: list(split(words).steps),
                 ask_yes_no=lambda question: hub.ask("heard", {"text": question}) is True,
                 workers=1, on_change=self._tasks,

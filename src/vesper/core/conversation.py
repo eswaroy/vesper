@@ -156,7 +156,7 @@ class SpeechQueue:
                  echo_tail_s: float = ECHO_TAIL_S) -> None:  # fmt: skip
         self.speaker = speaker
         self.echo_tail_s = echo_tail_s
-        self._lines: queue.Queue[tuple[str, threading.Event] | None] = queue.Queue()
+        self._lines: queue.Queue[tuple[str, threading.Event, bool] | None] = queue.Queue()
         self._speaking = threading.Event()
         self._quiet_since = 0.0
         self.said: list[str] = []
@@ -166,17 +166,19 @@ class SpeechQueue:
             self._thread = threading.Thread(target=self._run, name="vesper-speech", daemon=True)
             self._thread.start()
 
-    def say(self, text: str) -> threading.Event:
-        """Queue a line; the event is set once it has been spoken."""
+    def say(self, text: str, *, show: bool = True) -> threading.Event:
+        """Queue a line; the event is set once it has been spoken. ``show=False``: a line already
+        on the screen (an answer said as it streams, ``SpokenStream``), spoken by a speaker that
+        also shows what it says (the page's) through its ``speak`` alone."""
         done = threading.Event()
         line = clean_for_speech(text)
         if not line:
             done.set()
             return done
         if self._background:
-            self._lines.put((line, done))
+            self._lines.put((line, done, show))
         else:
-            self._speak(line)
+            self._speak(line, show)
             done.set()
         return done
 
@@ -190,20 +192,21 @@ class SpeechQueue:
             or not self._lines.empty()
         )
 
-    def _speak(self, line: str) -> None:
+    def _speak(self, line: str, show: bool = True) -> None:
         self._speaking.set()
         try:
             self.said.append(line)
-            self.speaker.say(line)
+            speak = self.speaker.say if show else getattr(self.speaker, "speak", self.speaker.say)
+            speak(line)
         finally:
             self._quiet_since = time.monotonic()
             self._speaking.clear()
 
     def _run(self) -> None:
         while (item := self._lines.get()) is not None:
-            line, done = item
+            line, done, show = item
             try:
-                self._speak(line)
+                self._speak(line, show)
             except Exception:  # noqa: BLE001 - a voice that fails must not stop the others
                 self._quiet_since = time.monotonic()
             finally:
@@ -231,9 +234,108 @@ class SpeechQueue:
             if item is None:  # close() was called too: put its sentinel back, never swallow it
                 self._lines.put(None)
                 return dropped
-            _, done = item
+            _, done, _ = item
             done.set()  # a say_and_wait() caller must not hang on a line that will never speak
             dropped += 1
+
+
+class SpokenStream:
+    """A model's answer said sentence by sentence while it is still being written (2026-10-16,
+    feature 2, the owner: "speak while it thinks"). ``feed`` takes the answer's pieces as they
+    stream (the cascade's ``on_text``); each sentence goes to ``say`` the moment the next one
+    has begun, so the person hears the first sentence while the model writes the second.
+    ``finish`` says what is left.
+
+    What is said is exactly what is shown: the cascade fails over before the first word only
+    (``core/cascade.run_cascade``), so a streamed sentence is never replaced by another model's
+    answer. Not said: a grounded answer's source list (``STOP_AT``), citation marks (``[2]``),
+    and anything past ``limit`` characters (whole sentences only; then "The rest is on screen.").
+    A sentence is not cut after an abbreviation or an initial, nor inside a code block."""
+
+    STOP_AT = ("\nFrom your files:",)  # core/grounded.render's footer: shown, never read out
+    _END = re.compile(
+        r"[.!?][\"')\]]*\s+(?=\S)"  # a sentence's end, once the next has begun
+        r"|\n\s*\n"  # a paragraph
+        r"|\n(?=\s*(?:[-*+•]|\d{1,2}[.)])\s)"  # a list item
+    )
+    _CITATION = re.compile(r"\s?\[\d{1,2}\]")
+    _BULLET = re.compile(r"^(?:[-*+•]|\d{1,2}[.)])\s+")
+    _ABBREVIATIONS = frozenset(("mr", "mrs", "ms", "dr", "prof", "st", "vs", "etc", "e.g", "i.e",
+                                "approx", "no", "fig", "inc", "ltd", "jr", "sr"))  # fmt: skip
+    REST = "The rest is on screen."
+
+    def __init__(self, say: Callable[[str], Any], *, limit: int = 400) -> None:
+        self._say = say
+        self.limit = limit
+        self._text = ""
+        self._start = 0
+        self._chars = 0
+        self._closed = False  # past the source list or the limit: nothing more is said
+        self._cut_short = False
+        self.parts: list[str] = []
+        self.first_at: float | None = None  # monotonic time the first sentence was handed on
+        self._lock = threading.Lock()
+
+    @property
+    def said(self) -> bool:
+        return bool(self.parts)
+
+    def feed(self, piece: str) -> None:
+        with self._lock:
+            self._text += piece
+            self._emit(final=False)
+
+    def finish(self) -> None:
+        with self._lock:
+            self._emit(final=True)
+            if self._cut_short:
+                self._cut_short = False
+                self._say(self.REST)
+
+    def _emit(self, *, final: bool) -> None:
+        if self._closed:
+            return
+        text = self._text
+        found = [i for i in (text.find(mark, self._start) for mark in self.STOP_AT) if i >= 0]
+        speech_ends = min(found) if found else len(text)
+        while not self._closed and (cut := self._next_end(text, speech_ends)) is not None:
+            self._utter(text[self._start : cut])
+            self._start = cut
+        if self._closed:
+            return
+        if found:
+            self._utter(text[self._start : speech_ends])
+            self._start = speech_ends
+            self._closed = True
+        elif final:
+            self._utter(text[self._start :])
+            self._start = len(text)
+
+    def _next_end(self, text: str, end: int) -> int | None:
+        for match in self._END.finditer(text, self._start, end):
+            if text.count("```", 0, match.start()) % 2:
+                continue  # inside a code block: wait for it to close
+            before = text[self._start : match.start()].rstrip()
+            word = before.rsplit(None, 1)[-1].rstrip(".!?\"')]").lower() if before else ""
+            if match.group(0)[0] in ".!?" and (word in self._ABBREVIATIONS or len(word) == 1):
+                continue
+            return match.end()
+        return None
+
+    def _utter(self, part: str) -> None:
+        line = " ".join(self._CITATION.sub("", part).split())
+        line = self._BULLET.sub("", line)  # a list item is said without its marker
+        if not any(ch.isalnum() for ch in line):
+            return
+        if self.parts and self._chars + len(line) > self.limit:
+            self._closed = True
+            self._cut_short = True
+            return
+        self._chars += len(line)
+        self.parts.append(line)
+        if self.first_at is None:
+            self.first_at = time.monotonic()
+        self._say(line)
 
 
 # ------------------------------------------------------------------ asking
@@ -354,6 +456,8 @@ class Task:
     note: str = ""
     go: threading.Event = field(default_factory=threading.Event)
     cancelled: bool = False
+    # The step's answer was said as it streamed (``SpokenStream``): not said again after it.
+    streamed: bool = False
 
     def __post_init__(self) -> None:
         self.go.set()
@@ -548,9 +652,11 @@ class TaskRunner:
                     left = len(task.steps) - index
                     self._say(f"Cancelled{f'; {left} step(s) not done' if left else ''}.")
                     return
+                task.streamed = False
                 outcome = self._run_step(session, step, task)
-                self._say(step_reply(step, outcome))
                 status = getattr(outcome, "status", None)
+                if not (task.streamed and status == "answered"):
+                    self._say(step_reply(step, outcome))  # an answer said as it came: said
                 if status not in GOES_ON:
                     left = len(task.steps) - index - 1
                     task.state = "stopped"
