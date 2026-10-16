@@ -155,6 +155,9 @@ _TRUSTED = (
     # Nor one from a model the person picked on the web page (2026-10-07): it is that model's
     # answer, and served again it would stand in for the ladder's.
     "AND json_extract(decision_detail, '$.model_choice') IS NULL "
+    # Nor one given with the conversation so far (2026-10-16, memory/conversation_memory.py):
+    # "why?" or "and in Python?" means something else in every conversation.
+    "AND json_extract(plan_json, '$.conversation') IS NULL "
     # Nor a reply a rule wrote (2026-10-11): no model answered it (`executed` is empty), and
     # "what can you do" now carries counts read when it was asked, so served again it is stale.
     "AND executed IS NOT NULL"

@@ -445,7 +445,10 @@ def _route(entry: GoldenEntry, resolution, registry) -> tuple[str | None, str, s
     from vesper.core.router import decide_route
     from vesper.safety.side_effects import classify
 
-    decision = decide_route(resolution, classify(entry.request), entry.request)
+    decision = decide_route(
+        resolution, classify(entry.request), entry.request,
+        answer_in_focus=entry.answer_in_focus,
+    )  # fmt: skip
     route, why = decision.route.value, decision.reason
     expected = entry.route
     if expected is None and entry.capability and registry is not None:

@@ -470,7 +470,9 @@ def test_can_you_remember_is_answered_truthfully_by_a_rule_with_no_model(world, 
     outcome = ask(world, registry, "can you remember our conversations?", recorder,
                   conversations=CatchingUp(hit("c1", 0.12)))  # fmt: skip
     assert outcome.status == "answered" and recorder.hosts() == []
-    assert outcome.reply.startswith("Yes. I keep our past conversations")
+    # 2026-10-16: the conversation memory is on by default, and the answer says so first.
+    assert outcome.reply.startswith("Yes. While we talk I keep the last 8 turns")
+    assert "I also keep our past conversations" in outcome.reply
     assert "never sent to any service" in outcome.reply
     row = world.store.get(outcome.trace_id)
     assert row["executed"] == "past.memory" and row["decision_detail"]["past"]["indexed"]

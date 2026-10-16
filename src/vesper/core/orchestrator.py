@@ -41,7 +41,7 @@ from vesper.core.model_registry import next_rung
 from vesper.core.persona import PERSONA
 from vesper.core.policy import DETERMINISTIC, ModelPolicy
 from vesper.core.provider_config import ProviderConfig
-from vesper.core.router import RECALL_REASON, decide_route
+from vesper.core.router import FOLLOW_UP_REASON, RECALL_REASON, decide_route
 from vesper.core.shadow import ShadowRunner
 from vesper.jobs.queue import queueable, runs_as_job
 from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter, request_hash
@@ -175,11 +175,17 @@ def _answer_with_model(
     gate: EgressGate,
     spoken: bool = False,
     remembered: Sequence[str] = (),
+    context: Any = None,
 ) -> ModelAnswer:
     """Stages 11 (cost), 13 (the cascade) and 16 (outcome) of a model answer, into ``record``.
 
     ``remembered``: facts the person asked vesper to keep that are near this question
     (``memory/facts.py``), added as context after the persona, never mixed into their words.
+
+    ``context`` (``memory/conversation_memory.Context``, 2026-10-16): what was said earlier in
+    this conversation, as the chat's earlier messages, and related exchanges from earlier
+    conversations, as a labelled note after the other instructions. Additive only: the person's
+    current words are the last message, exactly as typed or heard.
 
     Shared by `vesper ask` and the router's model route, so a model answer means the same
     thing whichever door it came through. The record's ``propensity`` is multiplied by the
@@ -197,6 +203,10 @@ def _answer_with_model(
         "explored": choice.explored,
         "epsilon": answerer.policy.epsilon,
     }
+    if context is not None and context.used:
+        # Built on what was said before: never served from, or into, the answer cache.
+        record.plan_json["conversation"] = {"turns": list(context.current),
+                                            "earlier": list(context.earlier)}  # fmt: skip
 
     shown: list[str] = []
 
@@ -206,14 +216,22 @@ def _answer_with_model(
 
     # Persona first, so the cascade's "stable instructions first" prompt-caching order
     # (governor module docstring) still holds; spoken's brevity rule layers on top of it.
-    messages: tuple[dict[str, str], ...] = ({"role": "system", "content": PERSONA},
-                                            {"role": "user", "content": text})  # fmt: skip
+    instructions: list[dict[str, str]] = [{"role": "system", "content": PERSONA}]
     if spoken:  # read aloud: short, plain sentences (2026-10-03)
-        messages = (messages[0], {"role": "system", "content": SPOKEN_ANSWER}, messages[1])
+        instructions.append({"role": "system", "content": SPOKEN_ANSWER})
     if remembered:  # Phase 5: what the person asked to be remembered, labelled as such
         kept = "\n".join(f"- {fact}" for fact in remembered)
-        note = {"role": "system", "content": f"{REMEMBERED_INTRO}\n{kept}"}
-        messages = (*messages[:-1], note, messages[-1])
+        instructions.append({"role": "system", "content": f"{REMEMBERED_INTRO}\n{kept}"})
+    earlier_turns: tuple[dict[str, str], ...] = ()
+    if context is not None:  # 2026-10-16: the conversation so far, and related earlier ones
+        if context.system:
+            instructions.append({"role": "system", "content": context.system})
+        earlier_turns = tuple(context.pairs)
+    messages: tuple[dict[str, str], ...] = (
+        *instructions,
+        *earlier_turns,
+        {"role": "user", "content": text},
+    )
     cascade: CascadeResult | None = None
     status: Status = "failed"
     cost_check: CostCheck | None = None
@@ -1006,9 +1024,16 @@ def run_request(
         offline = network.offline_now()
         offline_why = "detected" if offline else None
 
+    # 2026-10-16: the answer just given, when the words follow up on it ("make it shorter", "say
+    # that again", "now in Python"): a regex first, then one indexed read of this conversation's
+    # newest turn. "Do the same for Java" after an answer is about the answer, never a repeat of
+    # an earlier tool's run.
+    focus_answer = (
+        _answer_in_focus(text, entry_point, writer, store, started_at) if preset is None else None
+    )
     # The reference ladder (core/session.py) reads the session's earlier rows, so they must be
     # on disk first: flushed only when the words point back at something (a regex, < 0.1 ms).
-    wants_repeat = preset is None and session_rules.asks_to_repeat(text)
+    wants_repeat = preset is None and focus_answer is None and session_rules.asks_to_repeat(text)
     points_back = preset is None and (wants_repeat or session_rules.refers(text))
     # "mention I'll be late", "show me what you wrote": words with no pointer read only the
     # draft in focus (below), never a file (2026-10-10).
@@ -1054,6 +1079,8 @@ def run_request(
     stage = time.perf_counter()
     vector = embedder.embed([text])[0]
     resolver = Resolver(registry, disambiguator=disambiguator)
+    deferred_choice = False  # a close call held back from the person, to be asked later if need be
+    asked_to_pick = False
     if isinstance(repeat, session_rules.Repeat):
         references = repeat.bindings
         resolution = Resolution(
@@ -1072,9 +1099,11 @@ def run_request(
     else:
         # With a model to read the request, close calls go to it before the person is asked.
         # "What can you do" is answered by its rule, never by a pick among close calls (3.3c).
+        # Nor is a follow-up to the answer just given put to the person as a pick (2026-10-16).
         reads = understand and not dry_run and (answerer is not None or _asks_what_it_can_do(text))
-        if reads and disambiguator is not None:
+        if (reads or focus_answer is not None) and disambiguator is not None:
             resolver = Resolver(registry)
+            deferred_choice = True
         resolution = resolver.resolve(
             text, vector, sensitivity=sensitivity.level, offline=bool(offline), context=context
         )
@@ -1106,12 +1135,17 @@ def run_request(
     # outcome, and why it ended that way goes to `outcome_reason` (schema migration 4).
     reason: str | None = None
     # A request about our conversations (past ones, or this one) is answered from them by rule
-    # (core/router.py, core/past.py); never for a preset firing or a "do it again".
-    route = decide_route(resolution, words, text if preset is None and repeat is None else None)
+    # (core/router.py, core/past.py); never for a preset firing or a "do it again". A follow-up
+    # to the answer just given goes to a model with the conversation (2026-10-16).
+    route = decide_route(
+        resolution, words, text if preset is None and repeat is None else None,
+        answer_in_focus=focus_answer is not None,
+    )  # fmt: skip
     if isinstance(repeat, str):
         route = RouteDecision(Route.CLARIFY, "asked to repeat, and it cannot be done as asked: "
                               "one question back, never a guess")  # fmt: skip
     asks_the_past = route.reason == RECALL_REASON
+    follow_up = route.reason == FOLLOW_UP_REASON
     # Stage 7: the rules did not dispatch, so a model reads the request (core/interpreter.py).
     understood: Understood | None = None
     if (
@@ -1139,6 +1173,7 @@ def run_request(
         and preset is None
         and repeat is None
         and not asks_the_past
+        and not follow_up  # the reader cannot see the conversation: the answer's model can
         and (sensitivity.level.value == "NORMAL" or _reads_locally(answerer))
         and resolution.verdict in (Verdict.NO_CAPABILITY, Verdict.CLARIFY, Verdict.MULTI_STEP)
         and _worth_reading(route, resolution, entry_point)
@@ -1156,6 +1191,7 @@ def run_request(
                 setattr(record, name, value)
         elif resolution.verdict is Verdict.CLARIFY and disambiguator is not None:
             # Nothing usable from the model: the person picks, exactly as before.
+            asked_to_pick = True
             resolver = Resolver(registry, disambiguator=disambiguator)
             resolution = resolver.resolve(
                 text, vector, sensitivity=sensitivity.level, offline=bool(offline),
@@ -1164,6 +1200,29 @@ def run_request(
             for name, value in resolution.as_trace_fields().items():
                 setattr(record, name, value)
             route = decide_route(resolution, words)
+        status = {
+            Verdict.CLARIFY: "ambiguous",
+            Verdict.NO_CAPABILITY: "no_capability",
+            Verdict.UNAVAILABLE: "unavailable",
+            Verdict.MULTI_STEP: "no_capability",
+        }.get(resolution.verdict, "executed")
+    if (
+        deferred_choice
+        and not asked_to_pick
+        and understood is None
+        and route.route is Route.CLARIFY
+        and resolution.verdict is Verdict.CLARIFY
+    ):
+        # A close call held back for a model's reading (or for a follow-up) that nothing then
+        # settled: the person picks, as they would have at the start. Found 2026-10-16: offline,
+        # or a personal request with no local model, the person was never asked to pick.
+        resolver = Resolver(registry, disambiguator=disambiguator)
+        resolution = resolver.resolve(
+            text, vector, sensitivity=sensitivity.level, offline=bool(offline), context=context
+        )
+        for name, value in resolution.as_trace_fields().items():
+            setattr(record, name, value)
+        route = decide_route(resolution, words)
         status = {
             Verdict.CLARIFY: "ambiguous",
             Verdict.NO_CAPABILITY: "no_capability",
@@ -1193,8 +1252,29 @@ def run_request(
 
             local = [p for p in (answerer.providers or ladder()) if p.tier is Tier.LOCAL]
             answerer = _replace(answerer, providers=local) if local else None
+    # A follow-up to a personal answer (2026-10-16) is as personal as the answer it is about: the
+    # session's sensitivity ratchets up (privacy-egress), so only the model on this machine, which
+    # gave that answer, may see it.
+    local_follow_up = (
+        follow_up and focus_answer is not None and focus_answer.sensitivity != "NORMAL"
+    )
+    if follow_up and focus_answer is not None:
+        record.decision_detail["follow_up"] = {"answer": focus_answer.trace_id,
+                                               "local_only": local_follow_up}  # fmt: skip
+    if local_follow_up and answerer is not None:
+        from dataclasses import replace as _replace
+
+        from vesper.core.model_registry import ladder
+
+        local = [p for p in (answerer.providers or ladder()) if p.tier is Tier.LOCAL]
+        answerer = _replace(answerer, providers=local) if local else None
     # Who writes a model route's answer: the ladder, or the one model the person picked.
     answering, pick_refusal = _answering(answerer, front_answerer, picked, offline=offline)
+    if local_follow_up and picked is not None and picked.tier is not Tier.LOCAL:
+        answering = None
+        pick_refusal = (f"you picked {picked.label or picked.name}, but this follows a personal "
+                        "answer given on this machine, and only a model on this machine may "
+                        "see it")  # fmt: skip
     if picked is not None:
         record.decision_detail["model_choice"] = {
             "picked": picked.name, "by": "person", "route": route.route.value,
@@ -1475,6 +1555,9 @@ def run_request(
     elif route.route is Route.MODEL and dry_run:
         status = "dry_run"
         reason = "dry run: a model would answer this (" + route.reason + ")"
+    elif route.route is Route.MODEL and asks_the_past and _starts_new_conversation(text):
+        status = "answered"  # "start a new conversation": a rule, no model (2026-10-16)
+        recall_reply = _new_conversation(record)
     elif route.route is Route.MODEL and asks_the_past and _asks_about_memory(text):
         status = "answered"  # what vesper keeps, said truthfully by a rule: no model
         recall_reply = _memory_reply(record, conversations)
@@ -1515,18 +1598,33 @@ def run_request(
     ):
         status = "answered"  # from the owner's files: never cached, never served from cache
     elif route.route is Route.MODEL and answering is not None:
+        # What was said before, in this conversation and related earlier ones (2026-10-16).
+        said_before = _conversation_context(
+            record, entry_point, vector, embedder, store, writer, answering, sensitivity,
+            started_at,
+        )  # fmt: skip
         # Stage 2: the answer cache, consulted only once the route is a model's, so an earlier
         # answer can never stand in for a tool. A hit is served, traced and never re-asked.
         lookup = None
         # An answer built on remembered facts depends on them: never served from, or into, the
         # cache (a fact forgotten later must not survive in an answer served again). Nor is an
-        # answer from a model the person picked: it is that model's, not the ladder's.
+        # answer from a model the person picked: it is that model's, not the ladder's. In a
+        # conversation already under way the cache is passed by (2026-10-16): "why?" means
+        # something else in every conversation. An answer given with any of the conversation
+        # (its turns, or an earlier exchange) is never cached; the same question in a new
+        # conversation is still served, as before (the memory never offers the same question as
+        # context: memory/conversation_memory.SAME).
         uncached = remembered or picked is not None
+        in_conversation = said_before is not None and bool(said_before.pairs)
         if cache is not None and sensitivity.level.value == "NORMAL" and not uncached:
             bypass = (
                 "fresh: asked to skip the cache"
                 if fresh
-                else ("re-asked: the last answer to these words did not do" if seen else "")
+                else "re-asked: the last answer to these words did not do"
+                if seen
+                else "in a conversation: what was said before is part of the question"
+                if in_conversation
+                else ""
             )
             lookup = cache.lookup(text, record.text_hash or "", vector, bypass=bypass)
             record.add_stage_latency("2_cache", lookup.duration_ms)
@@ -1535,17 +1633,27 @@ def run_request(
         if lookup is not None and lookup.hit is not None:
             status = "answered"
             _serve_from_cache(record, lookup, answering)
+            record.decision_detail.pop("conversation", None)  # nothing was given to a model
         else:
             model_answer = _answer_with_model(
                 record, text, sensitivity, answering, store, egress_gate,
-                spoken=_spoken(entry_point), remembered=remembered,
+                spoken=_spoken(entry_point), remembered=remembered, context=said_before,
             )  # fmt: skip
             status = model_answer.status
             if status == "blocked" and picked is not None and record.outcome_reason:
                 instead = "pick a model on this machine, or let vesper choose"
                 record.outcome_reason += f"; you picked {picked.label or picked.name}: {instead}"
+            if local_follow_up and status == "failed":
+                # As for a personal question (the gate refuses every hosted rung): nothing was
+                # sent, and the model on this machine could not answer. Recorded as blocked.
+                status = "blocked"
+                why = f": {record.error}" if record.error else ""
+                record.outcome_reason = ("not sent: this follows a personal answer given on this "
+                                         f"machine, and the model on this machine could not "
+                                         f"answer{why}")  # fmt: skip
+                record.error = None
             reason = record.outcome_reason
-            cacheable = sensitivity.level.value == "NORMAL" and not uncached
+            cacheable = sensitivity.level.value == "NORMAL" and not uncached and said_before is None
             if cache is not None and status == "answered" and cacheable:
                 cache.remember(record.id, vector)  # servable by meaning later this session
         if lookup is not None:
@@ -1556,6 +1664,10 @@ def run_request(
             )
     elif route.route is Route.MODEL and offline:
         reason = "vesper is offline, and no model on this machine is available to answer"
+    elif route.route is Route.MODEL and local_follow_up:
+        status = "blocked"  # nothing was sent: the answer it follows never left this machine
+        reason = ("not sent: this follows a personal answer given on this machine, and the model "
+                  "on this machine is not available to answer now")  # fmt: skip
     elif route.route is Route.MODEL:
         reason = f"a model would answer this, but none is available here ({resolution.reason})"
     else:
@@ -1678,6 +1790,88 @@ def _recall(facts: Any, record: TraceRecord) -> str:
     return reply
 
 
+def _conversation_context(
+    record: TraceRecord, entry_point: str, vector: Any, embedder: Any, store: TraceStore,
+    writer: Any, answerer: ModelAnswerer, sensitivity: SensitivityResult, now: float,
+) -> Any:  # fmt: skip
+    """The conversation so far, and related earlier exchanges, for a model's answer
+    (``memory/conversation_memory.py``, 2026-10-16); None when there is none to give.
+
+    Only words that already went to a hosted model go to one again; when only the local model
+    can answer (a request above NORMAL, which the gate keeps from every hosted model, or a
+    ladder with no hosted rung: offline, a local pick), every turn's words may be used. A memory
+    problem never stops an answer: it is recorded and the answer is given without it."""
+    from vesper.memory import conversation_memory as memory
+
+    if entry_point not in memory.FAMILIES:
+        return None
+    stage = time.perf_counter()
+    try:
+        settings = memory.read_settings()
+        if not settings.enabled:
+            return None
+        if writer is not None:
+            writer.flush(timeout=2.0)  # the turn just before this one may still be queued
+        local = sensitivity.level.value != "NORMAL" or all(
+            config.tier is Tier.LOCAL for config in (answerer.providers or ())
+        )
+        context = memory.assemble(
+            store._conn(), entry_point=entry_point, now=now, vector=vector,  # noqa: SLF001 - read
+            vector_model=getattr(embedder, "model_name", None), local=local, settings=settings,
+            exclude=record.id,
+        )  # fmt: skip
+    except Exception as error:  # noqa: BLE001 - an answer without the conversation is an answer
+        record.decision_detail["conversation"] = {"error": type(error).__name__}
+        return None
+    record.add_stage_latency("7_conversation", (time.perf_counter() - stage) * 1000)
+    if context is not None:
+        record.decision_detail["conversation"] = context.as_trace_detail()
+    return context
+
+
+def _answer_in_focus(
+    text: str, entry_point: str, writer: Any, store: TraceStore, now: float
+) -> Any:
+    """The model's answer these words follow up on ("make it shorter" right after it), or None
+    (``memory/conversation_memory.newest_answer``). The words are read first, by a rule; only
+    then is the store read (one indexed row), after the writer has put the last turn on disk.
+    With the conversation memory off there is nothing to answer a follow-up from: None, and the
+    words are routed exactly as before."""
+    from vesper.memory import conversation_memory as memory
+
+    if entry_point not in memory.FAMILIES or not memory.follows_up(text):
+        return None
+    try:
+        settings = memory.read_settings()
+        if not settings.enabled or settings.turns == 0:
+            return None
+        if writer is not None:
+            writer.flush(timeout=2.0)
+        return memory.newest_answer(store._conn(), entry_point, now)  # noqa: SLF001 - a read
+    except Exception:  # noqa: BLE001 - no answer in focus: the words are routed as before
+        return None
+
+
+def _starts_new_conversation(text: str) -> bool:
+    from vesper.memory.conversation_memory import starts_new_conversation
+
+    return starts_new_conversation(text)
+
+
+def _new_conversation(record: TraceRecord) -> str:
+    """ "Start a new conversation": this row begins one (``memory/conversation_memory.RESET``);
+    nothing said before it is given to a model as this conversation from here on. A rule."""
+    from vesper.memory.conversation_memory import NEW_CONVERSATION_REPLY, RESET
+
+    record.executed = RESET
+    record.decision_detail["past"] = {"rule": "a new conversation"}
+    record.decision_detail["route_reason"] = "a new conversation begins here: a rule, no model"
+    record.plan_json = {"past": {"new_conversation": True}}  # never served by the answer cache
+    record.output_text = record.output_preview = NEW_CONVERSATION_REPLY
+    record.output_hash = hashlib.sha256(NEW_CONVERSATION_REPLY.encode("utf-8")).hexdigest()
+    return NEW_CONVERSATION_REPLY
+
+
 def _remembered(facts: Any, vector: Any, embedder: Any, record: TraceRecord) -> list[str]:
     """Facts near the question, NORMAL ones only (the rest never go to a hosted model)."""
     try:
@@ -1762,8 +1956,9 @@ def _memory_reply(record: TraceRecord, conversations: Any) -> str:
     """ "Can you remember our conversations?": what vesper keeps, for this path, by a rule (a
     model on the generic path had said it has no memory across sessions; 2026-10-09)."""
     from vesper.core.past import memory_answer
+    from vesper.memory.conversation_memory import read_settings
 
-    reply = memory_answer(indexed=conversations is not None)
+    reply = memory_answer(indexed=conversations is not None, context=read_settings())
     record.executed = "past.memory"
     record.decision_detail["past"] = {"rule": "what vesper keeps",
                                       "indexed": conversations is not None}  # fmt: skip

@@ -193,7 +193,17 @@
 # All restored word for word from be0f9ec, with the three capabilities it added to the list
 # below (mail.compose, mail.revise, mail.show_draft); nothing else changed. Not like-for-like
 # with 39.
-version: 40
+# Version 41 (2026-10-16, branch conversation-memory): the conversation, the owner's request
+# ("remember the current session's chats and n sessions' chat context"). Entries may now say
+# an answer was just given (context: answer_in_focus, eval/golden.py). Sixteen follow-ups to a
+# model's answer (fup-01..16: 'make it shorter', 'now in python', 'list the steps'), measured
+# first: of 31 everyday follow-ups, today's rules sent 15 to the wish list, asked about 2 and
+# dispatched one ('list the steps' to reminders.list at 0.819); five that stay what they are
+# with an answer in focus (neg-215..218: delete, turn off, save to a file, book; fup-17, a
+# dispatch: launch excel); 'list the steps' with none (neg-220; reminders.list 1.2.0 needs words
+# about reminders); and three that start a new conversation (ncv-01..03, a rule). All fresh,
+# none a spec's example. Not like-for-like with 40.
+version: 41
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -2838,3 +2848,163 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: email-and-alerts
     note: "An email that says about nothing: never a template of blanks; a model asks what about (a denial is replaced by core/missing.py's rule). Found in the owner's replay."
+
+  # ---------------------------------------------------------------- v41: the conversation (2026-10-16)
+
+  - id: fup-01
+    request: "make it shorter"
+    expect: {verdict: no_capability, route: model}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+    note: "Right after a model's answer: about that answer, answered with the conversation. Without an answer in focus it stays a wish (neg-111)."
+
+  - id: fup-02
+    request: "say that again"
+    expect: {verdict: no_capability, route: model}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+
+  - id: fup-03
+    request: "go on"
+    expect: {verdict: no_capability, route: model}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+    note: "Spoken, 'go on' is a control phrase first (it resumes a held task); typed, it continues the answer."
+
+  - id: fup-04
+    request: "now in python"
+    expect: {verdict: no_capability, route: model}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+
+  - id: fup-05
+    request: "put that in a table"
+    expect: {verdict: no_capability, route: model}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+
+  - id: fup-06
+    request: "make it more formal"
+    expect: {verdict: no_capability, route: model}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+
+  - id: fup-07
+    request: "give me an example"
+    expect: {verdict: clarify, route: model}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+    note: "Two capabilities score close; after an answer it is about the answer, never a pick between them."
+
+  - id: fup-08
+    request: "expand on point 3"
+    expect: {verdict: no_capability, route: model}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+
+  - id: fup-09
+    request: "list the steps"
+    expect: {verdict: no_capability, route: model}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+    note: "The answer's steps. Before reminders.list 1.2.0 it dispatched there at 0.819 by meaning alone."
+
+  - id: fup-10
+    request: "simplify it"
+    expect: {verdict: no_capability, route: model}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+
+  - id: fup-11
+    request: "do the same for java"
+    expect: {verdict: no_capability, route: model}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+    note: "After an answer it is about the answer, never a repeat of an earlier tool's run (the request path skips 'do it again' when an answer is in focus)."
+
+  - id: fup-12
+    request: "more detail please"
+    expect: {verdict: no_capability, route: model}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+
+  - id: fup-13
+    request: "thank you"
+    expect: {verdict: no_capability, route: model}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+    note: "A reply to an answer, never a wish."
+
+  - id: fup-14
+    request: "can you explain that more simply"
+    expect: {verdict: no_capability, route: model}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+
+  - id: fup-15
+    request: "okay, now make it funnier"
+    expect: {verdict: no_capability, route: model}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+
+  - id: fup-16
+    request: "rewrite that in plain english"
+    expect: {verdict: clarify, route: model}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+
+  - id: neg-215
+    request: "delete that"
+    expect: {verdict: no_capability, route: wish}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+    note: "A verb that acts on files is never a follow-up to an answer, even with 'that'."
+
+  - id: neg-216
+    request: "turn it off"
+    expect: {verdict: no_capability, route: wish}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+
+  - id: neg-217
+    request: "save it to notes.txt"
+    expect: {verdict: no_capability, route: wish}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+    note: "It would write a file: nothing saves a model's text yet, so a wish (core/router.py)."
+
+  - id: neg-218
+    request: "book a flight to delhi"
+    expect: {verdict: no_capability, route: wish}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+    note: "Nothing points at the answer: an instruction nothing does, a wish, after an answer or not."
+
+  - id: fup-17
+    request: "launch excel please"
+    expect: {verdict: dispatch, capability: app.open}
+    context: {answer_in_focus: 1}
+    provenance: conversation-memory
+    note: "A dispatch is never overridden by an answer in focus."
+
+  - id: neg-220
+    request: "list the steps"
+    expect: {verdict: no_capability, route: wish}
+    provenance: conversation-memory
+    note: "With no answer in focus, an instruction nothing does. reminders.list 1.2.0 needs words about reminders (it had dispatched there at 0.819)."
+
+  - id: ncv-01
+    request: "start a new conversation"
+    expect: {verdict: no_capability, route: model}
+    provenance: conversation-memory
+    note: "A rule, no model: this row begins a new conversation for the memory."
+
+  - id: ncv-02
+    request: "let's start over"
+    expect: {verdict: no_capability, route: model}
+    provenance: conversation-memory
+
+  - id: ncv-03
+    request: "can we start a new chat please"
+    expect: {verdict: no_capability, route: model}
+    provenance: conversation-memory

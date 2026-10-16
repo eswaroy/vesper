@@ -1,0 +1,56 @@
+# The conversation memory's slice (2026-10-16): when should an exchange from an earlier
+# conversation come back with a new question? (memory/conversation_memory.RELATED)
+# Version 1. Synthetic: invented questions in the owner's register, never the owner's own.
+# Written before any similarity was computed. Each pair is an earlier question and a later one,
+# asked in another conversation:
+#   related   - the later question builds on the earlier exchange: bringing it back helps
+#   near      - the same field, a different question: bringing it back is noise
+#   unrelated - nothing in common
+# `vesper eval --memory` scores each threshold: related pairs brought back (recall) and near or
+# unrelated ones brought back (a misleading context; it never runs anything, but it costs the
+# answer's quality), and prints the one in force.
+version: 1
+pairs:
+  # related
+  - {earlier: how do I create an index on a sqlite table, later: what was the syntax for a sqlite index again, kind: related}
+  - {earlier: explain write-ahead logging in sqlite, later: does write-ahead logging slow down sqlite reads, kind: related}
+  - {earlier: how does attention work in transformers, later: so how is multi-head attention different from that attention, kind: related}
+  - {earlier: plan a three day trip to goa, later: what should I pack for my goa trip, kind: related}
+  - {earlier: give me a recipe for paneer butter masala, later: can I make paneer butter masala without cream, kind: related}
+  - {earlier: explain python decorators with an example, later: how do I write a python decorator that takes arguments, kind: related}
+  - {earlier: what is the difference between tcp and udp, later: why is udp faster than tcp, kind: related}
+  - {earlier: how do I fine-tune a lora adapter on a kaggle t4, later: what batch size should I use for lora on a t4, kind: related}
+  - {earlier: suggest names for my new cat, later: give me more cat name ideas like the ones before, kind: related}
+  - {earlier: how do I set up a python virtual environment on windows, later: my python venv on windows will not activate, kind: related}
+  - {earlier: what is a b-tree, later: how is a b-tree different from a binary search tree, kind: related}
+  - {earlier: explain how compound interest works, later: how much would 10000 rupees grow at 8 percent compound interest in 10 years, kind: related}
+  - {earlier: how do I resize a partition on windows 11, later: windows 11 will not let me extend the partition, kind: related}
+  - {earlier: what are the main causes of inflation, later: how do interest rates bring inflation down, kind: related}
+  - {earlier: write a cover letter for a data analyst job, later: make my data analyst cover letter shorter, kind: related}
+  - {earlier: how does git rebase work, later: should I rebase or merge my feature branch in git, kind: related}
+  - {earlier: what is the time complexity of quicksort, later: why is quicksort's worst case quadratic, kind: related}
+  - {earlier: how do I center a div in css, later: center a div vertically and horizontally with flexbox, kind: related}
+  - {earlier: explain the photoelectric effect, later: why does the photoelectric effect need a threshold frequency, kind: related}
+  - {earlier: what is a good beginner workout routine, later: how many rest days should my beginner workout routine have, kind: related}
+  # near: the same field, another question
+  - {earlier: how do I create an index on a sqlite table, later: how do I install postgres on windows, kind: near}
+  - {earlier: explain python decorators with an example, later: explain python generators, kind: near}
+  - {earlier: what is the difference between tcp and udp, later: what is the http status code 404, kind: near}
+  - {earlier: how does attention work in transformers, later: what is gradient descent, kind: near}
+  - {earlier: give me a recipe for paneer butter masala, later: how long should I boil an egg, kind: near}
+  - {earlier: plan a three day trip to goa, later: what is the best time to visit ladakh, kind: near}
+  - {earlier: how does git rebase work, later: how do I undo my last commit in git, kind: near}
+  - {earlier: what is the time complexity of quicksort, later: how does dijkstra's algorithm work, kind: near}
+  - {earlier: explain the photoelectric effect, later: what is the speed of sound in water, kind: near}
+  - {earlier: what are the main causes of inflation, later: what is a mutual fund, kind: near}
+  # unrelated
+  - {earlier: how do I create an index on a sqlite table, later: what is the capital of japan, kind: unrelated}
+  - {earlier: explain write-ahead logging in sqlite, later: write a poem about the rain, kind: unrelated}
+  - {earlier: how does attention work in transformers, later: how do I fix a flat bicycle tyre, kind: unrelated}
+  - {earlier: plan a three day trip to goa, later: explain how vaccines work, kind: unrelated}
+  - {earlier: give me a recipe for paneer butter masala, later: what is the derivative of sine, kind: unrelated}
+  - {earlier: suggest names for my new cat, later: how do I set up two factor authentication, kind: unrelated}
+  - {earlier: what is a b-tree, later: who painted the mona lisa, kind: unrelated}
+  - {earlier: write a cover letter for a data analyst job, later: why is the sky blue, kind: unrelated}
+  - {earlier: how do I center a div in css, later: what are the symptoms of dehydration, kind: unrelated}
+  - {earlier: what is a good beginner workout routine, later: how does a refrigerator keep food cold, kind: unrelated}
