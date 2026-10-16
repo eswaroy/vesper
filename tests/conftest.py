@@ -80,7 +80,7 @@ def never_a_real_voice(monkeypatch, tmp_path):
     """No test plays sound, loads a neural voice or reads the owner's voice files
     (core/voices.py): the audio device refuses, the model folder is scratch, and no engine is
     left loaded from one test to the next. A test passes its own fakes."""
-    from vesper.core import voices
+    from vesper.core import speaker_id, voices
 
     def refused(*args, **kwargs):
         raise AssertionError("tests never play sound: pass a fake stream or player")
@@ -88,6 +88,10 @@ def never_a_real_voice(monkeypatch, tmp_path):
     monkeypatch.setattr(voices, "_output_stream", refused)
     monkeypatch.setattr(voices, "models_dir", lambda: tmp_path / "tools-models")
     monkeypatch.setattr(voices, "_ENGINES", {})
+    # The owner's voiceprint and the store's key are theirs (core/speaker_id.py, 2026-10-16).
+    monkeypatch.setattr(speaker_id, "models_dir", lambda: tmp_path / "tools-models")
+    monkeypatch.setattr(speaker_id, "path", lambda: tmp_path / "voice" / "voiceprint.json")
+    monkeypatch.setattr(speaker_id, "store_key", lambda: None)
 
 
 @pytest.fixture(autouse=True)

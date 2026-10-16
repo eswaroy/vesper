@@ -9,8 +9,8 @@ check voices first and I want to decide which one I want".
 |---|---|---|
 | 1 | A natural offline voice, chosen by the owner | built; the owner's choice pending (section 1) |
 | 2 | Speak while it thinks | built (section 2) |
-| 3 | A wake word that knows the owner's voice | next |
-| 4 | Interrupting vesper mid-sentence | to come |
+| 3 | A wake word that knows the owner's voice | built; the owner's enrolment pending (section 3) |
+| 4 | Interrupting vesper mid-sentence | next |
 | 5 | A spoken morning briefing | to come |
 | 6 | Google Calendar alerts | to come |
 | 7 | Browser actions, always confirmed | to come |
@@ -192,3 +192,81 @@ queue's `show=False`, and the runner not repeating a streamed answer.
 `tests/test_ui_spoken_stream.py` (2): the page's `speak` and `run_heard` handing each piece to the
 page and the voice. `tests/test_cli_voice.py`: the whole `vesper voice` wiring, where a streamed
 answer is said sentence by sentence, once.
+
+---
+
+## 3. A wake word that knows the owner's voice (`core/speaker_id.py`, `vesper voice enroll`)
+
+### 3.1 What it does
+
+`vesper voice enroll` asks the owner to say the wake word eight times through their own
+microphone. A take counts only when Whisper, without vesper's vocabulary as its prompt, hears it
+open with the wake word (the same check every wake gets). Each take is turned into a speaker
+embedding and dropped. What is kept is a **voiceprint**: the mean of the takes, how closely they
+agree with each other, and a threshold. **No audio is stored.** The voiceprint is encrypted with
+the trace store's key whenever the trace store is, and stays in `data/voice/voiceprint.json`.
+`vesper voice enroll --forget` removes it; `vesper voice owner off|on` stops or restarts the
+check and keeps the voiceprint. `vesper voice check` reports it.
+
+From then on, in `vesper voice`, the tray's voice and the page's wake mode, a phrase that opens
+with the wake word must also be the owner's voice. The first two seconds of the phrase, already
+in memory for Whisper's check, are embedded and compared with the voiceprint. Another voice's wake
+is dropped like any phrase that was not for vesper, and `vesper voice` prints
+"(a wake was ignored: not your voice, 0.12 under 0.35)". The request a wake begins carries the
+check's numbers in its trace (`decision_detail.heard.owner`: the score, the threshold, accepted).
+`vesper voice --single`, the first design, does not use it.
+
+Enrolment also learns **vesper's own voice**: the voice it speaks with now (today's SAPI voice
+through `voices.SapiEngine`, or the chosen one) saying what it says most. Feature 4 uses it so
+vesper never takes its own voice for the owner's.
+
+### 3.2 The model and how the threshold was chosen
+
+- **WeSpeaker ResNet34-LM** (`Wespeaker/wespeaker-voxceleb-resnet34-LM@f0c48c29`, 26.5 MB ONNX,
+  CC-BY-4.0): an r-vector trained on VoxCeleb2's 5,994 speakers, EER 0.72% on VoxCeleb1-O. It is
+  fetched once by `vesper voice enroll` through `web.download`, the same Hugging Face allowance as
+  the other voice models (live: 9.7 s), and checked against its pin before every load (0.8 s with
+  the check). Its input, Kaldi's 80-bin log mel filterbank, is computed in numpy. That was
+  checked against `kaldi-native-fbank` (in a throwaway environment, never installed into vesper)
+  on 16 s of synthesized speech: within 0.0002 on 131,000 values. A fixture made the same way pins it in
+  the tests.
+- **Measured on synthetic voices**, as no owner audio exists here. 39 TTS voices (Windows',
+  Supertonic, Kokoro, Piper) each said six wake phrases (median 1.3 s). Each voice enrolled on three phrases and was tested on its
+  other three, against every phrase of every other voice:
+  - clean: EER 1.9%;
+  - a simulated room (reverberation and noise at 15 dB) on the test phrases only: EER 6.8%;
+  - the room on both enrolment and test: at a threshold of 0.35 the owner was refused 2.6% of the
+    time and other voices accepted 4.8%; at 0.45, 10.3% and 0.97%.
+  TTS voices vary less than a person does, so these are an upper bound.
+- **The threshold leans towards the owner**, because a refused owner must say it again, while
+  another voice let through still had to say "vesper" first. Rules that put the threshold midway
+  between the owner's own takes and the nearest Windows voice refused the owner 5-12% of the time
+  in the room. A fixed 0.30 refused none and let 9% of other voices through. So the threshold is
+  the lower of (the owner's lowest take less 0.15) and (the middle between that take and the
+  nearest Windows voice), kept within 0.20-0.45 (`wake_threshold`). Enrolment says when the
+  owner's takes varied enough to make the check loose.
+- **Live through vesper's own code** (scratch model folder; Kokoro's `bm_george` standing in for
+  the owner, four takes; Windows' eight voices as impostors): the owner's held-out phrases
+  scored 0.85 and 0.71, accepted; 4 of 228 other-voice phrases were accepted; one check took
+  ~75 ms. Today's SAPI voice as an interruption scored 0.05 against the owner and 0.71-0.87
+  against itself: refused every time.
+
+### 3.3 Not built
+
+- **A wake model trained on the owner's voice.** openWakeWord's own "custom verifier" trains a
+  logistic regression on its embeddings and saves it as a pickle, which vesper never loads, and
+  its embeddings are made for words, not for who says them. A speaker model answers "whose
+  voice" directly. The wake-word threshold stays `vesper voice tune`'s.
+- **Verification on every frame.** The check runs only after the wake model or spotting and
+  Whisper have both heard the wake word: about 75 ms, rarely.
+
+### 3.4 Tests
+
+`tests/test_speaker_id.py` (21): the filterbank against the fixture; the embedding's
+normalisation; the voiceprint, its threshold and leave-one-out; the encrypted round trip (a wrong
+key refused); the wake and interruption checks; the model's pin and a wrong download removed; and
+the listener dropping a wake in another voice and carrying the check into the request's trace.
+`tests/test_cli_enroll.py` (5): a take counts only when it is the wake word, enrolment end to end
+with every device faked (only numbers stored), `--forget`, and `owner on|off`. Conftest's
+`never_a_real_voice` also points the voiceprint, the speaker model's folder and the store's key at
+scratch.

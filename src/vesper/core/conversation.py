@@ -728,7 +728,13 @@ class Conversation:
         clock: Callable[[], float] = time.monotonic, mute_while_speaking: bool = True,
         on_heard: Callable[[str, float], None] | None = None, spotting: bool = True,
         end_silence_ms: int = END_SILENCE_MS, hold_ms: int = HOLD_MS,
+        owner: Any = None, on_not_owner: Callable[[Any], None] | None = None,
     ) -> None:  # fmt: skip
+        # The owner's voiceprint (core/speaker_id.OwnerCheck; None: not enrolled or off): a
+        # phrase that opens with the wake word must also be the owner's voice (2026-10-16).
+        self.owner = owner
+        self.on_not_owner = on_not_owner
+        self._owner_verdict: Any = None  # the last wake's check, for the request it woke
         self.spotting = spotting
         self.end_silence_ms = end_silence_ms
         self.hold_ms = hold_ms  # 0: words that end unfinished are handed on at once
@@ -894,16 +900,25 @@ class Conversation:
 
     def _opens_with_wake_word(self, burst: list[Any]) -> tuple[str | None, Any]:
         """The first ``HEAD_MS`` of a phrase heard without vesper's vocabulary: (what follows the
-        wake word, "" for the wake word alone, or None when the phrase does not open with it;
-        the transcription)."""
+        wake word, "" for the wake word alone, or None when the phrase does not open with it, or
+        when the owner has enrolled and it is not their voice; the transcription)."""
         import numpy as np
 
         from vesper.core.voice import after_wake_word
 
         head = burst[: max(1, HEAD_MS // FRAME_MS)]
         audio = np.concatenate([np.asarray(f, dtype=np.int16) for f in head])
-        heard = self.transcriber.transcribe(audio.astype(np.float32) / 32768.0, prompt=False)
-        return after_wake_word(heard.text), heard
+        samples = audio.astype(np.float32) / 32768.0
+        heard = self.transcriber.transcribe(samples, prompt=False)
+        found = after_wake_word(heard.text)
+        if found is not None and self.owner is not None:
+            verdict = self.owner.wake(samples)
+            if not verdict.accepted:
+                if self.on_not_owner is not None:
+                    self.on_not_owner(verdict)
+                return None, heard  # another voice said it: not for vesper, dropped here
+            self._owner_verdict = verdict
+        return found, heard
 
     def _woken(self, request: str, confidence: float, cut: Any = None) -> None:
         if not request:
@@ -962,8 +977,11 @@ class Conversation:
             self.speech.say(self._briefing())
         else:
             busy = bool(runner.active())
-            runner.submit(text, unsure=confidence < READ_BACK_BELOW,
-                          heard=cut.as_trace_detail() if cut is not None else None)  # fmt: skip
+            heard = cut.as_trace_detail() if cut is not None else None
+            if self._owner_verdict is not None:  # the wake that began this: whose voice, numbers
+                heard = {**(heard or {}), "owner": self._owner_verdict.as_detail()}
+                self._owner_verdict = None
+            runner.submit(text, unsure=confidence < READ_BACK_BELOW, heard=heard)
             self.speech.say("On it, alongside the rest." if busy else "On it.")
 
     @staticmethod
