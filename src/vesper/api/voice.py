@@ -242,6 +242,13 @@ class PageVoice:
         self._announcing = threading.Event()  # the microphone is muted while it is set
         self._announce_lock = threading.Lock()
 
+    def _brief(self) -> str:
+        """The day when the page hears "brief me" (core/alarms.give_briefing), traced."""
+        from vesper.core.alarms import give_briefing
+
+        session = getattr(getattr(self.app, "runner", None), "session", None)
+        return give_briefing(getattr(session, "writer", None), entry_point="ui_voice")
+
     def announce(self, text: str) -> None:
         """Say ``text`` aloud now, whatever the replies switch says: a reminder falling due
         (``core/alarms.py``), which the owner asked to hear. Windows' own voice, on this machine;
@@ -435,6 +442,7 @@ class PageVoice:
                     {"type": "heard", "text": text, "confidence": round(confidence, 2)}),
                 show=lambda state, detail: self._shown(state),
                 mute_while_speaking=False,  # the microphone mutes itself
+                briefing=self._brief,
             )  # fmt: skip
             chat.awake = awake
             chat.last_heard = chat.clock()

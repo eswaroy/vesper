@@ -11,8 +11,8 @@ check voices first and I want to decide which one I want".
 | 2 | Speak while it thinks | built (section 2) |
 | 3 | A wake word that knows the owner's voice | built; the owner's enrolment pending (section 3) |
 | 4 | Interrupting vesper mid-sentence | built, off until the owner switches it on (section 4) |
-| 5 | A spoken morning briefing | next |
-| 6 | Google Calendar alerts | to come |
+| 5 | A spoken morning briefing | built, off until the owner switches it on (section 5) |
+| 6 | Google Calendar alerts | next |
 | 7 | Browser actions, always confirmed | to come |
 
 Measurements are from this laptop (i7-1195G7, 4 cores, 16 GB, Windows 11). Where it says "on
@@ -383,3 +383,103 @@ interruption; `stop_now`; the echo reference and the canceller against a fake pr
 the player's 16 kHz tap; today's voice through the player; a voice taught to the voiceprint; the
 switch and what `vesper voice` needs before it listens for interruptions; and a stopped line never
 resuming.
+
+---
+
+## 5. A spoken morning briefing (`core/morning.py`, `core/alarms.MorningAlarm`)
+
+### 5.1 What it says
+
+"Good morning. It's Friday the 16th of October. You have four events today: the design review
+at 10 am, lunch with the team at 1:30 pm, a private event at 4 pm, and Hackathon all day. Two
+reminders are due today: call the bank at 5 pm and a personal one. One earlier reminder is
+overdue. You have five unread emails."
+
+- **The calendar**: today's events on the owner's primary Google Calendar, in order, recurring
+  ones expanded by Google (`singleEvents`), the first five named and the rest counted; events
+  the owner declined, and cancelled ones, left out; an all-day event is "all day".
+- **The reminders** (`memory/reminders.py`): the open ones due today, in time order, and how
+  many earlier ones are still open.
+- **The mail**: how many emails in the inbox are unread. One read of the inbox label
+  (`messagesUnread`): a count, never a sender or a subject, and nothing is marked read.
+- **vesper itself**, only when it needs the owner: jobs that failed since the last briefing,
+  and model spend at 70% of the month's budget or more. The full counts stay `vesper
+  briefing`'s.
+- Without Google signed in, offline, or with Google refusing, it says so in one sentence
+  ("I couldn't check your calendar or mail: Google isn't signed in (vesper google auth).")
+  and gives the rest.
+
+**What is never said**: an event's title the egress gate rates above NORMAL (a health, money,
+legal or family matter bound to the owner, an email address, an identifier) is "a private
+event", as a personal reminder is "a personal one" (`core/alarms.py`'s rule): a briefing is
+heard by whoever is in the room. The notification holds counts and the first event's time only
+("Today: four events, the first at 10 am; two reminders due; five unread emails."), because it
+can show on the lock screen. **Nothing goes to any model**: the sentences are rules over what
+was read, and the only calls are to the owner's own Google account (`google.Session`, at its
+HIGH ceiling, with scopes the sign-in already holds), read-only.
+
+### 5.2 When
+
+- **When asked**: "brief me", "give me a briefing", "catch me up", "what did I miss", "any
+  updates" in a conversation (`vesper voice`, the tray's voice, the page's voice). Until today
+  these spoke `vesper briefing`'s counts ("Since Thu 14:00: 12 request(s), 10 did work"); they
+  now give the day, which is what a briefing is for, with vesper's own news inside it. The typed
+  `briefing.give` capability and `vesper briefing` are unchanged (counts, no Google read).
+- **Each morning, once, only if the owner switches it on**: `vesper briefing morning 08:00`
+  (a 24-hour time; `on`, `off`, and with no value it says how it stands). While `vesper ui`,
+  `vesper tray` or `vesper voice` is open, `MorningAlarm` looks every 30 s and gives it at that
+  time: a notification, the voice (the conversation's own, so the microphone is muted while it
+  speaks; on the page `PageVoice.announce`, as reminders are) and a notice on the page that
+  stays until dismissed. Nothing is registered with Windows (the owner's rule for anything at
+  sign-in); a front door opened up to 4 hours after the time still gives it, later than that
+  waits for tomorrow. Two front doors open together give it once: each day is claimed by
+  creating one file (`data/briefing/morning-YYYY-MM-DD.given`, exclusive create), and switching
+  it on after today's time claims today, so the first one is tomorrow's, never one at once.
+- **At the terminal**: `vesper briefing morning now` prints it once.
+
+Every briefing of the day writes one content-free row (`executed =
+maintenance.morning_briefing`; entry point `schedule`, the conversation's, or `cli`):
+`params_json` holds counts only (events, private ones, reminders due and overdue, unread, whether
+Google was read, how it was given, which channel failed). `maintenance.` rows are already left
+out of metrics, the held-out sample and the conversation memory. Saying it is also marked as a
+briefing given (`data/briefing/last.json`), so vesper's own news covers what came after it.
+
+### 5.3 Measured (on battery)
+
+| What | p50 | p95 / slowest |
+|---|---|---|
+| Composing the sentences and the notification (8 events, 2 reminders) | 0.08 ms | 0.11 ms |
+| Reading the day with a fake Google (12 titles through the egress gate) | 2.1 ms | 3.8 ms |
+| One look of the alarm, switched off or before its time (every 30 s) | 0.4 ms | 0.6 ms |
+| Live, the owner's account: a fresh access token | 1,275 ms | 2,368 ms |
+| Live: today's events | 441 ms | 490 ms |
+| Live: the unread count | 518 ms | 1,086 ms |
+| Live: the whole briefing (token, both reads, reminders, vesper's news) | 3,129 ms | 5,822 ms |
+
+Live runs were read-only on the owner's account (5 and 3 runs, 2 s apart); only timings and
+whether the read worked were printed, never a title or a count. The token is made fresh each
+briefing (once a day), which is most of the wait; reading the calendar and the mail at the same
+time would save about half a second and was not built.
+
+### 5.4 Open
+
+- **The owner's switch.** It is off. `vesper briefing morning 08:00` (or any time) turns it on.
+- **The sign-in lasts 7 days** while the owner's Google client is in Testing; a briefing after
+  it ends says so ("run vesper google auth") and still gives the reminders.
+- **Weather and news** were not built: each would be a new outward call to a new service and a
+  new decision of the owner's.
+
+### 5.5 Tests
+
+`tests/test_morning.py` (43): the sentences (dates, times, plurals, five named and the rest
+counted, a quiet day, Google not read), the notification's counts only, the calendar query and
+what is left out or hidden (a declined, a cancelled, a personal and an addressed event), the
+inbox label read, the reminders due today and overdue, never raising when Google or the store
+fails, a test never reaching the owner's Google by default, vesper's own news, the alarm (off by
+default, once at its time, the window, two front doors, a failing briefing), the settings, the
+front doors' channels and rows (counts only), "brief me" traced through the tray's and the
+page's writer, and `vesper briefing morning` (status, switches, a bad time, first one tomorrow,
+`now`). `tests/test_conversation.py`: "brief me" says the front door's briefing, or reads the
+day itself. `tests/test_cli_voice.py`: the alarm starts beside the reminders and one that cannot
+start never stops voice. Conftest keeps the switch, each day's claim and `last.json` scratch,
+and refuses the owner's Google, reminders and trace store to the briefing.
