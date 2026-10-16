@@ -185,7 +185,15 @@
 # triggers.pause at 0.897 and "turn everything back on" triggers.resume at 0.806, without the
 # word "trigger" (fixed by structure: triggers.pause/.resume 1.1.0 need trigger words). Two are
 # undo requests, which stay a wish: nothing undoes by words. Not like-for-like with 38.
-version: 39
+# Version 40 (2026-10-16, branch conversation-memory): a repair. The merge a4afa2d (main into
+# email-and-alerts) resolved this file's conflict by taking main's side, which dropped
+# email-and-alerts' version 37: its 33 entries (mlc-01..07, mlr-01..08, mls-01..05,
+# mss-01..04, mlx-01..04, neg-110..114) and neg-101's flip to mail.compose. `vesper eval` on
+# main then counted mail.compose doing what the owner asked as a false dispatch (neg-101).
+# All restored word for word from be0f9ec, with the three capabilities it added to the list
+# below (mail.compose, mail.revise, mail.show_draft); nothing else changed. Not like-for-like
+# with 39.
+version: 40
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -253,6 +261,9 @@ capabilities_at_time_of_writing:
   - jobs.list  # added in version 38
   - briefing.give  # added in version 38
   - models.list  # added in version 38
+  - mail.compose  # added in version 37; restored in version 40
+  - mail.revise  # added in version 37; restored in version 40
+  - mail.show_draft  # added in version 37; restored in version 40
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -2215,9 +2226,9 @@ Hire two engineers.
 
   - id: neg-101
     request: write an email asking my landlord to fix the heater
-    expect: {verdict: no_capability, route: model}
+    expect: {verdict: dispatch, capability: mail.compose}
     provenance: assistant-gmail
-    note: A request for an email's words that names no address; a model may write it, nothing is kept or sent.
+    note: "Flipped in v37 (the owner's request of 2026-10-10: 'generate an email ... first it should generate it'): a model writes it and it is kept as a draft, nothing sent. Its old job went to neg-110. Lost in the merge a4afa2d and restored in v40."
 
   - id: neg-102
     request: send the slides to my manager
@@ -2624,3 +2635,206 @@ Hire two engineers.
     expect: {verdict: no_capability, route: wish}
     provenance: awareness-undo
     note: "As neg-213. Before 1.1.0 it asked between the triggers at 0.771."
+
+  # ---------------------------------------------------------------- v37: emails vesper writes (2026-10-10)
+
+  - id: mlc-01
+    request: "write an email to my sister wishing her a happy birthday"
+    expect: {verdict: dispatch, capability: mail.compose}
+    provenance: email-and-alerts
+    note: "No words of the person's own to send: a model writes it, kept as a draft."
+
+  - id: mlc-02
+    request: "can you generate a mail for the society secretary about the broken lift"
+    expect: {verdict: dispatch, capability: mail.compose}
+    provenance: email-and-alerts
+
+  - id: mlc-03
+    request: "compose an email to my manager asking to work from home on friday"
+    expect: {verdict: dispatch, capability: mail.compose}
+    provenance: email-and-alerts
+
+  - id: mlc-04
+    request: "send an email to the plumber asking when he can come"
+    expect: {verdict: dispatch, capability: mail.compose}
+    provenance: email-and-alerts
+    note: "'send' with nothing to send: written and kept first; sending is a separate request that always asks."
+
+  - id: mlc-05
+    request: "draft a formal email requesting a refund for the late delivery"
+    expect: {verdict: dispatch, capability: mail.compose}
+    provenance: email-and-alerts
+
+  - id: mlc-06
+    request: "write a mail to priya@example.com about the project deadline"
+    expect: {verdict: dispatch, capability: mail.compose}
+    provenance: email-and-alerts
+    note: "The address is kept on the draft and never given to the model."
+
+  - id: mlc-07
+    request: "please write me an email apologising to the client for the delay"
+    expect: {verdict: dispatch, capability: mail.compose}
+    provenance: email-and-alerts
+
+  - id: mlr-01
+    request: "make the draft more polite"
+    expect: {verdict: dispatch, capability: mail.revise}
+    provenance: email-and-alerts
+
+  - id: mlr-02
+    request: "shorten draft 4"
+    expect: {verdict: dispatch, capability: mail.revise}
+    provenance: email-and-alerts
+
+  - id: mlr-03
+    request: "make it sound more professional"
+    expect: {verdict: dispatch, capability: mail.revise}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+    note: "'it' right after a request about draft 4."
+
+  - id: mlr-04
+    request: "change the subject to meeting moved"
+    expect: {verdict: dispatch, capability: mail.revise}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+    note: "What follows 'subject to' is the new subject, not a meeting."
+
+  - id: mlr-05
+    request: "add that I will bring the slides"
+    expect: {verdict: dispatch, capability: mail.revise}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+
+  - id: mlr-06
+    request: "mention I'll be ten minutes late"
+    expect: {verdict: dispatch, capability: mail.revise}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+    note: "An edit with no pointer word: the draft in focus only."
+
+  - id: mlr-07
+    request: "remove the second paragraph"
+    expect: {verdict: dispatch, capability: mail.revise}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+
+  - id: mlr-08
+    request: "great, make it a bit shorter"
+    expect: {verdict: dispatch, capability: mail.revise}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+    note: "An acknowledgement opening the reply is courtesy."
+
+  - id: mls-01
+    request: "can you show me draft number 3"
+    expect: {verdict: dispatch, capability: mail.show_draft}
+    provenance: email-and-alerts
+
+  - id: mls-02
+    request: "let me see my latest draft"
+    expect: {verdict: dispatch, capability: mail.show_draft}
+    provenance: email-and-alerts
+
+  - id: mls-03
+    request: "keep it as a draft for now"
+    expect: {verdict: dispatch, capability: mail.show_draft}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+    note: "It was kept when it was written: shown, nothing else."
+
+  - id: mls-04
+    request: "read the email back to me"
+    expect: {verdict: dispatch, capability: mail.show_draft}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+    note: "'back to me': the email vesper just wrote, never the inbox's newest (gmail.read 1.1.0 anti-trigger)."
+
+  - id: mls-05
+    request: "show me what you wrote"
+    expect: {verdict: dispatch, capability: mail.show_draft}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+
+  - id: mss-01
+    request: "send it to ravi@example.com"
+    expect: {verdict: dispatch, capability: gmail.send}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+    note: "The draft in focus, to the person named now; the gate shows it all and always asks."
+
+  - id: mss-02
+    request: "send this email to sam at gmail dot com"
+    expect: {verdict: dispatch, capability: gmail.send}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+    note: "'this email' is a pointer, never a description of a new one (mail.compose's trigger)."
+
+  - id: mss-03
+    request: "send the draft to hr@example.com"
+    expect: {verdict: dispatch, capability: gmail.send}
+    provenance: email-and-alerts
+
+  - id: mss-04
+    request: "yes send it now"
+    expect: {verdict: dispatch, capability: gmail.send}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+
+  - id: mlx-01
+    request: "make a presentation about the solar system"
+    expect: {verdict: dispatch, capability: deck.compose}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+    note: "A draft in focus changes nothing that names something else."
+
+  - id: mlx-02
+    request: "convert it to pdf"
+    expect: {verdict: dispatch, capability: doc.convert}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+
+  - id: mlx-03
+    request: "read the latest email from the bank"
+    expect: {verdict: dispatch, capability: gmail.read}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+
+  - id: mlx-04
+    request: "rewrite this paragraph of the report so it sounds formal"
+    expect: {verdict: no_capability, route: model}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+    note: "Names the report: never the draft. A model rewrites the words; today the person is asked (Word candidates), with or without a draft in focus."
+
+  - id: neg-110
+    request: "how do I write a polite email to my landlord"
+    expect: {verdict: no_capability, route: model}
+    provenance: email-and-alerts
+    note: "A question about writing an email (neg-101's job before v37)."
+
+  - id: neg-111
+    request: "make it shorter"
+    expect: {verdict: no_capability, route: wish}
+    provenance: email-and-alerts
+    note: "No draft in focus and none named: never a guess at which."
+
+  - id: neg-112
+    request: "email this report to my manager"
+    expect: {verdict: no_capability, route: wish}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+    note: "Names a report: not the draft, and attaching files is not built."
+
+  - id: neg-113
+    request: "delete it"
+    expect: {verdict: no_capability, route: wish}
+    context: {draft_in_focus: 4}
+    provenance: email-and-alerts
+    note: "Deleting a draft stays the typed command `vesper drafts delete N`."
+
+  - id: neg-114
+    request: "draft an email for me"
+    expect: {verdict: no_capability, route: model}
+    provenance: email-and-alerts
+    note: "An email that says about nothing: never a template of blanks; a model asks what about (a denial is replaced by core/missing.py's rule). Found in the owner's replay."
