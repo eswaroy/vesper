@@ -103,6 +103,16 @@ class PageMicrophone:
             except queue.Empty:
                 return
 
+    def backlog(self) -> list[Any]:
+        """The frames posted but not yet read, taken now (2026-10-16): heard before vesper
+        speaks, so never its own voice (``core/conversation._Frames.keep_backlog``)."""
+        taken: list[Any] = []
+        while True:
+            try:
+                taken.append(self._frames.get_nowait())
+            except queue.Empty:
+                return taken
+
     def close(self) -> None:
         self._stopped.set()
         self.drain()

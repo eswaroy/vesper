@@ -2,12 +2,16 @@
 # owner's request). Reads vesper's own store only; with nothing kept, an empty list. Not the
 # calendar (calendar.agenda reads .ics files; gcal.* is Google Calendar), not the facts memory.
 id: reminders.list
-version: 1.1.0  # 1.1.0 (2026-10-10): "can you show my to-do list" is a listing
+version: 1.2.0  # 1.1.0 (2026-10-10): "can you show my to-do list" is a listing
 class: TOOL
 status: ACTIVE
 
 intent:
   description: List my reminders and tasks, what is due and what is overdue
+  # 1.2.0 (2026-10-16): only words that say reminder, task, to-do, chore, overdue or due
+  # (reminder_words_in_request). "list the steps", said after a model's answer and meaning its
+  # steps, dispatched here at 0.819 by meaning alone and would have shown the reminders.
+  needs: [asked]
   examples:
     - what are my reminders
     - show my to-do list
@@ -48,6 +52,10 @@ input_schema:
       enum: [open, today, overdue, done, all]
       default: open
       source: choice_in_request
+    asked:
+      type: string
+      source: reminder_words_in_request  # the word that asks for the reminders
+      default: ""
 
 output_schema:
   type: object

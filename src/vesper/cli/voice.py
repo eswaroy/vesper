@@ -7,6 +7,7 @@
     vesper voice check        are the pinned models in place, and is there a microphone
     vesper voice bench        how spoken golden requests route (synthetic SAPI speech)
     vesper voice bench --pauses   where a request with a pause in it ends (synthetic)
+    vesper voice bench --wake     whether "vesper" wakes it and nothing else does (synthetic)
 
 **Conversation mode** (``core/conversation.py``): say "hey vesper" (or "vesper") once; vesper
 says "Yes?" and keeps listening. Say what you want, one thing after another, while earlier
@@ -57,6 +58,8 @@ def register(subparsers: Any) -> None:
     parser.add_argument("--limit", type=int, help="bench: only the first N spoken requests")
     parser.add_argument("--pauses", action="store_true",
                         help="bench: where a request with a pause in it ends")  # fmt: skip
+    parser.add_argument("--wake", action="store_true",
+                        help="bench: the wake word wakes it, near-misses do not")  # fmt: skip
     parser.set_defaults(handler=_run)
 
 
@@ -67,6 +70,8 @@ def _run(args: argparse.Namespace) -> int:
     if args.action == "check":
         return _check()
     if args.action == "bench":
+        if args.wake:
+            return _bench_wake(args.threshold)
         return _bench_pauses(args.limit) if args.pauses else _bench(args.limit)
     if args.action == "tune":
         return _tune()
@@ -144,6 +149,21 @@ def _bench_pauses(limit: int | None) -> int:
     return 0
 
 
+def _bench_wake(threshold: float | None) -> int:
+    """The wake word through the real asleep loop, on synthetic speech (eval/wake_bench.py), at
+    the tuned threshold and speech level (or ``--threshold``)."""
+    from vesper.core import speech, voice
+    from vesper.eval import wake_bench
+
+    if not _models_ready():
+        return EXIT_FAILED
+    level = voice.tuned_threshold() if threshold is None else threshold
+    result = wake_bench.bench(speech.Transcriber(), voice.WakeWord(threshold=level),
+                              threshold=level, silence=voice.tuned_silence())  # fmt: skip
+    print(wake_bench.render(result))
+    return 0
+
+
 # ------------------------------------------------------------------ the microphone
 class Microphone:
     """80 ms blocks of 16 kHz mono int16 from the default input, held in memory only."""
@@ -180,6 +200,16 @@ class Microphone:
             except queue.Empty:
                 return
 
+    def backlog(self) -> list[Any]:
+        """The blocks recorded but not yet read, taken now (2026-10-16): what the person said
+        before vesper starts to speak is theirs, never vesper's own voice (``Conversation``)."""
+        taken: list[Any] = []
+        while True:
+            try:
+                taken.append(self._blocks.get_nowait())
+            except queue.Empty:
+                return taken
+
     def close(self) -> None:
         self._stopped.set()
         with contextlib.suppress(Exception):
@@ -200,6 +230,20 @@ def _models_ready() -> bool:
 
 
 # ------------------------------------------------------------------ conversation mode
+def _reminder_alarm(session: Any, say: Any) -> Any:
+    """Reminders said when due, in the conversation's own voice (the microphone is dropped
+    while it speaks) and as a Windows notification (core/alarms.py). Voice runs without it when
+    it cannot start, as ``vesper ui`` and ``vesper tray`` do: found 2026-10-16, a locked trace
+    store key stopped the whole voice command here (the worker's ``on_ready`` raised)."""
+    from vesper.core.alarms import start_reminder_alarm
+
+    try:
+        return start_reminder_alarm(session.writer, say=say)
+    except Exception as error:  # noqa: BLE001 - voice runs without it, and says so
+        print(f"(reminders will not be said when due: {type(error).__name__})", file=sys.stderr)
+        return None
+
+
 def _converse(args: argparse.Namespace) -> int:
     from vesper.cli.overlay import install_thread_output
     from vesper.cli.request import print_gate, run_in_session
@@ -237,12 +281,9 @@ def _converse(args: argparse.Namespace) -> int:
     def on_ready(session: Any, number: int) -> None:
         if number == 0:  # one job pool: downloads and clones a step queues still run
             from vesper.cli.jobs import start_pool
-            from vesper.core.alarms import start_reminder_alarm
 
             pools.append(start_pool(session))
-            # Reminders said when due, in the conversation's own voice (the microphone is
-            # dropped while it speaks) and as a Windows notification (core/alarms.py).
-            alarm = start_reminder_alarm(session.writer, say=speaking.say_and_wait)
+            alarm = _reminder_alarm(session, speaking.say_and_wait)
             if alarm is not None:
                 pools.append(alarm)  # stopped with the pool
 
