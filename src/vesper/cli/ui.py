@@ -107,7 +107,7 @@ def run_ui(*, open_browser: bool = True, port: int | None = None, pill: bool = T
     _open(address, keys, open_browser)
     print("Press Enter here for another window; Ctrl+C stops vesper ui.", flush=True)
     again = functools.partial(_open, address, keys, open_browser)  # another page, on its own code
-    alarms = [_reminder_alarm(runner, app, hub), _morning_alarm(runner, app, hub)]
+    alarms = _alarms(runner, app, hub)
     try:
         if not (pill and _run_pill(app, again)):
             _wait_for_enter(again)
@@ -116,37 +116,23 @@ def run_ui(*, open_browser: bool = True, port: int | None = None, pill: bool = T
     finally:
         server.stop()
         for alarm in alarms:
-            if alarm is not None:
-                alarm.stop()
+            alarm.stop()
         _stop(runner)
         print("vesper ui stopped.")
     return 0
 
 
-def _reminder_alarm(runner: Any, app: Any, hub: Any) -> Any:
-    """Reminders said when they fall due while the page is open (core/alarms.py): a Windows
-    notification, the page's own voice (the microphone muted while it speaks) and a notice."""
-    from vesper.core.alarms import start_reminder_alarm
+def _alarms(runner: Any, app: Any, hub: Any) -> list[Any]:
+    """Reminders when due, the morning briefing and calendar alerts while the page is open
+    (core/alarms.py): a Windows notification, the page's own voice (the microphone muted while
+    it speaks) and a notice on the page."""
+    from vesper.core.alarms import start_alarms
 
-    try:
-        return start_reminder_alarm(runner.session.writer, say=app.voice.announce, page=hub.publish)
-    except Exception as error:  # noqa: BLE001 - the page runs without it, and says so
-        print(f"(reminders will not be said when due: {type(error).__name__})", file=sys.stderr)
-        return None
-
-
-def _morning_alarm(runner: Any, app: Any, hub: Any) -> Any:
-    """The morning briefing at the owner's time while the page is open (core/alarms.py): a
-    notification, the page's own voice and a notice; nothing until ``vesper briefing morning
-    HH:MM`` switches it on."""
-    from vesper.core.alarms import start_morning_alarm
-
-    try:
-        return start_morning_alarm(runner.session.writer, say=app.voice.announce, page=hub.publish)
-    except Exception as error:  # noqa: BLE001 - the page runs without it, and says so
-        print(f"(the morning briefing will not be given: {type(error).__name__})",
-              file=sys.stderr)  # fmt: skip
-        return None
+    running, problems = start_alarms(runner.session.writer, say=app.voice.announce,
+                                     page=hub.publish)  # fmt: skip
+    for problem in problems:
+        print(f"({problem})", file=sys.stderr)
+    return running
 
 
 def _serve(page_server: Any, app: Any, port: int | None) -> Any:

@@ -21,6 +21,7 @@ tray`` or ``vesper voice`` is open (``core/alarms.MorningAlarm``). Without Googl
 offline, it says so in a sentence and gives the rest.
 """
 
+import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -37,6 +38,8 @@ GMAIL_INBOX = "https://gmail.googleapis.com/gmail/v1/users/me/labels/INBOX"
 class Event:
     start: datetime | None  # local; None for an all-day event
     title: str | None  # None: a private event (not NORMAL)
+    key: str = ""  # the event's id and start, hashed: which occurrence (calendar alerts' claims)
+    kind: str = "default"  # Google's eventType: default, focusTime, outOfOffice, ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,25 +77,40 @@ def _local(value: dict[str, Any]) -> datetime | None:
 
 def calendar_today(session: Any, day: date, gate: Any) -> list[Event]:
     """Today's events on the owner's primary calendar, in order, private titles hidden."""
+    first = datetime.combine(day, datetime.min.time())
+    return calendar_between(session, first, first + timedelta(days=1), gate)
+
+
+def calendar_between(session: Any, first: datetime, last: datetime, gate: Any) -> list[Event]:
+    """The events on the owner's primary calendar that overlap ``first`` to ``last``, in order
+    (recurring ones expanded by Google): cancelled ones, ones the owner declined and working
+    locations left out; a title the egress gate rates above NORMAL is None."""
     from vesper.capabilities.actions.gcal import API, CALENDAR, _rfc3339
     from vesper.safety.sensitivity import Sensitivity
 
-    first = datetime.combine(day, datetime.min.time())
     query = {"singleEvents": "true", "orderBy": "startTime", "maxResults": "50",
-             "timeMin": _rfc3339(first),
-             "timeMax": _rfc3339(first + timedelta(days=1))}  # fmt: skip
+             "timeMin": _rfc3339(first), "timeMax": _rfc3339(last)}  # fmt: skip
     answer = session.call("GET", f"{API}/calendars/{CALENDAR}/events?{urlencode(query)}")
     events = []
     for item in answer.get("items") or []:
         if item.get("status") == "cancelled" or not item.get("start"):
+            continue
+        kind = str(item.get("eventType") or "default")
+        if kind == "workingLocation":  # where the owner works that day, not something to attend
             continue
         mine = [p for p in item.get("attendees") or [] if p.get("self")]
         if mine and mine[0].get("responseStatus") == "declined":
             continue
         title = " ".join(str(item.get("summary") or "").split())[:120]
         shown = title if title and gate.classify(title).level == Sensitivity.NORMAL else None
-        events.append(Event(_local(item["start"]), shown))
+        events.append(Event(_local(item["start"]), shown, _key(item), kind))
     return events
+
+
+def _key(item: dict[str, Any]) -> str:
+    """One occurrence of one event: its id and start, hashed (a moved event is a new one)."""
+    start = item["start"].get("dateTime") or item["start"].get("date") or ""
+    return hashlib.sha256(f"{item.get('id', '')}|{start}".encode()).hexdigest()[:20]
 
 
 def unread_mail(session: Any) -> int:
