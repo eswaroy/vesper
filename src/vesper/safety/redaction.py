@@ -43,6 +43,11 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("google_client_secret", re.compile(r"GOCSPX-[0-9A-Za-z_\-]{20,}")),
     ("google_access_token", re.compile(r"ya29\.[0-9A-Za-z_\-]{20,}")),
     ("google_refresh_token", re.compile(r"(?<![0-9A-Za-z/])1//[0-9A-Za-z_\-]{20,}")),
+    # The keys an AI engineer's notebooks carry (2026-10-16, found building kaggle.run: a bare
+    # login("hf_...") read as NORMAL), each by the prefix its service gives it.
+    ("huggingface_token", re.compile(r"hf_[A-Za-z0-9]{30,}")),
+    ("replicate_token", re.compile(r"(?<![A-Za-z0-9])r8_[A-Za-z0-9]{30,}")),
+    ("github_fine_grained_token", re.compile(r"github_pat_[A-Za-z0-9_]{40,}")),
 )
 
 # scheme://user:PASSWORD@host -> keep scheme and user, redact the password.

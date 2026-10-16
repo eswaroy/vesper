@@ -336,7 +336,7 @@ def test_the_row_holds_counts_never_a_word():
     assert record.raw_text == "morning briefing" and record.entry_point == "voice"
     assert record.params_json == {
         "events": 2, "private": 1, "due": 1, "overdue": 2, "unread": 4, "google": "read",
-        "how": "asked", "failed": [],
+        "runs_active": 0, "runs_ended": 0, "how": "asked", "failed": [],
     }  # fmt: skip
     assert "Design" not in str(record.params_json) + str(record.decision_detail)
     assert "bank" not in str(record.params_json) + str(record.decision_detail)

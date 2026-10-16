@@ -178,11 +178,29 @@ def never_the_owners_alert_setting(monkeypatch, tmp_path):
 
     monkeypatch.setattr(morning, "_google_session", refused)
     monkeypatch.setattr(morning, "_reminder_store", lambda: None)
+    monkeypatch.setattr(morning, "_run_store", lambda: None)
     monkeypatch.setattr(morning, "_briefing_report", lambda since: refused())
     # When a briefing was last given (cli/briefing.py, data/briefing/last.json): the owner's.
     from vesper.cli import briefing
 
     monkeypatch.setattr(briefing, "_state_path", lambda: tmp_path / "briefing" / "last.json")
+
+
+@pytest.fixture(autouse=True)
+def never_the_owners_kaggle(monkeypatch, tmp_path):
+    """The owner's Kaggle sign-in and the runs vesper started there (data/kaggle/) are theirs:
+    a test's run registry and alert switch are scratch, and no test reaches the real vault or
+    Kaggle (a test injects its own vault and recorded answers)."""
+    from vesper.capabilities.tools import kaggle
+    from vesper.memory import kaggleruns
+
+    monkeypatch.setattr(kaggleruns, "default_path", lambda: tmp_path / "kaggle" / "runs.sqlite")
+    monkeypatch.setattr(kaggleruns, "store_key", lambda: None)
+
+    def refused():
+        raise AssertionError("tests never read the owner's Kaggle sign-in: inject a vault")
+
+    monkeypatch.setattr(kaggle, "vault_factory", refused)
 
 
 @pytest.fixture(autouse=True)

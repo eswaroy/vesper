@@ -326,6 +326,18 @@ def _value_for(
     if source in BROWSER_SOURCES:
         return _browser_value(source, name, text)
 
+    if source == "accelerator_in_request":
+        from vesper.core import kagglewords
+
+        found = kagglewords.accelerator(text)
+        return found, f"{name}: {found}", ""
+
+    if source == "kaggle_run_name_in_request":
+        from vesper.core import kagglewords
+
+        found = kagglewords.run_name(text)
+        return found, (f"{name}: {found!r}" if found else ""), ""
+
     if source == "post_in_request":
         return _post_text(name, text)
 
@@ -733,6 +745,25 @@ def _page_asked(text: str) -> str | None:
     return browserwords.page(text)
 
 
+# ------------------------------------------------ Kaggle (2026-10-16, core/kagglewords.py)
+def _kaggle_run_asked(text: str) -> str | None:
+    from vesper.core import kagglewords
+
+    return kagglewords.run_asked(text)
+
+
+def _kaggle_status_asked(text: str) -> str | None:
+    from vesper.core import kagglewords
+
+    return kagglewords.status_asked(text)
+
+
+def _kaggle_quota_asked(text: str) -> str | None:
+    from vesper.core import kagglewords
+
+    return kagglewords.quota_asked(text)
+
+
 # ------------------------------------------------ the browser (2026-10-16, core/browserwords.py)
 BROWSER_SOURCES = frozenset({
     "site_in_request", "browser_query_in_request", "search_engine_in_request",
@@ -768,6 +799,9 @@ _ASKED_READERS = {
     "trigger_words_in_request": _trigger_words,  # triggers.list: says trigger or automation
     "reminder_words_in_request": _reminder_words,  # reminders.list: says reminder, task or to-do
     "page_in_request": _page_asked,  # browser.read_page: the page open in the browser
+    "kaggle_run_in_request": _kaggle_run_asked,  # kaggle.run: start work on Kaggle
+    "kaggle_status_in_request": _kaggle_status_asked,  # kaggle.status: how a run is doing
+    "kaggle_quota_in_request": _kaggle_quota_asked,  # kaggle.quota: the GPU time left
 }
 
 
