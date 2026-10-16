@@ -21,6 +21,7 @@ first use), and ``Systran/faster-whisper-base.en`` at one exact commit (the Hub'
   (``KNOWN_BINARIES``); the words go in on stdin, one line each, never as code.
 """
 
+import contextlib
 import hashlib
 import math
 import os
@@ -207,10 +208,13 @@ class Transcriber:
 
 # ------------------------------------------------------------------ text to speech
 class Speaker:
-    """Windows' SAPI voice through one long-lived Windows PowerShell process.
+    """Windows' SAPI voice through one long-lived Windows PowerShell process: the voice vesper
+    has always used, and the default until the owner chooses another (``core/voices.py``).
 
     One line of text in on stdin, spoken, and a line "done" back when it has been said. The
     text is data read by a fixed script, never code; control characters are removed first.
+    ``stop()`` silences a line mid-sentence (2026-10-16): SAPI's ``Speak()`` has no cancel to
+    call, so its process is ended, and the next line starts a fresh one.
     """
 
     _SCRIPT = (
@@ -223,10 +227,13 @@ class Speaker:
     )
 
     def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._process = self._start()
+
+    def _start(self) -> subprocess.Popen[str]:
         from vesper.core.binaries import resolve_binary
 
-        self._lock = threading.Lock()
-        self._process = subprocess.Popen(  # noqa: S603 - a fixed program and script
+        return subprocess.Popen(  # noqa: S603 - a fixed program and script
             [str(resolve_binary("powershell")), "-NoProfile", "-NonInteractive", "-Command",
              self._SCRIPT],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -236,18 +243,33 @@ class Speaker:
         )  # fmt: skip
 
     def say(self, text: str) -> None:
-        """Speak ``text`` and return when it has been said."""
+        """Speak ``text`` and return when it has been said (or stopped)."""
         line = clean_for_speech(text)
-        if not line or self._process.stdin is None or self._process.stdout is None:
+        if not line:
             return
         with self._lock:
-            self._process.stdin.write(line + "\n")
-            self._process.stdin.flush()
-            self._process.stdout.readline()
+            if self._process.poll() is not None:  # stopped mid-line: a fresh voice
+                self._process = self._start()
+            process = self._process
+            if process.stdin is None or process.stdout is None:
+                return
+            try:
+                process.stdin.write(line + "\n")
+                process.stdin.flush()
+                process.stdout.readline()  # "done", or nothing once stop() ended it
+            except OSError:  # ended between the check and the write: nothing to say now
+                return
+
+    def stop(self) -> None:
+        """Silence the line being said now; the next ``say`` starts a fresh voice."""
+        process = self._process
+        if process.poll() is None:
+            process.kill()
 
     def close(self) -> None:
         if self._process.stdin is not None:
-            self._process.stdin.close()
+            with contextlib.suppress(OSError):
+                self._process.stdin.close()
         try:
             self._process.wait(5)
         except subprocess.TimeoutExpired:
