@@ -423,14 +423,28 @@ def _converse(args: argparse.Namespace) -> int:
         _print_gate(print_gate, gate, console, printing)
 
     def run_step(session: Any, step: str, task: Any) -> Any:
+        from vesper.cli.ask import _print_piece
+        from vesper.cli.session import model_answerer
+
         pieces: list[str] = []
         confirm = talk.ConversationConfirm(
             box, step, show=confirm_show, heard_checked=task.unsure,
         )  # fmt: skip
+        stream = talk.SpokenStream(speaking.say)  # a model's answer, said as it is written
+
+        def on_text(piece: str) -> None:
+            _print_piece(piece)
+            stream.feed(piece)
+
         with output.to(pieces.append):
-            outcome = run_in_session(session, step, confirm=confirm,
-                                     disambiguator=talk.ConversationChooser(box),
-                                     entry_point="voice", heard=task.heard)  # fmt: skip
+            try:
+                outcome = run_in_session(session, step, confirm=confirm,
+                                         disambiguator=talk.ConversationChooser(box),
+                                         answerer=model_answerer(session, on_text),
+                                         entry_point="voice", heard=task.heard)  # fmt: skip
+            finally:
+                stream.finish()
+                task.streamed = stream.said
             _show(outcome)
         if indicator is not None:
             indicator.set_tasks(runner.active())  # clears a "confirming" plan this step left

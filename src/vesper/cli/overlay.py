@@ -144,14 +144,16 @@ class RequestRunner:
             self.ready.set()
 
     def _one(self, session: Any, text: str, entry_point: str, confirm: Any, chooser: Any,
-             sink: Callable[[str], None], done: Callable[[Any], None]) -> None:  # fmt: skip
+             sink: Callable[[str], None], done: Callable[[Any], None],
+             on_text: Callable[[str], None] | None = None) -> None:  # fmt: skip
         outcome = None
         routed = self.output.to(sink) if self.output is not None else contextlib.nullcontext()
         try:
             with routed:
                 run = self._runner()
+                extra = {} if on_text is None else {"answerer": _answerer(session, on_text)}
                 outcome = run(session, text, confirm=confirm, disambiguator=chooser,
-                              entry_point=entry_point)  # fmt: skip
+                              entry_point=entry_point, **extra)  # fmt: skip
                 self._reporter()(outcome)
         except Exception as error:  # noqa: BLE001 - one request failing never stops the thread
             sink(f"\nerror: {type(error).__name__}: {error}\n")
@@ -177,11 +179,14 @@ class RequestRunner:
         return self._report
 
     def submit(self, text: str, *, entry_point: str, confirm: Any, chooser: Any,
-               sink: Callable[[str], None], done: Callable[[Any], None]) -> None:  # fmt: skip
-        self._queue.put((text, entry_point, confirm, chooser, sink, done))
+               sink: Callable[[str], None], done: Callable[[Any], None],
+               on_text: Callable[[str], None] | None = None) -> None:  # fmt: skip
+        """``on_text`` also takes a model's answer as it streams (said as it is written)."""
+        self._queue.put((text, entry_point, confirm, chooser, sink, done, on_text))
 
     def run_and_wait(self, text: str, *, entry_point: str, confirm: Any, chooser: Any,
-                     sink: Callable[[str], None], timeout: float = 3600.0) -> Any:  # fmt: skip
+                     sink: Callable[[str], None], timeout: float = 3600.0,
+                     on_text: Callable[[str], None] | None = None) -> Any:  # fmt: skip
         """For a caller on another thread that needs the outcome (voice)."""
         finished = threading.Event()
         box: list[Any] = [None]
@@ -191,7 +196,7 @@ class RequestRunner:
             finished.set()
 
         self.submit(text, entry_point=entry_point, confirm=confirm, chooser=chooser, sink=sink,
-                    done=done)  # fmt: skip
+                    done=done, on_text=on_text)  # fmt: skip
         finished.wait(timeout)
         return box[0]
 
@@ -199,6 +204,19 @@ class RequestRunner:
         self._queue.put(None)
         if self._thread is not None:
             self._thread.join(timeout)
+
+
+def _answerer(session: Any, on_text: Callable[[str], None]) -> Any:
+    """The session's model path, its answer printed (to the request's sink) and handed to
+    ``on_text`` as it streams."""
+    from vesper.cli.ask import _print_piece
+    from vesper.cli.session import model_answerer
+
+    def both(piece: str) -> None:
+        _print_piece(piece)
+        on_text(piece)
+
+    return model_answerer(session, both)
 
 
 class OverlayController:

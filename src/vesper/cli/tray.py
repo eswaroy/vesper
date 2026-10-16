@@ -188,11 +188,16 @@ class VoiceHost:
             box = talk.QuestionBox(speaking.say_and_wait)
 
             def run_step(session: Any, step: str, task: Any) -> Any:
-                return self.runner.run_and_wait(
-                    step, entry_point="voice", sink=lambda _: None,
-                    confirm=talk.ConversationConfirm(box, step, heard_checked=task.unsure),
-                    chooser=talk.ConversationChooser(box),
-                )  # fmt: skip
+                stream = talk.SpokenStream(speaking.say)  # an answer, said as it is written
+                try:
+                    return self.runner.run_and_wait(
+                        step, entry_point="voice", sink=lambda _: None,
+                        confirm=talk.ConversationConfirm(box, step, heard_checked=task.unsure),
+                        chooser=talk.ConversationChooser(box), on_text=stream.feed,
+                    )  # fmt: skip
+                finally:
+                    stream.finish()
+                    task.streamed = stream.said
 
             tasks = talk.TaskRunner(
                 lambda: contextlib.nullcontext(None), run_step, say=speaking.say,
