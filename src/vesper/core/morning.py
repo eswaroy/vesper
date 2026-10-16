@@ -56,6 +56,8 @@ class Day:
     overdue: int = 0
     unread: int | None = None
     google: str = ""  # "" when read; else why not, in words
+    runs_active: int = 0  # Kaggle runs vesper started that are still going (2026-10-16)
+    runs_ended: list[tuple[str | None, str]] = field(default_factory=list)  # (title, status)
     vesper: str = ""  # a sentence about vesper's own work, when it needs the owner
 
     def as_counts(self) -> dict[str, Any]:
@@ -63,7 +65,8 @@ class Day:
         return {"events": len(self.events),
                 "private": sum(1 for e in self.events if e.title is None),
                 "due": len(self.due), "overdue": self.overdue, "unread": self.unread,
-                "google": "read" if not self.google else "not read"}  # fmt: skip
+                "google": "read" if not self.google else "not read",
+                "runs_active": self.runs_active, "runs_ended": len(self.runs_ended)}  # fmt: skip
 
 
 # ------------------------------------------------------------------ reading the day
@@ -135,9 +138,25 @@ def reminders_today(store: Any, now: datetime) -> tuple[list[Due], int]:
     return due, overdue
 
 
+def runs_today(store: Any, now: datetime, gate: Any) -> tuple[int, list[tuple[str | None, str]]]:
+    """(Kaggle runs vesper started still going, runs that ended in the last day: (title or
+    None when private, status)). vesper's own registry: nothing is read from Kaggle here."""
+    from vesper.safety.sensitivity import Sensitivity
+
+    day_ago = now.timestamp() - 86_400
+    active, ended = 0, []
+    for run in store.all():
+        if run.active:
+            active += 1
+        elif run.ended_at is not None and run.ended_at >= day_ago:
+            title = run.title if gate.classify(run.title).level == Sensitivity.NORMAL else None
+            ended.append((title, run.status))
+    return active, ended
+
+
 def gather(now: datetime | None = None, *, session_factory: Callable[[], Any] | None = None,
            reminders: Callable[[], Any] | None = None, gate: Any = None,
-           offline: bool | None = None) -> Day:  # fmt: skip
+           offline: bool | None = None, runs: Callable[[], Any] | None = None) -> Day:  # fmt: skip
     """Today, read: the calendar and mail through the owner's Google account (when signed in
     and online), the reminders from vesper's own store. Never raises: what cannot be read is said
     in ``google``, or left out."""
@@ -158,6 +177,13 @@ def gather(now: datetime | None = None, *, session_factory: Callable[[], Any] | 
                 day.due, day.overdue = reminders_today(store, now)
     except Exception:  # noqa: BLE001 - a store that cannot be read now is read next time
         day.due, day.overdue = [], 0
+    try:
+        run_store = (runs or _run_store)()
+        if run_store is not None:
+            with run_store:
+                day.runs_active, day.runs_ended = runs_today(run_store, now, gate)
+    except Exception:  # noqa: BLE001 - the day is said without the runs
+        day.runs_active, day.runs_ended = 0, []
     if offline if offline is not None else network.offline_now():
         day.google = "I'm offline, so I couldn't check your calendar or mail."
         return day
@@ -188,6 +214,12 @@ def _reminder_store() -> Any:
     from vesper.memory import reminders
 
     return reminders.open_if_any(key=reminders.store_key())
+
+
+def _run_store() -> Any:
+    from vesper.memory import kaggleruns
+
+    return kaggleruns.open_if_any(key=kaggleruns.store_key())
 
 
 def _briefing_report(since: float) -> Any:
@@ -267,9 +299,26 @@ def compose(day: Day, *, now: datetime | None = None) -> str:
             parts.append("No unread email.")
     else:
         parts.append(day.google)
+    parts.extend(_runs_said(day))
     if day.vesper:
         parts.append(day.vesper)
     return " ".join(parts)
+
+
+def _runs_said(day: Day) -> list[str]:
+    """The Kaggle runs vesper started: those that ended in the last day, and those still going."""
+    said = []
+    endings = {"complete": "finished", "error": "failed", "cancel_acknowledged": "was cancelled"}
+    for title, status in day.runs_ended[:3]:
+        who = f"Your Kaggle run {title}" if title else "A Kaggle run of yours"
+        said.append(f"{who} {endings.get(status, 'ended')}.")
+    if len(day.runs_ended) > 3:
+        said.append(f"{_count(len(day.runs_ended) - 3, 'more run').capitalize()} ended too.")
+    if day.runs_active:
+        verb = "is" if day.runs_active == 1 else "are"
+        count = _count(day.runs_active, "Kaggle run")
+        said.append(f"{count[0].upper()}{count[1:]} {verb} still running.")
+    return said
 
 
 def summary(day: Day) -> str:

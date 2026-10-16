@@ -711,6 +711,9 @@ def spoken_result(result: Any) -> str:
     if result.get("id") and result.get("url"):
         about = result.get("description") or result.get("task") or ""
         return f"{result['id']}" + (f": {about}" if about else "") + "."
+    said = result.get("said")  # a sentence the tool wrote to be said (views, Kaggle; 2026-10-16)
+    if isinstance(said, str) and said.strip():
+        return said.strip()
     return ""
 
 

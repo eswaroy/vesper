@@ -69,6 +69,12 @@ HINTS: dict[str, str] = {
         'for X"'
     ),
     "page_in_request": 'that you mean the page open in your browser: "read the page in my browser"',
+    # kaggle.* (2026-10-16)
+    "kaggle_run_in_request": (
+        'the notebook and that it runs on Kaggle: "train D:\\work\\finetune.ipynb on kaggle"'
+    ),
+    "kaggle_status_in_request": 'that it is your run: "how\'s my training run doing"',
+    "kaggle_quota_in_request": 'that it is your Kaggle quota: "how much GPU time is left"',
 }
 
 # The subject a capability family is about, as a denial would name it ("I cannot send emails
@@ -86,6 +92,7 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "notes": r"\b(?:study\s+notes|notes\s+(?:on|from)\s+(?:a|the|this)\s+paper)\b",
         "web": r"\b(?:web|internet|online|browse|browsing)\b",
         "browser": r"\b(?:browsers?|chrome|firefox|web\s*pages?|websites?|youtube)\b",
+        "kaggle": r"\b(?:kaggle|training\s+runs?|gpu\s+(?:quota|time|hours))\b",
         "app": r"\b(?:apps?|applications?)\b",
         "office": r"\b(?:excel|powerpoint|workbooks?|spreadsheets?|presentations?)\b",
         "ui": r"\b(?:click\w*|press\w*|type|typing)\b",

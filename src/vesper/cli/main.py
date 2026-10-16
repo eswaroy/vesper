@@ -27,6 +27,7 @@ from vesper.cli import health as health_cli
 from vesper.cli import holdout as holdout_cli
 from vesper.cli import importer as import_cli
 from vesper.cli import jobs as jobs_cli
+from vesper.cli import kaggle as kaggle_cli
 from vesper.cli import lifecycle as lifecycle_cli
 from vesper.cli import memory as memory_cli
 from vesper.cli import metrics as metrics_cli
@@ -80,6 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
     health_cli.register(subparsers)
     holdout_cli.register(subparsers)
     import_cli.register(subparsers)
+    kaggle_cli.register(subparsers)  # the runs vesper started on Kaggle (2026-10-16)
     jobs_cli.register(subparsers)
     lifecycle_cli.register(subparsers)
     memory_cli.register(subparsers)
