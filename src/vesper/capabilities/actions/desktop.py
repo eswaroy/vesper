@@ -103,6 +103,9 @@ class Desktop(Protocol):
     def press_key(self, window: Window, keys: str) -> None: ...
     def office_new(self, app: str) -> str: ...
 
+    # Optional (2026-10-16, browser.read_page): a browser page's text and its address.
+    # def page_text(self, window: Window, limit: int) -> tuple[str, str]: ...
+
 
 backend: Desktop | None = None  # tests inject a fake here
 
@@ -482,6 +485,67 @@ class WindowsDesktop:
         self._com()
         self._in_front(window)
         auto.SendKeys(keys, waitTime=0.05)
+
+    def page_text(self, window: Window, limit: int) -> tuple[str, str]:
+        """The page a browser window shows, as its own accessibility tree gives it: the text of
+        its document (UI Automation's TextPattern, up to ``limit`` characters) and its address
+        bar's value ("" when it cannot be read). Read-only: nothing is focused or pressed."""
+        import uiautomation as auto
+
+        self._com()
+        root = auto.ControlFromHandle(window.handle)
+        if root is None:
+            raise DesktopError(f"{window.describe()} has closed")
+        # A browser window holds several documents (measured 2026-10-16: six in Chrome, one per
+        # tab or frame); only the page in front has its text. They are collected without
+        # walking into them (a page's own tree is large), then the one named in the window's
+        # title is read first.
+        documents: list[Any] = []
+        deadline = time.monotonic() + 4.0
+        stack: list[tuple[Any, int]] = [(root, 0)]
+        while stack and time.monotonic() < deadline:
+            control, depth = stack.pop()
+            try:
+                kind = control.ControlTypeName
+            except Exception:  # noqa: BLE001, S112 - it vanished while being read
+                continue
+            if kind == "DocumentControl":
+                documents.append(control)
+                continue
+            if depth >= 30:
+                continue
+            children: list[Any] = []
+            with contextlib.suppress(Exception):
+                child = control.GetFirstChildControl()
+                while child is not None:
+                    children.append(child)
+                    child = child.GetNextSiblingControl()
+            stack.extend((c, depth + 1) for c in reversed(children))
+        if not documents:
+            raise DesktopError(f"no page is showing in {window.describe()}")
+
+        def in_title(document: Any) -> int:
+            with contextlib.suppress(Exception):
+                name = (document.Name or "").strip()
+                return 0 if name and name in window.title else 1
+            return 1
+
+        text = ""
+        for document in sorted(documents, key=in_title):
+            with contextlib.suppress(Exception):  # a document without a text pattern is skipped
+                pattern = document.GetPattern(auto.PatternId.TextPattern)
+                found = pattern.DocumentRange.GetText(limit) if pattern is not None else ""
+                if found and found.strip():
+                    text = found
+                    break
+        address = ""
+        with contextlib.suppress(Exception):  # the address bar is a convenience, never needed
+            bar = root.EditControl(searchDepth=16, RegexName=r"(?i)address|search with|location")
+            if bar.Exists(maxSearchSeconds=0.5, searchIntervalSeconds=0.1):
+                value = bar.GetValuePattern().Value or ""
+                if re.match(r"(?i)^(?:https?://)?[\w.-]+\.[a-z]{2,}(?:[/?#:]|$)", value):
+                    address = value if "://" in value else f"https://{value}"
+        return text, address
 
     def office_new(self, app: str) -> str:
         """A new blank document in the running Office app (its start screen's Blank item when it

@@ -199,6 +199,14 @@ def named_in_request(
         return bool(_trigger_candidates(text))
     if source in _ASKED_READERS:  # the views (models, briefing, wish list, triggers): asked for
         return _ASKED_READERS[source](text) is not None
+    if source == "site_in_request":  # browser.open_url: an address the words open
+        from vesper.core import browserwords
+
+        return browserwords.site(text) is not None
+    if source == "browser_query_in_request":  # browser.search: a search in the browser
+        from vesper.core import browserwords
+
+        return browserwords.search(text) is not None
     if source == "web_query_in_request":  # web.search: only words that ask to search the web
         return web_query(text) is not None
     if source in CALENDAR_NEEDS:  # gcal.*: only words that ask for a calendar change
@@ -314,6 +322,9 @@ def _value_for(
     if source in _ASKED_READERS:
         found = _ASKED_READERS[source](text)
         return found, (f"{name}: {found!r}" if found else ""), ""
+
+    if source in BROWSER_SOURCES:
+        return _browser_value(source, name, text)
 
     if source == "post_in_request":
         return _post_text(name, text)
@@ -716,6 +727,39 @@ def _briefing_asked(text: str) -> str | None:
     return found.group(0).strip() if found else None
 
 
+def _page_asked(text: str) -> str | None:
+    from vesper.core import browserwords
+
+    return browserwords.page(text)
+
+
+# ------------------------------------------------ the browser (2026-10-16, core/browserwords.py)
+BROWSER_SOURCES = frozenset({
+    "site_in_request", "browser_query_in_request", "search_engine_in_request",
+    "browser_in_request",
+})  # fmt: skip
+
+
+def _browser_value(source: str, name: str, text: str) -> tuple[Any, str, str]:
+    from vesper.core import browserwords
+
+    if source == "site_in_request":
+        address = browserwords.site(text)
+        if address is None:
+            return None, "", f"the request writes no web address to open ({name})"
+        return address, f"{name}: {address}", ""
+    if source == "browser_in_request":
+        which = browserwords.browser(text)
+        return which, f"{name}: {which}", ""
+    found = browserwords.search(text)
+    if source == "search_engine_in_request":
+        engine = found.engine if found is not None else "google"
+        return engine, f"{name}: {engine}", ""
+    if found is None:
+        return None, "", f"the request does not say what to search for in the browser ({name})"
+    return found.query, f"{name}: {found.query!r}", ""
+
+
 # A view's words-only source -> its reader: the span that asks for it, or None.
 _ASKED_READERS = {
     "own_models_in_request": _own_models,  # models.list: vesper's own models, not a model to pick
@@ -723,6 +767,7 @@ _ASKED_READERS = {
     "wishes_in_request": _wishes_asked,  # gaps.list: the wish list, not the person's own lists
     "trigger_words_in_request": _trigger_words,  # triggers.list: says trigger or automation
     "reminder_words_in_request": _reminder_words,  # reminders.list: says reminder, task or to-do
+    "page_in_request": _page_asked,  # browser.read_page: the page open in the browser
 }
 
 
@@ -1451,8 +1496,10 @@ def _mail_value(
 
 def web_query(text: str) -> str | None:
     """The words to search the web for, or None when the request does not ask for that."""
+    from vesper.core.browserwords import BROWSER_CUE
+
     found = _WEB_QUERY.match(text)
-    if found is None or _OWN_THINGS.search(text):
+    if found is None or _OWN_THINGS.search(text) or BROWSER_CUE.search(text):
         return None
     words = next(group for group in found.groups() if group is not None)
     words = re.sub(r"\s+(?:please|for\s+me)\s*$", "", words.strip(), flags=re.IGNORECASE)

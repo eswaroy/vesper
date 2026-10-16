@@ -62,6 +62,13 @@ HINTS: dict[str, str] = {
     ),
     "wishes_in_request": 'that you mean the wish list: "what\'s on my wish list"',
     "reminder_words_in_request": 'that you mean your reminders: "what are my reminders"',
+    # browser.* (2026-10-16)
+    "site_in_request": "the address, written out, like youtube.com or https://example.org",
+    "browser_query_in_request": (
+        'that it is a search in your browser: "search for X in my browser" or "search youtube '
+        'for X"'
+    ),
+    "page_in_request": 'that you mean the page open in your browser: "read the page in my browser"',
 }
 
 # The subject a capability family is about, as a denial would name it ("I cannot send emails
@@ -78,6 +85,7 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "paper": r"\b(?:papers?|arxiv)\b",
         "notes": r"\b(?:study\s+notes|notes\s+(?:on|from)\s+(?:a|the|this)\s+paper)\b",
         "web": r"\b(?:web|internet|online|browse|browsing)\b",
+        "browser": r"\b(?:browsers?|chrome|firefox|web\s*pages?|websites?|youtube)\b",
         "app": r"\b(?:apps?|applications?)\b",
         "office": r"\b(?:excel|powerpoint|workbooks?|spreadsheets?|presentations?)\b",
         "ui": r"\b(?:click\w*|press\w*|type|typing)\b",
