@@ -241,6 +241,14 @@ def decide(
         # Raised there by the words alone, the clause below says so; the capability itself
         # changes no application (a reminder kept on "remind me", 2026-10-09).
         reasons.append("it changes a running application")
+    # A step that may publish or send (ui.act: a "Post" press, Enter after typing in a browser)
+    # cannot be taken back: the plan knows it, so it raises the level and nothing pre-approves
+    # it, as for telling other people (2026-10-16, "never auto-post").
+    final = [r for change in changes if (r := getattr(change, "irreversible", ""))]
+    if final:
+        level = SideEffectLevel.IRREVERSIBLE
+        always = True
+        reasons.extend(dict.fromkeys(final))
     if rank(level) >= rank(SideEffectLevel.FILESYSTEM_WRITE):
         # APP_STATE ranks above a file write, but an action declared APP_STATE (open an app,
         # press or type in one) changes no file: saying so would be false (2026-10-03). It
@@ -326,6 +334,8 @@ def decide(
         undo = "nothing to undo: it changes nothing"
     if level is SideEffectLevel.IRREVERSIBLE and not assessment.raised:
         undo = "some of it cannot be undone"
+    if final:
+        undo = "what it posts or sends cannot be taken back; the rest only in the app itself"
     if told:
         teller = " and ".join(services) or "the service"
         undo = f"it cannot be taken back: {teller} tells the other people at once"

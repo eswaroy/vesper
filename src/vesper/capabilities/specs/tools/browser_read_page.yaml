@@ -1,0 +1,94 @@
+# browser.read_page — the text of the page open in my browser (2026-10-16, feature 7 of
+# documents/jarvis-features.md). Read through UI Automation (tier 3): the browser's own page
+# document as a screen reader gets it, and its address bar; never a screenshot and never the
+# network, so a page behind a sign-in reads like any other and nothing is fetched again. The
+# browser in front, else the frontmost one; "in firefox" names it. Capped at 20,000 characters
+# (and says so); CRITICAL values masked. Shown to the owner and kept in the encrypted trace
+# store; it goes to no model. Offered only when the words ask for the page open in the browser
+# (page_in_request): "read page 3" is a document's, "read https://..." is web.fetch_clean's.
+# In process like the ui.* actions: UI Automation is COM in this process's apartment, and tests
+# hand desktop.backend a fake. Handler: capabilities/tools/browser.py.
+id: browser.read_page
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Read the text of the web page open in my browser
+  needs: [asked]
+  examples:
+    - read the page in my browser
+    - read this web page
+    - what does the page in chrome say
+    - read me the article I have open
+    - what's on this tab
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:read(?:\s+me|\s+out|\s+aloud)?|what\s+does|what(?:''s|\s+is)\s+on)\s+(?:(?:the|this|my|that|current)\s+)+(?:web\s*page|webpage|tab|article)\b'
+  anti_triggers:
+    - regex: '(?i)https?://|www\.'  # an address is fetched (web.fetch_clean), not read off the screen
+    - regex: '(?i)\b(?:pdf|docx?|word\s+document|spreadsheet|slides?)\b'
+  anti_examples:
+    - read https://example.com/docs/install and give me just the article
+    - read page 3 of the report
+    - summarize this pdf
+    - what is on my screen
+    - read my emails
+    - open youtube.com
+
+input_schema:
+  type: object
+  properties:
+    asked:
+      type: string
+      source: page_in_request  # the words that ask for the page open in the browser
+      default: ""
+    browser:
+      type: string
+      enum: [default, chrome, edge, firefox, brave, opera]
+      source: browser_in_request
+      default: default
+
+output_schema:
+  type: object
+  required: [title, text, characters, words]
+  properties:
+    title: {type: string}
+    address: {type: string}
+    browser: {type: string, display: hidden}
+    excerpt: {type: string, display: paragraph}
+    text: {type: string, display: hidden}
+    characters: {type: integer}
+    words: {type: integer}
+    cut: {type: boolean, display: hidden}
+
+preconditions: []  # no browser window, or a page with no text, is said by the handler
+
+side_effects: FILESYSTEM_READ  # reads what a running application shows; changes nothing
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-10-16 (AC), live on a Chrome window this machine had open (timings only): 10
+# reads in one process p50 136 ms, p95 225 ms; a first read in a fresh process took 0.8-1.1 s
+# (5 runs), which the p95 here covers (documents/jarvis-features.md 7.4).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 140
+  latency_ms_p95: 1100
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - page_was_read
+
+smoke_test:
+  skip: it reads the browser window on screen; unattended, with none open, a check would set a working capability aside (tests/test_browser.py covers it with a fake desktop)
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.browser:read_page
+  # In process: UI Automation is COM in this process's own apartment (as ui.* actions), and
+  # tests inject desktop.backend; it writes no file (an in-process handler may not).
+  sandbox: false
+  timeout_s: 30

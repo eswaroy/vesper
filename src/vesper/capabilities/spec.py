@@ -144,6 +144,12 @@ SCHEMA_SOURCES = frozenset(
         "wishes_in_request",  # gaps.list: words about the wish list or what vesper could not do
         "trigger_words_in_request",  # triggers.list: the words say trigger or automation
         "reminder_words_in_request",  # reminders.list: the words say reminder, task or to-do
+        # browser.* (2026-10-16, core/browserwords.py)
+        "site_in_request",  # browser.open_url: an address written out, or a domain after "open"
+        "browser_query_in_request",  # browser.search: words asked for in the browser or YouTube
+        "search_engine_in_request",  # google unless the words say bing, duckduckgo or youtube
+        "browser_in_request",  # "in chrome", "in edge"; else the owner's default browser
+        "page_in_request",  # browser.read_page: the words ask for the page open in the browser
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -207,6 +213,9 @@ NEEDS_SOURCES = frozenset(
         "wishes_in_request",  # gaps.list: never the person's own lists
         "trigger_words_in_request",  # triggers.list: never a list that is not of triggers
         "reminder_words_in_request",  # reminders.list: never "list the steps" (2026-10-16)
+        "site_in_request",  # browser.open_url: never an address the words did not write
+        "browser_query_in_request",  # browser.search: never "search the web for" (web.search)
+        "page_in_request",  # browser.read_page: never "read page 3" or an address to fetch
     }
 )
 
