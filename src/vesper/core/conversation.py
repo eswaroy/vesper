@@ -87,6 +87,11 @@ PRE_ROLL = 4  # frames kept from just before a phrase starts (320 ms), so its fi
 END_GAP_MS = 560
 MAX_PHRASE_MS = MAX_UTTERANCE_MS  # a phrase with the wake word in it is a request
 SPOT_MAX_MS = 3500  # a phrase this short is checked by speech-to-text for "vesper" while asleep
+# How much of a phrase's start is heard to check for the wake word (2026-10-16): enough for
+# "okay vesper" after the pre-roll. A longer phrase is checked as soon as it is this long, so
+# "vesper, find me a paper about ..." in one breath wakes vesper (it used to be dropped unseen:
+# only phrases up to SPOT_MAX_MS were ever checked).
+HEAD_MS = 2000
 # Step outcomes after which the task goes on to its next step.
 GOES_ON = frozenset({"executed", "answered", "queued", "nothing_to_do", "dry_run"})
 
@@ -569,17 +574,37 @@ class TaskRunner:
 
 # ------------------------------------------------------------------ the conversation
 class _Frames:
-    """The microphone's blocks, without what was heard while vesper spoke; knows when it ended."""
+    """The microphone's blocks, without what was heard while vesper spoke; knows when it ended.
+
+    A block is dropped while vesper speaks by when it is *read*, so before vesper speaks the
+    blocks already recorded are taken aside (``keep_backlog``) and read first, unmuted: they are
+    the person's words, said before vesper's voice began (2026-10-16: "vesper ... open excel"
+    with a breath between lost "open excel" to the "Yes?")."""
 
     def __init__(self, frames: Iterable[Any], muted: Callable[[], bool]) -> None:
+        import collections
+
+        self._source = frames
         self._frames = iter(frames)
         self._muted = muted
+        self._kept: collections.deque[Any] = collections.deque()
         self.ended = False
 
     def __iter__(self) -> Iterator[Any]:
         return self
 
+    def keep_backlog(self) -> int:
+        """Take aside what the microphone recorded and was not read yet; returns how many."""
+        backlog = getattr(self._source, "backlog", None)
+        if not callable(backlog):
+            return 0
+        taken = list(backlog())
+        self._kept.extend(taken)
+        return len(taken)
+
     def __next__(self) -> Any:
+        if self._kept:
+            return self._kept.popleft()
         for frame in self._frames:
             if not self._muted():
                 return frame
@@ -670,12 +695,22 @@ class Conversation:
     def _asleep(self) -> None:
         """Listen for one phrase while asleep, and wake if it was for vesper.
 
-        A phrase is speech until ``END_GAP_MS`` of quiet. It wakes vesper when the wake-word
-        model fired during it, or (``spotting``) when it is short and speech-to-text hears
-        "vesper" in it: the owner's "vesper" model scored 0.001 for the bare word through this
-        laptop's microphone (2026-10-03), while "hey vesper" scored 0.995. Words after the wake
-        word are the first request ("vesper, open excel"), so nobody waits for "Yes?". A phrase
-        that was not for vesper is dropped as soon as it is transcribed: never shown or kept.
+        A phrase is speech until ``END_GAP_MS`` of quiet. It is heard for the wake word when the
+        wake-word model fired during it or (``spotting``) any time, and it is for vesper **only
+        when its first ``HEAD_MS``, heard without vesper's vocabulary in Whisper's prompt, opens
+        with the wake word** (``_opens_with_wake_word``). Neither signal alone is trusted any
+        more (2026-10-16, measured on synthetic speech, documents/conversation-memory.md): the
+        "hey vesper" model scored "hey there" up to 0.985 (above the lowest real "hey vesper",
+        0.819), and with the vocabulary as its prompt (which makes requests come back right:
+        "open Excel", not "open XL") Whisper heard "Vesper" in "whisper", "best for" and
+        "Jasper". A phrase longer than ``SPOT_MAX_MS`` is checked once it is ``HEAD_MS`` long:
+        "vesper, find me a paper about ..." in one breath wakes vesper, where it used to be
+        dropped unseen. The owner's "vesper" model scored 0.001 for the bare word through this
+        laptop's microphone (2026-10-03), so the bare word relies on this check.
+
+        Words after the wake word are the first request ("vesper, open excel"), so nobody waits
+        for "Yes?". A phrase that was not for vesper is dropped as soon as it is checked: never
+        shown or kept.
         """
         import collections
 
@@ -683,9 +718,12 @@ class Conversation:
 
         from vesper.core.voice import after_wake_word, rms
 
+        head_frames = max(1, HEAD_MS // FRAME_MS)
         lead: collections.deque[Any] = collections.deque(maxlen=PRE_ROLL)
+        recent: collections.deque[Any] = collections.deque(maxlen=head_frames)
         burst: list[Any] = []
         fired, previous, silent_ms = False, 0.0, 0
+        checked: tuple[str | None, Any] | None = None  # the head heard without the vocabulary
         for frame in self.frames:
             if not burst and (self.awake or self.box.waiting):
                 return  # woken another way (the page's button), or a task asks: listen now
@@ -694,32 +732,52 @@ class Conversation:
             previous = score
             loud = rms(frame) >= self.silence
             if not burst:
+                recent.append(frame)
                 if loud:
                     burst = [*lead, frame]
-                elif fired:  # the wake word with nothing above the speech level: a faint mic
+                elif fired:
+                    # The wake word with nothing above the speech level (a faint microphone):
+                    # checked on the last HEAD_MS, as any phrase is.
                     self.wake.reset()
-                    self._woken("", 1.0)
+                    found, heard = self._opens_with_wake_word(list(recent))
+                    if found is not None:
+                        self._woken("", heard.confidence)
                     return
                 else:
                     lead.append(frame)
                 continue
             burst.append(frame)
             silent_ms = 0 if loud else silent_ms + FRAME_MS
-            gap = self.end_silence_ms if fired else END_GAP_MS
+            if checked is None and self.spotting and len(burst) >= head_frames:
+                checked = self._opens_with_wake_word(burst)  # a long phrase, at its start
+            spoken_to = fired or (checked is not None and checked[0] is not None)
+            gap = self.end_silence_ms if spoken_to else END_GAP_MS
             if silent_ms >= gap or len(burst) * FRAME_MS >= MAX_PHRASE_MS:
                 break
         else:
             return  # the frames ended
-        if not fired and (not self.spotting or len(burst) * FRAME_MS > SPOT_MAX_MS):
-            return  # long speech without the wake word: someone talking, not to vesper
+        short = len(burst) * FRAME_MS <= SPOT_MAX_MS
+        if not (fired or (self.spotting and (short or checked is not None))):
+            return  # long speech, spotting off, and the wake word not heard: not for vesper
+        if checked is None:
+            checked = self._opens_with_wake_word(burst)
+        if checked[0] is None:
+            self.wake.reset()
+            return  # not for vesper: the words are dropped here
+        # The check heard all of the phrase: its speech, without the quiet that ended it, fits.
+        whole = len(burst) - silent_ms // FRAME_MS <= head_frames
         audio = np.concatenate([np.asarray(f, dtype=np.int16) for f in burst])
         audio = audio.astype(np.float32) / 32768.0
         del burst
-        heard = self.transcriber.transcribe(audio)
-        rest = after_wake_word(heard.text)
-        if rest is None and not fired:
-            del audio
-            return  # not for vesper: the words are dropped here
+        if checked[0] == "" and whole:
+            # The wake word alone, heard as such: nothing more to transcribe.
+            heard, rest = checked[1], ""
+        else:
+            heard = self.transcriber.transcribe(audio)  # with the vocabulary: the request's words
+            rest = after_wake_word(heard.text)
+            if rest is None:
+                # The check heard the wake word; the request is what came after it, if anything.
+                rest = checked[0]
         self.wake.reset()
         cut = None
         if rest:  # "vesper, find a paper about [pause]": the request waits for the rest
@@ -727,6 +785,19 @@ class Conversation:
             rest = after_wake_word(heard.text) or rest
         del audio  # held only until transcribed
         self._woken(rest or "", heard.confidence, cut)
+
+    def _opens_with_wake_word(self, burst: list[Any]) -> tuple[str | None, Any]:
+        """The first ``HEAD_MS`` of a phrase heard without vesper's vocabulary: (what follows the
+        wake word, "" for the wake word alone, or None when the phrase does not open with it;
+        the transcription)."""
+        import numpy as np
+
+        from vesper.core.voice import after_wake_word
+
+        head = burst[: max(1, HEAD_MS // FRAME_MS)]
+        audio = np.concatenate([np.asarray(f, dtype=np.int16) for f in head])
+        heard = self.transcriber.transcribe(audio.astype(np.float32) / 32768.0, prompt=False)
+        return after_wake_word(heard.text), heard
 
     def _woken(self, request: str, confidence: float, cut: Any = None) -> None:
         if not request:
@@ -743,6 +814,7 @@ class Conversation:
         self.awake = True
         self.last_heard = self.clock()
         self.show("listening", "")
+        self.frames.keep_backlog()  # said before "Yes?" began: the person's, kept (2026-10-16)
         self.speech.say("Yes?")
 
     def sleep(self, said: str = "") -> None:

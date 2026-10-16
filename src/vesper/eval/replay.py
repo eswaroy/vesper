@@ -86,8 +86,9 @@ def replayable(conn: Connection, since: float) -> list[dict[str, Any]]:
     capability was chosen by the trigger).
     """
     rows = conn.execute(
-        "SELECT id, ts, raw_text, route, resolution_path, matched_capability, match_score, "
-        "sensitivity, decision_detail FROM traces_live WHERE parent_id IS NULL AND ts >= ? "
+        "SELECT id, ts, entry_point, raw_text, route, resolution_path, matched_capability, "
+        "match_score, sensitivity, decision_detail FROM traces_live "
+        "WHERE parent_id IS NULL AND ts >= ? "
         "AND raw_text IS NOT NULL AND raw_text != '' AND coalesce(executed, '') != 'vesper.undo' "
         "AND NOT (resolution_path = 'none' AND match_score IS NULL) "
         "AND resolution_path IS NOT 'session' AND entry_point NOT LIKE 'trigger:%' ORDER BY ts",
@@ -129,6 +130,19 @@ def stored_vector(conn: Connection, trace_id: str, model_name: str) -> list[floa
     return list(struct.unpack(f"{len(blob) // 4}f", blob))
 
 
+def _answer_in_focus(conn: Connection, row: dict[str, Any]) -> bool:
+    """Whether the request was made right after a model's answer in its conversation, as the
+    request path decides it now (``memory/conversation_memory``, 2026-10-16; with the memory's
+    default settings): read from the rows before it, so replay sees the follow-up rule too."""
+    from vesper.memory import conversation_memory as memory
+
+    text, entry_point = row.get("raw_text") or "", row.get("entry_point") or ""
+    if entry_point not in memory.FAMILIES or not memory.follows_up(text):
+        return False
+    found = memory.newest_answer(conn, entry_point, float(row["ts"]), exclude=row["id"])
+    return found is not None
+
+
 def replay(
     rows: Sequence[dict[str, Any]], conn: Connection, *, registry: Any, embedder: Any
 ) -> list[Replayed]:
@@ -148,7 +162,9 @@ def replay(
             vector, source = list(embedder.embed([text])[0]), "embedded"
         sensitivity = Sensitivity(row["sensitivity"]) if row.get("sensitivity") else None
         resolution = resolver.resolve(text, vector, sensitivity=sensitivity)
-        route = decide_route(resolution, classify(text), text)
+        route = decide_route(
+            resolution, classify(text), text, answer_in_focus=_answer_in_focus(conn, row)
+        )
         now = Decision(
             str(resolution.verdict),
             str(route.route),

@@ -16,6 +16,14 @@ at bi-encoder + rules.
 | nothing fits | an instruction (or unclear grammar) | ``wish``: something to build, never a model |
 | nothing fits | a question or a request for text, asking to change nothing | ``model`` |
 | nothing fits | text, and also to write a file | ``wish``: nothing saves a model's text yet |
+| clarify, nothing fits, multi-step | a follow-up to the answer just given | ``model`` |
+
+**A follow-up to an answer** (2026-10-16, ``memory/conversation_memory.follows_up``): "make it
+shorter", "say that again", "put that in a table", "now in Python", said when the newest turn of
+the conversation is a model's answer (``answer_in_focus``, read by the request path; the golden
+set states it as an entry's ``context``). They are about that answer, so a model answers them
+with the conversation, not the wish list. A dispatch is never overridden, nor anything that would
+write, change an application or be irreversible, nor a verb that acts on files, apps or people.
 
 **Why an instruction never goes to a model.** "install pandas for me" or "delete my temp
 files" answered with a paragraph about *how* is not doing it, and it hides a gap that the wish
@@ -48,12 +56,17 @@ class RouteDecision:
 
 
 RECALL_REASON = "about our conversations: answered from them by rule"
+FOLLOW_UP_REASON = "a follow-up to the answer just given: a model answers, with the conversation"
 
 
-def decide_route(resolution: Any, words: Any, text: str | None = None) -> RouteDecision:
+def decide_route(
+    resolution: Any, words: Any, text: str | None = None, *, answer_in_focus: bool = False
+) -> RouteDecision:
     """Where a resolved request goes. ``words`` is the side-effect classifier's assessment;
     ``text``, when given, lets a request about our conversations (past ones, or this one) go
-    to the model route, where it is answered from them by rule (``core/past.py``)."""
+    to the model route, where it is answered from them by rule (``core/past.py``).
+    ``answer_in_focus``: the newest turn of this conversation is a model's answer, so words that
+    follow up on it go to a model with the conversation (2026-10-16)."""
     from vesper.core.resolver import Verdict
     from vesper.safety.side_effects import Mood
 
@@ -70,6 +83,11 @@ def decide_route(resolution: Any, words: Any, text: str | None = None) -> RouteD
             # Never a capability's clarification, the wish list, or a model's guess about the
             # past: "remind me what you said about X" reads as an instruction otherwise.
             return RouteDecision(Route.MODEL, RECALL_REASON)
+        if answer_in_focus and words.level in _MODEL_CEILING:
+            from vesper.memory.conversation_memory import follows_up
+
+            if follows_up(text):
+                return RouteDecision(Route.MODEL, FOLLOW_UP_REASON)
     if verdict is Verdict.CLARIFY:
         return RouteDecision(Route.CLARIFY, "capabilities too close to call: the person picks")
     if verdict is Verdict.UNAVAILABLE:
