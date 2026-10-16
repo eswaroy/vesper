@@ -697,6 +697,10 @@ def spoken_result(result: Any) -> str:
         rest = f", then {titles[1]}" + (f", and {titles[2]}" if len(titles) > 2 else "")
         return (f"I found {count}. The first is {titles[0]}"
                 + (rest if len(titles) > 1 else "") + ".")  # fmt: skip
+    excerpt = result.get("excerpt")
+    if isinstance(excerpt, str) and excerpt.strip() and "words" in result:  # browser.read_page
+        title = str(result.get("title") or "").strip()
+        return (f"{title}. " if title else "") + excerpt.removesuffix(" ...")
     done = result.get("done")
     if isinstance(done, list) and done:
         last = done[-1]

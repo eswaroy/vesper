@@ -423,3 +423,30 @@ def paper_download_is_the_paper_asked(
     if content[:4] != b"%PDF":
         return CheckResult.failed(f"{path.name} does not look like a PDF")
     return CheckResult.ok(f"{path.name} is the PDF that was fetched, byte for byte")
+
+
+@check("browser_opened_as_asked")
+def browser_opened_as_asked(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """browser.open_url, browser.search: the one address opened is the one asked for (the
+    address itself, or the engine's results page for the words asked), and it is still one a
+    browser may be given. Opening cannot be observed from here (the browser is another
+    program), so this checks what can be."""
+    from vesper.core import browserwords
+
+    opened = result.get("opened")
+    if not isinstance(opened, list) or len(opened) != 1:
+        return CheckResult.failed(f"expected one address to be opened, {opened!r} was reported")
+    address = str(opened[0].get("address") or "")
+    if params.get("query"):
+        asked = browserwords.Search(str(params["query"]), str(params.get("engine") or "google"))
+        wanted = asked.address()
+    else:
+        wanted = str(params.get("url") or "")
+    if address != wanted:
+        return CheckResult.failed(f"opened {address}, but {wanted} was asked for")
+    why = browserwords.valid(address)
+    if why is not None:
+        return CheckResult.failed(f"what was opened is not an address to open: {why}")
+    return CheckResult.ok(f"opened {address}")

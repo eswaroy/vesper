@@ -13,7 +13,16 @@ check voices first and I want to decide which one I want".
 | 4 | Interrupting vesper mid-sentence | built, off until the owner switches it on (section 4) |
 | 5 | A spoken morning briefing | built, off until the owner switches it on (section 5) |
 | 6 | Google Calendar alerts | built, off until the owner switches it on (section 6) |
-| 7 | Browser actions, always confirmed | next |
+| 7 | Browser actions, always confirmed | built (section 7) |
+
+**What is the owner's to do, in order** (nothing below happens until they do it):
+
+1. Choose a voice on the audition page, then `vesper voice speaker NAME` (section 1).
+2. `vesper voice enroll`: eight takes of the wake word (section 3); `vesper voice owner on|off`.
+3. Try interrupting in their own room, then `vesper voice interrupt on` (section 4).
+4. If wanted: `vesper briefing morning 08:00` (section 5) and `vesper google alerts on`
+   (section 6). Both read their Google account while on; `vesper google auth` renews the
+   sign-in every 7 days while the client is in Testing.
 
 Measurements are from this laptop (i7-1195G7, 4 cores, 16 GB, Windows 11). Where it says "on
 battery" the laptop throttles: the same run was up to 3 times slower at 31% charge than at 50%.
@@ -570,3 +579,119 @@ session, the real reader through the owner's session (a fake), a test never reac
 owner's Google, the settings, the row holding no title, time or id, `vesper google alerts`, and
 `start_alarms` with one alarm that cannot start. `tests/test_morning.py`: the tray and the page
 start every alarm through `start_alarms`. Conftest keeps the switch and the claims scratch.
+
+---
+
+## 7. Browser actions, always confirmed (`browser.open_url`, `browser.search`, `browser.read_page`)
+
+### 7.1 What each does
+
+| Capability | Class | What it does | Asks |
+|---|---|---|---|
+| `browser.open_url` | ACTION, APP_STATE | opens an address the person wrote ("go to wikipedia.org", "open https://... in firefox") in their default browser, or the one named | every time (CONFIRM); the gate shows the address and that vesper cannot close the window |
+| `browser.search` | ACTION, APP_STATE | opens a search in the browser: Google's results unless the words say Bing, DuckDuckGo or YouTube ("search youtube for lofi beats", "look up X in chrome") | every time; the gate shows the words and where they go |
+| `browser.read_page` | TOOL, FILESYSTEM_READ | reads the page open in the browser ("read me this webpage", "what does the tab I have open say"): its title, address and text | no (it changes nothing); spoken, the page's opening is said |
+
+**Tier 1 for opening**: the shell's own open of an `http(s)` address (the default browser), or
+the named browser's program from Windows' App Paths with the address as its only argument (an
+argument list, never a shell string). A browser the owner told vesper to forget is refused, as
+`app.open` refuses it. **Tier 3 for reading**: the browser's own accessibility tree, the page's
+document through UI Automation's TextPattern and the address bar's value; never a screenshot,
+never the network (a page behind a sign-in reads like any other, and nothing is fetched again).
+Found while building it: a Chrome window holds six documents (one per tab or frame) and only the
+page in front has its text, so the documents are collected without walking into them and the one
+named in the window's title is read first.
+
+**Words, by rules only** (`core/browserwords.py`, no model, ~0.01 ms):
+
+- an address only as written: `https://...`, `www....`, or a plain domain with a known ending
+  after a verb that opens it ("open youtube.com"); never "open youtube" (an installed app's, or
+  nothing), never a file name whose ending is also a domain's (`.md`, `.py`), never
+  `javascript:`, `file:` or an address carrying a user name or password;
+- a search only when the words say the browser ("in my browser", "in chrome", "open a google
+  search for") or YouTube; "search the web for X" stays `web.search`'s, whose results come back
+  as a list (`web.search` 1.1.0 now leaves the browser's and YouTube's to it); never the owner's
+  own things (files, mail, calendar, what they asked) and never a Google product named first
+  ("google drive keeps logging me out in chrome");
+- the page only when the words ask for the page open in the browser; "read page 3" is a
+  document's and "read https://..." is `web.fetch_clean`'s.
+
+**What leaves**: the address (or the search words, to the engine's site), through the owner's
+own browser, shown as `sends` before anything opens. An address carrying a credential is refused
+(the egress gate's address check at the HIGH ceiling: it is the owner's own browser, never a key
+or a password); search words pass the gate at NORMAL, as `web.search`'s do: personal words are
+never sent to a search engine by vesper. The page's text goes to no model; CRITICAL values are
+masked before it is shown or kept (as `gmail.read` does), capped at 20,000 characters and said to
+be cut when it is.
+
+### 7.2 Never auto-post
+
+Acting inside a page is the screen route's (`core/screen.py` -> `ui.act`, and `ui.click` for a
+named control), which already asked before every step. Now a step that may **publish, send or
+pay** cannot be taken back, so the gate treats it as irreversible: a press on a control named
+Post, Send, Publish, Tweet, Reply, Comment, Share, Submit, Upload, Buy, Pay, Checkout, Donate,
+Subscribe, Place order or Confirm order/purchase/payment, and Enter after typing in a browser or a
+chat application (Teams, Slack, Discord, WhatsApp, Telegram, Signal, Outlook, Thunderbird,
+Skype, Zoom), where Enter sends what was typed. The plan marks the step (`UiChange.irreversible`)
+and `confirm.decide` (additively, like a calendar change that tells other people) raises the
+level to IRREVERSIBLE and always asks: `--yes` cannot cover it, a trigger cannot pre-approve it,
+and a spoken yes does not confirm it (`not_by_voice`, the Bluesky rule). Typing then Enter in
+Excel or Word asks exactly as before; an ordinary press ("Back", "Insert") too.
+
+### 7.3 Routing, measured (golden set v42)
+
+Eleven fresh dispatch entries (`brw-01..11`) and five boundaries (`neg-221..225`: a web search
+stays `web.search`'s, a how-to about a browser and a Google product named before the browser go
+to a model, an address to read stays `web.fetch_clean`'s and a PDF's address to save
+`paper.download`'s); none a spec's example.
+
+| | v41 (before, same code) | v42 |
+|---|---|---|
+| entries | 438 | 454 |
+| routing accuracy | 91.8% | 92.1% |
+| recall@1 | 92.9% | 93.2% |
+| false dispatch | 0.0% | 0.0% |
+| route accuracy | 90.4% | 90.7% |
+| wrong decisions | 0 | 0 |
+| model answered wrongly | 1 | 1 |
+
+The first v42 run found one wrong decision: "search youtube for how to fold a fitted sheet" went
+to a model, because `browser.search` declared `mood: instruction` and the mood reader read "how
+to" as a question. Its words reader already needs a search verb and the browser or YouTube said,
+so the mood gate was removed (as `web.search` has none). The owner's last 30 days replayed
+(content-free counts): 0 of 475 decisions change against the branch before this feature.
+
+### 7.4 Measured
+
+| What | p50 | p95 |
+|---|---|---|
+| `browser.open_url`: plan, apply and both checks through the executor, the launch stubbed | 0.14 ms | 0.24 ms |
+| `browser.search`: the same (the egress gate on the words is most of it) | 0.32 ms | 0.36 ms |
+| The three word readers on one request | 0.01 ms | 0.01 ms |
+| `browser.read_page` live, a Chrome window already open, 10 reads in one process | 136 ms | 225 ms |
+| The same, a first read in a fresh process (5 runs) | 0.8-1.1 s | |
+
+Plugged in. The live reads printed only timings and whether text and an address were found, never
+the page. The browser's own start is not vesper's cost. `vesper health --dry-run`: both actions'
+plan-only smoke tests pass; the page reader's is skipped with its reason.
+
+### 7.5 Open
+
+- **"Summarize the page in my browser"** is not built: it would send the page's text to a model
+  (NORMAL only to a hosted one), a composite of `browser.read_page` and a model step, and the
+  owner's decision.
+- **A click by voice on a publishing control is declined** ("not by voice"), by design; the owner
+  confirms those at the keyboard or the page.
+- **The page in front only**: another tab is read by bringing it to the front first.
+
+### 7.6 Tests
+
+`tests/test_browser.py` (70): the word readers (addresses, searches with their engines, the
+browser named, the page asked for, and what is never one), opening (the default browser, a named
+one from Windows' records, one not installed or forgotten, never `javascript:`, `file:`, a
+credential or a password, checked again when it opens), searching (the engines' own results
+pages, personal words never sent, what leaves shown), reading (the page in front, the frontmost
+browser, the one named, none open, a long page cut, secrets masked, an empty page), never
+auto-post (nine publishing presses never pre-approved and never by voice, Enter after typing in a
+browser or a chat app, an ordinary press and Enter in Excel as before), the two new checks, and
+what a conversation says for a page read.
