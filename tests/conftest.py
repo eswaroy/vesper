@@ -130,6 +130,17 @@ def never_the_owners_google_sign_in(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_conversation_memory_setting(monkeypatch, tmp_path):
+    """Whether and how much of the conversation a model is given is the owner's setting
+    (memory/conversation_memory.py, data/memory/conversation.json): a test sees the defaults
+    (on), and changing them writes scratch."""
+    from vesper.memory import conversation_memory
+
+    monkeypatch.setattr(conversation_memory, "settings_path",
+                        lambda: tmp_path / "conversation-memory.json")  # fmt: skip
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_alert_setting(monkeypatch, tmp_path):
     """Whether reminders are said when due is the owner's setting (core/alarms.py,
     data/reminders/alerts.json): a test sees the defaults, and changing them writes scratch."""

@@ -61,6 +61,7 @@ HINTS: dict[str, str] = {
         'that you want your briefing: "give me my briefing" or "what did I miss"'
     ),
     "wishes_in_request": 'that you mean the wish list: "what\'s on my wish list"',
+    "reminder_words_in_request": 'that you mean your reminders: "what are my reminders"',
 }
 
 # The subject a capability family is about, as a denial would name it ("I cannot send emails

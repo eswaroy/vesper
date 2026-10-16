@@ -143,6 +143,7 @@ SCHEMA_SOURCES = frozenset(
         "briefing_in_request",  # briefing.give: words asking what happened while away
         "wishes_in_request",  # gaps.list: words about the wish list or what vesper could not do
         "trigger_words_in_request",  # triggers.list: the words say trigger or automation
+        "reminder_words_in_request",  # reminders.list: the words say reminder, task or to-do
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -205,6 +206,7 @@ NEEDS_SOURCES = frozenset(
         "briefing_in_request",  # briefing.give: never a one-word question
         "wishes_in_request",  # gaps.list: never the person's own lists
         "trigger_words_in_request",  # triggers.list: never a list that is not of triggers
+        "reminder_words_in_request",  # reminders.list: never "list the steps" (2026-10-16)
     }
 )
 
