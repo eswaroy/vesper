@@ -744,7 +744,10 @@ def decode_wav(data: bytes) -> tuple[Any, int]:
 
 
 def load_engine(voice: str, *, verify: bool = True) -> Engine:
-    """The engine for ``voice``, its pinned files checked first (``verify``)."""
+    """The engine for ``voice``, its pinned files checked first (``verify``); ``default`` is
+    today's SAPI voice made into audio in memory (``SapiEngine``)."""
+    if voice == DEFAULT:
+        return SapiEngine()
     family, name = parse(voice)
     if verify:
         found = problems(voice)
@@ -778,11 +781,18 @@ class Player:
     next sentence is still being made, the stream plays quiet; ``end()`` lets it finish what it
     has; ``stop()`` silences it at once and drops the rest."""
 
-    def __init__(self, rate: int, *, stream: Callable[..., Any] | None = None) -> None:
+    def __init__(self, rate: int, *, stream: Callable[..., Any] | None = None,
+                 tap: Callable[[Any], None] | None = None) -> None:  # fmt: skip
         self.rate = rate
         self._pending: deque[Any] = deque()
         self._offset = 0
         self._ended = False
+        # Feature 4: what is played, at 16 kHz, handed to ``tap`` as the sound card takes it
+        # (core/echo.REFERENCE, so the microphone can have vesper's own voice taken out).
+        self._tap = tap
+        self._pending16: deque[Any] = deque()
+        self._offset16 = 0
+        self._owed16 = 0.0
         self._lock = threading.Lock()
         self._stopped = threading.Event()
         self._done = threading.Event()
@@ -794,8 +804,15 @@ class Player:
     def feed(self, audio: Any) -> None:
         if self._stopped.is_set() or len(audio) == 0:
             return
+        twin = None
+        if self._tap is not None:
+            from vesper.core.speaker_id import to_16k
+
+            twin = to_16k(audio, self.rate)  # made here, never on the sound card's thread
         with self._lock:
             self._pending.append(audio)
+            if twin is not None:
+                self._pending16.append(twin)
         if not self._started:
             self._started = True
             self._stream.start()
@@ -810,6 +827,7 @@ class Player:
         self._stopped.set()
         with self._lock:
             self._pending.clear()
+            self._pending16.clear()
         if self._started:
             with contextlib.suppress(Exception):  # a stream already ended is already silent
                 self._stream.abort()
@@ -842,11 +860,37 @@ class Player:
                     self._pending.popleft()
                     self._offset = 0
             finished = self._ended and not self._pending
+            played16 = self._played16(frames) if self._tap is not None else None
         self.played_s += written / self.rate
         if written < frames:
             out[written:, 0] = 0
+        if played16 is not None:
+            self._tap(played16)
         if finished:
             raise self._finished_signal
+
+    def _played16(self, frames: int) -> Any:
+        """The 16 kHz copy of the ``frames`` just handed to the sound card (quiet where it played
+        quiet). Under the lock."""
+        import numpy as np
+
+        self._owed16 += frames * 16_000 / self.rate
+        count = int(self._owed16)
+        self._owed16 -= count
+        taken: list[Any] = []
+        need = count
+        while need and self._pending16:
+            chunk = self._pending16[0]
+            take = min(need, len(chunk) - self._offset16)
+            taken.append(chunk[self._offset16 : self._offset16 + take])
+            self._offset16 += take
+            need -= take
+            if self._offset16 >= len(chunk):
+                self._pending16.popleft()
+                self._offset16 = 0
+        if need:
+            taken.append(np.zeros(need, dtype=np.float32))
+        return np.concatenate(taken) if taken else np.zeros(0, dtype=np.float32)
 
 
 def _output_stream(rate: int, callback: Callable[..., None],
@@ -867,13 +911,15 @@ class VoiceSpeaker:
     faster than speech, and the first words come after one short part is made."""
 
     def __init__(self, voice: str, *, load: Callable[[str], Engine] | None = None,
-                 player: Callable[[int], Player] | None = None,
-                 preload: bool = True) -> None:  # fmt: skip
+                 player: Callable[[int], Player] | None = None, preload: bool = True,
+                 tap: Callable[[Any], None] | None = None) -> None:  # fmt: skip
         self.voice = voice
         self._load = load or engine
-        self._player_factory = player or Player
+        self._player_factory = player or (lambda rate: Player(rate, tap=tap))
         self._engine: Engine | None = None
         self._player: Player | None = None
+        # One stop token per line: a stopped line's sentence still being made never resumes
+        # when the next line starts (feature 4: the owner interrupting).
         self._stopped = threading.Event()
         self._synth = threading.Lock()  # one sentence at a time per engine
         self.last: dict[str, float] = {}  # first_audio_ms, synth_ms, audio_s of the last line
@@ -891,7 +937,7 @@ class VoiceSpeaker:
         if not parts:
             return
         engine = self.engine
-        self._stopped.clear()
+        stopped = self._stopped = threading.Event()
         player = self._player_factory(engine.rate)
         self._player = player
         started = time.perf_counter()
@@ -903,7 +949,7 @@ class VoiceSpeaker:
 
             try:
                 for number, part in enumerate(parts):
-                    if self._stopped.is_set():
+                    if stopped.is_set():
                         break
                     made = time.perf_counter()
                     with self._synth:
@@ -924,15 +970,17 @@ class VoiceSpeaker:
         maker = threading.Thread(target=make, name="vesper-voice-synth", daemon=True)
         maker.start()
         try:
-            while not player.wait(0.25):
-                if self._stopped.is_set():
+            while not player.wait(0.1):
+                if stopped.is_set():
                     player.stop()
-            maker.join(5.0)
+            # Stopped: return at once (the owner is speaking; vesper must stop counting as
+            # speaking). The sentence being made finishes on its own thread and is dropped.
+            maker.join(0.0 if stopped.is_set() else 5.0)
         finally:
             player.close()
             self._player = None
             self.last = {k: round(v, 3) for k, v in timing.items()}
-        if failure and not self._stopped.is_set():
+        if failure and not stopped.is_set():
             raise failure[0]
 
     def stop(self) -> None:
@@ -965,19 +1013,23 @@ class Fallback:
 
 
 def open_speaker(*, preload: bool = True, voice: str | None = None,
-                 today: Callable[[], Any] | None = None) -> Any:  # fmt: skip
+                 today: Callable[[], Any] | None = None,
+                 tap: Callable[[Any], None] | None = None) -> Any:  # fmt: skip
     """The speaker every front door uses: the owner's chosen voice, or today's (SAPI's default
     voice, ``core/speech.Speaker``) when none is chosen. A chosen voice that cannot load (a file
     gone, a package missing) falls back to today's voice and says why in ``.why``; it never
-    stops vesper from speaking."""
+    stops vesper from speaking.
+
+    ``tap`` (feature 4: interrupting): every voice, today's included, plays through vesper's own
+    player, which hands what it plays to ``tap`` (``core/echo.REFERENCE``)."""
     from vesper.core.speech import Speaker
 
     make_today = today or Speaker
     voice = voice or chosen()
-    if voice == DEFAULT:
+    if voice == DEFAULT and tap is None:
         return make_today()
     try:
-        return VoiceSpeaker(voice, preload=preload)
+        return VoiceSpeaker(voice, preload=preload, tap=tap)
     except Exception as error:  # noqa: BLE001 - never silent: today's voice speaks instead
         return Fallback(make_today(), f"{voice} could not load ({error}); using today's voice")
 

@@ -10,8 +10,8 @@ check voices first and I want to decide which one I want".
 | 1 | A natural offline voice, chosen by the owner | built; the owner's choice pending (section 1) |
 | 2 | Speak while it thinks | built (section 2) |
 | 3 | A wake word that knows the owner's voice | built; the owner's enrolment pending (section 3) |
-| 4 | Interrupting vesper mid-sentence | next |
-| 5 | A spoken morning briefing | to come |
+| 4 | Interrupting vesper mid-sentence | built, off until the owner switches it on (section 4) |
+| 5 | A spoken morning briefing | next |
 | 6 | Google Calendar alerts | to come |
 | 7 | Browser actions, always confirmed | to come |
 
@@ -270,3 +270,116 @@ the listener dropping a wake in another voice and carrying the check into the re
 with every device faked (only numbers stored), `--forget`, and `owner on|off`. Conftest's
 `never_a_real_voice` also points the voiceprint, the speaker model's folder and the store's key at
 scratch.
+
+---
+
+## 4. Interrupting vesper mid-sentence (`core/conversation.BargeIn`, `core/echo.py`)
+
+### 4.1 What it does, and when
+
+While vesper speaks, the owner can stop it: by talking over it for about a second, or by
+saying "vesper". It stops at once, mid-sentence (`SpeechQueue.stop_now`), drops the rest of what
+it had to say, drops what the microphone recorded while it was still speaking (that sound holds
+vesper's own voice as much as the owner's, and must never become a request), and listens:
+"vesper" [it stops] "what about tomorrow?".
+
+It is **off until the owner runs `vesper voice interrupt on`**, which refuses without a
+voiceprint (feature 3). The record of 2026-10-03 declined this until it could be measured: it
+means listening to vesper's own voice through the microphone. With it on, `vesper voice` and the
+tray's voice need three things, and say which is missing: the voiceprint, a voiceprint that knows
+the voice vesper speaks with (learnt then if not, and by `vesper voice speaker NAME` whenever a
+voice is chosen), and the echo canceller (the optional group `interrupt`).
+`vesper voice --single` and the page's voice do not use it.
+
+### 4.2 How it was built, by measurement
+
+`vesper voice bench --interrupt` (`eval/barge_bench.py`) runs the real wake-word models, the
+pinned Whisper and the speaker model on a simulated microphone. vesper's own voice reads typical
+answers through a small room (0.35 s of reverberation, 50 ms of delay, noise). A voice from
+another family stands in for the owner: it enrols, then says the wake word 2.5 s into an answer,
+6 dB louder than vesper at the microphone, as loud, and 6 dB quieter. Four pairings: vesper as
+today's SAPI voice, Supertonic M1 and Kokoro af_heart; the stand-ins Kokoro am_michael and bf_emma,
+Supertonic F3, Piper Alan.
+
+1. **The wake word alone, no echo cancellation.** vesper never interrupted itself (0 times on
+   about 3 minutes of its own voice), but the owner's "vesper" over it was heard **1 of 48**
+   times. The wake model does not fire on a word spoken over other speech.
+2. **Plus the owner's voice as a trigger** (the voiceprint against vesper's own, every 0.5 s).
+   Still 3 of 48. The two voices overlap at the microphone, and Whisper and the speaker check
+   both mostly hear vesper.
+3. **Plus echo cancellation** (`core/echo.py`). vesper knows exactly what it plays, so the
+   microphone can have it subtracted. That is WebRTC's AEC3, through LiveKit's
+   `AudioProcessingModule` (Apache-2.0; 1.1.20, released 2026-09-23 and chosen over the build
+   published that day). Checked: no socket of either kind while it runs, and 9 ms of processor
+   time per second of sound. On a simulated echo it removed 52.6 dB of vesper's voice and kept
+   the owner's within 0.5 dB; in the bench's room, 22 dB. The wake model now fired on the
+   owner's word. But Whisper, unprompted, heard the cancelled "hey vesper" as "give us a good
+   one": while both talk, the canceller's suppression distorts the owner's voice. Alone through
+   the canceller it was heard right.
+4. **What separates on the cancelled sound** (four pairings, 229 windows of vesper alone, 96 with
+   the owner). vesper's leftover voice is at most -30 dB (p99 -38 dB) and leans to the owner by
+   at most +0.17 (p99 +0.15). A window at least -40 dB loud that leans by 0.1 or more: vesper
+   alone 0 of 229; the owner 6 dB over vesper 26 of 32, as loud 25 of 32, 6 dB under 14 of 32.
+   Whisper with vesper's vocabulary heard the wake word 14, 10 and 5 of 16.
+
+So `BargeIn` stops vesper on either of:
+- **the owner talking over it**: a 1.6 s window, checked every 0.48 s, at least -40 dB and
+  leaning 0.1 or more to the owner, twice running (about a second, so a cough or a "hmm" does
+  not);
+- **the wake word**: the wake model fires; the 1.5 s before and 0.4 s after are heard by Whisper
+  with the vocabulary (the unprompted check fails on the cancelled sound); then the two-way check
+  must find the voice closer to the owner than to vesper (`OwnerCheck.interruption`), which
+  vesper's own voice never passed (0 of 8,892).
+
+**The result** (the same bench, all four pairings):
+
+| The owner at the microphone | Stopped vesper |
+|---|---|
+| 6 dB louder than vesper | 14 of 16 |
+| as loud | 10 of 16 |
+| 6 dB quieter | 6 of 16 |
+
+vesper interrupted itself 0 times. It stopped within 1.1 s of the end of the wake word, often
+before the owner had finished. All of this is synthetic: a laptop's speaker colours and distorts
+vesper's voice in ways a simulated room does not, and the canceller then leaves more of it behind.
+**Before relying on it, the owner should try it in their own room**, with their speakers at their
+usual volume.
+
+### 4.3 How it fits
+
+- **The player keeps a 16 kHz copy** of what it plays (`Player(tap=)`), made when a sentence is
+  fed, never on the sound card's thread, and hands each piece to `echo.REFERENCE` as the card
+  takes it. The microphone's own callback pairs each 10 ms it captures with the oldest piece
+  (`EchoCanceller.process`). Both run on PortAudio's threads, so the pairing stays in step.
+  Only while vesper has played something in the last second is the sound processed; otherwise it
+  passes untouched, so listening for the wake word is exactly as before.
+- **Today's voice plays through vesper's player when interrupting is on.** SAPI's `Speak()`
+  plays from its own process, where nothing can be subtracted, so SAPI renders into memory
+  instead (`SapiEngine`). The same voice and rate, played by vesper.
+- **Stopping is immediate.** `VoiceSpeaker.say` returns at once when stopped and no longer waits
+  for a sentence still being made. Each line has its own stop token, so a stopped line's sentence
+  never resumes when the next line starts. Today's SAPI process is ended (`Speaker.stop`).
+- **What is kept**: nothing. The canceller's pieces live in memory until paired; the listener's
+  window is 1.9 s, in memory.
+
+### 4.4 Open
+
+- **The owner's live test.** The synthetic room is linear; a real speaker is not. The live
+  measurement is the owner's: switch it on, let vesper read a long answer, talk over it, and say
+  "vesper" over it at a few volumes.
+- **Hearing the rest of a sentence said over vesper.** After an interruption the owner starts
+  their request again ("vesper" ... "what about tomorrow"). The words said over vesper are
+  distorted by the canceller, so they are not taken as the request.
+- **The page.** Its microphone arrives over HTTP with its own timing; echo cancellation there
+  would need the browser's own (`echoCancellation`, deliberately off today) or the same pairing
+  done with timestamps.
+
+### 4.5 Tests
+
+`tests/test_barge_in.py` (23): the wake word found anywhere in what was heard; the listener's two
+triggers and two checks (stopping for the owner, never for vesper's voice, not for a cough, a
+quiet window or a lean to vesper); the microphone stream and the conversation on an
+interruption; `stop_now`; the echo reference and the canceller against a fake processing module;
+the player's 16 kHz tap; today's voice through the player; a voice taught to the voiceprint; the
+switch and what `vesper voice` needs before it listens for interruptions; and a stopped line never
+resuming.
