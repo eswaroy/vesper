@@ -8,8 +8,8 @@ check voices first and I want to decide which one I want".
 | # | Feature | State |
 |---|---|---|
 | 1 | A natural offline voice, chosen by the owner | built; the owner's choice pending (section 1) |
-| 2 | Speak while it thinks | next |
-| 3 | A wake word that knows the owner's voice | to come |
+| 2 | Speak while it thinks | built (section 2) |
+| 3 | A wake word that knows the owner's voice | next |
 | 4 | Interrupting vesper mid-sentence | to come |
 | 5 | A spoken morning briefing | to come |
 | 6 | Google Calendar alerts | to come |
@@ -133,3 +133,62 @@ the Supertonic port against fake sessions; Kokoro refusing a foreign espeak; the
 against a fake PowerShell; and today's voice stopping and starting fresh. Conftest's
 `never_a_real_voice` refuses the audio device, points the model folder at scratch and clears the
 loaded engines in every test.
+
+---
+
+## 2. Speak while it thinks (`core/conversation.SpokenStream`)
+
+### 2.1 What it does
+
+A model's answer reaches the voice a sentence at a time, while it is still being written:
+`SpokenStream.feed` takes the cascade's streamed pieces (`on_text`), and each sentence goes to the
+speech queue once the next has begun. `finish` says what is left. The task runner does not say the
+whole answer again afterwards (`Task.streamed`), though a failure after a streamed start is still
+reported. Wired into `vesper voice`, the tray's voice (`RequestRunner.submit(..., on_text=)`), and
+the page's spoken replies (`App.run_heard(..., on_text=)`, only while the switch is on). On the
+page the streamed sentences are spoken but not posted again as "vesper:" lines
+(`SpeechQueue.say(..., show=False)` -> `PageSpeaker.speak`), since the answer already streams into
+its turn.
+
+What is said is what is shown. The cascade fails over before the first word only, so a spoken
+sentence is never replaced by another model's answer. Not said aloud: a grounded answer's
+"From your files:" source list, citation marks (`[2]`), list markers, and anything past 400
+characters. Speech stops at a whole sentence and then says "The rest is on screen." A sentence is
+not cut after an abbreviation or an initial, nor inside a code block.
+
+### 2.2 Measured, honestly
+
+- **The model side gains little for spoken answers.** Ten synthetic questions, live, through the
+  voice entry point on a scratch home: the free-tier models sent each three-sentence answer
+  (about 300 characters) almost at once. The first sentence was ready 0.02-0.1 s before the whole
+  answer (p50 0.07 s). The wait is before the first word. On the owner's own store (130 spoken
+  answers, numbers only) a Gemini spoken answer's total is p50 1.6 s, p90 3.4 s; most are the
+  interpreter's own reply, with no second call. The scratch run today was slower (interpreter
+  2.3-7.7 s, then Gemini's first word 2.7-9.9 s; Groq's 0.4-0.6 s): the free tier's speed varies.
+- **The voice side is where it pays**, with a natural voice. For five typical three-sentence
+  answers (plugged in), the first sound was ready 0.94 s after the text with Supertonic
+  part by part, against 2.16 s if the whole answer was made first (2.3 times sooner). Kokoro:
+  2.22 s against 5.56 s. Piper: 0.24 s against 0.64 s. Windows: 0.02 s against 0.04 s.
+- Longer answers (when the person asks for detail) stream over seconds, and there the first
+  sentence is spoken while the rest is written.
+
+### 2.3 Open
+
+The remaining wait for a spoken question is two model calls in a row on the free tier: the
+interpreter's reading (stage 7), then the answer. Two ways to cut it, neither built, both routing
+or model-order changes for the owner to weigh with a golden-set number:
+
+1. Ask the faster free model first for spoken requests. Groq's first word came 5-15 times sooner
+   than Gemini's in the scratch run. The owner's 23 picks (2026-09-27) found no significant
+   quality difference.
+2. Start the answer while the interpreter reads, and use it only when the reading says "answer".
+   This costs one free-tier call when the reading picks something else.
+
+### 2.4 Tests
+
+`tests/test_spoken_stream.py` (13): when a sentence counts as ended, abbreviations, initials and
+decimals, paragraphs and list items, code blocks, citations and the source list, the limit, the
+queue's `show=False`, and the runner not repeating a streamed answer.
+`tests/test_ui_spoken_stream.py` (2): the page's `speak` and `run_heard` handing each piece to the
+page and the voice. `tests/test_cli_voice.py`: the whole `vesper voice` wiring, where a streamed
+answer is said sentence by sentence, once.

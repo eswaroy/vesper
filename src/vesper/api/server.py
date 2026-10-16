@@ -218,17 +218,19 @@ class App:
             return None
         return (self.cwd / Path(out.strip()).expanduser()).resolve()
 
-    def run_heard(self, text: str, *, heard: dict[str, Any] | None = None) -> Any:
+    def run_heard(self, text: str, *, heard: dict[str, Any] | None = None,
+                  on_text: Any = None) -> Any:  # fmt: skip
         """One thing said into the page (a step of a voice task): a ``ui_voice`` request on the
         session thread, shown and asked about on the page; returns its outcome. ``heard`` is how
-        its words were cut from the sound (``core/voice.Endpoint``), for its trace."""
+        its words were cut from the sound (``core/voice.Endpoint``), for its trace; ``on_text``
+        also takes a model's answer as it streams (said aloud as it is written)."""
         request_id = "r" + uuid.uuid4().hex[:12]
         options = {"model": self.heard_model} if self.heard_model else {}
         self.hub.publish({"type": "request", "rid": request_id, "text": text,
                           "entry": "ui_voice", "options": options})  # fmt: skip
         return self.runner.call(
             lambda session: self.run_one(
-                session, request_id, text, options, "ui_voice", text, cut=heard
+                session, request_id, text, options, "ui_voice", text, cut=heard, on_text=on_text
             ),
             sink=lambda printed: self.hub.publish(
                 {"type": "console", "rid": request_id, "text": printed}
@@ -240,18 +242,20 @@ class App:
     def run_one(
         self, session: Any, request_id: str, text: str, options: dict[str, Any],
         entry_point: str, heard: str | None, cut: dict[str, Any] | None = None,
+        on_text: Any = None,
     ) -> Any:  # fmt: skip
         from vesper.cli.session import model_answerer
 
         run = self._run
         if run is None:
             from vesper.cli.request import run_in_session as run
-        answerer = model_answerer(
-            session,
-            lambda piece: self.hub.publish(
-                {"type": "text", "rid": request_id, "piece": piece}
-            ),  # fmt: skip
-        )
+
+        def shown(piece: str) -> None:
+            self.hub.publish({"type": "text", "rid": request_id, "piece": piece})
+            if on_text is not None:
+                on_text(piece)
+
+        answerer = model_answerer(session, shown)
         try:
             outcome = run(
                 session, text, confirm=PageConfirm(self.hub, request_id, heard=heard),
