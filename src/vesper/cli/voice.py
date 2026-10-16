@@ -8,6 +8,9 @@
     vesper voice bench        how spoken golden requests route (synthetic SAPI speech)
     vesper voice bench --pauses   where a request with a pause in it ends (synthetic)
     vesper voice bench --wake     whether "vesper" wakes it and nothing else does (synthetic)
+    vesper voice speaker          which voice vesper speaks with, and the ones you can choose
+    vesper voice speaker NAME     speak with NAME (e.g. supertonic:M1): fetched once, checked,
+                                  and a test line said; `default` goes back to today's voice
 
 **Conversation mode** (``core/conversation.py``): say "hey vesper" (or "vesper") once; vesper
 says "Yes?" and keeps listening. Say what you want, one thing after another, while earlier
@@ -46,7 +49,11 @@ def register(subparsers: Any) -> None:
         description="Conversation mode: wake vesper once, then give request after request; "
         "tasks run in parallel. Everything runs on this machine; audio is never stored or sent.",
     )
-    parser.add_argument("action", nargs="?", choices=("setup", "check", "bench", "tune"))
+    parser.add_argument("action", nargs="?",
+                        choices=("setup", "check", "bench", "tune", "speaker"))  # fmt: skip
+    parser.add_argument("name", nargs="?", help="speaker: the voice to speak with")
+    parser.add_argument("--no-test", action="store_true",
+                        help="speaker: choose the voice without saying a test line")  # fmt: skip
     parser.add_argument("--single", action="store_true",
                         help="the wake word before every request (the first design)")  # fmt: skip
     parser.add_argument("--no-indicator", action="store_true", help="no on-screen pill")
@@ -75,6 +82,8 @@ def _run(args: argparse.Namespace) -> int:
         return _bench_pauses(args.limit) if args.pauses else _bench(args.limit)
     if args.action == "tune":
         return _tune()
+    if args.action == "speaker":
+        return _speaker_command(args.name, test=not args.no_test)
     if args.single:
         return _listen(args.threshold)
     return _converse(args)
@@ -106,11 +115,97 @@ def _check() -> int:
     microphones = _input_devices()
     print(f"Microphones: {microphones}" if microphones is not None
           else "Microphones: sounddevice is not installed")  # fmt: skip
+    _check_speaker()
     settings = voice.load_settings()
     print(f"Wake threshold: {voice.tuned_threshold():.2f}"
           + (f" (tuned {settings.get('tuned')})" if settings.get("tuned")
              else " (default; `vesper voice tune` measures yours)"))  # fmt: skip
     return EXIT_FAILED if problems or not microphones else 0
+
+
+def _check_speaker() -> None:
+    from vesper.core import voices
+
+    chosen = voices.chosen()
+    found = [] if chosen == voices.DEFAULT else voices.problems(chosen)
+    print(f"Voice: {voices.describe(chosen)}" + ("" if not found else " - cannot load: "
+                                                 + "; ".join(found)))  # fmt: skip
+
+
+def _speaker_command(name: str | None, *, test: bool) -> int:
+    """``vesper voice speaker [NAME]`` (2026-10-16, feature 1): the owner chooses vesper's voice.
+    Nothing changes until a voice has been fetched, checked against its pins, loaded and (unless
+    ``--no-test``) heard saying a test line; only then is the choice saved."""
+    from vesper.core import voices
+
+    current = voices.chosen()
+    if not name or name == "list":
+        print(f"vesper speaks with {voices.describe(current)}.")
+        print("Voices to choose from (listen to them on the audition page first):")
+        for family in (voices.SUPERTONIC, voices.KOKORO, voices.PIPER):
+            print(f"  {family.label}: " + ", ".join(f"{family.name}:{n}" for n in family.voices))
+        installed = voices.windows_voices()
+        print("  Windows voices: " + (", ".join(f"windows:{n}" for n in installed)
+                                      if installed else "none found"))  # fmt: skip
+        print("  default: the voice vesper has always used")
+        print("Choose one with `vesper voice speaker NAME`.")
+        return 0
+    if name == voices.DEFAULT:
+        voices.choose(voices.DEFAULT)
+        print("vesper speaks with today's voice again (Windows' default SAPI voice).")
+        return 0
+    try:
+        family, short = voices.parse(name)
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    voice = f"{family.name}:{short}"
+    packages = [p for p in voices.problems(voice, deep=False) if "package" in p]
+    if packages:
+        for problem in packages:
+            print(f"error: {problem}", file=sys.stderr)
+        return EXIT_FAILED
+    size = voices.download_size(voice)
+    if size:
+        print(
+            f"Fetching {voice}'s pinned files ({size / 1e6:.0f} MB) from huggingface.co/"
+            f"{family.repo} at commit {family.commit[:12]}, through the egress gate..."
+        )
+    try:
+        voices.fetch(voice, on_file=lambda path, bytes_: print(
+            f"  {path.rsplit('/', 1)[-1]} ({bytes_ / 1e6:.1f} MB)", flush=True))  # fmt: skip
+    except Exception as error:  # noqa: BLE001 - reported; nothing is chosen
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    found = voices.problems(voice)
+    if found:
+        for problem in found:
+            print(f"error: {problem}", file=sys.stderr)
+        return EXIT_FAILED
+    started = time.perf_counter()
+    try:
+        speaker = voices.VoiceSpeaker(voice, load=lambda v: voices.load_engine(v, verify=False))
+    except Exception as error:  # noqa: BLE001 - reported; nothing is chosen
+        print(f"error: {voice} did not load: {type(error).__name__}: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print(f"Loaded {voice} in {time.perf_counter() - started:.1f} s.")
+    if test:
+        try:
+            speaker.say(voices.TEST_LINE)
+        except Exception as error:  # noqa: BLE001 - reported; nothing is chosen
+            print(f"error: {voice} could not speak: {type(error).__name__}: {error}",
+                  file=sys.stderr)  # fmt: skip
+            return EXIT_FAILED
+        timing = speaker.last
+        print(f"Said the test line: first sound after {timing.get('first_audio_ms', 0):.0f} ms, "
+              f"{timing.get('audio_s', 0):.1f} s of speech made in "
+              f"{timing.get('synth_ms', 0) / 1000:.1f} s.")  # fmt: skip
+    voices.choose(voice)
+    print(
+        f"vesper now speaks with {voice}: in `vesper voice`, the page's spoken replies, the "
+        "tray and reminders. `vesper voice speaker default` goes back to today's voice."
+    )
+    return 0
 
 
 def _input_devices() -> int | None:
@@ -229,6 +324,19 @@ def _models_ready() -> bool:
     return not problems
 
 
+def _speaker() -> Any:
+    """The owner's chosen voice (``vesper voice speaker``), loaded before vesper says it is
+    ready, or today's voice; a chosen voice that cannot load says why here and is replaced by
+    today's (``core/voices.open_speaker``)."""
+    from vesper.core import voices
+
+    speaker = voices.open_speaker()
+    why = getattr(speaker, "why", "")
+    if why:
+        print(f"(voice: {why})", file=sys.stderr)
+    return speaker
+
+
 # ------------------------------------------------------------------ conversation mode
 def _reminder_alarm(session: Any, say: Any) -> Any:
     """Reminders said when due, in the conversation's own voice (the microphone is dropped
@@ -265,7 +373,7 @@ def _converse(args: argparse.Namespace) -> int:
 
     try:
         wake = voice.WakeWord(threshold=args.threshold)
-        transcriber, speaker = speech.Transcriber(), speech.Speaker()
+        transcriber, speaker = speech.Transcriber(), _speaker()
     except speech.SpeechModelError as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED
@@ -511,7 +619,7 @@ def _listen(threshold: float | None = None) -> int:
     try:
         with open_session("voice") as session:
             wake = voice.WakeWord(threshold=threshold)
-            transcriber, speaker = speech.Transcriber(), speech.Speaker()
+            transcriber, speaker = speech.Transcriber(), _speaker()
             microphone = Microphone()
             from vesper.cli.jobs import start_pool
 

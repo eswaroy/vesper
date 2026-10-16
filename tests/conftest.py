@@ -76,6 +76,21 @@ def never_the_owners_voice_settings(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_a_real_voice(monkeypatch, tmp_path):
+    """No test plays sound, loads a neural voice or reads the owner's voice files
+    (core/voices.py): the audio device refuses, the model folder is scratch, and no engine is
+    left loaded from one test to the next. A test passes its own fakes."""
+    from vesper.core import voices
+
+    def refused(*args, **kwargs):
+        raise AssertionError("tests never play sound: pass a fake stream or player")
+
+    monkeypatch.setattr(voices, "_output_stream", refused)
+    monkeypatch.setattr(voices, "models_dir", lambda: tmp_path / "tools-models")
+    monkeypatch.setattr(voices, "_ENGINES", {})
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_conversations(monkeypatch, tmp_path):
     """The owner's past-conversations index (memory/corpus/conversations.py) holds their private
     history: no test may open it. Every test sees a scratch path, absent unless it builds one."""
