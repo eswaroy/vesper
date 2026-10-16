@@ -12,8 +12,8 @@ check voices first and I want to decide which one I want".
 | 3 | A wake word that knows the owner's voice | built; the owner's enrolment pending (section 3) |
 | 4 | Interrupting vesper mid-sentence | built, off until the owner switches it on (section 4) |
 | 5 | A spoken morning briefing | built, off until the owner switches it on (section 5) |
-| 6 | Google Calendar alerts | next |
-| 7 | Browser actions, always confirmed | to come |
+| 6 | Google Calendar alerts | built, off until the owner switches it on (section 6) |
+| 7 | Browser actions, always confirmed | next |
 
 Measurements are from this laptop (i7-1195G7, 4 cores, 16 GB, Windows 11). Where it says "on
 battery" the laptop throttles: the same run was up to 3 times slower at 31% charge than at 50%.
@@ -483,3 +483,90 @@ page's writer, and `vesper briefing morning` (status, switches, a bad time, firs
 day itself. `tests/test_cli_voice.py`: the alarm starts beside the reminders and one that cannot
 start never stops voice. Conftest keeps the switch, each day's claim and `last.json` scratch,
 and refuses the owner's Google, reminders and trace store to the briefing.
+
+---
+
+## 6. Google Calendar alerts (`core/alarms.CalendarAlarm`, `vesper google alerts`)
+
+### 6.1 What it says, and when
+
+"Standup starts in 10 minutes." Each timed event on the owner's primary Google Calendar is said
+a few minutes before it starts (10 unless the owner says otherwise), once, while `vesper ui`,
+`vesper tray` or `vesper voice` is open: a notification ("Standup starts in 10 minutes (10:30
+am)."), the voice (the conversation's own, or the page's, which mutes its microphone while it
+speaks, as for reminders) and a notice on the page that stays until dismissed.
+
+- **A private event is never named**: a title the egress gate rates above NORMAL (a health,
+  money, legal or family matter bound to the owner, an email address, an identifier) is "A
+  private event starts in 10 minutes." in the voice, the notification and the page, as a
+  personal reminder is "a reminder is due".
+- **Not announced**: all-day events, cancelled ones, ones the owner declined, working locations
+  and out-of-office blocks (nothing to go to).
+- **Found late, said with the minutes left**: an event added a few minutes before its time, or
+  vesper opened just before it, is said with what is left ("starts in 4 minutes", "is starting
+  now"); one that began more than 2 minutes ago is not said at all.
+- **Once**: each occurrence is claimed by one file (`data/google/alerted/<hash>.given`, its
+  id and start hashed, exclusive create), so two front doors open together say it once, a
+  recurring meeting is said each time, and a moved event is said again at its new time. Marks
+  older than two days are removed.
+
+It is **off until the owner switches it on**: `vesper google alerts on`, `--before MIN` (1 to
+120; setting it switches alerts on), `--voice off` (notifications only), `off`; with no value
+it says how they stand and whether Google is signed in. A running front door reads the switch
+at every look (15 s), so nothing needs restarting.
+
+### 6.2 What it reads, and how often
+
+While switched on, vesper asks Google for the next three hours of events every 5 minutes
+(`calendar_between`, the morning briefing's reader, now shared), and holds them against the
+clock every 15 seconds; while switched off it reads nothing and keeps no session. Offline, it
+asks nothing and still says what it read before. Google unreachable: what was read is kept and
+it asks again at the next 5 minutes. **Google's sign-in ended** (the owner's client is in
+Testing, 7 days): one notification ("Calendar alerts paused: ... run vesper google auth"),
+never spoken, one row, then it tries again every 30 minutes and starts again by itself after
+`vesper google auth`. Nothing goes to any model; the only calls are to the owner's own Google
+account, read-only, with the scope the sign-in already holds. While on, that is about 288 reads
+a day per open front door, far inside the Calendar API's free quota.
+
+Every alert writes one content-free row (`executed = maintenance.calendar_alert`, entry point
+`schedule`): how many minutes before, whether private, which channel failed; never a title, a
+time or an event's id. A pause writes one failed row (`params_json.paused`).
+
+The three front doors now start every alarm through one call (`alarms.start_alarms`: the
+reminders, the morning briefing and calendar alerts), and each that cannot start is said in one
+line while the front door runs on (`vesper voice` had died from one such failure on
+2026-10-16).
+
+### 6.3 Measured
+
+| What | p50 | p95 / slowest |
+|---|---|---|
+| One look while switched off (every 15 s) | 0.08 ms | 0.11 ms |
+| One look while on, 20 events in hand, none due | 0.08 ms | 0.12 ms |
+| One alert said (claim, notification, page, a fake voice) | 1.1 ms | |
+| Live: the first read (a new access token and three hours of events) | 928 ms | 1,586 ms |
+| Live: the read every 5 minutes (token in hand) | 387 ms | 404 ms |
+
+Plugged in. Live runs were read-only on the owner's account (3 runs, 2 s apart); only timings
+were printed, never a title or a count. The voice's own time is the chosen voice's (section 1).
+
+### 6.4 Open
+
+- **The owner's switch.** Off. `vesper google alerts on` turns it on.
+- **The page's Google view** does not show the switch yet: it is a typed command, as
+  `vesper reminders alerts` is.
+- **An event created less than 5 minutes before its alert** is found at the next read and said
+  late ("starts in 7 minutes"); a shorter read interval would cost reads for little.
+
+### 6.5 Tests
+
+`tests/test_calendar_alerts.py` (23): what is read (kinds, a key per occurrence, a moved
+event), the sentences, off by default with nothing read, said once on every channel, Google
+read every 5 minutes not every look, found late and never long after, a private title never
+said or shown, all-day / out-of-office / unkeyed events not announced, two front doors, the
+owner's lead and voice switch, a failing channel, signed out said once quietly and retried, an
+unreachable Google keeping what was read, offline asking nothing, switching off forgetting the
+session, the real reader through the owner's session (a fake), a test never reaching the
+owner's Google, the settings, the row holding no title, time or id, `vesper google alerts`, and
+`start_alarms` with one alarm that cannot start. `tests/test_morning.py`: the tray and the page
+start every alarm through `start_alarms`. Conftest keeps the switch and the claims scratch.

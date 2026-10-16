@@ -658,18 +658,18 @@ def _owner_check() -> Any:
     return check
 
 
-def _reminder_alarm(session: Any, say: Any) -> Any:
-    """Reminders said when due, in the conversation's own voice (the microphone is dropped
-    while it speaks) and as a Windows notification (core/alarms.py). Voice runs without it when
-    it cannot start, as ``vesper ui`` and ``vesper tray`` do: found 2026-10-16, a locked trace
-    store key stopped the whole voice command here (the worker's ``on_ready`` raised)."""
-    from vesper.core.alarms import start_reminder_alarm
+def _alarms(session: Any, say: Any) -> list[Any]:
+    """Reminders when due, the morning briefing and calendar alerts (core/alarms.py), in the
+    conversation's own voice (the microphone is dropped while it speaks) and as Windows
+    notifications. Voice runs without one that cannot start, as ``vesper ui`` and ``vesper
+    tray`` do: found 2026-10-16, a locked trace store key stopped the whole voice command here
+    (the worker's ``on_ready`` raised)."""
+    from vesper.core.alarms import start_alarms
 
-    try:
-        return start_reminder_alarm(session.writer, say=say)
-    except Exception as error:  # noqa: BLE001 - voice runs without it, and says so
-        print(f"(reminders will not be said when due: {type(error).__name__})", file=sys.stderr)
-        return None
+    running, problems = start_alarms(session.writer, say=say)
+    for problem in problems:
+        print(f"({problem})", file=sys.stderr)
+    return running
 
 
 def _brief(writers: list[Any]) -> str:
@@ -677,19 +677,6 @@ def _brief(writers: list[Any]) -> str:
     from vesper.core.alarms import give_briefing
 
     return give_briefing(writers[0] if writers else None, entry_point="voice")
-
-
-def _morning_alarm(session: Any, say: Any) -> Any:
-    """The morning briefing at the owner's time (core/alarms.MorningAlarm), in the
-    conversation's own voice; it gives nothing until ``vesper briefing morning HH:MM``."""
-    from vesper.core.alarms import start_morning_alarm
-
-    try:
-        return start_morning_alarm(session.writer, say=say)
-    except Exception as error:  # noqa: BLE001 - voice runs without it, and says so
-        print(f"(the morning briefing will not be given: {type(error).__name__})",
-              file=sys.stderr)  # fmt: skip
-        return None
 
 
 def _converse(args: argparse.Namespace) -> int:
@@ -736,10 +723,7 @@ def _converse(args: argparse.Namespace) -> int:
 
             pools.append(start_pool(session))
             writers.append(session.writer)  # "brief me" writes its row through it
-            for alarm in (_reminder_alarm(session, speaking.say_and_wait),
-                          _morning_alarm(session, speaking.say_and_wait)):  # fmt: skip
-                if alarm is not None:
-                    pools.append(alarm)  # stopped with the pool
+            pools.extend(_alarms(session, speaking.say_and_wait))  # stopped with the pool
 
     def split_steps(session: Any, words: str) -> list[str]:
         from vesper.core.enums import Sensitivity

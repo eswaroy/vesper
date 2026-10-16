@@ -261,32 +261,16 @@ def _opening_briefing() -> None:
 
 
 # ------------------------------------------------------------------ the process
-def _reminder_alarm(runner: Any, voice: Any) -> Any:
-    """Reminders said when they fall due while the tray runs (core/alarms.py)."""
-    from vesper.core.alarms import say_once, start_reminder_alarm
+def _alarms(runner: Any, voice: Any) -> list[Any]:
+    """Reminders when due, the morning briefing and calendar alerts while the tray runs
+    (core/alarms.py): in the conversation's voice while it listens, else Windows' once."""
+    from vesper.core.alarms import say_once, start_alarms
 
-    try:
-        return start_reminder_alarm(
-            runner.session.writer, say=voice.announce if voice is not None else say_once
-        )
-    except Exception as error:  # noqa: BLE001 - the tray runs without it, and says so
-        print(f"(reminders will not be said when due: {type(error).__name__})", file=sys.stderr)
-        return None
-
-
-def _morning_alarm(runner: Any, voice: Any) -> Any:
-    """The morning briefing at the owner's time while the tray runs (core/alarms.MorningAlarm);
-    nothing until ``vesper briefing morning HH:MM`` switches it on."""
-    from vesper.core.alarms import say_once, start_morning_alarm
-
-    try:
-        return start_morning_alarm(
-            runner.session.writer, say=voice.announce if voice is not None else say_once
-        )
-    except Exception as error:  # noqa: BLE001 - the tray runs without it, and says so
-        print(f"(the morning briefing will not be given: {type(error).__name__})",
-              file=sys.stderr)  # fmt: skip
-        return None
+    say = voice.announce if voice is not None else say_once
+    running, problems = start_alarms(runner.session.writer, say=say)
+    for problem in problems:
+        print(f"({problem})", file=sys.stderr)
+    return running
 
 
 def run_tray() -> int:
@@ -380,13 +364,12 @@ def run_tray() -> int:
     for keys, why in hotkeys.refused.items():
         print(f"  hotkey {keys}: {why}")
     _opening_briefing()
-    alarms = [_reminder_alarm(runner, voice), _morning_alarm(runner, voice)]
+    alarms = _alarms(runner, voice)
     try:
         root.mainloop()
     finally:
         for alarm in alarms:
-            if alarm is not None:
-                alarm.stop()
+            alarm.stop()
         if voice is not None:
             voice.stop()
         hotkeys.stop()
