@@ -422,9 +422,15 @@ class PageVoice:
                 ask_yes_no=lambda question: hub.ask("heard", {"text": question}) is True,
                 workers=1, on_change=self._tasks,
             ).start()  # fmt: skip
+            owner = None
+            if self.wake_mode:  # the wake word is heard here: checked against the voiceprint
+                from vesper.core import speaker_id, voices
+
+                owner, _ = speaker_id.load_check(voice=voices.chosen())
             chat = self.chat = PageConversation(
                 microphone, wake=wake, transcriber=self._transcriber, speech=speaking,
                 runner=runner, box=box, on_sleep=microphone.close, wake_mode=self.wake_mode,
+                owner=owner,
                 on_heard=lambda text, confidence: hub.publish(
                     {"type": "heard", "text": text, "confidence": round(confidence, 2)}),
                 show=lambda state, detail: self._shown(state),
