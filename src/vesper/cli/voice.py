@@ -200,6 +200,20 @@ def _models_ready() -> bool:
 
 
 # ------------------------------------------------------------------ conversation mode
+def _reminder_alarm(session: Any, say: Any) -> Any:
+    """Reminders said when due, in the conversation's own voice (the microphone is dropped
+    while it speaks) and as a Windows notification (core/alarms.py). Voice runs without it when
+    it cannot start, as ``vesper ui`` and ``vesper tray`` do: found 2026-10-16, a locked trace
+    store key stopped the whole voice command here (the worker's ``on_ready`` raised)."""
+    from vesper.core.alarms import start_reminder_alarm
+
+    try:
+        return start_reminder_alarm(session.writer, say=say)
+    except Exception as error:  # noqa: BLE001 - voice runs without it, and says so
+        print(f"(reminders will not be said when due: {type(error).__name__})", file=sys.stderr)
+        return None
+
+
 def _converse(args: argparse.Namespace) -> int:
     from vesper.cli.overlay import install_thread_output
     from vesper.cli.request import print_gate, run_in_session
@@ -237,12 +251,9 @@ def _converse(args: argparse.Namespace) -> int:
     def on_ready(session: Any, number: int) -> None:
         if number == 0:  # one job pool: downloads and clones a step queues still run
             from vesper.cli.jobs import start_pool
-            from vesper.core.alarms import start_reminder_alarm
 
             pools.append(start_pool(session))
-            # Reminders said when due, in the conversation's own voice (the microphone is
-            # dropped while it speaks) and as a Windows notification (core/alarms.py).
-            alarm = start_reminder_alarm(session.writer, say=speaking.say_and_wait)
+            alarm = _reminder_alarm(session, speaking.say_and_wait)
             if alarm is not None:
                 pools.append(alarm)  # stopped with the pool
 
