@@ -281,6 +281,27 @@ def make_voiceprint(
     )  # fmt: skip
 
 
+def learn_voice(voice: str, *, model: Any = None, engine: Any = None, key: Any = None,
+                where: Path | None = None) -> bool:  # fmt: skip
+    """Teach the stored voiceprint ``voice`` (one vesper speaks with), so an interruption is
+    never vesper's own voice (feature 4). False when there is no voiceprint or it already knows
+    the voice. ``engine``: the voice, synthesizing; loaded when not given."""
+    key = key if key is not None else store_key()
+    voiceprint = load(key=key, where=where)
+    if voiceprint is None or voice in voiceprint.voices:
+        return False
+    if engine is None:
+        from vesper.core import voices
+
+        engine = voices.load_engine(voice)
+    clips = [to_16k(engine.synthesize(line), engine.rate) for line in VESPER_PHRASES]
+    model = model or SpeakerModel()
+    voiceprint.voices[voice] = [round(float(v), 6)
+                                for v in centroid([model.embed(c) for c in clips])]  # fmt: skip
+    save(voiceprint, key=key, where=where)
+    return True
+
+
 # ------------------------------------------------------------------ kept on this machine
 def path() -> Path:
     from vesper.core.paths import data_dir
@@ -387,6 +408,18 @@ class OwnerCheck:
         verdict = Verdict(score >= self.voiceprint.threshold, score, self.voiceprint.threshold)
         self.last = verdict
         return verdict
+
+    def lean(self, samples: Any) -> float | None:
+        """How much more the voice in ``samples`` is the owner's than vesper's own (a cosine
+        difference), or None without vesper's own voice learnt: while vesper speaks, a rise
+        means the owner has started talking over it (feature 4)."""
+        import numpy as np
+
+        own = self.voiceprint.voices.get(self.voice or "")
+        if own is None:
+            return None
+        embedding = self.model.embed(samples)
+        return self.voiceprint.score(embedding) - float(np.asarray(own) @ embedding)
 
     def interruption(self, samples: Any, *, margin: float = 0.0) -> Verdict:
         """Feature 4: closer to the owner than to vesper's own voice by ``margin``? Without a
