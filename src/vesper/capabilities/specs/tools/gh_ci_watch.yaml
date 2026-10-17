@@ -4,8 +4,9 @@
 # voice) asks GitHub about it every two minutes while it goes, and says once how it ended, with
 # the failed jobs. With no run going it says so and keeps nothing. Handler:
 # capabilities/tools/github.py.
+# 1.1.0 (2026-10-17, feature 7): when the words name no repository, the active project's.
 id: gh.ci_watch
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 

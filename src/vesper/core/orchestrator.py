@@ -718,6 +718,35 @@ def _what_it_can_do(
     return Understood(resolution, route, detail, {}, found.reply, answered=True, calls=[])
 
 
+def _decided_from_the_log(text: str, resolution: Any) -> Understood | None:
+    """ "What did we decide about X", from the decisions the owner logged (feature 7): by rule,
+    never a model; None when the words ask something else, no logged decision is about X, or the
+    store cannot be read (the request then goes on as before). Traced as the rules always are."""
+    from vesper.core import projectwords
+    from vesper.core.parameters import courteous
+
+    asked = projectwords.decided_about(courteous(text))
+    if asked is None:
+        return None
+    from vesper.capabilities.tools.projects import decided_answer
+    from vesper.core import interpreter as reading
+    from vesper.core.router import RouteDecision
+
+    try:
+        reply = decided_answer(*asked)
+    except Exception:  # noqa: BLE001 - a store that cannot be read now: the request goes on
+        return None
+    if reply is None:
+        return None
+    found = reading.Interpretation("chat", reply=reply, notes=("rule: decisions_logged",))
+    detail = {
+        "interpreter": found.as_trace_detail()
+        | {"rules_verdict": str(resolution.verdict), "rules_reason": resolution.reason}
+    }
+    route = RouteDecision(Route.MODEL, "read by a rule: chat")
+    return Understood(resolution, route, detail, {}, reply, answered=True, calls=[])
+
+
 def _understand(
     text: str, resolution: Any, route: Any, words: Any, *, registry: Any, runtime: Any,
     app_reader: Callable[[], str] | None, screen_reader: Callable[[], Any] | None,
@@ -1148,6 +1177,23 @@ def run_request(
     follow_up = route.reason == FOLLOW_UP_REASON
     # Stage 7: the rules did not dispatch, so a model reads the request (core/interpreter.py).
     understood: Understood | None = None
+    # "What did we decide about X" (feature 7, 2026-10-17): the decision log answers it by rule
+    # when it holds a decision about X, before any model reads the request; otherwise the
+    # request goes on exactly as before (the interpreter, the owner's files). The words first:
+    # vesper's project store is read only when they ask what was decided.
+    logged: Understood | None = None
+    if (
+        not dry_run
+        and preset is None
+        and repeat is None
+        and not asks_the_past
+        and not follow_up
+        and resolution.verdict in (Verdict.NO_CAPABILITY, Verdict.CLARIFY, Verdict.MULTI_STEP)
+    ):
+        stage = time.perf_counter()
+        logged = _decided_from_the_log(text, resolution)
+        if logged is not None:
+            record.add_stage_latency("7_understanding", (time.perf_counter() - stage) * 1000)
     if (
         understand
         and not dry_run
@@ -1164,6 +1210,9 @@ def run_request(
         understood = _what_it_can_do(resolution, registry, store=store, jobs=jobs,
                                      executor=executor, offline=bool(offline))  # fmt: skip
         record.add_stage_latency("7_understanding", (time.perf_counter() - stage) * 1000)
+        route = understood.route
+    elif logged is not None:
+        understood = logged
         route = understood.route
     elif (
         understand

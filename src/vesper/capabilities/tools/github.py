@@ -11,8 +11,9 @@ and the pull requests waiting for their review. The token is a ``SecretValue``, 
 the Authorization header. **Nothing is ever written to GitHub**: no comment, merge or re-run.
 
 **Which repository**: owner/name as written, or a local folder whose ``origin`` is on github.com
-(read with the project's git; the address itself is never kept or shown). Neither is a question,
-never a guess.
+(read with the project's git; the address itself is never kept or shown), or, when the words name
+neither, the active project's folder (feature 7: the owner said "switch to the atlas project";
+the key scan takes it too). None of these is a question, never a guess.
 
 **What leaves**: the repository's owner/name, and the run, pull request or release asked about, to
 api.github.com. What comes back (titles, job and step names, release notes) is untrusted text:
@@ -157,16 +158,26 @@ def origin_repo(folder: str) -> str:
     return f"{found.group('owner')}/{found.group('name')}"
 
 
+def _active_project_folder() -> str | None:
+    """The active project's folder (feature 7), the default when the words name no repository."""
+    from vesper.memory import projects
+
+    return projects.active_root()
+
+
 def repo_of(repo: str = "", folder: str = "") -> str:
+    """owner/name as written, else a folder's origin, else the active project's origin."""
     repo = (repo or "").strip().strip("/")
     if repo:
         if not _REPO.fullmatch(repo):
             raise PreconditionError(f"{repo} is not a repository written as owner/name")
         return repo
+    folder = folder or _active_project_folder() or ""
     if folder:
         return origin_repo(folder)
     raise PreconditionError('say which repository: owner/name, or its folder ("... on '
-                            'D:\\code\\app")')  # fmt: skip
+                            'D:\\code\\app"), or switch to a project ("switch to the atlas '
+                            'project")')  # fmt: skip
 
 
 # ------------------------------------------------------------------ CI
@@ -385,10 +396,11 @@ def secrets_scan(folder: str = "", asked: str = "") -> dict:
     and the kind, never the value (``core/reposcan.py``). Nothing leaves the machine."""
     from vesper.core import reposcan
 
+    folder = folder or _active_project_folder() or ""
     where = Path(folder)
     if not folder or not where.is_absolute() or not where.is_dir():
         raise PreconditionError('say which repository, by its folder: "scan D:\\code\\app for '
-                                'keys"')  # fmt: skip
+                                'keys", or switch to a project first')  # fmt: skip
     try:
         top = reposcan.top_level(where)
         found = reposcan.scan(top)
@@ -412,7 +424,12 @@ def secrets_scan(folder: str = "", asked: str = "") -> dict:
 
 # ------------------------------------------------------------------ what leaves
 def repo_egress(repo: str = "", folder: str = "", **_: object) -> list[tuple[str, str]]:
-    which = repo or "the repository's owner/name (from its folder's origin)"
+    if repo:
+        which = repo
+    elif folder:
+        which = "the repository's owner/name (from its folder's origin)"
+    else:
+        which = "the active project's owner/name (from its folder's origin)"
     return [(f"{which}, and the run, pull request or release asked about", HOST)]
 
 

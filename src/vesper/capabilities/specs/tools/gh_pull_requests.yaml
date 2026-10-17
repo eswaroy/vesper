@@ -2,8 +2,9 @@
 # for the owner's review and the ones they opened (2026-10-17, feature 4 of the engineer
 # features; documents/engineer-features.md section 4). Read only: never a review, a merge or a
 # comment. Handler: capabilities/tools/github.py.
+# 1.1.0 (2026-10-17, feature 7): when the words name no repository, the active project's.
 id: gh.pull_requests
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 

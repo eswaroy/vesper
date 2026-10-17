@@ -179,6 +179,16 @@ SCHEMA_SOURCES = frozenset(
         "mcp_server_in_request",  # the MCP server named, with its tool and the word "mcp"
         "mcp_tool_in_request",  # the tool named
         "mcp_text_in_request",  # the words for the tool's one text parameter
+        # project.* (2026-10-17, core/projectwords.py)
+        "project_name_in_request",  # project.switch: the project named with the word "project"
+        "decision_in_request",  # project.log_decision: only "log a decision: ...", "decision: ..."
+        "decision_project_in_request",  # "record a decision for atlas: ..."; else the active one
+        "project_decisions_in_request",  # project.decisions: the decisions kept asked for
+        "standup_in_request",  # project.standup: a standup asked for
+        "project_current_in_request",  # project.current: which project, the projects kept
+        "project_ref_in_request",  # "for the atlas project", "project atlas"; else the active one
+        "decisions_about_in_request",  # "decisions about embeddings"; else every decision
+        "search_folder_in_request",  # fs.search 1.1.0: folder_in_request, or "in my project"
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -261,6 +271,11 @@ NEEDS_SOURCES = frozenset(
         "notes_in_request",  # gh.release_notes: never "write release notes"
         "scan_in_request",  # repo.secrets_scan: never "search for the word password"
         "mcp_server_in_request",  # mcp.call: never "call mom on whatsapp"
+        "project_name_in_request",  # project.switch: never "switch to excel"
+        "decision_in_request",  # project.log_decision: never "we decided to take the day off"
+        "project_decisions_in_request",  # project.decisions: never "what decisions should I make"
+        "standup_in_request",  # project.standup: never "what is a standup meeting"
+        "project_current_in_request",  # project.current: never "my github projects"
     }
 )
 

@@ -36,6 +36,7 @@ from vesper.cli import metrics as metrics_cli
 from vesper.cli import models as models_cli
 from vesper.cli import ocr as ocr_cli
 from vesper.cli import office as office_cli
+from vesper.cli import projects as projects_cli
 from vesper.cli import reminders as reminders_cli
 from vesper.cli import replay as replay_cli
 from vesper.cli import request as request_cli
@@ -88,6 +89,7 @@ def build_parser() -> argparse.ArgumentParser:
     research_cli.register(subparsers)  # the research radar (2026-10-17)
     github_cli.register(subparsers)  # GitHub, read only: token, CI watches (2026-10-17)
     mcp_cli.register(subparsers)  # MCP both ways: serve, and the servers vesper calls
+    projects_cli.register(subparsers)  # the owner's projects: switch, decisions, standup
     jobs_cli.register(subparsers)
     lifecycle_cli.register(subparsers)
     memory_cli.register(subparsers)

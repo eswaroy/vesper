@@ -211,6 +211,8 @@ def named_in_request(
         return _research_value(source, text) is not None
     if source in MCP_VALUES:  # mcp.call: a registered server's tool, named with "mcp"
         return MCP_VALUES[source](text) is not None
+    if source in PROJECT_VALUES:  # project.switch/.log_decision: a project or a decision named
+        return _project_value(source, text) is not None
     if source == "browser_query_in_request":  # browser.search: a search in the browser
         from vesper.core import browserwords
 
@@ -360,6 +362,19 @@ def _value_for(
             if source == "mcp_text_in_request":
                 return None, "", ""
             return None, "", f"the request names no MCP server's tool ({name})"
+        return found, f"{name}: {found!r}", ""
+
+    if source == "search_folder_in_request":  # fs.search 1.1.0: also "in my project"
+        found = _value_for(name, prop, "folder_in_request", text, cwd, paths, formats, focus=focus)
+        scope = None if found[0] is not None or found[2].startswith(AMBIGUOUS) else (
+            _search_scope(text))  # fmt: skip
+        return found if scope is None else _project_folder(name, scope)
+
+    if source in PROJECT_VALUES:  # project.*: a project, a decision, a topic, as the words say
+        found = _project_value(source, text)
+        if found is None:
+            unsaid = PROJECT_VALUES[source]
+            return None, "", unsaid.format(name=name) if unsaid else ""
         return found, f"{name}: {found!r}", ""
 
     if source == "accelerator_in_request":
@@ -861,6 +876,65 @@ MCP_VALUES = {
 }
 
 
+# ------------------------------------------------ projects (2026-10-17, core/projectwords.py)
+# A value source -> what is said when the words hold none; "" is optional: nothing said is the
+# active project, or every decision.
+PROJECT_VALUES = {
+    "project_name_in_request": "the request does not name the project to work on ({name})",
+    "decision_in_request": "the request does not say the decision to log ({name})",
+    "decision_project_in_request": "",
+    "project_ref_in_request": "",
+    "decisions_about_in_request": "",
+}
+
+
+def _project_value(source: str, text: str) -> str | None:
+    from vesper.core import projectwords
+
+    if source == "project_name_in_request":
+        return projectwords.switch(text)
+    if source in ("decision_in_request", "decision_project_in_request"):
+        found = projectwords.decision(text)
+        if found is None:
+            return None
+        return found[0] if source == "decision_in_request" else found[1]
+    if source == "project_ref_in_request":
+        return projectwords.project_ref(text)
+    return projectwords.about(text)
+
+
+def _search_scope(text: str) -> str | None:
+    from vesper.core import projectwords
+
+    return projectwords.search_scope(text)
+
+
+def _project_folder(name: str, scope: str) -> tuple[Any, str, str]:
+    """The folder of the project a search is scoped to ("" is the active one), from vesper's own
+    store; a question when there is no such project. Only fs.search reads it: never an ACTION."""
+    from vesper.memory import projects
+
+    store = projects.open_if_any(key=projects.store_key())
+    found = None
+    if store is not None:
+        with store:
+            found = store.find(scope) if scope else store.active()
+    if found is None:
+        if scope:
+            return None, "", f"vesper has no project called {scope} ({name})"
+        return None, "", f'no project is active: "switch to the <name> project" first ({name})'
+    return found.root, f"{name}: the {found.name} project ({found.root})", ""
+
+
+def _project_asked(reader: str) -> Any:
+    def read(text: str) -> str | None:
+        from vesper.core import projectwords
+
+        return getattr(projectwords, reader)(text)
+
+    return read
+
+
 # ------------------------------------------------ Kaggle (2026-10-16, core/kagglewords.py)
 def _kaggle_run_asked(text: str) -> str | None:
     from vesper.core import kagglewords
@@ -927,6 +1001,12 @@ _ASKED_READERS = {
     "prs_in_request": _gh("prs_asked"),  # gh.pull_requests: a listing, never "open a PR"
     "notes_in_request": _gh("notes_asked"),  # gh.release_notes: never notes to be written
     "scan_in_request": _gh("scan_asked"),  # repo.secrets_scan: keys committed in a repository
+    # project.decisions: the decisions kept, never "what decisions should I make"
+    "project_decisions_in_request": _project_asked("decisions_asked"),
+    # project.standup: one asked for, never "what is a standup meeting" or "standup comedy"
+    "standup_in_request": _project_asked("standup_asked"),
+    # project.current: which project is active, the projects kept; never GitHub's
+    "project_current_in_request": _project_asked("current_asked"),
 }
 
 
@@ -1385,10 +1465,13 @@ _TERM_MARKER = re.compile(
     r"|titled|for)\s+",
     re.IGNORECASE,
 )
-# Where a term ends: "... in my downloads", "... in C:\\docs", or the end of the request.
+# Where a term ends: "... in my downloads", "... in C:\\docs", "... in the atlas project"
+# (fs.search 1.1.0), or the end of the request.
 _TERM_END = re.compile(
-    r"\s+(?:in|inside|under|within|from)\s+(?:(?:my|the|this|that)\s+)?(?:[\w-]+\s+){0,2}?"
-    r"(?:folder|folders|downloads|desktop|documents|pictures|music|videos|files|directory|drive)\b"
+    r"\s+(?:in|inside|under|within|from|across)\s+(?:(?:my|the|this|that|our)\s+)?(?:[\w-]+\s+)"
+    r"{0,2}?(?:folder|folders|downloads|desktop|documents|pictures|music|videos|files|directory"
+    r"|drive|project)\b"
+    r"|\s+(?:in|inside|within|across)\s+project\s+\w"
     r"|\s+(?:in|inside|under|within|from)\s+[A-Za-z]:[\\/]"
     r"|[?.!]*\s*$",
     re.IGNORECASE,
