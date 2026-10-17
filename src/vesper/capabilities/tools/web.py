@@ -311,7 +311,9 @@ def _refusal(host: str, status: int, answer: Any) -> ServiceRefused:
     return ServiceRefused(host, status, code)
 
 
-def _answer(response: Any, url: str, max_bytes: int, what: str) -> dict:
+def _answer(response: Any, url: str, max_bytes: int, what: str, shape: type = dict) -> Any:
+    """The JSON answer, which must be a ``shape`` (an object unless the caller expects a list:
+    GitHub's listings, 2026-10-17); empty is ``{}``."""
     import json
 
     if response.is_redirect:
@@ -323,8 +325,10 @@ def _answer(response: Any, url: str, max_bytes: int, what: str) -> dict:
     except (UnicodeDecodeError, ValueError):
         answer = {}
     if response.status_code >= 400:
-        raise _refusal(_host(url), response.status_code, answer)
-    if not isinstance(answer, dict):
+        raise _refusal(_host(url), response.status_code, answer if isinstance(answer, dict) else {})
+    if shape is list and answer == {} and not response.content.strip():
+        answer = []
+    if not isinstance(answer, shape):
         raise CapabilityError(f"the {what} at {_host(url)} sent an unexpected answer")
     return answer
 
@@ -360,9 +364,10 @@ def request_json(
     ceiling: Any = None,
     max_bytes: int = 2_097_152,
     what: str = "service",
-) -> dict:
+    shape: type = dict,
+) -> Any:
     """One call to a JSON API (Google Calendar and Gmail, 2026-10-09): GET, POST, PUT, PATCH or
-    DELETE.
+    DELETE. ``shape`` is what the answer must be: an object, or a list (GitHub's listings).
 
     The address passes the egress gate at ``ceiling`` (NORMAL unless named) and the public-host
     check; **every string in the body passes the gate at the same ceiling** (the body is what the
@@ -381,7 +386,7 @@ def request_json(
         response = client.request(method, url, json=body, headers=headers or {})
     except httpx.HTTPError as error:
         raise CapabilityError(f"could not reach {_host(url)}: {type(error).__name__}") from None
-    return _answer(response, url, max_bytes, what)
+    return _answer(response, url, max_bytes, what, shape)
 
 
 def _check_body(body: Any, host: str, ceiling: Any) -> None:

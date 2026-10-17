@@ -32,6 +32,7 @@ def stores() -> list[DerivedStore]:
         DerivedStore("Kaggle runs it started", _kaggle_path, _remove_kaggle_runs),
         DerivedStore("coding work it handed over", _agents_path, _remove_agent_runs),
         DerivedStore("research topics it followed", _research_path, _remove_research_follows),
+        DerivedStore("CI runs it watched", _ciwatch_path, _remove_ci_watches),
     ]
 
 
@@ -91,6 +92,22 @@ def _remove_research_follows(path: Path, outputs: list[Any], key: Any, trash: An
     if not ids or not path.is_file():
         return 0
     with ResearchStore(path, key=_key_for(path, key)) as store:
+        return store.remove(ids)
+
+
+def _ciwatch_path() -> Path:
+    from vesper.memory.ciwatch import default_path
+
+    return default_path()
+
+
+def _remove_ci_watches(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:
+    from vesper.memory.ciwatch import WatchStore, watch_ids_in
+
+    ids = watch_ids_in(outputs)
+    if not ids or not path.is_file():
+        return 0
+    with WatchStore(path, key=_key_for(path, key)) as store:
         return store.remove(ids)
 
 
