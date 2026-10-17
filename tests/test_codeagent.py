@@ -86,6 +86,9 @@ def ordinary_edit(copy):
      "write tests for the parser"),
     ("delegate the readme rewrite to claude code", "the readme rewrite"),
     ("tell claude code to refactor the cli module please", "refactor the cli module"),
+    ("use claude code to fix the parser in D:\\code\\app", "fix the parser"),
+    ("use the coding agent to add logging in C:/work/app", "add logging"),
+    ("use claude to summarize this paper", None), ("use github to host my code", None),
     ("fix issue 12", None), ("ask john to review my pr", None),
     ("have claude summarize this paper", None),
 ])  # fmt: skip

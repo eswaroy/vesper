@@ -30,6 +30,7 @@ from vesper.cli import importer as import_cli
 from vesper.cli import jobs as jobs_cli
 from vesper.cli import kaggle as kaggle_cli
 from vesper.cli import lifecycle as lifecycle_cli
+from vesper.cli import mcp as mcp_cli
 from vesper.cli import memory as memory_cli
 from vesper.cli import metrics as metrics_cli
 from vesper.cli import models as models_cli
@@ -86,6 +87,7 @@ def build_parser() -> argparse.ArgumentParser:
     kaggle_cli.register(subparsers)  # the runs vesper started on Kaggle (2026-10-16)
     research_cli.register(subparsers)  # the research radar (2026-10-17)
     github_cli.register(subparsers)  # GitHub, read only: token, CI watches (2026-10-17)
+    mcp_cli.register(subparsers)  # MCP both ways: serve, and the servers vesper calls
     jobs_cli.register(subparsers)
     lifecycle_cli.register(subparsers)
     memory_cli.register(subparsers)

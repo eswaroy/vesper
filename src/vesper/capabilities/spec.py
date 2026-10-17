@@ -175,6 +175,10 @@ SCHEMA_SOURCES = frozenset(
         "branch_in_request",  # "branch main", "the dev branch"; else every branch
         "tag_in_request",  # a release's version ("v0.12.0"); else the latest
         "pr_scope_in_request",  # review (waiting for my review), mine, or a repository's
+        # mcp.call (2026-10-17, core/mcpwords.py)
+        "mcp_server_in_request",  # the MCP server named, with its tool and the word "mcp"
+        "mcp_tool_in_request",  # the tool named
+        "mcp_text_in_request",  # the words for the tool's one text parameter
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -256,6 +260,7 @@ NEEDS_SOURCES = frozenset(
         "prs_in_request",  # gh.pull_requests: never "how do I open a pull request"
         "notes_in_request",  # gh.release_notes: never "write release notes"
         "scan_in_request",  # repo.secrets_scan: never "search for the word password"
+        "mcp_server_in_request",  # mcp.call: never "call mom on whatsapp"
     }
 )
 

@@ -12,8 +12,8 @@ need to work perfectly (they should not create any problem between features)".
 | 3 | Hand coding work to coding agents | built (section 3) |
 | 2 | Research radar | built (section 2) |
 | 4 | GitHub watcher | built (section 4) |
-| 6 | MCP in both directions | next |
-| 7 | Project memory | to come |
+| 6 | MCP in both directions | built (section 6) |
+| 7 | Project memory | next |
 | 5 | Evaluation for the owner's LLM apps | to come |
 | 8 | Dataset and model toolbox | to come |
 | 9 | Deeper Google | to come |
@@ -558,3 +558,111 @@ With no run going, `gh.ci_watch` says so and keeps nothing. Watching the next ru
 - release notes: by version or the latest, long notes cut;
 - the scan: where never what, needing a repository;
 - the checks, forget, the command, a JSON list read only when asked for, the specs, the voice.
+
+---
+
+## 6. MCP in both directions (`vesper mcp serve`; `mcp.call`)
+
+### 6.1 What it does
+
+**vesper as an MCP server** (`vesper mcp serve`, `api/mcpserver.py`). The owner's other agents can use a reviewed list of vesper's read-only tools over stdio: Claude Code, Claude Desktop, or any MCP client. The owner connects it once:
+
+`claude mcp add vesper -- "<vesper's .venv python>" -m vesper.cli.main mcp serve`
+
+The list (`EXPOSED`):
+
+- searches of arXiv, Hugging Face and GitHub;
+- a model's or a repository's facts;
+- a repository's CI, pull requests and release notes;
+- a public page read through vesper's gate;
+- the key scan of a local repository;
+- the battery.
+
+**Never the owner's own things:** no mail, calendar, reminders, drafts, facts, corpus, past conversations, research topics or traces. **And nothing that changes anything:** no action, nothing that asks.
+
+**vesper as an MCP client** (`mcp.call`, `vesper mcp`). Typed requests can use an MCP server the owner registered at the terminal:
+
+| Command or request | What happens |
+|---|---|
+| `vesper mcp add NAME PROGRAM [ARGS...]` | registers a server. PROGRAM must be written out in full (never looked up on PATH); the server is started once to list its tools, and the list is kept |
+| `vesper mcp` | the servers registered and their tools (nothing started) |
+| `vesper mcp tools NAME [--refresh]` | a server's tools; `--refresh` starts it to list them again |
+| `vesper mcp remove NAME` | forgets a server |
+| "call the search tool on my notion mcp server: product roadmap" | `mcp.call`: the words go to the tool's one text parameter |
+| `vesper mcp call NAME TOOL --args JSON` | a tool whose arguments are not one text, with them written out |
+
+### 6.2 vesper as a server: how a call runs, and what goes back
+
+- **The protocol:** JSON-RPC 2.0 over stdio, one message per line (`core/mcp.py`). stdout carries the protocol and nothing else; every other print goes to stderr.
+- **Methods:** `initialize` (protocol versions 2025-06-18, 2025-03-26, 2024-11-05), `ping`, `tools/list`, `tools/call`. Anything else is -32601.
+- **Not used:** the official `mcp` package (its own async and HTTP stack), as Kaggle's and Hugging Face's clients are not.
+- **Each call is a request like any other.** `run_request` runs with the capability chosen (a `Preset`, never re-resolved from words) at the new entry point **`mcp`**, whose gate can ask nobody. What would ask is declined, never run.
+- **What applies:** the capability's own egress rules, its checks, and one trace row. `entry_point = mcp` is counted apart from the owner's own requests and is never a past conversation.
+- **Arguments:** an agent names its values itself, so the words-only `asked` is filled for it. Arguments a tool does not take are refused.
+- **What goes back** to the calling agent, and from it to its model's provider, must be NORMAL as the egress gate reads it. Anything above is withheld, and said so ("withheld: the result holds email").
+
+### 6.3 vesper as a client: one call, always asked
+
+- **Always asked.** `mcp.call` is IRREVERSIBLE + ALWAYS_CONFIRM: what a tool does is its server's, outside vesper, and vesper cannot take it back. Never `--yes`, a trigger or a spoken yes.
+- **The plan starts nothing.** It reads the tool list kept at registration, fits the words to the tool's one text parameter (the only required string, else the only string), and passes every argument string, and the keys, through the egress gate at NORMAL. The server is a program that may send them on.
+- **What the gate shows:** "call the notion MCP server's search tool with {"query": "product roadmap"}", with "vesper cannot take it back".
+- **Apply** starts the server (an absolute program; a Windows job object ends it with vesper), initializes, calls the tool once and stops it. The answer's text is shown and never sent to a model.
+- **A server never makes vesper act.** Whatever it asks of vesper in return (a model's answer by sampling, the owner's input by elicitation, the folders it may see) is refused with -32601.
+- **The trace** keeps the server, the tool and the arguments' names, never their values.
+
+### 6.4 Where it is kept
+
+`data/mcp/servers.json`, written only by `vesper mcp add` and `remove`: each server's program, its arguments, when it was added, and its tools (each name, description cut to 500 characters, input schema and annotations). No request writes to it.
+
+### 6.5 Measured (on battery)
+
+| What | p50 | slowest |
+|---|---|---|
+| `vesper mcp serve`: started to initialized (a session opened), 3 runs | 2.5 s | 2.7 s |
+| `tools/list` (11 tools) | 0.6 ms | 0.7 ms |
+| `tools/call system_power_status`, through `run_request` | 314 ms | 341 ms |
+| `tools/call hf_model_info`, live (public) | 1.17 s | 1.44 s |
+| `mcp.call` plan (no process started), 20 runs | 2.7 ms | 123 ms (the first, cold) |
+| `mcp.call` apply against the stand-in: start, initialize, call, stop | 137 ms | 172 ms |
+
+The end-to-end run started the real `vesper mcp serve` on a scratch home (its `tools/` and `tests/` read-only junctions to the repository's) and talked to it with vesper's own client.
+
+**Two things it showed:**
+
+- A server that cannot start is said with its own last words: the first try failed because the scratch home had no spec fixtures, and the client reported the registry's refusal from the server's stderr.
+- arXiv answered 429 after the day's many requests. The tool error went back to the calling agent with the reason, as the protocol asks; it was not a protocol error, and the server went on.
+
+**Routing (golden set v47):** three dispatch entries (mcc-01..03), four boundaries (neg-243..246), and cdg-04: 511 entries, routing 93.0%, false dispatch 0.0%, 0 wrong. Replay of the owner's last 30 days (counts only): 0 of 475 decisions change.
+
+### 6.6 Changed on the way
+
+- **`code.delegate` 1.1.0:** "use claude code to fix the parser in D:\code\app" had reached nothing (this feature's probe found it). `use <agent> to <task>` is now read, and a bare "claude" still needs a coding word.
+- **`core/processes.py`:** the job object that ends a program with vesper, and the kill of a program's tree, are shared by the coding agent, `gh.clone` and the MCP client. They had been in `codeagent.py` and `clone.py`.
+
+### 6.7 Open
+
+- **The owner connects vesper to Claude Code** (the `claude mcp add` line above): a change to their Claude Code settings, theirs to make.
+- **A tool marked read-only** by the owner (not asked every time) is not built: every call asks.
+- **HTTP (streamable) MCP servers** are not built: stdio only.
+- **vesper's write tools** are not exposed: reminders, drafts and file actions all ask, and an agent cannot answer the gate.
+
+### 6.8 Tests
+
+`tests/test_mcp.py` (23) covers:
+
+- the words: the server, the tool and "mcp", never a phone call or a question;
+- the client: listing and calling the stand-in, refusing its sampling request and skipping its notification; a server that cannot start, said with its stderr; never a program from PATH;
+- the plan: the words fitted to the one text parameter, nothing started; the arguments' names in the trace, never their values;
+- what is never sent: an unregistered server, an unlisted tool, a tool of several arguments, an email in the arguments, arguments that are not an object;
+- a call answered, a tool's own failure said;
+- the gate always asking, never `--yes`;
+- the server:
+  - initialize and its version, the reviewed tools only;
+  - no words-only parameter;
+  - unknown methods and lines that are not JSON;
+  - a call through the request path;
+  - a private result withheld;
+  - an unexposed tool and an unknown argument refused;
+  - what would ask declined;
+- the entry point that asks nobody;
+- the command: add (never PATH), tools, remove.

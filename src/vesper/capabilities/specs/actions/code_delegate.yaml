@@ -8,7 +8,7 @@
 # touched (code.apply_agent_changes takes them, journalled). Nothing it wrote is run.
 # Handler: capabilities/actions/codeagent.py.
 id: code.delegate
-version: 1.0.0
+version: 1.1.0  # 1.1.0 (2026-10-17): "use claude code to ..."
 class: ACTION
 status: ACTIVE
 
@@ -27,6 +27,8 @@ intent:
     # The two unmistakable forms: the coding agent named, then work for it.
     - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:have|ask|get|tell|let)\s+(?:claude\s+code|the\s+coding\s+agent|a\s+coding\s+agent)\s+(?:to\s+)?\w'
     - regex: '(?i)^\s*(?:please\s+)?(?:delegate|hand\s+off)\s+.+?\s+to\s+(?:claude\s+code|the\s+coding\s+agent|a\s+coding\s+agent)\b'
+    # 1.1.0 (2026-10-17): "use claude code to fix the parser in D:\code\app" had reached nothing
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?use\s+(?:claude\s+code|the\s+coding\s+agent|a\s+coding\s+agent)\s+to\s+\w'
   anti_examples:
     - fix issue 12 in my repo
     - have claude summarize this paper
