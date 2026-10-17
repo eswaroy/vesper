@@ -232,6 +232,16 @@ def never_the_owners_projects(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_evals(monkeypatch, tmp_path):
+    """The owner's eval runs and their apps' answers (data/evals/) are theirs: a test's store is
+    scratch; a test's runs use recorded providers and its own endpoint."""
+    from vesper.memory import appevals
+
+    monkeypatch.setattr(appevals, "default_dir", lambda: tmp_path / "evals")
+    monkeypatch.setattr(appevals, "store_key", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_mcp(monkeypatch, tmp_path):
     """The MCP servers the owner registered (data/mcp/servers.json) are theirs: a test's
     registry is scratch, and the servers a test starts are its own stand-ins."""

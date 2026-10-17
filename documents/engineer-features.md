@@ -14,8 +14,8 @@ need to work perfectly (they should not create any problem between features)".
 | 4 | GitHub watcher | built (section 4) |
 | 6 | MCP in both directions | built (section 6) |
 | 7 | Project memory | built (section 7) |
-| 5 | Evaluation for the owner's LLM apps | next |
-| 8 | Dataset and model toolbox | to come |
+| 5 | Evaluation for the owner's LLM apps | built (section 5) |
+| 8 | Dataset and model toolbox | next |
 | 9 | Deeper Google | to come |
 | 10 | vesper writes its own tools | to come |
 | 11 | Training vesper's own small models | to come |
@@ -819,3 +819,111 @@ Still open:
 - **forget** reaching a decision, and a project with its decisions;
 - **the command:** listing, switching, decisions, a standup; removing only after a yes, with its folder left alone;
 - **the morning briefing's line** (never in the notification), and the standup heard in voice.
+
+---
+
+## 5. Evaluation for the owner's LLM apps (`vesper evals`; `evals.results`)
+
+### 5.1 What it does
+
+vesper's golden-set setup, for the apps the owner builds: "measure or do not ship" for everything they make, not only vesper.
+
+| Command or request | What happens |
+|---|---|
+| `vesper evals check FILE` | reads an eval set and says every problem at once, and what a run would send where |
+| `vesper evals run FILE [--model ID]... [--record] [--no-judge]` | runs every case on the file's model, or on each model named; each case is printed as it goes, and the run is kept |
+| `vesper evals` | the eval sets run so far, each one's last run (nothing is run) |
+| `vesper evals show [RUN] [--outputs]` | a run's cases and why each failed; `--outputs` prints the answers |
+| "how did my last eval run go", "what failed in the summarizer evals" | `evals.results`: the pass count, the failed cases with the rule each broke, what got worse since the run before |
+| "run my evals" | answered with the command: a run is typed (see 5.4) |
+
+`vesper eval` stays vesper's own golden set; `vesper evals` is the owner's.
+
+### 5.2 An eval set
+
+One YAML file per app, `evals/<name>.yaml` in the project by convention:
+
+```yaml
+name: support-bot
+system_file: prompts/system.md      # or system: the prompt itself
+model: groq                         # a model vesper knows (vesper models), or endpoint
+endpoint: http://127.0.0.1:8000/v1/chat/completions   # the owner's own app, on this machine
+judge: {model: gemini, criteria: "polite, answers the question, never promises a refund"}
+cases:
+  - id: refund
+    input: How do I get a refund?
+    expect: {contains: [refund policy], not_contains: ["I don't know"], max_words: 120, judge: true}
+```
+
+- **The rules:**
+  - `contains` and `not_contains` (case-insensitive);
+  - `regex` and `not_regex`;
+  - `equals` and `starts_with`;
+  - `max_words` and `max_chars`;
+  - `json` (a fenced JSON block counts) and `json_keys`.
+- **`judge: true`** adds a judge's verdict, when the file names a judge.
+- **The file is read whole, strictly** (`eval/apps.load`). Unknown keys and checks are refused, as are an id used twice, a regex that does not compile, an unknown model, an endpoint that is not on this machine, and a judged case without a judge. The system file must lie inside the eval set's folder. Every problem is said together.
+
+### 5.3 Where it runs, and what leaves
+
+- **On a model vesper knows** (`gemini`, `groq`, `local`, `local-gemma3-1b`, `local-olmo2-1b`), through the one model path (`ModelRuntime`: the cost governor, the egress gate inside every call, the circuit breaker).
+  - It is a single rung, never repaired or escalated: the model is measured as it answers.
+  - Hosted calls are paced for the free tiers (`PACE_S`: Gemini 4.5 s, Groq 2.2 s between calls).
+- **On an OpenAI-compatible endpoint on this machine only** (127.0.0.1 or `localhost`): the owner's own app, or a fine-tuned checkpoint served by llama.cpp, vLLM or Ollama. No redirect is followed, and the endpoint carries no user, password or query. Nothing leaves the machine.
+- **A case the egress gate rates above a target's ceiling is not sent to it, and said** ("it holds email: only a local model or endpoint may read it"). A hosted model takes NORMAL only, as everywhere in vesper. The judge reads a case's input and answer, so the same rule applies to it.
+- **`vesper evals check`** says what goes where before anything runs, including the free tiers' terms.
+
+### 5.4 What is kept, and what is said
+
+- **vesper's own store** (`data/evals/evals.sqlite`, `memory/appevals.py`, encrypted with the trace store's key) keeps each run (the file, its hash, the model, the counts, the latency, the project's commit) and each case's verdict, the rules it broke, its answer, and the judge's verdict. At most 500 runs are kept.
+- **What got worse:** a case that passed in the run before (same eval set, same model) and fails now is said ("WORSE than the run before: refund now fails"), and `vesper evals run` **exits 3**. The owner can put it in a git hook or CI: vesper never registers one itself. Cases fixed since are said too.
+- **`--record`** adds one content-free line to `<name>.results.jsonl` beside the file, for the owner's git: counts, failing case ids, latency, the commit, and vesper's version, never an answer or an input. It is written through the undo journal (`vesper undo` takes it back), and appending keeps a backup of the file.
+- **The trace:** one row for the command (`executed = evals.run`, vesper's own command in every count: metrics, the held-out sample, conversation memory). Beneath it is one content-free row per call (`evals.case`, `evals.judge@judge-1`, `endpoint/<host>`) with the provider attempts. No answer is in a trace row.
+- **Forget and purge** of the command's row remove its runs (`eval_run_ids`).
+- **In words, `evals.results` reads only.** Running is typed: a run is many calls to a model, each case shown as it goes. "Run my evals" gets the command, by rule (`interpreter.evals_reply`), never a denial.
+
+### 5.5 Measured (on battery)
+
+| What | p50 | p95 |
+|---|---|---|
+| Reading and checking a 50-case eval set | 18.5 ms | 91 ms |
+| Scoring one answer by four rules | < 0.05 ms | < 0.05 ms |
+| A case on a stand-in app on 127.0.0.1 (real sockets), 50 cases | 6.0-7.0 ms | 18.6-25 ms |
+| A whole 50-case run on it, kept and traced | 0.86-1.0 s | |
+| `evals.results` through the executor, 30 runs | 29-40 ms | 43-60 ms |
+| Live, 5 synthetic cases on Groq (`openai/gpt-oss-120b`): the model's own time | 399 ms | 622 ms |
+| The same with the 2.2 s pacing and the judge (Gemini) on two: a case's wall time | 2.2 s | 3.0 s |
+| Live, the same cases on Gemini (`gemini-3.5-flash-lite`): the model's own time | 1.2 s | 1.6 s |
+| The same with the 4.5 s pacing: a case's wall time | 4.8 s | 8.8 s |
+
+The live runs took 9.5 s on Groq (5 of 5 passed, the judge 2 of 2) and 28.4 s on Gemini (4 of 5: asked to say exactly "banana", it did not, and `equals` caught it). They used about 15 free-tier calls, on a scratch home, with nothing of the owner's sent.
+
+**Found while measuring:** a case's time had included the pacing wait, so Gemini's showed 4.4 s, most of it the pause. It is now the model's own time (a test keeps it so).
+
+**Routing (golden set v49):** five dispatch entries (evr-01..05) and six boundaries (neg-257..262: arithmetic to evaluate, how to write or structure evals, a thesis's evaluation, running evals, tests). 552 entries in all: routing 93.5%, false dispatch 0.0%, 0 wrong. The probe found three misses, all fixed by one trigger on the word "eval(s)" behind the words-only needs reader: "what failed in the summarizer evals" was at 0.752, "did the summarizer evals regress" at 0.715, and "what are the latest eval scores" was asked to clarify at 0.799. Replay of the owner's last 30 days: 0 of 475 decisions change.
+
+### 5.6 Decided
+
+- **The word is "eval(s)", never "evaluation" alone**: "evaluation results of my thesis" is not the owner's runs.
+- **The judge is opt-in per case and counted apart** ("the judge passed 2 of 2"). A judge's FAIL fails the case with its reason. An answer the judge cannot read (no PASS or FAIL first) is "unreadable", never a pass.
+- **Not built:** comparing two models in one table (run with two `--model`, and each gets its own line), cost per run (the free tiers cost nothing; a paid model would show in `vesper cost`), and an HTTP endpoint off this machine.
+
+### 5.7 Tests
+
+`tests/test_appevals.py` (62) covers:
+
+- **reading:** a set read whole; every problem said; the system prompt beside the file; a relative path refused;
+- **the rules** one by one, and the judge's verdict read by rule;
+- **runs:**
+  - on a recorded Groq, a private case never sent and the judge counted;
+  - the judge failing what the rules pass;
+  - paced, never repaired, and a case's time never the pacing;
+  - the owner's app on 127.0.0.1, an endpoint that fails, the command line's models;
+- **what changed since:** worse and fixed, over the cases scored in both;
+- **end to end:**
+  - kept, traced (no answer in any row) and recorded (content-free keys only);
+  - exit 3 when a case passed before and fails now, the results file appended;
+  - nobody answering, exit 1;
+- **in words:** the results and running asked for, never "evaluate 12 times 7" or "evaluation results of my thesis"; `evals.results` and its check;
+- **forget** reaching the runs;
+- **the command:** check, list and show; the rule's reply for "run my evals"; and `evals.run` as vesper's own command in every count.

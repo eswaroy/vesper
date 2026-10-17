@@ -34,6 +34,7 @@ def stores() -> list[DerivedStore]:
         DerivedStore("research topics it followed", _research_path, _remove_research_follows),
         DerivedStore("CI runs it watched", _ciwatch_path, _remove_ci_watches),
         DerivedStore("projects and decisions it made", _projects_path, _remove_projects),
+        DerivedStore("eval runs it made", _evals_path, _remove_eval_runs),
     ]
 
 
@@ -127,6 +128,23 @@ def _remove_projects(path: Path, outputs: list[Any], key: Any, trash: Any = None
         return 0
     with ProjectStore(path, key=_key_for(path, key)) as store:
         return store.remove(projects=projects, decisions=decisions)
+
+
+def _evals_path() -> Path:
+    from vesper.memory.appevals import default_path
+
+    return default_path()
+
+
+def _remove_eval_runs(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:
+    """The runs a ``vesper evals run`` made, and every case's answer in them."""
+    from vesper.memory.appevals import EvalStore, run_ids_in
+
+    ids = run_ids_in(outputs)
+    if not ids or not path.is_file():
+        return 0
+    with EvalStore(path, key=_key_for(path, key)) as store:
+        return store.remove(ids)
 
 
 def remove_all(

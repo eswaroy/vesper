@@ -175,6 +175,7 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("browser.",), "your web browser (opening a page asks first)"),
     (("kaggle.",), "training runs on Kaggle (starting one asks first)"),
     (("mcp.",), "the MCP servers you register (a call always asks first)"),
+    (("evals.",), "how your own LLM apps' evals went (run them with vesper evals)"),
     (("corpus.",), "answering from your own files"),
     (("calendar.",), "reading your calendar"),
     # 2026-10-11 (3.3c): 23 of 66 offerable capabilities were in no category, so the sentence
@@ -419,6 +420,21 @@ def reminder_reply(text: str) -> str | None:
     return None
 
 
+def evals_reply(text: str) -> str | None:
+    """Running an eval set is typed (``vesper evals run``): many calls to a model, each case
+    shown as it goes. Asked in words, the command is said, never a denial (2026-10-17)."""
+    from vesper.core import evalwords
+
+    if not evalwords.run_asked(text):
+        return None
+    return (
+        "Run it at the terminal, where each case shows as it goes: vesper evals run <file>, "
+        "with --model groq to choose the model and --record to keep a line beside the file. "
+        "Each case is one call to the model, paced for the free tiers. Ask me how the last run "
+        "went any time."
+    )
+
+
 def _listing(specs: Iterable[Any]) -> str:
     from vesper.core.extractor import model_extractable
 
@@ -496,6 +512,10 @@ def interpret(
     if asked is not None:
         return Interpretation("chat", reply=asked, duration_ms=(time.perf_counter() - started)
                               * 1000, notes=("rule: reminder_ask",))  # fmt: skip
+    asked = evals_reply(text)
+    if asked is not None:
+        return Interpretation("chat", reply=asked, duration_ms=(time.perf_counter() - started)
+                              * 1000, notes=("rule: evals_run",))  # fmt: skip
     choices = {spec.id: spec for spec in offered(registry, resolution, specs)}
     front = f"Application in front: {app}." if app else "No application window is in front."
     messages = [

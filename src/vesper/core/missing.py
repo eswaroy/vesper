@@ -115,6 +115,8 @@ HINTS: dict[str, str] = {
     'decisions"',
     "standup_in_request": 'that you want a standup: "give me a standup for the atlas project"',
     "project_current_in_request": 'that you mean vesper\'s projects: "which project am I on"',
+    # evals.results (2026-10-17)
+    "evals_asked_in_request": 'that you mean your eval runs: "how did my last eval run go"',
 }
 
 # The subject a capability family is about, as a denial would name it ("I cannot send emails
@@ -135,6 +137,8 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "kaggle": r"\b(?:kaggle|training\s+runs?|gpu\s+(?:quota|time|hours))\b",
         "code": r"\b(?:coding\s+agents?|claude\s+code|codex)\b",
         "mcp": r"\bmcp\b",  # an MCP server's tool (2026-10-17): the word itself, nothing looser
+        # the owner's evals (2026-10-17): the field's word, never "evaluation" alone
+        "evals": r"\b(?:evals?|eval\s+(?:runs?|results?|sets?))\b",
         # the owner's projects (2026-10-17): the words they would use, nothing looser ("your
         # decisions" is a life's, "status" an order's)
         "project": r"\b(?:(?:current|active|switch(?:ing)?\s+)projects?|stand-?ups?|(?:logged|"
