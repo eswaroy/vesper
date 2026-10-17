@@ -71,6 +71,12 @@ desktop = [
     "uiautomation==2.0.29",   # Windows UI Automation: read and invoke named controls (Apache-2.0)
     "comtypes==1.4.17",       # uiautomation's COM layer, pinned with it (MIT)
 ]
+# Parquet datasets (2026-10-17, data.inspect, data.split, data.convert): without it Parquet is
+# refused with this group's install line; CSV, TSV, JSON Lines and JSON need nothing. 25.0.1, not
+# the newest release, which was days old when chosen.
+data = [
+    "pyarrow==25.0.1",        # Apache Arrow's Parquet reader and writer (Apache-2.0)
+]
 
 [project.scripts]
 vesper = "vesper.cli.main:main"

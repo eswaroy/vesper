@@ -1,0 +1,82 @@
+# ml.memory_estimate — the GPU memory a model needs to run or to fine-tune, and whether it fits a
+# card (2026-10-17, feature 8 of the engineer features; documents/engineer-features.md section 8).
+# A stated formula, never a model: the weights, the training states, the KV cache or activations,
+# the runtime (capabilities/tools/gpumemory.py); the model's shape from its own config.json when
+# it is on this machine. Measured against published practice (eval/golden/memory_fit.yaml).
+# Training with no method named is answered for full fine-tuning, LoRA and QLoRA. Handler:
+# capabilities/tools/gpumemory.py.
+id: ml.memory_estimate
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Estimate the GPU memory a model needs to run or fine-tune, and if it fits a GPU
+  needs: [asked]
+  examples:
+    - will qwen3 8b fit for qlora on a t4
+    - how much vram does a 70b model need in 4-bit
+    - can I fine-tune a 7b model on a 4090
+    - memory needed to run llama 3 8b with 8k context
+  anti_examples:
+    - how much ram do I have
+    - which gpu should I buy
+    - is 8b better than 7b
+    - what is my battery percentage
+    - will this fit in my suitcase
+  triggers:
+    # a model's size with a verb that loads it, either way round, or GPU memory named; the
+    # words-only needs reader still decides ("will mixtral 8x7b fit on an a100" was at 0.670)
+    - regex: '(?i)\b(?:\d+\s*x\s*)?\d+(?:\.\d+)?\s*(?:b|bn|billion)\b.{0,80}?\b(?:fit|fits|run|fine-?tun\w*|train|load|serve)\b|\b(?:fit|run|fine-?tun\w*|train|load|serve)\b.{0,80}?\b(?:\d+\s*x\s*)?\d+(?:\.\d+)?\s*(?:b|bn|billion)\b'
+    - regex: '(?i)\b(?:vram|gpu\s+memory)\b'
+
+input_schema:
+  type: object
+  required: [asked, model]
+  properties:
+    asked: {type: string, source: memory_question_in_request}
+    model: {type: string, source: model_size_in_request}
+    method: {type: string, default: "inference", source: train_method_in_request}
+    precision: {type: string, default: "", source: precision_in_request}
+    gpu: {type: string, default: "", source: gpu_in_request}
+    tokens: {type: integer, default: 0, source: context_tokens_in_request}
+    batch: {type: integer, default: 0, source: batch_in_request}
+
+output_schema:
+  type: object
+  required: [estimates, said]
+  properties:
+    said: {type: string, display: paragraph}
+    breakdown: {type: array, display: statements}
+    assumptions: {type: array, display: statements}
+    estimates: {type: array, display: hidden}
+    model: {type: string, display: hidden}
+    params_b: {type: number, display: hidden}
+
+side_effects: FILESYSTEM_READ  # may read a model's config.json in vesper's model folders
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL  # nothing leaves the machine
+
+# Measured 2026-10-17 on battery (documents/engineer-features.md 8.6): through the executor with
+# its checks p50 3.5 ms, p95 4.8 ms; the shape read from a config.json on this machine 2.9 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 4
+  latency_ms_p95: 5
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - memory_estimate_holds
+
+smoke_test:
+  params: {asked: will it fit, model: 7b, method: qlora, gpu: t4}
+  expect: {params_b: 7.0}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.gpumemory:memory_estimate
+  sandbox: false  # reads vesper's own model folders, which tests replace
+  timeout_s: 30

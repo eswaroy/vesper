@@ -117,6 +117,21 @@ HINTS: dict[str, str] = {
     "project_current_in_request": 'that you mean vesper\'s projects: "which project am I on"',
     # evals.results (2026-10-17)
     "evals_asked_in_request": 'that you mean your eval runs: "how did my last eval run go"',
+    # the dataset and model toolbox (2026-10-17)
+    "dataset_question_in_request": (
+        'the dataset file, written out with its extension: "inspect D:\\data\\train.jsonl"'
+    ),
+    "split_in_request": 'the dataset file and the shares: "split D:\\data\\train.jsonl 90/10"',
+    "data_format_in_request": (
+        'the file and the format: "convert D:\\data\\train.csv to jsonl" (csv, tsv, jsonl, json '
+        "or parquet)"
+    ),
+    "memory_question_in_request": (
+        'the model\'s size and the card: "will an 8b model fit for qlora on a t4"'
+    ),
+    "hf_dataset_in_request": (
+        'the word dataset and its owner/name: "dataset info for tatsu-lab/alpaca"'
+    ),
 }
 
 # The subject a capability family is about, as a denial would name it ("I cannot send emails
@@ -139,6 +154,11 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "mcp": r"\bmcp\b",  # an MCP server's tool (2026-10-17): the word itself, nothing looser
         # the owner's evals (2026-10-17): the field's word, never "evaluation" alone
         "evals": r"\b(?:evals?|eval\s+(?:runs?|results?|sets?))\b",
+        # the dataset and model toolbox (2026-10-17): a dataset file or GPU memory, said as such
+        "data": r"\b(?:datasets?|(?:csv|tsv|jsonl|json|parquet)\s+files?|train(?:ing)?\s+data)\b",
+        "ml": (
+            r"\b(?:vram|gpu\s+memory|fit\s+(?:on|in)\s+(?:a|my|the)\s+(?:gpu|card|t4|\d+\s*gb))\b"
+        ),
         # the owner's projects (2026-10-17): the words they would use, nothing looser ("your
         # decisions" is a life's, "status" an order's)
         "project": r"\b(?:(?:current|active|switch(?:ing)?\s+)projects?|stand-?ups?|(?:logged|"

@@ -213,6 +213,8 @@ def named_in_request(
         return MCP_VALUES[source](text) is not None
     if source in PROJECT_VALUES:  # project.switch/.log_decision: a project or a decision named
         return _project_value(source, text) is not None
+    if source in DATA_VALUES:  # data.convert, hf.dataset_info: a format, a dataset named
+        return _data_value(source, text) is not None
     if source == "browser_query_in_request":  # browser.search: a search in the browser
         from vesper.core import browserwords
 
@@ -369,6 +371,13 @@ def _value_for(
         scope = None if found[0] is not None or found[2].startswith(AMBIGUOUS) else (
             _search_scope(text))  # fmt: skip
         return found if scope is None else _project_folder(name, scope)
+
+    if source in DATA_VALUES:  # the toolbox: a format, a dataset, a model's size, a card ...
+        found = _data_value(source, text)
+        if found is None:
+            unsaid = DATA_VALUES[source][1]
+            return None, "", unsaid.format(name=name) if unsaid else ""
+        return found, f"{name}: {found!r}", ""
 
     if source == "eval_name_in_request":  # evals.results: optional, else the latest run's
         from vesper.core import evalwords
@@ -932,6 +941,41 @@ def _project_folder(name: str, scope: str) -> tuple[Any, str, str]:
     return found.root, f"{name}: the {found.name} project ({found.root})", ""
 
 
+# --------------------------------------- datasets and models (2026-10-17, core/datawords.py)
+# A value source -> (its reader in core/datawords, what is said when the words hold none; ""
+# is optional: the spec's default stands).
+DATA_VALUES = {
+    "data_format_in_request": ("convert_to", "the request does not say the dataset format to "
+                                             "convert to ({name})"),
+    "hf_dataset_in_request": ("hf_dataset", "the request names no Hugging Face dataset as "
+                                            "owner/name with the word dataset ({name})"),
+    "split_ratios_in_request": ("split_ratios", ""),
+    "tokenizer_in_request": ("tokenizer", ""),
+    "model_size_in_request": ("model_words", "the request does not say the model's size, like "
+                                             "8b ({name})"),
+    "train_method_in_request": ("method", ""),
+    "precision_in_request": ("precision", ""),
+    "gpu_in_request": ("gpu", ""),
+    "context_tokens_in_request": ("tokens", ""),
+    "batch_in_request": ("batch", ""),
+}  # fmt: skip
+
+
+def _data_value(source: str, text: str) -> Any:
+    from vesper.core import datawords
+
+    return getattr(datawords, DATA_VALUES[source][0])(text) or None
+
+
+def _data_asked(reader: str) -> Any:
+    def read(text: str) -> str | None:
+        from vesper.core import datawords
+
+        return getattr(datawords, reader)(text)
+
+    return read
+
+
 def _evals_asked(text: str) -> str | None:
     from vesper.core import evalwords
 
@@ -1021,6 +1065,12 @@ _ASKED_READERS = {
     "project_current_in_request": _project_asked("current_asked"),
     # evals.results: how the owner's eval run went; never "evaluate 12 times 7"
     "evals_asked_in_request": _evals_asked,
+    # data.inspect: a dataset file named and asked about; never "convert" or "split" it
+    "dataset_question_in_request": _data_asked("inspect_asked"),
+    # data.split: "split" and a dataset file named; never "split the bill"
+    "split_in_request": _data_asked("split_asked"),
+    # ml.memory_estimate: a size or a card, and fit, run, train or memory words
+    "memory_question_in_request": _data_asked("memory_asked"),
 }
 
 
