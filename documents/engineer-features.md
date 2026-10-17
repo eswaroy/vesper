@@ -15,8 +15,8 @@ need to work perfectly (they should not create any problem between features)".
 | 6 | MCP in both directions | built (section 6) |
 | 7 | Project memory | built (section 7) |
 | 5 | Evaluation for the owner's LLM apps | built (section 5) |
-| 8 | Dataset and model toolbox | next |
-| 9 | Deeper Google | to come |
+| 8 | Dataset and model toolbox | built (section 8) |
+| 9 | Deeper Google | next |
 | 10 | vesper writes its own tools | to come |
 | 11 | Training vesper's own small models | to come |
 | 12 | Reach it from the phone | to come |
@@ -927,3 +927,156 @@ The live runs took 9.5 s on Groq (5 of 5 passed, the judge 2 of 2) and 28.4 s on
 - **in words:** the results and running asked for, never "evaluate 12 times 7" or "evaluation results of my thesis"; `evals.results` and its check;
 - **forget** reaching the runs;
 - **the command:** check, list and show; the rule's reply for "run my evals"; and `evals.run` as vesper's own command in every count.
+
+---
+
+## 8. The dataset and model toolbox (`data.inspect`, `data.split`, `data.convert`, `ml.memory_estimate`, `hf.dataset_info`)
+
+### 8.1 What it does
+
+| Capability | Class | Asked as | What happens |
+|---|---|---|---|
+| `data.inspect` | TOOL, AUTO | "inspect D:\data\train.jsonl", "how many tokens are in D:\data\train.jsonl for qwen", "does D:\data\chats.jsonl have duplicates" | rows and columns (each column's types, how many rows fill it, distinct values, its text's length), exact duplicate rows, lines that are not a row, the tokens, and personal data by kind and count, never a value |
+| `data.split` | ACTION, CONFIRM, reversible | "split D:\data\train.jsonl 90/10", "into 80/10/10", "with 20% for test" | new files beside it (`train`, `test`, or `train`, `validation`, `test`), each row placed by its content's hash |
+| `data.convert` | ACTION, CONFIRM, reversible | "convert D:\data\train.csv to jsonl", "turn D:\data\qa.json into parquet" | a new file beside it in the other format, every row as it was |
+| `ml.memory_estimate` | TOOL, AUTO | "will qwen3 8b fit for qlora on a t4", "how much vram to fine-tune a 70b model", "can a 13b model run on my gpu" | the GPU memory a model needs to run or to fine-tune, part by part, and whether it fits the card named |
+| `hf.dataset_info` | TOOL, NETWORK, AUTO | "what licence does the dataset HuggingFaceFW/fineweb have", "is the openai/gsm8k dataset ok for commercial use" | the dataset's licence and what it allows, its files' formats, its size, tasks and languages, and whether it is gated |
+
+`hf.model_info` 1.1.0 and `hf.download` 1.1.0 now say what a model's licence allows too ("cc-by-nc-4.0: non-commercial use only"), before anything is downloaded. The formats are CSV and TSV (the first row names the columns), JSON Lines (`.jsonl`, `.ndjson`), JSON (an array of objects, or an object holding one), and Parquet with `pyarrow` (the optional group `data`, `pyarrow==25.0.1`; without it Parquet is refused with the command that adds it). A spreadsheet stays `xlsx.*`'s and a document `doc.convert`'s.
+
+**No model reads a dataset.** Everything here is reading, counting and a stated formula: nothing leaves the machine except a Hugging Face dataset's id, through the egress gate.
+
+### 8.2 Inspecting
+
+- **Read in one pass** (`capabilities/tools/datasets.py`), at most 1 GB, a whole-JSON file at most 200 MB (it is parsed at once).
+- **Duplicates** are exact rows, whatever their keys' order (a hash of the row's canonical JSON), over the first 2,000,000 rows.
+- **Tokens** are counted with a model's own `tokenizer.json` when the words name one that is on this machine ("for qwen": Qwen3.5-2B's; a generative model's is preferred over an embedder's), else at about four characters a token, said as an estimate. No tokenizer is ever downloaded to count. Rows past the first 200,000 are counted at the counted rows' own tokens per character, and the total is said as "about".
+- **Personal data** is looked for with the egress gate's own rules (emails, phone numbers, cards, keys, personal matters) and said by kind and count only.
+  - It is read from a uniform sample of 2,000 rows spread over the whole file (seeded, so the same file gives the same answer); every row is read when there are fewer.
+  - When the words ask about personal data ("check ... for personal data", "does ... have any emails"), up to 50,000 rows are read.
+  - It is a heads-up, not a guarantee: the gate's personal-matter rules are a floor (`documents/sensitivity-gate.md`).
+
+### 8.3 Splitting and converting
+
+- **A split places each row by a hash of its content** (blake2b of the row's canonical JSON, with a fixed salt), never a seeded shuffle:
+  - the same file split twice gives the same parts;
+  - rows added later never move the old ones;
+  - exact duplicates land in the same part, so nothing leaks between train and test.
+- **Both are ACTIONs.** The plan reads the file and shows the new files and their row counts at the gate. Apply writes only new files, through the undo journal (`vesper undo` sends them to the Recycle Bin). Neither ever writes over a file, and a source that changed since the plan is never written from. Files over 500 MB are refused.
+- **A conversion keeps every row as it was.** Lists and objects become JSON text in a CSV cell, and the gate says so. A Parquet target refuses a column that mixes types (Parquet holds one type a column) and says to convert to JSON Lines instead.
+- **The checks re-read what was written:**
+  - `split_holds`: every row in exactly one part, the part its hash sends it to;
+  - `conversion_holds`: the new file row for row against the source.
+
+### 8.4 The memory calculator
+
+`capabilities/tools/gpumemory.py`: a formula, never a model, every assumption in the result.
+
+- **The weights:** parameters x bytes (fp32 4, fp16 and bf16 2, int8 1, int4 0.5, QLoRA's NF4 with its scales 0.5625).
+- **Training:** full fine-tuning with AdamW in mixed precision, 16 bytes a parameter. LoRA and QLoRA train about 0.5% of the parameters at those 16 bytes.
+- **Inference:** the KV cache (grouped-query attention, a quarter of the heads).
+- **Training activations:** gradient checkpointing assumed (Korthikanti et al. 2022).
+- **The runtime:** 0.5 GB for CUDA's own context, plus 10%.
+- **The verdict:** "fits" up to 85% of the card, "tight" up to 100%, else "does not fit". Frameworks differ by a few GB.
+- **The model's shape** (layers, hidden size) comes from its own `config.json` when it is on this machine (`rlm-qwen3-8b-v0.1` for "qwen3 8b"), else from its size class, said.
+- **The card:**
+  - a known card's memory, or the size said ("24gb");
+  - "my GPU" is this machine's, read by `local_llm.read_gpu`;
+  - Kaggle and Colab are a T4.
+- **Training with no method named** is answered three ways: full fine-tuning, LoRA and QLoRA.
+- **A mixture of experts** is counted whole, the layers its experts share counted once: Mixtral 8x7B is 46.7B (published), not 8 x 7 = 56. Any other N x M is M x (0.22 + 0.78 N), which gives 46.9B and 142B for the two published ones.
+- **Measured against published practice:** `vesper eval --memory-fit` (`eval/golden/memory_fit.yaml`, 12 cases whose answer is published or plain arithmetic, written before the calculator was trusted). 12 of 12 agree. The first draft counted the activations twice and trained 1% of the parameters, and so said QLoRA of a 65B model "does not fit" one 48 GB GPU, which the QLoRA paper's abstract shows working.
+
+### 8.5 A Hugging Face dataset
+
+- **One read of the dataset's public record**, the id through the egress gate.
+- **Only the fields said are asked for** (`expand[]=`). The whole record lists every file: `allenai/c4`'s is 69,221 files and 4.6 MB, over the 2 MB a listing may be (found live; with the fields only, it is 31 KB).
+- **The format** is the Hub's own `format:` tag. Only without one are the files' names read, up to 16 MB of them. A compressed file says what it holds (`.json.gz`: "json (gzip)"). Past 16 MB the result says the names were not read; it never fails.
+- **The licence's verdict** is by rule over its id (`capabilities/tools/licences.py`): permissive, share-alike, use-restricted (OpenRAIL), non-commercial, no-derivatives, custom (Llama, Gemma), unknown, or none ("by default nobody may reuse it: ask its authors"). It says what that family of licences usually allows. It is not legal advice.
+- **vesper downloads no dataset.** "Download the dataset X" goes to the wish list (an anti-trigger), and `hf.download` stays models only.
+
+### 8.6 Measured (on battery)
+
+A synthetic file: 50,300 rows of JSON Lines (31 MB, 300 exact duplicates, a synthetic address in one row of 997).
+
+| What | p50 | p95 |
+|---|---|---|
+| `data.inspect`, a 6-row file, through the executor with its checks | 3.0 ms | 3.8 ms |
+| `data.inspect`, the 50,300 rows | 2.7 s | 2.8 s |
+| The same, counted with Qwen3.5-2B's own tokenizer (4,985,136 tokens) | 6.1 s | 6.1 s |
+| The same rows as Parquet (9.5 MB) | 2.4 s | 2.4 s |
+| `data.split` 90/5/5: the plan | 837 ms | 852 ms |
+| `data.split`: apply with its checks | 3.8 s | 3.8 s |
+| `data.convert` to CSV: plan, then apply with its checks | 399 ms, 2.3 s | 423 ms, 2.3 s |
+| `data.convert` to Parquet: plan, then apply with its checks | 394 ms, 921 ms | 404 ms, 926 ms |
+| `ml.memory_estimate`'s handler, a size only | 1.9 ms | 3.0 ms |
+| The same, the shape read from a `config.json` on this machine | 2.9 ms | 4.3 ms |
+| `ml.memory_estimate` through the executor with its check | 3.5 ms | 4.8 ms |
+| The five needs readers, on every request | 0.02 ms | 0.05 ms |
+| `hf.dataset_info` live, seven public datasets 1 s apart | 645 ms | slowest 1,387 ms (`allenai/c4`) |
+
+**Found while measuring:**
+
+- **The personal-data scan read the first 20,000 rows one by one.** That was 10 s of a 12.8 s inspection, and it never looked at the rest of the file. It now reads the sample described in 8.2: 3.0 s.
+- **A column's statistics were built for every value** (`setdefault` makes its default each time): 3.0 s became 2.6 s.
+- **`hf.dataset_info` failed on `allenai/c4`**: its record exceeded the listing cap (8.5).
+- **Mixtral 8x7B was counted as 56B** (8.4).
+
+**Routing (golden set v50):**
+
+- **The entries:** 22 dispatch entries (dsi-01..07, dss-01..03, dsc-01..03, gpm-01..06, hds-01..03; dsi-01 and gpm-05 run end to end) and ten boundaries (neg-263..272). 584 entries in all: routing 93.7%, recall@1 94.7%, 0 wrong.
+- **The probe found five misses, each fixed by a trigger behind its words-only needs reader:**
+  - "what fields does reviews.json have" had gone to a model at 0.724, and "does support_chats.csv have any emails in it" at 0.705;
+  - "how many examples are in finetune.jsonl" was asked to clarify at 0.783;
+  - "change feedback.tsv to csv" was a close call with `doc.convert` (0.825 against 0.789);
+  - "can I use the teknium/OpenHermes-2.5 dataset commercially" was asked to clarify at 0.762;
+  - "will mixtral 8x7b fit on an a100 80gb" was at 0.670 (no word boundary inside "8x7b").
+- **The look-alikes found three readings, fixed in the readers:**
+  - "what columns should my users.csv have" is a design question, not an inspection;
+  - "the 3b plan will run late" and "what size dataset do I need to fine-tune a 7b model" are not memory questions. A load verb counts only when it is aimed at a card, a platform or this machine; otherwise the words must say memory, VRAM, or "fit".
+- **Replay** of the owner's last 30 days: 0 of 475 decisions change.
+
+**For the owner: `neg-228`.** "how much gpu memory does a 7b model need for inference" (v43, feature 1) was written to keep the Kaggle quota off a memory question, when nothing answered one. `ml.memory_estimate` is built for exactly that question and takes it, so `vesper eval` counts a false dispatch of 0.2%. A negative flips only with the owner's yes, so it stays as written and is listed under `known_misses` until they answer. Its own risk is still tested by `gpm-06`: a memory question naming Kaggle goes to the calculator, never the quota.
+
+### 8.7 Decided
+
+- **Splits by content hash, not by shuffle** (8.3): reproducible, stable as rows are added, and free of leaks.
+- **Personal data by a sample** unless asked about. The sample covers the whole file in a bounded time (the gate's rules cost about half a second a thousand rows on battery); the old scan read only the beginning of a file.
+- **Only tokenizers already on this machine.** Counting never downloads one.
+- **Not built:**
+  - removing duplicates (inspection counts them, and "remove duplicates from leads.csv" goes to the wish list);
+  - filtering or sampling rows, and near-duplicate detection;
+  - checking a file against a declared schema;
+  - downloading a dataset;
+  - the dataset viewer's statistics.
+
+  Each waits for evidence on the wish list.
+
+### 8.8 Tests
+
+`tests/test_datasets.py` (81) covers:
+
+- **the words:** inspecting, splitting and converting asked for; a memory question read (model, method, precision, card), and look-alikes that are not one; a Hugging Face dataset named with the word "dataset";
+- **inspecting:**
+  - JSON Lines, CSV, JSON and Parquet, and what is refused;
+  - tokens with a tokenizer on this machine;
+  - the personal-data sample, which is seeded, spread over the file, covers every row when the file is smaller, and grows when asked;
+  - the inspection's check;
+- **splitting:**
+  - reproducible, disjoint and undoable;
+  - indifferent to the rows' order;
+  - ratios that must add up, and too few rows for a part;
+  - a source changed since the plan never written from;
+- **converting:** to CSV and back; CSV to JSON and what is refused; Parquet's round trip and a mixed column refused; a tampered conversion failing its check;
+- **the calculator:**
+  - the published cases;
+  - training answered three ways;
+  - a model's shape from this machine;
+  - this machine's GPU (through a stand-in reader) and an unknown card;
+  - a mixture of experts;
+  - the estimate's check;
+- **licences and Hugging Face:**
+  - what each family of licence allows;
+  - a dataset's record;
+  - a format tag that makes the file list unneeded, file names when there is none, and a list too long to read;
+  - a model's licence and formats.

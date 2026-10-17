@@ -232,6 +232,22 @@ def never_the_owners_projects(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_model_folders(monkeypatch, tmp_path):
+    """The owner's model folders (models/, tools/models/: tokenizers, config.json files) and their
+    GPU are theirs: data.inspect and ml.memory_estimate see an empty scratch folder in a test, and
+    a test that asks about "my GPU" passes its own reader."""
+    from vesper.capabilities.tools import datasets, gpumemory
+
+    monkeypatch.setattr(datasets, "tokenizer_roots", lambda: [tmp_path / "no-models"])
+    monkeypatch.setattr(gpumemory, "model_roots", lambda: [tmp_path / "no-models"])
+
+    def no_gpu():
+        raise AssertionError("tests never read this machine's GPU: set gpumemory.gpu_reader")
+
+    monkeypatch.setattr(gpumemory, "gpu_reader", no_gpu)
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_evals(monkeypatch, tmp_path):
     """The owner's eval runs and their apps' answers (data/evals/) are theirs: a test's store is
     scratch; a test's runs use recorded providers and its own endpoint."""

@@ -176,6 +176,8 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("kaggle.",), "training runs on Kaggle (starting one asks first)"),
     (("mcp.",), "the MCP servers you register (a call always asks first)"),
     (("evals.",), "how your own LLM apps' evals went (run them with vesper evals)"),
+    (("data.",), "your dataset files: inspect, split and convert them"),
+    (("ml.",), "whether a model fits a GPU, to run or to fine-tune"),
     (("corpus.",), "answering from your own files"),
     (("calendar.",), "reading your calendar"),
     # 2026-10-11 (3.3c): 23 of 66 offerable capabilities were in no category, so the sentence

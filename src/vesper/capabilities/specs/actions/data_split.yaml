@@ -1,0 +1,81 @@
+# data.split — a dataset file split into train and test parts (and validation, with three
+# shares), new files beside it (2026-10-17, feature 8 of the engineer features;
+# documents/engineer-features.md section 8). Reproducible by each row's content hash: the same file
+# splits the same way anywhere, and an exact duplicate never straddles two parts. The source is
+# never touched; the parts are written through the undo journal. Handler:
+# capabilities/actions/datasets.py.
+id: data.split
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Split a dataset file into train and test parts, and validation, reproducibly
+  needs: [asked]
+  mood: instruction
+  examples:
+    - split D:\data\train.jsonl 90/10
+    - split D:\data\all.csv into 80/10/10
+    - make a train/test split of D:\data\pairs.jsonl
+    - split D:\data\qa.jsonl with 20% test
+  anti_examples:
+    - split the bill 50/50
+    - split this pdf into pages
+    - inspect D:\data\train.jsonl
+    - how do I split a dataset in python
+
+input_schema:
+  type: object
+  required: [asked, path]
+  properties:
+    asked: {type: string, source: split_in_request}
+    path: {type: string, format: file-path, must_exist: true, source: existing_path_in_request}
+    ratios: {type: string, default: "90/10", source: split_ratios_in_request}
+
+output_schema:
+  type: object
+  properties:
+    said: {type: string, display: paragraph}
+    planned: {type: integer, display: hidden}
+    applied: {type: array, display: changes}
+    skipped: {type: array, display: skipped}
+    journal: {type: string, display: hidden}
+    source: {type: string, display: hidden}
+    rows: {type: integer, display: hidden}
+    shares: {type: array, display: hidden}
+    salt: {type: string, display: hidden}
+
+preconditions:
+  - disk_free_mb: 100
+
+side_effects: FILESYSTEM_WRITE  # new files beside the one named; the source is never changed
+reversible: true                # vesper undo takes the new files back
+confirmation: CONFIRM
+requires_network: false
+requires_secrets: []
+max_sensitivity: CRITICAL  # nothing leaves the machine
+
+# Measured 2026-10-17 on battery (documents/engineer-features.md 8.6), 50,300 rows (31 MB) in three
+# parts: plan 837 ms, apply with its checks 3.8 s.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 4600
+  latency_ms_p95: 4700
+  runs_local: true
+
+verifier:
+  - changes_are_journalled
+  - changes_took_effect
+  - every_planned_change_applied
+  - split_holds
+
+smoke_test:
+  fixture: tests/fixtures/dataset.jsonl
+  params: {asked: split, path: "{scratch}", ratios: "50/50"}
+  expect: {planned: 2}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.datasets:split
+  sandbox: false  # an ACTION needs the real filesystem; reviewed instead (action-safety)
+  timeout_s: 300

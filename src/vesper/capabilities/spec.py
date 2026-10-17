@@ -192,6 +192,20 @@ SCHEMA_SOURCES = frozenset(
         # evals.results (2026-10-17, core/evalwords.py)
         "evals_asked_in_request",  # how an eval run of the owner's went, asked for
         "eval_name_in_request",  # "the support-bot evals"; else the latest run
+        # the dataset and model toolbox (2026-10-17, core/datawords.py)
+        "dataset_question_in_request",  # data.inspect: a dataset file named and asked about
+        "split_in_request",  # data.split: "split" and a dataset file named
+        "split_ratios_in_request",  # "90/10", "80/10/10", "20% test"; else 90/10
+        "data_format_in_request",  # data.convert: a dataset format other than the file's own
+        "tokenizer_in_request",  # "for qwen", "with gemma's tokenizer"; else an estimate
+        "memory_question_in_request",  # ml.memory_estimate: will it fit, how much memory
+        "model_size_in_request",  # "qwen3 8b", "70b", "mixtral 8x7b"
+        "train_method_in_request",  # inference, full, lora, qlora, or train (all three)
+        "precision_in_request",  # "4-bit", "int8", "fp16", "bf16", "fp32"
+        "gpu_in_request",  # "t4", "rtx 4090", "24gb", "on kaggle", "my gpu"
+        "context_tokens_in_request",  # "8k context", "seq 2048"
+        "batch_in_request",  # "batch 4"
+        "hf_dataset_in_request",  # hf.dataset_info: owner/name with the word dataset
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -280,6 +294,11 @@ NEEDS_SOURCES = frozenset(
         "standup_in_request",  # project.standup: never "what is a standup meeting"
         "project_current_in_request",  # project.current: never "my github projects"
         "evals_asked_in_request",  # evals.results: never "evaluate 12 times 7" or "what is an eval"
+        "dataset_question_in_request",  # data.inspect: never "what is a jsonl file"
+        "split_in_request",  # data.split: never "split the bill 50/50"
+        "data_format_in_request",  # data.convert: never "convert report.docx to pdf"
+        "memory_question_in_request",  # ml.memory_estimate: never "how much ram do I have"
+        "hf_dataset_in_request",  # hf.dataset_info: never a model's id
     }
 )
 
