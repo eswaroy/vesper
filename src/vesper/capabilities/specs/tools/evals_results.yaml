@@ -1,0 +1,78 @@
+# evals.results — how the last run of the owner's own evals went: the pass count, the cases that
+# failed and why (the rules' own words), and what got worse since the run before (2026-10-17,
+# feature 5 of the engineer features; documents/engineer-features.md section 5). Read from
+# vesper's own store (memory/appevals.py); running is typed (vesper evals run), never from words:
+# a run is many calls to a model. Handler: capabilities/tools/appevals.py.
+id: evals.results
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Say how the last run of my own LLM app's evals went, and which cases failed
+  needs: [asked]
+  examples:
+    - how did my last eval run go
+    - which cases failed in my evals
+    - show the support-bot eval results
+    - did my evals pass
+  anti_examples:
+    - evaluate 12 times 7
+    - how do I write evals for an llm app
+    - what is an evaluation metric
+    - run my evals
+    - how did vesper score on its golden set
+  triggers:
+    # the field's word; the needs reader (evals_asked_in_request) lets through only words that
+    # ask how a run went ("what failed in the summarizer evals" was at 0.752 without)
+    - regex: '(?i)\b(?:evals?|eval\s+(?:runs?|results?|scores?))\b'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: evals_asked_in_request}
+    name: {type: string, default: "", source: eval_name_in_request}
+
+output_schema:
+  type: object
+  required: [eval, passed, failed]
+  properties:
+    said: {type: string, display: paragraph}
+    failed: {type: array, display: statements}
+    worse: {type: array, display: hidden}
+    fixed: {type: array, display: hidden}
+    eval: {type: string, display: hidden}
+    target: {type: string, display: hidden}
+    passed: {type: integer, display: hidden}
+    cases: {type: integer, display: hidden}
+    when: {type: string, display: hidden}
+    run: {type: integer, display: hidden}
+
+side_effects: FILESYSTEM_READ  # reads vesper's own store only
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL  # nothing leaves the machine, and no answer of the app is said
+
+# Measured 2026-10-17 on battery through the Executor, 30 runs, two runs kept: p50 29-40 ms,
+# p95 43-60 ms (opening vesper's own store, in the handler and the check, is most of it;
+# documents/engineer-features.md 5.5).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 40
+  latency_ms_p95: 60
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - eval_results_hold
+
+smoke_test:
+  skip: it reads only the owner's own eval runs, which differ on every machine; eval_results_hold re-reads the store on every run, and tests use scratch stores
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.appevals:results
+  sandbox: false  # opens vesper's own store with the trace store's key
+  timeout_s: 30

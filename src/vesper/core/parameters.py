@@ -370,6 +370,12 @@ def _value_for(
             _search_scope(text))  # fmt: skip
         return found if scope is None else _project_folder(name, scope)
 
+    if source == "eval_name_in_request":  # evals.results: optional, else the latest run's
+        from vesper.core import evalwords
+
+        named = evalwords.eval_name(text)
+        return (named, f"{name}: {named!r}", "") if named else (None, "", "")
+
     if source in PROJECT_VALUES:  # project.*: a project, a decision, a topic, as the words say
         found = _project_value(source, text)
         if found is None:
@@ -926,6 +932,12 @@ def _project_folder(name: str, scope: str) -> tuple[Any, str, str]:
     return found.root, f"{name}: the {found.name} project ({found.root})", ""
 
 
+def _evals_asked(text: str) -> str | None:
+    from vesper.core import evalwords
+
+    return evalwords.results_asked(text)
+
+
 def _project_asked(reader: str) -> Any:
     def read(text: str) -> str | None:
         from vesper.core import projectwords
@@ -1007,6 +1019,8 @@ _ASKED_READERS = {
     "standup_in_request": _project_asked("standup_asked"),
     # project.current: which project is active, the projects kept; never GitHub's
     "project_current_in_request": _project_asked("current_asked"),
+    # evals.results: how the owner's eval run went; never "evaluate 12 times 7"
+    "evals_asked_in_request": _evals_asked,
 }
 
 

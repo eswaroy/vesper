@@ -189,6 +189,9 @@ SCHEMA_SOURCES = frozenset(
         "project_ref_in_request",  # "for the atlas project", "project atlas"; else the active one
         "decisions_about_in_request",  # "decisions about embeddings"; else every decision
         "search_folder_in_request",  # fs.search 1.1.0: folder_in_request, or "in my project"
+        # evals.results (2026-10-17, core/evalwords.py)
+        "evals_asked_in_request",  # how an eval run of the owner's went, asked for
+        "eval_name_in_request",  # "the support-bot evals"; else the latest run
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -276,6 +279,7 @@ NEEDS_SOURCES = frozenset(
         "project_decisions_in_request",  # project.decisions: never "what decisions should I make"
         "standup_in_request",  # project.standup: never "what is a standup meeting"
         "project_current_in_request",  # project.current: never "my github projects"
+        "evals_asked_in_request",  # evals.results: never "evaluate 12 times 7" or "what is an eval"
     }
 )
 

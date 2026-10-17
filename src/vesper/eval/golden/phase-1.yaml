@@ -244,7 +244,12 @@
 # of a model, dark mode, a bug to find, credentials in logs, what was decided, which a rule
 # answers from the log only when it holds one). All fresh, none a spec's example. Not
 # like-for-like with 47.
-version: 48
+# Version 49 (2026-10-17, branch engineer-features): the owner's own evals (feature 5 of
+# documents/engineer-features.md). Five dispatch entries (evr-01..05: how a run of the owner's
+# evals went, asked in words) and six boundaries (neg-257..262: arithmetic to evaluate, how to
+# write evals, how to structure them, a thesis's evaluation, running evals, which is typed, and
+# tests). All fresh, none a spec's example. Not like-for-like with 48.
+version: 49
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -339,6 +344,7 @@ capabilities_at_time_of_writing:
   - project.decisions  # added in version 48
   - project.standup  # added in version 48
   - project.current  # added in version 48
+  - evals.results  # added in version 49
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -3643,3 +3649,64 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: engineer-features
     note: "The decision log answers it by rule when it holds one (core/orchestrator.py); else the owner's files."
+
+  # ---------------------------------------------------------------- the owner's evals (version 49)
+  - id: evr-01
+    request: "how are my evals looking"
+    expect: {verdict: dispatch, capability: evals.results}
+    provenance: engineer-features
+
+  - id: evr-02
+    request: "what failed in the summarizer evals"
+    expect: {verdict: dispatch, capability: evals.results}
+    provenance: engineer-features
+    note: "Its trigger, behind the words-only needs reader (0.752 without)."
+
+  - id: evr-03
+    request: "eval results for the triage bot"
+    expect: {verdict: dispatch, capability: evals.results}
+    provenance: engineer-features
+
+  - id: evr-04
+    request: "did the summarizer evals regress"
+    expect: {verdict: dispatch, capability: evals.results}
+    provenance: engineer-features
+
+  - id: evr-05
+    request: "what are the latest eval scores"
+    expect: {verdict: dispatch, capability: evals.results}
+    provenance: engineer-features
+    note: "Asked to clarify at 0.799 without the trigger."
+
+  - id: neg-257
+    request: "evaluate 15 divided by 3"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "Arithmetic to evaluate is never an eval run."
+
+  - id: neg-258
+    request: "what makes a good eval set"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-259
+    request: "how should I structure evals for a rag app"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-260
+    request: "evaluation results of my thesis"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Evaluation alone is ordinary English: the owner's runs are evals."
+
+  - id: neg-261
+    request: "rerun the support-bot evals"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Running is typed (vesper evals run); the interpreter's rule says the command."
+
+  - id: neg-262
+    request: "did my tests pass"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
