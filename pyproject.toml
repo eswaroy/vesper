@@ -49,6 +49,21 @@ voice = [
     "openwakeword==0.6.0",    # wake word, ONNX (Apache-2.0)
     "sounddevice==0.5.6",     # the microphone, PortAudio (MIT)
 ]
+# Natural offline voices (2026-10-16, `vesper voice speaker`; core/voices.py). Supertonic needs
+# nothing beyond the voice group (onnxruntime, numpy); these are for Kokoro and Piper voices.
+# Exact versions: the voices were measured with these. The models are pinned in core/voices.py.
+tts = [
+    "kokoro-onnx==0.6.1",      # Kokoro 82M through ONNX (MIT; the model itself is Apache-2.0)
+    "phonemizer==3.4.0",       # Kokoro's pronunciation through espeak-ng (GPL-3.0)
+    "espeakng-loader==0.2.4",  # the project's own espeak-ng library and data (GPL-3.0)
+    "piper-tts==1.8.0",        # Piper voices, with its own espeak bridge (GPL-3.0)
+]
+# Interrupting vesper while it speaks (2026-10-16, `vesper voice interrupt on`; core/echo.py):
+# WebRTC's echo canceller, local, through LiveKit's AudioProcessingModule. 1.1.20 (2026-09-23),
+# not the newer one released the day it was chosen; checked: no socket opened while it runs.
+interrupt = [
+    "livekit==1.1.20",         # WebRTC audio processing, Apache-2.0 (its rooms are never used)
+]
 # Acting inside the app on screen (2026-10-03: ui.click, ui.type_text, office.new_document).
 # Windows only. Tier 2 (COM) and tier 3 (UI Automation) of the action-safety ladder.
 desktop = [

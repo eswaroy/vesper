@@ -203,7 +203,13 @@
 # dispatch: launch excel); 'list the steps' with none (neg-220; reminders.list 1.2.0 needs words
 # about reminders); and three that start a new conversation (ncv-01..03, a rule). All fresh,
 # none a spec's example. Not like-for-like with 40.
-version: 41
+# Version 42 (2026-10-16, branch jarvis-features): the browser actions (feature 7 of
+# documents/jarvis-features.md). Eleven dispatch entries (brw-01..11: an address opened, a
+# search in the browser or on YouTube, the page open in the browser read) and five boundaries
+# (neg-221..225: a web search stays web.search's, a question about a browser, a Google product
+# named in a browser, an address to read and an address to download stay theirs). All fresh,
+# none a spec's example. Not like-for-like with 41.
+version: 42
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -274,6 +280,9 @@ capabilities_at_time_of_writing:
   - mail.compose  # added in version 37; restored in version 40
   - mail.revise  # added in version 37; restored in version 40
   - mail.show_draft  # added in version 37; restored in version 40
+  - browser.open_url  # added in version 42
+  - browser.search  # added in version 42
+  - browser.read_page  # added in version 42
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -3008,3 +3017,91 @@ Hire two engineers.
     request: "can we start a new chat please"
     expect: {verdict: no_capability, route: model}
     provenance: conversation-memory
+
+  # ---------------------------------------------------------------- the browser (version 42)
+  - id: brw-01
+    request: "go to wikipedia.org"
+    expect: {verdict: dispatch, capability: browser.open_url}
+    provenance: jarvis-features
+    note: "A plain domain after a verb that opens it is an address (core/browserwords.site)."
+
+  - id: brw-02
+    request: "open https://docs.python.org/3/tutorial/ in firefox"
+    expect: {verdict: dispatch, capability: browser.open_url}
+    provenance: jarvis-features
+
+  - id: brw-03
+    request: "can you open reddit.com in my browser"
+    expect: {verdict: dispatch, capability: browser.open_url}
+    provenance: jarvis-features
+
+  - id: brw-04
+    request: "pull up the site stackoverflow.com"
+    expect: {verdict: dispatch, capability: browser.open_url}
+    provenance: jarvis-features
+
+  - id: brw-05
+    request: "search for cheap flights to goa in my browser"
+    expect: {verdict: dispatch, capability: browser.search}
+    provenance: jarvis-features
+    note: "The words say the browser: the results open there, not as web.search's list."
+
+  - id: brw-06
+    request: "search youtube for how to fold a fitted sheet"
+    expect: {verdict: dispatch, capability: browser.search}
+    provenance: jarvis-features
+
+  - id: brw-07
+    request: "open a bing search for electric scooters"
+    expect: {verdict: dispatch, capability: browser.search}
+    provenance: jarvis-features
+
+  - id: brw-08
+    request: "look up the cricket score in chrome"
+    expect: {verdict: dispatch, capability: browser.search}
+    provenance: jarvis-features
+
+  - id: brw-09
+    request: "read me this webpage"
+    expect: {verdict: dispatch, capability: browser.read_page}
+    provenance: jarvis-features
+
+  - id: brw-10
+    request: "what does the tab I have open say"
+    expect: {verdict: dispatch, capability: browser.read_page}
+    provenance: jarvis-features
+
+  - id: brw-11
+    request: "read the article that's open in edge"
+    expect: {verdict: dispatch, capability: browser.read_page}
+    provenance: jarvis-features
+
+  - id: neg-221
+    request: "search the web for cheap flights to goa"
+    expect: {verdict: dispatch, capability: web.search}
+    provenance: jarvis-features
+    note: "Without the browser named, a web search stays web.search's (its results come back as a list)."
+
+  - id: neg-222
+    request: "how do I clear the cache in chrome"
+    expect: {verdict: no_capability, route: model}
+    provenance: jarvis-features
+    note: "A how-to about a browser asks for words: nothing opens."
+
+  - id: neg-223
+    request: "why does google drive keep logging me out in chrome"
+    expect: {verdict: no_capability, route: model}
+    provenance: jarvis-features
+    note: "A Google product named before the browser is not a search (browserwords.search)."
+
+  - id: neg-224
+    request: "can you read https://example.org/guide/setup and give me only the text"
+    expect: {verdict: dispatch, capability: web.fetch_clean}
+    provenance: jarvis-features
+    note: "An address to read is fetched (web.fetch_clean), never read off the screen."
+
+  - id: neg-225
+    request: "download https://example.org/files/manual.pdf to my downloads folder"
+    expect: {verdict: dispatch, capability: paper.download}
+    provenance: jarvis-features
+    note: "Saving a PDF's address is paper.download's; nothing opens in the browser."

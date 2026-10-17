@@ -2,12 +2,12 @@
 1pm it should notify me with voice and a notification that I have a reminder").
 
 A reminder vesper keeps (``memory/reminders.py``) is said once when its time comes: a Windows
-notification (``core/notify.toast``), a line spoken by Windows' own voice (SAPI, on this
-machine), and a notice on the page when ``vesper ui`` is open. A reminder with a day and no time
-is said at ``DAY_HOUR`` that morning. Nothing is registered with Windows: the alarm runs while
-``vesper ui``, ``vesper tray`` or ``vesper voice`` is open (the owner's rule for anything at
-sign-in), and a reminder missed while none was open is said when one starts, within
-``MISSED_WITHIN_S``; older ones are counted by the briefing.
+notification (``core/notify.toast``), a line spoken in the owner's chosen voice (on this
+machine; ``core/voices.py``), and a notice on the page when ``vesper ui`` is open. A reminder
+with a day and no time is said at ``DAY_HOUR`` that morning. Nothing is registered with
+Windows: the alarm runs while ``vesper ui``, ``vesper tray`` or ``vesper voice`` is open (the
+owner's rule for anything at sign-in), and a reminder missed while none was open is said when
+one starts, within ``MISSED_WITHIN_S``; older ones are counted by the briefing.
 
 **What is said**: the reminder's words when they are NORMAL. A personal reminder (HIGH: health,
 money, people; ``safety/personal.py``) is said only as "a reminder is due" with its number,
@@ -19,14 +19,25 @@ doors never say the same one twice. Every alert writes one content-free trace ro
 (``executed = maintenance.reminder_alert``: the reminder's number and how late, never its words).
 
 Rules only, no model. ``vesper reminders alerts on|off`` (``data/reminders/alerts.json``).
+
+**The morning briefing** (2026-10-16, ``documents/jarvis-features.md`` section 5) runs beside
+the reminders: ``MorningAlarm`` gives ``core/morning``'s day (calendar, reminders, unread mail)
+once a morning at the owner's time, only after ``vesper briefing morning HH:MM`` switches it on,
+claimed by one file a day so two open front doors give it once.
+
+**Calendar alerts** (2026-10-16, section 6 of the same record): ``CalendarAlarm`` says each timed
+event on the owner's Google Calendar a few minutes before it starts ("Standup starts in 10
+minutes."), a private one as "a private event", only after ``vesper google alerts on``.
 """
 
 import contextlib
 import json
+import math
 import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -160,14 +171,11 @@ class ReminderAlarm:
 
 # ------------------------------------------------------------------ the front doors' wiring
 def say_once(text: str) -> None:
-    """Windows' own voice (``core/speech.Speaker``, on this machine), for one line."""
-    from vesper.core.speech import Speaker
+    """The owner's chosen voice (``core/voices.py``; Windows' SAPI voice until they choose),
+    on this machine, for one line."""
+    from vesper.core.voices import say_once as said
 
-    voice = Speaker()
-    try:
-        voice.say(text)
-    finally:
-        voice.close()
+    said(text)
 
 
 def start_reminder_alarm(
@@ -242,3 +250,553 @@ def alert_record(alert: Alert, failed: list[str]) -> Any:
         latency_ms_total=0,
         decision_detail={"route_reason": "a reminder fell due (core/alarms.py)"},
     )
+
+
+# ------------------------------------------------------------------ the morning briefing
+MORNING_FILENAME = "morning.json"
+MORNING_DEFAULT_AT = "08:00"
+# A briefing missed by more than this (vesper was not open) is not given late that day.
+MORNING_WINDOW_S = 4 * 3600
+MORNING_POLL_S = 30.0
+
+
+def morning_path() -> Path:
+    from vesper.core.paths import data_dir
+
+    return data_dir() / "briefing" / MORNING_FILENAME
+
+
+def read_morning(path: Path | None = None) -> dict[str, Any]:
+    """``{"enabled": ..., "at": "HH:MM"}``: off until the owner switches it on
+    (``vesper briefing morning 08:00``)."""
+    settings: dict[str, Any] = {"enabled": False, "at": MORNING_DEFAULT_AT}
+    try:
+        stored = json.loads((path or morning_path()).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return settings
+    if isinstance(stored, dict):
+        if isinstance(stored.get("enabled"), bool):
+            settings["enabled"] = stored["enabled"]
+        if isinstance(stored.get("at"), str) and clock_time(stored["at"]) is not None:
+            settings["at"] = stored["at"]
+    return settings
+
+
+def write_morning(settings: dict[str, Any], path: Path | None = None) -> None:
+    target = path or morning_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staged = target.with_suffix(".tmp")
+    staged.write_text(json.dumps({"enabled": bool(settings["enabled"]), "at": settings["at"]},
+                                 indent=2), encoding="utf-8")  # fmt: skip
+    staged.replace(target)
+
+
+def clock_time(text: str) -> tuple[int, int] | None:
+    """ "08:00" -> (8, 0); None for anything that is not a 24-hour time."""
+    import re
+
+    match = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", text.strip())
+    return (int(match.group(1)), int(match.group(2))) if match else None
+
+
+class MorningAlarm:
+    """Gives the morning briefing once a day at the owner's time (feature 5), while a front
+    door is open. Two front doors open together give it once: each day's briefing is claimed by
+    creating one file, which only one of them can create. Settings are read on every look, so
+    switching it on or changing the time needs no restart."""
+
+    def __init__(
+        self, give: Callable[[], Any], *,
+        settings: Callable[[], dict[str, Any]] = read_morning,
+        claims: Path | None = None, clock: Callable[[], Any] | None = None,
+        poll_s: float = MORNING_POLL_S, window_s: float = MORNING_WINDOW_S,
+    ) -> None:  # fmt: skip
+        from datetime import datetime
+
+        self.give = give
+        self.settings = settings
+        self.claims = claims
+        self.clock = clock or datetime.now
+        self.poll_s = poll_s
+        self.window_s = window_s
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def check(self) -> bool:
+        """One look: True when the briefing was given now. Never raises."""
+        try:
+            settings = self.settings()
+            hour_minute = clock_time(str(settings.get("at", "")))
+            if not settings.get("enabled") or hour_minute is None:
+                return False
+            now = self.clock()
+            moment = now.replace(hour=hour_minute[0], minute=hour_minute[1], second=0,
+                                 microsecond=0)  # fmt: skip
+            late = (now - moment).total_seconds()
+            if late < 0 or late > self.window_s or not self._claim(now.date()):
+                return False
+        except Exception:  # noqa: BLE001 - a look that fails is tried again next time
+            return False
+        with contextlib.suppress(Exception):  # given or not, today's claim is spent
+            self.give()
+        return True
+
+    def _claim(self, day: Any) -> bool:
+        return claim_morning(day, self.claims)
+
+    def start(self) -> "MorningAlarm":
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._run, name="vesper-morning-briefing",
+                                            daemon=True)  # fmt: skip
+            self._thread.start()
+        return self
+
+    def stop(self, timeout: float = 1.0) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout)
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            self.check()
+            self._stop.wait(self.poll_s)
+
+
+def claim_morning(day: Any, folder: Path | None = None) -> bool:
+    """Claim ``day``'s briefing: True for the one caller that creates its file (two front doors
+    open together, or a switch turned on after the day's time), False for every other."""
+    import os
+
+    folder = folder or morning_path().parent
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        handle = os.open(folder / f"morning-{day.isoformat()}.given",
+                         os.O_CREAT | os.O_EXCL | os.O_WRONLY)  # fmt: skip
+    except FileExistsError:
+        return False
+    os.close(handle)
+    week_ago = time.time() - 7 * 86400
+    for old in folder.glob("morning-*.given"):  # vesper's own marks: a week is plenty
+        if old.name < f"morning-{day.isoformat()}" and old.stat().st_mtime < week_ago:
+            with contextlib.suppress(OSError):
+                old.unlink()
+    return True
+
+
+def morning_text(*, since: float | None = None, mark: bool = True) -> tuple[str, Any]:
+    """(the briefing's sentences, the day it read) — ``core/morning``'s gather and compose,
+    with vesper's own news since the last briefing when it needs the owner. ``mark`` remembers
+    that a briefing was given (``cli/briefing``'s one file), as ``vesper briefing`` does."""
+    from vesper.cli import briefing as briefing_cli
+    from vesper.core import morning
+
+    day = morning.gather()
+    if since is None:
+        since = briefing_cli.last_briefing() or (time.time() - briefing_cli.DEFAULT_LOOKBACK_S)
+    day.vesper = morning.vesper_news(since)
+    if mark:
+        with contextlib.suppress(OSError):
+            briefing_cli.mark_given()
+    return morning.compose(day), day
+
+
+def give_briefing(writer: Any = None, *, entry_point: str = "voice") -> str:
+    """The briefing asked for in words ("brief me" in a conversation): the day read now and
+    marked given, with one content-free row when the front door has a trace writer."""
+    text, day = morning_text()
+    if writer is not None:
+        with contextlib.suppress(Exception):  # the briefing is said; the row is extra
+            writer.submit(morning_record(day, [], entry_point=entry_point, how="asked"))
+    return text
+
+
+def start_morning_alarm(
+    writer: Any,
+    *,
+    say: Callable[[str], Any] | None = None,
+    page: Callable[[dict[str, Any]], Any] | None = None,
+    toast: Callable[[str, str], Any] | None = None,
+) -> MorningAlarm:
+    """The morning briefing's alarm for ``vesper ui``, ``vesper tray`` and ``vesper voice``.
+    It runs while they are open and gives nothing until the owner switches it on."""
+    from vesper.core import morning, notify
+
+    show = toast or notify.toast
+
+    def give() -> None:
+        text, day = morning_text()
+        failed = []
+        channels: list[tuple[str, Callable[[], Any]]] = [  # a notification holds the counts
+            ("notification", lambda: show("Good morning", morning.summary(day)))
+        ]
+        if page is not None:
+            channels.append(("page", lambda: page({"type": "briefing", "text": text})))
+        if say is not None:  # the voice last: it blocks while it speaks
+            channels.append(("voice", lambda: say(text)))
+        for name, channel in channels:
+            try:
+                channel()
+            except Exception as error:  # noqa: BLE001 - one channel failing is recorded
+                failed.append(f"{name}: {type(error).__name__}")
+        with contextlib.suppress(Exception):  # the briefing was given; the row is extra
+            writer.submit(morning_record(day, failed))
+
+    return MorningAlarm(give).start()
+
+
+MORNING_REASONS = {
+    "time": "the morning briefing's time (core/alarms.py)",
+    "asked": "a briefing asked for in words (core/alarms.give_briefing)",
+    "command": "vesper briefing morning now",
+}
+
+
+def morning_record(day: Any, failed: list[str], *, entry_point: str = "schedule",
+                   how: str = "time", latency_ms: int = 0) -> Any:  # fmt: skip
+    """One content-free row per briefing of the day (invariant 1: it reads the owner's Google
+    account): counts only, never a title or a word. ``how``: its time came, it was asked for
+    in words, or typed as a command."""
+    from vesper.core.enums import Outcome, ResolutionPath, SideEffectLevel
+    from vesper.memory.traces import TraceRecord
+
+    return TraceRecord(
+        entry_point=entry_point,
+        raw_text="morning briefing",  # never what it said
+        resolution_path=ResolutionPath.NONE,
+        propensity=1.0,
+        executed="maintenance.morning_briefing",
+        side_effect_level=SideEffectLevel.NETWORK,  # it reads the owner's Google account
+        params_json={**day.as_counts(), "how": how, "failed": failed},
+        outcome=Outcome.EXECUTED,
+        latency_ms_total=latency_ms,
+        decision_detail={"route_reason": MORNING_REASONS[how]},
+    )
+
+
+# ------------------------------------------------------------------ calendar alerts
+CALENDAR_FILENAME = "calendar-alerts.json"
+CALENDAR_BEFORE_MIN = 10  # the owner's example: "standup in 10 minutes"
+CALENDAR_BEFORE_RANGE = (1, 120)
+CALENDAR_LOOK_S = 15.0  # how often the events in hand are held against the clock
+CALENDAR_FETCH_S = 300.0  # how often Google is asked for what is coming
+CALENDAR_RETRY_S = 1800.0  # after Google's sign-in ended: how often it is tried again
+CALENDAR_HORIZON_S = 3 * 3600  # how far ahead each read looks
+CALENDAR_LATE_S = 120  # an event that began longer ago than this is not announced
+NOT_ANNOUNCED = frozenset({"outOfOffice"})  # nothing to go to
+SIGNED_OUT = "signed_out"
+
+
+def calendar_path() -> Path:
+    from vesper.core.paths import data_dir
+
+    return data_dir() / "google" / CALENDAR_FILENAME
+
+
+def read_calendar_alerts(path: Path | None = None) -> dict[str, Any]:
+    """``{"enabled", "before" (minutes), "voice"}``: off until ``vesper google alerts on``."""
+    settings: dict[str, Any] = {"enabled": False, "before": CALENDAR_BEFORE_MIN, "voice": True}
+    try:
+        stored = json.loads((path or calendar_path()).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return settings
+    if isinstance(stored, dict):
+        for name in ("enabled", "voice"):
+            if isinstance(stored.get(name), bool):
+                settings[name] = stored[name]
+        before = stored.get("before")
+        low, high = CALENDAR_BEFORE_RANGE
+        if isinstance(before, int) and not isinstance(before, bool) and low <= before <= high:
+            settings["before"] = before
+    return settings
+
+
+def write_calendar_alerts(settings: dict[str, Any], path: Path | None = None) -> None:
+    target = path or calendar_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staged = target.with_suffix(".tmp")
+    kept = {"enabled": bool(settings["enabled"]), "before": int(settings["before"]),
+            "voice": bool(settings["voice"])}  # fmt: skip
+    staged.write_text(json.dumps(kept, indent=2), encoding="utf-8")
+    staged.replace(target)
+
+
+@dataclass(frozen=True, slots=True)
+class EventAlert:
+    key: str  # never shown: which occurrence was said
+    start: datetime
+    title: str | None  # None: a private event, never said or shown
+    minutes: int  # whole minutes until it starts when said; 0: it is starting now
+
+    def sentence(self) -> str:
+        """What the voice says."""
+        what = self.title if self.title is not None else "A private event"
+        if self.minutes <= 0:
+            return f"{what} is starting now."
+        if self.minutes == 1:
+            return f"{what} starts in a minute."
+        return f"{what} starts in {self.minutes} minutes."
+
+    def body(self) -> str:
+        """What the notification and the page show: the sentence and the time."""
+        from vesper.core.morning import spoken_time
+
+        return f"{self.sentence()[:-1]} ({spoken_time(self.start)})."
+
+
+def claim_alert(key: str, folder: Path | None = None) -> bool:
+    """Claim one occurrence's alert: True for the one caller that creates its file (two front
+    doors open together say it once), False for every other. Marks older than two days go."""
+    import os
+
+    folder = folder or calendar_path().parent / "alerted"
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        handle = os.open(folder / f"{key}.given", os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return False
+    os.close(handle)
+    two_days_ago = time.time() - 2 * 86400
+    for old in folder.glob("*.given"):  # vesper's own marks
+        with contextlib.suppress(OSError):
+            if old.stat().st_mtime < two_days_ago:
+                old.unlink()
+    return True
+
+
+class CalendarAlarm:
+    """Says each timed event on the owner's Google Calendar ``before`` minutes before it starts
+    (feature 6), while a front door is open, once the owner switches it on.
+
+    Google is asked what the next three hours hold every ``fetch_s`` (never while switched off,
+    never offline); the events in hand are held against the clock every ``look_s``. Each
+    occurrence is claimed by one file, so two front doors say it once and a moved event is said
+    again at its new time. ``show`` takes a notification's title and body; ``page`` a message;
+    ``say`` a sentence; ``trace`` a row. A failing channel never stops the others."""
+
+    def __init__(
+        self, *, show: Callable[[str, str], Any],
+        page: Callable[[dict[str, Any]], Any] | None = None,
+        say: Callable[[str], Any] | None = None,
+        trace: Callable[[Any], Any] | None = None,
+        fetch: Callable[[datetime], list[Any]] | None = None,
+        settings: Callable[[], dict[str, Any]] = read_calendar_alerts,
+        claims: Path | None = None, clock: Callable[[], datetime] | None = None,
+        monotonic: Callable[[], float] = time.monotonic,
+        offline: Callable[[], bool] | None = None,
+        look_s: float = CALENDAR_LOOK_S, fetch_s: float = CALENDAR_FETCH_S,
+        retry_s: float = CALENDAR_RETRY_S,
+    ) -> None:  # fmt: skip
+        self.show, self.page, self.say, self.trace = show, page, say, trace
+        self.fetch = fetch
+        self.settings = settings
+        self.claims = claims
+        self.clock = clock or datetime.now
+        self.monotonic = monotonic
+        self.offline = offline
+        self.look_s, self.fetch_s, self.retry_s = look_s, fetch_s, retry_s
+        self.events: list[Any] = []
+        self.paused = ""  # why Google is not being read ("" while it is)
+        self._fetched_at: float | None = None
+        self._session: Any = None
+        self._gate: Any = None
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def check(self) -> list[EventAlert]:
+        """One look: every event whose moment has come, said once. Never raises."""
+        try:
+            settings = self.settings()
+        except Exception:  # noqa: BLE001 - a setting that cannot be read is read next time
+            return []
+        if not settings.get("enabled"):
+            self._forget()  # switched off: nothing in hand, nothing read, no session kept
+            return []
+        now = self.clock()
+        self._refresh(now)
+        before = timedelta(minutes=int(settings.get("before", CALENDAR_BEFORE_MIN)))
+        alerts = []
+        for event in list(self.events):
+            if event.start is None or event.kind in NOT_ANNOUNCED or not event.key:
+                continue
+            if now < event.start - before or (now - event.start).total_seconds() > CALENDAR_LATE_S:
+                continue
+            try:
+                if not claim_alert(event.key, self.claims):
+                    continue
+            except OSError:
+                continue
+            minutes = max(0, math.ceil((event.start - now).total_seconds() / 60))
+            alert = EventAlert(event.key, event.start, event.title, minutes)
+            failed = self._tell(alert, voice=bool(settings.get("voice", True)))
+            if self.trace is not None:
+                with contextlib.suppress(Exception):  # the alert was given; the row is extra
+                    self.trace(calendar_alert_record(alert, failed))
+            alerts.append(alert)
+        return alerts
+
+    def _tell(self, alert: EventAlert, *, voice: bool) -> list[str]:
+        channels: list[tuple[str, Callable[[], Any]]] = [
+            ("notification", lambda: self.show("Calendar", alert.body()))
+        ]
+        if self.page is not None:
+            page = self.page
+            channels.append(("page", lambda: page({"type": "calendar", "title": "Calendar",
+                                                   "body": alert.body()})))  # fmt: skip
+        if self.say is not None and voice:  # the voice last: it blocks while it speaks
+            say = self.say
+            channels.append(("voice", lambda: say(alert.sentence())))
+        failed = []
+        for name, channel in channels:
+            try:
+                channel()
+            except Exception as error:  # noqa: BLE001 - one channel failing is recorded
+                failed.append(f"{name}: {type(error).__name__}")
+        return failed
+
+    def _refresh(self, now: datetime) -> None:
+        wait = self.retry_s if self.paused == SIGNED_OUT else self.fetch_s
+        if self._fetched_at is not None and self.monotonic() - self._fetched_at < wait:
+            return
+        from vesper.core import network
+
+        offline = False
+        with contextlib.suppress(Exception):  # not knowing is not offline
+            offline = bool((self.offline or network.offline_now)())
+        if offline:
+            return  # what was read before still counts; Google is asked at the next look
+        self._fetched_at = self.monotonic()
+        try:
+            self.events = (self.fetch or self._read)(now)
+        except Exception as error:  # noqa: BLE001 - said once when it is the sign-in, else kept
+            from vesper.capabilities.tools.google import NotSignedIn
+
+            if isinstance(error, NotSignedIn):
+                if self.paused != SIGNED_OUT:
+                    self._signed_out()
+                self.paused = SIGNED_OUT
+                self.events = []
+            else:
+                self.paused = "unreachable"  # the events read before are kept
+            return
+        self.paused = ""
+
+    def _signed_out(self) -> None:
+        """Said once (never aloud: nobody asked for it now), and one row."""
+        with contextlib.suppress(Exception):
+            self.show("Calendar alerts paused", "Google's sign-in has ended: run vesper google "
+                      "auth at a terminal. Alerts start again by themselves after it.")  # fmt: skip
+        if self.trace is not None:
+            with contextlib.suppress(Exception):
+                self.trace(calendar_alert_record(None, [], paused=SIGNED_OUT))
+
+    def _read(self, now: datetime) -> list[Any]:
+        from vesper.core import morning
+
+        if self._gate is None:
+            from vesper.safety.redaction import Redactor
+            from vesper.safety.sensitivity import EgressGate
+
+            self._gate = EgressGate(Redactor())
+        if self._session is None:
+            self._session = morning._google_session()
+        first = now - timedelta(seconds=CALENDAR_LATE_S)
+        last = now + timedelta(seconds=CALENDAR_HORIZON_S)
+        return morning.calendar_between(self._session, first, last, self._gate)
+
+    def _forget(self) -> None:
+        self.events, self._fetched_at, self.paused = [], None, ""
+        session, self._session = self._session, None
+        if session is not None:
+            with contextlib.suppress(Exception):
+                session.close()
+
+    def start(self) -> "CalendarAlarm":
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._run, name="vesper-calendar-alarm",
+                                            daemon=True)  # fmt: skip
+            self._thread.start()
+        return self
+
+    def stop(self, timeout: float = 1.0) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout)
+        self._forget()
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            self.check()
+            self._stop.wait(self.look_s)
+
+
+def start_calendar_alarm(
+    writer: Any,
+    *,
+    say: Callable[[str], Any] | None = None,
+    page: Callable[[dict[str, Any]], Any] | None = None,
+    toast: Callable[[str, str], Any] | None = None,
+) -> CalendarAlarm:
+    """Calendar alerts for ``vesper ui``, ``vesper tray`` and ``vesper voice``. It runs while
+    they are open, reads the switch at every look, and reads nothing until it is on."""
+    from vesper.core import notify
+
+    def trace(record: Any) -> None:
+        writer.submit(record)
+
+    return CalendarAlarm(show=toast or notify.toast, page=page, say=say, trace=trace).start()
+
+
+def calendar_alert_record(alert: EventAlert | None, failed: list[str], *,
+                          paused: str = "") -> Any:  # fmt: skip
+    """One content-free row per alert (or per pause): how long before, whether private, how it
+    was said; never a title, a time or an event's id."""
+    from vesper.core.enums import Outcome, ResolutionPath, SideEffectLevel
+    from vesper.memory.traces import TraceRecord
+
+    params: dict[str, Any] = (
+        {"paused": paused} if alert is None
+        else {"minutes": alert.minutes, "private": alert.title is None, "failed": failed}
+    )  # fmt: skip
+    return TraceRecord(
+        entry_point="schedule",
+        raw_text="calendar alert",  # never the event's title
+        resolution_path=ResolutionPath.NONE,
+        propensity=1.0,
+        executed="maintenance.calendar_alert",
+        side_effect_level=SideEffectLevel.NETWORK,  # it reads the owner's Google Calendar
+        params_json=params,
+        outcome=Outcome.FAILED if alert is None else Outcome.EXECUTED,
+        error="Google's sign-in has ended" if alert is None else None,
+        latency_ms_total=0,
+        decision_detail={"route_reason": "an event on the calendar is near (core/alarms.py)"},
+    )
+
+
+# ------------------------------------------------------------------ every alarm, one call
+ALARMS = (
+    ("reminders will not be said when due", "start_reminder_alarm"),
+    ("the morning briefing will not be given", "start_morning_alarm"),
+    ("calendar alerts will not be given", "start_calendar_alarm"),
+)
+
+
+def start_alarms(
+    writer: Any, *, say: Callable[[str], Any] | None = None,
+    page: Callable[[dict[str, Any]], Any] | None = None,
+) -> tuple[list[Any], list[str]]:  # fmt: skip
+    """Every alarm a front door runs (reminders when due, the morning briefing, calendar
+    alerts) and one sentence for each that could not start: the front door runs without it
+    (found 2026-10-16: a locked trace store key had stopped ``vesper voice`` as a whole)."""
+    import sys
+
+    module = sys.modules[__name__]
+    running, problems = [], []
+    for why, name in ALARMS:
+        try:
+            alarm = getattr(module, name)(writer, say=say, page=page)
+        except Exception as error:  # noqa: BLE001 - said by the front door, which runs on
+            problems.append(f"{why}: {type(error).__name__}")
+            continue
+        if alarm is not None:
+            running.append(alarm)
+    return running, problems

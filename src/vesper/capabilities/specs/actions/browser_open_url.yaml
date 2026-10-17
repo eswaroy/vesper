@@ -1,0 +1,98 @@
+# browser.open_url — open a web address the person wrote in their browser (2026-10-16, feature 7
+# of documents/jarvis-features.md: "browser actions, always confirmed"). Tier 1: the shell's own
+# open of an http(s) address (the default browser), or one named browser's program from
+# Windows' App Paths with the address as its only argument. Nothing is clicked or typed in the
+# page: acting there is the screen route's (ui.act), which asks before every step. Only an
+# address written in the words (core/browserwords.site): never one vesper made up. What leaves
+# is the address, through the owner's browser, shown before it opens; one carrying a credential
+# is refused (the egress gate's address check at HIGH: the owner's own browser). APP_STATE: a
+# window opens, vesper cannot close it, and the gate says so.
+# Handler: capabilities/actions/browser.py.
+id: browser.open_url
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Open a web address in my browser
+  mood: instruction
+  # Offered only when the words open an address they write out (site_in_request).
+  needs: [url]
+  examples:
+    - open youtube.com
+    - go to https://news.ycombinator.com
+    - open github.com/pallets/flask in chrome
+    - take me to docs.python.org
+    - visit www.bbc.co.uk in my browser
+    - pull up example.org in edge
+  triggers:
+    # The whole request: a verb that opens, an address, and at most which browser.
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:open(?:\s+up)?|go\s+to|visit|load|pull\s+up|bring\s+up|take\s+me\s+to|navigate\s+to|browse\s+to|head\s+to)\s+(?:the\s+)?(?:(?:web\s*)?(?:site|page|website|link|address|url)\s+)?(?:https?://\S+|www\.\S+|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|dev|ai|app|co|edu|gov|in|uk|me|tv|info)(?:[/?#]\S*)?)(?:\s+(?:in|on|using|with)\s+(?:my\s+|the\s+)?(?:web\s+)?(?:browser|chrome|edge|firefox|brave|opera))?\s*[.!]?\s*$'
+  anti_triggers:
+    # Reading, fetching, downloading or cloning an address is another capability's work, and
+    # so is a paper or a repository named by its address.
+    - regex: '(?i)\b(?:download|save|fetch|clone|summari[sz]e|teach|study\s+notes|read|text\s+of|extract)\b'
+  anti_examples:
+    - read https://example.com/docs/install and give me just the article
+    - download the pdf at https://example.org/paper.pdf into my downloads folder
+    - clone github.com/pallets/flask into D:\Code
+    - what is github.com
+    - open my downloads folder
+    - open budget.xlsx
+    - search the web for youtube alternatives
+
+input_schema:
+  type: object
+  required: [url]
+  properties:
+    url:
+      type: string
+      format: url
+      source: site_in_request  # written out, or a plain domain after "open", "go to", "visit"
+    browser:
+      type: string
+      enum: [default, chrome, edge, firefox, brave, opera]
+      source: browser_in_request  # "in chrome"; else the owner's default browser
+      default: default
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    opened: {type: array, display: opened}
+    skipped: {type: array, display: skipped}
+
+preconditions: []  # the plan checks the address and the browser, and says why
+
+side_effects: APP_STATE  # a browser window opens; nothing on disk changes
+reversible: false        # vesper cannot close it: the gate says so instead of offering undo
+confirmation: CONFIRM    # APP_STATE may never be AUTO
+requires_network: true
+egress: vesper.capabilities.actions.browser:open_url_egress
+requires_secrets: []
+max_sensitivity: HIGH  # the owner's own browser; an address carrying a credential is refused
+
+# Measured 2026-10-16 (AC): plan + apply + both checks through the executor with the launch
+# itself stubbed out (the browser's own start is not vesper's cost), 30 runs: p50 0.14 ms,
+# p95 0.24 ms, rounded up to whole milliseconds; documents/jarvis-features.md 7.4.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1
+  latency_ms_p95: 1
+  runs_local: true
+
+verifier:
+  - every_planned_change_applied
+  - browser_opened_as_asked
+
+smoke_test:
+  # Plan only: applying it would open a browser window.
+  params: {url: "https://example.org"}
+  plan_only: true
+  expect: {planned: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.browser:open_url
+  sandbox: false
+  timeout_s: 30
