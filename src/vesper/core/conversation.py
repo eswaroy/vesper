@@ -25,14 +25,14 @@ active task after its current step (a step in flight is not torn in half); "cont
 **Speech** goes through one queue (``SpeechQueue``), so replies never talk over each other;
 while vesper speaks, the microphone's blocks are dropped (it never hears itself). "cancel" and
 "go to sleep" also clear whatever is still queued but not yet spoken (``SpeechQueue.interrupt``):
-the person is not held through a now-stale backlog of status lines. **What this does not do**
-(2026-10-03, considered and declined): interrupt a sentence already in progress, or listen for
-the wake word *during* vesper's own speech. SAPI's ``Speak()`` (``core/speech.Speaker``) has no
-mid-utterance cancel to call. Scoring the wake word on muted frames would mean scoring vesper's
-own voice coming back through the microphone — a path the measured, tuned false-wake rate
-(``documents/phase-4-state-of-the-build.md`` 4.8/4.13) has never been run against; shipping it
-without a live mic/speaker measurement risks the exact regression that tuning exists to prevent.
-It stays open, gated on the owner trying it live and measuring the false-wake rate first.
+the person is not held through a now-stale backlog of status lines. **Interrupting a sentence in
+progress** (declined on 2026-10-03 until it could be measured; built 2026-10-16 as feature 4,
+``BargeIn``, off unless the owner runs ``vesper voice interrupt on``): while vesper speaks, the
+microphone's sound has vesper's own voice taken out (``core/echo.py``) and goes to ``BargeIn``
+instead of being dropped; only the owner's voice (their voiceprint, against vesper's own) stops
+it, at once (``SpeechQueue.stop_now``). Measured on synthetic speech in a simulated room
+(``eval/barge_bench.py``): vesper never interrupted itself; the owner stopped it in 30 of 48
+tries. The owner's own room and speakers are theirs to try before relying on it.
 
 **Questions** a task asks (the confirmation gate's "Go ahead?", which of two capabilities)
 go through ``QuestionBox``: spoken, and the next thing the person says answers them instead of
@@ -156,7 +156,7 @@ class SpeechQueue:
                  echo_tail_s: float = ECHO_TAIL_S) -> None:  # fmt: skip
         self.speaker = speaker
         self.echo_tail_s = echo_tail_s
-        self._lines: queue.Queue[tuple[str, threading.Event] | None] = queue.Queue()
+        self._lines: queue.Queue[tuple[str, threading.Event, bool] | None] = queue.Queue()
         self._speaking = threading.Event()
         self._quiet_since = 0.0
         self.said: list[str] = []
@@ -166,17 +166,19 @@ class SpeechQueue:
             self._thread = threading.Thread(target=self._run, name="vesper-speech", daemon=True)
             self._thread.start()
 
-    def say(self, text: str) -> threading.Event:
-        """Queue a line; the event is set once it has been spoken."""
+    def say(self, text: str, *, show: bool = True) -> threading.Event:
+        """Queue a line; the event is set once it has been spoken. ``show=False``: a line already
+        on the screen (an answer said as it streams, ``SpokenStream``), spoken by a speaker that
+        also shows what it says (the page's) through its ``speak`` alone."""
         done = threading.Event()
         line = clean_for_speech(text)
         if not line:
             done.set()
             return done
         if self._background:
-            self._lines.put((line, done))
+            self._lines.put((line, done, show))
         else:
-            self._speak(line)
+            self._speak(line, show)
             done.set()
         return done
 
@@ -190,20 +192,21 @@ class SpeechQueue:
             or not self._lines.empty()
         )
 
-    def _speak(self, line: str) -> None:
+    def _speak(self, line: str, show: bool = True) -> None:
         self._speaking.set()
         try:
             self.said.append(line)
-            self.speaker.say(line)
+            speak = self.speaker.say if show else getattr(self.speaker, "speak", self.speaker.say)
+            speak(line)
         finally:
             self._quiet_since = time.monotonic()
             self._speaking.clear()
 
     def _run(self) -> None:
         while (item := self._lines.get()) is not None:
-            line, done = item
+            line, done, show = item
             try:
-                self._speak(line)
+                self._speak(line, show)
             except Exception:  # noqa: BLE001 - a voice that fails must not stop the others
                 self._quiet_since = time.monotonic()
             finally:
@@ -213,6 +216,16 @@ class SpeechQueue:
         if self._thread is not None:
             self._lines.put(None)
             self._thread.join(5.0)
+
+    def stop_now(self) -> int:
+        """Silence vesper at once (feature 4, the owner interrupting): the queued lines are
+        dropped and the one being said is stopped mid-sentence (``VoiceSpeaker.stop``, or today's
+        SAPI process ended). Returns how many queued lines were dropped."""
+        dropped = self.interrupt()
+        stop = getattr(self.speaker, "stop", None)
+        if stop is not None and self._speaking.is_set():
+            stop()
+        return dropped
 
     def interrupt(self) -> int:
         """Drop every queued line not yet started speaking; returns how many.
@@ -231,9 +244,108 @@ class SpeechQueue:
             if item is None:  # close() was called too: put its sentinel back, never swallow it
                 self._lines.put(None)
                 return dropped
-            _, done = item
+            _, done, _ = item
             done.set()  # a say_and_wait() caller must not hang on a line that will never speak
             dropped += 1
+
+
+class SpokenStream:
+    """A model's answer said sentence by sentence while it is still being written (2026-10-16,
+    feature 2, the owner: "speak while it thinks"). ``feed`` takes the answer's pieces as they
+    stream (the cascade's ``on_text``); each sentence goes to ``say`` the moment the next one
+    has begun, so the person hears the first sentence while the model writes the second.
+    ``finish`` says what is left.
+
+    What is said is exactly what is shown: the cascade fails over before the first word only
+    (``core/cascade.run_cascade``), so a streamed sentence is never replaced by another model's
+    answer. Not said: a grounded answer's source list (``STOP_AT``), citation marks (``[2]``),
+    and anything past ``limit`` characters (whole sentences only; then "The rest is on screen.").
+    A sentence is not cut after an abbreviation or an initial, nor inside a code block."""
+
+    STOP_AT = ("\nFrom your files:",)  # core/grounded.render's footer: shown, never read out
+    _END = re.compile(
+        r"[.!?][\"')\]]*\s+(?=\S)"  # a sentence's end, once the next has begun
+        r"|\n\s*\n"  # a paragraph
+        r"|\n(?=\s*(?:[-*+•]|\d{1,2}[.)])\s)"  # a list item
+    )
+    _CITATION = re.compile(r"\s?\[\d{1,2}\]")
+    _BULLET = re.compile(r"^(?:[-*+•]|\d{1,2}[.)])\s+")
+    _ABBREVIATIONS = frozenset(("mr", "mrs", "ms", "dr", "prof", "st", "vs", "etc", "e.g", "i.e",
+                                "approx", "no", "fig", "inc", "ltd", "jr", "sr"))  # fmt: skip
+    REST = "The rest is on screen."
+
+    def __init__(self, say: Callable[[str], Any], *, limit: int = 400) -> None:
+        self._say = say
+        self.limit = limit
+        self._text = ""
+        self._start = 0
+        self._chars = 0
+        self._closed = False  # past the source list or the limit: nothing more is said
+        self._cut_short = False
+        self.parts: list[str] = []
+        self.first_at: float | None = None  # monotonic time the first sentence was handed on
+        self._lock = threading.Lock()
+
+    @property
+    def said(self) -> bool:
+        return bool(self.parts)
+
+    def feed(self, piece: str) -> None:
+        with self._lock:
+            self._text += piece
+            self._emit(final=False)
+
+    def finish(self) -> None:
+        with self._lock:
+            self._emit(final=True)
+            if self._cut_short:
+                self._cut_short = False
+                self._say(self.REST)
+
+    def _emit(self, *, final: bool) -> None:
+        if self._closed:
+            return
+        text = self._text
+        found = [i for i in (text.find(mark, self._start) for mark in self.STOP_AT) if i >= 0]
+        speech_ends = min(found) if found else len(text)
+        while not self._closed and (cut := self._next_end(text, speech_ends)) is not None:
+            self._utter(text[self._start : cut])
+            self._start = cut
+        if self._closed:
+            return
+        if found:
+            self._utter(text[self._start : speech_ends])
+            self._start = speech_ends
+            self._closed = True
+        elif final:
+            self._utter(text[self._start :])
+            self._start = len(text)
+
+    def _next_end(self, text: str, end: int) -> int | None:
+        for match in self._END.finditer(text, self._start, end):
+            if text.count("```", 0, match.start()) % 2:
+                continue  # inside a code block: wait for it to close
+            before = text[self._start : match.start()].rstrip()
+            word = before.rsplit(None, 1)[-1].rstrip(".!?\"')]").lower() if before else ""
+            if match.group(0)[0] in ".!?" and (word in self._ABBREVIATIONS or len(word) == 1):
+                continue
+            return match.end()
+        return None
+
+    def _utter(self, part: str) -> None:
+        line = " ".join(self._CITATION.sub("", part).split())
+        line = self._BULLET.sub("", line)  # a list item is said without its marker
+        if not any(ch.isalnum() for ch in line):
+            return
+        if self.parts and self._chars + len(line) > self.limit:
+            self._closed = True
+            self._cut_short = True
+            return
+        self._chars += len(line)
+        self.parts.append(line)
+        if self.first_at is None:
+            self.first_at = time.monotonic()
+        self._say(line)
 
 
 # ------------------------------------------------------------------ asking
@@ -354,6 +466,8 @@ class Task:
     note: str = ""
     go: threading.Event = field(default_factory=threading.Event)
     cancelled: bool = False
+    # The step's answer was said as it streamed (``SpokenStream``): not said again after it.
+    streamed: bool = False
 
     def __post_init__(self) -> None:
         self.go.set()
@@ -548,9 +662,11 @@ class TaskRunner:
                     left = len(task.steps) - index
                     self._say(f"Cancelled{f'; {left} step(s) not done' if left else ''}.")
                     return
+                task.streamed = False
                 outcome = self._run_step(session, step, task)
-                self._say(step_reply(step, outcome))
                 status = getattr(outcome, "status", None)
+                if not (task.streamed and status == "answered"):
+                    self._say(step_reply(step, outcome))  # an answer said as it came: said
                 if status not in GOES_ON:
                     left = len(task.steps) - index - 1
                     task.state = "stopped"
@@ -572,6 +688,141 @@ class TaskRunner:
                 self._on_change(list(self.tasks))
 
 
+# ------------------------------------------------------------------ interrupting vesper
+class BargeIn:
+    """While vesper speaks, **the owner** can stop it (2026-10-16, feature 4: "interrupting vesper
+    mid-sentence"; documents/jarvis-features.md section 4). The microphone's sound has vesper's
+    own voice taken out first (``core/echo.py``): without that, the owner over vesper was heard in
+    3 of 48 synthetic tries.
+
+    Two things stop it, both measured on that cancelled sound (``eval/barge_bench.py``):
+
+    - **The owner talking over vesper.** Every ``EVERY_MS`` the last ``LISTEN_MS`` are checked:
+      at least ``LOUD_DB`` loud (vesper's left-over voice: p99 -38 dB) and leaning to the owner's
+      voiceprint by ``LEAN`` over vesper's own voice (``OwnerCheck.lean``; vesper alone: p99
+      +0.15). Twice running (~1 s of the owner talking), so a cough or a "hmm" does not do it.
+      Synthetic, per window: vesper alone passed 0 of 229; the owner 6 dB over vesper 26 of 32,
+      as loud 25 of 32, 6 dB under 14 of 32.
+    - **The wake word.** The wake-word model fires (the same model and threshold as when
+      asleep); the 1.5 s before and 0.4 s after are heard by Whisper **with** vesper's vocabulary
+      (while vesper speaks the cancelled sound is too distorted for the unprompted check: it heard
+      "hey vesper" as "give us a good one"), which must find the wake word anywhere
+      (``wake_word_anywhere``), and the two-way check must find the voice closer to the owner than
+      to vesper's own (``OwnerCheck.interruption``). The vocabulary's near-misses are guarded by
+      that check: vesper's own voice never passed it (0 of 8,892 synthetic phrases).
+
+    Off unless the owner switches it on (``vesper voice interrupt on``), and only with a
+    voiceprint that knows the voice vesper speaks with: vesper must never interrupt itself. After
+    an interruption vesper stops, drops what the microphone recorded while it was still speaking,
+    and listens afresh: "vesper" [it stops] "what about tomorrow?". Audio is held only in this
+    short window, in memory."""
+
+    PRE_MS = 1500
+    POST_MS = 400
+    EVERY_MS = 480
+    LISTEN_MS = 1600
+    LOUD_DB = -40.0
+    LEAN = 0.10
+    STREAK = 2
+
+    def __init__(self, wake: Any, transcriber: Any, owner: Any, *, threshold: float,
+                 margin: float = 0.0) -> None:  # fmt: skip
+        import collections
+
+        self.wake = wake
+        self.transcriber = transcriber
+        self.owner = owner
+        self.threshold = threshold
+        self.margin = margin
+        self._recent: collections.deque[Any] = collections.deque(
+            maxlen=(self.PRE_MS + self.POST_MS) // FRAME_MS)  # fmt: skip
+        self._previous = 0.0
+        self._since: int | None = None  # blocks since the wake word fired
+        self._blocks = 0
+        self._streak = 0
+        self.counts = {"fired": 0, "voice": 0, "talking": 0, "not_the_word": 0,
+                       "not_the_owner": 0, "accepted": 0}  # fmt: skip
+        self.last: Any = None  # the last verdict
+
+    def reset(self) -> None:
+        self._recent.clear()
+        self._since = None
+        self._previous = 0.0
+        self._streak = 0
+
+    def feed(self, frame: Any) -> str | None:
+        """One block heard while vesper speaks (vesper's voice already taken out): what followed
+        the wake word, or "" when the owner talked over vesper; None to go on."""
+        score = self.wake.score(frame)
+        fired = triggered(score, self._previous, self.threshold)
+        self._previous = score
+        self._recent.append(frame)
+        self._blocks += 1
+        if self._since is not None:
+            self._since += 1
+            return self._word() if self._since * FRAME_MS >= self.POST_MS else None
+        if fired:
+            self._since = 0
+            self.counts["fired"] += 1
+            return None
+        if self._blocks % (self.EVERY_MS // FRAME_MS) == 0:
+            if self._owner_talking():
+                self._streak += 1
+                self.counts["voice"] += 1
+                if self._streak >= self.STREAK:
+                    self.counts["talking"] += 1
+                    self.counts["accepted"] += 1
+                    self.reset()
+                    return ""
+            else:
+                self._streak = 0
+        return None
+
+    def _word(self) -> str | None:
+        import numpy as np
+
+        from vesper.core.voice import wake_word_anywhere
+
+        window = list(self._recent)
+        self._since = None
+        self.wake.reset()
+        audio = np.concatenate([np.asarray(f, dtype=np.int16) for f in window])
+        samples = audio.astype(np.float32) / 32768.0
+        heard = self.transcriber.transcribe(samples, prompt=True)
+        rest = wake_word_anywhere(heard.text)
+        if rest is None:
+            self.counts["not_the_word"] += 1
+            return None
+        verdict = self.owner.interruption(samples, margin=self.margin)
+        self.last = verdict
+        if not verdict.accepted:
+            self.counts["not_the_owner"] += 1
+            return None
+        self.counts["accepted"] += 1
+        self.reset()
+        return rest
+
+    def _owner_talking(self) -> bool:
+        """The owner's voice over vesper's in the last ``LISTEN_MS``: loud enough, and leaning to
+        the owner by ``LEAN``."""
+        import numpy as np
+
+        count = self.LISTEN_MS // FRAME_MS
+        if len(self._recent) < count:
+            return False
+        recent = list(self._recent)[-count:]
+        samples = np.concatenate([np.asarray(f, dtype=np.int16) for f in recent])
+        samples = samples.astype(np.float32) / 32768.0
+        loudness = 10 * np.log10(float(np.mean(samples.astype(np.float64) ** 2)) + 1e-12)
+        if loudness < self.LOUD_DB:
+            return False
+        try:
+            lean = self.owner.lean(samples)
+        except ValueError:  # too little speech to tell
+            return False
+        return lean is not None and lean >= self.LEAN
+
+
 # ------------------------------------------------------------------ the conversation
 class _Frames:
     """The microphone's blocks, without what was heard while vesper spoke; knows when it ended.
@@ -579,9 +830,15 @@ class _Frames:
     A block is dropped while vesper speaks by when it is *read*, so before vesper speaks the
     blocks already recorded are taken aside (``keep_backlog``) and read first, unmuted: they are
     the person's words, said before vesper's voice began (2026-10-16: "vesper ... open excel"
-    with a breath between lost "open excel" to the "Yes?")."""
+    with a breath between lost "open excel" to the "Yes?").
 
-    def __init__(self, frames: Iterable[Any], muted: Callable[[], bool]) -> None:
+    With ``barge`` (feature 4), a block heard while vesper speaks goes to it instead of being
+    dropped; when the owner interrupts, ``on_barge`` stops vesper, what the microphone recorded
+    meanwhile is drained (vesper's voice is in it), and the next blocks are heard."""
+
+    def __init__(self, frames: Iterable[Any], muted: Callable[[], bool], *,
+                 barge: BargeIn | None = None,
+                 on_barge: Callable[[str], None] | None = None) -> None:  # fmt: skip
         import collections
 
         self._source = frames
@@ -589,6 +846,9 @@ class _Frames:
         self._muted = muted
         self._kept: collections.deque[Any] = collections.deque()
         self.ended = False
+        self.barge = barge
+        self.on_barge = on_barge
+        self._heard_until = 0.0  # after an interruption, vesper's echo tail is not muted
 
     def __iter__(self) -> Iterator[Any]:
         return self
@@ -606,10 +866,28 @@ class _Frames:
         if self._kept:
             return self._kept.popleft()
         for frame in self._frames:
-            if not self._muted():
+            if time.monotonic() < self._heard_until or not self._muted():
                 return frame
+            if self.barge is not None:
+                rest = self.barge.feed(frame)
+                if rest is not None and self.on_barge is not None:
+                    self.on_barge(rest)
+                    drain = getattr(self._source, "drain", None)
+                    if callable(drain):
+                        drain()  # recorded while vesper still spoke: its own voice, dropped
+                    # vesper has stopped: what comes next is the owner's, even in the echo tail
+                    self._heard_until = time.monotonic() + ECHO_TAIL_S + 0.5
         self.ended = True
         raise StopIteration
+
+
+def _briefing() -> str:
+    """The day ahead, spoken (2026-10-16, feature 5; until then the counts of ``vesper
+    briefing``): today's events, the reminders due and the unread mail (``core/morning.py``),
+    with vesper's own news since the last briefing when it needs the owner. Marks itself given."""
+    from vesper.core.alarms import give_briefing
+
+    return give_briefing()
 
 
 class Conversation:
@@ -622,12 +900,24 @@ class Conversation:
         clock: Callable[[], float] = time.monotonic, mute_while_speaking: bool = True,
         on_heard: Callable[[str, float], None] | None = None, spotting: bool = True,
         end_silence_ms: int = END_SILENCE_MS, hold_ms: int = HOLD_MS,
+        owner: Any = None, on_not_owner: Callable[[Any], None] | None = None,
+        barge: BargeIn | None = None, briefing: Callable[[], str] | None = None,
     ) -> None:  # fmt: skip
+        # "brief me": the day (core/alarms.give_briefing, with the front door's trace writer);
+        # None reads it the same way without a row.
+        self.briefing = briefing
+        # The owner's voiceprint (core/speaker_id.OwnerCheck; None: not enrolled or off): a
+        # phrase that opens with the wake word must also be the owner's voice (2026-10-16).
+        self.owner = owner
+        self.on_not_owner = on_not_owner
+        self._owner_verdict: Any = None  # the last wake's check, for the request it woke
+        self.barge = barge  # interrupting vesper while it speaks (feature 4); None: off
+        self.interruptions = 0
         self.spotting = spotting
         self.end_silence_ms = end_silence_ms
         self.hold_ms = hold_ms  # 0: words that end unfinished are handed on at once
         muted = speech.busy if mute_while_speaking else (lambda: False)
-        self.frames = _Frames(frames, muted)
+        self.frames = _Frames(frames, muted, barge=barge, on_barge=self._barged)
         self.wake = wake
         self.transcriber = transcriber
         self.speech = speech
@@ -788,16 +1078,34 @@ class Conversation:
 
     def _opens_with_wake_word(self, burst: list[Any]) -> tuple[str | None, Any]:
         """The first ``HEAD_MS`` of a phrase heard without vesper's vocabulary: (what follows the
-        wake word, "" for the wake word alone, or None when the phrase does not open with it;
-        the transcription)."""
+        wake word, "" for the wake word alone, or None when the phrase does not open with it, or
+        when the owner has enrolled and it is not their voice; the transcription)."""
         import numpy as np
 
         from vesper.core.voice import after_wake_word
 
         head = burst[: max(1, HEAD_MS // FRAME_MS)]
         audio = np.concatenate([np.asarray(f, dtype=np.int16) for f in head])
-        heard = self.transcriber.transcribe(audio.astype(np.float32) / 32768.0, prompt=False)
-        return after_wake_word(heard.text), heard
+        samples = audio.astype(np.float32) / 32768.0
+        heard = self.transcriber.transcribe(samples, prompt=False)
+        found = after_wake_word(heard.text)
+        if found is not None and self.owner is not None:
+            verdict = self.owner.wake(samples)
+            if not verdict.accepted:
+                if self.on_not_owner is not None:
+                    self.on_not_owner(verdict)
+                return None, heard  # another voice said it: not for vesper, dropped here
+            self._owner_verdict = verdict
+        return found, heard
+
+    def _barged(self, rest: str) -> None:
+        """The owner interrupted while vesper spoke (feature 4): it stops at once, mid-sentence,
+        drops what it still had to say, and listens for what they say next."""
+        self.speech.stop_now()
+        self.interruptions += 1
+        self.awake = True
+        self.last_heard = self.clock()
+        self.show("listening", "")
 
     def _woken(self, request: str, confidence: float, cut: Any = None) -> None:
         if not request:
@@ -853,11 +1161,14 @@ class Conversation:
         elif control == "status":
             self.speech.say(runner.status())
         elif control == "briefing":
-            self.speech.say(self._briefing())
+            self.speech.say((self.briefing or _briefing)())
         else:
             busy = bool(runner.active())
-            runner.submit(text, unsure=confidence < READ_BACK_BELOW,
-                          heard=cut.as_trace_detail() if cut is not None else None)  # fmt: skip
+            heard = cut.as_trace_detail() if cut is not None else None
+            if self._owner_verdict is not None:  # the wake that began this: whose voice, numbers
+                heard = {**(heard or {}), "owner": self._owner_verdict.as_detail()}
+                self._owner_verdict = None
+            runner.submit(text, unsure=confidence < READ_BACK_BELOW, heard=heard)
             self.speech.say("On it, alongside the rest." if busy else "On it.")
 
     @staticmethod
@@ -865,14 +1176,3 @@ class Conversation:
         if len(tasks) > 1:
             return f"{len(tasks)} tasks"
         return f"'{tasks[0].words}'" if tasks else "it"
-
-    @staticmethod
-    def _briefing() -> str:
-        """What happened since the last briefing (or the last day), spoken aloud. Counts
-        only, the same stores ``vesper briefing`` reads; marks itself given either way."""
-        from vesper.cli import briefing as briefing_cli
-
-        since = briefing_cli.last_briefing() or (time.time() - briefing_cli.DEFAULT_LOOKBACK_S)
-        report = briefing_cli.gather(since)
-        briefing_cli.mark_given()
-        return briefing_cli.render(report, spoken=True)

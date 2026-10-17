@@ -168,6 +168,13 @@ class VoiceHost:
             self._microphone.close()
         self.listening = False
 
+    def _brief(self) -> str:
+        """The day for "brief me" (core/alarms.give_briefing), traced by the tray's writer."""
+        from vesper.core.alarms import give_briefing
+
+        session = getattr(self.runner, "session", None)
+        return give_briefing(getattr(session, "writer", None), entry_point="voice")
+
     def _listen(self) -> None:
         """The conversation, as ``vesper voice`` (core/conversation.py): "hey vesper" once,
         then request after request. Until the 2026-10-03 review the tray still used the first
@@ -175,24 +182,32 @@ class VoiceHost:
         thread (it owns the session), so one task worker, and the split is by rules only."""
         import contextlib
 
-        from vesper.cli.voice import Microphone
+        from vesper.cli.voice import Microphone, _interruption, _reference_push
         from vesper.core import conversation as talk
-        from vesper.core import speech, voice
+        from vesper.core import speaker_id, speech, voice, voices
         from vesper.core.multitask import split
 
         speaker = speaking = tasks = None
         try:
             wake, transcriber = voice.WakeWord(), speech.Transcriber()
-            speaker, self._microphone = speech.Speaker(), Microphone()
+            owner, _ = speaker_id.load_check(voice=voices.chosen())  # None: not enrolled or off
+            barge, canceller = _interruption(owner, wake, transcriber)  # off unless switched on
+            tap = _reference_push() if barge is not None else None
+            speaker, self._microphone = voices.open_speaker(tap=tap), Microphone(echo=canceller)
             speaking = self._speaking = talk.SpeechQueue(speaker)
             box = talk.QuestionBox(speaking.say_and_wait)
 
             def run_step(session: Any, step: str, task: Any) -> Any:
-                return self.runner.run_and_wait(
-                    step, entry_point="voice", sink=lambda _: None,
-                    confirm=talk.ConversationConfirm(box, step, heard_checked=task.unsure),
-                    chooser=talk.ConversationChooser(box),
-                )  # fmt: skip
+                stream = talk.SpokenStream(speaking.say)  # an answer, said as it is written
+                try:
+                    return self.runner.run_and_wait(
+                        step, entry_point="voice", sink=lambda _: None,
+                        confirm=talk.ConversationConfirm(box, step, heard_checked=task.unsure),
+                        chooser=talk.ConversationChooser(box), on_text=stream.feed,
+                    )  # fmt: skip
+                finally:
+                    stream.finish()
+                    task.streamed = stream.said
 
             tasks = talk.TaskRunner(
                 lambda: contextlib.nullcontext(None), run_step, say=speaking.say,
@@ -200,7 +215,8 @@ class VoiceHost:
                 ask_yes_no=box.ask_yes_no, workers=1,
             ).start()  # fmt: skip
             chat = talk.Conversation(self._microphone, wake=wake, transcriber=transcriber,
-                                     speech=speaking, runner=tasks, box=box)  # fmt: skip
+                                     speech=speaking, runner=tasks, box=box, owner=owner,
+                                     barge=barge, briefing=self._brief)  # fmt: skip
             self.notify("vesper is listening", 'Say "hey vesper" once, then keep talking.')
             chat.run(should_stop=self._stop.is_set)
         except Exception as error:  # noqa: BLE001 - said in a notification, the tray lives on
@@ -245,17 +261,16 @@ def _opening_briefing() -> None:
 
 
 # ------------------------------------------------------------------ the process
-def _reminder_alarm(runner: Any, voice: Any) -> Any:
-    """Reminders said when they fall due while the tray runs (core/alarms.py)."""
-    from vesper.core.alarms import say_once, start_reminder_alarm
+def _alarms(runner: Any, voice: Any) -> list[Any]:
+    """Reminders when due, the morning briefing and calendar alerts while the tray runs
+    (core/alarms.py): in the conversation's voice while it listens, else Windows' once."""
+    from vesper.core.alarms import say_once, start_alarms
 
-    try:
-        return start_reminder_alarm(
-            runner.session.writer, say=voice.announce if voice is not None else say_once
-        )
-    except Exception as error:  # noqa: BLE001 - the tray runs without it, and says so
-        print(f"(reminders will not be said when due: {type(error).__name__})", file=sys.stderr)
-        return None
+    say = voice.announce if voice is not None else say_once
+    running, problems = start_alarms(runner.session.writer, say=say)
+    for problem in problems:
+        print(f"({problem})", file=sys.stderr)
+    return running
 
 
 def run_tray() -> int:
@@ -349,11 +364,11 @@ def run_tray() -> int:
     for keys, why in hotkeys.refused.items():
         print(f"  hotkey {keys}: {why}")
     _opening_briefing()
-    alarm = _reminder_alarm(runner, voice)
+    alarms = _alarms(runner, voice)
     try:
         root.mainloop()
     finally:
-        if alarm is not None:
+        for alarm in alarms:
             alarm.stop()
         if voice is not None:
             voice.stop()

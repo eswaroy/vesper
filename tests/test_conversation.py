@@ -199,20 +199,24 @@ def test_wait_holds_after_the_current_step_and_continue_releases_it():
     assert task.state == "done"
 
 
-def test_briefing_is_spoken_and_marks_itself_given(monkeypatch):
-    """The dispatch itself; `vesper briefing`'s own tests cover what gets said."""
+def test_briefing_says_the_front_doors_briefing():
+    """The dispatch itself; tests/test_morning.py covers what the day's briefing says."""
+    chat, _, _, speaker, _ = make(briefing=lambda: "Good morning. Your calendar is clear today.")
+    chat.handle("give me a briefing")
+    assert speaker.said == ["Good morning. Your calendar is clear today."]
+
+
+def test_briefing_without_a_front_door_gives_the_day_and_marks_it_given():
+    """With no front door's own (no trace writer), the day is read the same way (2026-10-16:
+    the day ahead, no longer only the counts of `vesper briefing`)."""
     from vesper.cli import briefing as briefing_cli
 
-    marked = []
-    monkeypatch.setattr(briefing_cli, "last_briefing", lambda: 1_000.0)
-    monkeypatch.setattr(briefing_cli, "gather", lambda since: briefing_cli.Briefing(since=since))
-    monkeypatch.setattr(briefing_cli, "mark_given", lambda: marked.append(True))
-
+    assert briefing_cli.last_briefing() is None
     chat, _, _, speaker, _ = make()
-    chat.handle("give me a briefing")
-    expected = briefing_cli.render(briefing_cli.Briefing(since=1_000.0), spoken=True)
-    assert speaker.said == [expected]
-    assert marked == [True]
+    chat.handle("brief me")
+    (said,) = speaker.said
+    assert said.startswith("Good ") and "couldn't check your calendar or mail" in said
+    assert briefing_cli.last_briefing() is not None
 
 
 def test_cancel_drops_the_rest_of_the_task():

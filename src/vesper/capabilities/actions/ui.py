@@ -15,6 +15,7 @@ so CONFIRM in the spec (an APP_STATE capability may never be AUTO): typed at the
 asks first, and spoken it is read back and asked about ("Go ahead?"), like every spoken action.
 """
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -27,16 +28,58 @@ APPLY_WAIT_S = 8.0
 
 @dataclass(frozen=True, slots=True)
 class UiChange:
-    """What the gate shows. ``operation`` marks it as a change to an application, not a file."""
+    """What the gate shows. ``operation`` marks it as a change to an application, not a file.
+    ``irreversible`` says why this step cannot be taken back (it may publish or send): the gate
+    then always asks, and nothing pre-approves it (``publishing``)."""
 
     operation: str  # "click" | "type" | "new_document"
     text: str  # in words, exactly as it will be done
+    irreversible: str = ""
 
     def describe(self) -> str:
         return self.text
 
     def as_dict(self) -> dict[str, str]:
-        return {"operation": self.operation, "target": self.text}
+        found = {"operation": self.operation, "target": self.text}
+        if self.irreversible:
+            found["irreversible"] = "may publish or send"
+        return found
+
+
+# Never auto-post (2026-10-16, feature 7; the owner: browser actions "always confirmed, never
+# auto-post"). A press on a control whose name publishes, sends or pays, and Enter after typing
+# in a browser or a chat application (where Enter sends what was typed), cannot be taken back:
+# the gate makes them IRREVERSIBLE, so they are always asked, never covered by --yes or a
+# trigger, and never confirmed by voice (the Bluesky rule: a public post is never pre-approved).
+_PUBLISHING = re.compile(
+    r"^(?:post|send|publish|tweet|retweet|repost|reply|comment|share|submit|upload|buy|pay"
+    r"|purchase|checkout|check\s+out|donate|subscribe|place\s+(?:your\s+)?order"
+    r"|confirm\s+(?:order|purchase|payment|and\s+pay)|complete\s+(?:order|purchase))\b",
+    re.IGNORECASE,
+)
+_SENDS_ON_ENTER = frozenset({
+    "chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "teams.exe",
+    "ms-teams.exe", "slack.exe", "discord.exe", "whatsapp.exe", "telegram.exe", "signal.exe",
+    "outlook.exe", "olk.exe", "thunderbird.exe", "skype.exe", "zoom.exe",
+})  # fmt: skip
+
+
+def publishing(steps: list[dict[str, Any]], exe: str) -> list[str]:
+    """For each step, why it may publish or send ("" when it does not)."""
+    reasons, typed = [], False
+    for step in steps:
+        why = ""
+        if step["op"] == "click":
+            name = " ".join(str(step.get("target", "")).split())
+            if _PUBLISHING.match(name):
+                why = f"pressing '{name}' may publish or send, and that cannot be taken back"
+        elif step["op"] == "type":
+            typed = True
+        elif step["op"] == "key" and step.get("key") == "enter" and typed:
+            if exe in _SENDS_ON_ENTER:
+                why = "pressing Enter after typing here may send it, and that cannot be taken back"
+        reasons.append(why)
+    return reasons
 
 
 @dataclass(slots=True)
@@ -77,8 +120,9 @@ class ClickAction:
         plan = UiPlan(params={"target": target, "app": app}, window=window)
         if _minimized(window):
             plan.found = target
+            why = publishing([{"op": "click", "target": target}], window.exe)[0]
             plan.changes.append(UiChange("click", f"bring {window.describe()} to the front and "
-                                                  f"click '{target}'"))  # fmt: skip
+                                                  f"click '{target}'", why))  # fmt: skip
             return plan
         try:
             control, _ = desktop.find_control(window, target)
@@ -86,8 +130,9 @@ class ClickAction:
             raise PlanError(str(error)) from None
         plan.found = control.name
         kind = f" ({control.kind.lower()})" if control.kind else ""
+        why = publishing([{"op": "click", "target": control.name}], window.exe)[0]
         plan.changes.append(
-            UiChange("click", f"click '{control.name}'{kind} in {window.describe()}")
+            UiChange("click", f"click '{control.name}'{kind} in {window.describe()}", why)
         )
         return plan
 
@@ -201,8 +246,10 @@ class ActAction:
                 raise PlanError(str(error)) from None
         where = found.describe()
         changes = [
-            UiChange(step["op"], text)
-            for step, text in zip(steps, describe_steps(steps, where), strict=True)
+            UiChange(step["op"], text, why)
+            for step, text, why in zip(
+                steps, describe_steps(steps, where), publishing(steps, found.exe), strict=True
+            )
         ]
         if _minimized(found):
             changes.insert(0, UiChange("click", f"bring {where} to the front"))

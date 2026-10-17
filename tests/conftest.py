@@ -76,6 +76,25 @@ def never_the_owners_voice_settings(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_a_real_voice(monkeypatch, tmp_path):
+    """No test plays sound, loads a neural voice or reads the owner's voice files
+    (core/voices.py): the audio device refuses, the model folder is scratch, and no engine is
+    left loaded from one test to the next. A test passes its own fakes."""
+    from vesper.core import speaker_id, voices
+
+    def refused(*args, **kwargs):
+        raise AssertionError("tests never play sound: pass a fake stream or player")
+
+    monkeypatch.setattr(voices, "_output_stream", refused)
+    monkeypatch.setattr(voices, "models_dir", lambda: tmp_path / "tools-models")
+    monkeypatch.setattr(voices, "_ENGINES", {})
+    # The owner's voiceprint and the store's key are theirs (core/speaker_id.py, 2026-10-16).
+    monkeypatch.setattr(speaker_id, "models_dir", lambda: tmp_path / "tools-models")
+    monkeypatch.setattr(speaker_id, "path", lambda: tmp_path / "voice" / "voiceprint.json")
+    monkeypatch.setattr(speaker_id, "store_key", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_conversations(monkeypatch, tmp_path):
     """The owner's past-conversations index (memory/corpus/conversations.py) holds their private
     history: no test may open it. Every test sees a scratch path, absent unless it builds one."""
@@ -144,9 +163,26 @@ def never_the_owners_conversation_memory_setting(monkeypatch, tmp_path):
 def never_the_owners_alert_setting(monkeypatch, tmp_path):
     """Whether reminders are said when due is the owner's setting (core/alarms.py,
     data/reminders/alerts.json): a test sees the defaults, and changing them writes scratch."""
-    from vesper.core import alarms
+    from vesper.core import alarms, morning
 
     monkeypatch.setattr(alarms, "settings_path", lambda: tmp_path / "alerts.json")
+    # The morning briefing's switch and each day's claim (data/briefing/) are the owner's too,
+    # and its day is read from the owner's Google account and reminders: a test passes its own.
+    monkeypatch.setattr(alarms, "morning_path", lambda: tmp_path / "briefing" / "morning.json")
+    # Calendar alerts' switch and claims (data/google/) likewise (feature 6).
+    monkeypatch.setattr(alarms, "calendar_path",
+                        lambda: tmp_path / "google" / "calendar-alerts.json")  # fmt: skip
+
+    def refused():
+        raise AssertionError("tests never read the owner's Google account: pass a session")
+
+    monkeypatch.setattr(morning, "_google_session", refused)
+    monkeypatch.setattr(morning, "_reminder_store", lambda: None)
+    monkeypatch.setattr(morning, "_briefing_report", lambda since: refused())
+    # When a briefing was last given (cli/briefing.py, data/briefing/last.json): the owner's.
+    from vesper.cli import briefing
+
+    monkeypatch.setattr(briefing, "_state_path", lambda: tmp_path / "briefing" / "last.json")
 
 
 @pytest.fixture(autouse=True)
