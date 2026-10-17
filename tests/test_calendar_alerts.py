@@ -341,7 +341,7 @@ def test_the_front_doors_start_it_and_one_that_cannot_start_stops_nothing(monkey
         return start
 
     names = ("start_reminder_alarm", "start_morning_alarm", "start_calendar_alarm",
-             "start_kaggle_alarm")  # fmt: skip
+             "start_kaggle_alarm", "start_github_alarm")  # fmt: skip
     for name in names:
         monkeypatch.setattr(alarms, name, starter(name))
     say, page = (lambda text: None), (lambda message: None)
@@ -354,5 +354,6 @@ def test_the_front_doors_start_it_and_one_that_cannot_start_stops_nothing(monkey
 
     monkeypatch.setattr(alarms, "start_calendar_alarm", broken)
     running, problems = alarms.start_alarms(writer, say=say)
-    assert running == ["start_reminder_alarm", "start_morning_alarm", "start_kaggle_alarm"]
+    assert running == ["start_reminder_alarm", "start_morning_alarm", "start_kaggle_alarm",
+                       "start_github_alarm"]  # fmt: skip
     assert problems == ["calendar alerts will not be given: OSError"]

@@ -225,7 +225,12 @@
 # boundaries (neg-234..237: a question about keeping up, following a person, tracking something
 # else, "what's new" without the radar's words). All fresh, none a spec's example. Not
 # like-for-like with 44.
-version: 45
+# Version 46 (2026-10-17, branch engineer-features): GitHub, read only (feature 4 of
+# documents/engineer-features.md). Eight dispatch entries (cis-01..02 CI, ghw-01 a run watched,
+# ghp-01..02 pull requests, ghn-01..02 release notes, rss-01 the key scan) and five boundaries
+# (neg-238..242: how to set up CI, a merge and a CI re-run (writes are not built), a pull request
+# to review, a changelog to write). All fresh, none a spec's example. Not like-for-like with 45.
+version: 46
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -309,6 +314,11 @@ capabilities_at_time_of_writing:
   - research.follow  # added in version 45
   - research.unfollow  # added in version 45
   - research.topics  # added in version 45
+  - gh.ci_status  # added in version 46
+  - gh.ci_watch  # added in version 46
+  - gh.pull_requests  # added in version 46
+  - gh.release_notes  # added in version 46
+  - repo.secrets_scan  # added in version 46
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -3329,3 +3339,76 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: engineer-features
     note: "What's new without the radar's words (my topics, my field, the repos I watch) is never the digest."
+
+  # ---------------------------------------------------------------- GitHub, read only (version 46)
+  - id: cis-01
+    request: "is the ci green for ggml-org/llama.cpp"
+    expect: {verdict: dispatch, capability: gh.ci_status}
+    provenance: engineer-features
+    note: "CI named, a state asked (core/ghwords.ci_asked); the repository as owner/name."
+
+  - id: cis-02
+    request: "did my checks fail on astral-sh/ruff"
+    expect: {verdict: dispatch, capability: gh.ci_status}
+    provenance: engineer-features
+
+  - id: ghw-01
+    request: "let me know when the ci on astral-sh/ruff finishes"
+    expect: {verdict: dispatch, capability: gh.ci_watch}
+    provenance: engineer-features
+
+  - id: ghp-01
+    request: "list open pull requests for astral-sh/uv"
+    expect: {verdict: dispatch, capability: gh.pull_requests}
+    provenance: engineer-features
+
+  - id: ghp-02
+    request: "are there any pull requests waiting for my review"
+    expect: {verdict: dispatch, capability: gh.pull_requests}
+    provenance: engineer-features
+
+  - id: ghn-01
+    request: "show me the release notes of astral-sh/uv"
+    expect: {verdict: dispatch, capability: gh.release_notes}
+    provenance: engineer-features
+
+  - id: ghn-02
+    request: "what changed in pallets/flask 3.1.0"
+    expect: {verdict: dispatch, capability: gh.release_notes}
+    provenance: engineer-features
+
+  - id: rss-01
+    request: "audit C:/Users for committed api keys"
+    expect: {verdict: dispatch, capability: repo.secrets_scan}
+    provenance: engineer-features
+    note: "Found, never shown: a place and a kind per finding (core/reposcan.py)."
+
+  - id: neg-238
+    request: "how do I set up ci for a python project"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A how-to about CI asks for an answer, never a repository's runs."
+
+  - id: neg-239
+    request: "merge pull request 12 on astral-sh/uv"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "GitHub is read only: a merge is not built (it would always ask)."
+
+  - id: neg-240
+    request: "rerun the failed ci job on astral-sh/ruff"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "A re-run writes to GitHub: not built."
+
+  - id: neg-241
+    request: "check my pull request for typos"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Reading one pull request over is a review, never a listing (it had dispatched gh.pull_requests at 0.804)."
+
+  - id: neg-242
+    request: "write a changelog for my release"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A changelog to write is text asked for, never a release's notes read."

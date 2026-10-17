@@ -464,6 +464,9 @@ def test_wake_reply_and_results_are_spoken_from_what_was_found():
     assert spoken_result(result) == ("I found 10. The first is Attention Is All You Need, then "
                                      "Reformer, and Longformer.")  # fmt: skip
     assert spoken_result({"count": 0, "results": []}) == "I found nothing for that."
+    # one result said alone (2026-10-17: the second title was read before the check, IndexError)
+    assert spoken_result({"count": 1, "results": [{"title": "Reformer"}]}) == (
+        "I found 1. The first is Reformer.")  # fmt: skip
     assert spoken_result({"done": [{"action": "click", "target": "Insert"}]}) == (
         "Done: I clicked Insert.")  # fmt: skip
     said = spoken_reply(SimpleNamespace(status="no_capability", execution=None,

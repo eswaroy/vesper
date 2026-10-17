@@ -93,6 +93,12 @@ HINTS: dict[str, str] = {
     "unfollow_in_request": (
         'what to stop following: "stop following papers on speculative decoding"'
     ),
+    # gh.* and repo.secrets_scan (2026-10-17)
+    "ci_in_request": 'that it is CI and which repository: "is CI passing on pallets/flask"',
+    "ci_watch_in_request": 'the run to watch: "tell me when CI finishes on pallets/flask"',
+    "prs_in_request": 'that you want them listed: "open pull requests on pallets/flask"',
+    "notes_in_request": 'the repository: "release notes for vllm-project/vllm"',
+    "scan_in_request": 'the folder and what to look for: "scan D:\\code\\app for leaked keys"',
 }
 
 # The subject a capability family is about, as a denial would name it ("I cannot send emails
@@ -112,6 +118,8 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "browser": r"\b(?:browsers?|chrome|firefox|web\s*pages?|websites?|youtube)\b",
         "kaggle": r"\b(?:kaggle|training\s+runs?|gpu\s+(?:quota|time|hours))\b",
         "code": r"\b(?:coding\s+agents?|claude\s+code|codex)\b",
+        "repo": r"\b(?:(?:leaked|committed|hard-?coded)\s+(?:keys|secrets|passwords|tokens)"
+        r"|secrets?\s+scan\w*)\b",  # fmt: skip
         "research": r"\b(?:research\s+(?:topics?|radar|digest|updates?)|(?:follow|track)\w*\s+"
         r"(?:new\s+)?(?:papers?|research)|new\s+releases?)\b",  # fmt: skip
         "app": r"\b(?:apps?|applications?)\b",

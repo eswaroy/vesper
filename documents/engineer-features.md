@@ -11,8 +11,8 @@ need to work perfectly (they should not create any problem between features)".
 | 1 | Training runs on Kaggle | built (section 1) |
 | 3 | Hand coding work to coding agents | built (section 3) |
 | 2 | Research radar | built (section 2) |
-| 4 | GitHub watcher | next |
-| 6 | MCP in both directions | to come |
+| 4 | GitHub watcher | built (section 4) |
+| 6 | MCP in both directions | next |
 | 7 | Project memory | to come |
 | 5 | Evaluation for the owner's LLM apps | to come |
 | 8 | Dataset and model toolbox | to come |
@@ -456,3 +456,105 @@ Every live run listed 15 papers and 2 releases, with no source failing. arXiv ti
 - `arxiv.search` newest first, and its query without the recency words;
 - the slice's numbers;
 - the command.
+
+---
+
+## 4. GitHub, read only (`gh.ci_status`, `gh.ci_watch`, `gh.pull_requests`, `gh.release_notes`, `repo.secrets_scan`)
+
+### 4.1 What it does
+
+| Capability | Class | Asked as | What happens |
+|---|---|---|---|
+| `gh.ci_status` | TOOL, NETWORK | "is CI passing on huggingface/transformers", "why did CI fail on D:\code\app" | the latest GitHub Actions runs and, when the latest failed, its failed jobs with their first failing step |
+| `gh.ci_watch` | TOOL, NETWORK | "tell me when CI finishes on pallets/flask" | the run going now is kept, and its end is said once, with the failed jobs |
+| `gh.pull_requests` | TOOL, NETWORK | "open pull requests on pallets/flask", "what's waiting for my review" | a repository's open pull requests; with a token, the ones waiting for the owner's review, or the ones they opened |
+| `gh.release_notes` | TOOL, NETWORK | "release notes for vllm-project/vllm", "what changed in pallets/flask 3.1.0" | the release named by its version (with and without the "v"), else the latest, cut at 6,000 characters |
+| `repo.secrets_scan` | TOOL, FILESYSTEM_READ | "scan D:\code\app for leaked keys" | where a local repository's tracked files seem to hold keys or passwords: the place and the kind, never the value |
+
+**The words** (`core/ghwords.py`, rules):
+
+- **CI** needs CI named ("CI", "checks", "GitHub Actions", "workflow", "pipeline") and a state asked. "The build" or "the tests" count only with a repository said: "is the build of the deck done" is not CI.
+- **A watch** is "tell me when / notify me when ... finishes".
+- **A listing of pull requests** is never "how do I open a pull request", "create a PR", "review my pull request" or "check my PR for typos" (a review, which had dispatched the listing at 0.804).
+- **Release notes** are never "write release notes".
+- **The scan** needs scan, audit or check plus keys, and leaves "search ... for password" to `fs.search`.
+- **A branch** is read only from "branch main" or "the dev branch", never from "on main" alone (owner/name follows "on" as often).
+
+`vesper github` says whether a token is stored (by name, never the value) and lists the watched runs; `vesper github alerts [on|off] [--voice on|off]`.
+
+### 4.2 How it talks to GitHub, and what leaves
+
+- **GitHub's REST API**, one JSON GET per call through `web.request_json`:
+  - the address passes the egress gate and the public-host check;
+  - the answer is capped;
+  - **no redirect is ever followed**, so a token never travels to another host. A renamed repository's redirect is said, not followed.
+  - `request_json` gains `shape` (a list, for GitHub's listings); everything else still requires an object.
+- **A token is optional.** `vesper secrets set github_token` takes a fine-grained, read-only token (Actions, Contents, Pull requests). It raises the limit from 60 requests an hour to 5,000, and reaches the owner's private repositories and their review queue. It is revealed only as the Authorization header, and never shown (tested).
+- **Nothing is written to GitHub.** Merges, re-runs and comments are not built (neg-239, neg-240): each would be its own action that always asks.
+- **Job logs are not read.** GitHub hands them as signed storage addresses, which vesper's egress refuses everywhere but Hugging Face's CDN.
+- **Which repository:** owner/name as written, or a local folder whose `origin` is on github.com (https or ssh), read with the project's git. The address itself is never kept or shown, and neither found is a question, never a guess.
+- **What leaves:** the owner/name and the run, pull request or release asked about. For the review queue, a search that names "@me", with the token.
+- **What comes back** (titles, job names, notes) is untrusted text: shown, never run, never sent to a model.
+
+### 4.3 The CI alarm
+
+`gh.ci_watch` keeps the run going now in `data/github/watches.sqlite` (`memory/ciwatch.py`, encrypted with the trace store's key when it is). `core/alarms.GitHubCiAlarm` runs in `vesper ui`, tray and voice, through `start_alarms`. It:
+
+- asks GitHub about each watched run every two minutes while it goes, and nothing otherwise;
+- says the end once (one conditional UPDATE: two front doors never both say it), with the failed jobs, by notification, voice and a page notice;
+- never says a repository or workflow that the egress gate rates above NORMAL ("A CI run you watched passed.");
+- stops by itself after six hours, said once;
+- is on by default (the owner asked for that run) and can be switched off with `vesper github alerts off`;
+- writes one content-free trace row per alert (`maintenance.github_alert`: how the run ended and how many jobs failed).
+
+With no run going, `gh.ci_watch` says so and keeps nothing. Watching the next run before a push has started it is not built: ask once the run has started.
+
+### 4.4 The key scan
+
+`repo.secrets_scan` runs `core/reposcan.py`, the scan `code.delegate` runs before a hand-over. It reads the files git tracks (never what git ignores) with the redactor's own key formats, and counts an assignment only when its value looks like a secret. A finding is "path:line: looks like openai key", never the value; its check runs the redactor over the whole result and fails if anything key-like is in it. Test and example files are marked. It runs in the sandbox, and nothing leaves the machine. On vesper's own repository: 680 files, 0 findings outside tests, 20 in test files.
+
+### 4.5 Measured (on AC)
+
+| What | p50 | p95 / slowest |
+|---|---|---|
+| `gh.ci_status` through the executor, recorded GitHub (runs and the failed run's jobs) | 1.5 ms | 2.6 ms |
+| `gh.pull_requests`, recorded | 1.2 ms | 1.9 ms |
+| `gh.release_notes`, recorded | 1.1 ms | 1.5 ms |
+| `gh.ci_watch`, recorded (the store's write included) | 3.9 ms | 5.5 ms |
+| `gh.ci_status` live, a public repository, no token (3 runs) | 419 ms | 906 ms |
+| `gh.release_notes` live (3) | 417 ms | 670 ms |
+| `gh.pull_requests` live (3) | 477 ms | 878 ms |
+| `repo.secrets_scan` on vesper's repository, through the sandbox (5) | 666 ms | 731 ms |
+| The CI alarm's look with no watch (GitHub asked 0 times) | < 0.1 ms | < 0.1 ms |
+
+**Routing (golden set v46):** eight dispatch entries (cis, ghw, ghp, ghn, rss) and five boundaries (neg-238..242): 503 entries, routing 92.8%, false dispatch 0.0%, 0 wrong. Replay of the owner's last 30 days (counts only): 0 of 475 decisions change.
+
+### 4.6 Found and fixed on the way
+
+- **`voice.spoken_result`** read a result's second title before checking there was one. Any search with exactly one result, said aloud, raised an IndexError (since the voice work). It is now said alone, with a regression test.
+
+### 4.7 Open
+
+- **The owner's token** (optional): `vesper secrets set github_token`.
+- **Writes** (merge, re-run, comment) are not built. Each would be an action that always asks.
+- **Job logs** need a decision on GitHub's signed storage addresses, as Hugging Face's CDN had.
+
+### 4.8 Tests
+
+`tests/test_github.py` (54) covers:
+
+- the readers: CI or a watch, a listing never making one, release notes and their version, the scan, the branch;
+- a folder's origin: https and ssh, not GitHub, not a repository;
+- CI: the latest run and why it failed, a token as a header never shown, refusals with what to do, a redirect never followed, no runs;
+- a watch, once;
+- the alarm:
+  - an end said once with the failed jobs;
+  - a content-free row;
+  - a second front door saying nothing;
+  - nothing read without a watch or when switched off;
+  - a watch that stops by itself;
+  - a private name never said;
+- pull requests: a repository's, and the review queue and your own needing a token;
+- release notes: by version or the latest, long notes cut;
+- the scan: where never what, needing a repository;
+- the checks, forget, the command, a JSON list read only when asked for, the specs, the voice.
