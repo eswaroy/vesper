@@ -1,0 +1,67 @@
+# research.topics — what the owner follows on the research radar: topics and repositories, and
+# when the last digest was given (2026-10-17, feature 2 of the engineer features;
+# documents/engineer-features.md section 2). vesper's own store only; nothing is fetched.
+# Handler: capabilities/tools/research.py.
+id: research.topics
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: List the research topics I follow and the repositories whose releases I watch
+  needs: [asked]
+  examples:
+    - what research topics do I follow
+    - which repos am I watching for releases
+    - show my research topics
+    - what's on my research radar
+  anti_examples:
+    - what's new on my research topics
+    - what are my reminders
+    - follow papers on diffusion
+    - what are my triggers
+    - list my github repositories
+  triggers:
+    - regex: '(?i)\b(?:what|which)\s+(?:research\s+)?(?:topics|repos|repositories|libraries)\s+(?:am\s+i|do\s+i)\s+(?:following|follow|watching|watch|tracking|track)\b'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: research_topics_in_request}
+
+output_schema:
+  type: object
+  required: [following, count]
+  properties:
+    following: {type: array, display: statements}
+    count: {type: integer}
+    last_digest: {type: string}
+    said: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL  # nothing leaves the machine
+
+# Measured 2026-10-17 on AC through the Executor (handler and checks), 30 runs, 30 followed:
+# p50 5.3 ms, p95 6.5 ms (documents/engineer-features.md 2.5).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 5
+  latency_ms_p95: 7
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - research_topics_hold
+
+smoke_test:
+  skip: it reads only the owner's own followed topics, which differ on every machine; research_topics_hold re-reads the store on every run, and tests use scratch stores
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.research:topics
+  sandbox: false  # opens vesper's own store with the trace store's key
+  timeout_s: 30

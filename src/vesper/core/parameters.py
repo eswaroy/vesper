@@ -207,6 +207,8 @@ def named_in_request(
         from vesper.core import agentwords
 
         return agentwords.task(text) is not None
+    if source in RESEARCH_VALUES:  # research.follow/.unfollow: papers, research or releases
+        return _research_value(source, text) is not None
     if source == "browser_query_in_request":  # browser.search: a search in the browser
         from vesper.core import browserwords
 
@@ -336,6 +338,14 @@ def _value_for(
         found = agentwords.task(text)
         if found is None:
             return None, "", f"the request names no coding agent and no work for it ({name})"
+        return found, f"{name}: {found!r}", ""
+
+    if source in RESEARCH_VALUES:
+        found = _research_value(source, text)
+        if found is None:
+            if source == "newest_in_request":  # most relevant first, as before 1.2.0
+                return None, "", ""
+            return None, "", RESEARCH_VALUES[source].format(name=name)
         return found, f"{name}: {found!r}", ""
 
     if source == "accelerator_in_request":
@@ -770,6 +780,37 @@ def _agent_apply_asked(text: str) -> str | None:
     return agentwords.apply_asked(text)
 
 
+# ------------------------------------------------ the research radar (2026-10-17)
+# A value source -> what is said when the words hold none ({name}: the parameter).
+RESEARCH_VALUES = {
+    "follow_in_request": "the request does not say which papers or releases to follow ({name})",
+    "unfollow_in_request": "the request does not say what to stop following ({name})",
+    "newest_in_request": "",
+}
+
+
+def _research_value(source: str, text: str) -> str | None:
+    from vesper.core import researchwords
+
+    if source == "follow_in_request":
+        return researchwords.follow(text)
+    if source == "unfollow_in_request":
+        return researchwords.unfollow(text)
+    return researchwords.newest(text)
+
+
+def _research_asked(text: str) -> str | None:
+    from vesper.core import researchwords
+
+    return researchwords.digest_asked(text)
+
+
+def _research_topics_asked(text: str) -> str | None:
+    from vesper.core import researchwords
+
+    return researchwords.topics_asked(text)
+
+
 # ------------------------------------------------ Kaggle (2026-10-16, core/kagglewords.py)
 def _kaggle_run_asked(text: str) -> str | None:
     from vesper.core import kagglewords
@@ -829,6 +870,8 @@ _ASKED_READERS = {
     "kaggle_quota_in_request": _kaggle_quota_asked,  # kaggle.quota: the GPU time left
     "agent_result_in_request": _agent_result_asked,  # code.agent_result: what the agent did
     "agent_apply_in_request": _agent_apply_asked,  # code.apply_agent_changes: take its work
+    "research_asked_in_request": _research_asked,  # research.digest: what is new, followed
+    "research_topics_in_request": _research_topics_asked,  # research.topics: what is followed
 }
 
 
@@ -1363,8 +1406,13 @@ _QUERY_TAIL = re.compile(
     r"|(?:please|for\s+me)\b.*)$|[?.!]+\s*$",
     re.IGNORECASE | re.DOTALL,
 )
+# "the newest papers on X" (2026-10-17): how recent is arxiv.search's order (newest_in_request),
+# never the query; "new" only before the kind of thing, so "new york" stays a query.
 _QUERY_FILLER = re.compile(
-    rf"^(?:(?:the|a|an|some|any|good|popular|best|top|{_PLATFORM})\s+)+", re.IGNORECASE
+    rf"^(?:(?:the|a|an|some|any|good|popular|best|top|latest|newest|recent|most\s+recent"
+    rf"|{_PLATFORM})\s+|new\s+(?=(?:papers?|preprints?|research|work|articles?|models?|repos?"
+    r"|repositories|datasets?|libraries)\b))+",
+    re.IGNORECASE,
 )
 
 

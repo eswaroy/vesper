@@ -219,7 +219,13 @@
 # cdr-01..02 ask what it did, cda-01 takes its changes) and three boundaries (neg-231..233: how to
 # install Claude Code, a fix with no agent named, a question to "claude" that is not code). All
 # fresh, none a spec's example. Not like-for-like with 43.
-version: 44
+# Version 45 (2026-10-17, branch engineer-features): the research radar (feature 2 of
+# documents/engineer-features.md). Ten dispatch entries (rsf-01..03 follow, rsu-01..02 stop,
+# rsd-01..03 the digest, rst-01 the list, ars-01 arxiv.search 1.2.0 newest first) and four
+# boundaries (neg-234..237: a question about keeping up, following a person, tracking something
+# else, "what's new" without the radar's words). All fresh, none a spec's example. Not
+# like-for-like with 44.
+version: 45
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -299,6 +305,10 @@ capabilities_at_time_of_writing:
   - code.delegate  # added in version 44
   - code.agent_result  # added in version 44
   - code.apply_agent_changes  # added in version 44
+  - research.digest  # added in version 45
+  - research.follow  # added in version 45
+  - research.unfollow  # added in version 45
+  - research.topics  # added in version 45
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -3243,3 +3253,79 @@ Hire two engineers.
     expect: {verdict: no_capability, route: wish}
     provenance: engineer-features
     note: "Claude named without code is never a hand-over to the coding agent. vesper has no Claude model (no paid frontier, the owner's decision), so an instruction to ask Claude is one nothing does: the wish list, as a post to another platform is."
+
+  # ---------------------------------------------------------------- the research radar (version 45)
+  - id: rsf-01
+    request: "follow new papers about state space models"
+    expect: {verdict: dispatch, capability: research.follow}
+    provenance: engineer-features
+    note: "Following said with papers (core/researchwords.follow); the topic is what they are about."
+
+  - id: rsf-02
+    request: "watch the releases of ollama/ollama"
+    expect: {verdict: dispatch, capability: research.follow}
+    provenance: engineer-features
+
+  - id: rsf-03
+    request: "keep me updated on research about multimodal agents"
+    expect: {verdict: dispatch, capability: research.follow}
+    provenance: engineer-features
+
+  - id: rsu-01
+    request: "stop tracking papers on graph neural networks"
+    expect: {verdict: dispatch, capability: research.unfollow}
+    provenance: engineer-features
+
+  - id: rsu-02
+    request: "unwatch releases of ollama/ollama"
+    expect: {verdict: dispatch, capability: research.unfollow}
+    provenance: engineer-features
+
+  - id: rsd-01
+    request: "anything new on my research topics this week"
+    expect: {verdict: dispatch, capability: research.digest}
+    provenance: engineer-features
+
+  - id: rsd-02
+    request: "give me the paper digest"
+    expect: {verdict: dispatch, capability: research.digest}
+    provenance: engineer-features
+
+  - id: rsd-03
+    request: "show me what's new in my field"
+    expect: {verdict: dispatch, capability: research.digest}
+    provenance: engineer-features
+
+  - id: rst-01
+    request: "which research topics am I following"
+    expect: {verdict: dispatch, capability: research.topics}
+    provenance: engineer-features
+
+  - id: ars-01
+    request: "search arxiv for the newest papers on state space models"
+    expect: {verdict: dispatch, capability: arxiv.search}
+    provenance: engineer-features
+    note: "arxiv.search 1.2.0: newest first (order: newest), and how recent is never the query."
+
+  - id: neg-234
+    request: "how do I keep up with new machine learning papers"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A question about keeping up asks for an answer, never a follow or a digest."
+
+  - id: neg-235
+    request: "follow my sister on instagram"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Following a person, not papers or releases: nothing vesper does."
+
+  - id: neg-236
+    request: "track my running mileage this week"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+
+  - id: neg-237
+    request: "what's new with the project"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "What's new without the radar's words (my topics, my field, the repos I watch) is never the digest."
