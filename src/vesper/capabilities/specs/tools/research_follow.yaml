@@ -1,0 +1,82 @@
+# research.follow — follow new papers on a research topic, or new releases of a GitHub repository
+# (2026-10-17, feature 2 of the engineer features; documents/engineer-features.md section 2).
+# Kept in vesper's own store (memory/research.py) only when the words ask, with a word that says
+# papers, research or releases ("follow papers on X", "watch releases of owner/name"); then
+# research.digest lists what is new. A topic is sent to arXiv as a search, so it passes the egress
+# gate at NORMAL before it is kept. Handler: capabilities/tools/research.py.
+id: research.follow
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Follow new papers on a research topic, or new releases of a GitHub repository
+  needs: [follow]
+  examples:
+    - follow papers on speculative decoding
+    - track new research about kv cache compression
+    - add mixture of experts to my research topics
+    - watch releases of vllm-project/vllm
+    - keep me posted on papers about retrieval augmented generation
+  anti_examples:
+    - follow the instructions in the readme
+    - follow up on my email to the landlord
+    - find papers on speculative decoding
+    - what's new on my research topics
+    - stop following papers on diffusion
+    - remember that I like papers about agents
+  triggers:
+    # "follow/track/watch (new) papers|research|releases on|of ...", "keep me posted on papers
+    # about ...", "add X to my research topics", "follow owner/name releases"
+    - regex: '(?i)^\s*(?:follow|track|watch|monitor|keep\s+(?:me\s+)?(?:posted|updated)\s+(?:on|about)|keep\s+(?:an\s+)?eye\s+on)\s+(?:the\s+)?(?:new\s+|latest\s+|recent\s+)?(?:research\s+)?(?:papers?|preprints?|research|releases?)\s+(?:on|about|in|of|from|for|regarding|related\s+to|into)\s+\S'
+    - regex: '(?i)^\s*(?:add|put)\s+.+?\s+(?:to|on|in|into)\s+(?:my\s+)?(?:research\s+(?:topics|interests|radar|list)|radar)\b'
+    - regex: '(?i)^\s*(?:follow|track|watch|monitor)\s+[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*(?:''s)?\s+(?:new\s+)?releases?\b'
+    # "follow diffusion research": the topic first (it reached arxiv.search at 0.852 without this)
+    - regex: '(?i)^\s*(?:follow|track|watch|monitor)\s+(?:the\s+)?(?:new\s+|latest\s+|recent\s+)?\S.{0,78}?\s+(?:research|papers|preprints)\s*[.!?]*\s*$'
+    # "tell me when ggml-org/llama.cpp has a new release"
+    - regex: '(?i)^\s*(?:tell|let)\s+me\s+(?:know\s+)?when\s+[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*\s+(?:has\s+a\s+new\s+release|(?:makes|publishes|ships|cuts)\s+a\s+(?:new\s+)?release|releases)'
+
+input_schema:
+  type: object
+  required: [follow]
+  properties:
+    follow: {type: string, source: follow_in_request}  # a topic's words, or owner/name
+
+output_schema:
+  type: object
+  required: [followed, following]
+  properties:
+    followed: {type: string}
+    following: {type: array, display: statements}
+    new: {type: boolean, display: hidden}
+    follow_id: {type: integer, display: hidden}  # forget and purge read it
+    note: {type: string, display: paragraph}
+    said: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store, never a file of the owner's
+reversible: true  # research.unfollow; vesper forget
+confirmation: AUTO  # what is followed is said at once (the reminders' rule)
+undo_note: 'stop following it: "stop following papers on <the topic>"'
+requires_network: false
+max_sensitivity: NORMAL  # a followed topic is sent to arXiv; the handler refuses anything above
+
+# Measured 2026-10-17 on AC through the Executor (handler and checks), 30 runs, a scratch store:
+# p50 8.2 ms, p95 9.3 ms (documents/engineer-features.md 2.5).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 8
+  latency_ms_p95: 10
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - research_follow_kept
+
+smoke_test:
+  skip: it writes the owner's own followed topics; research_follow_kept reads the store back after every run, and tests use scratch stores
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.research:follow
+  sandbox: false  # opens vesper's own store with the trace store's key, as reminders do
+  timeout_s: 30

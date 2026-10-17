@@ -160,9 +160,12 @@ ARXIV_PAUSE_S = 3.0  # arXiv asks programs for at most one request every three s
 
 
 def arxiv_search(
-    query: str, max_results: int = 10, client=None, resolve=None, pause: Any = None
-) -> dict[str, Any]:
-    """Papers on arXiv for ``query``, most relevant first (1.1.0, 2026-10-03).
+    query: str, max_results: int = 10, client=None, resolve=None, pause: Any = None,
+    order: str = "relevance",
+) -> dict[str, Any]:  # fmt: skip
+    """Papers on arXiv for ``query``, most relevant first (1.1.0, 2026-10-03), or the newest
+    first when the words asked for recent work (``order`` "newest", 1.2.0, 2026-10-17: "the
+    latest papers on speculative decoding" had come back most relevant first).
 
     First the words as a phrase in a title or an abstract: a paper named in full is found
     first ("attention is all you need" -> Attention Is All You Need), and a topic's phrase finds
@@ -170,26 +173,37 @@ def arxiv_search(
     seconds) for every word but the ones arXiv ignores. ``matched`` says which it was."""
     import time
 
+    if order not in ("relevance", "newest"):
+        raise PreconditionError(f"{order!r} is not an order: relevance or newest")
+    sort_by = "submittedDate" if order == "newest" else "relevance"
     _check_words(query, "export.arxiv.org")
     words = _words(query)
     phrase = " ".join(words)
-    items, url = _arxiv_feed(f'ti:"{phrase}" OR abs:"{phrase}"', max_results, client, resolve)
+    items, url = _arxiv_feed(f'ti:"{phrase}" OR abs:"{phrase}"', max_results, client, resolve,
+                             sort_by)  # fmt: skip
     matched = "the words as a phrase, in a title or an abstract"
     if not items and len(words) > 1:
         kept = [word for word in words if word.lower() not in _ARXIV_STOPWORDS] or words
         (pause or time.sleep)(ARXIV_PAUSE_S)
         terms = " AND ".join(f"all:{word}" for word in kept)
-        items, url = _arxiv_feed(terms, max_results, client, resolve)
+        items, url = _arxiv_feed(terms, max_results, client, resolve, sort_by)
         matched = "every word: " + " ".join(kept)
+    if order == "newest":
+        matched += ", newest first"
     return _results(query, "arxiv", items, url) | {"matched": matched}
 
 
-def _arxiv_feed(terms: str, max_results: int, client, resolve) -> tuple[list[dict[str, Any]], str]:
-    """One arXiv API request: the papers in its feed, and the address asked."""
+def _arxiv_feed(
+    terms: str, max_results: int, client, resolve, sort_by: str = "relevance",
+    abstracts: bool = False,
+) -> tuple[list[dict[str, Any]], str]:  # fmt: skip
+    """One arXiv API request: the papers in its feed, and the address asked. ``sort_by`` is
+    arXiv's own: "relevance" or "submittedDate" (newest first). ``abstracts`` adds each paper's
+    whole abstract (the research radar reads it; a search result keeps 300 characters)."""
     from lxml import etree
 
     params = {"search_query": terms, "start": 0, "max_results": _limit(max_results),
-              "sortBy": "relevance", "sortOrder": "descending"}  # fmt: skip
+              "sortBy": sort_by, "sortOrder": "descending"}  # fmt: skip
     url = f"{ARXIV}?{urlencode(params)}"
     body = _fetch(url, "application/atom+xml", _atom_only, client, resolve)
     parser = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)
@@ -215,6 +229,8 @@ def _arxiv_feed(terms: str, max_results: int, client, resolve) -> tuple[list[dic
             "published": published,
             "summary": _short(entry.findtext(f"{_ATOM}summary"), 300),
         })  # fmt: skip
+        if abstracts:
+            items[-1]["abstract"] = " ".join((entry.findtext(f"{_ATOM}summary") or "").split())
     return items, url
 
 
