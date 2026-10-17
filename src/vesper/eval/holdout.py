@@ -56,7 +56,9 @@ STRATA: tuple[tuple[str, int], ...] = (
 PERSON = ("cli", "shell", "voice", "hotkey", "ui", "ui_voice")
 _SOURCES = {"cli": "typed", "shell": "typed", "hotkey": "typed", "voice": "spoken",
             "ui": "typed", "ui_voice": "spoken"}  # fmt: skip
-OWN_COMMANDS = frozenset({"vesper.undo", "corpus.index", "conversations.index", "google.auth"})
+OWN_COMMANDS = frozenset(
+    {"vesper.undo", "corpus.index", "conversations.index", "google.auth", "evals.run"}
+)
 SKIP = "skip"
 FORGOTTEN = "forgotten"  # what `vesper forget` leaves in place of an entry (safety/retention.py)
 SHOWN_CHARS = 700  # a pasted traceback is judged by its start
