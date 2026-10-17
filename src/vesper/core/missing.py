@@ -99,6 +99,11 @@ HINTS: dict[str, str] = {
     "prs_in_request": 'that you want them listed: "open pull requests on pallets/flask"',
     "notes_in_request": 'the repository: "release notes for vllm-project/vllm"',
     "scan_in_request": 'the folder and what to look for: "scan D:\\code\\app for leaked keys"',
+    # mcp.call (2026-10-17)
+    "mcp_server_in_request": (
+        'the tool, the server and the word mcp: "call the search tool on my notion mcp server: '
+        '<the words>"'
+    ),
 }
 
 # The subject a capability family is about, as a denial would name it ("I cannot send emails
@@ -118,6 +123,7 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "browser": r"\b(?:browsers?|chrome|firefox|web\s*pages?|websites?|youtube)\b",
         "kaggle": r"\b(?:kaggle|training\s+runs?|gpu\s+(?:quota|time|hours))\b",
         "code": r"\b(?:coding\s+agents?|claude\s+code|codex)\b",
+        "mcp": r"\bmcp\b",  # an MCP server's tool (2026-10-17): the word itself, nothing looser
         "repo": r"\b(?:(?:leaked|committed|hard-?coded)\s+(?:keys|secrets|passwords|tokens)"
         r"|secrets?\s+scan\w*)\b",  # fmt: skip
         "research": r"\b(?:research\s+(?:topics?|radar|digest|updates?)|(?:follow|track)\w*\s+"

@@ -42,6 +42,11 @@ _TASKS = (
         + r"\s*[.!]?\s*$",
         re.IGNORECASE,
     ),  # fmt: skip
+    # "use claude code to fix the parser in D:\x" (2026-10-17: it had reached nothing)
+    re.compile(
+        _ASKING + r"use\s+" + _AGENT + r"\s+to\s+(?P<task>.+?)" + _IN_FOLDER + r"\s*[.!]?\s*$",
+        re.IGNORECASE,
+    ),  # fmt: skip
 )
 _RESULT = re.compile(
     _ASKING + r"(?:what\s+(?:did|has)\s+" + _AGENT + r"\s+(?:change|changed|do|done|write|written)"

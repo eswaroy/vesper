@@ -284,62 +284,24 @@ def command_for(task: str, gitdir: Path | None = None) -> list[str]:
 
 
 def _kill_tree(process: subprocess.Popen) -> None:
-    from vesper.capabilities.actions.clone import _kill_tree as kill
+    from vesper.core.processes import kill_tree
 
-    kill(process)
+    kill_tree(process)
 
 
 def _contain(pid: int) -> Any:
-    """A Windows job object that ends the agent (and what it started) when vesper ends; None
-    elsewhere or when Windows refuses. Unlike the local model's, nothing is capped."""
-    if os.name != "nt":
-        return None
-    import ctypes
-    from ctypes import wintypes
+    """A Windows job that ends the agent, and what it started, when vesper ends; nothing is
+    capped (core/processes.py)."""
+    from vesper.core.processes import contain
 
-    class Basic(ctypes.Structure):
-        _fields_ = [("user_time", ctypes.c_int64), ("job_time", ctypes.c_int64),  # noqa: RUF012
-                    ("flags", wintypes.DWORD), ("min_ws", ctypes.c_size_t),
-                    ("max_ws", ctypes.c_size_t), ("processes", wintypes.DWORD),
-                    ("affinity", ctypes.c_size_t), ("priority", wintypes.DWORD),
-                    ("scheduling", wintypes.DWORD)]  # fmt: skip
-
-    class Extended(ctypes.Structure):
-        _fields_ = [("basic", Basic), ("io", ctypes.c_uint64 * 6),  # noqa: RUF012
-                    ("process_memory", ctypes.c_size_t), ("job_memory", ctypes.c_size_t),
-                    ("peak_process", ctypes.c_size_t), ("peak_job", ctypes.c_size_t)]  # fmt: skip
-
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
-    kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
-    kernel32.OpenProcess.restype = wintypes.HANDLE
-    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-    kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p,
-                                                 wintypes.DWORD]  # fmt: skip
-    kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
-    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-    job = kernel32.CreateJobObjectW(None, None)
-    if not job:
-        return None
-    info = Extended()
-    info.basic.flags = 0x2000  # KILL_ON_JOB_CLOSE
-    kernel32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))
-    process = kernel32.OpenProcess(0x0100 | 0x0001, False, pid)  # SET_QUOTA | TERMINATE
-    if process:
-        kernel32.AssignProcessToJobObject(job, process)
-        kernel32.CloseHandle(process)
-    return job
+    return contain(pid)
 
 
 def _release(job: Any) -> None:
     """Closing the job ends anything the agent left running."""
-    if job and os.name == "nt":
-        import ctypes
-        from ctypes import wintypes
+    from vesper.core.processes import release
 
-        kernel32 = ctypes.WinDLL("kernel32")
-        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-        kernel32.CloseHandle(job)
+    release(job)
 
 
 def _run_claude(
