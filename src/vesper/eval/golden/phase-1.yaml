@@ -214,7 +214,12 @@
 # ask how one is doing, kgq-01..02 the GPU quota) and five boundaries (neg-226..230: how to run a
 # notebook, a job interview, a model's memory, a Kaggle dataset, training on the laptop). All
 # fresh, none a spec's example. Not like-for-like with 42.
-version: 43
+# Version 44 (2026-10-16, branch engineer-features): handing coding work to a coding agent
+# (feature 3 of documents/engineer-features.md). Six dispatch entries (cdg-01..03 hand work over,
+# cdr-01..02 ask what it did, cda-01 takes its changes) and three boundaries (neg-231..233: how to
+# install Claude Code, a fix with no agent named, a question to "claude" that is not code). All
+# fresh, none a spec's example. Not like-for-like with 43.
+version: 44
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -291,6 +296,9 @@ capabilities_at_time_of_writing:
   - kaggle.run  # added in version 43
   - kaggle.status  # added in version 43
   - kaggle.quota  # added in version 43
+  - code.delegate  # added in version 44
+  - code.agent_result  # added in version 44
+  - code.apply_agent_changes  # added in version 44
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -3185,3 +3193,53 @@ Hire two engineers.
     expect: {verdict: no_capability, route: wish}
     provenance: engineer-features
     note: "Without Kaggle and a notebook, nothing starts a run."
+
+  # ---------------------------------------------------------------- coding agents (version 44)
+  - id: cdg-01
+    request: "have claude code add retry logic to the http client in D:\\code\\vesper"
+    expect: {verdict: dispatch, capability: code.delegate}
+    provenance: engineer-features
+    note: "The agent named, then work for it (core/agentwords.task); the folder is not the task."
+
+  - id: cdg-02
+    request: "get the coding agent to write unit tests for the parser in C:\\work\\app"
+    expect: {verdict: dispatch, capability: code.delegate}
+    provenance: engineer-features
+
+  - id: cdg-03
+    request: "delegate the dark mode toggle to claude code in D:\\code\\site"
+    expect: {verdict: dispatch, capability: code.delegate}
+    provenance: engineer-features
+
+  - id: cdr-01
+    request: "what did the coding agent change"
+    expect: {verdict: dispatch, capability: code.agent_result}
+    provenance: engineer-features
+
+  - id: cdr-02
+    request: "is claude code done yet"
+    expect: {verdict: dispatch, capability: code.agent_result}
+    provenance: engineer-features
+
+  - id: cda-01
+    request: "apply the coding agent's changes"
+    expect: {verdict: dispatch, capability: code.apply_agent_changes}
+    provenance: engineer-features
+
+  - id: neg-231
+    request: "how do I install claude code on windows"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A how-to about the agent asks for words: nothing is handed over."
+
+  - id: neg-232
+    request: "fix the failing test in my repo"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "No agent is named: vesper does not write code itself, so a wish (code.delegate needs the agent named)."
+
+  - id: neg-233
+    request: "ask claude what the capital of peru is"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Claude named without code is never a hand-over to the coding agent. vesper has no Claude model (no paid frontier, the owner's decision), so an instruction to ask Claude is one nothing does: the wish list, as a post to another platform is."
