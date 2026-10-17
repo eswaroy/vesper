@@ -451,6 +451,20 @@ def after_wake_word(text: str) -> str | None:
     return None
 
 
+def wake_word_anywhere(text: str) -> str | None:
+    """What follows the last "vesper" in words heard while vesper itself was speaking (feature 4):
+    the window can open with the tail of vesper's own sentence, so the wake word may come late.
+    None when it is not there."""
+    import difflib
+
+    found = None
+    for token in _TOKEN.finditer(text):
+        word = token.group(0).lower().strip("'")
+        if difflib.SequenceMatcher(None, word, "vesper").ratio() >= NEAR_VESPER:
+            found = text[token.end() :].strip(" ,.!?;:-").strip()
+    return found
+
+
 def yes_or_no(text: str) -> bool | None:
     """True for a clear yes, False for a clear no, None for anything else (asked again)."""
     words = re.sub(r"[^a-z' ]", " ", text.lower()).split()
@@ -683,6 +697,10 @@ def spoken_result(result: Any) -> str:
         rest = f", then {titles[1]}" + (f", and {titles[2]}" if len(titles) > 2 else "")
         return (f"I found {count}. The first is {titles[0]}"
                 + (rest if len(titles) > 1 else "") + ".")  # fmt: skip
+    excerpt = result.get("excerpt")
+    if isinstance(excerpt, str) and excerpt.strip() and "words" in result:  # browser.read_page
+        title = str(result.get("title") or "").strip()
+        return (f"{title}. " if title else "") + excerpt.removesuffix(" ...")
     done = result.get("done")
     if isinstance(done, list) and done:
         last = done[-1]

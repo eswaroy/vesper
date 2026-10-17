@@ -104,3 +104,30 @@ def record_is_the_one_asked(
     if negative:
         return CheckResult.failed(f"negative counts: {', '.join(negative)}", repairable=False)
     return CheckResult.ok(f"the record for {got}, linked on {host}")
+
+
+@check("page_was_read")
+def page_was_read(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """browser.read_page: there is text, its counts are its own, the excerpt is its opening,
+    and it is no longer than the cap (said to be cut when it was)."""
+    from vesper.capabilities.tools.browser import MAX_CHARACTERS
+
+    text = result.get("text")
+    if not isinstance(text, str) or not text.strip():
+        return CheckResult.failed("no text was read from the page")
+    problems = []
+    if result.get("characters") != len(text):
+        problems.append(f"reports {result.get('characters')} characters, holds {len(text)}")
+    if result.get("words") != len(text.split()):
+        problems.append(f"reports {result.get('words')} words, holds {len(text.split())}")
+    if len(text) > MAX_CHARACTERS:
+        problems.append(f"{len(text)} characters, more than the {MAX_CHARACTERS} kept")
+    excerpt = str(result.get("excerpt") or "").removesuffix(" ...")
+    if not text.startswith(excerpt.rstrip()):
+        problems.append("the excerpt is not the page's opening")
+    if problems:
+        return CheckResult.failed("; ".join(problems))
+    cut = " (cut at the cap)" if result.get("cut") else ""
+    return CheckResult.ok(f"{result.get('words')} words read from {result.get('title')!r}{cut}")

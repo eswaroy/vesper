@@ -8,6 +8,13 @@
     vesper voice bench        how spoken golden requests route (synthetic SAPI speech)
     vesper voice bench --pauses   where a request with a pause in it ends (synthetic)
     vesper voice bench --wake     whether "vesper" wakes it and nothing else does (synthetic)
+    vesper voice speaker          which voice vesper speaks with, and the ones you can choose
+    vesper voice speaker NAME     speak with NAME (e.g. supertonic:M1): fetched once, checked,
+                                  and a test line said; `default` goes back to today's voice
+    vesper voice enroll           say the wake word a few times: vesper then wakes for your voice
+    vesper voice enroll --forget  remove your voiceprint
+    vesper voice owner on|off     check wakes against your voiceprint, or stop checking
+    vesper voice interrupt on|off say "vesper" while it talks to stop it (needs enrolment)
 
 **Conversation mode** (``core/conversation.py``): say "hey vesper" (or "vesper") once; vesper
 says "Yes?" and keeps listening. Say what you want, one thing after another, while earlier
@@ -46,7 +53,14 @@ def register(subparsers: Any) -> None:
         description="Conversation mode: wake vesper once, then give request after request; "
         "tasks run in parallel. Everything runs on this machine; audio is never stored or sent.",
     )
-    parser.add_argument("action", nargs="?", choices=("setup", "check", "bench", "tune"))
+    parser.add_argument("action", nargs="?",
+                        choices=("setup", "check", "bench", "tune", "speaker", "enroll",
+                                 "owner", "interrupt"))  # fmt: skip
+    parser.add_argument("name", nargs="?", help="speaker: the voice to speak with")
+    parser.add_argument("--no-test", action="store_true",
+                        help="speaker: choose the voice without saying a test line")  # fmt: skip
+    parser.add_argument("--forget", action="store_true",
+                        help="enroll: remove your voiceprint")  # fmt: skip
     parser.add_argument("--single", action="store_true",
                         help="the wake word before every request (the first design)")  # fmt: skip
     parser.add_argument("--no-indicator", action="store_true", help="no on-screen pill")
@@ -60,6 +74,8 @@ def register(subparsers: Any) -> None:
                         help="bench: where a request with a pause in it ends")  # fmt: skip
     parser.add_argument("--wake", action="store_true",
                         help="bench: the wake word wakes it, near-misses do not")  # fmt: skip
+    parser.add_argument("--interrupt", action="store_true",
+                        help="bench: interrupting vesper while it talks (simulated)")  # fmt: skip
     parser.set_defaults(handler=_run)
 
 
@@ -72,9 +88,19 @@ def _run(args: argparse.Namespace) -> int:
     if args.action == "bench":
         if args.wake:
             return _bench_wake(args.threshold)
+        if args.interrupt:
+            return _bench_interrupt(args.threshold)
         return _bench_pauses(args.limit) if args.pauses else _bench(args.limit)
     if args.action == "tune":
         return _tune()
+    if args.action == "speaker":
+        return _speaker_command(args.name, test=not args.no_test)
+    if args.action == "enroll":
+        return _enroll(forget=args.forget)
+    if args.action == "owner":
+        return _owner_switch(args.name)
+    if args.action == "interrupt":
+        return _interrupt_switch(args.name)
     if args.single:
         return _listen(args.threshold)
     return _converse(args)
@@ -106,11 +132,278 @@ def _check() -> int:
     microphones = _input_devices()
     print(f"Microphones: {microphones}" if microphones is not None
           else "Microphones: sounddevice is not installed")  # fmt: skip
+    _check_speaker()
+    _check_owner()
+    print("Interrupting: " + ("on" if voice.load_settings().get("interrupt") is True
+                              else "off (`vesper voice interrupt on`)"))  # fmt: skip
     settings = voice.load_settings()
     print(f"Wake threshold: {voice.tuned_threshold():.2f}"
           + (f" (tuned {settings.get('tuned')})" if settings.get("tuned")
              else " (default; `vesper voice tune` measures yours)"))  # fmt: skip
     return EXIT_FAILED if problems or not microphones else 0
+
+
+def _check_speaker() -> None:
+    from vesper.core import voices
+
+    chosen = voices.chosen()
+    found = [] if chosen == voices.DEFAULT else voices.problems(chosen)
+    print(f"Voice: {voices.describe(chosen)}" + ("" if not found else " - cannot load: "
+                                                 + "; ".join(found)))  # fmt: skip
+
+
+def _check_owner() -> None:
+    from vesper.core import speaker_id
+
+    try:
+        voiceprint = speaker_id.load(key=speaker_id.store_key())
+    except Exception as error:  # noqa: BLE001 - reported, the check goes on
+        print(f"Owner check: the voiceprint could not be read ({type(error).__name__})")
+        return
+    if voiceprint is None:
+        print("Owner check: not enrolled (`vesper voice enroll` makes vesper wake for your voice)")
+        return
+    state = "on" if voiceprint.wake_check else "off (`vesper voice owner on`)"
+    print(
+        f"Owner check: {state}; {voiceprint.takes} takes, enrolled {voiceprint.created}, "
+        f"threshold {voiceprint.threshold:.2f}"
+        + ("" if not speaker_id.model_problems() else "; the speaker model is missing")
+    )
+
+
+def _enroll(*, forget: bool) -> int:
+    """``vesper voice enroll`` (2026-10-16, feature 3): the owner says the wake word a few times;
+    vesper keeps a voiceprint (no audio) and from then on wakes for their voice. Each take is
+    heard by Whisper first: only a take that opens with the wake word counts."""
+    from vesper.core import speaker_id, speech, voice
+
+    if forget:
+        removed = speaker_id.forget()
+        print("Your voiceprint is removed: vesper wakes for whoever says its name again."
+              if removed else "There was no voiceprint to remove.")  # fmt: skip
+        return 0
+    if not _models_ready():
+        return EXIT_FAILED
+    if speaker_id.model_problems():
+        size = speaker_id.MODEL.size / 1e6
+        print(f"Fetching the speaker model ({size:.1f} MB) from huggingface.co/{speaker_id.REPO} "
+              f"at commit {speaker_id.COMMIT[:12]}, through the egress gate...")  # fmt: skip
+        try:
+            speaker_id.fetch_model()
+        except Exception as error:  # noqa: BLE001 - reported; nothing is enrolled
+            print(f"error: {error}", file=sys.stderr)
+            return EXIT_FAILED
+    problems = speaker_id.model_problems()
+    if problems:
+        print(f"error: {'; '.join(problems)}", file=sys.stderr)
+        return EXIT_FAILED
+    model, transcriber = speaker_id.SpeakerModel(threads=4), speech.Transcriber()
+    try:
+        microphone = Microphone()
+    except Exception as error:  # noqa: BLE001 - no microphone, or Windows blocks it
+        print(f"error: the microphone did not open: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print(f"Say the wake word {speaker_id.TAKES} times, as you would to wake vesper: \"hey "
+          "vesper\" or \"vesper\", one at a time when asked. Nothing is recorded: each take is "
+          "heard, turned into numbers, and dropped.")  # fmt: skip
+    takes: list[Any] = []
+    frames = iter(microphone)
+    try:
+        for _ in range(speaker_id.TAKES * 2):
+            if len(takes) >= speaker_id.TAKES:
+                break
+            microphone.drain()
+            print(f"  {len(takes) + 1}/{speaker_id.TAKES}: say it now...", flush=True)
+            audio = voice.utterance(frames, silence_rms=voice.tuned_silence(), no_speech_ms=6000)
+            why = _take_problem(audio, transcriber)
+            if why:
+                print(f"    {why}; once more.")
+                continue
+            takes.append(audio)
+            print("    got it.")
+    finally:
+        microphone.close()
+    if len(takes) < 3:
+        print("error: fewer than three takes were heard; nothing is enrolled.", file=sys.stderr)
+        return EXIT_FAILED
+    print("Making the voiceprint, and learning Windows' voices and vesper's own voice to tell "
+          "them from yours...")  # fmt: skip
+    voiceprint = speaker_id.make_voiceprint(takes, model, cohort=_cohort_clips(),
+                                            vesper_voice=_own_voice_clips())  # fmt: skip
+    del takes  # the takes were held only until they were turned into numbers
+    speaker_id.save(voiceprint, key=speaker_id.store_key())
+    own = voiceprint.own_scores
+    print(f"Enrolled: your takes agree at {min(own):.2f}-{max(own):.2f}; Windows' voices reach "
+          f"at most {voiceprint.cohort_max:.2f} against yours. vesper now wakes when your voice "
+          f"says its name (at or above {voiceprint.threshold:.2f}). `vesper voice owner off` "
+          "stops checking; `vesper voice enroll --forget` removes the voiceprint.")  # fmt: skip
+    if min(own) - voiceprint.threshold < 0.05:
+        print("Note: your takes varied a lot, so the check is loose; enrolling again in a quiet "
+              "moment, at your usual distance from the microphone, tightens it.")  # fmt: skip
+    return 0
+
+
+def _take_problem(audio: Any, transcriber: Any) -> str:
+    """Why a take does not count, or "" when it does."""
+    from vesper.core import speaker_id, voice
+
+    if audio is None:
+        return "nothing was heard"
+    seconds = len(audio) / speaker_id.RATE
+    if seconds < speaker_id.MIN_TAKE_S or seconds > speaker_id.MAX_TAKE_S:
+        return f"that was {seconds:.1f} s: just the wake word"
+    heard = transcriber.transcribe(audio, prompt=False)
+    if voice.after_wake_word(heard.text) is None:
+        return f'that sounded like "{heard.text.strip()}", not the wake word'
+    return ""
+
+
+def _cohort_clips() -> list[Any]:
+    """Windows' own voices saying the wake word: the impostors every machine can make."""
+    from vesper.core import speaker_id, voices
+
+    clips = []
+    for name in (n for n in speaker_id.COHORT if n in voices.windows_voices()):
+        try:
+            engine = voices.WindowsEngine(name)
+        except Exception as error:  # noqa: BLE001 - a voice that will not start is left out
+            print(f"({name} left out: {type(error).__name__})", file=sys.stderr)
+            continue
+        try:
+            for phrase in speaker_id.COHORT_PHRASES:
+                clips.append(speaker_id.to_16k(engine.synthesize(phrase), engine.rate))
+        finally:
+            engine.close()
+    return clips
+
+
+def _own_voice_clips() -> tuple[str, list[Any]] | None:
+    """vesper's own voice (the one it speaks with now) saying what it says most: so that, from
+    feature 4 on, vesper never takes its own voice for the owner's."""
+    from vesper.core import speaker_id, voices
+
+    chosen = voices.chosen()
+    try:
+        engine = voices.SapiEngine() if chosen == voices.DEFAULT else voices.engine(chosen)
+        clips = [speaker_id.to_16k(engine.synthesize(p), engine.rate)
+                 for p in speaker_id.VESPER_PHRASES]  # fmt: skip
+        if chosen == voices.DEFAULT:
+            engine.close()
+    except Exception as error:  # noqa: BLE001 - enrolled without it; said
+        print(f"(vesper's own voice could not be learnt: {type(error).__name__})", file=sys.stderr)
+        return None
+    return chosen, clips
+
+
+def _owner_switch(state: str | None) -> int:
+    from vesper.core import speaker_id
+
+    key = speaker_id.store_key()
+    voiceprint = speaker_id.load(key=key)
+    if voiceprint is None:
+        print("Not enrolled: `vesper voice enroll` first.", file=sys.stderr)
+        return EXIT_FAILED
+    if state not in ("on", "off"):
+        print(f"The owner check is {'on' if voiceprint.wake_check else 'off'}. "
+              "`vesper voice owner on|off` changes it.")  # fmt: skip
+        return 0
+    voiceprint.wake_check = state == "on"
+    speaker_id.save(voiceprint, key=key)
+    print("vesper wakes only for your voice." if voiceprint.wake_check
+          else "vesper wakes for whoever says its name (your voiceprint is kept).")  # fmt: skip
+    return 0
+
+
+def _speaker_command(name: str | None, *, test: bool) -> int:
+    """``vesper voice speaker [NAME]`` (2026-10-16, feature 1): the owner chooses vesper's voice.
+    Nothing changes until a voice has been fetched, checked against its pins, loaded and (unless
+    ``--no-test``) heard saying a test line; only then is the choice saved."""
+    from vesper.core import voices
+
+    current = voices.chosen()
+    if not name or name == "list":
+        print(f"vesper speaks with {voices.describe(current)}.")
+        print("Voices to choose from (listen to them on the audition page first):")
+        for family in (voices.SUPERTONIC, voices.KOKORO, voices.PIPER):
+            print(f"  {family.label}: " + ", ".join(f"{family.name}:{n}" for n in family.voices))
+        installed = voices.windows_voices()
+        print("  Windows voices: " + (", ".join(f"windows:{n}" for n in installed)
+                                      if installed else "none found"))  # fmt: skip
+        print("  default: the voice vesper has always used")
+        print("Choose one with `vesper voice speaker NAME`.")
+        return 0
+    if name == voices.DEFAULT:
+        voices.choose(voices.DEFAULT)
+        print("vesper speaks with today's voice again (Windows' default SAPI voice).")
+        return 0
+    try:
+        family, short = voices.parse(name)
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    voice = f"{family.name}:{short}"
+    packages = [p for p in voices.problems(voice, deep=False) if "package" in p]
+    if packages:
+        for problem in packages:
+            print(f"error: {problem}", file=sys.stderr)
+        return EXIT_FAILED
+    size = voices.download_size(voice)
+    if size:
+        print(
+            f"Fetching {voice}'s pinned files ({size / 1e6:.0f} MB) from huggingface.co/"
+            f"{family.repo} at commit {family.commit[:12]}, through the egress gate..."
+        )
+    try:
+        voices.fetch(voice, on_file=lambda path, bytes_: print(
+            f"  {path.rsplit('/', 1)[-1]} ({bytes_ / 1e6:.1f} MB)", flush=True))  # fmt: skip
+    except Exception as error:  # noqa: BLE001 - reported; nothing is chosen
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    found = voices.problems(voice)
+    if found:
+        for problem in found:
+            print(f"error: {problem}", file=sys.stderr)
+        return EXIT_FAILED
+    started = time.perf_counter()
+    try:
+        speaker = voices.VoiceSpeaker(voice, load=lambda v: voices.load_engine(v, verify=False))
+    except Exception as error:  # noqa: BLE001 - reported; nothing is chosen
+        print(f"error: {voice} did not load: {type(error).__name__}: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print(f"Loaded {voice} in {time.perf_counter() - started:.1f} s.")
+    if test:
+        try:
+            speaker.say(voices.TEST_LINE)
+        except Exception as error:  # noqa: BLE001 - reported; nothing is chosen
+            print(f"error: {voice} could not speak: {type(error).__name__}: {error}",
+                  file=sys.stderr)  # fmt: skip
+            return EXIT_FAILED
+        timing = speaker.last
+        print(f"Said the test line: first sound after {timing.get('first_audio_ms', 0):.0f} ms, "
+              f"{timing.get('audio_s', 0):.1f} s of speech made in "
+              f"{timing.get('synth_ms', 0) / 1000:.1f} s.")  # fmt: skip
+    voices.choose(voice)
+    print(
+        f"vesper now speaks with {voice}: in `vesper voice`, the page's spoken replies, the "
+        "tray and reminders. `vesper voice speaker default` goes back to today's voice."
+    )
+    _teach_voiceprint(voice)
+    return 0
+
+
+def _teach_voiceprint(voice: str) -> None:
+    """With a voiceprint, learn the new voice too (feature 4: vesper must never take its own
+    voice for the owner's). Said, never fatal."""
+    from vesper.core import speaker_id
+
+    try:
+        if speaker_id.load(key=speaker_id.store_key()) is None or speaker_id.model_problems():
+            return
+        if speaker_id.learn_voice(voice):
+            print("Your voiceprint now knows this voice too, so it never takes it for yours.")
+    except Exception as error:  # noqa: BLE001 - said; interrupting learns it when it next starts
+        print(f"(the voiceprint did not learn the new voice: {type(error).__name__})",
+              file=sys.stderr)  # fmt: skip
 
 
 def _input_devices() -> int | None:
@@ -166,13 +459,16 @@ def _bench_wake(threshold: float | None) -> int:
 
 # ------------------------------------------------------------------ the microphone
 class Microphone:
-    """80 ms blocks of 16 kHz mono int16 from the default input, held in memory only."""
+    """80 ms blocks of 16 kHz mono int16 from the default input, held in memory only. With
+    ``echo`` (feature 4), vesper's own voice is taken out of each block while it speaks, here on
+    the sound card's thread, so it stays in step with what was played (core/echo.py)."""
 
-    def __init__(self) -> None:
+    def __init__(self, echo: Any = None) -> None:
         import sounddevice
 
         from vesper.core.voice import FRAME_SAMPLES, SAMPLE_RATE
 
+        self.echo = echo
         self._blocks: queue.Queue[Any] = queue.Queue(maxsize=200)  # 16 s; older blocks drop
         self._stopped = threading.Event()
         self._stream = sounddevice.InputStream(
@@ -181,8 +477,14 @@ class Microphone:
         )  # fmt: skip
 
     def _arrived(self, data: Any, frames: int, when: Any, status: Any) -> None:
+        block = data[:, 0].copy()
+        if self.echo is not None:
+            try:
+                block = self.echo.process(block)
+            except Exception:  # noqa: BLE001 - the canceller failing must never lose the sound
+                self.echo = None
         with contextlib.suppress(queue.Full):  # fell behind: a dropped block, never a stored one
-            self._blocks.put_nowait(data[:, 0].copy())
+            self._blocks.put_nowait(block)
 
     def __iter__(self) -> Iterator[Any]:
         self._stream.start()
@@ -229,19 +531,152 @@ def _models_ready() -> bool:
     return not problems
 
 
-# ------------------------------------------------------------------ conversation mode
-def _reminder_alarm(session: Any, say: Any) -> Any:
-    """Reminders said when due, in the conversation's own voice (the microphone is dropped
-    while it speaks) and as a Windows notification (core/alarms.py). Voice runs without it when
-    it cannot start, as ``vesper ui`` and ``vesper tray`` do: found 2026-10-16, a locked trace
-    store key stopped the whole voice command here (the worker's ``on_ready`` raised)."""
-    from vesper.core.alarms import start_reminder_alarm
+def _speaker(tap: Any = None) -> Any:
+    """The owner's chosen voice (``vesper voice speaker``), loaded before vesper says it is
+    ready, or today's voice; a chosen voice that cannot load says why here and is replaced by
+    today's (``core/voices.open_speaker``). ``tap``: interrupting is on (feature 4)."""
+    from vesper.core import voices
 
-    try:
-        return start_reminder_alarm(session.writer, say=say)
-    except Exception as error:  # noqa: BLE001 - voice runs without it, and says so
-        print(f"(reminders will not be said when due: {type(error).__name__})", file=sys.stderr)
-        return None
+    speaker = voices.open_speaker(tap=tap)
+    why = getattr(speaker, "why", "")
+    if why:
+        print(f"(voice: {why})", file=sys.stderr)
+    return speaker
+
+
+# ------------------------------------------------------------------ conversation mode
+def _reference_push() -> Any:
+    from vesper.core import echo
+
+    return echo.REFERENCE.push
+
+
+def _interruption(owner: Any, wake: Any, transcriber: Any) -> tuple[Any, Any]:
+    """(the barge-in listener, the microphone's echo canceller) when the owner switched
+    interrupting on (``vesper voice interrupt on``) and it can run; else (None, None), saying why.
+    It needs the voiceprint (vesper must never take its own voice for the owner's), a voiceprint
+    that knows the voice vesper speaks with now (learnt here if not), and the echo canceller."""
+    from vesper.core import conversation as talk
+    from vesper.core import echo, speaker_id, voice, voices
+
+    if voice.load_settings().get("interrupt") is not True:
+        return None, None
+    why = echo.available()
+    if why is None and owner is None:
+        why = "it needs your voiceprint (`vesper voice enroll`) with the owner check on"
+    if why is None:
+        chosen = voices.chosen()
+        if chosen not in owner.voiceprint.voices:
+            print("(learning vesper's own voice for interruptions...)", file=sys.stderr)
+            try:
+                speaker_id.learn_voice(chosen, model=owner.model)
+                owner.voiceprint = speaker_id.load(key=speaker_id.store_key()) or owner.voiceprint
+            except Exception as error:  # noqa: BLE001 - said; vesper runs without interrupting
+                why = f"vesper's own voice could not be learnt ({type(error).__name__})"
+        owner.voice = chosen
+    if why is not None:
+        print(f"(interrupting is off: {why})", file=sys.stderr)
+        return None, None
+    reference = echo.REFERENCE
+    reference.clear()
+    return (talk.BargeIn(wake, transcriber, owner, threshold=wake.threshold),
+            echo.EchoCanceller(reference))  # fmt: skip
+
+
+def _interrupt_switch(state: str | None) -> int:
+    """``vesper voice interrupt on|off`` (feature 4). Off unless the owner turns it on."""
+    from vesper.core import echo, speaker_id, voice
+
+    settings = voice.load_settings()
+    if state not in ("on", "off"):
+        print("Interrupting is " + ("on" if settings.get("interrupt") is True else "off")
+              + ". `vesper voice interrupt on|off` changes it.")  # fmt: skip
+        return 0
+    if state == "on":
+        why = echo.available()
+        if why is None and speaker_id.load(key=speaker_id.store_key()) is None:
+            why = "it needs your voiceprint first: `vesper voice enroll`"
+        if why is not None:
+            print(f"error: {why}", file=sys.stderr)
+            return EXIT_FAILED
+    settings["interrupt"] = state == "on"
+    voice.save_settings(settings)
+    if state == "on":
+        print("While vesper talks, say \"vesper\" (or \"hey vesper\") to stop it; then say "
+              "what you want. Only your voice does it, never vesper's own. Measured on "
+              "simulated speech: `vesper voice bench --interrupt`. In your room, with your "
+              "speakers, try it a few times before relying on it.")  # fmt: skip
+    else:
+        print("Interrupting is off: vesper finishes what it is saying.")
+    return 0
+
+
+def _bench_interrupt(threshold: float | None) -> int:
+    """Interrupting, through the real models on a simulated room (eval/barge_bench.py): vesper's
+    own voice (the one it speaks with) and a Windows voice standing in for the owner."""
+    from vesper.core import speaker_id, speech, voice, voices
+    from vesper.eval import barge_bench
+
+    if not _models_ready():
+        return EXIT_FAILED
+    if speaker_id.model_problems():
+        print("error: the speaker model is missing: `vesper voice enroll` fetches it",
+              file=sys.stderr)  # fmt: skip
+        return EXIT_FAILED
+    level = voice.tuned_threshold() if threshold is None else threshold
+    chosen = voices.chosen()
+    engine = voices.load_engine(chosen)
+    stand_in = next((n for n in ("george", "susan", "mark", "zira")
+                     if n in voices.windows_voices()), None)  # fmt: skip
+    if stand_in is None:
+        print("error: no Windows voice to stand in for you", file=sys.stderr)
+        return EXIT_FAILED
+    owner = voices.WindowsEngine(stand_in)
+    cohort = []
+    for name in (n for n in speaker_id.COHORT if n != stand_in):
+        with contextlib.suppress(Exception):  # a Windows voice that will not start is left out
+            other = voices.WindowsEngine(name)
+            cohort += [speaker_id.to_16k(other.synthesize(p), other.rate)
+                       for p in speaker_id.COHORT_PHRASES]  # fmt: skip
+            other.close()
+    result = barge_bench.bench(engine, owner, voice.WakeWord(threshold=level),
+                               speech.Transcriber(), speaker_id.SpeakerModel(threads=4),
+                               threshold=level, cohort=cohort, voice=chosen)  # fmt: skip
+    owner.close()
+    print(barge_bench.render([result]))
+    return 0
+
+
+def _owner_check() -> Any:
+    """The owner's voiceprint check (``core/speaker_id``), or None: not enrolled, switched off,
+    or not loadable (then why is printed; vesper listens without it)."""
+    from vesper.core import speaker_id, voices
+
+    check, why = speaker_id.load_check(voice=voices.chosen())
+    if check is None and "not enrolled" not in why:
+        print(f"(owner check: {why})", file=sys.stderr)
+    return check
+
+
+def _alarms(session: Any, say: Any) -> list[Any]:
+    """Reminders when due, the morning briefing and calendar alerts (core/alarms.py), in the
+    conversation's own voice (the microphone is dropped while it speaks) and as Windows
+    notifications. Voice runs without one that cannot start, as ``vesper ui`` and ``vesper
+    tray`` do: found 2026-10-16, a locked trace store key stopped the whole voice command here
+    (the worker's ``on_ready`` raised)."""
+    from vesper.core.alarms import start_alarms
+
+    running, problems = start_alarms(session.writer, say=say)
+    for problem in problems:
+        print(f"({problem})", file=sys.stderr)
+    return running
+
+
+def _brief(writers: list[Any]) -> str:
+    """The day for "brief me" in the conversation, traced by the first worker's writer."""
+    from vesper.core.alarms import give_briefing
+
+    return give_briefing(writers[0] if writers else None, entry_point="voice")
 
 
 def _converse(args: argparse.Namespace) -> int:
@@ -263,9 +698,12 @@ def _converse(args: argparse.Namespace) -> int:
             console.write(text + "\n")
             console.flush()
 
+    owner = _owner_check()
     try:
         wake = voice.WakeWord(threshold=args.threshold)
-        transcriber, speaker = speech.Transcriber(), speech.Speaker()
+        transcriber = speech.Transcriber()
+        barge, canceller = _interruption(owner, wake, transcriber)
+        speaker = _speaker(tap=_reference_push() if barge is not None else None)
     except speech.SpeechModelError as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED
@@ -273,6 +711,7 @@ def _converse(args: argparse.Namespace) -> int:
     box = talk.QuestionBox(speaking.say_and_wait)
     indicator: Any = None  # shown only once vesper is ready, so it never claims to listen early
     pools: list[Any] = []
+    writers: list[Any] = []
     runtimes: dict[int, Any] = {}
     # The splitter's model call, per worker thread, until the task's first step has a trace
     # row to hang it under (split and steps run on the same worker, one after the other).
@@ -283,9 +722,8 @@ def _converse(args: argparse.Namespace) -> int:
             from vesper.cli.jobs import start_pool
 
             pools.append(start_pool(session))
-            alarm = _reminder_alarm(session, speaking.say_and_wait)
-            if alarm is not None:
-                pools.append(alarm)  # stopped with the pool
+            writers.append(session.writer)  # "brief me" writes its row through it
+            pools.extend(_alarms(session, speaking.say_and_wait))  # stopped with the pool
 
     def split_steps(session: Any, words: str) -> list[str]:
         from vesper.core.enums import Sensitivity
@@ -315,14 +753,28 @@ def _converse(args: argparse.Namespace) -> int:
         _print_gate(print_gate, gate, console, printing)
 
     def run_step(session: Any, step: str, task: Any) -> Any:
+        from vesper.cli.ask import _print_piece
+        from vesper.cli.session import model_answerer
+
         pieces: list[str] = []
         confirm = talk.ConversationConfirm(
             box, step, show=confirm_show, heard_checked=task.unsure,
         )  # fmt: skip
+        stream = talk.SpokenStream(speaking.say)  # a model's answer, said as it is written
+
+        def on_text(piece: str) -> None:
+            _print_piece(piece)
+            stream.feed(piece)
+
         with output.to(pieces.append):
-            outcome = run_in_session(session, step, confirm=confirm,
-                                     disambiguator=talk.ConversationChooser(box),
-                                     entry_point="voice", heard=task.heard)  # fmt: skip
+            try:
+                outcome = run_in_session(session, step, confirm=confirm,
+                                         disambiguator=talk.ConversationChooser(box),
+                                         answerer=model_answerer(session, on_text),
+                                         entry_point="voice", heard=task.heard)  # fmt: skip
+            finally:
+                stream.finish()
+                task.streamed = stream.said
             _show(outcome)
         if indicator is not None:
             indicator.set_tasks(runner.active())  # clears a "confirming" plan this step left
@@ -341,7 +793,7 @@ def _converse(args: argparse.Namespace) -> int:
         problems = runner.errors or ["vesper's sessions did not open within 3 minutes"]
     else:
         try:
-            microphone = Microphone()
+            microphone = Microphone(echo=canceller)
         except Exception as error:  # noqa: BLE001 - no microphone, or Windows blocks it
             problems = [f"the microphone did not open: {error}"]
     if problems:
@@ -367,7 +819,11 @@ def _converse(args: argparse.Namespace) -> int:
         microphone, wake=wake, transcriber=transcriber, speech=speaking, runner=runner, box=box,
         show=(lambda state, detail: indicator.set_state(state)) if indicator else None,
         on_heard=lambda text, confidence: show(f"\nyou said: {text}  ({confidence:.2f})"),
-        spotting=not getattr(args, "no_spotting", False),
+        spotting=not getattr(args, "no_spotting", False), owner=owner,
+        on_not_owner=lambda verdict: show(
+            f"\n(a wake was ignored: not your voice, {verdict.score:.2f} under "
+            f"{verdict.threshold:.2f})"),
+        barge=barge, briefing=lambda: _brief(writers),
     )  # fmt: skip
     stop = threading.Event()
 
@@ -382,7 +838,8 @@ def _converse(args: argparse.Namespace) -> int:
     listener = threading.Thread(target=listen, name="vesper-listener", daemon=True)
     show(f"vesper is ready (loaded in {time.perf_counter() - started:.1f} s, wake threshold "
          f"{chat.threshold:.2f}). Say \"hey vesper\" once, then talk. \"go to sleep\" ends the "
-         "conversation; Ctrl+C quits. Audio is never stored or sent.")  # fmt: skip
+         "conversation; Ctrl+C quits. Audio is never stored or sent."
+         + (" Say \"vesper\" while it talks to stop it." if barge is not None else ""))  # fmt: skip
     listener.start()
     try:
         if indicator is not None:
@@ -511,7 +968,7 @@ def _listen(threshold: float | None = None) -> int:
     try:
         with open_session("voice") as session:
             wake = voice.WakeWord(threshold=threshold)
-            transcriber, speaker = speech.Transcriber(), speech.Speaker()
+            transcriber, speaker = speech.Transcriber(), _speaker()
             microphone = Microphone()
             from vesper.cli.jobs import start_pool
 

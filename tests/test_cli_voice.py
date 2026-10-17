@@ -41,7 +41,8 @@ def wired(monkeypatch):
     done = threading.Event()
 
     class Microphone:
-        def __init__(self):
+        def __init__(self, echo=None):
+            assert echo is None  # interrupting is off unless switched on
             self.closed = False
 
         def __iter__(self):
@@ -61,15 +62,21 @@ def wired(monkeypatch):
         def close(self):
             self.closed = True
 
-    def run_in_session(session, step, *, confirm, disambiguator, entry_point, heard):
+    def run_in_session(session, step, *, confirm, disambiguator, entry_point, heard,
+                       answerer=None):  # fmt: skip
         assert heard["speech_ms"] > 0 and heard["held"] == 0  # how it was heard, for the trace
         ran.append((step, entry_point))
         if len(ran) == 3:
             done.set()
+        if step == "what time is it" and answerer is not None:  # a model's answer, streamed
+            for piece in ("It is", " noon. Have a", " good lunch."):
+                answerer.on_text(piece)
+            return SimpleNamespace(status="answered", trace_id="t", execution=None, reply=None,
+                                   answer=None)  # fmt: skip
         return SimpleNamespace(status="executed", trace_id=f"t{len(ran)}", execution=None)
 
     session = SimpleNamespace(gate=SimpleNamespace(classify=lambda text: SimpleNamespace(
-        level="NORMAL")), writer=SimpleNamespace(submit=lambda row: None))  # fmt: skip
+        level="NORMAL")), writer=SimpleNamespace(submit=lambda row: None), vault=None)  # fmt: skip
     pool = SimpleNamespace(stop=lambda timeout=None: None)
     monkeypatch.setattr(voice_cli, "_models_ready", lambda: True)
     monkeypatch.setattr(voice_cli, "Microphone", Microphone)
@@ -107,6 +114,22 @@ def test_wake_once_then_two_tasks_one_split_all_as_voice_requests(wired):
     assert ran.index(("open notepad", "voice")) < ran.index(("type hello", "voice"))
     assert speaker.said[0] == "Yes?" and speaker.closed
     assert "2 steps: open notepad, then type hello." in speaker.said
+
+
+def test_a_models_answer_is_said_sentence_by_sentence_as_it_streams_and_once(
+        wired, monkeypatch):  # fmt: skip
+    """Feature 2 (2026-10-16): the answer's sentences reach the voice as they are written; the
+    whole answer is not said again when the step ends."""
+    import vesper.cli.session as session_cli
+
+    monkeypatch.setattr(session_cli, "model_answerer",
+                        lambda session, on_text: SimpleNamespace(on_text=on_text))  # fmt: skip
+    ran, speaker = wired
+    args = argparse.Namespace(no_indicator=True, workers=2, threshold=None)
+    assert voice_cli._converse(args) == 0
+    assert speaker.said.count("It is noon.") == 1 and speaker.said.count("Have a good lunch.") == 1
+    assert speaker.said.index("It is noon.") < speaker.said.index("Have a good lunch.")
+    assert not any("noon. Have" in line for line in speaker.said)  # never the whole answer again
 
 
 def test_a_reminder_alarm_that_cannot_start_never_stops_voice(wired, monkeypatch, capsys):
@@ -161,3 +184,31 @@ def test_a_confirming_step_shows_its_plan_on_the_pill_then_clears_it():
     source = inspect.getsource(voice_cli._converse)
     assert 'indicator.set_state("confirming", talk.spoken_plan(gate))' in source
     assert "indicator.set_tasks(runner.active())" in source  # clears it once the step is done
+
+
+def test_the_morning_briefing_starts_beside_the_reminders_in_the_conversations_voice(
+        wired, monkeypatch, capsys):  # fmt: skip
+    """Feature 5 (2026-10-16): the alarm gives nothing until switched on, and one that cannot
+    start never stops voice, as the reminder alarm's."""
+    from vesper.core import alarms
+    from vesper.memory.sqlite import StoreLockedError
+
+    started = []
+
+    def start(writer, *, say=None, **kw):
+        started.append(say)
+        return SimpleNamespace(stop=lambda timeout=None: started.append("stopped"))
+
+    monkeypatch.setattr(alarms, "start_morning_alarm", start)
+    ran, speaker = wired
+    args = argparse.Namespace(no_indicator=True, workers=2, threshold=None)
+    assert voice_cli._converse(args) == 0
+    assert callable(started[0]) and started[-1] == "stopped"
+
+    def locked(writer, **kw):
+        raise StoreLockedError("the trace store is encrypted and its key is missing")
+
+    monkeypatch.setattr(alarms, "start_morning_alarm", locked)
+    ran.clear()
+    assert voice_cli._converse(args) == 0
+    assert "the morning briefing will not be given: StoreLockedError" in capsys.readouterr().err

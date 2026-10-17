@@ -135,8 +135,9 @@ class NoWakeWord:
 
 
 class PageSpeaker:
-    """What vesper says in the conversation: shown on the page, and spoken aloud by Windows' own
-    SAPI voice (``core/speech.Speaker``, local) only while the page's switch is on."""
+    """What vesper says in the conversation: shown on the page, and spoken aloud on this machine
+    in the owner's chosen voice (``core/voices.open_speaker``; Windows' SAPI voice until they
+    choose) only while the page's switch is on."""
 
     def __init__(self, publish: Callable[[dict[str, Any]], None], *, aloud: bool = False,
                  speaker_factory: Callable[[], Any] | None = None) -> None:  # fmt: skip
@@ -147,14 +148,23 @@ class PageSpeaker:
 
     def say(self, text: str) -> None:
         self.publish({"type": "said", "text": text})
+        self.speak(text)
+
+    def speak(self, text: str) -> None:
+        """Aloud only, not shown again: an answer the page already shows as it streams."""
         if self.aloud:
             if self._sapi is None:
                 if self._factory is None:
-                    from vesper.core.speech import Speaker
+                    from vesper.core.voices import open_speaker
 
-                    self._factory = Speaker
+                    self._factory = open_speaker
                 self._sapi = self._factory()
             self._sapi.say(text)
+
+    def stop(self) -> None:
+        stop = getattr(self._sapi, "stop", None)
+        if stop is not None:
+            stop()
 
     def close(self) -> None:
         if self._sapi is not None:
@@ -232,6 +242,13 @@ class PageVoice:
         self._announcing = threading.Event()  # the microphone is muted while it is set
         self._announce_lock = threading.Lock()
 
+    def _brief(self) -> str:
+        """The day when the page hears "brief me" (core/alarms.give_briefing), traced."""
+        from vesper.core.alarms import give_briefing
+
+        session = getattr(getattr(self.app, "runner", None), "session", None)
+        return give_briefing(getattr(session, "writer", None), entry_point="ui_voice")
+
     def announce(self, text: str) -> None:
         """Say ``text`` aloud now, whatever the replies switch says: a reminder falling due
         (``core/alarms.py``), which the owner asked to hear. Windows' own voice, on this machine;
@@ -242,7 +259,7 @@ class PageVoice:
             try:
                 factory = self.speaker._factory
                 if factory is None:
-                    from vesper.core.speech import Speaker as factory
+                    from vesper.core.voices import open_speaker as factory
                 voice = factory()
                 try:
                     voice.say(text)
@@ -394,20 +411,38 @@ class PageVoice:
                 (self.speaker.aloud and speaking.busy()) or self._announcing.is_set()
             )
             box = talk.QuestionBox(speaking.say_and_wait)  # never asked: questions go to the page
+
+            def run_step(session: Any, step: str, task: Any) -> Any:
+                if not self.speaker.aloud:
+                    return self.app.run_heard(step, heard=task.heard)
+                # Spoken replies on: a model's answer is said as it is written (shown already).
+                stream = talk.SpokenStream(lambda line: speaking.say(line, show=False))
+                try:
+                    return self.app.run_heard(step, heard=task.heard, on_text=stream.feed)
+                finally:
+                    stream.finish()
+                    task.streamed = stream.said
+
             runner = self.runner = talk.TaskRunner(
-                lambda: contextlib.nullcontext(None),
-                lambda session, step, task: self.app.run_heard(step, heard=task.heard),
+                lambda: contextlib.nullcontext(None), run_step,
                 say=speaking.say, split=lambda session, words: list(split(words).steps),
                 ask_yes_no=lambda question: hub.ask("heard", {"text": question}) is True,
                 workers=1, on_change=self._tasks,
             ).start()  # fmt: skip
+            owner = None
+            if self.wake_mode:  # the wake word is heard here: checked against the voiceprint
+                from vesper.core import speaker_id, voices
+
+                owner, _ = speaker_id.load_check(voice=voices.chosen())
             chat = self.chat = PageConversation(
                 microphone, wake=wake, transcriber=self._transcriber, speech=speaking,
                 runner=runner, box=box, on_sleep=microphone.close, wake_mode=self.wake_mode,
+                owner=owner,
                 on_heard=lambda text, confidence: hub.publish(
                     {"type": "heard", "text": text, "confidence": round(confidence, 2)}),
                 show=lambda state, detail: self._shown(state),
                 mute_while_speaking=False,  # the microphone mutes itself
+                briefing=self._brief,
             )  # fmt: skip
             chat.awake = awake
             chat.last_heard = chat.clock()

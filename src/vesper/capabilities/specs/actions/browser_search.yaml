@@ -1,0 +1,100 @@
+# browser.search — open a search in the person's browser (2026-10-16, feature 7 of
+# documents/jarvis-features.md): Google's results page unless the words say Bing, DuckDuckGo or
+# YouTube ("search youtube for lofi beats"). Offered only when the words say the browser or
+# YouTube (core/browserwords.search): "search the web for X" stays web.search's, whose results
+# come back to vesper as a list. The words pass the egress gate at NORMAL first, as
+# web.search's do: personal words never go to a search engine through vesper, nor do the
+# owner's own things (files, mail, calendar, what they asked). What leaves is the words, to the
+# engine's site, through the browser, shown before it opens. APP_STATE, CONFIRM, not reversible.
+# Handler: capabilities/actions/browser.py.
+id: browser.search
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Open a search for something in my browser, on Google, Bing, DuckDuckGo or YouTube
+  # No mood: the words are often a question ("search youtube for how to fold a sheet"), and
+  # browser_query_in_request already needs a search verb and the browser or YouTube said.
+  needs: [query]
+  examples:
+    - search for best pizza near me in my browser
+    - google rust lifetimes in chrome
+    - open a google search for the eclipse tonight
+    - search youtube for lofi beats
+    - find cat videos on youtube
+    - look up python dataclasses on bing in edge
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:search(?:\s+for)?|look\s+up|google|find|look\s+for)\s+.+?\s+(?:in|on|using|with|through)\s+(?:my\s+|the\s+|a\s+)?(?:web\s+)?(?:browser|chrome|google\s+chrome|edge|microsoft\s+edge|firefox|brave|opera)\s*[.!?]*\s*$'
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:search|look\s+up)\s+(?:on\s+)?youtube\s+(?:for\s+)?\S'
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:open|bring\s+up|pull\s+up)\s+(?:an?\s+|the\s+)?(?:google|bing|duckduckgo|youtube)\s+search\s+(?:for|about|on)\s+\S'
+  anti_triggers:
+    # A paper, a repository or a model has its own search, and the owner's own things never go.
+    - regex: '(?i)\b(?:arxiv|github\s+(?:repos?|repositories)|hugging\s*face)\b'
+    - regex: '(?i)\b(?:my|our)\s+(?:own\s+)?(?:files?|documents?|downloads|desktop|emails?|mail|inbox|calendar|notes)\b'
+  anti_examples:
+    - search the web for the best budget mechanical keyboards
+    - google how to descale a coffee machine
+    - search my documents for the tax invoice
+    - search arxiv for papers about diffusion models
+    - open youtube.com
+    - how do search engines rank pages
+    - play some music
+
+input_schema:
+  type: object
+  required: [query]
+  properties:
+    query:
+      type: string
+      source: browser_query_in_request  # only words that ask for a search in the browser
+    engine:
+      type: string
+      enum: [google, bing, duckduckgo, youtube]
+      source: search_engine_in_request  # "on youtube", "a bing search"; else google
+      default: google
+    browser:
+      type: string
+      enum: [default, chrome, edge, firefox, brave, opera]
+      source: browser_in_request
+      default: default
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    opened: {type: array, display: opened}
+    skipped: {type: array, display: skipped}
+
+preconditions: []
+
+side_effects: APP_STATE  # a browser window opens on the results; nothing on disk changes
+reversible: false
+confirmation: CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.browser:search_egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-10-16 (AC) with the launch stubbed out, 30 runs: p50 0.32 ms, p95 0.36 ms
+# (the egress gate on the words is most of it), rounded up; documents/jarvis-features.md 7.4.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1
+  latency_ms_p95: 1
+  runs_local: true
+
+verifier:
+  - every_planned_change_applied
+  - browser_opened_as_asked
+
+smoke_test:
+  params: {query: "vesper smoke test", engine: google}
+  plan_only: true
+  expect: {planned: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.browser:search
+  sandbox: false
+  timeout_s: 30

@@ -4,6 +4,8 @@
     vesper google status          what is stored (by name) and what Google granted; no network
     vesper google status --check  also ask Google whether the sign-in still works
     vesper google revoke          end the sign-in at Google and forget it here (asks first)
+    vesper google alerts [on|off] [--before MIN] [--voice on|off]
+                                  say each event a few minutes before it starts (2026-10-16)
 
 ``auth`` runs only when you type it at a terminal: never from the web page, a trigger, the tray
 or voice. It asks Google for exactly three permissions (calendar events; reading Gmail; sending
@@ -42,6 +44,16 @@ def register(subparsers: Any) -> None:
     revoke = sub.add_parser("revoke", help="end the sign-in at Google and forget it (asks first)")
     revoke.add_argument("--yes", action="store_true", help="do not ask first")
     revoke.set_defaults(handler=_revoke)
+    alerts = sub.add_parser("alerts", help="say each calendar event a few minutes before it")
+    alerts.add_argument("switch", nargs="?", choices=("on", "off"), help="turn alerts on or off")
+    alerts.add_argument(
+        "--before",
+        type=_minutes,
+        metavar="MIN",
+        help="how many minutes before an event starts (1-120; 10 at first)",
+    )
+    alerts.add_argument("--voice", choices=("on", "off"), help="say them aloud, or only show")
+    alerts.set_defaults(handler=_alerts)
     parser.set_defaults(handler=_status)
 
 
@@ -203,3 +215,51 @@ def _revoke(args: argparse.Namespace) -> int:
     print("The sign-in is gone from here, but Google did not confirm the revocation. To be sure, "
           "remove vesper at myaccount.google.com/permissions.")  # fmt: skip
     return EXIT_REFUSED
+
+
+# ------------------------------------------------------------------ calendar alerts
+def _minutes(value: str) -> int:
+    from vesper.core.alarms import CALENDAR_BEFORE_RANGE
+
+    low, high = CALENDAR_BEFORE_RANGE
+    try:
+        minutes = int(value)
+    except ValueError:
+        minutes = 0
+    if not low <= minutes <= high:
+        raise argparse.ArgumentTypeError(f"a whole number of minutes from {low} to {high}")
+    return minutes
+
+
+def _alerts(args: argparse.Namespace) -> int:
+    """``vesper google alerts``: say how they stand; switch them; set the lead or the voice."""
+    tolerant_stdout()
+    from vesper.capabilities.tools import google
+    from vesper.core import alarms
+
+    settings = alarms.read_calendar_alerts()
+    if args.switch is not None or args.before is not None or args.voice is not None:
+        if args.switch is not None:
+            settings["enabled"] = args.switch == "on"
+        elif args.before is not None:
+            settings["enabled"] = True  # setting a lead means wanting the alerts
+        if args.before is not None:
+            settings["before"] = args.before
+        if args.voice is not None:
+            settings["voice"] = args.voice == "on"
+        alarms.write_calendar_alerts(settings)
+    if not settings["enabled"]:
+        print("Calendar alerts are off. `vesper google alerts on` says each timed event on your "
+              f"Google Calendar {settings['before']} minutes before it starts (--before MIN to "
+              "change), while vesper ui, vesper tray or vesper voice is open.")  # fmt: skip
+        return 0
+    how = ("said aloud and shown as a notification" if settings["voice"]
+           else "shown as a notification")  # fmt: skip
+    print(f"Calendar alerts are on: each timed event on your Google Calendar is {how} "
+          f"{settings['before']} minutes before it starts, while vesper ui, vesper tray or "
+          "vesper voice is open (a running one notices within seconds). A private event's title "
+          "is never said or shown. vesper reads the next three hours of your calendar every "
+          "5 minutes while they are on; `vesper google alerts off` stops that.")  # fmt: skip
+    if google.read_grant() is None:
+        print("Google is not signed in yet: run `vesper google auth` at a terminal.")
+    return 0

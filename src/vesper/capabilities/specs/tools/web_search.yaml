@@ -6,7 +6,7 @@
 # web" never sends its words to a search engine, and the owner's own files, mail, calendar and
 # past conversations never do.
 id: web.search
-version: 1.0.0
+version: 1.1.0  # 1.1.0 (2026-10-16): never a search the words put in the browser or on YouTube
 class: TOOL
 status: ACTIVE
 
@@ -31,13 +31,17 @@ intent:
   needs: [query]
   triggers:
     # "search the web for ...", "do a web search for ...", "google ..." opening the request
-    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:(?:search|look|check)\s+(?:on\s+)?(?:the\s+)?(?:web|internet|online)\s+(?:for|about|on)\s+\S|(?:do\s+|run\s+)?(?:an?\s+)?(?:web|internet|online)\s+search\b|google\s+\S)'
+    # 1.1.0 (2026-10-16): never a search the words put in the browser ("google X in chrome"):
+    # that is browser.search's, which opens the results there.
+    - regex: '(?i)^(?!.*\b(?:in|on|using|with|through)\s+(?:(?:my|the|a|your)\s+)?(?:web\s+)?(?:browser|chrome|edge|firefox|brave|opera)\b)\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:(?:search|look|check)\s+(?:on\s+)?(?:the\s+)?(?:web|internet|online)\s+(?:for|about|on)\s+\S|(?:do\s+|run\s+)?(?:an?\s+)?(?:web|internet|online)\s+search\b|google\s+\S)'
     # "look up ... online", "find ... on the web", ending the request
     - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:look\s+up|search\s+for|search|find)\s+.+\s+(?:online|on\s+the\s+(?:web|internet)|on\s+google|with\s+google|using\s+google)\s*[?.!]*\s*$'
   anti_triggers:
     # A paper, a repository or a model has its own search (arxiv.search, gh.search_repos,
     # hf.search), which reads the source itself rather than pages about it.
     - regex: '(?i)\b(?:arxiv|papers?\s+(?:on|about)|preprints?|github\s+(?:repos?|repositories|projects)|repos?\s+on\s+github|hugging\s*face\s+models?|models?\s+on\s+hugging\s*face)\b'
+    # 1.1.0: a search in the browser, or on YouTube, opens there (browser.search).
+    - regex: '(?i)\b(?:in|on|using|with|through)\s+(?:(?:my|the|a|your)\s+)?(?:web\s+)?(?:browser|chrome|edge|firefox|brave|opera)\b|\b(?:on|search)\s+youtube\b'
 
 input_schema:
   type: object

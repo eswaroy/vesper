@@ -3,6 +3,13 @@ the owner's "it should feel like Jarvis" list: a morning briefing).
 
     vesper briefing                     since the last briefing (or 24 hours, the first time)
     vesper briefing --since 2026-10-03  since a point in time instead
+    vesper briefing morning [HH:MM|on|off|now]
+                                        the day's briefing, said each morning (2026-10-16)
+
+``vesper briefing morning`` is the other briefing (``core/morning.py``, feature 5 of
+``documents/jarvis-features.md``): today's events, the reminders due and the unread mail, said
+once each morning at the owner's time while ``vesper ui``, ``vesper tray`` or ``vesper voice``
+is open. Off until switched on here; ``now`` gives it once at the terminal.
 
 Every number here already has a column or a store of its own: requests (the trace store),
 jobs (``jobs/queue.py``), triggers (``triggers/store.py``), model spend (``cli/cost.py``).
@@ -17,6 +24,7 @@ opens), so it never carries a word of your own requests — only how many landed
 
 import argparse
 import json
+import sys
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -40,6 +48,14 @@ def register(subparsers: Any) -> None:
         "--since", metavar="DATE", help="an ISO date/time instead of the last briefing"
     )
     parser.add_argument("--json", action="store_true", help="machine-readable")
+    parser.add_argument(
+        "action", nargs="?", choices=("morning",),
+        help="morning: the day's briefing (calendar, reminders due, unread mail)",
+    )  # fmt: skip
+    parser.add_argument(
+        "value", nargs="?", metavar="HH:MM|on|off|now",
+        help="with morning: give it each day at a 24-hour time, switch it on or off, or now",
+    )  # fmt: skip
     parser.set_defaults(handler=_run)
 
 
@@ -263,6 +279,11 @@ def _reminders_due(db_path: Path) -> int:
 
 def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
+    if getattr(args, "action", None) == "morning":
+        return _morning(args.value)
+    if getattr(args, "value", None) is not None:
+        print("error: a value goes with `vesper briefing morning`", file=sys.stderr)
+        return 2
     if args.since:
         since = datetime.fromisoformat(args.since).timestamp()
     else:
@@ -276,3 +297,82 @@ def _run(args: argparse.Namespace) -> int:
         print(render(briefing))
     mark_given()
     return 0
+
+
+# ------------------------------------------------------------------ the day's briefing
+def _morning(value: str | None) -> int:
+    """``vesper briefing morning``: say whether it is on; switch it; or give it now."""
+    from vesper.core import alarms
+
+    settings = alarms.read_morning()
+    if value is None:
+        print(_morning_state(settings))
+        return 0
+    if value == "now":
+        return _morning_now()
+    if value in ("on", "off"):
+        settings["enabled"] = value == "on"
+    else:
+        hour_minute = alarms.clock_time(value)
+        if hour_minute is None:
+            print(f"error: {value!r} is not a 24-hour time like 08:00, nor on, off or now",
+                  file=sys.stderr)  # fmt: skip
+            return 2
+        settings = {"enabled": True, "at": f"{hour_minute[0]:02d}:{hour_minute[1]:02d}"}
+    alarms.write_morning(settings)
+    print(_morning_state(settings))
+    if settings["enabled"]:
+        now = datetime.now()
+        hour, minute = alarms.clock_time(settings["at"]) or (0, 0)
+        if now >= now.replace(hour=hour, minute=minute, second=0, microsecond=0):
+            # Switched on after today's time: the first one is tomorrow's, never one at once.
+            alarms.claim_morning(now.date())
+            print(f"The first is tomorrow at {settings['at']}; "
+                  "`vesper briefing morning now` gives today's here.")  # fmt: skip
+    return 0
+
+
+def _morning_state(settings: dict[str, Any]) -> str:
+    if not settings["enabled"]:
+        return ("The morning briefing is off. `vesper briefing morning 08:00` gives it each "
+                "morning at that time while vesper ui, vesper tray or vesper voice is open; "
+                "`vesper briefing morning now` gives it once here.")  # fmt: skip
+    from vesper.core.alarms import MORNING_WINDOW_S
+
+    return (f"The morning briefing is on: at {settings['at']} each day, while vesper ui, "
+            "vesper tray or vesper voice is open (or when one opens within "
+            f"{MORNING_WINDOW_S // 3600} hours after): a notification, the voice and a notice "
+            "on the page. It reads today's events and how many emails are unread from your "
+            "Google account, and the reminders due; a private event's title is never said. "
+            "`vesper briefing morning off` turns it off.")  # fmt: skip
+
+
+def _morning_now() -> int:
+    """The day's briefing once, printed; one content-free row (it reads the Google account)."""
+    from vesper.core import alarms
+
+    started = time.perf_counter()
+    text, day = alarms.morning_text()
+    print(text)
+    record = alarms.morning_record(
+        day,
+        [],
+        entry_point="cli",
+        how="command",
+        latency_ms=round((time.perf_counter() - started) * 1000),
+    )
+    try:
+        with _trace_writer() as writer:
+            writer.submit(record)
+    except Exception as failure:  # noqa: BLE001 - the briefing was given; say the row was not
+        print(f"(the briefing was not traced: {type(failure).__name__})", file=sys.stderr)
+    return 0
+
+
+def _trace_writer() -> Any:
+    from vesper.cli.store import store_key
+    from vesper.memory.traces import TraceWriter, default_db_path
+    from vesper.safety.secrets import SecretsVault
+
+    key = store_key(default_db_path())  # the store's own key when it is encrypted
+    return TraceWriter(redactor=SecretsVault().redactor(), key=key)
