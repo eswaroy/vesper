@@ -221,6 +221,17 @@ def never_the_owners_research(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_projects(monkeypatch, tmp_path):
+    """The owner's projects, the one active and the decisions they logged (data/projects/) are
+    theirs: a test's store is scratch, so no test reads or changes which project is active
+    (GitHub's reads and the key scan take it as their default)."""
+    from vesper.memory import projects
+
+    monkeypatch.setattr(projects, "default_dir", lambda: tmp_path / "projects")
+    monkeypatch.setattr(projects, "store_key", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_mcp(monkeypatch, tmp_path):
     """The MCP servers the owner registered (data/mcp/servers.json) are theirs: a test's
     registry is scratch, and the servers a test starts are its own stand-ins."""

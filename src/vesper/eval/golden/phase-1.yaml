@@ -235,7 +235,16 @@
 # owner registered, named with the word "mcp") and four boundaries (neg-243..246: a phone call,
 # a question about MCP, setting a server up, a search of the owner's notes), and cdg-04 (code.delegate
 # 1.1.0: "use the coding agent to ..."). All fresh, none a spec's example. Not like-for-like with 46.
-version: 47
+# Version 48 (2026-10-17, branch engineer-features): the owner's projects (feature 7 of
+# documents/engineer-features.md). Seventeen dispatch entries (prj-01..04 switching or starting
+# one, pdl-01..03 logging a decision, pdc-01..03 the decisions kept, psu-01..04 a standup,
+# pcu-01..03 which project), three searches scoped to a project (fsp-01..03, fs.search 1.1.0's
+# trigger) and ten boundaries (neg-247..256: a decision to think about, a standup comedy show and a
+# question about standups, a run to log, a decision said in passing, a project's progress asked
+# of a model, dark mode, a bug to find, credentials in logs, what was decided, which a rule
+# answers from the log only when it holds one). All fresh, none a spec's example. Not
+# like-for-like with 47.
+version: 48
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -325,6 +334,11 @@ capabilities_at_time_of_writing:
   - gh.release_notes  # added in version 46
   - repo.secrets_scan  # added in version 46
   - mcp.call  # added in version 47
+  - project.switch  # added in version 48
+  - project.log_decision  # added in version 48
+  - project.decisions  # added in version 48
+  - project.standup  # added in version 48
+  - project.current  # added in version 48
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -3464,3 +3478,168 @@ Hire two engineers.
     expect: {verdict: dispatch, capability: code.delegate}
     provenance: engineer-features
     note: "code.delegate 1.1.0: use <agent> to <task> (found by feature 6's probe: it had reached nothing)."
+
+  # ---------------------------------------------------------------- projects (version 48)
+  - id: prj-01
+    request: "let's work on the vesper project"
+    expect: {verdict: dispatch, capability: project.switch}
+    provenance: engineer-features
+    note: "The whole request is the switch; the project must be named with the word project."
+
+  - id: prj-02
+    request: "change project to web app"
+    expect: {verdict: dispatch, capability: project.switch}
+    provenance: engineer-features
+    note: "Its trigger (0.739 without: under the floor)."
+
+  - id: prj-03
+    request: "start a project called notebook in C:/Users"
+    expect: {verdict: dispatch, capability: project.switch}
+    provenance: engineer-features
+    note: "A project is made only when its name and folder are both said."
+
+  - id: prj-04
+    request: "I'm working on the atlas project"
+    expect: {verdict: dispatch, capability: project.switch}
+    provenance: engineer-features
+
+  - id: pdl-01
+    request: "log a decision: we keep bge-small as the embedder"
+    expect: {verdict: dispatch, capability: project.log_decision}
+    provenance: engineer-features
+
+  - id: pdl-02
+    request: "please log a decision: no more mocks in the store tests"
+    expect: {verdict: dispatch, capability: project.log_decision}
+    provenance: engineer-features
+
+  - id: pdl-03
+    request: "record the decision that we pin numpy"
+    expect: {verdict: dispatch, capability: project.log_decision}
+    provenance: engineer-features
+
+  - id: pdc-01
+    request: "show my logged decisions"
+    expect: {verdict: dispatch, capability: project.decisions}
+    provenance: engineer-features
+
+  - id: pdc-02
+    request: "decision log"
+    expect: {verdict: dispatch, capability: project.decisions}
+    provenance: engineer-features
+
+  - id: pdc-03
+    request: "show the decisions for the atlas project"
+    expect: {verdict: dispatch, capability: project.decisions}
+    provenance: engineer-features
+
+  - id: psu-01
+    request: "give me a standup for the web app"
+    expect: {verdict: dispatch, capability: project.standup}
+    provenance: engineer-features
+
+  - id: psu-02
+    request: "what's the project status"
+    expect: {verdict: dispatch, capability: project.standup}
+    provenance: engineer-features
+
+  - id: psu-03
+    request: "status of the atlas project"
+    expect: {verdict: dispatch, capability: project.standup}
+    provenance: engineer-features
+    note: "Its trigger, the whole request (asked to clarify at 0.786 without)."
+
+  - id: psu-04
+    request: "do my standup"
+    expect: {verdict: dispatch, capability: project.standup}
+    provenance: engineer-features
+
+  - id: pcu-01
+    request: "which project are we working on"
+    expect: {verdict: dispatch, capability: project.current}
+    provenance: engineer-features
+
+  - id: pcu-02
+    request: "what's my active project"
+    expect: {verdict: dispatch, capability: project.current}
+    provenance: engineer-features
+
+  - id: pcu-03
+    request: "show all my projects"
+    expect: {verdict: dispatch, capability: project.current}
+    provenance: engineer-features
+    note: "vesper's projects; my github projects are repositories."
+
+  - id: neg-247
+    request: "what decisions should I make about my career"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A decision to think about is never the decisions kept."
+
+  - id: neg-248
+    request: "find me a standup comedy show"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+
+  - id: neg-249
+    request: "what is a standup meeting"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A question about standups is not a request for one."
+
+  - id: neg-250
+    request: "log my run this morning"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Logging is not a decision unless the word decision is said."
+
+  - id: neg-251
+    request: "we decided to move the launch to june"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A decision said in passing is never logged: only when asked in so many words."
+
+  - id: neg-252
+    request: "how is the atlas project going"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-253
+    request: "switch to dark mode"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Switching needs the word project."
+
+  - id: fsp-01
+    request: "grep my project for print statements"
+    expect: {verdict: dispatch, capability: fs.search}
+    provenance: engineer-features
+    note: "fs.search 1.1.0's trigger: the word project had pulled it to project.scaffold_docs."
+
+  - id: fsp-02
+    request: "look for deprecated calls in my project"
+    expect: {verdict: dispatch, capability: fs.search}
+    provenance: engineer-features
+
+  - id: fsp-03
+    request: "find files containing retries in the web app project"
+    expect: {verdict: dispatch, capability: fs.search}
+    provenance: engineer-features
+
+  - id: neg-254
+    request: "find a bug in my project"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "A search needs a term said (named, containing, search for): a bug is not one."
+
+  - id: neg-255
+    request: "check the logs for credentials errors"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "The key scan is asked with scan or audit, never any check for a word."
+
+  - id: neg-256
+    request: "what was our decision on caching"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "The decision log answers it by rule when it holds one (core/orchestrator.py); else the owner's files."

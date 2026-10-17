@@ -11,7 +11,8 @@ are unread in the inbox (one Gmail label read: a count, never a sender or a subj
 sent to any model; the only calls are to the owner's own Google account, at its HIGH ceiling, and,
 when the owner follows research topics (2026-10-17), the research radar's public sources for how
 many papers and releases are new (``research.morning_line``: a count, the listing shared with the
-digest; nothing is marked seen).
+digest; nothing is marked seen). With a project active (2026-10-17, feature 7), its standup in a
+sentence (``projects.morning_line``: this machine only).
 
 **What is said**: an event's title when the egress gate rates it NORMAL; otherwise "a private
 event", as a personal reminder is "a personal one" (``core/alarms.py``'s rule): a briefing is
@@ -62,6 +63,7 @@ class Day:
     runs_active: int = 0  # Kaggle runs vesper started that are still going (2026-10-16)
     runs_ended: list[tuple[str | None, str]] = field(default_factory=list)  # (title, status)
     research: str = ""  # the research radar's count of what is new (2026-10-17); "" when none
+    project: str = ""  # the active project's standup in a sentence (2026-10-17); "" when none
     vesper: str = ""  # a sentence about vesper's own work, when it needs the owner
 
     def as_counts(self) -> dict[str, Any]:
@@ -161,7 +163,8 @@ def runs_today(store: Any, now: datetime, gate: Any) -> tuple[int, list[tuple[st
 def gather(now: datetime | None = None, *, session_factory: Callable[[], Any] | None = None,
            reminders: Callable[[], Any] | None = None, gate: Any = None,
            offline: bool | None = None, runs: Callable[[], Any] | None = None,
-           research: Callable[[], str] | None = None) -> Day:  # fmt: skip
+           research: Callable[[], str] | None = None,
+           project: Callable[[], str] | None = None) -> Day:  # fmt: skip
     """Today, read: the calendar and mail through the owner's Google account (when signed in
     and online), the reminders from vesper's own store. Never raises: what cannot be read is said
     in ``google``, or left out."""
@@ -189,6 +192,10 @@ def gather(now: datetime | None = None, *, session_factory: Callable[[], Any] | 
                 day.runs_active, day.runs_ended = runs_today(run_store, now, gate)
     except Exception:  # noqa: BLE001 - the day is said without the runs
         day.runs_active, day.runs_ended = 0, []
+    try:  # this machine only: the project's own git history and vesper's own stores
+        day.project = (project or _project_line)()
+    except Exception:  # noqa: BLE001 - the day is said without it
+        day.project = ""
     if offline if offline is not None else network.offline_now():
         day.google = "I'm offline, so I couldn't check your calendar or mail."
         return day
@@ -227,6 +234,12 @@ def _reminder_store() -> Any:
 
 def _research_line() -> str:
     from vesper.capabilities.tools.research import morning_line
+
+    return morning_line()
+
+
+def _project_line() -> str:
+    from vesper.capabilities.tools.projects import morning_line
 
     return morning_line()
 
@@ -315,6 +328,8 @@ def compose(day: Day, *, now: datetime | None = None) -> str:
     else:
         parts.append(day.google)
     parts.extend(_runs_said(day))
+    if day.project:
+        parts.append(day.project)
     if day.research:
         parts.append(day.research)
     if day.vesper:

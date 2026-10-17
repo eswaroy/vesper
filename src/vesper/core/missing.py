@@ -104,6 +104,17 @@ HINTS: dict[str, str] = {
         'the tool, the server and the word mcp: "call the search tool on my notion mcp server: '
         '<the words>"'
     ),
+    # project.* (2026-10-17)
+    "project_name_in_request": (
+        'the project and the word project: "switch to the atlas project", or to start one, '
+        '"start a project called atlas in D:\\code\\atlas"'
+    ),
+    "decision_in_request": 'the decision after "log a decision:", like "log a decision: we use '
+    'bge-small"',
+    "project_decisions_in_request": "that you mean the decisions logged: \"list the project's "
+    'decisions"',
+    "standup_in_request": 'that you want a standup: "give me a standup for the atlas project"',
+    "project_current_in_request": 'that you mean vesper\'s projects: "which project am I on"',
 }
 
 # The subject a capability family is about, as a denial would name it ("I cannot send emails
@@ -124,6 +135,10 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "kaggle": r"\b(?:kaggle|training\s+runs?|gpu\s+(?:quota|time|hours))\b",
         "code": r"\b(?:coding\s+agents?|claude\s+code|codex)\b",
         "mcp": r"\bmcp\b",  # an MCP server's tool (2026-10-17): the word itself, nothing looser
+        # the owner's projects (2026-10-17): the words they would use, nothing looser ("your
+        # decisions" is a life's, "status" an order's)
+        "project": r"\b(?:(?:current|active|switch(?:ing)?\s+)projects?|stand-?ups?|(?:logged|"
+        r"project)\s+decisions|decision\s+log|log(?:ging)?\s+(?:a\s+)?decisions?)\b",  # fmt: skip
         "repo": r"\b(?:(?:leaked|committed|hard-?coded)\s+(?:keys|secrets|passwords|tokens)"
         r"|secrets?\s+scan\w*)\b",  # fmt: skip
         "research": r"\b(?:research\s+(?:topics?|radar|digest|updates?)|(?:follow|track)\w*\s+"
