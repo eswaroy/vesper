@@ -230,7 +230,12 @@
 # ghp-01..02 pull requests, ghn-01..02 release notes, rss-01 the key scan) and five boundaries
 # (neg-238..242: how to set up CI, a merge and a CI re-run (writes are not built), a pull request
 # to review, a changelog to write). All fresh, none a spec's example. Not like-for-like with 45.
-version: 46
+# Version 47 (2026-10-17, branch engineer-features): MCP in both directions (feature 6 of
+# documents/engineer-features.md). Three dispatch entries (mcc-01..03: a tool of a server the
+# owner registered, named with the word "mcp") and four boundaries (neg-243..246: a phone call,
+# a question about MCP, setting a server up, a search of the owner's notes), and cdg-04 (code.delegate
+# 1.1.0: "use the coding agent to ..."). All fresh, none a spec's example. Not like-for-like with 46.
+version: 47
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -319,6 +324,7 @@ capabilities_at_time_of_writing:
   - gh.pull_requests  # added in version 46
   - gh.release_notes  # added in version 46
   - repo.secrets_scan  # added in version 46
+  - mcp.call  # added in version 47
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -3412,3 +3418,49 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: engineer-features
     note: "A changelog to write is text asked for, never a release's notes read."
+
+  # ---------------------------------------------------------------- MCP (version 47)
+  - id: mcc-01
+    request: "call the lookup tool on my obsidian mcp server: meeting notes from monday"
+    expect: {verdict: dispatch, capability: mcp.call}
+    provenance: engineer-features
+    note: "The tool, the server and the word mcp, then the words for the tool (core/mcpwords.py)."
+
+  - id: mcc-02
+    request: "use my github mcp server's search_issues tool for flaky tests"
+    expect: {verdict: dispatch, capability: mcp.call}
+    provenance: engineer-features
+
+  - id: mcc-03
+    request: "invoke the query tool on the sqlite mcp server with users created today"
+    expect: {verdict: dispatch, capability: mcp.call}
+    provenance: engineer-features
+
+  - id: neg-243
+    request: "call the plumber on my phone about the leak"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "No server and no mcp: never a tool call."
+
+  - id: neg-244
+    request: "how does the model context protocol work"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-245
+    request: "build an mcp server for my todo app"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Building a server is work nothing here does; registering one is the owner's command."
+
+  - id: neg-246
+    request: "find my notes about the launch plan"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "The owner's own notes are never an MCP call: the server and the word mcp must be said."
+
+  - id: cdg-04
+    request: "use the coding agent to add logging to the scheduler in D:\\code\\vesper"
+    expect: {verdict: dispatch, capability: code.delegate}
+    provenance: engineer-features
+    note: "code.delegate 1.1.0: use <agent> to <task> (found by feature 6's probe: it had reached nothing)."

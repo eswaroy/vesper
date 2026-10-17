@@ -108,7 +108,7 @@ class Outcome(StrEnum):
 # `ui_voice` are the local web page (`vesper ui`, 2026-10-04): a request typed there, and one
 # spoken into it and transcribed on this machine (documents/ui-frontend-decision.md).
 FIXED_ENTRY_POINTS = frozenset(
-    {"cli", "shell", "voice", "hotkey", "api", "schedule", "ui", "ui_voice"}
+    {"cli", "shell", "voice", "hotkey", "api", "schedule", "ui", "ui_voice", "mcp"}
 )
 _PREFIXED_ENTRY_POINT = re.compile(r"(trigger|import):[a-z0-9][a-z0-9._-]*")
 

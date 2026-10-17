@@ -112,6 +112,7 @@ SURFACES: dict[str, Surface] = {
     "voice": SPOKEN,
     "ui_voice": HEARD,
     "api": NOBODY,
+    "mcp": NOBODY,  # another agent through `vesper mcp serve` (2026-10-17): it can answer nothing
     "schedule": NOBODY,
     "trigger:": NOBODY,
     "import:": NOBODY,

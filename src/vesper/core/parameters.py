@@ -209,6 +209,8 @@ def named_in_request(
         return agentwords.task(text) is not None
     if source in RESEARCH_VALUES:  # research.follow/.unfollow: papers, research or releases
         return _research_value(source, text) is not None
+    if source in MCP_VALUES:  # mcp.call: a registered server's tool, named with "mcp"
+        return MCP_VALUES[source](text) is not None
     if source == "browser_query_in_request":  # browser.search: a search in the browser
         from vesper.core import browserwords
 
@@ -351,6 +353,14 @@ def _value_for(
     if source in GITHUB_VALUES:  # optional: nothing said is every branch, the latest release
         found = GITHUB_VALUES[source](text)
         return (found, f"{name}: {found!r}", "") if found else (None, "", "")
+
+    if source in MCP_VALUES:  # mcp.call: the server, the tool and the words, said together
+        found = MCP_VALUES[source](text)
+        if found is None:
+            if source == "mcp_text_in_request":
+                return None, "", ""
+            return None, "", f"the request names no MCP server's tool ({name})"
+        return found, f"{name}: {found!r}", ""
 
     if source == "accelerator_in_request":
         from vesper.core import kagglewords
@@ -830,6 +840,24 @@ GITHUB_VALUES = {
     "branch_in_request": _gh("branch"),
     "tag_in_request": _gh("tag"),
     "pr_scope_in_request": _gh("pr_scope"),
+}
+
+
+# ------------------------------------------------ MCP (2026-10-17, core/mcpwords.py)
+def _mcp_part(part: str) -> Any:
+    def read(text: str) -> str | None:
+        from vesper.core import mcpwords
+
+        found = mcpwords.call(text)
+        return getattr(found, part) if found is not None else None
+
+    return read
+
+
+MCP_VALUES = {
+    "mcp_server_in_request": _mcp_part("server"),
+    "mcp_tool_in_request": _mcp_part("tool"),
+    "mcp_text_in_request": _mcp_part("text"),
 }
 
 

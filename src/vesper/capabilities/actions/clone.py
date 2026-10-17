@@ -255,12 +255,9 @@ def _git_out(git: Path, repo: Path, *args: str) -> str:
 
 
 def _kill_tree(process: subprocess.Popen) -> None:
-    taskkill = Path(os.environ.get("SYSTEMROOT", "C:/Windows")) / "System32" / "taskkill.exe"
-    subprocess.run(  # noqa: S603 - a fixed system program
-        [str(taskkill), "/T", "/F", "/PID", str(process.pid)], capture_output=True, check=False,
-        creationflags=_CREATE_NO_WINDOW,
-    )  # fmt: skip
-    process.wait(10)
+    from vesper.core.processes import kill_tree
+
+    kill_tree(process)
 
 
 clone = CloneAction()

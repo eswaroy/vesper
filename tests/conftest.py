@@ -221,6 +221,15 @@ def never_the_owners_research(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_mcp(monkeypatch, tmp_path):
+    """The MCP servers the owner registered (data/mcp/servers.json) are theirs: a test's
+    registry is scratch, and the servers a test starts are its own stand-ins."""
+    from vesper.core import mcp
+
+    monkeypatch.setattr(mcp, "default_dir", lambda: tmp_path / "mcp")
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_github(monkeypatch, tmp_path):
     """The owner's GitHub token and the CI runs they asked to watch (data/github/) are theirs: a
     test's store and alert switch are scratch, and no test reaches the real vault or GitHub (a
