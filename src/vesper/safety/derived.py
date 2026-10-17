@@ -31,6 +31,7 @@ def stores() -> list[DerivedStore]:
     return [
         DerivedStore("Kaggle runs it started", _kaggle_path, _remove_kaggle_runs),
         DerivedStore("coding work it handed over", _agents_path, _remove_agent_runs),
+        DerivedStore("research topics it followed", _research_path, _remove_research_follows),
     ]
 
 
@@ -75,6 +76,22 @@ def _remove_agent_runs(path: Path, outputs: list[Any], key: Any, trash: Any = No
     for folder in folders:
         trash(str(folder))
     return removed
+
+
+def _research_path() -> Path:
+    from vesper.memory.research import default_path
+
+    return default_path()
+
+
+def _remove_research_follows(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:
+    from vesper.memory.research import ResearchStore, follow_ids_in
+
+    ids = follow_ids_in(outputs)
+    if not ids or not path.is_file():
+        return 0
+    with ResearchStore(path, key=_key_for(path, key)) as store:
+        return store.remove(ids)
 
 
 def remove_all(

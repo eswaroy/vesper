@@ -160,6 +160,12 @@ SCHEMA_SOURCES = frozenset(
         "coding_task_in_request",  # code.delegate: the work, when the words name the agent
         "agent_result_in_request",  # code.agent_result: what the agent did
         "agent_apply_in_request",  # code.apply_agent_changes: take the agent's work
+        # research.* and arxiv.search 1.2.0 (2026-10-17, core/researchwords.py)
+        "research_asked_in_request",  # research.digest: what is new on what is followed
+        "research_topics_in_request",  # research.topics: what is followed
+        "follow_in_request",  # research.follow: a topic's words, or owner/name for releases
+        "unfollow_in_request",  # research.unfollow: what to stop following
+        "newest_in_request",  # arxiv.search: "newest" when the words ask for recent work
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -232,6 +238,10 @@ NEEDS_SOURCES = frozenset(
         "coding_task_in_request",  # code.delegate: never "fix issue 12" without the agent named
         "agent_result_in_request",  # code.agent_result: never "what changed in my repo"
         "agent_apply_in_request",  # code.apply_agent_changes: never "apply this patch"
+        "research_asked_in_request",  # research.digest: never "what's new" or a named topic
+        "research_topics_in_request",  # research.topics: never "what are my reminders"
+        "follow_in_request",  # research.follow: never "follow the instructions"
+        "unfollow_in_request",  # research.unfollow: never "stop following me"
     }
 )
 

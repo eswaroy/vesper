@@ -8,7 +8,10 @@ when it needs the owner (a job that failed, spend near the cap).
 **What it reads**: today's events on the owner's Google Calendar (``gcal``'s own session and
 address), the open reminders due today or overdue (``memory/reminders.py``), and how many emails
 are unread in the inbox (one Gmail label read: a count, never a sender or a subject). Nothing is
-sent to any model; the only calls are to the owner's own Google account, at its HIGH ceiling.
+sent to any model; the only calls are to the owner's own Google account, at its HIGH ceiling, and,
+when the owner follows research topics (2026-10-17), the research radar's public sources for how
+many papers and releases are new (``research.morning_line``: a count, the listing shared with the
+digest; nothing is marked seen).
 
 **What is said**: an event's title when the egress gate rates it NORMAL; otherwise "a private
 event", as a personal reminder is "a personal one" (``core/alarms.py``'s rule): a briefing is
@@ -58,6 +61,7 @@ class Day:
     google: str = ""  # "" when read; else why not, in words
     runs_active: int = 0  # Kaggle runs vesper started that are still going (2026-10-16)
     runs_ended: list[tuple[str | None, str]] = field(default_factory=list)  # (title, status)
+    research: str = ""  # the research radar's count of what is new (2026-10-17); "" when none
     vesper: str = ""  # a sentence about vesper's own work, when it needs the owner
 
     def as_counts(self) -> dict[str, Any]:
@@ -156,7 +160,8 @@ def runs_today(store: Any, now: datetime, gate: Any) -> tuple[int, list[tuple[st
 
 def gather(now: datetime | None = None, *, session_factory: Callable[[], Any] | None = None,
            reminders: Callable[[], Any] | None = None, gate: Any = None,
-           offline: bool | None = None, runs: Callable[[], Any] | None = None) -> Day:  # fmt: skip
+           offline: bool | None = None, runs: Callable[[], Any] | None = None,
+           research: Callable[[], str] | None = None) -> Day:  # fmt: skip
     """Today, read: the calendar and mail through the owner's Google account (when signed in
     and online), the reminders from vesper's own store. Never raises: what cannot be read is said
     in ``google``, or left out."""
@@ -187,6 +192,10 @@ def gather(now: datetime | None = None, *, session_factory: Callable[[], Any] | 
     if offline if offline is not None else network.offline_now():
         day.google = "I'm offline, so I couldn't check your calendar or mail."
         return day
+    try:  # how many new papers and releases; never which (the digest, asked, lists them)
+        day.research = (research or _research_line)()
+    except Exception:  # noqa: BLE001 - the day is said without it
+        day.research = ""
     try:
         session = (session_factory or _google_session)()
     except Exception as error:  # noqa: BLE001 - said in a sentence
@@ -214,6 +223,12 @@ def _reminder_store() -> Any:
     from vesper.memory import reminders
 
     return reminders.open_if_any(key=reminders.store_key())
+
+
+def _research_line() -> str:
+    from vesper.capabilities.tools.research import morning_line
+
+    return morning_line()
 
 
 def _run_store() -> Any:
@@ -300,6 +315,8 @@ def compose(day: Day, *, now: datetime | None = None) -> str:
     else:
         parts.append(day.google)
     parts.extend(_runs_said(day))
+    if day.research:
+        parts.append(day.research)
     if day.vesper:
         parts.append(day.vesper)
     return " ".join(parts)

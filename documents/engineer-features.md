@@ -10,8 +10,8 @@ need to work perfectly (they should not create any problem between features)".
 | 0 | Remove the plaintext snapshots | the owner's: it needs their recovery file and passphrase (below) |
 | 1 | Training runs on Kaggle | built (section 1) |
 | 3 | Hand coding work to coding agents | built (section 3) |
-| 2 | Research radar | next |
-| 4 | GitHub watcher | to come |
+| 2 | Research radar | built (section 2) |
+| 4 | GitHub watcher | next |
 | 6 | MCP in both directions | to come |
 | 7 | Project memory | to come |
 | 5 | Evaluation for the owner's LLM apps | to come |
@@ -319,3 +319,140 @@ agent. Replay of the owner's last 30 days (counts only): 0 of 475 decisions chan
   folders.
 
 `tests/test_retention.py` adds purge pruning old copies.
+
+---
+
+## 2. The research radar (`research.digest`, `.follow`, `.unfollow`, `.topics`; `arxiv.search` 1.2.0)
+
+### 2.1 What it does
+
+| Capability | Class | Asked as | What happens |
+|---|---|---|---|
+| `research.follow` | TOOL, AUTO | "follow papers on speculative decoding", "watch releases of vllm-project/vllm" | a topic, or a repository's releases, is kept in vesper's own store and said back |
+| `research.unfollow` | TOOL, AUTO | "stop following papers on speculative decoding", "unfollow diffusion research" | the follow named exactly, else the only one holding all the words said; two or none is a question |
+| `research.topics` | TOOL, AUTO | "what research topics do I follow", "what's on my research radar" | what is followed, and when the last digest was given |
+| `research.digest` | TOOL, NETWORK, AUTO | "what's new in my research areas", "research digest", "anything new from the repos I watch" | the new papers on the followed topics and the new releases of the watched repositories, each once |
+
+**The words** (`core/researchwords.py`, rules):
+
+- **Following** always needs a word that says papers or research, or, for a repository written as owner/name, releases. "follow the instructions", "follow up on my email", "stop following me" and "watch this video" are none of these.
+- **The digest and the list** are asked for what is followed: "my topics", "my field", "the repos I watch". A topic named in the request ("the latest papers on X") stays `arxiv.search`'s.
+
+`vesper research [topics | follow WHAT | unfollow WHAT | digest]` runs the same handlers. **The morning briefing** says the count when topics are followed ("On your research radar: 4 new papers and 1 new release."). It never says which papers, and it marks nothing seen.
+
+### 2.2 Where it reads, and what leaves
+
+The three sources are read at once, at most every six hours. The listing is kept in the store, so the briefing and a question share one fetch.
+
+- **arXiv:** one search, newest first, in its AI and machine-learning categories (cs.AI, cs.CL, cs.CV, cs.LG, cs.IR, cs.NE, cs.RO, cs.SE, cs.DC, stat.ML), so "diffusion" is not a physics paper. It asks for an abstract holding every word of one of a topic's alternatives, and takes the 25 newest.
+- **Hugging Face's daily papers**, the community's picks: the latest 60, about a week (100 was 590 KB). A pick is kept when its own title or abstract holds a topic's words; Hugging Face's model-written keywords and summary are never read.
+- **GitHub:** each watched repository's five latest releases. Drafts are left out and pre-releases are marked.
+
+**What leaves:**
+
+- the topics, as an arXiv search: each passes the egress gate at NORMAL when followed and again before every search, so "my diabetes treatment" is never followed;
+- nothing of the owner's to Hugging Face;
+- the repositories' names to GitHub.
+
+Nothing goes to a model and no paper is downloaded (`paper.fetch` and `paper.download` do that, when asked).
+
+**Only what is new:** papers from the last 7 days and releases from the last 30, never shown before. At most 15 papers and 10 releases are shown each time; the rest come next time. A source that fails is said ("Not read: arXiv could not be read ..."), and the others are still given. A listing that every source failed for is not kept.
+
+### 2.3 How papers are chosen: by words, measured
+
+**The slice** (`eval/golden/research.yaml`):
+
+- 12 topics as the owner would type them, and 70 real papers labelled with their topics (ten from other fields).
+- The titles, labels and topics were written before any number was computed.
+- The rule was fixed before measuring: precision at least 0.90, then the most recall.
+- `vesper eval --research` prints it.
+
+**Titles alone (the first measurement):**
+
+- bge-small's similarity could not separate the topics: at the rule's pick (0.89) it kept 16% of the right papers.
+- Every word of the topic in the title: also 16%, at precision 1.0.
+
+The radar reads a title and its abstract, so each paper's abstract was then fetched from arXiv by id: all of them, none chosen, each fetched title checked against the slice's (arXiv's metadata is CC0). On title plus abstract:
+
+| Method | Shown | Right | Precision | Recall |
+|---|---|---|---|---|
+| **Every word of a topic in the title or abstract (used)** | 35 | 32 | 0.914 | 0.516 |
+| bge-small similarity, at the rule's pick (0.82) | 17 | 16 | 0.941 | 0.258 |
+| The words as a phrase, in order | 15 | 14 | 0.933 | 0.226 |
+
+So the radar chooses by words, never by an embedding. It is arXiv's own rule, deterministic, and each paper shows the topic it matched.
+
+**By topic length:** topics of two words found 14 of their 16 papers, of three words 8 of 15, of four or more 10 of 31. Following a topic of more than three words says so, and suggests alternatives separated by commas, either of which counts.
+
+**A live look** (2026-10-17; the assistant reading one day's titles, not a measurement of record). With the words anywhere in an abstract:
+
+- a well-upvoted paper whose abstract held "mixture" and "experts" apart led the digest;
+- three arXiv papers showed no topic, because their abstract was cut at 300 characters.
+
+Now each paper's whole abstract is read, and papers whose title holds the topic come first. The same day then led with nine papers titled "...Mixture-of-Experts..." and "...Speculative Decoding...".
+
+### 2.4 Where it is kept
+
+`data/research/research.sqlite` (`memory/research.py`) is encrypted with the trace store's key when the trace store is. It holds:
+
+- **follows:** the kind, the words, when;
+- **seen:** the arXiv ids and `owner/name@tag` a digest listed;
+- **state:** the last digest's time and the kept listing, which holds public papers and releases only.
+
+`vesper forget` of the request that followed something removes the follow (`follow_id`, through `safety/derived.py`). The seen marks are vesper's own record of public ids, and stay.
+
+### 2.5 Measured (on AC)
+
+| What | p50 | p95 |
+|---|---|---|
+| `research.follow` through the executor | 8.2 ms | 9.3 ms |
+| `research.unfollow` | 8.0 ms | 8.9 ms |
+| `research.topics` (30 followed) | 5.3 ms | 6.5 ms |
+| `research.digest` fetched live: two topics and one repository, five runs 4 s apart | 937 ms | 1,100 ms |
+| `research.digest` from the kept listing | 6.7 ms | 8.1 ms |
+| The briefing's line, from the kept listing | 3.1 ms | 5.5 ms |
+
+Every live run listed 15 papers and 2 releases, with no source failing. arXiv timed out once on a 68-id request while the slice was built: a timeout is said, never fatal.
+
+**Routing (golden set v45):** ten dispatch entries (rsf, rsu, rsd, rst, and ars-01 for newest first) and four boundaries (neg-234..237): 490 entries, routing 92.7%, false dispatch 0.0%, 0 wrong. Replay of the owner's last 30 days (counts only): 0 of 475 decisions change.
+
+### 2.6 Changed on the way
+
+- **`arxiv.search` 1.2.0:**
+  - "the latest papers on X" is now newest first (`order: newest`, from `newest_in_request`). It had come back most relevant first.
+  - How recent is no longer part of the query. The shared reader treats "latest", "newest", "recent" and "most recent" as filler, and "new" only when papers, models, repositories or datasets follow it. "search arxiv for the newest papers on state space models" had searched for "newest papers on state space models"; "new york" stays a query. `hf.search` and `gh.search_repos` read queries the same way.
+  - An anti-trigger keeps following away from it: "follow diffusion research" had dispatched it at 0.852.
+- **`_arxiv_feed`** takes `sort_by`, and `abstracts` (the radar reads each whole abstract; a search keeps 300 characters).
+
+### 2.7 Open
+
+- **The owner's own topics.** Nothing is followed until they say.
+- **Semantic matching** would raise recall only with a better embedder. Qwen3-Embedding, measured better on the corpus slice, would be tried on this slice first.
+- **No scheduled fetch.** The radar reads when asked, or when the morning briefing is given.
+- **GitHub without an account** allows 60 requests an hour. The GitHub watcher, feature 4, adds a token.
+
+### 2.8 Tests
+
+`tests/test_research.py` (69) covers:
+
+- the readers: following, stopping, the digest, the list, newest;
+- the word rule and its alternatives, and the arXiv search's terms;
+- following: a topic and a repository, already followed, a personal topic refused, a long topic said;
+- stopping, by name, by words, or a question;
+- the digest:
+  - new papers and releases once;
+  - Hugging Face's picks merged with arXiv's;
+  - the windows;
+  - the kept listing;
+  - a new follow fetching again;
+  - a failing source said;
+  - a listing every source failed for not kept;
+  - a personal topic never sent;
+  - title matches first;
+- the four checks reading the store back;
+- the morning line marking nothing seen, and the briefing saying it, never offline;
+- forget;
+- the voice;
+- `arxiv.search` newest first, and its query without the recency words;
+- the slice's numbers;
+- the command.

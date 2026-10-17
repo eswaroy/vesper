@@ -37,6 +37,7 @@ from vesper.cli import office as office_cli
 from vesper.cli import reminders as reminders_cli
 from vesper.cli import replay as replay_cli
 from vesper.cli import request as request_cli
+from vesper.cli import research as research_cli
 from vesper.cli import secrets as secrets_cli
 from vesper.cli import shell as shell_cli
 from vesper.cli import store as store_cli
@@ -82,6 +83,7 @@ def build_parser() -> argparse.ArgumentParser:
     holdout_cli.register(subparsers)
     import_cli.register(subparsers)
     kaggle_cli.register(subparsers)  # the runs vesper started on Kaggle (2026-10-16)
+    research_cli.register(subparsers)  # the research radar (2026-10-17)
     jobs_cli.register(subparsers)
     lifecycle_cli.register(subparsers)
     memory_cli.register(subparsers)

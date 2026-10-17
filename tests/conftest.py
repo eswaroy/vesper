@@ -204,6 +204,23 @@ def never_the_owners_kaggle(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_research(monkeypatch, tmp_path):
+    """The topics the owner follows and what the radar showed them (data/research/) are theirs:
+    a test's store is scratch, and no test reaches arXiv, Hugging Face or GitHub (a test sets
+    ``research.client_factory`` to recorded answers)."""
+    from vesper.capabilities.tools import research as radar
+    from vesper.memory import research
+
+    monkeypatch.setattr(research, "default_dir", lambda: tmp_path / "research")
+    monkeypatch.setattr(research, "store_key", lambda: None)
+
+    def refused(accept):
+        raise AssertionError("tests never reach the radar's sources: set client_factory")
+
+    monkeypatch.setattr(radar, "client_factory", refused)
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_claude_code(monkeypatch, tmp_path):
     """No test starts the owner's Claude Code (it spends their plan), reads their record of
     hand-overs (data/agents/) or makes a copy where theirs are: a test passes a stand-in agent and

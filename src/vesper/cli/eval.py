@@ -97,6 +97,12 @@ def register(subparsers: Any) -> None:
         help="score when a remembered fact is surfaced (golden/facts.yaml), and stop",
     )
     parser.add_argument(
+        "--research",
+        action="store_true",
+        help="score how the research radar chooses papers (golden/research.yaml): its word rule, "
+        "and bge-small's similarity for comparison, and stop",
+    )
+    parser.add_argument(
         "--memory",
         action="store_true",
         help="score when an earlier conversation's exchange comes back (golden/memory.yaml), "
@@ -188,6 +194,36 @@ def _facts(args: argparse.Namespace) -> int:
     print(f"facts slice v1 at {RELEVANT}: own fact surfaced {found['own']}/{found['asked']}, "
           f"wrong pairs {found['wrong_pairs']}, unrelated questions given a fact "
           f"{found['unrelated']}/{found['unrelated_asked']}")  # fmt: skip
+    return 0
+
+
+def _research(args: argparse.Namespace) -> int:
+    """`vesper eval --research`: the radar's word rule on its slice, and bge-small's similarity
+    beside it (measured, not used: documents/engineer-features.md section 2)."""
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.eval.research import chosen, pairs, table, word_rule
+
+    words = word_rule()
+    print(f"research slice v1, every (topic, paper) pair; {words['positives']} labelled")
+    print(
+        f"  the radar's rule (every word of a topic in the title or abstract): shown "
+        f"{words['shown']}, right {words['right']}, precision {words['precision']:.3f}, "
+        f"recall {words['recall']:.3f}"
+    )
+    rows = table(pairs(embedder_factory()))
+    for row in rows[::2]:
+        print(
+            f"  similarity >= {row['threshold']:.2f}: shown {row['shown']:4}, right "
+            f"{row['right']:3}, precision {row['precision']:.3f}, recall {row['recall']:.3f}"
+        )
+    pick = chosen(rows)
+    if pick is None:
+        print("  similarity: no threshold reaches precision 0.90")
+    else:
+        print(
+            f"  similarity at the slice's rule (precision >= 0.90): {pick['threshold']:.2f}, "
+            f"recall {pick['recall']:.3f}"
+        )
     return 0
 
 
@@ -288,6 +324,8 @@ def _run(args: argparse.Namespace) -> int:
         return _corpus(args)
     if getattr(args, "facts", False):
         return _facts(args)
+    if getattr(args, "research", False):
+        return _research(args)
     if getattr(args, "memory", False):
         return _memory(args)
     if getattr(args, "conversations", False):

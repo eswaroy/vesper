@@ -81,6 +81,18 @@ HINTS: dict[str, str] = {
     ),
     "agent_result_in_request": 'that you mean the agent\'s work: "what did claude code change"',
     "agent_apply_in_request": "that you mean the agent's work: \"apply claude's changes\"",
+    # research.* (2026-10-17)
+    "research_asked_in_request": (
+        'that you mean the topics you follow: "what\'s new on my research topics"'
+    ),
+    "research_topics_in_request": 'that you mean the radar: "what research topics do I follow"',
+    "follow_in_request": (
+        'what to follow and that it is papers or releases: "follow papers on speculative '
+        'decoding" or "watch releases of huggingface/transformers"'
+    ),
+    "unfollow_in_request": (
+        'what to stop following: "stop following papers on speculative decoding"'
+    ),
 }
 
 # The subject a capability family is about, as a denial would name it ("I cannot send emails
@@ -100,6 +112,8 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "browser": r"\b(?:browsers?|chrome|firefox|web\s*pages?|websites?|youtube)\b",
         "kaggle": r"\b(?:kaggle|training\s+runs?|gpu\s+(?:quota|time|hours))\b",
         "code": r"\b(?:coding\s+agents?|claude\s+code|codex)\b",
+        "research": r"\b(?:research\s+(?:topics?|radar|digest|updates?)|(?:follow|track)\w*\s+"
+        r"(?:new\s+)?(?:papers?|research)|new\s+releases?)\b",  # fmt: skip
         "app": r"\b(?:apps?|applications?)\b",
         "office": r"\b(?:excel|powerpoint|workbooks?|spreadsheets?|presentations?)\b",
         "ui": r"\b(?:click\w*|press\w*|type|typing)\b",

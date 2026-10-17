@@ -1,0 +1,68 @@
+# research.unfollow — stop following a research topic, or a GitHub repository's releases
+# (2026-10-17, feature 2 of the engineer features; documents/engineer-features.md section 2).
+# The follow named exactly, else the only one holding all the words said; two or none is a
+# question, never a pick. Handler: capabilities/tools/research.py.
+id: research.unfollow
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Stop following a research topic's papers, or a GitHub repository's releases
+  needs: [follow]
+  examples:
+    - stop following papers on speculative decoding
+    - unfollow diffusion research
+    - remove mixture of experts from my research topics
+    - stop watching releases of vllm-project/vllm
+  anti_examples:
+    - stop following me
+    - unfollow him on twitter
+    - follow papers on speculative decoding
+    - cancel my reminder about the dentist
+    - delete the file notes.txt
+  triggers:
+    - regex: '(?i)^\s*(?:(?:stop|quit)\s+(?:following|tracking|watching|monitoring)|unfollow|untrack|unwatch)\s+.*\b(?:papers?|preprints?|research|releases?)\b'
+    - regex: '(?i)^\s*(?:remove|drop|delete|take)\s+.+?\s+(?:off|from)\s+(?:of\s+)?(?:my\s+)?(?:research\s+(?:topics|interests|radar|list)|radar)\b'
+
+input_schema:
+  type: object
+  required: [follow]
+  properties:
+    follow: {type: string, source: unfollow_in_request}
+
+output_schema:
+  type: object
+  required: [unfollowed, following]
+  properties:
+    unfollowed: {type: string}
+    following: {type: array, display: statements}
+    said: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store
+reversible: true  # research.follow again
+confirmation: AUTO
+undo_note: 'follow it again: "follow papers on <the topic>"'
+requires_network: false
+max_sensitivity: CRITICAL  # nothing leaves the machine
+
+# Measured 2026-10-17 on AC through the Executor (handler and checks), 30 runs, a scratch store:
+# p50 8.0 ms, p95 8.9 ms (documents/engineer-features.md 2.5).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 8
+  latency_ms_p95: 9
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - research_unfollowed
+
+smoke_test:
+  skip: it changes the owner's own followed topics; research_unfollowed reads the store back after every run, and tests use scratch stores
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.research:unfollow
+  sandbox: false  # opens vesper's own store with the trace store's key
+  timeout_s: 30
