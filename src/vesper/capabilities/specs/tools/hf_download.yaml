@@ -3,8 +3,11 @@
 # Runs as a job (async_threshold_ms: 0). Pickle-format weights and code are never downloaded;
 # nothing is loaded or run. Files stay in this run's folder with manifest.json until
 # `vesper models install <trace>` checks them again and places them in tools/models/.
+# 1.1.0 (2026-10-17, feature 8 of the engineer features): what the licence allows is said with
+# the result and kept in the manifest (capabilities/tools/licences.py); a dataset is never
+# downloaded as a model.
 id: hf.download
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
@@ -30,6 +33,9 @@ intent:
     - download the paper arXiv 1706.03762
     - clone psf/requests from github
     - fine tune google/flan-t5-base on my data
+  anti_triggers:
+    # 1.1.0: a dataset is not a model (its id would be refused late, after the gate asked)
+    - regex: '(?i)\bdatasets?\b'
 
 input_schema:
   type: object
@@ -51,6 +57,7 @@ output_schema:
     bytes: {type: integer}
     skipped: {type: array}
     license: {type: string}
+    licence_note: {type: string, display: paragraph}
 
 preconditions:
   - disk_free_mb: 2000

@@ -100,16 +100,16 @@ def hf_download(
         progress = _Progress(total)
         for item in wanted:
             _fetch_file(client, model, commit, item, folder, progress, resolve)
-        card = info.get("cardData") or {}
-        licence = card.get("license") or next(
-            (t.split(":", 1)[1] for t in info.get("tags") or [] if str(t).startswith("license:")),
-            None,
-        )
+        from vesper.capabilities.tools import licences, lookup
+
+        licence = lookup._licence(info)  # noqa: SLF001 - one reading of a Hub record's licence
+        _, licence_note = licences.classify(licence)
         manifest = {
             "model": model,
             "revision_asked": revision,
             "commit": commit,
             "license": licence,
+            "licence_note": licence_note,
             "source": f"{HF}/{model}/tree/{commit}",
             "files": [
                 {k: v for k, v in f.items() if k in ("name", "size", "sha256", "git_sha1")}
@@ -131,6 +131,7 @@ def hf_download(
             "bytes": total,
             "skipped": skipped,
             "license": licence or "not stated",  # the schema says string; unknown is said
+            "licence_note": licence_note,
         }
     finally:
         if owned:

@@ -103,6 +103,12 @@ def register(subparsers: Any) -> None:
         "and bge-small's similarity for comparison, and stop",
     )
     parser.add_argument(
+        "--memory-fit",
+        action="store_true",
+        help="score the GPU memory calculator (ml.memory_estimate) against published practice "
+        "(golden/memory_fit.yaml), and stop",
+    )
+    parser.add_argument(
         "--memory",
         action="store_true",
         help="score when an earlier conversation's exchange comes back (golden/memory.yaml), "
@@ -195,6 +201,16 @@ def _facts(args: argparse.Namespace) -> int:
           f"wrong pairs {found['wrong_pairs']}, unrelated questions given a fact "
           f"{found['unrelated']}/{found['unrelated_asked']}")  # fmt: skip
     return 0
+
+
+def _memory_fit(args: argparse.Namespace) -> int:
+    """`vesper eval --memory-fit`: the memory calculator against published practice; exits 1
+    when a case disagrees (documents/engineer-features.md section 8)."""
+    from vesper.eval.memory_fit import format_score, score
+
+    found = score()
+    print(format_score(found))
+    return 1 if found["disagree"] else 0
 
 
 def _research(args: argparse.Namespace) -> int:
@@ -326,6 +342,8 @@ def _run(args: argparse.Namespace) -> int:
         return _facts(args)
     if getattr(args, "research", False):
         return _research(args)
+    if getattr(args, "memory_fit", False):
+        return _memory_fit(args)
     if getattr(args, "memory", False):
         return _memory(args)
     if getattr(args, "conversations", False):

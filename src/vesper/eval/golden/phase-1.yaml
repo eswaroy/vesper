@@ -249,7 +249,16 @@
 # evals went, asked in words) and six boundaries (neg-257..262: arithmetic to evaluate, how to
 # write evals, how to structure them, a thesis's evaluation, running evals, which is typed, and
 # tests). All fresh, none a spec's example. Not like-for-like with 48.
-version: 49
+# Version 50 (2026-10-17, branch engineer-features): the dataset and model toolbox (feature 8 of
+# documents/engineer-features.md). Twenty-two dispatch entries (dsi-01..07 a dataset file
+# inspected, dsi-01 run end to end; dss-01..03 split; dsc-01..03 converted; gpm-01..06 a model's
+# GPU memory, gpm-05 run end to end; hds-01..03 a Hugging Face dataset's licence and formats) and
+# ten boundaries (neg-263..272: how-tos, a paragraph to split, a dataset to fetch, memory that is
+# not a GPU's, a speed comparison, a design question about columns, removing duplicates). All
+# fresh, none a spec's example. neg-228 (v43) now dispatches ml.memory_estimate: a known miss
+# until the owner says whether it flips (a negative flips only with their yes). Not like-for-like
+# with 49.
+version: 50
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -345,6 +354,11 @@ capabilities_at_time_of_writing:
   - project.standup  # added in version 48
   - project.current  # added in version 48
   - evals.results  # added in version 49
+  - data.inspect  # added in version 50
+  - data.split  # added in version 50
+  - data.convert  # added in version 50
+  - ml.memory_estimate  # added in version 50
+  - hf.dataset_info  # added in version 50
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -406,6 +420,13 @@ known_misses:
   # the person is asked instead of the wish list. Nothing runs. The code before v35 asks the same
   # (measured); a meaning score at the floor, not a rule. Written before the run; not changed.
   - neg-107
+  # Version 50: "how much gpu memory does a 7b model need for inference" (v43) was written to keep
+  # the owner's Kaggle quota off a memory question, when nothing answered one; ml.memory_estimate
+  # (v50) is built for exactly this question and takes it. A negative flips only with the owner's
+  # yes, so it stays as written until they answer; its own risk is tested by gpm-06 meanwhile
+  # (a memory question naming Kaggle goes to the calculator, never the quota). Found on the first
+  # v50 run; not changed after it.
+  - neg-228
 
 entries:
   # ---------------------------------------------------------------- doc.convert
@@ -3708,5 +3729,181 @@ Hire two engineers.
 
   - id: neg-262
     request: "did my tests pass"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  # ---------------------------------------------------- the dataset and model toolbox (version 50)
+  - id: dsi-01
+    request: "inspect tests/fixtures/dataset.jsonl"
+    expect: {verdict: dispatch, capability: data.inspect}
+    provenance: engineer-features
+    execute: {from_request: true}
+
+  - id: dsi-02
+    request: "how many examples are in finetune.jsonl"
+    expect: {verdict: dispatch, capability: data.inspect}
+    provenance: engineer-features
+    note: "Its question trigger, behind the words-only needs reader (asked to clarify at 0.783 without)."
+
+  - id: dsi-03
+    request: "are there any duplicates in prompts.jsonl"
+    expect: {verdict: dispatch, capability: data.inspect}
+    provenance: engineer-features
+
+  - id: dsi-04
+    request: "count the tokens in sft.jsonl with the qwen tokenizer"
+    expect: {verdict: dispatch, capability: data.inspect}
+    provenance: engineer-features
+
+  - id: dsi-05
+    request: "what fields does reviews.json have"
+    expect: {verdict: dispatch, capability: data.inspect}
+    provenance: engineer-features
+    note: "Went to a model at 0.724 before the question trigger."
+
+  - id: dsi-06
+    request: "does support_chats.csv have any emails in it"
+    expect: {verdict: dispatch, capability: data.inspect}
+    provenance: engineer-features
+    note: "Personal data by kind and count, never a value. A model's at 0.705 before the trigger."
+
+  - id: dsi-07
+    request: "profile labels.parquet"
+    expect: {verdict: dispatch, capability: data.inspect}
+    provenance: engineer-features
+
+  - id: dss-01
+    request: "split corpus.jsonl into train and test 80/20"
+    expect: {verdict: dispatch, capability: data.split}
+    provenance: engineer-features
+
+  - id: dss-02
+    request: "make a 90/5/5 split of instructions.jsonl"
+    expect: {verdict: dispatch, capability: data.split}
+    provenance: engineer-features
+
+  - id: dss-03
+    request: "split pairs.csv with 10% for test"
+    expect: {verdict: dispatch, capability: data.split}
+    provenance: engineer-features
+
+  - id: dsc-01
+    request: "convert labels.csv to json lines"
+    expect: {verdict: dispatch, capability: data.convert}
+    provenance: engineer-features
+
+  - id: dsc-02
+    request: "turn train.jsonl into a parquet file"
+    expect: {verdict: dispatch, capability: data.convert}
+    provenance: engineer-features
+
+  - id: dsc-03
+    request: "change feedback.tsv to csv"
+    expect: {verdict: dispatch, capability: data.convert}
+    provenance: engineer-features
+    note: "A close call with doc.convert (0.825 against 0.789) before data.convert's trigger."
+
+  - id: gpm-01
+    request: "will a 7b model fit on my 3060 for lora"
+    expect: {verdict: dispatch, capability: ml.memory_estimate}
+    provenance: engineer-features
+
+  - id: gpm-02
+    request: "how much vram do I need to serve a 13b model in 8-bit"
+    expect: {verdict: dispatch, capability: ml.memory_estimate}
+    provenance: engineer-features
+
+  - id: gpm-03
+    request: "can I fully fine-tune a 1.5b model on kaggle"
+    expect: {verdict: dispatch, capability: ml.memory_estimate}
+    provenance: engineer-features
+    note: "Kaggle is its T4."
+
+  - id: gpm-04
+    request: "is a 24gb card enough memory for a 34b model in 4-bit"
+    expect: {verdict: dispatch, capability: ml.memory_estimate}
+    provenance: engineer-features
+
+  - id: gpm-05
+    request: "will mixtral 8x7b fit on an a100 80gb"
+    expect: {verdict: dispatch, capability: ml.memory_estimate}
+    provenance: engineer-features
+    execute: {from_request: true}
+    note: "The size trigger reads a mixture of experts (0.670 without); counted as 46.7B, not 56."
+
+  - id: gpm-06
+    request: "how much vram does a 7b model need on kaggle"
+    expect: {verdict: dispatch, capability: ml.memory_estimate}
+    provenance: engineer-features
+    note: "neg-228's own risk, tested without flipping it: a memory question naming Kaggle is never the quota."
+
+  - id: hds-01
+    request: "what is the licence of the dataset databricks/databricks-dolly-15k"
+    expect: {verdict: dispatch, capability: hf.dataset_info}
+    provenance: engineer-features
+
+  - id: hds-02
+    request: "can I use the teknium/OpenHermes-2.5 dataset commercially"
+    expect: {verdict: dispatch, capability: hf.dataset_info}
+    provenance: engineer-features
+    note: "Asked to clarify at 0.762 before hf.dataset_info's trigger."
+
+  - id: hds-03
+    request: "what file formats does the dataset HuggingFaceH4/ultrachat_200k have"
+    expect: {verdict: dispatch, capability: hf.dataset_info}
+    provenance: engineer-features
+
+  - id: neg-263
+    request: "how do I shuffle a dataset with pandas"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-264
+    request: "split this paragraph into two"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A split needs a dataset file named."
+
+  - id: neg-265
+    request: "fetch the dataset openai/gsm8k"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "vesper downloads no dataset: hf.dataset_info's anti-trigger keeps it off."
+
+  - id: neg-266
+    request: "how much memory does chrome use"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-267
+    request: "what does qlora stand for"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-268
+    request: "write a script to dedupe a jsonl file"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-269
+    request: "what columns should my users.csv have"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A design question: only what columns a file does have is read from it."
+
+  - id: neg-270
+    request: "does a 70b model run faster than a 7b one"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A load verb is a memory question only aimed at a card, a platform or this machine."
+
+  - id: neg-271
+    request: "remove duplicates from leads.csv"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Inspecting counts duplicates; nothing removes them."
+
+  - id: neg-272
+    request: "which is better for a dataset, csv or parquet"
     expect: {verdict: no_capability, route: model}
     provenance: engineer-features

@@ -178,6 +178,10 @@ def _addresses(host: str, port: int) -> list[str]:
 
 
 # ------------------------------------------------------------------ fetching
+class TooLarge(PreconditionError):
+    """The answer was larger than the caller's cap (a caller may then ask for less)."""
+
+
 @dataclass(frozen=True, slots=True)
 class Fetched:
     url: str  # after redirects
@@ -230,7 +234,7 @@ def _download(client, url: str, resolve, check_type, max_bytes: int, what: str) 
                 )
             content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
             check_type(content_type, current)
-            too_large = PreconditionError(
+            too_large = TooLarge(
                 f"the {what} at {_host(current)} is larger than {max_bytes // (1024 * 1024)} MB"
             )
             declared = response.headers.get("content-length")

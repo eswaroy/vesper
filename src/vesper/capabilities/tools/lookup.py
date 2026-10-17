@@ -25,10 +25,11 @@ from typing import Any
 from urllib.parse import quote, urlencode
 
 from vesper.capabilities.errors import CapabilityError, PreconditionError
-from vesper.capabilities.tools import web
+from vesper.capabilities.tools import licences, web
 
 ARXIV = "https://export.arxiv.org/api/query"
 HF_API = "https://huggingface.co/api/models"
+HF_DATASETS_API = "https://huggingface.co/api/datasets"
 GH_API = "https://api.github.com"
 MAX_RESULTS = 25
 MAX_JSON_BYTES = 2 * 1024 * 1024
@@ -61,6 +62,10 @@ def hf_info_egress(model: str, **_: object) -> list[tuple[str, str]]:
     return [(f"the model id {model!r}", "huggingface.co")]
 
 
+def hf_dataset_egress(dataset: str, **_: object) -> list[tuple[str, str]]:
+    return [(f"the dataset id {dataset!r}", "huggingface.co")]
+
+
 def gh_search_egress(query: str, **_: object) -> list[tuple[str, str]]:
     return [(f"the search words {query!r}", "api.github.com")]
 
@@ -80,12 +85,13 @@ def _atom_only(content_type: str, url: str) -> None:
         raise CapabilityError(f"arXiv sent {content_type or 'no stated type'}, not a feed")
 
 
-def _fetch(url: str, accept: str, check: Callable[[str, str], None], client, resolve) -> bytes:
+def _fetch(url: str, accept: str, check: Callable[[str, str], None], client, resolve,
+           max_bytes: int = MAX_JSON_BYTES) -> bytes:  # fmt: skip
     owned = client is None
     client = client or web.open_client(accept)
     try:
         return web.get(
-            client, url, check_type=check, resolve=resolve, max_bytes=MAX_JSON_BYTES,
+            client, url, check_type=check, resolve=resolve, max_bytes=max_bytes,
             what="listing",
         ).body  # fmt: skip
     except CapabilityError as error:
@@ -305,17 +311,22 @@ def hf_model_info(model: str, client=None, resolve=None) -> dict[str, Any]:
     files = [str(s.get("rfilename", "")) for s in data.get("siblings") or []]
     formats = sorted({kind for f in files for ending, kind in _FORMATS.items()
                       if f.lower().endswith(ending)})  # fmt: skip
-    card = data.get("cardData") or {}
-    licence = card.get("license") or next(
-        (tag.split(":", 1)[1] for tag in data.get("tags") or [] if tag.startswith("license:")),
-        None,
-    )
+    licence = _licence(data)
+    kind, note = licences.classify(licence)
+    name = data.get("id") or model
+    said = f"{name}: {note}. {_weights_said(formats)}."
+    if data.get("gated"):
+        said += (
+            " It is gated: accept its terms on the Hub first (vesper downloads public models only)."
+        )
     return {
-        "id": data.get("id") or model,
-        "url": f"https://huggingface.co/{data.get('id') or model}",
+        "id": name,
+        "url": f"https://huggingface.co/{name}",
         "task": data.get("pipeline_tag"),
         "library": data.get("library_name"),
         "license": licence,
+        "licence_class": kind,
+        "licence_note": note,
         "downloads": int(data.get("downloads") or 0),
         "likes": int(data.get("likes") or 0),
         "updated": (data.get("lastModified") or "")[:10],
@@ -324,7 +335,117 @@ def hf_model_info(model: str, client=None, resolve=None) -> dict[str, Any]:
         "weight_formats": formats,
         "safetensors": "safetensors" in formats,
         "files": len(files),
+        "said": said,
     }
+
+
+def _licence(data: dict[str, Any]) -> str | None:
+    """The licence a Hub record names: its card's, else its ``license:`` tag (a card may list
+    several; the first is said)."""
+    card = data.get("cardData") or {}
+    licence = card.get("license")
+    if isinstance(licence, list):
+        licence = licence[0] if licence else None
+    return licence or next(
+        (tag.split(":", 1)[1] for tag in data.get("tags") or [] if str(tag).startswith("license:")),
+        None,
+    )
+
+
+def _weights_said(formats: list[str]) -> str:
+    if "safetensors" in formats:
+        return "Weights as safetensors: loadable without running code"
+    if any(f.startswith("pickle") for f in formats):
+        return ("Weights only in pickle formats: loading them can run code, so vesper will not "
+                "download them")  # fmt: skip
+    if "gguf" in formats:
+        return "Weights as GGUF, for llama.cpp"
+    return "No weight files are listed"
+
+
+# A dataset's files by kind (hf.dataset_info, 2026-10-17): what loading it needs.
+_DATA_FORMATS = {".parquet": "parquet", ".csv": "csv", ".tsv": "tsv", ".jsonl": "jsonl",
+                 ".json": "json", ".arrow": "arrow", ".txt": "text", ".zip": "zip",
+                 ".tar": "tar", ".xml": "xml", ".npy": "numpy", ".h5": "hdf5", ".wav": "audio",
+                 ".mp3": "audio", ".flac": "audio", ".png": "image", ".jpg": "image",
+                 ".jpeg": "image", ".mp4": "video"}  # fmt: skip
+_COMPRESSED = {".gz": "gzip", ".zst": "zstd", ".xz": "xz", ".bz2": "bzip2"}
+
+# Only the fields said are asked for: the whole record lists every file, and a large dataset's is
+# megabytes (allenai/c4: 69,221 files, 4.6 MB, over the 2 MB a listing may be; these fields: 31 KB,
+# measured 2026-10-17). The Hub's own "format:" tag names the format; only without one is the file
+# list read, up to 16 MB of names.
+_DATASET_FIELDS = ("tags", "cardData", "gated", "downloads", "lastModified", "private", "disabled")
+HF_FILE_LIST_BYTES = 16 * 1024 * 1024
+
+
+def _file_format(name: str) -> str | None:
+    """A file's format by its name; a compressed one says what it holds: json (gzip)."""
+    lower = name.lower()
+    for ending, packed in _COMPRESSED.items():
+        if lower.endswith(ending):
+            inner = _file_format(lower[: -len(ending)])
+            return f"{inner} ({packed})" if inner else packed
+    return next((kind for ending, kind in _DATA_FORMATS.items() if lower.endswith(ending)), None)
+
+
+def _dataset_record(url: str, dataset: str, client, resolve,
+                    max_bytes: int = MAX_JSON_BYTES) -> dict[str, Any]:  # fmt: skip
+    try:
+        data = _json(_fetch(url, "application/json", _json_only, client, resolve, max_bytes),
+                     "Hugging Face")  # fmt: skip
+    except CapabilityError as error:
+        if "answered 404" in str(error) or "answered 401" in str(error):
+            raise PreconditionError(f"Hugging Face has no public dataset {dataset}") from None
+        raise
+    if not isinstance(data, dict):
+        raise CapabilityError("Hugging Face sent a dataset record that is not an object")
+    return data
+
+
+def hf_dataset_info(dataset: str, client=None, resolve=None) -> dict[str, Any]:
+    """One public dataset's licence (and what it allows), its files' formats, size and tasks."""
+    if not _REPO_ID.match(dataset):
+        raise PreconditionError(f"{dataset!r} is not an owner/name dataset id")
+    url = f"{HF_DATASETS_API}/{quote(dataset, safe='/')}"
+    fields = "&".join(f"expand[]={field}" for field in _DATASET_FIELDS)
+    data = _dataset_record(f"{url}?{fields}", dataset, client, resolve)
+    tags = [str(t) for t in data.get("tags") or []]
+    formats = sorted({t.split(":", 1)[1] for t in tags if t.startswith("format:")})
+    files: int | None = None
+    too_many = False
+    if not formats:  # the Hub has not read the files: their names say it
+        try:
+            listing = _dataset_record(f"{url}?expand[]=siblings", dataset, client, resolve,
+                                      HF_FILE_LIST_BYTES)  # fmt: skip
+        except web.TooLarge:
+            too_many = True
+        else:
+            names = [str(s.get("rfilename", "")) for s in listing.get("siblings") or []]
+            files = len(names)
+            formats = sorted({kind for name in names if (kind := _file_format(name))})
+    licence = _licence(data)
+    kind, note = licences.classify(licence)
+    tasks = [t.split(":", 1)[1] for t in tags if t.startswith("task_categories:")]
+    languages = [t.split(":", 1)[1] for t in tags if t.startswith("language:")]
+    size = next((t.split(":", 1)[1] for t in tags if t.startswith("size_categories:")), "")
+    name = data.get("id") or dataset
+    listed = ", ".join(formats) or ("not listed (more files than vesper reads the names of)"
+                                    if too_many else "none listed")  # fmt: skip
+    said = f"{name}: {note}. Files: {listed}"
+    if size:
+        said += f"; {size.replace('<n<', ' to ')} rows"
+    said += "."
+    if data.get("gated"):
+        said += " It is gated: accept its terms on the Hub before loading it."
+    found = {"id": name, "url": f"https://huggingface.co/datasets/{name}", "license": licence,
+             "licence_class": kind, "formats": formats, "size": size, "tasks": tasks,
+             "languages": languages, "downloads": int(data.get("downloads") or 0),
+             "gated": bool(data.get("gated")), "updated": (data.get("lastModified") or "")[:10],
+             "said": said}  # fmt: skip
+    if files is not None:
+        found["files"] = files
+    return found
 
 
 # ------------------------------------------------------------------ GitHub
