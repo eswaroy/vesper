@@ -7,8 +7,9 @@ name (how the report says it), where it lives, and how to remove what the delete
 found from those requests' own results (``output_text``: a ``run_id``, a ``decision_id``). Each
 one is read with the trace store's key when it is encrypted, as the others are.
 
-``forget`` and ``purge`` call ``remove_all`` with what they deleted; a store that cannot be read
-is reported as not reached, never skipped silently.
+``forget`` and ``purge`` call ``remove_all`` with what they deleted and how to send a folder to
+the Recycle Bin (``trash``: a store whose rows own folders, as the coding agents' copies, sends
+those too); a store that cannot be read is reported as not reached, never skipped silently.
 """
 
 from collections.abc import Callable, Iterable
@@ -21,12 +22,16 @@ from typing import Any
 class DerivedStore:
     name: str  # how the report names what was removed: "Kaggle runs it started"
     path: Callable[[], Path]
-    remove: Callable[[Path, list[Any], Any], int]  # (path, deleted outputs, key) -> removed
+    # (path, deleted outputs, key, trash or None) -> rows removed
+    remove: Callable[[Path, list[Any], Any, Callable[[str], None] | None], int]
 
 
 def stores() -> list[DerivedStore]:
     """Every store a request may have written to, beyond the facts, reminders and drafts."""
-    return [DerivedStore("Kaggle runs it started", _kaggle_path, _remove_kaggle_runs)]
+    return [
+        DerivedStore("Kaggle runs it started", _kaggle_path, _remove_kaggle_runs),
+        DerivedStore("coding work it handed over", _agents_path, _remove_agent_runs),
+    ]
 
 
 def _key_for(path: Path, key: Any) -> Any:
@@ -41,7 +46,7 @@ def _kaggle_path() -> Path:
     return default_path()
 
 
-def _remove_kaggle_runs(path: Path, outputs: list[Any], key: Any) -> int:
+def _remove_kaggle_runs(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:
     from vesper.memory.kaggleruns import RunStore, run_ids_in
 
     ids = run_ids_in(outputs)
@@ -51,12 +56,36 @@ def _remove_kaggle_runs(path: Path, outputs: list[Any], key: Any) -> int:
         return store.remove(ids)
 
 
-def remove_all(derived: Iterable[DerivedStore], outputs: list[Any], key: Any) -> dict[str, int]:
+def _agents_path() -> Path:
+    from vesper.memory.agentruns import default_path
+
+    return default_path()
+
+
+def _remove_agent_runs(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:
+    """The rows, and each one's copy and patch (to the Recycle Bin) when ``trash`` is given."""
+    from vesper.memory.agentruns import AgentStore, run_ids_in
+
+    ids = run_ids_in(outputs)
+    if not ids or not path.is_file():
+        return 0
+    with AgentStore(path, key=_key_for(path, key)) as store:
+        folders = store.folders(ids) if trash is not None else []
+        removed = store.remove(ids)
+    for folder in folders:
+        trash(str(folder))
+    return removed
+
+
+def remove_all(
+    derived: Iterable[DerivedStore], outputs: list[Any], key: Any,
+    trash: Callable[[str], None] | None = None,
+) -> dict[str, int]:  # fmt: skip
     """What each store lost: {name: rows}, ``-1`` for a store that could not be read."""
     removed: dict[str, int] = {}
     for store in derived:
         try:
-            count = store.remove(store.path(), outputs, key)
+            count = store.remove(store.path(), outputs, key, trash)
         except Exception:  # noqa: BLE001 - reported, never silent: the owner can look
             count = -1
         if count:

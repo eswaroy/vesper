@@ -75,6 +75,12 @@ HINTS: dict[str, str] = {
     ),
     "kaggle_status_in_request": 'that it is your run: "how\'s my training run doing"',
     "kaggle_quota_in_request": 'that it is your Kaggle quota: "how much GPU time is left"',
+    # code.* hand-overs (2026-10-16)
+    "coding_task_in_request": (
+        'the agent, the work and the repository: "have claude code fix the tests in D:\\code\\app"'
+    ),
+    "agent_result_in_request": 'that you mean the agent\'s work: "what did claude code change"',
+    "agent_apply_in_request": "that you mean the agent's work: \"apply claude's changes\"",
 }
 
 # The subject a capability family is about, as a denial would name it ("I cannot send emails
@@ -93,6 +99,7 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "web": r"\b(?:web|internet|online|browse|browsing)\b",
         "browser": r"\b(?:browsers?|chrome|firefox|web\s*pages?|websites?|youtube)\b",
         "kaggle": r"\b(?:kaggle|training\s+runs?|gpu\s+(?:quota|time|hours))\b",
+        "code": r"\b(?:coding\s+agents?|claude\s+code|codex)\b",
         "app": r"\b(?:apps?|applications?)\b",
         "office": r"\b(?:excel|powerpoint|workbooks?|spreadsheets?|presentations?)\b",
         "ui": r"\b(?:click\w*|press\w*|type|typing)\b",

@@ -9,8 +9,8 @@ need to work perfectly (they should not create any problem between features)".
 |---|---|---|
 | 0 | Remove the plaintext snapshots | the owner's: it needs their recovery file and passphrase (below) |
 | 1 | Training runs on Kaggle | built (section 1) |
-| 3 | Hand coding work to coding agents | next |
-| 2 | Research radar | to come |
+| 3 | Hand coding work to coding agents | built (section 3) |
+| 2 | Research radar | next |
 | 4 | GitHub watcher | to come |
 | 6 | MCP in both directions | to come |
 | 7 | Project memory | to come |
@@ -153,3 +153,169 @@ nothing), the status (latest or named, a failure's message, no run yet), the thr
 alarm (nothing asked while no run goes, an end said once with its loss, two front doors, NaN once,
 switched off or signed out, a private title never said), forget, the briefing, the command, and the
 spoken answer.
+
+---
+
+## 3. Hand coding work to a coding agent (`code.delegate`, `code.agent_result`, `code.apply_agent_changes`)
+
+### 3.1 What it does
+
+| Capability | Class | Asked as | What happens |
+|---|---|---|---|
+| `code.delegate` | ACTION, CONFIRM, a job | "have claude code add retry logic to the http client in D:\code\vesper" | after the gate, the owner's Claude Code works on a copy of the repository's last commit, in vesper's own folder; its changes are read and kept as a patch |
+| `code.agent_result` | TOOL | "what did the coding agent change?", "is claude code done yet?" | the task, its state, the files changed with their lines added and removed, the agent's own summary, and where the patch is |
+| `code.apply_agent_changes` | ACTION, CONFIRM, reversible | "apply the coding agent's changes" | each change written into the owner's repository through the undo journal; `vesper undo` takes them all back |
+
+**The words** (`core/agentwords.py`, rules): the agent must be named (Claude Code, the coding
+agent, a coding agent; a bare "claude" only with a coding word in the task), then given work:
+`have/ask/get/tell/let <agent> (to) <task>` or `delegate/hand off <task> to <agent>`; `in
+<folder>` names the repository and is never part of the task. Asking what it did and taking its
+changes have their own readers (`agent_result_in_request`, `agent_apply_in_request`), so "apply
+the patch" or "what did I change" reach neither.
+
+### 3.2 The plan, and what the agent may do
+
+The plan reads only: the folder must be in a git repository with a commit (its top is used); the
+task's words pass the egress gate at NORMAL, since they go to Anthropic; Claude Code must be where
+vesper looks for it (`KNOWN_BINARIES["claude_code"]`, the native installer's
+`%USERPROFILE%\.local\bin\claude.exe`); the tracked files may total 500 MB. **The repository is
+scanned for keys** (`core/reposcan.py`): the files git tracks (never what it ignores, so `.env`
+files kept out of git are never read), each line holding a key's prefix or a word a secret is
+named by checked with the redactor's own patterns; an assignment counts only when its value looks
+like a secret (at least 10 characters, two kinds of character, entropy 3 bits or more, not a name,
+not code). Any finding outside test and example files makes the gate ask every time, listing each
+one as `path:line: looks like <kind>`, never the value (the new `always_ask` on a planned change:
+`confirm.decide` treats it as ALWAYS_CONFIRM, so `--yes` cannot cover it). On vesper's own
+repository: 20 findings, all in tests, so none asks. The gate also says how many uncommitted
+changes are left out: the agent gets the last commit.
+
+**The run, as a job.** That one commit is fetched shallow into a bare git folder in vesper's own
+work folder, **outside vesper's folder** (`%LOCALAPPDATA%\vesper\agents\<trace id>\git`), and
+checked out beside it into a plain folder with no git folder in it (`...\repo`). Claude Code, the
+owner's own installation under their own plan, then works there headless:
+
+- `--tools Read,Edit,Write,Glob,Grep,NotebookEdit`: reading and editing files and nothing else. No
+  shell, no commands, no web: nothing it writes is ever run (invariant 7);
+- `--permission-mode acceptEdits`: edits inside the copy; anything that would need a yes is
+  refused, since no one is there to say it;
+- `--settings`: every hook off (`disableAllHooks`; the owner's own hooks too, since a hook such as
+  "run the tests after an edit" would run what the agent wrote), and vesper's own folder and the
+  copy's git folder denied to it, read or written;
+- `--setting-sources user`, `--strict-mcp-config`, `--disable-slash-commands`,
+  `--no-session-persistence`: no repository settings, no MCP server, no skills, nothing kept;
+- vesper's own instructions appended (`RULES`): it is working for vesper in a copy; read the
+  repository's CLAUDE.md first; keep the change focused; end with a summary;
+- 30 minutes at most (`AGENT_TIMEOUT_S`); the job's cancel stops it and what it started; a Windows
+  job object ends it if vesper ends.
+
+**Checked in Claude Code 2.1.92's own code** (read from its binary as text, never run):
+
+- CLAUDE.md files in the folders above the working folder load only when the `projectSettings`
+  source is on. With `--setting-sources user` vesper's own CLAUDE.md is never loaded. Neither is
+  the repository's, which is why the agent is told to read it.
+- A read outside the working folder is "ask", so headless it is refused. The one exception is a
+  rule in the owner's own user settings that allows it: hence the explicit deny rules, and a copy
+  outside vesper's folder so that vesper's whole folder can be denied.
+- `disableAllHooks` in the settings passed with `--settings` leaves only an organisation's managed
+  hooks.
+- On Windows a rule names a path as `//c/Users/...`.
+
+**After it ends**, the work is not read at all if the agent made a git folder anywhere in the copy
+(a nested repository's settings could make git run a program when it looks there) or if the git
+folder's settings changed (`config`, `commondir`, `info/attributes`, `info/exclude`, alternates).
+Otherwise git reads the changes from the git folder beside the copy (`add --all`, then `diff
+--cached` with external diffs and text conversion off): the files changed with their lines, the
+patch kept in `data/agents/<trace id>/changes.patch` (up to 20 MB), and the agent's own summary and
+cost (Claude Code's own `total_cost_usd`). A job tried again after vesper stopped mid-run never
+starts a second agent: it closes the earlier record as failed and says to ask again.
+
+**What leaves:** the task and whatever the agent reads from the copy, to Anthropic, through the
+owner's Claude Code under their plan; the gate's `sends` line says so (`api.anthropic.com`).
+
+### 3.3 Taking the changes
+
+Only a finished hand-over's changes, and only when the copy is still there. Each changed file is
+written into the owner's repository through the undo journal (`overwrite`, `create_file`,
+`make_dir`, `trash`), and only when the owner's file is still what the agent started from:
+compared with line endings set aside for text, byte for byte for a binary file. A file the owner
+changed since is a conflict, and nothing at all is written. Text is written in the owner's line
+endings (a CRLF checkout stays CRLF); a binary file as the agent left it. Never written:
+
+- anything in vesper's own folder (vesper does not change its own code; its patch is the owner's
+  to apply);
+- files Windows runs (`.ps1`, `.bat`, `.exe` ...): listed, and left for the owner;
+- `.git`, and anything outside the repository.
+
+Each file's hash is checked again just before it is written.
+
+### 3.4 Where it is kept
+
+`data/agents/agents.sqlite` (`memory/agentruns.py`, encrypted with the trace store's key when the
+trace store is): one row per hand-over (the repository, the commit, the task, where the copy is,
+its state, the agent's summary, the files with their lines, the cost, the times, the request's
+trace id). `vesper forget` of the request removes its row and sends its copy and patch to the
+Recycle Bin: `safety/derived.py`'s stores now get forget's own `trash`, and only folders inside
+vesper's own agent folders are ever named, whatever a row says. `vesper purge` prunes copies after
+90 days, as it does run folders.
+
+### 3.5 Measured (on AC, with a stand-in agent)
+
+| What | p50 | p95 |
+|---|---|---|
+| The plan on vesper's own repository (663 tracked files scanned for keys) | 649 ms | 682 ms |
+| The plan on a 41-file repository | 169 ms | 185 ms |
+| The run without the agent's own time: 41 files | 554 ms | 584 ms |
+| The run without the agent's own time: vesper's repository (5 runs) | 6.6 s | 7.8 s |
+| `code.agent_result` | 1.9 ms | 2.1 ms |
+| `code.apply_agent_changes`: plan (git reads each base file) | 46.5 ms | 52.0 ms |
+| `code.apply_agent_changes`: apply through the journal | 12.6 ms | 14.1 ms |
+
+On battery the first build took 21 s per hand-over of vesper's repository before the agent began.
+16 s of that was the full clone copying 3,745 object files and writing them out, so the copy is
+now one commit fetched shallow. Measured on battery, that step fell from 16.9 s to 4.3 s.
+
+**Not live:** a real hand-over spends the owner's Claude plan, so Claude Code was never started.
+The first live hand-over is the owner's, and it is also the live test of the permission rules.
+
+**Routing (golden set v44):** six dispatch entries (cdg-01..03, cdr-01..02, cda-01) and three
+boundaries (neg-231..233: how to install Claude Code, a fix with no agent named, a question to
+"claude" that is not code): 476 entries, routing 92.4%, false dispatch 0.0%, 0 wrong. neg-233 ("ask
+claude what the capital of peru is") goes to the wish list: vesper has no Claude model (no paid
+frontier, the owner's decision), and what the entry guards is that it never reaches the coding
+agent. Replay of the owner's last 30 days (counts only): 0 of 475 decisions change.
+
+### 3.6 Open
+
+- **The owner's first live hand-over.** It spends their Claude plan; the time an agent takes and
+  the deny rules on this machine are measured there.
+- **Running the agent's tests** waits for the Docker sandbox (feature 10): nothing it wrote is run
+  before then.
+- **Other agents** (Codex, Aider) are not built; the words name Claude Code or "the coding agent".
+- "keep claude code's work" scores 0.688 and is not offered; "apply the coding agent's changes" is.
+
+### 3.7 Tests
+
+`tests/test_codeagent.py` (49) covers:
+
+- the words: an agent named, a task, a folder never part of the task;
+- the key scan: tracked files only, test files marked, values never kept, names and code are not
+  secrets;
+- the plan: its commit, uncommitted changes said, keys outside tests always asking, a personal
+  task refused, no Claude Code, no repository;
+- the run:
+  - the exact command line and settings;
+  - a copy outside vesper's folder with no git folder in it;
+  - the owner's repository untouched;
+  - a git folder made in the copy, and git settings changed, both refused;
+  - a failure said;
+  - a stop ending the job;
+  - a job tried again starting no second agent;
+  - the real runner reading an answer and a stop ending its process;
+- what it did;
+- taking its changes: through the journal and undone, line endings, a binary file byte for byte, a
+  conflict, files Windows runs left out, vesper's own folder refused;
+- the checks;
+- forget sending the copy and patch to the Recycle Bin, and never reaching outside vesper's agent
+  folders.
+
+`tests/test_retention.py` adds purge pruning old copies.

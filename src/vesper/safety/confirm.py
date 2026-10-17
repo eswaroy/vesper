@@ -249,6 +249,13 @@ def decide(
         level = SideEffectLevel.IRREVERSIBLE
         always = True
         reasons.extend(dict.fromkeys(final))
+    # A plan may know it must be seen every time without being irreversible (code.delegate: what
+    # look like keys in the repository, which the agent may read; 2026-10-16): asked, never
+    # pre-approved, and said why.
+    must_see = [r for change in changes if (r := getattr(change, "always_ask", ""))]
+    if must_see:
+        always = True
+        reasons.extend(dict.fromkeys(must_see))
     if rank(level) >= rank(SideEffectLevel.FILESYSTEM_WRITE):
         # APP_STATE ranks above a file write, but an action declared APP_STATE (open an app,
         # press or type in one) changes no file: saying so would be false (2026-10-03). It

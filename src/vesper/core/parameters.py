@@ -203,6 +203,10 @@ def named_in_request(
         from vesper.core import browserwords
 
         return browserwords.site(text) is not None
+    if source == "coding_task_in_request":  # code.delegate: work for a named coding agent
+        from vesper.core import agentwords
+
+        return agentwords.task(text) is not None
     if source == "browser_query_in_request":  # browser.search: a search in the browser
         from vesper.core import browserwords
 
@@ -325,6 +329,14 @@ def _value_for(
 
     if source in BROWSER_SOURCES:
         return _browser_value(source, name, text)
+
+    if source == "coding_task_in_request":
+        from vesper.core import agentwords
+
+        found = agentwords.task(text)
+        if found is None:
+            return None, "", f"the request names no coding agent and no work for it ({name})"
+        return found, f"{name}: {found!r}", ""
 
     if source == "accelerator_in_request":
         from vesper.core import kagglewords
@@ -745,6 +757,19 @@ def _page_asked(text: str) -> str | None:
     return browserwords.page(text)
 
 
+# ------------------------------------------------ coding agents (2026-10-16, core/agentwords.py)
+def _agent_result_asked(text: str) -> str | None:
+    from vesper.core import agentwords
+
+    return agentwords.result_asked(text)
+
+
+def _agent_apply_asked(text: str) -> str | None:
+    from vesper.core import agentwords
+
+    return agentwords.apply_asked(text)
+
+
 # ------------------------------------------------ Kaggle (2026-10-16, core/kagglewords.py)
 def _kaggle_run_asked(text: str) -> str | None:
     from vesper.core import kagglewords
@@ -802,6 +827,8 @@ _ASKED_READERS = {
     "kaggle_run_in_request": _kaggle_run_asked,  # kaggle.run: start work on Kaggle
     "kaggle_status_in_request": _kaggle_status_asked,  # kaggle.status: how a run is doing
     "kaggle_quota_in_request": _kaggle_quota_asked,  # kaggle.quota: the GPU time left
+    "agent_result_in_request": _agent_result_asked,  # code.agent_result: what the agent did
+    "agent_apply_in_request": _agent_apply_asked,  # code.apply_agent_changes: take its work
 }
 
 

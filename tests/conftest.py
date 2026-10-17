@@ -204,6 +204,24 @@ def never_the_owners_kaggle(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_claude_code(monkeypatch, tmp_path):
+    """No test starts the owner's Claude Code (it spends their plan), reads their record of
+    hand-overs (data/agents/) or makes a copy where theirs are: a test passes a stand-in agent and
+    gets a scratch registry and work folder."""
+    from vesper.capabilities.actions import codeagent
+    from vesper.memory import agentruns
+
+    monkeypatch.setattr(agentruns, "default_dir", lambda: tmp_path / "agents")
+    monkeypatch.setattr(agentruns, "work_root", lambda: tmp_path / "agent-copies")
+    monkeypatch.setattr(agentruns, "store_key", lambda: None)
+
+    def refused(*args, **kwargs):
+        raise AssertionError("tests never start the owner's Claude Code: set codeagent.launch")
+
+    monkeypatch.setattr(codeagent, "launch", refused)
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_triggers(monkeypatch, tmp_path):
     """The owner's trigger state and kill switch (data/triggers/) are never read or written by a
     test (2026-10-10: requests in words can now change them); a default store is a scratch one."""
