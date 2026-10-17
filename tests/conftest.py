@@ -221,6 +221,27 @@ def never_the_owners_research(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_github(monkeypatch, tmp_path):
+    """The owner's GitHub token and the CI runs they asked to watch (data/github/) are theirs: a
+    test's store and alert switch are scratch, and no test reaches the real vault or GitHub (a
+    test injects its own vault and recorded answers)."""
+    from vesper.capabilities.tools import github
+    from vesper.memory import ciwatch
+
+    monkeypatch.setattr(ciwatch, "default_dir", lambda: tmp_path / "github")
+    monkeypatch.setattr(ciwatch, "store_key", lambda: None)
+
+    def no_vault():
+        raise AssertionError("tests never read the owner's vault for GitHub: inject one")
+
+    def no_network():
+        raise AssertionError("tests never reach GitHub: set github.client_factory")
+
+    monkeypatch.setattr(github, "vault_factory", no_vault)
+    monkeypatch.setattr(github, "client_factory", no_network)
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_claude_code(monkeypatch, tmp_path):
     """No test starts the owner's Claude Code (it spends their plan), reads their record of
     hand-overs (data/agents/) or makes a copy where theirs are: a test passes a stand-in agent and

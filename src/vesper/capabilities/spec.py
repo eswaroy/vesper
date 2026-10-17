@@ -166,6 +166,15 @@ SCHEMA_SOURCES = frozenset(
         "follow_in_request",  # research.follow: a topic's words, or owner/name for releases
         "unfollow_in_request",  # research.unfollow: what to stop following
         "newest_in_request",  # arxiv.search: "newest" when the words ask for recent work
+        # gh.* and repo.secrets_scan (2026-10-17, core/ghwords.py)
+        "ci_in_request",  # gh.ci_status: how a repository's CI is doing
+        "ci_watch_in_request",  # gh.ci_watch: be told when the run going now ends
+        "prs_in_request",  # gh.pull_requests: open pull requests, or mine to review
+        "notes_in_request",  # gh.release_notes: a release's notes
+        "scan_in_request",  # repo.secrets_scan: keys committed in a local repository
+        "branch_in_request",  # "branch main", "the dev branch"; else every branch
+        "tag_in_request",  # a release's version ("v0.12.0"); else the latest
+        "pr_scope_in_request",  # review (waiting for my review), mine, or a repository's
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -242,6 +251,11 @@ NEEDS_SOURCES = frozenset(
         "research_topics_in_request",  # research.topics: never "what are my reminders"
         "follow_in_request",  # research.follow: never "follow the instructions"
         "unfollow_in_request",  # research.unfollow: never "stop following me"
+        "ci_in_request",  # gh.ci_status: never "is the build of the deck done"
+        "ci_watch_in_request",  # gh.ci_watch: never "tell me when dinner is ready"
+        "prs_in_request",  # gh.pull_requests: never "how do I open a pull request"
+        "notes_in_request",  # gh.release_notes: never "write release notes"
+        "scan_in_request",  # repo.secrets_scan: never "search for the word password"
     }
 )
 

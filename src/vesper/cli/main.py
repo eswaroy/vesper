@@ -22,6 +22,7 @@ from vesper.cli import cost as cost_cli
 from vesper.cli import drafts as drafts_cli
 from vesper.cli import eval as eval_cli
 from vesper.cli import gaps as gaps_cli
+from vesper.cli import github as github_cli
 from vesper.cli import google as google_cli
 from vesper.cli import health as health_cli
 from vesper.cli import holdout as holdout_cli
@@ -84,6 +85,7 @@ def build_parser() -> argparse.ArgumentParser:
     import_cli.register(subparsers)
     kaggle_cli.register(subparsers)  # the runs vesper started on Kaggle (2026-10-16)
     research_cli.register(subparsers)  # the research radar (2026-10-17)
+    github_cli.register(subparsers)  # GitHub, read only: token, CI watches (2026-10-17)
     jobs_cli.register(subparsers)
     lifecycle_cli.register(subparsers)
     memory_cli.register(subparsers)

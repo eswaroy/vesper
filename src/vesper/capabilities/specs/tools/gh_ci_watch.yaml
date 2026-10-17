@@ -1,0 +1,77 @@
+# gh.ci_watch — be told when a repository's CI run, going now, ends (2026-10-17, feature 4 of the
+# engineer features; documents/engineer-features.md section 4). The run is kept in vesper's own
+# store (memory/ciwatch.py); the CI alarm (core/alarms.GitHubCiAlarm, in vesper ui, tray and
+# voice) asks GitHub about it every two minutes while it goes, and says once how it ended, with
+# the failed jobs. With no run going it says so and keeps nothing. Handler:
+# capabilities/tools/github.py.
+id: gh.ci_watch
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Tell me when the CI run going now on a GitHub repository ends, and how
+  needs: [asked]
+  examples:
+    - tell me when ci finishes on pallets/flask
+    - let me know when the build on D:\code\app is done
+    - notify me when the checks on ollama/ollama pass
+    - watch the ci on vllm-project/vllm
+  anti_examples:
+    - is ci passing on pallets/flask
+    - tell me when ggml-org/llama.cpp has a new release
+    - remind me to check the build at 5pm
+    - tell me when dinner is ready
+    - watch releases of vllm-project/vllm
+  triggers:
+    - regex: '(?i)^\s*(?:tell|let)\s+me\s+(?:know\s+)?when\s+(?:the\s+)?(?:my\s+)?(?:ci|github\s+actions|checks|workflows?|pipelines?|builds?)\b.{0,60}?\b(?:finish(?:es|ed)?|is\s+done|done|completes?|passes|pass|fails|ends|goes\s+green)\b'
+    - regex: '(?i)^\s*(?:notify|ping|alert)\s+me\s+when\s+(?:the\s+)?(?:my\s+)?(?:ci|github\s+actions|checks|workflows?|pipelines?|builds?)\b'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: ci_watch_in_request}
+    repo: {type: string, default: "", source: repo_id_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+    branch: {type: string, default: "", source: branch_in_request}
+
+output_schema:
+  type: object
+  required: [repo, note]
+  properties:
+    note: {type: string, display: paragraph}
+    watching: {type: array, display: statements}
+    watch_id: {type: integer, display: hidden}  # forget and purge read it
+    repo: {type: string, display: hidden}
+    said: {type: string, display: hidden}
+
+side_effects: NETWORK  # reads GitHub; writes only vesper's own store of watches
+reversible: true  # a watch ends with its run (or after six hours); vesper forget removes it
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.github:repo_egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-10-17 on AC through the Executor: against a recorded GitHub p50 3.9 ms (the
+# store's write included); it makes gh.ci_status's one request, measured live at p50 419 ms, the
+# slowest of three 906 ms (documents/engineer-features.md 4.5).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 425
+  latency_ms_p95: 910
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - gh_watch_kept
+
+smoke_test:
+  skip: it watches a live repository's run; tests cover it with recorded answers from GitHub and scratch stores
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.github:ci_watch
+  sandbox: false  # in process: the optional token is read from the vault here
+  timeout_s: 60

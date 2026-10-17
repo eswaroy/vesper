@@ -348,6 +348,10 @@ def _value_for(
             return None, "", RESEARCH_VALUES[source].format(name=name)
         return found, f"{name}: {found!r}", ""
 
+    if source in GITHUB_VALUES:  # optional: nothing said is every branch, the latest release
+        found = GITHUB_VALUES[source](text)
+        return (found, f"{name}: {found!r}", "") if found else (None, "", "")
+
     if source == "accelerator_in_request":
         from vesper.core import kagglewords
 
@@ -811,6 +815,24 @@ def _research_topics_asked(text: str) -> str | None:
     return researchwords.topics_asked(text)
 
 
+# ------------------------------------------------ GitHub (2026-10-17, core/ghwords.py)
+def _gh(reader: str) -> Any:
+    def read(text: str) -> str | None:
+        from vesper.core import ghwords
+
+        return getattr(ghwords, reader)(text)
+
+    return read
+
+
+# Optional values: the branch said, the release's version, which pull requests.
+GITHUB_VALUES = {
+    "branch_in_request": _gh("branch"),
+    "tag_in_request": _gh("tag"),
+    "pr_scope_in_request": _gh("pr_scope"),
+}
+
+
 # ------------------------------------------------ Kaggle (2026-10-16, core/kagglewords.py)
 def _kaggle_run_asked(text: str) -> str | None:
     from vesper.core import kagglewords
@@ -872,6 +894,11 @@ _ASKED_READERS = {
     "agent_apply_in_request": _agent_apply_asked,  # code.apply_agent_changes: take its work
     "research_asked_in_request": _research_asked,  # research.digest: what is new, followed
     "research_topics_in_request": _research_topics_asked,  # research.topics: what is followed
+    "ci_in_request": _gh("ci_asked"),  # gh.ci_status: how CI is doing
+    "ci_watch_in_request": _gh("ci_watch_asked"),  # gh.ci_watch: told when a run ends
+    "prs_in_request": _gh("prs_asked"),  # gh.pull_requests: a listing, never "open a PR"
+    "notes_in_request": _gh("notes_asked"),  # gh.release_notes: never notes to be written
+    "scan_in_request": _gh("scan_asked"),  # repo.secrets_scan: keys committed in a repository
 }
 
 
