@@ -13,8 +13,8 @@ need to work perfectly (they should not create any problem between features)".
 | 2 | Research radar | built (section 2) |
 | 4 | GitHub watcher | built (section 4) |
 | 6 | MCP in both directions | built (section 6) |
-| 7 | Project memory | next |
-| 5 | Evaluation for the owner's LLM apps | to come |
+| 7 | Project memory | built (section 7) |
+| 5 | Evaluation for the owner's LLM apps | next |
 | 8 | Dataset and model toolbox | to come |
 | 9 | Deeper Google | to come |
 | 10 | vesper writes its own tools | to come |
@@ -666,3 +666,156 @@ The end-to-end run started the real `vesper mcp serve` on a scratch home (its `t
   - what would ask declined;
 - the entry point that asks nobody;
 - the command: add (never PATH), tools, remove.
+
+---
+
+## 7. Project memory (`project.switch`, `.log_decision`, `.decisions`, `.standup`, `.current`)
+
+### 7.1 What it does
+
+| Capability | Asked as | What happens |
+|---|---|---|
+| `project.switch` | "switch to the atlas project", "start a project called atlas in D:\code\atlas" | the project the owner works on now; with a folder, a new project starts |
+| `project.log_decision` | "log a decision: we keep bge-small", "record a decision for atlas: ship on friday" | the decision is kept for the active project, or the one named |
+| `project.decisions` | "list the project's decisions", "decisions about embeddings" | the decisions logged, newest first; those about a topic when one is said |
+| `project.standup` | "give me a standup", "status of the atlas project" | what happened since the last working day: commits, uncommitted changes, decisions logged, coding work handed over |
+| `project.current` | "which project am I on", "list my projects" | the active project and every project kept |
+| (a rule, `core/orchestrator.py`) | "what did we decide about the embedder?" | the decisions about it in the log, before any model; when none is logged, the request goes on as before (the owner's files, Phase 5) |
+| `fs.search` 1.1.0 | "search my project for TODO", "find files named config in the atlas project" | the project's folder is searched |
+
+The five `project.*` capabilities are TOOLs that never ask: each writes only vesper's own store or reads this machine. Nothing goes to a model or the network.
+
+`vesper projects` lists the projects, the active one marked. Its subcommands:
+
+- `switch NAME [FOLDER]`;
+- `decisions [NAME]`;
+- `standup [NAME]`;
+- `remove NAME`: forgets the project and its decisions, asked first; its folder is never touched.
+
+The commands run the capabilities' own handlers.
+
+The morning briefing says the active project's standup in a sentence. The notification still holds counts only.
+
+### 7.2 A project, the active one, and decisions
+
+`data/projects/projects.sqlite` (`memory/projects.py`), encrypted with the trace store's key whenever the trace store is.
+
+- **A project** is a name and its folder. It is made only when the owner says both. The folder must be written out in full, and no two projects share one. At most 50 are kept.
+- **The active project** is the one the owner last switched to. It is a default only where a capability reads it, and **never for an ACTION**: `code.delegate`, `gh.clone` and the file actions still need their folder said.
+- **A decision** is kept only when the owner asks in so many words: "log a decision: …", "decision: …", "note a decision that …". It is kept with when it was logged and how the egress gate rated it, at most 600 characters. A CRITICAL decision (a card, an ID number, a key) is refused. "We decided to take the day off" is never logged: nothing is inferred.
+- **Forget and purge** reach the store through `safety/derived.py`, using the `project_id` and `decision_id` in a result. Forgetting the request that logged a decision removes it. Forgetting the request that started a project removes the project and every decision logged for it.
+
+**The words, by rule** (`core/projectwords.py`):
+
+- **Switching.** The word "project" must be said, and the whole request must be the switch. "Switch to excel" and "switch to dark mode" switch nothing, and neither does "I'm working on the atlas project and need help with X".
+- **The decisions kept.** These need "project" or "logged", or a listing verb with "decisions for" and a bare name ("show the decisions for atlas"). "What decisions should I make about my career" and "the supreme court decisions on privacy" are not.
+- **A standup** is asked for, never asked about. "What is a standup meeting", "how do I run a good standup", "a standup comedy show" and "stand up straight" are not.
+- **A project named in a question** is read word by word. It is up to three words before "project" ("status of the web app project"), after it ("project atlas decisions"), or after "standup/decisions for" ("standup for the web app"). The reading stops at an article, a preposition or a word of the question: "this/my/current project" is the active one.
+- **"What did we decide about X"** (the whole request: "what did I/we decide about/on X", "what was our decision on X", "did we decide anything about X") is answered from the log by rule (`projectwords.decided_about`, `projects.decided_answer`). It runs before any model reads the request, only when nothing dispatched. It looks at the project named, else the active project, else every project, and lists up to five matches, newest first, each with its date. A decision matches when it holds every content word of X (the radar's word rule).
+  - **When none matches, the request goes on exactly as before**: the interpreter, then the owner's files (Phase 5). Never "what did you decide", a pronoun ("about it") or a plan ("what did I decide to eat").
+  - The answer is a rule's, so it is never cached. The row says `rule: decisions_logged`.
+
+### 7.3 The standup
+
+It reads only this machine:
+
+- the project's own git history since the last working day (Friday on a Monday or a weekend, else yesterday), with the project's MinGit, read-only (no optional locks, hooks or the owner's config);
+- the uncommitted changes;
+- the decisions logged since;
+- the coding work handed to the agent on that repository (`memory/agentruns.py`).
+
+In what it says:
+
+- the latest commit's subject is said only when the egress gate rates it NORMAL (a standup may be heard by others in the room); every subject is listed in the result;
+- a folder that is not a git repository is said ("no commits were read"), never counted as a quiet day;
+- a repository with no commit yet still counts its changes.
+
+### 7.4 The active project as a default
+
+When the words name no repository, the active project's folder is the default for:
+
+- `gh.ci_status`, `gh.ci_watch`, `gh.pull_requests` and `gh.release_notes` (1.1.0): its origin on github.com, read as a named folder's is;
+- `repo.secrets_scan` (1.1.0).
+
+What the words name still wins: "is ci passing on pallets/flask" reads pallets/flask whatever project is active. The confirmation gate's `sends` line says "the active project's owner/name". With no project active and none named, the request is a question, as before ("say which repository …, or switch to a project").
+
+`repo.secrets_scan` 1.1.0 makes its folder optional and runs in process: a sandboxed child cannot read vesper's store with the trace store's key, and the tests' scratch store is patched only in this process. git keeps its own 60-second limit per call.
+
+**Which files to search** (`fs.search` 1.1.0, the new source `search_folder_in_request`): a folder written out still wins, then a known folder ("my documents"). After that, a search the words scope to a project searches its folder:
+
+- "my/this/the current project" is the active one: "search my project for TODO", "search for flaky in this project";
+- a named project: "in the atlas project", "in project vesper".
+
+It is read when the parameters are filled, so the sandboxed search itself is unchanged. With no such project the search is a question. No ACTION reads it.
+
+- **Two whole-request triggers** take these searches to `fs.search`: "grep my project for print statements" had gone to `project.scaffold_docs`, and "search for flaky in this project" was at 0.659. Each needs a term said ("for", "named", "containing"): "find a bug in my project" is not a search.
+- **Keys and passwords stay the key scan's:** the triggers exclude them, and the scan is asked with "scan" or "audit". Adding "check" to the scan's trigger was tried and reverted: "check the logs for credentials errors" then dispatched the scan.
+
+### 7.5 Measured (on battery: the laptop throttles)
+
+| What | p50 | p95 |
+|---|---|---|
+| `project.switch` through the executor (an existing project), 30 runs | 32 ms | 35 ms |
+| `project.log_decision`, 30 runs | 41 ms | 49 ms |
+| `project.decisions`, 30 decisions logged / about a topic | 32 / 36 ms | 37 / 38 ms |
+| `project.current`, 2 projects | 33 ms | 42 ms |
+| `project.standup`: a scratch repository (11 commits, 20 files), 20 runs | 623 ms | 657 ms |
+| `project.standup`: vesper's own repository (read only), 10 runs | 746 ms | 925 ms |
+| GitHub's default from the active project (the store, then the origin) | 380 ms | 404 ms |
+| The morning briefing's project line | 603 ms | 618 ms |
+| `repo.secrets_scan` 1.1.0 in process, vesper's repository (700 files), 8 runs | 2,521-2,543 ms | 3,078 ms |
+| The same scan through the sandbox, same battery | 3,080-3,120 ms | 3,263 ms |
+| The "what did we decide" rule on a request that asks something else (words only), 5,000 runs | < 0.05 ms | < 0.05 ms |
+| The rule answering from the log (31 decisions) / finding nothing, 50 runs | 14.8 / 14.8 ms | 16.9 / 18.2 ms |
+| `fs.search`'s parameters with the active project's folder / a folder written out | 12.8 / 1.2 ms | 19.7 / 1.6 ms |
+
+What the numbers show:
+
+- Opening vesper's own store, in the handler and again in the check, is most of a store-only call.
+- A git start costs about 180 ms on battery. The standup makes three (the top folder, the status, the log, which also counts); a fourth, a separate count, was dropped (737 to 623 ms).
+- The key scan's 666 ms of section 4.5 was on AC, through the sandbox.
+
+**Routing (golden set v48):** 30 entries: 17 dispatches, three searches scoped to a project, and 10 boundaries (a decision to think about, a standup comedy show, a question about standups, a run to log, a decision said in passing, a project's progress, dark mode, a bug to find, credentials in logs, what was decided). 541 entries in all: routing 93.3%, false dispatch 0.0%, 0 wrong. The probe found two misses, now each a whole-request trigger: "change project to web app" was at 0.739, under the floor, and "status of the atlas project" was asked to clarify at 0.786. Replay of the owner's last 30 days (counts only): 0 of 475 decisions change.
+
+### 7.6 Changed on the way
+
+- **"What can you do" names every family again.** Fifteen offerable capabilities were in no category: the browser, Kaggle, the radar, MCP, the key scan and the emails vesper writes. The `project.` prefix had been "project write-ups" alone. The table now has a row for each, and a test keeps a new family from being left out (`test_every_offerable_capability_is_in_a_category_or_a_view`).
+- **The standup's first trigger was too broad.** `vesper capabilities check` found it firing on `gcal.cancel_event`'s "delete the standup event" and `gmail.draft`'s email about one. It is now the whole request.
+
+### 7.7 Decided, and open
+
+The recommendation (2026-10-16) asked for three things. Here is how each landed:
+
+- **Switching** sets the repository (GitHub's reads, the key scan) and which files to search (`fs.search`).
+  - The project's conventions are its logged decisions ("log a decision: we use ruff").
+  - Surfacing them to a model as context, the way facts are, is **not built**: it would need a relevance threshold measured on a slice, as the facts' 0.65 was.
+- **"What did we decide about X"** answers from the decision log, by rule.
+- **The standup** reads the commits, the decisions and the agent's work.
+  - **Yesterday's calendar is not in it.** Reading Google from a local, offline-ready tool would make it networked (hidden offline) or leave its network use undeclared. The morning briefing says today's calendar together with the project's standup line ("brief me").
+  - **The requests made to vesper are not in it either.** They are not tied to a project, and "give me my briefing" already counts them.
+
+Still open:
+
+- **Switching by the folder in front** (the terminal's working directory, the editor's) is not built: the owner says the project.
+- **The corpus is not narrowed to the active project:** an answer from the owner's files still searches every source they added.
+
+### 7.8 Tests
+
+`tests/test_projects.py` (101) covers:
+
+- **the words:** switching needs "project"; a decision only when asked; the decisions kept, never a decision to think about; a standup, never a question about one or a comedy show; which project, never GitHub's; the project a question names and what the decisions are about; what was decided, never "what did you decide" or a pronoun; a search scoped to a project, never "the project plan";
+- **what was decided:** read from the log (named, active, then any project), and answered by rule with no model asked; falling through when nothing logged is about it;
+- **the search:** the active project's folder, a named one, a project that is not there, and a folder written out still winning;
+- **the specs reading the words**, and their needs holding back the look-alikes;
+- **switching:** starting a project only with its folder, by name in any case; a folder already a project, or not written out in full, refused;
+- **decisions:** for the active project or one named; CRITICAL refused; newest first; about a topic;
+- **the standup:**
+  - the last working day across a week;
+  - this machine's commits, changes, decisions and agent work;
+  - a private subject never said;
+  - a folder that is not a repository, and a repository with no commit;
+- **the defaults:** the active project as GitHub's repository and the scan's folder, the gate's `sends` line, and what is said winning;
+- **the checks** reading the store back, and failing on a changed result;
+- **forget** reaching a decision, and a project with its decisions;
+- **the command:** listing, switching, decisions, a standup; removing only after a yes, with its folder left alone;
+- **the morning briefing's line** (never in the notification), and the standup heard in voice.

@@ -108,6 +108,19 @@ def test_every_kind_of_capability_is_named_now(registry):
     assert f"({offerable} things in all)" in summary
 
 
+def test_every_offerable_capability_is_in_a_category_or_a_view(registry):
+    """2026-10-17: the browser, Kaggle, the radar, MCP and the emails vesper writes had been named
+    nowhere in "what can you do"; a new family must take a row (or be one of the views)."""
+    from vesper.core import interpreter
+
+    views = {view for view, _, _ in interpreter._VIEWS}  # noqa: SLF001 - the table itself
+    prefixes = [p for group, _ in interpreter._CATEGORIES for p in group]  # noqa: SLF001
+    unnamed = [spec.id for spec in registry.specs
+               if spec.resolvable and not spec.intent.step_only and spec.id not in views
+               and not spec.id.startswith(tuple(prefixes))]  # fmt: skip
+    assert unnamed == []
+
+
 def test_the_views_named_are_only_those_registered(registry):
     from types import SimpleNamespace
 

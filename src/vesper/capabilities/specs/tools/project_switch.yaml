@@ -1,0 +1,77 @@
+# project.switch — work on a project now, or start one (2026-10-17, feature 7 of the engineer
+# features; documents/engineer-features.md section 7). A project is a name and its folder, made
+# only when the owner names both; the active one supplies a default only where a capability reads
+# it (the GitHub reads and the key scan), never for an ACTION. Kept in vesper's own store
+# (memory/projects.py). Handler: capabilities/tools/projects.py.
+id: project.switch
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Set the project I am working on now, or start a new one in a folder
+  needs: [name]
+  examples:
+    - switch to the atlas project
+    - work on project vesper
+    - set my current project to atlas
+    - start a project called atlas in D:\code\atlas
+  anti_examples:
+    - switch to excel
+    - create skills.md for this project
+    - what projects do I have on github
+    - start a timer for ten minutes
+    - give me a standup
+  triggers:
+    - regex: '(?i)^\s*(?:switch|change|move)\s+(?:over\s+)?(?:to|into)\s+(?:the\s+|my\s+)?[\w][\w .-]{0,60}?\s+project\b'
+    - regex: '(?i)^\s*(?:start|create|make|begin|set\s+up|add)\s+(?:a\s+)?(?:new\s+)?project\s+(?:called|named)\s+\S'
+    - regex: '(?i)^\s*(?:set|make)\s+(?:the\s+|my\s+)?(?:current\s+|active\s+)?project\s+(?:to\s+)?\S'
+    # "change project to web app", "switch projects to atlas" (0.739 without: under the floor)
+    - regex: '(?i)^\s*(?:switch|change)\s+(?:to\s+)?(?:the\s+|my\s+)?projects?\s+(?:to\s+)?\w'
+
+input_schema:
+  type: object
+  required: [name]
+  properties:
+    name: {type: string, source: project_name_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+
+output_schema:
+  type: object
+  required: [project, root]
+  properties:
+    said: {type: string, display: paragraph}
+    project: {type: string}
+    root: {type: string}
+    created: {type: boolean, display: hidden}
+    before: {type: string, display: hidden}
+    project_id: {type: integer, display: hidden}  # forget and purge read it
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store
+reversible: true  # switch back; vesper forget removes a project it made
+confirmation: AUTO
+undo_note: 'switch back: "switch to the <name> project"'
+requires_network: false
+max_sensitivity: HIGH  # a project's name and folder stay on this machine
+
+# Measured 2026-10-17 on battery through the Executor, 30 runs: p50 32 ms, p95 36 ms
+# (opening vesper's own store, here and in the check, is most of it; documents/engineer-features.md
+# 7.5).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 32
+  latency_ms_p95: 36
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - project_is_active
+
+smoke_test:
+  skip: it changes the owner's own active project; project_is_active reads the store back after every run, and tests use scratch stores
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.projects:switch
+  sandbox: false  # opens vesper's own store with the trace store's key
+  timeout_s: 30

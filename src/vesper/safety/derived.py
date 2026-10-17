@@ -33,6 +33,7 @@ def stores() -> list[DerivedStore]:
         DerivedStore("coding work it handed over", _agents_path, _remove_agent_runs),
         DerivedStore("research topics it followed", _research_path, _remove_research_follows),
         DerivedStore("CI runs it watched", _ciwatch_path, _remove_ci_watches),
+        DerivedStore("projects and decisions it made", _projects_path, _remove_projects),
     ]
 
 
@@ -109,6 +110,23 @@ def _remove_ci_watches(path: Path, outputs: list[Any], key: Any, trash: Any = No
         return 0
     with WatchStore(path, key=_key_for(path, key)) as store:
         return store.remove(ids)
+
+
+def _projects_path() -> Path:
+    from vesper.memory.projects import default_path
+
+    return default_path()
+
+
+def _remove_projects(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:
+    """A decision it logged; a project it started, with every decision logged for it."""
+    from vesper.memory.projects import ProjectStore, ids_in
+
+    projects, decisions = ids_in(outputs, "project_id"), ids_in(outputs, "decision_id")
+    if not (projects or decisions) or not path.is_file():
+        return 0
+    with ProjectStore(path, key=_key_for(path, key)) as store:
+        return store.remove(projects=projects, decisions=decisions)
 
 
 def remove_all(

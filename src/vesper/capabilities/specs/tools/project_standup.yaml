@@ -1,0 +1,79 @@
+# project.standup — what happened on the active project, or one named, since the last working day
+# (2026-10-17, feature 7 of the engineer features; documents/engineer-features.md section 7): its
+# own git history and uncommitted changes (the project's MinGit, read-only), the decisions logged
+# and the coding work handed over on it. This machine only: no network, no model. Handler:
+# capabilities/tools/projects.py.
+id: project.standup
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Give me a standup for my current project since the last working day
+  needs: [asked]
+  examples:
+    - give me a standup
+    - standup for atlas
+    - project status
+    - what did I do on this project yesterday
+  anti_examples:
+    - give me my briefing
+    - what's the status of my order
+    - is ci passing on pallets/flask
+    - stand up straight
+    - what did I ask you yesterday
+  triggers:
+    # the whole request asks for one: "give me a standup", "standup for atlas" (never "delete
+    # the standup event" or an email that mentions one)
+    - regex: '(?i)^\s*(?:(?:give|get|show)\s+me\s+|do\s+|run\s+|prepare\s+|what''?s\s+)?(?:a\s+|my\s+|the\s+|today''?s\s+)?stand-?up(?:\s+(?:update|summary|notes))?(?:\s+(?:for|on)\s+(?:the\s+|my\s+)?[\w.-]+(?:\s+[\w.-]+){0,2})?\s*[.!?]*$'
+    # "status of the atlas project", the whole request (asked to clarify at 0.786 without)
+    - regex: '(?i)^\s*(?:what''?s\s+|what\s+is\s+)?(?:the\s+)?(?:status|update|summary|recap)\s+(?:of|on|for)\s+(?:the\s+|my\s+|this\s+)?(?:[\w.-]+\s+){0,3}project\s*[.!?]*$'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: standup_in_request}
+    project: {type: string, default: "", source: project_ref_in_request}
+
+output_schema:
+  type: object
+  required: [project, commits, uncommitted]
+  properties:
+    said: {type: string, display: paragraph}
+    project: {type: string}
+    root: {type: string, display: hidden}
+    since: {type: string, display: hidden}
+    commits: {type: array, display: statements}
+    commit_count: {type: integer}
+    uncommitted: {type: integer}
+    decisions: {type: array, display: statements}
+    agents: {type: array, display: statements}
+
+side_effects: FILESYSTEM_READ  # reads the project's git history with the project's MinGit
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL  # nothing leaves the machine
+
+# Measured 2026-10-17 on battery through the Executor: a scratch repository (11 commits, 20
+# files) p50 623 ms, p95 657 ms; vesper's own repository p50 746 ms, p95 925 ms. Three git starts
+# (~180 ms each on battery) are most of it (documents/engineer-features.md 7.5).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 750
+  latency_ms_p95: 930
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - standup_holds
+
+smoke_test:
+  skip: it reads the owner's own project's history; tests read scratch repositories made with the project's git
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.projects:standup
+  sandbox: false  # opens vesper's own store with the trace store's key
+  timeout_s: 60

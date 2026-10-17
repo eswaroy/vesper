@@ -161,19 +161,26 @@ _PUNCTUATION = re.compile(r"[?.!]+\s*$")
 # id prefix -> a plain-words category, in the order shown. A capability matching none is
 # still counted in the total, just not named in the sentence.
 _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
-    (("doc.", "docx.", "pdf.", "text.", "code.", "env."), "documents, text and code"),
+    (("doc.", "docx.", "pdf.", "text.", "code.", "env.", "repo."), "documents, text and code"),
     (("xlsx.",), "spreadsheets"),
     (("pptx.", "deck."), "presentations"),
     (("fs.",), "files and folders"),
     (("app.", "office.", "ui."), "opening and working inside apps"),
-    (("arxiv.", "paper.", "notes.", "project."), "research papers and project write-ups"),
+    (("arxiv.", "paper.", "notes."), "research papers"),
+    # 2026-10-17 (engineer features): 15 offerable capabilities were in no category again
+    # (the browser, Kaggle, the radar, MCP, the key scan, the emails I write); tested now.
+    (("research.",), "following new papers and releases"),
+    (("project.",), "your projects: their decisions, standups and write-ups"),
     (("gh.", "hf.", "web."), "GitHub, Hugging Face and the web"),
+    (("browser.",), "your web browser (opening a page asks first)"),
+    (("kaggle.",), "training runs on Kaggle (starting one asks first)"),
+    (("mcp.",), "the MCP servers you register (a call always asks first)"),
     (("corpus.",), "answering from your own files"),
     (("calendar.",), "reading your calendar"),
     # 2026-10-11 (3.3c): 23 of 66 offerable capabilities were in no category, so the sentence
     # never named them.
     (("gcal.",), "your Google Calendar"),
-    (("gmail.",), "your Gmail (a send always asks first)"),
+    (("gmail.", "mail."), "your Gmail and the emails I draft (a send always asks first)"),
     (("reminders.",), "reminders"),
     (("memory.",), "remembering what you tell me to"),
     (("image.",), "questions about a picture"),
