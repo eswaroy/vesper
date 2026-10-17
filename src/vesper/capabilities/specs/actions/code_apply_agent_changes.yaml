@@ -1,0 +1,78 @@
+# code.apply_agent_changes — take the coding agent's finished work into the owner's repository
+# (2026-10-16, feature 3 of the engineer features). Each changed file is written through the undo
+# journal (vesper undo takes it all back), and only when the owner's file is still exactly what the
+# agent started from; a file they changed since is a conflict and nothing is written. Line endings
+# follow the owner's file. Never vesper's own folder (vesper does not change its own code: the
+# patch is the owner's to apply), never files Windows runs, never .git.
+# Handler: capabilities/actions/codeagent.py.
+id: code.apply_agent_changes
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Apply the coding agent's finished changes to my repository
+  mood: instruction
+  needs: [asked]
+  examples:
+    - apply claude's changes
+    - use the agent's changes in my repo
+    - take the coding agent's work
+    - merge claude code's changes into my project
+  anti_examples:
+    - have claude code fix issue 12 in D:\code\vesper
+    - what did claude code change
+    - apply this patch to my repo
+    - undo the agent's changes
+
+input_schema:
+  type: object
+  properties:
+    asked:
+      type: string
+      source: agent_apply_in_request  # the words that ask to take the agent's work
+      default: ""
+    run:
+      type: integer
+      default: 0  # the latest finished hand-over
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    applied: {type: array, display: changes}
+    skipped: {type: array, display: skipped}
+    left_alone: {type: array, display: skipped}
+    journal: {type: string, display: hidden}
+    agent_run_id: {type: integer, display: hidden}
+
+preconditions: []
+
+side_effects: FILESYSTEM_WRITE
+reversible: true  # every write is journalled: vesper undo puts it back
+confirmation: CONFIRM
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-10-17 on AC (documents/engineer-features.md 3.4): a stand-in agent's two changes
+# taken into 15 scratch repositories, plan p50 46.5 / p95 52.0 ms (git reads each base file),
+# apply through the journal p50 12.6 / p95 14.1 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 60
+  latency_ms_p95: 70
+  runs_local: true
+
+verifier:
+  - changes_are_journalled
+  - changes_took_effect
+  - every_planned_change_applied
+
+smoke_test:
+  skip: it needs a coding agent's finished work in the owner's registry (tests/test_codeagent.py covers it on scratch repositories)
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.codeagent:apply_changes
+  sandbox: false
+  timeout_s: 120

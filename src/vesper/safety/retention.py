@@ -207,6 +207,7 @@ def purge(
     reminders_path: Path | None = None,
     drafts_path: Path | None = None,
     derived: Iterable[Any] = (),
+    agents_root: Path | None = None,
 ) -> DeletionReport:
     """Delete what is past retention (or older than ``before``) from the store and every
     snapshot; prune old run folders and snapshots. Snapshots the store first. Facts the deleted
@@ -237,11 +238,13 @@ def purge(
     report.facts = _remove_facts(facts_path, _fact_ids(outputs), key)
     report.reminders = _remove_reminders(reminders_path, outputs, key)
     report.drafts = _remove_drafts(drafts_path, outputs, key)
-    report.derived = remove_all(derived, outputs, key)
+    report.derived = remove_all(derived, outputs, key, trash)
     report.conversation_chunks = _remove_conversations(conversations_path, ids, key)
     _apply_to_snapshots(backups, ids, key, report)
     _prune_snapshots(backups, now, report.snapshot_taken, trash, report)
     _prune_runs(runs_root, now, trash, report)
+    if agents_root is not None:  # the coding agents' copies, after the same 90 days
+        _prune_runs(agents_root, now, trash, report)
     return report
 
 
@@ -304,7 +307,7 @@ def forget(
     report.facts = _remove_facts(facts_path, fact_ids, key)
     report.reminders = _remove_reminders(reminders_path, outputs, key)
     report.drafts = _remove_drafts(drafts_path, outputs, key)
-    report.derived = remove_all(derived, outputs, key)
+    report.derived = remove_all(derived, outputs, key, trash)
     report.conversation_chunks = _remove_conversations(conversations_path, ids, key)
     if library_root is not None:
         from vesper.memory.corpus.library import forget as forget_library
@@ -331,10 +334,12 @@ def forget(
     return report
 
 
-def remove_all(derived: Iterable[Any], outputs: list[Any], key: Any) -> dict[str, int]:
+def remove_all(
+    derived: Iterable[Any], outputs: list[Any], key: Any, trash: Callable[[str], None] | None = None
+) -> dict[str, int]:
     from vesper.safety.derived import remove_all as remove
 
-    return remove(derived, outputs, key)
+    return remove(derived, outputs, key, trash)
 
 
 def _fact_ids(outputs: list[Any]) -> list[int]:

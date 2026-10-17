@@ -156,6 +156,10 @@ SCHEMA_SOURCES = frozenset(
         "kaggle_quota_in_request",  # kaggle.quota: the GPU time left on Kaggle
         "accelerator_in_request",  # "on a T4", "P100", "on the CPU"; else Kaggle's default GPU
         "kaggle_run_name_in_request",  # "my finetune run" -> finetune; "" is the latest
+        # code.* hand-overs to a coding agent (2026-10-16, core/agentwords.py)
+        "coding_task_in_request",  # code.delegate: the work, when the words name the agent
+        "agent_result_in_request",  # code.agent_result: what the agent did
+        "agent_apply_in_request",  # code.apply_agent_changes: take the agent's work
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -225,6 +229,9 @@ NEEDS_SOURCES = frozenset(
         "kaggle_run_in_request",  # kaggle.run: never "run the tests" or a Kaggle question
         "kaggle_status_in_request",  # kaggle.status: never "how's my job interview going"
         "kaggle_quota_in_request",  # kaggle.quota: never the battery or the month's spend
+        "coding_task_in_request",  # code.delegate: never "fix issue 12" without the agent named
+        "agent_result_in_request",  # code.agent_result: never "what changed in my repo"
+        "agent_apply_in_request",  # code.apply_agent_changes: never "apply this patch"
     }
 )
 

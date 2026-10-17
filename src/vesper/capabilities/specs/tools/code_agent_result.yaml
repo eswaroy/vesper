@@ -1,0 +1,71 @@
+# code.agent_result — what the coding agent did (2026-10-16, feature 3 of the engineer features):
+# the latest hand-over's task, state, files changed with lines added and removed, the agent's own
+# summary and where its patch is, from vesper's own registry. Handler:
+# capabilities/tools/codeagent.py.
+id: code.agent_result
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Say what the coding agent changed, or whether it is done
+  needs: [asked]
+  examples:
+    - what did claude code change
+    - show me the coding agent's changes
+    - is the coding agent done yet
+    - what did the agent do
+  anti_examples:
+    - have claude code fix issue 12 in D:\code\vesper
+    - apply claude's changes
+    - what changed in my repo today
+    - show me my git diff
+
+input_schema:
+  type: object
+  properties:
+    asked:
+      type: string
+      source: agent_result_in_request  # the words that ask what the agent did
+      default: ""
+
+output_schema:
+  type: object
+  required: [run, task, state, said]
+  properties:
+    run: {type: integer, display: hidden}
+    task: {type: string}
+    state: {type: string}
+    repo: {type: string}
+    summary: {type: string, display: paragraph}
+    files: {type: array, display: statements}
+    patch: {type: string}
+    cost_usd: {type: number}
+    said: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ  # reads vesper's own registry only
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+
+# Measured 2026-10-17 on AC (documents/engineer-features.md 3.4): 30 reads of a scratch registry,
+# p50 1.9 ms, p95 2.1 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2
+  latency_ms_p95: 3
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - agent_result_holds
+
+smoke_test:
+  skip: it reads a hand-over vesper made; with none, there is nothing to read (tests/test_codeagent.py covers it)
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.codeagent:result
+  sandbox: false
+  timeout_s: 30

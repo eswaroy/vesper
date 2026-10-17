@@ -114,6 +114,20 @@ def test_purge_prunes_old_snapshots_and_run_folders(store, tmp_path):
     assert report.snapshots_pruned == [stale]
 
 
+def test_purge_prunes_old_coding_agent_copies_as_run_folders(store, tmp_path):
+    path, _ = store
+    agents = tmp_path / "agent-copies"
+    old_copy, new_copy = agents / "t-old", agents / "t-new"
+    old_copy.mkdir(parents=True)
+    new_copy.mkdir()
+    os.utime(old_copy, (NOW - 91 * DAY, NOW - 91 * DAY))
+    os.utime(new_copy, (NOW - 10 * DAY, NOW - 10 * DAY))
+    binned: list[str] = []
+    purge(path, tmp_path / "backups", tmp_path / "runs", now=NOW, trash=binned.append,
+          agents_root=agents)  # fmt: skip
+    assert binned == [str(old_copy)]
+
+
 def test_purge_before_a_date_takes_every_class(store, tmp_path):
     path, r = store
     purge(path, tmp_path / "b", tmp_path / "r", now=NOW, before=NOW - 150 * DAY,
