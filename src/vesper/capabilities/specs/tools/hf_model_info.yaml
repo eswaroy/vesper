@@ -2,8 +2,11 @@
 # Licence, task, downloads, revision, and the formats of its weights: what the admission gate
 # (plan section 28) asks first ("safetensors only; pickle refused"). Read-only; no trigger, so
 # only the embedding and the thresholds reach it.
+# 1.1.0 (2026-10-17, feature 8 of the engineer features): what the licence allows, in a sentence
+# (capabilities/tools/licences.py), and the weights' safety said; a dataset is never looked up as
+# a model (hf.dataset_info's).
 id: hf.model_info
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
@@ -27,6 +30,9 @@ intent:
     - tell me about the repository psf/requests on github
     - explain how embedding models work
     - fine tune google/flan-t5-base on my data
+  anti_triggers:
+    # 1.1.0: a dataset is hf.dataset_info's (its id would 404 here)
+    - regex: '(?i)\bdatasets?\b'
 
 input_schema:
   type: object
@@ -51,6 +57,9 @@ output_schema:
     weight_formats: {type: array}
     safetensors: {type: boolean}
     files: {type: integer}
+    licence_class: {type: string, display: hidden}
+    licence_note: {type: string, display: hidden}
+    said: {type: string, display: paragraph}
 
 side_effects: NETWORK
 reversible: true

@@ -679,6 +679,16 @@ def _brief(writers: list[Any]) -> str:
     return give_briefing(writers[0] if writers else None, entry_point="voice")
 
 
+def _rate(sessions: list[Any], verdict: int) -> str:
+    """ "good answer", "thumbs down" in the conversation (core/feedback.py): the newest spoken
+    request within ten minutes, after every worker's writer has written what it holds."""
+    from vesper.core import feedback
+
+    store = sessions[0].store if sessions else None
+    return feedback.rate_latest(verdict, writers=[s.writer for s in sessions], store=store,
+                                entry_points=("voice",), via="voice")  # fmt: skip
+
+
 def _converse(args: argparse.Namespace) -> int:
     from vesper.cli.overlay import install_thread_output
     from vesper.cli.request import print_gate, run_in_session
@@ -712,12 +722,14 @@ def _converse(args: argparse.Namespace) -> int:
     indicator: Any = None  # shown only once vesper is ready, so it never claims to listen early
     pools: list[Any] = []
     writers: list[Any] = []
+    sessions: list[Any] = []  # every worker's, for a spoken rating (each has its own writer)
     runtimes: dict[int, Any] = {}
     # The splitter's model call, per worker thread, until the task's first step has a trace
     # row to hang it under (split and steps run on the same worker, one after the other).
     unrecorded = threading.local()
 
     def on_ready(session: Any, number: int) -> None:
+        sessions.append(session)
         if number == 0:  # one job pool: downloads and clones a step queues still run
             from vesper.cli.jobs import start_pool
 
@@ -824,6 +836,7 @@ def _converse(args: argparse.Namespace) -> int:
             f"\n(a wake was ignored: not your voice, {verdict.score:.2f} under "
             f"{verdict.threshold:.2f})"),
         barge=barge, briefing=lambda: _brief(writers),
+        rate=lambda verdict: _rate(sessions, verdict),
     )  # fmt: skip
     stop = threading.Event()
 

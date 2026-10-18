@@ -1,0 +1,85 @@
+# research.digest — what is new on the research topics the owner follows and from the GitHub
+# repositories whose releases they watch (2026-10-17, feature 2 of the engineer features;
+# documents/engineer-features.md section 2). Three public sources, read at most every six hours
+# (the listing is kept, shared with the morning briefing): one arXiv search for the newest papers
+# whose abstract holds a followed topic's words, Hugging Face's daily papers with the same rule,
+# and each watched repository's latest releases. Chosen by words, never an embedding (measured on
+# golden/research.yaml); only what was not shown before. A topic named in the request ("the
+# latest papers on X") is arxiv.search's. Handler: capabilities/tools/research.py.
+id: research.digest
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Tell me what is new on the research topics I follow and from the repositories whose releases I watch
+  needs: [asked]
+  examples:
+    - what's new in my research areas
+    - any new papers on my topics
+    - research digest
+    - anything new from the repos I watch
+    - catch me up on my research
+  anti_examples:
+    - find the latest papers on speculative decoding
+    - follow papers on diffusion models
+    - what research topics do I follow
+    - give me my briefing
+    - what's new in AI this week
+    - fetch arxiv paper 1706.03762
+  triggers:
+    # "research digest", "paper digest", "arxiv roundup"; "what's new in my research topics"
+    - regex: '(?i)\b(?:research|papers?|arxiv|preprints?)\s+(?:digest|round-?up)\b'
+    - regex: '(?i)\bwhat(?:''s|\s+is)\s+new\s+(?:in|on|with|for|from|across)\s+my\s+(?:research|topics|radar|watched\s+repos)\b'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: research_asked_in_request}
+
+output_schema:
+  type: object
+  required: [papers, releases, note, count]
+  properties:
+    note: {type: string, display: paragraph}
+    papers: {type: array, display: results}
+    releases: {type: array, display: results}
+    count: {type: integer}
+    more: {type: integer}
+    since: {type: string, display: hidden}
+    topics: {type: array, display: hidden}
+    repos: {type: array, display: hidden}
+    problems: {type: array, display: hidden}
+    said: {type: string, display: hidden}
+
+side_effects: NETWORK  # reads public listings; writes only vesper's own record of what it listed
+reversible: true  # nothing anywhere changes; what is marked seen is vesper's own
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.research:research_egress
+requires_secrets: []
+max_sensitivity: NORMAL  # the followed topics leave the machine as an arXiv search
+
+# Measured 2026-10-17 on AC through the Executor (handler and checks), live: two topics and one
+# repository fetched from arXiv, Hugging Face and GitHub at once, 5 runs 4 s apart, p50 937 ms,
+# p95 1,100 ms (arXiv timed out once while the slice was built: a source that fails is said). From
+# the kept listing (six hours): p50 6.7 ms, p95 8.1 ms (documents/engineer-features.md 2.5).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 940
+  latency_ms_p95: 1100
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - research_digest_holds
+
+smoke_test:
+  skip: it reads the owner's own followed topics and three live services; tests cover it with recorded answers from arXiv, Hugging Face and GitHub and scratch stores
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.research:digest
+  sandbox: false  # opens vesper's own store with the trace store's key, as reminders do
+  timeout_s: 90

@@ -28,6 +28,10 @@ claimed by one file a day so two open front doors give it once.
 **Calendar alerts** (2026-10-16, section 6 of the same record): ``CalendarAlarm`` says each timed
 event on the owner's Google Calendar a few minutes before it starts ("Standup starts in 10
 minutes."), a private one as "a private event", only after ``vesper google alerts on``.
+
+**Kaggle runs** (2026-10-16, the engineer features, ``documents/engineer-features.md``):
+``KaggleRunAlarm`` watches only the runs vesper itself started (``kaggle.run``) and says, once,
+when each one ends and what its loss did, or that the loss went NaN while it runs.
 """
 
 import contextlib
@@ -777,6 +781,8 @@ ALARMS = (
     ("reminders will not be said when due", "start_reminder_alarm"),
     ("the morning briefing will not be given", "start_morning_alarm"),
     ("calendar alerts will not be given", "start_calendar_alarm"),
+    ("Kaggle runs will not be watched", "start_kaggle_alarm"),
+    ("GitHub CI runs will not be watched", "start_github_alarm"),
 )
 
 
@@ -800,3 +806,497 @@ def start_alarms(
         if alarm is not None:
             running.append(alarm)
     return running, problems
+
+
+# ------------------------------------------------------------------ Kaggle runs
+KAGGLE_FILENAME = "alerts.json"
+KAGGLE_POLL_S = 120.0  # a run's status, while one vesper started is still going
+KAGGLE_LOG_S = 600.0  # its log, for a NaN loss, at most this often per run
+
+
+def kaggle_settings_path() -> Path:
+    from vesper.memory.kaggleruns import default_path
+
+    return default_path().parent / KAGGLE_FILENAME
+
+
+def read_kaggle_alerts(path: Path | None = None) -> dict[str, bool]:
+    """``{"enabled": ..., "voice": ...}``: on unless the owner turned them off. They watch only
+    runs vesper started, so nothing is read from Kaggle until there is one."""
+    settings = {"enabled": True, "voice": True}
+    try:
+        stored = json.loads((path or kaggle_settings_path()).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return settings
+    if isinstance(stored, dict):
+        settings.update({k: v for k, v in stored.items() if k in settings and isinstance(v, bool)})
+    return settings
+
+
+def write_kaggle_alerts(settings: dict[str, bool], path: Path | None = None) -> None:
+    target = path or kaggle_settings_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staged = target.with_suffix(".tmp")
+    staged.write_text(json.dumps({"enabled": bool(settings["enabled"]),
+                                  "voice": bool(settings["voice"])}, indent=2),
+                      encoding="utf-8")  # fmt: skip
+    staged.replace(target)
+
+
+def _run_words(title: str) -> str:
+    """A run's title, as said: a title the egress gate rates above NORMAL is never said."""
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.sensitivity import EgressGate, Sensitivity
+
+    if title and EgressGate(Redactor()).classify(title).level == Sensitivity.NORMAL:
+        return f"Your Kaggle run {title}"
+    return "Your Kaggle run"
+
+
+def run_ended_sentence(run: Any, status: str, reading: Any, now: float) -> str:
+    """What is said when a run ends: how, after how long, and what the loss did."""
+    from vesper.capabilities.tools.kaggle import duration_said
+
+    who = _run_words(run.title)
+    took = duration_said(max(0.0, now - run.started_at))
+    if status == "complete":
+        said = f"{who} finished after {took}."
+        if reading is not None and reading.verdict != "no loss":
+            said += f" {reading.summary()}"
+        return said
+    if status == "error":
+        said = f"{who} failed after {took}."
+        failure = getattr(run, "failure", "") or ""
+        if failure and _run_words(failure) != "Your Kaggle run":  # NORMAL only
+            said += f" Kaggle says: {failure[:160]}"
+        return said
+    return f"{who} was cancelled after {took}."
+
+
+class KaggleRunAlarm:
+    """Says when a Kaggle run vesper started ends, once, and when its loss goes NaN.
+
+    Nothing is read from Kaggle unless a run vesper started is still going: every ``poll_s``
+    its status, and at most every ``log_s`` its log. An end is claimed in the run registry
+    (one conditional UPDATE), so two front doors say it once. ``session`` makes a Kaggle
+    session (missing sign-in: nothing is said, the run stays as it is)."""
+
+    def __init__(
+        self, *, show: Callable[[str, str], Any],
+        page: Callable[[dict[str, Any]], Any] | None = None,
+        say: Callable[[str], Any] | None = None,
+        trace: Callable[[Any], Any] | None = None,
+        settings: Callable[[], dict[str, bool]] = read_kaggle_alerts,
+        open_store: Callable[[], Any] | None = None,
+        session: Callable[[], Any] | None = None,
+        clock: Callable[[], float] = time.time,
+        poll_s: float = KAGGLE_POLL_S, log_s: float = KAGGLE_LOG_S,
+    ) -> None:  # fmt: skip
+        self.show, self.page, self.say, self.trace = show, page, say, trace
+        self.settings = settings
+        self.open_store = open_store
+        self.session = session
+        self.clock = clock
+        self.poll_s, self.log_s = poll_s, log_s
+        self._log_checked: dict[int, float] = {}
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def _store(self) -> Any:
+        if self.open_store is not None:
+            return self.open_store()
+        from vesper.memory import kaggleruns
+
+        return kaggleruns.open_if_any(key=kaggleruns.store_key())
+
+    def _session(self) -> Any:
+        if self.session is not None:
+            return self.session()
+        from vesper.capabilities.tools import kaggle
+
+        return kaggle.session()
+
+    def check(self) -> list[str]:
+        """One look: what was said. Never raises."""
+        said: list[str] = []
+        try:
+            settings = self.settings()
+            if not settings.get("enabled"):
+                return said
+            store = self._store()
+            if store is None:
+                return said
+        except Exception:  # noqa: BLE001 - a store that cannot be read now is read next time
+            return said
+        with store:
+            try:
+                active = store.active()
+            except Exception:  # noqa: BLE001
+                return said
+            if not active:
+                return said
+            try:
+                kaggle = self._session()
+            except Exception:  # noqa: BLE001 - not signed in, or no network: next time
+                return said
+            try:
+                for run in active:
+                    found = self._look(store, kaggle, run, voice=bool(settings.get("voice")))
+                    if found:
+                        said.append(found)
+            finally:
+                close = getattr(kaggle, "close", None)
+                if close is not None:
+                    close()
+        return said
+
+    def _look(self, store: Any, kaggle: Any, run: Any, *, voice: bool) -> str:
+        from vesper.capabilities.tools import kaggle as service
+        from vesper.core import trainlog
+        from vesper.memory.kaggleruns import ENDED
+
+        now = self.clock()
+        try:
+            status, failure = service.run_status(kaggle, run.owner, run.slug)
+        except Exception:  # noqa: BLE001 - asked again at the next look
+            return ""
+        store.record_status(run.id, status, failure=failure, now=now)
+        if status in ENDED and status != "cancel_requested":
+            if not store.claim_ended(run.id, status):
+                return ""
+            reading = None
+            if status == "complete":
+                try:
+                    _, log = service.run_output(kaggle, run.owner, run.slug)
+                    reading = trainlog.read(log) if log else None
+                except Exception:  # noqa: BLE001 - the end is said without the loss
+                    reading = None
+            fresh = store.get(run.id) or run
+            sentence = run_ended_sentence(fresh, status, reading, now)
+            self._tell("Kaggle run", sentence, voice=voice, kind=status, reading=reading)
+            return sentence
+        if status == "running" and now - self._log_checked.get(run.id, 0.0) >= self.log_s:
+            self._log_checked[run.id] = now
+            try:
+                _, log = service.run_output(kaggle, run.owner, run.slug)
+            except Exception:  # noqa: BLE001 - a running notebook may not have its log yet
+                return ""
+            reading = trainlog.read(log) if log else None
+            if reading is not None and reading.verdict == "nan" and store.claim_nan(run.id):
+                sentence = (
+                    f"{_run_words(run.title)}: the loss went NaN or infinite. It is still "
+                    "running; stop it from its page on Kaggle if it will not recover."
+                )
+                self._tell("Kaggle run", sentence, voice=voice, kind="nan", reading=reading)
+                return sentence
+        return ""
+
+    def _tell(self, title: str, sentence: str, *, voice: bool, kind: str, reading: Any) -> None:
+        failed = []
+        channels: list[tuple[str, Callable[[], Any]]] = [
+            ("notification", lambda: self.show(title, sentence[:240]))
+        ]
+        if self.page is not None:
+            page = self.page
+            channels.append(("page", lambda: page({"type": "alert", "title": title,
+                                                   "body": sentence})))  # fmt: skip
+        if self.say is not None and voice:
+            say = self.say
+            channels.append(("voice", lambda: say(sentence)))
+        for name, channel in channels:
+            try:
+                channel()
+            except Exception as error:  # noqa: BLE001 - one channel failing is recorded
+                failed.append(f"{name}: {type(error).__name__}")
+        if self.trace is not None:
+            with contextlib.suppress(Exception):  # the alert was given; the row is extra
+                self.trace(kaggle_alert_record(kind, reading, failed))
+
+    def start(self) -> "KaggleRunAlarm":
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._run, name="vesper-kaggle-alarm",
+                                            daemon=True)  # fmt: skip
+            self._thread.start()
+        return self
+
+    def stop(self, timeout: float = 1.0) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout)
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            self.check()
+            self._stop.wait(self.poll_s)
+
+
+def start_kaggle_alarm(
+    writer: Any,
+    *,
+    say: Callable[[str], Any] | None = None,
+    page: Callable[[dict[str, Any]], Any] | None = None,
+    toast: Callable[[str, str], Any] | None = None,
+) -> KaggleRunAlarm:
+    """The run alarm for ``vesper ui``, ``vesper tray`` and ``vesper voice``."""
+    from vesper.core import notify
+
+    def trace(record: Any) -> None:
+        writer.submit(record)
+
+    return KaggleRunAlarm(show=toast or notify.toast, page=page, say=say, trace=trace).start()
+
+
+def kaggle_alert_record(kind: str, reading: Any, failed: list[str]) -> Any:
+    """One content-free row per run alert: how it ended and the loss's verdict; never the run's
+    name or its log."""
+    from vesper.core.enums import Outcome, ResolutionPath, SideEffectLevel
+    from vesper.memory.traces import TraceRecord
+
+    return TraceRecord(
+        entry_point="schedule",
+        raw_text="kaggle run alert",  # never the run's name
+        resolution_path=ResolutionPath.NONE,
+        propensity=1.0,
+        executed="maintenance.kaggle_alert",
+        side_effect_level=SideEffectLevel.NETWORK,  # it reads the owner's Kaggle account
+        params_json={
+            "kind": kind,
+            "verdict": reading.verdict if reading is not None else None,
+            "failed": failed,
+        },  # fmt: skip
+        outcome=Outcome.EXECUTED,
+        latency_ms_total=0,
+        decision_detail={"route_reason": "a Kaggle run vesper started changed (core/alarms.py)"},
+    )
+
+
+# ------------------------------------------------------------------ GitHub CI runs (2026-10-17)
+GITHUB_POLL_S = 120.0  # a watched run's state while it goes (60 requests an hour without a token)
+GITHUB_FILENAME = "alerts.json"
+
+
+def github_settings_path() -> Path:
+    from vesper.memory.ciwatch import default_dir
+
+    return default_dir() / GITHUB_FILENAME
+
+
+def read_github_alerts(path: Path | None = None) -> dict[str, bool]:
+    """``{"enabled": ..., "voice": ...}``: on unless the owner turned them off. They watch only
+    runs the owner asked about, so nothing is read from GitHub until there is one."""
+    settings = {"enabled": True, "voice": True}
+    try:
+        stored = json.loads((path or github_settings_path()).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return settings
+    if isinstance(stored, dict):
+        settings.update({k: v for k, v in stored.items() if k in settings and isinstance(v, bool)})
+    return settings
+
+
+def write_github_alerts(settings: dict[str, bool], path: Path | None = None) -> None:
+    target = path or github_settings_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staged = target.with_suffix(".tmp")
+    staged.write_text(json.dumps({"enabled": bool(settings["enabled"]),
+                                  "voice": bool(settings["voice"])}, indent=2),
+                      encoding="utf-8")  # fmt: skip
+    staged.replace(target)
+
+
+def _ci_words(watch: Any) -> str:
+    """A watched run, as said: a repository or workflow the egress gate rates above NORMAL is
+    never said (a notification can show on the lock screen)."""
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.sensitivity import EgressGate, Sensitivity
+
+    named = watch.said()
+    if EgressGate(Redactor()).classify(named).level == Sensitivity.NORMAL:
+        return named
+    return "a CI run you watched"
+
+
+class GitHubCiAlarm:
+    """Says when a CI run the owner asked about ends, once, with the jobs that failed.
+
+    Nothing is read from GitHub unless a watched run is still going: every ``poll_s`` its
+    state. An end is claimed in the watch store (one conditional UPDATE), so two front doors say
+    it once; a run still going after ``ciwatch.MAX_HOURS`` stops being watched, said once."""
+
+    def __init__(
+        self, *, show: Callable[[str, str], Any],
+        page: Callable[[dict[str, Any]], Any] | None = None,
+        say: Callable[[str], Any] | None = None,
+        trace: Callable[[Any], Any] | None = None,
+        settings: Callable[[], dict[str, bool]] = read_github_alerts,
+        open_store: Callable[[], Any] | None = None,
+        session: Callable[[], Any] | None = None,
+        clock: Callable[[], float] = time.time,
+        poll_s: float = GITHUB_POLL_S,
+    ) -> None:  # fmt: skip
+        self.show, self.page, self.say, self.trace = show, page, say, trace
+        self.settings = settings
+        self.open_store = open_store
+        self.session = session
+        self.clock = clock
+        self.poll_s = poll_s
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def _store(self) -> Any:
+        if self.open_store is not None:
+            return self.open_store()
+        from vesper.memory import ciwatch
+
+        return ciwatch.open_if_any(key=ciwatch.store_key())
+
+    def _session(self) -> Any:
+        if self.session is not None:
+            return self.session()
+        from vesper.capabilities.tools import github
+
+        return github.session()
+
+    def check(self) -> list[str]:
+        """One look: what was said. Never raises."""
+        said: list[str] = []
+        try:
+            settings = self.settings()
+            if not settings.get("enabled"):
+                return said
+            store = self._store()
+            if store is None:
+                return said
+        except Exception:  # noqa: BLE001 - a store that cannot be read now is read next time
+            return said
+        with store:
+            try:
+                active = store.active()
+            except Exception:  # noqa: BLE001
+                return said
+            if not active:
+                return said
+            try:
+                gh = self._session()
+            except Exception:  # noqa: BLE001 - no network or no vault: next time
+                return said
+            try:
+                for watch in active:
+                    found = self._look(store, gh, watch, voice=bool(settings.get("voice")))
+                    if found:
+                        said.append(found)
+            finally:
+                close = getattr(gh, "close", None)
+                if close is not None:
+                    close()
+        return said
+
+    def _look(self, store: Any, gh: Any, watch: Any, *, voice: bool) -> str:
+        from vesper.capabilities.tools import github
+        from vesper.memory.ciwatch import MAX_HOURS
+
+        now = self.clock()
+        if now - watch.started_at > MAX_HOURS * 3600:
+            if not store.claim_ended(watch.id, "expired", now=now):
+                return ""
+            named = _ci_words(watch)
+            sentence = (f"{named[0].upper()}{named[1:]} was still going after {MAX_HOURS} "
+                        "hours, so I stopped watching it.")  # fmt: skip
+            self._tell(sentence, voice=voice, kind="expired", failed_jobs=0)
+            return sentence
+        try:
+            run = gh.get(f"/repos/{watch.repo}/actions/runs/{watch.run_id}")
+        except Exception:  # noqa: BLE001 - asked again at the next look
+            return ""
+        if run.get("status") != "completed":
+            return ""
+        conclusion = str(run.get("conclusion") or "ended")
+        if not store.claim_ended(watch.id, conclusion, now=now):
+            return ""
+        failed: list[str] = []
+        if conclusion in ("failure", "timed_out"):
+            try:
+                failed = github.failures(gh, watch.repo, watch.run_id)
+            except Exception:  # noqa: BLE001 - the end is said without the jobs
+                failed = []
+        named = _ci_words(watch)
+        sentence = f"{named[0].upper()}{named[1:]} {github.run_state(run)}."
+        if failed and named != "a CI run you watched":
+            sentence += " " + "; ".join(failed[:3]) + "."
+        self._tell(sentence, voice=voice, kind=conclusion, failed_jobs=len(failed))
+        return sentence
+
+    def _tell(self, sentence: str, *, voice: bool, kind: str, failed_jobs: int) -> None:
+        title = "GitHub CI"
+        failed = []
+        channels: list[tuple[str, Callable[[], Any]]] = [
+            ("notification", lambda: self.show(title, sentence[:240]))
+        ]
+        if self.page is not None:
+            page = self.page
+            channels.append(("page", lambda: page({"type": "alert", "title": title,
+                                                   "body": sentence})))  # fmt: skip
+        if self.say is not None and voice:
+            say = self.say
+            channels.append(("voice", lambda: say(sentence)))
+        for name, channel in channels:
+            try:
+                channel()
+            except Exception as error:  # noqa: BLE001 - one channel failing is recorded
+                failed.append(f"{name}: {type(error).__name__}")
+        if self.trace is not None:
+            with contextlib.suppress(Exception):  # the alert was given; the row is extra
+                self.trace(github_alert_record(kind, failed_jobs, failed))
+
+    def start(self) -> "GitHubCiAlarm":
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._run, name="vesper-github-alarm",
+                                            daemon=True)  # fmt: skip
+            self._thread.start()
+        return self
+
+    def stop(self, timeout: float = 1.0) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout)
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            self.check()
+            self._stop.wait(self.poll_s)
+
+
+def start_github_alarm(
+    writer: Any,
+    *,
+    say: Callable[[str], Any] | None = None,
+    page: Callable[[dict[str, Any]], Any] | None = None,
+    toast: Callable[[str, str], Any] | None = None,
+) -> GitHubCiAlarm:
+    """The CI alarm for ``vesper ui``, ``vesper tray`` and ``vesper voice``."""
+    from vesper.core import notify
+
+    def trace(record: Any) -> None:
+        writer.submit(record)
+
+    return GitHubCiAlarm(show=toast or notify.toast, page=page, say=say, trace=trace).start()
+
+
+def github_alert_record(kind: str, failed_jobs: int, failed: list[str]) -> Any:
+    """One content-free row per CI alert: how the run ended and how many jobs failed; never the
+    repository, the workflow or a job's name."""
+    from vesper.core.enums import Outcome, ResolutionPath, SideEffectLevel
+    from vesper.memory.traces import TraceRecord
+
+    return TraceRecord(
+        entry_point="schedule",
+        raw_text="github ci alert",  # never the repository's name
+        resolution_path=ResolutionPath.NONE,
+        propensity=1.0,
+        executed="maintenance.github_alert",
+        side_effect_level=SideEffectLevel.NETWORK,  # it reads GitHub
+        params_json={"kind": kind, "failed_jobs": failed_jobs, "failed": failed},
+        outcome=Outcome.EXECUTED,
+        latency_ms_total=0,
+        decision_detail={"route_reason": "a CI run the owner watched ended (core/alarms.py)"},
+    )

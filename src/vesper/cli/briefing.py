@@ -72,6 +72,9 @@ class Briefing:
     triggers_fired: tuple[str, ...] = ()
     wish_list: int = 0
     reminders_due: int = 0  # open reminders due today or overdue (2026-10-09; a count only)
+    # the capability factory (2026-10-18): groups ready for a tool, proposed tools to review
+    tools_ready: int = 0
+    tools_waiting: int = 0
     month_to_date_usd: float = 0.0
     monthly_cap_usd: float = 0.0
     used_pct: float = 0.0
@@ -80,7 +83,7 @@ class Briefing:
     def quiet(self) -> bool:
         """Nothing happened: the briefing is "all quiet", not an empty report."""
         return not (self.requests or self.jobs_active or self.jobs_done or self.trigger_firings
-                    or self.reminders_due)  # fmt: skip
+                    or self.reminders_due or self.tools_waiting)  # fmt: skip
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -95,6 +98,8 @@ class Briefing:
             "triggers_fired": list(self.triggers_fired),
             "wish_list": self.wish_list,
             "reminders_due": self.reminders_due,
+            "tools_ready": self.tools_ready,
+            "tools_waiting": self.tools_waiting,
             "month_to_date_usd": round(self.month_to_date_usd, 4),
             "monthly_cap_usd": self.monthly_cap_usd,
             "used_pct": round(self.used_pct, 1),
@@ -157,6 +162,12 @@ def render(briefing: Briefing, *, spoken: bool = False) -> str:
     if briefing.reminders_due:
         parts.append(f"{briefing.reminders_due} reminder(s) due today or overdue"
                      + ("" if spoken else " (vesper reminders)"))  # fmt: skip
+    if briefing.tools_waiting:
+        parts.append(f"{briefing.tools_waiting} tool(s) I wrote waiting for your review"
+                     + ("" if spoken else " (vesper factory list)"))  # fmt: skip
+    if briefing.tools_ready and not spoken:
+        parts.append(f"{briefing.tools_ready} wish-list group(s) ready for a tool "
+                     "(vesper factory gaps)")  # fmt: skip
     if spoken:
         sentence = "Since " + since + ": " + "; ".join(parts) + "."
         if briefing.used_pct >= 70:
@@ -254,6 +265,7 @@ def gather(
     )  # fmt: skip
     report.wish_list = wish_list
     report.reminders_due = _reminders_due(path)
+    report.tools_ready, report.tools_waiting = _factory_counts(path)
     return report
 
 
@@ -275,6 +287,28 @@ def _reminders_due(db_path: Path) -> int:
     with ReminderStore(store_path, key=key) as store:
         due = [r.due for r in store.all("open")]
     return sum(1 for d in due if d is not None and (d.at.date() <= now.date()))
+
+
+def _factory_counts(db_path: Path) -> tuple[int, int]:
+    """(wish-list groups ready for a tool, proposed tools waiting for the owner): counts from the
+    groups as last grouped (``vesper factory gaps``), never grouped here (the briefing is said
+    when the shell opens). The factory's store sits beside the trace store and shares its key."""
+    from vesper.factory import propose, store
+
+    store_path = db_path.parent / "factory" / store.FILENAME
+    if not store_path.is_file():
+        return 0, 0
+    from vesper.cli.store import store_key
+    from vesper.memory import sqlite as db
+
+    try:
+        key = store_key(db_path) if db.is_encrypted(store_path) else None
+        with store.FactoryStore(store_path, key=key) as kept:
+            groups, proposals = kept.groups(), kept.proposals()
+    except Exception:  # noqa: BLE001 - a count left out is better than no briefing
+        return 0, 0
+    waiting = sum(1 for p in proposals if p.status == store.VALIDATED)
+    return propose.counts(groups)["ready"], waiting
 
 
 def _run(args: argparse.Namespace) -> int:

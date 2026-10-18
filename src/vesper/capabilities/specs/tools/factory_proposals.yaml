@@ -1,0 +1,83 @@
+# factory.proposals — what the capability factory holds, in words (2026-10-18, feature 10 of the
+# engineer features; documents/engineer-features.md section 10). Counts and ids from vesper's own
+# factory store: the wish-list groups and the tools proposed for them, and the command for each
+# next step. Never a request's words or a group's keywords (this answer is kept in its row).
+# Grouping, writing, approving and rolling back are typed at the terminal (vesper factory).
+# Handler: capabilities/tools/factory.py.
+id: factory.proposals
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Say which tools you could write for me from my wish list, and which proposed ones wait for my review
+  # Only words that ask what the factory holds (factory_in_request): never "what tools do you
+  # have" (what can you do), never advice on tools, never a request to write code.
+  needs: [asked]
+  examples:
+    - what tools could you write for me
+    - show me the proposed tools
+    - what has the factory proposed
+    - which capabilities have you proposed
+    - what should you learn next
+  anti_examples:
+    - what tools do you have
+    - what can you do
+    - what tools should I use for video editing
+    - write a function that reverses a string
+    - what's on my wish list
+    - factory reset my phone
+  triggers:
+    # The factory named as such, its proposals, or a tool asked to be proposed: words no other
+    # capability's requests use (probed: "what's waiting in the capability factory" was a close
+    # call at 0.782, "propose a tool for my wish list" tied with gaps.list).
+    - regex: '(?i)\b(?:(?:your|vesper''?s|the)\s+capability\s+factory|what\s+(?:has|did)\s+the\s+factory\s+(?:propose|proposed|make|made|write|wrote|build|built)|(?:proposed|suggested)\s+(?:new\s+)?(?:tools?|capabilit(?:y|ies))|(?:tools?|capabilit(?:y|ies))\s+(?:have|did)\s+you\s+(?:propose|suggest|write|written|build|built|make|made)|propose\s+(?:a\s+|an\s+|some\s+)?(?:new\s+)?(?:tools?|capabilit(?:y|ies)))\b'
+
+input_schema:
+  type: object
+  properties:
+    request:
+      type: string
+      source: request_text  # nothing to fill in: what the factory holds
+      default: ""
+    asked:
+      type: string
+      source: factory_in_request  # the words that ask what the factory holds
+      default: ""
+
+output_schema:
+  type: object
+  required: [said, groups, proposals, ready, waiting]
+  properties:
+    said: {type: string, display: paragraph}
+    groups: {type: array, display: statements}
+    proposals: {type: array, display: statements}
+    ready: {type: integer, display: hidden}
+    waiting: {type: integer, display: hidden}
+
+side_effects: FILESYSTEM_READ  # vesper's own factory store, read; nothing written
+reversible: true
+confirmation: AUTO
+requires_network: false
+
+# Measured 2026-10-18 (documents/engineer-features.md section 10): through the executor with its
+# checks (which open the store again), a scratch store of 12 groups and 5 proposals, 30 runs after
+# 3, on battery: p50 36.3 ms, p95 40.9 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 37
+  latency_ms_p95: 41
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - factory_proposals_hold
+
+smoke_test:
+  skip: it reads the owner's own factory store, which differs on every machine; the tests use scratch stores
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.factory:proposals
+  sandbox: false  # reads vesper's own store, with the trace store's key
+  timeout_s: 30

@@ -1,8 +1,10 @@
 # fs.search — which files are called this, and which ones mention it. Starter twelve #7,
 # Phase 2 (capability-authoring §7): pathlib + ripgrep. Read-only; ripgrep is the official
 # prebuilt release in tools/ripgrep, checksum-verified, resolved through KNOWN_BINARIES.
+# 1.1.0 (2026-10-17, feature 7): a project's folder when the words scope the search to it ("search
+# my project for TODO", "in the atlas project"), read from vesper's project store.
 id: fs.search
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
@@ -23,6 +25,13 @@ intent:
     - convert this file to word
     - search the web for python tutorials
     - how do I search inside files on windows
+  triggers:
+    # 1.1.0: a search scoped to a project, the whole request ("search my project for TODO",
+    # "find files named config in the atlas project"): the word "project" had pulled these to
+    # project.scaffold_docs, or under the floor. A term must be said, and never keys or
+    # passwords (repo.secrets_scan's).
+    - regex: '(?i)^\s*(?:search|grep)\s+(?:the\s+|my\s+|this\s+|our\s+)?(?:current\s+|active\s+)?(?:[\w.-]+\s+){0,2}?project\s+for\s+(?!(?:any\s+)?(?:leaked\s+|committed\s+|hard-?coded\s+|exposed\s+)?(?:secrets|api\s+keys?|keys|tokens|passwords|credentials)\b)\S'
+    - regex: '(?i)^\s*(?:(?:find|show)\s+(?:me\s+)?(?:the\s+|all\s+)?(?:files?|places?|lines?)\s+(?:named|called|containing|mentioning|that\s+mentions?|with)\s+|(?:search|look|grep)\s+for\s+(?!(?:any\s+)?(?:leaked\s+|committed\s+|hard-?coded\s+|exposed\s+)?(?:secrets|api\s+keys?|keys|tokens|passwords|credentials)\b)).{1,80}?\s+(?:in|across|within|inside)\s+(?:the\s+|my\s+|this\s+|our\s+)?(?:current\s+|active\s+)?(?:(?:[\w.-]+\s+){0,2}?project|project\s+[\w.-]+)\s*[?.!]*$'
 
 input_schema:
   type: object
@@ -35,7 +44,8 @@ input_schema:
       type: string
       format: dir-path
       must_exist: true
-      source: folder_in_request  # a written path, or "my documents" located by Windows
+      # a written path, "my documents" located by Windows, or a project's folder (1.1.0)
+      source: search_folder_in_request
     max_results:
       type: integer
       default: 50

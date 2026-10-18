@@ -116,6 +116,7 @@ function perfLoop() {
 
 async function start() {
   wireBrand();
+  wirePairing();
   const launchCode = new URLSearchParams(location.hash.slice(1)).get("launch");
   if (launchCode) {
     history.replaceState(null, "", location.pathname); // the code leaves the address bar at once
@@ -125,27 +126,63 @@ async function start() {
     stored(false, state.token);
   } else {
     state.token = stored(true);
-    if (!state.token) return lock("This page was opened without its address from vesper ui.");
+    if (!state.token) return lock(onPhone() ? "" : "This page was opened without its address from vesper ui.");
   }
+  begin();
+}
+
+// Wired once; after a phone pairs again (its token lapsed), only the stream starts again.
+function begin() {
+  if (state.begun) return listen();
+  state.begun = true;
   wirePrompt();
   wireModels();
   wireTools(); // views.js
   listen();
 }
 
+// The page on the owner's paired phone, through their own tailnet (api/remote.py): anything but
+// the laptop's own address. The server decides what a phone may do; this only words the page.
+function onPhone() {
+  return location.hostname !== "127.0.0.1";
+}
+
+function wirePairing() {
+  $("pair").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const reply = await call("/api/remote/pair", { code: $("pair-code").value });
+    if (!reply.ok) {
+      $("locked-why").textContent = reply.body.error || "That code did not pair this phone.";
+      return;
+    }
+    $("pair-code").value = "";
+    state.token = reply.body.token;
+    stored(false, state.token);
+    $("locked").hidden = true;
+    $("prompt").hidden = false;
+    begin();
+  });
+}
+
 function lock(why) {
   stored(false, null);
   state.token = null;
-  $("locked-why").textContent = why || "This page is not connected to a running vesper ui.";
+  const phone = onPhone();
+  $("locked-why").textContent = why || (phone
+    ? "Pair this phone: type the code the laptop's page shows."
+    : "This page is not connected to a running vesper ui.");
+  $("locked-laptop").hidden = phone;
+  $("pair").hidden = !phone;
   $("locked").hidden = false;
   $("prompt").hidden = true;
   connected(false);
+  if (phone) $("pair-code").focus();
 }
 
 function connected(yes, words) {
   const dot = $("link-dot");
   dot.classList.toggle("on", yes);
-  dot.title = yes ? "connected to vesper on this machine" : "not connected";
+  dot.title = yes ? (state.remote ? "connected to vesper on your laptop" : "connected to vesper on this machine") : "not connected";
   if (!yes && words) $("hint").textContent = words;
 }
 
@@ -182,9 +219,10 @@ async function listen() {
 const HANDLERS = {
   hello: (e) => {
     state.info = e;
+    state.remote = Boolean(e.remote); // the paired phone: no microphone, the laptop's own calls refused
     showInfo();
     connected(true);
-    wireVoice(); // voice.js: the microphone button, when voice can run here
+    if (!state.remote) wireVoice(); // voice.js: the microphone button, when voice can run here
     if (!state.greeted) { state.greeted = true; openingBriefing(); } // views.js
   },
   ping: () => {},
@@ -203,6 +241,7 @@ const HANDLERS = {
   reminder: (e) => reminderNotice(e), // core/alarms.py: a reminder fell due
   briefing: (e) => stickyNotice("Good morning", e.text), // core/alarms.py: the briefing's time
   calendar: (e) => stickyNotice(e.title, e.body), // core/alarms.py: an event is near
+  alert: (e) => stickyNotice(e.title, e.body), // core/alarms.py: a Kaggle run ended (2026-10-16)
 };
 
 function dispatch(event) {
@@ -244,7 +283,9 @@ function turnFor(rid) {
 
 function fillSaid(turn, text, entry, options) {
   if (turn.said.childElementCount) return;
-  add(turn.said, el("span", "who", entry === "ui_voice" ? "you said" : "you"), el("span", "words", text));
+  // A request typed on the paired phone shows on the laptop's page as the phone's (api/remote.py).
+  const who = entry === "ui_voice" ? "you said" : entry === "ui_remote" && !state.remote ? "your phone" : "you";
+  add(turn.said, el("span", "who", who), el("span", "words", text));
   for (const [name, value] of Object.entries(options || {})) {
     const label = { dry_run: "dry run", fresh: "fresh", offline: "offline", ask: "asked a model directly", deliver_to: `copy into ${value}`, model: `your pick: ${modelName(value)}` }[name];
     if (label) add(turn.said, el("span", "chip", label));
@@ -444,7 +485,13 @@ function nextQuestion() {
     if (q.heard) add(sheet, el("p", "heard", `I heard: “${q.heard}”`));
     add(sheet, gateView(q.gate));
     safe = button("No", "secondary", () => answer(q, false));
-    add(buttons, safe, button("Go ahead", "primary", () => answer(q, true)));
+    if (state.remote && q.always) {
+      // What always asks is confirmed on the laptop only (api/remote.py): no from here, or leave it.
+      add(sheet, el("p", "note", "This one always asks, and only the laptop may say go ahead."));
+      add(buttons, safe, button("Leave it for the laptop", "secondary", () => leaveQuestion(q)));
+    } else {
+      add(buttons, safe, button("Go ahead", "primary", () => answer(q, true)));
+    }
   } else if (q.kind === "choose") {
     add(sheet, el("p", null, "That could mean more than one thing:"));
     q.candidates.forEach((c, i) => add(buttons, button(`${c.id}  (${c.score.toFixed(2)})`, "choice", () => answer(q, i), c.description)));
@@ -487,6 +534,13 @@ async function answer(question, value) {
   nextQuestion();
 }
 
+// Put away on this page only: the question still waits on the laptop's.
+function leaveQuestion(question) {
+  if (!state.showing || state.showing.id !== question.id) return;
+  state.showing = null;
+  nextQuestion();
+}
+
 function closeQuestion(id) {
   state.asked = state.asked.filter((q) => q.id !== id);
   if (state.showing && state.showing.id === id) {
@@ -518,6 +572,16 @@ function wirePrompt() {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       $("prompt").requestSubmit();
+      return;
+    }
+    // One key rates the last answer (2026-10-18, views.js rateLast): + or = good, - bad, typed
+    // into the empty box, only while nothing is being worked on or asked, so it is never mistaken
+    // for the answer still being written or a question's reply.
+    const rating = { "+": 1, "=": 1, "-": -1 }[event.key];
+    if (rating && !words.value && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing
+      && !state.showing && !document.querySelector(".turn.busy") && state.lastTrace) {
+      event.preventDefault();
+      rateLast(rating, "key");
     }
   });
   $("options-button").addEventListener("click", () => {

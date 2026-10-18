@@ -50,7 +50,12 @@
   <section id="locked" class="locked" hidden>
     <h1>vesper</h1>
     <p id="locked-why"></p>
-    <p class="small">This page only works from the address <code>vesper ui</code> opens or prints, on this machine. Press Enter in its terminal for a new one.</p>
+    <p class="small" id="locked-laptop">This page only works from the address <code>vesper ui</code> opens or prints, on this machine. Press Enter in its terminal for a new one.</p>
+    <form id="pair" class="pair" hidden autocomplete="off">
+      <label for="pair-code">The code the laptop's page shows (type <code>:phone</code> there, then Pair a phone)</label>
+      <input type="text" id="pair-code" maxlength="12" spellcheck="false" autocapitalize="characters" inputmode="text" placeholder="ABCD-EFGH">
+      <button type="submit" class="primary">Pair this phone</button>
+    </form>
   </section>
 
   <div id="toasts" class="toasts" aria-live="polite"></div>

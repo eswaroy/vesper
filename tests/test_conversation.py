@@ -206,6 +206,52 @@ def test_briefing_says_the_front_doors_briefing():
     assert speaker.said == ["Good morning. Your calendar is clear today."]
 
 
+def test_a_rating_is_kept_by_the_front_door_never_run_as_a_task():
+    """2026-10-18 (core/feedback.py): "good answer", "that was wrong" said whole are ratings."""
+    rated = []
+
+    def rate(verdict):
+        rated.append(verdict)
+        return f"Noted: {'good' if verdict > 0 else 'bad'}."
+
+    chat, runner, steps, speaker, _ = make(rate=rate)
+    chat.handle("good answer")
+    chat.handle("that was wrong")
+    assert rated == [1, -1] and steps.ran == [] and not runner.active()
+    assert speaker.said == ["Noted: good.", "Noted: bad."]
+
+
+def test_an_acknowledgement_or_a_correction_is_never_a_rating():
+    rated = []
+    chat, runner, steps, speaker, _ = make(rate=lambda verdict: rated.append(verdict) or "")
+    chat.handle("great")  # an acknowledgement: nothing at all
+    chat.handle("that was wrong, the meeting is at five")  # a correction: a task, as before
+    assert runner.wait_idle(WAIT)
+    assert rated == [] and steps.ran == [(1, "that was wrong, the meeting is at five")]
+
+
+def test_a_rating_waits_until_nothing_is_running():
+    """Said mid-task, the newest row is the request before: never pinned on the wrong answer."""
+    release = threading.Event()
+    rated = []
+    steps = Steps(gate={"open excel": release})
+    chat, runner, _, speaker, _ = make(steps, rate=lambda verdict: rated.append(verdict) or "")
+    task = runner.submit("open excel")
+    assert until(lambda: task.state == "running")
+    chat.handle("thumbs up")
+    assert rated == [] and speaker.said[-1] == "I'm still working: rate it again when it's done."
+    release.set()
+    assert runner.wait_idle(WAIT)
+    chat.handle("thumbs up")
+    assert rated == [1]
+
+
+def test_without_a_front_door_a_rating_is_said_not_kept():
+    chat, _, steps, speaker, _ = make()
+    chat.handle("bad answer")
+    assert steps.ran == [] and speaker.said[-1].startswith("Ratings aren't kept here")
+
+
 def test_briefing_without_a_front_door_gives_the_day_and_marks_it_given():
     """With no front door's own (no trace writer), the day is read the same way (2026-10-16:
     the day ahead, no longer only the counts of `vesper briefing`)."""

@@ -41,10 +41,10 @@ files on this machine. Hence its own record.
 
 | Not built | Why |
 |---|---|
-| Google Drive, Docs, Sheets, Contacts or any other Google API | Not asked for. The consent asks for no scope beyond the ones listed below |
+| Google Drive, Docs, Sheets, Contacts or any other Google API | Not asked for. The consent asks for no scope beyond the ones listed below. **Since 2026-10-17**: Drive (read-only, the folders the owner adds to the index) and Tasks are optional scopes the owner gives with `vesper google auth --with drive|tasks` (section "Deeper Google", below); Contacts and the rest stay unasked |
 | Outlook / Microsoft 365 | The owner's target is Google; a second provider is a second decision |
 | Reading the Google Calendar ("what's on my calendar") | `calendar.agenda` stays exactly as it is: local `.ics` files only. Reading Google's calendar through it was not asked |
-| Summarising the inbox, drafting a reply from a thread | Would put mail content into a model prompt. Not built; the rule for when it is: section "Mail content and models" |
+| Summarising the inbox, drafting a reply from a thread | Would put mail content into a model prompt. Not built; the rule for when it is: section "Mail content and models". **Since 2026-10-17** the inbox is sorted by the local model only (`gmail.triage`, section "Deeper Google"); drafting a reply from a thread is still not built |
 | Looking up a recipient by name | Recipients and attendees are **email addresses written in the request**, never a name turned into an address (that needs the contacts scope, and a guess would mail the wrong person) |
 | An alert at an event's time | Google Calendar already alerts; vesper adds nothing |
 | Running the consent from the web page, a trigger or voice | `vesper google auth` runs only when the owner types it at a terminal |
@@ -406,3 +406,46 @@ Google Calendar and reads it only to find the event a change names. The names sa
 cancel wording is **kept**, not removed: it keeps write requests off the read-only capability
 whatever their meaning scores, while `gcal.*`'s own triggers take those words. The two never
 compete: an anti-trigger hides only its own capability (the resolver's `held_back.rule`).
+
+## Deeper Google (2026-10-17, feature 9 of `documents/engineer-features.md`)
+
+The owner asked for every recommendation built, and this one said of itself: "each needs a new
+permission, which is your call". So the permission stays the owner's: nothing below asks Google
+for anything until they choose to.
+
+**Two optional scopes, given only at the owner's own sign-in.** `vesper google auth --with drive`
+adds `drive.readonly` (read, never change, anything in Drive; vesper reads only the folders the
+owner adds to the index), `--with tasks` adds `tasks` (vesper keeps to its own list, "vesper").
+A sign-in keeps what was granted before (the weekly renewal of a Testing client must not drop
+it); `--without NAME` stops asking. `grant.json` records them, `vesper google status` says which
+were "not asked for", and whatever needs one says the command (`google.NotGranted`). Google's own
+403 is told apart by its machine reason, never its prose: a scope the sign-in lacks
+(`ACCESS_TOKEN_SCOPE_INSUFFICIENT`) gives the same command, and an API not switched on in the
+owner's Cloud project (`SERVICE_DISABLED`) says to enable the Google Drive API or the Google Tasks
+API in the console, a step only the owner can take. `gmail.modify` stays unasked: the inbox sort
+changes nothing in Gmail (no label, nothing marked read).
+
+**Free time and focus time** need no new scope (`calendar.events` reads events). `gcal.free_slots`
+counts what Google counts as busy (shown as free, declined, cancelled and working-location events
+never are) and `gcal.block_focus` makes an event nobody else is on, through the remote journal
+like any `gcal.create_event`: `vesper undo` deletes it.
+
+**Mail content and models, for the sort.** The rule above ("through `stream_chat`; personal mail
+to the local model only") is kept and made stricter for `gmail.triage`: its model step is
+`local_only`, so the executor offers it the local rung alone and **no mail of the owner's reaches
+a hosted model from it, whatever its sensitivity**; without the local model nothing is read.
+Newsletters are told by their headers, never by a model. Every action item must be grounded in its
+own message (its words, its names, its deadline) or it is dropped and counted. Action items become
+reminders only when asked, after the gate (`reminders.from_mail`, CONFIRM): the words are a model's
+reading of the owner's mail, not the owner's own.
+
+**Google Tasks** follows the calendar's undo design: each change in Google is a `remote_changes`
+row (service `gtasks`), a task vesper made is deleted and one it completed is reopened, each only
+if unchanged since; the list stays. Which task stands for which reminder is kept as ids only
+(`data/google/tasks.json`).
+
+**Drive** is read into a mirror in vesper's own data folder, which is then an ordinary corpus
+source: every chunk is classified by the egress gate as any file's is, and `--local-only` keeps a
+folder's text off every hosted model. The mirror is plaintext on this disk, like the library's
+copies; removing the folder deletes it. File and folder ids and export formats are what leave the
+machine, to the owner's own account.

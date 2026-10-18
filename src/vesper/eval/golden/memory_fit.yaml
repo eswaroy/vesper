@@ -1,0 +1,87 @@
+# The memory calculator's slice (ml.memory_estimate; 2026-10-17, feature 8 of the engineer
+# features). Written before the calculator was trusted: cases whose answer is published or plain
+# arithmetic, each with where it comes from. `fits` lists the verdicts that agree: "tight" agrees
+# with a published "it fits" only where the source itself says it barely does.
+#
+# What this measures: agreement with published practice, not exactness. A real framework's number
+# differs by a few GB; the calculator says "tight" within 15% of the card for that reason.
+version: 1
+cases:
+  - what: QLoRA, a 65B model, one 48 GB GPU
+    params_b: 65
+    method: qlora
+    gpu_gb: 48
+    fits: [fits, tight]
+    source: "Dettmers et al. 2023, QLoRA (abstract: a 65B model on a single 48 GB GPU)"
+  - what: QLoRA, a 7B model, a 16 GB T4
+    params_b: 7
+    method: qlora
+    gpu_gb: 16
+    fits: [fits]
+    source: "QLoRA's own notebook fine-tunes 7B models on Colab's free T4"
+  - what: full fine-tuning, a 7B model, AdamW, an 80 GB A100
+    params_b: 7
+    method: full
+    gpu_gb: 80
+    fits: [does not fit]
+    source: "Hugging Face, model training anatomy: about 16-18 bytes a parameter with AdamW"
+  - what: inference, a 70B model in fp16, an 80 GB card
+    params_b: 70
+    method: inference
+    precision: fp16
+    gpu_gb: 80
+    fits: [does not fit]
+    source: "arithmetic: 140 GB of weights"
+  - what: inference, a 70B model in 4-bit, 48 GB
+    params_b: 70
+    method: inference
+    precision: int4
+    gpu_gb: 48
+    fits: [fits, tight]
+    source: "common practice: 4-bit 70B models on 2x24 GB or one 48 GB card"
+  - what: inference, a 7B model in fp16, 24 GB
+    params_b: 7
+    method: inference
+    precision: fp16
+    gpu_gb: 24
+    fits: [fits]
+    source: "arithmetic: 14 GB of weights"
+  - what: inference, a 13B model in fp16, 24 GB
+    params_b: 13
+    method: inference
+    precision: fp16
+    gpu_gb: 24
+    fits: [does not fit]
+    source: "arithmetic: 26 GB of weights"
+  - what: inference, an 8B model in 4-bit, 8 GB
+    params_b: 8
+    method: inference
+    precision: int4
+    gpu_gb: 8
+    fits: [fits]
+    source: "common practice: 4-bit 7-8B models on 8 GB cards"
+  - what: LoRA, a 7B model in bf16, 24 GB
+    params_b: 7
+    method: lora
+    gpu_gb: 24
+    fits: [fits]
+    source: "Hugging Face PEFT: LoRA on 7B models on 24 GB consumer cards"
+  - what: QLoRA, a 70B model, 24 GB
+    params_b: 70
+    method: qlora
+    gpu_gb: 24
+    fits: [does not fit]
+    source: "arithmetic: about 39 GB of 4-bit weights"
+  - what: full fine-tuning, a 1.5B model, AdamW, 24 GB
+    params_b: 1.5
+    method: full
+    gpu_gb: 24
+    fits: [does not fit, tight]
+    source: "arithmetic: 16 bytes a parameter is 24 GB before activations"
+  - what: inference, an 8B model in fp16, a 16 GB T4
+    params_b: 8
+    method: inference
+    precision: fp16
+    gpu_gb: 16
+    fits: [does not fit]
+    source: "arithmetic: 16 GB of weights"

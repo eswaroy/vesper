@@ -61,6 +61,8 @@ HINTS: dict[str, str] = {
         'that you want your briefing: "give me my briefing" or "what did I miss"'
     ),
     "wishes_in_request": 'that you mean the wish list: "what\'s on my wish list"',
+    "factory_in_request": 'that you mean the tools I could write: "what tools could you write '
+    'for me"',
     "reminder_words_in_request": 'that you mean your reminders: "what are my reminders"',
     # browser.* (2026-10-16)
     "site_in_request": "the address, written out, like youtube.com or https://example.org",
@@ -69,6 +71,78 @@ HINTS: dict[str, str] = {
         'for X"'
     ),
     "page_in_request": 'that you mean the page open in your browser: "read the page in my browser"',
+    # kaggle.* (2026-10-16)
+    "kaggle_run_in_request": (
+        'the notebook and that it runs on Kaggle: "train D:\\work\\finetune.ipynb on kaggle"'
+    ),
+    "kaggle_status_in_request": 'that it is your run: "how\'s my training run doing"',
+    "kaggle_quota_in_request": 'that it is your Kaggle quota: "how much GPU time is left"',
+    # code.* hand-overs (2026-10-16)
+    "coding_task_in_request": (
+        'the agent, the work and the repository: "have claude code fix the tests in D:\\code\\app"'
+    ),
+    "agent_result_in_request": 'that you mean the agent\'s work: "what did claude code change"',
+    "agent_apply_in_request": "that you mean the agent's work: \"apply claude's changes\"",
+    # research.* (2026-10-17)
+    "research_asked_in_request": (
+        'that you mean the topics you follow: "what\'s new on my research topics"'
+    ),
+    "research_topics_in_request": 'that you mean the radar: "what research topics do I follow"',
+    "follow_in_request": (
+        'what to follow and that it is papers or releases: "follow papers on speculative '
+        'decoding" or "watch releases of huggingface/transformers"'
+    ),
+    "unfollow_in_request": (
+        'what to stop following: "stop following papers on speculative decoding"'
+    ),
+    # gh.* and repo.secrets_scan (2026-10-17)
+    "ci_in_request": 'that it is CI and which repository: "is CI passing on pallets/flask"',
+    "ci_watch_in_request": 'the run to watch: "tell me when CI finishes on pallets/flask"',
+    "prs_in_request": 'that you want them listed: "open pull requests on pallets/flask"',
+    "notes_in_request": 'the repository: "release notes for vllm-project/vllm"',
+    "scan_in_request": 'the folder and what to look for: "scan D:\\code\\app for leaked keys"',
+    # mcp.call (2026-10-17)
+    "mcp_server_in_request": (
+        'the tool, the server and the word mcp: "call the search tool on my notion mcp server: '
+        '<the words>"'
+    ),
+    # project.* (2026-10-17)
+    "project_name_in_request": (
+        'the project and the word project: "switch to the atlas project", or to start one, '
+        '"start a project called atlas in D:\\code\\atlas"'
+    ),
+    "decision_in_request": 'the decision after "log a decision:", like "log a decision: we use '
+    'bge-small"',
+    "project_decisions_in_request": "that you mean the decisions logged: \"list the project's "
+    'decisions"',
+    "standup_in_request": 'that you want a standup: "give me a standup for the atlas project"',
+    "project_current_in_request": 'that you mean vesper\'s projects: "which project am I on"',
+    # evals.results (2026-10-17)
+    "evals_asked_in_request": 'that you mean your eval runs: "how did my last eval run go"',
+    # the dataset and model toolbox (2026-10-17)
+    "dataset_question_in_request": (
+        'the dataset file, written out with its extension: "inspect D:\\data\\train.jsonl"'
+    ),
+    "split_in_request": 'the dataset file and the shares: "split D:\\data\\train.jsonl 90/10"',
+    "data_format_in_request": (
+        'the file and the format: "convert D:\\data\\train.csv to jsonl" (csv, tsv, jsonl, json '
+        "or parquet)"
+    ),
+    "memory_question_in_request": (
+        'the model\'s size and the card: "will an 8b model fit for qlora on a t4"'
+    ),
+    "hf_dataset_in_request": (
+        'the word dataset and its owner/name: "dataset info for tatsu-lab/alpaca"'
+    ),
+    "free_time_in_request": 'when you are free, with a day: "when am I free tomorrow afternoon"',
+    "focus_in_request": 'focus time or deep work, blocked: "block 2 hours of focus time tomorrow"',
+    "triage_in_request": 'your inbox to sort: "sort my inbox" or "summarize my newsletters"',
+    "from_mail_in_request": (
+        'reminders and the action items together: "make reminders from the action items"'
+    ),
+    "tasks_sync_in_request": (
+        'your reminders and Google Tasks: "sync my reminders with google tasks"'
+    ),
 }
 
 # The subject a capability family is about, as a denial would name it ("I cannot send emails
@@ -80,12 +154,32 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "mail": r"\b(?:e-?mails?|mails?|drafts?|letters?)\b",
         "gcal": r"\b(?:calendars?|events?|meetings?|appointments?)\b",
         "reminders": r"\b(?:remind\w*|tasks?|to-?dos?|todos?)\b",
+        # Google Tasks kept in step with the reminders (2026-10-17): the service named
+        "tasks": r"\bgoogle\s+tasks?\b",
         "gh": r"\b(?:github|repos?|repositor(?:y|ies)|clon\w*)\b",
         "hf": r"\b(?:hugging\s*face|huggingface)\b",
         "paper": r"\b(?:papers?|arxiv)\b",
         "notes": r"\b(?:study\s+notes|notes\s+(?:on|from)\s+(?:a|the|this)\s+paper)\b",
         "web": r"\b(?:web|internet|online|browse|browsing)\b",
         "browser": r"\b(?:browsers?|chrome|firefox|web\s*pages?|websites?|youtube)\b",
+        "kaggle": r"\b(?:kaggle|training\s+runs?|gpu\s+(?:quota|time|hours))\b",
+        "code": r"\b(?:coding\s+agents?|claude\s+code|codex)\b",
+        "mcp": r"\bmcp\b",  # an MCP server's tool (2026-10-17): the word itself, nothing looser
+        # the owner's evals (2026-10-17): the field's word, never "evaluation" alone
+        "evals": r"\b(?:evals?|eval\s+(?:runs?|results?|sets?))\b",
+        # the dataset and model toolbox (2026-10-17): a dataset file or GPU memory, said as such
+        "data": r"\b(?:datasets?|(?:csv|tsv|jsonl|json|parquet)\s+files?|train(?:ing)?\s+data)\b",
+        "ml": (
+            r"\b(?:vram|gpu\s+memory|fit\s+(?:on|in)\s+(?:a|my|the)\s+(?:gpu|card|t4|\d+\s*gb))\b"
+        ),
+        # the owner's projects (2026-10-17): the words they would use, nothing looser ("your
+        # decisions" is a life's, "status" an order's)
+        "project": r"\b(?:(?:current|active|switch(?:ing)?\s+)projects?|stand-?ups?|(?:logged|"
+        r"project)\s+decisions|decision\s+log|log(?:ging)?\s+(?:a\s+)?decisions?)\b",  # fmt: skip
+        "repo": r"\b(?:(?:leaked|committed|hard-?coded)\s+(?:keys|secrets|passwords|tokens)"
+        r"|secrets?\s+scan\w*)\b",  # fmt: skip
+        "research": r"\b(?:research\s+(?:topics?|radar|digest|updates?)|(?:follow|track)\w*\s+"
+        r"(?:new\s+)?(?:papers?|research)|new\s+releases?)\b",  # fmt: skip
         "app": r"\b(?:apps?|applications?)\b",
         "office": r"\b(?:excel|powerpoint|workbooks?|spreadsheets?|presentations?)\b",
         "ui": r"\b(?:click\w*|press\w*|type|typing)\b",
@@ -100,6 +194,8 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         r"(?:use|have|run)|my\s+(?:own\s+)?(?:ai\s+)?models)\b",  # fmt: skip
         "briefing": r"\b(?:briefings?|brief\s+(?:me|you))\b",
         "gaps": r"\bwish\s*-?\s*list\b",
+        # the capability factory (2026-10-18): its own words, never "tools" alone
+        "factory": r"\b(?:(?:capability\s+)?factory|proposed\s+(?:tools?|capabilit(?:y|ies)))\b",
     }.items()
 }
 

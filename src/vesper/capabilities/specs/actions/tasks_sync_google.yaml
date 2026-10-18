@@ -1,0 +1,78 @@
+# tasks.sync_google — vesper's reminders kept in step with a Google Tasks list, both ways
+# (2026-10-17, feature 9 of the engineer features; documents/engineer-features.md section 9). The
+# permission is the owner's to give: `vesper google auth --with tasks`; until then it says so and
+# changes nothing. One list, "vesper", made at the first sync. The plan reads both sides and the
+# gate lists every change; apply makes those, once: Google's through the remote undo journal
+# (vesper undo deletes a task it added and reopens one it completed, only if unchanged since).
+# Handler: capabilities/actions/gtasks.py.
+id: tasks.sync_google
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Keep my reminders in step with my Google Tasks list, both ways
+  examples:
+    - sync my reminders with google tasks
+    - push my reminders to google tasks
+    - bring my google tasks into my reminders
+    - sync google tasks
+  anti_examples:
+    - remind me to call sam tomorrow at 5pm
+    - what are my reminders
+    - add buy milk to my to-do list
+    - sync my files to onedrive
+    - how do I use google tasks
+  mood: instruction
+  needs: [asked]
+  triggers:
+    - regex: '(?i)\b(?:sync|synchroni[sz]e|push|copy|mirror|update|bring|pull|import)\b.{0,60}?\bgoogle\s+tasks?\b|\bgoogle\s+tasks?\b.{0,60}?\b(?:sync|synchroni[sz]e|in\s+step)\b'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: tasks_sync_in_request}
+
+output_schema:
+  type: object
+  required: [done, planned, applied, here]
+  properties:
+    done: {type: string, display: paragraph}
+    planned: {type: integer, display: hidden}
+    applied: {type: array, display: hidden}
+    here: {type: array, display: hidden}
+    reminder_ids: {type: array, display: hidden}  # forget and purge read them
+    counts: {type: object, display: hidden}
+
+preconditions: []  # the plan reads both sides; the permission is checked before anything is sent
+
+side_effects: FILESYSTEM_WRITE  # a reversible change to the owner's own Google Tasks and reminders
+reversible: true
+confirmation: CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.gtasks:sync_egress
+requires_secrets: [google_client_id, google_client_secret, google_refresh_token]
+max_sensitivity: HIGH  # the owner's answer: personal is fine in their own account; CRITICAL never
+
+# Measured 2026-10-17 on battery (documents/engineer-features.md 9.7), against a recorded Google
+# Tasks: a later sync (4 changes among 50) plan 5.9 ms, apply 17.9 ms; the first of 50 reminders
+# 148 ms (51 changes). Each change is one of Google's round trips (gcal.* measured 450-1,300 ms
+# live): p50 for a few changes, p95 for a first sync of 50.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2500
+  latency_ms_p95: 25000
+  runs_local: true
+
+verifier:
+  - tasks_synced_as_planned
+
+smoke_test:
+  skip: its plan reads the owner's live Google Tasks; checked against a recorded Google Tasks in tests/test_gtasks.py
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.gtasks:sync_tasks
+  sandbox: false  # an ACTION, in process, reviewed (action-safety); the sign-in from the vault only
+  timeout_s: 120

@@ -14,6 +14,7 @@ import pytest
 
 from test_request_path import RAISED, RealisticEmbedder, gated, parent_row
 from vesper.capabilities.registry import Registry
+from vesper.core import feedback
 from vesper.core.enums import FIXED_ENTRY_POINTS, Route
 from vesper.core.orchestrator import _worth_reading
 from vesper.eval import holdout, metrics
@@ -150,7 +151,7 @@ def test_every_person_list_names_the_same_entry_points():
     (held-out sampling, tool coverage, past-conversation recall) names the same entry points,
     so a new front door cannot be counted in one and forgotten in another."""
     can_ask = {entry for entry in FIXED_ENTRY_POINTS if surface_for(entry).can_ask}
-    assert can_ask == set(holdout.PERSON) == set(metrics.PERSON)
+    assert can_ask == set(holdout.PERSON) == set(metrics.PERSON) == set(feedback.PERSON)
     assert set(holdout._SOURCES) == can_ask  # noqa: SLF001 - the mapping is the thing tested
     assert {e for e, source in holdout._SOURCES.items() if source == "spoken"} == set(  # noqa: SLF001
         HEARD_ENTRY_POINTS

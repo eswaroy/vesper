@@ -3,7 +3,7 @@
 # open reminder; none or several is a question, never a pick. Kept in the store as cancelled, so
 # `vesper reminders reopen N` brings it back. Never a calendar event (gcal.cancel_event).
 id: reminders.cancel
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
@@ -28,6 +28,9 @@ intent:
   anti_triggers:
     - regex: '(?i)\b(?:calendar|e-?mails?|mail)\b'
     - regex: '(?i)^\s*(?:please\s+)?remind\s+me\b'
+    # 1.1.0 (2026-10-17): a request that adds or makes something is never a cancel ("add buy
+    # milk to google tasks" scored 0.797 here once reminders.complete stopped taking it)
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:add|put|create|make|new|set\s+up|write\s+down|note\s+down|jot\s+down)\b'
 
 input_schema:
   type: object

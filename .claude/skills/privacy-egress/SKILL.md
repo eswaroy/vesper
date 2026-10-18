@@ -180,3 +180,16 @@ the gate and the public-host check, **no redirect followed on a send**, a capped
 body is not gate-checked there because it may carry the service's own credentials; the caller
 checks its content first. The app password (`bluesky_app_password`) is revealed only as that
 sign-in body and never returned, printed or traced; the session token is dropped with the client.
+
+## 2026-10-18: the page on the owner's phone is not egress to a third party
+
+`vesper remote on` (off by default, typed only; `api/remote.py`, decision 12 of
+`documents/ui-frontend-decision.md`) lets the owner's own paired phone open the page through their
+own `tailscale serve`. Whatever the page shows (any sensitivity: it is the owner's own screen)
+then travels between the owner's own devices inside Tailscale's WireGuard tunnel and HTTPS;
+Tailscale's coordination servers see which devices talk, never the content. That is why it is
+allowed at every level, and why it is the owner's devices only: the owner's own
+`Tailscale-User-Login`, never Funnel (the public internet), another tailnet user or a tagged
+device. **A relay through someone else's servers (a Telegram or Slack bot, a push service) is
+egress**, and would carry nothing above NORMAL: not built, the owner's decision on a new service.
+No audio crosses: voice through the page stays on the laptop.

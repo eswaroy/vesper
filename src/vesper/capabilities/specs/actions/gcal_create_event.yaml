@@ -4,7 +4,7 @@
 # with nobody else on it can be taken back (vesper undo deletes it); inviting anyone makes Google
 # email them, which cannot be unsent: the plan says how many, and the gate then always asks.
 id: gcal.create_event
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 
@@ -37,6 +37,8 @@ intent:
   anti_triggers:
     # A reminder or a task is reminders.*, a backup or a job is the trigger bus: never an event.
     - regex: '(?i)\b(?:reminders?|remind|to-?dos?|todos?|tasks?|backups?|jobs?)\b'
+    # 1.1.0 (2026-10-17): focus time is gcal.block_focus's, which finds the free slot itself
+    - regex: '(?i)\b(?:focus(?:\s+(?:time|block|session|hours?))?|deep\s+work)\b'
 
 input_schema:
   type: object

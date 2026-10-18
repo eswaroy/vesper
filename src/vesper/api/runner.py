@@ -89,9 +89,11 @@ class PageConfirm:
         self.heard = heard
 
     def __call__(self, gate: Any) -> bool | None:
-        answer = self.hub.ask(
-            "confirm", {"rid": self.request_id, "gate": gate_view(gate), "heard": self.heard}
-        )
+        # `always`: what always asks (IRREVERSIBLE, ALWAYS_CONFIRM) is confirmed on the laptop
+        # only; the paired phone may say no to it, never go ahead (api/remote.py, 2026-10-18).
+        always = bool(getattr(gate, "always", False))
+        answer = self.hub.ask("confirm", {"rid": self.request_id, "gate": gate_view(gate),
+                                          "heard": self.heard, "always": always})  # fmt: skip
         if answer is None:
             return None
         return answer is True

@@ -40,6 +40,7 @@ PRE_APPROVED = "pre_approved"  # --yes, for what it is allowed to cover
 NO_TERMINAL = "no_terminal"  # nobody to ask: declined
 NOT_ASKED = "not_asked"  # the gate did not require an answer
 NOT_BY_VOICE = "not_by_voice"  # an `always` decision reached from speech: declined (Phase 4)
+NOT_FROM_THE_PHONE = "not_from_the_phone"  # an `always` decision typed on the phone (2026-10-18)
 
 SPOKEN_REASON = "it was spoken: vesper says what it heard and asks before anything runs"
 # A planned change with one of these operations happens inside an application (ui.click,
@@ -98,6 +99,18 @@ NOBODY = Surface(
     False,
     "nobody to ask: only what --yes may cover runs pre-approved; the rest declines",
 )
+# The page on the owner's paired phone, through their own tailnet (`ui_remote`, 2026-10-18,
+# api/remote.py): the full plan shown and answered with a click, as on the laptop; but a phone is
+# easier to lose than the laptop is to reach, so what always asks (IRREVERSIBLE, ALWAYS_CONFIRM:
+# a sent mail, a public post, an MCP tool) is never confirmed from it: it waits for the laptop.
+PHONE = Surface(
+    "phone",
+    True,
+    False,
+    False,
+    "asked on the paired phone with the full plan shown; Go ahead or No. What always asks is "
+    "never confirmed from the phone: do it on the laptop",
+)
 
 # Every entry point there is (core/enums.FIXED_ENTRY_POINTS, plus trigger:<id> and
 # import:<source> by prefix). A trigger never asks: the bus decides (a dry run, a proposal
@@ -111,12 +124,14 @@ SURFACES: dict[str, Surface] = {
     "ui": WINDOW,
     "voice": SPOKEN,
     "ui_voice": HEARD,
+    "ui_remote": PHONE,
     "api": NOBODY,
+    "mcp": NOBODY,  # another agent through `vesper mcp serve` (2026-10-17): it can answer nothing
     "schedule": NOBODY,
     "trigger:": NOBODY,
     "import:": NOBODY,
 }
-SURFACES_BY_NAME = {s.name: s for s in (TERMINAL, WINDOW, SPOKEN, HEARD, NOBODY)}
+SURFACES_BY_NAME = {s.name: s for s in (TERMINAL, WINDOW, SPOKEN, HEARD, PHONE, NOBODY)}
 # Kept for readers of Phase 4's voice deliverable: the entry points whose answers are spoken
 # aloud and whose questions are put by voice (`vesper voice`, the tray's listener).
 SPOKEN_ENTRY_POINTS = frozenset(e for e, s in SURFACES.items() if s is SPOKEN)
@@ -249,6 +264,13 @@ def decide(
         level = SideEffectLevel.IRREVERSIBLE
         always = True
         reasons.extend(dict.fromkeys(final))
+    # A plan may know it must be seen every time without being irreversible (code.delegate: what
+    # look like keys in the repository, which the agent may read; 2026-10-16): asked, never
+    # pre-approved, and said why.
+    must_see = [r for change in changes if (r := getattr(change, "always_ask", ""))]
+    if must_see:
+        always = True
+        reasons.extend(dict.fromkeys(must_see))
     if rank(level) >= rank(SideEffectLevel.FILESYSTEM_WRITE):
         # APP_STATE ranks above a file write, but an action declared APP_STATE (open an app,
         # press or type in one) changes no file: saying so would be false (2026-10-03). It
@@ -339,8 +361,8 @@ def decide(
     if told:
         teller = " and ".join(services) or "the service"
         undo = f"it cannot be taken back: {teller} tells the other people at once"
-    if undos:
-        undo = undos[0]
+    if undos:  # each different way back said once (a sync both adds tasks and closes reminders)
+        undo = "; ".join(dict.fromkeys(undos))
 
     if spoken:
         reasons.append(SPOKEN_REASON)
@@ -379,14 +401,14 @@ def settle(
     ``ask(decision)`` returns True, False, or None when there is nobody to ask.
     ``pre_approved`` (--yes) covers what it may: never an ``always`` decision. The surface
     (``surface_for(entry_point)`` unless given) decides the rest: where nobody can be asked,
-    ``ask`` is never called; where an answer may not confirm an ``always`` decision (spoken),
-    it is declined without asking, ``not_by_voice``.
+    ``ask`` is never called; where an answer may not confirm an ``always`` decision (spoken, or
+    the phone), it is declined without asking, ``not_by_voice`` or ``not_from_the_phone``.
     """
     where = surface or surface_for(entry_point)
     if not decision.required:
         return True, NOT_ASKED
     if decision.always and where.can_ask and not where.may_confirm_always:
-        return False, NOT_BY_VOICE
+        return False, NOT_BY_VOICE if where.heard else NOT_FROM_THE_PHONE
     if pre_approved and not decision.always:
         return True, PRE_APPROVED
     if not where.can_ask:

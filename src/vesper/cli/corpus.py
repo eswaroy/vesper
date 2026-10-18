@@ -5,11 +5,14 @@
                                         why files would be skipped; reads no file's content
     vesper corpus add FOLDER [--local-only]   index a folder (--local-only: its text may be
                                         searched here but never sent to a hosted model)
+    vesper corpus add --drive NAME [--local-only]   index a Google Drive folder (yours to give:
+                                        `vesper google auth --with drive` first; 2026-10-17)
     vesper corpus exclude PATH          never read PATH (a folder or a file inside a source);
                                         anything already indexed from it is removed now
     vesper corpus local-only PATH       keep PATH's text on this machine (a folder inside a source)
     vesper corpus remove PATH           forget a source entry (an indexed folder takes its
                                         chunks with it)
+    vesper corpus remove --drive NAME   stop indexing a Google Drive folder (its copy goes too)
     vesper corpus index [--source FOLDER]   index what changed (mtime, then content hash)
     vesper corpus reset                 send the whole index to the Recycle Bin (asks first)
 
@@ -19,6 +22,7 @@ row: counts and stage times only, never a path or a word from your files.
 """
 
 import argparse
+import contextlib
 import sys
 import time
 from pathlib import Path
@@ -49,6 +53,12 @@ def register(subparsers: Any) -> None:
         "documents and decks (copied into data/corpus/library/, kept with their requests)",
     )
     add.add_argument(
+        "--drive",
+        metavar="NAME",
+        help="a Google Drive folder, by its name or id ('My Drive' for all of it): copied into "
+        "data/corpus/drive/ at each index run (needs `vesper google auth --with drive`)",
+    )
+    add.add_argument(
         "--local-only",
         action="store_true",
         help="its text may be searched here, never sent to a hosted model",
@@ -64,7 +74,8 @@ def register(subparsers: Any) -> None:
     local.set_defaults(handler=_local_only)
 
     remove = sub.add_parser("remove", help="forget a source entry")
-    remove.add_argument("path", type=Path)
+    remove.add_argument("path", type=Path, nargs="?")
+    remove.add_argument("--drive", metavar="NAME", help="a Google Drive folder added before")
     remove.set_defaults(handler=_remove)
 
     index = sub.add_parser("index", help="index what changed in the sources")
@@ -121,6 +132,14 @@ def sync_library(store: Any) -> Any:
         return sync(conn)
     finally:
         conn.close()
+
+
+def sync_drive(store: Any) -> Any:
+    """The added Google Drive folders brought in step first (feature 9); None when there are
+    none. Offline or without the permission it says why and the rest is indexed as ever."""
+    from vesper.capabilities.tools import gdrive
+
+    return gdrive.sync_all(store)
 
 
 def writer_factory(gate: Any) -> Any:
@@ -203,6 +222,8 @@ def _preview(args: argparse.Namespace) -> int:
 def _add(args: argparse.Namespace) -> int:
     from vesper.memory.corpus import sources
 
+    if getattr(args, "drive", None):
+        return _add_drive(args.drive, args.local_only)
     if args.library:
         from vesper.memory.corpus.library import library_dir
 
@@ -260,9 +281,54 @@ def _local_only(args: argparse.Namespace) -> int:
     return 0
 
 
+def _add_drive(named: str, local_only: bool) -> int:
+    """A Google Drive folder as a source: found by name or id, its mirror made; nothing read."""
+    from vesper.capabilities.errors import PreconditionError
+    from vesper.capabilities.tools import gdrive
+
+    try:
+        folder = gdrive.add_folder(named)
+    except PreconditionError as error:
+        print(f"vesper corpus: {error}", file=sys.stderr)
+        return 1
+    with open_store() as store:  # vesper's own folder: no source check, as the library's
+        store.add_source(folder.mirror.resolve(), kind="index", local_only=local_only)
+    flag = " (local only: never sent to a hosted model)" if local_only else ""
+    print(f"added the Google Drive folder '{folder.name}'{flag}. Each `vesper corpus index` "
+          "copies what changed in it first; nothing is read until then.")  # fmt: skip
+    return 0
+
+
+def _remove_drive(named: str) -> int:
+    from vesper.capabilities.tools import gdrive
+    from vesper.memory.corpus.store import CorpusError
+
+    wanted = named.strip().lower()
+    found = next(
+        (f for f in gdrive.folders() if wanted in (f.folder_id.lower(), f.name.lower())), None
+    )
+    if found is None:
+        print(f"vesper corpus: no Google Drive folder named '{named}' was added", file=sys.stderr)
+        return 1
+    files = chunks = 0
+    with open_store() as store, contextlib.suppress(CorpusError):  # not a source: the copy goes
+        files, chunks = store.remove_source(found.mirror.resolve())
+    gdrive.remove_folder(found.folder_id)
+    print(
+        f"removed the Google Drive folder '{found.name}': {files} file(s), {chunks} chunk(s) "
+        "taken out of the index, and vesper's copy deleted. Drive itself is untouched."
+    )
+    return 0
+
+
 def _remove(args: argparse.Namespace) -> int:
     from vesper.memory.corpus.store import CorpusError
 
+    if getattr(args, "drive", None):
+        return _remove_drive(args.drive)
+    if args.path is None:
+        print("vesper corpus remove: name a source, or --drive NAME", file=sys.stderr)
+        return 1
     with open_store() as store:
         path = args.path.expanduser()
         path = path.resolve() if path.exists() else path
@@ -309,6 +375,9 @@ def _index(args: argparse.Namespace) -> int:
                 if synced is not None and (synced.added or synced.removed):
                     print(f"library: {synced.added} new file(s) copied in, {synced.removed} "
                           "removed (their requests are gone)")  # fmt: skip
+                drive = sync_drive(store)
+                if drive is not None:
+                    print(drive.summary())
                 indexer = Indexer(store, embedder_factory(), gate, on_progress=progress)
                 error, report = _run_indexer(indexer, only)
         except IndexBusy as busy:

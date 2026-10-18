@@ -1,0 +1,77 @@
+# mcp.call — one call to a tool of an MCP server the owner registered (2026-10-17, feature 6 of
+# the engineer features; documents/engineer-features.md section 6). Always asked, every time:
+# what a tool does is its server's, outside vesper, and vesper cannot take it back. The plan starts
+# nothing (the server's tools as listed when it was added); every argument passes the egress gate
+# at NORMAL; the answer is shown, never sent to a model. Servers are registered only at the
+# terminal (vesper mcp add). Handler: capabilities/actions/mcpcall.py.
+id: mcp.call
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Call a tool of an MCP server I registered, with my words
+  needs: [server]
+  examples:
+    - call the search tool on my notion mcp server, product roadmap
+    - use my linear mcp server's issues tool for open bugs
+    - run the query tool on the postgres mcp server with active users last week
+  anti_examples:
+    - call mom on whatsapp
+    - what is an mcp server
+    - set up an mcp server for my app
+    - search my notes for the product roadmap
+    - add the notion mcp server
+  triggers:
+    - regex: '(?i)^\s*(?:call|run|use|invoke)\s+(?:the\s+)?[A-Za-z0-9][\w.-]*(?:\s+tool)?\s+(?:on|of|from|in|at)\s+(?:my\s+|the\s+)?[A-Za-z0-9][\w.-]*\s+mcp\b'
+    - regex: '(?i)^\s*(?:use|ask)\s+(?:my\s+|the\s+)?[A-Za-z0-9][\w.-]*\s+mcp(?:\s+server)?(?:''s)?\s+[A-Za-z0-9][\w.-]*'
+
+input_schema:
+  type: object
+  required: [server, tool]
+  properties:
+    server: {type: string, source: mcp_server_in_request}
+    tool: {type: string, source: mcp_tool_in_request}
+    text: {type: string, default: "", source: mcp_text_in_request}
+    arguments: {type: string, default: ""}  # JSON, from `vesper mcp call ... --args`; never from words
+    asked: {type: string, default: ""}
+
+output_schema:
+  type: object
+  required: [planned, worked, skipped]
+  properties:
+    answer: {type: string, display: paragraph}
+    planned: {type: integer}
+    worked: {type: array, display: hidden}
+    skipped: {type: array, display: skipped}
+    said: {type: string, display: hidden}
+
+side_effects: IRREVERSIBLE  # what the tool does is outside vesper, and vesper cannot take it back
+reversible: false
+confirmation: ALWAYS_CONFIRM  # every call is asked, with the exact arguments; never --yes or voice
+requires_network: true  # the server is a program that may send the arguments on
+egress: vesper.capabilities.actions.mcpcall:mcp_egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-10-17 on battery against the stand-in server (tests/fixtures/mcp): the plan p50
+# 2.7 ms (it starts nothing); apply (start, initialize, call once, stop) p50 137 ms, the slowest of
+# 20 172 ms. A real server's own start and work are added (documents/engineer-features.md 6.5).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 140
+  latency_ms_p95: 175
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - every_planned_change_applied
+
+smoke_test:
+  skip: it starts a program the owner registered; tests call a stand-in MCP server (tests/fixtures/mcp/fake_server.py)
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.mcpcall:call
+  sandbox: false
+  timeout_s: 120

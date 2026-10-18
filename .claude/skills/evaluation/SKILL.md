@@ -133,6 +133,8 @@ Without this, the resolver confidently dispatches into a broken capability and y
 
 Which implicit signals you can collect depends on the primary interface — CLI, tray, editor plugin. That is open question 3 in the plan, and it matters because **implicit feedback is the cheapest training data by an order of magnitude**.
 
+**As built (2026-10-18, `core/feedback.py`):** the single keystroke exists on the page (`+`/`=` good, `-` bad in the empty box, only while nothing is being worked on or asked), beside the turn's buttons, `:good`/`:bad`, `vesper rate` and a few whole spoken words ("good answer", "thumbs down"; never a bare "great" or "right", which mean yes). Every rating keeps its channel (`implicit_signals.rated_via`) and time; `vesper metrics` counts them by channel. A spoken rating rates the conversation's newest request within ten minutes and never while a task runs. Shadow runs, the paired labels, are now countable too: every model answer's row records its draw (`decision_detail.shadow`), so shadows written can be compared with answers sampled. Never prompt the person to rate.
+
 ---
 
 ## 7. The ship gate

@@ -1,0 +1,70 @@
+# project.decisions — the decisions logged for the active project, or one named, newest first;
+# those about a topic when it is said (2026-10-17, feature 7 of the engineer features;
+# documents/engineer-features.md section 7). "What did I decide about X" stays the owner's files'
+# (Phase 5): this lists what was logged, and needs the word "decisions". Handler:
+# capabilities/tools/projects.py.
+id: project.decisions
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: List the decisions logged for my current project
+  needs: [asked]
+  examples:
+    - list the project's decisions
+    - show the decisions for atlas
+    - project decisions about embeddings
+    - what decisions did we log for this project
+  anti_examples:
+    - what did I decide about embeddings
+    - "log a decision: we use bge-small"
+    - give me a standup
+    - list my reminders
+    - show the latest papers on decision trees
+  triggers:
+    - regex: '(?i)\b(?:project|decision)\s+(?:decisions|log)\b'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: project_decisions_in_request}
+    project: {type: string, default: "", source: project_ref_in_request}
+    about: {type: string, default: "", source: decisions_about_in_request}
+
+output_schema:
+  type: object
+  required: [project, decisions, count]
+  properties:
+    said: {type: string, display: hidden}
+    project: {type: string}
+    decisions: {type: array, display: statements}
+    count: {type: integer}
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL  # nothing leaves the machine
+
+# Measured 2026-10-17 on battery through the Executor, 30 runs, 30 decisions logged: p50 32 ms
+# (36 ms about a topic), p95 38 ms (documents/engineer-features.md 7.5).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 34
+  latency_ms_p95: 38
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - decisions_hold
+
+smoke_test:
+  skip: it reads only the owner's own decisions, which differ on every machine; decisions_hold re-reads the store on every run, and tests use scratch stores
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.projects:decisions
+  sandbox: false  # opens vesper's own store with the trace store's key
+  timeout_s: 30
