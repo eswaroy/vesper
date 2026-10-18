@@ -22,6 +22,10 @@ active task after its current step (a step in flight is not torn in half); "cont
 "resume" releases it; "cancel" / "stop" / "never mind" drops it; "what are you doing" reports;
 "... all" / "... everything" applies to every task.
 
+**Ratings** (2026-10-18, ``core/feedback.py``): "good answer", "thumbs down", "that was wrong"
+said whole rate the conversation's newest request (within ten minutes), through the front door's
+``rate``; never while a task is still running, so a rating is never pinned on the wrong answer.
+
 **Speech** goes through one queue (``SpeechQueue``), so replies never talk over each other;
 while vesper speaks, the microphone's blocks are dropped (it never hears itself). "cancel" and
 "go to sleep" also clear whatever is still queued but not yet spoken (``SpeechQueue.interrupt``):
@@ -54,6 +58,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from typing import Any
 
+from vesper.core import feedback
 from vesper.core.speech import clean_for_speech
 from vesper.core.voice import (
     END_SILENCE_MS,
@@ -902,10 +907,14 @@ class Conversation:
         end_silence_ms: int = END_SILENCE_MS, hold_ms: int = HOLD_MS,
         owner: Any = None, on_not_owner: Callable[[Any], None] | None = None,
         barge: BargeIn | None = None, briefing: Callable[[], str] | None = None,
+        rate: Callable[[int], str] | None = None,
     ) -> None:  # fmt: skip
         # "brief me": the day (core/alarms.give_briefing, with the front door's trace writer);
         # None reads it the same way without a row.
         self.briefing = briefing
+        # "good answer", "thumbs down" (core/feedback.py, 2026-10-18): the front door rates the
+        # conversation's newest request and says what it did; None: nowhere to keep a rating.
+        self.rate = rate
         # The owner's voiceprint (core/speaker_id.OwnerCheck; None: not enrolled or off): a
         # phrase that opens with the wake word must also be the owner's voice (2026-10-16).
         self.owner = owner
@@ -1140,6 +1149,15 @@ class Conversation:
             return  # it answered a task's question
         if acknowledgement(text):
             return  # "okay", "thanks": heard, nothing to do
+        verdict = feedback.spoken_rating(text)
+        if verdict is not None:  # "good answer", "thumbs down": kept, never a task
+            if self.runner.active():
+                self.speech.say("I'm still working: rate it again when it's done.")
+            elif self.rate is None:
+                self.speech.say("Ratings aren't kept here: say it in vesper voice or on the page.")
+            else:
+                self.speech.say(self.rate(verdict))
+            return
         control = control_of(text)
         every = bool(_EVERY.search(normal(text)))
         runner = self.runner

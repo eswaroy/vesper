@@ -431,14 +431,21 @@ def _serve_from_cache(record: TraceRecord, lookup: Any, answerer: ModelAnswerer)
 def _submit_answer(
     record: TraceRecord, answer: ModelAnswer, writer: TraceWriter, **extra: Any
 ) -> None:
-    """Stage 17: the answer's row, one child row per provider attempt, then the shadow."""
+    """Stage 17: the answer's row, one child row per provider attempt, then the shadow. The
+    shadow sample is drawn first and kept on the answer's own row (``decision_detail.shadow``,
+    2026-10-18), so a sampled answer whose shadow never wrote its row is still counted."""
+    cascade = answer.cascade
+    draw = None
+    if answer.shadow is not None and answer.status == "answered" and cascade and cascade.completion:
+        answered_by = next(p for p in answer.providers if p.executed_id == record.executed)
+        draw = answer.shadow.draw(answered_by, next_rung)
+        record.decision_detail = {**(record.decision_detail or {}),
+                                  "shadow": draw.as_trace_detail()}  # fmt: skip
     writer.submit(record, **extra)
     for attempt_record in _attempt_records(record, answer.cascade):
         writer.submit(attempt_record)
-    cascade = answer.cascade
-    if answer.shadow is not None and answer.status == "answered" and cascade and cascade.completion:
-        answered_by = next(p for p in answer.providers if p.executed_id == record.executed)
-        answer.shadow.maybe_shadow(record, answer.messages, answered_by, next_rung)
+    if draw is not None:
+        answer.shadow.start(record, answer.messages, answered_by, draw)
 
 
 def _session_and_signals(

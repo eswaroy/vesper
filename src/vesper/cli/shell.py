@@ -364,7 +364,9 @@ class Shell:
         if target is None:
             print("Nothing to rate yet.")
             return
-        self.session.writer.record_feedback(target, explicit_feedback=verdict)
+        from vesper.core import feedback
+
+        feedback.rate(self.session.writer, target, verdict, "command")
         print(f"Rated {'good' if verdict > 0 else 'bad'}  [trace {target[:8]}]")
 
     def _compare(self, question: str) -> None:

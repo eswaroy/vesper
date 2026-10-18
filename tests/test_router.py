@@ -174,3 +174,28 @@ def test_a_tool_request_never_reaches_a_model(world, registry):
     )
     assert recorder.requests == []
     assert row["route"] == "tool" and outcome.status == "executed"
+
+
+def test_a_model_answer_on_the_request_path_gets_its_shadow(world, registry):
+    """The 5% shadow sample on a typed or spoken request (not only `vesper ask`): the answer's
+    row, then a shadow row one rung up beneath it (2026-10-18: the owner's store held 1 shadow
+    against 160 sampled answers, about 8 expected)."""
+    from vesper.core.governor import Governor
+    from vesper.core.shadow import ShadowRunner
+
+    recorder = Recorder({GEMINI_HOST: ok("O(log n)."), GROQ_HOST: ok("logarithmic")})
+    gate = EgressGate(vault_with_keys().redactor())
+    shadow = ShadowRunner(vault=vault_with_keys(), gate=gate, client=recorder.client(),
+                          writer=world.writer, governor=Governor(lambda since: 0.0), rate=1.0,
+                          background=False)  # fmt: skip
+    answering = ModelAnswerer(ladder(), vault_with_keys(), recorder.client(), [].append,
+                              shadow=shadow)  # fmt: skip
+    outcome, row = request(world, registry, QUESTION, answering)
+    world.writer.flush()
+    shadows = [r for r in world.store.children(outcome.trace_id) if r["is_shadow"]]
+    assert outcome.status == "answered" and row["executed"].startswith("gemini/")
+    assert len(shadows) == 1 and shadows[0]["executed"].startswith("groq/")
+    # the draw is on the answer's own row, beside its other reasons (decision_detail.shadow)
+    assert row["decision_detail"]["shadow"] == {
+        "rate": 1.0, "rung_above": shadows[0]["executed"], "sampled": True}  # fmt: skip
+    assert row["decision_detail"]["route_reason"]
