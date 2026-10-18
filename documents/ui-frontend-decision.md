@@ -34,7 +34,7 @@ So that no later session mistakes this for Phase 10's deliverable:
 
 | Not in scope | Why |
 |---|---|
-| **Phone, remote or LAN access; Tailscale** | This is a *local* UI. The server binds **127.0.0.1 only**, has no host setting, and refuses every other address. Reaching vesper from another device is Phase 10's separate decision, with its own threat model (another device, a network path, an account). Nothing here makes that easier, and nothing here is that |
+| **Phone, remote or LAN access; Tailscale** | This is a *local* UI. The server binds **127.0.0.1 only**, has no host setting, and refuses every other address. Reaching vesper from another device is Phase 10's separate decision, with its own threat model (another device, a network path, an account). Nothing here makes that easier, and nothing here is that. **2026-10-18: built, off until the owner switches it on, as decision 12 below** (the owner's own phone, through their own `tailscale serve`; the socket still 127.0.0.1 only; LAN access still never) |
 | FastAPI | The plan names it for `api/server.py`; it is not used (decision 1 below) |
 | Enabling, disabling, promoting or demoting a trigger from the UI | Today each is one typed command with no prompt, so any button would be at least as easy, against the owner's rule that enabling must never get easier by accident. The UI lists triggers and shows the exact command to type. **Since 2026-10-10 the words reach them** ("enable the downloads trigger", typed or said on the page or anywhere: the `triggers.*` capabilities, the owner's request), and stay no easier than the command: every one asks first, a promotion with a typed yes only. Still no button |
 | A browser file picker | Browsers hide real paths from a page (`C:\fakepath\...`); a server-side folder browser would be a new read surface. Files are named in words, as at every other front door |
@@ -548,3 +548,78 @@ handover says how.
   at once, not after the next phrase.
 - **The wake-word models load only when the switch is first turned on**, about 5 s cold, so a
   click-only page never loads them.
+
+## The page from the owner's phone (branch `engineer-features`, 2026-10-18)
+
+### 12. Through the owner's own tailnet, off until they switch it on
+
+**The request.** The twelfth of the recommendations the owner asked to have built (2026-10-16,
+"finally 10–12"): reach vesper from the phone, "a Telegram bot or a page reachable only over
+Tailscale, so you can ask 'status of my training run?' from anywhere and confirm actions on your
+phone". The recommendation itself said it needs a security design and the owner's decision. The
+design is decided here under the owner's delegation; **switching it on stays theirs**: nothing is
+reachable until they install Tailscale, run `tailscale serve`, run `vesper remote on` at a
+terminal and pair a phone on the laptop's page.
+
+**The shape.** `vesper ui` still binds **127.0.0.1 only**, with no host setting (decision 5 is
+unchanged). The owner's own Tailscale does the network part: `tailscale serve --bg --https=443
+http://127.0.0.1:47613` takes HTTPS from devices signed in to their tailnet, with a certificate
+for the laptop's tailnet name, and passes each request to 127.0.0.1. Tailscale's own code
+(`ipn/ipnlocal/serve.go`, read 2026-10-18) keeps the `Host` the phone asked for, adds
+`X-Forwarded-Host`, `X-Forwarded-Proto: https` and `X-Forwarded-For`, **strips any
+`Tailscale-User-Login`/`-Name` a client sends and sets them for a device signed in to the
+tailnet**, sets none for a tagged device, and marks public Funnel traffic
+`Tailscale-Funnel-Request: ?1` with no login. vesper's check (`api/remote.refusal`) is built on
+exactly that:
+
+| Lock | What it refuses |
+|---|---|
+| The switch (`data/remote/settings.json`, written by `vesper remote on`, typed only) | everything addressed to the tailnet name while it is off; a file this code did not write |
+| The name | any `Host` but the tailnet name the owner gave (`*.ts.net` only); any `Origin` but `https://` that name; any other `Sec-Fetch-Site` |
+| HTTPS | anything without `X-Forwarded-Proto: https` |
+| Who | anything without the owner's own `Tailscale-User-Login`: another tailnet user, a tagged device, **the public internet through Funnel** (refused by name) |
+| The phone's token | a token from a pairing: a code shown on the laptop's page (`:phone`), 8 characters from 30 that cannot be misread, typed within two minutes, five wrong tries and it is void, one use; the token lapses after eight idle hours, when `vesper ui` stops, when the laptop unpairs phones, and when remote access is switched off or on again. **An already open page is cut off too**: a phone's event stream checks its token at every event and ping (at most 15 s), without counting that as use (found reviewing the first build: it was checked only when the stream opened) |
+| The laptop's parts | launch codes, the microphone and every voice call, pairing codes, the phone view, turning triggers back on after the kill switch: refused from the phone |
+
+**What a phone may do.** What the laptop's page does, through the same calls, `run_request` and
+gates. Its requests are a new entry point, `ui_remote` (typed; in every list of a person's entry
+points, and in the page's conversation), with a new surface, **`PHONE`**: the full plan shown and
+answered with Go ahead or No, but **what always asks (IRREVERSIBLE, ALWAYS_CONFIRM: a sent mail,
+a public post, an MCP tool, a promoted trigger) is never confirmed from it**. Its own such
+requests are declined without asking (`not_from_the_phone`, "ask it on the laptop"), and when a
+laptop request asks one of these, the phone sees the question but may only say No or leave it for
+the laptop (the server refuses a phone's Go ahead to a question marked `always`). This is the
+voice rule's reason in another form: a phone is easier to lose than the laptop is to reach.
+
+**What crosses the network.** Everything the page shows, the phone sees: the words of every
+request on the page (the laptop's too: every page gets every event), the answers, mail and
+calendar results the owner asks for. It travels only between the owner's own devices, inside
+Tailscale's WireGuard tunnel and then HTTPS; Tailscale's coordination servers see which devices
+talk, never the content. No audio crosses: voice through the page stays on the laptop.
+
+**Why not a Telegram bot.** It would be easier to reach (no Tailscale on the phone), but every
+request and answer would pass through Telegram's servers (a bot's chats are not end-to-end
+encrypted), a Telegram session would be the only key, and Telegram would be a new external
+service with its own terms: the egress rules would allow it nothing above NORMAL, which rules out
+most of what the owner would ask from a phone. Not built; it would need the owner's own decision
+on a new service.
+
+**Why not listen on the tailnet address.** Binding beyond 127.0.0.1 widens the socket that the
+whole page design leans on, and a page at `http://100.x.y.z` is not a secure context to a browser.
+`tailscale serve` keeps the socket local and gives the phone HTTPS with a real certificate.
+
+**The plan said read-only.** Section 36's Phase 10 line is "read-only + job queueing". This is
+read-write, because the owner's request is to confirm actions from the phone; the `PHONE` surface
+is what keeps the riskiest of them on the laptop.
+
+**Measured** (battery): the phone's checks 10 µs a call (p95 17.5 µs); reading the switch about
+0.3 ms, done only for a call not addressed to 127.0.0.1, so the laptop's own calls (the
+microphone's ten posts a second) pay nothing. **Live**, with a stand-in for `tailscale serve`
+written from Tailscale's source (HTTPS on port 443 for the tailnet name, `Host` kept, the
+identity headers set) and headless Chrome pointing the name at 127.0.0.1: the laptop's page
+showed the code; the phone tab was refused a wrong code, paired with the right one typed in
+lower case, asked "what is my battery percentage" (it ran, `ui_remote`, and appeared on the
+laptop's page too), was asked "Go ahead?" for a new folder and made it, the laptop's copy of the
+question closing as it answered; it was refused the microphone, pairing codes and resuming
+triggers; both pairing tries left content-free rows (`remote.pair`, one failed). **Not tried with
+real Tailscale**: it is not installed on this laptop, and installing it is the owner's.

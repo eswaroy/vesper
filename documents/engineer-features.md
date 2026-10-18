@@ -19,7 +19,7 @@ need to work perfectly (they should not create any problem between features)".
 | 9 | Deeper Google | built (section 9) |
 | 10 | vesper writes its own tools | built (section 10) |
 | 11 | Training vesper's own small models | the capture is built (section 11); the training waits for the data and the owner's decisions |
-| 12 | Reach it from the phone | next |
+| 12 | Reach it from the phone | built, off until the owner switches it on (section 12) |
 
 **Step 0, the plaintext snapshots, is the owner's.** `vesper store status` lists five plaintext
 snapshots from September (the history from before encryption). `vesper store cleanup-plaintext
@@ -1469,3 +1469,47 @@ On this laptop, on AC power; a scratch store of 5,000 synthetic rows:
 - **`tests/test_conversation.py` (+4)**: a rating is never a task; an acknowledgement or a correction is never a rating; never while a task runs; without a front door, said and not kept.
 - **`tests/test_ui_views.py` (+1, 1 changed)**: the page's route needs the channel and refuses voice; the key, the buttons and the commands.
 - **`tests/test_eval_metrics.py` (+1, 1 changed)**, **`tests/test_router.py` (+1)**, **`tests/test_ui_entry_points.py`** (`feedback.PERSON` in the tie).
+
+---
+
+## 12. The page from the phone (`api/remote.py`, `vesper remote`, `:phone`, the `PHONE` surface)
+
+The recommendation: reach vesper from the phone, "a Telegram bot or a page reachable only over Tailscale, so you can ask 'status of my training run?' from anywhere and confirm actions on your phone", which "needs a security design and your decision". **The design is decision 12 of `documents/ui-frontend-decision.md`** (the threat model, the locks, why Tailscale and not Telegram, why not a wider socket). It is built **off until the owner switches it on**; switching it on is theirs.
+
+### 12.1 What the owner does, once
+
+1. Install Tailscale on the laptop and the phone, signed in as themselves.
+2. `vesper remote on` at a terminal (typed only; without `--host`/`--login` it reads both from `tailscale status --json` and shows them before keeping anything).
+3. `tailscale serve --bg --https=443 http://127.0.0.1:47613` (Tailscale may ask to switch on HTTPS certificates for the tailnet).
+4. `vesper ui` on the laptop; `:phone` on its page, then **Pair a phone**; on the phone, open the address shown and type the code within two minutes.
+
+`vesper remote off` refuses every phone at its next call; **Unpair phones** on the laptop's page voids every phone's token; either also ends a phone's open page within 15 s (its event stream re-checks at every event and ping, found reviewing the first build). `tailscale serve --https=443 off` stops Tailscale passing the name on.
+
+### 12.2 What the phone can and cannot do
+
+| From the phone | |
+|---|---|
+| Every request the laptop's page takes, typed (`ui_remote`) | yes, through the same `run_request` and gates; it joins the page's conversation and every page shows it |
+| "Go ahead?" for what asks first (a folder, a calendar event of the owner's own, a reminder from mail, a Kaggle run, a coding task) | yes (`PHONE` may confirm) |
+| What always asks (IRREVERSIBLE, ALWAYS_CONFIRM: sending mail, posting, an MCP tool, promoting a trigger) | **never**: its own such request is declined without asking (`not_from_the_phone`); a laptop request's question of that kind may only be answered No from the phone |
+| Views, ratings (key, button, command), undo, jobs, reminders, the kill switch's pause | yes |
+| Turning triggers back on, the microphone and voice, launch codes, pairing more phones | **no**: the laptop's |
+
+### 12.3 Measured
+
+On this laptop, on battery: the phone's checks 10.0 µs a call (p95 17.5 µs); reading the switch about 0.3 ms (path resolution on Windows), done only for calls not addressed to 127.0.0.1, so the laptop's own calls pay nothing (their round trip p50 1.33 ms against a phone call's 1.63 ms, on the same socket without the proxy). **Live**, through a stand-in for `tailscale serve` written from Tailscale's own source and headless Chrome mapping the tailnet name to 127.0.0.1 (the steps and results are decision 12's): pairing refused a wrong code and took the right one typed in lower case; the phone's request ran as `ui_remote` and appeared on the laptop's page; a folder was asked about and made from the phone, the laptop's copy of the question closing as it answered; the microphone, pairing codes and resuming triggers were refused; both pairing tries left content-free `remote.pair` rows (one failed). **Not tried with real Tailscale** (not installed here).
+
+**Golden set**: unchanged (nothing about routing changed): v52, 634 entries, routing 94.2%, 0 wrong.
+
+### 12.4 Decided
+
+- **The design** (decision 12): the owner's own tailnet through `tailscale serve`, never a wider socket and never a third party's servers; the socket stays 127.0.0.1.
+- **Pairing by a short code on the laptop's page**, not the launch link: a one-time 43-character link would have to reach the phone some other way (a message, an email), and a code typed by hand never leaves the two screens.
+- **Phones lapse after eight idle hours**, and with every restart of `vesper ui`: a phone left paired in a drawer does not stay a key.
+- **No voice from the phone**: the page's microphone streams audio, which never crosses the network; the phone types.
+- **Every page shows every event**, as with two windows on the laptop: the phone sees what the laptop's page shows, so the owner can follow and answer from either.
+
+### 12.5 Tests
+
+- **`tests/test_remote.py` (51)**: an open phone stream ended when switched off or unpaired, the laptop's untouched, and an open stream never counted as the phone's use; the switch (names and logins accepted and refused, on, off, a forged file); every lock (the owner's phone let in; Funnel, plain HTTP, no or another login, another origin or site, another name refused with their reasons; the laptop's calls and the laptop's token refused from the phone); pairing (once, two minutes, five wrong tries, a new code voiding the last, idle, unpaired, switched on again); the gate (`PHONE` asks, never confirms what always asks, voice unchanged); on a real socket (off refuses the name; pairing on the laptop's code; the phone's request as `ui_remote`; the laptop's parts refused; No allowed and Go ahead refused for an `always` question; off and on again voiding phones; the socket still 127.0.0.1); the command (typed only, asks first, reads Tailscale when no flags are given); the page's pairing form and the phone's view kept off the phone.
+- **`tests/test_ui_entry_points.py`** ties `ui_remote` into every list of a person's entry points.

@@ -45,7 +45,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
 
-PERSON = frozenset({"cli", "shell", "voice", "hotkey", "ui", "ui_voice"})  # ui*: the web page
+# ui*: the web page, typed or spoken into on the laptop, and typed into on the paired phone
+PERSON = frozenset({"cli", "shell", "voice", "hotkey", "ui", "ui_voice", "ui_remote"})
 MODEL_TIERS = ("local", "hosted", "specialist", "frontier")
 OWN_COMMANDS = frozenset(
     {
@@ -57,9 +58,15 @@ OWN_COMMANDS = frozenset(
         "factory.propose",
         "factory.approve",
         "factory.rollback",
+        "remote.on",
+        "remote.off",
+        "remote.pair",
     }
 )
 HANDLED = frozenset({"executed", "nothing_to_do", "answered"})
+# The gate's answers that ran nothing (safety/confirm.py): a no, nobody to ask, what always asks
+# reached by voice or from the paired phone.
+DECLINED = ("rejected", "no_terminal", "not_by_voice", "not_from_the_phone")
 KINDS = ("tool", "rule", "assisted", "model", "cache", "asked", "unmet", "stopped", "failed")
 COVERED = frozenset({"tool", "rule"})
 EXCLUDED = ("dry_run", "unrecorded")
@@ -291,10 +298,7 @@ def feedback(
         "gate": {
             "asked": len(asked),
             "answers": dict(sorted(answered_at_gate.items())),
-            "decline_rate": _round(
-                sum(answered_at_gate[a] for a in ("rejected", "no_terminal", "not_by_voice"))
-                / len(asked)
-            )
+            "decline_rate": _round(sum(answered_at_gate[a] for a in DECLINED) / len(asked))
             if asked
             else None,
         },

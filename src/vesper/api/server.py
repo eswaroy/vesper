@@ -22,6 +22,14 @@ Routes::
     POST /api/answer        {id, value}: the answer to a question the page was asked
     GET  /api/model-choices the picker's list (core/model_registry.selectable), read when opened
 
+The owner's paired phone, through their own ``tailscale serve`` (``api/remote.py``; off until the
+owner runs ``vesper remote on``; the socket stays on 127.0.0.1)::
+
+    POST /api/remote/pair   {code}: the phone trades the code the laptop shows for its token
+    POST /api/remote/code   the laptop's page (``:phone``): a pairing code for one phone
+    GET  /api/remote/status the laptop's page: on or off, the tailnet name, phones paired
+    POST /api/remote/forget the laptop's page: unpair every phone
+
 The prompt's colon commands (``api/views.py``, each the terminal's own code)::
 
     GET  /api/why?trace=ID  :why          GET  /api/briefing   :briefing
@@ -58,7 +66,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from vesper.api.access import HOST, Keys, refusal
+from vesper.api import remote
+from vesper.api.access import HOST, TOKEN_HEADER, Keys, refusal
 from vesper.api.events import EventHub
 from vesper.api.present import present
 from vesper.api.runner import PageChooser, PageConfirm
@@ -84,7 +93,7 @@ SECURITY_HEADERS = {
     "Permissions-Policy": "microphone=(self), camera=(), geolocation=(), usb=(), payment=()",
     "Cache-Control": "no-store",
 }
-ENTRY_POINTS = frozenset({"ui", "ui_voice"})
+ENTRY_POINTS = frozenset({"ui", "ui_voice", "ui_remote"})  # ui_remote: the paired phone
 AUTOMATIC = "automatic"  # the picker's first choice: no pick, vesper's own order of models
 
 
@@ -151,6 +160,7 @@ class App:
         self.info: dict[str, Any] = {}  # set once the session is open (``describe``)
         self.stopping = threading.Event()
         self.heard_model: str | None = None  # the picker's choice for spoken requests
+        self.pairing = remote.Pairing()  # the phones paired in this run (api/remote.py)
         self._run = run  # run_in_session; replaced in the tests
 
     # ------------------------------------------------------------ calls
@@ -161,20 +171,74 @@ class App:
                          "press Enter in the vesper ui terminal for a new one"}  # fmt: skip
         return 200, {"token": token}
 
-    def state(self) -> dict[str, Any]:
-        return {**self.info, "cwd": str(self.cwd), "pages": self.hub.pages}
+    def state(self, *, phone: bool = False) -> dict[str, Any]:
+        return {**self.info, "cwd": str(self.cwd), "pages": self.hub.pages, "remote": phone}
 
-    def answer(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-        if self.hub.answer(str(body.get("id") or ""), body.get("value")):
+    def answer(self, body: dict[str, Any], *, phone: bool = False) -> tuple[int, dict[str, Any]]:
+        question_id, value = str(body.get("id") or ""), body.get("value")
+        if phone and value is True and (self.hub.question(question_id) or {}).get("always"):
+            return 403, {"error": "this one always asks, and only the laptop may say go ahead"}
+        if self.hub.answer(question_id, value):
             return 200, {"ok": True}
         return 409, {"error": "that question is no longer waiting"}
+
+    # ------------------------------------------------------------ the paired phone
+    def pair(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """The phone's side: the code the laptop shows, for this phone's own token."""
+        settings = remote.current()
+        if settings is None:
+            return 403, {"error": "remote access is off: vesper remote on, at the laptop"}
+        token = self.pairing.pair(str(body.get("code") or ""), settings.since)
+        self._trace_pairing(token is not None)
+        if token is None:
+            return 403, {"error": "that code is wrong or has lapsed: press Pair a phone on the "
+                                  "laptop's page (:phone) for a new one"}  # fmt: skip
+        return 200, {"token": token}
+
+    def pairing_code(self) -> tuple[int, dict[str, Any]]:
+        """The laptop's side (``:phone``): a code for one phone, shown for two minutes."""
+        settings = remote.current()
+        if settings is None:
+            return 409, {"error": "remote access is off: switch it on at a terminal with "
+                                  "vesper remote on"}  # fmt: skip
+        code, seconds = self.pairing.new_code()
+        return 200, {"code": code, "seconds": round(seconds), "host": settings.host,
+                     "address": f"{settings.origin}/"}  # fmt: skip
+
+    def remote_status(self) -> tuple[int, dict[str, Any]]:
+        state = remote.described()
+        settings = remote.current()
+        address = f"{settings.origin}/" if settings is not None else None
+        return 200, {**state, "address": address,
+                     "phones": self.pairing.phones if state["on"] else 0}  # fmt: skip
+
+    def forget_phones(self) -> tuple[int, dict[str, Any]]:
+        return 200, {"forgotten": self.pairing.forget()}
+
+    def _trace_pairing(self, paired: bool) -> None:
+        """One content-free row per try (invariant 1): never the code or the token."""
+        from vesper.core.enums import Outcome, ResolutionPath
+        from vesper.memory.traces import TraceRecord
+
+        session = getattr(self.runner, "session", None)
+        if session is None:
+            return
+        session.writer.submit(TraceRecord(
+            entry_point="ui_remote", raw_text="pair this phone",
+            resolution_path=ResolutionPath.NONE, propensity=1.0, executed="remote.pair",
+            outcome=Outcome.EXECUTED if paired else Outcome.FAILED,
+            error=None if paired else "a wrong or lapsed pairing code",
+            decision_detail={"route_reason": "the owner's phone, paired on the laptop's page"},
+        ))  # fmt: skip
 
     def submit(
         self, body: dict[str, Any], *, entry_point: str = "ui", heard: str | None = None
     ) -> tuple[int, dict[str, Any]]:
         """Queue a request on the session thread; its events and result stream to the page."""
         if entry_point not in ENTRY_POINTS:
-            raise ValueError(f"the page's requests are ui or ui_voice, not {entry_point}")
+            raise ValueError(
+                f"the page's requests are ui, ui_voice or ui_remote, not {entry_point}"
+            )
         text = str(body.get("text") or "").strip()
         if not text:
             return 400, {"error": "type what you want first"}
@@ -295,6 +359,12 @@ def describe(session: Any) -> dict[str, Any]:
             "voice_why": why, "wake": why is None and voice.ready(wake=True) is None}  # fmt: skip
 
 
+def _still_paired(app: App, token: str) -> bool:
+    """Is the phone holding this stream still paired, with remote access still on?"""
+    settings = remote.current()
+    return settings is not None and app.pairing.alive(token, settings.since)
+
+
 def _shown(options: dict[str, Any]) -> dict[str, Any]:
     return {k: (str(v) if isinstance(v, Path) else v) for k, v in options.items() if v}
 
@@ -305,6 +375,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
         protocol_version = "HTTP/1.1"
         server_version = "vesper"
         sys_version = ""
+        phone = False  # set by _refused for each call: it came from the paired phone
 
         def log_message(self, *args: Any) -> None:  # nothing is logged: the trace is the record
             return
@@ -325,7 +396,20 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             self._send(status, json.dumps(reply).encode("utf-8"), "application/json")
 
         def _refused(self, path: str) -> bool:
-            refused = refusal(path, self._lowered(), app.keys, app.port)
+            """The laptop's three locks (``access.refusal``), or, for a call addressed to the
+            tailnet name while remote access is on, the phone's (``remote.refusal``)."""
+            headers = self._lowered()
+            # The laptop's own address never reads the switch (about 0.3 ms: the microphone
+            # posts ten times a second); any other name may be the tailnet's.
+            settings = None
+            if headers.get("host", "") != f"{HOST}:{app.port}":
+                settings = remote.current()
+            self.phone = settings is not None and remote.addressed(headers, settings)
+            refused = (
+                remote.refusal(path, headers, app.pairing, settings)
+                if self.phone and settings is not None
+                else refusal(path, headers, app.keys, app.port)
+            )
             if refused is not None:
                 self._json(refused[0], {"error": refused[1]})
             return refused is not None
@@ -343,7 +427,9 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             if path == "/api/events":
                 self._stream()
             elif path == "/api/state":
-                self._json(200, app.state())
+                self._json(200, app.state(phone=self.phone))
+            elif path == "/api/remote/status":  # the laptop's :phone (the phone is refused)
+                self._json(*app.remote_status())
             elif path == "/api/why":
                 self._json(*views.why(parse_qs(address.query).get("trace", [""])[0]))
             elif path == "/api/report":
@@ -374,12 +460,26 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             body = self._body()
             if body is None:
                 return
-            views, voice = app.views, app.voice
-            route = {"/api/launch": app.launch, "/api/request": app.submit,
-                     "/api/answer": app.answer, "/api/rate": views.rate,
-                     "/api/undo": views.undo, "/api/jobs/cancel": views.cancel_job,
-                     "/api/ask": views.ask, "/api/compare": views.compare,
+            views, voice, phone = app.views, app.voice, self.phone
+            entry = "ui_remote" if phone else "ui"
+            if phone and path == "/api/triggers/pause" and body.get("paused") is not True:
+                self._json(403, {"error": "turning triggers back on is done on the laptop"})
+                return
+            if not phone and path == remote.PAIR_PATH:
+                self._json(400, {"error": "a phone pairs itself; this is the laptop's page"})
+                return
+            route = {"/api/launch": app.launch,
+                     "/api/request": lambda b: app.submit(b, entry_point=entry),
+                     "/api/answer": lambda b: app.answer(b, phone=phone),
+                     "/api/rate": views.rate,
+                     "/api/undo": lambda b: views.undo(b, entry_point=entry),
+                     "/api/jobs/cancel": views.cancel_job,
+                     "/api/ask": lambda b: views.ask(b, entry_point=entry),
+                     "/api/compare": lambda b: views.compare(b, entry_point=entry),
                      "/api/triggers/pause": views.pause_triggers,
+                     remote.PAIR_PATH: app.pair,
+                     "/api/remote/code": lambda _: app.pairing_code(),
+                     "/api/remote/forget": lambda _: app.forget_phones(),
                      "/api/reminders/status": views.reminder_status,
                      "/api/voice/start": lambda _: voice.start(),
                      "/api/voice/wake": voice.wake,
@@ -425,6 +525,9 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
 
         def _stream(self) -> None:
             page = app.hub.subscribe()
+            # A phone's stream ends as soon as it is no longer paired (switched off, unpaired,
+            # idle): checked at every event and ping, never counted as the phone's own use.
+            phone_token = self._lowered().get(TOKEN_HEADER, "") if self.phone else None
             self.close_connection = True
             try:
                 self.send_response(200)
@@ -433,12 +536,14 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
                 self.send_header("Connection", "close")
                 self.end_headers()
-                self._line({"type": "hello", **app.state()})
+                self._line({"type": "hello", **app.state(phone=self.phone)})
                 while not app.stopping.is_set():
                     try:
                         event = page.get(timeout=PING_S)
                     except queue.Empty:
                         event = {"type": "ping"}
+                    if phone_token is not None and not _still_paired(app, phone_token):
+                        break
                     self._line(event)
             except OSError:  # the page went away (closed, reloaded): nothing to do
                 pass
