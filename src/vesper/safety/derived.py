@@ -24,6 +24,9 @@ class DerivedStore:
     path: Callable[[], Path]
     # (path, deleted outputs, key, trash or None) -> rows removed
     remove: Callable[[Path, list[Any], Any, Callable[[str], None] | None], int]
+    # (path, deleted trace ids, key, trash or None) -> rows removed: for a store built from
+    # requests' words rather than their results (the factory's wish-list groups, 2026-10-18)
+    by_ids: Callable[[Path, list[str], Any, Callable[[str], None] | None], int] | None = None
 
 
 def stores() -> list[DerivedStore]:
@@ -35,6 +38,12 @@ def stores() -> list[DerivedStore]:
         DerivedStore("CI runs it watched", _ciwatch_path, _remove_ci_watches),
         DerivedStore("projects and decisions it made", _projects_path, _remove_projects),
         DerivedStore("eval runs it made", _evals_path, _remove_eval_runs),
+        DerivedStore(
+            "wish-list groups and tools proposed from them",
+            _factory_path,
+            _remove_factory_proposals,
+            by_ids=_remove_factory_groups,
+        ),  # fmt: skip
     ]
 
 
@@ -149,15 +158,57 @@ def _remove_eval_runs(path: Path, outputs: list[Any], key: Any, trash: Any = Non
 
 def remove_all(
     derived: Iterable[DerivedStore], outputs: list[Any], key: Any,
-    trash: Callable[[str], None] | None = None,
+    trash: Callable[[str], None] | None = None, *, ids: Iterable[str] = (),
 ) -> dict[str, int]:  # fmt: skip
-    """What each store lost: {name: rows}, ``-1`` for a store that could not be read."""
+    """What each store lost: {name: rows}, ``-1`` for a store that could not be read.
+    ``ids`` are the deleted requests' own trace ids, for a store that keeps those."""
     removed: dict[str, int] = {}
+    deleted = list(ids)
     for store in derived:
         try:
             count = store.remove(store.path(), outputs, key, trash)
+            if store.by_ids is not None and deleted:
+                count += store.by_ids(store.path(), deleted, key, trash)
         except Exception:  # noqa: BLE001 - reported, never silent: the owner can look
             count = -1
         if count:
             removed[store.name] = count
     return removed
+
+
+def _factory_path() -> Path:
+    from vesper.factory.store import default_path
+
+    return default_path()
+
+
+def _remove_factory_proposals(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:
+    """Proposals a forgotten ``vesper factory propose`` made, with their quarantine folders."""
+    from vesper.factory.store import FactoryStore, proposal_ids_in
+
+    ids = proposal_ids_in(outputs)
+    if not ids or not path.is_file():
+        return 0
+    with FactoryStore(path, key=_key_for(path, key)) as store:
+        folders = store.forget_proposals(ids)
+    _send_folders(folders, trash)
+    return len(folders)
+
+
+def _remove_factory_groups(path: Path, trace_ids: list[str], key: Any, trash: Any = None) -> int:
+    """Groups holding a forgotten wish-list request (their keywords are its words), and their
+    proposals not yet approved, with their folders. An approved tool is the owner's code."""
+    from vesper.factory.store import FactoryStore
+
+    if not path.is_file():
+        return 0
+    with FactoryStore(path, key=_key_for(path, key)) as store:
+        groups, folders = store.forget_traces(trace_ids)
+    _send_folders(folders, trash)
+    return groups + len(folders)
+
+
+def _send_folders(folders: list[str], trash: Any) -> None:
+    for folder in folders:
+        if trash is not None and Path(folder).exists():
+            trash(folder)

@@ -12,6 +12,10 @@ What it enforces:
 What it does NOT enforce: memory, CPU, network, filesystem. It is not a security
 boundary, which is why UNTRUSTED code never reaches it (see ``select_backend``).
 Measured overhead: ~37 ms per call to start the child process.
+
+A request with ``confine_writes`` (code the capability factory wrote, once the owner
+approved it) runs under ``_child.install_guard``: writes only in its run folder, no
+network, no programs. A guard, still not a boundary: the result's ``enforced`` says so.
 """
 
 import contextlib
@@ -22,7 +26,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from vesper.safety.sandbox.contract import (
@@ -30,6 +34,7 @@ from vesper.safety.sandbox.contract import (
     Enforcement,
     Isolation,
     Outcome,
+    SandboxBackend,
     SandboxRefusedError,
     SandboxRequest,
     SandboxResult,
@@ -85,6 +90,12 @@ class PassThroughBackend:
                         "params": dict(request.params),
                         "result_path": str(result_path),
                         "sys_path": self._extra_sys_path,
+                        # where code the factory wrote may write: its run folder (_child.py)
+                        "guard": (
+                            [str(request.output_dir or scratch_dir)]
+                            if request.confine_writes
+                            else None
+                        ),
                     }
                 ),
                 encoding="utf-8",
@@ -95,7 +106,7 @@ class PassThroughBackend:
                 # variables and the user site, and keeps the script's folder off sys.path.
                 [self._python, "-I", str(_CHILD_SCRIPT), str(request_path)],
                 cwd=request.output_dir or scratch_dir,
-                env=_minimal_environment(),
+                env=_minimal_environment(scratch_dir if request.confine_writes else None),
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -121,7 +132,7 @@ class PassThroughBackend:
 def _result(
     request: SandboxRequest,
     *,
-    backend: PassThroughBackend,
+    backend: SandboxBackend,  # its name, isolation and what it enforced (docker.py's too)
     timed_out: bool,
     exit_code: int | None,
     cancelled: bool = False,
@@ -165,18 +176,21 @@ def _result(
 _STOP_POLL_S = 0.5  # how often a run that may be cancelled is asked whether to stop
 
 
-def _wait(process: subprocess.Popen, request: SandboxRequest) -> tuple[bool, bool, bytes, bytes]:
+def _wait(
+    process: subprocess.Popen, request: SandboxRequest, kill: Callable[[], None] | None = None
+) -> tuple[bool, bool, bytes, bytes]:
     """(timed out, cancelled, stdout, stderr): wait for the child, killing its whole tree on a
     timeout or a stop request. ``communicate`` keeps draining both pipes between slices (a
     timed-out ``communicate`` may be called again), so a chatty child never blocks on a pipe.
-    Without ``should_stop`` it is exactly one wait of the whole timeout, as before.
+    Without ``should_stop`` it is exactly one wait of the whole timeout, as before. ``kill``
+    replaces the tree kill: a container lives on when its client process dies (docker.py).
     """
     deadline = time.monotonic() + request.limits.timeout_s
     while True:
         remaining = deadline - time.monotonic()
         stopping = request.should_stop is not None and request.should_stop()
         if remaining <= 0 or stopping:
-            _kill_tree(process)
+            (kill or (lambda: _kill_tree(process)))()
             stdout, stderr = process.communicate()
             return not stopping, stopping, stdout, stderr
         slice_s = remaining if request.should_stop is None else min(_STOP_POLL_S, remaining)
@@ -187,10 +201,16 @@ def _wait(process: subprocess.Popen, request: SandboxRequest) -> tuple[bool, boo
             continue
 
 
-def _minimal_environment() -> dict[str, str]:
+def _minimal_environment(scratch: Path | None = None) -> dict[str, str]:
+    """Only what Python needs. With ``scratch`` (a guarded run), a temporary folder of its own
+    inside it: the guard lets code write in the temporary folder, never in the owner's."""
     env = {key: os.environ[key] for key in _ENV_KEEP if key in os.environ}
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
+    if scratch is not None:
+        private = scratch / "tmp"
+        private.mkdir(exist_ok=True)
+        env["TEMP"] = env["TMP"] = str(private)
     return env
 
 

@@ -51,3 +51,31 @@ def environment_keys():
 
 def working_directory():
     return str(Path.cwd())
+
+
+# The factory's guard (_child.install_guard, 2026-10-18): what code it wrote may and may not do.
+def write_to(path):
+    Path(path).write_text("written", encoding="utf-8")
+    return {"written": str(path)}
+
+
+def connect_out():
+    import socket
+
+    socket.create_connection(("192.0.2.1", 80), timeout=1)  # TEST-NET-1: never answers
+    return {"connected": True}
+
+
+def start_a_program():
+    subprocess.run([sys.executable, "-c", "pass"], check=False)
+    return {"started": True}
+
+
+def remove_file(path):
+    Path(path).unlink()  # the audit event is os.remove's
+    return {"removed": str(path)}
+
+
+def move_out(source, destination):
+    Path(source).replace(destination)  # the audit event is os.rename's
+    return {"moved": str(destination)}

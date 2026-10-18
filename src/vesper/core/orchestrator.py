@@ -718,6 +718,25 @@ def _what_it_can_do(
     return Understood(resolution, route, detail, {}, found.reply, answered=True, calls=[])
 
 
+def _factory_taught(text: str, resolution: Any) -> Understood | None:
+    """ "Teach yourself to ...", by its rule (``interpreter.factory_reply``, 2026-10-18): how the
+    capability factory works, never a model and never a task run now (the resolver offered
+    nothing for these words). None when the words ask something else."""
+    from vesper.core import interpreter as reading
+    from vesper.core.router import RouteDecision
+
+    reply = reading.factory_reply(text)
+    if reply is None:
+        return None
+    found = reading.Interpretation("chat", reply=reply, notes=("rule: factory_teach",))
+    detail = {
+        "interpreter": found.as_trace_detail()
+        | {"rules_verdict": str(resolution.verdict), "rules_reason": resolution.reason}
+    }
+    route = RouteDecision(Route.MODEL, "read by a rule: chat")
+    return Understood(resolution, route, detail, {}, found.reply, answered=True, calls=[])
+
+
 def _decided_from_the_log(text: str, resolution: Any) -> Understood | None:
     """ "What did we decide about X", from the decisions the owner logged (feature 7): by rule,
     never a model; None when the words ask something else, no logged decision is about X, or the
@@ -1191,7 +1210,7 @@ def run_request(
         and resolution.verdict in (Verdict.NO_CAPABILITY, Verdict.CLARIFY, Verdict.MULTI_STEP)
     ):
         stage = time.perf_counter()
-        logged = _decided_from_the_log(text, resolution)
+        logged = _decided_from_the_log(text, resolution) or _factory_taught(text, resolution)
         if logged is not None:
             record.add_stage_latency("7_understanding", (time.perf_counter() - stage) * 1000)
     if (

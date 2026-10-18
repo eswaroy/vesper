@@ -22,6 +22,7 @@ from vesper.cli import cost as cost_cli
 from vesper.cli import drafts as drafts_cli
 from vesper.cli import eval as eval_cli
 from vesper.cli import evals as evals_cli
+from vesper.cli import factory as factory_cli
 from vesper.cli import gaps as gaps_cli
 from vesper.cli import github as github_cli
 from vesper.cli import google as google_cli
@@ -92,6 +93,7 @@ def build_parser() -> argparse.ArgumentParser:
     mcp_cli.register(subparsers)  # MCP both ways: serve, and the servers vesper calls
     projects_cli.register(subparsers)  # the owner's projects: switch, decisions, standup
     evals_cli.register(subparsers)  # the owner's own LLM apps' evals (vesper eval is vesper's)
+    factory_cli.register(subparsers)  # vesper writes its own tools; the owner approves each
     jobs_cli.register(subparsers)
     lifecycle_cli.register(subparsers)
     memory_cli.register(subparsers)

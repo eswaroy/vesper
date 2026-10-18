@@ -785,6 +785,12 @@ _WISHES_ASKED = re.compile(
 )
 
 
+def _factory_asked(text: str) -> str | None:
+    from vesper.core.factorywords import proposals_asked
+
+    return proposals_asked(text)
+
+
 def _wishes_asked(text: str) -> str | None:
     found = _WISHES_ASKED.search(text)
     return found.group(0).strip() if found else None
@@ -1114,6 +1120,7 @@ _ASKED_READERS = {
     "own_models_in_request": _own_models,  # models.list: vesper's own models, not a model to pick
     "briefing_in_request": _briefing_asked,  # briefing.give: what happened while away
     "wishes_in_request": _wishes_asked,  # gaps.list: the wish list, not the person's own lists
+    "factory_in_request": _factory_asked,  # factory.proposals: what the factory holds
     "trigger_words_in_request": _trigger_words,  # triggers.list: says trigger or automation
     "reminder_words_in_request": _reminder_words,  # reminders.list: says reminder, task or to-do
     "page_in_request": _page_asked,  # browser.read_page: the page open in the browser

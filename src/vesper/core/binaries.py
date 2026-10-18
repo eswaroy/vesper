@@ -92,6 +92,17 @@ def _claude_code() -> Path:
     return Path(os.environ.get("USERPROFILE", "")) / ".local" / "bin" / "claude.exe"
 
 
+def _docker() -> Path:
+    # Docker Desktop's own client, where its installer puts it. A written exception to
+    # "project-local", like claude_code: Docker is the sandbox for code nobody has reviewed
+    # (CLAUDE.md: "Docker/WSL2 exists only as the sandbox"), installed by the owner; vesper
+    # never installs it (safety/sandbox/docker.py, 2026-10-18).
+    import os
+
+    root = Path(os.environ.get("PROGRAMFILES", "C:/Program Files"))
+    return root / "Docker" / "Docker" / "resources" / "bin" / "docker.exe"
+
+
 KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "soffice": _soffice,
     "soffice_service": _soffice_service,
@@ -105,6 +116,7 @@ KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "llama_server_cpu": _llama_server_cpu,
     "nvidia_smi": _nvidia_smi,
     "claude_code": _claude_code,
+    "docker": _docker,
 }
 
 

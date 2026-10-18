@@ -238,7 +238,7 @@ def purge(
     report.facts = _remove_facts(facts_path, _fact_ids(outputs), key)
     report.reminders = _remove_reminders(reminders_path, outputs, key)
     report.drafts = _remove_drafts(drafts_path, outputs, key)
-    report.derived = remove_all(derived, outputs, key, trash)
+    report.derived = remove_all(derived, outputs, key, trash, ids=ids)
     report.conversation_chunks = _remove_conversations(conversations_path, ids, key)
     _apply_to_snapshots(backups, ids, key, report)
     _prune_snapshots(backups, now, report.snapshot_taken, trash, report)
@@ -307,7 +307,7 @@ def forget(
     report.facts = _remove_facts(facts_path, fact_ids, key)
     report.reminders = _remove_reminders(reminders_path, outputs, key)
     report.drafts = _remove_drafts(drafts_path, outputs, key)
-    report.derived = remove_all(derived, outputs, key, trash)
+    report.derived = remove_all(derived, outputs, key, trash, ids=ids)
     report.conversation_chunks = _remove_conversations(conversations_path, ids, key)
     if library_root is not None:
         from vesper.memory.corpus.library import forget as forget_library
@@ -335,11 +335,16 @@ def forget(
 
 
 def remove_all(
-    derived: Iterable[Any], outputs: list[Any], key: Any, trash: Callable[[str], None] | None = None
+    derived: Iterable[Any],
+    outputs: list[Any],
+    key: Any,
+    trash: Callable[[str], None] | None = None,
+    *,
+    ids: Iterable[str] = (),
 ) -> dict[str, int]:
     from vesper.safety.derived import remove_all as remove
 
-    return remove(derived, outputs, key, trash)
+    return remove(derived, outputs, key, trash, ids=ids)
 
 
 def _fact_ids(outputs: list[Any]) -> list[int]:
