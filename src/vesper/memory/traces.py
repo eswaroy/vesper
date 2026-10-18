@@ -577,6 +577,22 @@ class TraceStore:
         )
         return _decode(row) if row else None
 
+    def latest_result(self, capability: str, since: float = 0.0) -> dict[str, Any] | None:
+        """The newest live, top-level request that ran ``capability`` and ended executed, with
+        its result (``reminders.from_mail`` reads the last inbox triage's action items,
+        2026-10-17). Never imported history or a shadow (``traces_live``)."""
+        row = (
+            self._conn()
+            .execute(
+                "SELECT id, ts, output_text, sensitivity FROM traces_live "
+                "WHERE parent_id IS NULL AND matched_capability = ? AND outcome = 'executed' "
+                "AND ts >= ? ORDER BY ts DESC LIMIT 1",
+                (capability, since),
+            )
+            .fetchone()
+        )
+        return dict(row) if row else None
+
     def unmet_requests(self, since: float = 0.0) -> list[dict[str, Any]]:
         """Live requests vesper could not act on, oldest first: the wish list's raw material.
 

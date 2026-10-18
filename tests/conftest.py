@@ -232,6 +232,25 @@ def never_the_owners_projects(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_google_extras(monkeypatch, tmp_path):
+    """Deeper Google (feature 9) is the owner's: their Drive mirror and the folders they added
+    (data/corpus/drive/), the links between their reminders and Google Tasks, and the last inbox
+    sort in their trace store. A test sees scratch folders, and one that reaches Drive, Google
+    Tasks or the trace store without its own fake is refused, never answered from the real ones."""
+    from vesper.capabilities.actions import gtasks
+    from vesper.capabilities.tools import gdrive, mailtriage
+
+    def refused():
+        raise RuntimeError("tests never read the owner's Google or trace store: pass a fake")
+
+    monkeypatch.setattr(gdrive, "home_dir", tmp_path / "google-drive")
+    monkeypatch.setattr(gdrive, "session_factory", refused)
+    monkeypatch.setattr(gtasks, "links_file", tmp_path / "google" / "tasks.json")
+    monkeypatch.setattr(gtasks, "session_factory", refused)
+    monkeypatch.setattr(mailtriage, "store_factory", refused)
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_model_folders(monkeypatch, tmp_path):
     """The owner's model folders (models/, tools/models/: tokenizers, config.json files) and their
     GPU are theirs: data.inspect and ml.memory_estimate see an empty scratch folder in a test, and

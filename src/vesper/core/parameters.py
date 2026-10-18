@@ -379,6 +379,24 @@ def _value_for(
             return None, "", unsaid.format(name=name) if unsaid else ""
         return found, f"{name}: {found!r}", ""
 
+    if source == "google_tasks_named_in_request":  # reminders.create 1.5.0: Google Tasks named
+        from vesper.core import taskwords
+
+        named = taskwords.names_google_tasks(text)
+        return (True, f"{name}: True", "") if named else (None, "", "")
+
+    if source == "triage_items_in_request":  # reminders.from_mail: the numbers said, else all
+        from vesper.core import triagewords
+
+        numbered = triagewords.items(text)
+        return (numbered, f"{name}: {numbered!r}", "") if numbered else (None, "", "")
+
+    if source in SLOT_VALUES:  # gcal.free_slots/.block_focus: the days, hours and length said
+        found, problem = _slot_value(source, text)
+        if problem:  # "next friday", "at 3": two readings, so a question, never today instead
+            return None, "", f"{AMBIGUOUS} way to read the time ({name}): {problem}"
+        return (found, f"{name}: {found!r}", "") if found is not None else (None, "", "")
+
     if source == "eval_name_in_request":  # evals.results: optional, else the latest run's
         from vesper.core import evalwords
 
@@ -976,6 +994,60 @@ def _data_asked(reader: str) -> Any:
     return read
 
 
+# --------------------------------- free time and focus time (2026-10-17, core/slotwords.py)
+SLOT_VALUES = frozenset({
+    "time_window_in_request", "slot_minutes_in_request", "focus_minutes_in_request",
+    "free_at_in_request", "focus_start_in_request", "focus_title_in_request",
+})  # fmt: skip
+
+
+def _slot_asked(reader: str) -> Any:
+    def read(text: str) -> str | None:
+        from vesper.core import slotwords
+
+        return getattr(slotwords, reader)(text)
+
+    return read
+
+
+def _slot_value(source: str, text: str) -> tuple[Any, str]:
+    """(the value, or None for the default; a problem that makes vesper ask, or "")."""
+    from vesper.core import slotwords
+    from vesper.core.eventwords import now
+    from vesper.memory.reminders import read_due
+
+    moment = now()
+    if source == "time_window_in_request":
+        window = slotwords.window(text, moment)
+        if window.notes:  # "next friday", "at 3": named, never guessed
+            return None, "; ".join(window.notes)
+        return window.as_param(), ""
+    if source in ("slot_minutes_in_request", "focus_minutes_in_request"):
+        return slotwords.minutes(text, 0) or None, ""
+    if source == "free_at_in_request":
+        found = slotwords.at_time(text, moment)
+        return (found.isoformat(timespec="minutes") if found else None), ""
+    if source == "focus_start_in_request":
+        due = read_due(text, moment).due
+        return (due.at.isoformat(timespec="minutes") if due and due.has_time else None), ""
+    return slotwords.focus_title(text), ""  # focus_title_in_request
+
+
+def _triage_asked(reader: str) -> Any:
+    def read(text: str) -> str | None:
+        from vesper.core import triagewords
+
+        return getattr(triagewords, reader)(text)
+
+    return read
+
+
+def _tasks_sync_asked(text: str) -> str | None:
+    from vesper.core import taskwords
+
+    return taskwords.sync_asked(text)
+
+
 def _evals_asked(text: str) -> str | None:
     from vesper.core import evalwords
 
@@ -1071,6 +1143,16 @@ _ASKED_READERS = {
     "split_in_request": _data_asked("split_asked"),
     # ml.memory_estimate: a size or a card, and fit, run, train or memory words
     "memory_question_in_request": _data_asked("memory_asked"),
+    # gcal.free_slots: when the owner is free; never "my free time" or a product's availability
+    "free_time_in_request": _slot_asked("free_asked"),
+    # gcal.block_focus: focus time or deep work, blocked; never "block this number"
+    "focus_in_request": _slot_asked("focus_asked"),
+    # gmail.triage: sorting the inbox or its action items; never files or a search
+    "triage_in_request": _triage_asked("triage_asked"),
+    # reminders.from_mail: the last triage's action items as reminders; never "remind me to ..."
+    "from_mail_in_request": _triage_asked("from_mail_asked"),
+    # tasks.sync_google: the reminders kept in step with Google Tasks; never one task to add
+    "tasks_sync_in_request": _tasks_sync_asked,
 }
 
 

@@ -206,6 +206,21 @@ SCHEMA_SOURCES = frozenset(
         "context_tokens_in_request",  # "8k context", "seq 2048"
         "batch_in_request",  # "batch 4"
         "hf_dataset_in_request",  # hf.dataset_info: owner/name with the word dataset
+        # free time and focus time in Google Calendar (2026-10-17, core/slotwords.py)
+        "free_time_in_request",  # gcal.free_slots: when the owner is free, with a time
+        "focus_in_request",  # gcal.block_focus: focus time or deep work, blocked
+        "time_window_in_request",  # "tomorrow morning", "next week", "between 2pm and 5pm"
+        "slot_minutes_in_request",  # "a free hour", "30 minutes"; else 30
+        "focus_minutes_in_request",  # "2 hours of focus time"; else an hour
+        "free_at_in_request",  # "am I free at 3pm tomorrow": one moment
+        "focus_start_in_request",  # "block focus time tomorrow at 9am": that time
+        "focus_title_in_request",  # "Deep work" when said, else "Focus time"
+        # sorting the inbox (2026-10-17, core/triagewords.py)
+        "triage_in_request",  # gmail.triage: sort, triage or summarise the inbox or its mail
+        "from_mail_in_request",  # reminders.from_mail: reminders and the action items together
+        "triage_items_in_request",  # "action items 1 and 3"; else all of them
+        "tasks_sync_in_request",  # tasks.sync_google: the reminders and Google Tasks in step
+        "google_tasks_named_in_request",  # reminders.create 1.5.0: the words name Google Tasks
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -299,6 +314,11 @@ NEEDS_SOURCES = frozenset(
         "data_format_in_request",  # data.convert: never "convert report.docx to pdf"
         "memory_question_in_request",  # ml.memory_estimate: never "how much ram do I have"
         "hf_dataset_in_request",  # hf.dataset_info: never a model's id
+        "free_time_in_request",  # gcal.free_slots: never "my free time" or "free up space"
+        "focus_in_request",  # gcal.block_focus: never "block this number"
+        "triage_in_request",  # gmail.triage: never "sort my downloads" or a mail search
+        "from_mail_in_request",  # reminders.from_mail: never "remind me to call sam"
+        "tasks_sync_in_request",  # tasks.sync_google: never "add buy milk to google tasks"
     }
 )
 

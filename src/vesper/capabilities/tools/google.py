@@ -17,6 +17,11 @@ the owner's client is in Testing, so Google ends a sign-in after 7 days) is said
 command that renews it.
 
 **Scopes**: exactly ``calendar.events``, ``gmail.readonly`` and ``gmail.send``; never broader.
+Two more exist **only when the owner asks for them** at sign-in (2026-10-17, feature 9 of
+documents/engineer-features.md: each new permission is the owner's call): ``--with drive``
+(``drive.readonly``: the Drive folders they add to the index) and ``--with tasks`` (``tasks``:
+the reminders kept in step with a Google Tasks list). A sign-in keeps the ones granted before
+(``--without NAME`` drops one); what needs one it lacks says the command (``NotGranted``).
 
 **Every call** goes through ``web.request_json`` / ``web.post_form``: the address through the
 egress gate and the public-host check, no redirect followed, a capped answer. Calls to Google's
@@ -49,12 +54,23 @@ SCOPES = (
     "https://www.googleapis.com/auth/gmail.readonly",
     "https://www.googleapis.com/auth/gmail.send",
 )
+# Asked for only when the owner names them at sign-in (2026-10-17): each is their call.
+OPTIONAL_SCOPES = {
+    "drive": "https://www.googleapis.com/auth/drive.readonly",
+    "tasks": "https://www.googleapis.com/auth/tasks",
+}
 # How each scope reads to the owner (the terminal and the web page say the same words).
 SCOPE_WORDS = {
     SCOPES[0]: "calendar events: read, add, change, delete",
     SCOPES[1]: "Gmail: read and search",
     SCOPES[2]: "Gmail: send",
+    OPTIONAL_SCOPES["drive"]: "Google Drive: read files (only the folders you add to the index)",
+    OPTIONAL_SCOPES["tasks"]: "Google Tasks: read and change task lists (vesper keeps to its own)",
 }
+# What each optional scope serves, in the words its refusal uses.
+OPTIONAL_USE = {"drive": "read your Google Drive", "tasks": "use your Google Tasks"}
+# The API the owner switches on in their own Google Cloud project for each.
+OPTIONAL_API = {"drive": "Google Drive API", "tasks": "Google Tasks API"}
 CLIENT_ID = "google_client_id"
 CLIENT_SECRET = "google_client_secret"  # noqa: S105 - the vault entry's name, not a value
 REFRESH_TOKEN = "google_refresh_token"  # noqa: S105 - the vault entry's name, not a value
@@ -70,6 +86,10 @@ class NotSignedIn(PreconditionError):
 
 class SignInFailed(PreconditionError):
     """The sign-in did not finish. Nothing was stored."""
+
+
+class NotGranted(PreconditionError):
+    """An optional permission the owner has not given. Says the command that gives it."""
 
 
 def grant_path() -> Path:
@@ -89,6 +109,11 @@ class Grant:
     def missing(self) -> tuple[str, ...]:
         return tuple(scope for scope in SCOPES if scope not in self.scopes)
 
+    @property
+    def extras(self) -> tuple[str, ...]:
+        """The optional permissions granted, by name ("drive", "tasks")."""
+        return tuple(name for name, scope in OPTIONAL_SCOPES.items() if scope in self.scopes)
+
     def as_dict(self) -> dict[str, Any]:
         return {"scopes": list(self.scopes), "signed_in_at": self.signed_in_at}
 
@@ -100,6 +125,35 @@ def read_grant(path: Path | None = None) -> Grant | None:
         return Grant(tuple(str(s) for s in data["scopes"]), float(data["signed_in_at"]))
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def require(name: str, grant_file: Path | None = None) -> None:
+    """Raise ``NotGranted`` when the owner's last sign-in did not grant the optional permission
+    ``name``. With no record of the grant here, Google is asked and answers for itself
+    (``refused``)."""
+    grant = read_grant(grant_file)
+    if grant is not None and OPTIONAL_SCOPES[name] not in grant.scopes:
+        raise NotGranted(
+            f"vesper may not {OPTIONAL_USE[name]}: that permission is your call. To give it, "
+            f"run `vesper google auth --with {name}` at a terminal"
+        )
+
+
+def refused(error: Exception, name: str) -> Exception:
+    """A Google refusal of an optional permission's call, in words that say what to do."""
+    if not isinstance(error, web.ServiceRefused) or error.status != 403:
+        return error
+    if error.reason == "SERVICE_DISABLED" or error.code == "SERVICE_DISABLED":
+        return NotGranted(
+            f"the {OPTIONAL_API[name]} is not switched on in your Google Cloud project: enable "
+            "it in the console (APIs & Services), then ask again"
+        )
+    if "SCOPE" in error.reason or error.reason == "insufficientPermissions":
+        return NotGranted(
+            f"vesper may not {OPTIONAL_USE[name]}: that permission is your call. To give it, "
+            f"run `vesper google auth --with {name}` at a terminal"
+        )
+    return error
 
 
 def _write_grant(grant: Grant, path: Path | None = None) -> None:
@@ -124,13 +178,16 @@ def pkce() -> Pkce:
     return Pkce(verifier, base64.urlsafe_b64encode(digest).decode("ascii").rstrip("="))
 
 
-def consent_address(client_id: str, redirect_uri: str, state: str, challenge: str) -> str:
-    """Google's consent screen for exactly vesper's three scopes. Nothing secret is in it."""
+def consent_address(
+    client_id: str, redirect_uri: str, state: str, challenge: str, scopes: tuple[str, ...] = SCOPES
+) -> str:
+    """Google's consent screen for exactly ``scopes`` (vesper's three, and any optional one the
+    owner asked for). Nothing secret is in it."""
     return f"{AUTH_URL}?" + urlencode({
         "client_id": client_id,
         "redirect_uri": redirect_uri,
         "response_type": "code",
-        "scope": " ".join(SCOPES),
+        "scope": " ".join(scopes),
         "code_challenge": challenge,
         "code_challenge_method": "S256",
         "state": state,
@@ -221,10 +278,16 @@ def sign_in(
     listen_seconds: float = LISTEN_SECONDS,
     grant_file: Path | None = None,
     clock: Callable[[], float] = time.time,
+    extras: tuple[str, ...] = (),
 ) -> Grant:
-    """Sign vesper in to the owner's Google account; keep only the refresh token, in the vault."""
+    """Sign vesper in to the owner's Google account; keep only the refresh token, in the vault.
+    ``extras`` names the optional permissions the owner asked for ("drive", "tasks")."""
     from vesper.safety.secrets import MissingSecretsError
 
+    unknown = [name for name in extras if name not in OPTIONAL_SCOPES]
+    if unknown:
+        raise SignInFailed(f"no such permission: {', '.join(unknown)}; nothing was stored")
+    scopes = SCOPES + tuple(OPTIONAL_SCOPES[name] for name in dict.fromkeys(extras))
     try:
         stored = vault.require([CLIENT_ID, CLIENT_SECRET])
     except MissingSecretsError:
@@ -236,7 +299,7 @@ def sign_in(
     listener = listener_factory()
     try:
         address = consent_address(
-            stored[CLIENT_ID].reveal(), listener.redirect_uri, state, proof.challenge
+            stored[CLIENT_ID].reveal(), listener.redirect_uri, state, proof.challenge, scopes
         )
         show(address)
         open_browser(address)
@@ -265,7 +328,7 @@ def sign_in(
     if not isinstance(refresh, str) or not refresh:
         raise SignInFailed("Google sent no refresh token; nothing was stored")
     granted = set(str(answer.get("scope") or "").split())
-    grant = Grant(tuple(scope for scope in SCOPES if scope in granted), clock())
+    grant = Grant(tuple(scope for scope in scopes if scope in granted), clock())
     vault.set(REFRESH_TOKEN, refresh)
     _write_grant(grant, grant_file)
     return grant
@@ -382,6 +445,26 @@ class Session:
             self._token = None  # Google ended the token early: make one more, once
             return send()
 
+    def download(self, url: str, *, max_bytes: int) -> bytes:
+        """One file from a Google API (a Drive file or export), at most ``max_bytes``
+        (``web.TooLarge`` past it); a 401 renews the token once."""
+        from vesper.safety.sensitivity import Sensitivity
+
+        def send() -> bytes:
+            sent = {"Authorization": f"Bearer {self.token().reveal()}"}
+            return web.request_bytes(
+                self._client, url, headers=sent, resolve=self._resolve,
+                ceiling=Sensitivity.HIGH, max_bytes=max_bytes, what="file",
+            ).body  # fmt: skip
+
+        try:
+            return send()
+        except web.ServiceRefused as error:
+            if error.status != 401:
+                raise
+            self._token = None
+            return send()
+
 
 def status(vault: Any, grant_file: Path | None = None) -> dict[str, Any]:
     """What is stored, by name, and what was granted when: never a value. No network.
@@ -397,5 +480,6 @@ def status(vault: Any, grant_file: Path | None = None) -> dict[str, Any]:
         "recorded": grant is not None,
         "scopes": list(grant.scopes) if grant else [],
         "missing": list(grant.missing) if grant else list(SCOPES),
+        "extras": list(grant.extras) if grant else [],
         "signed_in_at": grant.signed_in_at if grant else None,
     }

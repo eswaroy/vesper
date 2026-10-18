@@ -16,7 +16,7 @@ import httpx
 import pytest
 
 from fakes import InMemoryBackend
-from vesper.capabilities.errors import PreconditionError
+from vesper.capabilities.errors import CapabilityError, PreconditionError
 from vesper.capabilities.tools import google, web
 
 PUBLIC = "142.250.0.1"
@@ -374,3 +374,85 @@ def test_the_redactor_masks_googles_token_shapes_wherever_they_turn_up():
     text = f"secret {CLIENT_SECRET} access {ACCESS} refresh {REFRESH}"
     masked = Redactor().redact(text)
     assert all(value not in masked for value in (CLIENT_SECRET, ACCESS, REFRESH))
+
+
+# ------------------------------------------------------------ optional permissions (feature 9)
+def test_an_optional_permission_is_asked_for_only_when_named(vault, tmp_path):
+    plain = google.consent_address(CLIENT_ID, "http://127.0.0.1:5000", "st", "ch")
+    assert not any(scope in plain for scope in google.OPTIONAL_SCOPES.values())
+    asked = google.SCOPES + (google.OPTIONAL_SCOPES["tasks"],)
+    service = Google(token_answers=[(200, {"refresh_token": REFRESH, "scope": " ".join(asked)})])
+    opened = []
+    grant = google.sign_in(vault, open_browser=opened.append, client=service.client(),
+                           resolve=resolve, listener_factory=FakeListener,
+                           grant_file=tmp_path / "g.json", extras=("tasks",))  # fmt: skip
+    [address] = opened
+    assert parse_qs(urlsplit(address).query)["scope"][0].split() == list(asked)
+    assert grant.extras == ("tasks",) and grant.missing == ()
+    assert google.read_grant(tmp_path / "g.json").extras == ("tasks",)
+    google.require("tasks", tmp_path / "g.json")  # granted: nothing raised
+    with pytest.raises(google.NotGranted, match="vesper google auth --with drive"):
+        google.require("drive", tmp_path / "g.json")
+
+
+def test_an_unknown_permission_stores_nothing(vault, tmp_path):
+    with pytest.raises(google.SignInFailed, match="no such permission"):
+        google.sign_in(vault, open_browser=lambda a: None, listener_factory=FakeListener,
+                       grant_file=tmp_path / "g.json", extras=("photos",))  # fmt: skip
+    assert not vault.has(google.REFRESH_TOKEN)
+
+
+def test_with_no_record_of_the_grant_google_answers_for_itself(tmp_path):
+    google.require("drive", tmp_path / "none.json")  # unknown here: never refused on a guess
+
+
+@pytest.mark.parametrize(("reason", "said"), [
+    ("ACCESS_TOKEN_SCOPE_INSUFFICIENT", "vesper google auth --with tasks"),
+    ("SERVICE_DISABLED", "Google Tasks API is not switched on"),
+])  # fmt: skip
+def test_googles_refusal_says_what_to_do(vault, reason, said):
+    from vesper.capabilities.tools.web import ServiceRefused
+
+    answer = {"error": {"code": 403, "status": "PERMISSION_DENIED", "message": "long prose",
+                        "details": [{"reason": reason}]}}  # fmt: skip
+    service = Google(token_answers=[(200, {"access_token": ACCESS, "expires_in": 3600})],
+                     api_answers=[(403, answer)])  # fmt: skip
+    vault.set(google.REFRESH_TOKEN, REFRESH)
+    with (
+        google.Session(vault, client=service.client(), resolve=resolve) as session,
+        pytest.raises(ServiceRefused) as raised,
+    ):
+        session.call("GET", "https://tasks.googleapis.com/tasks/v1/users/@me/lists")
+    assert raised.value.reason == reason and "prose" not in str(raised.value)
+    turned = google.refused(raised.value, "tasks")
+    assert isinstance(turned, google.NotGranted) and said in str(turned)
+
+
+def test_a_download_carries_the_token_as_a_header_follows_no_redirect_and_is_capped(vault):
+    from vesper.capabilities.tools import web
+
+    seen = []
+
+    def answer(request):
+        seen.append(request)
+        if request.url.host == "oauth2.googleapis.com":
+            return httpx.Response(200, json={"access_token": ACCESS, "expires_in": 3600})
+        if request.url.path.endswith("/big"):
+            return httpx.Response(200, content=b"x" * 5000)
+        if request.url.path.endswith("/moved"):
+            return httpx.Response(302, headers={"location": "https://elsewhere.example/f"})
+        return httpx.Response(200, content=b"# notes\n")
+
+    vault.set(google.REFRESH_TOKEN, REFRESH)
+    client = httpx.Client(transport=httpx.MockTransport(answer), follow_redirects=False)
+    with google.Session(vault, client=client, resolve=resolve) as session:
+        assert session.download("https://www.googleapis.com/drive/v3/files/f", max_bytes=100) == (
+            b"# notes\n")  # fmt: skip
+        with pytest.raises(web.TooLarge):
+            session.download("https://www.googleapis.com/drive/v3/files/big", max_bytes=100)
+        with pytest.raises(CapabilityError, match="redirected"):
+            session.download("https://www.googleapis.com/drive/v3/files/moved", max_bytes=100)
+    api = [r for r in seen if r.url.host == "www.googleapis.com"]
+    assert all(r.headers["authorization"] == f"Bearer {ACCESS}" for r in api)
+    assert all(ACCESS not in str(r.url) for r in seen)
+    assert not any(r.url.host == "elsewhere.example" for r in seen)

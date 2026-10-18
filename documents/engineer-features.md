@@ -16,8 +16,8 @@ need to work perfectly (they should not create any problem between features)".
 | 7 | Project memory | built (section 7) |
 | 5 | Evaluation for the owner's LLM apps | built (section 5) |
 | 8 | Dataset and model toolbox | built (section 8) |
-| 9 | Deeper Google | next |
-| 10 | vesper writes its own tools | to come |
+| 9 | Deeper Google | built (section 9) |
+| 10 | vesper writes its own tools | next |
 | 11 | Training vesper's own small models | to come |
 | 12 | Reach it from the phone | to come |
 
@@ -1080,3 +1080,154 @@ A synthetic file: 50,300 rows of JSON Lines (31 MB, 300 exact duplicates, a synt
   - a dataset's record;
   - a format tag that makes the file list unneeded, file names when there is none, and a list too long to read;
   - a model's licence and formats.
+
+---
+
+## 9. Deeper Google (`gcal.free_slots`, `gcal.block_focus`, `gmail.triage`, `reminders.from_mail`, `tasks.sync_google`; Drive folders in the corpus)
+
+### 9.1 What it does
+
+| Capability | Class | Asked as | What happens |
+|---|---|---|---|
+| `gcal.free_slots` | TOOL, NETWORK, AUTO | "when am I free on thursday", "do I have a free hour this afternoon", "am I free at 4pm on friday" | the free stretches of the owner's Google Calendar in the window asked, as long as asked; or whether one moment is free and until when |
+| `gcal.block_focus` | ACTION, CONFIRM, reversible | "block 3 hours of focus time on thursday", "protect two hours for deep work tomorrow morning" | an event nobody else is on, shown as busy, in the first free slot of the window (or at the time said); the gate shows the exact time |
+| `gmail.triage` | COMPOSITE (`gmail.unread`, then `model.triage_mail`) | "sort my inbox", "summarise my unread emails", "check my mail for action items" | the newest unread mail read **on this machine only**: what each mail asks the owner to do, numbered, and two sentences on each newsletter |
+| `reminders.from_mail` | TOOL, CONFIRM, reversible | "make reminders from the action items", "turn action items 2 and 4 into reminders" | the last sort's action items (all, or those numbered) kept as reminders, each with the day its deadline says |
+| `tasks.sync_google` | ACTION, CONFIRM, reversible | "sync my reminders with google tasks", "sync google tasks" | the reminders and a Google Tasks list named "vesper" brought in step, both ways |
+
+**Drive** is a source of the corpus, not a capability: `vesper corpus add --drive NAME [--local-only]`, `vesper corpus remove --drive NAME`; every index run (`vesper corpus index`, `corpus.reindex` 1.2.0 and its nightly trigger) copies what changed first.
+
+### 9.2 New permissions are the owner's call
+
+The recommendation said each needs a new permission, and that it is the owner's call. So two scopes are **optional**: `vesper google auth --with drive` (`drive.readonly`) and `--with tasks` (`tasks`); without them, the sign-in asks for the same three as before. A later sign-in keeps what was granted (a Testing client signs in again weekly), `--without NAME` drops one, and `vesper google status` lists "not asked for". What needs a permission it lacks says the command (`google.NotGranted`). Google's own 403 is read by its machine reason, never its prose: `ACCESS_TOKEN_SCOPE_INSUFFICIENT` gives the same command, and `SERVICE_DISABLED` says to switch the Drive API or the Tasks API on in the owner's Cloud project. Free time, focus time and the inbox sort need nothing new (`calendar.events`, `gmail.readonly`). `gmail.modify` is not asked for: the sort changes nothing in Gmail. The record: `documents/google-integration-decision.md`, "Deeper Google".
+
+### 9.3 Free time and focus time
+
+- **The words, by rule** (`core/slotwords.py`):
+  - free time is asked with "free", "availability" or "open slots" and a time or a day ("when am I free" stands alone);
+  - leisure ("in my free time"), a product's availability, freeing up space and a free tier never count;
+  - the days are the reminders' own rules, or this week, next week, the weekend, or the next N days; the hours are a part of the day (morning 9-12, afternoon 12-17, evening 17-21), "between 2pm and 5pm", or the working day (9:00-18:00, said in every answer);
+  - the length is "an hour", "90 minutes" or "half an hour" (30 minutes for free time, an hour for focus, said at the gate);
+  - a day the reminders' rules cannot read for sure ("next friday", "at 3") is a question, never today instead.
+- **Busy is what Google says is busy.** An event shown as free (as all-day events are by default), one the owner declined, a cancelled one and a working-location note never count; out-of-office does. Today starts now, on the quarter hour.
+- **What is said aloud** names an event only when the egress gate rates its title NORMAL ("a private event" otherwise), as the calendar alerts do.
+- **`free_slots_hold`** re-derives every slot from the result's own times: inside the window, as long as asked, clear of every busy event.
+- **A focus block** is `gcal.create_event`'s path (the remote journal, its checks, `vesper undo` deletes it). At the time the words say, the plan notes what it overlaps.
+- **Dividing the work with `calendar.agenda`** (the local `.ics` files, which stay as they are). "am I free this afternoon according to my calendar" stays the agenda's example. A question about one clock time is the free-slot check's (a tie, 0.890 against 0.855, before its trigger). `calendar.agenda` 1.1.0 leaves leisure out too.
+- **Structure for neighbours.** `gcal.create_event` 1.1.0 leaves focus time to the block, which finds the slot itself.
+
+### 9.4 Sorting the inbox, on this machine only
+
+- **Fetching** (`gmail.unread`): the newest 8 unread messages in the inbox, nothing marked read (`gmail.readonly`), CRITICAL values masked and secrets redacted before anything reads them, and cut to the local model's context (700 characters of a mail, 1,000 of a newsletter: about 2,000 tokens).
+- **Newsletters are told by their headers**, never by a model: `List-Unsubscribe`, `List-Id`, `Precedence: bulk`.
+- **The local model only** (`model.triage_mail`, prompt `triage-2`). Its handler is `local_only`, so the executor offers it the local rung alone (`core/executor.py`, beside `reads_images`). No mail of the owner's reaches a hosted model from here, whatever its sensitivity; without the local model nothing is read, never a hosted rung instead (tested).
+- **Grounded or dropped**, by rule (`read_answer`):
+  - an action item comes only from a mail that asks something, by its form: a question, a polite ask, an imperative, never "no action needed";
+  - its words must mostly be the mail's own subject and body, and its names the mail's or the sender's;
+  - its deadline must be written in the mail; a deadline the model wrote into the action instead is taken back out when the mail holds it;
+  - every number in a summary must be in its newsletter.
+
+  What is not grounded is dropped and counted.
+- **Reminders from mail** (`reminders.from_mail`) are made only when asked, after the gate. The words are a model's reading of the owner's mail, not the owner's own (the reminders' "never inferred" rule). It takes the newest executed sort within 24 hours (`TraceStore.latest_result`, live rows only). Each day is read by the reminders' rules from the deadline as written, one already kept is left as it is, and forget and purge reach every reminder made (`reminder_ids`).
+- **Structure for neighbours.** `gmail.search` 1.1.0 leaves "action items" to the sort.
+
+### 9.5 Google Tasks
+
+- **Both sides read**, every change listed at the gate:
+  - an open reminder with no task gets one (its words and its day: Google Tasks keeps no time);
+  - a reminder done or cancelled here completes its task;
+  - a task completed there marks its reminder done;
+  - a task the owner added to the list becomes a reminder (their own words);
+  - a deletion on either side is unlinked and said, **never recreated** (two places recreating each other's deletions is how a sync loops).
+- **Undo:**
+  - each change in Google is a `remote_changes` row (service `gtasks`); `vesper undo` deletes a task vesper added and reopens one it completed, only if unchanged since (its etag; the owner's own later edit is left alone, tested);
+  - the list stays;
+  - the gate gives every way back, the reminders' own commands included (`confirm.decide` now joins each change's distinct undo sentence; one-change plans read as before).
+- **Links, ids only.** Which task stands for which reminder is kept in `data/google/tasks.json`. A task vesper made says so in its notes ("vesper reminder N"), so lost links are found again, never a second task.
+- **One task for Google Tasks.** "add buy milk to google tasks" is `reminders.create` 1.5.0, which keeps it here and says that "sync google tasks" puts it there. It had reached `reminders.complete` at 0.882; that and `reminders.cancel` 1.1.0 now never take a request that adds.
+
+### 9.6 Drive in the corpus
+
+- **A mirror, then the ordinary index.** `vesper corpus add --drive NAME` finds the folder by its exact name (two of one name is a question), its id, or "My Drive". The folder is copied into `data/corpus/drive/<id>/`, which is added as an ordinary source. Chunking, the egress gate's classification of every chunk, `--local-only`, retrieval and forgetting are the corpus's, unchanged.
+- **What is copied:**
+  - a Doc is exported as Markdown with its embedded pictures left out, a Sheet as an Excel workbook, Slides as PowerPoint;
+  - a file the corpus reads is downloaded as it is (`web.request_bytes`: the token as a header, no redirect, streamed and capped, `TooLarge`);
+  - anything else is left out and counted.
+- **Incremental by `modifiedTime`.** A file gone from Drive is taken out of the mirror. A file keeps its mirror name while it fits, so renaming one of two same-named files never moves the other (found by a test). A file that cannot be fetched keeps its earlier copy.
+- **Never in the way of the local index.** Offline or without the permission, Drive is not read and the reason is said; the files on this machine are indexed as ever.
+- **The mirror is plaintext on this disk**, like the library's copies. `vesper corpus remove --drive` deletes it outright, since recycling it would keep a second plaintext copy.
+
+### 9.7 Measured
+
+The inbox sort on its slice (`vesper eval --mail-triage`, `golden/mail_triage.yaml`: 21 synthetic messages in 3 batches, written before the local model read any; each batch read 3 times; the local Qwen3.5-2B; on battery):
+
+| Prompt and rules | Readings read | Asks found | False asks | Deadlines kept | Newsletters summarised | Dropped | p50, slowest |
+|---|---|---|---|---|---|---|---|
+| `triage-1`, 1 reading each (AC) | 3 of 3 | 7 of 9 | 0 of 6 | 3 of 6 | 4 of 6 | 5 | 9.1 s, 16.1 s |
+| `triage-2` (AC) | 2 of 9 | 5 of 27 | 1 of 18 | 1 of 18 | 4 of 18 | 1 | 20.6 s, 30.3 s |
+| `triage-2`, a bare list of items read (AC) | 9 of 9 | 22 of 27 | 4 of 18 | 8 of 18 | 18 of 18 | 6 | 14.3 s, 15.3 s |
+| **`triage-2` and the ask-form rule, deadlines from the action (used)** | 9 of 9 | 23 of 27 | **0 of 18** | 10 of 18 | 18 of 18 | 8 | 7.5 s, 12.4 s |
+
+- **Found while measuring:**
+  - `triage-1`'s actions were often a bare verb ("review"), which grounding rightly drops;
+  - under `triage-2` the model answered with a bare JSON list, which the first parser could not read (7 of 9);
+  - quiet mails got action items ("View your monthly statement" from "your statement is now available"), now refused by the mail's form;
+  - deadlines were written into the action instead of `due`.
+- **What these numbers are not.** The ask rule was written after reading the model's mistakes on this slice, so its 15 of 15 agreement there is not an independent measure. Twelve fresh mails in `tests/test_mailtriage.py` check it beyond the slice. One deadline ("next Monday") can never be kept as a time by design: the reminders' rules refuse "next <weekday>".
+
+The rest, against recorded services (the tests' fakes; on battery). Google's own round trips come on top: `gcal.*` measured them live on 2026-10-09 at about 450 ms a read and 1.3 s a create.
+
+| What | p50 | p95 |
+|---|---|---|
+| `gcal.free_slots`, a week of 40 events, through the executor with its check | 3.5 ms | 4.8 ms |
+| `gcal.block_focus`: plan, then apply through the journal | 1.2 ms, 1.4 ms | 1.7 ms, 2.0 ms |
+| `tasks.sync_google`, a later sync (4 changes among 50): plan, then apply | 5.9 ms, 17.9 ms | 7.0 ms, 22.9 ms |
+| `tasks.sync_google`, a first sync of 50 reminders: plan, then apply (51 journalled changes) | 4.8 ms, 148 ms | |
+| Drive, a folder of 200 files: the first sync (150 fetched, 50 left out); unchanged | 179 ms; 45.5 ms | |
+| `gmail.unread`, 8 messages, through the executor with its check | 5.0 ms | 6.5 ms |
+| `reminders.from_mail`, 5 action items kept | 16.6 ms | 23.8 ms |
+| The six needs readers, on every request | 0.02 ms | 0.03 ms |
+
+**Routing (golden set v51).**
+
+- **The entries:** 23 dispatch entries (gfs-01..07, gbf-01..04, gtr-01..04, rfm-01..03, gts-01..03, rgt-01..02) and twelve boundaries (neg-273..284). 619 entries in all: routing 94.0%, recall@1 95.0%, refusal 92.2%, 0 wrong. The false dispatch is still only `neg-228`, the owner's question from section 8.
+- **Probes fixed by structure:**
+  - "do I have time for a quick sync on wednesday" (asked at 0.775) and "when could I squeeze in a call tomorrow" (a model's answer at 0.694): the free-time reader and trigger;
+  - "am I free at 4pm on friday" (a tie with `calendar.agenda`): one clock time;
+  - "add buy milk to google tasks" (`reminders.complete` at 0.882) and "any action items in my inbox" (`gmail.search`): the anti-triggers in 9.4 and 9.5.
+- **Replay** of the owner's last 30 days: 0 of 475 decisions change.
+
+### 9.8 Decided
+
+- **The sort is local only, whatever the mail's sensitivity**, stricter than the record's rule ("personal mail to the local model only"), as the recommendation said.
+- **Action items become reminders only when asked**, after the gate: the model's reading is never kept on its own say.
+- **One list, vesper's, kept in step only when asked.** A sync on a schedule would change the owner's Google account unasked, so it is not built; the owner's later decision if wanted.
+- **Focus time is an ordinary busy event.** Google's own `focusTime` event type works only in Workspace accounts.
+- **Not built:**
+  - Gmail labels, archiving or marking read (`gmail.modify`);
+  - drafting a reply from a thread;
+  - Drive change notifications (the index run reads what changed);
+  - sharing anything in Drive.
+
+### 9.9 Tests
+
+- **`tests/test_slots.py` (40):** the free-time and focus words and windows; free slots around what Google counts as busy, all-day events, today from the quarter hour, one moment; private titles never said; the check catching a slot over a busy event; a focus block in the first free slot, journalled and undone; an overlap noted; no room said; an hour by default; the parameters from the words, with "next friday" a question.
+- **`tests/test_mailtriage.py` (50):**
+  - the words;
+  - newsletters by headers;
+  - the fetch: numbered, masked, cut, nothing changed;
+  - grounding: names, the sender vouching for a name only, deadlines, numbers, the ask-form rule on twelve fresh mails;
+  - a bare list of items read;
+  - the whole sort on a fake local server, with **no hosted provider ever asked**, and without the local model nothing read;
+  - a ladder with no local rung refused;
+  - reminders from mail: all, numbered, already kept, forget reaching them;
+  - the trace query on live rows only.
+- **`tests/test_gtasks.py` (18):**
+  - the words;
+  - the first sync, both directions, undo leaving the owner's own edit alone;
+  - lost links found again; deletions unlinked;
+  - the permission refused in words;
+  - through the executor, and the gate giving every way back;
+  - one task for Google Tasks kept as a reminder and said so.
+- **`tests/test_gdrive.py` (8):** a folder found by name or id, never picked; added and removed; the mirror's exports, downloads, unchanged, renamed and gone files, caps and failures; offline and unpermitted said; a Drive folder indexed like any folder, `local_only` kept; the command; ids only in the manifest.
+- **`tests/test_google.py` (+5):** optional scopes asked only when named, kept and refused in words; Google's 403 read by its reason; a download carrying the token as a header, following no redirect, capped.
