@@ -1,0 +1,68 @@
+# project.current — which project the owner is working on, and every project vesper keeps
+# (2026-10-17, feature 7 of the engineer features; documents/engineer-features.md section 7).
+# Read from vesper's own store (memory/projects.py): never a guess, and never the owner's GitHub
+# repositories ("my github projects" is gh.search_repos'). Handler: capabilities/tools/projects.py.
+id: project.current
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Say which project I am working on now, and list the projects I keep
+  needs: [asked]
+  examples:
+    - which project am I on
+    - what is my current project
+    - list my projects
+    - what projects do I have so far
+  anti_examples:
+    - what projects do I have on github
+    - list my github repos
+    - what is a project manager
+    - give me a standup
+    - list my reminders
+  triggers:
+    - regex: '(?i)\b(?:which|what)\s+project\s+(?:am\s+i|are\s+we)\s+(?:on|in|working\s+on|doing)\b'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: project_current_in_request}
+
+output_schema:
+  type: object
+  required: [active, projects, count]
+  properties:
+    said: {type: string, display: paragraph}
+    active: {type: string, display: hidden}
+    projects: {type: array, display: statements}
+    count: {type: integer, display: hidden}
+
+side_effects: FILESYSTEM_READ  # reads vesper's own store only
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL  # nothing leaves the machine
+
+# Measured 2026-10-17 on battery through the Executor, 30 runs: p50 33 ms, p95 42 ms
+# (opening vesper's own store, here and in the check, is most of it; documents/engineer-features.md
+# 7.5).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 33
+  latency_ms_p95: 42
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - projects_hold
+
+smoke_test:
+  skip: it reads only the owner's own projects, which differ on every machine; projects_hold re-reads the store on every run, and tests use scratch stores
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.projects:current
+  sandbox: false  # opens vesper's own store with the trace store's key
+  timeout_s: 30

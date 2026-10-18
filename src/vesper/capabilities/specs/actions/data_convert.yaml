@@ -1,0 +1,83 @@
+# data.convert — a dataset file in another format, a new file beside it: CSV, TSV, JSON Lines,
+# JSON, and Parquet with pyarrow (2026-10-17, feature 8 of the engineer features;
+# documents/engineer-features.md section 8). Every row kept as it was; lists and objects become
+# JSON text in a CSV cell, and the gate says so. Never over a file; through the undo journal.
+# A document (Word, PDF, ...) stays doc.convert's, a spreadsheet xlsx.*'s. Handler:
+# capabilities/actions/datasets.py.
+id: data.convert
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Convert a dataset file between CSV, TSV, JSON Lines, JSON and Parquet
+  needs: [to]
+  mood: instruction
+  examples:
+    - convert D:\data\train.csv to jsonl
+    - turn D:\data\pairs.json into json lines
+    - convert D:\data\train.jsonl to parquet
+    - save D:\data\sales.csv as tsv
+  anti_examples:
+    - convert D:\docs\report.docx to pdf
+    - convert D:\data\sales.csv to xlsx
+    - split D:\data\train.jsonl 90/10
+    - what is the difference between csv and jsonl
+  triggers:
+    # a dataset file toward another dataset format ("change feedback.tsv to csv" was a close call
+    # with doc.convert, 0.825 against 0.789); the words-only needs reader still decides
+    - regex: '(?i)^\s*(?:please\s+)?(?:convert|turn|change|save|export|transform|rewrite)\b.{0,80}?\.(?:csv|tsv|jsonl|ndjson|json|parquet)\b.{0,40}?\b(?:to|into|as)\s+(?:an?\s+)?(?:json\s*lines|jsonlines|jsonl|ndjson|json|parquet|tsv|csv)\b(?!\.)'
+
+input_schema:
+  type: object
+  required: [path, to]
+  properties:
+    path: {type: string, format: file-path, must_exist: true, source: existing_path_in_request}
+    to: {type: string, source: data_format_in_request}
+
+output_schema:
+  type: object
+  properties:
+    said: {type: string, display: paragraph}
+    planned: {type: integer, display: hidden}
+    applied: {type: array, display: changes}
+    skipped: {type: array, display: skipped}
+    journal: {type: string, display: hidden}
+    source: {type: string, display: hidden}
+    rows: {type: integer, display: hidden}
+    to: {type: string, display: hidden}
+
+preconditions:
+  - disk_free_mb: 100
+
+side_effects: FILESYSTEM_WRITE  # one new file beside the one named; the source is never changed
+reversible: true                # vesper undo takes the new file back
+confirmation: CONFIRM
+requires_network: false
+requires_secrets: []
+max_sensitivity: CRITICAL  # nothing leaves the machine
+
+# Measured 2026-10-17 on battery (documents/engineer-features.md 8.6), 50,300 rows (31 MB): to
+# Parquet plan 394 ms + apply 921 ms, to CSV 399 ms + 2.3 s, checks included.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2000
+  latency_ms_p95: 2700
+  runs_local: true
+
+verifier:
+  - changes_are_journalled
+  - changes_took_effect
+  - every_planned_change_applied
+  - conversion_holds
+
+smoke_test:
+  fixture: tests/fixtures/dataset.jsonl
+  params: {path: "{scratch}", to: csv}
+  expect: {planned: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.datasets:convert
+  sandbox: false  # an ACTION needs the real filesystem; reviewed instead (action-safety)
+  timeout_s: 300

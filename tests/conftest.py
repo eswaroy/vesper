@@ -178,11 +178,150 @@ def never_the_owners_alert_setting(monkeypatch, tmp_path):
 
     monkeypatch.setattr(morning, "_google_session", refused)
     monkeypatch.setattr(morning, "_reminder_store", lambda: None)
+    monkeypatch.setattr(morning, "_run_store", lambda: None)
     monkeypatch.setattr(morning, "_briefing_report", lambda since: refused())
     # When a briefing was last given (cli/briefing.py, data/briefing/last.json): the owner's.
     from vesper.cli import briefing
 
     monkeypatch.setattr(briefing, "_state_path", lambda: tmp_path / "briefing" / "last.json")
+
+
+@pytest.fixture(autouse=True)
+def never_the_owners_kaggle(monkeypatch, tmp_path):
+    """The owner's Kaggle sign-in and the runs vesper started there (data/kaggle/) are theirs:
+    a test's run registry and alert switch are scratch, and no test reaches the real vault or
+    Kaggle (a test injects its own vault and recorded answers)."""
+    from vesper.capabilities.tools import kaggle
+    from vesper.memory import kaggleruns
+
+    monkeypatch.setattr(kaggleruns, "default_path", lambda: tmp_path / "kaggle" / "runs.sqlite")
+    monkeypatch.setattr(kaggleruns, "store_key", lambda: None)
+
+    def refused():
+        raise AssertionError("tests never read the owner's Kaggle sign-in: inject a vault")
+
+    monkeypatch.setattr(kaggle, "vault_factory", refused)
+
+
+@pytest.fixture(autouse=True)
+def never_the_owners_research(monkeypatch, tmp_path):
+    """The topics the owner follows and what the radar showed them (data/research/) are theirs:
+    a test's store is scratch, and no test reaches arXiv, Hugging Face or GitHub (a test sets
+    ``research.client_factory`` to recorded answers)."""
+    from vesper.capabilities.tools import research as radar
+    from vesper.memory import research
+
+    monkeypatch.setattr(research, "default_dir", lambda: tmp_path / "research")
+    monkeypatch.setattr(research, "store_key", lambda: None)
+
+    def refused(accept):
+        raise AssertionError("tests never reach the radar's sources: set client_factory")
+
+    monkeypatch.setattr(radar, "client_factory", refused)
+
+
+@pytest.fixture(autouse=True)
+def never_the_owners_projects(monkeypatch, tmp_path):
+    """The owner's projects, the one active and the decisions they logged (data/projects/) are
+    theirs: a test's store is scratch, so no test reads or changes which project is active
+    (GitHub's reads and the key scan take it as their default)."""
+    from vesper.memory import projects
+
+    monkeypatch.setattr(projects, "default_dir", lambda: tmp_path / "projects")
+    monkeypatch.setattr(projects, "store_key", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def never_the_owners_google_extras(monkeypatch, tmp_path):
+    """Deeper Google (feature 9) is the owner's: their Drive mirror and the folders they added
+    (data/corpus/drive/), the links between their reminders and Google Tasks, and the last inbox
+    sort in their trace store. A test sees scratch folders, and one that reaches Drive, Google
+    Tasks or the trace store without its own fake is refused, never answered from the real ones."""
+    from vesper.capabilities.actions import gtasks
+    from vesper.capabilities.tools import gdrive, mailtriage
+
+    def refused():
+        raise RuntimeError("tests never read the owner's Google or trace store: pass a fake")
+
+    monkeypatch.setattr(gdrive, "home_dir", tmp_path / "google-drive")
+    monkeypatch.setattr(gdrive, "session_factory", refused)
+    monkeypatch.setattr(gtasks, "links_file", tmp_path / "google" / "tasks.json")
+    monkeypatch.setattr(gtasks, "session_factory", refused)
+    monkeypatch.setattr(mailtriage, "store_factory", refused)
+
+
+@pytest.fixture(autouse=True)
+def never_the_owners_model_folders(monkeypatch, tmp_path):
+    """The owner's model folders (models/, tools/models/: tokenizers, config.json files) and their
+    GPU are theirs: data.inspect and ml.memory_estimate see an empty scratch folder in a test, and
+    a test that asks about "my GPU" passes its own reader."""
+    from vesper.capabilities.tools import datasets, gpumemory
+
+    monkeypatch.setattr(datasets, "tokenizer_roots", lambda: [tmp_path / "no-models"])
+    monkeypatch.setattr(gpumemory, "model_roots", lambda: [tmp_path / "no-models"])
+
+    def no_gpu():
+        raise AssertionError("tests never read this machine's GPU: set gpumemory.gpu_reader")
+
+    monkeypatch.setattr(gpumemory, "gpu_reader", no_gpu)
+
+
+@pytest.fixture(autouse=True)
+def never_the_owners_evals(monkeypatch, tmp_path):
+    """The owner's eval runs and their apps' answers (data/evals/) are theirs: a test's store is
+    scratch; a test's runs use recorded providers and its own endpoint."""
+    from vesper.memory import appevals
+
+    monkeypatch.setattr(appevals, "default_dir", lambda: tmp_path / "evals")
+    monkeypatch.setattr(appevals, "store_key", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def never_the_owners_mcp(monkeypatch, tmp_path):
+    """The MCP servers the owner registered (data/mcp/servers.json) are theirs: a test's
+    registry is scratch, and the servers a test starts are its own stand-ins."""
+    from vesper.core import mcp
+
+    monkeypatch.setattr(mcp, "default_dir", lambda: tmp_path / "mcp")
+
+
+@pytest.fixture(autouse=True)
+def never_the_owners_github(monkeypatch, tmp_path):
+    """The owner's GitHub token and the CI runs they asked to watch (data/github/) are theirs: a
+    test's store and alert switch are scratch, and no test reaches the real vault or GitHub (a
+    test injects its own vault and recorded answers)."""
+    from vesper.capabilities.tools import github
+    from vesper.memory import ciwatch
+
+    monkeypatch.setattr(ciwatch, "default_dir", lambda: tmp_path / "github")
+    monkeypatch.setattr(ciwatch, "store_key", lambda: None)
+
+    def no_vault():
+        raise AssertionError("tests never read the owner's vault for GitHub: inject one")
+
+    def no_network():
+        raise AssertionError("tests never reach GitHub: set github.client_factory")
+
+    monkeypatch.setattr(github, "vault_factory", no_vault)
+    monkeypatch.setattr(github, "client_factory", no_network)
+
+
+@pytest.fixture(autouse=True)
+def never_the_owners_claude_code(monkeypatch, tmp_path):
+    """No test starts the owner's Claude Code (it spends their plan), reads their record of
+    hand-overs (data/agents/) or makes a copy where theirs are: a test passes a stand-in agent and
+    gets a scratch registry and work folder."""
+    from vesper.capabilities.actions import codeagent
+    from vesper.memory import agentruns
+
+    monkeypatch.setattr(agentruns, "default_dir", lambda: tmp_path / "agents")
+    monkeypatch.setattr(agentruns, "work_root", lambda: tmp_path / "agent-copies")
+    monkeypatch.setattr(agentruns, "store_key", lambda: None)
+
+    def refused(*args, **kwargs):
+        raise AssertionError("tests never start the owner's Claude Code: set codeagent.launch")
+
+    monkeypatch.setattr(codeagent, "launch", refused)
 
 
 @pytest.fixture(autouse=True)
@@ -192,6 +331,33 @@ def never_the_owners_triggers(monkeypatch, tmp_path):
     from vesper.triggers import store
 
     monkeypatch.setattr(store, "default_triggers_dir", lambda: tmp_path / "triggers")
+
+
+@pytest.fixture(autouse=True)
+def never_a_real_docker(monkeypatch, tmp_path):
+    """No test starts a container or asks the owner's Docker anything (2026-10-18, the factory):
+    by default Docker is "not installed"; a test hands a backend its own docker and runner, and
+    the one live test opts in with VESPER_TEST_DOCKER=1. The factory's own folders are scratch."""
+    from vesper.factory import store
+    from vesper.safety.sandbox import docker
+
+    monkeypatch.setattr(docker, "binary", lambda: None)
+    monkeypatch.setattr(store, "default_dir", lambda: tmp_path / "factory")
+    monkeypatch.setattr(store, "store_key", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def never_the_owners_remote_access(monkeypatch, tmp_path):
+    """Whether the owner switched remote access on (data/remote/settings.json) is theirs
+    (2026-10-18, the phone): a test's switch is scratch, and Tailscale is "not installed" here
+    unless a test hands its own stand-in."""
+    from vesper.api import remote
+    from vesper.core import binaries
+
+    monkeypatch.setattr(remote, "default_dir", lambda: tmp_path / "remote")
+    monkeypatch.setitem(
+        binaries.KNOWN_BINARIES, "tailscale", lambda: tmp_path / "no-tailscale" / "tailscale.exe"
+    )
 
 
 @pytest.fixture

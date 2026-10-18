@@ -93,10 +93,14 @@ _SCHEMA = (
     " reversed_at REAL)",
     "CREATE INDEX IF NOT EXISTS idx_remote_trace ON remote_changes(trace_id, id)",
 )
-SERVICE_NAMES = {"gcal": "Google Calendar"}
+SERVICE_NAMES = {"gcal": "Google Calendar", "gtasks": "Google Tasks"}
 # Who takes a remote change back: service -> "module:factory". Each service's deliverable adds
-# its own (gcal, deliverable 4); a service with none here is reported, never guessed at.
-REVERSERS: dict[str, str] = {"gcal": "vesper.capabilities.actions.gcal:reverser"}
+# its own (gcal, deliverable 4; gtasks, 2026-10-17); a service with none here is reported, never
+# guessed at.
+REVERSERS: dict[str, str] = {
+    "gcal": "vesper.capabilities.actions.gcal:reverser",
+    "gtasks": "vesper.capabilities.actions.gtasks:reverser",
+}
 
 
 class Operation(StrEnum):

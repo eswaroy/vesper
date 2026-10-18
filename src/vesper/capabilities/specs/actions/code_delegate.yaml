@@ -1,0 +1,102 @@
+# code.delegate — hand coding work to Claude Code, the owner's own installation (2026-10-16,
+# feature 3 of the engineer features, documents/engineer-features.md). A queued ACTION: the plan
+# (the repository's last commit, the task, a scan for keys) is shown and confirmed, then a worker
+# clones that commit into vesper's own data/agents/<trace id>/repo and runs Claude Code headless
+# there, able to read and edit files only: no shell, no commands, no web, no MCP server, the
+# repository's own settings and hooks not loaded. Its changes are read with git (after checking
+# it did not change the copy's git settings) and kept as a patch; the owner's repository is never
+# touched (code.apply_agent_changes takes them, journalled). Nothing it wrote is run.
+# Handler: capabilities/actions/codeagent.py.
+id: code.delegate
+version: 1.1.0  # 1.1.0 (2026-10-17): "use claude code to ..."
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Hand a coding task in one of my repositories to Claude Code, the coding agent
+  # No mood: "have claude code add retry logic ..." does not read as an instruction to the mood
+  # reader, and coding_task_in_request already needs the agent named and work given to it.
+  needs: [task]
+  examples:
+    - have claude code fix issue 12 in D:\code\vesper
+    - ask claude code to add type hints to the parser in C:\work\app
+    - get the coding agent to write tests for utils.py in D:\code\tool
+    - delegate the readme rewrite to claude code in D:\code\site
+    - tell claude code to refactor the cli module in D:\code\vesper
+  triggers:
+    # The two unmistakable forms: the coding agent named, then work for it.
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:have|ask|get|tell|let)\s+(?:claude\s+code|the\s+coding\s+agent|a\s+coding\s+agent)\s+(?:to\s+)?\w'
+    - regex: '(?i)^\s*(?:please\s+)?(?:delegate|hand\s+off)\s+.+?\s+to\s+(?:claude\s+code|the\s+coding\s+agent|a\s+coding\s+agent)\b'
+    # 1.1.0 (2026-10-17): "use claude code to fix the parser in D:\code\app" had reached nothing
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?use\s+(?:claude\s+code|the\s+coding\s+agent|a\s+coding\s+agent)\s+to\s+\w'
+  anti_examples:
+    - fix issue 12 in my repo
+    - have claude summarize this paper
+    - what did claude code change
+    - apply claude's changes
+    - how do I use claude code
+    - write a function that reverses a list
+
+input_schema:
+  type: object
+  required: [task, folder]
+  properties:
+    task:
+      type: string
+      source: coding_task_in_request  # the work, in the person's words; the folder is not part of it
+    folder:
+      type: string
+      format: dir-path
+      must_exist: true
+      source: existing_path_in_request  # the repository's folder, written out; never guessed
+    asked:
+      type: string
+      default: ""
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    worked: {type: array, display: hidden}
+    skipped: {type: array, display: skipped}
+    agent_run_id: {type: integer, display: hidden}
+    summary: {type: string, display: paragraph}
+    files: {type: array, display: hidden}
+    patch: {type: string}
+    cost_usd: {type: number}
+    turns: {type: integer, display: hidden}
+
+preconditions: []  # the plan checks the folder, the repository, Claude Code and the task
+
+side_effects: FILESYSTEM_WRITE  # a copy in vesper's own folder; the owner's repository is untouched
+reversible: true  # nothing of the owner's changes; the copy is vesper's
+confirmation: CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.codeagent:delegate_egress
+requires_secrets: []
+max_sensitivity: NORMAL
+async_threshold_ms: 0  # always a job: an agent works for minutes; progress, cancel, recovery
+
+# Measured 2026-10-17 on AC (documents/engineer-features.md 3.4), with a stand-in agent: the plan
+# on vesper's own repository (663 tracked files scanned for keys) p50 649 ms; the run's own work
+# (one commit fetched shallow, checked out, the changes read) p50 554 ms for 41 files, 6.6 s for
+# vesper's repository. The real agent's time is added to that and is not measured here (a live
+# run spends the owner's Claude plan): p95 is the time limit, AGENT_TIMEOUT_S.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 6600
+  latency_ms_p95: 1800000
+  runs_local: true
+
+verifier:
+  - every_planned_change_applied
+  - agent_work_recorded
+
+smoke_test:
+  skip: it hands work to the owner's Claude Code, which spends their Claude plan; a smoke run must not (tests/test_codeagent.py covers it with a stand-in agent)
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.codeagent:delegate
+  sandbox: false
+  timeout_s: 2100

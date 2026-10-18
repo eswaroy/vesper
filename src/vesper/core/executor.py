@@ -77,6 +77,7 @@ from vesper.verify import Action, Decision, Verification, next_action, verify
 from vesper.verify.policy import MAX_REPAIRS
 
 PRECONDITION_ERROR = "PreconditionError"  # the class name the sandbox reports
+MADE_PACKAGE = "vesper.capabilities.made."  # tools the factory wrote and the owner approved
 _PREVIEW_CHARS = 500
 
 
@@ -452,6 +453,18 @@ class Executor:
                     clean=params,
                 )
             models = replace(models, ladder=seeing)
+        if getattr(handler, "local_only", False):
+            # Only the rung on this machine is asked (2026-10-17, model.triage_mail: the owner's
+            # mail is read by the local model alone, whatever its sensitivity); without one,
+            # nothing is read, never a hosted rung instead.
+            here = [p for p in models.ladder if getattr(p, "tier", None) is Tier.LOCAL]
+            if not here:
+                return finish(
+                    ExecutionStatus.REFUSED,
+                    f"{spec.id} reads only with the model on this machine, and none is configured",
+                    clean=params,
+                )
+            models = replace(models, ladder=here)
         call = models.complete(handler.messages(params), check, max_tokens=handler.max_tokens)
         if call.result is None:
             return finish(
@@ -680,6 +693,9 @@ class Executor:
             output_dir=directory,
             limits=ResourceLimits(timeout_s=handler.timeout_s),
             should_stop=should_stop,
+            # Code the factory wrote stays under its guard after the owner approved it: its
+            # run folder only, no network, no programs (factory/, 2026-10-18).
+            confine_writes=handler.module.startswith(MADE_PACKAGE),
         )
         try:
             result = run_in_sandbox(request, self.backends)

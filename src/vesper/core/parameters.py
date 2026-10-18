@@ -203,6 +203,18 @@ def named_in_request(
         from vesper.core import browserwords
 
         return browserwords.site(text) is not None
+    if source == "coding_task_in_request":  # code.delegate: work for a named coding agent
+        from vesper.core import agentwords
+
+        return agentwords.task(text) is not None
+    if source in RESEARCH_VALUES:  # research.follow/.unfollow: papers, research or releases
+        return _research_value(source, text) is not None
+    if source in MCP_VALUES:  # mcp.call: a registered server's tool, named with "mcp"
+        return MCP_VALUES[source](text) is not None
+    if source in PROJECT_VALUES:  # project.switch/.log_decision: a project or a decision named
+        return _project_value(source, text) is not None
+    if source in DATA_VALUES:  # data.convert, hf.dataset_info: a format, a dataset named
+        return _data_value(source, text) is not None
     if source == "browser_query_in_request":  # browser.search: a search in the browser
         from vesper.core import browserwords
 
@@ -325,6 +337,90 @@ def _value_for(
 
     if source in BROWSER_SOURCES:
         return _browser_value(source, name, text)
+
+    if source == "coding_task_in_request":
+        from vesper.core import agentwords
+
+        found = agentwords.task(text)
+        if found is None:
+            return None, "", f"the request names no coding agent and no work for it ({name})"
+        return found, f"{name}: {found!r}", ""
+
+    if source in RESEARCH_VALUES:
+        found = _research_value(source, text)
+        if found is None:
+            if source == "newest_in_request":  # most relevant first, as before 1.2.0
+                return None, "", ""
+            return None, "", RESEARCH_VALUES[source].format(name=name)
+        return found, f"{name}: {found!r}", ""
+
+    if source in GITHUB_VALUES:  # optional: nothing said is every branch, the latest release
+        found = GITHUB_VALUES[source](text)
+        return (found, f"{name}: {found!r}", "") if found else (None, "", "")
+
+    if source in MCP_VALUES:  # mcp.call: the server, the tool and the words, said together
+        found = MCP_VALUES[source](text)
+        if found is None:
+            if source == "mcp_text_in_request":
+                return None, "", ""
+            return None, "", f"the request names no MCP server's tool ({name})"
+        return found, f"{name}: {found!r}", ""
+
+    if source == "search_folder_in_request":  # fs.search 1.1.0: also "in my project"
+        found = _value_for(name, prop, "folder_in_request", text, cwd, paths, formats, focus=focus)
+        scope = None if found[0] is not None or found[2].startswith(AMBIGUOUS) else (
+            _search_scope(text))  # fmt: skip
+        return found if scope is None else _project_folder(name, scope)
+
+    if source in DATA_VALUES:  # the toolbox: a format, a dataset, a model's size, a card ...
+        found = _data_value(source, text)
+        if found is None:
+            unsaid = DATA_VALUES[source][1]
+            return None, "", unsaid.format(name=name) if unsaid else ""
+        return found, f"{name}: {found!r}", ""
+
+    if source == "google_tasks_named_in_request":  # reminders.create 1.5.0: Google Tasks named
+        from vesper.core import taskwords
+
+        named = taskwords.names_google_tasks(text)
+        return (True, f"{name}: True", "") if named else (None, "", "")
+
+    if source == "triage_items_in_request":  # reminders.from_mail: the numbers said, else all
+        from vesper.core import triagewords
+
+        numbered = triagewords.items(text)
+        return (numbered, f"{name}: {numbered!r}", "") if numbered else (None, "", "")
+
+    if source in SLOT_VALUES:  # gcal.free_slots/.block_focus: the days, hours and length said
+        found, problem = _slot_value(source, text)
+        if problem:  # "next friday", "at 3": two readings, so a question, never today instead
+            return None, "", f"{AMBIGUOUS} way to read the time ({name}): {problem}"
+        return (found, f"{name}: {found!r}", "") if found is not None else (None, "", "")
+
+    if source == "eval_name_in_request":  # evals.results: optional, else the latest run's
+        from vesper.core import evalwords
+
+        named = evalwords.eval_name(text)
+        return (named, f"{name}: {named!r}", "") if named else (None, "", "")
+
+    if source in PROJECT_VALUES:  # project.*: a project, a decision, a topic, as the words say
+        found = _project_value(source, text)
+        if found is None:
+            unsaid = PROJECT_VALUES[source]
+            return None, "", unsaid.format(name=name) if unsaid else ""
+        return found, f"{name}: {found!r}", ""
+
+    if source == "accelerator_in_request":
+        from vesper.core import kagglewords
+
+        found = kagglewords.accelerator(text)
+        return found, f"{name}: {found}", ""
+
+    if source == "kaggle_run_name_in_request":
+        from vesper.core import kagglewords
+
+        found = kagglewords.run_name(text)
+        return found, (f"{name}: {found!r}" if found else ""), ""
 
     if source == "post_in_request":
         return _post_text(name, text)
@@ -689,6 +785,12 @@ _WISHES_ASKED = re.compile(
 )
 
 
+def _factory_asked(text: str) -> str | None:
+    from vesper.core.factorywords import proposals_asked
+
+    return proposals_asked(text)
+
+
 def _wishes_asked(text: str) -> str | None:
     found = _WISHES_ASKED.search(text)
     return found.group(0).strip() if found else None
@@ -733,6 +835,259 @@ def _page_asked(text: str) -> str | None:
     return browserwords.page(text)
 
 
+# ------------------------------------------------ coding agents (2026-10-16, core/agentwords.py)
+def _agent_result_asked(text: str) -> str | None:
+    from vesper.core import agentwords
+
+    return agentwords.result_asked(text)
+
+
+def _agent_apply_asked(text: str) -> str | None:
+    from vesper.core import agentwords
+
+    return agentwords.apply_asked(text)
+
+
+# ------------------------------------------------ the research radar (2026-10-17)
+# A value source -> what is said when the words hold none ({name}: the parameter).
+RESEARCH_VALUES = {
+    "follow_in_request": "the request does not say which papers or releases to follow ({name})",
+    "unfollow_in_request": "the request does not say what to stop following ({name})",
+    "newest_in_request": "",
+}
+
+
+def _research_value(source: str, text: str) -> str | None:
+    from vesper.core import researchwords
+
+    if source == "follow_in_request":
+        return researchwords.follow(text)
+    if source == "unfollow_in_request":
+        return researchwords.unfollow(text)
+    return researchwords.newest(text)
+
+
+def _research_asked(text: str) -> str | None:
+    from vesper.core import researchwords
+
+    return researchwords.digest_asked(text)
+
+
+def _research_topics_asked(text: str) -> str | None:
+    from vesper.core import researchwords
+
+    return researchwords.topics_asked(text)
+
+
+# ------------------------------------------------ GitHub (2026-10-17, core/ghwords.py)
+def _gh(reader: str) -> Any:
+    def read(text: str) -> str | None:
+        from vesper.core import ghwords
+
+        return getattr(ghwords, reader)(text)
+
+    return read
+
+
+# Optional values: the branch said, the release's version, which pull requests.
+GITHUB_VALUES = {
+    "branch_in_request": _gh("branch"),
+    "tag_in_request": _gh("tag"),
+    "pr_scope_in_request": _gh("pr_scope"),
+}
+
+
+# ------------------------------------------------ MCP (2026-10-17, core/mcpwords.py)
+def _mcp_part(part: str) -> Any:
+    def read(text: str) -> str | None:
+        from vesper.core import mcpwords
+
+        found = mcpwords.call(text)
+        return getattr(found, part) if found is not None else None
+
+    return read
+
+
+MCP_VALUES = {
+    "mcp_server_in_request": _mcp_part("server"),
+    "mcp_tool_in_request": _mcp_part("tool"),
+    "mcp_text_in_request": _mcp_part("text"),
+}
+
+
+# ------------------------------------------------ projects (2026-10-17, core/projectwords.py)
+# A value source -> what is said when the words hold none; "" is optional: nothing said is the
+# active project, or every decision.
+PROJECT_VALUES = {
+    "project_name_in_request": "the request does not name the project to work on ({name})",
+    "decision_in_request": "the request does not say the decision to log ({name})",
+    "decision_project_in_request": "",
+    "project_ref_in_request": "",
+    "decisions_about_in_request": "",
+}
+
+
+def _project_value(source: str, text: str) -> str | None:
+    from vesper.core import projectwords
+
+    if source == "project_name_in_request":
+        return projectwords.switch(text)
+    if source in ("decision_in_request", "decision_project_in_request"):
+        found = projectwords.decision(text)
+        if found is None:
+            return None
+        return found[0] if source == "decision_in_request" else found[1]
+    if source == "project_ref_in_request":
+        return projectwords.project_ref(text)
+    return projectwords.about(text)
+
+
+def _search_scope(text: str) -> str | None:
+    from vesper.core import projectwords
+
+    return projectwords.search_scope(text)
+
+
+def _project_folder(name: str, scope: str) -> tuple[Any, str, str]:
+    """The folder of the project a search is scoped to ("" is the active one), from vesper's own
+    store; a question when there is no such project. Only fs.search reads it: never an ACTION."""
+    from vesper.memory import projects
+
+    store = projects.open_if_any(key=projects.store_key())
+    found = None
+    if store is not None:
+        with store:
+            found = store.find(scope) if scope else store.active()
+    if found is None:
+        if scope:
+            return None, "", f"vesper has no project called {scope} ({name})"
+        return None, "", f'no project is active: "switch to the <name> project" first ({name})'
+    return found.root, f"{name}: the {found.name} project ({found.root})", ""
+
+
+# --------------------------------------- datasets and models (2026-10-17, core/datawords.py)
+# A value source -> (its reader in core/datawords, what is said when the words hold none; ""
+# is optional: the spec's default stands).
+DATA_VALUES = {
+    "data_format_in_request": ("convert_to", "the request does not say the dataset format to "
+                                             "convert to ({name})"),
+    "hf_dataset_in_request": ("hf_dataset", "the request names no Hugging Face dataset as "
+                                            "owner/name with the word dataset ({name})"),
+    "split_ratios_in_request": ("split_ratios", ""),
+    "tokenizer_in_request": ("tokenizer", ""),
+    "model_size_in_request": ("model_words", "the request does not say the model's size, like "
+                                             "8b ({name})"),
+    "train_method_in_request": ("method", ""),
+    "precision_in_request": ("precision", ""),
+    "gpu_in_request": ("gpu", ""),
+    "context_tokens_in_request": ("tokens", ""),
+    "batch_in_request": ("batch", ""),
+}  # fmt: skip
+
+
+def _data_value(source: str, text: str) -> Any:
+    from vesper.core import datawords
+
+    return getattr(datawords, DATA_VALUES[source][0])(text) or None
+
+
+def _data_asked(reader: str) -> Any:
+    def read(text: str) -> str | None:
+        from vesper.core import datawords
+
+        return getattr(datawords, reader)(text)
+
+    return read
+
+
+# --------------------------------- free time and focus time (2026-10-17, core/slotwords.py)
+SLOT_VALUES = frozenset({
+    "time_window_in_request", "slot_minutes_in_request", "focus_minutes_in_request",
+    "free_at_in_request", "focus_start_in_request", "focus_title_in_request",
+})  # fmt: skip
+
+
+def _slot_asked(reader: str) -> Any:
+    def read(text: str) -> str | None:
+        from vesper.core import slotwords
+
+        return getattr(slotwords, reader)(text)
+
+    return read
+
+
+def _slot_value(source: str, text: str) -> tuple[Any, str]:
+    """(the value, or None for the default; a problem that makes vesper ask, or "")."""
+    from vesper.core import slotwords
+    from vesper.core.eventwords import now
+    from vesper.memory.reminders import read_due
+
+    moment = now()
+    if source == "time_window_in_request":
+        window = slotwords.window(text, moment)
+        if window.notes:  # "next friday", "at 3": named, never guessed
+            return None, "; ".join(window.notes)
+        return window.as_param(), ""
+    if source in ("slot_minutes_in_request", "focus_minutes_in_request"):
+        return slotwords.minutes(text, 0) or None, ""
+    if source == "free_at_in_request":
+        found = slotwords.at_time(text, moment)
+        return (found.isoformat(timespec="minutes") if found else None), ""
+    if source == "focus_start_in_request":
+        due = read_due(text, moment).due
+        return (due.at.isoformat(timespec="minutes") if due and due.has_time else None), ""
+    return slotwords.focus_title(text), ""  # focus_title_in_request
+
+
+def _triage_asked(reader: str) -> Any:
+    def read(text: str) -> str | None:
+        from vesper.core import triagewords
+
+        return getattr(triagewords, reader)(text)
+
+    return read
+
+
+def _tasks_sync_asked(text: str) -> str | None:
+    from vesper.core import taskwords
+
+    return taskwords.sync_asked(text)
+
+
+def _evals_asked(text: str) -> str | None:
+    from vesper.core import evalwords
+
+    return evalwords.results_asked(text)
+
+
+def _project_asked(reader: str) -> Any:
+    def read(text: str) -> str | None:
+        from vesper.core import projectwords
+
+        return getattr(projectwords, reader)(text)
+
+    return read
+
+
+# ------------------------------------------------ Kaggle (2026-10-16, core/kagglewords.py)
+def _kaggle_run_asked(text: str) -> str | None:
+    from vesper.core import kagglewords
+
+    return kagglewords.run_asked(text)
+
+
+def _kaggle_status_asked(text: str) -> str | None:
+    from vesper.core import kagglewords
+
+    return kagglewords.status_asked(text)
+
+
+def _kaggle_quota_asked(text: str) -> str | None:
+    from vesper.core import kagglewords
+
+    return kagglewords.quota_asked(text)
+
+
 # ------------------------------------------------ the browser (2026-10-16, core/browserwords.py)
 BROWSER_SOURCES = frozenset({
     "site_in_request", "browser_query_in_request", "search_engine_in_request",
@@ -765,9 +1120,46 @@ _ASKED_READERS = {
     "own_models_in_request": _own_models,  # models.list: vesper's own models, not a model to pick
     "briefing_in_request": _briefing_asked,  # briefing.give: what happened while away
     "wishes_in_request": _wishes_asked,  # gaps.list: the wish list, not the person's own lists
+    "factory_in_request": _factory_asked,  # factory.proposals: what the factory holds
     "trigger_words_in_request": _trigger_words,  # triggers.list: says trigger or automation
     "reminder_words_in_request": _reminder_words,  # reminders.list: says reminder, task or to-do
     "page_in_request": _page_asked,  # browser.read_page: the page open in the browser
+    "kaggle_run_in_request": _kaggle_run_asked,  # kaggle.run: start work on Kaggle
+    "kaggle_status_in_request": _kaggle_status_asked,  # kaggle.status: how a run is doing
+    "kaggle_quota_in_request": _kaggle_quota_asked,  # kaggle.quota: the GPU time left
+    "agent_result_in_request": _agent_result_asked,  # code.agent_result: what the agent did
+    "agent_apply_in_request": _agent_apply_asked,  # code.apply_agent_changes: take its work
+    "research_asked_in_request": _research_asked,  # research.digest: what is new, followed
+    "research_topics_in_request": _research_topics_asked,  # research.topics: what is followed
+    "ci_in_request": _gh("ci_asked"),  # gh.ci_status: how CI is doing
+    "ci_watch_in_request": _gh("ci_watch_asked"),  # gh.ci_watch: told when a run ends
+    "prs_in_request": _gh("prs_asked"),  # gh.pull_requests: a listing, never "open a PR"
+    "notes_in_request": _gh("notes_asked"),  # gh.release_notes: never notes to be written
+    "scan_in_request": _gh("scan_asked"),  # repo.secrets_scan: keys committed in a repository
+    # project.decisions: the decisions kept, never "what decisions should I make"
+    "project_decisions_in_request": _project_asked("decisions_asked"),
+    # project.standup: one asked for, never "what is a standup meeting" or "standup comedy"
+    "standup_in_request": _project_asked("standup_asked"),
+    # project.current: which project is active, the projects kept; never GitHub's
+    "project_current_in_request": _project_asked("current_asked"),
+    # evals.results: how the owner's eval run went; never "evaluate 12 times 7"
+    "evals_asked_in_request": _evals_asked,
+    # data.inspect: a dataset file named and asked about; never "convert" or "split" it
+    "dataset_question_in_request": _data_asked("inspect_asked"),
+    # data.split: "split" and a dataset file named; never "split the bill"
+    "split_in_request": _data_asked("split_asked"),
+    # ml.memory_estimate: a size or a card, and fit, run, train or memory words
+    "memory_question_in_request": _data_asked("memory_asked"),
+    # gcal.free_slots: when the owner is free; never "my free time" or a product's availability
+    "free_time_in_request": _slot_asked("free_asked"),
+    # gcal.block_focus: focus time or deep work, blocked; never "block this number"
+    "focus_in_request": _slot_asked("focus_asked"),
+    # gmail.triage: sorting the inbox or its action items; never files or a search
+    "triage_in_request": _triage_asked("triage_asked"),
+    # reminders.from_mail: the last triage's action items as reminders; never "remind me to ..."
+    "from_mail_in_request": _triage_asked("from_mail_asked"),
+    # tasks.sync_google: the reminders kept in step with Google Tasks; never one task to add
+    "tasks_sync_in_request": _tasks_sync_asked,
 }
 
 
@@ -1226,10 +1618,13 @@ _TERM_MARKER = re.compile(
     r"|titled|for)\s+",
     re.IGNORECASE,
 )
-# Where a term ends: "... in my downloads", "... in C:\\docs", or the end of the request.
+# Where a term ends: "... in my downloads", "... in C:\\docs", "... in the atlas project"
+# (fs.search 1.1.0), or the end of the request.
 _TERM_END = re.compile(
-    r"\s+(?:in|inside|under|within|from)\s+(?:(?:my|the|this|that)\s+)?(?:[\w-]+\s+){0,2}?"
-    r"(?:folder|folders|downloads|desktop|documents|pictures|music|videos|files|directory|drive)\b"
+    r"\s+(?:in|inside|under|within|from|across)\s+(?:(?:my|the|this|that|our)\s+)?(?:[\w-]+\s+)"
+    r"{0,2}?(?:folder|folders|downloads|desktop|documents|pictures|music|videos|files|directory"
+    r"|drive|project)\b"
+    r"|\s+(?:in|inside|within|across)\s+project\s+\w"
     r"|\s+(?:in|inside|under|within|from)\s+[A-Za-z]:[\\/]"
     r"|[?.!]*\s*$",
     re.IGNORECASE,
@@ -1302,8 +1697,13 @@ _QUERY_TAIL = re.compile(
     r"|(?:please|for\s+me)\b.*)$|[?.!]+\s*$",
     re.IGNORECASE | re.DOTALL,
 )
+# "the newest papers on X" (2026-10-17): how recent is arxiv.search's order (newest_in_request),
+# never the query; "new" only before the kind of thing, so "new york" stays a query.
 _QUERY_FILLER = re.compile(
-    rf"^(?:(?:the|a|an|some|any|good|popular|best|top|{_PLATFORM})\s+)+", re.IGNORECASE
+    rf"^(?:(?:the|a|an|some|any|good|popular|best|top|latest|newest|recent|most\s+recent"
+    rf"|{_PLATFORM})\s+|new\s+(?=(?:papers?|preprints?|research|work|articles?|models?|repos?"
+    r"|repositories|datasets?|libraries)\b))+",
+    re.IGNORECASE,
 )
 
 

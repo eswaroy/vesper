@@ -53,10 +53,24 @@ STRATA: tuple[tuple[str, int], ...] = (
 )
 # Where a person types or speaks a request (`ui`, `ui_voice`: the local web page, 2026-10-04).
 # Read only when a slice is drawn, which happens once: an existing slice is never redrawn.
-PERSON = ("cli", "shell", "voice", "hotkey", "ui", "ui_voice")
+PERSON = ("cli", "shell", "voice", "hotkey", "ui", "ui_voice", "ui_remote")
 _SOURCES = {"cli": "typed", "shell": "typed", "hotkey": "typed", "voice": "spoken",
-            "ui": "typed", "ui_voice": "spoken"}  # fmt: skip
-OWN_COMMANDS = frozenset({"vesper.undo", "corpus.index", "conversations.index", "google.auth"})
+            "ui": "typed", "ui_voice": "spoken", "ui_remote": "typed"}  # fmt: skip
+OWN_COMMANDS = frozenset(
+    {
+        "vesper.undo",
+        "corpus.index",
+        "conversations.index",
+        "google.auth",
+        "evals.run",
+        "factory.propose",
+        "factory.approve",
+        "factory.rollback",
+        "remote.on",
+        "remote.off",
+        "remote.pair",
+    }
+)
 SKIP = "skip"
 FORGOTTEN = "forgotten"  # what `vesper forget` leaves in place of an entry (safety/retention.py)
 SHOWN_CHARS = 700  # a pasted traceback is judged by its start

@@ -96,7 +96,8 @@ def test_feedback_counts_re_asks_ratings_the_gate_and_false_hits():
     ]
     fb = metrics.build(rows, today=TODAY).feedback
     assert fb["re_asked"] == {"model_answers": 3, "re_asked": 1, "rate": 0.3333}
-    assert fb["explicit"] == {"rated": 2, "good": 1, "bad": 1, "of_requests": 5}
+    assert fb["explicit"] == {"rated": 2, "good": 1, "bad": 1, "of_requests": 5,
+                              "via": {"unrecorded": 2}}  # fmt: skip
     assert fb["cache"] == {"hits": 1, "false_hits": 1}
     assert fb["gate"] == {
         "asked": 2,
@@ -161,6 +162,43 @@ def test_a_model_call_anywhere_in_the_tree_counts_and_a_shadow_never_does(store)
     assert metrics.kind(rows[ids["assisted"]]) == "assisted"
     assert metrics.kind(rows[ids["tool"]]) == "tool"
     assert metrics.undo_counts(conn) == {"fs.organise": (1, 1)}
+
+
+def test_ratings_say_their_channel_and_shadows_are_counted_against_their_draws(tmp_path):
+    """Feature 11 (2026-10-18): how each rating was given, and shadow runs written against the
+    answers sampled for one (a sample whose shadow never wrote its row still counts)."""
+    from vesper.core import feedback
+
+    path = tmp_path / "traces.sqlite"
+
+    def answer(sampled):
+        return TraceRecord(entry_point="ui", raw_text="what is a heap", outcome="answered",
+                           route="model", tier="hosted", executed="gemini/flash",
+                           decision_detail={"shadow": {"rate": 0.05, "rung_above": "groq/oss",
+                                                       "sampled": sampled}})  # fmt: skip
+
+    shadowed, lost, unsampled = answer(True), answer(True), answer(False)
+    tool = TraceRecord(entry_point="ui", raw_text="convert a.pdf", outcome="executed",
+                       route="tool", executed="doc.convert@1", tier="tool")  # fmt: skip
+    shadow = TraceRecord(entry_point="ui", parent_id=shadowed.id, is_shadow=True,
+                         executed="groq/oss", tier="hosted")  # fmt: skip
+    with TraceWriter(path, redactor=Redactor()) as writer:
+        for record in (shadowed, lost, unsampled, tool, shadow):
+            writer.submit(record)
+        writer.flush()
+        feedback.rate(writer, tool.id, 1, "key")
+        feedback.rate(writer, shadowed.id, -1, "voice")
+        writer.flush()
+    conn = db.connect(path, read_only=True)
+    try:
+        report = metrics.build(metrics.load(conn), today=TODAY)
+    finally:
+        conn.close()
+    assert report.feedback["explicit"]["via"] == {"key": 1, "voice": 1}
+    assert report.feedback["shadows"] == {"written": 1, "drawn": 3, "sampled": 2}
+    text = metrics.format_report(report)
+    assert "(1 good, 1 bad): by key 1, voice 1" in text
+    assert "1 written; 2 of 3 answers sampled since the draw is recorded" in text
 
 
 def test_the_loader_reads_no_words(store):

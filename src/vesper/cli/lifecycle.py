@@ -116,7 +116,10 @@ def _purge(args: argparse.Namespace) -> int:
         print("A retention period counts from when a request was made; for imported history,")
         print("that is the original conversation, not the import.")
         print("They go from the store and from every snapshot. This cannot be undone.")
-    print("Run folders older than 90 days and snapshots older than 14 go to the Recycle Bin.")
+    print(
+        "Run folders and coding agents' copies older than 90 days, and snapshots older than "
+        "14, go to the Recycle Bin."
+    )
     if args.dry_run:
         return 0
     if not _ask("Purge now?", args):
@@ -127,6 +130,7 @@ def _purge(args: argparse.Namespace) -> int:
         take_snapshot=lambda: snapshot(places["store"], places["backups"], "before-purge", key),
         facts_path=facts_store_path(), conversations_path=conversations_path(),
         reminders_path=reminders_store_path(), drafts_path=drafts_store_path(),
+        derived=derived_stores(), agents_root=_agents_root(),
     )  # fmt: skip
     print(f"Purged {report.requests} request(s), {report.rows} row(s).")
     if report.facts:
@@ -135,6 +139,7 @@ def _purge(args: argparse.Namespace) -> int:
         print(f"  reminders they made: {report.reminders}")
     if report.drafts:
         print(f"  mail drafts they kept: {report.drafts}")
+    _print_derived(report.derived)
     if report.conversation_chunks:
         print(
             f"  their turns in the past-conversations index: {report.conversation_chunks} chunk(s)"
@@ -144,6 +149,26 @@ def _purge(args: argparse.Namespace) -> int:
     print(f"  run folders pruned: {len(report.runs)}; snapshots pruned: "
           f"{len(report.snapshots_pruned)}")  # fmt: skip
     return 0
+
+
+def _agents_root():
+    from vesper.memory.agentruns import work_root
+
+    return work_root()
+
+
+def derived_stores() -> list:
+    from vesper.safety.derived import stores
+
+    return stores()
+
+
+def _print_derived(derived: dict) -> None:
+    for name, removed in derived.items():
+        if removed < 0:
+            print(f"  {name}: could not be read; nothing removed there")
+        else:
+            print(f"  {name}: {removed}")
 
 
 # ------------------------------------------------------------------ forget
@@ -192,6 +217,7 @@ def _forget(args: argparse.Namespace) -> int:
                 corpus_path=corpus_store_path(), library_root=library_dir(),
                 facts_path=facts_path(), conversations_path=conversations_path(),
                 reminders_path=reminders_path(), drafts_path=drafts_path(),
+                derived=derived_stores(),
             )  # fmt: skip
     except RetentionError as error:
         print(f"Nothing was forgotten: {error}")
@@ -207,6 +233,7 @@ def _forget(args: argparse.Namespace) -> int:
         print(f"  the reminder it made: {report.reminders}")
     if report.drafts:
         print(f"  the mail draft it kept: {report.drafts}")
+    _print_derived(report.derived)
     for name, rows in report.snapshot_rows.items():
         print(f"  from snapshot {name}: {rows} row(s)")
     for path, removed in report.private_mentions.items():

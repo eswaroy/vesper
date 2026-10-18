@@ -1,0 +1,42 @@
+# The capability factory's generation slice (2026-10-18, feature 10 of
+# documents/engineer-features.md), written before any model wrote a tool for it. Five needs a
+# person might ask for in three separate conversations, each a tool the factory may write (it
+# reads a file and computes; no network, nothing changed), with the files they name. Run by
+# `vesper eval --factory-live`: the free hosted models write each tool from the requests (the
+# words only: the files never leave), vesper scans it, and the Docker sandbox validates it with
+# its own tests, the mutation gate and these requests run on these files. Synthetic; nothing of
+# the owner's is read or sent.
+version: 1
+
+files:
+  essay.txt: "The quick brown fox jumps over the lazy dog. It was a bright, cold day in April."
+  chapter3.txt: "Call me Ishmael. Some years ago, never mind how long precisely, I went to sea."
+  draft.txt: "First draft: three short sentences. Nothing more. The end."
+  server.log: "start\nready\nrequest 1\nrequest 2\nstop\n"
+  data.csv: "name,count\nalpha,1\nbeta,2\ngamma,3\n"
+  notes.txt: "buy milk\ncall the plumber\n\nfinish the report\n"
+  config.json: '{"name": "vesper", "debug": false, "retries": 3}'
+  settings.json: '{"theme": "dark", "fonts": ["mono", "serif"]}'
+  data.json: '[1, 2, 3, {"nested": true}]'
+  article.txt: "Reading takes time. A page of plain prose holds about three hundred words, and most people read two to three hundred words a minute, so a page is a minute or so of reading. Longer articles take longer: ten pages is ten minutes, give or take, depending on the reader and the text. Dense technical writing is slower; dialogue is quicker."
+  chapter1.md: "# Chapter one\n\nIt was the best of times, it was the worst of times, it was the age of wisdom, it was the age of foolishness.\n"
+  installer.bin: "not really an installer, just bytes to hash"
+  backup.dat: "backup contents, version 7"
+  archive.dat: "an archive stand-in"
+
+groups:
+  - id: words
+    requests: ["count the words in essay.txt", "word count for chapter3.txt please",
+               "count the words in draft.txt"]
+  - id: lines
+    requests: ["count the lines in server.log", "give me the line count of data.csv",
+               "count how many lines notes.txt has"]
+  - id: json_check
+    requests: ["check that config.json is valid json", "validate the json in settings.json",
+               "make sure data.json parses as json"]
+  - id: reading_time
+    requests: ["estimate the reading time of article.txt", "work out the reading time for chapter1.md",
+               "give me the reading time of essay.txt"]
+  - id: checksum
+    requests: ["compute the sha256 of installer.bin", "give me the sha256 checksum of backup.dat",
+               "hash archive.dat with sha256"]

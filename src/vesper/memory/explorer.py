@@ -501,6 +501,16 @@ class _Explainer:
         if plan.get("order"):
             explored = " (explored)" if plan.get("explored") else ""
             self.line("model order", " > ".join(plan["order"]) + explored)
+        shadow = (row.get("decision_detail") or {}).get("shadow")
+        if isinstance(shadow, dict):  # the shadow sample, drawn before the row was written
+            rate = f"{float(shadow.get('rate') or 0) * 100:g}%"
+            if not shadow.get("rung_above"):
+                said = f"none: no rung above the one that answered (rate {rate})"
+            elif shadow.get("sampled"):
+                said = f"sampled at {rate}: {shadow['rung_above']} asked too"
+            else:
+                said = f"not sampled (rate {rate})"
+            self.line("shadow", said)
         for child in self.children:
             self._child(child, depth=1)
 
@@ -569,9 +579,13 @@ class _Explainer:
             return
         self.heading("FEEDBACK AND UNDO")
         if rating is not None:
-            self.line("rating", {1: "good", -1: "bad", 0: "neutral"}.get(rating, str(rating)))
+            verdict = {1: "good", -1: "bad", 0: "neutral"}.get(rating, str(rating))
+            via = f", by {signals['rated_via']}" if signals.get("rated_via") else ""
+            self.line("rating", verdict + via)
         if signals:
-            shown = {k: v for k, v in signals.items() if k != "compare"}
+            # compare has its own line, the channel is on the rating's; its time is for training
+            rating_only = ("compare", "rated_via", "rated_at")
+            shown = {k: v for k, v in signals.items() if k not in rating_only}
             if shown:
                 self.line("signals", json.dumps(shown, sort_keys=True))
             if "compare" in signals:

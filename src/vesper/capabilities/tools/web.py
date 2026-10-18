@@ -178,6 +178,10 @@ def _addresses(host: str, port: int) -> list[str]:
 
 
 # ------------------------------------------------------------------ fetching
+class TooLarge(PreconditionError):
+    """The answer was larger than the caller's cap (a caller may then ask for less)."""
+
+
 @dataclass(frozen=True, slots=True)
 class Fetched:
     url: str  # after redirects
@@ -230,7 +234,7 @@ def _download(client, url: str, resolve, check_type, max_bytes: int, what: str) 
                 )
             content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
             check_type(content_type, current)
-            too_large = PreconditionError(
+            too_large = TooLarge(
                 f"the {what} at {_host(current)} is larger than {max_bytes // (1024 * 1024)} MB"
             )
             declared = response.headers.get("content-length")
@@ -295,8 +299,8 @@ class ServiceRefused(CapabilityError):
     ``NOT_FOUND``) let the caller tell an expired sign-in from a gone resource; the service's
     own prose is never kept, since it can echo what was sent."""
 
-    def __init__(self, host: str, status: int, code: str = "") -> None:
-        self.status, self.code = status, code
+    def __init__(self, host: str, status: int, code: str = "", reason: str = "") -> None:
+        self.status, self.code, self.reason = status, code, reason
         super().__init__(f"{host} answered {status}" + (f": {code}" if code else ""))
 
 
@@ -305,13 +309,25 @@ _CODE = re.compile(r"[A-Za-z_]{1,40}")
 
 def _refusal(host: str, status: int, answer: Any) -> ServiceRefused:
     error = answer.get("error") if isinstance(answer, dict) else None
+    reason = ""
     if isinstance(error, dict):  # Google's APIs: {"error": {"code": 404, "status": "NOT_FOUND"}}
+        # Google's machine reason, when it gives one (2026-10-17): a 403 for a scope the sign-in
+        # lacks (ACCESS_TOKEN_SCOPE_INSUFFICIENT) reads apart from an API not switched on in the
+        # owner's project (SERVICE_DISABLED). A short code, never the service's prose.
+        details = [d for d in error.get("details") or [] if isinstance(d, dict)]
+        listed = [e for e in error.get("errors") or [] if isinstance(e, dict)]
+        found = next((str(d.get("reason")) for d in details if d.get("reason")), "") or next(
+            (str(e.get("reason")) for e in listed if e.get("reason")), ""
+        )
+        reason = found if _CODE.fullmatch(found or "-") else ""
         error = error.get("status")
     code = str(error) if isinstance(error, str) and _CODE.fullmatch(error) else ""
-    return ServiceRefused(host, status, code)
+    return ServiceRefused(host, status, code, reason)
 
 
-def _answer(response: Any, url: str, max_bytes: int, what: str) -> dict:
+def _answer(response: Any, url: str, max_bytes: int, what: str, shape: type = dict) -> Any:
+    """The JSON answer, which must be a ``shape`` (an object unless the caller expects a list:
+    GitHub's listings, 2026-10-17); empty is ``{}``."""
     import json
 
     if response.is_redirect:
@@ -323,8 +339,10 @@ def _answer(response: Any, url: str, max_bytes: int, what: str) -> dict:
     except (UnicodeDecodeError, ValueError):
         answer = {}
     if response.status_code >= 400:
-        raise _refusal(_host(url), response.status_code, answer)
-    if not isinstance(answer, dict):
+        raise _refusal(_host(url), response.status_code, answer if isinstance(answer, dict) else {})
+    if shape is list and answer == {} and not response.content.strip():
+        answer = []
+    if not isinstance(answer, shape):
         raise CapabilityError(f"the {what} at {_host(url)} sent an unexpected answer")
     return answer
 
@@ -360,9 +378,10 @@ def request_json(
     ceiling: Any = None,
     max_bytes: int = 2_097_152,
     what: str = "service",
-) -> dict:
+    shape: type = dict,
+) -> Any:
     """One call to a JSON API (Google Calendar and Gmail, 2026-10-09): GET, POST, PUT, PATCH or
-    DELETE.
+    DELETE. ``shape`` is what the answer must be: an object, or a list (GitHub's listings).
 
     The address passes the egress gate at ``ceiling`` (NORMAL unless named) and the public-host
     check; **every string in the body passes the gate at the same ceiling** (the body is what the
@@ -381,7 +400,57 @@ def request_json(
         response = client.request(method, url, json=body, headers=headers or {})
     except httpx.HTTPError as error:
         raise CapabilityError(f"could not reach {_host(url)}: {type(error).__name__}") from None
-    return _answer(response, url, max_bytes, what)
+    return _answer(response, url, max_bytes, what, shape)
+
+
+def request_bytes(
+    client,
+    url: str,
+    *,
+    headers: dict | None = None,
+    resolve=None,
+    ceiling: Any = None,
+    max_bytes: int = MAX_BYTES,
+    what: str = "file",
+) -> Fetched:
+    """One GET of a file from an API that needs a credential header (Google Drive, 2026-10-17).
+
+    The address passes the egress gate at ``ceiling`` and the public-host check; the headers go
+    to this one host only, because **no redirect is ever followed**; the answer is streamed and
+    capped (``TooLarge``). A refusal is a ``ServiceRefused`` with its status and code.
+    """
+    import json
+
+    import httpx
+
+    check_outgoing(url, resolve, ceiling=ceiling)
+    try:
+        with client.stream("GET", url, headers=headers or {}) as response:
+            if response.is_redirect:
+                raise CapabilityError(f"{_host(url)} redirected the request; it was not followed")
+            if response.status_code >= 400:
+                text = response.read()[:65_536]
+                try:
+                    answer = json.loads(text.decode("utf-8") or "{}")
+                except (UnicodeDecodeError, ValueError):
+                    answer = {}
+                raise _refusal(_host(url), response.status_code,
+                               answer if isinstance(answer, dict) else {})  # fmt: skip
+            too_large = TooLarge(
+                f"the {what} at {_host(url)} is larger than {max_bytes // (1024 * 1024)} MB"
+            )
+            declared = response.headers.get("content-length")
+            if declared and declared.isdigit() and int(declared) > max_bytes:
+                raise too_large
+            body = bytearray()
+            for chunk in response.iter_bytes():
+                body.extend(chunk)
+                if len(body) > max_bytes:
+                    raise too_large
+            content_type = response.headers.get("content-type", "").split(";")[0].strip().lower()
+            return Fetched(str(response.url), content_type, bytes(body))
+    except httpx.HTTPError as error:
+        raise CapabilityError(f"could not reach {_host(url)}: {type(error).__name__}") from None
 
 
 def _check_body(body: Any, host: str, ceiling: Any) -> None:

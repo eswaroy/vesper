@@ -58,6 +58,20 @@ def _sync_library(store: Any) -> None:
         conn.close()
 
 
+def _sync_drive(store: Any) -> Any:
+    """The Google Drive folders the owner added, copied in step first (1.2.0, feature 9 of
+    documents/engineer-features.md); None when there are none. Never fatal to the index of the
+    files on this machine: a Drive that cannot be read is said in the result."""
+    from vesper.capabilities.tools import gdrive
+
+    try:
+        return gdrive.sync_all(store)
+    except Exception as error:  # noqa: BLE001 - offline, signed out: said, never the whole run
+        report = gdrive.DriveReport()
+        report.notes.append(f"Drive was not read: {type(error).__name__}")
+        return report
+
+
 def reindex(folder: str = "") -> dict[str, Any]:
     from pathlib import Path
 
@@ -81,6 +95,7 @@ def reindex(folder: str = "") -> dict[str, Any]:
         try:
             with index_lock(store.path):  # never two runs at once (the trigger, a window)
                 _sync_library(store)
+                drive = _sync_drive(store)
                 report = Indexer(store, _embedder(), _gate()).run(only=only, lock=False)
         except IndexBusy as busy:
             raise PreconditionError(str(busy)) from None
@@ -99,6 +114,7 @@ def reindex(folder: str = "") -> dict[str, Any]:
         "chunks_total": totals["chunks"],
         "stage_ms": {k: round(v, 1) for k, v in report.stage_ms.items()},
         **({"past_turns_added": turns} if turns is not None else {}),
+        **({"drive": {**drive.as_dict(), "notes": drive.notes}} if drive is not None else {}),
     }
 
 

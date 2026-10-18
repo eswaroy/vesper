@@ -107,8 +107,10 @@ class Outcome(StrEnum):
 # `vesper` prompt (Phase 2); `voice` is Phase 4's wake word and speech input. `ui` and
 # `ui_voice` are the local web page (`vesper ui`, 2026-10-04): a request typed there, and one
 # spoken into it and transcribed on this machine (documents/ui-frontend-decision.md).
+# `ui_remote` is that page typed into on the owner's paired phone, through their own tailnet
+# (2026-10-18, api/remote.py: off until the owner switches it on).
 FIXED_ENTRY_POINTS = frozenset(
-    {"cli", "shell", "voice", "hotkey", "api", "schedule", "ui", "ui_voice"}
+    {"cli", "shell", "voice", "hotkey", "api", "schedule", "ui", "ui_voice", "ui_remote", "mcp"}
 )
 _PREFIXED_ENTRY_POINT = re.compile(r"(trigger|import):[a-z0-9][a-z0-9._-]*")
 
@@ -117,7 +119,8 @@ def validate_entry_point(value: str) -> str:
     """Return ``value`` if it is a valid entry point, else raise ValueError.
 
     Valid: ``cli``, ``shell``, ``voice``, ``hotkey``, ``api``, ``schedule``, ``ui``, ``ui_voice``,
-    ``trigger:<trigger id>`` and ``import:<source>`` (bootstrap history, e.g. ``import:claude``).
+    ``ui_remote``, ``mcp``, ``trigger:<trigger id>`` and ``import:<source>`` (bootstrap history,
+    e.g. ``import:claude``).
     """
     if value in FIXED_ENTRY_POINTS or _PREFIXED_ENTRY_POINT.fullmatch(value):
         return value

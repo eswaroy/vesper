@@ -1,0 +1,76 @@
+# gmail.triage — "sort my inbox": the newest unread mail read on this machine, what each asks of the
+# owner and what each newsletter says (2026-10-17, feature 9 of the engineer features;
+# documents/engineer-features.md section 9). gmail.unread fetches (nothing marked read; newsletters
+# by their headers), model.triage_mail reads with the local model only. Nothing is kept or sent:
+# "make reminders from the action items" (reminders.from_mail) keeps them, after asking.
+id: gmail.triage
+version: 1.0.0
+class: COMPOSITE
+status: ACTIVE
+
+intent:
+  description: Sort my unread Gmail on this machine, what each email asks me to do and what each newsletter says
+  needs: [asked]
+  examples:
+    - sort my inbox
+    - triage my email
+    - go through my unread mail
+    - summarize my newsletters
+    - any action items in my inbox
+  anti_examples:
+    - sort my downloads folder
+    - summarize this article
+    - search my email for the invoice
+    - read my latest email from sam
+    - make reminders from the action items
+  triggers:
+    # sorting, triaging, going through or summarising the owner's inbox or unread mail, or the
+    # action items in it; the words-only needs reader still decides
+    - regex: '(?i)\b(?:sort|triage|go\s+through|summari[sz]e)\s+(?:my\s+|the\s+)?(?:inbox|unread\s+(?:e-?mails?|mails?|messages)|e-?mails?|mails?|newsletters)\b|\baction\s+items?\s+(?:in|from)\s+(?:my\s+|the\s+)?(?:inbox|e-?mails?|mails?)\b'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: triage_in_request}
+
+output_schema:
+  type: object
+  properties:
+    said: {type: string, display: paragraph}
+    action_items: {type: array, display: statements}
+    newsletters: {type: array, display: statements}
+    items: {type: array, display: hidden}  # reminders.from_mail reads them from this row
+    others: {type: integer, display: hidden}
+    dropped: {type: integer, display: hidden}
+
+steps:
+  - id: fetch
+    capability: gmail.unread
+    params: {}
+    produces: [messages, more]
+  - id: read
+    capability: model.triage_mail
+    params: {messages: $messages, more: $more}
+    produces: [said, action_items, newsletters, items, others, dropped]
+
+side_effects: NETWORK  # the mail is read from Gmail; the model runs on this machine
+reversible: true       # nothing is changed anywhere
+confirmation: AUTO
+requires_network: true
+max_sensitivity: HIGH  # the owner's mail, read on this machine only
+
+# Measured 2026-10-17 (documents/engineer-features.md 9.7): the sum of its steps' cost models,
+# gmail.unread (p50 1.8 s live, by gmail.search's measure) and model.triage_mail (9 s and 15 s:
+# measured p50 7.5 s on battery, 14.3 s on AC in another run, slowest 15.3 s, local).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 10800
+  latency_ms_p95: 17600
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  skip: a composite follows its steps; it is set aside whenever one of them is

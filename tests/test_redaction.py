@@ -17,6 +17,9 @@ FAKE = {
     "google_client_secret": "GOCSPX-" + "i" * 28,
     "google_access_token": "ya29." + "j" * 60,
     "google_refresh_token": "1//" + "k" * 60,
+    "huggingface_token": "hf_" + "m" * 34,
+    "replicate_token": "r8_" + "n" * 37,
+    "github_fine_grained_token": "github_pat_" + "p" * 82,
 }
 
 

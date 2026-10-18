@@ -1,0 +1,100 @@
+"""Checks for GitHub, read only, and the local key scan (2026-10-17, feature 4 of the engineer
+features).
+
+Re-derived where it can be: every page a result names is on github.com under the repository
+asked about; a watch the result reports is in vesper's store as reported; a key scan's result
+holds no key at all (the redactor finds nothing in it), only where and what kind.
+"""
+
+import json
+from collections.abc import Mapping
+from typing import Any
+
+from vesper.verify.contract import CheckContext, CheckResult, check
+
+
+def _pages(rows: Any, prefix: str) -> str | None:
+    """The first row whose page is not under ``prefix`` (an empty page is allowed), or None."""
+    for row in rows if isinstance(rows, list) else []:
+        url = str(row.get("url") or "") if isinstance(row, dict) else ""
+        if url and not url.startswith(prefix):
+            return url
+    return None
+
+
+@check("gh_runs_hold")
+def gh_runs_hold(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """gh.ci_status: every run listed is one of the repository's own Actions runs."""
+    repo = str(result.get("repo") or "")
+    stray = _pages(result.get("runs"), f"https://github.com/{repo}/actions/runs/")
+    if not repo or stray:
+        return CheckResult.failed(f"a run's page is not one of {repo}'s runs: {stray}")
+    return CheckResult.ok(f"{len(result.get('runs') or [])} run(s) of {repo}")
+
+
+@check("gh_watch_kept")
+def gh_watch_kept(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """gh.ci_watch: a watch the result reports is in vesper's store, still going."""
+    from vesper.memory import ciwatch
+
+    watch_id = result.get("watch_id")
+    if watch_id is None:
+        return CheckResult.ok("no new watch (none going, or watched already)")
+    store = ciwatch.open_if_any(key=ciwatch.store_key())
+    if store is None:
+        return CheckResult.failed("vesper's watch store is not there")
+    with store:
+        watch = store.get(int(watch_id))
+    if watch is None or watch.repo != result.get("repo") or not watch.active:
+        return CheckResult.failed(f"watch {watch_id} is not in the store as reported")
+    return CheckResult.ok(f"watching {watch.said()}")
+
+
+@check("gh_pulls_hold")
+def gh_pulls_hold(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """gh.pull_requests: every one listed is a pull request's page on github.com."""
+    rows = result.get("results") or []
+    for row in rows:
+        url = str(row.get("url") or "")
+        if url and not (url.startswith("https://github.com/") and "/pull/" in url):
+            return CheckResult.failed(f"not a pull request's page: {url}")
+    if result.get("count") != len(rows):
+        return CheckResult.failed(f"count {result.get('count')} but {len(rows)} listed")
+    return CheckResult.ok(f"{len(rows)} pull request(s)")
+
+
+@check("gh_release_holds")
+def gh_release_holds(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """gh.release_notes: a named release, its page under the repository's releases."""
+    repo = str(result.get("repo") or "")
+    url = str(result.get("url") or "")
+    if not result.get("release") or (url and not url.startswith(
+            f"https://github.com/{repo}/releases/")):  # fmt: skip
+        return CheckResult.failed(f"the release's page is not one of {repo}'s releases: {url}")
+    return CheckResult.ok(f"{repo} {result.get('release')}")
+
+
+@check("repo_scan_holds")
+def repo_scan_holds(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """repo.secrets_scan: the counts add up, and the result holds no key: the redactor finds
+    nothing anywhere in it (a finding is a place and a kind, never the value)."""
+    from vesper.safety.redaction import Redactor
+
+    findings = result.get("findings") or []
+    total = int(result.get("outside_tests") or 0) + int(result.get("in_tests") or 0)
+    if len(findings) != min(total, 200):
+        return CheckResult.failed(f"{len(findings)} findings listed, {total} counted")
+    leaked = Redactor().find(json.dumps(dict(result)))
+    if leaked:
+        return CheckResult.failed("the result itself holds what looks like a key")
+    return CheckResult.ok(f"{total} finding(s), no value in the result")
