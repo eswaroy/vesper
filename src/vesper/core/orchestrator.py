@@ -49,6 +49,7 @@ from vesper.safety.confirm import (
     NO_TERMINAL,
     NOT_ASKED,
     NOT_BY_VOICE,
+    NOT_FROM_THE_PHONE,
     REJECTED,
     surface_for,
 )
@@ -1535,6 +1536,9 @@ def run_request(
                     if where.name != "heard"
                     # the web page's voice (2026-10-04): there is no spoken yes there at all
                     else "this always asks, and a spoken request never runs it: send it typed",
+                    # the paired phone (2026-10-18, api/remote.py): it waits for the laptop
+                    NOT_FROM_THE_PHONE: "this always asks, and is never confirmed from the "
+                    "phone: ask it on the laptop",
                 }[answer]
             else:
                 # Stage 13: execution. The executor verifies before it returns.

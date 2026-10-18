@@ -13,6 +13,7 @@ const VIEWS = {
   reports: { title: "Reports", open: showReports },
   reminders: { title: "Reminders", open: () => showReminders(false) },
   google: { title: "Google", open: showGoogle },
+  phone: { title: "Phone", open: showPhone, laptopOnly: true },
   help: { title: "Help", open: showHelp },
 };
 
@@ -43,6 +44,7 @@ function closeDrawer() {
 function wireTools() {
   const nav = $("tools");
   for (const [name, view] of Object.entries(VIEWS)) {
+    if (view.laptopOnly && onPhone()) continue; // pairing phones is the laptop's (app.js)
     const b = el("button", null, view.title);
     b.type = "button";
     b.addEventListener("click", () => (state.drawer === view.title ? closeDrawer() : view.open()));
@@ -162,6 +164,40 @@ async function showTriggers() {
     add(body, el("h3", null, "Waiting for your yes (approve at a terminal):"));
     for (const p of t.proposals) add(body, add(el("p", "command-line"), el("code", "command", p.command), copyButton(p.command)));
   }
+}
+
+// ------------------------------------------------------------------ the phone
+// The page on the owner's phone, through their own tailnet (api/remote.py). Switching remote
+// access on or off is typed at a terminal; pairing a phone is done here, on the laptop, with a
+// short code typed on the phone within two minutes.
+async function showPhone() {
+  const body = drawer("Phone");
+  const reply = await get("/api/remote/status");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const s = reply.body;
+  body.replaceChildren();
+  if (!s.on) {
+    const command = "vesper remote on";
+    add(body, el("p", "sub", "Remote access is off: this page answers this laptop only."),
+      el("p", "note", "To reach it from your phone through your own Tailscale, switch it on at a terminal (your decision, never easier than typing it):"),
+      add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
+    return;
+  }
+  add(body, el("p", "sub", `On for ${s.address} (${s.login}). Phones paired in this run: ${s.phones}.`));
+  const shown = el("div");
+  const pair = button("Pair a phone", "primary", async () => {
+    const r = await call("/api/remote/code", {});
+    if (!r.ok) return toast("Phone", r.body.error);
+    shown.replaceChildren(el("p", "headline code", r.body.code),
+      el("p", "note", `On the phone, with Tailscale on, open ${r.body.address} and type it within ${Math.round(r.body.seconds / 60)} minutes. It works once; a new one replaces it.`));
+  });
+  const unpair = button("Unpair phones", "secondary", async () => {
+    const r = await call("/api/remote/forget", {});
+    toast("Phone", r.ok ? `${r.body.forgotten} phone(s) unpaired: each pairs again with a new code.` : r.body.error);
+    showPhone();
+  });
+  add(body, add(el("div", "buttons"), pair, unpair), shown,
+    el("p", "note", "A phone may say Go ahead to what asks first; what always asks (sending mail, posting, ...) waits for this laptop. Voice stays on the laptop. Switching remote access off is typed: vesper remote off."));
 }
 
 // ------------------------------------------------------------------ reports
@@ -299,6 +335,7 @@ function showHelp() {
       [":jobs, :triggers", "long work, and the ambient triggers"],
       [":reminders", "your reminders and tasks: mark one done, cancel or reopen it"],
       [":google, :drafts", "the Google sign-in (by name, never a value) and the email drafts kept here"],
+      [":phone", "pair your phone, when remote access is on (vesper remote on, at a terminal)"],
       [":ask <question>", "ask a hosted model directly (free tier: nothing private, please)"],
       [":compare <question>", "ask each model the same question, blind, and pick the better answer"],
     ], ([c, d]) => [el("code", null, c), el("span", "desc", `  ${d}`)]),
@@ -374,6 +411,7 @@ function colonCommand(line) {
     case "reminders": return showReminders(arg.toLowerCase() === "all");
     case "google":
     case "drafts": return VIEWS.google.open();
+    case "phone": return VIEWS.phone.open();
     case "help": return VIEWS.help.open();
     case "ask":
     case "compare":
