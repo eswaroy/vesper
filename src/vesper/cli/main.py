@@ -21,21 +21,29 @@ from vesper.cli import corpus as corpus_cli
 from vesper.cli import cost as cost_cli
 from vesper.cli import drafts as drafts_cli
 from vesper.cli import eval as eval_cli
+from vesper.cli import evals as evals_cli
+from vesper.cli import factory as factory_cli
 from vesper.cli import gaps as gaps_cli
+from vesper.cli import github as github_cli
 from vesper.cli import google as google_cli
 from vesper.cli import health as health_cli
 from vesper.cli import holdout as holdout_cli
 from vesper.cli import importer as import_cli
 from vesper.cli import jobs as jobs_cli
+from vesper.cli import kaggle as kaggle_cli
 from vesper.cli import lifecycle as lifecycle_cli
+from vesper.cli import mcp as mcp_cli
 from vesper.cli import memory as memory_cli
 from vesper.cli import metrics as metrics_cli
 from vesper.cli import models as models_cli
 from vesper.cli import ocr as ocr_cli
 from vesper.cli import office as office_cli
+from vesper.cli import projects as projects_cli
 from vesper.cli import reminders as reminders_cli
+from vesper.cli import remote as remote_cli
 from vesper.cli import replay as replay_cli
 from vesper.cli import request as request_cli
+from vesper.cli import research as research_cli
 from vesper.cli import secrets as secrets_cli
 from vesper.cli import shell as shell_cli
 from vesper.cli import store as store_cli
@@ -80,6 +88,14 @@ def build_parser() -> argparse.ArgumentParser:
     health_cli.register(subparsers)
     holdout_cli.register(subparsers)
     import_cli.register(subparsers)
+    kaggle_cli.register(subparsers)  # the runs vesper started on Kaggle (2026-10-16)
+    research_cli.register(subparsers)  # the research radar (2026-10-17)
+    github_cli.register(subparsers)  # GitHub, read only: token, CI watches (2026-10-17)
+    mcp_cli.register(subparsers)  # MCP both ways: serve, and the servers vesper calls
+    projects_cli.register(subparsers)  # the owner's projects: switch, decisions, standup
+    evals_cli.register(subparsers)  # the owner's own LLM apps' evals (vesper eval is vesper's)
+    factory_cli.register(subparsers)  # vesper writes its own tools; the owner approves each
+    remote_cli.register(subparsers)  # the page from the paired phone, over the owner's tailnet
     jobs_cli.register(subparsers)
     lifecycle_cli.register(subparsers)
     memory_cli.register(subparsers)

@@ -49,6 +49,7 @@ from vesper.safety.confirm import (
     NO_TERMINAL,
     NOT_ASKED,
     NOT_BY_VOICE,
+    NOT_FROM_THE_PHONE,
     REJECTED,
     surface_for,
 )
@@ -431,14 +432,21 @@ def _serve_from_cache(record: TraceRecord, lookup: Any, answerer: ModelAnswerer)
 def _submit_answer(
     record: TraceRecord, answer: ModelAnswer, writer: TraceWriter, **extra: Any
 ) -> None:
-    """Stage 17: the answer's row, one child row per provider attempt, then the shadow."""
+    """Stage 17: the answer's row, one child row per provider attempt, then the shadow. The
+    shadow sample is drawn first and kept on the answer's own row (``decision_detail.shadow``,
+    2026-10-18), so a sampled answer whose shadow never wrote its row is still counted."""
+    cascade = answer.cascade
+    draw = None
+    if answer.shadow is not None and answer.status == "answered" and cascade and cascade.completion:
+        answered_by = next(p for p in answer.providers if p.executed_id == record.executed)
+        draw = answer.shadow.draw(answered_by, next_rung)
+        record.decision_detail = {**(record.decision_detail or {}),
+                                  "shadow": draw.as_trace_detail()}  # fmt: skip
     writer.submit(record, **extra)
     for attempt_record in _attempt_records(record, answer.cascade):
         writer.submit(attempt_record)
-    cascade = answer.cascade
-    if answer.shadow is not None and answer.status == "answered" and cascade and cascade.completion:
-        answered_by = next(p for p in answer.providers if p.executed_id == record.executed)
-        answer.shadow.maybe_shadow(record, answer.messages, answered_by, next_rung)
+    if draw is not None:
+        answer.shadow.start(record, answer.messages, answered_by, draw)
 
 
 def _session_and_signals(
@@ -716,6 +724,54 @@ def _what_it_can_do(
     }
     route = RouteDecision(Route.MODEL, "read by a rule: chat")
     return Understood(resolution, route, detail, {}, found.reply, answered=True, calls=[])
+
+
+def _factory_taught(text: str, resolution: Any) -> Understood | None:
+    """ "Teach yourself to ...", by its rule (``interpreter.factory_reply``, 2026-10-18): how the
+    capability factory works, never a model and never a task run now (the resolver offered
+    nothing for these words). None when the words ask something else."""
+    from vesper.core import interpreter as reading
+    from vesper.core.router import RouteDecision
+
+    reply = reading.factory_reply(text)
+    if reply is None:
+        return None
+    found = reading.Interpretation("chat", reply=reply, notes=("rule: factory_teach",))
+    detail = {
+        "interpreter": found.as_trace_detail()
+        | {"rules_verdict": str(resolution.verdict), "rules_reason": resolution.reason}
+    }
+    route = RouteDecision(Route.MODEL, "read by a rule: chat")
+    return Understood(resolution, route, detail, {}, found.reply, answered=True, calls=[])
+
+
+def _decided_from_the_log(text: str, resolution: Any) -> Understood | None:
+    """ "What did we decide about X", from the decisions the owner logged (feature 7): by rule,
+    never a model; None when the words ask something else, no logged decision is about X, or the
+    store cannot be read (the request then goes on as before). Traced as the rules always are."""
+    from vesper.core import projectwords
+    from vesper.core.parameters import courteous
+
+    asked = projectwords.decided_about(courteous(text))
+    if asked is None:
+        return None
+    from vesper.capabilities.tools.projects import decided_answer
+    from vesper.core import interpreter as reading
+    from vesper.core.router import RouteDecision
+
+    try:
+        reply = decided_answer(*asked)
+    except Exception:  # noqa: BLE001 - a store that cannot be read now: the request goes on
+        return None
+    if reply is None:
+        return None
+    found = reading.Interpretation("chat", reply=reply, notes=("rule: decisions_logged",))
+    detail = {
+        "interpreter": found.as_trace_detail()
+        | {"rules_verdict": str(resolution.verdict), "rules_reason": resolution.reason}
+    }
+    route = RouteDecision(Route.MODEL, "read by a rule: chat")
+    return Understood(resolution, route, detail, {}, reply, answered=True, calls=[])
 
 
 def _understand(
@@ -1148,6 +1204,23 @@ def run_request(
     follow_up = route.reason == FOLLOW_UP_REASON
     # Stage 7: the rules did not dispatch, so a model reads the request (core/interpreter.py).
     understood: Understood | None = None
+    # "What did we decide about X" (feature 7, 2026-10-17): the decision log answers it by rule
+    # when it holds a decision about X, before any model reads the request; otherwise the
+    # request goes on exactly as before (the interpreter, the owner's files). The words first:
+    # vesper's project store is read only when they ask what was decided.
+    logged: Understood | None = None
+    if (
+        not dry_run
+        and preset is None
+        and repeat is None
+        and not asks_the_past
+        and not follow_up
+        and resolution.verdict in (Verdict.NO_CAPABILITY, Verdict.CLARIFY, Verdict.MULTI_STEP)
+    ):
+        stage = time.perf_counter()
+        logged = _decided_from_the_log(text, resolution) or _factory_taught(text, resolution)
+        if logged is not None:
+            record.add_stage_latency("7_understanding", (time.perf_counter() - stage) * 1000)
     if (
         understand
         and not dry_run
@@ -1164,6 +1237,9 @@ def run_request(
         understood = _what_it_can_do(resolution, registry, store=store, jobs=jobs,
                                      executor=executor, offline=bool(offline))  # fmt: skip
         record.add_stage_latency("7_understanding", (time.perf_counter() - stage) * 1000)
+        route = understood.route
+    elif logged is not None:
+        understood = logged
         route = understood.route
     elif (
         understand
@@ -1460,6 +1536,9 @@ def run_request(
                     if where.name != "heard"
                     # the web page's voice (2026-10-04): there is no spoken yes there at all
                     else "this always asks, and a spoken request never runs it: send it typed",
+                    # the paired phone (2026-10-18, api/remote.py): it waits for the laptop
+                    NOT_FROM_THE_PHONE: "this always asks, and is never confirmed from the "
+                    "phone: ask it on the laptop",
                 }[answer]
             else:
                 # Stage 13: execution. The executor verifies before it returns.

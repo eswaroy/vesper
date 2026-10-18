@@ -403,6 +403,8 @@ button.link {
 }
 
 button.link:hover { color: var(--ink); }
+/* The rating given, by its key, button or command (views.js rateTrace). */
+button.link[aria-pressed="true"] { color: var(--ink); text-decoration: underline solid; font-weight: 600; }
 
 /* ---------------------------------------------------------------- voice */
 .box .mic.loading { color: var(--warm); border-color: var(--warm); animation: working 0.8s ease-in-out infinite alternate; }
@@ -432,6 +434,18 @@ button.link:hover { color: var(--ink); }
 
 .locked h1 { letter-spacing: 0.3em; font-weight: 600; }
 .locked .small { color: var(--muted); max-width: 520px; }
+/* The paired phone's way in (api/remote.py): the code the laptop's page shows. */
+.pair { display: grid; gap: 10px; width: min(340px, 100%); margin-top: 8px; }
+.pair label { color: var(--muted); font-size: 13px; }
+.pair input {
+  font: inherit; font-size: 22px; letter-spacing: 0.2em; text-align: center; text-transform: uppercase;
+  padding: 10px 12px; color: var(--ink); background: var(--glass-strong); border: 1px solid var(--line); border-radius: 10px;
+}
+.pair button {
+  font: inherit; font-weight: 600; padding: 10px 16px; cursor: pointer; border-radius: 10px;
+  background: var(--warm); color: #08070d; border: 1px solid var(--warm);
+}
+.headline.code { font-size: 28px; letter-spacing: 0.25em; }
 [hidden] { display: none !important; }
 
 .toasts { position: fixed; left: 18px; top: 52px; z-index: 7; display: grid; gap: 8px; width: min(360px, calc(100vw - 36px)); }

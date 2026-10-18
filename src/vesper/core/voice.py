@@ -694,9 +694,10 @@ def spoken_result(result: Any) -> str:
         if not titles:
             return "I found nothing for that."
         count = result.get("count") if isinstance(result.get("count"), int) else len(titles)
-        rest = f", then {titles[1]}" + (f", and {titles[2]}" if len(titles) > 2 else "")
-        return (f"I found {count}. The first is {titles[0]}"
-                + (rest if len(titles) > 1 else "") + ".")  # fmt: skip
+        rest = ""  # one result said alone (2026-10-17: titles[1] was read before the check)
+        if len(titles) > 1:
+            rest = f", then {titles[1]}" + (f", and {titles[2]}" if len(titles) > 2 else "")
+        return f"I found {count}. The first is {titles[0]}{rest}."
     excerpt = result.get("excerpt")
     if isinstance(excerpt, str) and excerpt.strip() and "words" in result:  # browser.read_page
         title = str(result.get("title") or "").strip()
@@ -711,6 +712,9 @@ def spoken_result(result: Any) -> str:
     if result.get("id") and result.get("url"):
         about = result.get("description") or result.get("task") or ""
         return f"{result['id']}" + (f": {about}" if about else "") + "."
+    said = result.get("said")  # a sentence the tool wrote to be said (views, Kaggle; 2026-10-16)
+    if isinstance(said, str) and said.strip():
+        return said.strip()
     return ""
 
 

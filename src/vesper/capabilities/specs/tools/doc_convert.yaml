@@ -2,8 +2,10 @@
 # Engines by measurement: pdf2docx for PDF -> DOCX (LibreOffice loses tables), pandoc
 # for Markdown, a persistent LibreOffice listener for office formats (~340 ms warm,
 # ~3,900 ms per cold start). See src/vesper/capabilities/tools/documents.py.
+# 1.2.0 (2026-10-17, feature 8 of the engineer features): a dataset format asked for (JSON Lines,
+# JSON, TSV, Parquet: none of them a target here) is data.convert's.
 id: doc.convert
-version: 1.1.0
+version: 1.2.0
 class: TOOL
 status: ACTIVE
 
@@ -31,8 +33,11 @@ intent:
   # so it is a rule: a request that starts by renaming is never offered a conversion.
   anti_triggers:
     - regex: '^\s*(?:please\s+)?(?:re)?name\b'
+    # 1.2.0: a dataset format is data.convert's ("convert train.csv to jsonl")
+    - regex: '(?i)\b(?:to|into|as)\s+(?:an?\s+)?(?:json\s*lines|jsonlines|jsonl|ndjson|json|parquet|tsv)\b(?!\.)'
   triggers:
-    - regex: '\bconvert\b.+\.(pdf|docx?|odt|rtf|txt|html?|xlsx?|ods|csv|pptx?|odp|md)\b.*\b(to|into)\b'
+    # 1.2.0: never toward a dataset format, which no engine here writes (data.convert's)
+    - regex: '\bconvert\b.+\.(pdf|docx?|odt|rtf|txt|html?|xlsx?|ods|csv|pptx?|odp|md)\b.*\b(to|into)\b(?!\s+(?:an?\s+)?(?:json\s*lines|jsonlines|jsonl|ndjson|json|parquet|tsv)\b)'
 
 input_schema:
   type: object

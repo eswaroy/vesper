@@ -175,6 +175,17 @@ class VoiceHost:
         session = getattr(self.runner, "session", None)
         return give_briefing(getattr(session, "writer", None), entry_point="voice")
 
+    def _rate(self, verdict: int) -> str:
+        """ "good answer", "thumbs down" (core/feedback.py): the newest spoken request within ten
+        minutes, through the tray's one session."""
+        from vesper.core import feedback
+
+        session = getattr(self.runner, "session", None)
+        return feedback.rate_latest(
+            verdict, writers=[session.writer] if session is not None else [],
+            store=getattr(session, "store", None), entry_points=("voice",), via="voice",
+        )  # fmt: skip
+
     def _listen(self) -> None:
         """The conversation, as ``vesper voice`` (core/conversation.py): "hey vesper" once,
         then request after request. Until the 2026-10-03 review the tray still used the first
@@ -216,7 +227,8 @@ class VoiceHost:
             ).start()  # fmt: skip
             chat = talk.Conversation(self._microphone, wake=wake, transcriber=transcriber,
                                      speech=speaking, runner=tasks, box=box, owner=owner,
-                                     barge=barge, briefing=self._brief)  # fmt: skip
+                                     barge=barge, briefing=self._brief,
+                                     rate=self._rate)  # fmt: skip
             self.notify("vesper is listening", 'Say "hey vesper" once, then keep talking.')
             chat.run(should_stop=self._stop.is_set)
         except Exception as error:  # noqa: BLE001 - said in a notification, the tray lives on

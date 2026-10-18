@@ -2,7 +2,7 @@
 # Read-only: it lists papers; paper.fetch fetches one, and teaching one is a later composite.
 # What leaves: the search words, to export.arxiv.org (the host arXiv asks programs to use).
 id: arxiv.search
-version: 1.1.0  # 2026-10-03: the phrase first; stopwords never required ("is" found 0)
+version: 1.2.0  # 2026-10-03: the phrase first; stopwords never required ("is" found 0). 1.2.0 (2026-10-17): newest first when the words ask for recent work
 class: TOOL
 status: ACTIVE
 
@@ -35,6 +35,10 @@ intent:
     # "search arxiv ..." opening the request, or "... papers ... on arxiv". An arXiv id is
     # paper.fetch's; a search of the person's own files never names arxiv this way.
     - regex: '(?i)^(?:please\s+)?(?:search|find|look\s+(?:up|for)|list)\s+(?:on\s+)?arxiv\b|\b(?:search|find|look\s+(?:up|for)|list)\b[^\n]{0,30}\b(?:papers|preprints)\b[^\n]{0,40}\bon\s+arxiv\b'
+  anti_triggers:
+    # 1.2.0: following a topic is research.follow's, never a search ("follow diffusion research"
+    # reached arxiv.search at 0.852). "track down papers" is still a search.
+    - regex: '(?i)^\s*(?:follow|track(?!\s+down)|watch|monitor|keep\s+(?:me\s+)?(?:posted|updated)|keep\s+(?:an\s+)?eye\s+on|(?:stop|quit)\s+(?:following|tracking|watching)|unfollow)\b'
 
 input_schema:
   type: object
@@ -42,6 +46,8 @@ input_schema:
   properties:
     query: {type: string, source: query_in_request}
     max_results: {type: integer, default: 10}
+    # "the latest papers on X": arXiv's newest first (submittedDate); else most relevant first
+    order: {type: string, enum: [relevance, newest], default: relevance, source: newest_in_request}
 
 output_schema:
   type: object

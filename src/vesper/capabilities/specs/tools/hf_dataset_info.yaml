@@ -1,0 +1,83 @@
+# hf.dataset_info — one Hugging Face dataset's licence (and what it lets the owner do), its files'
+# formats, size and tasks, before anything is downloaded (2026-10-17, feature 8 of the engineer
+# features; documents/engineer-features.md section 8). Read-only, public datasets only; the id
+# goes to huggingface.co through the egress gate. Handler: capabilities/tools/lookup.py.
+id: hf.dataset_info
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Show one Hugging Face dataset's licence, file formats, size and tasks
+  needs: [dataset]
+  examples:
+    - what licence does the dataset HuggingFaceFW/fineweb have
+    - dataset info for tatsu-lab/alpaca
+    - is the openai/gsm8k dataset ok for commercial use
+    - what format is the dataset allenai/c4 in
+  anti_examples:
+    - model info for google/flan-t5-base
+    - download the model BAAI/bge-small-en-v1.5
+    - search hugging face for datasets about medicine
+    - how do I load a dataset with the datasets library
+  anti_triggers:
+    # vesper downloads no dataset: "download the dataset X" is an instruction nothing does
+    - regex: '(?i)^\s*(?:please\s+)?(?:download|fetch|pull|clone|grab|save)\b'
+  triggers:
+    # the word dataset with what this tells: its licence, use, formats or size ("can I use the
+    # X dataset commercially" was asked at 0.762); the words-only needs reader still decides
+    - regex: '(?i)\bdatasets?\b.{0,80}?\b(?:licen[cs]e[ds]?|commercial(?:ly)?|file\s+formats?|formats?|how\s+big|size|info|details)\b|\b(?:licen[cs]e[ds]?|commercial(?:ly)?|file\s+formats?|formats?|how\s+big|size|info|details)\b.{0,80}?\bdatasets?\b'
+
+input_schema:
+  type: object
+  required: [dataset]
+  properties:
+    dataset: {type: string, source: hf_dataset_in_request}
+
+output_schema:
+  type: object
+  required: [id, url, license]
+  properties:
+    said: {type: string, display: paragraph}
+    id: {type: string, display: hidden}
+    url: {type: string}
+    license: {type: string, display: hidden}
+    licence_class: {type: string, display: hidden}
+    formats: {type: array, display: hidden}
+    size: {type: string, display: hidden}
+    tasks: {type: array, display: hidden}
+    languages: {type: array, display: hidden}
+    downloads: {type: integer, display: hidden}
+    gated: {type: boolean, display: hidden}
+    updated: {type: string, display: hidden}
+    files: {type: integer, display: hidden}
+
+side_effects: NETWORK
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.lookup:hf_dataset_egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-10-17 on battery (documents/engineer-features.md 8.6): seven public datasets live,
+# p50 645 ms, slowest 1,387 ms (allenai/c4, whose 69,221 file names are read: no format tag).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 650
+  latency_ms_p95: 1400
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  http: tests/fixtures/lookup/hf_dataset.json  # every request answered with it: nothing sent
+  params: {dataset: example-org/qa-pairs}
+  expect: {licence_class: permissive}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.lookup:hf_dataset_info
+  sandbox: true
+  timeout_s: 30

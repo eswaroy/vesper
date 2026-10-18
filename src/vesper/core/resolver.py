@@ -211,6 +211,26 @@ class Resolver:
         """
         started = time.perf_counter()
         secrets = None if secrets_present is None else frozenset(secrets_present)
+        # A request that vesper give itself a new capability ("teach yourself to convert csv
+        # files", "build yourself a tool for ...") is never a task to run now: nothing is offered,
+        # and the interpreter's rule says how the capability factory works (2026-10-18; probed:
+        # "teach yourself to convert csv files" had reached doc.convert).
+        from vesper.core.factorywords import teach_asked
+
+        if teach_asked(text):
+            self._fired = ()
+            everything = self.registry.available(
+                offline=offline, sensitivity=sensitivity, secrets_present=secrets
+            )
+            return _with_duration(
+                Resolution(
+                    Verdict.NO_CAPABILITY, ResolutionPath.NONE,
+                    "the words ask vesper to give itself a new capability: the factory's, "
+                    "never a task to run now",
+                    candidates=self._rank(vector, everything),
+                ),
+                started,
+            )  # fmt: skip
         # A capability that asks for an instruction is not offered for a question about
         # it: "how should I organise my downloads" asks for words, and by the level
         # definition changes nothing. Excluded from triggers, ranking and the

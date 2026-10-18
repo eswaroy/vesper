@@ -1,0 +1,72 @@
+# project.log_decision — log a decision for the active project, or one named (2026-10-17, feature
+# 7 of the engineer features; documents/engineer-features.md section 7). Only when the owner asks
+# in so many words ("log a decision: ...", "decision: ..."); never inferred. CRITICAL refused, the
+# sensitivity kept with it; it never leaves the machine. Handler: capabilities/tools/projects.py.
+id: project.log_decision
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Log a decision I made for my current project
+  needs: [text]
+  examples:
+    - "log a decision: we use bge-small for embeddings"
+    - "decision: keep the resolver floor at 0.76"
+    - "record a decision for atlas: ship the beta on friday"
+    - note a decision that we drop python 3.10
+  anti_examples:
+    - we decided to take the day off
+    - what did I decide about embeddings
+    - list the project's decisions
+    - remember that I like window seats
+    - add a task to finish the report
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:log|record|note|save|add|write\s+down|keep)\s+(?:a\s+|the\s+|this\s+|one\s+)?(?:new\s+)?decision\b'
+    - regex: '(?i)^\s*decision(?:\s+(?:for|on)\s+[\w .-]{1,40}?)?\s*:\s*\S'
+
+input_schema:
+  type: object
+  required: [text]
+  properties:
+    text: {type: string, source: decision_in_request}
+    project: {type: string, default: "", source: decision_project_in_request}
+
+output_schema:
+  type: object
+  required: [project, decision]
+  properties:
+    said: {type: string, display: paragraph}
+    project: {type: string}
+    decision: {type: string, display: hidden}
+    decision_id: {type: integer, display: hidden}  # forget and purge read it
+    count: {type: integer}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store
+reversible: true  # vesper forget removes it
+confirmation: AUTO  # what is logged is said at once (the reminders' rule)
+undo_note: "forget the request that logged it: vesper forget --trace ID"
+requires_network: false
+max_sensitivity: HIGH  # CRITICAL decisions are refused by the handler; nothing leaves the machine
+
+# Measured 2026-10-17 on battery through the Executor, 30 runs: p50 41 ms, p95 49 ms
+# (opening vesper's own store, here and in the check, is most of it; documents/engineer-features.md
+# 7.5).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 41
+  latency_ms_p95: 49
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - decision_is_logged
+
+smoke_test:
+  skip: it writes the owner's own decisions; decision_is_logged reads the store back after every run, and tests use scratch stores
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.projects:log_decision
+  sandbox: false  # opens vesper's own store with the trace store's key
+  timeout_s: 30

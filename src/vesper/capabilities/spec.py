@@ -142,6 +142,7 @@ SCHEMA_SOURCES = frozenset(
         "own_models_in_request",  # models.list: words about vesper's own models
         "briefing_in_request",  # briefing.give: words asking what happened while away
         "wishes_in_request",  # gaps.list: words about the wish list or what vesper could not do
+        "factory_in_request",  # factory.proposals: what the capability factory holds
         "trigger_words_in_request",  # triggers.list: the words say trigger or automation
         "reminder_words_in_request",  # reminders.list: the words say reminder, task or to-do
         # browser.* (2026-10-16, core/browserwords.py)
@@ -150,6 +151,77 @@ SCHEMA_SOURCES = frozenset(
         "search_engine_in_request",  # google unless the words say bing, duckduckgo or youtube
         "browser_in_request",  # "in chrome", "in edge"; else the owner's default browser
         "page_in_request",  # browser.read_page: the words ask for the page open in the browser
+        # kaggle.* (2026-10-16, core/kagglewords.py)
+        "kaggle_run_in_request",  # kaggle.run: a verb that starts work, Kaggle, and a notebook
+        "kaggle_status_in_request",  # kaggle.status: how my (kaggle/training) run is doing
+        "kaggle_quota_in_request",  # kaggle.quota: the GPU time left on Kaggle
+        "accelerator_in_request",  # "on a T4", "P100", "on the CPU"; else Kaggle's default GPU
+        "kaggle_run_name_in_request",  # "my finetune run" -> finetune; "" is the latest
+        # code.* hand-overs to a coding agent (2026-10-16, core/agentwords.py)
+        "coding_task_in_request",  # code.delegate: the work, when the words name the agent
+        "agent_result_in_request",  # code.agent_result: what the agent did
+        "agent_apply_in_request",  # code.apply_agent_changes: take the agent's work
+        # research.* and arxiv.search 1.2.0 (2026-10-17, core/researchwords.py)
+        "research_asked_in_request",  # research.digest: what is new on what is followed
+        "research_topics_in_request",  # research.topics: what is followed
+        "follow_in_request",  # research.follow: a topic's words, or owner/name for releases
+        "unfollow_in_request",  # research.unfollow: what to stop following
+        "newest_in_request",  # arxiv.search: "newest" when the words ask for recent work
+        # gh.* and repo.secrets_scan (2026-10-17, core/ghwords.py)
+        "ci_in_request",  # gh.ci_status: how a repository's CI is doing
+        "ci_watch_in_request",  # gh.ci_watch: be told when the run going now ends
+        "prs_in_request",  # gh.pull_requests: open pull requests, or mine to review
+        "notes_in_request",  # gh.release_notes: a release's notes
+        "scan_in_request",  # repo.secrets_scan: keys committed in a local repository
+        "branch_in_request",  # "branch main", "the dev branch"; else every branch
+        "tag_in_request",  # a release's version ("v0.12.0"); else the latest
+        "pr_scope_in_request",  # review (waiting for my review), mine, or a repository's
+        # mcp.call (2026-10-17, core/mcpwords.py)
+        "mcp_server_in_request",  # the MCP server named, with its tool and the word "mcp"
+        "mcp_tool_in_request",  # the tool named
+        "mcp_text_in_request",  # the words for the tool's one text parameter
+        # project.* (2026-10-17, core/projectwords.py)
+        "project_name_in_request",  # project.switch: the project named with the word "project"
+        "decision_in_request",  # project.log_decision: only "log a decision: ...", "decision: ..."
+        "decision_project_in_request",  # "record a decision for atlas: ..."; else the active one
+        "project_decisions_in_request",  # project.decisions: the decisions kept asked for
+        "standup_in_request",  # project.standup: a standup asked for
+        "project_current_in_request",  # project.current: which project, the projects kept
+        "project_ref_in_request",  # "for the atlas project", "project atlas"; else the active one
+        "decisions_about_in_request",  # "decisions about embeddings"; else every decision
+        "search_folder_in_request",  # fs.search 1.1.0: folder_in_request, or "in my project"
+        # evals.results (2026-10-17, core/evalwords.py)
+        "evals_asked_in_request",  # how an eval run of the owner's went, asked for
+        "eval_name_in_request",  # "the support-bot evals"; else the latest run
+        # the dataset and model toolbox (2026-10-17, core/datawords.py)
+        "dataset_question_in_request",  # data.inspect: a dataset file named and asked about
+        "split_in_request",  # data.split: "split" and a dataset file named
+        "split_ratios_in_request",  # "90/10", "80/10/10", "20% test"; else 90/10
+        "data_format_in_request",  # data.convert: a dataset format other than the file's own
+        "tokenizer_in_request",  # "for qwen", "with gemma's tokenizer"; else an estimate
+        "memory_question_in_request",  # ml.memory_estimate: will it fit, how much memory
+        "model_size_in_request",  # "qwen3 8b", "70b", "mixtral 8x7b"
+        "train_method_in_request",  # inference, full, lora, qlora, or train (all three)
+        "precision_in_request",  # "4-bit", "int8", "fp16", "bf16", "fp32"
+        "gpu_in_request",  # "t4", "rtx 4090", "24gb", "on kaggle", "my gpu"
+        "context_tokens_in_request",  # "8k context", "seq 2048"
+        "batch_in_request",  # "batch 4"
+        "hf_dataset_in_request",  # hf.dataset_info: owner/name with the word dataset
+        # free time and focus time in Google Calendar (2026-10-17, core/slotwords.py)
+        "free_time_in_request",  # gcal.free_slots: when the owner is free, with a time
+        "focus_in_request",  # gcal.block_focus: focus time or deep work, blocked
+        "time_window_in_request",  # "tomorrow morning", "next week", "between 2pm and 5pm"
+        "slot_minutes_in_request",  # "a free hour", "30 minutes"; else 30
+        "focus_minutes_in_request",  # "2 hours of focus time"; else an hour
+        "free_at_in_request",  # "am I free at 3pm tomorrow": one moment
+        "focus_start_in_request",  # "block focus time tomorrow at 9am": that time
+        "focus_title_in_request",  # "Deep work" when said, else "Focus time"
+        # sorting the inbox (2026-10-17, core/triagewords.py)
+        "triage_in_request",  # gmail.triage: sort, triage or summarise the inbox or its mail
+        "from_mail_in_request",  # reminders.from_mail: reminders and the action items together
+        "triage_items_in_request",  # "action items 1 and 3"; else all of them
+        "tasks_sync_in_request",  # tasks.sync_google: the reminders and Google Tasks in step
+        "google_tasks_named_in_request",  # reminders.create 1.5.0: the words name Google Tasks
     }
 )
 # How an output field reads when a person is shown the result. A capability whose
@@ -211,11 +283,44 @@ NEEDS_SOURCES = frozenset(
         "own_models_in_request",  # models.list: never "which model is best for X"
         "briefing_in_request",  # briefing.give: never a one-word question
         "wishes_in_request",  # gaps.list: never the person's own lists
+        "factory_in_request",  # factory.proposals: never advice on tools or a request for code
         "trigger_words_in_request",  # triggers.list: never a list that is not of triggers
         "reminder_words_in_request",  # reminders.list: never "list the steps" (2026-10-16)
         "site_in_request",  # browser.open_url: never an address the words did not write
         "browser_query_in_request",  # browser.search: never "search the web for" (web.search)
         "page_in_request",  # browser.read_page: never "read page 3" or an address to fetch
+        "kaggle_run_in_request",  # kaggle.run: never "run the tests" or a Kaggle question
+        "kaggle_status_in_request",  # kaggle.status: never "how's my job interview going"
+        "kaggle_quota_in_request",  # kaggle.quota: never the battery or the month's spend
+        "coding_task_in_request",  # code.delegate: never "fix issue 12" without the agent named
+        "agent_result_in_request",  # code.agent_result: never "what changed in my repo"
+        "agent_apply_in_request",  # code.apply_agent_changes: never "apply this patch"
+        "research_asked_in_request",  # research.digest: never "what's new" or a named topic
+        "research_topics_in_request",  # research.topics: never "what are my reminders"
+        "follow_in_request",  # research.follow: never "follow the instructions"
+        "unfollow_in_request",  # research.unfollow: never "stop following me"
+        "ci_in_request",  # gh.ci_status: never "is the build of the deck done"
+        "ci_watch_in_request",  # gh.ci_watch: never "tell me when dinner is ready"
+        "prs_in_request",  # gh.pull_requests: never "how do I open a pull request"
+        "notes_in_request",  # gh.release_notes: never "write release notes"
+        "scan_in_request",  # repo.secrets_scan: never "search for the word password"
+        "mcp_server_in_request",  # mcp.call: never "call mom on whatsapp"
+        "project_name_in_request",  # project.switch: never "switch to excel"
+        "decision_in_request",  # project.log_decision: never "we decided to take the day off"
+        "project_decisions_in_request",  # project.decisions: never "what decisions should I make"
+        "standup_in_request",  # project.standup: never "what is a standup meeting"
+        "project_current_in_request",  # project.current: never "my github projects"
+        "evals_asked_in_request",  # evals.results: never "evaluate 12 times 7" or "what is an eval"
+        "dataset_question_in_request",  # data.inspect: never "what is a jsonl file"
+        "split_in_request",  # data.split: never "split the bill 50/50"
+        "data_format_in_request",  # data.convert: never "convert report.docx to pdf"
+        "memory_question_in_request",  # ml.memory_estimate: never "how much ram do I have"
+        "hf_dataset_in_request",  # hf.dataset_info: never a model's id
+        "free_time_in_request",  # gcal.free_slots: never "my free time" or "free up space"
+        "focus_in_request",  # gcal.block_focus: never "block this number"
+        "triage_in_request",  # gmail.triage: never "sort my downloads" or a mail search
+        "from_mail_in_request",  # reminders.from_mail: never "remind me to call sam"
+        "tasks_sync_in_request",  # tasks.sync_google: never "add buy milk to google tasks"
     }
 )
 

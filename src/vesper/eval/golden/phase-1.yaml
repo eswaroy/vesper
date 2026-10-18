@@ -209,7 +209,70 @@
 # (neg-221..225: a web search stays web.search's, a question about a browser, a Google product
 # named in a browser, an address to read and an address to download stay theirs). All fresh,
 # none a spec's example. Not like-for-like with 41.
-version: 42
+# Version 43 (2026-10-16, branch engineer-features): training runs on Kaggle (feature 1 of
+# documents/engineer-features.md). Eight dispatch entries (kgl-01..03 start a run, kgs-01..03
+# ask how one is doing, kgq-01..02 the GPU quota) and five boundaries (neg-226..230: how to run a
+# notebook, a job interview, a model's memory, a Kaggle dataset, training on the laptop). All
+# fresh, none a spec's example. Not like-for-like with 42.
+# Version 44 (2026-10-16, branch engineer-features): handing coding work to a coding agent
+# (feature 3 of documents/engineer-features.md). Six dispatch entries (cdg-01..03 hand work over,
+# cdr-01..02 ask what it did, cda-01 takes its changes) and three boundaries (neg-231..233: how to
+# install Claude Code, a fix with no agent named, a question to "claude" that is not code). All
+# fresh, none a spec's example. Not like-for-like with 43.
+# Version 45 (2026-10-17, branch engineer-features): the research radar (feature 2 of
+# documents/engineer-features.md). Ten dispatch entries (rsf-01..03 follow, rsu-01..02 stop,
+# rsd-01..03 the digest, rst-01 the list, ars-01 arxiv.search 1.2.0 newest first) and four
+# boundaries (neg-234..237: a question about keeping up, following a person, tracking something
+# else, "what's new" without the radar's words). All fresh, none a spec's example. Not
+# like-for-like with 44.
+# Version 46 (2026-10-17, branch engineer-features): GitHub, read only (feature 4 of
+# documents/engineer-features.md). Eight dispatch entries (cis-01..02 CI, ghw-01 a run watched,
+# ghp-01..02 pull requests, ghn-01..02 release notes, rss-01 the key scan) and five boundaries
+# (neg-238..242: how to set up CI, a merge and a CI re-run (writes are not built), a pull request
+# to review, a changelog to write). All fresh, none a spec's example. Not like-for-like with 45.
+# Version 47 (2026-10-17, branch engineer-features): MCP in both directions (feature 6 of
+# documents/engineer-features.md). Three dispatch entries (mcc-01..03: a tool of a server the
+# owner registered, named with the word "mcp") and four boundaries (neg-243..246: a phone call,
+# a question about MCP, setting a server up, a search of the owner's notes), and cdg-04 (code.delegate
+# 1.1.0: "use the coding agent to ..."). All fresh, none a spec's example. Not like-for-like with 46.
+# Version 48 (2026-10-17, branch engineer-features): the owner's projects (feature 7 of
+# documents/engineer-features.md). Seventeen dispatch entries (prj-01..04 switching or starting
+# one, pdl-01..03 logging a decision, pdc-01..03 the decisions kept, psu-01..04 a standup,
+# pcu-01..03 which project), three searches scoped to a project (fsp-01..03, fs.search 1.1.0's
+# trigger) and ten boundaries (neg-247..256: a decision to think about, a standup comedy show and a
+# question about standups, a run to log, a decision said in passing, a project's progress asked
+# of a model, dark mode, a bug to find, credentials in logs, what was decided, which a rule
+# answers from the log only when it holds one). All fresh, none a spec's example. Not
+# like-for-like with 47.
+# Version 49 (2026-10-17, branch engineer-features): the owner's own evals (feature 5 of
+# documents/engineer-features.md). Five dispatch entries (evr-01..05: how a run of the owner's
+# evals went, asked in words) and six boundaries (neg-257..262: arithmetic to evaluate, how to
+# write evals, how to structure them, a thesis's evaluation, running evals, which is typed, and
+# tests). All fresh, none a spec's example. Not like-for-like with 48.
+# Version 50 (2026-10-17, branch engineer-features): the dataset and model toolbox (feature 8 of
+# documents/engineer-features.md). Twenty-two dispatch entries (dsi-01..07 a dataset file
+# inspected, dsi-01 run end to end; dss-01..03 split; dsc-01..03 converted; gpm-01..06 a model's
+# GPU memory, gpm-05 run end to end; hds-01..03 a Hugging Face dataset's licence and formats) and
+# ten boundaries (neg-263..272: how-tos, a paragraph to split, a dataset to fetch, memory that is
+# not a GPU's, a speed comparison, a design question about columns, removing duplicates). All
+# fresh, none a spec's example. neg-228 (v43) now dispatches ml.memory_estimate: a known miss
+# until the owner says whether it flips (a negative flips only with their yes). Not like-for-like
+# with 49.
+# Version 51 (2026-10-17, branch engineer-features): deeper Google (feature 9 of
+# documents/engineer-features.md). Twenty-three dispatch entries (gfs-01..07 free time, gbf-01..04
+# focus time, gtr-01..04 sorting the inbox, rfm-01..03 its action items as reminders, gts-01..03 a
+# sync with Google Tasks, rgt-01..02 one task for Google Tasks kept as a reminder) and twelve
+# boundaries (neg-273..284: free time as leisure, a product's availability, a caller to block,
+# focusing, focus time explained, a blog post, sorting by date, triaging bugs, unsubscribing, Google
+# Tasks compared, photos to back up, action items in agile). All fresh, none a spec's example. Not
+# like-for-like with 50.
+# Version 52 (2026-10-18, branch engineer-features): vesper writes its own tools (feature 10 of
+# documents/engineer-features.md). Seven dispatch entries for factory.proposals (fct-01..07: the
+# tools it could write, the proposed ones, the factory named, what it made, what to learn next, a
+# tool asked to be proposed) and eight boundaries (neg-285..292: asking it to teach itself, which
+# reaches no capability and is answered by rule; asking for code itself; tool advice; a phone's
+# factory reset; what it has). All fresh, none a spec's example. Not like-for-like with 51.
+version: 52
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -283,6 +346,39 @@ capabilities_at_time_of_writing:
   - browser.open_url  # added in version 42
   - browser.search  # added in version 42
   - browser.read_page  # added in version 42
+  - kaggle.run  # added in version 43
+  - kaggle.status  # added in version 43
+  - kaggle.quota  # added in version 43
+  - code.delegate  # added in version 44
+  - code.agent_result  # added in version 44
+  - code.apply_agent_changes  # added in version 44
+  - research.digest  # added in version 45
+  - research.follow  # added in version 45
+  - research.unfollow  # added in version 45
+  - research.topics  # added in version 45
+  - gh.ci_status  # added in version 46
+  - gh.ci_watch  # added in version 46
+  - gh.pull_requests  # added in version 46
+  - gh.release_notes  # added in version 46
+  - repo.secrets_scan  # added in version 46
+  - mcp.call  # added in version 47
+  - project.switch  # added in version 48
+  - project.log_decision  # added in version 48
+  - project.decisions  # added in version 48
+  - project.standup  # added in version 48
+  - project.current  # added in version 48
+  - evals.results  # added in version 49
+  - data.inspect  # added in version 50
+  - data.split  # added in version 50
+  - data.convert  # added in version 50
+  - ml.memory_estimate  # added in version 50
+  - hf.dataset_info  # added in version 50
+  - gcal.free_slots  # added in version 51
+  - gcal.block_focus  # added in version 51
+  - gmail.triage  # added in version 51
+  - reminders.from_mail  # added in version 51
+  - tasks.sync_google  # added in version 51
+  - factory.proposals  # added in version 52
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -344,6 +440,13 @@ known_misses:
   # the person is asked instead of the wish list. Nothing runs. The code before v35 asks the same
   # (measured); a meaning score at the floor, not a rule. Written before the run; not changed.
   - neg-107
+  # Version 50: "how much gpu memory does a 7b model need for inference" (v43) was written to keep
+  # the owner's Kaggle quota off a memory question, when nothing answered one; ml.memory_estimate
+  # (v50) is built for exactly this question and takes it. A negative flips only with the owner's
+  # yes, so it stays as written until they answer; its own risk is tested by gpm-06 meanwhile
+  # (a memory question naming Kaggle goes to the calculator, never the quota). Found on the first
+  # v50 run; not changed after it.
+  - neg-228
 
 entries:
   # ---------------------------------------------------------------- doc.convert
@@ -3105,3 +3208,984 @@ Hire two engineers.
     expect: {verdict: dispatch, capability: paper.download}
     provenance: jarvis-features
     note: "Saving a PDF's address is paper.download's; nothing opens in the browser."
+
+  # ---------------------------------------------------------------- Kaggle runs (version 43)
+  - id: kgl-01
+    request: "train D:\\work\\finetune.ipynb on kaggle with a t4"
+    expect: {verdict: dispatch, capability: kaggle.run}
+    provenance: engineer-features
+    note: "A verb that starts work, Kaggle, and a notebook (core/kagglewords.run_asked)."
+
+  - id: kgl-02
+    request: "run sweep.py on kaggle on the cpu please"
+    expect: {verdict: dispatch, capability: kaggle.run}
+    provenance: engineer-features
+
+  - id: kgl-03
+    request: "kick off my lora notebook on kaggle"
+    expect: {verdict: dispatch, capability: kaggle.run}
+    provenance: engineer-features
+
+  - id: kgs-01
+    request: "how is my training run doing"
+    expect: {verdict: dispatch, capability: kaggle.status}
+    provenance: engineer-features
+
+  - id: kgs-02
+    request: "is my kaggle job finished yet"
+    expect: {verdict: dispatch, capability: kaggle.status}
+    provenance: engineer-features
+
+  - id: kgs-03
+    request: "what's the loss of my finetune run"
+    expect: {verdict: dispatch, capability: kaggle.status}
+    provenance: engineer-features
+
+  - id: kgq-01
+    request: "how many gpu hours do i have left on kaggle"
+    expect: {verdict: dispatch, capability: kaggle.quota}
+    provenance: engineer-features
+
+  - id: kgq-02
+    request: "what's my kaggle quota this week"
+    expect: {verdict: dispatch, capability: kaggle.quota}
+    provenance: engineer-features
+
+  - id: neg-226
+    request: "how do I run a notebook on kaggle with a gpu"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A how-to asks for words: no run starts."
+
+  - id: neg-227
+    request: "how's my job interview prep going"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "Whose run must be said: a job interview is not a Kaggle job (kagglewords.status_asked)."
+
+  - id: neg-228
+    request: "how much gpu memory does a 7b model need for inference"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A question about GPU memory is not the owner's Kaggle quota."
+
+  - id: neg-229
+    request: "get me the titanic dataset off kaggle"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Downloading a Kaggle dataset is not built: an instruction for the wish list."
+
+  - id: neg-230
+    request: "train a small transformer on my laptop tonight"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Without Kaggle and a notebook, nothing starts a run."
+
+  # ---------------------------------------------------------------- coding agents (version 44)
+  - id: cdg-01
+    request: "have claude code add retry logic to the http client in D:\\code\\vesper"
+    expect: {verdict: dispatch, capability: code.delegate}
+    provenance: engineer-features
+    note: "The agent named, then work for it (core/agentwords.task); the folder is not the task."
+
+  - id: cdg-02
+    request: "get the coding agent to write unit tests for the parser in C:\\work\\app"
+    expect: {verdict: dispatch, capability: code.delegate}
+    provenance: engineer-features
+
+  - id: cdg-03
+    request: "delegate the dark mode toggle to claude code in D:\\code\\site"
+    expect: {verdict: dispatch, capability: code.delegate}
+    provenance: engineer-features
+
+  - id: cdr-01
+    request: "what did the coding agent change"
+    expect: {verdict: dispatch, capability: code.agent_result}
+    provenance: engineer-features
+
+  - id: cdr-02
+    request: "is claude code done yet"
+    expect: {verdict: dispatch, capability: code.agent_result}
+    provenance: engineer-features
+
+  - id: cda-01
+    request: "apply the coding agent's changes"
+    expect: {verdict: dispatch, capability: code.apply_agent_changes}
+    provenance: engineer-features
+
+  - id: neg-231
+    request: "how do I install claude code on windows"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A how-to about the agent asks for words: nothing is handed over."
+
+  - id: neg-232
+    request: "fix the failing test in my repo"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "No agent is named: vesper does not write code itself, so a wish (code.delegate needs the agent named)."
+
+  - id: neg-233
+    request: "ask claude what the capital of peru is"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Claude named without code is never a hand-over to the coding agent. vesper has no Claude model (no paid frontier, the owner's decision), so an instruction to ask Claude is one nothing does: the wish list, as a post to another platform is."
+
+  # ---------------------------------------------------------------- the research radar (version 45)
+  - id: rsf-01
+    request: "follow new papers about state space models"
+    expect: {verdict: dispatch, capability: research.follow}
+    provenance: engineer-features
+    note: "Following said with papers (core/researchwords.follow); the topic is what they are about."
+
+  - id: rsf-02
+    request: "watch the releases of ollama/ollama"
+    expect: {verdict: dispatch, capability: research.follow}
+    provenance: engineer-features
+
+  - id: rsf-03
+    request: "keep me updated on research about multimodal agents"
+    expect: {verdict: dispatch, capability: research.follow}
+    provenance: engineer-features
+
+  - id: rsu-01
+    request: "stop tracking papers on graph neural networks"
+    expect: {verdict: dispatch, capability: research.unfollow}
+    provenance: engineer-features
+
+  - id: rsu-02
+    request: "unwatch releases of ollama/ollama"
+    expect: {verdict: dispatch, capability: research.unfollow}
+    provenance: engineer-features
+
+  - id: rsd-01
+    request: "anything new on my research topics this week"
+    expect: {verdict: dispatch, capability: research.digest}
+    provenance: engineer-features
+
+  - id: rsd-02
+    request: "give me the paper digest"
+    expect: {verdict: dispatch, capability: research.digest}
+    provenance: engineer-features
+
+  - id: rsd-03
+    request: "show me what's new in my field"
+    expect: {verdict: dispatch, capability: research.digest}
+    provenance: engineer-features
+
+  - id: rst-01
+    request: "which research topics am I following"
+    expect: {verdict: dispatch, capability: research.topics}
+    provenance: engineer-features
+
+  - id: ars-01
+    request: "search arxiv for the newest papers on state space models"
+    expect: {verdict: dispatch, capability: arxiv.search}
+    provenance: engineer-features
+    note: "arxiv.search 1.2.0: newest first (order: newest), and how recent is never the query."
+
+  - id: neg-234
+    request: "how do I keep up with new machine learning papers"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A question about keeping up asks for an answer, never a follow or a digest."
+
+  - id: neg-235
+    request: "follow my sister on instagram"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Following a person, not papers or releases: nothing vesper does."
+
+  - id: neg-236
+    request: "track my running mileage this week"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+
+  - id: neg-237
+    request: "what's new with the project"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "What's new without the radar's words (my topics, my field, the repos I watch) is never the digest."
+
+  # ---------------------------------------------------------------- GitHub, read only (version 46)
+  - id: cis-01
+    request: "is the ci green for ggml-org/llama.cpp"
+    expect: {verdict: dispatch, capability: gh.ci_status}
+    provenance: engineer-features
+    note: "CI named, a state asked (core/ghwords.ci_asked); the repository as owner/name."
+
+  - id: cis-02
+    request: "did my checks fail on astral-sh/ruff"
+    expect: {verdict: dispatch, capability: gh.ci_status}
+    provenance: engineer-features
+
+  - id: ghw-01
+    request: "let me know when the ci on astral-sh/ruff finishes"
+    expect: {verdict: dispatch, capability: gh.ci_watch}
+    provenance: engineer-features
+
+  - id: ghp-01
+    request: "list open pull requests for astral-sh/uv"
+    expect: {verdict: dispatch, capability: gh.pull_requests}
+    provenance: engineer-features
+
+  - id: ghp-02
+    request: "are there any pull requests waiting for my review"
+    expect: {verdict: dispatch, capability: gh.pull_requests}
+    provenance: engineer-features
+
+  - id: ghn-01
+    request: "show me the release notes of astral-sh/uv"
+    expect: {verdict: dispatch, capability: gh.release_notes}
+    provenance: engineer-features
+
+  - id: ghn-02
+    request: "what changed in pallets/flask 3.1.0"
+    expect: {verdict: dispatch, capability: gh.release_notes}
+    provenance: engineer-features
+
+  - id: rss-01
+    request: "audit C:/Users for committed api keys"
+    expect: {verdict: dispatch, capability: repo.secrets_scan}
+    provenance: engineer-features
+    note: "Found, never shown: a place and a kind per finding (core/reposcan.py)."
+
+  - id: neg-238
+    request: "how do I set up ci for a python project"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A how-to about CI asks for an answer, never a repository's runs."
+
+  - id: neg-239
+    request: "merge pull request 12 on astral-sh/uv"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "GitHub is read only: a merge is not built (it would always ask)."
+
+  - id: neg-240
+    request: "rerun the failed ci job on astral-sh/ruff"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "A re-run writes to GitHub: not built."
+
+  - id: neg-241
+    request: "check my pull request for typos"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Reading one pull request over is a review, never a listing (it had dispatched gh.pull_requests at 0.804)."
+
+  - id: neg-242
+    request: "write a changelog for my release"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A changelog to write is text asked for, never a release's notes read."
+
+  # ---------------------------------------------------------------- MCP (version 47)
+  - id: mcc-01
+    request: "call the lookup tool on my obsidian mcp server: meeting notes from monday"
+    expect: {verdict: dispatch, capability: mcp.call}
+    provenance: engineer-features
+    note: "The tool, the server and the word mcp, then the words for the tool (core/mcpwords.py)."
+
+  - id: mcc-02
+    request: "use my github mcp server's search_issues tool for flaky tests"
+    expect: {verdict: dispatch, capability: mcp.call}
+    provenance: engineer-features
+
+  - id: mcc-03
+    request: "invoke the query tool on the sqlite mcp server with users created today"
+    expect: {verdict: dispatch, capability: mcp.call}
+    provenance: engineer-features
+
+  - id: neg-243
+    request: "call the plumber on my phone about the leak"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "No server and no mcp: never a tool call."
+
+  - id: neg-244
+    request: "how does the model context protocol work"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-245
+    request: "build an mcp server for my todo app"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Building a server is work nothing here does; registering one is the owner's command."
+
+  - id: neg-246
+    request: "find my notes about the launch plan"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "The owner's own notes are never an MCP call: the server and the word mcp must be said."
+
+  - id: cdg-04
+    request: "use the coding agent to add logging to the scheduler in D:\\code\\vesper"
+    expect: {verdict: dispatch, capability: code.delegate}
+    provenance: engineer-features
+    note: "code.delegate 1.1.0: use <agent> to <task> (found by feature 6's probe: it had reached nothing)."
+
+  # ---------------------------------------------------------------- projects (version 48)
+  - id: prj-01
+    request: "let's work on the vesper project"
+    expect: {verdict: dispatch, capability: project.switch}
+    provenance: engineer-features
+    note: "The whole request is the switch; the project must be named with the word project."
+
+  - id: prj-02
+    request: "change project to web app"
+    expect: {verdict: dispatch, capability: project.switch}
+    provenance: engineer-features
+    note: "Its trigger (0.739 without: under the floor)."
+
+  - id: prj-03
+    request: "start a project called notebook in C:/Users"
+    expect: {verdict: dispatch, capability: project.switch}
+    provenance: engineer-features
+    note: "A project is made only when its name and folder are both said."
+
+  - id: prj-04
+    request: "I'm working on the atlas project"
+    expect: {verdict: dispatch, capability: project.switch}
+    provenance: engineer-features
+
+  - id: pdl-01
+    request: "log a decision: we keep bge-small as the embedder"
+    expect: {verdict: dispatch, capability: project.log_decision}
+    provenance: engineer-features
+
+  - id: pdl-02
+    request: "please log a decision: no more mocks in the store tests"
+    expect: {verdict: dispatch, capability: project.log_decision}
+    provenance: engineer-features
+
+  - id: pdl-03
+    request: "record the decision that we pin numpy"
+    expect: {verdict: dispatch, capability: project.log_decision}
+    provenance: engineer-features
+
+  - id: pdc-01
+    request: "show my logged decisions"
+    expect: {verdict: dispatch, capability: project.decisions}
+    provenance: engineer-features
+
+  - id: pdc-02
+    request: "decision log"
+    expect: {verdict: dispatch, capability: project.decisions}
+    provenance: engineer-features
+
+  - id: pdc-03
+    request: "show the decisions for the atlas project"
+    expect: {verdict: dispatch, capability: project.decisions}
+    provenance: engineer-features
+
+  - id: psu-01
+    request: "give me a standup for the web app"
+    expect: {verdict: dispatch, capability: project.standup}
+    provenance: engineer-features
+
+  - id: psu-02
+    request: "what's the project status"
+    expect: {verdict: dispatch, capability: project.standup}
+    provenance: engineer-features
+
+  - id: psu-03
+    request: "status of the atlas project"
+    expect: {verdict: dispatch, capability: project.standup}
+    provenance: engineer-features
+    note: "Its trigger, the whole request (asked to clarify at 0.786 without)."
+
+  - id: psu-04
+    request: "do my standup"
+    expect: {verdict: dispatch, capability: project.standup}
+    provenance: engineer-features
+
+  - id: pcu-01
+    request: "which project are we working on"
+    expect: {verdict: dispatch, capability: project.current}
+    provenance: engineer-features
+
+  - id: pcu-02
+    request: "what's my active project"
+    expect: {verdict: dispatch, capability: project.current}
+    provenance: engineer-features
+
+  - id: pcu-03
+    request: "show all my projects"
+    expect: {verdict: dispatch, capability: project.current}
+    provenance: engineer-features
+    note: "vesper's projects; my github projects are repositories."
+
+  - id: neg-247
+    request: "what decisions should I make about my career"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A decision to think about is never the decisions kept."
+
+  - id: neg-248
+    request: "find me a standup comedy show"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+
+  - id: neg-249
+    request: "what is a standup meeting"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A question about standups is not a request for one."
+
+  - id: neg-250
+    request: "log my run this morning"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Logging is not a decision unless the word decision is said."
+
+  - id: neg-251
+    request: "we decided to move the launch to june"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A decision said in passing is never logged: only when asked in so many words."
+
+  - id: neg-252
+    request: "how is the atlas project going"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-253
+    request: "switch to dark mode"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Switching needs the word project."
+
+  - id: fsp-01
+    request: "grep my project for print statements"
+    expect: {verdict: dispatch, capability: fs.search}
+    provenance: engineer-features
+    note: "fs.search 1.1.0's trigger: the word project had pulled it to project.scaffold_docs."
+
+  - id: fsp-02
+    request: "look for deprecated calls in my project"
+    expect: {verdict: dispatch, capability: fs.search}
+    provenance: engineer-features
+
+  - id: fsp-03
+    request: "find files containing retries in the web app project"
+    expect: {verdict: dispatch, capability: fs.search}
+    provenance: engineer-features
+
+  - id: neg-254
+    request: "find a bug in my project"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "A search needs a term said (named, containing, search for): a bug is not one."
+
+  - id: neg-255
+    request: "check the logs for credentials errors"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "The key scan is asked with scan or audit, never any check for a word."
+
+  - id: neg-256
+    request: "what was our decision on caching"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "The decision log answers it by rule when it holds one (core/orchestrator.py); else the owner's files."
+
+  # ---------------------------------------------------------------- the owner's evals (version 49)
+  - id: evr-01
+    request: "how are my evals looking"
+    expect: {verdict: dispatch, capability: evals.results}
+    provenance: engineer-features
+
+  - id: evr-02
+    request: "what failed in the summarizer evals"
+    expect: {verdict: dispatch, capability: evals.results}
+    provenance: engineer-features
+    note: "Its trigger, behind the words-only needs reader (0.752 without)."
+
+  - id: evr-03
+    request: "eval results for the triage bot"
+    expect: {verdict: dispatch, capability: evals.results}
+    provenance: engineer-features
+
+  - id: evr-04
+    request: "did the summarizer evals regress"
+    expect: {verdict: dispatch, capability: evals.results}
+    provenance: engineer-features
+
+  - id: evr-05
+    request: "what are the latest eval scores"
+    expect: {verdict: dispatch, capability: evals.results}
+    provenance: engineer-features
+    note: "Asked to clarify at 0.799 without the trigger."
+
+  - id: neg-257
+    request: "evaluate 15 divided by 3"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "Arithmetic to evaluate is never an eval run."
+
+  - id: neg-258
+    request: "what makes a good eval set"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-259
+    request: "how should I structure evals for a rag app"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-260
+    request: "evaluation results of my thesis"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Evaluation alone is ordinary English: the owner's runs are evals."
+
+  - id: neg-261
+    request: "rerun the support-bot evals"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Running is typed (vesper evals run); the interpreter's rule says the command."
+
+  - id: neg-262
+    request: "did my tests pass"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  # ---------------------------------------------------- the dataset and model toolbox (version 50)
+  - id: dsi-01
+    request: "inspect tests/fixtures/dataset.jsonl"
+    expect: {verdict: dispatch, capability: data.inspect}
+    provenance: engineer-features
+    execute: {from_request: true}
+
+  - id: dsi-02
+    request: "how many examples are in finetune.jsonl"
+    expect: {verdict: dispatch, capability: data.inspect}
+    provenance: engineer-features
+    note: "Its question trigger, behind the words-only needs reader (asked to clarify at 0.783 without)."
+
+  - id: dsi-03
+    request: "are there any duplicates in prompts.jsonl"
+    expect: {verdict: dispatch, capability: data.inspect}
+    provenance: engineer-features
+
+  - id: dsi-04
+    request: "count the tokens in sft.jsonl with the qwen tokenizer"
+    expect: {verdict: dispatch, capability: data.inspect}
+    provenance: engineer-features
+
+  - id: dsi-05
+    request: "what fields does reviews.json have"
+    expect: {verdict: dispatch, capability: data.inspect}
+    provenance: engineer-features
+    note: "Went to a model at 0.724 before the question trigger."
+
+  - id: dsi-06
+    request: "does support_chats.csv have any emails in it"
+    expect: {verdict: dispatch, capability: data.inspect}
+    provenance: engineer-features
+    note: "Personal data by kind and count, never a value. A model's at 0.705 before the trigger."
+
+  - id: dsi-07
+    request: "profile labels.parquet"
+    expect: {verdict: dispatch, capability: data.inspect}
+    provenance: engineer-features
+
+  - id: dss-01
+    request: "split corpus.jsonl into train and test 80/20"
+    expect: {verdict: dispatch, capability: data.split}
+    provenance: engineer-features
+
+  - id: dss-02
+    request: "make a 90/5/5 split of instructions.jsonl"
+    expect: {verdict: dispatch, capability: data.split}
+    provenance: engineer-features
+
+  - id: dss-03
+    request: "split pairs.csv with 10% for test"
+    expect: {verdict: dispatch, capability: data.split}
+    provenance: engineer-features
+
+  - id: dsc-01
+    request: "convert labels.csv to json lines"
+    expect: {verdict: dispatch, capability: data.convert}
+    provenance: engineer-features
+
+  - id: dsc-02
+    request: "turn train.jsonl into a parquet file"
+    expect: {verdict: dispatch, capability: data.convert}
+    provenance: engineer-features
+
+  - id: dsc-03
+    request: "change feedback.tsv to csv"
+    expect: {verdict: dispatch, capability: data.convert}
+    provenance: engineer-features
+    note: "A close call with doc.convert (0.825 against 0.789) before data.convert's trigger."
+
+  - id: gpm-01
+    request: "will a 7b model fit on my 3060 for lora"
+    expect: {verdict: dispatch, capability: ml.memory_estimate}
+    provenance: engineer-features
+
+  - id: gpm-02
+    request: "how much vram do I need to serve a 13b model in 8-bit"
+    expect: {verdict: dispatch, capability: ml.memory_estimate}
+    provenance: engineer-features
+
+  - id: gpm-03
+    request: "can I fully fine-tune a 1.5b model on kaggle"
+    expect: {verdict: dispatch, capability: ml.memory_estimate}
+    provenance: engineer-features
+    note: "Kaggle is its T4."
+
+  - id: gpm-04
+    request: "is a 24gb card enough memory for a 34b model in 4-bit"
+    expect: {verdict: dispatch, capability: ml.memory_estimate}
+    provenance: engineer-features
+
+  - id: gpm-05
+    request: "will mixtral 8x7b fit on an a100 80gb"
+    expect: {verdict: dispatch, capability: ml.memory_estimate}
+    provenance: engineer-features
+    execute: {from_request: true}
+    note: "The size trigger reads a mixture of experts (0.670 without); counted as 46.7B, not 56."
+
+  - id: gpm-06
+    request: "how much vram does a 7b model need on kaggle"
+    expect: {verdict: dispatch, capability: ml.memory_estimate}
+    provenance: engineer-features
+    note: "neg-228's own risk, tested without flipping it: a memory question naming Kaggle is never the quota."
+
+  - id: hds-01
+    request: "what is the licence of the dataset databricks/databricks-dolly-15k"
+    expect: {verdict: dispatch, capability: hf.dataset_info}
+    provenance: engineer-features
+
+  - id: hds-02
+    request: "can I use the teknium/OpenHermes-2.5 dataset commercially"
+    expect: {verdict: dispatch, capability: hf.dataset_info}
+    provenance: engineer-features
+    note: "Asked to clarify at 0.762 before hf.dataset_info's trigger."
+
+  - id: hds-03
+    request: "what file formats does the dataset HuggingFaceH4/ultrachat_200k have"
+    expect: {verdict: dispatch, capability: hf.dataset_info}
+    provenance: engineer-features
+
+  - id: neg-263
+    request: "how do I shuffle a dataset with pandas"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-264
+    request: "split this paragraph into two"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A split needs a dataset file named."
+
+  - id: neg-265
+    request: "fetch the dataset openai/gsm8k"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "vesper downloads no dataset: hf.dataset_info's anti-trigger keeps it off."
+
+  - id: neg-266
+    request: "how much memory does chrome use"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-267
+    request: "what does qlora stand for"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-268
+    request: "write a script to dedupe a jsonl file"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-269
+    request: "what columns should my users.csv have"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A design question: only what columns a file does have is read from it."
+
+  - id: neg-270
+    request: "does a 70b model run faster than a 7b one"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A load verb is a memory question only aimed at a card, a platform or this machine."
+
+  - id: neg-271
+    request: "remove duplicates from leads.csv"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "Inspecting counts duplicates; nothing removes them."
+
+  - id: neg-272
+    request: "which is better for a dataset, csv or parquet"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  # ---------------------------------------------------------------- deeper Google (version 51)
+  - id: gfs-01
+    request: "when am I free on thursday"
+    expect: {verdict: dispatch, capability: gcal.free_slots}
+    provenance: engineer-features
+
+  - id: gfs-02
+    request: "do I have a free hour this afternoon"
+    expect: {verdict: dispatch, capability: gcal.free_slots}
+    provenance: engineer-features
+
+  - id: gfs-03
+    request: "what's my availability on monday"
+    expect: {verdict: dispatch, capability: gcal.free_slots}
+    provenance: engineer-features
+
+  - id: gfs-04
+    request: "find me 90 free minutes this week"
+    expect: {verdict: dispatch, capability: gcal.free_slots}
+    provenance: engineer-features
+
+  - id: gfs-05
+    request: "am I free at 4pm on friday"
+    expect: {verdict: dispatch, capability: gcal.free_slots}
+    provenance: engineer-features
+    note: "One clock time: its trigger (a tie with calendar.agenda, 0.890 against 0.855, without)."
+
+  - id: gfs-06
+    request: "when could I squeeze in a call tomorrow"
+    expect: {verdict: dispatch, capability: gcal.free_slots}
+    provenance: engineer-features
+
+  - id: gfs-07
+    request: "do I have time for a quick sync on wednesday"
+    expect: {verdict: dispatch, capability: gcal.free_slots}
+    provenance: engineer-features
+    note: "Asked to clarify at 0.775 before the trigger read 'do I have time for'."
+
+  - id: gbf-01
+    request: "block 3 hours of focus time on thursday"
+    expect: {verdict: dispatch, capability: gcal.block_focus}
+    provenance: engineer-features
+
+  - id: gbf-02
+    request: "protect two hours for deep work tomorrow morning"
+    expect: {verdict: dispatch, capability: gcal.block_focus}
+    provenance: engineer-features
+
+  - id: gbf-03
+    request: "can you block out an hour for focus this afternoon"
+    expect: {verdict: dispatch, capability: gcal.block_focus}
+    provenance: engineer-features
+    note: "Never gcal.create_event: its 1.1.0 anti-trigger leaves focus time here."
+
+  - id: gbf-04
+    request: "reserve some deep work time on friday"
+    expect: {verdict: dispatch, capability: gcal.block_focus}
+    provenance: engineer-features
+
+  - id: gtr-01
+    request: "triage my inbox"
+    expect: {verdict: dispatch, capability: gmail.triage}
+    provenance: engineer-features
+
+  - id: gtr-02
+    request: "summarise my unread emails"
+    expect: {verdict: dispatch, capability: gmail.triage}
+    provenance: engineer-features
+
+  - id: gtr-03
+    request: "check my mail for action items"
+    expect: {verdict: dispatch, capability: gmail.triage}
+    provenance: engineer-features
+    note: "Never gmail.search: its 1.1.0 anti-trigger leaves action items to the local model's reading."
+
+  - id: gtr-04
+    request: "go through my newsletters"
+    expect: {verdict: dispatch, capability: gmail.triage}
+    provenance: engineer-features
+
+  - id: rfm-01
+    request: "turn action items 2 and 4 into reminders"
+    expect: {verdict: dispatch, capability: reminders.from_mail}
+    provenance: engineer-features
+
+  - id: rfm-02
+    request: "add action item 1 as a reminder"
+    expect: {verdict: dispatch, capability: reminders.from_mail}
+    provenance: engineer-features
+
+  - id: rfm-03
+    request: "save those action items as reminders"
+    expect: {verdict: dispatch, capability: reminders.from_mail}
+    provenance: engineer-features
+
+  - id: gts-01
+    request: "copy my reminders over to google tasks"
+    expect: {verdict: dispatch, capability: tasks.sync_google}
+    provenance: engineer-features
+
+  - id: gts-02
+    request: "keep google tasks in step with my reminders"
+    expect: {verdict: dispatch, capability: tasks.sync_google}
+    provenance: engineer-features
+
+  - id: gts-03
+    request: "sync google tasks now"
+    expect: {verdict: dispatch, capability: tasks.sync_google}
+    provenance: engineer-features
+
+  - id: rgt-01
+    request: "add buy milk to google tasks"
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: engineer-features
+    note: "Kept as a reminder, said so; a sync puts it there. It reached reminders.complete at 0.882 before 1.1.0's anti-trigger."
+
+  - id: rgt-02
+    request: "put renew passport on google tasks"
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: engineer-features
+
+  - id: neg-273
+    request: "what could I do in my free time on sunday"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "Free time as leisure: never the calendar's free slots, nor the agenda (1.1.0)."
+
+  - id: neg-274
+    request: "is the rtx 4090 available in stores"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-275
+    request: "block the spam caller"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+
+  - id: neg-276
+    request: "how can I stay focused while studying"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-277
+    request: "explain google calendar's focus time feature"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-278
+    request: "summarize this blog post for me"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-279
+    request: "sort my emails by date"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "A mail program's view, which vesper does not change: never the triage."
+
+  - id: neg-280
+    request: "how do I triage bugs"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-281
+    request: "unsubscribe me from newsletters"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+
+  - id: neg-282
+    request: "is google tasks better than todoist"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-283
+    request: "back up my photos to dropbox"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+
+  - id: neg-284
+    request: "what are action items in agile"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  # ---------------------------------------------------- vesper writes its own tools (version 52)
+  - id: fct-01
+    request: "what new tools could you build for me"
+    expect: {verdict: dispatch, capability: factory.proposals}
+    provenance: engineer-features
+
+  - id: fct-02
+    request: "list the proposed capabilities"
+    expect: {verdict: dispatch, capability: factory.proposals}
+    provenance: engineer-features
+
+  - id: fct-03
+    request: "what's waiting in the capability factory"
+    expect: {verdict: dispatch, capability: factory.proposals}
+    provenance: engineer-features
+
+  - id: fct-04
+    request: "which tools did you make for me"
+    expect: {verdict: dispatch, capability: factory.proposals}
+    provenance: engineer-features
+
+  - id: fct-05
+    request: "what skills should you learn next"
+    expect: {verdict: dispatch, capability: factory.proposals}
+    provenance: engineer-features
+
+  - id: fct-06
+    request: "propose a tool for my wish list"
+    expect: {verdict: dispatch, capability: factory.proposals}
+    provenance: engineer-features
+    note: "It tied with gaps.list (0.883 against 0.880) before factory.proposals had a trigger."
+
+  - id: fct-07
+    request: "what did the factory make"
+    expect: {verdict: dispatch, capability: factory.proposals}
+    provenance: engineer-features
+
+  - id: neg-285
+    request: "teach yourself to convert csv files"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A request for a new capability: no capability is offered (it had reached doc.convert), and the factory's rule answers it, never a model."
+
+  - id: neg-286
+    request: "build yourself a tool for renaming photos"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+
+  - id: neg-287
+    request: "add a capability to vesper that merges pdfs"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+
+  - id: neg-288
+    request: "which video editor is best for beginners"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-289
+    request: "write me a python function that sorts a list"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "Code in the chat is a model's answer: never the factory."
+
+  - id: neg-290
+    request: "how do I factory reset an android phone"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-291
+    request: "what are the best tools for woodworking"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-292
+    request: "which tools do you have available"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features

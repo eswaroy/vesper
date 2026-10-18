@@ -82,6 +82,38 @@ def _nvidia_smi() -> Path:
     return Path(os.environ.get("SYSTEMROOT", "C:/Windows")) / "System32" / "nvidia-smi.exe"
 
 
+def _claude_code() -> Path:
+    # The owner's own Claude Code, where its native installer puts it (%USERPROFILE%\.local\bin).
+    # A written exception to "project-local": vesper hands work to the owner's own tool, signed
+    # in as them, rather than a copy; it updates itself, so it is not pinned by hash
+    # (code.delegate, 2026-10-16; capabilities/actions/codeagent.py restricts what it may do).
+    import os
+
+    return Path(os.environ.get("USERPROFILE", "")) / ".local" / "bin" / "claude.exe"
+
+
+def _docker() -> Path:
+    # Docker Desktop's own client, where its installer puts it. A written exception to
+    # "project-local", like claude_code: Docker is the sandbox for code nobody has reviewed
+    # (CLAUDE.md: "Docker/WSL2 exists only as the sandbox"), installed by the owner; vesper
+    # never installs it (safety/sandbox/docker.py, 2026-10-18).
+    import os
+
+    root = Path(os.environ.get("PROGRAMFILES", "C:/Program Files"))
+    return root / "Docker" / "Docker" / "resources" / "bin" / "docker.exe"
+
+
+def _tailscale() -> Path:
+    # Tailscale's own command line, where its installer puts it. A written exception to
+    # "project-local", like docker: the owner installs Tailscale to reach the page from their
+    # phone (api/remote.py, 2026-10-18); vesper only reads `tailscale status --json` to fill in
+    # the tailnet name and login, and never changes Tailscale's settings.
+    import os
+
+    root = Path(os.environ.get("PROGRAMFILES", "C:/Program Files"))
+    return root / "Tailscale" / "tailscale.exe"
+
+
 KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "soffice": _soffice,
     "soffice_service": _soffice_service,
@@ -94,6 +126,9 @@ KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "llama_server": _llama_server,
     "llama_server_cpu": _llama_server_cpu,
     "nvidia_smi": _nvidia_smi,
+    "claude_code": _claude_code,
+    "docker": _docker,
+    "tailscale": _tailscale,
 }
 
 

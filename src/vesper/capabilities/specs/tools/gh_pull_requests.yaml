@@ -1,0 +1,76 @@
+# gh.pull_requests — open pull requests: a repository's, or, with a GitHub token, the ones waiting
+# for the owner's review and the ones they opened (2026-10-17, feature 4 of the engineer
+# features; documents/engineer-features.md section 4). Read only: never a review, a merge or a
+# comment. Handler: capabilities/tools/github.py.
+# 1.1.0 (2026-10-17, feature 7): when the words name no repository, the active project's.
+id: gh.pull_requests
+version: 1.1.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: List open pull requests on a GitHub repository, or the ones waiting for my review
+  needs: [asked]
+  examples:
+    - open pull requests on pallets/flask
+    - any new prs on vllm-project/vllm
+    - what's waiting for my review
+    - show me my open pull requests
+    - which prs need my review
+  anti_examples:
+    - how do I open a pull request
+    - create a pull request for my fix
+    - review my pull request for bugs
+    - merge the pull request on pallets/flask
+    - is ci passing on pallets/flask
+  triggers:
+    - regex: '(?i)\b(?:waiting|awaiting)\s+(?:for|on)\s+my\s+review\b|\b(?:pull\s+requests?|prs?)\s+(?:that\s+)?(?:need|needs|needing|awaiting|waiting\s+for)\s+my\s+review\b'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: prs_in_request}
+    repo: {type: string, default: "", source: repo_id_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+    scope: {type: string, enum: [repo, review, mine], default: repo, source: pr_scope_in_request}
+
+output_schema:
+  type: object
+  required: [results, count]
+  properties:
+    results: {type: array, display: results}
+    count: {type: integer}
+    scope: {type: string, display: hidden}
+    repo: {type: string, display: hidden}
+    said: {type: string, display: hidden}
+
+side_effects: NETWORK  # reads GitHub; changes nothing anywhere
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.github:review_egress
+requires_secrets: []  # github_token only for "waiting for my review" and "my pull requests"
+max_sensitivity: NORMAL
+
+# Measured 2026-10-17 on AC through the Executor: live, a public repository without a token,
+# 3 runs, p50 477 ms, the slowest 878 ms; against a recorded GitHub p50 1.2 ms
+# (documents/engineer-features.md 4.5).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 480
+  latency_ms_p95: 880
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - gh_pulls_hold
+
+smoke_test:
+  skip: it reads a live repository's pull requests; tests cover it with recorded answers from GitHub
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.github:pull_requests
+  sandbox: false  # in process: the optional token is read from the vault here
+  timeout_s: 60

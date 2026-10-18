@@ -161,25 +161,37 @@ _PUNCTUATION = re.compile(r"[?.!]+\s*$")
 # id prefix -> a plain-words category, in the order shown. A capability matching none is
 # still counted in the total, just not named in the sentence.
 _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
-    (("doc.", "docx.", "pdf.", "text.", "code.", "env."), "documents, text and code"),
+    (("doc.", "docx.", "pdf.", "text.", "code.", "env.", "repo."), "documents, text and code"),
     (("xlsx.",), "spreadsheets"),
     (("pptx.", "deck."), "presentations"),
     (("fs.",), "files and folders"),
     (("app.", "office.", "ui."), "opening and working inside apps"),
-    (("arxiv.", "paper.", "notes.", "project."), "research papers and project write-ups"),
+    (("arxiv.", "paper.", "notes."), "research papers"),
+    # 2026-10-17 (engineer features): 15 offerable capabilities were in no category again
+    # (the browser, Kaggle, the radar, MCP, the key scan, the emails I write); tested now.
+    (("research.",), "following new papers and releases"),
+    (("project.",), "your projects: their decisions, standups and write-ups"),
     (("gh.", "hf.", "web."), "GitHub, Hugging Face and the web"),
+    (("browser.",), "your web browser (opening a page asks first)"),
+    (("kaggle.",), "training runs on Kaggle (starting one asks first)"),
+    (("mcp.",), "the MCP servers you register (a call always asks first)"),
+    (("evals.",), "how your own LLM apps' evals went (run them with vesper evals)"),
+    (("data.",), "your dataset files: inspect, split and convert them"),
+    (("ml.",), "whether a model fits a GPU, to run or to fine-tune"),
     (("corpus.",), "answering from your own files"),
     (("calendar.",), "reading your calendar"),
     # 2026-10-11 (3.3c): 23 of 66 offerable capabilities were in no category, so the sentence
     # never named them.
     (("gcal.",), "your Google Calendar"),
-    (("gmail.",), "your Gmail (a send always asks first)"),
-    (("reminders.",), "reminders"),
+    (("gmail.", "mail."), "your Gmail and the emails I draft (a send always asks first)"),
+    (("reminders.", "tasks."), "reminders (kept in step with Google Tasks when you ask)"),
     (("memory.",), "remembering what you tell me to"),
     (("image.",), "questions about a picture"),
     (("system.",), "the laptop's battery"),
     (("triggers.",), "your triggers (only your typed yes lets one run by itself)"),
     (("social.",), "posting online (always with your say-so first)"),
+    # tools the capability factory wrote and the owner approved (2026-10-18), each its own name
+    (("made.",), "tools I wrote for you, once you approved them"),
 )
 # What vesper can say about itself, each the capability that answers it and how to ask, in the
 # order named (3.3c). Only those in the registry are named, so the sentence cannot promise one
@@ -190,6 +202,7 @@ _VIEWS: tuple[tuple[str, str, str], ...] = (
     ("triggers.list", "your triggers", "what triggers do I have"),
     ("models.list", "the models I can answer with", "which models can you use"),
     ("briefing.give", "a briefing since you were last here", "give me my briefing"),
+    ("factory.proposals", "the tools I could write for you", "what tools could you write for me"),
 )
 
 
@@ -412,6 +425,38 @@ def reminder_reply(text: str) -> str | None:
     return None
 
 
+def factory_reply(text: str) -> str | None:
+    """Asked to give itself a new capability, vesper says how the factory works, by rule
+    (2026-10-18): a tool is written only from the wish list, never from one request, and only the
+    owner's typed approval adds it. A request for code itself stays a model's answer."""
+    from vesper.core import factorywords
+
+    if not factorywords.teach_asked(text):
+        return None
+    return (
+        "I write a new tool only from what you've asked for in three separate conversations, and "
+        "nothing is added until you approve it. At the terminal, vesper factory gaps shows the "
+        "groups on your wish list; vesper factory propose N writes a tool for one, which runs "
+        "only in the Docker sandbox until you read it and type vesper factory approve. Whatever "
+        "you ask for that I can't do goes on the wish list by itself."
+    )
+
+
+def evals_reply(text: str) -> str | None:
+    """Running an eval set is typed (``vesper evals run``): many calls to a model, each case
+    shown as it goes. Asked in words, the command is said, never a denial (2026-10-17)."""
+    from vesper.core import evalwords
+
+    if not evalwords.run_asked(text):
+        return None
+    return (
+        "Run it at the terminal, where each case shows as it goes: vesper evals run <file>, "
+        "with --model groq to choose the model and --record to keep a line beside the file. "
+        "Each case is one call to the model, paced for the free tiers. Ask me how the last run "
+        "went any time."
+    )
+
+
 def _listing(specs: Iterable[Any]) -> str:
     from vesper.core.extractor import model_extractable
 
@@ -489,6 +534,10 @@ def interpret(
     if asked is not None:
         return Interpretation("chat", reply=asked, duration_ms=(time.perf_counter() - started)
                               * 1000, notes=("rule: reminder_ask",))  # fmt: skip
+    asked = evals_reply(text)
+    if asked is not None:
+        return Interpretation("chat", reply=asked, duration_ms=(time.perf_counter() - started)
+                              * 1000, notes=("rule: evals_run",))  # fmt: skip
     choices = {spec.id: spec for spec in offered(registry, resolution, specs)}
     front = f"Application in front: {app}." if app else "No application window is in front."
     messages = [

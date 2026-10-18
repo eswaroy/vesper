@@ -132,6 +132,12 @@ def event_egress(
     return sends
 
 
+def focus_egress(window: str = "", title: str = "", **_: object) -> list[tuple[str, str]]:
+    """What a focus block sends: the window's times to read the calendar, then the event."""
+    return [(f"the times {window or 'of today'}, to find a free slot", HOST),
+            (f"the event '{title or 'Focus time'}' and its time", HOST)]  # fmt: skip
+
+
 def find_egress(event: str = "", **_: object) -> list[tuple[str, str]]:
     """What a move or cancel sends: the words to find the event, then the change itself."""
     return [(f"the words '{event}' to find the event, then the change", HOST)]
@@ -444,9 +450,70 @@ class CancelEvent(EventAction):
         return plan_cancel(event)
 
 
+class BlockFocus(EventAction):
+    """``gcal.block_focus`` (2026-10-17, feature 9 of documents/engineer-features.md): focus time
+    made as an event nobody else is on, in the first free slot of the window as long as asked
+    (``gcal.free_slots``' own arithmetic), or at the time the words say. The gate shows the exact
+    time before anything is made; ``vesper undo`` deletes it, as it does any event vesper made."""
+
+    operation = "create"
+
+    def plan(self, asked: str = "", window: str = "", minutes: int = 0, start: str = "",
+             title: str = "") -> EventPlan:  # fmt: skip
+        from dataclasses import replace
+
+        from vesper.capabilities.tools import gcalfree
+        from vesper.core import slotwords
+
+        length = max(15, min(int(minutes or slotwords.FOCUS_MINUTES), slotwords.MAX_MINUTES))
+        session = _session()
+        if start:
+            try:
+                begins = datetime.fromisoformat(start)
+            except ValueError:
+                raise PlanError(f"{start!r} is not a time vesper can read") from None
+            busy = gcalfree.busy_between(session, begins, begins + timedelta(minutes=length))
+            where = (
+                "it overlaps " + ", ".join(gcalfree.said_title(b.title) for b in busy[:3])
+                if busy
+                else ""
+            )
+        else:
+            now = _now()
+            try:
+                days, first, last = slotwords.parse(window) if window else (None, 0, 0)
+            except ValueError as error:
+                raise PlanError(str(error)) from None
+            if days is None:
+                default = slotwords.window("", now)
+                days, first, last = list(default.days), default.start, default.end
+            spans = gcalfree.windows(days, first, last, now)
+            if not spans:
+                raise PlanError("those hours have already passed: name a later day or time")
+            busy = gcalfree.busy_between(session, spans[0][0], spans[-1][1])
+            slots = gcalfree.free_in(spans, busy, length)
+            if not slots:
+                raise PlanError(
+                    f"no free {length} minutes in that window ({spans[0][0]:%a %d %b} "
+                    f"{first // 60}:{first % 60:02d}-{last // 60}:{last % 60:02d}): name another "
+                    "day, other hours or a shorter time"
+                )
+            begins = slots[0][0]
+            where = f"the first free {length} minutes there"
+        if not minutes:
+            where = ", ".join(filter(None, ("1 hour: no length was said", where)))
+        plan = plan_create(title or "Focus time", begins.isoformat(timespec="minutes"), length)
+        plan.body["transparency"] = "opaque"  # busy: the point of blocking it
+        plan.body["description"] = "Focus time, blocked by vesper."
+        change = plan.changes[0]
+        plan.changes[0] = replace(change, note=", ".join(filter(None, (change.note, where))))
+        return plan
+
+
 create_event = CreateEvent()
 move_event = MoveEvent()
 cancel_event = CancelEvent()
+block_focus = BlockFocus()
 
 
 # ------------------------------------------------------------------ vesper undo

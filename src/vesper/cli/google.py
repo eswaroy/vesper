@@ -1,6 +1,8 @@
 """``vesper google`` — vesper's sign-in to your own Google account (2026-10-09).
 
     vesper google auth            sign in: your browser opens Google's consent screen
+    vesper google auth --with drive|tasks [--without NAME]
+                                  also ask for an optional permission (yours to give, 2026-10-17)
     vesper google status          what is stored (by name) and what Google granted; no network
     vesper google status --check  also ask Google whether the sign-in still works
     vesper google revoke          end the sign-in at Google and forget it here (asks first)
@@ -9,8 +11,10 @@
 
 ``auth`` runs only when you type it at a terminal: never from the web page, a trigger, the tray
 or voice. It asks Google for exactly three permissions (calendar events; reading Gmail; sending
-Gmail) and keeps only the refresh token, in Windows Credential Manager. Your OAuth client is in
-Testing, so Google ends the sign-in after 7 days; vesper then says so and you run ``auth`` again.
+Gmail), plus any optional one you name with ``--with`` (reading the Drive folders you add to the
+index; Google Tasks for your reminders), which later sign-ins keep until ``--without``, and keeps
+only the refresh token, in Windows Credential Manager. Your OAuth client is in Testing, so Google
+ends the sign-in after 7 days; vesper then says so and you run ``auth`` again.
 
 Why and how: documents/google-integration-decision.md.
 """
@@ -37,6 +41,15 @@ def register(subparsers: Any) -> None:
     )
     sub = parser.add_subparsers(dest="google_command", metavar="<action>")
     auth = sub.add_parser("auth", help="sign in (opens your browser; only at a terminal)")
+    auth.add_argument(
+        "--with", dest="add", action="append", default=[], choices=("drive", "tasks"),
+        help="also ask for this permission (yours to give): drive = read the Drive folders you "
+        "add to the index; tasks = keep your reminders in a Google Tasks list",
+    )  # fmt: skip
+    auth.add_argument(
+        "--without", dest="drop", action="append", default=[], choices=("drive", "tasks"),
+        help="stop asking for a permission given before",
+    )  # fmt: skip
     auth.set_defaults(handler=_auth)
     state = sub.add_parser("status", help="what is stored and granted (no network)")
     state.add_argument("--check", action="store_true", help="also ask Google if it still works")
@@ -90,9 +103,15 @@ def _auth(args: argparse.Namespace) -> int:
         print("vesper google auth signs in to your Google account, so it runs only when you "
               "type it at a terminal. Nothing was done.")  # fmt: skip
         return EXIT_REFUSED
+    before = google.read_grant()
+    kept = before.extras if before is not None else ()
+    extras = tuple(n for n in dict.fromkeys((*kept, *args.add)) if n not in set(args.drop))
     print("vesper asks Google for exactly these permissions:")
-    for scope in google.SCOPES:
+    for scope in google.SCOPES + tuple(google.OPTIONAL_SCOPES[n] for n in extras):
         print(f"  - {_WHAT[scope]}")
+    for name in extras:
+        print(f"    (the {google.OPTIONAL_API[name]} must be switched on in your Google Cloud "
+              "project)")  # fmt: skip
     print("Your browser opens Google's consent screen. Google may first say the app is not "
           "verified:\nthat is your own client; choose Continue. Only the refresh token is kept, "
           "in Windows\nCredential Manager. Waiting up to 5 minutes for the browser.")  # fmt: skip
@@ -102,6 +121,7 @@ def _auth(args: argparse.Namespace) -> int:
             _vault(), open_browser=_open_browser,
             show=lambda address: print(f"\nIf the browser did not open, paste this into it:\n"
                                        f"{address}\n", flush=True),
+            extras=extras,
         )  # fmt: skip
     except google.SignInFailed as error:
         print(f"\nNot signed in: {error}")
@@ -110,11 +130,15 @@ def _auth(args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         print("\nStopped; nothing was stored.")
         return EXIT_NEEDS_INPUT
-    print(f"\nSigned in. Google granted {len(grant.scopes)} of {len(google.SCOPES)}:")
+    asked = len(google.SCOPES) + len(extras)
+    print(f"\nSigned in. Google granted {len(grant.scopes)} of {asked}:")
     for scope in grant.scopes:
         print(f"  - {_WHAT[scope]}")
     for scope in grant.missing:
         print(f"  not granted: {_WHAT[scope]} (what needs it says so; run auth again to add it)")
+    for name in extras:
+        if name not in grant.extras:
+            print(f"  not granted: {_WHAT[google.OPTIONAL_SCOPES[name]]}")
     ends = grant.signed_in_at + google.TESTING_DAYS * 86_400
     print(f"While your client is in Testing, Google ends this sign-in around {_when(ends)}.")
     _trace("vesper google auth", started, granted=len(grant.scopes))
@@ -177,6 +201,10 @@ def _status(args: argparse.Namespace) -> int:
         print(f"  granted              {_WHAT.get(scope, scope)}")
     for scope in found["missing"] if found["recorded"] else []:
         print(f"  not granted          {_WHAT.get(scope, scope)}")
+    for name in google.OPTIONAL_SCOPES:
+        if found["recorded"] and name not in found["extras"]:
+            print(f"  not asked for        {_WHAT[google.OPTIONAL_SCOPES[name]]} (yours to give: "
+                  f"`vesper google auth --with {name}`)")  # fmt: skip
     if getattr(args, "check", False):
         try:
             with google.Session(vault) as session:

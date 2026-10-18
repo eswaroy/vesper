@@ -1,0 +1,87 @@
+# data.inspect — what a dataset file holds: rows and columns, exact duplicates, tokens (with a
+# model's own tokenizer on this machine when the words name one, else an estimate said as one),
+# and personal data by kind and count, never a value (2026-10-17, feature 8 of the engineer
+# features; documents/engineer-features.md section 8). CSV, TSV, JSON Lines, JSON, and Parquet
+# with pyarrow. Read on this machine; nothing leaves it and no model reads the rows. Handler:
+# capabilities/tools/datasets.py.
+id: data.inspect
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Inspect a dataset file, its rows, columns, duplicates, tokens and personal data
+  needs: [asked]
+  examples:
+    - inspect D:\data\train.jsonl
+    - how many tokens are in D:\data\train.jsonl for qwen
+    - does D:\data\chats.jsonl have duplicates
+    - what columns does D:\data\sales.csv have
+    - check D:\data\train.jsonl for personal data
+  anti_examples:
+    - convert D:\data\train.jsonl to csv
+    - split D:\data\train.jsonl 90/10
+    - read the cells in D:\data\budget.xlsx
+    - what is a jsonl file
+    - open D:\data\train.csv in excel
+  triggers:
+    # a verb that inspects and a dataset file ("profile the dataset ... .csv" was at 0.758)
+    - regex: '(?i)^\s*(?:please\s+)?(?:inspect|profile|describe|summari[sz]e|analy[sz]e|examine|explore|validate|audit)\b.{0,60}\.(?:csv|tsv|jsonl|ndjson|json|parquet)\b'
+    # a question about a dataset file's rows, columns, duplicates, tokens or personal data, the
+    # file either side ("what fields does reviews.json have" went to a model at 0.724)
+    - regex: '(?i)^(?=.*\.(?:csv|tsv|jsonl|ndjson|json|parquet)\b)(?=.*\b(?:how\s+many\s+(?:rows|records|examples|samples|lines|tokens|columns|fields|duplicates)|(?:what|which)\s+(?:columns|fields)\s+(?:does|do|did|are|is|were|in|has)|what\s+are\s+(?:the\s+)?(?:columns|fields)|(?:any|are\s+there|has|have)\s+(?:any\s+)?(?:duplicates|duplicate\s+rows|personal\s+data|pii|emails?|phone\s+numbers)|token\s+count|count\s+(?:the\s+)?tokens)\b)'
+
+input_schema:
+  type: object
+  required: [asked, path]
+  properties:
+    asked: {type: string, source: dataset_question_in_request}
+    path: {type: string, format: file-path, must_exist: true, source: existing_path_in_request}
+    tokenizer: {type: string, default: "", source: tokenizer_in_request}
+
+output_schema:
+  type: object
+  required: [path, rows, columns]
+  properties:
+    said: {type: string, display: paragraph}
+    columns: {type: array, display: statements}
+    personal: {type: array, display: statements}
+    path: {type: string, display: hidden}
+    format: {type: string, display: hidden}
+    rows: {type: integer, display: hidden}
+    duplicates: {type: integer, display: hidden}
+    duplicates_checked: {type: integer, display: hidden}
+    empty_rows: {type: integer, display: hidden}
+    bad_lines: {type: integer, display: hidden}
+    tokens: {type: object, display: hidden}
+    personal_rows: {type: integer, display: hidden}
+    scanned_rows: {type: integer, display: hidden}
+
+side_effects: FILESYSTEM_READ  # reads the file, and a tokenizer.json from vesper's model folders
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL  # nothing leaves the machine, and no value is said
+
+# Measured 2026-10-17 on battery (documents/engineer-features.md 8.6): a 6-row file 3 ms; a
+# 50,300-row JSON Lines file (31 MB) 2.7 s, 6.1 s counted with Qwen3.5-2B's own tokenizer.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2700
+  latency_ms_p95: 6100
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - dataset_inspection_holds
+
+smoke_test:
+  fixture: tests/fixtures/dataset.jsonl
+  params: {asked: inspect, path: "{scratch}"}
+  expect: {rows: 6}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.datasets:inspect
+  sandbox: false  # reads tokenizers from vesper's own model folders, which tests replace
+  timeout_s: 300

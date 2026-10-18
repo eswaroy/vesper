@@ -1,0 +1,83 @@
+# gh.ci_status — how a repository's GitHub Actions runs are doing, and why the latest failed if
+# it did (2026-10-17, feature 4 of the engineer features; documents/engineer-features.md section
+# 4). Read only: the latest runs and, for a failure, its failed jobs and their first failing
+# step; never a log (GitHub hands logs as signed storage addresses, which vesper's egress refuses).
+# The repository is owner/name as written, or a local folder's origin on github.com.
+# Handler: capabilities/tools/github.py.
+# 1.1.0 (2026-10-17, feature 7): when the words name no repository, the active project's.
+id: gh.ci_status
+version: 1.1.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Say whether a GitHub repository's CI is passing, and what failed if it is not
+  needs: [asked]
+  examples:
+    - is ci passing on huggingface/transformers
+    - did the build pass on D:\code\app
+    - why did ci fail on vllm-project/vllm
+    - are the checks green on pallets/flask
+    - github actions status for ollama/ollama
+  anti_examples:
+    - tell me when ci finishes on pallets/flask
+    - set up github actions for my project
+    - build me a website
+    - fix the broken build in my project
+    - is the build of the slide deck done
+    - what are github actions
+  triggers:
+    - regex: '(?i)\b(?:is|are|did|has|was)\s+(?:the\s+)?(?:my\s+)?(?:ci|github\s+actions|checks|workflows?|pipelines?)\b.{0,60}?\b(?:pass(?:es|ed|ing)?|green|red|fail(?:s|ed|ing)?|broken)\b'
+    - regex: '(?i)\bwhy\s+(?:did|is|are|does)\s+(?:the\s+)?(?:my\s+)?(?:ci|github\s+actions|checks|workflows?|pipelines?|builds?)\s+(?:fail|failing|red|broken)'
+    # "what's the status of the ci on owner/name", "ci results for ..." (clarified at 0.764 without)
+    - regex: '(?i)\b(?:state|status)\s+of\s+(?:the\s+)?(?:ci|github\s+actions|checks|workflows?|pipelines?)\b|\b(?:ci|github\s+actions)\s+(?:status|results?)\b'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: ci_in_request}
+    repo: {type: string, default: "", source: repo_id_in_request}
+    folder: {type: string, format: dir-path, must_exist: true, default: "", source: existing_path_in_request}
+    branch: {type: string, default: "", source: branch_in_request}
+
+output_schema:
+  type: object
+  required: [repo, runs, note]
+  properties:
+    note: {type: string, display: paragraph}
+    runs: {type: array, display: results}
+    failed: {type: array, display: statements}
+    repo: {type: string, display: hidden}
+    state: {type: string, display: hidden}
+    said: {type: string, display: hidden}
+
+side_effects: NETWORK  # reads GitHub; changes nothing anywhere
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.github:repo_egress
+requires_secrets: []  # github_token is optional: public repositories are read without it
+max_sensitivity: NORMAL
+
+# Measured 2026-10-17 on AC through the Executor: live, a public repository without a token,
+# 3 runs, p50 419 ms, the slowest 906 ms (one request, two when the latest failed); against a
+# recorded GitHub p50 1.5 ms (documents/engineer-features.md 4.5).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 420
+  latency_ms_p95: 910
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - gh_runs_hold
+
+smoke_test:
+  skip: it reads a live repository's runs; tests cover it with recorded answers from GitHub
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.github:ci_status
+  sandbox: false  # reads the optional token from the vault, as kaggle.status does
+  timeout_s: 60

@@ -1,0 +1,69 @@
+# reminders.from_mail — the action items the last inbox sort found, kept as reminders (2026-10-17,
+# feature 9 of the engineer features; documents/engineer-features.md section 9). The words are the
+# local model's reading of the owner's mail, not the owner's own, so they are kept only when asked
+# and after the gate (the reminders' rule: never inferred). All of them, or the numbers said; each
+# day read from its deadline by the reminders' own rules, never guessed; one already kept is left.
+# Handler: capabilities/tools/mailtriage.py.
+id: reminders.from_mail
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Keep the action items my last inbox sort found as reminders, all of them or the ones I number
+  needs: [asked]
+  examples:
+    - make reminders from the action items
+    - turn action items 1 and 3 into reminders
+    - add the email action items to my reminders
+  anti_examples:
+    - remind me to call sam tomorrow at 5pm
+    - what are my reminders
+    - sort my inbox
+    - add a task to buy milk
+  triggers:
+    - regex: '(?i)\b(?:reminders?|remind)\b.*\baction\s+items?\b|\baction\s+items?\b.*\b(?:reminders?|remind)\b'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: from_mail_in_request}
+    items: {type: string, default: "all", source: triage_items_in_request}
+
+output_schema:
+  type: object
+  required: [said, reminders]
+  properties:
+    said: {type: string, display: paragraph}
+    reminders: {type: array, display: reminders}
+    reminder_ids: {type: array, display: hidden}  # forget and purge read them
+    already: {type: integer, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own reminders store, as reminders.create
+reversible: true               # vesper reminders delete N, and forget of this request
+confirmation: CONFIRM          # a model's reading of the owner's mail: shown and asked first
+undo_note: "each one by its number: vesper reminders delete N (or forget this request)"
+requires_network: false
+max_sensitivity: HIGH          # CRITICAL words are never kept
+
+# Measured 2026-10-17 on battery (documents/engineer-features.md 9.7): 5 action items kept through
+# the executor with its check, scratch stores, p50 16.6 ms, p95 23.8 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 17
+  latency_ms_p95: 24
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - reminders_from_mail_hold
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.mailtriage:from_mail
+  sandbox: false  # reads the trace store and writes vesper's own reminders, with the store's key
+  timeout_s: 30
+
+smoke_test:
+  skip: it reads the owner's last inbox triage and writes their reminders; tests use scratch stores

@@ -13,6 +13,7 @@ const VIEWS = {
   reports: { title: "Reports", open: showReports },
   reminders: { title: "Reminders", open: () => showReminders(false) },
   google: { title: "Google", open: showGoogle },
+  phone: { title: "Phone", open: showPhone, laptopOnly: true },
   help: { title: "Help", open: showHelp },
 };
 
@@ -43,6 +44,7 @@ function closeDrawer() {
 function wireTools() {
   const nav = $("tools");
   for (const [name, view] of Object.entries(VIEWS)) {
+    if (view.laptopOnly && onPhone()) continue; // pairing phones is the laptop's (app.js)
     const b = el("button", null, view.title);
     b.type = "button";
     b.addEventListener("click", () => (state.drawer === view.title ? closeDrawer() : view.open()));
@@ -162,6 +164,40 @@ async function showTriggers() {
     add(body, el("h3", null, "Waiting for your yes (approve at a terminal):"));
     for (const p of t.proposals) add(body, add(el("p", "command-line"), el("code", "command", p.command), copyButton(p.command)));
   }
+}
+
+// ------------------------------------------------------------------ the phone
+// The page on the owner's phone, through their own tailnet (api/remote.py). Switching remote
+// access on or off is typed at a terminal; pairing a phone is done here, on the laptop, with a
+// short code typed on the phone within two minutes.
+async function showPhone() {
+  const body = drawer("Phone");
+  const reply = await get("/api/remote/status");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const s = reply.body;
+  body.replaceChildren();
+  if (!s.on) {
+    const command = "vesper remote on";
+    add(body, el("p", "sub", "Remote access is off: this page answers this laptop only."),
+      el("p", "note", "To reach it from your phone through your own Tailscale, switch it on at a terminal (your decision, never easier than typing it):"),
+      add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
+    return;
+  }
+  add(body, el("p", "sub", `On for ${s.address} (${s.login}). Phones paired in this run: ${s.phones}.`));
+  const shown = el("div");
+  const pair = button("Pair a phone", "primary", async () => {
+    const r = await call("/api/remote/code", {});
+    if (!r.ok) return toast("Phone", r.body.error);
+    shown.replaceChildren(el("p", "headline code", r.body.code),
+      el("p", "note", `On the phone, with Tailscale on, open ${r.body.address} and type it within ${Math.round(r.body.seconds / 60)} minutes. It works once; a new one replaces it.`));
+  });
+  const unpair = button("Unpair phones", "secondary", async () => {
+    const r = await call("/api/remote/forget", {});
+    toast("Phone", r.ok ? `${r.body.forgotten} phone(s) unpaired: each pairs again with a new code.` : r.body.error);
+    showPhone();
+  });
+  add(body, add(el("div", "buttons"), pair, unpair), shown,
+    el("p", "note", "A phone may say Go ahead to what asks first; what always asks (sending mail, posting, ...) waits for this laptop. Voice stays on the laptop. Switching remote access off is typed: vesper remote off."));
 }
 
 // ------------------------------------------------------------------ reports
@@ -299,11 +335,13 @@ function showHelp() {
       [":jobs, :triggers", "long work, and the ambient triggers"],
       [":reminders", "your reminders and tasks: mark one done, cancel or reopen it"],
       [":google, :drafts", "the Google sign-in (by name, never a value) and the email drafts kept here"],
+      [":phone", "pair your phone, when remote access is on (vesper remote on, at a terminal)"],
       [":ask <question>", "ask a hosted model directly (free tier: nothing private, please)"],
       [":compare <question>", "ask each model the same question, blind, and pick the better answer"],
     ], ([c, d]) => [el("code", null, c), el("span", "desc", `  ${d}`)]),
     el("h3", null, "Keys:"),
     list(["Enter sends; Shift+Enter starts a new line", "Escape answers No to a question, and closes this panel",
+      "+ (or =) rates the last answer good and - bad, typed into the empty box (a space first begins a request with one); by voice, say “good answer” or “thumbs down”",
       "Click “vesper” in the corner: how smoothly the sky is drawn here"], (s) => el("span", null, s)),
   );
 }
@@ -312,19 +350,34 @@ function showHelp() {
 function turnActions(turn, view) {
   if (!view.trace) return;
   const actions = el("span", "actions");
-  const rate = (verdict) => async () => {
-    const r = await call("/api/rate", { trace: view.trace, verdict });
-    toast("Rated", r.ok ? r.body.said : r.body.error);
-  };
-  add(actions,
-    button("why", "link", () => why(view.trace)),
-    button("good", "link", rate(1)),
-    button("bad", "link", rate(-1)));
+  actions.dataset.trace = view.trace;
+  const good = button("good", "link", () => rateTrace(view.trace, 1, "button"));
+  const bad = button("bad", "link", () => rateTrace(view.trace, -1, "button"));
+  good.dataset.rate = "1";
+  bad.dataset.rate = "-1";
+  add(actions, button("why", "link", () => why(view.trace)), good, bad);
   // A change the undo journal holds (a file, or an event on another service): the server reads it
   // from the request's own trace (`undoable`); a "changes" field is the older sign of the same.
   if (view.undoable || (view.fields || []).some((f) => f.display === "changes")) add(actions, button("undo", "link", () => undo({ trace: view.trace })));
   turn.meta.append(actions);
   state.lastTrace = view.trace;
+}
+
+// A rating, with how it was given (the one key, a turn's button, a colon command): the server
+// keeps the channel beside it, so a later training set can tell a press from an aside.
+async function rateTrace(trace, verdict, via) {
+  const r = await call("/api/rate", { trace, verdict, via });
+  toast("Rated", r.ok ? r.body.said : r.body.error);
+  if (!r.ok) return;
+  const actions = document.querySelector(`.actions[data-trace="${CSS.escape(trace)}"]`);
+  for (const b of actions ? actions.querySelectorAll("button[data-rate]") : []) {
+    b.setAttribute("aria-pressed", String(Number(b.dataset.rate) === verdict));
+  }
+}
+
+function rateLast(verdict, via) {
+  if (!state.lastTrace) return toast("Nothing to rate yet", "make a request first");
+  return rateTrace(state.lastTrace, verdict, via);
 }
 
 async function why(trace) {
@@ -349,9 +402,7 @@ function colonCommand(line) {
       return last ? why(last) : toast("Nothing to explain yet", "make a request first, or give a trace id");
     case "good":
     case "bad":
-      if (!last) return toast("Nothing to rate yet", "make a request first");
-      return call("/api/rate", { trace: last, verdict: name.toLowerCase() === "good" ? 1 : -1 })
-        .then((r) => toast("Rated", r.ok ? r.body.said : r.body.error));
+      return rateLast(name.toLowerCase() === "good" ? 1 : -1, "command");
     case "gaps": return VIEWS.gaps.open();
     case "models": return VIEWS.models.open();
     case "briefing": return VIEWS.briefing.open();
@@ -360,6 +411,7 @@ function colonCommand(line) {
     case "reminders": return showReminders(arg.toLowerCase() === "all");
     case "google":
     case "drafts": return VIEWS.google.open();
+    case "phone": return VIEWS.phone.open();
     case "help": return VIEWS.help.open();
     case "ask":
     case "compare":

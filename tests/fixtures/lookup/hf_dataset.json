@@ -1,0 +1,22 @@
+{
+  "id": "example-org/qa-pairs",
+  "sha": "89abcdef0123456789abcdef0123456789abcdef",
+  "downloads": 5400,
+  "likes": 21,
+  "lastModified": "2026-03-02T09:00:00.000Z",
+  "gated": false,
+  "private": false,
+  "tags": [
+    "task_categories:question-answering",
+    "language:en",
+    "size_categories:10K<n<100K",
+    "license:apache-2.0"
+  ],
+  "cardData": {"license": "apache-2.0", "pretty_name": "QA pairs"},
+  "siblings": [
+    {"rfilename": "README.md"},
+    {"rfilename": "data/train-00000-of-00001.parquet"},
+    {"rfilename": "data/test-00000-of-00001.parquet"},
+    {"rfilename": "raw/pairs.json"}
+  ]
+}

@@ -141,17 +141,36 @@ def test_why_explains_a_request_from_its_stored_row(page):
 def test_a_rating_lands_on_that_requests_row(page):
     app, events, _ = page
     result = _request(app, events, "extract the text from report.pdf")
-    status, body = app.views.rate({"trace": result["trace"], "verdict": -1})
+    status, body = app.views.rate({"trace": result["trace"], "verdict": -1, "via": "key"})
     assert status == 200 and body["said"].startswith("Rated bad")
 
     def row(session):
         session.writer.flush()
         return session.store.get(result["trace"])
 
-    assert app.runner.call(row)["explicit_feedback"] == -1
-    for bad in ({"trace": result["trace"], "verdict": True}, {"trace": "abc", "verdict": 1},
-                {"trace": result["trace"], "verdict": 2}):  # fmt: skip
+    rated = app.runner.call(row)
+    assert rated["explicit_feedback"] == -1 and rated["implicit_signals"]["rated_via"] == "key"
+    for bad in (
+        {"trace": result["trace"], "verdict": True, "via": "key"},
+        {"trace": "abc", "verdict": 1, "via": "button"},
+        {"trace": result["trace"], "verdict": 2, "via": "command"},
+        {"trace": result["trace"], "verdict": 1},  # how it was given must be said
+        {"trace": result["trace"], "verdict": 1, "via": "voice"},  # the conversation's, not this
+    ):
         assert app.views.rate(bad)[0] == 400
+
+
+def test_the_page_rates_by_one_key_its_buttons_and_its_commands():
+    """2026-10-18: + (or =) and - in the empty box, only while nothing is worked on or asked."""
+    static = Path(__file__).parents[1] / "src" / "vesper" / "api" / "static"
+    app_js = (static / "app.js").read_text(encoding="utf-8")
+    views_js = (static / "views.js").read_text(encoding="utf-8")
+    assert '{ "+": 1, "=": 1, "-": -1 }[event.key]' in app_js
+    assert "!words.value" in app_js and "!state.showing" in app_js
+    assert 'document.querySelector(".turn.busy")' in app_js and 'rateLast(rating, "key")' in app_js
+    assert 'rateTrace(view.trace, 1, "button")' in views_js
+    assert 'rateLast(name.toLowerCase() === "good" ? 1 : -1, "command")' in views_js
+    assert '"/api/rate", { trace, verdict, via }' in views_js
 
 
 # ------------------------------------------------------------------ :undo

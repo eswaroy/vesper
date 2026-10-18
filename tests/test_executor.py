@@ -199,7 +199,39 @@ def test_generated_code_is_refused_without_running(tmp_path, source):
     )
     run = Executor(runs_root=tmp_path / "runs").execute(spec, {"source_path": str(source)})
     assert run.status is ExecutionStatus.REFUSED
-    assert "Phase 7" in run.reason
+    assert "runs only inside the Docker sandbox" in run.reason
+
+
+def test_the_factorys_approved_tools_run_under_the_guard_and_no_others(tmp_path, source):
+    from vesper.safety.sandbox import Isolation, SandboxRefusedError
+
+    seen = []
+
+    class Recording:
+        name, isolation = "recording", Isolation.PROCESS
+        enforced = PassThroughBackend.enforced
+
+        def available(self):
+            return True
+
+        def refusal(self, request):
+            return None
+
+        def run(self, request):
+            seen.append((request.entrypoint, request.confine_writes))
+            raise SandboxRefusedError("recorded, not run")
+
+    runner = Executor(runs_root=tmp_path / "runs", backends=[Recording()])
+    made = replace(
+        spec_for("write_text"),
+        handler=Handler(entrypoint="vesper.capabilities.made.word_count:run", sandbox=True),
+    )
+    runner.execute(made, {"source_path": str(source)})
+    runner.execute(spec_for("write_text"), {"source_path": str(source)})
+    assert seen == [
+        ("vesper.capabilities.made.word_count:run", True),
+        ("executor_tools:write_text", False),
+    ]
 
 
 def test_a_run_id_is_never_reused(executor, source):

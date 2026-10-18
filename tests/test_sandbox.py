@@ -89,7 +89,7 @@ def test_untrusted_code_is_refused_without_executing_anything(backend, monkeypat
         raise AssertionError("a process was started for untrusted code")
 
     monkeypatch.setattr(subprocess, "Popen", no_process)
-    with pytest.raises(SandboxRefusedError, match="Phase 7"):
+    with pytest.raises(SandboxRefusedError, match="runs only inside the Docker sandbox"):
         run(backend, request("add", trust=CodeTrust.UNTRUSTED, params={"a": 1, "b": 2}))
 
 
