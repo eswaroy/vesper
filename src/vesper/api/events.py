@@ -93,3 +93,10 @@ class EventHub:
     def open_questions(self) -> list[str]:
         with self._lock:
             return list(self._open)
+
+    def question(self, question_id: str) -> dict[str, Any] | None:
+        """The event of a question still waiting (whether it is one the phone may confirm:
+        api/remote.py), or None."""
+        with self._lock:
+            slot = self._open.get(question_id)
+            return dict(slot["event"]) if slot is not None else None

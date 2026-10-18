@@ -25,6 +25,7 @@ import re
 import time
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 _TRACE = re.compile(r"[0-9a-f]{4,32}")
@@ -186,7 +187,7 @@ class Views:
         _, operations = self._on_session(listed)
         return 200, {"operations": operations}
 
-    def undo(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    def undo(self, body: dict[str, Any], *, entry_point: str = "ui") -> tuple[int, dict[str, Any]]:
         """Undo the newest operation, the Nth in the list, or one request's (by its trace id):
         the prompt's own path, its plan put to the page before anything is put back."""
         number, trace = body.get("number"), body.get("trace")
@@ -221,7 +222,8 @@ class Views:
             code = None
             if operations is not None:
                 code = undo_cli.undo_operations(
-                    journal, operations, text=words, entry_point="ui", writer=session.writer,
+                    journal, operations, text=words, entry_point=entry_point,
+                    writer=session.writer,
                     ask=lambda: hub.ask("undo", {"cid": command_id, "plan": "".join(printed)})
                     is True,
                 )  # fmt: skip
@@ -232,17 +234,18 @@ class Views:
         return 202, {"cid": command_id}
 
     # ------------------------------------------------------------ :ask and :compare
-    def ask(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    def ask(self, body: dict[str, Any], *, entry_point: str = "ui") -> tuple[int, dict[str, Any]]:
         """``:ask``: a model, asked directly, as the prompt's ``:ask`` asks it (the same order of
         providers, the same exploring policy and shadow runs, the egress gate in the provider
-        path), its answer streamed into the page. Traced with entry point ``ui``."""
+        path), its answer streamed into the page. Traced with entry point ``ui`` (``ui_remote``
+        from the paired phone)."""
         question = str(body.get("text") or "").strip()
         if not question:
             return 400, {"error": "Usage: :ask <question>"}
         hub = self.app.hub
         request_id = "r" + uuid.uuid4().hex[:12]
-        hub.publish({"type": "request", "rid": request_id, "text": question, "entry": "ui",
-                     "options": {"ask": True}})  # fmt: skip
+        hub.publish({"type": "request", "rid": request_id, "text": question,
+                     "entry": entry_point, "options": {"ask": True}})  # fmt: skip
 
         def work(session: Any) -> None:
             from vesper.api.present import asked
@@ -269,7 +272,7 @@ class Views:
             outcome = ask(
                 question, providers=[PROVIDERS[name] for name in DEFAULT_ORDER],
                 writer=session.writer, store=session.store, vault=vault, gate=session.gate,
-                client=session.http, entry_point="ui", policy=ask_cli.policy_factory(),
+                client=session.http, entry_point=entry_point, policy=ask_cli.policy_factory(),
                 shadow=session.shadow,
                 on_text=lambda piece: hub.publish({"type": "text", "rid": request_id,
                                                    "piece": piece}),
@@ -280,7 +283,9 @@ class Views:
             {"type": "console", "rid": request_id, "text": printed}))  # fmt: skip
         return 202, {"rid": request_id}
 
-    def compare(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    def compare(
+        self, body: dict[str, Any], *, entry_point: str = "ui"
+    ) -> tuple[int, dict[str, Any]]:
         """``:compare``: ``cli/compare.compare_in_session`` itself. Each model answers, the
         answers are put to the page blind and in random order, the pick is recorded exactly as
         at the prompt (``implicit_signals.compare``), and who said what is shown after."""
@@ -308,7 +313,10 @@ class Views:
 
             if session.http is None:
                 session.http = ask_cli.http_client_factory()
-            code = compare_cli.compare_in_session(session, question, client=session.http,
+            # the same session, traced as where it was asked from (the page, or the phone)
+            asked_in = session if session.entry_point == entry_point else replace(
+                session, entry_point=entry_point)  # fmt: skip
+            code = compare_cli.compare_in_session(asked_in, question, client=session.http,
                                                   read=read)  # fmt: skip
             hub.publish({"type": "command_done", "cid": command_id, "name": "compare",
                          "text": "".join(printed), "code": code})  # fmt: skip

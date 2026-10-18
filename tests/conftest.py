@@ -346,6 +346,20 @@ def never_a_real_docker(monkeypatch, tmp_path):
     monkeypatch.setattr(store, "store_key", lambda: None)
 
 
+@pytest.fixture(autouse=True)
+def never_the_owners_remote_access(monkeypatch, tmp_path):
+    """Whether the owner switched remote access on (data/remote/settings.json) is theirs
+    (2026-10-18, the phone): a test's switch is scratch, and Tailscale is "not installed" here
+    unless a test hands its own stand-in."""
+    from vesper.api import remote
+    from vesper.core import binaries
+
+    monkeypatch.setattr(remote, "default_dir", lambda: tmp_path / "remote")
+    monkeypatch.setitem(
+        binaries.KNOWN_BINARIES, "tailscale", lambda: tmp_path / "no-tailscale" / "tailscale.exe"
+    )
+
+
 @pytest.fixture
 def db_path(tmp_path):
     return tmp_path / "traces.sqlite"

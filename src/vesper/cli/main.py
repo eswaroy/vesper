@@ -40,6 +40,7 @@ from vesper.cli import ocr as ocr_cli
 from vesper.cli import office as office_cli
 from vesper.cli import projects as projects_cli
 from vesper.cli import reminders as reminders_cli
+from vesper.cli import remote as remote_cli
 from vesper.cli import replay as replay_cli
 from vesper.cli import request as request_cli
 from vesper.cli import research as research_cli
@@ -94,6 +95,7 @@ def build_parser() -> argparse.ArgumentParser:
     projects_cli.register(subparsers)  # the owner's projects: switch, decisions, standup
     evals_cli.register(subparsers)  # the owner's own LLM apps' evals (vesper eval is vesper's)
     factory_cli.register(subparsers)  # vesper writes its own tools; the owner approves each
+    remote_cli.register(subparsers)  # the page from the paired phone, over the owner's tailnet
     jobs_cli.register(subparsers)
     lifecycle_cli.register(subparsers)
     memory_cli.register(subparsers)
