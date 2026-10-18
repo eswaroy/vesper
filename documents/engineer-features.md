@@ -18,8 +18,8 @@ need to work perfectly (they should not create any problem between features)".
 | 8 | Dataset and model toolbox | built (section 8) |
 | 9 | Deeper Google | built (section 9) |
 | 10 | vesper writes its own tools | built (section 10) |
-| 11 | Training vesper's own small models | next |
-| 12 | Reach it from the phone | to come |
+| 11 | Training vesper's own small models | the capture is built (section 11); the training waits for the data and the owner's decisions |
+| 12 | Reach it from the phone | next |
 
 **Step 0, the plaintext snapshots, is the owner's.** `vesper store status` lists five plaintext
 snapshots from September (the history from before encryption). `vesper store cleanup-plaintext
@@ -1402,3 +1402,70 @@ Every tool was written by Gemini (rung 1) but one in run 5, by Groq after an esc
   - rollback; the places; forgetting; the words; a teach request reaching nothing; `factory.proposals` and its check, through the executor; the command needing a terminal; the status without Docker; `gaps` on a scratch wish list keeping its words back; the briefing's counts.
 - **`tests/test_sandbox_docker.py` (17)**: availability and its reasons; reviewed code never asking Docker; every flag and mount; paths in and out; Docker's exit codes; the deadline; the guard in the container; the image tag; the packages copied; the guard for real in the pass-through child (writes, network, programs, removing and moving); one live test (`VESPER_TEST_DOCKER=1`).
 - **`tests/test_executor.py` (+1)**: the factory's approved tools run under the guard, and no others.
+
+---
+
+## 11. Capturing what training needs (`core/feedback.py`; ratings by key, button, command and voice; the shadow draw on every answer)
+
+The recommendation: train vesper's own small models (the plan's Phase 9), for example a router or a parameter reader built from the owner's requests; blocked today by missing data, so "start capturing feedback now (one-key good/bad on the page and by voice) so this is possible in a couple of months". **What is built is the capture, not the training.** Phase 9 waits for the data, and for the owner's decisions listed in `documents/fine-tuning-blockers.md` (its update of 2026-10-18 says what moved).
+
+### 11.1 What the owner does
+
+| Where | Good | Bad | Kept as |
+|---|---|---|---|
+| The page, in the empty request box | `+` (or `=`) | `-` | `key` |
+| The page, under a request | "good" | "bad" | `button` |
+| `:good` / `:bad` (the page and the prompt), `vesper rate good\|bad` | `:good` | `:bad` | `command` |
+| Said aloud (`vesper voice`, the tray's voice, the page's voice) | "good answer", "great answer", "that was helpful", "thumbs up" | "bad answer", "wrong answer", "that was wrong", "that's not right", "not helpful", "thumbs down" | `voice` |
+
+A rating is `explicit_feedback` on the request's own row, as `vesper rate` always wrote it; saying the other one replaces it. Beside it, `implicit_signals.rated_via` (the channel) and `rated_at` (when), so a training set can weigh a deliberate press against a spoken aside and see how long after the answer it came. Nothing leaves the machine, and no model reads a rating.
+
+### 11.2 Rules
+
+- **The one key** rates the page's newest finished request (`state.lastTrace`), only in the empty box, with no Ctrl, Alt or Windows key, while no request is being worked on and no question is showing (so it is never mistaken for the answer still being written, or a question's reply). Typed after anything, it is an ordinary character ("x+"); a request that must begin with `+` or `-` begins with a space. The rated button is marked on its turn.
+- **Spoken**, the whole utterance only (`feedback.spoken_rating`; "vesper," before it is allowed). "Great", "right", "perfect", "that's right" and "correct" stay acknowledgements: they mean yes as often as good, and a yes to something else must never become a rating. A longer sentence stays a request ("that was wrong, the meeting is at five" is a correction). A question waiting takes the words first, as always.
+- **What a spoken rating is about**: the newest request of the conversation's own front doors, made within ten minutes (`WITHIN_S`): `voice` for `vesper voice` and the tray, `ui` and `ui_voice` for the page (typed, then rated aloud, works). Every writer of the conversation is flushed first (`vesper voice` has one per worker), and the store is read on a connection of the listener's own (`TraceStore.another()`), so a request waiting at the gate on the page's session thread never holds it up. **Never while a task is still running**: the newest row would be the request before, so vesper says "I'm still working: rate it again when it's done." Nothing in ten minutes: "There's nothing from the last ten minutes to rate." Never a guess.
+- **`vesper rate` and the prompt's `:good`/`:bad`** now look at every front door a person types or speaks at (`feedback.PERSON`, tied to the other lists by `tests/test_ui_entry_points.py`). **Found**: they read the terminal, the prompt and voice only, so `vesper rate` after an answer on the page rated an older terminal request. Another agent's call over MCP is never the owner's answer to rate.
+- **Read back**: `vesper trace --explain` says "rating  good, by key"; `vesper metrics` counts the ratings by channel ("unrecorded" before today).
+
+### 11.3 The shadow sample, recorded (blocker 2)
+
+**Found, content-free, on the owner's store**: 1 shadow row (2026-10-10, the page by voice) against 160 Gemini answers since 2026-09-27 that were neither a pick nor a cache hit. At the 5% rate about 8 were due; 1 or fewer has a chance of about 0.3%, so this is not luck alone. By front door: `vesper voice` 68 answers and 0 shadows, the page by voice 45 and 1, the page typed 38 and 0, the terminal 9 and 0.
+
+The request path draws and writes as designed: a new test (`tests/test_router.py`) samples every answer of a typed request and finds its shadow row one rung up. In the code, the only way a drawn sample leaves no row is a shadow whose background thread dies with its process before its call returns (`drain` waits up to 30 s at a session's close; a closed window gives it no time). The trace could not say which, because a draw left no mark.
+
+**Now every model answer's row says whether it was sampled** (`decision_detail.shadow`: `rate`, `rung_above`, `sampled`), written before the shadow starts (`ShadowRunner.draw`, then `start`). `vesper metrics` prints "N written; S of D answers sampled since the draw is recorded", and `vesper trace --explain` "shadow  sampled at 5%: groq/... asked too". If written stays below sampled, the thread is the loss; if sampled stays far below 5% of drawn, the draw is. Not changed: the rate, the rung above, the background thread.
+
+### 11.4 Measured
+
+On this laptop, on AC power; a scratch store of 5,000 synthetic rows:
+
+| What | p50 | p95 |
+|---|---|---|
+| A spoken rating end to end (flush, its own connection, the newest request, the write) | 16.4 ms | 21.2 ms |
+| A key's or a button's rating, the write queued (the page's request to 127.0.0.1 comes on top) | 2 µs | 3 µs |
+| The spoken-rating rule, on every utterance | 2.4 µs | 2.6 µs |
+| The shadow draw, on every model answer | 2.3 µs | 2.4 µs |
+| `vesper metrics`' read of 5,000 rows with the two new columns | 64 ms | max 71 ms |
+
+`vesper metrics` on the owner's store: 0.84 s for the whole command. It reports 24 ratings in 493 requests (15 good, 9 bad), every one "unrecorded" (given before the channel was kept); 1 shadow written; 0 draws yet.
+
+**The rule on the owner's own words** (counts only): of 256 distinct spoken requests, 207 typed ones and 3,864 imported questions, none would have been taken as a rating (and none was one).
+
+**Live, on the page**: a scratch `vesper ui` (its own home, port 47701) in headless Chrome, driven over the DevTools protocol. A request ("what is my battery percentage", no model) finished; `+` rated it good and left the box empty, `-` bad, `=` good; after "x", `+` typed (the box held "x+"); the turn's "bad" and then `:good` changed it. The scratch store's row ended `explicit_feedback = 1`, `rated_via = command`. **Spoken ratings were not tried with a microphone**: the tests drive the conversation with scripted words; the owner's room is theirs to try.
+
+**Golden set**: unchanged, as it should be (no routing changed): v52, 634 entries, routing 94.2%, recall@1 95.1%, false dispatch still only `neg-228`, 0 wrong; the same as its record.
+
+### 11.5 Decided
+
+- **No prompt to rate, ever.** A person who never rates is never asked; the plan's own rule is one keystroke, because anything longer is not used.
+- **A spoken rating is not read back for confirmation**: saying the other one replaces it, which costs less than a question after every rating.
+- **The hotkey window has no key of its own**: `vesper rate` reaches its answers now.
+- **Not built, still the owner's** (`documents/fine-tuning-blockers.md`): storing the assembled prompts (blocker 1), an answer-quality slice with its own held-out part (3), the training set's place under `forget` (4), the providers' terms (6). Phase 9 itself waits for the data these ratings and shadows start to collect.
+
+### 11.6 Tests
+
+- **`tests/test_feedback.py` (64)**: the spoken phrases (12 good, 11 bad, 23 that must stay requests or acknowledgements); the write and its channel, other verdicts and channels refused; what a spoken rating is about (the newest of the same front doors, the page's family, ten minutes, every writer flushed, no session); `vesper rate`'s front doors; the explorer's lines; the draw on the answer's row (sampled, not drawn, the top rung, a shadow that never wrote); each front door's `rate` (the page, `vesper voice`, the tray).
+- **`tests/test_conversation.py` (+4)**: a rating is never a task; an acknowledgement or a correction is never a rating; never while a task runs; without a front door, said and not kept.
+- **`tests/test_ui_views.py` (+1, 1 changed)**: the page's route needs the channel and refuses voice; the key, the buttons and the commands.
+- **`tests/test_eval_metrics.py` (+1, 1 changed)**, **`tests/test_router.py` (+1)**, **`tests/test_ui_entry_points.py`** (`feedback.PERSON` in the tie).

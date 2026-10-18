@@ -304,6 +304,7 @@ function showHelp() {
     ], ([c, d]) => [el("code", null, c), el("span", "desc", `  ${d}`)]),
     el("h3", null, "Keys:"),
     list(["Enter sends; Shift+Enter starts a new line", "Escape answers No to a question, and closes this panel",
+      "+ (or =) rates the last answer good and - bad, typed into the empty box (a space first begins a request with one); by voice, say “good answer” or “thumbs down”",
       "Click “vesper” in the corner: how smoothly the sky is drawn here"], (s) => el("span", null, s)),
   );
 }
@@ -312,19 +313,34 @@ function showHelp() {
 function turnActions(turn, view) {
   if (!view.trace) return;
   const actions = el("span", "actions");
-  const rate = (verdict) => async () => {
-    const r = await call("/api/rate", { trace: view.trace, verdict });
-    toast("Rated", r.ok ? r.body.said : r.body.error);
-  };
-  add(actions,
-    button("why", "link", () => why(view.trace)),
-    button("good", "link", rate(1)),
-    button("bad", "link", rate(-1)));
+  actions.dataset.trace = view.trace;
+  const good = button("good", "link", () => rateTrace(view.trace, 1, "button"));
+  const bad = button("bad", "link", () => rateTrace(view.trace, -1, "button"));
+  good.dataset.rate = "1";
+  bad.dataset.rate = "-1";
+  add(actions, button("why", "link", () => why(view.trace)), good, bad);
   // A change the undo journal holds (a file, or an event on another service): the server reads it
   // from the request's own trace (`undoable`); a "changes" field is the older sign of the same.
   if (view.undoable || (view.fields || []).some((f) => f.display === "changes")) add(actions, button("undo", "link", () => undo({ trace: view.trace })));
   turn.meta.append(actions);
   state.lastTrace = view.trace;
+}
+
+// A rating, with how it was given (the one key, a turn's button, a colon command): the server
+// keeps the channel beside it, so a later training set can tell a press from an aside.
+async function rateTrace(trace, verdict, via) {
+  const r = await call("/api/rate", { trace, verdict, via });
+  toast("Rated", r.ok ? r.body.said : r.body.error);
+  if (!r.ok) return;
+  const actions = document.querySelector(`.actions[data-trace="${CSS.escape(trace)}"]`);
+  for (const b of actions ? actions.querySelectorAll("button[data-rate]") : []) {
+    b.setAttribute("aria-pressed", String(Number(b.dataset.rate) === verdict));
+  }
+}
+
+function rateLast(verdict, via) {
+  if (!state.lastTrace) return toast("Nothing to rate yet", "make a request first");
+  return rateTrace(state.lastTrace, verdict, via);
 }
 
 async function why(trace) {
@@ -349,9 +365,7 @@ function colonCommand(line) {
       return last ? why(last) : toast("Nothing to explain yet", "make a request first, or give a trace id");
     case "good":
     case "bad":
-      if (!last) return toast("Nothing to rate yet", "make a request first");
-      return call("/api/rate", { trace: last, verdict: name.toLowerCase() === "good" ? 1 : -1 })
-        .then((r) => toast("Rated", r.ok ? r.body.said : r.body.error));
+      return rateLast(name.toLowerCase() === "good" ? 1 : -1, "command");
     case "gaps": return VIEWS.gaps.open();
     case "models": return VIEWS.models.open();
     case "briefing": return VIEWS.briefing.open();

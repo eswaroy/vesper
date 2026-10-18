@@ -27,6 +27,10 @@ Rules, each enforced here and tested:
   metrics (``traces_live``), counted in cost (``traces_costed``). Its ``executed`` and
   ``error`` also feed the circuit breaker, like any other call to that provider.
 - **Only when there is a rung above.** An answer from the top of the ladder has no shadow.
+- **The draw is on the answer's own row** (``decision_detail.shadow``: the rate, the rung above,
+  whether it was sampled; 2026-10-18). The owner's store held 1 shadow row against about 8 due,
+  and a sample whose shadow never wrote its row left no mark; now sampled against written is a
+  count (feature 11 of ``documents/engineer-features.md``).
 """
 
 import hashlib
@@ -43,6 +47,19 @@ from vesper.core.provider_config import ProviderConfig
 
 SHADOW_RATE = 0.05
 DRAIN_TIMEOUT_S = 30.0
+
+
+@dataclass(frozen=True, slots=True)
+class Draw:
+    """Whether one answer was sampled for a shadow, recorded on the answer's own row."""
+
+    rate: float
+    above: ProviderConfig | None  # the rung above the one that answered; None at the top
+    sampled: bool
+
+    def as_trace_detail(self) -> dict[str, Any]:
+        rung = self.above.executed_id if self.above is not None else None
+        return {"rate": self.rate, "rung_above": rung, "sampled": self.sampled}
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,9 +104,28 @@ class ShadowRunner:
         next_rung: Callable[[ProviderConfig], ProviderConfig | None],
     ) -> bool:
         """Sample, and when chosen start the shadow. True when a shadow row will be written."""
+        draw = self.draw(answered_by, next_rung)
+        self.start(parent, messages, answered_by, draw)
+        return draw.sampled
+
+    def draw(
+        self,
+        answered_by: ProviderConfig,
+        next_rung: Callable[[ProviderConfig], ProviderConfig | None],
+    ) -> Draw:
+        """Sample one answer: drawn before its row is written, so the row can say so."""
         above = next_rung(answered_by)
-        if above is None or self._rng.random() >= self.rate:
-            return False
+        sampled = above is not None and self._rng.random() < self.rate
+        return Draw(self.rate, above, sampled)
+
+    def start(
+        self, parent: Any, messages: Sequence[Any], answered_by: ProviderConfig, draw: Draw
+    ) -> None:
+        """Run a sampled answer's shadow (nothing for one not sampled): its row is written
+        whether the call runs, is refused by the budget or the breaker, or fails."""
+        above = draw.above
+        if not draw.sampled or above is None:
+            return
         from vesper.memory.traces import TraceRecord
 
         record = TraceRecord(
@@ -104,7 +140,7 @@ class ShadowRunner:
             params_json={
                 "shadow_of": answered_by.executed_id,
                 "rung_above": above.executed_id,
-                "sample_rate": self.rate,
+                "sample_rate": draw.rate,
             },
         )
         self.submitted += 1
@@ -115,15 +151,14 @@ class ShadowRunner:
         if not cost.allowed or why_open is not None:
             record.error = f"shadow not run: {cost.reason or why_open}"
             self._writer.submit(record)
-            return True
+            return
         job = ShadowJob(record, tuple(messages), above, cost)
         if not self._background:
             self._run(job)
-            return True
+            return
         thread = threading.Thread(target=self._run, args=(job,), name="vesper-shadow", daemon=True)
         self._threads.append(thread)
         thread.start()
-        return True
 
     def drain(self, timeout: float = DRAIN_TIMEOUT_S) -> None:
         """Wait for running shadows (before the trace writer closes)."""

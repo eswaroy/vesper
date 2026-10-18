@@ -29,6 +29,7 @@ from typing import Any
 
 _TRACE = re.compile(r"[0-9a-f]{4,32}")
 _FULL_TRACE = re.compile(r"[0-9a-f]{32}")
+PAGE_RATINGS = ("key", "button", "command")  # how the page rates; voice is the conversation's
 
 
 class Views:
@@ -80,10 +81,16 @@ class Views:
 
     # ------------------------------------------------------------ :good / :bad
     def rate(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-        trace, verdict = str(body.get("trace") or ""), body.get("verdict")
-        if not _FULL_TRACE.fullmatch(trace) or verdict not in (1, -1) or isinstance(verdict, bool):
-            return 400, {"error": "a rating is a request's trace id and 1 (good) or -1 (bad)"}
-        self._on_session(lambda s: s.writer.record_feedback(trace, explicit_feedback=verdict))
+        """A rating from the page: its one key, a turn's good/bad, or ``:good``/``:bad``, with how
+        it was given kept beside it (core/feedback.py). Spoken ones never come this way."""
+        from vesper.core import feedback
+
+        trace, verdict, via = str(body.get("trace") or ""), body.get("verdict"), body.get("via")
+        well_formed = verdict in (1, -1) and not isinstance(verdict, bool) and via in PAGE_RATINGS
+        if not _FULL_TRACE.fullmatch(trace) or not well_formed:
+            return 400, {"error": "a rating is a request's trace id, 1 (good) or -1 (bad), and "
+                                  f"how it was given ({', '.join(PAGE_RATINGS)})"}  # fmt: skip
+        self._on_session(lambda s: feedback.rate(s.writer, trace, verdict, via))
         return 200, {"said": f"Rated {'good' if verdict > 0 else 'bad'}  [trace {trace[:8]}]"}
 
     # ------------------------------------------------------------ :briefing

@@ -62,3 +62,36 @@ bad). `vesper compare` holds 23 judged picks (Phase 3).
 - **The local rung** (Qwen3.5-2B, GGUF through llama.cpp) would need its Hugging Face weights
   for training and a GGUF conversion afterwards. Whether the old transformers copy is kept is
   the owner's call: vesper lists, the owner deletes.
+
+## Update, 2026-10-18 (feature 11 of `documents/engineer-features.md`: capture now)
+
+Read again from the owner's store, content-free (`vesper metrics`): **493 live requests**, **228
+model answers** (14 re-asked), **24 explicit ratings** (15 good, 9 bad), **1 shadow answer**.
+Blocker 7 has moved since: the store is encrypted.
+
+What feature 11 builds is the capture, so the labels accrue from now on (section 11 of the
+engineer features); nothing is trained:
+
+- **one key on the page**: `+` (or `=`) and `-` in the empty request box rate the newest answer;
+  the page's good and bad, `:good`/`:bad` and `vesper rate` as before;
+- **by voice**, a whole utterance ("good answer", "thumbs down", "that was wrong"), rating the
+  conversation's newest request within ten minutes, never while a task is still running;
+- **the channel kept with every rating** (`implicit_signals.rated_via`: key, button, command,
+  voice, and `rated_at`), so a training set can weigh a deliberate press against a spoken aside;
+- **`vesper rate` reaches every front door**: it had read only the terminal, the prompt and
+  voice, so a rating typed after an answer on the page landed on an older request.
+
+**Blocker 2's shadow answers, looked into.** Since 2026-09-27, 160 Gemini answers were neither a
+person's pick nor a cache hit, so at the 5% rate about 8 shadows were due; 1 exists (1 or fewer
+has a chance of about 0.3%). By front door: `vesper voice` 68 answers and 0 shadows, the page by
+voice 45 and 1, the page typed 38 and 0, the terminal 9 and 0. On the request path the shadow is
+drawn and written as designed (a new test, `tests/test_router.py`, samples every answer and finds
+its row). In the code, a drawn sample leaves no row only when its background thread dies with its
+process before the call returns; **the cause is not proven**, because a draw left no mark. Now
+every model answer's row records its draw (`decision_detail.shadow`: rate, rung above, sampled),
+and `vesper metrics` prints shadows written against answers sampled, so the next count says
+whether the draw or the thread is the loss.
+
+Still open, and still the owner's decisions: storing the assembled prompts (blocker 1), an
+answer-quality slice with its own held-out part (3), the training set's place under `forget`
+(4), and the providers' terms (6).
