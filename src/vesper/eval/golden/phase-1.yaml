@@ -272,7 +272,12 @@
 # tool asked to be proposed) and eight boundaries (neg-285..292: asking it to teach itself, which
 # reaches no capability and is answered by rule; asking for code itself; tool advice; a phone's
 # factory reset; what it has). All fresh, none a spec's example. Not like-for-like with 51.
-version: 52
+# Version 53 (2026-10-18, branch page-summary): neg-228 flipped to expect ml.memory_estimate, with
+# the owner's approval; its old job passed to neg-293. Probing for that replacement found the
+# calculator taking questions about time, speed and cost, and a card's own memory with no model
+# named: neg-293..296, written before the fix (ml.memory_estimate 1.1.0's reader). Not
+# like-for-like with 52.
+version: 53
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -440,13 +445,8 @@ known_misses:
   # the person is asked instead of the wish list. Nothing runs. The code before v35 asks the same
   # (measured); a meaning score at the floor, not a rule. Written before the run; not changed.
   - neg-107
-  # Version 50: "how much gpu memory does a 7b model need for inference" (v43) was written to keep
-  # the owner's Kaggle quota off a memory question, when nothing answered one; ml.memory_estimate
-  # (v50) is built for exactly this question and takes it. A negative flips only with the owner's
-  # yes, so it stays as written until they answer; its own risk is tested by gpm-06 meanwhile
-  # (a memory question naming Kaggle goes to the calculator, never the quota). Found on the first
-  # v50 run; not changed after it.
-  - neg-228
+  # neg-228 was a known miss from version 50 to 52 (the calculator took a question written before it
+  # existed); version 53 flipped it with the owner's approval, and it left.
 
 entries:
   # ---------------------------------------------------------------- doc.convert
@@ -3265,9 +3265,13 @@ Hire two engineers.
 
   - id: neg-228
     request: "how much gpu memory does a 7b model need for inference"
-    expect: {verdict: no_capability, route: model}
+    expect: {verdict: dispatch, capability: ml.memory_estimate}
     provenance: engineer-features
-    note: "A question about GPU memory is not the owner's Kaggle quota."
+    note: >-
+      Written in v43 to keep the owner's Kaggle quota off a question about GPU memory, when nothing
+      answered one. ml.memory_estimate (v50) is built for exactly this question. Version 53 flipped
+      it to expect the calculator, with the owner's approval (2026-10-18); its old job passed to
+      neg-293.
 
   - id: neg-229
     request: "get me the titanic dataset off kaggle"
@@ -4189,3 +4193,31 @@ Hire two engineers.
     request: "which tools do you have available"
     expect: {verdict: no_capability, route: model}
     provenance: engineer-features
+
+  # ---------------------------------------------------------------- v53: neg-228's old job
+  - id: neg-293
+    request: "how many gpu hours does a 7b fine-tune take on kaggle"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: >-
+      neg-228's old job (version 53): a GPU question naming Kaggle is never the owner's quota, and a
+      question about time is not one about memory. Found probing for neg-228's replacement, before
+      any fix: ml.memory_estimate took it (a model's size with a load verb aimed at Kaggle).
+
+  - id: neg-294
+    request: "how much vram does an a100 have"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: "A card's own memory, with no model named: a fact, not an estimate. Found with neg-293."
+
+  - id: neg-295
+    request: "how fast does a 7b model run on a 4090"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: "Speed, not memory. Found with neg-293 (it scored 0.842: the needs reader let it in)."
+
+  - id: neg-296
+    request: "how much does it cost to run a 70b model on an a100"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: "Cost, not memory. Found with neg-293."
