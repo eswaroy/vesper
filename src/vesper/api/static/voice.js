@@ -57,7 +57,7 @@ HANDLERS.voice = (event) => {
   mic.setAttribute("aria-pressed", String(event.state === "listening"));
   mic.classList.toggle("loading", event.state === "loading");
   mic.classList.toggle("standby", event.state === "standby");
-  mic.title = event.state === "standby" ? "Listening for “hey vesper” (click to wake it now)" : MIC_TITLE;
+  mic.title = event.state === "standby" ? "Listening for “vesper” or “hey vesper” (click to wake it now)" : MIC_TITLE;
   if (event.state === "listening" || event.state === "standby") capture();
   if (event.state === "off") {
     stopCapture();
@@ -71,6 +71,17 @@ HANDLERS.heard = (event) => {
   const line = add(el("div", "heard-line"), el("span", "who", "heard"), el("span", "words", event.text),
     el("span", "score", event.confidence.toFixed(2)));
   $("transcript").append(line);
+  scrollDown();
+};
+
+// A wake that did not happen, in numbers only (the words are never sent here): the wake-word
+// sound without "vesper" at the start of what was said, or "vesper" in a voice that is not the
+// enrolled owner's.
+HANDLERS.wake_miss = (event) => {
+  const why = event.why === "voice"
+    ? `heard “vesper”, but not in your enrolled voice (${event.owner.toFixed(2)} under ${event.threshold.toFixed(2)}): run “vesper voice enroll” again from where you sit, or “vesper voice owner off”`
+    : "heard something like the wake word, but what was said did not start with “vesper”: say it again, on its own";
+  $("transcript").append(add(el("div", "said-line"), el("span", "who", "not woken"), el("span", null, why)));
   scrollDown();
 };
 

@@ -38,6 +38,7 @@ import signal
 import sys
 import threading
 import time
+from collections import Counter
 from collections.abc import Iterator
 from typing import Any
 
@@ -207,15 +208,18 @@ def _enroll(*, forget: bool) -> int:
           "vesper\" or \"vesper\", one at a time when asked. Nothing is recorded: each take is "
           "heard, turned into numbers, and dropped.")  # fmt: skip
     takes: list[Any] = []
+    learnt: list[str] = []  # how Whisper heard the wake word when it was not "vesper"-like
     frames = iter(microphone)
+    floor = voice.NoiseFloor()  # the room's own level: a take ends at a pause even with a fan on
     try:
         for _ in range(speaker_id.TAKES * 2):
             if len(takes) >= speaker_id.TAKES:
                 break
             microphone.drain()
             print(f"  {len(takes) + 1}/{speaker_id.TAKES}: say it now...", flush=True)
-            audio = voice.utterance(frames, silence_rms=voice.tuned_silence(), no_speech_ms=6000)
-            why = _take_problem(audio, transcriber)
+            audio = voice.utterance(frames, silence_rms=voice.tuned_silence(), no_speech_ms=6000,
+                                    floor=floor)  # fmt: skip
+            why = _take_problem(audio, transcriber, learnt)
             if why:
                 print(f"    {why}; once more.")
                 continue
@@ -231,20 +235,28 @@ def _enroll(*, forget: bool) -> int:
     voiceprint = speaker_id.make_voiceprint(takes, model, cohort=_cohort_clips(),
                                             vesper_voice=_own_voice_clips())  # fmt: skip
     del takes  # the takes were held only until they were turned into numbers
+    voiceprint.spellings = [s for s, _ in Counter(learnt).most_common(voice.MAX_SPELLINGS)]
     speaker_id.save(voiceprint, key=speaker_id.store_key())
     own = voiceprint.own_scores
     print(f"Enrolled: your takes agree at {min(own):.2f}-{max(own):.2f}; Windows' voices reach "
           f"at most {voiceprint.cohort_max:.2f} against yours. vesper now wakes when your voice "
           f"says its name (at or above {voiceprint.threshold:.2f}). `vesper voice owner off` "
           "stops checking; `vesper voice enroll --forget` removes the voiceprint.")  # fmt: skip
+    if voiceprint.spellings:
+        heard_as = ", ".join(f'"{s}"' for s in voiceprint.spellings)
+        print(f"Speech-to-text heard your wake word as {heard_as} too: in your voice, that now "
+              "wakes vesper as well.")  # fmt: skip
     if min(own) - voiceprint.threshold < 0.05:
         print("Note: your takes varied a lot, so the check is loose; enrolling again in a quiet "
               "moment, at your usual distance from the microphone, tightens it.")  # fmt: skip
     return 0
 
 
-def _take_problem(audio: Any, transcriber: Any) -> str:
-    """Why a take does not count, or "" when it does."""
+def _take_problem(audio: Any, transcriber: Any, learnt: list[str] | None = None) -> str:
+    """Why a take does not count, or "" when it does. A take Whisper hears as the wake word only
+    with vesper's vocabulary ("Whisper." without it, "Vesper." with it: an Indian-English
+    "vesper", 2026-10-18) counts too, and the word heard without it goes into ``learnt``: from
+    then on it is the wake word in the owner's voice."""
     from vesper.core import speaker_id, voice
 
     if audio is None:
@@ -253,9 +265,15 @@ def _take_problem(audio: Any, transcriber: Any) -> str:
     if seconds < speaker_id.MIN_TAKE_S or seconds > speaker_id.MAX_TAKE_S:
         return f"that was {seconds:.1f} s: just the wake word"
     heard = transcriber.transcribe(audio, prompt=False)
-    if voice.after_wake_word(heard.text) is None:
-        return f'that sounded like "{heard.text.strip()}", not the wake word'
-    return ""
+    if voice.after_wake_word(heard.text) is not None:
+        return ""
+    spelling = voice.wake_spelling(heard.text)
+    with_vocabulary = transcriber.transcribe(audio).text if spelling is not None else ""
+    if spelling is not None and voice.after_wake_word(with_vocabulary) is not None:
+        if learnt is not None:
+            learnt.append(spelling)
+        return ""
+    return f'that sounded like "{heard.text.strip()}", not the wake word'
 
 
 def _cohort_clips() -> list[Any]:
@@ -835,6 +853,8 @@ def _converse(args: argparse.Namespace) -> int:
         on_not_owner=lambda verdict: show(
             f"\n(a wake was ignored: not your voice, {verdict.score:.2f} under "
             f"{verdict.threshold:.2f})"),
+        on_wake_miss=lambda peak: show(
+            f"\n(a wake-like sound ({peak:.2f}), but what was said did not start with vesper)"),
         barge=barge, briefing=lambda: _brief(writers),
         rate=lambda verdict: _rate(sessions, verdict),
     )  # fmt: skip

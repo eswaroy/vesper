@@ -49,6 +49,16 @@ GAIN_FLOOR_RMS = 120.0
 # (``decide(..., spoken=True)``). To be re-measured on the owner's own voice.
 READ_BACK_BELOW = 0.60
 SILENCE_RMS = 350  # int16 RMS under which a block counts as silence (a quiet room is ~50-150)
+# The room's own level, read while listening (``NoiseFloor``, 2026-10-18; the owner: "hey vesper"
+# never woke the page). A block counts as speech only when it is NOISE_RATIO times louder than
+# the quietest block of the last NOISE_WINDOW_MS, and never below the tuned level. The tuned level
+# alone is measured once, in a quiet moment (the owner's is 60, the lowest `vesper voice tune`
+# sets): a steady sound above it (a fan, the laptop's own under load) made one endless phrase
+# while asleep, and only its first two seconds were ever checked for the wake word. The quietest
+# block, not a share of them, and only once a whole window has been heard: one pause in five
+# seconds keeps it at the room's level however long someone talks.
+NOISE_WINDOW_MS = 5000
+NOISE_RATIO = 2.5
 # This much quiet after speech ends the utterance. 800 ms until 2026-10-10 (never measured; the
 # owner: "it stops listening mid-sentence"). Chosen by `vesper voice bench --pauses` (80 golden
 # requests, SAPI, each split at a pause drawn from published conversation data): with the hold
@@ -277,6 +287,36 @@ def rms(frame: Any) -> float:
     return float(np.sqrt(np.mean(samples * samples))) if samples.size else 0.0
 
 
+class NoiseFloor:
+    """The room's level: the quietest block of the last ``NOISE_WINDOW_MS``. Where speech starts
+    is ``NOISE_RATIO`` times it, never under the tuned level (``speech_from``). One per listener,
+    fed every block it hears, asleep or awake, so a fan that starts, or a laptop that grows loud
+    under load, moves where speech starts within the window. Numbers only: no audio is kept."""
+
+    def __init__(self, *, window_ms: int = NOISE_WINDOW_MS, ratio: float = NOISE_RATIO,
+                 frame_ms: int = 80) -> None:  # fmt: skip
+        import collections
+
+        self.ratio = ratio
+        self._recent: collections.deque[float] = collections.deque(
+            maxlen=max(1, window_ms // frame_ms)
+        )
+
+    def observe(self, loudness: float) -> None:
+        self._recent.append(loudness)
+
+    @property
+    def level(self) -> float:
+        """The room's level now (int16 RMS); 0 until a whole window has been heard."""
+        if len(self._recent) < (self._recent.maxlen or 1):
+            return 0.0
+        return min(self._recent)
+
+    def speech_from(self, tuned: float) -> float:
+        """Where speech starts now: the tuned level, or above the room, whichever is higher."""
+        return max(tuned, self.ratio * self.level)
+
+
 def utterance(
     frames: Iterator[Any],
     *,
@@ -286,13 +326,15 @@ def utterance(
     end_silence_ms: int = END_SILENCE_MS,
     max_ms: int = MAX_UTTERANCE_MS,
     keep_lead: bool = False,
+    floor: NoiseFloor | None = None,
 ) -> Any:
     """The blocks after the wake word until the speaker stops: float32 samples, or None.
 
     Ends after ``end_silence_ms`` of silence following speech, at ``max_ms``, or with None when
     nothing is said within ``no_speech_ms``. ``silence_rms`` is where speech starts (``vesper
-    voice tune`` measures it for a quiet microphone). ``keep_lead`` keeps the quiet before the
-    speech too (a sentence's pause, when its rest is joined to what came before).
+    voice tune`` measures it for a quiet microphone); with ``floor``, it rises above the room's
+    own level when that is louder. ``keep_lead`` keeps the quiet before the speech too (a
+    sentence's pause, when its rest is joined to what came before).
     """
     import numpy as np
 
@@ -301,7 +343,10 @@ def utterance(
     silent_ms = elapsed_ms = 0
     for frame in frames:
         elapsed_ms += frame_ms
-        loud = rms(frame) >= silence_rms
+        loudness = rms(frame)
+        if floor is not None:
+            floor.observe(loudness)
+        loud = loudness >= (floor.speech_from(silence_rms) if floor is not None else silence_rms)
         if loud:
             heard_speech, silent_ms = True, 0
         else:
@@ -342,11 +387,14 @@ class Endpoint:
     held: int  # times the words ended unfinished and vesper kept listening
     joined: int  # times the person went on during a hold (their words joined to what came before)
     confidence: float
+    room_rms: int = 0  # the room's level while it was heard (``NoiseFloor``); 0: not measured
+    speech_from: int = 0  # where speech started (int16 RMS): the tuned level or above the room
 
     def as_trace_detail(self) -> dict[str, Any]:
         return {"speech_ms": self.speech_ms, "pauses": self.pauses,
                 "longest_pause_ms": self.longest_pause_ms, "held": self.held,
-                "joined": self.joined, "confidence": round(self.confidence, 3)}  # fmt: skip
+                "joined": self.joined, "confidence": round(self.confidence, 3),
+                "room_rms": self.room_rms, "speech_from": self.speech_from}  # fmt: skip
 
 
 def pauses(audio: Any, silence_rms: float, frame_ms: int = 80) -> list[int]:
@@ -380,6 +428,7 @@ def hold_for_more(
     end_silence_ms: int = END_SILENCE_MS,
     hold_ms: int = HOLD_MS,
     frame_ms: int = 80,
+    floor: NoiseFloor | None = None,
 ) -> tuple[Any, Heard, int, int]:
     """While the words end ``unfinished``, keep listening for up to ``hold_ms`` more; speech
     that comes back is joined to the audio and everything is transcribed again (Whisper hears a
@@ -397,7 +446,7 @@ def hold_for_more(
         held += 1
         more = utterance(frames, frame_ms=frame_ms, no_speech_ms=hold_ms,
                          silence_rms=silence_rms, end_silence_ms=end_silence_ms,
-                         max_ms=left, keep_lead=True)  # fmt: skip
+                         max_ms=left, keep_lead=True, floor=floor)  # fmt: skip
         if more is None:
             break  # nothing more was said: the words go on as they are
         joined += 1
@@ -406,10 +455,13 @@ def hold_for_more(
     return audio, heard, held, joined
 
 
-def endpoint(audio: Any, heard: Heard, held: int, joined: int, silence_rms: float) -> Endpoint:
-    found = pauses(audio, silence_rms)
+def endpoint(audio: Any, heard: Heard, held: int, joined: int, silence_rms: float,
+             floor: NoiseFloor | None = None) -> Endpoint:  # fmt: skip
+    start = floor.speech_from(silence_rms) if floor is not None else silence_rms
+    found = pauses(audio, start)
+    room = round(floor.level) if floor is not None else 0
     return Endpoint(len(audio) * 1000 // SAMPLE_RATE, len(found), max(found, default=0), held,
-                    joined, heard.confidence)  # fmt: skip
+                    joined, heard.confidence, room, round(start))  # fmt: skip
 
 
 # ------------------------------------------------------------------ yes, no, which one
@@ -434,20 +486,48 @@ _TOKEN = re.compile(r"[A-Za-z']+")
 # 0.83 count; "whisper" 0.62, "pepper" 0.67, "best" 0.60 do not.
 NEAR_VESPER = 0.72
 MAX_WAKE_POSITION = 2  # "hey vesper", "okay vesper": the wake word opens the phrase
+_OPENERS = frozenset({"hey", "hi", "hello", "ok", "okay", "yo", "oh", "a", "the"})
+# How Whisper, without vesper's vocabulary, hears "vesper" said with an Indian-English accent
+# (2026-10-18; Windows' own Indian-English voices, Ravi and Heera: "Vesper" came back "Whisper."
+# every time, "Hey Vesper" "He whisper", "Okay Vesper" "Okay, whisper"; with the vocabulary,
+# "Vesper." every time). "Whisper" is also the near-miss the check exists to refuse, so these
+# count as the wake word only for the owner's enrolled voice (``Conversation._opens_with_wake_word``
+# then checks the voice), never for anyone else.
+ACCENT_SPELLINGS = ("whisper", "whispers")
+MAX_SPELLINGS = 4  # spellings learnt from the owner's takes at enrolment, at most
 
 
-def after_wake_word(text: str) -> str | None:
+def after_wake_word(text: str, *, also: Iterable[str] = ()) -> str | None:
     """What follows "vesper" in a phrase heard while asleep: "" for the wake word alone, the
-    request for "vesper, open excel", None when the phrase does not open with the wake word."""
+    request for "vesper, open excel", None when the phrase does not open with the wake word.
+    ``also``: more words that count as the wake word (the owner's own, said in their voice);
+    with them, "he" opens a phrase too ("He whisper" is how "hey vesper" came back)."""
     import difflib
 
+    extra = {word.lower() for word in also}
+    openers = _OPENERS | {"he"} if extra else _OPENERS
     tokens = list(_TOKEN.finditer(text))
     for token in tokens[: MAX_WAKE_POSITION + 1]:
         word = token.group(0).lower().strip("'")
-        if difflib.SequenceMatcher(None, word, "vesper").ratio() >= NEAR_VESPER:
+        if word in extra or difflib.SequenceMatcher(None, word, "vesper").ratio() >= NEAR_VESPER:
             return text[token.end() :].strip(" ,.!?;:-").strip()
-        if word not in {"hey", "hi", "hello", "ok", "okay", "yo", "oh", "a", "the"}:
+        if word not in openers:
             return None
+    return None
+
+
+def wake_spelling(text: str) -> str | None:
+    """The word at the wake word's place in ``text`` when it could be a way of hearing "vesper"
+    (enrolment, where the owner was asked to say it): four to ten letters, somewhat like
+    "vesper", and not an opener. None otherwise: "okay" or "what" are never learnt."""
+    import difflib
+
+    for token in list(_TOKEN.finditer(text))[: MAX_WAKE_POSITION + 1]:
+        word = token.group(0).lower().strip("'")
+        if word in _OPENERS or word == "he":
+            continue
+        like = difflib.SequenceMatcher(None, word, "vesper").ratio()
+        return word if 4 <= len(word) <= 10 and word.isalpha() and like >= 0.5 else None
     return None
 
 
@@ -528,6 +608,7 @@ class VoiceLoop:
             threshold if threshold is not None else getattr(wake, "threshold", WAKE_THRESHOLD)
         )
         self.silence = tuned_silence()
+        self.floor = NoiseFloor()  # the room's level, so a steady noise never reads as speech
         self.endpoint: Endpoint | None = None  # how the last utterance was cut (for the trace)
 
     def run(self, should_stop: Callable[[], bool] = lambda: False) -> int:
@@ -537,6 +618,7 @@ class VoiceLoop:
         for frame in self.frames:
             if should_stop():
                 break
+            self.floor.observe(rms(frame))
             score = self.wake.score(frame)
             hit = triggered(score, previous, self.threshold)
             previous = score
@@ -551,15 +633,15 @@ class VoiceLoop:
         return turns
 
     def listen(self) -> Heard | None:
-        audio = utterance(self.frames, silence_rms=self.silence)
+        audio = utterance(self.frames, silence_rms=self.silence, floor=self.floor)
         if audio is None:
             return None
         heard = self.transcriber.transcribe(audio)
         audio, heard, held, joined = hold_for_more(
             self.frames, self.transcriber, audio, heard,
-            words=lambda h: strip_wake_word(h.text), silence_rms=self.silence,
+            words=lambda h: strip_wake_word(h.text), silence_rms=self.silence, floor=self.floor,
         )  # fmt: skip
-        self.endpoint = endpoint(audio, heard, held, joined, self.silence)
+        self.endpoint = endpoint(audio, heard, held, joined, self.silence, self.floor)
         del audio  # held only until it was transcribed
         text = strip_wake_word(heard.text)
         return replace(heard, text=text) if text else None
