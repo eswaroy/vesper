@@ -132,6 +132,15 @@ HINTS: dict[str, str] = {
     "hf_dataset_in_request": (
         'the word dataset and its owner/name: "dataset info for tatsu-lab/alpaca"'
     ),
+    "free_time_in_request": 'when you are free, with a day: "when am I free tomorrow afternoon"',
+    "focus_in_request": 'focus time or deep work, blocked: "block 2 hours of focus time tomorrow"',
+    "triage_in_request": 'your inbox to sort: "sort my inbox" or "summarize my newsletters"',
+    "from_mail_in_request": (
+        'reminders and the action items together: "make reminders from the action items"'
+    ),
+    "tasks_sync_in_request": (
+        'your reminders and Google Tasks: "sync my reminders with google tasks"'
+    ),
 }
 
 # The subject a capability family is about, as a denial would name it ("I cannot send emails
@@ -143,6 +152,8 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "mail": r"\b(?:e-?mails?|mails?|drafts?|letters?)\b",
         "gcal": r"\b(?:calendars?|events?|meetings?|appointments?)\b",
         "reminders": r"\b(?:remind\w*|tasks?|to-?dos?|todos?)\b",
+        # Google Tasks kept in step with the reminders (2026-10-17): the service named
+        "tasks": r"\bgoogle\s+tasks?\b",
         "gh": r"\b(?:github|repos?|repositor(?:y|ies)|clon\w*)\b",
         "hf": r"\b(?:hugging\s*face|huggingface)\b",
         "paper": r"\b(?:papers?|arxiv)\b",

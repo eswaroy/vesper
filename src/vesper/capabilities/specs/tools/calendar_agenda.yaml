@@ -3,7 +3,7 @@
 # with `vesper calendar add FILE`; writes nothing anywhere; sends nothing. A calendar write
 # (calendar.create_event) is a separate decision of the owner's, not built.
 id: calendar.agenda
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
@@ -33,6 +33,9 @@ intent:
     # "what should I do today" (0.832), "plan my day for me" (0.854) and "what day is it
     # today" (0.828) reached it by meaning alone. Matches any request with none of these words.
     - regex: '(?is)^(?!.*\b(?:calendar|agenda|schedule|meetings?|appointments?|events?|busy|free|booked)\b)'
+    # 1.1.0 (2026-10-17): free time as leisure is never the calendar ("any ideas for my free time
+    # on sunday" was a close call here; gcal.free_slots' reader leaves it out the same way)
+    - regex: '(?i)\b(?:in|with|during|on|for)\s+(?:my|your|our|his|her|their)\s+free\s+time\b|\bfree[\s-]time\s+(?:activit\w*|hobb\w*|ideas?|things)\b'
 
 input_schema:
   type: object

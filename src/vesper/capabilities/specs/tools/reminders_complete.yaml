@@ -3,7 +3,7 @@
 # several is a question (the open ones are listed), never a pick. Reversible: `vesper reminders
 # reopen N`. Writes only vesper's own store.
 id: reminders.complete
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
@@ -30,6 +30,9 @@ intent:
   anti_triggers:
     - regex: '(?i)\b(?:cancel|delete|remove|drop|scrap|never\s+mind)\b'
     - regex: '(?i)\b(?:calendar|e-?mails?|mail)\b'
+    # 1.1.0 (2026-10-17): a request that adds or makes something is never marking one done ("add
+    # buy milk to google tasks" reached it at 0.882: its reference reader takes any words)
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:add|put|create|make|new|set\s+up|write\s+down|note\s+down|jot\s+down)\b'
 
 input_schema:
   type: object

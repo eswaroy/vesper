@@ -3,7 +3,7 @@
 # The query is built from the person's words by rules (core/mailwords.py). CRITICAL values in
 # subjects and snippets are masked before anything is shown or kept; no model sees the results.
 id: gmail.search
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
@@ -26,6 +26,10 @@ intent:
   triggers:
     - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:search|look\s+(?:through|in|at)|check|find|show(?:\s+me)?|list|get)\s+(?:(?:my|the|all|any|all\s+my|new|unread|recent)\s+)*(?:e-?mails?|mail|inbox|gmail|messages)\b'
     - regex: '(?i)^\s*(?:are\s+there|do\s+i\s+have|any)\s+(?:(?:any|new|unread|recent)\s+)*(?:e-?mails?|mail|messages)\b'
+  anti_triggers:
+    # 1.1.0 (2026-10-17): the action items in the owner's mail are gmail.triage's, which reads
+    # them on this machine; a search for the words "action items" would list nothing useful
+    - regex: '(?i)\baction\s+items?\b'
 
 input_schema:
   type: object

@@ -1,0 +1,68 @@
+# model.triage_mail — the owner's unread mail read by the model on this machine only (2026-10-17,
+# feature 9 of the engineer features; documents/engineer-features.md section 9). A step of
+# gmail.triage only. The handler is local_only: the executor offers it the local rung alone, so no
+# mail of the owner's goes to a hosted model from here, whatever its sensitivity (the owner's rule
+# for this feature), and without the local model nothing is read. One call: each mail's action
+# item (its deadline as written) and two sentences per newsletter; what is not grounded in its
+# message is dropped and counted. Handler: capabilities/models/triage.py (prompt triage-1).
+id: model.triage_mail
+version: 1.0.0
+class: MODEL
+status: ACTIVE
+
+intent:
+  description: Read unread mail on this machine's model, what each asks the owner to do and what each newsletter says
+  step_only: true
+  examples:
+    - the action items in a handful of unread emails, with their deadlines
+    - two sentences on what each newsletter in the inbox says
+    - what each unread message asks its reader to do, read on this machine
+
+input_schema:
+  type: object
+  required: [messages]
+  properties:
+    messages: {type: array}
+    more: {type: boolean, default: false}
+
+output_schema:
+  type: object
+  required: [said, items]
+  properties:
+    said: {type: string, display: paragraph}
+    action_items: {type: array, display: statements}
+    newsletters: {type: array, display: statements}
+    items: {type: array, display: hidden}
+    others: {type: integer, display: hidden}
+    dropped: {type: integer, display: hidden}
+    more: {type: boolean, display: hidden}
+
+side_effects: NONE  # the model on this machine; nothing leaves it
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+max_sensitivity: CRITICAL  # the local model only: its ceiling
+
+# Measured 2026-10-17 (documents/engineer-features.md 9.7, vesper eval --mail-triage): the local
+# Qwen3.5-2B on 3 batches of 7 synthetic messages, 3 readings each, prompt triage-2: p50 7.5 s on
+# battery and 14.3 s on AC in another run (answers' length varies), slowest 15.3 s, the first
+# reading's model start included.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 9000
+  latency_ms_p95: 15000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - triage_holds
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.models.triage:triage_mail
+  sandbox: false
+  timeout_s: 180
+
+smoke_test:
+  skip: a model's answer cannot be checked without calling a model; every live answer is checked by this spec's verifier in the cascade, and vesper eval --mail-triage measures it

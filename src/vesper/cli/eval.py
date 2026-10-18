@@ -126,6 +126,12 @@ def register(subparsers: Any) -> None:
         "(golden/local_specialties.yaml) on this machine, score it, and stop (minutes; the GPU)",
     )
     parser.add_argument(
+        "--mail-triage",
+        action="store_true",
+        help="read the inbox sort's synthetic slice (golden/mail_triage.yaml) with the local "
+        "model, as gmail.triage does, score it, and stop (minutes; the GPU)",
+    )
+    parser.add_argument(
         "--record",
         action="store_true",
         help="append this run's numbers to eval/results/golden.jsonl (committed with the change "
@@ -188,6 +194,40 @@ def _local_models(args: argparse.Namespace) -> int:
     saved = local_bench.save(rows, paths.data_dir() / "eval" / "local-models")
     header = f"local specialties slice v1 ({len(items)} items), {on}; answers in {saved}"
     print(local_bench.format_results(local_bench.summarise(rows), header))
+    return 0
+
+
+def _mail_triage(args: argparse.Namespace) -> int:
+    """`vesper eval --mail-triage`: model.triage_mail on its synthetic slice, through the executor
+    (local rung only, its checks and grounding), as gmail.triage reads mail (feature 9)."""
+    import httpx
+
+    from vesper.capabilities.registry import Registry
+    from vesper.core import power
+    from vesper.core.executor import Executor
+    from vesper.core.governor import Governor
+    from vesper.core.model_registry import ladder
+    from vesper.core.model_runtime import ModelRuntime
+    from vesper.eval import mail_triage
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.secrets import SecretsVault
+    from vesper.safety.sensitivity import EgressGate
+
+    batches = mail_triage.load_slice()
+    state = power.read()
+    if state is None:
+        on = "power unknown"
+    else:
+        on = "battery: times are upper bounds" if state.on_battery else "AC power"
+    spec = Registry.load().get("model.triage_mail")
+    print(f"{len(batches)} batches of synthetic mail for the local model ({on})...", flush=True)
+    with httpx.Client() as client:
+        models = ModelRuntime(ladder(), SecretsVault(), EgressGate(Redactor()), client,
+                              Governor(lambda since: 0.0))  # fmt: skip
+        runs = Path(tempfile.mkdtemp(prefix="vesper-mail-triage-"))
+        executor = Executor(runs_root=runs, models=models)
+        rows = mail_triage.run(batches, lambda found: executor.execute(spec, {"messages": found}))
+    print(mail_triage.format_rows(rows, f"inbox sort slice v1 ({len(batches)} batches), {on}"))
     return 0
 
 
@@ -350,6 +390,8 @@ def _run(args: argparse.Namespace) -> int:
         return _conversations(args)
     if getattr(args, "local_models", False):
         return _local_models(args)
+    if getattr(args, "mail_triage", False):
+        return _mail_triage(args)
     from vesper.capabilities.registry import Registry, RegistryError, default_cache
     from vesper.core.paths import data_dir
     from vesper.eval import (

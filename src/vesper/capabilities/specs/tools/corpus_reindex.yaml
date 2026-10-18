@@ -8,7 +8,7 @@
 # In process, not sandboxed: the sandbox strips the environment that locates vesper's home and
 # the vault the index's key comes from (handler module docstring).
 id: corpus.reindex
-version: 1.1.0
+version: 1.2.0
 class: TOOL
 status: ACTIVE
 
@@ -56,11 +56,16 @@ output_schema:
     chunks_removed: {type: integer}
     chunks_total: {type: integer}
     past_turns_added: {type: integer}  # 1.1.0: new past turns, when that index exists
+    drive: {type: object, display: hidden}  # 1.2.0: the added Google Drive folders, synced first
     stage_ms: {type: object, display: hidden}
 
 side_effects: FILESYSTEM_READ  # reads the owner's chosen folders; writes only vesper's own index
 reversible: true               # the index is derived: `vesper corpus remove` / `reset` take it back
 confirmation: AUTO
+# 1.2.0 (2026-10-17): Google Drive folders the owner added (`vesper corpus add --drive`, with
+# `vesper google auth --with drive`) are copied in first: file ids and export formats go to their
+# own Google account, read-only; offline or without the permission they are not read and the rest
+# is indexed as ever. With no Drive folder added, nothing leaves the machine.
 requires_network: false
 max_sensitivity: CRITICAL      # nothing leaves the machine
 

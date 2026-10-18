@@ -7,7 +7,7 @@
 # notification, Windows' own voice, the page) while vesper ui, the tray or vesper voice is open,
 # and the result says when; no Windows alarm is registered. Handler: capabilities/tools/reminders.py.
 id: reminders.create
-version: 1.4.0  # 1.1.0 (2026-10-10): a time before "reminder", "can/could you" first; 1.2.0: "the/my reminder"; 1.3.0: "can you put X on my to-do list"; 1.4.0: says when it will be said aloud
+version: 1.5.0  # 1.1.0 (2026-10-10): a time before "reminder", "can/could you" first; 1.2.0: "the/my reminder"; 1.3.0: "can you put X on my to-do list"; 1.4.0: says when it will be said aloud; 1.5.0 (2026-10-17): "add X to google tasks" kept here, and said so (tasks.sync_google puts it there)
 class: TOOL
 status: ACTIVE
 
@@ -51,6 +51,7 @@ input_schema:
   properties:
     text: {type: string, source: reminder_in_request}
     due: {type: string, default: "", source: due_in_request}
+    google: {type: boolean, default: false, source: google_tasks_named_in_request}
 
 output_schema:
   type: object

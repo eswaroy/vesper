@@ -1,0 +1,60 @@
+# gmail.unread — the inbox's newest unread mail, fetched for model.triage_mail (2026-10-17, feature 9
+# of the engineer features; documents/engineer-features.md section 9). A step of gmail.triage
+# only. gmail.readonly: nothing is marked read. Newsletters are told by their headers (mailing
+# software's List-Unsubscribe, List-Id, Precedence), never by a model; CRITICAL values masked and
+# secrets redacted before anything reads the text. Handler: capabilities/tools/mailtriage.py.
+id: gmail.unread
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Fetch the newest unread messages in my Gmail inbox, newsletters marked by their headers
+  step_only: true
+  examples:
+    - the newest unread messages in the inbox, ready to be sorted
+    - unread mail fetched with its sender, subject and opening text
+    - the inbox's unread messages, newsletters told apart by their headers
+
+input_schema:
+  type: object
+  properties:
+    max_messages: {type: integer, default: 8}
+
+output_schema:
+  type: object
+  required: [messages, count]
+  properties:
+    messages: {type: array, display: hidden}
+    count: {type: integer, display: hidden}
+    more: {type: boolean, display: hidden}
+
+side_effects: NETWORK
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.mailtriage:unread_egress
+requires_secrets: [google_client_id, google_client_secret, google_refresh_token]
+max_sensitivity: HIGH  # the owner's mail, from their own account; CRITICAL is masked
+
+# Measured 2026-10-17 on battery (documents/engineer-features.md 9.7): 8 messages from a recorded
+# inbox through the executor p50 5.0 ms; plus Gmail's own reads, which gmail.search measured live
+# (2026-10-09) at p50 1.8 s for a listing and its messages, five at a time.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1800
+  latency_ms_p95: 2600
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - unread_holds
+
+smoke_test:
+  skip: it reads the owner's live mailbox; checked against a recorded mailbox in tests/test_mailtriage.py
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.mailtriage:unread
+  sandbox: false  # the sign-in from the vault, in process, like gmail.search
+  timeout_s: 60

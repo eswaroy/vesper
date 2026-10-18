@@ -328,10 +328,11 @@ _ADD_A_TASK = re.compile(
     r"(?::|-|\bto\b|\bfor\b|\babout\b|\bthat\b)\s*(?P<body>.+?)" + _END,
     re.IGNORECASE | re.DOTALL,
 )
-# "add X to my to-do list", "put X on my task list"
+# "add X to my to-do list", "put X on my task list"; "add X to google tasks" too (2026-10-17):
+# kept as a reminder, which tasks.sync_google puts in the owner's Google Tasks list when asked
 _ADD_TO_LIST = re.compile(
     _ASK
-    + r"(?:add|put)\s+(?P<body>.+?)\s+(?:to|on|onto)\s+(?:my\s+)?"
+    + r"(?:add|put)\s+(?P<body>.+?)\s+(?:to|on|onto)\s+(?:my\s+)?(?:google\s+)?"
     + _LIST_NAME
     + r"(?P<after>[^\n]*?)"
     + _END,
@@ -649,17 +650,21 @@ def reminder_ids_in(outputs: Iterable[str | None]) -> list[int]:
     """The ids ``reminders.create`` results hold (``reminder_id``): forget and purge.
 
     Only the request that **made** a reminder carries ``reminder_id``; marking one done or
-    cancelling it names it as ``reminder``, so forgetting that later request leaves it alone."""
+    cancelling it names it as ``reminder``, so forgetting that later request leaves it alone.
+    A request that made several (``reminders.from_mail``, 2026-10-17) carries ``reminder_ids``."""
     import json
 
     found: list[int] = []
     for output in outputs:
-        if not output or '"reminder_id"' not in output:
+        if not output or '"reminder_id' not in output:
             continue
         try:
-            value = json.loads(output).get("reminder_id")
+            data = json.loads(output)
+            value, values = data.get("reminder_id"), data.get("reminder_ids")
         except (ValueError, AttributeError):
             continue
         if isinstance(value, int):
             found.append(value)
+        if isinstance(values, list):
+            found.extend(v for v in values if isinstance(v, int))
     return found

@@ -1,0 +1,85 @@
+# gcal.free_slots — when the owner is free in their Google Calendar (2026-10-17, feature 9 of the
+# engineer features; documents/engineer-features.md section 9). Read-only, with the permission
+# already granted (calendar.events): the window's events, the busy ones taken out (Google's own
+# busy: an event shown as free, one declined, cancelled or a working-location note never counts),
+# what is left at least as long as asked; or whether one moment is free. Rules only, no model
+# (core/slotwords.py). Handler: capabilities/tools/gcalfree.py.
+id: gcal.free_slots
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Find when I am free in my Google Calendar, on a day or a week, for as long as I need
+  needs: [asked]
+  examples:
+    - when am I free tomorrow
+    - do I have a free hour on friday afternoon
+    - what's my availability next week
+    - am I free at 3pm tomorrow
+    - find me two free hours this week
+  anti_examples:
+    - what should I do in my free time this weekend
+    - what's on my calendar today
+    - add lunch with sam to my calendar tomorrow at 1pm
+    - free up space on my disk
+    - block 2 hours of focus time tomorrow
+  triggers:
+    # free time in forms calendar.agenda (the local .ics files) never claims; "am I free this
+    # afternoon" stays a matter of meaning between the two. The words-only needs reader decides.
+    - regex: '(?i)\b(?:when\s+am\s+i\s+free|free\s+(?:slots?|windows?)|free\s+(?:time|hours?)\s+(?:on|in|this|next|tomorrow|today)|(?:a|an|one|two|three|\d+)\s+free\s+hours?|my\s+availability|when\s+(?:can|could)\s+i\s+(?:fit|squeeze)|do\s+i\s+have\s+(?:the\s+)?time\s+for)\b'
+    # one clock time asked about ("am I free at 4pm on friday" was a tie with calendar.agenda,
+    # 0.890 against 0.855: the local .ics agenda's own example names no time)
+    - regex: '(?i)\bam\s+i\s+free\b[^\n]{0,30}?\b(?:at|around)\s+\d{1,2}(?::\d{2})?\s*(?:a\.?m|p\.?m)'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: free_time_in_request}
+    window: {type: string, default: "", source: time_window_in_request}
+    minutes: {type: integer, default: 30, source: slot_minutes_in_request}
+    at: {type: string, default: "", source: free_at_in_request}
+
+output_schema:
+  type: object
+  required: [said]
+  properties:
+    said: {type: string, display: paragraph}
+    slots: {type: array, display: statements}
+    spans: {type: array, display: hidden}
+    free: {type: boolean, display: hidden}
+    window: {type: string, display: hidden}
+    minutes: {type: integer, display: hidden}
+    at: {type: string, display: hidden}
+    busy: {type: array, display: hidden}
+
+side_effects: NETWORK
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.gcalfree:free_egress
+requires_secrets: [google_client_id, google_client_secret, google_refresh_token]
+max_sensitivity: HIGH  # the owner's answer: their calendar is theirs; CRITICAL never leaves
+
+# Measured 2026-10-17 on battery (documents/engineer-features.md 9.7): the handler and its check
+# against a recorded week of 40 events p50 3.5 ms, p95 4.8 ms; plus one read of Google's, which
+# gcal.*'s find measured live (2026-10-09) at p50 446 ms, 943 ms with a new connection.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 450
+  latency_ms_p95: 950
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - free_slots_hold
+
+smoke_test:
+  skip: it reads the owner's live calendar; checked against a recorded calendar in tests/test_slots.py
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.gcalfree:free_slots
+  sandbox: false  # the sign-in from the vault, in process, like gmail.search
+  timeout_s: 60
