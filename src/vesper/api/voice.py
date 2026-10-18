@@ -249,6 +249,18 @@ class PageVoice:
         session = getattr(getattr(self.app, "runner", None), "session", None)
         return give_briefing(getattr(session, "writer", None), entry_point="ui_voice")
 
+    def _rate(self, verdict: int) -> str:
+        """ "good answer", "thumbs down" heard on the page (core/feedback.py): the page's newest
+        request, typed or spoken, within ten minutes. Read on a connection of this thread's own,
+        so a request waiting at the gate on the session thread never holds it up."""
+        from vesper.core import feedback
+
+        session = getattr(getattr(self.app, "runner", None), "session", None)
+        return feedback.rate_latest(
+            verdict, writers=[session.writer] if session is not None else [],
+            store=getattr(session, "store", None), entry_points=("ui", "ui_voice"), via="voice",
+        )  # fmt: skip
+
     def announce(self, text: str) -> None:
         """Say ``text`` aloud now, whatever the replies switch says: a reminder falling due
         (``core/alarms.py``), which the owner asked to hear. Windows' own voice, on this machine;
@@ -442,7 +454,7 @@ class PageVoice:
                     {"type": "heard", "text": text, "confidence": round(confidence, 2)}),
                 show=lambda state, detail: self._shown(state),
                 mute_while_speaking=False,  # the microphone mutes itself
-                briefing=self._brief,
+                briefing=self._brief, rate=self._rate,
             )  # fmt: skip
             chat.awake = awake
             chat.last_heard = chat.clock()

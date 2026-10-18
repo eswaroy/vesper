@@ -191,9 +191,13 @@ def shadow_runner(*, vault: Any, gate: Any, client: Any, writer: Any, store: Any
 
 
 def latest_by_you(store: Any) -> dict[str, Any] | None:
-    """Your most recent request from any surface you speak to vesper on (typed, the shell,
-    and later voice), so `vesper rate` and the shell's :good and :bad find the right one."""
-    found = [store.latest_request(entry) for entry in ("cli", "shell", "voice")]
+    """Your most recent request from any front door you type or speak at (core/feedback.PERSON:
+    the terminal, the prompt, voice, the hotkey window and the page), so `vesper rate` and the
+    shell's :good and :bad find the right one. Until 2026-10-18 the page and the hotkey window
+    were left out, so an answer given there was never rated."""
+    from vesper.core.feedback import PERSON
+
+    found = [store.latest_request(entry) for entry in PERSON]
     return max((row for row in found if row), key=lambda row: row["ts"], default=None)
 
 
@@ -209,8 +213,10 @@ def cmd_rate(args: argparse.Namespace) -> int:
     if target is None:
         print("error: no matching question found to rate", file=sys.stderr)
         return EXIT_FAILED
+    from vesper.core import feedback
+
     with TraceWriter(store.db_path) as writer:
-        writer.record_feedback(target["id"], explicit_feedback=1 if args.verdict == "good" else -1)
+        feedback.rate(writer, target["id"], 1 if args.verdict == "good" else -1, "command")
     preview = (target.get("raw_text") or "")[:60]
     print(f"Rated {args.verdict}: {preview!r}  [trace {target['id'][:8]}]")
     return 0

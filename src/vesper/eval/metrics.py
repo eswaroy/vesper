@@ -28,7 +28,10 @@ of handling and are not counted. Imported history never enters (``traces_live``)
 rate`` -> ``explicit_feedback``; the next request -> ``implicit_signals.next_request_after_s`` and
 ``re_asked``; ``vesper undo`` -> ``undone``); this is the analysis: re-ask rate by kind, explicit
 ratings, the undo rate of every ACTION that ran, the confirmation gate's answers and the cache's
-false hits, each with its count.
+false hits, each with its count. From 2026-10-18 (feature 11 of the engineer features) a rating
+says how it was given (``implicit_signals.rated_via``: key, button, command, voice; "unrecorded"
+before), and the shadow runs a training set needs are counted against the answers sampled for
+one (``decision_detail.shadow``).
 
 Read-only and content-free: no request text, output, parameter or error is read. Off the
 always-run path: ``vesper metrics`` only.
@@ -70,6 +73,10 @@ _ROWS_SQL = (
     "SELECT id, ts, entry_point, route, outcome, executed, tier, cost_usd, latency_ms_total, "
     "json_extract(latency_by_stage, '$.\"12_confirmation\"') AS confirm_ms, "
     "explicit_feedback, undone, escalated, repaired, "
+    "json_extract(implicit_signals, '$.rated_via') AS rated_via, "
+    "json_extract(decision_detail, '$.shadow.sampled') AS shadow_sampled, "
+    "(SELECT count(*) FROM traces s WHERE s.parent_id = traces_live.id AND s.is_shadow = 1) "
+    "AS shadows, "
     "json_extract(implicit_signals, '$.re_asked') AS re_asked, "
     "json_extract(implicit_signals, '$.compare') IS NOT NULL AS compare, "
     "json_extract(side_effect_detail, '$.gate.required') AS gate_required, "
@@ -254,12 +261,21 @@ def feedback(
     cache = [r for r in rows if kinds[r["id"]] == "cache"]
     asked = [r for r in rows if r.get("gate_required") in (1, True)]
     answered_at_gate = Counter(str(r.get("gate_answer")) for r in asked)
+    drawn = [r for r in rows if r.get("shadow_sampled") is not None]
     return {
         "explicit": {
             "rated": len(rated),
             "good": sum(1 for r in rated if r["explicit_feedback"] == 1),
             "bad": sum(1 for r in rated if r["explicit_feedback"] == -1),
             "of_requests": len(rows),
+            "via": dict(
+                sorted(Counter(str(r.get("rated_via") or "unrecorded") for r in rated).items())
+            ),
+        },
+        "shadows": {
+            "written": sum(int(r.get("shadows") or 0) for r in rows),
+            "drawn": len(drawn),  # answers whose draw is on their row (from 2026-10-18)
+            "sampled": sum(1 for r in drawn if r["shadow_sampled"] in (1, True)),
         },
         "re_asked": {
             "model_answers": len(answers),
@@ -419,7 +435,15 @@ def format_report(report: MetricsReport) -> str:
         "",
         "feedback",
         f"  explicit ratings      {fb['explicit']['rated']} of {fb['explicit']['of_requests']} "
-        f"requests ({fb['explicit']['good']} good, {fb['explicit']['bad']} bad)",
+        f"requests ({fb['explicit']['good']} good, {fb['explicit']['bad']} bad)"
+        + (
+            ": by " + ", ".join(f"{via} {n}" for via, n in fb["explicit"]["via"].items())
+            if fb["explicit"]["via"]
+            else ""
+        ),
+        f"  shadow runs           {fb['shadows']['written']} written; "
+        f"{fb['shadows']['sampled']} of {fb['shadows']['drawn']} answers sampled since the "
+        "draw is recorded",
         f"  re-asked              {fb['re_asked']['re_asked']} of "
         f"{fb['re_asked']['model_answers']} model answers ({_pct(fb['re_asked']['rate'])})",
         f"  cache                 {fb['cache']['hits']} hit(s), {fb['cache']['false_hits']} false",

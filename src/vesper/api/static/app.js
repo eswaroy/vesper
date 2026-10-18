@@ -519,6 +519,16 @@ function wirePrompt() {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       $("prompt").requestSubmit();
+      return;
+    }
+    // One key rates the last answer (2026-10-18, views.js rateLast): + or = good, - bad, typed
+    // into the empty box, only while nothing is being worked on or asked, so it is never mistaken
+    // for the answer still being written or a question's reply.
+    const rating = { "+": 1, "=": 1, "-": -1 }[event.key];
+    if (rating && !words.value && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing
+      && !state.showing && !document.querySelector(".turn.busy") && state.lastTrace) {
+      event.preventDefault();
+      rateLast(rating, "key");
     }
   });
   $("options-button").addEventListener("click", () => {
