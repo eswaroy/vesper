@@ -84,3 +84,50 @@ def gcal_change_journalled(
         f"journalled as row {journal.get('id')}; "
         + ("never undone: others were told" if told else "vesper undo can take it back")
     )
+
+
+@check("free_slots_hold")
+def free_slots_hold(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """gcal.free_slots (2026-10-17): every slot said lies inside the window asked, is at least as
+    long as asked, and overlaps none of the busy events the calendar returned; a moment said free
+    has no busy event over it. Re-derived from the result's own times, nothing sent."""
+    from datetime import timedelta
+
+    from vesper.core import slotwords
+
+    def instant(text: Any) -> datetime | None:
+        try:
+            return datetime.fromisoformat(str(text))
+        except ValueError:
+            return None
+
+    busy = [(instant(b.get("start")), instant(b.get("end"))) for b in result.get("busy") or []]
+    if any(start is None or end is None for start, end in busy):
+        return CheckResult.failed("a busy event's times cannot be read")
+    if result.get("at"):
+        if result.get("free") and busy:
+            return CheckResult.failed("the moment is said free with a busy event over it")
+        return CheckResult.ok("one moment, as the calendar holds it")
+    try:
+        days, first, last = slotwords.parse(str(result.get("window") or ""))
+    except ValueError as error:
+        return CheckResult.failed(str(error))
+    need = timedelta(minutes=int(result.get("minutes") or 0))
+    spans = result.get("spans") or []
+    if len(spans) != len(result.get("slots") or []):
+        return CheckResult.failed("the slots said and their times do not match")
+    for span in spans:
+        start, end = instant(span.get("start")), instant(span.get("end"))
+        if start is None or end is None or end - start < need:
+            return CheckResult.failed(f"a slot is shorter than {need} or unreadable")
+        if start.date() not in days or start.date() != end.date():
+            return CheckResult.failed(f"the slot at {start} is outside the days asked")
+        low = start.replace(hour=0, minute=0) + timedelta(minutes=first)
+        high = start.replace(hour=0, minute=0) + timedelta(minutes=last)
+        if start < low or end > high:
+            return CheckResult.failed(f"the slot at {start:%H:%M} is outside the hours asked")
+        if any(s < end and start < e for s, e in busy):  # type: ignore[operator]
+            return CheckResult.failed(f"the slot at {start:%H:%M} overlaps a busy event")
+    return CheckResult.ok(f"{len(spans)} slot(s) inside the window, clear of {len(busy)} busy")

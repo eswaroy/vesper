@@ -80,7 +80,7 @@ def _due(value: str) -> Any:
 
 
 # ------------------------------------------------------------------ create
-def create(text: str, due: str = "") -> dict[str, Any]:
+def create(text: str, due: str = "", google: bool = False) -> dict[str, Any]:
     from vesper.core.enums import Sensitivity
     from vesper.memory.reminders import MAX_CHARS, MAX_OPEN, read_due
 
@@ -123,6 +123,8 @@ def create(text: str, due: str = "") -> dict[str, Any]:
         "open": count,
         "sensitivity": str(found.level),
     }
+    if google:  # 1.4.0: the words named Google Tasks; it is kept here until a sync puts it there
+        notes.append('kept as a reminder here; "sync google tasks" puts it in your Google Tasks')
     if notes:
         result["note"] = "; ".join(notes)
     return result

@@ -258,7 +258,15 @@
 # fresh, none a spec's example. neg-228 (v43) now dispatches ml.memory_estimate: a known miss
 # until the owner says whether it flips (a negative flips only with their yes). Not like-for-like
 # with 49.
-version: 50
+# Version 51 (2026-10-17, branch engineer-features): deeper Google (feature 9 of
+# documents/engineer-features.md). Twenty-three dispatch entries (gfs-01..07 free time, gbf-01..04
+# focus time, gtr-01..04 sorting the inbox, rfm-01..03 its action items as reminders, gts-01..03 a
+# sync with Google Tasks, rgt-01..02 one task for Google Tasks kept as a reminder) and twelve
+# boundaries (neg-273..284: free time as leisure, a product's availability, a caller to block,
+# focusing, focus time explained, a blog post, sorting by date, triaging bugs, unsubscribing, Google
+# Tasks compared, photos to back up, action items in agile). All fresh, none a spec's example. Not
+# like-for-like with 50.
+version: 51
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -359,6 +367,11 @@ capabilities_at_time_of_writing:
   - data.convert  # added in version 50
   - ml.memory_estimate  # added in version 50
   - hf.dataset_info  # added in version 50
+  - gcal.free_slots  # added in version 51
+  - gcal.block_focus  # added in version 51
+  - gmail.triage  # added in version 51
+  - reminders.from_mail  # added in version 51
+  - tasks.sync_google  # added in version 51
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -3905,5 +3918,188 @@ Hire two engineers.
 
   - id: neg-272
     request: "which is better for a dataset, csv or parquet"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  # ---------------------------------------------------------------- deeper Google (version 51)
+  - id: gfs-01
+    request: "when am I free on thursday"
+    expect: {verdict: dispatch, capability: gcal.free_slots}
+    provenance: engineer-features
+
+  - id: gfs-02
+    request: "do I have a free hour this afternoon"
+    expect: {verdict: dispatch, capability: gcal.free_slots}
+    provenance: engineer-features
+
+  - id: gfs-03
+    request: "what's my availability on monday"
+    expect: {verdict: dispatch, capability: gcal.free_slots}
+    provenance: engineer-features
+
+  - id: gfs-04
+    request: "find me 90 free minutes this week"
+    expect: {verdict: dispatch, capability: gcal.free_slots}
+    provenance: engineer-features
+
+  - id: gfs-05
+    request: "am I free at 4pm on friday"
+    expect: {verdict: dispatch, capability: gcal.free_slots}
+    provenance: engineer-features
+    note: "One clock time: its trigger (a tie with calendar.agenda, 0.890 against 0.855, without)."
+
+  - id: gfs-06
+    request: "when could I squeeze in a call tomorrow"
+    expect: {verdict: dispatch, capability: gcal.free_slots}
+    provenance: engineer-features
+
+  - id: gfs-07
+    request: "do I have time for a quick sync on wednesday"
+    expect: {verdict: dispatch, capability: gcal.free_slots}
+    provenance: engineer-features
+    note: "Asked to clarify at 0.775 before the trigger read 'do I have time for'."
+
+  - id: gbf-01
+    request: "block 3 hours of focus time on thursday"
+    expect: {verdict: dispatch, capability: gcal.block_focus}
+    provenance: engineer-features
+
+  - id: gbf-02
+    request: "protect two hours for deep work tomorrow morning"
+    expect: {verdict: dispatch, capability: gcal.block_focus}
+    provenance: engineer-features
+
+  - id: gbf-03
+    request: "can you block out an hour for focus this afternoon"
+    expect: {verdict: dispatch, capability: gcal.block_focus}
+    provenance: engineer-features
+    note: "Never gcal.create_event: its 1.1.0 anti-trigger leaves focus time here."
+
+  - id: gbf-04
+    request: "reserve some deep work time on friday"
+    expect: {verdict: dispatch, capability: gcal.block_focus}
+    provenance: engineer-features
+
+  - id: gtr-01
+    request: "triage my inbox"
+    expect: {verdict: dispatch, capability: gmail.triage}
+    provenance: engineer-features
+
+  - id: gtr-02
+    request: "summarise my unread emails"
+    expect: {verdict: dispatch, capability: gmail.triage}
+    provenance: engineer-features
+
+  - id: gtr-03
+    request: "check my mail for action items"
+    expect: {verdict: dispatch, capability: gmail.triage}
+    provenance: engineer-features
+    note: "Never gmail.search: its 1.1.0 anti-trigger leaves action items to the local model's reading."
+
+  - id: gtr-04
+    request: "go through my newsletters"
+    expect: {verdict: dispatch, capability: gmail.triage}
+    provenance: engineer-features
+
+  - id: rfm-01
+    request: "turn action items 2 and 4 into reminders"
+    expect: {verdict: dispatch, capability: reminders.from_mail}
+    provenance: engineer-features
+
+  - id: rfm-02
+    request: "add action item 1 as a reminder"
+    expect: {verdict: dispatch, capability: reminders.from_mail}
+    provenance: engineer-features
+
+  - id: rfm-03
+    request: "save those action items as reminders"
+    expect: {verdict: dispatch, capability: reminders.from_mail}
+    provenance: engineer-features
+
+  - id: gts-01
+    request: "copy my reminders over to google tasks"
+    expect: {verdict: dispatch, capability: tasks.sync_google}
+    provenance: engineer-features
+
+  - id: gts-02
+    request: "keep google tasks in step with my reminders"
+    expect: {verdict: dispatch, capability: tasks.sync_google}
+    provenance: engineer-features
+
+  - id: gts-03
+    request: "sync google tasks now"
+    expect: {verdict: dispatch, capability: tasks.sync_google}
+    provenance: engineer-features
+
+  - id: rgt-01
+    request: "add buy milk to google tasks"
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: engineer-features
+    note: "Kept as a reminder, said so; a sync puts it there. It reached reminders.complete at 0.882 before 1.1.0's anti-trigger."
+
+  - id: rgt-02
+    request: "put renew passport on google tasks"
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: engineer-features
+
+  - id: neg-273
+    request: "what could I do in my free time on sunday"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "Free time as leisure: never the calendar's free slots, nor the agenda (1.1.0)."
+
+  - id: neg-274
+    request: "is the rtx 4090 available in stores"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-275
+    request: "block the spam caller"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+
+  - id: neg-276
+    request: "how can I stay focused while studying"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-277
+    request: "explain google calendar's focus time feature"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-278
+    request: "summarize this blog post for me"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-279
+    request: "sort my emails by date"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+    note: "A mail program's view, which vesper does not change: never the triage."
+
+  - id: neg-280
+    request: "how do I triage bugs"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-281
+    request: "unsubscribe me from newsletters"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+
+  - id: neg-282
+    request: "is google tasks better than todoist"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-283
+    request: "back up my photos to dropbox"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+
+  - id: neg-284
+    request: "what are action items in agile"
     expect: {verdict: no_capability, route: model}
     provenance: engineer-features

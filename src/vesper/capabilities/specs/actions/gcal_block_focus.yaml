@@ -1,0 +1,79 @@
+# gcal.block_focus — focus time blocked in the owner's Google Calendar (2026-10-17, feature 9 of the
+# engineer features; documents/engineer-features.md section 9). An event nobody else is on, shown
+# as busy, in the first free slot of the window as long as asked (gcal.free_slots' arithmetic), or
+# at the time the words say. The plan reads the calendar; the gate shows the exact time before
+# anything is made; vesper undo deletes it (the remote journal, as gcal.create_event). Handler:
+# capabilities/actions/gcal.py (BlockFocus).
+id: gcal.block_focus
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Block focus time in my Google Calendar, in my first free slot or at the time I say
+  examples:
+    - block 2 hours of focus time tomorrow morning
+    - protect an hour for deep work on friday
+    - block focus time this afternoon
+    - reserve 90 minutes of focus time on monday
+  anti_examples:
+    - when am I free tomorrow
+    - add lunch with sam to my calendar tomorrow at 1pm
+    - block this number
+    - what is focus time in google calendar
+    - how do I focus better
+  mood: instruction
+  needs: [asked]
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:block(?:\s+(?:out|off))?|protect|reserve|hold|schedule|book|set\s+aside|carve\s+out|put)\b.*\b(?:focus(?:\s+(?:time|block|session|hours?))?|deep\s+work)\b'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: focus_in_request}
+    window: {type: string, default: "", source: time_window_in_request}
+    minutes: {type: integer, default: 0, source: focus_minutes_in_request}
+    start: {type: string, default: "", source: focus_start_in_request}
+    title: {type: string, default: "Focus time", source: focus_title_in_request}
+
+output_schema:
+  type: object
+  required: [done, changed, journal]
+  properties:
+    done: {type: string, display: paragraph}
+    link: {type: string}
+    changed: {type: array, display: hidden}
+    journal: {type: object, display: hidden}
+
+preconditions: []  # the plan reads the calendar, finds the slot, checks the egress gate
+
+side_effects: FILESYSTEM_WRITE  # a reversible change to the owner's own calendar
+reversible: true
+confirmation: CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.gcal:focus_egress
+requires_secrets: [google_client_id, google_client_secret, google_refresh_token]
+max_sensitivity: HIGH
+
+# Measured 2026-10-17 on battery (documents/engineer-features.md 9.7): plan 1.2 ms, apply 1.4 ms
+# against a recorded calendar; plus Google's read and create, which gcal.* measured live
+# (2026-10-09) at p50 446 ms and 1,284 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1750
+  latency_ms_p95: 2500
+  runs_local: true
+
+verifier:
+  - gcal_change_as_confirmed
+  - gcal_change_journalled
+
+smoke_test:
+  skip: its plan reads the owner's live calendar to find a free slot; checked against a recorded calendar in tests/test_slots.py
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.gcal:block_focus
+  sandbox: false  # an ACTION, in process, reviewed (action-safety); the sign-in from the vault only
+  timeout_s: 60

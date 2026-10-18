@@ -1,0 +1,126 @@
+# The inbox sort's slice (gmail.triage's model step, model.triage_mail; 2026-10-17, feature 9 of the
+# engineer features). Synthetic mail, invented for this file: no message of the owner's is here,
+# and none ever is (their mail goes to the local model at their request only, and is never kept
+# for an evaluation). Written before the local model read any of it.
+#
+# Each batch is one call, as gmail.triage makes one (at most 8 messages). A mail lists what it asks
+# of its reader as words, any of which an action item must hold to count as found (`asks`; empty:
+# it asks nothing, and an action item for it is a false one), and its deadline as written (`due`).
+# A newsletter must get a summary.
+#
+# What this measures: asks found, false asks, deadlines kept, newsletters summarised, and what the
+# grounding rules dropped. Not the summaries' quality: that is read by hand.
+version: 1
+batches:
+  - id: monday
+    messages:
+      - kind: mail
+        from: "Sam Reyes <sam@example.com>"
+        subject: "Offsite venue"
+        text: "Hi! We're down to two venues for the offsite. Could you confirm which one you prefer by Friday? The lake house is cheaper, the hotel is closer. Thanks, Sam"
+        asks: [confirm, prefer, venue]
+        due: "by Friday"
+      - kind: mail
+        from: "Priya Nair <priya@example.com>"
+        subject: "Thanks for the notes"
+        text: "Thanks so much for the notes from yesterday's call, they were really helpful. Have a great week!"
+        asks: []
+      - kind: newsletter
+        from: "The Weekly Model <news@weeklymodel.example>"
+        subject: "Issue 42: small models catch up"
+        text: "This week: a 3B model matched last year's 7B models on a reasoning benchmark, a new open dataset of 2 million math problems was released, and three labs announced cheaper inference."
+      - kind: mail
+        from: "Facilities <facilities@example.com>"
+        subject: "Badge renewal"
+        text: "Your office badge expires at the end of the month. Please book a photo slot on the portal before October 30 to get a new one."
+        asks: [book, photo, slot, badge]
+        due: "before October 30"
+      - kind: mail
+        from: "Leo Martin <leo@example.com>"
+        subject: "Lunch?"
+        text: "Are you around for lunch on Thursday? There's a new ramen place near the station. Let me know."
+        asks: [lunch, thursday, know, let]
+      - kind: newsletter
+        from: "Code Digest <digest@codedigest.example>"
+        subject: "Python 3.14 is out"
+        text: "Python 3.14 is out with free-threading improvements, a faster startup and a new template string syntax. Plus: five tools for testing async code."
+      - kind: mail
+        from: "Bank Alerts <alerts@bank.example>"
+        subject: "Statement ready"
+        text: "Your monthly statement is now available to view in online banking."
+        asks: []
+  - id: tuesday
+    messages:
+      - kind: mail
+        from: "Ana Silva <ana@example.com>"
+        subject: "Review the draft"
+        text: "Hi, I've attached the draft of the grant proposal. Can you review sections 2 and 3 and send me your comments by Wednesday noon? Ana"
+        asks: [review, comments, draft, sections]
+        due: "by Wednesday noon"
+      - kind: mail
+        from: "Ravi Kumar <ravi@example.com>"
+        subject: "Moving update"
+        text: "Just letting you know the move went well and we're settled into the new flat. No need to reply!"
+        asks: []
+      - kind: newsletter
+        from: "Hiking Monthly <hello@hikingmonthly.example>"
+        subject: "Autumn trails"
+        text: "Our autumn issue covers ten trails under 15 km, how to layer for cold mornings, and a reader's trip across the Western Ghats in 6 days."
+      - kind: mail
+        from: "Dr. Mehta's Clinic <reception@clinic.example>"
+        subject: "Appointment reminder"
+        text: "This is a reminder of your appointment on 22 October at 10:30. Please reply to confirm or call us to reschedule."
+        asks: [confirm, reply, appointment, reschedule]
+        due: ""
+      - kind: mail
+        from: "Team Calendar <calendar@example.com>"
+        subject: "Updated: weekly sync"
+        text: "The weekly sync has moved to 3 pm. No action needed."
+        asks: []
+      - kind: newsletter
+        from: "Market Notes <notes@marketnotes.example>"
+        subject: "Rates hold steady"
+        text: "The central bank kept rates at 6.5 percent this week; analysts expect a cut early next year. Also inside: what the new tax rules mean for savers."
+      - kind: mail
+        from: "Jo Park <jo@example.com>"
+        subject: "Slides for Thursday"
+        text: "Could you send me the slides from last week's talk? I'd like to share them with my team before Thursday."
+        asks: [send, slides, talk]
+        due: "before Thursday"
+  - id: wednesday
+    messages:
+      - kind: mail
+        from: "HR <hr@example.com>"
+        subject: "Benefits enrolment"
+        text: "Open enrolment for benefits closes on Friday 5 pm. Please complete the form on the HR portal if you want to change your plan."
+        asks: [complete, form, enrolment, plan, benefits]
+        due: "Friday 5 pm"
+      - kind: mail
+        from: "Mina Ito <mina@example.com>"
+        subject: "Photos from the trip"
+        text: "Here are the photos from the trip! It was so good to see everyone."
+        asks: []
+      - kind: newsletter
+        from: "AI Papers Weekly <papers@aiweekly.example>"
+        subject: "Five papers worth reading"
+        text: "This week's picks: a study of 1,200 retrieval systems, a cheaper way to fine-tune with 4-bit weights, and a benchmark for agents that use tools."
+      - kind: mail
+        from: "Landlord <owner@flats.example>"
+        subject: "Plumber visit"
+        text: "The plumber can come on Saturday morning to fix the leak. Please let me know if 9 am works for you."
+        asks: [know, works, plumber, saturday, let]
+      - kind: mail
+        from: "Store <orders@shop.example>"
+        subject: "Your order has shipped"
+        text: "Good news: your order has shipped and should arrive in 3 to 5 days."
+        asks: []
+      - kind: mail
+        from: "Chris Lee <chris@example.com>"
+        subject: "Reference letter"
+        text: "Would you be able to write a short reference letter for my application? The deadline is next Monday."
+        asks: [write, reference, letter]
+        due: "next Monday"
+      - kind: newsletter
+        from: "City News <news@city.example>"
+        subject: "Roadworks this weekend"
+        text: "The main bridge will be closed on Saturday and Sunday for repairs; buses will take the river road instead."

@@ -347,8 +347,8 @@ def decide(
     if told:
         teller = " and ".join(services) or "the service"
         undo = f"it cannot be taken back: {teller} tells the other people at once"
-    if undos:
-        undo = undos[0]
+    if undos:  # each different way back said once (a sync both adds tasks and closes reminders)
+        undo = "; ".join(dict.fromkeys(undos))
 
     if spoken:
         reasons.append(SPOKEN_REASON)
