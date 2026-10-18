@@ -66,6 +66,7 @@ from vesper.core.voice import (
     MAX_UTTERANCE_MS,
     READ_BACK_BELOW,
     WAKE_THRESHOLD,
+    NoiseFloor,
     endpoint,
     hold_for_more,
     number,
@@ -908,7 +909,12 @@ class Conversation:
         owner: Any = None, on_not_owner: Callable[[Any], None] | None = None,
         barge: BargeIn | None = None, briefing: Callable[[], str] | None = None,
         rate: Callable[[int], str] | None = None,
+        on_wake_miss: Callable[[float], None] | None = None,
     ) -> None:  # fmt: skip
+        # The wake-word model fired but the words did not open with the wake word (2026-10-18):
+        # told to the front door with the model's peak score only, never the words, so the owner
+        # can see that vesper heard something and why it did not wake.
+        self.on_wake_miss = on_wake_miss
         # "brief me": the day (core/alarms.give_briefing, with the front door's trace writer);
         # None reads it the same way without a row.
         self.briefing = briefing
@@ -920,6 +926,7 @@ class Conversation:
         self.owner = owner
         self.on_not_owner = on_not_owner
         self._owner_verdict: Any = None  # the last wake's check, for the request it woke
+        self._refused_voice = False  # the last check heard the wake word in another voice
         self.barge = barge  # interrupting vesper while it speaks (feature 4); None: off
         self.interruptions = 0
         self.spotting = spotting
@@ -938,6 +945,9 @@ class Conversation:
             wake, "threshold", WAKE_THRESHOLD)  # fmt: skip
         self.clock = clock
         self.silence = tuned_silence()
+        # The room's level, fed every block heard asleep or awake: speech starts above it, so a
+        # steady noise louder than the tuned level never makes one endless phrase (2026-10-18).
+        self.floor = NoiseFloor()
         self.on_heard = on_heard
         self.awake = False
         self.last_heard = 0.0
@@ -956,7 +966,7 @@ class Conversation:
                 self._asleep()
                 continue
             audio = utterance(self.frames, no_speech_ms=LISTEN_WINDOW_MS,
-                              silence_rms=self.silence,
+                              silence_rms=self.silence, floor=self.floor,
                               end_silence_ms=self.end_silence_ms)  # fmt: skip
             if audio is None:
                 if self.clock() - self.last_heard >= self.idle_s and not self.box.waiting:
@@ -987,9 +997,9 @@ class Conversation:
         audio, heard, held, joined = hold_for_more(
             self.frames, self.transcriber, audio, heard, words=judged,
             silence_rms=self.silence, end_silence_ms=self.end_silence_ms, hold_ms=self.hold_ms,
-            frame_ms=FRAME_MS,
+            frame_ms=FRAME_MS, floor=self.floor,
         )  # fmt: skip
-        return audio, heard, endpoint(audio, heard, held, joined, self.silence)
+        return audio, heard, endpoint(audio, heard, held, joined, self.silence, self.floor)
 
     def _asleep(self) -> None:
         """Listen for one phrase while asleep, and wake if it was for vesper.
@@ -1021,15 +1031,17 @@ class Conversation:
         lead: collections.deque[Any] = collections.deque(maxlen=PRE_ROLL)
         recent: collections.deque[Any] = collections.deque(maxlen=head_frames)
         burst: list[Any] = []
-        fired, previous, silent_ms = False, 0.0, 0
+        fired, previous, peak, silent_ms = False, 0.0, 0.0, 0
         checked: tuple[str | None, Any] | None = None  # the head heard without the vocabulary
         for frame in self.frames:
             if not burst and (self.awake or self.box.waiting):
                 return  # woken another way (the page's button), or a task asks: listen now
             score = self.wake.score(frame)
             fired = fired or triggered(score, previous, self.threshold)
-            previous = score
-            loud = rms(frame) >= self.silence
+            previous, peak = score, max(peak, score)
+            loudness = rms(frame)
+            self.floor.observe(loudness)
+            loud = loudness >= self.floor.speech_from(self.silence)
             if not burst:
                 recent.append(frame)
                 if loud:
@@ -1041,6 +1053,8 @@ class Conversation:
                     found, heard = self._opens_with_wake_word(list(recent))
                     if found is not None:
                         self._woken("", heard.confidence)
+                    elif not self._refused_voice:
+                        self._missed(peak)
                     return
                 else:
                     lead.append(frame)
@@ -1062,6 +1076,8 @@ class Conversation:
             checked = self._opens_with_wake_word(burst)
         if checked[0] is None:
             self.wake.reset()
+            if fired and not self._refused_voice:
+                self._missed(peak)
             return  # not for vesper: the words are dropped here
         # The check heard all of the phrase: its speech, without the quiet that ended it, fits.
         whole = len(burst) - silent_ms // FRAME_MS <= head_frames
@@ -1098,14 +1114,25 @@ class Conversation:
         samples = audio.astype(np.float32) / 32768.0
         heard = self.transcriber.transcribe(samples, prompt=False)
         found = after_wake_word(heard.text)
+        if found is None and self.owner is not None:
+            # The owner's own way of being heard ("Whisper." for an Indian-English "vesper",
+            # 2026-10-18): the wake word only if the voice is theirs, checked next.
+            found = after_wake_word(heard.text, also=getattr(self.owner, "spellings", ()))
+        self._refused_voice = False
         if found is not None and self.owner is not None:
             verdict = self.owner.wake(samples)
             if not verdict.accepted:
+                self._refused_voice = True
                 if self.on_not_owner is not None:
                     self.on_not_owner(verdict)
                 return None, heard  # another voice said it: not for vesper, dropped here
             self._owner_verdict = verdict
         return found, heard
+
+    def _missed(self, peak: float) -> None:
+        """The wake-word model fired and the words did not open with the wake word."""
+        if self.on_wake_miss is not None:
+            self.on_wake_miss(peak)
 
     def _barged(self, rest: str) -> None:
         """The owner interrupted while vesper spoke (feature 4): it stops at once, mid-sentence,

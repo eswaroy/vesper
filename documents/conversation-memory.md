@@ -228,6 +228,96 @@ transcribes 2 s, and only the phrases it lets through are transcribed again for 
 How the owner's own voice fares in their room is theirs to try: the bench is synthetic, and their
 real "hey vesper" scored far lower on the models than SAPI does.
 
+### The room and the accent (2026-10-18, branch `page-summary`)
+
+**What the owner saw**: with the page's "Listen for hey vesper" ticked, saying "hey vesper" did
+nothing; and they want "vesper" alone to work as well as "hey vesper".
+
+**Found, before any change**, with the owner's own settings (numbers only: threshold 0.15, speech
+level 60, a voiceprint enrolled with the owner check on). Both causes are in the asleep loop the
+page shares with `vesper voice` and the tray, not in the page's capture.
+
+1. **A steady noise above the tuned speech level made one endless phrase.** Speech was told from
+   silence by the tuned level alone, measured once in a quiet moment; the owner's is 60, the
+   lowest `vesper voice tune` sets. A fan or the laptop itself under load above it kept every
+   block "speech", so a phrase ran to its 15 s cap and only its first 2 s were ever checked for
+   the wake word. Through the real loop (the pinned models, Whisper, the owner's settings, four
+   Windows voices, two of them Indian English): 12-13 of 16 wake phrases woke vesper in a quiet
+   room, and **0 of 16** under a steady fan at RMS 80 or 150, in every condition. The wake bench's
+   room was RMS 20: it never saw this.
+2. **Whisper, without vesper's vocabulary, hears an Indian-English "vesper" as "Whisper".**
+   Windows' Ravi and Heera, every take: "Vesper" came back "Whisper.", "Hey Vesper" "He whisper",
+   "Okay Vesper" "Okay, whisper"; with the vocabulary, "Vesper." each time. That check exists to
+   refuse "whisper" (section 6 above), so the bare word never woke vesper in these voices, and
+   every miss in the quiet room was theirs.
+
+**What changed**:
+
+1. **The room's own level** (`core/voice.NoiseFloor`): a block counts as speech only when it is
+   2.5 times louder than the quietest block of the last 5 s, and never below the tuned level.
+   The quietest block rather than a share, and only once a whole window has been heard: one
+   pause in five seconds keeps it at the room's level however long someone talks. One per
+   listener (`vesper voice`, the tray, the page, enrolment's takes), fed every block, asleep or
+   awake. The trace's `heard` detail gains `room_rms` and `speech_from`. In a quiet room nothing
+   changes: twice and a half the room stays under the tuned level.
+2. **The owner's accent, in the owner's voice only.** With the owner check on, "whisper" in the
+   wake word's place (and "he" before it) counts as the wake word, and the voiceprint check that
+   follows must accept the voice. Without a voiceprint nothing changes: "Whisper" said by anyone
+   stays a near-miss. Enrolment counts a take Whisper hears as the wake word only with the
+   vocabulary (before, such a take was refused), and keeps the word heard without it
+   (`Voiceprint.spellings`, at most four, words only), so `vesper voice enroll` again learns the
+   owner's own spellings.
+3. **A wake that did not happen is said, in numbers only**: on the page, a "not woken" line (the
+   wake sound without "vesper" at the start, with its score; or "vesper" in a voice that is not
+   the enrolled one, with its score and threshold) and in `vesper voice`. Never the words. The
+   wake-word model never fires on steady noise (a minute of pink noise at RMS 60-1,000 scored at
+   most 0.0035), so a fan fills no page with these. The page's switch now reads "Listen for
+   “vesper” or “hey vesper”".
+4. **`vesper voice bench --wake`** hears every phrase again under a steady fan (pink noise at RMS
+   150, or twice the tuned speech level), after 6 s of it.
+
+**Measured** (synthetic: an upper bound; the owner's threshold 0.15 and speech level 60):
+
+| Room | Before | The room's level |
+|---|---|---|
+| quiet (RMS 20) | 12-13 of 16 | the same |
+| a fan at RMS 80, heard first | **0 of 16** | **12 of 16** (11 at a quiet speaking level); every miss Ravi's or Heera's "vesper" |
+| a fan at RMS 150, heard first | **0 of 16** | **12 of 16** (9 at a quiet speaking level, 8.5 dB above the fan); every miss Ravi's or Heera's |
+| false wakes (12 near-misses a row) | 0 | 0 |
+
+The room's level was the only value tried (2.5, chosen before measuring: about 8 dB above the
+room's quietest block); it reached the quiet room's result in every fan row, so no other was
+tuned.
+
+`vesper voice bench --wake` on the final code (SAPI's three US voices at two rates, the owner's
+threshold and level): in the quiet room **84 of 84** wake phrases woke vesper, the request heard
+right in 84 of 84, and **1 of 120** near-misses woke it (one "Jasper"): the same as before this
+change. Under a steady fan at RMS 150: **42 of 42**, 42 of 42, and **0 of 60**. Per clip, p50
+1.14 s in the quiet room and 2.25 s under the fan, where a fresh listener checks the fan once
+before it has heard five seconds of the room (2.18 transcriptions a clip against 1.18); a page
+listening for minutes knows its room already.
+
+**The accent rule**, the same loop with Windows' four voices each standing in for the owner in
+turn (five wake phrases and four near-misses a voice; an owner check that accepts the speaking
+voice, and one that refuses it):
+
+| | Quiet room | A fan at RMS 150 |
+|---|---|---|
+| no voiceprint (nothing changes) | woke 15 of 20; 0 of 16 near-misses | woke 15 of 20; 1 of 16 ("Jasper", Ravi) |
+| enrolled, the owner speaking | **19 of 20**; 3 of 16 near-misses (their own "whisper" twice, "Jasper" once) | **20 of 20**; the same 3 of 16 |
+| enrolled, someone else speaking | 0 of 20; 0 of 16 | 0 of 20; 0 of 16 |
+
+**The cost, stated**: in the owner's own voice, a phrase that opens with "whisper", or a word
+Whisper hears so, wakes vesper. The stand-in checks accept or refuse perfectly; the real
+voiceprint's error rate (1.9-6.8% on synthetic voices) adds to the last row. With no voiceprint,
+the fan room now wakes as the quiet room does, its rare false wakes included: Ravi's "Jasper"
+woke it once there (before, nothing at all woke it under a fan).
+
+**For the owner to try**: tick "Listen for “vesper” or “hey vesper”" and say either. If the page
+shows "not woken ... not in your enrolled voice", run `vesper voice enroll` again from where you
+sit (it now keeps takes heard as "whisper" and learns your spellings), or `vesper voice owner off`
+(then "whisper" no longer counts). Every woken request's row records the room's level.
+
 ## 7. How to use it
 
 - Just talk: "what is a b-tree", then "make it shorter", "why?", "now in Python", "give me an
