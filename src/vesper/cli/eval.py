@@ -132,6 +132,19 @@ def register(subparsers: Any) -> None:
         "model, as gmail.triage does, score it, and stop (minutes; the GPU)",
     )
     parser.add_argument(
+        "--factory-gaps",
+        action="store_true",
+        help="group the gap detector's synthetic slice (golden/factory_gaps.yaml) as the "
+        "capability factory groups the wish list, score it, and stop (local; seconds)",
+    )
+    parser.add_argument(
+        "--factory-live",
+        action="store_true",
+        help="have the free hosted models write a tool for each need of the factory's synthetic "
+        "slice (golden/factory_generation.yaml), validate each in the Docker sandbox, score it, "
+        "and stop (minutes; free-tier calls; Docker running)",
+    )
+    parser.add_argument(
         "--record",
         action="store_true",
         help="append this run's numbers to eval/results/golden.jsonl (committed with the change "
@@ -194,6 +207,99 @@ def _local_models(args: argparse.Namespace) -> int:
     saved = local_bench.save(rows, paths.data_dir() / "eval" / "local-models")
     header = f"local specialties slice v1 ({len(items)} items), {on}; answers in {saved}"
     print(local_bench.format_results(local_bench.summarise(rows), header))
+    return 0
+
+
+def _factory_gaps(args: argparse.Namespace) -> int:
+    """`vesper eval --factory-gaps`: the gap detector on its synthetic slice, the closest
+    capability for each request scored by today's resolver (feature 10). Nothing is traced."""
+    import numpy as np
+
+    from vesper.capabilities.registry import Registry, default_cache
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core.resolver import Resolver
+    from vesper.eval import factory_gaps
+    from vesper.factory import gaps
+
+    embedder = embedder_factory()
+    registry = Registry.load(embedder=embedder, cache=default_cache())
+    resolver = Resolver(registry)
+    slice_ = factory_gaps.load_slice()
+    texts = [request["text"] for request in slice_["requests"]]
+    vectors = [np.asarray(v, dtype=float) for v in embedder.embed(texts)]
+    by_text = {
+        text: v / max(float(np.linalg.norm(v)), 1e-12)
+        for text, v in zip(texts, vectors, strict=True)
+    }
+
+    def closest(text: str) -> tuple[str | None, float | None]:
+        top = resolver.resolve(text, by_text[text]).top
+        return (top.spec.id, round(top.score, 3)) if top is not None else (None, None)
+
+    rows = factory_gaps.rows(slice_, closest)
+    detection = gaps.detect(rows, {row["id"]: by_text[row["raw_text"]] for row in rows})
+    result = factory_gaps.score(slice_, rows, detection)
+    header = f"gap detector slice v{slice_['version']} ({len(rows)} requests, synthetic)"
+    print(factory_gaps.format_result(result, header))
+    return 0
+
+
+def _factory_live(args: argparse.Namespace) -> int:
+    """`vesper eval --factory-live`: the generator on its synthetic slice, live (feature 10)."""
+    import httpx
+    import numpy as np
+
+    from vesper.capabilities.registry import Registry, default_cache
+    from vesper.cli import secrets as secrets_cli
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core import model_registry, power
+    from vesper.core.enums import Tier
+    from vesper.core.governor import Governor
+    from vesper.core.model_runtime import ModelRuntime
+    from vesper.eval import factory_live
+    from vesper.factory import validate
+    from vesper.safety.sandbox.docker import DockerBackend
+    from vesper.safety.sensitivity import EgressGate
+
+    backend = DockerBackend()
+    reason = backend.unavailable_reason()
+    if reason is not None:
+        print(f"Not run: {reason}", file=sys.stderr)
+        return 1
+    embedder = embedder_factory()
+    registry = Registry.load(embedder=embedder, cache=default_cache())
+    vault = secrets_cli.vault_factory()
+    gate = EgressGate(vault.redactor())
+    hosted = [c for c in model_registry.ladder() if c.tier is not Tier.LOCAL]
+    slice_ = factory_live.load_slice()
+    state = power.read()
+    on = "battery: times are upper bounds" if state is not None and state.on_battery else "AC"
+
+    def embed(texts: list[str]) -> list[Any]:
+        vectors = np.asarray(embedder.embed(texts), dtype=float)
+        return list(vectors / np.linalg.norm(vectors, axis=1, keepdims=True))
+
+    from datetime import datetime
+
+    from vesper.core import paths
+
+    rows = []
+    keep = paths.data_dir() / "eval" / "factory-live" / datetime.now().strftime("%Y%m%d-%H%M%S")
+    with httpx.Client() as client, factory_live.files_here(slice_["files"]):
+        runtime = ModelRuntime(ladder=hosted, vault=vault, gate=gate, client=client,
+                               governor=Governor(lambda since: 0.0))  # fmt: skip
+        for group in slice_["groups"]:
+            print(f"{group['id']}...", flush=True)
+            rows.append(factory_live.run_group(
+                group, runtime=runtime, known={s.id for s in registry.declared},
+                known_specs=registry.declared,
+                route_factory=lambda candidate: validate.router_for(
+                    registry, candidate, embedder=embedder, cache=default_cache()),
+                backend=backend, embed=embed, keep=keep,
+            ))  # fmt: skip
+    header = f"factory generation slice v{slice_['version']} ({len(rows)} needs), {on}"
+    print(factory_live.format_rows(rows, header))
+    print(f"The drafts, to read: {keep}")
     return 0
 
 
@@ -392,6 +498,10 @@ def _run(args: argparse.Namespace) -> int:
         return _local_models(args)
     if getattr(args, "mail_triage", False):
         return _mail_triage(args)
+    if getattr(args, "factory_gaps", False):
+        return _factory_gaps(args)
+    if getattr(args, "factory_live", False):
+        return _factory_live(args)
     from vesper.capabilities.registry import Registry, RegistryError, default_cache
     from vesper.core.paths import data_dir
     from vesper.eval import (

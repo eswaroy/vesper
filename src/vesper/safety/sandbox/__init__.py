@@ -3,11 +3,11 @@
 Invariant 7 is enforced here, not by convention:
 
 - UNTRUSTED code — and anything under a ``generated`` package, whatever the caller
-  claims — needs CONTAINER isolation. Until the Docker backend exists (Phase 7) no
-  backend qualifies, so generated code cannot run at all.
-- REVIEWED code runs on the cheapest backend that suffices. Today that is the
-  pass-through runner: a separate process with a real timeout, and no security
-  boundary. Its results say exactly that.
+  claims — needs CONTAINER isolation: the Docker backend (``docker.py``, 2026-10-18), and
+  only while Docker Desktop runs with the sandbox image built. Otherwise it does not run.
+- REVIEWED code runs on the cheapest backend that suffices: the pass-through runner, a
+  separate process with a real timeout, and no security boundary. Its results say exactly
+  that. Docker is never asked about for it.
 
 ACTIONs never go through the sandbox: they need real system access (action-safety).
 """
@@ -59,9 +59,10 @@ def required_isolation(request: SandboxRequest) -> Isolation:
 
 
 def default_backends() -> list[SandboxBackend]:
+    from vesper.safety.sandbox.docker import DockerBackend
     from vesper.safety.sandbox.passthrough import PassThroughBackend
 
-    return [PassThroughBackend()]  # Phase 7 adds the Docker backend here
+    return [PassThroughBackend(), DockerBackend()]  # nothing runs at construction
 
 
 def select_backend(
@@ -77,7 +78,8 @@ def select_backend(
             reasons.append(f"{backend.name}: {backend.isolation.name} isolation is not enough")
             continue
         if not backend.available():
-            reasons.append(f"{backend.name}: not available")
+            why = getattr(backend, "unavailable_reason", None)
+            reasons.append(f"{backend.name}: {(why() if why else None) or 'not available'}")
             continue
         refusal = backend.refusal(request)
         if refusal is not None:
@@ -91,9 +93,7 @@ def select_backend(
         + "; ".join(reasons or ["no sandbox backends configured"])
     )
     if needed is Isolation.CONTAINER:
-        message += (
-            ". Generated or untrusted code cannot run until the Docker sandbox exists (Phase 7)."
-        )
+        message += ". Generated or untrusted code runs only inside the Docker sandbox."
     raise SandboxRefusedError(message)
 
 

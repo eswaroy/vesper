@@ -80,7 +80,10 @@ HOSTED_TIERS = frozenset({"hosted", "specialist", "frontier"})
 RESET = "conversation.new"  # what the row of "start a new conversation" executed (core/past.py)
 # vesper's own commands are not turns of a conversation (eval/metrics.OWN_COMMANDS; a test ties
 # the two lists), and neither are `vesper compare`'s answers (one question, several models).
-OWN_COMMANDS = ("vesper.undo", "corpus.index", "conversations.index", "google.auth", "evals.run")
+OWN_COMMANDS = (
+    "vesper.undo", "corpus.index", "conversations.index", "google.auth", "evals.run",
+    "factory.propose", "factory.approve", "factory.rollback",
+)  # fmt: skip
 
 # One conversation per kind of front door. The page's typed and spoken requests are one
 # conversation; so are a one-shot `vesper "..."` and the prompt. Any other entry point (a

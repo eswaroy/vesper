@@ -1,0 +1,58 @@
+# The gap detector's slice (2026-10-18, feature 10 of documents/engineer-features.md), written
+# before the detector ran on it. Synthetic wish-list requests, as the trace store keeps them: the
+# words, and the conversation each came from. `group` is what a person would call one need;
+# `none` marks a one-off that must stay alone. Scored by `vesper eval --factory-gaps`:
+#
+# - each group: the found group sharing most of its requests, how many of the group's requests it
+#   holds (recall) and how many of its own are the group's (purity);
+# - one-offs pulled into a group (must be 0), and groups found that are no one's;
+# - conversations counted, and whether each group is one the factory may write a tool for.
+#
+# The grouping is all that is scored. The detector reads stored vectors on the live path; here the
+# requests are embedded with the same local model (bge-small). Synthetic and in English: an upper
+# bound for the owner's own words, which only `vesper factory gaps --show` puts before them.
+version: 1
+
+# Two labels were corrected after the first run, for facts, never to fit a number (the requests
+# are unchanged): csv_json is a near miss of data.convert, which converts CSV to JSON since
+# feature 8, so the factory rightly leaves it alone; repeated_lines holds one instruction, the
+# other two are questions, which go to a model and never reach the wish list.
+groups:
+  words: {kind: TOOL, conversations: 3, actionable: true}
+  csv_json: {kind: TOOL, conversations: 3, actionable: false}
+  repeated_lines: {kind: TOOL, conversations: 1, actionable: false}
+  rename_photos: {kind: ACTION, conversations: 3, actionable: false}
+  emails_once: {kind: TOOL, conversations: 1, actionable: false}
+
+requests:
+  - {text: "count the words in essay.txt", conversation: c1, group: words}
+  - {text: "how many words are in my report file", conversation: c2, group: words}
+  - {text: "word count for chapter3.txt please", conversation: c3, group: words}
+  - {text: "tell me the number of words in notes.md", conversation: c4, group: words}
+  - {text: "count the words in the draft I just wrote", conversation: c4, group: words}
+
+  - {text: "convert sales.csv to json", conversation: c5, group: csv_json}
+  - {text: "turn this csv file into json", conversation: c6, group: csv_json}
+  - {text: "make a json version of contacts.csv", conversation: c7, group: csv_json}
+  - {text: "export the csv as a json file", conversation: c7, group: csv_json}
+
+  - {text: "find the duplicate lines in list.txt", conversation: c8, group: repeated_lines}
+  - {text: "which lines repeat in names.txt", conversation: c9, group: repeated_lines}
+  - {text: "show me the repeated lines in the log file", conversation: c10, group: repeated_lines}
+
+  - {text: "rename my photos by the date they were taken", conversation: c11, group: rename_photos}
+  - {text: "rename these pictures using their dates", conversation: c12, group: rename_photos}
+  - {text: "rename my holiday photos by date", conversation: c13, group: rename_photos}
+
+  - {text: "extract the email addresses from contacts.txt", conversation: c14, group: emails_once}
+  - {text: "pull out every email address in contacts.txt", conversation: c14, group: emails_once}
+  - {text: "get me all the emails listed in contacts.txt", conversation: c14, group: emails_once}
+
+  - {text: "book a flight to goa next friday", conversation: c15, group: none}
+  - {text: "turn off the wifi", conversation: c16, group: none}
+  - {text: "order a pizza for dinner", conversation: c17, group: none}
+  - {text: "play some jazz music", conversation: c18, group: none}
+  - {text: "call my mom", conversation: c19, group: none}
+  - {text: "clean up my desktop icons", conversation: c20, group: none}
+  - {text: "back up my laptop to the cloud", conversation: c21, group: none}
+  - {text: "water the plants at seven", conversation: c22, group: none}

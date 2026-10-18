@@ -266,7 +266,13 @@
 # focusing, focus time explained, a blog post, sorting by date, triaging bugs, unsubscribing, Google
 # Tasks compared, photos to back up, action items in agile). All fresh, none a spec's example. Not
 # like-for-like with 50.
-version: 51
+# Version 52 (2026-10-18, branch engineer-features): vesper writes its own tools (feature 10 of
+# documents/engineer-features.md). Seven dispatch entries for factory.proposals (fct-01..07: the
+# tools it could write, the proposed ones, the factory named, what it made, what to learn next, a
+# tool asked to be proposed) and eight boundaries (neg-285..292: asking it to teach itself, which
+# reaches no capability and is answered by rule; asking for code itself; tool advice; a phone's
+# factory reset; what it has). All fresh, none a spec's example. Not like-for-like with 51.
+version: 52
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -372,6 +378,7 @@ capabilities_at_time_of_writing:
   - gmail.triage  # added in version 51
   - reminders.from_mail  # added in version 51
   - tasks.sync_google  # added in version 51
+  - factory.proposals  # added in version 52
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -4101,5 +4108,84 @@ Hire two engineers.
 
   - id: neg-284
     request: "what are action items in agile"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  # ---------------------------------------------------- vesper writes its own tools (version 52)
+  - id: fct-01
+    request: "what new tools could you build for me"
+    expect: {verdict: dispatch, capability: factory.proposals}
+    provenance: engineer-features
+
+  - id: fct-02
+    request: "list the proposed capabilities"
+    expect: {verdict: dispatch, capability: factory.proposals}
+    provenance: engineer-features
+
+  - id: fct-03
+    request: "what's waiting in the capability factory"
+    expect: {verdict: dispatch, capability: factory.proposals}
+    provenance: engineer-features
+
+  - id: fct-04
+    request: "which tools did you make for me"
+    expect: {verdict: dispatch, capability: factory.proposals}
+    provenance: engineer-features
+
+  - id: fct-05
+    request: "what skills should you learn next"
+    expect: {verdict: dispatch, capability: factory.proposals}
+    provenance: engineer-features
+
+  - id: fct-06
+    request: "propose a tool for my wish list"
+    expect: {verdict: dispatch, capability: factory.proposals}
+    provenance: engineer-features
+    note: "It tied with gaps.list (0.883 against 0.880) before factory.proposals had a trigger."
+
+  - id: fct-07
+    request: "what did the factory make"
+    expect: {verdict: dispatch, capability: factory.proposals}
+    provenance: engineer-features
+
+  - id: neg-285
+    request: "teach yourself to convert csv files"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "A request for a new capability: no capability is offered (it had reached doc.convert), and the factory's rule answers it, never a model."
+
+  - id: neg-286
+    request: "build yourself a tool for renaming photos"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+
+  - id: neg-287
+    request: "add a capability to vesper that merges pdfs"
+    expect: {verdict: no_capability, route: wish}
+    provenance: engineer-features
+
+  - id: neg-288
+    request: "which video editor is best for beginners"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-289
+    request: "write me a python function that sorts a list"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+    note: "Code in the chat is a model's answer: never the factory."
+
+  - id: neg-290
+    request: "how do I factory reset an android phone"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-291
+    request: "what are the best tools for woodworking"
+    expect: {verdict: no_capability, route: model}
+    provenance: engineer-features
+
+  - id: neg-292
+    request: "which tools do you have available"
     expect: {verdict: no_capability, route: model}
     provenance: engineer-features

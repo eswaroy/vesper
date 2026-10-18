@@ -77,6 +77,7 @@ from vesper.verify import Action, Decision, Verification, next_action, verify
 from vesper.verify.policy import MAX_REPAIRS
 
 PRECONDITION_ERROR = "PreconditionError"  # the class name the sandbox reports
+MADE_PACKAGE = "vesper.capabilities.made."  # tools the factory wrote and the owner approved
 _PREVIEW_CHARS = 500
 
 
@@ -692,6 +693,9 @@ class Executor:
             output_dir=directory,
             limits=ResourceLimits(timeout_s=handler.timeout_s),
             should_stop=should_stop,
+            # Code the factory wrote stays under its guard after the owner approved it: its
+            # run folder only, no network, no programs (factory/, 2026-10-18).
+            confine_writes=handler.module.startswith(MADE_PACKAGE),
         )
         try:
             result = run_in_sandbox(request, self.backends)

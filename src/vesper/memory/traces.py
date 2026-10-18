@@ -600,13 +600,14 @@ class TraceStore:
         but cannot run here now). Read from ``traces_live``, so imported history and shadow
         runs never count, and from columns already written: the closest capability and its
         score are what the resolver recorded at the time. ``sensitivity`` lets a listing that is
-        itself traced quote only NORMAL requests (``gaps.list``, 2026-10-10).
+        itself traced quote only NORMAL requests (``gaps.list``, 2026-10-10); ``session_id``
+        lets the capability factory count separate conversations (2026-10-18).
         """
         rows = (
             self._conn()
             .execute(
                 "SELECT id, ts, raw_text, entry_point, matched_capability, match_score, "
-                "outcome, outcome_reason, sensitivity FROM traces_live "
+                "outcome, outcome_reason, sensitivity, session_id FROM traces_live "
                 "WHERE parent_id IS NULL AND outcome IN ('no_capability', 'unavailable') "
                 "AND raw_text IS NOT NULL AND raw_text != '' AND ts >= ? ORDER BY ts",
                 (since,),
@@ -866,6 +867,27 @@ class TraceStore:
             .fetchall()
         )
         return [_decode(row) for row in rows]
+
+    def vectors_for(self, trace_ids: Sequence[str]) -> dict[str, Any]:
+        """The stored vectors of ``trace_ids`` that have one, each a unit numpy array: the
+        resolver's own vector for a live request, so nothing is embedded again (the capability
+        factory groups the wish list with them, 2026-10-18)."""
+        import numpy as np
+
+        found: dict[str, Any] = {}
+        ids = list(dict.fromkeys(trace_ids))
+        for start in range(0, len(ids), 400):
+            chunk = ids[start : start + 400]
+            marks = ",".join("?" for _ in chunk)
+            for row in self._conn().execute(
+                f"SELECT trace_id, embedding FROM trace_vec WHERE trace_id IN ({marks})",  # noqa: S608 - placeholders only
+                chunk,
+            ):
+                vector = np.frombuffer(row[1], dtype=np.float32).astype(float)
+                norm = float(np.linalg.norm(vector))
+                if norm > 0:
+                    found[row[0]] = vector / norm
+        return found
 
     def nearest(self, embedding: Sequence[float], k: int = 10) -> list[tuple[str, float]]:
         """The ``k`` most similar traces as (trace_id, cosine distance), closest first."""
