@@ -209,6 +209,10 @@ class Voiceprint:
     created: str
     voices: dict[str, list[float]] = field(default_factory=dict)  # vesper's own, by voice id
     wake_check: bool = True  # `vesper voice owner off` keeps the voiceprint, stops checking wakes
+    # How Whisper, without vesper's vocabulary, heard the owner's wake word at enrolment when it
+    # was not "vesper"-like ("whisper" for an Indian-English "vesper"; 2026-10-18): words only,
+    # never audio. They count as the wake word in the owner's voice alone.
+    spellings: list[str] = field(default_factory=list)
 
     def score(self, embedding: Any) -> float:
         import numpy as np
@@ -220,7 +224,7 @@ class Voiceprint:
                 "owner": [round(v, 6) for v in self.owner], "own_scores": self.own_scores,
                 "cohort_max": self.cohort_max, "threshold": self.threshold, "takes": self.takes,
                 "created": self.created, "voices": self.voices,
-                "wake_check": self.wake_check}  # fmt: skip
+                "wake_check": self.wake_check, "spellings": self.spellings}  # fmt: skip
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Voiceprint":
@@ -228,7 +232,8 @@ class Voiceprint:
                    float(data["cohort_max"]), float(data["threshold"]), int(data["takes"]),
                    str(data["created"]),
                    {k: [float(x) for x in v] for k, v in (data.get("voices") or {}).items()},
-                   bool(data.get("wake_check", True)))  # fmt: skip
+                   bool(data.get("wake_check", True)),
+                   [str(s) for s in data.get("spellings") or []])  # fmt: skip
 
 
 def centroid(vectors: Sequence[Any]) -> Any:
@@ -396,6 +401,14 @@ class OwnerCheck:
         self.voiceprint = voiceprint
         self.voice = voice  # the voice vesper speaks with now
         self.last: Verdict | None = None
+
+    @property
+    def spellings(self) -> tuple[str, ...]:
+        """Words that count as the wake word in the owner's voice only: how Whisper hears an
+        Indian-English "vesper" without the vocabulary, and what enrolment heard for theirs."""
+        from vesper.core.voice import ACCENT_SPELLINGS
+
+        return tuple(dict.fromkeys([*ACCENT_SPELLINGS, *self.voiceprint.spellings]))
 
     def wake(self, samples: Any) -> Verdict:
         """A phrase that opened with the wake word: the owner's voice? (16 kHz samples; the

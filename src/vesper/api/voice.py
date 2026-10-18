@@ -452,6 +452,13 @@ class PageVoice:
                 owner=owner,
                 on_heard=lambda text, confidence: hub.publish(
                     {"type": "heard", "text": text, "confidence": round(confidence, 2)}),
+                # A wake that did not happen, said on the page in numbers only (2026-10-18): the
+                # owner saw nothing at all when one was refused.
+                on_not_owner=lambda verdict: hub.publish(
+                    {"type": "wake_miss", "why": "voice", "owner": round(verdict.score, 2),
+                     "threshold": round(verdict.threshold, 2)}),
+                on_wake_miss=lambda peak: hub.publish(
+                    {"type": "wake_miss", "why": "words", "score": round(peak, 2)}),
                 show=lambda state, detail: self._shown(state),
                 mute_while_speaking=False,  # the microphone mutes itself
                 briefing=self._brief, rate=self._rate,
