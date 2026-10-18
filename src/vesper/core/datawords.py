@@ -70,6 +70,19 @@ _MEMORY = re.compile(
     r"gpu\b|\bwhich\s+gpu\b|\b(?:enough|fit\s+in(?:to)?)\s+(?:gpu\s+)?(?:memory|vram)\b",
     re.IGNORECASE)  # fmt: skip
 _FIT = re.compile(r"\bfits?\b", re.IGNORECASE)
+# Not a memory question (2026-10-18, golden v53, neg-293..296): time, speed or cost asked about
+# what a model loads where ("how many gpu hours does a 7b fine-tune take on kaggle", "how fast
+# does a 7b model run on a 4090", "how much does it cost to run a 70b model on an a100"). Memory
+# words or "fit" still make it one; a load verb aimed at a card no longer does.
+_OTHER_THAN_MEMORY = re.compile(
+    r"\bhow\s+(?:long|fast|quickly)\b|"
+    r"\bhow\s+many\s+(?:gpu\s+)?(?:hours?|minutes?|days?|seconds?)\b|"
+    r"\bhow\s+much\s+(?:time|money|(?:does|would|will)\s+it\s+cost)\b|\b(?:costs?|price|pricing|"
+    r"speed|faster|slower|latency|throughput|tokens?\s+(?:per|a)\s+second)\b",
+    re.IGNORECASE)  # fmt: skip
+# A card asked about with no model in the words ("how much vram does an a100 have") is a fact about
+# the card, not an estimate; "a model" or "an llm" without its size is asked for its size.
+_A_MODEL = re.compile(r"\b(?:models?|llms?)\b", re.IGNORECASE)
 _LOAD = re.compile(r"\b(?:run|runs|running|train|training|fine-?tun\w*|serve|serving|load|"
                    r"inference)\b", re.IGNORECASE)  # fmt: skip
 _METHODS = (("qlora", re.compile(r"\bq-?lora\b", re.I)), ("lora", re.compile(r"\blora\b", re.I)),
@@ -169,11 +182,15 @@ def tokenizer(text: str) -> str | None:
 
 def memory_asked(text: str) -> str | None:
     """The words that ask whether a model fits a GPU, or how much memory it needs."""
-    if not (_SIZE.search(text) or _GPU.search(text)) or dataset_file(text):
+    sized = _SIZE.search(text)
+    if not (sized or _GPU.search(text)) or dataset_file(text):
         return None
+    if not sized and not _A_MODEL.search(text):
+        return None  # the card's own memory: a fact about it, not an estimate
     found = _MEMORY.search(text)
-    if found is None and _SIZE.search(text):
-        found = _FIT.search(text) or (_LOAD.search(text) if gpu(text) else None)
+    if found is None and sized:
+        loads = gpu(text) and not _OTHER_THAN_MEMORY.search(text)
+        found = _FIT.search(text) or (_LOAD.search(text) if loads else None)
     return found.group(0).strip() if found else None
 
 

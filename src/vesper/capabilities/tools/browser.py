@@ -59,8 +59,10 @@ def _excerpt(text: str) -> str:
     return (cut[: end + 1] if end > EXCERPT // 2 else cut.rsplit(" ", 1)[0]).rstrip() + " ..."
 
 
-def read_page(browser: str = "default") -> dict[str, Any]:
-    """The page's title, address and text, read from the browser window."""
+def read_page(browser: str = "default", asked: str = "") -> dict[str, Any]:
+    """The page's title, address and text, read from the browser window. ``asked`` is the words
+    that asked for it (the spec's words-only input): taken, never used. Without it, every real
+    dispatch failed with a TypeError (found 2026-10-18, tests/test_handler_signatures.py)."""
     from vesper.capabilities.actions import desktop
     from vesper.safety.redaction import Redactor
     from vesper.safety.sensitivity import EgressGate

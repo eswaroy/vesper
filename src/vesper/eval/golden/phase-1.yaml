@@ -272,7 +272,18 @@
 # tool asked to be proposed) and eight boundaries (neg-285..292: asking it to teach itself, which
 # reaches no capability and is answered by rule; asking for code itself; tool advice; a phone's
 # factory reset; what it has). All fresh, none a spec's example. Not like-for-like with 51.
-version: 52
+# Version 53 (2026-10-18, branch page-summary): neg-228 flipped to expect ml.memory_estimate, with
+# the owner's approval; its old job passed to neg-293. Probing for that replacement found the
+# calculator taking questions about time, speed and cost, and a card's own memory with no model
+# named: neg-293..296, written before the fix (ml.memory_estimate 1.1.0's reader). Not
+# like-for-like with 52.
+# Version 54 (2026-10-18, branch page-summary): a summary of the page open in the browser, on this
+# machine's model only (the owner's decision 6(b): browser.summarize). Seven dispatch entries
+# (pgs-01..07: the article being read, a tab, a page open in a named browser, what an article is
+# about, a site, its key points, a recap in so many sentences) and four boundaries (neg-297..300: a
+# page of a report, a how-to about summarising pages, reading a tab aloud, and a bare "this page"
+# with nowhere said). All fresh, none a spec's example. Not like-for-like with 53.
+version: 54
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -346,6 +357,7 @@ capabilities_at_time_of_writing:
   - browser.open_url  # added in version 42
   - browser.search  # added in version 42
   - browser.read_page  # added in version 42
+  - browser.summarize  # added in version 54
   - kaggle.run  # added in version 43
   - kaggle.status  # added in version 43
   - kaggle.quota  # added in version 43
@@ -440,13 +452,8 @@ known_misses:
   # the person is asked instead of the wish list. Nothing runs. The code before v35 asks the same
   # (measured); a meaning score at the floor, not a rule. Written before the run; not changed.
   - neg-107
-  # Version 50: "how much gpu memory does a 7b model need for inference" (v43) was written to keep
-  # the owner's Kaggle quota off a memory question, when nothing answered one; ml.memory_estimate
-  # (v50) is built for exactly this question and takes it. A negative flips only with the owner's
-  # yes, so it stays as written until they answer; its own risk is tested by gpm-06 meanwhile
-  # (a memory question naming Kaggle goes to the calculator, never the quota). Found on the first
-  # v50 run; not changed after it.
-  - neg-228
+  # neg-228 was a known miss from version 50 to 52 (the calculator took a question written before it
+  # existed); version 53 flipped it with the owner's approval, and it left.
 
 entries:
   # ---------------------------------------------------------------- doc.convert
@@ -3265,9 +3272,13 @@ Hire two engineers.
 
   - id: neg-228
     request: "how much gpu memory does a 7b model need for inference"
-    expect: {verdict: no_capability, route: model}
+    expect: {verdict: dispatch, capability: ml.memory_estimate}
     provenance: engineer-features
-    note: "A question about GPU memory is not the owner's Kaggle quota."
+    note: >-
+      Written in v43 to keep the owner's Kaggle quota off a question about GPU memory, when nothing
+      answered one. ml.memory_estimate (v50) is built for exactly this question. Version 53 flipped
+      it to expect the calculator, with the owner's approval (2026-10-18); its old job passed to
+      neg-293.
 
   - id: neg-229
     request: "get me the titanic dataset off kaggle"
@@ -4189,3 +4200,94 @@ Hire two engineers.
     request: "which tools do you have available"
     expect: {verdict: no_capability, route: model}
     provenance: engineer-features
+
+  # ---------------------------------------------------------------- v53: neg-228's old job
+  - id: neg-293
+    request: "how many gpu hours does a 7b fine-tune take on kaggle"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: >-
+      neg-228's old job (version 53): a GPU question naming Kaggle is never the owner's quota, and a
+      question about time is not one about memory. Found probing for neg-228's replacement, before
+      any fix: ml.memory_estimate took it (a model's size with a load verb aimed at Kaggle).
+
+  - id: neg-294
+    request: "how much vram does an a100 have"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: "A card's own memory, with no model named: a fact, not an estimate. Found with neg-293."
+
+  - id: neg-295
+    request: "how fast does a 7b model run on a 4090"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: "Speed, not memory. Found with neg-293 (it scored 0.842: the needs reader let it in)."
+
+  - id: neg-296
+    request: "how much does it cost to run a 70b model on an a100"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: "Cost, not memory. Found with neg-293."
+
+  # ---------------------------------------------------------------- page summaries (version 54)
+  - id: pgs-01
+    request: "summarize the article I'm reading"
+    expect: {verdict: dispatch, capability: browser.summarize}
+    provenance: owner-decision
+    note: "An article needs no place said; the summary is written by the model on this machine only."
+
+  - id: pgs-02
+    request: "give me a quick summary of this tab"
+    expect: {verdict: dispatch, capability: browser.summarize}
+    provenance: owner-decision
+
+  - id: pgs-03
+    request: "tl;dr the page that's open in chrome"
+    expect: {verdict: dispatch, capability: browser.summarize}
+    provenance: owner-decision
+
+  - id: pgs-04
+    request: "what's this article about"
+    expect: {verdict: dispatch, capability: browser.summarize}
+    provenance: owner-decision
+
+  - id: pgs-05
+    request: "can you sum up the website I have open"
+    expect: {verdict: dispatch, capability: browser.summarize}
+    provenance: owner-decision
+
+  - id: pgs-06
+    request: "give me the key points of the webpage I'm on"
+    expect: {verdict: dispatch, capability: browser.summarize}
+    provenance: owner-decision
+
+  - id: pgs-07
+    request: "recap this article for me in three sentences"
+    expect: {verdict: dispatch, capability: browser.summarize}
+    provenance: owner-decision
+
+  - id: neg-297
+    request: "summarize page 3 of my report"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: "A page of a document is never the page open in the browser (core/browserwords.page_summary)."
+
+  - id: neg-298
+    request: "how do I summarize a web page in python"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: "A how-to asks for words: nothing is read off the screen."
+
+  - id: neg-299
+    request: "read out the tab I'm looking at"
+    expect: {verdict: dispatch, capability: browser.read_page}
+    provenance: owner-decision
+    note: "Reading the page is browser.read_page's; only a summary asked for is browser.summarize's."
+
+  - id: neg-300
+    request: "what is this page about"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: >-
+      A bare "this page" says nowhere: it can be a document's page as well as the browser's, so it is
+      never read off the screen without "in my browser", "I have open" (as browser.read_page).

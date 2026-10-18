@@ -71,6 +71,9 @@ HINTS: dict[str, str] = {
         'for X"'
     ),
     "page_in_request": 'that you mean the page open in your browser: "read the page in my browser"',
+    "page_summary_in_request": (
+        'that you mean the page open in your browser: "summarize the page in my browser"'
+    ),
     # kaggle.* (2026-10-16)
     "kaggle_run_in_request": (
         'the notebook and that it runs on Kaggle: "train D:\\work\\finetune.ipynb on kaggle"'

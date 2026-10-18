@@ -549,6 +549,17 @@ handover says how.
 - **The wake-word models load only when the switch is first turned on**, about 5 s cold, so a
   click-only page never loads them.
 
+**2026-10-18 (branch `page-summary`): the owner found "hey vesper" never woke the page, and asked
+for "vesper" alone too.** Two causes, both in the asleep loop the page shares with `vesper voice`
+(the record: `documents/conversation-memory.md`, section 6, "The room and the accent"): a steady
+noise louder than the tuned speech level made one endless phrase whose wake word was never
+checked (0 of 16 wakes under a fan, synthetic), and Whisper without vesper's vocabulary hears an
+Indian-English "vesper" as "Whisper", which the wake check refuses. Now the room's own level
+decides where speech starts, "whisper" counts in the owner's enrolled voice only, and enrolment
+learns how the owner is heard. On the page: the switch reads "Listen for “vesper” or “hey
+vesper”", and a wake that did not happen is shown as a "not woken" line in numbers only (a
+`wake_miss` event: the wake sound's score, or the voice's score and threshold), never the words.
+
 ## The page from the owner's phone (branch `engineer-features`, 2026-10-18)
 
 ### 12. Through the owner's own tailnet, off until they switch it on

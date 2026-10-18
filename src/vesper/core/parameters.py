@@ -835,6 +835,12 @@ def _page_asked(text: str) -> str | None:
     return browserwords.page(text)
 
 
+def _page_summary_asked(text: str) -> str | None:
+    from vesper.core import browserwords
+
+    return browserwords.page_summary(text)
+
+
 # ------------------------------------------------ coding agents (2026-10-16, core/agentwords.py)
 def _agent_result_asked(text: str) -> str | None:
     from vesper.core import agentwords
@@ -1124,6 +1130,7 @@ _ASKED_READERS = {
     "trigger_words_in_request": _trigger_words,  # triggers.list: says trigger or automation
     "reminder_words_in_request": _reminder_words,  # reminders.list: says reminder, task or to-do
     "page_in_request": _page_asked,  # browser.read_page: the page open in the browser
+    "page_summary_in_request": _page_summary_asked,  # browser.summarize: that page, summarised
     "kaggle_run_in_request": _kaggle_run_asked,  # kaggle.run: start work on Kaggle
     "kaggle_status_in_request": _kaggle_status_asked,  # kaggle.status: how a run is doing
     "kaggle_quota_in_request": _kaggle_quota_asked,  # kaggle.quota: the GPU time left

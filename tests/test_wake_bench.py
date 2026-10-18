@@ -59,3 +59,28 @@ def test_the_bench_counts_wakes_and_false_wakes_and_renders_them():
     near = len(wake_bench.NEAR_MISSES) * clips
     assert f"near-misses that woke it         {near}/{near}" in shown
     assert "wake phrases that woke vesper" in shown
+
+
+def test_the_fan_room_is_a_steady_noise_above_the_speech_level_heard_first_for_a_while():
+    loud = wake_bench.fan_rms(60.0)
+    assert loud == wake_bench.FAN_MIN_RMS and wake_bench.fan_rms(350.0) == 700.0
+    blocks = wake_bench.frames(tone(), None, np.random.default_rng(1), fan=loud)
+    expected = (wake_bench.FAN_LEAD_S + 0.8 + wake_bench.TAIL_S) * 16000 // FRAME_SAMPLES
+    assert len(blocks) == int(expected)
+    lead = [float(np.sqrt(np.mean(np.asarray(b, np.float32) ** 2))) for b in blocks[:60]]
+    assert all(0.6 * loud < level < 1.6 * loud for level in lead)  # steady, at about its level
+
+
+def test_the_bench_hears_every_phrase_again_under_the_fan():
+    result = wake_bench.bench(
+        HearsVesper(), FakeWake(), threshold=0.4, silence=60.0, voices=("a voice",),
+        synthesize=lambda texts, voice, rate: [tone() for _ in texts],
+    )  # fmt: skip
+    assert result.fan is not None and result.fan.room.startswith("a steady fan at RMS 150")
+    assert all(len(runs) == len(wake_bench.RATES) for runs in result.fan.wakes.values())
+    shown = wake_bench.render(result)
+    assert "a quiet room" in shown and "a steady fan at RMS 150" in shown
+    assert wake_bench.bench(
+        HearsVesper(), FakeWake(), threshold=0.4, silence=60.0, voices=("a voice",), fan=False,
+        synthesize=lambda texts, voice, rate: [tone() for _ in texts],
+    ).fan is None  # fmt: skip
