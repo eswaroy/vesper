@@ -677,9 +677,8 @@ plan-only smoke tests pass; the page reader's is skipped with its reason.
 
 ### 7.5 Open
 
-- **"Summarize the page in my browser"** is not built: it would send the page's text to a model
-  (NORMAL only to a hosted one), a composite of `browser.read_page` and a model step, and the
-  owner's decision.
+- **"Summarize the page in my browser"** is built (2026-10-18, section 7.7): the owner chose the
+  model on this machine only (decision 6(b)), so the page's text never goes to a hosted model.
 - **A click by voice on a publishing control is declined** ("not by voice"), by design; the owner
   confirms those at the keyboard or the page.
 - **The page in front only**: another tab is read by bringing it to the front first.
@@ -695,3 +694,83 @@ browser, the one named, none open, a long page cut, secrets masked, an empty pag
 auto-post (nine publishing presses never pre-approved and never by voice, Enter after typing in a
 browser or a chat app, an ordinary press and Enter in Excel as before), the two new checks, and
 what a conversation says for a page read.
+
+### 7.7 Summarising the page, on this machine only (`browser.summarize`, 2026-10-18)
+
+**The owner's decision 6(b)**: the page's text is summarised by the model on this machine and
+goes to no hosted model, whatever it holds. Built on branch `page-summary`.
+
+**What**: `browser.summarize`, a COMPOSITE of `browser.read_page` and `model.summarize_page` (a
+step-only MODEL whose handler is `local_only`: the executor offers it the local rung alone, and
+without the local model nothing is summarised, never a hosted rung instead). "Summarize the page
+in my browser", "tl;dr this tab", "what's this article about", "give me the key points of the
+webpage I'm on". AUTO and FILESYSTEM_READ: it changes nothing. The summary is shown, and said in
+a voice conversation.
+
+**The words, by rules** (`core/browserwords.page_summary`, a words-only needs source): a summary
+verb (summarize, sum up, recap, tl;dr, "give me the gist / key points / a quick summary of",
+"what are the takeaways from"), then the page, tab, site or article, as the whole request; "what
+is this article about" too. A plain "the page" needs where it is ("in my browser", "I have open"),
+as `browser.read_page` does: "summarize page 3 of my report" and "what is this page about" are a
+model's. An address, a file, mail and newsletters are never it (anti-triggers as well), and words
+pasted after the request make it pasted text, a model's. "Summarize this blog post for me" stays
+a model's (`neg-278`, unchanged).
+
+**The model's room**: Qwen3.5-2B reads 4,096 tokens in all, the answer's 400 and the instructions
+included. The page is cut by `tokens_at_most`, an estimate fitted against the model's own
+tokenizer (llama-server's `/tokenize` on the pinned GGUF) over 69 kinds of text: the slice's
+pages, tables, CSV, logs, code, JSON, keys and hashes, rare names and drug names, and 30 scripts.
+On none of them is it below the real count (lowest ratio 1.00: tables, CSV and hashes, which it
+counts exactly); English prose is overcounted 1.30 times on average. A character from a script
+not measured counts its UTF-8 bytes, the most a character can cost (Amharic measured 1.3 tokens
+a character, rare CJK 3.6). A tenth of the room is kept free for text unlike any measured; the
+chat template's own tokens measured 17. The largest prompt over the slice and the 69 samples was
+3,291 tokens, 3,691 with the answer's room. About 11,000 characters of English prose are read; a
+longer page is summarised from its start, and the summary says so ("This covers the first 60% of
+the page: the model on this machine reads only so much at once"). The first draft's cut at 9,000
+characters would have overflowed: 9,000 characters of dense figures are 5,811 tokens.
+
+**The answer, read by rule** (`read_summary`): SUMMARY and POINTS, at most three sentences and
+five points. Every line is kept only when grounded in the page: each number is on the page (a
+number written as a word counts), each share is stated there as a share, and each capitalised word
+is on the page or in its title, ordinary openers aside. What is not is dropped and counted; with
+nothing left the answer is asked for again once. The share rule came from reading the slice's
+summaries by hand: "takings fell by a third" came back as "a 30% drop", and 30 was on the page
+("every 30 minutes"). The check `page_summary_holds` re-derives the part read and re-checks every
+line. The summary is written in the page's own language; a script without capitals has its
+numbers checked only.
+
+**Found on the way**: `browser.read_page` had failed on every real dispatch since it was built.
+Its words-only `asked` input was passed to a handler that did not take it, and its tests had
+called the function directly. It is fixed (1.0.1), and `tests/test_handler_signatures.py` now
+checks every TOOL's and ACTION's handler against its spec's inputs: 103 handlers, and it was the
+only one.
+
+**Measured** (`vesper eval --page-summaries`, on battery; slice `golden/page_summaries.yaml` v2:
+nine synthetic pages written before the model read any of them, v2 adding one page longer than
+the model's room after v1's first run, three readings each):
+
+| | |
+|---|---|
+| summarised | 27 of 27 |
+| facts covered | 75 of 81 (earlier runs on the same slice: 74 and 72; the model varies) |
+| made up (a `never` word, or a share the page does not state, counted apart from the handler's rules) | 0 |
+| lines dropped by the grounding rules | 8 |
+| "only part was read" said, on the long page | 3 of 3 |
+| time | p50 4.9 s, p95 12.0 s (a page read whole 3-6 s, one cut to the room 9-12 s); the first call, starting the local model, 21 s |
+
+**Routing** (golden set v54): seven dispatch entries (`pgs-01..07`) and four boundaries
+(`neg-297..300`: a page of a report, a how-to, reading a tab aloud, a bare "this page"), none a
+spec's example. 649 entries, routing 94.5%, recall@1 95.2%, false dispatch 0.0%, 0 wrong. The
+owner's last 30 days replayed (content-free counts): 0 of 547 decisions change.
+
+**Open**: the page in front only; a long page is summarised from its start in one call (reading
+it in parts would multiply the 5-12 s); nothing is kept but the trace's own row.
+
+**Tests**: `tests/test_page_summary.py` (43): the words and what is never the page, the estimate
+(a word, digits, an odd run, unmeasured scripts at their bytes, the cut between words, a script
+without spaces, the head without the address's query, the tenth kept free), the answer's shapes,
+made-up names, numbers and shares dropped, number words, nothing grounded, the caps, the prompt,
+the coverage note, the check, and the composite end to end: only 127.0.0.1 contacted, a card
+number masked before the local model reads it, nothing sent anywhere without the local model, and
+a ladder without a local rung refused. `tests/test_handler_signatures.py` (103).

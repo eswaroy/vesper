@@ -215,6 +215,46 @@ def page(text: str) -> str | None:
     return found.group(0).strip()
 
 
+# "summarize the page in my browser", "tl;dr this article", "give me the gist of the tab I have
+# open", "what is this web page about" (2026-10-18, the owner's decision 6(b): browser.summarize,
+# read by the model on this machine only). The whole request, as for reading it: a plain "the
+# page" needs where it is, and an address, a file or the inbox is never the page in the browser.
+_SUMMARY_VERB = (
+    r"(?:summari[sz]e|sum\s+up|recap|tl;?\s*dr|give\s+me\s+(?:a\s+|the\s+)?(?:quick\s+|short\s+"
+    r"|brief\s+)?(?:summary|gist|tl;?\s*dr|rundown|overview|recap|key\s+points|main\s+points"
+    r"|highlights|takeaways|short\s+version)\s+of|what\s+(?:is|'s|are)\s+(?:the\s+)?(?:gist"
+    r"|main\s+points?|key\s+points|key\s+takeaways?|takeaways?)\s+(?:of|from|in))"
+)
+_SUMMARY_TAIL = (
+    r"(?:\s+(?:for\s+me|please|briefly|quickly|in\s+(?:a\s+few|one|two|three|\d)\s+"
+    r"(?:sentences?|lines?|points?|bullets?|words)))*\s*[?.!]*\s*$"
+)
+_SUMMARIZE_PAGE = re.compile(
+    r"(?i)^\s*"
+    + _SUMMARY_VERB
+    + r"\s+"
+    + _PAGE_THING
+    + r"(?:\s+"
+    + _PAGE_WHERE
+    + r")?"
+    + _SUMMARY_TAIL
+)
+_PAGE_ABOUT = re.compile(
+    r"(?i)^\s*what(?:'s|\s+is)\s+" + _PAGE_THING + r"(?:\s+" + _PAGE_WHERE + r")?\s+(?:all\s+)?"
+    r"about\s*[?.!]*\s*$"
+)
+
+
+def page_summary(text: str) -> str | None:
+    """The words that ask for a summary of the page open in the browser, or None."""
+    found = _SUMMARIZE_PAGE.match(text) or _PAGE_ABOUT.match(text)
+    if found is None:
+        return None
+    if found.group("thing").lower() == "page" and not found.group("where"):
+        return None
+    return found.group(0).strip()
+
+
 def browser(text: str) -> str:
     """The browser the words name in their last "in Chrome" / "in my browser" (a value of
     ``BROWSERS``), else ``DEFAULT``: the person's own default browser."""
