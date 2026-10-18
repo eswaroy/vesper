@@ -333,6 +333,19 @@ def never_the_owners_triggers(monkeypatch, tmp_path):
     monkeypatch.setattr(store, "default_triggers_dir", lambda: tmp_path / "triggers")
 
 
+@pytest.fixture(autouse=True)
+def never_a_real_docker(monkeypatch, tmp_path):
+    """No test starts a container or asks the owner's Docker anything (2026-10-18, the factory):
+    by default Docker is "not installed"; a test hands a backend its own docker and runner, and
+    the one live test opts in with VESPER_TEST_DOCKER=1. The factory's own folders are scratch."""
+    from vesper.factory import store
+    from vesper.safety.sandbox import docker
+
+    monkeypatch.setattr(docker, "binary", lambda: None)
+    monkeypatch.setattr(store, "default_dir", lambda: tmp_path / "factory")
+    monkeypatch.setattr(store, "store_key", lambda: None)
+
+
 @pytest.fixture
 def db_path(tmp_path):
     return tmp_path / "traces.sqlite"

@@ -17,8 +17,8 @@ need to work perfectly (they should not create any problem between features)".
 | 5 | Evaluation for the owner's LLM apps | built (section 5) |
 | 8 | Dataset and model toolbox | built (section 8) |
 | 9 | Deeper Google | built (section 9) |
-| 10 | vesper writes its own tools | next |
-| 11 | Training vesper's own small models | to come |
+| 10 | vesper writes its own tools | built (section 10) |
+| 11 | Training vesper's own small models | next |
 | 12 | Reach it from the phone | to come |
 
 **Step 0, the plaintext snapshots, is the owner's.** `vesper store status` lists five plaintext
@@ -1231,3 +1231,174 @@ The rest, against recorded services (the tests' fakes; on battery). Google's own
   - one task for Google Tasks kept as a reminder and said so.
 - **`tests/test_gdrive.py` (8):** a folder found by name or id, never picked; added and removed; the mirror's exports, downloads, unchanged, renamed and gone files, caps and failures; offline and unpermitted said; a Drive folder indexed like any folder, `local_only` kept; the command; ids only in the manifest.
 - **`tests/test_google.py` (+5):** optional scopes asked only when named, kept and refused in words; Google's 403 read by its reason; a download carrying the token as a header, following no redirect, capped.
+
+---
+
+## 10. vesper writes its own tools (`factory/`, `safety/sandbox/docker.py`, `vesper factory`, `factory.proposals`)
+
+The plan's Phases 7 and 8 (Flywheel A), as recommended: vesper groups the wish list into needs, writes a tool for one with its tests, validates it in a Docker sandbox, and **nothing exists until the owner approves it**. Two boundaries hold in code: the factory writes capabilities, never core logic (invariant 9), and what it writes runs nowhere but the container until approved (invariant 7).
+
+### 10.1 What it does
+
+| Step | Command | What happens |
+|---|---|---|
+| set up | `vesper factory setup` | Docker fetches `python:3.12-slim`, pinned by its digest (about 45 MB; asked first), then the sandbox image is built from it, offline, with pytest copied from vesper's `.venv`; a self-test container must find no network and a read-only disk |
+| group | `vesper factory gaps [--show]` | the wish list's instructions grouped by meaning on this machine; each group's kind, requests, conversations, and whether a tool may be written for it, else why not. `--show` adds the group's keywords and requests (the owner's own words, at their terminal only) |
+| write | `vesper factory propose N [--anyway]` | shows exactly what leaves and asks; a free hosted model writes the tool and its tests; vesper builds the spec; validated in the container; one regeneration with the reasons if it fails |
+| review | `vesper factory list`, `show P` | where each proposal stands; all of one: what validation found, a checklist, its code, its tests, its spec |
+| decide | `approve P`, `reject P`, `dismiss N` | approval runs the golden set with and without it, then asks for the id to be typed; only then are four files written into vesper's tree; reject sends the proposal's folder to the Recycle Bin; dismiss never proposes for a group |
+| undo | `vesper factory rollback ID` | the approved tool's four files moved to `manifests/capabilities/.versions/` (three versions kept), its group reopened |
+
+In words, only what the factory holds: **`factory.proposals`** (TOOL, AUTO, in process) answers "what tools could you write for me", "what's waiting in the capability factory", "propose a tool for my wish list" with counts and ids. "Teach yourself to convert csv files" is answered by rule with how the factory works. Proposing, approving and rolling back are typed at a terminal only, never from words, the page, a voice or a trigger. The morning briefing (`vesper briefing`) counts groups ready for a tool and tools waiting for review.
+
+### 10.2 The Docker sandbox
+
+The plan's prerequisite for any generated code. **`safety/sandbox/docker.py`** is a `SandboxBackend` with `Isolation.CONTAINER`. `select_backend` already refused untrusted or `generated` code anywhere weaker; it now names Docker's state in the refusal. Every limit is one of `docker run`'s own flags, enforced by Docker:
+
+- **network**: `--network none` (measured: a connection and a DNS lookup both fail inside);
+- **filesystem**: `--read-only` root; the code, the inputs and vesper's own `_child.py` mounted read-only; one writable output folder; a 256 MB `/tmp` in memory (`noexec`);
+- **memory** `--memory` with `--memory-swap` the same (measured: 600 MB under a 256 MB cap is killed, exit 137); **cpu** `--cpus`; **processes** `--pids-limit 256` (measured: the 16th of 40 under a cap of 16 refused);
+- **privileges**: `--cap-drop ALL`, `--security-opt no-new-privileges`, user 65534;
+- **timeout**: the container is named and killed at the deadline with `docker kill` (killing the client leaves a container running), then removed;
+- **logs**: `--log-driver none`, so Docker keeps nothing a tool printed (streamed output still reaches vesper: checked).
+
+Nothing of vesper's environment enters: no key, no path, only the image's own variables. A path in the parameters is mapped to its mount and back (`PathMap`); a mount's source is CSV-quoted as Docker reads it (a folder named "a,b dir" mounts). Docker's own exit codes are said in words (125: it could not start the container; 137: over its memory, or stopped).
+
+**The image** is `vesper-sandbox:<hash>`: the pinned base, pytest 9.1.1, pluggy, iniconfig, packaging and pygments copied from vesper's `.venv` by their own install records, compiled inside by the container's Python, `--network none`, `--pull=false`. The tag hashes the base, the packages' versions and the Dockerfile, so a newer pytest in `.venv` means a new image, never a stale one taken for it. Runs use the image's id. Measured: pytest imported in 1.0 s read over the Windows mount, 0.63 s baked into the image.
+
+**Docker Desktop's `docker.exe`** is `KNOWN_BINARIES["docker"]`, a written exception to "project-local" like `claude_code`: Docker is the sanctioned sandbox (CLAUDE.md), installed by the owner. Reviewed code never asks Docker anything: `select_backend` tries backends from the least isolated, so the pass-through answers first. Conftest's `never_a_real_docker` makes Docker "not installed" in every test; `VESPER_TEST_DOCKER=1` runs the live test.
+
+### 10.3 The guard
+
+`SandboxRequest.confine_writes` installs an audit hook (PEP 578, `_child.install_guard`) before the code is imported. It refuses with `PermissionError`, an `OSError`:
+
+- writing, removing, renaming, truncating or changing permissions outside the run folder and a temporary folder of its own (the pass-through child gets a private `TEMP` inside its scratch folder; the runner's processes get theirs);
+- the network (every `socket` event, `urllib`, `http.client`, mail, FTP), starting or signalling a program, native code (`ctypes`), and changing the registry.
+
+It runs for factory code in the container, and on the factory's approved tools forever after (`core/executor.MADE_PACKAGE`: every handler under `vesper.capabilities.made.`). It is a guard against a tool doing what it should not, **not a boundary against code written to escape it**: that is the container's job, and the owner's review. Found while building, under pytest itself: pytest sets `PYTEST_VERSION` (`os.putenv`, now allowed: a process's own environment reaches only children, and starting one is refused) and opens the null device for writing (allowed: on Windows `abspath("nul")` is `\\.\nul`, compared both ways).
+
+### 10.4 The gap detector
+
+`factory/gaps.py` reads the wish list as `vesper gaps` does (`TraceStore.unmet_requests`, live rows only, now with each request's `session_id`). It keeps the **instructions only**: a question went to a model, a capability that could not run is not a missing one. It groups them by the resolver's own stored vectors (`TraceStore.vectors_for`; a request without one is embedded locally, or counted and left out):
+
+- **HDBSCAN** with `min_cluster_size=3`, `min_samples=3`, without the single-cluster option; then the bootstrap analysis's rule: a member under 0.60 to its group's centre goes back to the one-offs;
+- **when HDBSCAN finds no group at all** (four phrasings of one need are too few for its density), requests within 0.78 of a group's centre make one, if every pair in it is at least 0.70 alike;
+- **conversations**, never messages: three phrasings in one sitting are one need;
+- **keywords** by class-based TF-IDF, locally; never a model;
+- **the kind** from the side-effect rules' own signals (`kind_of`): TOOL (find, read, compute, make a new file from one), NETWORK, or ACTION (anything changing what is there); the group takes its commonest kind, a tie the stronger one.
+
+A group is **actionable** at three conversations, as a TOOL, and not a near miss (its closest capability reached the resolver's floor, 0.76: improve that one). The factory never writes an ACTION or a networked tool.
+
+**Stored** in `data/factory/factory.sqlite`, encrypted with the trace key (a group's keywords are the owner's words). A group keeps its number while most of its requests stay together (half shared), so `propose 3` means the same group tomorrow. A closed or dismissed group is never reopened by a new look.
+
+### 10.5 Writing a tool
+
+`factory/generate.py`, prompt **`factory-2`**, through `ModelRuntime` (the governor, the egress gate, the breaker; one repair, then one rung up). The ladder's hosted rungs only: the local 2B model never writes code.
+
+- **What leaves**: the group's requests stored NORMAL that the gate still rates NORMAL (the rest stay, counted), vesper's capability ids, the closest one's description and the contract. Nothing of the owner's files. `propose` shows exactly this and asks before anything is sent.
+- **What the model writes**, as one JSON object: the id (`made.<name>`), one sentence, examples and anti-examples, inputs and outputs (types only; a file it reads is the only path), `tool.py` (one `run(...)`; the standard library from a fixed list; no network, programs, deleting, moving, eval, or work at import time; `ValueError` with a reason) and `test_tool.py` (pytest, `from tool import run`, at least four exact assertions, files in `tmp_path`).
+- **What vesper decides** (`build_spec`): class TOOL, AUTO, no network, side effects from the inputs and outputs (a file output means FILESYSTEM_WRITE inside its run folder), a sandboxed handler `vesper.capabilities.made.<name>:run`, `output_matches_schema` (and `file_exists` for a file), the cost measured in the container, a smoke test pointing at its own tests. Inputs read by the rules first: a file path from the words (`must_exist`), a choice as a choice, text as a quoted term then the model extractor (grounded, NORMAL only), numbers by the extractor.
+- **Checked by rules** (`check_answer`), and repairable:
+  - the JSON's shape; an id that is new; examples and anti-examples in its own words (never a request: found live, below);
+  - inputs and outputs; the code and tests through the scan; `run`'s signature against the inputs;
+  - vesper's own spec validator;
+  - no existing capability's trigger firing on one of its examples (the registry's own check: found end to end, below).
+- **The scan** (`factory/scan.py`) reads the syntax tree, an allowlist: standard-library modules from `ALLOWED_IMPORTS` only (no `os`, `subprocess`, `shutil`, `socket`, `ctypes`, `pickle`, `importlib`, `sqlite3`); no `eval`, `exec`, `compile`, `__import__`, computed `getattr`, double-underscore names; no deleting, renaming, linking, unpacking or permission changes; at import time only imports, definitions and constants (a short list of constructor calls); pytest's own marks only (vesper's suite runs `--strict-markers`); 400 lines and 16,000 characters a file.
+
+### 10.6 Validation, in the container only
+
+`factory/validate.py` lays out one code folder (vesper's runner, the proposal, its mutants) and makes **one** sandbox request as `CodeTrust.UNTRUSTED`, which only the Docker backend may run. `factory/runner.py` is vesper's own (standard library only), run inside through `_child.py`, each step its own process under the guard:
+
+1. **its tests** must pass, at least three, read back from pytest's JUnit report;
+2. **the mutation gate** (`factory/mutate.py`): up to twelve small changes made on the syntax tree inside functions (comparisons, arithmetic, `and`/`or`, a `not` or minus removed, a number plus one, a condition turned), spread evenly and the same every time; its tests must catch at least 60% (chosen before any tool was written; a chunk size of 8192 against 8193 cannot change a checksum, so some survivors mean nothing, and the report lists every one for the owner);
+3. **the logged requests**: each routed by today's resolver with the new tool beside every capability (no model; it must reach at least one), its parameters read from its words by the same rules, and, when a file it names is still here, run on those very files (mounted read-only); each answer checked against the spec's output schema and dropped.
+
+Everything a tool writes stays in the container's memory: nothing of a logged request's output reaches the disk, and the report keeps ids, verdicts and numbers, never a request's words or an answer. On a failure, **one** regeneration gets the reasons: the tests' own messages (on data the model wrote), the mutations its tests missed, how many logged requests did not reach it or raised (by type only). The reasons are gated at NORMAL before they leave; then it stops.
+
+### 10.7 The owner's approval, and taking it back
+
+`factory/approve.py`, typed at a terminal only:
+
+1. the proposal **passed validation**, and its files are **byte for byte** what was validated (SHA-256 each);
+2. its id is new, and its four files land only in `capabilities/made/`, `capabilities/specs/made/`, `tests/made/`, `manifests/capabilities/` (`ALLOWED_PLACES`, checked in code; a path escaping with `..` is refused);
+3. **the golden set** with and without it gains **no wrong decision** (`golden_delta`: `vesper eval`'s own scoring, embeddings computed once for both);
+4. the owner **types the capability's id**.
+
+Then the files are written, with LF line ends and never over a file: the module; the spec (vesper's, ACTIVE, its provenance in comments); the tests, importing the tool from its new home; and a manifest (proposal, model, prompt, validation counts, the golden delta, `approved_by: user`, each file's SHA-256, **never a trace id**: those stay in the encrypted store). The registry is loaded and the new tests run, each in a fresh process on the tree written to. If either fails, everything written goes to the Recycle Bin. **vesper never commits**: it says `git add` with the four paths. Daily use is the pass-through sandbox under the guard (10.3).
+
+### 10.8 Forgetting
+
+`vesper forget` of a wish-list request removes every group holding it (its keywords are that request's words) and every proposal of those groups not yet approved, with its folder. Forgetting a `vesper factory propose` row removes its proposal and reopens its group. `safety/derived.py`'s stores gain an optional `by_ids` remover, so a store built from requests' words is reached by their trace ids; `forget` and `purge` pass them. An approved tool is the owner's own reviewed code in vesper's tree and stays; its manifest holds no trace id.
+
+### 10.9 Measured
+
+All on this laptop, on battery (times are upper bounds), Docker Desktop 29.1.5.
+
+**The sandbox.** A function that returns at once, 20 runs after 2: in a container p50 737 ms, p95 819 ms (guarded 726 and 777 ms); through the pass-through child, for comparison, 421 and 456 ms. The base is 43 MB to fetch and 179 MB on disk; the sandbox image is 198 MB.
+
+**The gap detector** on its slice (`vesper eval --factory-gaps`, `golden/factory_gaps.yaml`, 26 synthetic requests in five intended groups and eight one-offs, written before the detector ran):
+
+- 4 groups found, every one pure; 0 one-offs absorbed; 0 groups no one intended;
+- 4 requests read as questions and left out, by design;
+- word counting (3 conversations) ready; CSV to JSON withheld as a near miss of `data.convert` (0.83), which converts it already; renaming photos an ACTION; three requests in one sitting not ready.
+- The sweep that chose this: `min_samples` 1 and 2 pulled a one-off into a group; the single-cluster option merged everything into one group of 15. The fallback: four phrasings of one need alone make one group; six unrelated requests make none.
+- What these numbers are not: two labels were corrected after the first run (for facts, the requests unchanged: the slice's file says which), and the clustering settings were chosen on this slice, so it no longer measures them independently. The owner's own wish list is the real test.
+
+**Writing tools, live** (`vesper eval --factory-live`, `golden/factory_generation.yaml`: five synthetic needs of three requests each, with their files, written before any model wrote a tool; the free hosted models; every tool validated in the container):
+
+| Run | Prompt and rules | Passed | Calls | What happened |
+|---|---|---|---|---|
+| 1 | `factory-1` | 4 of 5 | 11 | every passing answer needed a repair (its examples copied the requests); the word counter's own test asserted 54 for a text of 53 words, twice |
+| 2 | `factory-1` | 5 of 5 | 12 | every answer repaired for copied examples; the checksum tool passed on its second writing |
+| 3 | `factory-2` | 5 of 5 | 5 | no repairs; the word counter put a request in its anti-examples (2 of 3 requests reached it) |
+| 4 | `factory-2`, anti-examples checked | 5 of 5 | 5 | no repairs; the model 2.3-2.9 s and the container 3.0-6.6 s a tool |
+| 5 | and the trigger collision checked | 4 of 5 | 10 | the line counter repaired for `data.inspect`'s trigger; the word counter's first writing imported a name `pathlib` lacks (fixed on regeneration); the JSON checker failed twice on its own brittle test (an error message's exact words) |
+
+Every tool was written by Gemini (rung 1) but one in run 5, by Groq after an escalation. The tests caught 2 of 2 to 6 of 9 mutants; the survivors were mostly changes that cannot change an answer (a read's chunk size). What these numbers are not: the slice is small and synthetic, and the prompt and both rules were changed after reading these runs' answers, so the later runs are not independent of the earlier ones.
+
+**End to end** (one live-written tool, `made.file_sha256`, on a scratch copy of vesper's tree, never the repository):
+
+- validated in the container: tests 4 of 4, mutants 2 of 3, 3 of 3 requests reached it and ran;
+- approval took 44.8 s: the golden set twice, routing 94.16% with and without it, nothing newly wrong; the registry loaded and its tests passed, each in a fresh process on the copy; four files written;
+- run through the executor under its guard: succeeded. Rolled back: its four files under `.versions`;
+- a first attempt with the line counter was refused at approval (the registry would not load: `data.inspect`'s trigger), with nothing written; the contract now catches it on the first answer.
+
+**`factory.proposals`**: through the executor with its checks, 12 groups and 5 proposals, p50 36.3 ms, p95 40.9 ms. **The readers** (`teach_asked`, `proposals_asked`) together 21 µs a request.
+
+**Routing (golden set v52).** 7 dispatch entries (fct-01..07) and 8 boundaries (neg-285..292): 634 entries, routing 94.2%, recall@1 95.1%, false dispatch still only `neg-228`, 0 wrong. Probes fixed by structure: "what's waiting in the capability factory" (a close call at 0.782), "which tools did you make for me" (0.779, held down by its own anti-example) and "propose a tool for my wish list" (tied with `gaps.list`) by `factory.proposals`' trigger; "teach yourself to convert csv files" (it had dispatched `doc.convert`) by the resolver's rule. **Replay** of the owner's last 30 days: the only decisions that differ from HEAD are this session's own probe rows (10.10); none of the owner's requests changes.
+
+### 10.10 Found while building
+
+- **A request for a new capability reached a capability.** "Teach yourself to convert csv files" dispatched `doc.convert`. The resolver now offers nothing for such words (`factorywords.teach_asked`), and the orchestrator answers by rule (`_factory_taught`), whatever the route.
+- **HDBSCAN's single-cluster option** (added for a wish list that is all one need) merged every file request of the slice into one group of 15. Replaced by the greedy fallback (10.4).
+- **The wish list's 0.70 near-miss hint** would have withheld counting words for a 0.724 score against `docx.create_from_markdown`; the factory's bar is the floor.
+- **pytest under the guard** (10.3), and **the shared temporary folder**: the guard allowed the whole of `TEMP`, so each guarded process now gets its own.
+- **The model copied the owner's requests as examples** in every answer under `factory-1` (10 of 10 needed a repair call). `factory-2` says so beside the requests: 0 repairs in two runs.
+- **Told not to copy them into examples, it put one into its anti-examples**, which steers that request away from the tool ("reach 2/3"). Refused by rule now.
+- **End to end, the registry refused to start**: `data.inspect`'s trigger fired on one of the line counter's own examples (a line count of a `.csv` file). Approval caught it and wrote nothing. The contract now runs the registry's own collision check on every answer, and the repair fixes it.
+- **This session's own dry-run probes** (42 command-line rows today, synthetic words: `--dry-run` traces into the real store) are the only decisions that differ from HEAD in the replay. Removing them is `vesper forget` on real data, the owner's to run; later probes used the resolver in process, which writes nothing.
+
+### 10.11 Decided
+
+- **TOOLs only, never ACTIONs or networked tools.** An ACTION would run outside any sandbox once registered (the strictest review in the project); a networked tool could not be validated in a container with no network. A group of either kind is said and left.
+- **The standard library only**, from a fixed list. A tool that needs a package is refused by the scan; widening the list is a change with its own measurement.
+- **Approved tools run in the pass-through sandbox under the guard, not in Docker.** The plan says registered tools run outside the sandbox once tests pass and the owner approves; keeping them in Docker would make every use wait for Docker Desktop and cost about a second each. The guard keeps the rules the container enforced, short of a boundary.
+- **Grouping on demand** (`vesper factory gaps`, and the briefing reads what was last grouped), never on a schedule: the briefing is said when the shell opens and must stay fast.
+- **Typed only**: proposing (what leaves is shown), approving (the id typed) and rolling back. In words, only what the factory holds.
+- **vesper never commits** the approved files; the owner does.
+
+### 10.12 Tests
+
+- **`tests/test_factory.py` (72)**:
+  - the store's groups and proposals;
+  - the detector's kinds, grouping, pruning, fallback, embedding and counting;
+  - the scan's refusals, one per rule; the mutants;
+  - the contract (drafts, refusals, every repairable problem, the spec vesper builds, the cost, the quarantine's LF and hashes, feedback without the owner's words, anti-examples, trigger collisions);
+  - the runner on this machine through vesper's own child, its guard included (tests, mutants, cases, a write outside refused, weak tests letting mutants survive);
+  - validation against a fake container: only untrusted, the request built, failures said, the scan first, Docker gone.
+- **`tests/test_factory_flow.py` (49)**:
+  - proposing (validated, declined, NORMAL only, refused early for each reason, one waiting at a time, one regeneration then stop, a model's refusal);
+  - approving (only the factory's places, LF, a manifest without trace ids, the spec loadable, the typed id, a new wrong decision refused, changed files, a taken place, a failed verification taken back);
+  - rollback; the places; forgetting; the words; a teach request reaching nothing; `factory.proposals` and its check, through the executor; the command needing a terminal; the status without Docker; `gaps` on a scratch wish list keeping its words back; the briefing's counts.
+- **`tests/test_sandbox_docker.py` (17)**: availability and its reasons; reviewed code never asking Docker; every flag and mount; paths in and out; Docker's exit codes; the deadline; the guard in the container; the image tag; the packages copied; the guard for real in the pass-through child (writes, network, programs, removing and moving); one live test (`VESPER_TEST_DOCKER=1`).
+- **`tests/test_executor.py` (+1)**: the factory's approved tools run under the guard, and no others.

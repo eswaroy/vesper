@@ -190,6 +190,8 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("system.",), "the laptop's battery"),
     (("triggers.",), "your triggers (only your typed yes lets one run by itself)"),
     (("social.",), "posting online (always with your say-so first)"),
+    # tools the capability factory wrote and the owner approved (2026-10-18), each its own name
+    (("made.",), "tools I wrote for you, once you approved them"),
 )
 # What vesper can say about itself, each the capability that answers it and how to ask, in the
 # order named (3.3c). Only those in the registry are named, so the sentence cannot promise one
@@ -200,6 +202,7 @@ _VIEWS: tuple[tuple[str, str, str], ...] = (
     ("triggers.list", "your triggers", "what triggers do I have"),
     ("models.list", "the models I can answer with", "which models can you use"),
     ("briefing.give", "a briefing since you were last here", "give me my briefing"),
+    ("factory.proposals", "the tools I could write for you", "what tools could you write for me"),
 )
 
 
@@ -420,6 +423,23 @@ def reminder_reply(text: str) -> str | None:
             "on your list; I do not sound an alert at that time."
         )
     return None
+
+
+def factory_reply(text: str) -> str | None:
+    """Asked to give itself a new capability, vesper says how the factory works, by rule
+    (2026-10-18): a tool is written only from the wish list, never from one request, and only the
+    owner's typed approval adds it. A request for code itself stays a model's answer."""
+    from vesper.core import factorywords
+
+    if not factorywords.teach_asked(text):
+        return None
+    return (
+        "I write a new tool only from what you've asked for in three separate conversations, and "
+        "nothing is added until you approve it. At the terminal, vesper factory gaps shows the "
+        "groups on your wish list; vesper factory propose N writes a tool for one, which runs "
+        "only in the Docker sandbox until you read it and type vesper factory approve. Whatever "
+        "you ask for that I can't do goes on the wish list by itself."
+    )
 
 
 def evals_reply(text: str) -> str | None:

@@ -57,7 +57,16 @@ PERSON = ("cli", "shell", "voice", "hotkey", "ui", "ui_voice")
 _SOURCES = {"cli": "typed", "shell": "typed", "hotkey": "typed", "voice": "spoken",
             "ui": "typed", "ui_voice": "spoken"}  # fmt: skip
 OWN_COMMANDS = frozenset(
-    {"vesper.undo", "corpus.index", "conversations.index", "google.auth", "evals.run"}
+    {
+        "vesper.undo",
+        "corpus.index",
+        "conversations.index",
+        "google.auth",
+        "evals.run",
+        "factory.propose",
+        "factory.approve",
+        "factory.rollback",
+    }
 )
 SKIP = "skip"
 FORGOTTEN = "forgotten"  # what `vesper forget` leaves in place of an entry (safety/retention.py)

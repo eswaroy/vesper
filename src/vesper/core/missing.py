@@ -61,6 +61,8 @@ HINTS: dict[str, str] = {
         'that you want your briefing: "give me my briefing" or "what did I miss"'
     ),
     "wishes_in_request": 'that you mean the wish list: "what\'s on my wish list"',
+    "factory_in_request": 'that you mean the tools I could write: "what tools could you write '
+    'for me"',
     "reminder_words_in_request": 'that you mean your reminders: "what are my reminders"',
     # browser.* (2026-10-16)
     "site_in_request": "the address, written out, like youtube.com or https://example.org",
@@ -192,6 +194,8 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         r"(?:use|have|run)|my\s+(?:own\s+)?(?:ai\s+)?models)\b",  # fmt: skip
         "briefing": r"\b(?:briefings?|brief\s+(?:me|you))\b",
         "gaps": r"\bwish\s*-?\s*list\b",
+        # the capability factory (2026-10-18): its own words, never "tools" alone
+        "factory": r"\b(?:(?:capability\s+)?factory|proposed\s+(?:tools?|capabilit(?:y|ies)))\b",
     }.items()
 }
 

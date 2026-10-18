@@ -142,6 +142,7 @@ SCHEMA_SOURCES = frozenset(
         "own_models_in_request",  # models.list: words about vesper's own models
         "briefing_in_request",  # briefing.give: words asking what happened while away
         "wishes_in_request",  # gaps.list: words about the wish list or what vesper could not do
+        "factory_in_request",  # factory.proposals: what the capability factory holds
         "trigger_words_in_request",  # triggers.list: the words say trigger or automation
         "reminder_words_in_request",  # reminders.list: the words say reminder, task or to-do
         # browser.* (2026-10-16, core/browserwords.py)
@@ -282,6 +283,7 @@ NEEDS_SOURCES = frozenset(
         "own_models_in_request",  # models.list: never "which model is best for X"
         "briefing_in_request",  # briefing.give: never a one-word question
         "wishes_in_request",  # gaps.list: never the person's own lists
+        "factory_in_request",  # factory.proposals: never advice on tools or a request for code
         "trigger_words_in_request",  # triggers.list: never a list that is not of triggers
         "reminder_words_in_request",  # reminders.list: never "list the steps" (2026-10-16)
         "site_in_request",  # browser.open_url: never an address the words did not write

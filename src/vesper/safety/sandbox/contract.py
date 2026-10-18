@@ -1,8 +1,8 @@
 """The sandbox contract: one request/result shape for every backend.
 
-Shaped for the Docker backend (Phase 7) from day one — JSON in, JSON out, explicit
-inputs and a single output directory, resource limits — so adding container isolation
-later changes which backend runs, not how callers call it.
+Shaped for the Docker backend from day one — JSON in, JSON out, explicit inputs and a
+single output directory, resource limits — so adding container isolation (2026-10-18,
+``docker.py``) changed which backend runs, not how callers call it.
 
 Every result states which limits were *actually* enforced. A pass-through run that
 enforced only the timeout says so, and the trace will show it.
@@ -65,6 +65,15 @@ class SandboxRequest:
     run_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     # Asked between slices of waiting (a cancelled job): True stops the run and kills its tree.
     should_stop: Callable[[], bool] | None = field(default=None, compare=False, repr=False)
+    # The folder holding the code's modules, for a backend that cannot see vesper's own packages:
+    # a container mounts it read-only and puts it first on sys.path (2026-10-18, the factory).
+    code_dir: Path | None = None
+    # The child refuses, from before the code is imported: writing outside output_dir and the
+    # temporary folder, the network, starting or signalling programs, native code (an audit
+    # hook, _child.py). For code the capability factory wrote, in the container and after the
+    # owner approved it alike. A guard against a tool doing what it should not, never a boundary
+    # against code written to escape it: that is the container's job, and the owner's review.
+    confine_writes: bool = False
 
     @property
     def module(self) -> str:
@@ -79,6 +88,8 @@ class SandboxRequest:
             raise ValueError("timeout_s must be positive")
         if self.output_dir is not None and not self.output_dir.is_dir():
             raise ValueError(f"output_dir does not exist: {self.output_dir}")
+        if self.code_dir is not None and not self.code_dir.is_dir():
+            raise ValueError(f"code_dir does not exist: {self.code_dir}")
 
 
 @dataclass(frozen=True, slots=True)
