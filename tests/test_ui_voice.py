@@ -340,6 +340,40 @@ def test_the_switch_listens_for_the_wake_word_and_hey_vesper_wakes_it(page):
     assert said["text"] == "Yes?" and scorer.resets >= 1
 
 
+def test_vesper_on_its_own_wakes_the_page_too(page):
+    """The owner: "it should work for both hey vesper and vesper" (2026-10-18). The bare word
+    scores nothing on the models; the short phrase is heard by the check alone."""
+    app, events, _ = page
+    scorer = SaysWake()  # never saying: the models do not fire
+    standby(app, events, FakeTranscriber(("Vesper.", 0.95)), scorer)
+    say(app, "vesper")
+    event, _ = until(events, "voice")
+    assert event["state"] == "listening"
+    said, _ = until(events, "said")
+    assert said["text"] == "Yes?"
+
+
+def test_a_wake_that_did_not_happen_is_shown_in_numbers_never_the_words(page):
+    """2026-10-18: the owner saw nothing at all when a wake was refused."""
+    app, events, _ = page
+    scorer = SaysWake()
+    standby(app, events, FakeTranscriber(("Hey there, how are you", 0.9)), scorer)
+    scorer.saying = True
+    say(app, "hey there")
+    scorer.saying = False
+    event, _ = until(events, "wake_miss")
+    assert event == {"type": "wake_miss", "why": "words", "score": 0.9}
+    assert app.voice.state == "standby" and not app.voice.microphone.closed
+
+
+def test_the_switch_names_both_wake_words_and_shows_a_miss_without_words():
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    voice = (STATIC / "voice.js").read_text(encoding="utf-8")
+    assert "Listen for &ldquo;vesper&rdquo; or &ldquo;hey vesper&rdquo;" in page
+    handler = voice[voice.index("HANDLERS.wake_miss") : voice.index("HANDLERS.said")]
+    assert "event.text" not in handler and "event.words" not in handler
+
+
 def test_talk_while_asleep_that_is_not_for_vesper_wakes_nothing(page):
     app, events, _ = page
     scorer = SaysWake()

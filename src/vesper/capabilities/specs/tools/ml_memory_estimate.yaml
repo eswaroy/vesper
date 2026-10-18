@@ -5,8 +5,12 @@
 # it is on this machine. Measured against published practice (eval/golden/memory_fit.yaml).
 # Training with no method named is answered for full fine-tuning, LoRA and QLoRA. Handler:
 # capabilities/tools/gpumemory.py.
+# 1.1.0 (2026-10-18, golden v53): its words-only reader (core/datawords.memory_asked) no longer
+# takes a question about time, speed or cost ("how many gpu hours does a 7b fine-tune take on
+# kaggle"), nor a card's own memory with no model named ("how much vram does an a100 have"): found
+# probing for neg-228's replacement, when the owner approved flipping it to this calculator.
 id: ml.memory_estimate
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 

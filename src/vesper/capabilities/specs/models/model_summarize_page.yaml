@@ -1,0 +1,68 @@
+# model.summarize_page — the page open in the owner's browser, summarised by the model on this
+# machine only (2026-10-18, the owner's decision 6(b): a page's text goes to no hosted model, whatever
+# it holds). A step of browser.summarize only. The handler is local_only: the executor offers it the
+# local rung alone, and without the local model nothing is summarised, never a hosted one instead.
+# One call over the page's start (what the local model reads at once); every sentence and point
+# kept is grounded in the page by rule, the rest dropped and counted. Handler:
+# capabilities/models/pagesummary.py (prompt page-summary-1).
+id: model.summarize_page
+version: 1.0.0
+class: MODEL
+status: ACTIVE
+
+intent:
+  description: Summarize the text of a web page on this machine's model, in a few sentences and points
+  step_only: true
+  examples:
+    - a few sentences on what an open web page says, read on this machine
+    - the main points of a page's article, grounded in its text
+    - a short summary of a browser tab's text by the local model
+
+input_schema:
+  type: object
+  required: [text]
+  properties:
+    text: {type: string}
+    title: {type: string, default: ""}
+    address: {type: string, default: ""}
+    cut: {type: boolean, default: false}
+
+output_schema:
+  type: object
+  required: [said, points]
+  properties:
+    said: {type: string, display: paragraph}
+    points: {type: array, display: statements}
+    dropped: {type: integer, display: hidden}
+    chars_read: {type: integer, display: hidden}
+    chars_total: {type: integer, display: hidden}
+
+side_effects: NONE  # the model on this machine; nothing leaves it
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+max_sensitivity: CRITICAL  # the local model only: its ceiling
+
+# Measured 2026-10-18 on battery (documents/jarvis-features.md 7.6, vesper eval --page-summaries):
+# the local Qwen3.5-2B on the slice's nine pages, three readings each: p50 4,942 ms, p95 12,007 ms
+# (a page read whole is 3-6 s, one cut to the model's room 9-12 s); the first call, which starts
+# the local model, took 21 s.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 4900
+  latency_ms_p95: 12000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - page_summary_holds
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.models.pagesummary:summarize_page
+  sandbox: false
+  timeout_s: 180
+
+smoke_test:
+  skip: a model's answer cannot be checked without calling a model; every live answer is checked by this spec's verifier in the cascade, and vesper eval --page-summaries measures it

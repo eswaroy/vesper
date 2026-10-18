@@ -1038,6 +1038,8 @@ A synthetic file: 50,300 rows of JSON Lines (31 MB, 300 exact duplicates, a synt
 
 **For the owner: `neg-228`.** "how much gpu memory does a 7b model need for inference" (v43, feature 1) was written to keep the Kaggle quota off a memory question, when nothing answered one. `ml.memory_estimate` is built for exactly that question and takes it, so `vesper eval` counts a false dispatch of 0.2%. A negative flips only with the owner's yes, so it stays as written and is listed under `known_misses` until they answer. Its own risk is still tested by `gpm-06`: a memory question naming Kaggle goes to the calculator, never the quota.
 
+**Answered (2026-10-18, golden v53): the owner said "flip neg-228".** It now expects `ml.memory_estimate`, and its old job passed to a fresh boundary, `neg-293` ("how many gpu hours does a 7b fine-tune take on kaggle": never the quota, and a question about time is not one about memory). Probing for that replacement, before any fix, found the calculator taking questions about time, speed and cost aimed at a card or platform, and a card's own memory with no model named ("how much vram does an a100 have"): `neg-293..296`, written first, failed on today's code (4 wrong). `ml.memory_estimate` 1.1.0's reader (`core/datawords.memory_asked`) now refuses both, while memory words or "fit" still count ("how much vram and how long to fine-tune a 7b model on kaggle" stays a memory question). v53: 638 entries, routing 94.4%, recall@1 95.1%, **false dispatch 0.0%**, 0 wrong; replay of the owner's last 30 days: 0 of 546 decisions change against `main`.
+
 ### 8.7 Decided
 
 - **Splits by content hash, not by shuffle** (8.3): reproducible, stable as rows are added, and free of leaks.
