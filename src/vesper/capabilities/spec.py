@@ -151,6 +151,7 @@ SCHEMA_SOURCES = frozenset(
         "search_engine_in_request",  # google unless the words say bing, duckduckgo or youtube
         "browser_in_request",  # "in chrome", "in edge"; else the owner's default browser
         "page_in_request",  # browser.read_page: the words ask for the page open in the browser
+        "page_summary_in_request",  # browser.summarize: a summary of the page open in the browser
         # kaggle.* (2026-10-16, core/kagglewords.py)
         "kaggle_run_in_request",  # kaggle.run: a verb that starts work, Kaggle, and a notebook
         "kaggle_status_in_request",  # kaggle.status: how my (kaggle/training) run is doing
@@ -289,6 +290,7 @@ NEEDS_SOURCES = frozenset(
         "site_in_request",  # browser.open_url: never an address the words did not write
         "browser_query_in_request",  # browser.search: never "search the web for" (web.search)
         "page_in_request",  # browser.read_page: never "read page 3" or an address to fetch
+        "page_summary_in_request",  # browser.summarize: never a file, an address or pasted text
         "kaggle_run_in_request",  # kaggle.run: never "run the tests" or a Kaggle question
         "kaggle_status_in_request",  # kaggle.status: never "how's my job interview going"
         "kaggle_quota_in_request",  # kaggle.quota: never the battery or the month's spend

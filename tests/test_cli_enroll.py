@@ -100,3 +100,15 @@ def test_enrolling_takes_eight_good_takes_skips_the_rest_and_keeps_only_numbers(
     assert speaker_id.FLOOR <= saved.threshold <= speaker_id.CEILING
     stored = speaker_id.path().read_text(encoding="utf-8")
     assert "samples" not in stored and len(stored) < 20_000  # numbers only, no audio
+
+
+def test_a_take_heard_as_vesper_only_with_the_vocabulary_counts_and_its_spelling_is_learnt():
+    """2026-10-18: an Indian-English "vesper" is "Whisper." without vesper's vocabulary and
+    "Vesper." with it; such a take used to be refused, so the owner could hardly enrol."""
+    learnt = []
+    heard = FakeTranscriber(("Whisper.", 0.8), ("Vesper.", 0.9), ("Okay.", 0.8))
+    assert voice_cli._take_problem(np.zeros(16000, dtype=np.float32), heard, learnt) == ""
+    assert learnt == ["whisper"] and heard.prompts == [False, True]
+    problem = voice_cli._take_problem(np.zeros(16000, dtype=np.float32), heard, learnt)
+    assert "Okay." in problem and learnt == ["whisper"]  # "okay" is never learnt or asked about
+    assert heard.prompts == [False, True, False]

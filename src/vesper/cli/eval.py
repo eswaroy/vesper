@@ -132,6 +132,12 @@ def register(subparsers: Any) -> None:
         "model, as gmail.triage does, score it, and stop (minutes; the GPU)",
     )
     parser.add_argument(
+        "--page-summaries",
+        action="store_true",
+        help="summarise the page summary's synthetic slice (golden/page_summaries.yaml) with the "
+        "local model, as browser.summarize does, score it, and stop (minutes; the GPU)",
+    )
+    parser.add_argument(
         "--factory-gaps",
         action="store_true",
         help="group the gap detector's synthetic slice (golden/factory_gaps.yaml) as the "
@@ -337,6 +343,43 @@ def _mail_triage(args: argparse.Namespace) -> int:
     return 0
 
 
+def _page_summaries(args: argparse.Namespace) -> int:
+    """`vesper eval --page-summaries`: model.summarize_page on its synthetic slice, through the
+    executor (local rung only, its check and grounding), as browser.summarize summarises a page
+    (the owner's decision 6(b))."""
+    import httpx
+
+    from vesper.capabilities.registry import Registry
+    from vesper.core import power
+    from vesper.core.executor import Executor
+    from vesper.core.governor import Governor
+    from vesper.core.model_registry import ladder
+    from vesper.core.model_runtime import ModelRuntime
+    from vesper.eval import page_summary
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.secrets import SecretsVault
+    from vesper.safety.sensitivity import EgressGate
+
+    pages = page_summary.load_slice()
+    state = power.read()
+    if state is None:
+        on = "power unknown"
+    else:
+        on = "battery: times are upper bounds" if state.on_battery else "AC power"
+    spec = Registry.load().get("model.summarize_page")
+    print(f"{len(pages)} synthetic pages for the local model, {page_summary.REPEATS} readings "
+          f"each ({on})...", flush=True)  # fmt: skip
+    with httpx.Client() as client:
+        models = ModelRuntime(ladder(), SecretsVault(), EgressGate(Redactor()), client,
+                              Governor(lambda since: 0.0))  # fmt: skip
+        runs = Path(tempfile.mkdtemp(prefix="vesper-page-summaries-"))
+        executor = Executor(runs_root=runs, models=models)
+        rows = page_summary.run(pages, lambda params: executor.execute(spec, params))
+    header = f"page summary slice v{page_summary.slice_version()} ({len(pages)} pages), {on}"
+    print(page_summary.format_rows(rows, header))
+    return 0
+
+
 def _facts(args: argparse.Namespace) -> int:
     from vesper.cli.capabilities import embedder_factory
     from vesper.eval.facts import score
@@ -498,6 +541,8 @@ def _run(args: argparse.Namespace) -> int:
         return _local_models(args)
     if getattr(args, "mail_triage", False):
         return _mail_triage(args)
+    if getattr(args, "page_summaries", False):
+        return _page_summaries(args)
     if getattr(args, "factory_gaps", False):
         return _factory_gaps(args)
     if getattr(args, "factory_live", False):

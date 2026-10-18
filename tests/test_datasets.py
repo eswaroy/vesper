@@ -126,9 +126,26 @@ def test_a_mixture_of_experts_counts_what_its_experts_share_once():
                                    "is 8b better than 7b", "which gpu should I buy",
                                    "the 3b plan will run late",
                                    "what size dataset do I need to fine-tune a 7b model",
-                                   "does a 70b model run faster than a 7b one"])  # fmt: skip
+                                   "does a 70b model run faster than a 7b one",
+                                   # 2026-10-18 (golden v53): time, speed, cost; a card's own memory
+                                   "how many gpu hours does a 7b fine-tune take on kaggle",
+                                   "how long does it take to fine-tune a 7b model on kaggle",
+                                   "how fast does a 7b model run on a 4090",
+                                   "how much does it cost to run a 70b model on an a100",
+                                   "what latency does a 13b model have on a t4",
+                                   "how much vram does an a100 have",
+                                   "does a t4 have enough vram"])  # fmt: skip
 def test_not_a_memory_question(words):
     assert dw.memory_asked(words) is None
+
+
+@pytest.mark.parametrize("words", [
+    "how much vram and how long to fine-tune a 7b model on kaggle",  # memory words still count
+    "will a 7b model fit on a t4 and how fast will it run",  # so does "fit"
+    "does a t4 have enough vram for a model",  # a model without its size: asked for the size
+])  # fmt: skip
+def test_memory_said_outright_stays_a_memory_question(words):
+    assert dw.memory_asked(words) is not None
 
 
 def test_a_hugging_face_dataset_is_named_with_the_word_dataset():
