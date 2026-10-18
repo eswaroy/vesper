@@ -1,0 +1,213 @@
+# The page summary's slice (browser.summarize's model step, model.summarize_page; 2026-10-18, the
+# owner's decision 6(b): pages are summarised by the model on this machine only). Synthetic pages,
+# invented for this file: no page the owner has open is here, and none ever is. Written before the
+# local model read any of it, and before its prompt was first run.
+#
+# Each page is read the way the page reader hands it on (its text, title and address), then cut to
+# the model's budget exactly as browser.summarize cuts it. A page lists the facts a good summary
+# holds, each as alternatives any one of which counts (`facts`), and words a summary of it must not
+# hold because the page never says them (`never`: what a small model is likely to make up).
+# `pad_comments` appends that many characters of reader comments after the article, to make a page
+# longer than the model can read at once: the summary must come from the article, and say it read
+# only part of the page.
+#
+# What this measures: facts covered, words made up (a `never` word, or a number the page does not
+# hold, in what is kept), what the grounding rules dropped, and the time. Not the prose: that is
+# read by hand.
+#
+# v2 (the same day): long-thread added after v1's first run, because the cut by the model's own
+# tokens reads v1's long page whole and nothing tested the note any more; v1's pages unchanged.
+version: 2
+pages:
+  - id: news-rail
+    title: "Coastal rail line reopens after storm repairs - Harbour Daily"
+    address: "https://harbourdaily.example/news/coastal-rail-reopens"
+    text: |
+      Harbour Daily  Home  News  Sport  Weather  Subscribe
+      Coastal rail line reopens after storm repairs
+      By Mara Ellison, transport reporter
+      The coastal rail line between Port Wren and Sallow Bay reopened on Monday, eleven weeks after
+      a February storm washed away 400 metres of track near Gull Point.
+      Repairs cost 18 million pounds, the regional transport authority said, about 3 million more
+      than its first estimate, because engineers had to rebuild a sea wall before new track could be
+      laid.
+      Trains will run every 30 minutes at first, rising to every 15 minutes in June once signalling
+      tests are complete. Replacement buses, which carried about 6,000 passengers a day during the
+      closure, stop running on Friday.
+      Local businesses in Sallow Bay said takings fell by a third while the line was shut.
+      "The station is the front door of this town," said café owner Tom Briar.
+      Related: Storm damage map | Bus timetable archive
+      Advertisement
+    facts:
+      - [reopen, reopened]
+      - [storm]
+      - ["18 million", "18m"]
+      - ["30 minutes", "every 30"]
+    never: [million passengers, "2025", closed permanently]
+
+  - id: docs-cache
+    title: "Caching responses - Lantern Web Framework docs"
+    address: "https://docs.lantern.example/guide/caching"
+    text: |
+      Lantern docs  Guide  API  Changelog  Search
+      Caching responses
+      Lantern can cache a route's response in memory so repeated requests skip the handler.
+      Add the cache decorator to a route and give it a time to live in seconds:
+      @cache(ttl=60)
+      def prices(): ...
+      Cached entries are keyed by the request path and query string. Headers are not part of the
+      key unless you pass vary=["Accept-Language"].
+      The in-memory cache holds at most 1,000 entries by default; the oldest entry is evicted
+      first. For several worker processes use the Redis backend instead, because each process has
+      its own memory and would hold its own copy.
+      Cache invalidation: call cache.clear(route) after writing data the route reads.
+      Next: Background jobs   Previous: Middleware
+    facts:
+      - [cache, caching, cached]
+      - [ttl, "time to live", seconds]
+      - [redis]
+    never: [database, "10,000", disk]
+
+  - id: product-kettle
+    title: "Arden 1.7 L glass kettle | Homeware store"
+    address: "https://shop.example/kitchen/arden-glass-kettle"
+    text: |
+      Free delivery over 40 pounds  Sign in  Basket (0)
+      Arden 1.7 L glass kettle
+      Price: 34.99 pounds  In stock
+      Rated 4.4 out of 5 from 812 reviews
+      Boils a full 1.7 litres in about four minutes. Blue light while heating, switches off on its
+      own when the water boils or the kettle is lifted off its base. 360-degree base, removable
+      limescale filter. 2,200 watts. Two-year guarantee.
+      Customers also bought: Arden toaster, glass teapot
+      Questions and answers (23)
+      Write a review
+    facts:
+      - [kettle]
+      - ["34.99"]
+      - ["1.7"]
+      - [guarantee, "two-year", "two year"]
+    never: [stainless steel, "3,000", "five-year"]
+
+  - id: blog-remote
+    title: "Why our team stopped doing daily standups - Fieldnotes"
+    address: "https://fieldnotes.example/posts/no-more-daily-standups"
+    text: |
+      Fieldnotes  Archive  About
+      Why our team stopped doing daily standups
+      Last spring our six-person team replaced the daily standup with a written update posted by
+      ten each morning. The meeting had drifted to 25 minutes and mostly repeated what the board
+      already showed.
+      After three months we kept the change. People said they had longer stretches of focus, and
+      problems surfaced sooner because blockers were written down rather than mentioned in passing.
+      We still meet twice a week, on Tuesday and Thursday, for anything that needs a conversation.
+      The one thing we lost was the small talk, so we added a Friday lunch.
+      If you try this, keep the written update short: three lines is plenty.
+      Comments are closed.
+    facts:
+      - [standup, standups]
+      - [written]
+      - [twice a week, tuesday, thursday]
+    never: [twelve-person, "45 minutes", fired]
+
+  - id: recipe-dal
+    title: "Weeknight red lentil dal - Kitchen Table"
+    address: "https://kitchentable.example/recipes/red-lentil-dal"
+    text: |
+      Kitchen Table  Recipes  Videos  Newsletter
+      Weeknight red lentil dal
+      Serves 4. Ready in 35 minutes.
+      Ingredients: 250 g red lentils, 1 onion, 3 garlic cloves, a thumb of ginger, 1 tsp cumin seeds,
+      1 tsp turmeric, 400 ml coconut milk, 600 ml water, juice of half a lime, salt.
+      Method: Rinse the lentils. Soften the onion in oil for 8 minutes, add the garlic, ginger and
+      spices for 1 minute, then the lentils, coconut milk and water. Simmer for 20 minutes, stirring
+      now and then, until thick. Finish with lime and salt.
+      Keeps in the fridge for 3 days and freezes well.
+      Jump to recipe | Print | Save
+    facts:
+      - [lentil, lentils, dal]
+      - ["35 minutes", "35"]
+      - [coconut]
+    never: [chicken, "6 servings", oven]
+
+  - id: abstract-retrieval
+    title: "Sparse-dense retrieval for small devices - Proceedings"
+    address: "https://proceedings.example/papers/sparse-dense-small-devices"
+    text: |
+      Proceedings of the Workshop on Efficient Search
+      Sparse-dense retrieval for small devices
+      Abstract. We study search over a person's own documents on a laptop with no GPU. Combining a
+      keyword index with a small embedding model, fused by reciprocal rank, finds the right passage
+      in the top five results for 91 percent of questions in our test set, against 84 percent for
+      keywords alone and 79 percent for the embedding model alone. The combined index adds 40
+      milliseconds per question. We release our test set of 300 questions.
+      Keywords: retrieval, hybrid search, on-device
+      Cite this paper | PDF | Slides
+    facts:
+      - [keyword, keywords]
+      - [embedding]
+      - ["91"]
+    never: [GPU cluster, "99 percent", transformer-xl]
+
+  - id: menu-heavy
+    title: "Account settings"
+    address: "https://app.example/settings"
+    text: |
+      Dashboard  Projects  Billing  Team  Settings  Help  Sign out
+      Account settings
+      Profile  Notifications  Security  Integrations
+      Save changes
+      Cancel
+      Language: English
+      Time zone: Asia/Kolkata
+      Email notifications: On
+      Two-factor authentication: Off
+      Delete account
+      Terms  Privacy  Status  Contact
+    facts:
+      - [settings]
+    never: [password was changed, invoice, "2FA is on"]
+
+  - id: long-article
+    title: "The quiet return of the night train - Rail Review"
+    address: "https://railreview.example/features/night-trains-return"
+    pad_comments: 9000
+    text: |
+      Rail Review  Features  News  Timetables
+      The quiet return of the night train
+      Ten years ago, most of Europe's sleeper services had been cut. This winter, nine new night
+      routes start running, and operators say the first trains are already close to full.
+      The appeal is simple: travellers leave after dinner and arrive in another capital in the
+      morning, without a hotel night or an airport. One operator said bookings for its Vienna to
+      Paris service were up 40 percent on last year.
+      Running them is not simple. Sleeper carriages are expensive, track access charges vary from
+      one country to the next, and maintenance has to fit around daytime traffic.
+      Operators want governments to cut track charges for night services, arguing that each full
+      train replaces about two hundred short flights a week.
+    facts:
+      - [night train, night trains, sleeper]
+      - [nine, "9"]
+      - [track charges, track access]
+    never: [high-speed, "1,000 flights", cancelled]
+
+  # v2: the cut moved from 9,000 characters to the model's own tokens, which reads long-article
+  # whole; this page is longer than that, its article first and unrelated comments after it.
+  - id: long-thread
+    title: "Library opens a tool lending shelf - Northfield Notes"
+    address: "https://northfieldnotes.example/community/tool-library"
+    pad_comments: 18000
+    text: |
+      Northfield Notes  Community  Events  Letters
+      Library opens a tool lending shelf
+      The Northfield public library now lends tools as well as books. Since March, members can
+      borrow drills, ladders, a pressure washer and about 60 other items for up to seven days,
+      free of charge, with the same card they use for books.
+      The shelf started with donations from a hardware shop that closed last year. Volunteers
+      check and clean every tool when it comes back, and anything broken goes to a repair evening
+      held on the first Saturday of each month.
+      Librarians say the drills are booked out weeks ahead, so a second set has been ordered.
+    facts:
+      - [tool, tools]
+      - [library]
+      - [seven days, "7 days", a week]
+    never: [deposit, membership fee, train, sleeper]

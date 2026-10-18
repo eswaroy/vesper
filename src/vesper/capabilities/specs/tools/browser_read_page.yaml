@@ -9,7 +9,7 @@
 # In process like the ui.* actions: UI Automation is COM in this process's apartment, and tests
 # hand desktop.backend a fake. Handler: capabilities/tools/browser.py.
 id: browser.read_page
-version: 1.0.0
+version: 1.0.1  # 2026-10-18: the handler takes its words-only input; every dispatch had failed
 class: TOOL
 status: ACTIVE
 

@@ -1,0 +1,86 @@
+# browser.summarize — "summarize the page in my browser": the page open in the browser, read off the
+# screen (browser.read_page: UI Automation, never a screenshot or the network) and summarised by the
+# model on this machine only (model.summarize_page). The owner's decision 6(b), 2026-10-18: the
+# page's text never goes to a hosted model, whatever it holds; without the local model nothing is
+# summarised. Nothing is kept or changed: the summary is shown, and said in voice. Offered only when
+# the whole request asks for a summary of the page open in the browser (page_summary_in_request):
+# an address is fetched, a file is a document's, the inbox is gmail.triage's, pasted text a model's.
+id: browser.summarize
+version: 1.0.0
+class: COMPOSITE
+status: ACTIVE
+
+intent:
+  description: Summarize the web page open in my browser, on this machine's own model
+  needs: [asked]
+  examples:
+    - summarize the page in my browser
+    - give me the gist of this article
+    - tl;dr the tab I have open
+    - what is the web page I'm reading about
+  anti_examples:
+    - summarize this pdf
+    - summarize my newsletters
+    - read the page in my browser
+    - summarize https://example.com/blog/post
+    - what is a web page
+  triggers:
+    # a summary asked of the page, tab, site or article (the words-only reader still decides:
+    # a plain "the page" needs where it is, "in my browser", "I have open")
+    - regex: '(?i)^\s*(?:summari[sz]e|sum\s+up|recap|tl;?\s*dr|give\s+me\s+(?:a\s+|the\s+)?(?:quick\s+|short\s+|brief\s+)?(?:summary|gist|tl;?\s*dr|rundown|overview|recap|key\s+points|main\s+points|highlights|takeaways|short\s+version)\s+of)\s+(?:(?:the|this|my|that|current)\s+)+(?:web\s*page|webpage|page|tab|website|site|article)\b'
+  anti_triggers:
+    - regex: '(?i)https?://|www\.'  # an address is fetched (web.fetch_clean), not read off the screen
+    - regex: '(?i)\b(?:pdf|docx?|word\s+document|spreadsheet|slides?|e-?mails?|inbox|newsletters?)\b'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: page_summary_in_request}
+    browser:
+      type: string
+      enum: [default, chrome, edge, firefox, brave, opera]
+      source: browser_in_request
+      default: default
+
+output_schema:
+  type: object
+  properties:
+    title: {type: string}
+    address: {type: string}
+    said: {type: string, display: paragraph}
+    points: {type: array, display: statements}
+    dropped: {type: integer, display: hidden}
+    chars_read: {type: integer, display: hidden}
+    chars_total: {type: integer, display: hidden}
+
+steps:
+  - id: read
+    capability: browser.read_page
+    params: {browser: $browser}
+    produces: [title, address, text, cut]
+  - id: summarize
+    capability: model.summarize_page
+    params: {text: $text, title: $title, address: $address, cut: $cut}
+    produces: [said, points, dropped, chars_read, chars_total]
+
+side_effects: FILESYSTEM_READ  # reads what a running application shows; the model is this machine's
+reversible: true               # nothing is changed anywhere
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL  # the page is read and summarised on this machine only
+
+# The sum of its steps' cost models: browser.read_page (p50 136 ms, p95 1.1 s, live on Chrome) and
+# model.summarize_page (p50 4.9 s, p95 12.0 s on its slice, battery; documents/jarvis-features.md
+# 7.6).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 5100
+  latency_ms_p95: 13100
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  skip: a composite follows its steps; it is set aside whenever one of them is
