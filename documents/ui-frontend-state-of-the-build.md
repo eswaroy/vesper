@@ -33,8 +33,8 @@ and push-to-talk from the phone (decisions 13-15 of the record). Sections 4.13 o
 | **ui-upgrade** U0. The owner's answers and decisions 13-15, before any code | done | `cc10723` |
 | ui-upgrade U1. One menu, the Ctrl K palette, Settings (and `a7d9c6e`: a test race found on the way) | done | `9a6bcd9` |
 | ui-upgrade U2. The page on a phone | done | `f50618b` |
-| ui-upgrade U3. The orb on the page (the owner's pick: version 1, the galaxy glass with the four dots) | done | (this commit) |
-| ui-upgrade U4. The orb in the corner pill and in `vesper voice`'s pill | - | - |
+| ui-upgrade U3. The orb on the page (the owner's pick: version 1, the galaxy glass with the four dots) | done | `e13d302` |
+| ui-upgrade U4. The orb in the corner pill and in `vesper voice`'s pill | done | (this commit) |
 | ui-upgrade U5. Push-to-talk from the phone (decision 13) | done | `2fe1f31` |
 
 ## 2. Baseline, before any code (2026-10-04, on AC power, 74%)
@@ -977,7 +977,110 @@ button now closes the capture, waits for its last post, then stops the conversat
 - `vesper eval`: identical to the branch's baseline line for line, apart from latency.
 - Since U5, each full run prints one line from a test server, "Exception occurred during
   processing of request", at about 90% of the way, and no test fails. It is not printed by those
-  files run alone; it is being traced (4.17).
+  files run alone. Found and fixed in 4.17.
+
+### 4.17 The orb in the corner, and in `vesper voice`'s pill (ui-upgrade U4)
+
+Decision 15, the owner's pick (version 1), with the owner's yes for `vesper voice`'s pill. The
+record's "Built in the corner" paragraph lists the parts; here is how they behave and what they
+cost.
+
+- **Drawn with numpy and Pillow** (`cli/orbart.py`, new; Pillow 12.0.0 declared and pinned):
+  - the page's picture at the corner's size, without the dials, constellations and seams (too
+    small to see there, as on the page);
+  - drawn once: the glow's shape, the glass for each state with the dots' shadow, the ring's
+    bands, and the galaxy at 64 angles of one turn, drawn at 3x and scaled down;
+  - each frame starts from the finished still picture and redraws only what moves: the galaxy's
+    window (kept until the galaxy steps to its next angle or the dots move), the ring's particles
+    (light added on the pixels' own bytes, which keeps colour never above alpha), and a sweep or
+    pulse (only the pixels at its distance from the middle);
+  - a still state is drawn once and kept.
+- **A window of its own** (`cli/indicator.OrbWindow`):
+  - a layered window updated with `UpdateLayeredWindow`, created aware of the screen's scale, so
+    the orb is drawn at the screen's own pixels (114 px square at this laptop's 150%) while Tk
+    keeps Windows' scaling;
+  - only its own pixels take a click; never activated (`WS_EX_NOACTIVATE`, `MA_NOACTIVATE`); no
+    taskbar button; a class of its own per window;
+  - its messages arrive through Tk's own loop (Tcl here is threaded, checked), and its callbacks
+    get points in Tk's units.
+- **The pill** (`cli/pill.py`):
+  - the words become a capsule left of the orb. It slides out for 3.2 s when work starts, a
+    question arrives or something fails, and while the pointer is on the orb. It is hidden by
+    placing it off screen, never by showing or hiding a window, which could take the keyboard;
+  - clicking or dragging the orb does what the pill did; the quick box sits above the orb;
+  - `PillModel.orb_state()` reads the page's own events, most urgent first: question, speaking,
+    listening (the laptop's microphone or the phone's press), loading, working (or the phone's
+    press being heard), standby, failed, ready;
+  - `level()` follows the page's `voice_level` numbers, which never change the words.
+- **`vesper voice`'s pill** (`cli/indicator.Indicator`):
+  - `orb_state` maps its states: asleep is standby, listening, running tasks are working, a held
+    task is failed (amber, still), "Confirm: ..." is question;
+  - the capsule shows while a question waits or tasks run;
+  - its microphone hands the orb a level per block (`Microphone.on_level`, set once the orb
+    exists; the sound is never touched for it).
+- **Without Pillow, or if the window cannot be made, both pills are as they were** (`make_orb`
+  returns None).
+
+**What it costs** (on battery, 51-55%; the laptop was on battery for every U4 measurement):
+
+- **Drawing, in a tight loop**: one frame p50 0.4-1.6 ms (standby 0.4, question 0.8, working and
+  listening 1.2, speaking 1.6), from 21-26 ms in the first draft. Making each operation contiguous
+  (planar arrays) and folding what never changes took it to 2.4 ms; redrawing only what moves,
+  the rest. On AC an earlier, slower version took 0.4 ms.
+- **In Tk's own loop**, where a battery CPU clocks down between short bursts: 1.5-1.8 ms a frame
+  plus 0.45 ms to put it on screen.
+  - At 15 frames a second that is about 2.8% of a core, over decision 15's 2%. **The corner draws
+    10 a second** (as the old pill updated, about 2% on battery), and 5 while waiting for "vesper",
+    which may last hours (about 1%).
+  - Still states draw nothing: 0 frames in 10 s.
+- **The whole `vesper ui` process**, through Windows' sampled CPU figures. These are per scheduler
+  tick and too noisy at this level (identical work read 0.8-5%), so the drawing time above is the
+  figure. Ready: with the orb 1.3-2.3%, without any pill 0.5-2.0%, the same. Today's text pill, on
+  AC, read 1.1% ready and 2.5% with a question waiting.
+
+**Live, on this desktop** (`pill_check.py` in the session's scratchpad: the real `vesper ui` with
+its pill on a scratch home, driven from a headless page; the screen photographed with layered
+windows included):
+
+- the orb sits in the corner, crisp;
+- a question turns it red and pulsing, and its words slide out to the left, then go after 3.2 s;
+- the microphone turns it teal;
+- **the foreground window was the same at every step**: the orb never took the keyboard;
+- no error from `vesper ui` and no script error on the page.
+
+The orb's states were also photographed on the desktop through the window alone.
+
+**Tests** (19 new):
+
+- `tests/test_orbart.py` (13): every state drawn as a layered window takes it (colour never above
+  alpha, the corners clear, the glass solid); a still state kept; a moving state moves; the dots
+  follow the voice; each state glows in its own colour; nothing but numpy and Pillow imported.
+- `tests/test_ui_pill.py` (+2): the orb says what the page's orb says, most urgent first, the
+  phone's press included; the numbers move the orb and never the words.
+- `tests/test_conversation.py` (+4): `vesper voice`'s states as the orb's; the capsule shows while
+  a question waits; the frame rates (10, and 5 while waiting); the microphone hands the orb its
+  level and every block is still heard.
+- The pill's module still imports only `vesper.cli.indicator` among vesper's (its existing guard).
+
+**Found on the way: the stray server line** (4.16). An uncaptured full run gave the traceback: a
+`ConnectionResetError` in a handler waiting for a second request on a kept-alive connection. In
+`tests/test_ui_models.py` a 401's reply was never read nor its connection closed. When that
+socket was later collected, Windows reset it, and the server's waiting thread printed the error
+whenever garbage collection happened to run. The test now reads the reply and closes the
+connection.
+
+**Numbers at commit** (**on battery**, 49% falling to 38%; one run covered this commit together
+with the next one's change, three page files and one test):
+- `pytest -q`: **5,168 passed, 1 failed, 5 skipped** (all opt-in), 1,440 s. The failure is the
+  battery timing case 4.6 met, `test_classification_fits_the_stage_4_budget`: a median of
+  21.2 ms against stage 4's 10. Nothing it runs differs from `main`. Measured side by side at the
+  same moment, alternating, the median of seven in ten rounds each: this branch 14.2-21.2 ms,
+  `origin/main` 14.4-19.9 ms. It passed on AC at U3 and on battery at U5 (51-43%). Not loosened.
+- No "Exception occurred" line in the run.
+- `ruff`: clean, 559 files formatted.
+- `vesper capabilities check`: 120 specs valid.
+- `vesper eval`: identical to the branch's baseline line for line, apart from latency.
+- The PowerShell parity check is re-run on the commit.
 
 ## 5. Mistakes and the guard each now has
 

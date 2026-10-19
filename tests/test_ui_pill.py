@@ -298,3 +298,53 @@ def test_an_answer_from_the_pill_settles_the_question_for_the_page_too(answer):
     assert result["value"] is answer
     assert page.get(timeout=2) == {"type": "question_closed", "id": question["id"]}
     assert box.empty()
+
+
+# ------------------------------------------------------------------ the orb (2026-10-19)
+# Decision 15: the corner's orb says what the page's orb says, read from the same events.
+def test_the_orb_says_what_the_pages_orb_says_most_urgent_first():
+    clock = Clock()
+    model = PillModel(clock)
+    assert model.orb_state() == "ready"
+    model.feed({"type": "voice", "state": "standby"})
+    assert model.orb_state() == "standby"
+    model.feed({"type": "request", "rid": "r1", "text": "make a folder"})
+    assert model.orb_state() == "working"
+    model.feed({"type": "voice", "state": "loading"})
+    assert model.orb_state() == "loading"
+    model.feed({"type": "voice", "state": "listening"})
+    assert model.orb_state() == "listening"
+    assert model.feed({"type": "speaking", "on": True})
+    assert model.orb_state() == "speaking"
+    model.feed({"type": "question", "id": "q1", "kind": "confirm", "rid": "r1", "gate": GATE})
+    assert model.orb_state() == "question"
+    model.feed({"type": "question_closed", "id": "q1"})
+    model.feed({"type": "speaking", "on": False})
+    model.feed({"type": "voice", "state": "off"})
+    assert model.orb_state() == "working"
+    model.feed({"type": "result", "rid": "r1", "kind": "failed", "headline": "no"})
+    assert model.orb_state() == "failed"
+    clock.now += RESULT_S + 0.1
+    assert model.orb_state() == "ready"
+    assert model.feed({"type": "talk", "state": "listening"})  # the paired phone's press
+    assert model.orb_state() == "listening"
+    model.feed({"type": "talk", "state": "hearing"})
+    assert model.orb_state() == "working"
+    model.feed({"type": "talk", "state": "off"})
+    assert model.orb_state() == "ready"
+
+
+def test_the_orb_moves_with_the_pages_numbers_and_the_words_stay():
+    clock = Clock()
+    model = PillModel(clock)
+    before = model.view()
+    assert model.feed({"type": "voice_level", "dir": "in", "level": 0.7}) is False
+    assert model.view() == before  # numbers move the orb; they never change the words
+    assert model.level("listening") == 0.7 and model.level("speaking") is None
+    model.feed({"type": "voice_level", "dir": "out", "level": 0.4})
+    assert model.level("speaking") == 0.4 and model.level("working") is None
+    clock.now += 1.0  # nothing heard just now: the dots settle, and speaking pulses steadily
+    assert model.level("listening") is None and model.level("speaking") is None
+    for odd in ({"type": "voice_level", "dir": "in", "level": "loud"},
+                {"type": "voice_level", "dir": "in"}):  # fmt: skip
+        assert model.feed(odd) is False and model.level("listening") is None

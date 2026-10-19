@@ -25,9 +25,17 @@ as somebody there to ask, which it is. It runs nothing of its own and asks nothi
 not: **no path around the gate**. A ``compare`` question (blind answers, picked on the page)
 is not shown here; the box offers to open the page instead.
 
+**The orb** (2026-10-19, decision 15 of documents/ui-frontend-decision.md, the owner's pick: the
+galaxy glass with the four dots): the pill's words become a capsule beside the orb, a window of
+its own (``cli/indicator.OrbWindow``), which shows what the page's orb shows (``orb_state``: a
+question, speaking, listening, starting, working, waiting for "vesper", failed, ready) and moves
+with the page's ``voice_level`` numbers. The capsule slides out for a few seconds when work
+starts, a question arrives or something fails, and while the pointer is on the orb; clicking or
+dragging the orb does what clicking or dragging the pill did. Without the orb (no Pillow, or the
+window cannot be made) the pill is as it always was.
+
 ``PillModel`` and ``question_view`` are the pure parts (tested); ``Pill`` is the Tk window on the
-main thread. ``cli/indicator.py`` (``vesper voice``'s pill) is unchanged: this module only reads
-its colours.
+main thread. ``cli/indicator.py`` (``vesper voice``'s pill) lends it its colours and the orb.
 """
 
 import contextlib
@@ -36,13 +44,15 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from vesper.cli.indicator import COLOURS
+from vesper.cli.indicator import CAPSULE_S, COLOURS, OFF_SCREEN, frame_ms, make_orb
 
 PILL_CHARS = 60  # the words that fit the pill
 BOX_CHARS = 1_200  # a streamed answer shown in the box; the rest is on the page
 RESULT_S = 8.0  # a finished request stays said in the pill this long
 PUMP_MS = 100  # how often the Tk thread reads the event stream
 OPEN_PAGE = object()  # a box button that opens the page instead of answering
+LEVEL_S = 0.6  # a voice_level older than this is not heard any more: the orb settles
+ABOVE = 96  # the orb sits this far above the taskbar: vesper voice's orb is below it
 
 
 def _short(text: str, limit: int) -> str:
@@ -66,6 +76,9 @@ class PillModel:
         self.questions: dict[str, dict[str, Any]] = {}  # question id -> the question, in order
         self.voice = "off"
         self.finished: tuple[float, dict[str, Any]] | None = None
+        self.speaking = False  # vesper's voice, through the page (``speaking`` events)
+        self.talk = "off"  # the paired phone's push-to-talk (``talk`` events)
+        self.levels: dict[str, tuple[float, float]] = {}  # "in"/"out" -> (level, when heard)
 
     def feed(self, event: dict[str, Any]) -> bool:
         """Take one event; True when what the pill says may have changed."""
@@ -81,9 +94,48 @@ class PillModel:
             self.questions.pop(str(event.get("id")), None)
         elif kind == "voice":
             self.voice = str(event.get("state") or "off")
+        elif kind == "speaking":
+            self.speaking = event.get("on") is True
+        elif kind == "talk":
+            self.talk = str(event.get("state") or "off")
+        elif kind == "voice_level":  # the orb's motion only: the words stay as they are
+            with contextlib.suppress(TypeError, ValueError):  # not a number: ignored
+                self.levels[str(event.get("dir"))] = (float(event.get("level")), self.clock())
+            return False
         else:
             return False
         return True
+
+    def failed(self) -> bool:
+        """The last request failed, or was blocked, within ``RESULT_S``."""
+        if self.finished is None or self.clock() - self.finished[0] >= RESULT_S:
+            return False
+        result = self.finished[1]
+        return result.get("kind") in ("failed", "blocked") or result.get("status") == "error"
+
+    def orb_state(self) -> str:
+        """The orb's state (decision 15), most urgent first, as the page's own orb reads it."""
+        if self.waiting() is not None:
+            return "question"
+        if self.speaking:
+            return "speaking"
+        if "listening" in (self.voice, self.talk):  # the laptop's microphone, or the phone's
+            return "listening"
+        if self.voice == "loading":
+            return "loading"
+        if self.running or self.talk == "hearing":
+            return "working"
+        if self.voice == "standby":
+            return "standby"
+        return "failed" if self.failed() else "ready"
+
+    def level(self, state: str) -> float | None:
+        """The voice the orb moves with: the microphone's while listening, vesper's while it
+        speaks; None when none was heard just now (speaking then pulses steadily)."""
+        found = self.levels.get({"listening": "in", "speaking": "out"}.get(state, ""))
+        if found is None or self.clock() - found[1] > LEVEL_S:
+            return None
+        return found[0]
 
     def waiting(self) -> dict[str, Any] | None:
         """The oldest question still open, or None."""
@@ -105,9 +157,8 @@ class PillModel:
             return COLOURS["working"], "vesper  ·  Starting the microphone…"
         if self.finished is not None and self.clock() - self.finished[0] < RESULT_S:
             result = self.finished[1]
-            failed = result.get("kind") in ("failed", "blocked") or result.get("status") == "error"
             said = result.get("headline") or result.get("text") or "Done."
-            colour = COLOURS["paused"] if failed else COLOURS["sleeping"]
+            colour = COLOURS["paused"] if self.failed() else COLOURS["sleeping"]
             return colour, f"vesper  ·  {_short(said, PILL_CHARS)}"
         return COLOURS["sleeping"], "vesper  ·  Ready: click to type"
 
@@ -272,12 +323,19 @@ class Pill:
                              font=("Segoe UI", 10, "bold"), padx=14, pady=6,
                              cursor="hand2")  # fmt: skip
         self.text.pack()
-        self.text.bind("<ButtonPress-1>", self._press)
-        self.text.bind("<B1-Motion>", self._drag)
-        self.text.bind("<ButtonRelease-1>", self._release)
+        self.text.bind("<ButtonPress-1>", lambda e: self._press_at(e.x_root, e.y_root))
+        self.text.bind("<B1-Motion>", lambda e: self._drag_to(e.x_root, e.y_root))
+        self.text.bind("<ButtonRelease-1>", lambda _: self._release())
         self._dragged: tuple[int, int, bool] | None = None
         self.offset: tuple[int, int] | None = None  # where the person dragged it, from the corner
         self._drawn: tuple[str, str] | None = None
+        # The orb (decision 15): the words become its capsule. None: the pill as it always was.
+        self.orb = make_orb(above=ABOVE, on_press=self._press_at, on_drag=self._drag_to,
+                            on_release=self._release, on_hover=self._hover)  # fmt: skip
+        self._hovering = False
+        self._shown_until = 0.0
+        self._capsule_shown = False
+        self._animating = False
         self._build_box()
         self.root.update_idletasks()
         _set_no_activate(self.root, True)
@@ -290,6 +348,8 @@ class Pill:
 
     def run(self) -> None:
         self.root.mainloop()
+        if self.orb is not None:
+            self.orb.close()
         with contextlib.suppress(Exception):
             self.root.destroy()
 
@@ -412,25 +472,60 @@ class Pill:
             self.answer_question(question_id, value)
         self.showing = None
 
-    # -- the pill
-    def _press(self, event: Any) -> None:
-        self._dragged = (event.x_root, event.y_root, False)
+    # -- the pill (or the orb): a press, a drag, a release, at a point in Tk's units
+    def _press_at(self, x_root: int, y_root: int) -> None:
+        self._dragged = (x_root, y_root, False)
         self.previous = _user32().GetForegroundWindow()  # never this pill: it is not activated
 
-    def _drag(self, event: Any) -> None:
+    def _drag_to(self, x_root: int, y_root: int) -> None:
         if self._dragged is None:
             return
         x, y, _ = self._dragged
-        if abs(event.x_root - x) + abs(event.y_root - y) > 4:
+        if abs(x_root - x) + abs(y_root - y) > 4:
             self._dragged = (x, y, True)
+            if self.orb is not None:  # the orb follows the pointer; its words and box follow it
+                scale, half = self.orb.scale, self.orb.side // 2
+                self.orb.move_to(round(x_root * scale) - half, round(y_root * scale) - half)
+                self._place()
+                return
             width, height = self.root.winfo_width(), self.root.winfo_height()
             corner_x = self.root.winfo_screenwidth() - width - 16
             corner_y = self.root.winfo_screenheight() - height - 64 - 40
-            self.offset = (event.x_root - width // 2 - corner_x,
-                           event.y_root - height // 2 - corner_y)  # fmt: skip
+            self.offset = (x_root - width // 2 - corner_x, y_root - height // 2 - corner_y)
             self._place()
 
-    def _release(self, _event: Any) -> None:
+    def _hover(self, inside: bool) -> None:
+        self._hovering = inside
+        self._capsule()
+
+    def _capsule(self) -> None:
+        """The words beside the orb: a few seconds after work starts, a question arrives or
+        something fails, and while the pointer is on the orb. Shown and hidden by where they are
+        placed, never by showing a window, which could take the keyboard."""
+        if self.orb is None:
+            return
+        shown = self._hovering or time.monotonic() < self._shown_until
+        if shown != self._capsule_shown:
+            self._capsule_shown = shown
+            self._place()
+        if shown and not self._hovering:
+            self.root.after(int(CAPSULE_S * 1000) + 50, self._capsule)
+
+    def _animate(self) -> None:
+        if self._animating or self.orb is None:
+            return
+        self._animating = True
+        self.root.after(frame_ms(self.orb.state), self._frame)
+
+    def _frame(self) -> None:
+        orb = self.orb
+        orb.level(self.model.level(orb.state))
+        if orb.tick():
+            self.root.after(frame_ms(self.orb.state), self._frame)
+        else:
+            self._animating = False  # still: no frames until the state changes
+
+    def _release(self) -> None:
         dragged = self._dragged is not None and self._dragged[2]
         self._dragged = None
         if dragged:
@@ -444,6 +539,14 @@ class Pill:
             self._open_box("type")
 
     def _redraw(self) -> None:
+        if self.orb is not None:
+            now = self.model.orb_state()
+            if now != self.orb.state:
+                if now in ("working", "question", "failed"):  # the words slide out for a while
+                    self._shown_until = time.monotonic() + CAPSULE_S
+                self.orb.set(now)
+                self._capsule()
+                self._animate()
         drawn = self.model.view()
         if drawn == self._drawn:
             return
@@ -454,15 +557,22 @@ class Pill:
 
     def _place(self) -> None:
         width, height = self.root.winfo_reqwidth(), self.root.winfo_reqheight()
-        x = self.root.winfo_screenwidth() - width - 16
-        y = self.root.winfo_screenheight() - height - 64 - 40  # above vesper voice's pill
-        if self.offset is not None:
-            x, y = x + self.offset[0], y + self.offset[1]
-        self.root.geometry(f"+{x}+{y}")
+        if self.orb is not None:  # the words left of the orb, level with its middle; the box above
+            left, top, right, bottom = self.orb.bounds()
+            x, y = left - width - 6, (top + bottom) // 2 - height // 2
+            hidden = f"+{OFF_SCREEN}+{OFF_SCREEN}"
+            self.root.geometry(f"+{x}+{y}" if self._capsule_shown else hidden)
+            anchor_right, anchor_top = right, top
+        else:
+            x = self.root.winfo_screenwidth() - width - 16
+            y = self.root.winfo_screenheight() - height - 64 - 40  # above vesper voice's pill
+            if self.offset is not None:
+                x, y = x + self.offset[0], y + self.offset[1]
+            self.root.geometry(f"+{x}+{y}")
+            anchor_right, anchor_top = x + width, y
         if self.box_mode is not None:
             box_w, box_h = self.box.winfo_reqwidth(), self.box.winfo_reqheight()
-            right = x + width
-            self.box.geometry(f"+{max(0, right - box_w)}+{max(0, y - box_h - 8)}")
+            self.box.geometry(f"+{max(0, anchor_right - box_w)}+{max(0, anchor_top - box_h - 8)}")
 
     def _pump(self) -> None:
         if self.closing:
