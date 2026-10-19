@@ -34,7 +34,8 @@ and push-to-talk from the phone (decisions 13-15 of the record). Sections 4.13 o
 | ui-upgrade U1. One menu, the Ctrl K palette, Settings (and `a7d9c6e`: a test race found on the way) | done | `9a6bcd9` |
 | ui-upgrade U2. The page on a phone | done | `f50618b` |
 | ui-upgrade U3. The orb on the page (the owner's pick: version 1, the galaxy glass with the four dots) | done | `e13d302` |
-| ui-upgrade U4. The orb in the corner pill and in `vesper voice`'s pill | done | (this commit) |
+| ui-upgrade U4. The orb in the corner pill and in `vesper voice`'s pill | done | `9b4c03b` |
+| ui-upgrade: Speak replies back under ⋯ by the box (the owner's request after testing) | done | (this commit) |
 | ui-upgrade U5. Push-to-talk from the phone (decision 13) | done | `2fe1f31` |
 
 ## 2. Baseline, before any code (2026-10-04, on AC power, 74%)
@@ -1081,6 +1082,38 @@ with the next one's change, three page files and one test):
 - `vesper capabilities check`: 120 specs valid.
 - `vesper eval`: identical to the branch's baseline line for line, apart from latency.
 - The PowerShell parity check is re-run on the commit.
+
+### 4.18 Speak replies back by the box (the owner's request)
+
+The owner tested the page on 2026-10-19: a spoken request was answered in text only, and they
+asked for "an option like before to respond with voice". U1 had moved Speak replies from ⋯ into
+Settings (the owner's answer then). It is off whenever the page opens, as designed, so the reply
+was silent and the switch was one menu away.
+
+- **Speak replies is back under ⋯** (`#opt-speak`, the same id and wiring as before), shown only
+  on the laptop and only when voice can run there. Settings shows the same switch
+  (`#opt-speak-also`), and ticking either ticks both. It is still off whenever the page opens:
+  replies said aloud in a shared room are the owner's choice each time.
+- ⋯'s note now says the switches there are for this request, that Speak replies stays as set
+  until the page closes, and that Listen for "vesper" is in Settings.
+
+**Checked live** (`speak_check.py` in the session's scratchpad: the real `vesper ui` on a scratch
+home; headless Chrome with its fake microphone playing SAPI speech; this machine's speakers):
+
+- the row was shown under ⋯;
+- a real click ticked it, and Settings' copy followed;
+- spoken "Extract the text from report.pdf.", Go ahead: vesper said "On it." and "Done: From
+  report.pdf." aloud, each line bracketed by `speaking` on and off;
+- the orb went from starting through listening and question to speaking;
+- no script error.
+
+**Test**: `tests/test_ui_views.py`'s placement test now holds this. The switch is under ⋯ and in
+Settings, the two are kept in step, the wake switch is only in Settings, and nothing is
+remembered.
+
+**Numbers at commit**: 4.17's run held this change (5,168 passed, 1 failed: the battery timing
+case, 5 skipped); `vesper eval` identical to the baseline apart from latency; the PowerShell
+parity check is re-run on the commit.
 
 ## 5. Mistakes and the guard each now has
 

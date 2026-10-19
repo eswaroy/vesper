@@ -228,7 +228,7 @@ async function showSettings() {
   state.drawer = "Settings";
   $("page-switches").hidden = Boolean(state.remote); // the laptop's microphone and voice
   const usable = Boolean(state.info.voice);
-  for (const box of [$("opt-speak"), $("opt-wake")]) box.disabled = !usable;
+  for (const box of [$("opt-speak-also"), $("opt-wake")]) box.disabled = !usable;
   const why = $("page-switches-why");
   why.hidden = usable;
   why.textContent = usable ? "" : `Voice cannot run here: ${state.info.voice_why || "its speech files are missing"}.`;

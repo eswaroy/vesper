@@ -458,14 +458,23 @@ def test_the_menus_phone_sheet_is_not_the_questions_sheet():
     assert ".menu.as-sheet {" in _static("style.css") and ".menu.sheet" not in _static("style.css")
 
 
-def test_the_page_switches_moved_into_settings_and_the_options_keep_this_request():
+def test_speak_replies_is_by_the_box_and_in_settings_and_the_wake_switch_in_settings():
+    """The owner (2026-10-19, after testing the page and hearing nothing back): Speak replies is
+    under ⋯ by the box again, as before, and Settings shows the same switch, kept in step. The
+    wake switch stays in Settings; both are off whenever the page opens."""
     page_html = _static("index.html")
     options = _between(page_html, 'id="options"', '<div class="box">')
     settings = _between(page_html, 'id="settings"', 'id="menu-scrim"')
-    for switch in ('id="opt-speak"', 'id="opt-wake"', 'id="opt-wake-row"'):
+    assert '<label id="opt-speak-row" hidden><input type="checkbox" id="opt-speak">' in options
+    assert 'id="opt-speak-also"' in settings and 'id="opt-speak"' not in settings
+    for switch in ('id="opt-wake"', 'id="opt-wake-row"'):
         assert switch in settings and switch not in options
     for option in ('id="opt-dry-run"', 'id="opt-fresh"', 'id="opt-offline"', 'id="opt-out"'):
         assert option in options
+    voice = _static("voice.js")
+    assert "speak.checked = on;" in voice and "speakAlso.checked = on;" in voice  # in step
+    assert 'call("/api/voice/speak", { on });' in voice and "localStorage" not in voice
+    assert 'for (const box of [$("opt-speak-also"), $("opt-wake")])' in _static("views.js")
     assert "VIEWS.settings.open()" in _static("views.js")  # :settings, as typed
 
 
