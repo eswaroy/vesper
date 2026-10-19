@@ -35,7 +35,7 @@ and push-to-talk from the phone (decisions 13-15 of the record). Sections 4.13 o
 | ui-upgrade U2. The page on a phone | done | `f50618b` |
 | ui-upgrade U3. The orb on the page (the owner's pick: version 1, the galaxy glass with the four dots) | done | `e13d302` |
 | ui-upgrade U4. The orb in the corner pill and in `vesper voice`'s pill | done | `9b4c03b` |
-| ui-upgrade: Speak replies back under ⋯ by the box (the owner's request after testing) | done | (this commit) |
+| ui-upgrade: Speak replies back under ⋯ by the box (the owner's request after testing) | done | `b837a7b` |
 | ui-upgrade U5. Push-to-talk from the phone (decision 13) | done | `2fe1f31` |
 
 ## 2. Baseline, before any code (2026-10-04, on AC power, 74%)
@@ -1027,7 +1027,7 @@ cost.
 - **Drawing, in a tight loop**: one frame p50 0.4-1.6 ms (standby 0.4, question 0.8, working and
   listening 1.2, speaking 1.6), from 21-26 ms in the first draft. Making each operation contiguous
   (planar arrays) and folding what never changes took it to 2.4 ms; redrawing only what moves,
-  the rest. On AC an earlier, slower version took 0.4 ms.
+  the rest. Nothing of U4 was timed on AC (a first draft of this record said otherwise).
 - **In Tk's own loop**, where a battery CPU clocks down between short bursts: 1.5-1.8 ms a frame
   plus 0.45 ms to put it on screen.
   - At 15 frames a second that is about 2.8% of a core, over decision 15's 2%. **The corner draws
@@ -1184,6 +1184,11 @@ parity check is re-run on the commit.
   load, refused with a 403 that only a browser's console showed; decision 12's live check paired
   and asked from the phone but did not look at its console. Guard: the phone's live check fails on
   any console error, and lists every request the phone made.
+- **The first record of U4 claimed figures on AC that were never measured (2026-10-19)**:
+  decision 15's "under 1% on AC" and 4.17's "on AC an earlier, slower version took 0.4 ms". Every
+  timing of the corner's renderer the session printed was on battery. Found while checking the
+  records before the pull request, against the session's own printed output. Guard: a figure goes into a record only from printed output that shows its power state,
+  and a record names the figures that were not measured.
 
 ## 6. What only the owner can do
 
@@ -1201,50 +1206,63 @@ parity check is re-run on the commit.
   your voice can say whether the page hears you as well as `vesper voice` does: the live check
   used Windows' synthetic voice through Chrome's fake microphone. If it hears you poorly,
   `vesper voice tune` sets the speech level both use.
-
-- **Open a pull request for the rest of `ui-polish`.** `main` already holds `ui-polish` up to
-  `a1a0fb3` (PR #32, merged 2026-10-08): the picker, the corner pill, the voice pill's fix and
-  `ui-frontend`'s deliverables 3-6. The redrawn sky (`05a3fbd`) and what follows it are not on
-  `main` yet; they merge without conflict (checked with `git merge-tree`). Nothing here merges.
-- **Look at the sky on your own screen** (ui-polish 4.1 and 4.4): it was matched to your picture
-  side by side, and its roll measured against the scroll, in headless Chrome. Scroll a long
-  conversation down and back to feel the roll; a real window and your display's colour profile
-  may differ, and how fast it rolls is one constant (the radius it rolls by) in `spiral.js`.
+- **Speak replies** (4.18): under ⋯ by the box, and in Settings. It is off whenever the page
+  opens, so tick it each time you want vesper to answer aloud when you talk to it. If you would
+  rather it stayed as you left it in this browser, say so: it is a small change, and yours to
+  make, because replies said aloud can be heard by anyone in the room.
+- **The orb on your own screen** (4.16, 4.17): the page's microphone button and the larger orb while
+  you talk; the corner (`vesper ui`; `vesper ui --no-pill` goes without) and `vesper voice`'s pill.
+  Everything was photographed in headless Chrome and on this desktop. Your display, your eyes and
+  your battery are the judges: the corner draws 10 frames a second while it moves, which measured
+  about 2% of a core on battery.
+- **The page on your phone** (4.14): the menu as a sheet, a view filling the screen, the
+  keyboard's room. Measured in emulation only; your phone is the test.
 - **Approving a trigger's proposal from the page** is deferred (4.7). If a trigger is ever
   promoted to CONFIRM and approving from the page is wanted, say so: it means one shared approve
   function that `vesper triggers approve` and the page both call.
+- **Merging `ui-upgrade`**: its pull request against `main` is yours to merge. A merged pull
+  request reaches `vesper ui` only after `git pull` in the main folder and a restart of the page.
 
 ## 7. What comes next
 
-Nothing is left of the owner's requests on this branch (`ui-frontend`'s six deliverables and
-`ui-polish`'s three refinements). Open, in order of value:
+The owner's requests on `ui-upgrade` are built: one menu with the palette and Settings, the page
+on a phone, the orb after the owner's picture on the page, in the corner and in `vesper voice`'s
+pill, push-to-talk from the phone, and Speak replies back by the box. Open, in order of value:
 
-1. **The owner's own session with the page**: real voice through their microphone (6), the
-   corner pill over their own applications, the redrawn sky on their own display; the browser
-   readout under "vesper" gives the frame rate on their machine, which a headless measurement
-   can only bound.
-2. **The pull request for the redrawn sky and the 3D roll** (6): the one step left between
-   `ui-polish` and `main`.
-3. **The sky's cost in a real window**: every figure is headless (4.3, 4.11); a real window
-   composites differently. Measure with the page's own readout if it matters.
-4. **Approve from the page** (6), if a trigger is promoted to CONFIRM.
+1. **The owner's own session**: push-to-talk from their phone (a held press on iOS especially),
+   the page's layout on their phone, the orb on their screen, replies spoken in their room.
+2. **Merging the pull request** (6).
+3. **A real phone's numbers**: push-to-talk over a real tailnet (every figure here went through a
+   stand-in for `tailscale serve` on this laptop), and the light sky's and the orb's cost on the
+   phone itself.
+4. **Speak replies remembered per browser** (6), if the owner wants it.
+5. **Approve from the page** (6), if a trigger is promoted to CONFIRM.
 
 ## 8. Start a new session from this file
 
 Paste this to begin:
 
-> You are continuing vesper's local web front end, branch `ui-polish` of the vesper
+> You are continuing vesper's local web front end, branch `ui-upgrade` of the vesper
 > repository on the owner's laptop (GitHub `eswaroy/vesper`; `ui-frontend` holds the first six
-> deliverables, `ui-polish` the refinements from 2026-10-08). Read `CLAUDE.md` in full, load
-> `vesper-guardrails`, then read `documents/ui-frontend-decision.md` and
-> `documents/ui-frontend-state-of-the-build.md` (this file) before touching anything.
+> deliverables, `ui-polish` the 2026-10-08 refinements, `ui-upgrade` the 2026-10-19 menu, phone
+> layout, orb and push-to-talk). Read `CLAUDE.md` in full, load `vesper-guardrails`, then read
+> `documents/ui-frontend-decision.md` and `documents/ui-frontend-state-of-the-build.md` (this
+> file) before touching anything.
 > **PowerShell behaviour must not change**: re-run the parity check of section 2 on a fresh
-> scratch home after every commit, and never edit `cli/main.py`'s dispatch, `cli/shell.py`,
-> `cli/overlay.py` or `cli/indicator.py`'s `Indicator` (the voice pill) without asking the
-> owner. The page is 127.0.0.1 only; never bind elsewhere,
-> never make enabling a trigger easier than typing it, never add a "remember this
-> confirmation", never use the browser's speech APIs. Commit only as
-> `eswaroy <rangaeswar890@gmail.com>`, explicit paths, no Co-Authored-By, never the owner's four
-> untracked items. Tests of the page: `tests/test_ui_*.py`; a browser check is headless Chrome
-> with a throwaway profile, driven through the DevTools protocol, against a scratch home.
+> scratch home after every commit. Never edit `cli/main.py`'s dispatch, `cli/shell.py`,
+> `cli/overlay.py` or `cli/indicator.py`'s `Indicator` without asking the owner (they said yes
+> once, on 2026-10-19, for the orb).
+> The page is 127.0.0.1 only; never bind elsewhere. The phone reaches it only through the owner's
+> own `tailscale serve`. Never make anything that loosens safety easier than typing it at a
+> terminal: enabling or promoting a trigger, remote access, the phone's microphone, the owner
+> check, Google sign-in. Never add a "remember this confirmation". Never use the browser's speech
+> recognition or synthesis.
+> Commit only as `eswaroy <rangaeswar890@gmail.com>`, with explicit paths, each commit ending with
+> the `Co-Authored-By:` trailer of the model doing the work. Never stage the owner's five untracked
+> items: `capabilities_improvements.txt`, `cap's and their (commands)`, `run.txt`, `commands.txt`
+> and `wakeupword/`.
+> Tests of the page are `tests/test_ui_*.py`, `tests/test_remote.py` and `tests/test_orbart.py`.
+> A browser check is headless Chrome with a throwaway profile, driven through the DevTools
+> protocol, against a scratch home; the phone goes through a stand-in for `tailscale serve`
+> (4.15). The corner's checks show a window on the real desktop (4.17).
 > Check every date against `date`.
