@@ -487,6 +487,10 @@ class Microphone:
         from vesper.core.voice import FRAME_SAMPLES, SAMPLE_RATE
 
         self.echo = echo
+        # The orb in vesper voice's pill (2026-10-19, decision 15): how loud each block is, one
+        # number handed on (cli/indicator.Indicator.set_level); set once the pill exists.
+        self.on_level: Any = None
+        self.level_of: Any = None
         self._blocks: queue.Queue[Any] = queue.Queue(maxsize=200)  # 16 s; older blocks drop
         self._stopped = threading.Event()
         self._stream = sounddevice.InputStream(
@@ -501,6 +505,9 @@ class Microphone:
                 block = self.echo.process(block)
             except Exception:  # noqa: BLE001 - the canceller failing must never lose the sound
                 self.echo = None
+        if self.on_level is not None and self.level_of is not None:
+            with contextlib.suppress(Exception):  # the orb never costs a block of sound
+                self.on_level(self.level_of(block))
         with contextlib.suppress(queue.Full):  # fell behind: a dropped block, never a stored one
             self._blocks.put_nowait(block)
 
@@ -839,6 +846,10 @@ def _converse(args: argparse.Namespace) -> int:
         from vesper.cli.indicator import Indicator
 
         indicator = Indicator()  # on the main thread, which runs its window below
+        if getattr(indicator, "orb", None) is not None:  # the orb's dots move with the voice
+            from vesper.api.voice import level_of
+
+            microphone.level_of, microphone.on_level = level_of, indicator.set_level
 
     from vesper.capabilities.actions import desktop
 
