@@ -333,8 +333,8 @@ def test_the_switch_listens_for_the_wake_word_and_hey_vesper_wakes_it(page):
     assert app.voice.feed(QUIET.tobytes()[: 2 * FRAME_SAMPLES * 2])[0] == 200  # live, asleep
     scorer.saying = True
     say(app, "hey vesper")
-    scorer.saying = False
     event, _ = until(events, "voice")
+    scorer.saying = False  # only now: the conversation scores the posted frames on its own thread
     assert event["state"] == "listening"
     said, _ = until(events, "said")
     assert said["text"] == "Yes?" and scorer.resets >= 1
@@ -360,8 +360,8 @@ def test_a_wake_that_did_not_happen_is_shown_in_numbers_never_the_words(page):
     standby(app, events, FakeTranscriber(("Hey there, how are you", 0.9)), scorer)
     scorer.saying = True
     say(app, "hey there")
-    scorer.saying = False
     event, _ = until(events, "wake_miss")
+    scorer.saying = False  # only now: cleared earlier, the frames could be scored after it
     assert event == {"type": "wake_miss", "why": "words", "score": 0.9}
     assert app.voice.state == "standby" and not app.voice.microphone.closed
 
@@ -402,8 +402,8 @@ def test_going_to_sleep_goes_back_to_the_wake_word_and_the_microphone_stays_live
     standby(app, events, FakeTranscriber(("Hey Vesper.", 0.95), ("go to sleep", 0.95)), scorer)
     scorer.saying = True
     say(app, "hey vesper")
-    scorer.saying = False
     event, _ = until(events, "voice")
+    scorer.saying = False  # only now, and before the next words are said
     assert event["state"] == "listening"
     say(app, "go to sleep")
     event, _ = until(events, "voice")
