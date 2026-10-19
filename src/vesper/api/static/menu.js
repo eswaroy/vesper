@@ -181,6 +181,22 @@ function openMenu() {
     close.setAttribute("aria-label", "Close the menu");
     close.append(icon("x"));
     add(box, el("div", "handle"), add(el("div", "head"), add(el("label", "search"), icon("search"), search), close));
+    // On a phone the model picker lives here, not in the box: the same choice (app.js setModel).
+    const picker = el("select");
+    picker.id = "menu-model";
+    picker.setAttribute("aria-label", "Which model answers");
+    const fill = () => {
+      picker.replaceChildren(...[...$("model").options].map((option) => option.cloneNode(true)));
+      picker.value = $("model").value;
+      picker.classList.toggle("picked", picker.value !== "automatic");
+    };
+    fill();
+    picker.addEventListener("change", () => {
+      setModel(picker.value, true);
+      picker.classList.toggle("picked", picker.value !== "automatic");
+    });
+    add(box, add(el("label", "pick"), el("span", null, "Which model answers"), picker));
+    loadModels().then(fill);
   } else {
     const find = add(button("", "find", openPalette, "Ctrl+K from anywhere on the page"), icon("search"),
       el("span", null, "Search views and commands"), el("kbd", null, "Ctrl K"));
@@ -327,6 +343,9 @@ function wireMenu() {
   $("palette-input").addEventListener("input", () => { PALETTE.sel = 0; renderPalette(); });
   $("palette-input").addEventListener("keydown", paletteKeys);
   $("settings-close").addEventListener("click", closeDrawer);
+  $("settings-back").addEventListener("click", () => { closeDrawer(); openMenu(); });
+  // a view's table becomes cards on a phone: label each cell as the view renders (views.js)
+  new MutationObserver(() => labelTables($("drawer"))).observe($("drawer"), { childList: true, subtree: true });
   // Escape closes the palette, else the menu, before anything else hears it (a question excepted:
   // Escape is always its safe answer, app.js).
   document.addEventListener("keydown", (event) => {

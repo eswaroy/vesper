@@ -610,6 +610,89 @@ button.link[aria-pressed="true"] { color: var(--ink); text-decoration: underline
   .status { display: none; }
 }
 
+/* ---------------------------------------------------------------- the page on a phone (2026-10-19)
+   The page reaches under a phone's notch and home bar (viewport-fit=cover, index.html), and its
+   own bar, box and sheets keep clear of them; the box rides above the on-screen keyboard (--kb,
+   app.js wireKeyboard). At 640 px or less, or with a finger: every target at least 44 px, a view
+   fills the screen with the menu one tap back, a wide table becomes cards, the model picker moves
+   into the menu, and a question is a sheet from the bottom with its safe answer last, nearest the
+   thumb. */
+.bar {
+  padding-top: max(12px, env(safe-area-inset-top, 0px));
+  padding-left: max(20px, env(safe-area-inset-left, 0px));
+  padding-right: max(20px, env(safe-area-inset-right, 0px));
+}
+
+#transcript {
+  top: calc(48px + env(safe-area-inset-top, 0px));
+  bottom: calc(150px + var(--kb, 0px) + env(safe-area-inset-bottom, 0px));
+}
+
+#prompt { bottom: calc(22px + var(--kb, 0px) + env(safe-area-inset-bottom, 0px)); }
+#sky { height: 100vh; height: 100dvh; }
+.drawer .back { display: none; }
+.menu .pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 6px; padding: 0 4px; font-size: 13px; color: var(--muted); }
+.menu .pick select { height: 44px; max-width: 62%; padding: 0 10px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: 15px; }
+.menu .pick select.picked { color: var(--warm); border-color: rgba(255, 194, 122, 0.55); }
+.menu .pick option { background: #11131a; color: var(--ink); }
+
 @media (max-width: 640px), (pointer: coarse) {
   .menu-button { width: 44px; height: 44px; }
+  .box { gap: 6px; padding: 8px; }
+  .box button { width: 44px; height: 44px; border-radius: 12px; }
+  .box textarea { min-height: 44px; }
+  .box select.model { display: none; } /* the picker is in the menu on a phone */
+  .options { gap: 0 14px; }
+  .options label { min-height: 44px; align-items: center; }
+  .options input[type="checkbox"] { width: 20px; height: 20px; }
+  .options input[type="text"] { min-height: 44px; font-size: 16px; }
+  .toasts { left: 12px; right: 12px; width: auto; top: calc(60px + env(safe-area-inset-top, 0px)); }
+
+  /* a view fills the screen, with the menu one tap back */
+  .drawer {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    border: 0;
+    border-radius: 0;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    animation: rise 0.22s ease-out;
+  }
+
+  .drawer header { gap: 4px; padding: 6px 8px; min-height: 56px; }
+  .drawer header h2 { flex: 1; }
+  .drawer .back { display: inline-flex; align-items: center; gap: 2px; height: 44px; padding: 0 10px 0 4px; border: 0; background: transparent; color: var(--cool); font: inherit; font-size: 16px; cursor: pointer; }
+  .drawer .close { width: 44px; height: 44px; }
+  .drawer-body { padding: 12px 16px 24px; }
+  .drawer button, button.copy, button.link, .toast button { min-height: 44px; padding-left: 12px; padding-right: 12px; }
+
+  /* a wide table becomes cards: each row a card, each cell labelled by its column (views.js) */
+  table.rows, table.rows tbody, table.rows tr, table.rows td { display: block; width: auto; }
+  table.rows tr:has(th) { display: none; }
+  table.rows tr { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.025); }
+  table.rows td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 0; border: 0; overflow-wrap: anywhere; }
+  table.rows td[data-label]::before { content: attr(data-label); color: var(--faint); flex: none; }
+  table.rows td:empty { display: none; }
+
+  /* a question: a sheet from the bottom, its answers full width, the safe one last */
+  .sheet {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    max-height: 88vh;
+    max-height: 88dvh;
+    transform: none;
+    border-width: 1px 0 0;
+    border-radius: 22px 22px 0 0;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+    animation: rise 0.22s ease-out;
+  }
+
+  .sheet .buttons { flex-direction: column; align-items: stretch; }
+  .sheet .buttons button { min-height: 52px; font-size: 16px; }
+  .sheet .buttons .safe { order: 99; }
 }
