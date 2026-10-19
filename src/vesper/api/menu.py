@@ -1,0 +1,302 @@
+"""The page's menu and its Settings view (2026-10-19, decision 14 of
+documents/ui-frontend-decision.md).
+
+``lines``: one line of live state for each view the menu lists ("1 running", "3 open · 2 due
+today", "signed in · 5 days left"), read when the menu opens, never polled. ``settings_rows``: the
+state of everything the owner types at a terminal (a voice, the owner check, alerts, remote
+access...), each with the command that changes it; the page shows them and never changes one.
+
+Everything is read from each subsystem's own reader, never by parsing its file here, on the
+server's thread (so the menu answers while a request waits at the gate), and nothing here writes.
+**Two views never feed a line**: the briefing, because reading it marks it as given, and the wish
+list, because it shows the owner's own words. A line that cannot be read is left out, and a
+setting that cannot be read says so: the menu still opens, and nothing is guessed.
+"""
+
+import time
+from collections.abc import Callable
+from datetime import datetime
+from typing import Any
+
+Line = dict[str, str]
+
+
+def lines(app: Any, *, phone: bool = False) -> dict[str, Line]:
+    """{view: {"text", "tone"}} for each view with something to say now. ``phone``: the call
+    came from the paired phone, which is not shown the laptop's pairing state."""
+    readers: dict[str, Callable[[Any], Line | None]] = {
+        "briefing": _briefing, "reminders": _reminders, "jobs": _jobs, "undo": _undo,
+        "triggers": _triggers, "google": _google, "models": _models,
+    }  # fmt: skip
+    if not phone:
+        readers["phone"] = _phone  # pairing phones is the laptop's (api/remote.LAPTOP_ONLY)
+    found: dict[str, Line] = {}
+    for name, read in readers.items():
+        try:
+            line = read(app)
+        except Exception:  # noqa: BLE001 - a line not read is left out; the menu still opens
+            line = None
+        if line:
+            found[name] = line
+    return found
+
+
+def _line(text: str, tone: str = "") -> Line:
+    return {"text": text, "tone": tone}
+
+
+def _plural(count: int, noun: str) -> str:
+    return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
+def when(stamp: float, now: float | None = None) -> str:
+    """A past moment as a person says it: "08:10", "yesterday 21:05", "Tue 13 Oct"."""
+    today = datetime.fromtimestamp(now if now is not None else time.time()).date()
+    then = datetime.fromtimestamp(stamp)
+    if then.date() == today:
+        return then.strftime("%H:%M")
+    if (today - then.date()).days == 1:
+        return "yesterday " + then.strftime("%H:%M")
+    return then.strftime("%a %d %b")
+
+
+# ------------------------------------------------------------------ the views' lines
+def _briefing(app: Any) -> Line:
+    from vesper.cli import briefing as briefing_cli
+
+    last = briefing_cli.last_briefing()  # when it was given; reading the briefing would mark it
+    return _line(f"last given {when(last)}" if last else "not given yet")
+
+
+def _reminders(app: Any) -> Line:
+    from vesper.cli import reminders as reminders_cli
+    from vesper.core.morning import reminders_today
+
+    store = reminders_cli.open_reminders()
+    if store is None:
+        return _line("none kept")
+    with store:
+        kept = store.all("open")
+        due, overdue = reminders_today(store, datetime.now())
+    if not kept:
+        return _line("nothing open")
+    parts = [f"{len(kept)} open"]
+    if due:
+        parts.append(f"{len(due)} due today")
+    if overdue:
+        parts.append(f"{overdue} overdue")
+    return _line(" · ".join(parts), "warn" if due or overdue else "")
+
+
+def _jobs(app: Any) -> Line:
+    active = app.runner.session.jobs.recent(limit=50, active_only=True)
+    running = sum(1 for job in active if str(job.state).lower() == "running")
+    waiting = len(active) - running
+    if not active:
+        return _line("nothing running")
+    parts = [f"{running} running"] if running else []
+    if waiting:
+        parts.append(f"{waiting} waiting")
+    return _line(" · ".join(parts), "cool")
+
+
+def _undo(app: Any) -> Line:
+    from vesper.cli.undo import LIST_LIMIT
+    from vesper.safety.undo import UndoJournal
+
+    # A connection of its own, for this read: the session's journal stays on its thread.
+    with UndoJournal(app.runner.session.journal.directory) as journal:
+        count = len(journal.undoable(limit=LIST_LIMIT))
+    if not count:
+        return _line("nothing to put back")
+    return _line(f"{count}{'+' if count >= LIST_LIMIT else ''} can be put back")
+
+
+def _triggers(app: Any) -> Line:
+    from vesper.triggers.listing import rows
+    from vesper.triggers.spec import load_triggers
+    from vesper.triggers.store import TriggerStore
+
+    store = TriggerStore()
+    if store.paused():
+        return _line("paused: nothing fires", "warn")
+    specs, _ = load_triggers()
+    built = [row for row in rows(specs, store) if row["state"] != "planned"]
+    on = sum(1 for row in built if row["state"] == "enabled")
+    return _line(f"{on} of {len(built)} on" if on else f"all {len(built)} off")
+
+
+def _google(app: Any) -> Line:
+    from vesper.capabilities.tools import google
+    from vesper.cli import secrets as secrets_cli
+
+    vault = app.runner.session.vault or secrets_cli.vault_factory()
+    found = google.status(vault)  # names only, never a value, and no network
+    if not found["signed_in"]:
+        return _line("not signed in")
+    if not found["signed_in_at"]:
+        return _line("signed in")
+    left = found["signed_in_at"] + google.TESTING_DAYS * 86_400 - time.time()
+    if left <= 0:
+        return _line("its week is over: sign in again", "warn")
+    days = int(left // 86_400)
+    if days == 0:
+        return _line("signed in · ends today", "warn")
+    return _line(f"signed in · {_plural(days, 'day')} left", "warn" if days == 1 else "")
+
+
+def _models(app: Any) -> Line:
+    from vesper.core import network
+    from vesper.core.model_registry import selectable
+
+    vault = app.runner.session.vault
+    has = vault.has if vault is not None else (lambda _name: False)
+    offline = network.offline_now()
+    choices = selectable(has_secret=has, offline=offline)
+    ready = sum(1 for choice in choices if choice["available"])
+    text = f"{ready} of {len(choices)} can answer" + (" · offline" if offline else "")
+    return _line(text, "warn" if ready == 0 else "")
+
+
+def _phone(app: Any) -> Line:
+    from vesper.api import remote
+
+    if not remote.described()["on"]:
+        return _line("remote access off")
+    return _line(f"on · {_plural(app.pairing.phones, 'phone')} paired", "good")
+
+
+# ------------------------------------------------------------------ Settings
+Row = tuple[str, bool | None, str]  # (its state in words, on, the command that changes it)
+
+
+def settings_rows(*, phone: bool = False) -> list[dict[str, Any]]:
+    """Each setting typed at a terminal: {name, state, on, command}. The page shows the command
+    to copy; it never runs one. ``phone`` is where the call came from (the rows are the same)."""
+    rows: list[dict[str, Any]] = []
+    for name, read in SETTINGS:
+        try:
+            state, on, command = read()
+        except Exception as error:  # noqa: BLE001 - said in its row, never guessed
+            state, on, command = f"could not be read ({type(error).__name__})", None, ""
+        rows.append({"name": name, "state": state, "on": on, "command": command})
+    return rows
+
+
+def _voice() -> Row:
+    from vesper.core import voices
+
+    chosen = voices.chosen()
+    words = "Windows' own voice (the default)" if chosen == voices.DEFAULT else chosen
+    return words, None, "vesper voice speaker NAME"
+
+
+def _owner() -> Row:
+    from vesper.core import speaker_id
+
+    voiceprint = speaker_id.load(key=speaker_id.store_key())
+    if voiceprint is None:
+        return (
+            "off: not enrolled, so any voice saying vesper wakes it",
+            False,
+            "vesper voice enroll",
+        )
+    if voiceprint.wake_check:
+        return "on: only your voice wakes vesper", True, "vesper voice owner off"
+    return "off: your voiceprint is kept", False, "vesper voice owner on"
+
+
+def _interrupt() -> Row:
+    from vesper.core import voice
+
+    on = voice.load_settings().get("interrupt") is True
+    return ("on" if on else "off"), on, f"vesper voice interrupt {'off' if on else 'on'}"
+
+
+def _morning() -> Row:
+    from vesper.core import alarms
+
+    found = alarms.read_morning()
+    if found["enabled"]:
+        return f"on, at {found['at']}", True, "vesper briefing morning off"
+    return "off", False, f"vesper briefing morning {found['at']}"
+
+
+def _calendar_alerts() -> Row:
+    from vesper.core import alarms
+
+    found = alarms.read_calendar_alerts()
+    if found["enabled"]:
+        spoken = ", said aloud" if found["voice"] else ", shown only"
+        return f"on, {found['before']} minutes before{spoken}", True, "vesper google alerts off"
+    return "off", False, "vesper google alerts on"
+
+
+def _switched(found: dict[str, bool], command: str) -> Row:
+    """An alert switch kept as {enabled, voice}."""
+    if found["enabled"]:
+        return ("on, said aloud" if found["voice"] else "on, shown only"), True, f"{command} off"
+    return "off", False, f"{command} on"
+
+
+def _reminder_alerts() -> Row:
+    from vesper.core import alarms
+
+    return _switched(alarms.read_settings(), "vesper reminders alerts")
+
+
+def _kaggle_alerts() -> Row:
+    from vesper.core import alarms
+
+    return _switched(alarms.read_kaggle_alerts(), "vesper kaggle alerts")
+
+
+def _github_alerts() -> Row:
+    from vesper.core import alarms
+
+    return _switched(alarms.read_github_alerts(), "vesper github alerts")
+
+
+def _memory() -> Row:
+    from vesper.memory import conversation_memory as memory
+
+    found = memory.read_settings()
+    if not found.enabled:
+        return "off", False, "vesper memory context on"
+    earlier = {"hosted": "hosted models may see what they answered then",
+               "local": "the local model only", "off": "off"}[found.earlier]  # fmt: skip
+    return (f"on: the last {found.turns} turns, {found.sessions} earlier conversations "
+            f"({earlier})"), True, "vesper memory context off"  # fmt: skip
+
+
+def _ocr() -> Row:
+    from vesper.core import ocr
+
+    engine = ocr.enabled()
+    if engine:
+        return f"on ({engine})", True, "vesper ocr disable"
+    return "off", False, "vesper ocr enable windows"
+
+
+def _remote() -> Row:
+    from vesper.api import remote
+
+    state = remote.described()
+    if state["on"]:
+        return f"on, for {state['host']}", True, "vesper remote off"
+    return "off: this page answers this laptop only", False, "vesper remote on"
+
+
+SETTINGS: tuple[tuple[str, Callable[[], Row]], ...] = (
+    ("Speaking voice", _voice),
+    ("Only your voice wakes vesper", _owner),
+    ("Interrupting vesper mid-sentence", _interrupt),
+    ("Morning briefing, spoken", _morning),
+    ("Google Calendar alerts", _calendar_alerts),
+    ("Reminder alerts", _reminder_alerts),
+    ("Kaggle run alerts", _kaggle_alerts),
+    ("GitHub CI alerts", _github_alerts),
+    ("Conversation memory", _memory),
+    ("Reading the screen when no control is named (OCR)", _ocr),
+    ("Your phone (remote access)", _remote),
+)

@@ -30,8 +30,8 @@ and push-to-talk from the phone (decisions 13-15 of the record). Sections 4.13 o
 | ui-polish 4.1. The sky redrawn to the owner's reference picture; its arms no longer wind up | done | `05a3fbd` |
 | ui-polish 4.4. The sky as a 3D object: it rolls with the conversation; fewer fat stars; a drifting background | done | (this commit) |
 | On `main` | PR #32 holds `ui-polish` up to `a1a0fb3`; 4.1 and after wait for a pull request | - |
-| **ui-upgrade** U0. The owner's answers and decisions 13-15, before any code | done | (this commit) |
-| ui-upgrade U1. One menu, the Ctrl K palette, Settings | next | - |
+| **ui-upgrade** U0. The owner's answers and decisions 13-15, before any code | done | `cc10723` |
+| ui-upgrade U1. One menu, the Ctrl K palette, Settings | done | (this commit) |
 | ui-upgrade U2. The page on a phone | - | - |
 | ui-upgrade U3. The orb on the page (the owner's version of their picture) | waits for the owner's pick | - |
 | ui-upgrade U4. The orb in the corner pill and in `vesper voice`'s pill | waits for the owner's pick | - |
@@ -630,6 +630,94 @@ change from AC to battery is not counted). Points: 6,338 (were 5,934).
 shimmer and drift are the same lines of the shader; photographed at 4, 60 and 300 s, the arms
 are intact and only turned, while the clouds have drifted on.
 
+### 4.13 One menu, the Ctrl K palette and Settings (ui-upgrade U1)
+
+Decision 14 in the record, after the owner's answers of 2026-10-19 (the mockups and the five
+questions: decisions 13-15's preamble). Measured first: in today's bar at 390 px, **4 of the
+phone's 10 view buttons fitted**; the row never wrapped and the bar could not scroll.
+
+- **The bar**: the name, the connection dot, the status line and **one menu button**
+  (`#menu-button`, `aria-haspopup="dialog"`, `aria-expanded`, Ctrl+K in its title). `nav#tools`
+  and `wireTools` are gone.
+- **The menu** (`static/menu.js`, new; loaded after `views.js`): built from `VIEWS` through
+  `shownViews()` (views.js; the phone still skips what is the laptop's), in groups (Today, Activity,
+  Automation, Accounts & devices, Insight, then Settings and Help side by side); a view no group
+  names goes with the last group. Each row: an inline SVG icon (a sprite in `index.html`, cloned
+  through a `<template>`, so no script names a namespace address), the title and one line of live
+  state. On a laptop a popover under the button, the first row focused, arrows to move, Escape back
+  to the button; at 640 px or less, or a coarse pointer, a sheet from the bottom (`.menu.as-sheet`)
+  with a 48 px search field that filters the rows and the colon commands, rows 52 px.
+- **The lines** (`GET /api/menu`, `api/menu.py`, new): read when the menu or the palette opens,
+  never polled, each from its subsystem's own reader, on the server's thread, writing nothing:
+  jobs (`JobStore.recent(active_only=True)`), reminders (`morning.reminders_today`), undo (an
+  `UndoJournal` opened for the read: "safe to open on every request"; the session's stays on its
+  thread), triggers (the kill switch first), Google (`google.status`: names only, no network;
+  days left of the Testing client's week), models (`model_registry.selectable`), the phone
+  (`remote.described`, laptop only), the briefing (**when it was last given**, never the briefing
+  itself: reading it marks it as given). The wish list never feeds a line (it shows the owner's
+  words). A line that cannot be read is left out; the menu still opens.
+- **The palette** (Ctrl+K, ⌘K): a dialog with a combobox and a listbox
+  (`aria-activedescendant`), the views and the colon commands (`:undo`, `:undo list`, `:why`,
+  `:good`, `:bad`, `:ask …`, `:compare …`, `:reminders all`, `:drafts`), filtered by title, then
+  line, then letters in order; Enter opens (a command needing a question goes into the box to
+  finish), Tab stays in it, Escape closes it and gives the keyboard back to where it was. A
+  capturing listener closes the palette, then the menu, before anything else hears Escape; a
+  question's Escape stays its safe answer, and **a question arriving closes both**.
+- **Settings** (`#settings`, a second drawer panel; `VIEWS.settings`, `:settings`): Speak replies
+  and Listen for "vesper" moved here from ⋯ (the owner's answer; ids, wording and wiring
+  unchanged, so `voice.js` is untouched; disabled with the reason when voice cannot run here;
+  hidden on the phone, they are the laptop's), and **what is typed at a terminal**
+  (`GET /api/settings`): the speaking voice, the owner check, interrupting, the morning briefing,
+  calendar, reminder, Kaggle and GitHub alerts, conversation memory, OCR and remote access, each
+  with its state and its command to copy, each from its own reader (`voices.chosen`,
+  `speaker_id.load`, `alarms.read_*`, `conversation_memory.read_settings`, `ocr.enabled`,
+  `remote.described`). A setting that cannot be read says so. **There is no call that changes
+  one** (tested from the sources and the server's POST routes).
+- ⋯ keeps this request's switches (dry run, fresh, offline, copy into) and says where the voice
+  switches went.
+
+**Tests** (`tests/test_ui_views.py` +16, `tests/test_remote.py` +1): the bar's one button and its
+ARIA; every view in `VIEWS` has an icon and every grouped name is a view; the menu is built from
+`shownViews()`; the palette's roles, Tab and Escape; the switches in Settings and not under ⋯;
+no call changes a setting; each line from its own store (a running and a waiting job, three
+reminders, a journalled folder); the briefing never marked as given; the kill switch's line; a
+line that cannot be read left out; no pairing line for the phone; the menu and Settings answering
+while a request waits at the gate; each setting's state and command; a setting that cannot be
+read; the menu's sheet is not the question's (below); over the real socket, the phone's menu has
+no Phone line, Settings reads from the phone and there is no POST for it.
+
+**Measured** (the real `vesper ui` on a scratch home, a client on 127.0.0.1, 40 calls each after a
+warm-up, **on AC**): `GET /api/menu` p50 37.6 ms, p95 56.8 ms; `GET /api/settings` p50 15.7 ms,
+p95 31.4 ms. Both are read when the menu or Settings opens, nothing more.
+
+**In a browser** (headless Chrome through its DevTools protocol, a throwaway profile, the real
+`vesper ui` on a scratch home, real mouse clicks or touch taps): at 1440 × 900, 1024 × 768
+(popover), 390 × 844, 360 × 780 and 844 × 390 (emulated phones, coarse pointer: the sheet), no
+sideways scroll, the menu and every view's panel inside the viewport, all 12 views opened from
+the menu, the menu's touch targets 44 px or more on the phones, Escape returning the keyboard to
+the menu button, Ctrl+K taking the keyboard, "jobs" first for "jobs", Tab kept in the palette,
+Escape back to the box, Enter opening the first match; **206 requests, every one to 127.0.0.1;
+no JavaScript exception**.
+
+**Found in the browser, not by any unit test**: the phone's sheet first took the class `sheet`,
+which is the question sheet's: its centring transform pushed the menu half its width off the
+screen once the opening animation ended. Renamed `as-sheet`, with a test.
+
+**Found on the way, fixed in its own commit (`a7d9c6e`, tests only)**: three wake-word tests in
+`tests/test_ui_voice.py` posted a phrase's audio at once and cleared the stand-in scorer's
+"saying" flag on the next line, while the conversation scores those frames on its own thread;
+when that thread was slower, no wake sound was heard and the idle microphone closed 15 s later.
+It failed twice on 2026-10-19 (a cold single run; this deliverable's first full run on AC, which
+otherwise passed: **5,118 passed, 1 failed, 5 skipped**) and had passed on battery. The flag is now
+cleared after the event that proves the frames were scored: the file passed 5 runs of 5 under
+three busy cores. No voice code changed.
+
+**Numbers at commit** (on AC): `ruff` clean; `vesper capabilities check` 120 specs valid; `vesper
+eval` identical to the branch's baseline line for line apart from latency (golden v54, 649
+entries, routing 94.5%, false dispatch 0.0%, 0 wrong); **the PowerShell parity check identical to
+its baseline** (rebuilt from section 2's list for this branch; two runs of the unchanged tree
+matched exactly first).
+
 ## 5. Mistakes and the guard each now has
 
 - **The first sky's arms wound into a disc within half a minute**, and nobody saw it: deliverable
@@ -680,6 +768,11 @@ are intact and only turned, while the clouds have drifted on.
 - **A shared class name broke the header** (`.bar` for both the header and a progress bar),
   found only by looking at the page in a browser, not by any unit test. Guard: the end-to-end
   browser run (section 4.4) is part of each page deliverable's check.
+- **It happened again with the menu (2026-10-19)**: the phone's menu sheet took the class
+  `sheet`, the question sheet's, and inherited its centring transform, half its width off a
+  phone's screen. Found by the browser check measuring the menu inside the viewport at 390 px.
+  Guard: renamed `as-sheet`, a test that keeps the menu off `sheet`, and a new name is grepped in
+  `style.css` before it is used.
 
 ## 6. What only the owner can do
 
