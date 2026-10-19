@@ -25,6 +25,8 @@ class Voice:
 
 
 def test_speak_is_aloud_only_and_never_shown_again():
+    """The words are never shown twice; the page only hears, without them, when vesper starts
+    and stops speaking (the orb's gold, 2026-10-19: decision 15)."""
     published = []
     speaker = PageSpeaker(published.append, speaker_factory=Voice)
     speaker.speak("Not aloud: the switch is off.")
@@ -32,9 +34,11 @@ def test_speak_is_aloud_only_and_never_shown_again():
     speaker.aloud = True
     speaker.speak("A streamed sentence.")
     voice = Voice.made[-1]
-    assert published == [] and voice.said == ["A streamed sentence."]
+    bracket = [{"type": "speaking", "on": True}, {"type": "speaking", "on": False}]
+    assert published == bracket and voice.said == ["A streamed sentence."]
     speaker.say("On it.")
-    assert published == [{"type": "said", "text": "On it."}] and voice.said[-1] == "On it."
+    assert published[2:] == [{"type": "said", "text": "On it."}, *bracket]
+    assert voice.said[-1] == "On it."
 
 
 def test_a_heard_requests_answer_reaches_the_page_and_the_voice_piece_by_piece(

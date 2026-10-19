@@ -619,3 +619,81 @@ class SimpleClock:
 
     def __call__(self):
         return self.now
+
+
+# ------------------------------------------------------------------ what the orb moves with
+# Decision 15 (2026-10-19): one number from 0 to 1 at one decimal, at most ten a second, only
+# while a microphone listens or vesper speaks; never the sound.
+def test_a_level_is_one_number_from_nothing_to_close_speech():
+    from vesper.api.voice import level_of
+
+    tone = np.sin(np.arange(1600) * 2 * np.pi * 220 / 16_000)
+    assert level_of(np.zeros(1600, dtype="<i2")) == 0.0
+    assert level_of((tone * 16_000).astype("<i2")) == 1.0  # close speech: -9 dBFS
+    assert level_of((tone * 300).astype("<i2")) == 0.3  # a voice across the room: -44 dBFS
+    assert level_of((tone * 300 / 32768).astype(np.float32)) == 0.3  # vesper's player: floats
+    assert level_of(np.zeros(0, dtype=np.float32)) == 0.0
+
+
+def test_levels_are_content_free_and_at_most_ten_a_second():
+    from vesper.api.voice import Levels
+
+    clock, seen = SimpleClock(), []
+    levels = Levels(seen.append, clock=clock, dir="in")
+    loud = (np.sin(np.arange(1600) * 0.086) * 16_000).astype("<i2")
+    for _ in range(10):  # a post every 40 ms for 0.4 s: four may be said
+        levels.offer(loud)
+        clock.now += 0.04
+    assert seen == [{"type": "voice_level", "dir": "in", "level": 1.0}] * 4
+
+
+def test_the_laptops_microphone_gives_levels_only_while_it_listens(page):
+    app, events, _ = page
+    app.voice.microphone = PageMicrophone()
+    loud = (np.sin(np.arange(2560) * 0.086) * 16_000).astype("<i2").tobytes()
+    app.voice.state = "standby"  # spotting the wake word: nothing to show
+    assert app.voice.feed(loud)[0] == 200
+    app.voice.state = "listening"
+    assert app.voice.feed(loud)[0] == 200
+    seen = []
+    with contextlib.suppress(queue.Empty):
+        while True:
+            seen.append(events.get_nowait())
+    assert [e for e in seen if e["type"] == "voice_level"] == [
+        {"type": "voice_level", "dir": "in", "level": 1.0}
+    ]
+
+
+def test_vesper_speaking_is_shown_and_measured_only_in_a_voice_it_plays(monkeypatch):
+    from vesper.api.voice import PageSpeaker
+    from vesper.core import voices
+
+    seen = []
+    said = []
+    voice = type("Voice", (), {"say": said.append})()
+    speaker = PageSpeaker(seen.append, aloud=True, speaker_factory=lambda: voice)
+    speaker.speak("Done.")
+    assert said == ["Done."]
+    assert [e for e in seen if e["type"] == "speaking"] == [
+        {"type": "speaking", "on": True}, {"type": "speaking", "on": False}]  # fmt: skip
+    opened = []
+    monkeypatch.setattr(voices, "open_speaker", lambda **kw: opened.append(kw) or object())
+    monkeypatch.setattr(voices, "chosen", lambda: voices.DEFAULT)
+    PageSpeaker(seen.append)._open()  # Windows' own voice plays from its own process: no level
+    monkeypatch.setattr(voices, "chosen", lambda: "kokoro:af_heart")
+    measured = PageSpeaker(seen.append)
+    measured._open()
+    assert opened[0] == {"tap": None} and opened[1] == {"tap": measured.levels.offer}
+
+
+def test_a_press_gives_levels_marked_as_the_phones(phone):
+    app, events, _, press = phone
+    press(FakeTranscriber(("never mind", 0.9))).stop({"cancel": True})
+    seen = []
+    with contextlib.suppress(queue.Empty):
+        while True:
+            seen.append(events.get_nowait())
+    levels = [e for e in seen if e["type"] == "voice_level"]
+    assert levels and all(set(e) == {"type", "dir", "from", "level"} for e in levels)
+    # SPEECH is a tone at -18 dBFS: 0.9 on the scale
+    assert {e["from"] for e in levels} == {"phone"} and max(e["level"] for e in levels) == 0.9

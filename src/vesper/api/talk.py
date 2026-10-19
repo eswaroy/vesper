@@ -33,7 +33,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from vesper.api.voice import MAX_CHUNK, NoWakeWord, PageSpeaker
+from vesper.api.voice import MAX_CHUNK, Levels, NoWakeWord, PageSpeaker
 from vesper.core.conversation import Conversation
 
 MAX_PRESS_S = 30.0  # one press, at most (decision 13); the page stops itself at the same mark
@@ -85,6 +85,8 @@ class PhoneTalk:
         self._chat: PhoneConversation | None = None
         self._runner: Any = None
         self._speaking: Any = None
+        # The press's loudness for the orbs (decision 15), marked as the phone's: one number.
+        self.levels = Levels(app.hub.publish, clock=clock, dir="in", **{"from": "phone"})
 
     @property
     def live(self) -> bool:
@@ -143,10 +145,15 @@ class PhoneTalk:
             if self.state != "listening" or press is None:
                 return 409, {"error": "not listening", "state": self.state}
             room = MAX_PRESS_BYTES - len(press)
-            press += data[: max(0, min(room, len(data))) // 2 * 2]
+            taken = data[: max(0, min(room, len(data))) // 2 * 2]
+            press += taken
             self._fed = self._clock()
             full = len(press) >= MAX_PRESS_BYTES
             seconds = round(len(press) / 2 / SAMPLE_RATE, 2)
+        if taken:
+            import numpy as np
+
+            self.levels.offer(np.frombuffer(taken, dtype="<i2"))
         if full:  # thirty seconds: the press ends here and is heard, as a release would
             self.stop({})
             return 200, {"seconds": seconds, "full": True}

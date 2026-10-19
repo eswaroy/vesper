@@ -724,3 +724,47 @@ def test_a_phone_draws_a_lighter_sky_decided_as_the_page_loads():
     assert "const LIGHT =" in sky and "LIGHT_FRAME_MS = 1000 / 20" in sky
     assert "FRAME_MS = 1000 / 30" in sky  # the laptop's sky is unchanged
     assert "points(LIGHT ? COUNTS_LIGHT : COUNTS)" in sky
+
+
+# ------------------------------------------------------------------ the orb (2026-10-19)
+# Decision 15, the owner's pick: the galaxy glass with the four dots (static/orb.js).
+def test_the_microphone_button_is_the_orb_and_grows_while_talking():
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert "&#127908;" not in page and "\U0001f3a4" not in page  # the microphone character
+    button = _between(page, 'id="mic"', "</button>")
+    assert 'aria-label="Voice"' in button and button.endswith("hidden>")
+    assert '<div class="orb-big" id="orb-big" hidden aria-hidden="true"></div>' in page
+    scripts = [line.strip() for line in page.splitlines() if "<script src=" in line]
+    assert scripts[-2:] == ['<script src="/static/talk.js" defer></script>',
+                            '<script src="/static/orb.js" defer></script>']  # fmt: skip
+    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert "if (window.vesperOrb) window.vesperOrb.seen(event);" in _between(
+        app, "function dispatch(event)", "\n}")  # fmt: skip
+    orb = (STATIC / "orb.js").read_text(encoding="utf-8")
+    assert "ORB_PAGE.box = makeOrb(host, 38);" in orb and 'makeOrb($("orb-big"), 96)' in orb
+    assert '$("orb-big").hidden = now !== "listening" && now !== "speaking";' in orb
+
+
+def test_the_orb_has_every_state_of_decision_15_and_reads_them_from_the_page():
+    orb = (STATIC / "orb.js").read_text(encoding="utf-8")
+    looks = _between(orb, "const ORB_LOOK = {", "\n};")
+    for state in ("ready", "standby", "loading", "listening", "working", "speaking", "question",
+                  "failed"):  # fmt: skip
+        assert f"\n  {state}: {{" in looks, state
+    now = _between(orb, "function orbNow()", "\n}")
+    assert now.index('"question"') < now.index('"speaking"') < now.index('"listening"')
+    assert 'event.type === "voice_level"' in orb and 'event.type === "speaking"' in orb
+
+
+def test_the_orb_draws_only_while_it_moves_and_never_faster_than_the_sky():
+    orb = (STATIC / "orb.js").read_text(encoding="utf-8")
+    assert "const ORB_FRAME_MS = 1000 / 30;" in orb and "ORB_LIGHT_FRAME_MS = 1000 / 20;" in orb
+    assert "ORB_AWAY_MS = 1000 / 15;" in orb
+    frame = _between(orb, "function orbFrame(now)", "\n}")
+    assert "if (!moving.length || document.hidden) return;" in frame  # still: the loop stops
+    assert 'matchMedia("(prefers-reduced-motion: reduce)")' in orb
+    assert "!ORB_REDUCED && !ORB_LOOK[o.state].still" in orb  # reduced motion: colour only
+    assert 'document.addEventListener("visibilitychange", orbWake);' in orb
+    # Drawn once per size, then reused: the galaxy and the glass's inside.
+    assert "ORB_TEX.has(key)" in _between(orb, "function orbGalaxy(px)", "\n}")
+    assert "ORB_TEX.has(key)" in _between(orb, "function orbShell(px, detail)", "\n}")
