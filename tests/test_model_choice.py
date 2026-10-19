@@ -71,9 +71,11 @@ def test_a_provider_added_to_the_pins_appears_with_nothing_else_changed(monkeypa
 
 def test_a_pick_comes_only_from_the_page_and_names_a_known_model():
     # the page, typed or spoken into on the laptop, or typed into on the paired phone (2026-10-18)
-    assert {"ui", "ui_voice", "ui_remote"} == PICKABLE_ENTRY_POINTS
+    # or spoken into it with push-to-talk (2026-10-19)
+    assert {"ui", "ui_voice", "ui_remote", "ui_remote_voice"} == PICKABLE_ENTRY_POINTS
     assert pick("local-olmo2-1b", "ui_voice") is PROVIDERS["local-olmo2-1b"]
     assert pick("groq", "ui_remote") is PROVIDERS["groq"]
+    assert pick("groq", "ui_remote_voice") is PROVIDERS["groq"]
     for door in ("cli", "shell", "voice", "hotkey", "api", "trigger:x"):
         with pytest.raises(ValueError, match="web page only"):
             pick("gemini", door)

@@ -710,6 +710,24 @@ or by voice; the laptop's voice, wake word and spotting are untouched.
 the phone maker's speech service (Google's or Apple's, sometimes on the device), under their terms,
 outside vesper's guarantees: vesper only sees the typed words.
 
+**Built** (ui-upgrade U5, the same day; handover 4.15). The switch is `voice` in
+`data/remote/settings.json` (`remote.turn_voice`, `remote.voice_on`): `turn_on` writes it off,
+`turn_off` clears it, and `vesper remote voice on` refuses while remote access is off, away from a
+terminal, or without a yes. The phone's calls are `/api/talk/start`, `/audio`, `/stop` and
+`/control` (`api/talk.py`; the laptop is refused all but control). A press is one utterance held in
+memory: at most 30 s, under 0.25 s not heard, dropped unheard when the phone stops posting for 15 s.
+It is heard by the laptop's one faster-whisper (`PageVoice.transcriber`, shared) and handed to
+`Conversation.handle`, so acknowledgements, ratings of the phone's own requests, control phrases and
+"brief me" behave as they do elsewhere. Its tasks run on one worker whose steps are
+`ui_remote_voice` requests with the phone's own model pick. The surface is `PHONE_HEARD`
+(`phone_heard`): every dispatch is asked on the phone with the words heard, and what always asks is
+declined without asking (`not_by_voice`, the reason "ask it on the laptop"). One microphone at a
+time is one lock (`App.microphones`) around the laptop's and the phone's starts. Two choices were
+made while building. The phone keeps its browser's own echo cancellation, noise suppression and gain
+(its defaults: nothing here was tuned on a phone's raw sound, unlike the laptop's speech level). And
+what vesper says back to a press is shown on every page, never spoken on the laptop, because the
+owner is at the phone.
+
 ### 14. One menu instead of a row of buttons, a palette, and Settings
 
 - **The bar** keeps the name, the connection dot and the status line, and replaces the row of view

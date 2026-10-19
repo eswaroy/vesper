@@ -32,10 +32,10 @@ and push-to-talk from the phone (decisions 13-15 of the record). Sections 4.13 o
 | On `main` | PR #32 holds `ui-polish` up to `a1a0fb3`; 4.1 and after wait for a pull request | - |
 | **ui-upgrade** U0. The owner's answers and decisions 13-15, before any code | done | `cc10723` |
 | ui-upgrade U1. One menu, the Ctrl K palette, Settings (and `a7d9c6e`: a test race found on the way) | done | `9a6bcd9` |
-| ui-upgrade U2. The page on a phone | done | (this commit) |
+| ui-upgrade U2. The page on a phone | done | `f50618b` |
 | ui-upgrade U3. The orb on the page (the owner's version of their picture) | waits for the owner's pick | - |
 | ui-upgrade U4. The orb in the corner pill and in `vesper voice`'s pill | waits for the owner's pick | - |
-| ui-upgrade U5. Push-to-talk from the phone | - | - |
+| ui-upgrade U5. Push-to-talk from the phone (decision 13) | done | (this commit) |
 
 ## 2. Baseline, before any code (2026-10-04, on AC power, 74%)
 
@@ -772,6 +772,118 @@ clean, 556 files formatted; `vesper capabilities check` 120 specs valid; `vesper
 to the branch's baseline line for line apart from latency; **the PowerShell parity check identical
 to its baseline**.
 
+### 4.15 Push-to-talk from the paired phone (ui-upgrade U5)
+
+Decision 13, with the owner's yes of 2026-10-19 (the mockup's answers). Switching it on stays
+theirs. Its "Built" paragraph in the record lists the parts; here is how they behave.
+
+- **The switch**: `vesper remote voice on|off` (`cli/remote.py`). Typed at a terminal and asked
+  first. It is refused while remote access is off, and remote access switched off or on again
+  turns it off. `vesper remote` and Settings ("Push-to-talk from your phone", with the command to
+  copy) show it; the laptop's menu line adds "push-to-talk on". No call changes it.
+- **A press** (`api/talk.py`, new): the phone's own calls, `/api/talk/start`, `/audio`, `/stop`
+  and `/control`. The laptop is refused all but control; the phone is still refused
+  `/api/voice/`. The samples wait in memory until the press ends: at most 30 s (the page stops
+  itself there too), under 0.25 s not heard, dropped unheard when the phone stops posting for 15 s.
+  They are transcribed once by the laptop's one faster-whisper, now shared
+  (`PageVoice.transcriber`), and dropped. The words go to `Conversation.handle`: "okay" does
+  nothing, "good answer" rates the phone's own newest request, "wait", "cancel" and "what are you
+  doing" reach the phone's spoken tasks, "brief me" gives the day; anything else is a task.
+- **The task's steps** are `ui_remote_voice` requests (`App.run_heard(entry_point=, model=)`) with
+  the phone's own model pick, sent with the press. Each is put on the phone with the words heard
+  (`PHONE_HEARD`), and what always asks is declined without asking: "this always asks, and a
+  spoken request never runs it: ask it on the laptop". The row's `decision_detail.heard` is the
+  endpoint's numbers plus `push_to_talk` (its length is the press). The new entry point is in every
+  person list, `SURFACES`, the page's conversation family, the pickable doors and the server's.
+- **One microphone at a time**: one lock (`App.microphones`) around the laptop's button, its wake
+  switch and the phone's press. Each side is refused with the other named. That includes the
+  laptop listening for "vesper": the owner turns that switch off on the laptop first.
+- **The page** (`static/talk.js`, new, wired on the phone only: `else wireTalk()`). Tap, speak, tap,
+  or hold while speaking. The `AudioContext` is made inside the tap, before the first wait for the
+  laptop, and resumed again when the finger lifts (iOS starts sound only then). Capture uses the
+  shared worklet's 16 kHz blocks, posted in order every 160 ms, and the press's state shows in a
+  label floating above the box. The button is shown only while allowed, read again whenever the
+  page comes back into view, and a page that goes away mid-press cancels it. On the laptop the bar
+  says "your phone is listening" while a press is live. The task strip (`voice.js`) holds the
+  laptop's and the phone's spoken tasks, each with its own controls (the phone never the laptop's),
+  and heard and said lines name the other device. The phone is not offered "put these words in
+  the box": typed there, what always asks is declined too.
+
+**Tests** (17 new; the suite counts them):
+
+- `tests/test_remote.py` (+6): the switch is off until typed and off again with remote access;
+  `on` is typed at a terminal and asked first; only the paired phone presses, and only once
+  allowed; the laptop is refused all but control, and the phone the laptop's voice calls; the
+  menu line and the Settings row; one microphone at a time, both ways; a press heard on the laptop
+  and run as the phone's spoken request, over the real socket.
+- `tests/test_ui_voice.py` (+7, a real session):
+  - a press is heard, asked on the phone and run, its row `ui_remote_voice` / `phone_heard` /
+    `push_to_talk`, no socket opened, no audio file left;
+  - what always asks is never run ("ask it on the laptop");
+  - a cancelled or 125 ms press is never heard;
+  - the 30 s cap holds, and a phone gone quiet is dropped;
+  - "okay" makes no task, and "cancel" is answered to the phone;
+  - `talk.py` opens no file or socket (read by `ast`);
+  - `talk.js` posts only to `/api/talk/`, never uses the browser's speech or storage, shows only
+    while allowed, and starts the sound inside the tap.
+- `tests/test_surfaces.py`, `test_ui_entry_points.py` and `test_model_choice.py`: the new entry
+  point and surface in every table.
+
+**Live in a browser** (3 runs, all passed; **on battery, 53%: upper bounds**). The set-up:
+
+- the real `vesper ui` and pinned faster-whisper on a scratch home, with remote access and
+  push-to-talk switched on in that home only;
+- a stand-in for `tailscale serve` (HTTPS on 127.0.0.1:443 with a throwaway certificate, `Host`
+  kept, the identity headers set as `serve.go` does);
+- headless Chrome as the laptop, and as a 390 × 844 touch phone that maps the tailnet name to
+  127.0.0.1 (a secure context);
+- the phone's fake microphone playing SAPI saying "Extract the text from report.pdf." (4.8 s with
+  silence around it). Pairing as in decision 12; the phone's button is 44 × 44 px.
+
+What happened:
+
+| | Tap, speak, tap | Held while speaking |
+|---|---|---|
+| Listening after the press | 257-280 ms | 142-158 ms |
+| The button moved | no | no |
+| Label above the box | "Listening: tap to send" | "Listening: tap to send" |
+| Laptop's bar | "your phone is listening" | "your phone is listening" |
+| Laptop's own microphone | refused: one microphone at a time | refused: one microphone at a time |
+| Heard after the release | 1.4-1.5 s (the model loads on the first press) | 0.71-0.81 s |
+| What was heard | "Extract the text from report.pdf." | "Extract the text from report.pdf." |
+| The phone's answer | Go ahead: it ran | No: declined |
+| The row | `pdf.extract_text`, `ui_remote_voice`, `phone_heard`, approved | `ui_remote_voice`, `phone_heard`, rejected |
+
+Both rows carry `push_to_talk`, 4,720 ms, confidence 0.81-0.82. Each run made 58-60 audio posts.
+**Every phone request went to the tailnet name and none to `/api/voice/`; every laptop request went
+to 127.0.0.1.** There was no JavaScript exception (the laptop's two 409s were the check's own
+probes), and no audio file was left under the scratch home's data or work folders.
+
+The first spoken request on a fresh scratch home spent 7 s building the capability index
+(`6_resolution`, cached on the owner's machine), so its question came about 9 s after the
+release. The five-viewport check of 4.13-4.14 passed again: 272 requests, all to 127.0.0.1, no
+exception.
+
+**Not measured**: a real phone, meaning iOS's audio rules, a phone's microphone and its own
+processing, and a real tailnet's latency. The owner's phone is the test. A held press on iOS may
+capture nothing, if iOS starts the sound only when the finger lifts; the page then says "tap
+once, speak, then tap again".
+
+**Found in the browser, not by any unit test**:
+
+1. The press's state was first written into the hint under the box. Its line count changed, the
+   box rode up, and the second tap missed the button: that press ran to its 30 s cap. It is now a
+   label floating above the box, and the check asserts the button does not move.
+2. The phone's page posted the model pick to `/api/voice/model` at every load and every change.
+   That call is refused to a phone (403) and had been since decision 12, so every phone load
+   logged a console error. Nothing worse came of it: the phone's typed requests carry their own
+   pick. The phone no longer posts it.
+
+**Numbers at commit** (**on battery**, 51-43%): `pytest -q` **5,142 passed, 5 skipped** (all
+opt-in), 734 s; `ruff` clean, 557 files formatted; `vesper capabilities check` 120 specs valid;
+`vesper eval` identical to the branch's baseline line for line apart from latency; the PowerShell
+parity check is re-run on the commit.
+
 ## 5. Mistakes and the guard each now has
 
 - **The first sky's arms wound into a disc within half a minute**, and nobody saw it: deliverable
@@ -827,6 +939,15 @@ to its baseline**.
   phone's screen. Found by the browser check measuring the menu inside the viewport at 390 px.
   Guard: renamed `as-sheet`, a test that keeps the menu off `sheet`, and a new name is grepped in
   `style.css` before it is used.
+- **A status line under the box moved the box (2026-10-19, push-to-talk)**: the press's state went
+  into the hint below the box, whose line count changed, so the box rode up between the two taps
+  and the second tap missed. Found by the live phone check, whose press then ran to its 30 s cap.
+  Guard: what changes while a finger is on the page floats out of the layout, and the check
+  measures the button before and during a press.
+- **The phone's page had called a laptop-only route since decision 12**: `/api/voice/model` on every
+  load, refused with a 403 that only a browser's console showed; decision 12's live check paired
+  and asked from the phone but did not look at its console. Guard: the phone's live check fails on
+  any console error, and lists every request the phone made.
 
 ## 6. What only the owner can do
 
@@ -834,6 +955,11 @@ to its baseline**.
   be read in. It opens your default browser on a one-time address; Enter in the terminal gives
   another; Ctrl+C stops it. Everything so far was checked on a scratch home and in a headless
   browser, never on your store or in your browser profile.
+- **Push-to-talk from your phone** (ui-upgrade U5), once this branch is merged and `vesper ui`
+  restarted: type `vesper remote voice on` at the laptop (asked first; `vesper remote voice off`
+  stops it). Tailscale was seen running on this laptop on 2026-10-19 and remote access is on (read
+  as yes/no only), so this switch is the one step left. Tap the phone's microphone button, speak,
+  tap again, or hold it while you speak. Only your phone shows whether a held press works there.
 - **Talk to it with your own microphone and voice**: the microphone button, then speak. The
   browser asks once for the microphone (kept for port 47613). Only your room, your microphone and
   your voice can say whether the page hears you as well as `vesper voice` does: the live check
