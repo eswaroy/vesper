@@ -111,6 +111,19 @@ PHONE = Surface(
     "asked on the paired phone with the full plan shown; Go ahead or No. What always asks is "
     "never confirmed from the phone: do it on the laptop",
 )
+# Push-to-talk on the paired phone (`ui_remote_voice`, 2026-10-19, decision 13 of
+# documents/ui-frontend-decision.md): both the phone's and heard. Every dispatch is put on the
+# phone with the words heard (a mis-hearing can reroute), and what always asks is declined
+# without asking, `not_by_voice` (settle checks heard first): never from speech, never the phone.
+PHONE_HEARD = Surface(
+    "phone_heard",
+    True,
+    False,
+    True,
+    "asked on the paired phone with the heard words and the full plan shown; Go ahead or No. "
+    "What always asks is never run from speech or confirmed from the phone: do it on the laptop",
+    heard=True,
+)
 
 # Every entry point there is (core/enums.FIXED_ENTRY_POINTS, plus trigger:<id> and
 # import:<source> by prefix). A trigger never asks: the bus decides (a dry run, a proposal
@@ -125,18 +138,22 @@ SURFACES: dict[str, Surface] = {
     "voice": SPOKEN,
     "ui_voice": HEARD,
     "ui_remote": PHONE,
+    "ui_remote_voice": PHONE_HEARD,
     "api": NOBODY,
     "mcp": NOBODY,  # another agent through `vesper mcp serve` (2026-10-17): it can answer nothing
     "schedule": NOBODY,
     "trigger:": NOBODY,
     "import:": NOBODY,
 }
-SURFACES_BY_NAME = {s.name: s for s in (TERMINAL, WINDOW, SPOKEN, HEARD, PHONE, NOBODY)}
+SURFACES_BY_NAME = {
+    s.name: s for s in (TERMINAL, WINDOW, SPOKEN, HEARD, PHONE, PHONE_HEARD, NOBODY)
+}
 # Kept for readers of Phase 4's voice deliverable: the entry points whose answers are spoken
 # aloud and whose questions are put by voice (`vesper voice`, the tray's listener).
 SPOKEN_ENTRY_POINTS = frozenset(e for e, s in SURFACES.items() if s is SPOKEN)
-# Every entry point whose words were heard rather than typed (`voice`, `ui_voice`): speech is
-# loose, so an undispatched request is always read by the interpreter (core/orchestrator.py).
+# Every entry point whose words were heard rather than typed (`voice`, `ui_voice`,
+# `ui_remote_voice`): speech is loose, so an undispatched request is always read by the
+# interpreter (core/orchestrator.py).
 HEARD_ENTRY_POINTS = frozenset(e for e, s in SURFACES.items() if s.heard)
 
 

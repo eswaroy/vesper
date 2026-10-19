@@ -1533,9 +1533,13 @@ def run_request(
                     NO_TERMINAL: "confirmation needed and there was no terminal to ask in",
                     NOT_BY_VOICE: "this always asks, and a spoken yes never confirms it: "
                     "type the request at the vesper prompt"
-                    if where.name != "heard"
+                    if where.name not in ("heard", "phone_heard")
                     # the web page's voice (2026-10-04): there is no spoken yes there at all
-                    else "this always asks, and a spoken request never runs it: send it typed",
+                    else "this always asks, and a spoken request never runs it: send it typed"
+                    if where.name == "heard"
+                    # the phone's push-to-talk (2026-10-19): typed on the phone, it still waits
+                    else "this always asks, and a spoken request never runs it: ask it on the "
+                    "laptop",
                     # the paired phone (2026-10-18, api/remote.py): it waits for the laptop
                     NOT_FROM_THE_PHONE: "this always asks, and is never confirmed from the "
                     "phone: ask it on the laptop",

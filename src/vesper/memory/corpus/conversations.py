@@ -38,7 +38,8 @@ from vesper.memory.corpus.store import CorpusStore, StoredChunk
 FILENAME = "conversations.sqlite"
 SOURCE = Path("past-conversations")  # the one source row: not a folder, never walked
 FILE_TYPE = "conversation"
-LIVE_ENTRY_POINTS = ("cli", "shell", "voice", "hotkey", "api", "ui", "ui_voice", "ui_remote")
+LIVE_ENTRY_POINTS = ("cli", "shell", "voice", "hotkey", "api", "ui", "ui_voice", "ui_remote",
+                     "ui_remote_voice")  # fmt: skip
 MAX_QUESTION_CHARS = 3_000  # a pasted document is not what a question is remembered by
 MAX_ANSWER_CHARS = 6_000  # 90% of the imported answers are shorter (5,908 measured)
 EMBED_BATCH = 64

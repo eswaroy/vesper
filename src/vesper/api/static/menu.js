@@ -1,0 +1,377 @@
+"use strict";
+// vesper ui: one menu for every view, and the Ctrl+K palette (2026-10-19, decision 14 of
+// documents/ui-frontend-decision.md). Loaded after views.js: it lists VIEWS (shownViews) and uses
+// app.js's helpers (el, add, $, get, button, state, autosize) and views.js's colonCommand.
+//
+// The menu is built from VIEWS, so a new view needs no layout work: each row is the view's icon,
+// its title and one line of live state read when the menu opens (/api/menu; nothing polls). On a
+// laptop it is a popover under its button; at 640 px or less, or with a coarse pointer, a sheet
+// from the bottom with a search field. Ctrl+K (Cmd+K on a Mac) opens a palette over the same rows
+// plus the colon commands: type to filter, arrows to move, Enter to open, Escape to close and give
+// the keyboard back to where it was. A question always has the stage: one arriving closes both.
+
+const MENU_GROUPS = [
+  ["Today", ["briefing", "reminders"]],
+  ["Activity", ["jobs", "undo", "gaps"]],
+  ["Automation", ["triggers"]],
+  ["Accounts & devices", ["google", "phone", "models"]],
+  ["Insight", ["reports"]],
+  ["", ["settings", "help"]],
+];
+const MENU_ICONS = {
+  briefing: "sunrise", reminders: "bell", jobs: "stack", undo: "undo", gaps: "star", triggers: "bolt",
+  google: "key", phone: "phone", models: "chip", reports: "chart", settings: "gear", help: "help",
+};
+// Views that read nothing for the menu say what they are instead.
+const MENU_WORDS = {
+  gaps: "read only when you open it: it shows your own words",
+  reports: "spend · daily use · tool coverage",
+  settings: "this page, and what is typed at a terminal",
+  help: "commands and keys",
+};
+// The colon commands as the palette offers them; colonCommand (views.js) runs them, as typed.
+const COMMANDS = [
+  { line: ":undo", says: "put back the last thing vesper changed (shows what, asks first)" },
+  { line: ":undo list", says: "what can be undone, numbered" },
+  { line: ":why", says: "why the last request went the way it did" },
+  { line: ":good", says: "rate the last answer good" },
+  { line: ":bad", says: "rate the last answer bad" },
+  { line: ":ask ", says: "ask a hosted model directly (free tier: nothing private)", more: true },
+  { line: ":compare ", says: "ask each model the same question, blind, and pick the better answer", more: true },
+  { line: ":reminders all", says: "every reminder, done and cancelled too" },
+  { line: ":drafts", says: "the email drafts kept on this machine" },
+];
+const MENU = { open: false, sheet: false, lines: {} };
+const PALETTE = { items: [], sel: 0, back: null };
+const NARROW = "(max-width: 640px), (pointer: coarse)";
+
+function icon(name) {
+  const svg = $("tpl-icon").content.firstElementChild.cloneNode(true);
+  svg.querySelector("use").setAttribute("href", `#i-${name}`);
+  return svg;
+}
+
+// MENU_GROUPS, with what this page shows; a view no group names goes with the last group.
+function menuGroups() {
+  const shown = new Map(shownViews());
+  const placed = new Set();
+  const groups = MENU_GROUPS.map(([label, names]) => {
+    const members = names.filter((name) => shown.has(name));
+    members.forEach((name) => placed.add(name));
+    return [label, members];
+  });
+  groups[groups.length - 1][1].push(...[...shown.keys()].filter((name) => !placed.has(name)));
+  return groups.filter(([, members]) => members.length);
+}
+
+// ------------------------------------------------------------------ rows
+function viewRow(name, tag) {
+  const row = el(tag || "button", "row");
+  if (!tag) row.type = "button";
+  row.dataset.view = name;
+  const known = MENU.lines[name];
+  const line = el("span", known && known.tone ? `line ${known.tone}` : "line", known ? known.text : MENU_WORDS[name] || "");
+  line.dataset.line = name;
+  add(row, add(el("span", "icon"), icon(MENU_ICONS[name] || "dot")),
+    add(el("span", "words"), el("span", "title", VIEWS[name].title), line));
+  return row;
+}
+
+function commandRow(command, tag) {
+  const row = el(tag || "button", "row command");
+  if (!tag) row.type = "button";
+  add(row, el("span", "icon colon", ":"), add(el("span", "words"),
+    el("span", "title", command.line.trim() + (command.more ? " …" : "")), el("span", "line", command.says)));
+  return row;
+}
+
+function itemRow(item, tag) {
+  const row = item.kind === "view" ? viewRow(item.name, tag) : commandRow(item.command, tag);
+  row.addEventListener("click", () => pick(item));
+  return row;
+}
+
+// How well the words match: the title's start, then anywhere in it, then the line, then the
+// letters in order (a few letters find a view).
+function score(query, title, extra) {
+  const q = query.replace(/^:/, "");
+  if (!q) return 1;
+  const t = title.toLowerCase().replace(/^:/, "");
+  if (t.startsWith(q)) return 300 - t.length;
+  const at = t.indexOf(q);
+  if (at >= 0) return 200 - at;
+  if (extra.toLowerCase().includes(q)) return 60;
+  let from = 0;
+  let run = 0;
+  let total = 0;
+  for (const letter of q) {
+    const found = t.indexOf(letter, from);
+    if (found < 0) return 0;
+    run = found === from ? run + 1 : 0;
+    total += 1 + run * 2;
+    from = found + 1;
+  }
+  return total;
+}
+
+function paletteItems(query) {
+  const q = query.trim().toLowerCase();
+  const items = [];
+  for (const [label, names] of menuGroups()) {
+    for (const name of names) {
+      const line = MENU.lines[name];
+      const s = score(q, VIEWS[name].title, `${line ? line.text : MENU_WORDS[name] || ""} ${name}`);
+      if (s > 0) items.push({ kind: "view", name, group: label || "More", s });
+    }
+  }
+  for (const command of COMMANDS) {
+    const s = score(q, command.line, command.says);
+    if (s > 0) items.push({ kind: "command", command, group: "Commands", s });
+  }
+  if (q) items.sort((a, b) => b.s - a.s);
+  return items;
+}
+
+function pick(item) {
+  closePalette(true);
+  closeMenu(false);
+  if (item.kind === "view") return VIEWS[item.name].open();
+  if (item.command.more) { // it needs your question: into the box, to finish and send
+    const words = $("words");
+    words.value = item.command.line;
+    autosize();
+    words.focus();
+    words.setSelectionRange(words.value.length, words.value.length);
+    return null;
+  }
+  return colonCommand(item.command.line);
+}
+
+// One line of live state per view (api/menu.py), read each time the menu or palette opens.
+async function refreshLines() {
+  const reply = await get("/api/menu");
+  if (!reply.ok || !reply.body.lines) return;
+  MENU.lines = reply.body.lines;
+  for (const node of document.querySelectorAll("[data-line]")) {
+    const line = MENU.lines[node.dataset.line];
+    if (!line) continue;
+    node.textContent = line.text;
+    node.className = line.tone ? `line ${line.tone}` : "line";
+  }
+}
+
+// ------------------------------------------------------------------ the menu
+function openMenu() {
+  closePalette(false);
+  MENU.open = true;
+  MENU.sheet = matchMedia(NARROW).matches;
+  const box = $("menu");
+  box.replaceChildren();
+  box.classList.toggle("as-sheet", MENU.sheet); // not "sheet": that is the question's (app.js)
+  if (MENU.sheet) {
+    const search = el("input");
+    search.type = "search";
+    search.id = "menu-search";
+    search.placeholder = "Search views and commands";
+    search.autocomplete = "off";
+    search.spellcheck = false;
+    search.setAttribute("aria-label", "Search views and commands");
+    search.addEventListener("input", () => fillMenu(search.value));
+    const close = button("", "close", () => closeMenu(true), "Close");
+    close.setAttribute("aria-label", "Close the menu");
+    close.append(icon("x"));
+    add(box, el("div", "handle"), add(el("div", "head"), add(el("label", "search"), icon("search"), search), close));
+    // On a phone the model picker lives here, not in the box: the same choice (app.js setModel).
+    const picker = el("select");
+    picker.id = "menu-model";
+    picker.setAttribute("aria-label", "Which model answers");
+    const fill = () => {
+      picker.replaceChildren(...[...$("model").options].map((option) => option.cloneNode(true)));
+      picker.value = $("model").value;
+      picker.classList.toggle("picked", picker.value !== "automatic");
+    };
+    fill();
+    picker.addEventListener("change", () => {
+      setModel(picker.value, true);
+      picker.classList.toggle("picked", picker.value !== "automatic");
+    });
+    add(box, add(el("label", "pick"), el("span", null, "Which model answers"), picker));
+    loadModels().then(fill);
+  } else {
+    const find = add(button("", "find", openPalette, "Ctrl+K from anywhere on the page"), icon("search"),
+      el("span", null, "Search views and commands"), el("kbd", null, "Ctrl K"));
+    box.append(find);
+  }
+  box.append(el("div", "rows"));
+  fillMenu("");
+  box.hidden = false;
+  $("menu-scrim").hidden = !MENU.sheet;
+  $("menu-button").setAttribute("aria-expanded", "true");
+  if (!MENU.sheet) {
+    const first = box.querySelector(".row");
+    if (first) first.focus();
+  }
+  refreshLines();
+}
+
+function fillMenu(query) {
+  const rows = $("menu").querySelector(".rows");
+  rows.replaceChildren();
+  if (query.trim()) {
+    const found = paletteItems(query);
+    if (!found.length) rows.append(el("p", "empty", "Nothing matches."));
+    for (const item of found) rows.append(itemRow(item));
+    return;
+  }
+  for (const [label, names] of menuGroups()) {
+    const group = el("div", label ? "group" : "group foot");
+    if (label) group.append(el("h3", null, label));
+    for (const name of names) group.append(itemRow({ kind: "view", name }));
+    rows.append(group);
+  }
+}
+
+function closeMenu(refocus) {
+  if (!MENU.open) return;
+  MENU.open = false;
+  $("menu").hidden = true;
+  $("menu-scrim").hidden = true;
+  $("menu-button").setAttribute("aria-expanded", "false");
+  if (refocus) $("menu-button").focus();
+}
+
+function menuKeys(event) {
+  const items = [...$("menu").querySelectorAll("#menu-search, .find, .row")];
+  const at = items.indexOf(document.activeElement);
+  const go = (i) => { event.preventDefault(); items[(i + items.length) % items.length].focus(); };
+  if (event.key === "ArrowDown") go(at + 1);
+  else if (event.key === "ArrowUp") go(at - 1);
+  else if (event.key === "Home") go(0);
+  else if (event.key === "End") go(items.length - 1);
+  else if (event.key === "Tab" && !MENU.sheet) closeMenu(false);
+}
+
+// ------------------------------------------------------------------ the palette (Ctrl+K)
+function openPalette() {
+  if (state.showing) return; // a question has the keyboard
+  const palette = $("palette");
+  if (palette.hidden) PALETTE.back = document.activeElement;
+  closeMenu(false);
+  palette.hidden = false;
+  $("palette-scrim").hidden = false;
+  const input = $("palette-input");
+  input.value = "";
+  PALETTE.sel = 0;
+  renderPalette();
+  input.focus();
+  refreshLines().then(() => { if (!palette.hidden) renderPalette(); });
+}
+
+function closePalette(restore) {
+  const palette = $("palette");
+  if (palette.hidden) return;
+  palette.hidden = true;
+  $("palette-scrim").hidden = true;
+  if (!restore) return;
+  const back = PALETTE.back;
+  (back && back !== document.body && document.contains(back) && !back.closest("[hidden]") ? back : $("menu-button")).focus();
+}
+
+function renderPalette() {
+  const query = $("palette-input").value;
+  PALETTE.items = paletteItems(query);
+  const list = $("palette-list");
+  list.replaceChildren();
+  if (!PALETTE.items.length) {
+    list.append(el("p", "empty", "Nothing matches. Enter puts what you typed in the box."));
+    $("palette-input").removeAttribute("aria-activedescendant");
+    return;
+  }
+  PALETTE.sel = Math.min(PALETTE.sel, PALETTE.items.length - 1);
+  let group = null;
+  PALETTE.items.forEach((item, i) => {
+    if (!query.trim() && item.group !== group) {
+      group = item.group;
+      list.append(el("h3", null, group));
+    }
+    const row = itemRow(item, "div");
+    row.id = `palette-${i}`;
+    row.setAttribute("role", "option");
+    list.append(row);
+  });
+  markPalette();
+}
+
+function markPalette() {
+  const rows = $("palette-list").querySelectorAll("[role=option]");
+  rows.forEach((row, i) => row.setAttribute("aria-selected", String(i === PALETTE.sel)));
+  $("palette-input").setAttribute("aria-activedescendant", `palette-${PALETTE.sel}`);
+  if (rows[PALETTE.sel]) rows[PALETTE.sel].scrollIntoView({ block: "nearest" });
+}
+
+function paletteKeys(event) {
+  const n = PALETTE.items.length;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    if (n) {
+      PALETTE.sel = (PALETTE.sel + (event.key === "ArrowDown" ? 1 : n - 1)) % n;
+      markPalette();
+    }
+  } else if (event.key === "Enter" && !event.isComposing) {
+    event.preventDefault();
+    if (n) {
+      pick(PALETTE.items[PALETTE.sel]);
+      return;
+    }
+    const typed = $("palette-input").value.trim();
+    closePalette(false);
+    const words = $("words");
+    words.value = typed;
+    autosize();
+    words.focus();
+  } else if (event.key === "Tab") {
+    event.preventDefault(); // the palette keeps the keyboard until it closes
+  }
+}
+
+// ------------------------------------------------------------------ wiring
+function wireMenu() {
+  $("menu-button").addEventListener("click", () => (MENU.open ? closeMenu(true) : openMenu()));
+  $("menu-scrim").addEventListener("click", () => closeMenu(false));
+  $("palette-scrim").addEventListener("click", () => closePalette(true));
+  $("menu").addEventListener("keydown", menuKeys);
+  $("palette-input").addEventListener("input", () => { PALETTE.sel = 0; renderPalette(); });
+  $("palette-input").addEventListener("keydown", paletteKeys);
+  $("settings-close").addEventListener("click", closeDrawer);
+  $("settings-back").addEventListener("click", () => { closeDrawer(); openMenu(); });
+  // a view's table becomes cards on a phone: label each cell as the view renders (views.js)
+  new MutationObserver(() => labelTables($("drawer"))).observe($("drawer"), { childList: true, subtree: true });
+  // Escape closes the palette, else the menu, before anything else hears it (a question excepted:
+  // Escape is always its safe answer, app.js).
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || state.showing) return;
+    if (!$("palette").hidden) closePalette(true);
+    else if (MENU.open) closeMenu(true);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+  document.addEventListener("keydown", (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "k") return;
+    event.preventDefault();
+    if ($("palette").hidden) openPalette();
+    else closePalette(true);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !event.defaultPrevented && !state.showing && state.drawer) closeDrawer();
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (MENU.open && !MENU.sheet && !$("menu").contains(event.target) && !$("menu-button").contains(event.target)) closeMenu(false);
+  });
+  const putQuestion = HANDLERS.question;
+  HANDLERS.question = (event) => {
+    closePalette(false);
+    closeMenu(false);
+    putQuestion(event);
+  };
+}

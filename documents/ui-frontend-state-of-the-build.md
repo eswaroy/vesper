@@ -8,6 +8,10 @@ what it pulls forward from Phase 10 and what it does not: `documents/ui-frontend
 for (a model picker, a corner pill over other applications, the sky's colours), branched from
 `origin/main` at `708b2ab`, which held only deliverables 0-2 of this work. Sections 4.8 on.*
 
+*From 2026-10-19 it runs branch **`ui-upgrade`**, from `origin/main` at `51348bc` (PR #46): one
+menu instead of the row of view buttons, the page on a phone, the orb after the owner's picture,
+and push-to-talk from the phone (decisions 13-15 of the record). Sections 4.13 on.*
+
 ## 1. State
 
 | Deliverable | State | Commit |
@@ -26,6 +30,14 @@ for (a model picker, a corner pill over other applications, the sky's colours), 
 | ui-polish 4.1. The sky redrawn to the owner's reference picture; its arms no longer wind up | done | `05a3fbd` |
 | ui-polish 4.4. The sky as a 3D object: it rolls with the conversation; fewer fat stars; a drifting background | done | (this commit) |
 | On `main` | PR #32 holds `ui-polish` up to `a1a0fb3`; 4.1 and after wait for a pull request | - |
+| **ui-upgrade** U0. The owner's answers and decisions 13-15, before any code | done | `cc10723` |
+| ui-upgrade U1. One menu, the Ctrl K palette, Settings (and `a7d9c6e`: a test race found on the way) | done | `9a6bcd9` |
+| ui-upgrade U2. The page on a phone | done | `f50618b` |
+| ui-upgrade U3. The orb on the page (the owner's pick: version 1, the galaxy glass with the four dots) | done | `e13d302` |
+| ui-upgrade U4. The orb in the corner pill and in `vesper voice`'s pill | done | `9b4c03b` |
+| ui-upgrade: Speak replies back under ⋯ by the box (the owner's request after testing) | done | `b837a7b` |
+| ui-upgrade: Speak replies' row spans the options; only a hint wraps (found by a browser check of ⋯) | done | (this commit) |
+| ui-upgrade U5. Push-to-talk from the phone (decision 13) | done | `2fe1f31` |
 
 ## 2. Baseline, before any code (2026-10-04, on AC power, 74%)
 
@@ -620,6 +632,512 @@ change from AC to battery is not counted). Points: 6,338 (were 5,934).
 shimmer and drift are the same lines of the shader; photographed at 4, 60 and 300 s, the arms
 are intact and only turned, while the clouds have drifted on.
 
+### 4.13 One menu, the Ctrl K palette and Settings (ui-upgrade U1)
+
+Decision 14 in the record, after the owner's answers of 2026-10-19 (the mockups and the five
+questions: decisions 13-15's preamble). Measured first: in today's bar at 390 px, **4 of the
+phone's 10 view buttons fitted**; the row never wrapped and the bar could not scroll.
+
+- **The bar**: the name, the connection dot, the status line and **one menu button**
+  (`#menu-button`, `aria-haspopup="dialog"`, `aria-expanded`, Ctrl+K in its title). `nav#tools`
+  and `wireTools` are gone.
+- **The menu** (`static/menu.js`, new; loaded after `views.js`): built from `VIEWS` through
+  `shownViews()` (views.js; the phone still skips what is the laptop's), in groups (Today, Activity,
+  Automation, Accounts & devices, Insight, then Settings and Help side by side); a view no group
+  names goes with the last group. Each row: an inline SVG icon (a sprite in `index.html`, cloned
+  through a `<template>`, so no script names a namespace address), the title and one line of live
+  state. On a laptop a popover under the button, the first row focused, arrows to move, Escape back
+  to the button; at 640 px or less, or a coarse pointer, a sheet from the bottom (`.menu.as-sheet`)
+  with a 48 px search field that filters the rows and the colon commands, rows 52 px.
+- **The lines** (`GET /api/menu`, `api/menu.py`, new): read when the menu or the palette opens,
+  never polled, each from its subsystem's own reader, on the server's thread, writing nothing:
+  jobs (`JobStore.recent(active_only=True)`), reminders (`morning.reminders_today`), undo (an
+  `UndoJournal` opened for the read: "safe to open on every request"; the session's stays on its
+  thread), triggers (the kill switch first), Google (`google.status`: names only, no network;
+  days left of the Testing client's week), models (`model_registry.selectable`), the phone
+  (`remote.described`, laptop only), the briefing (**when it was last given**, never the briefing
+  itself: reading it marks it as given). The wish list never feeds a line (it shows the owner's
+  words). A line that cannot be read is left out; the menu still opens.
+- **The palette** (Ctrl+K, ⌘K): a dialog with a combobox and a listbox
+  (`aria-activedescendant`), the views and the colon commands (`:undo`, `:undo list`, `:why`,
+  `:good`, `:bad`, `:ask …`, `:compare …`, `:reminders all`, `:drafts`), filtered by title, then
+  line, then letters in order; Enter opens (a command needing a question goes into the box to
+  finish), Tab stays in it, Escape closes it and gives the keyboard back to where it was. A
+  capturing listener closes the palette, then the menu, before anything else hears Escape; a
+  question's Escape stays its safe answer, and **a question arriving closes both**.
+- **Settings** (`#settings`, a second drawer panel; `VIEWS.settings`, `:settings`): Speak replies
+  and Listen for "vesper" moved here from ⋯ (the owner's answer; ids, wording and wiring
+  unchanged, so `voice.js` is untouched; disabled with the reason when voice cannot run here;
+  hidden on the phone, they are the laptop's), and **what is typed at a terminal**
+  (`GET /api/settings`): the speaking voice, the owner check, interrupting, the morning briefing,
+  calendar, reminder, Kaggle and GitHub alerts, conversation memory, OCR and remote access, each
+  with its state and its command to copy, each from its own reader (`voices.chosen`,
+  `speaker_id.load`, `alarms.read_*`, `conversation_memory.read_settings`, `ocr.enabled`,
+  `remote.described`). A setting that cannot be read says so. **There is no call that changes
+  one** (tested from the sources and the server's POST routes).
+- ⋯ keeps this request's switches (dry run, fresh, offline, copy into) and says where the voice
+  switches went.
+
+**Tests** (`tests/test_ui_views.py` +16, `tests/test_remote.py` +1): the bar's one button and its
+ARIA; every view in `VIEWS` has an icon and every grouped name is a view; the menu is built from
+`shownViews()`; the palette's roles, Tab and Escape; the switches in Settings and not under ⋯;
+no call changes a setting; each line from its own store (a running and a waiting job, three
+reminders, a journalled folder); the briefing never marked as given; the kill switch's line; a
+line that cannot be read left out; no pairing line for the phone; the menu and Settings answering
+while a request waits at the gate; each setting's state and command; a setting that cannot be
+read; the menu's sheet is not the question's (below); over the real socket, the phone's menu has
+no Phone line, Settings reads from the phone and there is no POST for it.
+
+**Measured** (the real `vesper ui` on a scratch home, a client on 127.0.0.1, 40 calls each after a
+warm-up, **on AC**): `GET /api/menu` p50 37.6 ms, p95 56.8 ms; `GET /api/settings` p50 15.7 ms,
+p95 31.4 ms. Both are read when the menu or Settings opens, nothing more.
+
+**In a browser** (headless Chrome through its DevTools protocol, a throwaway profile, the real
+`vesper ui` on a scratch home, real mouse clicks or touch taps): at 1440 × 900, 1024 × 768
+(popover), 390 × 844, 360 × 780 and 844 × 390 (emulated phones, coarse pointer: the sheet), no
+sideways scroll, the menu and every view's panel inside the viewport, all 12 views opened from
+the menu, the menu's touch targets 44 px or more on the phones, Escape returning the keyboard to
+the menu button, Ctrl+K taking the keyboard, "jobs" first for "jobs", Tab kept in the palette,
+Escape back to the box, Enter opening the first match; **206 requests, every one to 127.0.0.1;
+no JavaScript exception**.
+
+**Found in the browser, not by any unit test**: the phone's sheet first took the class `sheet`,
+which is the question sheet's: its centring transform pushed the menu half its width off the
+screen once the opening animation ended. Renamed `as-sheet`, with a test.
+
+**Found on the way, fixed in its own commit (`a7d9c6e`, tests only)**: three wake-word tests in
+`tests/test_ui_voice.py` posted a phrase's audio at once and cleared the stand-in scorer's
+"saying" flag on the next line, while the conversation scores those frames on its own thread;
+when that thread was slower, no wake sound was heard and the idle microphone closed 15 s later.
+It failed twice on 2026-10-19 (a cold single run; this deliverable's first full run on AC, which
+otherwise passed: **5,118 passed, 1 failed, 5 skipped**) and had passed on battery. The flag is now
+cleared after the event that proves the frames were scored: the file passed 5 runs of 5 under
+three busy cores. No voice code changed.
+
+**Numbers at commit** (on AC): `ruff` clean; `vesper capabilities check` 120 specs valid; `vesper
+eval` identical to the branch's baseline line for line apart from latency (golden v54, 649
+entries, routing 94.5%, false dispatch 0.0%, 0 wrong); **the PowerShell parity check identical to
+its baseline** (rebuilt from section 2's list for this branch; two runs of the unchanged tree
+matched exactly first).
+
+### 4.14 The page on a phone (ui-upgrade U2)
+
+The owner found that on their phone some buttons did not show; deliverable 1 replaced the row.
+This pass makes the rest of the page fit a phone (decision 14's last line; the plan, section 5.4
+of the brief):
+
+- **Under the notch and the home bar** (`viewport-fit=cover`): the bar, the box and the sheets keep
+  clear of them through the safe-area insets; the sky's height follows the visible screen
+  (`100dvh`).
+- **Above the on-screen keyboard**: `interactive-widget=resizes-content` lets Android's Chrome
+  shrink the layout itself; for browsers that do not (iOS), `app.js` `wireKeyboard` reads
+  `visualViewport` and puts the covered height in `--kb`, which the box and the transcript keep
+  clear of. Wired at start, so the phone's pairing form benefits too. **Not measured**: a headless
+  browser has no on-screen keyboard; the owner's phone is the test.
+- **At 640 px or less, or with a finger**: every target at least 44 px (the box's buttons and its
+  text field, the options, every button in a view, copy buttons, a turn's why/good/bad/undo, a
+  notice's buttons); **a view fills the screen** with "‹ Menu" back to the menu (`views.js`
+  `drawer`, and Settings' own header); **a wide table becomes cards**, each cell labelled with its
+  column's heading (`views.js` `labelTables`, run by a `MutationObserver` on the drawer, so every
+  view's table, today's and tomorrow's, is covered); **the model picker moves into the menu**
+  (`#menu-model`, the same `setModel` and `loadModels`; the phone's typed requests were already
+  pickable, `ui_remote` in `PICKABLE_ENTRY_POINTS`); notices sit at the top under the bar.
+- **A question is a sheet from the bottom**, its answers full width and 52 px, **the safe answer
+  last, nearest the thumb** (`app.js` marks it `safe`; it keeps the focus, as before).
+- **A lighter sky** on a phone or in a window 640 px wide or less (`spiral.js` `LIGHT`, decided as
+  the script loads, because the sky is built before the page knows anything else; the paired
+  phone is any address but 127.0.0.1): **2,457 points at 20 frames a second instead of 6,338 at
+  30**; the laptop's sky is unchanged.
+
+**Tests** (`tests/test_ui_server.py` +6): the viewport and the insets; the keyboard; 44 px
+targets, the full-screen view and its way back, the cards; the question's safe answer last; the
+picker in the phone's menu; the light sky, and the laptop's 30 frames kept.
+
+**In a browser** (the check of 4.13, extended for phones; real taps): at 390 × 844, 360 × 780 and
+844 × 390, every visible control in the bar, the box and a view 44 px or more; the box shows no
+picker and the menu does; a view (Triggers) fills the screen and its table is labelled cards;
+"‹ Menu" opens the menu; a real request ("make a folder called … in …") put its gate as a sheet
+at the bottom, its answers full width and at least 52 px, No last; **No made nothing**; the light
+sky drawn. The laptop's sizes as in 4.13. **267 requests, every one to 127.0.0.1; no JavaScript
+exception.** Found on the way: on a phone the once-a-visit briefing now fills the screen and must
+be closed first (intended: it is closed with × or "‹ Menu").
+
+**The sky, measured** (headless Chrome on this laptop's GPU, focus emulated, 10 s each, on AC;
+emulation, not a phone): at 390 × 844, before 30 fps, p95 33.6 ms, 6,338 points, Chrome 0.21-0.23
+cores; after **20 fps, p95 50.2 ms, 2,457 points, 0.19-0.20 cores**. At 1440 × 900 unchanged (30
+fps, 6,338 points, 0.20-0.24 cores). On this laptop the gain is small because the GPU does the
+work; the fill rate and the battery it saves are a phone's, and only the owner's phone can show
+them.
+
+**Numbers at commit** (on AC): `pytest -q` **5,125 passed, 5 skipped** (all opt-in), 339 s; `ruff`
+clean, 556 files formatted; `vesper capabilities check` 120 specs valid; `vesper eval` identical
+to the branch's baseline line for line apart from latency; **the PowerShell parity check identical
+to its baseline**.
+
+### 4.15 Push-to-talk from the paired phone (ui-upgrade U5)
+
+Decision 13, with the owner's yes of 2026-10-19 (the mockup's answers). Switching it on stays
+theirs. Its "Built" paragraph in the record lists the parts; here is how they behave.
+
+- **The switch**: `vesper remote voice on|off` (`cli/remote.py`). Typed at a terminal and asked
+  first. It is refused while remote access is off, and remote access switched off or on again
+  turns it off. `vesper remote` and Settings ("Push-to-talk from your phone", with the command to
+  copy) show it; the laptop's menu line adds "push-to-talk on". No call changes it.
+- **A press** (`api/talk.py`, new): the phone's own calls, `/api/talk/start`, `/audio`, `/stop`
+  and `/control`. The laptop is refused all but control; the phone is still refused
+  `/api/voice/`. The samples wait in memory until the press ends: at most 30 s (the page stops
+  itself there too), under 0.25 s not heard, dropped unheard when the phone stops posting for 15 s.
+  They are transcribed once by the laptop's one faster-whisper, now shared
+  (`PageVoice.transcriber`), and dropped. The words go to `Conversation.handle`: "okay" does
+  nothing, "good answer" rates the phone's own newest request, "wait", "cancel" and "what are you
+  doing" reach the phone's spoken tasks, "brief me" gives the day; anything else is a task.
+- **The task's steps** are `ui_remote_voice` requests (`App.run_heard(entry_point=, model=)`) with
+  the phone's own model pick, sent with the press. Each is put on the phone with the words heard
+  (`PHONE_HEARD`), and what always asks is declined without asking: "this always asks, and a
+  spoken request never runs it: ask it on the laptop". The row's `decision_detail.heard` is the
+  endpoint's numbers plus `push_to_talk` (its length is the press). The new entry point is in every
+  person list, `SURFACES`, the page's conversation family, the pickable doors and the server's.
+- **One microphone at a time**: one lock (`App.microphones`) around the laptop's button, its wake
+  switch and the phone's press. Each side is refused with the other named. That includes the
+  laptop listening for "vesper": the owner turns that switch off on the laptop first.
+- **The page** (`static/talk.js`, new, wired on the phone only: `else wireTalk()`). Tap, speak, tap,
+  or hold while speaking. The `AudioContext` is made inside the tap, before the first wait for the
+  laptop, and resumed again when the finger lifts (iOS starts sound only then). Capture uses the
+  shared worklet's 16 kHz blocks, posted in order every 160 ms, and the press's state shows in a
+  label floating above the box. The button is shown only while allowed, read again whenever the
+  page comes back into view, and a page that goes away mid-press cancels it. On the laptop the bar
+  says "your phone is listening" while a press is live. The task strip (`voice.js`) holds the
+  laptop's and the phone's spoken tasks, each with its own controls (the phone never the laptop's),
+  and heard and said lines name the other device. The phone is not offered "put these words in
+  the box": typed there, what always asks is declined too.
+
+**Tests** (17 new; the suite counts them):
+
+- `tests/test_remote.py` (+6): the switch is off until typed and off again with remote access;
+  `on` is typed at a terminal and asked first; only the paired phone presses, and only once
+  allowed; the laptop is refused all but control, and the phone the laptop's voice calls; the
+  menu line and the Settings row; one microphone at a time, both ways; a press heard on the laptop
+  and run as the phone's spoken request, over the real socket.
+- `tests/test_ui_voice.py` (+7, a real session):
+  - a press is heard, asked on the phone and run, its row `ui_remote_voice` / `phone_heard` /
+    `push_to_talk`, no socket opened, no audio file left;
+  - what always asks is never run ("ask it on the laptop");
+  - a cancelled or 125 ms press is never heard;
+  - the 30 s cap holds, and a phone gone quiet is dropped;
+  - "okay" makes no task, and "cancel" is answered to the phone;
+  - `talk.py` opens no file or socket (read by `ast`);
+  - `talk.js` posts only to `/api/talk/`, never uses the browser's speech or storage, shows only
+    while allowed, and starts the sound inside the tap.
+- `tests/test_surfaces.py`, `test_ui_entry_points.py` and `test_model_choice.py`: the new entry
+  point and surface in every table.
+
+**Live in a browser** (3 runs, all passed; **on battery, 53%: upper bounds**). The set-up:
+
+- the real `vesper ui` and pinned faster-whisper on a scratch home, with remote access and
+  push-to-talk switched on in that home only;
+- a stand-in for `tailscale serve` (HTTPS on 127.0.0.1:443 with a throwaway certificate, `Host`
+  kept, the identity headers set as `serve.go` does);
+- headless Chrome as the laptop, and as a 390 × 844 touch phone that maps the tailnet name to
+  127.0.0.1 (a secure context);
+- the phone's fake microphone playing SAPI saying "Extract the text from report.pdf." (4.8 s with
+  silence around it). Pairing as in decision 12; the phone's button is 44 × 44 px.
+
+What happened:
+
+| | Tap, speak, tap | Held while speaking |
+|---|---|---|
+| Listening after the press | 257-280 ms | 142-158 ms |
+| The button moved | no | no |
+| Label above the box | "Listening: tap to send" | "Listening: tap to send" |
+| Laptop's bar | "your phone is listening" | "your phone is listening" |
+| Laptop's own microphone | refused: one microphone at a time | refused: one microphone at a time |
+| Heard after the release | 1.4-1.5 s (the model loads on the first press) | 0.71-0.81 s |
+| What was heard | "Extract the text from report.pdf." | "Extract the text from report.pdf." |
+| The phone's answer | Go ahead: it ran | No: declined |
+| The row | `pdf.extract_text`, `ui_remote_voice`, `phone_heard`, approved | `ui_remote_voice`, `phone_heard`, rejected |
+
+Both rows carry `push_to_talk`, 4,720 ms, confidence 0.81-0.82. Each run made 58-60 audio posts.
+**Every phone request went to the tailnet name and none to `/api/voice/`; every laptop request went
+to 127.0.0.1.** There was no JavaScript exception (the laptop's two 409s were the check's own
+probes), and no audio file was left under the scratch home's data or work folders.
+
+The first spoken request on a fresh scratch home spent 7 s building the capability index
+(`6_resolution`, cached on the owner's machine), so its question came about 9 s after the
+release. The five-viewport check of 4.13-4.14 passed again: 272 requests, all to 127.0.0.1, no
+exception.
+
+**Not measured**: a real phone, meaning iOS's audio rules, a phone's microphone and its own
+processing, and a real tailnet's latency. The owner's phone is the test. A held press on iOS may
+capture nothing, if iOS starts the sound only when the finger lifts; the page then says "tap
+once, speak, then tap again".
+
+**Found in the browser, not by any unit test**:
+
+1. The press's state was first written into the hint under the box. Its line count changed, the
+   box rode up, and the second tap missed the button: that press ran to its 30 s cap. It is now a
+   label floating above the box, and the check asserts the button does not move.
+2. The phone's page posted the model pick to `/api/voice/model` at every load and every change.
+   That call is refused to a phone (403) and had been since decision 12, so every phone load
+   logged a console error. Nothing worse came of it: the phone's typed requests carry their own
+   pick. The phone no longer posts it.
+
+**Numbers at commit** (**on battery**, 51-43%): `pytest -q` **5,142 passed, 5 skipped** (all
+opt-in), 734 s; `ruff` clean, 557 files formatted; `vesper capabilities check` 120 specs valid;
+`vesper eval` identical to the branch's baseline line for line apart from latency; the PowerShell
+parity check is re-run on the commit.
+
+### 4.16 The orb on the page (ui-upgrade U3)
+
+Decision 15. The owner picked version 1, the galaxy glass with the four dots, asked again once
+the mockup showed every version animating. The record's "Built on the page" paragraph lists the
+parts; here is how they behave.
+
+- **Two orbs a page** (`static/orb.js`, new, loaded last): the microphone button is a 38 px orb
+  (the 🎤 is gone; the button keeps its label and stays clear: `.mic.orbed`), and a 96 px orb
+  floats above the box while this page's microphone listens or vesper speaks. On the phone the
+  same button is its push-to-talk. Both are drawn on a canvas from the mockup's renderer, version
+  1 only. The galaxy and the glass's inside are drawn once per size; the large orb also has the
+  dials, constellations and panel seams, and the small one leaves them out.
+- **What it says**, read from the page after every event (`app.js` `dispatch` hands each to
+  `window.vesperOrb.seen`), most urgent first:
+
+  | State | When | Look |
+  |---|---|---|
+  | question | a question is waiting | red rim, a pulse going out |
+  | speaking | vesper is speaking aloud | gold; follows vesper's voice when it can be measured, else a steady pulse |
+  | listening | this page's microphone is listening | teal; the dots move with the voice |
+  | loading | the microphone is starting | a light sweeps round the rim |
+  | working | a request is running, or the laptop is hearing the phone's press | blue; the galaxy spins and the dots hop |
+  | standby | waiting for "vesper" | a slow breath |
+  | failed | a voice error, a failed or blocked result | amber, still, for 6 s |
+  | ready | otherwise | faint, still |
+
+- **It draws only while something moves**: one frame loop, at most 30 frames a second, 20 on a
+  phone or a narrow window (as the light sky), 15 while the window is not in front. It stops when
+  every orb is still or the page is hidden. Under reduced motion it shows colour only.
+- **The server's numbers** (`api/voice.py` `level_of`, `Levels`): `voice_level` `{dir, level}`, one
+  number from 0 to 1 at one decimal, at most ten a second, from -55 dBFS (a quiet room) to
+  -15 dBFS (close speech). They come from the laptop's microphone while it listens (never while it
+  only waits for "vesper"), from the phone's press (marked `from: "phone"`; each page's orbs follow
+  only their own microphone), and from vesper's own player when a chosen voice speaks (its 16 kHz
+  tap). `speaking` `{on}` brackets every line said aloud, the page's replies and reminders alike.
+  With Windows' own voice, which plays from its own process, the orb pulses steadily.
+
+**Tests** (8 new). `tests/test_ui_voice.py` (+5):
+
+- a level is one number from nothing to close speech, for int16 and float samples;
+- levels are content-free and at most ten a second;
+- the laptop's microphone gives levels only while it listens;
+- speaking is bracketed, and a level tap is passed only for a voice vesper plays;
+- the phone's levels are marked as the phone's.
+
+`tests/test_ui_server.py` (+3):
+
+- the microphone button is the orb (no 🎤), and the large orb grows while talking;
+- every state of decision 15 is there, and the page's states are read most urgent first;
+- frames are drawn only while it moves, at the sky's rates, honouring reduced motion and a hidden
+  page, with the textures drawn once.
+
+**Live in a browser** (`orb_check.py` in the session's scratchpad: the real `vesper ui` on a
+scratch home, headless Chrome with its fake microphone playing SAPI speech; **on battery: upper
+bounds**; 1440 × 900 and 390 × 844, both passed):
+
+- the microphone button is the orb (one canvas, no text) and starts ready;
+- every state photographed;
+- a typed request that asks put the orb on question, and "No" put it back to ready;
+- a local request showed working while it ran;
+- clicking the microphone showed listening, and the large orb appeared above the box;
+- the server's real `voice_level` numbers moved it: 28 of them, peaking at 1.0, each with exactly
+  the keys `type`, `dir`, `level`;
+- the spoken request's question showed question, and turning the microphone off showed ready;
+- no request left 127.0.0.1, and no JavaScript exception.
+
+The cost:
+
+| | At 1440 × 900 | At 390 × 844 |
+|---|---|---|
+| One orb frame, listening (two orbs) | p50 0.9 ms, p95 2.4 ms | p50 1.0 ms, p95 2.4 ms |
+| One orb frame, working | p50 0.6 ms, p95 1.0 ms | p50 0.5 ms, p95 0.9 ms |
+| Frames drawn while still | 0 | 0 |
+
+That is about 3% of a core while listening (two orbs, ~35 frames a second in all) and about 1.4%
+while working. Chrome's whole CPU stayed within the sky's run-to-run noise (0.22-0.45 cores in
+every condition). The phone's push-to-talk check (4.15) passed 4 runs in a row with the orb as its
+button. The five-viewport check passed: 278 requests, all to 127.0.0.1.
+
+**Found in the browser, not by any unit test**: turning the laptop's microphone off called
+`/api/voice/stop` first and closed the capture after it, so the last audio post landed after the
+stop and the console showed a 409. That had happened since deliverable 5, now and then. The
+button now closes the capture, waits for its last post, then stops the conversation.
+
+**Numbers at commit**:
+- `pytest -q`: **5,150 passed, 5 skipped** (all opt-in), 382 s, **on AC**. The first run, on
+  battery, failed one test by design: `speak()` now brackets speech with `speaking` events, and
+  the test was corrected to its intent, that the words are never shown twice.
+- `ruff`: clean, 557 files formatted.
+- `vesper capabilities check`: 120 specs valid.
+- `vesper eval`: identical to the branch's baseline line for line, apart from latency.
+- Since U5, each full run prints one line from a test server, "Exception occurred during
+  processing of request", at about 90% of the way, and no test fails. It is not printed by those
+  files run alone. Found and fixed in 4.17.
+
+### 4.17 The orb in the corner, and in `vesper voice`'s pill (ui-upgrade U4)
+
+Decision 15, the owner's pick (version 1), with the owner's yes for `vesper voice`'s pill. The
+record's "Built in the corner" paragraph lists the parts; here is how they behave and what they
+cost.
+
+- **Drawn with numpy and Pillow** (`cli/orbart.py`, new; Pillow 12.0.0 declared and pinned):
+  - the page's picture at the corner's size, without the dials, constellations and seams (too
+    small to see there, as on the page);
+  - drawn once: the glow's shape, the glass for each state with the dots' shadow, the ring's
+    bands, and the galaxy at 64 angles of one turn, drawn at 3x and scaled down;
+  - each frame starts from the finished still picture and redraws only what moves: the galaxy's
+    window (kept until the galaxy steps to its next angle or the dots move), the ring's particles
+    (light added on the pixels' own bytes, which keeps colour never above alpha), and a sweep or
+    pulse (only the pixels at its distance from the middle);
+  - a still state is drawn once and kept.
+- **A window of its own** (`cli/indicator.OrbWindow`):
+  - a layered window updated with `UpdateLayeredWindow`, created aware of the screen's scale, so
+    the orb is drawn at the screen's own pixels (114 px square at this laptop's 150%) while Tk
+    keeps Windows' scaling;
+  - only its own pixels take a click; never activated (`WS_EX_NOACTIVATE`, `MA_NOACTIVATE`); no
+    taskbar button; a class of its own per window;
+  - its messages arrive through Tk's own loop (Tcl here is threaded, checked), and its callbacks
+    get points in Tk's units.
+- **The pill** (`cli/pill.py`):
+  - the words become a capsule left of the orb. It slides out for 3.2 s when work starts, a
+    question arrives or something fails, and while the pointer is on the orb. It is hidden by
+    placing it off screen, never by showing or hiding a window, which could take the keyboard;
+  - clicking or dragging the orb does what the pill did; the quick box sits above the orb;
+  - `PillModel.orb_state()` reads the page's own events, most urgent first: question, speaking,
+    listening (the laptop's microphone or the phone's press), loading, working (or the phone's
+    press being heard), standby, failed, ready;
+  - `level()` follows the page's `voice_level` numbers, which never change the words.
+- **`vesper voice`'s pill** (`cli/indicator.Indicator`):
+  - `orb_state` maps its states: asleep is standby, listening, running tasks are working, a held
+    task is failed (amber, still), "Confirm: ..." is question;
+  - the capsule shows while a question waits or tasks run;
+  - its microphone hands the orb a level per block (`Microphone.on_level`, set once the orb
+    exists; the sound is never touched for it).
+- **Without Pillow, or if the window cannot be made, both pills are as they were** (`make_orb`
+  returns None).
+
+**What it costs** (on battery, 51-55%; the laptop was on battery for every U4 measurement):
+
+- **Drawing, in a tight loop**: one frame p50 0.4-1.6 ms (standby 0.4, question 0.8, working and
+  listening 1.2, speaking 1.6), from 21-26 ms in the first draft. Making each operation contiguous
+  (planar arrays) and folding what never changes took it to 2.4 ms; redrawing only what moves,
+  the rest. Nothing of U4 was timed on AC (a first draft of this record said otherwise).
+- **In Tk's own loop**, where a battery CPU clocks down between short bursts: 1.5-1.8 ms a frame
+  plus 0.45 ms to put it on screen.
+  - At 15 frames a second that is about 2.8% of a core, over decision 15's 2%. **The corner draws
+    10 a second** (as the old pill updated, about 2% on battery), and 5 while waiting for "vesper",
+    which may last hours (about 1%).
+  - Still states draw nothing: 0 frames in 10 s.
+- **The whole `vesper ui` process**, through Windows' sampled CPU figures. These are per scheduler
+  tick and too noisy at this level (identical work read 0.8-5%), so the drawing time above is the
+  figure. Ready: with the orb 1.3-2.3%, without any pill 0.5-2.0%, the same. Today's text pill, on
+  AC, read 1.1% ready and 2.5% with a question waiting.
+
+**Live, on this desktop** (`pill_check.py` in the session's scratchpad: the real `vesper ui` with
+its pill on a scratch home, driven from a headless page; the screen photographed with layered
+windows included):
+
+- the orb sits in the corner, crisp;
+- a question turns it red and pulsing, and its words slide out to the left, then go after 3.2 s;
+- the microphone turns it teal;
+- **the foreground window was the same at every step**: the orb never took the keyboard;
+- no error from `vesper ui` and no script error on the page.
+
+The orb's states were also photographed on the desktop through the window alone.
+
+**Tests** (19 new):
+
+- `tests/test_orbart.py` (13): every state drawn as a layered window takes it (colour never above
+  alpha, the corners clear, the glass solid); a still state kept; a moving state moves; the dots
+  follow the voice; each state glows in its own colour; nothing but numpy and Pillow imported.
+- `tests/test_ui_pill.py` (+2): the orb says what the page's orb says, most urgent first, the
+  phone's press included; the numbers move the orb and never the words.
+- `tests/test_conversation.py` (+4): `vesper voice`'s states as the orb's; the capsule shows while
+  a question waits; the frame rates (10, and 5 while waiting); the microphone hands the orb its
+  level and every block is still heard.
+- The pill's module still imports only `vesper.cli.indicator` among vesper's (its existing guard).
+
+**Found on the way: the stray server line** (4.16). An uncaptured full run gave the traceback: a
+`ConnectionResetError` in a handler waiting for a second request on a kept-alive connection. In
+`tests/test_ui_models.py` a 401's reply was never read nor its connection closed. When that
+socket was later collected, Windows reset it, and the server's waiting thread printed the error
+whenever garbage collection happened to run. The test now reads the reply and closes the
+connection.
+
+**Numbers at commit** (**on battery**, 49% falling to 38%; one run covered this commit together
+with the next one's change, three page files and one test):
+- `pytest -q`: **5,168 passed, 1 failed, 5 skipped** (all opt-in), 1,440 s. The failure is the
+  battery timing case 4.6 met, `test_classification_fits_the_stage_4_budget`: a median of
+  21.2 ms against stage 4's 10. Nothing it runs differs from `main`. Measured side by side at the
+  same moment, alternating, the median of seven in ten rounds each: this branch 14.2-21.2 ms,
+  `origin/main` 14.4-19.9 ms. It passed on AC at U3 and on battery at U5 (51-43%). Not loosened.
+- No "Exception occurred" line in the run.
+- `ruff`: clean, 559 files formatted.
+- `vesper capabilities check`: 120 specs valid.
+- `vesper eval`: identical to the branch's baseline line for line, apart from latency.
+- The PowerShell parity check is re-run on the commit.
+
+### 4.18 Speak replies back by the box (the owner's request)
+
+The owner tested the page on 2026-10-19: a spoken request was answered in text only, and they
+asked for "an option like before to respond with voice". U1 had moved Speak replies from ⋯ into
+Settings (the owner's answer then). It is off whenever the page opens, as designed, so the reply
+was silent and the switch was one menu away.
+
+- **Speak replies is back under ⋯** (`#opt-speak`, the same id and wiring as before), shown only
+  on the laptop and only when voice can run there. Settings shows the same switch
+  (`#opt-speak-also`), and ticking either ticks both. It is still off whenever the page opens:
+  replies said aloud in a shared room are the owner's choice each time.
+- ⋯'s note now says the switches there are for this request, that Speak replies stays as set
+  until the page closes, and that Listen for "vesper" is in Settings.
+
+**Checked live** (`speak_check.py` in the session's scratchpad: the real `vesper ui` on a scratch
+home; headless Chrome with its fake microphone playing SAPI speech; this machine's speakers):
+
+- the row was shown under ⋯;
+- a real click ticked it, and Settings' copy followed;
+- spoken "Extract the text from report.pdf.", Go ahead: vesper said "On it." and "Done: From
+  report.pdf." aloud, each line bracketed by `speaking` on and off;
+- the orb went from starting through listening and question to speaking;
+- no script error.
+
+**Test**: `tests/test_ui_views.py`'s placement test now holds this. The switch is under ⋯ and in
+Settings, the two are kept in step, the wake switch is only in Settings, and nothing is
+remembered.
+
+**Numbers at commit**: 4.17's run held this change (5,168 passed, 1 failed: the battery timing
+case, 5 skipped); `vesper eval` identical to the baseline apart from latency; the PowerShell
+parity check is re-run on the commit.
+
+**Found after the commit, by a browser check of ⋯ at the five sizes** (`options_check.py` in the
+session's scratchpad; the five-viewport check of 4.13 never opens ⋯, and the live check above
+used one size). The row's long hint squeezed it into one cell of the panel's grid:
+
+- on the laptop it took a third of the panel (254 of 820 px), its name on two lines;
+- at phone widths its checkbox shrank to 13 px against the others' 20, and its name wrapped.
+
+The row now spans the panel, as "Copy the result into" does, and in every row only the hint
+wraps: the checkboxes are `flex: none`, a hint `flex: 1 1 0`. The check measures each size's box
+against Dry run's, the name's lines and the row's span. It failed on the commit before this one at
+all five sizes and passed on this one at all five: the box the others' size, the name on one line,
+the row spanning the panel (790 of 820 px on the laptop), at least 44 px tall at phone widths, the
+two switches ticked together, 99 requests all to 127.0.0.1, no script error.
+
+**Numbers at commit** (the fix; on battery, 25%):
+- the page's tests (`tests/test_ui_*.py`, `tests/test_remote.py`, `tests/test_orbart.py`): **243
+  passed**;
+- `ruff`: clean, 559 files formatted;
+- the full suite was not run again, to keep the battery out of saver mode (the fix is two CSS
+  rules, a class and a test);
+- the PowerShell parity check is re-run on the commit.
+
 ## 5. Mistakes and the guard each now has
 
 - **The first sky's arms wound into a disc within half a minute**, and nobody saw it: deliverable
@@ -670,6 +1188,36 @@ are intact and only turned, while the clouds have drifted on.
 - **A shared class name broke the header** (`.bar` for both the header and a progress bar),
   found only by looking at the page in a browser, not by any unit test. Guard: the end-to-end
   browser run (section 4.4) is part of each page deliverable's check.
+- **It happened again with the menu (2026-10-19)**: the phone's menu sheet took the class
+  `sheet`, the question sheet's, and inherited its centring transform, half its width off a
+  phone's screen. Found by the browser check measuring the menu inside the viewport at 390 px.
+  Guard: renamed `as-sheet`, a test that keeps the menu off `sheet`, and a new name is grepped in
+  `style.css` before it is used.
+- **A status line under the box moved the box (2026-10-19, push-to-talk)**: the press's state went
+  into the hint below the box, whose line count changed, so the box rode up between the two taps
+  and the second tap missed. Found by the live phone check, whose press then ran to its 30 s cap.
+  Guard: what changes while a finger is on the page floats out of the layout, and the check
+  measures the button before and during a press.
+- **The stand-in for `tailscale serve` stalled a live run (2026-10-19)**: it did each TLS handshake
+  in its one accept loop, so a browser's speculative connection that never finished its handshake
+  held up every connection after it, and the phone's page never connected (1 run in 9). Guard:
+  the handshake happens in each connection's own thread (`do_handshake_on_connect=False`); a
+  harness failure is diagnosed before it is retried.
+- **The phone's page had called a laptop-only route since decision 12**: `/api/voice/model` on every
+  load, refused with a 403 that only a browser's console showed; decision 12's live check paired
+  and asked from the phone but did not look at its console. Guard: the phone's live check fails on
+  any console error, and lists every request the phone made.
+- **The first record of U4 claimed figures on AC that were never measured (2026-10-19)**:
+  decision 15's "under 1% on AC" and 4.17's "on AC an earlier, slower version took 0.4 ms". Every
+  timing of the corner's renderer the session printed was on battery. Found while checking the
+  records before the pull request, against the session's own printed output. Guard: a figure goes
+  into a record only from printed output that shows its power state, and a record names the
+  figures that were not measured.
+- **The browser checks never opened ⋯ (2026-10-19)**: Speak replies came back there (4.18) checked
+  live at one size, and its row was squeezed at every size. A check that only asked for a 44 px
+  row passed it. Found by the next check, which looked at the screenshots. Guard: the options
+  check opens ⋯ at the five sizes and compares each row's box, name and span with its
+  neighbours', not only with a minimum.
 
 ## 6. What only the owner can do
 
@@ -677,55 +1225,73 @@ are intact and only turned, while the clouds have drifted on.
   be read in. It opens your default browser on a one-time address; Enter in the terminal gives
   another; Ctrl+C stops it. Everything so far was checked on a scratch home and in a headless
   browser, never on your store or in your browser profile.
+- **Push-to-talk from your phone** (ui-upgrade U5), once this branch is merged and `vesper ui`
+  restarted: type `vesper remote voice on` at the laptop (asked first; `vesper remote voice off`
+  stops it). Tailscale was seen running on this laptop on 2026-10-19 and remote access is on (read
+  as yes/no only), so this switch is the one step left. Tap the phone's microphone button, speak,
+  tap again, or hold it while you speak. Only your phone shows whether a held press works there.
 - **Talk to it with your own microphone and voice**: the microphone button, then speak. The
   browser asks once for the microphone (kept for port 47613). Only your room, your microphone and
   your voice can say whether the page hears you as well as `vesper voice` does: the live check
   used Windows' synthetic voice through Chrome's fake microphone. If it hears you poorly,
   `vesper voice tune` sets the speech level both use.
-
-- **Open a pull request for the rest of `ui-polish`.** `main` already holds `ui-polish` up to
-  `a1a0fb3` (PR #32, merged 2026-10-08): the picker, the corner pill, the voice pill's fix and
-  `ui-frontend`'s deliverables 3-6. The redrawn sky (`05a3fbd`) and what follows it are not on
-  `main` yet; they merge without conflict (checked with `git merge-tree`). Nothing here merges.
-- **Look at the sky on your own screen** (ui-polish 4.1 and 4.4): it was matched to your picture
-  side by side, and its roll measured against the scroll, in headless Chrome. Scroll a long
-  conversation down and back to feel the roll; a real window and your display's colour profile
-  may differ, and how fast it rolls is one constant (the radius it rolls by) in `spiral.js`.
+- **Speak replies** (4.18): under ⋯ by the box, and in Settings. It is off whenever the page
+  opens, so tick it each time you want vesper to answer aloud when you talk to it. If you would
+  rather it stayed as you left it in this browser, say so: it is a small change, and yours to
+  make, because replies said aloud can be heard by anyone in the room.
+- **The orb on your own screen** (4.16, 4.17): the page's microphone button and the larger orb while
+  you talk; the corner (`vesper ui`; `vesper ui --no-pill` goes without) and `vesper voice`'s pill.
+  Everything was photographed in headless Chrome and on this desktop. Your display, your eyes and
+  your battery are the judges: the corner draws 10 frames a second while it moves, which measured
+  about 2% of a core on battery.
+- **The page on your phone** (4.14): the menu as a sheet, a view filling the screen, the
+  keyboard's room. Measured in emulation only; your phone is the test.
 - **Approving a trigger's proposal from the page** is deferred (4.7). If a trigger is ever
   promoted to CONFIRM and approving from the page is wanted, say so: it means one shared approve
   function that `vesper triggers approve` and the page both call.
+- **Merging `ui-upgrade`**: its pull request against `main` is yours to merge. A merged pull
+  request reaches `vesper ui` only after `git pull` in the main folder and a restart of the page.
 
 ## 7. What comes next
 
-Nothing is left of the owner's requests on this branch (`ui-frontend`'s six deliverables and
-`ui-polish`'s three refinements). Open, in order of value:
+The owner's requests on `ui-upgrade` are built: one menu with the palette and Settings, the page
+on a phone, the orb after the owner's picture on the page, in the corner and in `vesper voice`'s
+pill, push-to-talk from the phone, and Speak replies back by the box. Open, in order of value:
 
-1. **The owner's own session with the page**: real voice through their microphone (6), the
-   corner pill over their own applications, the redrawn sky on their own display; the browser
-   readout under "vesper" gives the frame rate on their machine, which a headless measurement
-   can only bound.
-2. **The pull request for the redrawn sky and the 3D roll** (6): the one step left between
-   `ui-polish` and `main`.
-3. **The sky's cost in a real window**: every figure is headless (4.3, 4.11); a real window
-   composites differently. Measure with the page's own readout if it matters.
-4. **Approve from the page** (6), if a trigger is promoted to CONFIRM.
+1. **The owner's own session**: push-to-talk from their phone (a held press on iOS especially),
+   the page's layout on their phone, the orb on their screen, replies spoken in their room.
+2. **Merging the pull request** (6).
+3. **A real phone's numbers**: push-to-talk over a real tailnet (every figure here went through a
+   stand-in for `tailscale serve` on this laptop), and the light sky's and the orb's cost on the
+   phone itself.
+4. **Speak replies remembered per browser** (6), if the owner wants it.
+5. **Approve from the page** (6), if a trigger is promoted to CONFIRM.
 
 ## 8. Start a new session from this file
 
 Paste this to begin:
 
-> You are continuing vesper's local web front end, branch `ui-polish` of the vesper
+> You are continuing vesper's local web front end, branch `ui-upgrade` of the vesper
 > repository on the owner's laptop (GitHub `eswaroy/vesper`; `ui-frontend` holds the first six
-> deliverables, `ui-polish` the refinements from 2026-10-08). Read `CLAUDE.md` in full, load
-> `vesper-guardrails`, then read `documents/ui-frontend-decision.md` and
-> `documents/ui-frontend-state-of-the-build.md` (this file) before touching anything.
+> deliverables, `ui-polish` the 2026-10-08 refinements, `ui-upgrade` the 2026-10-19 menu, phone
+> layout, orb and push-to-talk). Read `CLAUDE.md` in full, load `vesper-guardrails`, then read
+> `documents/ui-frontend-decision.md` and `documents/ui-frontend-state-of-the-build.md` (this
+> file) before touching anything.
 > **PowerShell behaviour must not change**: re-run the parity check of section 2 on a fresh
-> scratch home after every commit, and never edit `cli/main.py`'s dispatch, `cli/shell.py`,
-> `cli/overlay.py` or `cli/indicator.py`'s `Indicator` (the voice pill) without asking the
-> owner. The page is 127.0.0.1 only; never bind elsewhere,
-> never make enabling a trigger easier than typing it, never add a "remember this
-> confirmation", never use the browser's speech APIs. Commit only as
-> `eswaroy <rangaeswar890@gmail.com>`, explicit paths, no Co-Authored-By, never the owner's four
-> untracked items. Tests of the page: `tests/test_ui_*.py`; a browser check is headless Chrome
-> with a throwaway profile, driven through the DevTools protocol, against a scratch home.
+> scratch home after every commit. Never edit `cli/main.py`'s dispatch, `cli/shell.py`,
+> `cli/overlay.py` or `cli/indicator.py`'s `Indicator` without asking the owner (they said yes
+> once, on 2026-10-19, for the orb).
+> The page is 127.0.0.1 only; never bind elsewhere. The phone reaches it only through the owner's
+> own `tailscale serve`. Never make anything that loosens safety easier than typing it at a
+> terminal: enabling or promoting a trigger, remote access, the phone's microphone, the owner
+> check, Google sign-in. Never add a "remember this confirmation". Never use the browser's speech
+> recognition or synthesis.
+> Commit only as `eswaroy <rangaeswar890@gmail.com>`, with explicit paths, each commit ending with
+> the `Co-Authored-By:` trailer of the model doing the work. Never stage the owner's five untracked
+> items: `capabilities_improvements.txt`, `cap's and their (commands)`, `run.txt`, `commands.txt`
+> and `wakeupword/`.
+> Tests of the page are `tests/test_ui_*.py`, `tests/test_remote.py` and `tests/test_orbart.py`.
+> A browser check is headless Chrome with a throwaway profile, driven through the DevTools
+> protocol, against a scratch home; the phone goes through a stand-in for `tailscale serve`
+> (4.15). The corner's checks show a window on the real desktop (4.17).
 > Check every date against `date`.

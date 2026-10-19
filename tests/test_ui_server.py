@@ -660,3 +660,111 @@ def test_a_model_picked_on_the_page_reaches_the_request_and_its_trace(page):
     choice = _row(runner, result["trace"])["decision_detail"]["model_choice"]
     assert choice["picked"] == "groq" and choice["by"] == "person" and asked == []
     assert "you picked" in (choice["refused"] or "")
+
+
+# ------------------------------------------------------------------ on a phone (2026-10-19)
+def _phone_rules() -> str:
+    css = (STATIC / "style.css").read_text(encoding="utf-8")
+    return css[css.index("the page on a phone (2026-10-19)") :]
+
+
+def _between(text: str, start: str, end: str) -> str:
+    first = text.index(start)
+    return text[first : text.index(end, first)]
+
+
+def test_the_page_reaches_under_a_phones_notch_and_keeps_its_parts_clear_of_it():
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert ('content="width=device-width, initial-scale=1, viewport-fit=cover, '
+            'interactive-widget=resizes-content"') in page  # fmt: skip
+    rules = _phone_rules()
+    for part in ("padding-top: max(12px, env(safe-area-inset-top, 0px))",
+                 "bottom: calc(22px + var(--kb, 0px) + env(safe-area-inset-bottom, 0px))",
+                 "height: 100dvh"):  # fmt: skip
+        assert part in rules
+
+
+def test_the_box_rides_above_the_on_screen_keyboard():
+    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    keyboard = _between(app, "function wireKeyboard()", "\n}")
+    assert "window.visualViewport" in keyboard and '"--kb"' in keyboard
+    assert "wireKeyboard();" in app
+
+
+def test_on_a_phone_every_target_is_44_px_and_a_view_fills_the_screen():
+    phone = _phone_rules()
+    phone = phone[phone.index("@media (max-width: 640px), (pointer: coarse)") :]
+    assert ".box button { width: 44px; height: 44px;" in phone
+    assert ".box select.model { display: none; }" in phone  # the picker is in the menu
+    assert ".drawer .close { width: 44px; height: 44px; }" in phone
+    assert "min-height: 44px" in phone and "button.copy" in phone and "button.link" in phone
+    assert "table.rows tr:has(th) { display: none; }" in phone
+    assert "table.rows td[data-label]::before { content: attr(data-label);" in phone
+    views = (STATIC / "views.js").read_text(encoding="utf-8")
+    assert "function labelTables(" in views and "cell.dataset.label = heads[i]" in views
+    assert 'el("button", "back", "‹ Menu")' in views and "openMenu();" in views
+    assert 'id="settings-back"' in (STATIC / "index.html").read_text(encoding="utf-8")
+
+
+def test_a_question_on_a_phone_puts_its_safe_answer_last_nearest_the_thumb():
+    rules = _phone_rules()
+    assert ".sheet .buttons { flex-direction: column; align-items: stretch; }" in rules
+    assert ".sheet .buttons .safe { order: 99; }" in rules
+    assert 'safe.classList.add("safe")' in (STATIC / "app.js").read_text(encoding="utf-8")
+
+
+def test_the_model_picker_is_in_the_phones_menu():
+    menu = (STATIC / "menu.js").read_text(encoding="utf-8")
+    assert 'picker.id = "menu-model"' in menu and "setModel(picker.value, true)" in menu
+    assert "loadModels().then(fill)" in menu
+
+
+def test_a_phone_draws_a_lighter_sky_decided_as_the_page_loads():
+    sky = (STATIC / "spiral.js").read_text(encoding="utf-8")
+    assert "const LIGHT =" in sky and "LIGHT_FRAME_MS = 1000 / 20" in sky
+    assert "FRAME_MS = 1000 / 30" in sky  # the laptop's sky is unchanged
+    assert "points(LIGHT ? COUNTS_LIGHT : COUNTS)" in sky
+
+
+# ------------------------------------------------------------------ the orb (2026-10-19)
+# Decision 15, the owner's pick: the galaxy glass with the four dots (static/orb.js).
+def test_the_microphone_button_is_the_orb_and_grows_while_talking():
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert "&#127908;" not in page and "\U0001f3a4" not in page  # the microphone character
+    button = _between(page, 'id="mic"', "</button>")
+    assert 'aria-label="Voice"' in button and button.endswith("hidden>")
+    assert '<div class="orb-big" id="orb-big" hidden aria-hidden="true"></div>' in page
+    scripts = [line.strip() for line in page.splitlines() if "<script src=" in line]
+    assert scripts[-2:] == ['<script src="/static/talk.js" defer></script>',
+                            '<script src="/static/orb.js" defer></script>']  # fmt: skip
+    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert "if (window.vesperOrb) window.vesperOrb.seen(event);" in _between(
+        app, "function dispatch(event)", "\n}")  # fmt: skip
+    orb = (STATIC / "orb.js").read_text(encoding="utf-8")
+    assert "ORB_PAGE.box = makeOrb(host, 38);" in orb and 'makeOrb($("orb-big"), 96)' in orb
+    assert '$("orb-big").hidden = now !== "listening" && now !== "speaking";' in orb
+
+
+def test_the_orb_has_every_state_of_decision_15_and_reads_them_from_the_page():
+    orb = (STATIC / "orb.js").read_text(encoding="utf-8")
+    looks = _between(orb, "const ORB_LOOK = {", "\n};")
+    for state in ("ready", "standby", "loading", "listening", "working", "speaking", "question",
+                  "failed"):  # fmt: skip
+        assert f"\n  {state}: {{" in looks, state
+    now = _between(orb, "function orbNow()", "\n}")
+    assert now.index('"question"') < now.index('"speaking"') < now.index('"listening"')
+    assert 'event.type === "voice_level"' in orb and 'event.type === "speaking"' in orb
+
+
+def test_the_orb_draws_only_while_it_moves_and_never_faster_than_the_sky():
+    orb = (STATIC / "orb.js").read_text(encoding="utf-8")
+    assert "const ORB_FRAME_MS = 1000 / 30;" in orb and "ORB_LIGHT_FRAME_MS = 1000 / 20;" in orb
+    assert "ORB_AWAY_MS = 1000 / 15;" in orb
+    frame = _between(orb, "function orbFrame(now)", "\n}")
+    assert "if (!moving.length || document.hidden) return;" in frame  # still: the loop stops
+    assert 'matchMedia("(prefers-reduced-motion: reduce)")' in orb
+    assert "!ORB_REDUCED && !ORB_LOOK[o.state].still" in orb  # reduced motion: colour only
+    assert 'document.addEventListener("visibilitychange", orbWake);' in orb
+    # Drawn once per size, then reused: the galaxy and the glass's inside.
+    assert "ORB_TEX.has(key)" in _between(orb, "function orbGalaxy(px)", "\n}")
+    assert "ORB_TEX.has(key)" in _between(orb, "function orbShell(px, detail)", "\n}")
