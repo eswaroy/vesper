@@ -816,6 +816,7 @@ by where it is placed, never by showing a window, which could take the keyboard 
 application. Clicking or dragging the orb does what the pill did. The pill reads the page's events
 (`PillModel.orb_state`, `level`); `vesper voice`'s orb follows its own states, and its microphone
 hands it a level (`Microphone.on_level`). Without Pillow, or if the window cannot be made, both are
-as they were. **The budget, measured**: 15 frames a second cost about 2.8% of a core on battery, so
-the corner draws 10 (about 2% on battery, under 1% on AC) and 5 while it waits for "vesper", which
-may last hours; still states draw nothing.
+as they were. **The budget, measured on battery** (every U4 figure was): 15 frames a second cost
+about 2.8% of a core, so the corner draws 10 (about 2%) and 5 while it waits for "vesper", which
+may last hours; still states draw nothing. The finished orb has not been measured on AC; it should
+cost less there (this laptop runs 2-4x slower on battery), but no figure is claimed.
