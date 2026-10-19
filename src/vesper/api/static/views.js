@@ -14,45 +14,62 @@ const VIEWS = {
   reminders: { title: "Reminders", open: () => showReminders(false) },
   google: { title: "Google", open: showGoogle },
   phone: { title: "Phone", open: showPhone, laptopOnly: true },
+  settings: { title: "Settings", open: showSettings },
   help: { title: "Help", open: showHelp },
 };
 
 // ------------------------------------------------------------------ the drawer
 function drawer(title) {
+  $("settings").hidden = true; // one panel at a time
   const box = $("drawer");
   box.replaceChildren();
+  const back = el("button", "back", "‹ Menu"); // on a phone a view fills the screen (style.css)
+  back.type = "button";
+  back.title = "Back to the menu";
+  back.addEventListener("click", () => { closeDrawer(); openMenu(); });
   const close = el("button", "close", "×");
   close.type = "button";
   close.title = "Close (Esc)";
   close.addEventListener("click", closeDrawer);
-  add(box, add(el("header"), el("h2", null, title), close));
+  add(box, add(el("header"), back, el("h2", null, title), close));
   const body = el("div", "drawer-body");
   box.append(body);
   box.hidden = false;
   state.drawer = title;
-  for (const b of document.querySelectorAll("#tools button")) b.setAttribute("aria-pressed", String(b.textContent === title));
   return body;
 }
 
 function closeDrawer() {
   $("drawer").hidden = true;
+  $("settings").hidden = true;
   state.drawer = null;
   clearTimeout(state.drawerTimer);
-  for (const b of document.querySelectorAll("#tools button")) b.setAttribute("aria-pressed", "false");
 }
 
-function wireTools() {
-  const nav = $("tools");
+// On a phone a wide table becomes cards (style.css, 2026-10-19): each cell is labelled with its
+// column's heading, read from the table's own first row. Run whenever the drawer changes (menu.js).
+function labelTables(root) {
+  for (const table of root.querySelectorAll("table.rows")) {
+    const first = table.rows[0];
+    if (!first) continue;
+    const heads = [...first.cells].map((cell) => (cell.tagName === "TH" ? cell.textContent : ""));
+    for (const row of [...table.rows].slice(1)) {
+      [...row.cells].forEach((cell, i) => {
+        if (heads[i] && cell.dataset.label !== heads[i]) cell.dataset.label = heads[i];
+      });
+    }
+  }
+}
+
+// The views the menu lists here (menu.js, 2026-10-19): every one, except what is the laptop's on
+// the paired phone.
+function shownViews() {
+  const shown = [];
   for (const [name, view] of Object.entries(VIEWS)) {
     if (view.laptopOnly && onPhone()) continue; // pairing phones is the laptop's (app.js)
-    const b = el("button", null, view.title);
-    b.type = "button";
-    b.addEventListener("click", () => (state.drawer === view.title ? closeDrawer() : view.open()));
-    nav.append(b);
+    shown.push([name, view]);
   }
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !event.defaultPrevented && !state.showing && state.drawer) closeDrawer();
-  });
+  return shown;
 }
 
 async function showText(path, title) {
@@ -200,6 +217,36 @@ async function showPhone() {
     el("p", "note", "A phone may say Go ahead to what asks first; what always asks (sending mail, posting, ...) waits for this laptop. Voice stays on the laptop. Switching remote access off is typed: vesper remote off."));
 }
 
+// ------------------------------------------------------------------ settings (2026-10-19)
+// The page's own switches (Speak replies, Listen for "vesper": in index.html, wired by voice.js)
+// and, read-only, what is typed at a terminal, each with the command that changes it
+// (api/menu.py). Nothing here changes what vesper does on its own or who can reach it.
+async function showSettings() {
+  $("drawer").hidden = true;
+  clearTimeout(state.drawerTimer);
+  $("settings").hidden = false;
+  state.drawer = "Settings";
+  $("page-switches").hidden = Boolean(state.remote); // the laptop's microphone and voice
+  const usable = Boolean(state.info.voice);
+  for (const box of [$("opt-speak-also"), $("opt-wake")]) box.disabled = !usable;
+  const why = $("page-switches-why");
+  why.hidden = usable;
+  why.textContent = usable ? "" : `Voice cannot run here: ${state.info.voice_why || "its speech files are missing"}.`;
+  $("typed-heading").textContent = state.remote ? "Typed at the laptop" : "Typed at a terminal";
+  const rows = $("typed-settings");
+  rows.replaceChildren(el("p", "sub", "…"));
+  const reply = await get("/api/settings");
+  if (!reply.ok) return rows.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  rows.replaceChildren(...reply.body.settings.map(typedSetting));
+}
+
+function typedSetting(setting) {
+  const row = add(el("div", "typed"), add(el("div", "top"), el("span", "name", setting.name),
+    el("span", setting.on ? "state on" : "state", setting.state)));
+  if (setting.command) row.append(add(el("p", "command-line"), el("code", "command", setting.command), copyButton(setting.command)));
+  return row;
+}
+
 // ------------------------------------------------------------------ reports
 // vesper cost, usage and metrics, as typed with no options: counts only, never request text.
 function showReports() {
@@ -336,11 +383,13 @@ function showHelp() {
       [":reminders", "your reminders and tasks: mark one done, cancel or reopen it"],
       [":google, :drafts", "the Google sign-in (by name, never a value) and the email drafts kept here"],
       [":phone", "pair your phone, when remote access is on (vesper remote on, at a terminal)"],
+      [":settings", "this page's switches, and what is typed at a terminal with the command for each"],
       [":ask <question>", "ask a hosted model directly (free tier: nothing private, please)"],
       [":compare <question>", "ask each model the same question, blind, and pick the better answer"],
     ], ([c, d]) => [el("code", null, c), el("span", "desc", `  ${d}`)]),
     el("h3", null, "Keys:"),
-    list(["Enter sends; Shift+Enter starts a new line", "Escape answers No to a question, and closes this panel",
+    list(["Ctrl+K (⌘K on a Mac): search every view and command; the button at the top right opens the menu",
+      "Enter sends; Shift+Enter starts a new line", "Escape answers No to a question, and closes this panel",
       "+ (or =) rates the last answer good and - bad, typed into the empty box (a space first begins a request with one); by voice, say “good answer” or “thumbs down”",
       "Click “vesper” in the corner: how smoothly the sky is drawn here"], (s) => el("span", null, s)),
   );
@@ -412,6 +461,7 @@ function colonCommand(line) {
     case "google":
     case "drafts": return VIEWS.google.open();
     case "phone": return VIEWS.phone.open();
+    case "settings": return VIEWS.settings.open();
     case "help": return VIEWS.help.open();
     case "ask":
     case "compare":

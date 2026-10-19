@@ -222,6 +222,9 @@ class Inline:
     def submit_call(self, function, *, sink=None):
         function(self.session)
 
+    def call(self, function, *, sink=None, timeout=None):
+        return function(self.session)
+
 
 @pytest.fixture
 def served():
@@ -292,6 +295,25 @@ def test_a_phone_pairs_on_the_laptops_code_and_then_asks(served):
     assert ran == [("what is a heap", "ui_remote")]
     status, info = _call(server, "GET", "/api/remote/status", token=laptop)
     assert status == 200 and info["on"] and info["phones"] == 1
+
+
+def test_the_phones_menu_never_lists_the_laptops_pairing_but_reads_the_rest(served):
+    """The menu (2026-10-19): the same lines over the tailnet, less the laptop's own Phone row;
+    Settings is read-only from either."""
+    app, server, _ = served
+    remote.turn_on(HOST, LOGIN)
+    code, _ = app.pairing.new_code()
+    phone = _call(server, "POST", remote.PAIR_PATH, {"code": code}, headers=_phone())[1]["token"]
+    laptop = app.keys.token
+    status, menu = _call(server, "GET", "/api/menu", headers=_phone(), token=phone)
+    assert status == 200 and "phone" not in menu["lines"] and "triggers" in menu["lines"]
+    status, menu = _call(server, "GET", "/api/menu", token=laptop)
+    assert status == 200 and menu["lines"]["phone"]["text"] == "on · 1 phone paired"
+    status, settings = _call(server, "GET", "/api/settings", headers=_phone(), token=phone)
+    assert status == 200 and settings["settings"]
+    remote_row = next(r for r in settings["settings"] if r["name"] == "Your phone (remote access)")
+    assert remote_row["on"] is True and remote_row["command"] == "vesper remote off"
+    assert _call(server, "POST", "/api/settings", {}, headers=_phone(), token=phone)[0] == 404
 
 
 def test_the_phone_is_refused_what_is_the_laptops(served):
@@ -447,3 +469,169 @@ def test_the_page_pairs_a_phone_and_keeps_the_laptops_parts_on_the_laptop():
     assert 'phone: { title: "Phone", open: showPhone, laptopOnly: true }' in views_js
     assert "if (view.laptopOnly && onPhone()) continue;" in views_js
     assert 'id="pair"' in page and 'id="pair-code"' in page
+
+
+# ------------------------------------------------------------------ push-to-talk (2026-10-19)
+# Decision 13: the phone's microphone, push-to-talk only, off until the owner types `vesper
+# remote voice on`; its own calls (/api/talk/), never the laptop's /api/voice/; one microphone at
+# a time. The press is heard in api/talk.py (tests/test_ui_voice.py runs it on a real session).
+def test_the_phones_microphone_is_off_until_typed_and_off_again_with_remote_access():
+    assert remote.voice_on() is False
+    with pytest.raises(remote.SettingsError):
+        remote.turn_voice(True)  # remote access is off: nothing to allow yet
+    remote.turn_on(HOST, LOGIN, now=10.0)
+    assert remote.voice_on() is False  # remote access on: still no microphone until typed
+    remote.turn_voice(True)
+    assert remote.voice_on() and remote.described()["voice"] is True
+    remote.turn_off(now=20.0)
+    assert remote.voice_on() is False and remote.described()["voice"] is False
+    remote.turn_on(HOST, LOGIN, now=30.0)
+    assert remote.voice_on() is False  # on again: a phone never regains a microphone silently
+    remote.turn_voice(True)
+    remote.turn_voice(False)
+    assert remote.voice_on() is False
+
+
+def test_the_phones_microphone_is_allowed_at_a_terminal_and_asked_first(monkeypatch, capsys):
+    from vesper.cli.main import main
+
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda prompt: "y")
+    assert main(["remote", "voice", "on"]) == 1 and not remote.voice_on()  # remote access is off
+    remote.turn_on(HOST, LOGIN)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    assert main(["remote", "voice", "on"]) == 1 and not remote.voice_on()  # not at a terminal
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda prompt: "n")
+    assert main(["remote", "voice", "on"]) == 0 and not remote.voice_on()
+    monkeypatch.setattr("builtins.input", lambda prompt: "y")
+    assert main(["remote", "voice", "on"]) == 0 and remote.voice_on()
+    out = capsys.readouterr().out
+    assert "never kept" in out and "never runs from speech" in out
+    assert main(["remote", "voice"]) == 0 and "is on" in capsys.readouterr().out
+    assert main(["remote"]) == 0 and "Push-to-talk from the phone is on" in capsys.readouterr().out
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    assert main(["remote", "voice", "off"]) == 0 and not remote.voice_on()  # off: no terminal
+
+
+@pytest.fixture
+def phone_paired(served):
+    app, server, ran = served
+    remote.turn_on(HOST, LOGIN)
+    code, _ = app.pairing.new_code()
+    token = app.pairing.pair(code, remote.current().since)
+    app.info = {"voice": True}  # describe() found the pinned speech files (none in a test home)
+    return app, server, ran, token
+
+
+def _raw(server, path, data, *, token, headers=None):
+    conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
+    sent = {**(headers or {"Host": f"127.0.0.1:{server.port}"}), access.TOKEN_HEADER: token,
+            "Content-Type": "application/octet-stream"}  # fmt: skip
+    conn.request("POST", path, body=data, headers=sent)
+    reply = conn.getresponse()
+    body = json.loads(reply.read())
+    conn.close()
+    return reply.status, body
+
+
+def test_only_the_paired_phone_presses_and_only_once_the_owner_allowed_it(phone_paired):
+    app, server, _, phone = phone_paired
+    laptop = app.keys.token
+    status, body = _call(server, "POST", "/api/talk/start", {}, headers=_phone(), token=phone)
+    assert status == 403 and "vesper remote voice on" in body["error"]
+    assert _call(server, "GET", "/api/state", headers=_phone(), token=phone)[1]["talk"] is False
+    remote.turn_voice(True)
+    assert _call(server, "GET", "/api/state", headers=_phone(), token=phone)[1]["talk"] is True
+    assert _call(server, "GET", "/api/state", token=laptop)[1]["talk"] is False
+    for path in ("/api/talk/start", "/api/talk/stop"):
+        status, body = _call(server, "POST", path, {}, token=laptop)
+        assert status == 403 and "phone" in body["error"], path
+    silence = bytes(1600)
+    assert _raw(server, "/api/talk/audio", silence, token=laptop)[0] == 403
+    status, body = _call(server, "POST", "/api/talk/start", {}, headers=_phone(), token=phone)
+    assert status == 202 and body == {"state": "listening", "max_s": 30.0}
+    assert _raw(server, "/api/talk/audio", silence, token=phone, headers=_phone())[0] == 200
+    status, body = _call(server, "POST", "/api/talk/stop", {"cancel": True}, headers=_phone(),
+                         token=phone)  # fmt: skip
+    assert status == 200 and body["state"] == "off" and app.talk.state == "off"
+    # The laptop's microphone calls stay the laptop's, whatever the switch says.
+    for path in ("/api/voice/start", "/api/voice/audio", "/api/voice/control"):
+        assert _call(server, "POST", path, {}, headers=_phone(), token=phone)[0] == 403, path
+    # The phone's own spoken tasks: control is its call (none yet), and the laptop may use it too.
+    assert _call(server, "POST", "/api/talk/control", {"action": "cancel"}, headers=_phone(),
+                 token=phone)[0] == 400  # fmt: skip
+    assert _call(server, "POST", "/api/talk/control", {"action": "cancel"}, token=laptop)[0] == 400
+
+
+def test_the_menu_and_settings_say_whether_the_phone_may_talk(phone_paired):
+    app, server, _, phone = phone_paired
+    laptop = app.keys.token
+
+    def row():
+        rows = _call(server, "GET", "/api/settings", token=laptop)[1]["settings"]
+        return next(r for r in rows if r["name"] == "Push-to-talk from your phone")
+
+    assert row()["on"] is False and row()["command"] == "vesper remote voice on"
+    remote.turn_voice(True)
+    assert row()["on"] is True and row()["command"] == "vesper remote voice off"
+    line = _call(server, "GET", "/api/menu", token=laptop)[1]["lines"]["phone"]["text"]
+    assert line == "on · 1 phone paired · push-to-talk on"
+    remote.turn_off()
+    assert row()["state"] == "off: remote access is off" and row()["command"] == "vesper remote on"
+    assert _call(server, "POST", "/api/settings", {}, token=laptop)[0] == 404  # never a button
+
+
+def test_one_microphone_at_a_time(phone_paired):
+    app, server, _, phone = phone_paired
+    remote.turn_voice(True)
+    laptop = app.keys.token
+    app.voice.state = "listening"  # the laptop's microphone is live
+    status, body = _call(server, "POST", "/api/talk/start", {}, headers=_phone(), token=phone)
+    assert status == 409 and "laptop's microphone is on" in body["error"]
+    app.voice.state = "off"
+    assert _call(server, "POST", "/api/talk/start", {}, headers=_phone(), token=phone)[0] == 202
+    for path, body in (("/api/voice/start", {}), ("/api/voice/wake", {"on": True})):
+        status, reply = _call(server, "POST", path, body, token=laptop)
+        assert status == 409 and "phone's microphone is on" in reply["error"], path
+    assert _call(server, "POST", "/api/voice/wake", {"on": False}, token=laptop)[0] == 200
+    _call(server, "POST", "/api/talk/stop", {"cancel": True}, headers=_phone(), token=phone)
+    status, reply = _call(server, "POST", "/api/voice/start", {}, token=laptop)
+    assert "phone's microphone" not in reply.get("error", "")  # refused now only if not set up
+
+
+def test_a_press_is_heard_on_the_laptop_and_run_as_the_phones_spoken_request(phone_paired):
+    import time
+
+    import numpy as np
+
+    from test_ui_voice import FakeTranscriber
+    from vesper.api.talk import PhoneTalk
+    from vesper.api.voice import PageVoice
+
+    app, server, ran, phone = phone_paired
+    remote.turn_voice(True)
+    transcriber = FakeTranscriber(("what is a heap", 0.93))
+    app.voice = PageVoice(app, transcriber_factory=lambda: transcriber)
+    app.talk = PhoneTalk(app, watch=False)
+    events = app.hub.subscribe()
+    status, _ = _call(server, "POST", "/api/talk/start", {}, headers=_phone(), token=phone)
+    assert status == 202
+    speech = (np.sin(np.arange(16_000) * 2 * np.pi * 220 / 16_000) * 6000).astype("<i2").tobytes()
+    for start in range(0, len(speech), 5120):  # 160 ms posts, as the phone's page sends
+        assert _raw(server, "/api/talk/audio", speech[start : start + 5120], token=phone,
+                    headers=_phone())[0] == 200  # fmt: skip
+    status, body = _call(server, "POST", "/api/talk/stop", {}, headers=_phone(), token=phone)
+    assert status == 202 and body["state"] == "hearing"
+    deadline = time.monotonic() + 10
+    while not ran and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert ran == [("what is a heap", "ui_remote_voice")]
+    seen = []
+    while not any(e["type"] == "result" for e in seen):
+        seen.append(events.get(timeout=10))
+    heard = next(e for e in seen if e["type"] == "heard")
+    assert heard == {"type": "heard", "text": "what is a heap", "from": "phone", "confidence": 0.93}
+    assert next(e for e in seen if e["type"] == "request")["entry"] == "ui_remote_voice"
+    assert [e["state"] for e in seen if e["type"] == "talk"][:2] == ["listening", "hearing"]
+    app.talk.close()

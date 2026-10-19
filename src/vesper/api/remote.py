@@ -23,10 +23,16 @@ terminal), and only when every one of these holds (``refusal``):
 gate, with these differences: what always asks (IRREVERSIBLE, ALWAYS_CONFIRM: a sent mail, a
 public post, an MCP tool, a promoted trigger) is never confirmed from it (``safety/confirm.PHONE``:
 its own requests are declined without asking, and a laptop request's question of that kind is
-refused when answered from the phone); voice through the page stays on the laptop (no audio
-crosses the network); turning triggers back on after the kill switch, launch codes and pairing
-are the laptop's. Its requests are ``ui_remote`` in the trace. Nothing here is logged; the codes
-and tokens live in this process's memory only.
+refused when answered from the phone); the laptop's microphone and wake word stay the laptop's;
+turning triggers back on after the kill switch, launch codes and pairing are the laptop's. Its
+requests are ``ui_remote`` in the trace. Nothing here is logged; the codes and tokens live in
+this process's memory only.
+
+**Push-to-talk from the phone** (2026-10-19, decision 13 of documents/ui-frontend-decision.md,
+the owner's yes): off until the owner types ``vesper remote voice on`` (``turn_voice``), kept
+in this file beside remote access and off again whenever remote access is switched off or on
+again, so a phone never regains a microphone silently. The phone's own calls are
+``api/talk.py``'s; ``/api/voice/`` stays the laptop's.
 """
 
 import hmac
@@ -47,6 +53,7 @@ CODE_LENGTH = 8
 _HOST = re.compile(r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+ts\.net$")
 _LOGIN = re.compile(r"^[^\s@]{1,128}@[^\s@]{1,253}$")
 # Calls a phone may never make: the laptop's microphone, its launch codes, pairing more phones.
+# (The phone's own push-to-talk is ``/api/talk/``: api/talk.py.)
 LAPTOP_ONLY = ("/api/launch", "/api/voice/", "/api/remote/code", "/api/remote/status",
                "/api/remote/forget")  # fmt: skip
 PAIR_PATH = "/api/remote/pair"
@@ -101,10 +108,29 @@ def turn_on(host: str, login: str, *, now: float | None = None) -> Settings:
 
 
 def turn_off(*, now: float | None = None) -> None:
-    """Switch it off: every phone is refused from the next call (the settings are re-read)."""
+    """Switch it off: every phone is refused from the next call (the settings are re-read), and
+    its microphone with it (``voice``: switched on again only by typing it)."""
     current = _read()
-    current.update({"enabled": False, "since": time.time() if now is None else now})
+    current.update({"enabled": False, "since": time.time() if now is None else now,
+                    "voice": False})  # fmt: skip
     _write(current)
+
+
+def turn_voice(on: bool) -> None:
+    """Push-to-talk from the paired phone on or off (``vesper remote voice on|off``, decision
+    13). Only while remote access is on: ``turn_on`` starts every run of it with voice off, so
+    switching remote access off or on again turns the phone's microphone off too."""
+    if on and current() is None:
+        raise SettingsError("remote access is off: switch it on first (vesper remote on)")
+    data = _read()
+    data["voice"] = bool(on)
+    _write(data)
+
+
+def voice_on() -> bool:
+    """May the paired phone use its microphone now? Remote access on, and the owner's typed yes
+    since it was last switched on (a file this code did not write says no)."""
+    return current() is not None and _read().get("voice") is True
 
 
 def current() -> Settings | None:
@@ -124,7 +150,7 @@ def described() -> dict[str, Any]:
     data = _read()
     return {"on": bool(data.get("enabled")) and current() is not None,
             "host": data.get("host"), "login": data.get("login"),
-            "since": data.get("since")}  # fmt: skip
+            "since": data.get("since"), "voice": voice_on()}  # fmt: skip
 
 
 _cache: dict[str, Any] = {"stamp": None, "data": {}}

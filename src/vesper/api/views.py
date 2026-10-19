@@ -63,6 +63,20 @@ class Views:
         result = self.app.runner.call(function, sink=pieces.append)
         return "".join(pieces), result
 
+    # ------------------------------------------------------------ the menu, Settings (2026-10-19)
+    def menu(self, *, phone: bool = False) -> tuple[int, dict[str, Any]]:
+        """One line of live state per view, read as the menu opens (``api/menu.py``): nothing
+        written, the briefing never marked as given, off the session thread."""
+        from vesper.api import menu
+
+        return 200, {"lines": menu.lines(self.app, phone=phone)}
+
+    def settings(self, *, phone: bool = False) -> tuple[int, dict[str, Any]]:
+        """What is typed at a terminal, read-only, each with the command that changes it."""
+        from vesper.api import menu
+
+        return 200, {"settings": menu.settings_rows(phone=phone)}
+
     # ------------------------------------------------------------ :why
     def why(self, trace: str) -> tuple[int, dict[str, Any]]:
         trace = trace.strip().lower()

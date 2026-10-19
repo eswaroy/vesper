@@ -148,6 +148,9 @@ def test_the_choices_route_is_served(monkeypatch):
         body = json.loads(reply.read())
         assert reply.status == 200 and body["choices"][0]["id"] == "gemini"
         conn.request("GET", "/api/model-choices", headers={"Host": f"127.0.0.1:{server.port}"})
-        assert conn.getresponse().status == 401  # the token, as for every other call
+        refused = conn.getresponse()
+        refused.read()  # read whole and closed: an unread reply resets the server's waiting read
+        conn.close()
+        assert refused.status == 401  # the token, as for every other call
     finally:
         server.stop()

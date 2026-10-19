@@ -45,6 +45,11 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
     GET  /api/google        vesper google status (names only, never a value) and vesper drafts
     GET  /api/drafts?number=N  vesper drafts show N (signing in is a command to copy, never a call)
 
+The menu and Settings (``api/menu.py``, 2026-10-19; read-only, off the session thread)::
+
+    GET  /api/menu          one line of live state per view, read as the menu opens
+    GET  /api/settings      what is typed at a terminal, each with the command that changes it
+
 Voice through the page (``api/voice.py``; the audio stays on this machine and is never kept)::
 
     POST /api/voice/start   the microphone button: a conversation, awake at once
@@ -54,6 +59,14 @@ Voice through the page (``api/voice.py``; the audio stays on this machine and is
     POST /api/voice/speak   {on}: say replies aloud through Windows' own local voice
     POST /api/voice/control {action, every}: pause, resume or cancel voice tasks
     POST /api/voice/model   {model}: the picker's choice, for what is said into the page
+
+Push-to-talk from the paired phone (``api/talk.py``, 2026-10-19, decision 13; off until the owner
+types ``vesper remote voice on``; the phone's own calls, the laptop refused all but control)::
+
+    POST /api/talk/start    {model}: a press begins (one microphone at a time)
+    POST /api/talk/audio    raw 16 kHz 16-bit samples from the phone, in memory only
+    POST /api/talk/stop     {cancel}: the press ends and is heard, or dropped
+    POST /api/talk/control  {action, every}: pause, resume or cancel the phone's spoken tasks
 """
 
 import json
@@ -71,6 +84,7 @@ from vesper.api.access import HOST, TOKEN_HEADER, Keys, refusal
 from vesper.api.events import EventHub
 from vesper.api.present import present
 from vesper.api.runner import PageChooser, PageConfirm
+from vesper.api.talk import PhoneTalk
 from vesper.api.voice import MAX_CHUNK as VOICE_CHUNK
 
 STATIC = Path(__file__).with_name("static")
@@ -93,7 +107,8 @@ SECURITY_HEADERS = {
     "Permissions-Policy": "microphone=(self), camera=(), geolocation=(), usb=(), payment=()",
     "Cache-Control": "no-store",
 }
-ENTRY_POINTS = frozenset({"ui", "ui_voice", "ui_remote"})  # ui_remote: the paired phone
+# ui_remote: typed on the paired phone; ui_remote_voice: its push-to-talk (api/talk.py)
+ENTRY_POINTS = frozenset({"ui", "ui_voice", "ui_remote", "ui_remote_voice"})
 AUTOMATIC = "automatic"  # the picker's first choice: no pick, vesper's own order of models
 
 
@@ -155,6 +170,9 @@ class App:
         from vesper.api.voice import PageVoice
 
         self.voice = PageVoice(self)  # nothing loads until the microphone button is pressed
+        # One microphone at a time (decision 13): the laptop's or the paired phone's.
+        self.microphones = threading.Lock()
+        self.talk = PhoneTalk(self)  # the phone's push-to-talk, off until the owner types it
         self.static = load_static() if static is None else static
         self.port = 0  # set once the socket is bound
         self.info: dict[str, Any] = {}  # set once the session is open (``describe``)
@@ -172,7 +190,19 @@ class App:
         return 200, {"token": token}
 
     def state(self, *, phone: bool = False) -> dict[str, Any]:
-        return {**self.info, "cwd": str(self.cwd), "pages": self.hub.pages, "remote": phone}
+        """What the page shows before anything is asked. ``talk``: the phone may use its
+        microphone now (``vesper remote voice on``), read again at every hello and state."""
+        talk = phone and remote.voice_on()
+        return {**self.info, "cwd": str(self.cwd), "pages": self.hub.pages, "remote": phone,
+                "talk": talk}  # fmt: skip
+
+    def laptop_microphone(self, begin: Callable[[], Any]) -> tuple[int, dict[str, Any]]:
+        """The laptop's microphone button or wake switch, unless the phone's is live."""
+        with self.microphones:
+            if self.talk.live:
+                return 409, {"error": "your phone's microphone is on: one microphone at a "
+                                      "time; try again when its press ends"}  # fmt: skip
+            return begin()
 
     def answer(self, body: dict[str, Any], *, phone: bool = False) -> tuple[int, dict[str, Any]]:
         question_id, value = str(body.get("id") or ""), body.get("value")
@@ -237,7 +267,7 @@ class App:
         """Queue a request on the session thread; its events and result stream to the page."""
         if entry_point not in ENTRY_POINTS:
             raise ValueError(
-                f"the page's requests are ui, ui_voice or ui_remote, not {entry_point}"
+                f"the page's requests are {', '.join(sorted(ENTRY_POINTS))}, not {entry_point}"
             )
         text = str(body.get("text") or "").strip()
         if not text:
@@ -283,18 +313,24 @@ class App:
         return (self.cwd / Path(out.strip()).expanduser()).resolve()
 
     def run_heard(self, text: str, *, heard: dict[str, Any] | None = None,
-                  on_text: Any = None) -> Any:  # fmt: skip
+                  on_text: Any = None, entry_point: str = "ui_voice",
+                  model: str | None = None) -> Any:  # fmt: skip
         """One thing said into the page (a step of a voice task): a ``ui_voice`` request on the
         session thread, shown and asked about on the page; returns its outcome. ``heard`` is how
         its words were cut from the sound (``core/voice.Endpoint``), for its trace; ``on_text``
-        also takes a model's answer as it streams (said aloud as it is written)."""
+        also takes a model's answer as it streams (said aloud as it is written).
+        ``entry_point="ui_remote_voice"``: said into the paired phone (``api/talk.py``), with the
+        phone's own pick, ``model``; the laptop's spoken requests follow ``heard_model``."""
+        if entry_point not in ("ui_voice", "ui_remote_voice"):
+            raise ValueError(f"heard on the page is ui_voice or ui_remote_voice, not {entry_point}")
         request_id = "r" + uuid.uuid4().hex[:12]
-        options = {"model": self.heard_model} if self.heard_model else {}
+        picked = self.heard_model if entry_point == "ui_voice" else model
+        options = {"model": picked} if picked else {}
         self.hub.publish({"type": "request", "rid": request_id, "text": text,
-                          "entry": "ui_voice", "options": options})  # fmt: skip
+                          "entry": entry_point, "options": options})  # fmt: skip
         return self.runner.call(
             lambda session: self.run_one(
-                session, request_id, text, options, "ui_voice", text, cut=heard, on_text=on_text
+                session, request_id, text, options, entry_point, text, cut=heard, on_text=on_text
             ),
             sink=lambda printed: self.hub.publish(
                 {"type": "console", "rid": request_id, "text": printed}
@@ -441,6 +477,10 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(*views.google())
             elif path == "/api/drafts":
                 self._json(*views.draft(parse_qs(address.query).get("number", [""])[0]))
+            elif path == "/api/menu":
+                self._json(*views.menu(phone=self.phone))
+            elif path == "/api/settings":
+                self._json(*views.settings(phone=self.phone))
             elif path in reads:
                 self._json(*reads[path]())
             elif path in app.static:
@@ -456,6 +496,15 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 audio = self._raw()
                 if audio is not None:
                     self._json(*app.voice.feed(audio))
+                return
+            if path.startswith("/api/talk/") and path != "/api/talk/control" and not self.phone:
+                why = "that is the paired phone's push-to-talk; the laptop's is the box's button"
+                self._json(403, {"error": why})
+                return
+            if path == "/api/talk/audio":  # the phone's press: raw samples, never kept
+                audio = self._raw()
+                if audio is not None:
+                    self._json(*app.talk.feed(audio))
                 return
             body = self._body()
             if body is None:
@@ -481,12 +530,16 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                      "/api/remote/code": lambda _: app.pairing_code(),
                      "/api/remote/forget": lambda _: app.forget_phones(),
                      "/api/reminders/status": views.reminder_status,
-                     "/api/voice/start": lambda _: voice.start(),
-                     "/api/voice/wake": voice.wake,
+                     "/api/voice/start": lambda _: app.laptop_microphone(voice.start),
+                     "/api/voice/wake": lambda b: app.laptop_microphone(lambda: voice.wake(b))
+                     if b.get("on") is True else voice.wake(b),
                      "/api/voice/stop": lambda _: voice.stop(),
                      "/api/voice/speak": voice.speak,
                      "/api/voice/control": voice.control,
-                     "/api/voice/model": app.pick_for_voice}.get(path)  # fmt: skip
+                     "/api/voice/model": app.pick_for_voice,
+                     "/api/talk/start": app.talk.start,
+                     "/api/talk/stop": app.talk.stop,
+                     "/api/talk/control": app.talk.control}.get(path)  # fmt: skip
             if route is None:
                 self._json(404, {"error": "not found"})
                 return
