@@ -45,6 +45,11 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
     GET  /api/google        vesper google status (names only, never a value) and vesper drafts
     GET  /api/drafts?number=N  vesper drafts show N (signing in is a command to copy, never a call)
 
+The menu and Settings (``api/menu.py``, 2026-10-19; read-only, off the session thread)::
+
+    GET  /api/menu          one line of live state per view, read as the menu opens
+    GET  /api/settings      what is typed at a terminal, each with the command that changes it
+
 Voice through the page (``api/voice.py``; the audio stays on this machine and is never kept)::
 
     POST /api/voice/start   the microphone button: a conversation, awake at once
@@ -441,6 +446,10 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(*views.google())
             elif path == "/api/drafts":
                 self._json(*views.draft(parse_qs(address.query).get("number", [""])[0]))
+            elif path == "/api/menu":
+                self._json(*views.menu(phone=self.phone))
+            elif path == "/api/settings":
+                self._json(*views.settings(phone=self.phone))
             elif path in reads:
                 self._json(*reads[path]())
             elif path in app.static:

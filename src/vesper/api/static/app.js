@@ -137,7 +137,7 @@ function begin() {
   state.begun = true;
   wirePrompt();
   wireModels();
-  wireTools(); // views.js
+  wireMenu(); // menu.js: the menu, the Ctrl+K palette, Settings
   listen();
 }
 

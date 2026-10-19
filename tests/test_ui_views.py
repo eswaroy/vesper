@@ -5,13 +5,22 @@ anything is put back, why reads stored columns, a rating lands on that request's
 cancelled in the queue itself, the trigger switch is the kill-switch file. Nothing here enables
 a trigger. ``VESPER_HOME`` is a temporary folder for every test: no real store, journal, trigger
 state or briefing marker is read or written.
+
+From 2026-10-19 the views are reached through one menu (``static/menu.js``, ``api/menu.py``,
+decision 14): built from ``VIEWS``, each row with a line of live state read from its own store
+(nothing written, the briefing never marked as given), a Ctrl+K palette, and Settings, which shows
+what is typed at a terminal with its command and has no call that changes one.
 """
 
 import contextlib
+import json
+import re
 import shutil
 import sys
 import threading
+import time
 import uuid
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -372,3 +381,246 @@ def test_the_reports_are_the_commands_own_text_and_record_nothing(page, monkeypa
         health = app.views.report("health")  # --list: what is set aside, nothing run
     assert health[0] == 200 and health[1]["text"].strip()
     assert app.views.report("purge")[0] == 404
+
+
+# ------------------------------------------------------------------ the menu (2026-10-19)
+STATIC = Path(__file__).parents[1] / "src" / "vesper" / "api" / "static"
+
+
+def _static(name: str) -> str:
+    return (STATIC / name).read_text(encoding="utf-8")
+
+
+def _between(text: str, start: str, end: str) -> str:
+    first = text.index(start)
+    return text[first : text.index(end, first)]
+
+
+def _views_keys() -> list[str]:
+    block = _between(_static("views.js"), "const VIEWS = {", "\n};")
+    return re.findall(r"^  (\w+): \{ title:", block, flags=re.M)
+
+
+def test_the_bar_has_one_menu_button_and_no_row_of_views():
+    page_html = _static("index.html")
+    button = _between(page_html, '<button type="button" class="menu-button"', "</button>")
+    for attribute in ('aria-haspopup="dialog"', 'aria-expanded="false"', 'aria-controls="menu"',
+                      'aria-label="Menu"', 'id="menu-button"'):  # fmt: skip
+        assert attribute in button
+    assert 'id="tools"' not in page_html and "wireTools" not in _static("app.js")
+    assert '<script src="/static/menu.js" defer></script>' in page_html
+    assert page_html.index("/static/views.js") < page_html.index("/static/menu.js")
+
+
+def test_the_menu_lists_every_view_in_views_js_with_an_icon():
+    """VIEWS stays the one list: every view has an icon, every name the menu groups is a view,
+    and a view no group names still appears (menuGroups puts it with the last group)."""
+    menu = _static("menu.js")
+    keys = set(_views_keys())
+    assert {"undo", "jobs", "triggers", "briefing", "models", "gaps", "reports", "reminders",
+            "google", "phone", "settings", "help"} <= keys  # fmt: skip
+    groups = _between(menu, "const MENU_GROUPS", "];")
+    grouped = set(re.findall(r'"(\w+)"', groups.split("[", 1)[1]))
+    assert grouped - {"Today", "Activity", "Automation", "Insight"} <= keys
+    icons = _between(menu, "const MENU_ICONS", "};")
+    assert keys <= set(re.findall(r'(\w+): "', icons))
+    assert "filter((name) => !placed.has(name))" in menu  # a view no group names still appears
+    for name in set(re.findall(r'\w+: "(\w+)"', icons)) | {"dot", "search", "x", "sliders"}:
+        assert f'id="i-{name}"' in _static("index.html")
+
+
+def test_the_menu_is_built_from_shown_views_so_a_phone_never_lists_pairing():
+    shown = _between(_static("views.js"), "function shownViews()", "\n}")
+    assert "if (view.laptopOnly && onPhone()) continue;" in shown
+    assert "shownViews()" in _static("menu.js")
+
+
+def test_the_palette_is_a_dialog_with_a_combobox_and_keeps_the_keyboard():
+    palette = _between(_static("index.html"), 'id="palette"', 'id="sheet"')
+    assert 'role="dialog"' in palette and 'aria-modal="true"' in palette
+    assert 'role="combobox"' in palette and 'aria-controls="palette-list"' in palette
+    assert 'role="listbox"' in palette
+    menu = _static("menu.js")
+    assert 'event.key.toLowerCase() !== "k"' in menu and "event.ctrlKey || event.metaKey" in menu
+    assert 'event.key === "Tab"' in menu and "the palette keeps the keyboard" in menu
+    assert "aria-activedescendant" in menu
+    # Escape closes the palette, then the menu, before anything else hears it (a capturing
+    # listener); a question's Escape stays the question's safe answer (app.js).
+    assert "}, true);" in menu and 'event.key !== "Escape" || state.showing' in menu
+    assert "HANDLERS.question = (event) => {" in menu  # a question arriving closes both
+
+
+def test_the_menus_phone_sheet_is_not_the_questions_sheet():
+    """Found in the browser (2026-10-19): the menu's sheet first took the class ``sheet``, and the
+    question sheet's centring transform pushed it half its width off a phone's screen."""
+    assert 'classList.toggle("as-sheet", MENU.sheet)' in _static("menu.js")
+    assert 'classList.toggle("sheet"' not in _static("menu.js")
+    assert ".menu.as-sheet {" in _static("style.css") and ".menu.sheet" not in _static("style.css")
+
+
+def test_the_page_switches_moved_into_settings_and_the_options_keep_this_request():
+    page_html = _static("index.html")
+    options = _between(page_html, 'id="options"', '<div class="box">')
+    settings = _between(page_html, 'id="settings"', 'id="menu-scrim"')
+    for switch in ('id="opt-speak"', 'id="opt-wake"', 'id="opt-wake-row"'):
+        assert switch in settings and switch not in options
+    for option in ('id="opt-dry-run"', 'id="opt-fresh"', 'id="opt-offline"', 'id="opt-out"'):
+        assert option in options
+    assert "VIEWS.settings.open()" in _static("views.js")  # :settings, as typed
+
+
+def test_settings_only_reads_and_the_page_has_no_call_that_changes_a_setting():
+    for name in ("menu.js", "views.js", "app.js"):
+        source = _static(name)
+        assert 'call("/api/settings"' not in source and 'call("/api/menu"' not in source
+    assert 'get("/api/settings")' in _static("views.js")
+    assert 'get("/api/menu")' in _static("menu.js")
+    post = _between((STATIC.parent / "server.py").read_text(encoding="utf-8"), "def do_POST",
+                    "def _raw")  # fmt: skip
+    assert "/api/settings" not in post and "/api/menu" not in post
+
+
+def test_each_line_is_read_from_its_own_store(page):
+    from vesper.api import menu
+    from vesper.memory.reminders import Due, ReminderStore, default_path
+
+    app, _, _ = page
+    jobs = app.runner.session.jobs
+    jobs.submit(capability="hf.download", version="1.0.0", params={},
+                record={"id": uuid.uuid4().hex}, plan={})  # fmt: skip
+    running = jobs.submit(capability="gh.clone", version="1.0.0", params={},
+                          record={"id": uuid.uuid4().hex}, plan={})  # fmt: skip
+    assert jobs.claim("test", job_id=running.id) is not None
+    now = datetime.now()
+    with ReminderStore(default_path()) as store:
+        store.add("send the slides", Due(now.replace(hour=23, minute=59), True),
+                  sensitivity="NORMAL")  # fmt: skip
+        store.add("renew it", Due(now - timedelta(days=2), False), sensitivity="NORMAL")
+        store.add("later on", Due(now + timedelta(days=3), False), sensitivity="NORMAL")
+    folder = Path.cwd() / "made-for-the-menu"
+    app.runner.call(lambda session: session.journal.make_dir(uuid.uuid4().hex, folder))
+
+    lines = menu.lines(app)
+    assert lines["jobs"] == {"text": "1 running · 1 waiting", "tone": "cool"}
+    assert lines["reminders"] == {"text": "3 open · 1 due today · 1 overdue", "tone": "warn"}
+    assert lines["undo"]["text"] == "1 can be put back"
+    assert re.fullmatch(r"(\d+ of \d+ on|all \d+ off)", lines["triggers"]["text"])
+    assert lines["google"]["text"] == "not signed in"
+    assert re.fullmatch(r"\d+ of \d+ can answer( · offline)?", lines["models"]["text"])
+    assert lines["phone"]["text"] == "remote access off"
+    assert lines["briefing"]["text"] == "not given yet"
+
+
+def test_the_menu_never_marks_the_briefing_given(page):
+    from vesper.api import menu
+    from vesper.cli import briefing as briefing_cli
+
+    app, _, _ = page
+    assert briefing_cli.last_briefing() is None
+    menu.lines(app)
+    assert briefing_cli.last_briefing() is None  # reading the briefing would have marked it
+    briefing_cli.mark_given()
+    given = briefing_cli.last_briefing()
+    time.sleep(0.05)
+    assert menu.lines(app)["briefing"]["text"].startswith("last given ")
+    assert briefing_cli.last_briefing() == given
+
+
+def test_the_triggers_line_says_when_the_kill_switch_is_on(page):
+    from vesper.api import menu
+    from vesper.triggers.store import TriggerStore
+
+    app, _, _ = page
+    TriggerStore().pause("a test")
+    assert menu.lines(app)["triggers"] == {"text": "paused: nothing fires", "tone": "warn"}
+
+
+def test_a_line_that_cannot_be_read_is_left_out_and_the_menu_still_opens(page, monkeypatch):
+    from vesper.api import menu
+
+    app, _, _ = page
+
+    def broken(_app):
+        raise RuntimeError("the store is locked")
+
+    monkeypatch.setattr(menu, "_jobs", broken)
+    lines = menu.lines(app)
+    assert "jobs" not in lines and "reminders" in lines
+
+
+def test_the_phone_is_not_shown_the_laptops_pairing_line(page):
+    from vesper.api import menu
+
+    app, _, _ = page
+    assert "phone" in menu.lines(app) and "phone" not in menu.lines(app, phone=True)
+
+
+def test_the_menu_and_settings_answer_while_a_request_waits_at_the_gate(page):
+    """Like the views, they never queue behind the session thread."""
+    app, events, _ = page
+    app.submit({"text": "convert report.pdf to word and then delete report.pdf"})
+    while (event := events.get(timeout=30))["type"] != "question":
+        pass
+    answered = threading.Event()
+    replies = []
+
+    def read() -> None:
+        replies.extend([app.views.menu(), app.views.settings()])
+        answered.set()
+
+    threading.Thread(target=read, daemon=True).start()
+    assert answered.wait(5)  # while the gate still waits for the person
+    assert replies[0][0] == 200 and "undo" in replies[0][1]["lines"]
+    assert replies[1][0] == 200 and replies[1][1]["settings"]
+    app.hub.answer(event["id"], False)
+    _until(events, "result")
+
+
+def test_when_says_a_moment_as_a_person_does():
+    from vesper.api.menu import when
+
+    now = datetime(2026, 10, 19, 9, 30).timestamp()
+    assert when(datetime(2026, 10, 19, 8, 10).timestamp(), now) == "08:10"
+    assert when(datetime(2026, 10, 18, 21, 5).timestamp(), now) == "yesterday 21:05"
+    assert when(datetime(2026, 10, 13, 7, 0).timestamp(), now) == "Tue 13 Oct"
+
+
+def test_settings_says_each_state_and_the_command_that_changes_it():
+    from vesper.api.menu import settings_rows
+    from vesper.core import alarms
+
+    alarms.write_morning({"enabled": True, "at": "07:30"})
+    alarms.write_calendar_alerts({"enabled": True, "before": 10, "voice": False})
+    alarms.write_settings({"enabled": False, "voice": True})
+    rows = {row["name"]: row for row in settings_rows()}
+    assert rows["Morning briefing, spoken"] == {
+        "name": "Morning briefing, spoken", "state": "on, at 07:30", "on": True,
+        "command": "vesper briefing morning off",
+    }  # fmt: skip
+    assert rows["Google Calendar alerts"]["state"] == "on, 10 minutes before, shown only"
+    assert rows["Google Calendar alerts"]["command"] == "vesper google alerts off"
+    assert rows["Reminder alerts"] == {"name": "Reminder alerts", "state": "off", "on": False,
+                                       "command": "vesper reminders alerts on"}  # fmt: skip
+    assert rows["Your phone (remote access)"]["command"] == "vesper remote on"
+    assert rows["Only your voice wakes vesper"]["command"] == "vesper voice enroll"
+    assert rows["Speaking voice"]["state"] == "Windows' own voice (the default)"
+    assert rows["Interrupting vesper mid-sentence"]["command"] == "vesper voice interrupt on"
+    ocr = rows["Reading the screen when no control is named (OCR)"]
+    assert ocr["command"] == "vesper ocr enable windows"
+    assert rows["Conversation memory"]["state"].startswith("on: the last ")
+    for row in rows.values():  # every row names a command typed at a terminal, never a call
+        assert row["command"].startswith("vesper ") and "could not be read" not in row["state"]
+    json.dumps(list(rows.values()))  # what /api/settings sends: plain data for the page
+
+
+def test_a_setting_that_cannot_be_read_says_so_and_is_never_guessed(monkeypatch):
+    from vesper.api import menu
+
+    def broken():
+        raise OSError("unreadable")
+
+    monkeypatch.setattr(menu, "SETTINGS", (("Morning briefing, spoken", broken),))
+    assert menu.settings_rows() == [{
+        "name": "Morning briefing, spoken", "state": "could not be read (OSError)", "on": None,
+        "command": "",
+    }]  # fmt: skip
