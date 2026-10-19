@@ -465,8 +465,14 @@ def test_speak_replies_is_by_the_box_and_in_settings_and_the_wake_switch_in_sett
     page_html = _static("index.html")
     options = _between(page_html, 'id="options"', '<div class="box">')
     settings = _between(page_html, 'id="settings"', 'id="menu-scrim"')
-    assert '<label id="opt-speak-row" hidden><input type="checkbox" id="opt-speak">' in options
+    row = '<label id="opt-speak-row" class="wide" hidden><input type="checkbox" id="opt-speak">'
+    assert row in options
     assert 'id="opt-speak-also"' in settings and 'id="opt-speak"' not in settings
+    # Its long hint once squeezed the row into one cell, shrinking the box and wrapping the name
+    # (found at five widths in a browser): the row spans the panel and only a hint wraps.
+    css = _static("style.css")
+    assert '.options input[type="checkbox"] { flex: none; }' in css
+    assert ".options small { flex: 1 1 0; min-width: 0;" in css
     for switch in ('id="opt-wake"', 'id="opt-wake-row"'):
         assert switch in settings and switch not in options
     for option in ('id="opt-dry-run"', 'id="opt-fresh"', 'id="opt-offline"', 'id="opt-out"'):

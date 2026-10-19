@@ -446,7 +446,8 @@ table.plan td { font-family: var(--mono); font-size: 13px; padding: 2px 0; overf
 }
 
 .options label { display: flex; align-items: baseline; gap: 6px; }
-.options small { color: var(--faint); }
+.options input[type="checkbox"] { flex: none; } /* never squeezed by a long hint */
+.options small { flex: 1 1 0; min-width: 0; color: var(--faint); } /* only the hint wraps */
 .options .wide { grid-column: 1 / -1; }
 .options .note { margin: 0; color: var(--faint); font-size: 12px; }
 .options input[type="text"] {
