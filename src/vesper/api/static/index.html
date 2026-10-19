@@ -56,7 +56,8 @@
       <label><input type="checkbox" id="opt-fresh"> Fresh <small>ask a model again, not the cache</small></label>
       <label><input type="checkbox" id="opt-offline"> Offline <small>nothing networked; the local model only</small></label>
       <label class="wide">Copy the result into <input type="text" id="opt-out" placeholder="an existing folder (never overwrites; undoable)" spellcheck="false"></label>
-      <p class="wide note">These are for this request. Speak replies and listening for &ldquo;vesper&rdquo; are in the menu&rsquo;s Settings.</p>
+      <label id="opt-speak-row" hidden><input type="checkbox" id="opt-speak"> Speak replies <small>when you talk to vesper, it answers aloud too, in Windows&rsquo; own voice on this machine</small></label>
+      <p class="wide note">Dry run, fresh, offline and copy into are for this request; Speak replies stays as you set it until the page closes. Listening for &ldquo;vesper&rdquo; is in the menu&rsquo;s Settings.</p>
     </div>
     <div class="talk-state" id="talk-state" hidden aria-live="polite"></div>
     <!-- The orb, larger, while this page's microphone listens or vesper speaks (orb.js). -->
@@ -79,7 +80,7 @@
     <div class="drawer-body">
       <section id="page-switches">
         <h3>This page, until you close it</h3>
-        <label class="switch"><input type="checkbox" id="opt-speak"><span class="track" aria-hidden="true"></span> <span>Speak replies <small>when talking: vesper's lines said aloud by Windows' own voice, on this machine</small></span></label>
+        <label class="switch"><input type="checkbox" id="opt-speak-also"><span class="track" aria-hidden="true"></span> <span>Speak replies <small>when talking: vesper's lines said aloud by Windows' own voice, on this machine (the same switch as under &hellip; by the box)</small></span></label>
         <label class="switch" id="opt-wake-row" hidden><input type="checkbox" id="opt-wake"><span class="track" aria-hidden="true"></span> <span>Listen for &ldquo;vesper&rdquo; or &ldquo;hey vesper&rdquo; <small>the microphone stays on while this is ticked, heard only on this machine; off again whenever the page opens</small></span></label>
         <p class="note" id="page-switches-why" hidden></p>
       </section>

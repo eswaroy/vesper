@@ -39,9 +39,18 @@ function wireVoice() {
     const reply = await call("/api/voice/start", {});
     if (!reply.ok) toast("Voice", reply.body.error || `status ${reply.status}`);
   });
-  $("opt-speak").addEventListener("change", (event) => {
-    call("/api/voice/speak", { on: event.target.checked });
-  });
+  // Speak replies (2026-10-19, the owner: back under ⋯ by the box, as before, after testing the
+  // page and hearing nothing back); Settings shows the same switch. Off whenever the page opens.
+  const speak = $("opt-speak");
+  const speakAlso = $("opt-speak-also");
+  $("opt-speak-row").hidden = false;
+  const setSpeak = (on) => {
+    speak.checked = on;
+    speakAlso.checked = on;
+    call("/api/voice/speak", { on });
+  };
+  speak.addEventListener("change", () => setSpeak(speak.checked));
+  speakAlso.addEventListener("change", () => setSpeak(speakAlso.checked));
   const wake = $("opt-wake");
   $("opt-wake-row").hidden = !state.info.wake;
   wake.checked = false; // never remembered: every load starts with the microphone off

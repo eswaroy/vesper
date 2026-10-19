@@ -752,6 +752,10 @@ owner is at the phone.
   what vesper does on its own or who can reach it**: the page shows it and the command. On the
   phone, the page's voice switches are not shown (they are the laptop's).
 - **⋯ keeps only this request's switches**: dry run, fresh, offline, copy into.
+- **Revised the same day, the owner's request** (after testing the page: a spoken request was
+  answered in text only, and the switch could not be found): Speak replies is back under ⋯ by the
+  box, as it was. Settings shows the same switch, kept in step, and it is still off whenever the
+  page opens. Listen for "vesper" stays in Settings.
 - The icons are inline SVG in `index.html` (a sprite, cloned by the script), so no script names an
   outside address and the content policy is unchanged.
 
