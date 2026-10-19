@@ -36,6 +36,7 @@ and push-to-talk from the phone (decisions 13-15 of the record). Sections 4.13 o
 | ui-upgrade U3. The orb on the page (the owner's pick: version 1, the galaxy glass with the four dots) | done | `e13d302` |
 | ui-upgrade U4. The orb in the corner pill and in `vesper voice`'s pill | done | `9b4c03b` |
 | ui-upgrade: Speak replies back under ⋯ by the box (the owner's request after testing) | done | `b837a7b` |
+| ui-upgrade: Speak replies' row spans the options; only a hint wraps (found by a browser check of ⋯) | done | (this commit) |
 | ui-upgrade U5. Push-to-talk from the phone (decision 13) | done | `2fe1f31` |
 
 ## 2. Baseline, before any code (2026-10-04, on AC power, 74%)
@@ -1115,6 +1116,28 @@ remembered.
 case, 5 skipped); `vesper eval` identical to the baseline apart from latency; the PowerShell
 parity check is re-run on the commit.
 
+**Found after the commit, by a browser check of ⋯ at the five sizes** (`options_check.py` in the
+session's scratchpad; the five-viewport check of 4.13 never opens ⋯, and the live check above
+used one size). The row's long hint squeezed it into one cell of the panel's grid:
+
+- on the laptop it took a third of the panel (254 of 820 px), its name on two lines;
+- at phone widths its checkbox shrank to 13 px against the others' 20, and its name wrapped.
+
+The row now spans the panel, as "Copy the result into" does, and in every row only the hint
+wraps: the checkboxes are `flex: none`, a hint `flex: 1 1 0`. The check measures each size's box
+against Dry run's, the name's lines and the row's span. It failed on the commit before this one at
+all five sizes and passed on this one at all five: the box the others' size, the name on one line,
+the row spanning the panel (790 of 820 px on the laptop), at least 44 px tall at phone widths, the
+two switches ticked together, 99 requests all to 127.0.0.1, no script error.
+
+**Numbers at commit** (the fix; on battery, 25%):
+- the page's tests (`tests/test_ui_*.py`, `tests/test_remote.py`, `tests/test_orbart.py`): **243
+  passed**;
+- `ruff`: clean, 559 files formatted;
+- the full suite was not run again, to keep the battery out of saver mode (the fix is two CSS
+  rules, a class and a test);
+- the PowerShell parity check is re-run on the commit.
+
 ## 5. Mistakes and the guard each now has
 
 - **The first sky's arms wound into a disc within half a minute**, and nobody saw it: deliverable
@@ -1187,8 +1210,14 @@ parity check is re-run on the commit.
 - **The first record of U4 claimed figures on AC that were never measured (2026-10-19)**:
   decision 15's "under 1% on AC" and 4.17's "on AC an earlier, slower version took 0.4 ms". Every
   timing of the corner's renderer the session printed was on battery. Found while checking the
-  records before the pull request, against the session's own printed output. Guard: a figure goes into a record only from printed output that shows its power state,
-  and a record names the figures that were not measured.
+  records before the pull request, against the session's own printed output. Guard: a figure goes
+  into a record only from printed output that shows its power state, and a record names the
+  figures that were not measured.
+- **The browser checks never opened ⋯ (2026-10-19)**: Speak replies came back there (4.18) checked
+  live at one size, and its row was squeezed at every size. A check that only asked for a 44 px
+  row passed it. Found by the next check, which looked at the screenshots. Guard: the options
+  check opens ⋯ at the five sizes and compares each row's box, name and span with its
+  neighbours', not only with a minimum.
 
 ## 6. What only the owner can do
 
