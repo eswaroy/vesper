@@ -294,6 +294,25 @@ def test_a_phone_pairs_on_the_laptops_code_and_then_asks(served):
     assert status == 200 and info["on"] and info["phones"] == 1
 
 
+def test_the_phones_menu_never_lists_the_laptops_pairing_but_reads_the_rest(served):
+    """The menu (2026-10-19): the same lines over the tailnet, less the laptop's own Phone row;
+    Settings is read-only from either."""
+    app, server, _ = served
+    remote.turn_on(HOST, LOGIN)
+    code, _ = app.pairing.new_code()
+    phone = _call(server, "POST", remote.PAIR_PATH, {"code": code}, headers=_phone())[1]["token"]
+    laptop = app.keys.token
+    status, menu = _call(server, "GET", "/api/menu", headers=_phone(), token=phone)
+    assert status == 200 and "phone" not in menu["lines"] and "triggers" in menu["lines"]
+    status, menu = _call(server, "GET", "/api/menu", token=laptop)
+    assert status == 200 and menu["lines"]["phone"]["text"] == "on · 1 phone paired"
+    status, settings = _call(server, "GET", "/api/settings", headers=_phone(), token=phone)
+    assert status == 200 and settings["settings"]
+    remote_row = next(r for r in settings["settings"] if r["name"] == "Your phone (remote access)")
+    assert remote_row["on"] is True and remote_row["command"] == "vesper remote off"
+    assert _call(server, "POST", "/api/settings", {}, headers=_phone(), token=phone)[0] == 404
+
+
 def test_the_phone_is_refused_what_is_the_laptops(served):
     app, server, _ = served
     remote.turn_on(HOST, LOGIN)
