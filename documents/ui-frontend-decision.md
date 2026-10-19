@@ -798,3 +798,20 @@ stops when every orb is still or the page is hidden. The server's events, number
 from the phone's press (`from: "phone"`), and from vesper's own player when a chosen voice speaks
 (its 16 kHz tap). `speaking` `{on}` brackets every line said aloud, replies and reminders alike, so
 Windows' own voice shows as speaking too, with the steady pulse.
+
+**Built in the corner** (ui-upgrade U4; handover 4.17). `cli/orbart.py` draws version 1 with numpy
+and Pillow (12.0.0, now declared). What never changes is drawn once: the glow's shape, the glass
+for each state, the ring's bands, the dots' shadow, and the galaxy at 64 angles of one turn. A frame
+then only picks the angle and adds the ring's particles, the dots and any sweep or pulse; a still
+state is drawn once and kept. `cli/indicator.OrbWindow` shows it as a window of its own: a layered
+window updated with `UpdateLayeredWindow`, created aware of the screen's scale (the orb is drawn at
+the screen's own pixels: 114 px square at this laptop's 150%), never activated, with no taskbar
+button, its messages arriving through Tk's own loop. The pill's words (`cli/pill.py`) and
+`vesper voice`'s (`cli/indicator.Indicator`) become a capsule beside the orb. It is shown and hidden
+by where it is placed, never by showing a window, which could take the keyboard from the person's
+application. Clicking or dragging the orb does what the pill did. The pill reads the page's events
+(`PillModel.orb_state`, `level`); `vesper voice`'s orb follows its own states, and its microphone
+hands it a level (`Microphone.on_level`). Without Pillow, or if the window cannot be made, both are
+as they were. **The budget, measured**: 15 frames a second cost about 2.8% of a core on battery, so
+the corner draws 10 (about 2% on battery, under 1% on AC) and 5 while it waits for "vesper", which
+may last hours; still states draw nothing.

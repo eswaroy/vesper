@@ -5,6 +5,7 @@ speaker records), and so is the request path: no microphone, speaker, model or r
 """
 
 import contextlib
+import queue
 import threading
 import time
 from types import SimpleNamespace
@@ -775,3 +776,69 @@ def test_whispers_stock_phrases_for_silence_are_dropped_when_unsure():
     assert without_hallucination("Thank you.", 0.3) == ""
     assert without_hallucination("Thank you.", 0.9) == "Thank you."  # said clearly: kept
     assert without_hallucination("open excel", 0.2) == "open excel"
+
+
+# ------------------------------------------------------------------ the orb (2026-10-19)
+# Decision 15, with the owner's yes for vesper voice's pill: the words become the orb's capsule.
+def test_the_orb_says_what_the_pill_says():
+    from vesper.cli.indicator import orb_state
+
+    running = Task(1, "open excel", steps=["open excel"], state="running")
+    held = Task(2, "make a deck", steps=["make a deck"], state="paused")
+    assert orb_state("sleeping") == "standby"  # waiting for "hey vesper"
+    assert orb_state("listening") == "listening"
+    assert orb_state("listening", [running]) == "working"
+    assert orb_state("listening", [held]) == "failed"  # on hold: amber and still
+    assert orb_state("confirming", [running], detail="click the Blank workbook tile") == "question"
+
+
+def test_the_orb_draws_ten_frames_a_second_and_breathes_slower_while_waiting():
+    """Decision 15's corner budget (2% of a core while it moves): 15 frames a second measured
+    about 2.8% on battery, 10 about 2; waiting for "vesper" may last hours: 5."""
+    from vesper.cli.indicator import ORB_FRAME_MS, frame_ms
+
+    assert ORB_FRAME_MS == 100 and frame_ms("working") == frame_ms("question") == 100
+    assert frame_ms("standby") == 200
+
+
+def test_the_capsule_shows_while_a_question_waits_and_the_orb_takes_the_state():
+    from types import SimpleNamespace
+
+    from vesper.cli.indicator import Indicator
+
+    shown, placed = {}, []
+    indicator = Indicator.__new__(Indicator)  # without Tk: the window parts are fakes
+    indicator.tasks, indicator.app = [], ""
+    indicator.text = SimpleNamespace(configure=lambda **kw: shown.update(kw))
+    indicator.root = SimpleNamespace(update_idletasks=lambda: None, after=lambda *a: None)
+    indicator._place = lambda: placed.append(indicator._capsule_shown)
+    indicator.orb = SimpleNamespace(state="standby")
+    indicator.orb.set = lambda state: setattr(indicator.orb, "state", state)
+    indicator._hovering, indicator._shown_until = False, 0.0
+    indicator._capsule_shown, indicator._animating = False, True  # no timer in a test
+    indicator.state, indicator.detail = "confirming", "click the Blank workbook tile"
+    indicator._redraw()
+    assert indicator.orb.state == "question" and indicator._capsule_shown and placed
+    assert shown["text"] == "vesper  ·  Confirm: click the Blank workbook tile"  # the words too
+    indicator.state, indicator.detail = "sleeping", ""
+    indicator._shown_until = 0.0
+    indicator._redraw()
+    assert indicator.orb.state == "standby"
+
+
+def test_vesper_voices_microphone_hands_the_orb_its_level():
+    import numpy as np
+
+    from vesper.api.voice import level_of
+    from vesper.cli import voice as voice_cli
+
+    microphone = voice_cli.Microphone.__new__(voice_cli.Microphone)  # no sound device
+    microphone.echo, microphone._blocks = None, queue.Queue()
+    microphone.on_level = microphone.level_of = None
+    microphone._arrived(np.zeros((1280, 1), np.int16), 1280, None, None)  # no orb: nothing to do
+    levels = []
+    microphone.on_level, microphone.level_of = levels.append, level_of
+    loud = (np.sin(np.arange(1280) * 0.086) * 16_000).astype(np.int16)[:, None]
+    microphone._arrived(loud, 1280, None, None)
+    microphone._arrived(np.zeros((1280, 1), np.int16), 1280, None, None)
+    assert levels == [1.0, 0.0] and microphone._blocks.qsize() == 3  # every block still heard
