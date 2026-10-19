@@ -45,8 +45,10 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
 
-# ui*: the web page, typed or spoken into on the laptop, and typed into on the paired phone
-PERSON = frozenset({"cli", "shell", "voice", "hotkey", "ui", "ui_voice", "ui_remote"})
+# ui*: the web page, typed or spoken into on the laptop or on the paired phone
+PERSON = frozenset(
+    {"cli", "shell", "voice", "hotkey", "ui", "ui_voice", "ui_remote", "ui_remote_voice"}
+)
 MODEL_TIERS = ("local", "hosted", "specialist", "frontier")
 OWN_COMMANDS = frozenset(
     {
@@ -61,6 +63,8 @@ OWN_COMMANDS = frozenset(
         "remote.on",
         "remote.off",
         "remote.pair",
+        "remote.voice_on",
+        "remote.voice_off",
     }
 )
 HANDLED = frozenset({"executed", "nothing_to_do", "answered"})

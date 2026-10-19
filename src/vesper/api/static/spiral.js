@@ -35,6 +35,13 @@
     clouds: 4 };
   const COUNTS_2D = { beads: 80, large: 4, specks: 560, bulge: 50, dust: 100, field: 120, haze: 0,
     clouds: 3 };
+  // A phone, or a window 640 px wide or less (2026-10-19): about two fifths of the stars and 20
+  // frames a second. Decided here, as the script loads, because the sky is built before the page
+  // knows anything else; the owner's paired phone is any address but 127.0.0.1.
+  const LIGHT = location.hostname !== "127.0.0.1"
+    || Boolean(window.matchMedia && matchMedia("(max-width: 640px), (pointer: coarse)").matches);
+  const COUNTS_LIGHT = { beads: 90, large: 6, specks: 1600, bulge: 160, dust: 260, field: 260, haze: 80,
+    clouds: 3 };
   // The palette, read off the reference: small stars blue, a minority orange, the bright ones
   // blue-white, the core warm white; and the background's clouds, deep blue and violet.
   const PALETTE = [
@@ -56,8 +63,9 @@
   // The motion is slow, so 30 frames a second look as smooth as 60; while the window is not the
   // one in use, 15 still move. Measured: handover 4.3, 4.11 and 4.12.
   const FRAME_MS = 1000 / 30;
+  const LIGHT_FRAME_MS = 1000 / 20;
   const AWAY_FRAME_MS = 1000 / 15;
-  const interval = () => (document.hasFocus() ? FRAME_MS : AWAY_FRAME_MS);
+  const interval = () => (document.hasFocus() ? (LIGHT ? LIGHT_FRAME_MS : FRAME_MS) : AWAY_FRAME_MS);
   const reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // A seeded generator: the same sky every time the page opens. Each population has its own
@@ -350,7 +358,7 @@
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false;
     gl.useProgram(program);
 
-    const data = points(COUNTS);
+    const data = points(LIGHT ? COUNTS_LIGHT : COUNTS);
     const count = data.length / FIELDS;
     pointCount = count;
     const buffer = gl.createBuffer();

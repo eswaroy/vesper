@@ -114,8 +114,25 @@ function perfLoop() {
   setTimeout(perfLoop, 1000);
 }
 
+// The on-screen keyboard (2026-10-19): a phone shrinks the visible part of the page under it while
+// the layout may stay as it was, so the box would sit behind the keys. The covered height goes
+// into --kb, which the box and the transcript keep clear of (style.css). Android's Chrome resizes
+// the layout itself (interactive-widget, index.html), so there it stays 0.
+function wireKeyboard() {
+  const view = window.visualViewport;
+  if (!view) return;
+  const place = () => {
+    const covered = Math.max(0, window.innerHeight - view.height - view.offsetTop);
+    document.documentElement.style.setProperty("--kb", `${Math.round(covered)}px`);
+  };
+  view.addEventListener("resize", place);
+  view.addEventListener("scroll", place);
+  place();
+}
+
 async function start() {
   wireBrand();
+  wireKeyboard();
   wirePairing();
   const launchCode = new URLSearchParams(location.hash.slice(1)).get("launch");
   if (launchCode) {
@@ -137,7 +154,7 @@ function begin() {
   state.begun = true;
   wirePrompt();
   wireModels();
-  wireTools(); // views.js
+  wireMenu(); // menu.js: the menu, the Ctrl+K palette, Settings
   listen();
 }
 
@@ -219,10 +236,11 @@ async function listen() {
 const HANDLERS = {
   hello: (e) => {
     state.info = e;
-    state.remote = Boolean(e.remote); // the paired phone: no microphone, the laptop's own calls refused
+    state.remote = Boolean(e.remote); // the paired phone: the laptop's own calls refused
     showInfo();
     connected(true);
     if (!state.remote) wireVoice(); // voice.js: the microphone button, when voice can run here
+    else wireTalk(); // talk.js: the phone's push-to-talk, while the owner allows it at the laptop
     if (!state.greeted) { state.greeted = true; openingBriefing(); } // views.js
   },
   ping: () => {},
@@ -247,6 +265,7 @@ const HANDLERS = {
 function dispatch(event) {
   const handle = HANDLERS[event.type];
   if (handle) handle(event);
+  if (window.vesperOrb) window.vesperOrb.seen(event); // orb.js: what vesper is doing, on the orb
 }
 
 function showInfo() {
@@ -283,8 +302,11 @@ function turnFor(rid) {
 
 function fillSaid(turn, text, entry, options) {
   if (turn.said.childElementCount) return;
-  // A request typed on the paired phone shows on the laptop's page as the phone's (api/remote.py).
-  const who = entry === "ui_voice" ? "you said" : entry === "ui_remote" && !state.remote ? "your phone" : "you";
+  // A request typed on the paired phone shows on the laptop's page as the phone's (api/remote.py),
+  // and one said into it (api/talk.py) as said there.
+  const who = entry === "ui_voice" ? "you said"
+    : entry === "ui_remote_voice" ? (state.remote ? "you said" : "said on your phone")
+      : entry === "ui_remote" && !state.remote ? "your phone" : "you";
   add(turn.said, el("span", "who", who), el("span", "words", text));
   for (const [name, value] of Object.entries(options || {})) {
     const label = { dry_run: "dry run", fresh: "fresh", offline: "offline", ask: "asked a model directly", deliver_to: `copy into ${value}`, model: `your pick: ${modelName(value)}` }[name];
@@ -347,7 +369,8 @@ const KINDS = {
   declined: (v) => [
     el("p", "headline", v.headline),
     v.detail ? el("p", "detail", v.detail) : null,
-    v.retype ? retypeButton(v.retype) : null,
+    // Typed on the paired phone, what always asks is declined too: the offer is the laptop's.
+    v.retype && !state.remote ? retypeButton(v.retype) : null,
   ],
   nothing: (v) => el("p", "headline", v.headline),
   cancelled: (v) => el("p", "headline", v.headline),
@@ -516,7 +539,10 @@ function nextQuestion() {
   }
   add(sheet, buttons);
   sheet.hidden = false;
-  if (safe) safe.focus(); // the safe answer has the focus, as the terminal's [y/N] does
+  if (safe) {
+    safe.classList.add("safe"); // on a phone it goes last, nearest the thumb (style.css)
+    safe.focus(); // the safe answer has the focus, as the terminal's [y/N] does
+  }
 }
 
 function button(text, cls, onClick, title) {
@@ -678,7 +704,9 @@ function setModel(value, tell) {
   picker.classList.toggle("picked", value !== "automatic");
   picker.title = value === "automatic" ? AUTOMATIC_TITLE
     : `${modelName(value)} answers what you ask here, and no other model does (tools are unaffected). Pick Automatic to let vesper choose.`;
-  if (tell) call("/api/voice/model", { model: value }); // what is said into the page follows it
+  // What is said into the laptop's page follows it. The paired phone sends its pick with each
+  // request and each press instead (/api/voice/ is the laptop's: it would be refused).
+  if (tell && !onPhone()) call("/api/voice/model", { model: value });
 }
 
 function wireModels() {
@@ -688,7 +716,7 @@ function wireModels() {
   picker.addEventListener("focus", loadModels);
   picker.addEventListener("change", () => setModel(picker.value, true));
   window.addEventListener("focus", loadModels);
-  loadModels().then(() => call("/api/voice/model", { model: state.model || "automatic" }));
+  loadModels().then(() => { if (!onPhone()) call("/api/voice/model", { model: state.model || "automatic" }); });
 }
 
 // ------------------------------------------------------------------ notices
