@@ -33,9 +33,9 @@ and push-to-talk from the phone (decisions 13-15 of the record). Sections 4.13 o
 | **ui-upgrade** U0. The owner's answers and decisions 13-15, before any code | done | `cc10723` |
 | ui-upgrade U1. One menu, the Ctrl K palette, Settings (and `a7d9c6e`: a test race found on the way) | done | `9a6bcd9` |
 | ui-upgrade U2. The page on a phone | done | `f50618b` |
-| ui-upgrade U3. The orb on the page (the owner's version of their picture) | waits for the owner's pick | - |
-| ui-upgrade U4. The orb in the corner pill and in `vesper voice`'s pill | waits for the owner's pick | - |
-| ui-upgrade U5. Push-to-talk from the phone (decision 13) | done | (this commit) |
+| ui-upgrade U3. The orb on the page (the owner's pick: version 1, the galaxy glass with the four dots) | done | (this commit) |
+| ui-upgrade U4. The orb in the corner pill and in `vesper voice`'s pill | - | - |
+| ui-upgrade U5. Push-to-talk from the phone (decision 13) | done | `2fe1f31` |
 
 ## 2. Baseline, before any code (2026-10-04, on AC power, 74%)
 
@@ -884,6 +884,101 @@ opt-in), 734 s; `ruff` clean, 557 files formatted; `vesper capabilities check` 1
 `vesper eval` identical to the branch's baseline line for line apart from latency; the PowerShell
 parity check is re-run on the commit.
 
+### 4.16 The orb on the page (ui-upgrade U3)
+
+Decision 15. The owner picked version 1, the galaxy glass with the four dots, asked again once
+the mockup showed every version animating. The record's "Built on the page" paragraph lists the
+parts; here is how they behave.
+
+- **Two orbs a page** (`static/orb.js`, new, loaded last): the microphone button is a 38 px orb
+  (the 🎤 is gone; the button keeps its label and stays clear: `.mic.orbed`), and a 96 px orb
+  floats above the box while this page's microphone listens or vesper speaks. On the phone the
+  same button is its push-to-talk. Both are drawn on a canvas from the mockup's renderer, version
+  1 only. The galaxy and the glass's inside are drawn once per size; the large orb also has the
+  dials, constellations and panel seams, and the small one leaves them out.
+- **What it says**, read from the page after every event (`app.js` `dispatch` hands each to
+  `window.vesperOrb.seen`), most urgent first:
+
+  | State | When | Look |
+  |---|---|---|
+  | question | a question is waiting | red rim, a pulse going out |
+  | speaking | vesper is speaking aloud | gold; follows vesper's voice when it can be measured, else a steady pulse |
+  | listening | this page's microphone is listening | teal; the dots move with the voice |
+  | loading | the microphone is starting | a light sweeps round the rim |
+  | working | a request is running, or the laptop is hearing the phone's press | blue; the galaxy spins and the dots hop |
+  | standby | waiting for "vesper" | a slow breath |
+  | failed | a voice error, a failed or blocked result | amber, still, for 6 s |
+  | ready | otherwise | faint, still |
+
+- **It draws only while something moves**: one frame loop, at most 30 frames a second, 20 on a
+  phone or a narrow window (as the light sky), 15 while the window is not in front. It stops when
+  every orb is still or the page is hidden. Under reduced motion it shows colour only.
+- **The server's numbers** (`api/voice.py` `level_of`, `Levels`): `voice_level` `{dir, level}`, one
+  number from 0 to 1 at one decimal, at most ten a second, from -55 dBFS (a quiet room) to
+  -15 dBFS (close speech). They come from the laptop's microphone while it listens (never while it
+  only waits for "vesper"), from the phone's press (marked `from: "phone"`; each page's orbs follow
+  only their own microphone), and from vesper's own player when a chosen voice speaks (its 16 kHz
+  tap). `speaking` `{on}` brackets every line said aloud, the page's replies and reminders alike.
+  With Windows' own voice, which plays from its own process, the orb pulses steadily.
+
+**Tests** (8 new). `tests/test_ui_voice.py` (+5):
+
+- a level is one number from nothing to close speech, for int16 and float samples;
+- levels are content-free and at most ten a second;
+- the laptop's microphone gives levels only while it listens;
+- speaking is bracketed, and a level tap is passed only for a voice vesper plays;
+- the phone's levels are marked as the phone's.
+
+`tests/test_ui_server.py` (+3):
+
+- the microphone button is the orb (no 🎤), and the large orb grows while talking;
+- every state of decision 15 is there, and the page's states are read most urgent first;
+- frames are drawn only while it moves, at the sky's rates, honouring reduced motion and a hidden
+  page, with the textures drawn once.
+
+**Live in a browser** (`orb_check.py` in the session's scratchpad: the real `vesper ui` on a
+scratch home, headless Chrome with its fake microphone playing SAPI speech; **on battery: upper
+bounds**; 1440 × 900 and 390 × 844, both passed):
+
+- the microphone button is the orb (one canvas, no text) and starts ready;
+- every state photographed;
+- a typed request that asks put the orb on question, and "No" put it back to ready;
+- a local request showed working while it ran;
+- clicking the microphone showed listening, and the large orb appeared above the box;
+- the server's real `voice_level` numbers moved it: 28 of them, peaking at 1.0, each with exactly
+  the keys `type`, `dir`, `level`;
+- the spoken request's question showed question, and turning the microphone off showed ready;
+- no request left 127.0.0.1, and no JavaScript exception.
+
+The cost:
+
+| | At 1440 × 900 | At 390 × 844 |
+|---|---|---|
+| One orb frame, listening (two orbs) | p50 0.9 ms, p95 2.4 ms | p50 1.0 ms, p95 2.4 ms |
+| One orb frame, working | p50 0.6 ms, p95 1.0 ms | p50 0.5 ms, p95 0.9 ms |
+| Frames drawn while still | 0 | 0 |
+
+That is about 3% of a core while listening (two orbs, ~35 frames a second in all) and about 1.4%
+while working. Chrome's whole CPU stayed within the sky's run-to-run noise (0.22-0.45 cores in
+every condition). The phone's push-to-talk check (4.15) passed 4 runs in a row with the orb as its
+button. The five-viewport check passed: 278 requests, all to 127.0.0.1.
+
+**Found in the browser, not by any unit test**: turning the laptop's microphone off called
+`/api/voice/stop` first and closed the capture after it, so the last audio post landed after the
+stop and the console showed a 409. That had happened since deliverable 5, now and then. The
+button now closes the capture, waits for its last post, then stops the conversation.
+
+**Numbers at commit**:
+- `pytest -q`: **5,150 passed, 5 skipped** (all opt-in), 382 s, **on AC**. The first run, on
+  battery, failed one test by design: `speak()` now brackets speech with `speaking` events, and
+  the test was corrected to its intent, that the words are never shown twice.
+- `ruff`: clean, 557 files formatted.
+- `vesper capabilities check`: 120 specs valid.
+- `vesper eval`: identical to the branch's baseline line for line, apart from latency.
+- Since U5, each full run prints one line from a test server, "Exception occurred during
+  processing of request", at about 90% of the way, and no test fails. It is not printed by those
+  files run alone; it is being traced (4.17).
+
 ## 5. Mistakes and the guard each now has
 
 - **The first sky's arms wound into a disc within half a minute**, and nobody saw it: deliverable
@@ -944,6 +1039,11 @@ parity check is re-run on the commit.
   and the second tap missed. Found by the live phone check, whose press then ran to its 30 s cap.
   Guard: what changes while a finger is on the page floats out of the layout, and the check
   measures the button before and during a press.
+- **The stand-in for `tailscale serve` stalled a live run (2026-10-19)**: it did each TLS handshake
+  in its one accept loop, so a browser's speculative connection that never finished its handshake
+  held up every connection after it, and the phone's page never connected (1 run in 9). Guard:
+  the handshake happens in each connection's own thread (`do_handshake_on_connect=False`); a
+  harness failure is diagnosed before it is retried.
 - **The phone's page had called a laptop-only route since decision 12**: `/api/voice/model` on every
   load, refused with a 403 that only a browser's console showed; decision 12's live check paired
   and asked from the phone but did not look at its console. Guard: the phone's live check fails on

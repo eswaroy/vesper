@@ -563,8 +563,16 @@ button.link[aria-pressed="true"] { color: var(--ink); text-decoration: underline
 .box .mic.talk.hearing { --pulse: var(--cool); color: var(--cool); border-color: var(--cool); animation: talk-pulse 0.6s ease-in-out infinite alternate; }
 @keyframes talk-pulse { from { box-shadow: 0 0 4px var(--pulse); } to { box-shadow: 0 0 22px var(--pulse); } }
 @media (prefers-reduced-motion: reduce) { .box .mic.talk.talking, .box .mic.talk.hearing { animation: none; box-shadow: 0 0 12px var(--pulse); } }
+/* The orb (2026-10-19, orb.js; decision 15, the owner's pick: the galaxy glass with the four dots).
+   The microphone button is the orb: its state is drawn on it, so the button itself stays clear. */
+.box .mic.orbed, .box .mic.orbed[aria-pressed="true"], .box .mic.orbed.loading, .box .mic.orbed.standby,
+.box .mic.orbed.talk.talking, .box .mic.orbed.talk.hearing { display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; animation: none; overflow: visible; }
+.orb { position: relative; display: block; width: 38px; height: 38px; }
+.orb-canvas { position: absolute; pointer-events: none; }
+/* Larger, above the box, while this page's microphone listens or vesper speaks. */
+.orb-big { position: absolute; left: 50%; bottom: calc(100% + 40px); z-index: 1; width: 96px; height: 96px; transform: translateX(-50%); pointer-events: none; }
 /* What the press is doing, floated above the box: out of the layout, so the button never moves. */
-.talk-state { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); padding: 4px 12px; border-radius: 999px; background: var(--glass-strong); border: 1px solid var(--good); color: var(--good); font-size: 13px; white-space: nowrap; pointer-events: none; }
+.talk-state { position: absolute; left: 50%; bottom: calc(100% + 8px); z-index: 2; transform: translateX(-50%); padding: 4px 12px; border-radius: 999px; background: var(--glass-strong); border: 1px solid var(--good); color: var(--good); font-size: 13px; white-space: nowrap; pointer-events: none; }
 .talk-state.hearing { border-color: var(--cool); color: var(--cool); }
 /* On the laptop: the paired phone's microphone is on (decision 13: both screens say so). */
 .phone-live { flex: none; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--good); color: var(--good); font-size: 12px; }
