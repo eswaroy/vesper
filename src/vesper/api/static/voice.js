@@ -27,8 +27,12 @@ function wireVoice() {
   mic.dataset.wired = "1";
   mic.addEventListener("click", async () => {
     if (state.voice === "listening" || state.voice === "loading") {
-      await call("/api/voice/stop", {}); // the microphone off, the switch with it
+      // The microphone off here first, and its last post sent, so nothing arrives after the stop
+      // (a 409 in the console otherwise: found by the orb's browser check, 2026-10-19).
+      const sending = VOICE.sending;
       stopCapture();
+      await sending;
+      await call("/api/voice/stop", {}); // the conversation off, the switch with it
       return;
     }
     // Off: a conversation, awake at once. Listening for the wake word: wake it now.

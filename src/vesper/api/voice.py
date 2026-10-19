@@ -32,6 +32,7 @@ is on, by Windows' own local SAPI voice, never the browser's.
 """
 
 import contextlib
+import math
 import queue
 import threading
 import time
@@ -45,6 +46,43 @@ MAX_CHUNK = 65_536  # bytes of audio in one post: about two seconds, far more th
 QUEUE_FRAMES = 200  # 16 s of audio waiting at most; past that the oldest is dropped, never kept
 # The page posts every 160 ms while it captures; this long with nothing from it, it has gone.
 STALE_S = 15.0
+LEVEL_EVERY_S = 0.1  # a voice_level at most ten a second (decision 15)
+QUIET_DBFS, LOUD_DBFS = -55.0, -15.0  # a quiet room is 0, speech close to the microphone 1
+
+
+def level_of(samples: Any) -> float:
+    """How loud, as one number from 0 to 1 at one decimal (decision 15's ``voice_level``, what
+    the orb moves with): the RMS on a log scale from ``QUIET_DBFS`` to ``LOUD_DBFS``. int16
+    samples are scaled to [-1, 1]; float ones are taken as they are. A number, never the sound."""
+    import numpy as np
+
+    values = np.asarray(samples)
+    if values.size == 0:
+        return 0.0
+    scaled = values.astype(np.float32) / (32768.0 if values.dtype == np.int16 else 1.0)
+    rms = float(np.sqrt(np.mean(np.square(scaled))))
+    loudness = 20 * math.log10(max(rms, 1e-9))
+    return round(min(1.0, max(0.0, (loudness - QUIET_DBFS) / (LOUD_DBFS - QUIET_DBFS))), 1)
+
+
+class Levels:
+    """``voice_level`` events for one microphone or one voice, at most every ``LEVEL_EVERY_S``:
+    ``{"type": "voice_level", "dir": "in"|"out", "level": 0.4}`` (and ``"from": "phone"`` for the
+    phone's press). Content-free: one number."""
+
+    def __init__(self, publish: Callable[[dict[str, Any]], None], *,
+                 clock: Callable[[], float] = time.monotonic, **marks: str) -> None:  # fmt: skip
+        self._publish = publish
+        self._clock = clock
+        self._marks = marks
+        self._at = -math.inf
+
+    def offer(self, samples: Any) -> None:
+        now = self._clock()
+        if now - self._at < LEVEL_EVERY_S:
+            return
+        self._at = now
+        self._publish({"type": "voice_level", **self._marks, "level": level_of(samples)})
 
 
 class PageMicrophone:
@@ -145,21 +183,32 @@ class PageSpeaker:
         self.aloud = aloud
         self._factory = speaker_factory
         self._sapi: Any = None
+        self.levels = Levels(publish, dir="out")
 
     def say(self, text: str) -> None:
         self.publish({"type": "said", "text": text})
         self.speak(text)
 
     def speak(self, text: str) -> None:
-        """Aloud only, not shown again: an answer the page already shows as it streams."""
+        """Aloud only, not shown again: an answer the page already shows as it streams. The page
+        hears when vesper starts and stops speaking (``speaking``: the orb turns gold)."""
         if self.aloud:
             if self._sapi is None:
-                if self._factory is None:
-                    from vesper.core.voices import open_speaker
+                self._sapi = self._factory() if self._factory is not None else self._open()
+            self.publish({"type": "speaking", "on": True})
+            try:
+                self._sapi.say(text)
+            finally:
+                self.publish({"type": "speaking", "on": False})
 
-                    self._factory = open_speaker
-                self._sapi = self._factory()
-            self._sapi.say(text)
+    def _open(self) -> Any:
+        """The owner's voice. A chosen one plays through vesper's own player, whose 16 kHz copy
+        gives the orb vesper's level; Windows' own voice plays from its own process, so with it
+        the orb pulses steadily instead (decision 15)."""
+        from vesper.core import voices
+
+        tap = self.levels.offer if voices.chosen() != voices.DEFAULT else None
+        return voices.open_speaker(tap=tap)
 
     def stop(self) -> None:
         stop = getattr(self._sapi, "stop", None)
@@ -242,6 +291,7 @@ class PageVoice:
         self._thread: threading.Thread | None = None
         self._announcing = threading.Event()  # the microphone is muted while it is set
         self._announce_lock = threading.Lock()
+        self.levels = Levels(app.hub.publish, dir="in")  # the microphone's, for the orb
 
     def _brief(self) -> str:
         """The day when the page hears "brief me" (core/alarms.give_briefing), traced."""
@@ -274,9 +324,11 @@ class PageVoice:
                 if factory is None:
                     from vesper.core.voices import open_speaker as factory
                 voice = factory()
+                self.app.hub.publish({"type": "speaking", "on": True})
                 try:
                     voice.say(text)
                 finally:
+                    self.app.hub.publish({"type": "speaking", "on": False})
                     with contextlib.suppress(Exception):
                         voice.close()
             finally:
@@ -343,7 +395,12 @@ class PageVoice:
             return 409, {"error": "not listening", "state": self.state}
         if len(data) > MAX_CHUNK:
             return 413, {"error": f"at most {MAX_CHUNK} bytes of audio in one post"}
-        return 200, {"frames": microphone.feed(data)}
+        frames = microphone.feed(data)
+        if self.state == "listening":  # what the orb moves with; never while only spotting
+            import numpy as np
+
+            self.levels.offer(np.frombuffer(data[: len(data) // 2 * 2], dtype="<i2"))
+        return 200, {"frames": frames}
 
     def stop(self) -> tuple[int, dict[str, Any]]:
         self.wake_mode = False  # the microphone off is the switch off

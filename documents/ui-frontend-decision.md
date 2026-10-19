@@ -655,7 +655,7 @@ phone-voice trade-off), with five questions. **The owner's answers (2026-10-19):
 
 | Question | Options put | The owner's answer |
 |---|---|---|
-| The orb | four dots, a soft orb with an inner ring, a short waveform | **four dots, made to look like the owner's own picture** (a glass sphere with a galaxy inside and a ring of light): versions drawn from it are in the mockup, and the version is still the owner's pick (decision 15) |
+| The orb | four dots, a soft orb with an inner ring, a short waveform | **four dots, made to look like the owner's own picture** (a glass sphere with a galaxy inside and a ring of light). Asked again once the mockup showed every version: **version 1, the galaxy glass with the four dots** (decision 15) |
 | Reaching the views | one menu button with a Ctrl K palette, or a slim left rail | **the menu with Ctrl K** |
 | Voice from the phone | push-to-talk behind a typed switch, or none (the keyboard's dictation) | **push-to-talk** (decision 13) |
 | Speak replies and Listen for "vesper" | into Settings, or kept under ⋯ | **into Settings** |
@@ -769,7 +769,8 @@ the repository, as the sky's was (decision 9).
 - **Versions put to the owner** (the mockup page): galaxy glass with the four dots in its window
   (recommended: the dots stay legible at 38 px, where the picture's finer details are too small to
   see), a ringed galaxy whose ring and core carry the state, a droid whose teal lights carry it, and
-  the plain CSS dots for comparison. **The pick is the owner's; this record is updated with it.**
+  the plain CSS dots for comparison. **The owner's pick (2026-10-19): version 1, the galaxy glass
+  with the four dots.** Only it is built.
 - **States**: ready (faint, still), listening for "vesper" (a slow breath), starting the microphone
   (a light sweeps the rim), listening (teal, moving with the owner's voice), working (blue, the
   galaxy spins), speaking (gold, moving with vesper's voice), a question waiting (a red rim and
@@ -784,3 +785,16 @@ the repository, as the sky's was (decision 9).
   second, only while a microphone is live or vesper speaks. vesper's own voice is measurable only
   where vesper plays it (a voice chosen with `vesper voice speaker`); today's default Windows voice
   plays from its own process, so with it the orb pulses steadily.
+
+**Built on the page** (ui-upgrade U3; handover 4.16). `static/orb.js` holds the mockup's renderer
+for version 1 only, as two orbs per page: the microphone button (38 px; the 🎤 is gone) and a
+96 px orb above the box while that page's microphone listens or vesper speaks. Each page shows its
+own microphone: the laptop's, or on the paired phone its push-to-talk. The state is read from the
+page, most urgent first: a question, speaking, listening, starting, working, waiting for "vesper",
+something failed (amber for 6 s), ready. One frame loop draws only orbs that move, at the sky's
+rates (30 a second, 20 on a phone or a narrow window, 15 while the window is not in front), and
+stops when every orb is still or the page is hidden. The server's events, numbers only: `voice_level`
+`{dir, level}` from the laptop's microphone while it listens (not while it waits for "vesper"),
+from the phone's press (`from: "phone"`), and from vesper's own player when a chosen voice speaks
+(its 16 kHz tap). `speaking` `{on}` brackets every line said aloud, replies and reminders alike, so
+Windows' own voice shows as speaking too, with the steady pulse.

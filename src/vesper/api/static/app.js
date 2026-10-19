@@ -265,6 +265,7 @@ const HANDLERS = {
 function dispatch(event) {
   const handle = HANDLERS[event.type];
   if (handle) handle(event);
+  if (window.vesperOrb) window.vesperOrb.seen(event); // orb.js: what vesper is doing, on the orb
 }
 
 function showInfo() {
