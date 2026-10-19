@@ -634,3 +634,135 @@ laptop's page too), was asked "Go ahead?" for a new folder and made it, the lapt
 question closing as it answered; it was refused the microphone, pairing codes and resuming
 triggers; both pairing tries left content-free rows (`remote.pair`, one failed). **Not tried with
 real Tailscale**: it is not installed on this laptop, and installing it is the owner's.
+
+## The page, upgraded (branch `ui-upgrade`, 2026-10-19)
+
+*Written before any of its code, on 2026-10-19 (checked against the system clock); the running
+handover is `documents/ui-frontend-state-of-the-build.md`, sections 4.13 on.*
+
+The owner's words, lightly edited: instead of a row of buttons on top (Phone, Google, Triggers…),
+one settings-like button that opens all of them; on the phone a lot is missing, the microphone
+for voice commands, and some buttons do not show because of the screen's width; and the
+rectangle that listens and says "Listening" should have a good shape, like OpenAI's dots.
+
+Measured first: at 390 px wide, **4 of the phone's 10 view buttons fit** in today's bar (the row
+never wraps, the bar cannot scroll); the phone has no microphone by decision 12; the corner pill
+is a Tk label on a coloured rectangle, and the page's microphone is the 🎤 character.
+
+The proposal was put to the owner as live mockups on a private page (the menu as a laptop popover
+and a 390 × 844 phone sheet, the palette, Settings, orb versions cycling through every state, the
+phone-voice trade-off), with five questions. **The owner's answers (2026-10-19):**
+
+| Question | Options put | The owner's answer |
+|---|---|---|
+| The orb | four dots, a soft orb with an inner ring, a short waveform | **four dots, made to look like the owner's own picture** (a glass sphere with a galaxy inside and a ring of light): versions drawn from it are in the mockup, and the version is still the owner's pick (decision 15) |
+| Reaching the views | one menu button with a Ctrl K palette, or a slim left rail | **the menu with Ctrl K** |
+| Voice from the phone | push-to-talk behind a typed switch, or none (the keyboard's dictation) | **push-to-talk** (decision 13) |
+| Speak replies and Listen for "vesper" | into Settings, or kept under ⋯ | **into Settings** |
+| `vesper voice`'s own pill (`cli/indicator.Indicator`) | the same orb, or unchanged | **the same orb** |
+
+### 13. Voice from the paired phone, push-to-talk: a reversal of decision 12, with the owner's yes
+
+Decision 12 kept every sound on the laptop: "no audio crosses the network". **This reverses it for
+push-to-talk only**, and is recorded as its own decision for the same reason decision 11 was: the
+privacy posture changes.
+
+**What changes:**
+
+- **A typed switch, `vesper remote voice on|off`**, off until the owner types it, kept with remote
+  access's own settings. Switching remote access off, or on again, turns it off with the phones'
+  tokens: a phone never regains a microphone silently.
+- **Push-to-talk only.** The phone's microphone is live between two taps (or while held), at most
+  30 s a press, and only then. **No wake word on a phone**: an always-on microphone over the
+  network would cost the phone's battery and the owner's privacy for no gain a tap does not give.
+- **Capture on the phone, hearing on the laptop.** The phone's browser captures (the tailnet page
+  is HTTPS, a secure context), starting inside the tap as iOS requires, at the phone's own sample
+  rate, turned into 16 kHz 16-bit blocks in the page's worklet (a phone may not honour a 16 kHz
+  `AudioContext`). The blocks go only to the laptop, inside Tailscale's WireGuard tunnel and then
+  HTTPS (when the two devices cannot reach each other directly, Tailscale's relays carry the
+  encrypted packets and cannot read them), to **calls of the phone's own**; the laptop's
+  `/api/voice/` stays refused to the phone. They are held in memory until transcribed by the same
+  pinned faster-whisper, and never written.
+- **One microphone at a time**: while the laptop's microphone is live, a press on the phone is
+  refused and says why, and the reverse.
+- **A new entry point, `ui_remote_voice`**, with a surface that is both the phone's and heard:
+  every dispatch is put on the phone with the words heard, and what always asks is declined
+  without asking (`not_by_voice`: the gate checks heard first). It joins every list of a person's
+  entry points and the page's conversation family.
+- **Both screens say so**: the phone's orb shows while the switch is on, and the laptop's page
+  shows when the phone's microphone is live.
+
+**What does not change**: the browser's own speech recognition and synthesis are never used; no
+sound is stored or sent anywhere but the laptop; what always asks is never confirmed from the phone
+or by voice; the laptop's voice, wake word and spotting are untouched.
+
+**The threat model:**
+
+| Risk | What stops it |
+|---|---|
+| A lost phone that is still paired | It can already type to vesper, so voice adds no reach: a token lapses after 8 idle hours and at every restart, Unpair on the laptop ends it at once, and what always asks never runs from a phone |
+| Someone else's voice near the phone | Nothing is heard without a tap, and every spoken dispatch is shown with its words and asked before anything runs |
+| The network | Only the owner's tailnet: Funnel, other users and tagged devices are refused, as in decision 12; the audio is encrypted end to end between the two devices |
+| A press that never ends | 30 s a press; a phone that stops posting for 15 s is taken as gone (`STALE_S`) |
+| The laptop's own microphone | Its calls stay the laptop's; one microphone at a time |
+
+**The stopgap until it is built**: the phone keyboard's own dictation types into the box. That is
+the phone maker's speech service (Google's or Apple's, sometimes on the device), under their terms,
+outside vesper's guarantees: vesper only sees the typed words.
+
+### 14. One menu instead of a row of buttons, a palette, and Settings
+
+- **The bar** keeps the name, the connection dot and the status line, and replaces the row of view
+  buttons with **one menu button**. On a laptop the menu is a popover under it; at 640 px or less,
+  or with a coarse pointer, it is a sheet from the bottom with rows at least 48 px tall and a
+  search field.
+- **The menu is built from `VIEWS`** (`views.js`), still the one list: grouped (Today, Activity,
+  Automation, Accounts & devices, Insight, then Settings and Help), each row an icon, its title and
+  **one line of live state read when the menu opens** (`GET /api/menu`). Nothing polls. Each line
+  comes from its subsystem's own reader, on the server's thread (it answers while a request waits
+  at the gate), and nothing is written. **Two views never feed a line**: the briefing, because
+  reading it marks it as given, and the wish list, because it shows the owner's own words. A view
+  added to `VIEWS` without a group still appears, under the last one.
+- **The palette, Ctrl K (⌘K)**: the same rows plus the colon commands, filtered as you type,
+  arrows to move, Enter to open, Esc to close and return the keyboard to where it was. It keeps the
+  keyboard while open (Tab stays in it). A question arriving closes the menu and the palette: the
+  question always has the stage.
+- **Settings** holds the page's own switches, Speak replies and Listen for "vesper" (moved there
+  from ⋯, the owner's answer; the wake switch is still off on every page load, decision 11), and,
+  read-only, the state of everything typed at a terminal, each with its command to copy
+  (`GET /api/settings`, each module's own reader). **Nothing there switches a setting that changes
+  what vesper does on its own or who can reach it**: the page shows it and the command. On the
+  phone, the page's voice switches are not shown (they are the laptop's).
+- **⋯ keeps only this request's switches**: dry run, fresh, offline, copy into.
+- The icons are inline SVG in `index.html` (a sprite, cloned by the script), so no script names an
+  outside address and the content policy is unchanged.
+
+### 15. The vesper orb, after the owner's picture
+
+The owner kept the four dots and asked for the orb to look like their own picture: a glass sphere
+with a small violet galaxy turning in a window at its heart behind dials, constellations and panel
+seams on its iridescent shell, teal lights on its side, and a tilted ring of light that passes in
+front of its lower half and scatters dust off its far end. The picture is theirs and stays out of
+the repository, as the sky's was (decision 9).
+
+- **One mark everywhere**: the page's microphone button (38 px), a larger orb above the box while
+  talking, the corner pill (`cli/pill.py`, 52 px) and `vesper voice`'s own pill
+  (`cli/indicator.Indicator`, the owner's yes).
+- **Versions put to the owner** (the mockup page): galaxy glass with the four dots in its window
+  (recommended: the dots stay legible at 38 px, where the picture's finer details are too small to
+  see), a ringed galaxy whose ring and core carry the state, a droid whose teal lights carry it, and
+  the plain CSS dots for comparison. **The pick is the owner's; this record is updated with it.**
+- **States**: ready (faint, still), listening for "vesper" (a slow breath), starting the microphone
+  (a light sweeps the rim), listening (teal, moving with the owner's voice), working (blue, the
+  galaxy spins), speaking (gold, moving with vesper's voice), a question waiting (a red rim and
+  pulse), failed or paused (amber, still). Under reduced motion, colour only.
+- **Drawn live**: on the page a canvas, the galaxy and the shell drawn once per size, a frame drawn
+  only while something moves; in the corner, Pillow into a window with per-pixel alpha (a window of
+  its own: Tk's `-alpha` sets attributes that `UpdateLayeredWindow` cannot use), never activated,
+  with today's quick box, drag and polled Enter. Pillow, already in vesper's environment, is
+  declared and pinned (12.0.0). Budgets for the corner: idle about today's 0.2% of a core,
+  animating at most 2%, measured before it is called done.
+- **Sound**: a content-free `voice_level` event, a number from 0 to 1 at one decimal, at most ten a
+  second, only while a microphone is live or vesper speaks. vesper's own voice is measurable only
+  where vesper plays it (a voice chosen with `vesper voice speaker`); today's default Windows voice
+  plays from its own process, so with it the orb pulses steadily.
