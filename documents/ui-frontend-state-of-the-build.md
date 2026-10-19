@@ -8,6 +8,10 @@ what it pulls forward from Phase 10 and what it does not: `documents/ui-frontend
 for (a model picker, a corner pill over other applications, the sky's colours), branched from
 `origin/main` at `708b2ab`, which held only deliverables 0-2 of this work. Sections 4.8 on.*
 
+*From 2026-10-19 it runs branch **`ui-upgrade`**, from `origin/main` at `51348bc` (PR #46): one
+menu instead of the row of view buttons, the page on a phone, the orb after the owner's picture,
+and push-to-talk from the phone (decisions 13-15 of the record). Sections 4.13 on.*
+
 ## 1. State
 
 | Deliverable | State | Commit |
@@ -26,6 +30,12 @@ for (a model picker, a corner pill over other applications, the sky's colours), 
 | ui-polish 4.1. The sky redrawn to the owner's reference picture; its arms no longer wind up | done | `05a3fbd` |
 | ui-polish 4.4. The sky as a 3D object: it rolls with the conversation; fewer fat stars; a drifting background | done | (this commit) |
 | On `main` | PR #32 holds `ui-polish` up to `a1a0fb3`; 4.1 and after wait for a pull request | - |
+| **ui-upgrade** U0. The owner's answers and decisions 13-15, before any code | done | (this commit) |
+| ui-upgrade U1. One menu, the Ctrl K palette, Settings | next | - |
+| ui-upgrade U2. The page on a phone | - | - |
+| ui-upgrade U3. The orb on the page (the owner's version of their picture) | waits for the owner's pick | - |
+| ui-upgrade U4. The orb in the corner pill and in `vesper voice`'s pill | waits for the owner's pick | - |
+| ui-upgrade U5. Push-to-talk from the phone | - | - |
 
 ## 2. Baseline, before any code (2026-10-04, on AC power, 74%)
 
