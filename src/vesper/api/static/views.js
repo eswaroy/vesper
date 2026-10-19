@@ -23,11 +23,15 @@ function drawer(title) {
   $("settings").hidden = true; // one panel at a time
   const box = $("drawer");
   box.replaceChildren();
+  const back = el("button", "back", "‹ Menu"); // on a phone a view fills the screen (style.css)
+  back.type = "button";
+  back.title = "Back to the menu";
+  back.addEventListener("click", () => { closeDrawer(); openMenu(); });
   const close = el("button", "close", "×");
   close.type = "button";
   close.title = "Close (Esc)";
   close.addEventListener("click", closeDrawer);
-  add(box, add(el("header"), el("h2", null, title), close));
+  add(box, add(el("header"), back, el("h2", null, title), close));
   const body = el("div", "drawer-body");
   box.append(body);
   box.hidden = false;
@@ -40,6 +44,21 @@ function closeDrawer() {
   $("settings").hidden = true;
   state.drawer = null;
   clearTimeout(state.drawerTimer);
+}
+
+// On a phone a wide table becomes cards (style.css, 2026-10-19): each cell is labelled with its
+// column's heading, read from the table's own first row. Run whenever the drawer changes (menu.js).
+function labelTables(root) {
+  for (const table of root.querySelectorAll("table.rows")) {
+    const first = table.rows[0];
+    if (!first) continue;
+    const heads = [...first.cells].map((cell) => (cell.tagName === "TH" ? cell.textContent : ""));
+    for (const row of [...table.rows].slice(1)) {
+      [...row.cells].forEach((cell, i) => {
+        if (heads[i] && cell.dataset.label !== heads[i]) cell.dataset.label = heads[i];
+      });
+    }
+  }
 }
 
 // The views the menu lists here (menu.js, 2026-10-19): every one, except what is the laptop's on

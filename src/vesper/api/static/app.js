@@ -114,8 +114,25 @@ function perfLoop() {
   setTimeout(perfLoop, 1000);
 }
 
+// The on-screen keyboard (2026-10-19): a phone shrinks the visible part of the page under it while
+// the layout may stay as it was, so the box would sit behind the keys. The covered height goes
+// into --kb, which the box and the transcript keep clear of (style.css). Android's Chrome resizes
+// the layout itself (interactive-widget, index.html), so there it stays 0.
+function wireKeyboard() {
+  const view = window.visualViewport;
+  if (!view) return;
+  const place = () => {
+    const covered = Math.max(0, window.innerHeight - view.height - view.offsetTop);
+    document.documentElement.style.setProperty("--kb", `${Math.round(covered)}px`);
+  };
+  view.addEventListener("resize", place);
+  view.addEventListener("scroll", place);
+  place();
+}
+
 async function start() {
   wireBrand();
+  wireKeyboard();
   wirePairing();
   const launchCode = new URLSearchParams(location.hash.slice(1)).get("launch");
   if (launchCode) {
@@ -516,7 +533,10 @@ function nextQuestion() {
   }
   add(sheet, buttons);
   sheet.hidden = false;
-  if (safe) safe.focus(); // the safe answer has the focus, as the terminal's [y/N] does
+  if (safe) {
+    safe.classList.add("safe"); // on a phone it goes last, nearest the thumb (style.css)
+    safe.focus(); // the safe answer has the focus, as the terminal's [y/N] does
+  }
 }
 
 function button(text, cls, onClick, title) {

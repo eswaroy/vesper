@@ -31,8 +31,8 @@ and push-to-talk from the phone (decisions 13-15 of the record). Sections 4.13 o
 | ui-polish 4.4. The sky as a 3D object: it rolls with the conversation; fewer fat stars; a drifting background | done | (this commit) |
 | On `main` | PR #32 holds `ui-polish` up to `a1a0fb3`; 4.1 and after wait for a pull request | - |
 | **ui-upgrade** U0. The owner's answers and decisions 13-15, before any code | done | `cc10723` |
-| ui-upgrade U1. One menu, the Ctrl K palette, Settings | done | (this commit) |
-| ui-upgrade U2. The page on a phone | - | - |
+| ui-upgrade U1. One menu, the Ctrl K palette, Settings (and `a7d9c6e`: a test race found on the way) | done | `9a6bcd9` |
+| ui-upgrade U2. The page on a phone | done | (this commit) |
 | ui-upgrade U3. The orb on the page (the owner's version of their picture) | waits for the owner's pick | - |
 | ui-upgrade U4. The orb in the corner pill and in `vesper voice`'s pill | waits for the owner's pick | - |
 | ui-upgrade U5. Push-to-talk from the phone | - | - |
@@ -717,6 +717,60 @@ eval` identical to the branch's baseline line for line apart from latency (golde
 entries, routing 94.5%, false dispatch 0.0%, 0 wrong); **the PowerShell parity check identical to
 its baseline** (rebuilt from section 2's list for this branch; two runs of the unchanged tree
 matched exactly first).
+
+### 4.14 The page on a phone (ui-upgrade U2)
+
+The owner found that on their phone some buttons did not show; deliverable 1 replaced the row.
+This pass makes the rest of the page fit a phone (decision 14's last line; the plan, section 5.4
+of the brief):
+
+- **Under the notch and the home bar** (`viewport-fit=cover`): the bar, the box and the sheets keep
+  clear of them through the safe-area insets; the sky's height follows the visible screen
+  (`100dvh`).
+- **Above the on-screen keyboard**: `interactive-widget=resizes-content` lets Android's Chrome
+  shrink the layout itself; for browsers that do not (iOS), `app.js` `wireKeyboard` reads
+  `visualViewport` and puts the covered height in `--kb`, which the box and the transcript keep
+  clear of. Wired at start, so the phone's pairing form benefits too. **Not measured**: a headless
+  browser has no on-screen keyboard; the owner's phone is the test.
+- **At 640 px or less, or with a finger**: every target at least 44 px (the box's buttons and its
+  text field, the options, every button in a view, copy buttons, a turn's why/good/bad/undo, a
+  notice's buttons); **a view fills the screen** with "‹ Menu" back to the menu (`views.js`
+  `drawer`, and Settings' own header); **a wide table becomes cards**, each cell labelled with its
+  column's heading (`views.js` `labelTables`, run by a `MutationObserver` on the drawer, so every
+  view's table, today's and tomorrow's, is covered); **the model picker moves into the menu**
+  (`#menu-model`, the same `setModel` and `loadModels`; the phone's typed requests were already
+  pickable, `ui_remote` in `PICKABLE_ENTRY_POINTS`); notices sit at the top under the bar.
+- **A question is a sheet from the bottom**, its answers full width and 52 px, **the safe answer
+  last, nearest the thumb** (`app.js` marks it `safe`; it keeps the focus, as before).
+- **A lighter sky** on a phone or in a window 640 px wide or less (`spiral.js` `LIGHT`, decided as
+  the script loads, because the sky is built before the page knows anything else; the paired
+  phone is any address but 127.0.0.1): **2,457 points at 20 frames a second instead of 6,338 at
+  30**; the laptop's sky is unchanged.
+
+**Tests** (`tests/test_ui_server.py` +6): the viewport and the insets; the keyboard; 44 px
+targets, the full-screen view and its way back, the cards; the question's safe answer last; the
+picker in the phone's menu; the light sky, and the laptop's 30 frames kept.
+
+**In a browser** (the check of 4.13, extended for phones; real taps): at 390 × 844, 360 × 780 and
+844 × 390, every visible control in the bar, the box and a view 44 px or more; the box shows no
+picker and the menu does; a view (Triggers) fills the screen and its table is labelled cards;
+"‹ Menu" opens the menu; a real request ("make a folder called … in …") put its gate as a sheet
+at the bottom, its answers full width and at least 52 px, No last; **No made nothing**; the light
+sky drawn. The laptop's sizes as in 4.13. **267 requests, every one to 127.0.0.1; no JavaScript
+exception.** Found on the way: on a phone the once-a-visit briefing now fills the screen and must
+be closed first (intended: it is closed with × or "‹ Menu").
+
+**The sky, measured** (headless Chrome on this laptop's GPU, focus emulated, 10 s each, on AC;
+emulation, not a phone): at 390 × 844, before 30 fps, p95 33.6 ms, 6,338 points, Chrome 0.21-0.23
+cores; after **20 fps, p95 50.2 ms, 2,457 points, 0.19-0.20 cores**. At 1440 × 900 unchanged (30
+fps, 6,338 points, 0.20-0.24 cores). On this laptop the gain is small because the GPU does the
+work; the fill rate and the battery it saves are a phone's, and only the owner's phone can show
+them.
+
+**Numbers at commit** (on AC): `pytest -q` **5,125 passed, 5 skipped** (all opt-in), 339 s; `ruff`
+clean, 556 files formatted; `vesper capabilities check` 120 specs valid; `vesper eval` identical
+to the branch's baseline line for line apart from latency; **the PowerShell parity check identical
+to its baseline**.
 
 ## 5. Mistakes and the guard each now has
 

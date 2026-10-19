@@ -660,3 +660,67 @@ def test_a_model_picked_on_the_page_reaches_the_request_and_its_trace(page):
     choice = _row(runner, result["trace"])["decision_detail"]["model_choice"]
     assert choice["picked"] == "groq" and choice["by"] == "person" and asked == []
     assert "you picked" in (choice["refused"] or "")
+
+
+# ------------------------------------------------------------------ on a phone (2026-10-19)
+def _phone_rules() -> str:
+    css = (STATIC / "style.css").read_text(encoding="utf-8")
+    return css[css.index("the page on a phone (2026-10-19)") :]
+
+
+def _between(text: str, start: str, end: str) -> str:
+    first = text.index(start)
+    return text[first : text.index(end, first)]
+
+
+def test_the_page_reaches_under_a_phones_notch_and_keeps_its_parts_clear_of_it():
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert ('content="width=device-width, initial-scale=1, viewport-fit=cover, '
+            'interactive-widget=resizes-content"') in page  # fmt: skip
+    rules = _phone_rules()
+    for part in ("padding-top: max(12px, env(safe-area-inset-top, 0px))",
+                 "bottom: calc(22px + var(--kb, 0px) + env(safe-area-inset-bottom, 0px))",
+                 "height: 100dvh"):  # fmt: skip
+        assert part in rules
+
+
+def test_the_box_rides_above_the_on_screen_keyboard():
+    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    keyboard = _between(app, "function wireKeyboard()", "\n}")
+    assert "window.visualViewport" in keyboard and '"--kb"' in keyboard
+    assert "wireKeyboard();" in app
+
+
+def test_on_a_phone_every_target_is_44_px_and_a_view_fills_the_screen():
+    phone = _phone_rules()
+    phone = phone[phone.index("@media (max-width: 640px), (pointer: coarse)") :]
+    assert ".box button { width: 44px; height: 44px;" in phone
+    assert ".box select.model { display: none; }" in phone  # the picker is in the menu
+    assert ".drawer .close { width: 44px; height: 44px; }" in phone
+    assert "min-height: 44px" in phone and "button.copy" in phone and "button.link" in phone
+    assert "table.rows tr:has(th) { display: none; }" in phone
+    assert "table.rows td[data-label]::before { content: attr(data-label);" in phone
+    views = (STATIC / "views.js").read_text(encoding="utf-8")
+    assert "function labelTables(" in views and "cell.dataset.label = heads[i]" in views
+    assert 'el("button", "back", "‹ Menu")' in views and "openMenu();" in views
+    assert 'id="settings-back"' in (STATIC / "index.html").read_text(encoding="utf-8")
+
+
+def test_a_question_on_a_phone_puts_its_safe_answer_last_nearest_the_thumb():
+    rules = _phone_rules()
+    assert ".sheet .buttons { flex-direction: column; align-items: stretch; }" in rules
+    assert ".sheet .buttons .safe { order: 99; }" in rules
+    assert 'safe.classList.add("safe")' in (STATIC / "app.js").read_text(encoding="utf-8")
+
+
+def test_the_model_picker_is_in_the_phones_menu():
+    menu = (STATIC / "menu.js").read_text(encoding="utf-8")
+    assert 'picker.id = "menu-model"' in menu and "setModel(picker.value, true)" in menu
+    assert "loadModels().then(fill)" in menu
+
+
+def test_a_phone_draws_a_lighter_sky_decided_as_the_page_loads():
+    sky = (STATIC / "spiral.js").read_text(encoding="utf-8")
+    assert "const LIGHT =" in sky and "LIGHT_FRAME_MS = 1000 / 20" in sky
+    assert "FRAME_MS = 1000 / 30" in sky  # the laptop's sky is unchanged
+    assert "points(LIGHT ? COUNTS_LIGHT : COUNTS)" in sky
