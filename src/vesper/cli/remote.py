@@ -7,6 +7,10 @@ feature 12 of the engineer features; ``api/remote.py`` holds the rules).
                                             two, they are read from this laptop's Tailscale and
                                             shown before anything is kept
     vesper remote off                       switch it off: every phone is refused at its next call
+    vesper remote voice [on|off]            push-to-talk from the paired phone (decision 13 of
+                                            documents/ui-frontend-decision.md): on is typed at a
+                                            terminal, asked first, and only while remote access
+                                            is on; switching that off or on again turns it off
 
 vesper still listens on 127.0.0.1 only. What reaches it from the phone comes through the owner's
 own ``tailscale serve`` (their command: vesper never changes Tailscale's settings), and a phone
@@ -39,6 +43,16 @@ def register(subparsers: Any) -> None:
     on.set_defaults(handler=_on)
     off = sub.add_parser("off", help="switch it off: phones are refused at once")
     off.set_defaults(handler=_off)
+    voice = sub.add_parser(
+        "voice", help="push-to-talk from the paired phone (off until you say)",
+        description="Let the paired phone's page use its microphone, push-to-talk only: the "
+        "sound goes to this laptop over your tailnet, is heard here and never kept.",
+    )  # fmt: skip
+    voice.add_argument(
+        "state", nargs="?", choices=("on", "off"),
+        help="on (typed at a terminal, asked first) or off; nothing: whether it is on",
+    )  # fmt: skip
+    voice.set_defaults(handler=_voice)
     parser.set_defaults(handler=_status)
 
 
@@ -53,6 +67,8 @@ def _status(args: argparse.Namespace) -> int:
         return 0
     print(f"Remote access is on for {state['host']}, signed in as {state['login']} "
           f"(since {_when(state['since'])}).")  # fmt: skip
+    print("Push-to-talk from the phone is " + ("on (vesper remote voice off to stop it)."
+          if state["voice"] else "off (vesper remote voice on to allow it)."))  # fmt: skip
     _steps(str(state["host"]))
     return 0
 
@@ -104,6 +120,52 @@ def _off(args: argparse.Namespace) -> int:
     _trace("remote.off", "vesper remote off", started)
     print("Remote access is off: every phone is refused from its next call.")
     print("Tailscale still passes the name on until you run: tailscale serve --https=443 off")
+    return 0
+
+
+def _voice(args: argparse.Namespace) -> int:
+    """Push-to-talk from the paired phone (decision 13): on only at a terminal, asked first."""
+    tolerant_stdout()
+    from vesper.api import remote
+
+    if args.state is None:
+        if remote.current() is None:
+            print("Push-to-talk from the phone is off: remote access is off (vesper remote on).")
+        elif remote.voice_on():
+            print("Push-to-talk from the phone is on: vesper remote voice off stops it.")
+        else:
+            print("Push-to-talk from the phone is off: vesper remote voice on allows it.")
+        return 0
+    if args.state == "off":
+        started = time.perf_counter()
+        remote.turn_voice(False)
+        _trace("remote.voice_off", "vesper remote voice off", started)
+        print("Push-to-talk from the phone is off: a press is refused from its next call.")
+        return 0
+    if not sys.stdin.isatty():
+        print("error: the phone's microphone is allowed at a terminal, by you", file=sys.stderr)
+        return EXIT_FAILED
+    if remote.current() is None:
+        print("error: remote access is off: switch it on first (vesper remote on)",
+              file=sys.stderr)  # fmt: skip
+        return EXIT_FAILED
+    print(
+        "The paired phone's page would show a microphone button. While you hold it (or "
+        "between two taps, 30 seconds at most), its sound goes to this laptop over your "
+        "tailnet, is heard by the same speech-to-text as vesper voice, and is never kept."
+    )
+    print(
+        "Every spoken request is shown on the phone with the words heard and asked before "
+        "it runs; what always asks (sending mail, posting, ...) never runs from speech."
+    )
+    if input("Allow push-to-talk from the phone? [y/N] ").strip().lower() not in {"y", "yes"}:
+        print("Nothing changed.")
+        return 0
+    started = time.perf_counter()
+    remote.turn_voice(True)
+    _trace("remote.voice_on", "vesper remote voice on", started)
+    print("Push-to-talk from the phone is on. It turns off when remote access is switched off "
+          "or on again; vesper remote voice off stops it now.")  # fmt: skip
     return 0
 
 

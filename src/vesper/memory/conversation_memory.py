@@ -83,18 +83,20 @@ RESET = "conversation.new"  # what the row of "start a new conversation" execute
 OWN_COMMANDS = (
     "vesper.undo", "corpus.index", "conversations.index", "google.auth", "evals.run",
     "factory.propose", "factory.approve", "factory.rollback", "remote.on", "remote.off",
-    "remote.pair",
+    "remote.pair", "remote.voice_on", "remote.voice_off",
 )  # fmt: skip
 
 # One conversation per kind of front door. The page's typed and spoken requests are one
 # conversation, and so is the page on the owner's paired phone (`ui_remote`, 2026-10-18: every
-# page shows the same transcript); so are a one-shot `vesper "..."` and the prompt. Any other
-# entry point (a trigger, the schedule, the webhook) has no conversation.
-_PAGE = ("ui", "ui_voice", "ui_remote")
+# page shows the same transcript), spoken into with push-to-talk too (`ui_remote_voice`,
+# 2026-10-19); so are a one-shot `vesper "..."` and the prompt. Any other entry point (a
+# trigger, the schedule, the webhook) has no conversation.
+_PAGE = ("ui", "ui_voice", "ui_remote", "ui_remote_voice")
 FAMILIES: dict[str, tuple[str, ...]] = {
     "ui": _PAGE,
     "ui_voice": _PAGE,
     "ui_remote": _PAGE,
+    "ui_remote_voice": _PAGE,
     "cli": ("cli", "shell"),
     "shell": ("cli", "shell"),
     "voice": ("voice",),
