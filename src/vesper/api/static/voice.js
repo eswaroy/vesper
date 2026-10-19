@@ -67,8 +67,15 @@ HANDLERS.voice = (event) => {
   if (window.vesperSky) window.vesperSky.energy(event.state === "listening" ? 0.5 : event.state === "standby" ? 0.15 : 0);
 };
 
+// Which microphone a line came from, when this page is not that device (every page gets every
+// event): the paired phone's push-to-talk marks its own (api/talk.py, 2026-10-19).
+function heardWhere(event) {
+  if (event.from === "phone") return state.remote ? "" : " on your phone";
+  return state.remote ? " on the laptop" : "";
+}
+
 HANDLERS.heard = (event) => {
-  const line = add(el("div", "heard-line"), el("span", "who", "heard"), el("span", "words", event.text),
+  const line = add(el("div", "heard-line"), el("span", "who", `heard${heardWhere(event)}`), el("span", "words", event.text),
     el("span", "score", event.confidence.toFixed(2)));
   $("transcript").append(line);
   scrollDown();
@@ -86,20 +93,34 @@ HANDLERS.wake_miss = (event) => {
 };
 
 HANDLERS.said = (event) => {
-  $("transcript").append(add(el("div", "said-line"), el("span", "who", "vesper"), el("span", null, event.text)));
+  const who = event.from === "phone" && !state.remote ? "vesper, to your phone" : "vesper";
+  $("transcript").append(add(el("div", "said-line"), el("span", "who", who), el("span", null, event.text)));
   scrollDown();
 };
 
+// The spoken tasks still going: the laptop's microphone's, and the paired phone's (api/talk.py),
+// each paused or cancelled through its own calls. The phone may not reach the laptop's voice.
+const SPOKEN_TASKS = { laptop: [], phone: [] };
+
 HANDLERS.tasks = (event) => {
+  SPOKEN_TASKS[event.from === "phone" ? "phone" : "laptop"] = event.tasks;
   const strip = $("tasks");
   strip.replaceChildren();
-  strip.hidden = !event.tasks.length;
-  for (const task of event.tasks) {
-    const row = add(el("div", "task"), el("span", "words", task.now), el("span", "chip", task.held ? "on hold" : task.state));
-    row.append(button(task.held ? "Continue" : "Wait", "secondary small", () => call("/api/voice/control", { action: task.held ? "resume" : "pause" })));
-    row.append(button("Cancel", "secondary small", () => call("/api/voice/control", { action: "cancel" })));
-    strip.append(row);
+  for (const [from, tasks] of Object.entries(SPOKEN_TASKS)) {
+    const control = from === "phone" ? "/api/talk/control" : "/api/voice/control";
+    for (const task of tasks) {
+      const row = add(el("div", "task"), el("span", "words", task.now), el("span", "chip", task.held ? "on hold" : task.state));
+      if (from === "phone" && !state.remote) row.append(el("span", "chip", "your phone"));
+      if (from === "laptop" && state.remote) {
+        row.append(el("span", "chip", "the laptop"));
+      } else {
+        row.append(button(task.held ? "Continue" : "Wait", "secondary small", () => call(control, { action: task.held ? "resume" : "pause" })));
+        row.append(button("Cancel", "secondary small", () => call(control, { action: "cancel" })));
+      }
+      strip.append(row);
+    }
   }
+  strip.hidden = !strip.childElementCount;
 };
 
 async function capture() {

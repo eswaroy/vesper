@@ -17,6 +17,7 @@ from vesper.safety.confirm import (
     NO_TERMINAL,
     NOT_ASKED,
     NOT_BY_VOICE,
+    NOT_FROM_THE_PHONE,
     PRE_APPROVED,
     SPOKEN_ENTRY_POINTS,
     SURFACES,
@@ -46,6 +47,9 @@ TABLE = [
     ("ui", "window", APPROVED, APPROVED, False),  # the web page, typed (2026-10-04)
     ("voice", "spoken", APPROVED, NOT_BY_VOICE, True),
     ("ui_voice", "heard", APPROVED, NOT_BY_VOICE, True),  # the web page, spoken
+    ("ui_remote", "phone", APPROVED, NOT_FROM_THE_PHONE, False),  # typed on the paired phone
+    # the paired phone's push-to-talk (2026-10-19): heard is checked first, so not_by_voice
+    ("ui_remote_voice", "phone_heard", APPROVED, NOT_BY_VOICE, True),
     ("api", "nobody", NO_TERMINAL, NO_TERMINAL, False),
     ("schedule", "nobody", NO_TERMINAL, NO_TERMINAL, False),
     ("trigger:downloads.new_pdf", "nobody", NO_TERMINAL, NO_TERMINAL, False),
@@ -100,11 +104,12 @@ def test_only_voice_is_spoken():
 
 
 def test_every_heard_entry_point_keeps_both_spoken_protections():
-    """Words that were heard (``vesper voice``, the web page's microphone) may be mis-heard:
-    every dispatch asks, and what always asks never runs from speech, whoever answers."""
+    """Words that were heard (``vesper voice``, the web page's microphone, the paired phone's
+    push-to-talk) may be mis-heard: every dispatch asks, and what always asks never runs from
+    speech, whoever answers."""
     from vesper.safety.confirm import HEARD_ENTRY_POINTS
 
-    assert frozenset({"voice", "ui_voice"}) == HEARD_ENTRY_POINTS
+    assert frozenset({"voice", "ui_voice", "ui_remote_voice"}) == HEARD_ENTRY_POINTS
     for entry in HEARD_ENTRY_POINTS:
         where = surface_for(entry)
         assert where.heard and where.asks_every_dispatch and not where.may_confirm_always

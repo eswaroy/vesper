@@ -161,9 +161,11 @@ def _models(app: Any) -> Line:
 def _phone(app: Any) -> Line:
     from vesper.api import remote
 
-    if not remote.described()["on"]:
+    state = remote.described()
+    if not state["on"]:
         return _line("remote access off")
-    return _line(f"on · {_plural(app.pairing.phones, 'phone')} paired", "good")
+    talk = " · push-to-talk on" if state["voice"] else ""
+    return _line(f"on · {_plural(app.pairing.phones, 'phone')} paired{talk}", "good")
 
 
 # ------------------------------------------------------------------ Settings
@@ -287,6 +289,16 @@ def _remote() -> Row:
     return "off: this page answers this laptop only", False, "vesper remote on"
 
 
+def _phone_voice() -> Row:
+    from vesper.api import remote
+
+    if not remote.described()["on"]:
+        return "off: remote access is off", False, "vesper remote on"
+    if remote.voice_on():
+        return "on: hold its microphone button to talk", True, "vesper remote voice off"
+    return "off", False, "vesper remote voice on"
+
+
 SETTINGS: tuple[tuple[str, Callable[[], Row]], ...] = (
     ("Speaking voice", _voice),
     ("Only your voice wakes vesper", _owner),
@@ -299,4 +311,5 @@ SETTINGS: tuple[tuple[str, Callable[[], Row]], ...] = (
     ("Conversation memory", _memory),
     ("Reading the screen when no control is named (OCR)", _ocr),
     ("Your phone (remote access)", _remote),
+    ("Push-to-talk from your phone", _phone_voice),
 )

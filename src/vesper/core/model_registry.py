@@ -186,8 +186,9 @@ def specialists(records: Iterable[ModelRecord] = MODELS) -> tuple[ModelRecord, .
 # ------------------------------------------------------------------ the person's own pick
 # The front doors where a person may pick the model for one question (2026-10-07: the web page's
 # picker; documents/local-models-decision.md, decision 3). The terminal has `vesper ask
-# --provider`; voice, the tray, triggers and the API keep the ladder.
-PICKABLE_ENTRY_POINTS = frozenset({"ui", "ui_voice", "ui_remote"})
+# --provider`; voice, the tray, triggers and the API keep the ladder. The paired phone's
+# push-to-talk (2026-10-19) carries the phone's pick, as its typed requests do.
+PICKABLE_ENTRY_POINTS = frozenset({"ui", "ui_voice", "ui_remote", "ui_remote_voice"})
 
 
 def selectable(

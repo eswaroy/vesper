@@ -231,6 +231,7 @@ class PageVoice:
         self._wake_factory = wake_factory
         self._wake: Any = None  # the pinned wake-word models, loaded when the switch is first on
         self._loading_wake = threading.Lock()
+        self._loading_stt = threading.Lock()
         self.speaker = PageSpeaker(app.hub.publish, speaker_factory=speaker_factory)
         self.microphone: PageMicrophone | None = None
         self.runner: Any = None
@@ -372,6 +373,17 @@ class PageVoice:
         return 200, {"tasks": len(changed)}
 
     # ------------------------------------------------------------ the conversation
+    def transcriber(self) -> Any:
+        """The pinned faster-whisper, loaded once and shared with the phone's push-to-talk
+        (``api/talk.py``, 2026-10-19): one model in memory, one microphone at a time."""
+        with self._loading_stt:
+            if self._transcriber is None:
+                factory = self._transcriber_factory
+                if factory is None:
+                    from vesper.core.speech import Transcriber as factory
+                self._transcriber = factory()
+            return self._transcriber
+
     def _wake_scorer(self) -> Any:
         """The wake-word models, loaded once (each file checked against its pin first)."""
         with self._loading_wake:
@@ -412,11 +424,7 @@ class PageVoice:
         hub = self.app.hub
         speaking = runner = None
         try:
-            if self._transcriber is None:
-                factory = self._transcriber_factory
-                if factory is None:
-                    from vesper.core.speech import Transcriber as factory
-                self._transcriber = factory()
+            transcriber = self.transcriber()
             wake = self._wake_scorer() if self.wake_mode else NoWakeWord()
             speaking = talk.SpeechQueue(self.speaker)
             microphone.muted = lambda: (
@@ -447,7 +455,7 @@ class PageVoice:
 
                 owner, _ = speaker_id.load_check(voice=voices.chosen())
             chat = self.chat = PageConversation(
-                microphone, wake=wake, transcriber=self._transcriber, speech=speaking,
+                microphone, wake=wake, transcriber=transcriber, speech=speaking,
                 runner=runner, box=box, on_sleep=microphone.close, wake_mode=self.wake_mode,
                 owner=owner,
                 on_heard=lambda text, confidence: hub.publish(

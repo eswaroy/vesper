@@ -140,9 +140,10 @@ def test_the_interpreter_reads_every_heard_request_and_typed_ones_only_when_near
     far = SimpleNamespace(top=SimpleNamespace(score=0.30))
     question = SimpleNamespace(route=Route.MODEL)
     wish = SimpleNamespace(route=Route.WISH)
-    read = {entry: _worth_reading(question, far, entry) for entry in ("cli", "ui", "voice",
-                                                                       "ui_voice")}  # fmt: skip
-    assert read == {"cli": False, "ui": False, "voice": True, "ui_voice": True}
+    doors = ("cli", "ui", "voice", "ui_voice", "ui_remote", "ui_remote_voice")
+    read = {entry: _worth_reading(question, far, entry) for entry in doors}
+    assert read == {"cli": False, "ui": False, "voice": True, "ui_voice": True,
+                    "ui_remote": False, "ui_remote_voice": True}  # fmt: skip
     assert all(_worth_reading(wish, far, entry) for entry in read)
 
 

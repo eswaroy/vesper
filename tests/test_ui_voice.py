@@ -461,3 +461,161 @@ def test_the_switch_is_never_remembered_and_starts_off():
     assert "localStorage" not in voice and "sessionStorage" not in voice
     switch = page[page.index('id="opt-wake"') - 40 : page.index('id="opt-wake"') + 20]
     assert "checked" not in switch.replace('id="opt-wake"', "")
+
+
+# ------------------------------------------------------------------ push-to-talk from the phone
+# Decision 13 (2026-10-19, api/talk.py): a press on the paired phone is one utterance, heard here
+# by the same transcriber and run as a `ui_remote_voice` request on the real session: asked on
+# the phone with the words heard (PHONE_HEARD), what always asks never run from speech.
+@pytest.fixture
+def phone(page):
+    from vesper.api import remote
+    from vesper.api.talk import PhoneTalk
+
+    app, events, work = page
+    remote.turn_on("laptop.tail1234.ts.net", "owner@example.com")
+    remote.turn_voice(True)
+    app.info = {"voice": True}
+
+    def press(transcriber, clip=SPEECH, *, clock=None):
+        app.voice = PageVoice(app, transcriber_factory=lambda: transcriber)
+        app.talk = PhoneTalk(app, watch=False, **({"clock": clock} if clock else {}))
+        assert app.talk.start({})[0] == 202
+        data = clip.tobytes()
+        for start in range(0, len(data), 2 * FRAME_SAMPLES * 2):  # 160 ms posts
+            assert app.talk.feed(data[start : start + 2 * FRAME_SAMPLES * 2])[0] == 200
+        return app.talk
+
+    try:
+        yield app, events, work, press
+    finally:
+        app.talk.close()
+
+
+def test_a_press_on_the_phone_is_heard_here_asked_on_the_phone_and_run(phone, no_network):
+    app, events, work, press = phone
+    transcriber = FakeTranscriber(("extract the text from report.pdf", 0.93))
+    talk = press(transcriber)
+    assert talk.stop({}) == (202, {"state": "hearing"})
+    heard, _ = until(events, "heard")
+    assert heard["from"] == "phone" and heard["text"] == "extract the text from report.pdf"
+    question, _ = until(events, "question")
+    assert question["kind"] == "confirm"  # heard: asked even though typed it would not be
+    assert question["heard"] == "extract the text from report.pdf"
+    app.hub.answer(question["id"], True)
+    result, _ = until(events, "result")
+    assert result["kind"] == "done", result.get("headline")
+    row = app.runner.call(lambda s: (s.writer.flush(), s.store.get(result["trace"]))[1])
+    assert row["entry_point"] == "ui_remote_voice"
+    assert row["side_effect_detail"]["gate"]["surface"] == "phone_heard"
+    cut = row["decision_detail"]["heard"]
+    assert cut["push_to_talk"] is True and cut["speech_ms"] == 1000 and cut["confidence"] == 0.93
+    assert no_network == []  # no socket was opened while the audio flowed
+    assert transcriber.heard_samples == [16_000]  # the whole press, heard once
+    leftovers = [p for p in work.rglob("*") if p.suffix.lower() in {".wav", ".pcm", ".raw"}]
+    assert leftovers == [] and talk._press is None  # noqa: SLF001 - dropped once heard
+
+
+def test_a_press_never_runs_what_always_asks_and_says_to_ask_on_the_laptop(phone):
+    app, events, work, press = phone
+    words = "convert report.pdf to word, deleting report.pdf afterwards"
+    press(FakeTranscriber((words, 0.95))).stop({})
+    result, seen = until(events, "result")
+    assert not [e for e in seen if e["type"] == "question" and e["kind"] == "confirm"]
+    assert result["status"] == "declined" and "ask it on the laptop" in result["detail"]
+    row = app.runner.call(lambda s: (s.writer.flush(), s.store.get(result["trace"]))[1])
+    assert row["side_effect_detail"]["gate"]["answer"] == "not_by_voice"
+    assert (work / "report.pdf").exists()
+
+
+def test_a_cancelled_or_too_short_press_is_never_heard(phone):
+    app, events, _, press = phone
+    transcriber = FakeTranscriber(("this is never heard", 0.9))
+    assert press(transcriber).stop({"cancel": True}) == (200, {"state": "off"})
+    assert press(transcriber, SPEECH[:2000]).stop({}) == (200, {"state": "off"})  # 125 ms
+    assert transcriber.heard_samples == [] and app.talk.state == "off"
+
+
+def test_a_press_ends_at_thirty_seconds_and_a_phone_gone_quiet_is_dropped_unheard(phone):
+    from vesper.api import talk as talk_module
+
+    app, events, _, press = phone
+    transcriber = FakeTranscriber(("what is a heap", 0.9))
+    long_press = np.tile(SPEECH, 31)  # 31 s: the press ends at 30 and is heard, as a release
+    talk = press(transcriber, long_press[: talk_module.MAX_PRESS_BYTES // 2])
+    assert talk.state == "hearing"
+    until(events, "heard")
+    assert transcriber.heard_samples == [talk_module.MAX_PRESS_BYTES // 2]
+
+    clock = SimpleClock()
+    talk = press(FakeTranscriber(("never heard", 0.9)), SPEECH, clock=clock)
+    clock.now += talk_module.STALE_S - 1
+    assert talk.check() is False and talk.state == "listening"
+    clock.now += 2  # the phone stopped posting: its tab closed, or it lost the network
+    assert talk.check() is True and talk.state == "off" and talk._press is None  # noqa: SLF001
+    event, _ = until(events, "talk")
+    while event["state"] != "off":
+        event, _ = until(events, "talk")
+    assert "nothing was heard" in event["detail"]
+    assert talk.feed(bytes(320))[0] == 409
+
+
+def test_the_phones_words_go_through_the_conversations_rules(phone):
+    """ "okay" is no task; "cancel" reaches the phone's tasks; what vesper says back is marked
+    as the phone's and never spoken aloud on the laptop."""
+    app, events, _, press = phone
+    press(FakeTranscriber(("okay", 0.95))).stop({})
+    event, seen = until(events, "talk")
+    while event["state"] != "off":
+        event, more = until(events, "talk")
+        seen += more
+    assert not [e for e in seen if e["type"] in ("request", "said")]
+    press(FakeTranscriber(("cancel", 0.95))).stop({})
+    said, _ = until(events, "said")
+    assert said == {"type": "said", "text": "Nothing is running to cancel.", "from": "phone"}
+
+
+def test_the_phones_audio_module_opens_no_file_or_socket():
+    import ast
+
+    module = Path(__file__).parents[1] / "src" / "vesper" / "api" / "talk.py"
+    tree = ast.parse(module.read_text(encoding="utf-8"))
+    imported = {alias.name.split(".")[0] for node in ast.walk(tree)
+                if isinstance(node, ast.Import | ast.ImportFrom)
+                for alias in (node.names if isinstance(node, ast.Import)
+                              else [ast.alias(node.module or "")])}  # fmt: skip
+    assert imported.isdisjoint({"socket", "httpx", "urllib", "requests", "wave", "soundfile",
+                                "tempfile", "shutil", "pickle"}), imported  # fmt: skip
+    called = {node.func.id if isinstance(node.func, ast.Name) else node.func.attr
+              for node in ast.walk(tree) if isinstance(node, ast.Call)
+              and isinstance(node.func, ast.Name | ast.Attribute)}  # fmt: skip
+    assert called.isdisjoint({"open", "write", "write_bytes", "write_text", "tofile", "save"})
+
+
+def test_the_phones_page_talks_only_to_the_laptop_and_only_while_allowed():
+    from vesper.api import talk as talk_module
+
+    talk = (STATIC / "talk.js").read_text(encoding="utf-8")
+    app_js = (STATIC / "app.js").read_text(encoding="utf-8")
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert '<script src="/static/talk.js" defer></script>' in page
+    assert "else wireTalk();" in app_js  # the phone's page only; the laptop keeps wireVoice
+    for call in ('"/api/talk/start"', '"/api/talk/audio"', '"/api/talk/stop"'):
+        assert call in talk
+    assert "/api/voice/" not in talk.replace('"/static/voice-worklet.js"', "")
+    for never in ("SpeechRecognition", "speechSynthesis", "localStorage", "sessionStorage",
+                  "MediaRecorder"):  # fmt: skip
+        assert never not in talk, never
+    assert "Boolean(state.info.talk)" in talk  # shown only while the owner allows it
+    assert f"TALK_MAX_MS = {int(talk_module.MAX_PRESS_S * 1000)}" in talk
+    # The sound starts inside the tap, as a phone requires: before the first wait for the laptop.
+    begin = talk[talk.index("async function talkBegin") :]
+    assert begin.index("new AudioContext()") < begin.index("await ")
+
+
+class SimpleClock:
+    def __init__(self, now=1_000.0):
+        self.now = now
+
+    def __call__(self):
+        return self.now
