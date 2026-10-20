@@ -21,14 +21,15 @@ def run_hook(name: str, event: dict | str, **env) -> subprocess.CompletedProcess
                           env={**os.environ, **env})  # fmt: skip
 
 
-def asks(command: str) -> bool:
+def refused(command: str) -> bool:
     event = {"tool_name": "Bash", "tool_input": {"command": command}}
     done = run_hook("guard_private_reads.py", event)
     assert done.returncode == 0, done.stderr
     if not done.stdout.strip():
         return False
     reply = json.loads(done.stdout)["hookSpecificOutput"]
-    assert reply["hookEventName"] == "PreToolUse" and reply["permissionDecision"] == "ask"
+    assert reply["hookEventName"] == "PreToolUse" and reply["permissionDecision"] == "deny"
+    assert reply["permissionDecisionReason"].startswith("guard-private-reads: ")
     return True
 
 
@@ -37,10 +38,20 @@ def asks(command: str) -> bool:
     "head -5 exported_data/conversations.json", "ls wakeupword/", "cat commands.txt",
     "type run.txt", "cat capabilities_improvements.txt", "cat \"cap's and their (commands)\"",
     "git add -A", "git add .", "git add --all && git commit -m wip", "git commit -am 'wip'",
-    "git -c user.name=x commit -a -m wip",
+    "git -c user.name=x commit -a -m wip", 'grep -n "data/reports" CLAUDE.md',
 ])  # fmt: skip
-def test_the_owners_private_paths_and_wholesale_staging_are_put_to_the_owner(command):
-    assert asks(command)
+def test_the_owners_private_paths_and_wholesale_staging_are_refused(command):
+    """The last is refused too, by design: naming the path in a shell command is enough (the
+    Grep tool, held by the deny rules, searches CLAUDE.md without naming anything private)."""
+    assert refused(command)
+
+
+HEREDOC_COMMIT = """git add .claude/a.py && git -c user.name=x commit -q -F - <<'EOF'
+feat: a guard
+- staging wholesale (git add -A / . / --all, commit -a) is refused
+- never reads data/reports/ or commands.txt
+EOF
+git log --oneline -1"""
 
 
 @pytest.mark.parametrize("command", [
@@ -48,9 +59,12 @@ def test_the_owners_private_paths_and_wholesale_staging_are_put_to_the_owner(com
     "git add .claude/stack.yaml tests/test_skill_stack.py", "git commit --amend --no-edit",
     "git commit -q -F - <<'EOF'", "cat docs/dry-run.txt", "git log --oneline -3",
     ".venv/Scripts/vesper.exe eval", "grep -n reports src/vesper/cli/gaps.py",
+    HEREDOC_COMMIT, 'git commit -m "never git add -A here"',
 ])  # fmt: skip
-def test_ordinary_commands_pass_without_a_question(command):
-    assert not asks(command)
+def test_ordinary_commands_and_text_being_written_pass(command):
+    """A heredoc's body is text being written (found live: a commit message quoting the rule
+    tripped the first draft), and quoted words are not a staging command."""
+    assert not refused(command)
 
 
 def test_ruff_reports_a_python_file_just_written_and_never_rewrites_it(tmp_path):
