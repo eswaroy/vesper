@@ -105,3 +105,9 @@ mcp:
     transport: stdio
     tasks: [arxiv, hugging-face-search, github-reads, web-page, key-scan]
     note: vesper's own read-only tools (`vesper mcp serve`), added by the owner with `claude mcp add`
+
+# Hooks, wired in .claude/settings.json; each script is plain Python from the project's .venv.
+hooks:
+  - {id: guard-private-reads, event: PreToolUse, matcher: Bash, script: .claude/hooks/guard_private_reads.py}
+  - {id: ruff-after-edit, event: PostToolUse, matcher: "Edit|Write|MultiEdit", script: .claude/hooks/ruff_after_edit.py}
+  - {id: log-tool-use, event: PostToolUse, matcher: "Skill|mcp__.*", script: .claude/hooks/log_tool_use.py}
