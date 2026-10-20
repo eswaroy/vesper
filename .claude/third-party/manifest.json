@@ -1,0 +1,187 @@
+{
+ "academic-plotting": {
+  "SKILL.md": "6613653d8109dcae36596b37d7414d5ae394a18f81543365222286d04485fd83",
+  "references/data-visualization.md": "680791b96eb8c3d6b065171f67c00ddfcd1b183629590a5df24182295fa2f013",
+  "references/diagram-generation.md": "9d5b1bb8a91b4cc04251cc89723784ebb3db176fa674632bc640c57d66a12f59",
+  "references/style-guide.md": "4d470b7bc178583c9f2649c34600d0cda6b78d4243d449afc056b4c1034cef18"
+ },
+ "autoresearch": {
+  "SKILL.md": "b7ca0d7a6e905da85a8b494d3fe398ac78eaa278854f67b50a34f2b37a9a2b78",
+  "references/agent-continuity.md": "8003b626868817498e7962183b9a4a415143d92cae3d88ac35c0f658acd6e595",
+  "references/progress-reporting.md": "f57fbd191618f3911b99fa0a68a038553e222201857b4f0bd5bd32cb524148b5",
+  "references/skill-routing.md": "a64f3877b4c0515ddcd5401a9eb4683824f4f9c0e9c010cee360a5409bd4e734",
+  "templates/findings.md": "f81f7f63ec2f962796a2e28dbd1bf256dcef683000e1dab513296f0e8d9f79f2",
+  "templates/progress-presentation.html": "40034b84dccfefffca74244abdc12b8376264b31749e7792bf683b2c5df9e175",
+  "templates/research-log.md": "975a85c5d90897718d3542560b1fe40516a0dde2521b5136e567769cc2dfdef5",
+  "templates/research-state.yaml": "46aded613c427052c1e5f1faa8f2490873f11b70e4f2028be05fa2d22e03fa9c"
+ },
+ "brainstorming-research-ideas": {
+  "SKILL.md": "8422a1a6dc0a88d05f02b9fbe0f8c2ae06a77024856d18125efa13d19d855d46"
+ },
+ "creative-thinking-for-research": {
+  "SKILL.md": "ec111f9236d7f9d72c895cebbf0f534ac93f4249172607559ad4bf92aefc5310"
+ },
+ "evaluating-llms-harness": {
+  "SKILL.md": "891b77bc09118393f9bd1235404ee3f0cf412f56e57dc4b454e2fbd8fd507bc3",
+  "references/api-evaluation.md": "433372d84b8bbd6c28e5b971c1aae7c5d2d032aae9ff23dd7d7a47a51277dc78",
+  "references/benchmark-guide.md": "6f3e6daf78cee21453cebc1c4688ee126fbf0d4566782496dd5841dd669ae295",
+  "references/custom-tasks.md": "c6b5591c77c16570b43fa5f497405a65f35ef73d1702a3871cc0c8a257c76aeb",
+  "references/distributed-eval.md": "3ddc4551f25ce0d3cb09f971f27191331fb65b5b4c882efd4a9bde7bdfb82353"
+ },
+ "fine-tuning-with-trl": {
+  "SKILL.md": "d68f78ad741627ce7dcdf2ce78c73c8cf31d23db7d89555e0bdd0cd35c413811",
+  "references/dpo-variants.md": "c802f74f3f48fcde0e285f97eee90c0209740a953f257b462b6e952d982dc1e6",
+  "references/online-rl.md": "35e0ad19a8e6a4bc2c1a87e1ab5e2bfe31fb74ba07b1f4b161a1c258e0c44958",
+  "references/reward-modeling.md": "782edd743d66dec5efd1e7ec48fa23ad857102117a569ddda836b856f56068e3",
+  "references/sft-training.md": "2e42b55d3327caeab7611f94976bcca315ee1b68a5bf9a4ac437099bb2ab9418"
+ },
+ "frontend-design": {
+  "LICENSE.txt": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+  "SKILL.md": "d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3"
+ },
+ "grpo-rl-training": {
+  "README.md": "e6c726197d8f97daf8af38489bc0e33f0cf7d224d7279276339e351908abdc8b",
+  "SKILL.md": "c9b771c280840f12d0e98749250c35df4a83a21f95465c41e8ae13f0229ecb40",
+  "examples/reward_functions_library.py": "aa2104ebb7bb38df0bd06752998cd9822e47126cf8515f57c1c19545da6364cc",
+  "templates/basic_grpo_training.py": "95abe6a3f69bea79d52c1a36301c7600a1439eb805f442b1cda304812ebced02"
+ },
+ "huggingface-datasets": {
+  "SKILL.md": "6bfb834457b6bc61c641dc91c4cf8ea3e0c196c3ef808d51804dbe4d2d9e7509"
+ },
+ "knowledge-distillation": {
+  "SKILL.md": "bc27086dc02840cebef4db34db4b8406b37ff349d6e2a52848646c8daf24ff3e",
+  "references/minillm.md": "662fb6517f13f805ead6a87aaa1c1326fa3cda639680f40fe6b80a31ea5c6e51"
+ },
+ "long-context": {
+  "SKILL.md": "6426eb21a38b8a314078292b8172d889b7f2b1a226901fcda78ac4d28a98a5e7",
+  "references/extension_methods.md": "ad0425e2b4f81269af847e98fcbab47c3577d47e356123f15d766612f611257c",
+  "references/fine_tuning.md": "1923782b44d0f4fb457a2dd9226361854b2f01cfae0297e48009641a2f52c84d",
+  "references/rope.md": "3262b97eb7b25de6e4a06f81eba934cdeb8338775a8386d1219f629e5aca02b9"
+ },
+ "ml-paper-writing": {
+  "SKILL.md": "96733e6d758642d792ed15b7c08eb90548d4775099368cd72a8312127f2fe911",
+  "references/checklists.md": "32ae2ab79544ce6476c393e5a95bdc1851ed21da1c5339fa53fa4067e881c696",
+  "references/citation-workflow.md": "067a3b02daa8b4d0f3238e64d34f471bb359b96e75ddce8fa962aaf5e431e7ed",
+  "references/reviewer-guidelines.md": "8430203306cb842f5768a4869a5dcfa3fc393b0a0f9539ac60668aaa1f2481ce",
+  "references/sources.md": "0f02129a3507af742d162cacd2d6e52a14c6bff03f339f6c9c91e5ccfcf0ac27",
+  "references/writing-guide.md": "ed5ff6960a04bd385b6a28577a26428056e35920001b1916240a4eb563f54709",
+  "templates/README.md": "e50847475af057a6e1e6f76b8026e602e2e7b80ce466be8e7015869ac59f661b",
+  "templates/aaai2026/README.md": "ee2c61a8b06e1471c0df7c774074d2ff1be824e6377a9e38f6adca5c68ddbb60",
+  "templates/aaai2026/aaai2026-unified-supp.tex": "35adcff419efc25a032140c520d40520d0d0fc69123e9d8e38ad161c40ad07b7",
+  "templates/aaai2026/aaai2026-unified-template.tex": "bed12c50b5e027fd88097d238ec4e7ebf1ae7b450cb06d6df7c8ae126a620aea",
+  "templates/aaai2026/aaai2026.bib": "d8fcf3dc09b9d489aeff13631174c5998a48cb0d0800ac8a00a2f7bdbc40295b",
+  "templates/aaai2026/aaai2026.bst": "ac26e2c66047435c0ed25f21ae36ad42d731cf3d794c4a8b5f05a62141a27294",
+  "templates/aaai2026/aaai2026.sty": "a39f1866a04dd1e2603613c876fa446aaea2c2f3e34d02be868fd21520bfade5",
+  "templates/acl/README.md": "e55608f9bc0b564f58d864d43197547785ef021c3ec1c5f0a6d2057aa615681e",
+  "templates/acl/acl.sty": "19dfeddc2c0e448f3926a0bef048a9db3f3611b46265b760caabd7ada4f361de",
+  "templates/acl/acl_latex.tex": "339c9ee9705c1767d44ef24b85365c0bb8619ecc3fcf66172bf1356292389614",
+  "templates/acl/acl_lualatex.tex": "0d9987ba833331a996f9abcd1a03eebba7d7ae331145793e7ddb6b5ae8db27b3",
+  "templates/acl/acl_natbib.bst": "e332fd51dcea48e2a8a89754892c3cb99674a1cd70b527b661e9aaffc235e83c",
+  "templates/acl/anthology.bib.txt": "2b78d2d9aeda62e14c4e46099e8225b5fc116387d8e0a54aad776485e249ceff",
+  "templates/acl/custom.bib": "d76ccb30ddceb70c9e1ad0be3f43dfe301ad5765aab2c960fc830ef67bf8232a",
+  "templates/acl/formatting.md": "9e004a136c5dd43300d97e5bef5eb3a77d0e2a2d3502f0f2436ec011d1c49e9c",
+  "templates/colm2025/README.md": "7c2c585d565482357dffdf499b567929e07a9f09619608c19ce9eb2984697ea1",
+  "templates/colm2025/colm2025_conference.bib": "c5fabf46cc7d7a6e527b82860b9a9d658eb07f63abaafa9b7beb631d8abb91bd",
+  "templates/colm2025/colm2025_conference.bst": "2d67552db7ed38ccfccb5957b52f95656e25c249724761d3cf5f7922ad1844c5",
+  "templates/colm2025/colm2025_conference.sty": "79df8b2a1b142dfb324a0a7e87fabcd9d5dc2a34700e1c6c083a9bbb9e5daa8e",
+  "templates/colm2025/colm2025_conference.tex": "baf01cd056ccd1b35165d190019414946217de1683f8ae3ddc66b11e3c653dbc",
+  "templates/colm2025/fancyhdr.sty": "b56ec4434b9f4607529a4b23dc68ad8d4b94f1f631c8cddaf7da78140d53a5ea",
+  "templates/colm2025/math_commands.tex": "90473c4d0542070db244cea73ef962d6cddc5b2a746757e6a40ddf5fdfb90ba9",
+  "templates/colm2025/natbib.sty": "88bc70c0e48461934cab5b2accef06b74a8b3ac45ad03ccd3f2a6b7e0d6d530d",
+  "templates/iclr2026/fancyhdr.sty": "b56ec4434b9f4607529a4b23dc68ad8d4b94f1f631c8cddaf7da78140d53a5ea",
+  "templates/iclr2026/iclr2026_conference.bib": "cdd86e7d4c31854dcf2145871657c944588a6d44c3b72e160ff4baa8df1a52fb",
+  "templates/iclr2026/iclr2026_conference.bst": "2d67552db7ed38ccfccb5957b52f95656e25c249724761d3cf5f7922ad1844c5",
+  "templates/iclr2026/iclr2026_conference.sty": "a4852f68e080d6c5245057ca2039100b409e31727898aa93c03d78ddb84374a3",
+  "templates/iclr2026/iclr2026_conference.tex": "941b58de6e52f5538de0ebfe2d20425a79e1768cb271d453b7436904b5159859",
+  "templates/iclr2026/math_commands.tex": "90473c4d0542070db244cea73ef962d6cddc5b2a746757e6a40ddf5fdfb90ba9",
+  "templates/iclr2026/natbib.sty": "88bc70c0e48461934cab5b2accef06b74a8b3ac45ad03ccd3f2a6b7e0d6d530d",
+  "templates/icml2026/algorithm.sty": "93fd0eb31c112eb405833db8f1d7f5d238c7e691b1c05680d7276e68f36d564a",
+  "templates/icml2026/algorithmic.sty": "48d18794a5d97c0479a588cc2eac0917992feb9da83acc4631b8f55757d80f9b",
+  "templates/icml2026/example_paper.bib": "df950103d38f9cfc81b1f40d84c9be2a3525d046d2991a6973a4446922c06bd1",
+  "templates/icml2026/example_paper.tex": "c2ca8140bf255d1ff77d1278eb3eefed4018b4b1e71065b8e1ccbc68b74c8acf",
+  "templates/icml2026/fancyhdr.sty": "9130c52f91087abc6d223164ffa587e207e3257fcbcd069ef09ecb5391043f14",
+  "templates/icml2026/icml2026.bst": "0ec3d5eb9b02efb7e0b44a32f3775882f42a743d0bdc618f34e6936309b98764",
+  "templates/icml2026/icml2026.sty": "7cdcf90f6a59c5219e7f15c88f7ed09fcaf598dad91e6cdddc4dc3cb0e397a95",
+  "templates/icml2026/icml_numpapers.pdf": "d34e8da982296363627996e6e18850c11fbd616e6946061237051e7a8f7080bb",
+  "templates/neurips2025/Makefile": "0983425d74e769f2457f6ff0654cf76fc0c95f8d158fc8eaec66c5697ba0594f",
+  "templates/neurips2025/extra_pkgs.tex": "fcd6b09156fa193c347f6acd8188d430fa28f769fb6e2c2514cbbd215c39014a",
+  "templates/neurips2025/main.tex": "366c093fbc3018c46de28f3fe0ecb063b4aba10a089afe037837bbf673a9c4d6",
+  "templates/neurips2025/neurips.sty": "ef7a55f0a7c9da12fea39af7990a6a314a721b74a23b1544f252e55fcba940cd"
+ },
+ "model-merging": {
+  "SKILL.md": "dfbcc6d6dfef57489ac69cb6f3a858783f16dff2ecfc72eb2fac168fd2ecc87d",
+  "references/coefficient-tuning.md": "4836dc682d0d09a0159ddd090d0091bf1455a9d07106da35be6f555a7c531d34",
+  "references/evaluation.md": "367ee2d0fb1832dc3eb32de0e7f2f658bf5ad5c3d0c66d43e1cb509b78df246d",
+  "references/examples.md": "b03af94b7e5b9b04c354e7128282f028732af7fa817daf4bc19d960c4edac42d",
+  "references/methods.md": "c5d3e7bd7fc3c0c262347c92881c7d6f7260cb13df0a0f9815c6087bccf3656f"
+ },
+ "model-pruning": {
+  "SKILL.md": "aca913d834bc1e3d39bbfb75d0658d5a1b9acabf6511744719c5bab91bf306a8",
+  "references/wanda.md": "e65c2c2c11090131e129acdc3a557c60c4435b87ca627930840a238207e76949"
+ },
+ "moe-training": {
+  "SKILL.md": "f13f184fe031c84700d72c15dd90161a96f3b48ab6b50b250e6b86cfc4c87354",
+  "references/architectures.md": "c4a5be6e55451032d1cd4d9d3dd09fa37c450e5505e989e9c1d628d60a1973d6",
+  "references/inference.md": "f9e11d151e5b40b7d20bf410887f97da90c9a4d0172c9f0842b53a269c57199b",
+  "references/training.md": "59454af99860a4addee660d73d73bcdbb05be3babaa50d95b9387604d0398203"
+ },
+ "nnsight-remote-interpretability": {
+  "SKILL.md": "f79dc9daf99c4ffbcb82072b4f162c296e4365dbb2fe6985e77be215ba0c814c",
+  "references/README.md": "8cc09397004cb4855704dd490ea1993dee5935aea52f0e02eb5b960c4da733b2",
+  "references/api.md": "750fe5a6b7092c839a0602d2d00c13cc9168fb0bdb73eb3279441cda7aef5b39",
+  "references/tutorials.md": "a46505bde75ab0c4703fdf6fd0248b4d02820d519f763a3324e44d29fca0333e"
+ },
+ "peft-fine-tuning": {
+  "SKILL.md": "acdb318f94624517c8cdb3c925c7a2e8b34c65e8ca02b301777c51eea9f0f73c",
+  "references/advanced-usage.md": "8663cf75afa2e1048832f680c8594b2709c0205603133ab5e81561697c847659",
+  "references/troubleshooting.md": "06645be59b9ad0461e837fce5a1b0a7121b19a1353635c04fdf9df5a13578738"
+ },
+ "pyvene-interventions": {
+  "SKILL.md": "cc26be84bdf23355f63cf103847a13618122157d17448be6ea16f94f3338f4d1",
+  "references/README.md": "4b842fea60747f23a54986d9bbf20b13f38071f62ed24b93dce1227e2e35782b",
+  "references/api.md": "e10295e644d9855c3954fcc51b80f1d42448b60bb56ef991961a1d11e44f1003",
+  "references/tutorials.md": "04132b155e440f95acf08f1349651355ade3d2b0ad46d19370c59857bb38a5d4"
+ },
+ "sparse-autoencoder-training": {
+  "SKILL.md": "3af1fa0e513a96c953f4fbd28b1a6cd764fa9c27e512c6f0cfd2b80c2a1706ae",
+  "references/README.md": "1ae9c3f499b5db57c344f05a654a8ab012d10dd59c059f55615e0ada28f349e0",
+  "references/api.md": "528edc8369d0c8b419b037eae65a4363d6f41f9671c7f7f739327700393a5a35",
+  "references/tutorials.md": "7b4c7a2ba9a11116886af33ea11cf3e279e3994a171e4632363114eaa46000fb"
+ },
+ "speculative-decoding": {
+  "SKILL.md": "d818b841ffe3e338569ab7caa0d54516f51c649e52fd1af2d5de5d0435b39f99",
+  "references/lookahead.md": "125deff2e37202dacffcdf9e38909a9632be02248abb752eebed254f5367769f",
+  "references/medusa.md": "36a2b30da8eab45fbf2c084e53fdf688edf18ebc885f9881107e112a91a3162c"
+ },
+ "systematic-debugging": {
+  "CREATION-LOG.md": "c24733a5b1821bd6bed1fc950261f0b9f4e90097e0bbb96459d8179713730789",
+  "SKILL.md": "51c6435d98c83c42c96ba7c35725a0b2c376cd487fb1a4e6bd0ddbe7e33ef202",
+  "condition-based-waiting-example.ts": "40ae5ebe497fdf310200e43fe986552546d0a22837c0d39e855db1cfd33eb88e",
+  "condition-based-waiting.md": "e89fec8400d6cd50f43407cec9fab50976ba4d55d0ec2eb51c0bd68036b54c26",
+  "defense-in-depth.md": "1e175fb86fc357e58c6aebf5441e481e1b7868b4380c0456b63a17eefbd18ba7",
+  "find-polluter.sh": "dd7b8f13c4cc2a24b33ff87b18da9248f3e1c80a085c3316224f69ff0fa5c43c",
+  "root-cause-tracing.md": "75b933b6a8c40bdb2031b10f21654395b56ec6ab6bc7b018c18d3fe57aeb7fb8",
+  "test-academic.md": "fe2ba480d78ac0d686dc025f41c2a32a43d642bf533f91b0c6053a04d35d6486",
+  "test-pressure-1.md": "0b6a915db0054577819834c79be9eb614e97bddba10d73768e1fbe91cfed048a",
+  "test-pressure-2.md": "b2030aeffba07050e8ad573ddf87486457c4a016a786bb326235bebd856f2016",
+  "test-pressure-3.md": "96b50a52e2c7989c9cf20fb752c47c1e9a3a70dc362f8f7989f8f5b64dac7708"
+ },
+ "test-driven-development": {
+  "SKILL.md": "64b03fce4aee5a97a93160cea8111f3ba13a17b7c001db4bd5836d67fd10705d",
+  "writing-good-tests.md": "51471c853306ff92ca8bb41dcaea05f31c0e46b03651f8f3c99754b7172f4ae1"
+ },
+ "transformer-lens-interpretability": {
+  "SKILL.md": "9ac5a790a59f46e430a9015a1e8c52338666f3426e36085c4ef38665b10b4e24",
+  "references/README.md": "ebdf1731226920bd3ba3fd8265e033a5e19af48651429023af9ab3ef346766b0",
+  "references/api.md": "5a31038f94351c645f2816b569fd0b963f1f972a52d0f5d39e7118437ce585cb",
+  "references/tutorials.md": "c13d376cd9aaebfe6e946e9227d007ac07d69657b8a73d19b58af645f1b91019"
+ },
+ "unsloth": {
+  "SKILL.md": "ac7f1d1f87d08d7f8713f07c1f6522268b814acea850f97bc986e00f8b461bc3",
+  "references/index.md": "e0f799b2c5dea599a860ea50ae85eec3d89a2b9a5017511d426fb46c4a4806e1",
+  "references/llms.md": "b3a2fdaa1627383cda4b21127bac475528febf5207987deca9f0d928947e8533"
+ },
+ "verification-before-completion": {
+  "SKILL.md": "2befe7fc55bcadaa3d97dd9e8efeb633d2561c0ebe74c5a8b17c4d9e7e4520b3"
+ }
+}
