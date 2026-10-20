@@ -84,3 +84,24 @@ skills:
   - {id: transformer-lens-interpretability, source: orchestra, path: 04-mechanistic-interpretability/transformer-lens, tasks: [interpretability]}
   - {id: autoresearch, source: orchestra, path: 0-autoresearch-skill, tasks: [experiments]}
   - {id: huggingface-datasets, source: huggingface, path: skills/huggingface-datasets, tasks: [datasets]}
+
+# MCP servers. Project scope lives in .mcp.json; vesper's own is the owner's, at user scope.
+mcp:
+  - id: context7
+    scope: project
+    transport: http
+    url: https://mcp.context7.com/mcp
+    tasks: [library-docs]
+    sends: library names and the question to Upstash; never put private content in a query
+  - id: playwright
+    scope: project
+    transport: stdio
+    package: "@playwright/mcp"
+    version: 0.0.83
+    tasks: [browser]
+    note: the one browser-automation path; the Chrome already installed, headless, an in-memory profile; installed into tools/playwright-mcp by `stack.py install-tools`
+  - id: vesper
+    scope: user
+    transport: stdio
+    tasks: [arxiv, hugging-face-search, github-reads, web-page, key-scan]
+    note: vesper's own read-only tools (`vesper mcp serve`), added by the owner with `claude mcp add`
