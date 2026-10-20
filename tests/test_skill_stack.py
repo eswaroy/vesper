@@ -46,6 +46,30 @@ def test_rewriting_hooks_skip_exactly_the_vendored_skills():
     assert not pattern.match(".claude/stack.py")
 
 
+def stack_block(path: Path) -> str:
+    text = path.read_text(encoding="utf-8")
+    assert text.count("<!-- skill-stack:start") == text.count("<!-- skill-stack:end -->") == 1
+    return text[text.index("<!-- skill-stack:start") : text.index("<!-- skill-stack:end -->")]
+
+
+def test_claude_and_codex_read_the_same_stack_rules_word_for_word():
+    """Claude Code reads CLAUDE.md, Codex reads AGENTS.md: one project memory for both."""
+    assert stack_block(REPO / "CLAUDE.md") == stack_block(REPO / "AGENTS.md")
+
+
+def test_agents_md_fits_codex_project_doc_limit():
+    """Codex reads at most 32 KiB of AGENTS.md by default (`project_doc_max_bytes`); CLAUDE.md
+    is far over it, which is why AGENTS.md is the compact part every agent must hold."""
+    assert len((REPO / "AGENTS.md").read_bytes()) < 32 * 1024
+
+
+def test_every_skill_the_stack_rules_name_exists():
+    named = set(re.findall(r"`([a-z0-9]+(?:-[a-z0-9]+)+)`", stack_block(REPO / "CLAUDE.md")))
+    folders = {p.name for p in stack.SKILLS.iterdir() if p.is_dir()}
+    missing = {n for n in named if n not in folders | stack.TAKEN_NAMES}
+    assert not missing, missing
+
+
 def test_line_ends_never_change_a_text_files_hash(tmp_path):
     """Git keeps text as LF and Windows checks it out as CRLF: the same skill hashes the same on
     any machine, an edit still shows, and a binary file is hashed exactly as it is."""

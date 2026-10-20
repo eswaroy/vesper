@@ -2,6 +2,8 @@
 
 Thirteen skills covering the build. Each is `.claude/skills/<name>/SKILL.md` and loads on demand when its `description` matches the task at hand.
 
+Beside them, twenty-five third-party skills for the work around vesper (debugging, testing, web pages, ML research), each copied at a pinned commit and held to `.claude/stack.yaml` by `.claude/stack.py check`: see "Third-party skills" below. Vesper's thirteen come first wherever they meet.
+
 Source of truth for all of them: `documents/personal-ai-layer-complete-plan.md`.
 
 ## Routing table
@@ -33,6 +35,26 @@ Source of truth for all of them: `documents/personal-ai-layer-complete-plan.md`.
 | New COMPOSITE | `vesper-guardrails` → `orchestration` → `capability-authoring` |
 | Training a head | `vesper-guardrails` → `ml-training` → `evaluation` |
 | Shipping any behaviour change | `evaluation` |
+| A bug, a failing test, anything unexpected | `systematic-debugging` → the skill of the subsystem it is in |
+| Implementing anything | `test-driven-development` (with the subsystem's skill) |
+| Before saying done, fixed or passing | `verification-before-completion` → `evaluation` when routing or behaviour changed |
+| A web page | `frontend-design` (vesper's page: `documents/ui-frontend-decision.md` first) |
+| Fine-tuning a model | `ml-training` (vesper's own heads) or `unsloth` / `peft-fine-tuning` / `fine-tuning-with-trl` / `grpo-rl-training` → `evaluating-llms-harness` |
+| A research idea or a paper | `brainstorming-research-ideas` / `creative-thinking-for-research` → the technique's skill → `ml-paper-writing`, `academic-plotting` |
+
+## Third-party skills
+
+Copied in at a pinned commit, never edited (`.claude/stack.yaml` names each source, commit and licence; each folder's `SOURCE.md` says what was left out and why). Update one only through `.claude/stack.py update SOURCE COMMIT`, then review the diff.
+
+| Area | Skills | Source |
+|---|---|---|
+| Working method | `systematic-debugging`, `test-driven-development`, `verification-before-completion` | obra/superpowers |
+| Web pages | `frontend-design` | anthropics/skills |
+| Fine-tuning and post-training | `unsloth`, `peft-fine-tuning`, `fine-tuning-with-trl`, `grpo-rl-training` | Orchestra AI-Research-SKILLs |
+| Evaluation and data | `evaluating-llms-harness`; `huggingface-datasets` | Orchestra; huggingface/skills |
+| Emerging techniques | `knowledge-distillation`, `long-context`, `model-merging`, `model-pruning`, `moe-training`, `speculative-decoding` | Orchestra |
+| Interpretability | `nnsight-remote-interpretability`, `pyvene-interventions`, `sparse-autoencoder-training`, `transformer-lens-interpretability` | Orchestra |
+| Research and papers | `brainstorming-research-ideas`, `creative-thinking-for-research`, `autoresearch`, `ml-paper-writing`, `academic-plotting` | Orchestra |
 
 ## Design notes
 
