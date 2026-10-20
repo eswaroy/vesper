@@ -1,0 +1,8 @@
+{
+  "name": "vesper-dev-playwright-mcp",
+  "private": true,
+  "description": "Playwright MCP for working on this repository (.claude/stack.yaml). Installed into tools/playwright-mcp by `.venv/Scripts/python.exe .claude/stack.py install-tools`.",
+  "dependencies": {
+    "@playwright/mcp": "0.0.83"
+  }
+}
