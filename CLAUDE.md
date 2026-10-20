@@ -13,6 +13,29 @@ Not a chatbot, not an LLM wrapper, not a model router. Models are one of three e
 
 It carries the nine invariants, the banned-work list, phase-order discipline, latency budgets, and the stop-and-ask triggers. Then load the task-specific skill from the routing table.
 
+<!-- skill-stack:start (word for word in AGENTS.md too; tests/test_skill_stack.py compares them) -->
+## Skill & Tool Stack (working on this repository)
+
+The registry is `.claude/stack.yaml`; `documents/skill-stack.md` says what each item is and why, and `.venv/Scripts/python.exe .claude/stack.py check` holds every file to it. **Vesper's own rules come first**: no third-party skill overrides CLAUDE.md or `vesper-guardrails` (packages only into `.venv` or `tools/`, models and data only through vesper's pinned, checked paths, a measured number before any claim).
+
+| Task | Use |
+|---|---|
+| Any vesper work | `vesper-guardrails`, then the routing table in `.claude/skills/README.md` |
+| A library or framework's API (Transformers, TRL, PEFT, Unsloth, vLLM, Playwright, ...) | Context7 (`mcp__context7__*`) before writing the code: only library names and the question leave, never private content |
+| Implementing | `test-driven-development` |
+| A bug, a failing test, anything unexpected | `systematic-debugging` |
+| Before saying done, fixed or passing | `verification-before-completion`, plus what the change needs here (golden set, parity check, the page's browser checks) |
+| Review | the built-in `/code-review` and `/security-review` |
+| A web page | `frontend-design` (vesper's page follows `documents/ui-frontend-decision.md` first); browser automation only through Playwright MCP (`mcp__playwright__*`: the installed Chrome, headless, an in-memory profile) |
+| Fine-tuning and post-training | `unsloth`, `peft-fine-tuning`, `fine-tuning-with-trl`, `grpo-rl-training`; vesper's own models: `ml-training`; GPU runs on Kaggle through vesper |
+| Evaluating models; datasets | `evaluating-llms-harness`; `huggingface-datasets` |
+| Research | `brainstorming-research-ideas`, `creative-thinking-for-research`, the emerging-technique and interpretability skills, `autoresearch`; papers: `ml-paper-writing`, `academic-plotting` (its diagrams call Gemini with a key from the environment: NORMAL content only, never vesper's vaulted key) |
+| arXiv, Hugging Face and GitHub reads | the `vesper` MCP server (`mcp__vesper__*`); pull requests through GitHub's REST API (there is no `gh` here) |
+| A new skill | `skill-creator`; a third-party one only through `.claude/stack.py` (a pinned commit, reviewed, licensed) |
+
+Hooks: a shell command naming the owner's private paths, or staging files wholesale, is refused; ruff reports after every Python edit; skill and MCP use is logged as names only (`.claude/stack.py usage`). Whichever model answers in vesper, it is given the same memory (`tests/test_memory_across_models.py`). Codex reads `AGENTS.md` and, after `.claude/stack.py codex-sync`, the same skills.
+<!-- skill-stack:end -->
+
 ## The short version — nine invariants
 
 1. **Instrument before you build** — untraced code does not ship
