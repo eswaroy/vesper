@@ -88,13 +88,19 @@ def register(subparsers: Any) -> None:
     parser.add_argument(
         "--live",
         action="store_true",
-        help="with --corpus: also ask every slice question through the gate and a grounded "
+        help="with --corpus or --reference: ask live through the free-tier model too "
         "answer from the free-tier model (the slice's corpus is public; NORMAL only, $0)",
     )
     parser.add_argument(
         "--facts",
         action="store_true",
         help="score when a remembered fact is surfaced (golden/facts.yaml), and stop",
+    )
+    parser.add_argument(
+        "--reference",
+        action="store_true",
+        help="score the trusted sources' gate (golden/reference.yaml), and stop; with --live, "
+        "also ask every fact with the sources and without them (free tier, NORMAL only, $0)",
     )
     parser.add_argument(
         "--research",
@@ -514,6 +520,24 @@ def _corpus(args: argparse.Namespace) -> int:
     return 0
 
 
+def _reference(args: argparse.Namespace) -> int:
+    """`vesper eval --reference [--live]`: the trusted sources' gate, and live, whether answers
+    are right more often with the sources than without them (eval/factual.py)."""
+    from vesper.core import power
+    from vesper.eval import factual
+
+    slice_ = factual.load_slice()
+    scored = factual.score_gate(slice_)
+    print(factual.format_gate(scored))
+    if getattr(args, "live", False):
+        state = power.read()
+        on = "battery (timings are upper bounds)" if state and state.on_battery else "AC power"
+        rows = factual.live(slice_, _live_runtime())
+        print()
+        print(factual.format_live(rows) + f"\n  measured on {on}")
+    return 1 if scored["keep_sent"] else 0
+
+
 def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
     if getattr(args, "history", False):
@@ -527,6 +551,8 @@ def _run(args: argparse.Namespace) -> int:
         return 1
     if getattr(args, "corpus", False):
         return _corpus(args)
+    if getattr(args, "reference", False):
+        return _reference(args)
     if getattr(args, "facts", False):
         return _facts(args)
     if getattr(args, "research", False):

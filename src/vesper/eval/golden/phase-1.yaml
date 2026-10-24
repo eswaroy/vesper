@@ -289,7 +289,15 @@
 # back, "remove the stale files from my downloads folder" dispatched fs.organise. Three
 # deletions (neg-301..303) and one folder that names deleting (mkf-04). Fresh wording, none a
 # spec's example. Not like-for-like with 54.
-version: 55
+# Version 56 (2026-10-24, branch sources-and-fixes): the trusted sources (reference.lookup, the
+# owner's request; documents/trusted-sources.md). Ten lookups that name a source or a reference
+# (rfl-01..10: Wikipedia twice, a word defined two ways, NIST, PubChem, the World Bank, the SEP,
+# MedlinePlus, an encyclopedia) and five boundaries (neg-304..308: a plain question of fact stays
+# a model's, grounded there; a search in Chrome is the browser's; questions about Wikipedia
+# itself and a chemistry question without a source named are models'), and neg-309 (the owner's
+# notes are never reindexed or looked up in public: corpus.reindex 1.3.0). Fresh wording, none a
+# spec's example. Not like-for-like with 55.
+version: 56
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -397,6 +405,7 @@ capabilities_at_time_of_writing:
   - reminders.from_mail  # added in version 51
   - tasks.sync_google  # added in version 51
   - factory.proposals  # added in version 52
+  - reference.lookup  # added in version 56
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -4323,3 +4332,90 @@ Hire two engineers.
     expect: {verdict: dispatch, capability: fs.make_folder}
     provenance: owner-decision
     note: "A folder whose name says delete is still a folder to make: the anti-trigger yields to make/create a folder."
+
+  - id: rfl-01
+    request: "what does wikipedia say about the battle of hastings"
+    expect: {verdict: dispatch, capability: reference.lookup}
+    provenance: owner-decision
+
+  - id: rfl-02
+    request: "look up the eiffel tower on wikipedia"
+    expect: {verdict: dispatch, capability: reference.lookup}
+    provenance: owner-decision
+
+  - id: rfl-03
+    request: "define the word laconic"
+    expect: {verdict: dispatch, capability: reference.lookup}
+    provenance: owner-decision
+
+  - id: rfl-04
+    request: "what does the word quixotic mean"
+    expect: {verdict: dispatch, capability: reference.lookup}
+    provenance: owner-decision
+
+  - id: rfl-05
+    request: "check nist for the planck constant"
+    expect: {verdict: dispatch, capability: reference.lookup}
+    provenance: owner-decision
+
+  - id: rfl-06
+    request: "search pubchem for aspirin"
+    expect: {verdict: dispatch, capability: reference.lookup}
+    provenance: owner-decision
+
+  - id: rfl-07
+    request: "the gdp of brazil according to the world bank"
+    expect: {verdict: dispatch, capability: reference.lookup}
+    provenance: owner-decision
+
+  - id: rfl-08
+    request: "look up existentialism in the stanford encyclopedia of philosophy"
+    expect: {verdict: dispatch, capability: reference.lookup}
+    provenance: owner-decision
+
+  - id: rfl-09
+    request: "look up asthma on medlineplus"
+    expect: {verdict: dispatch, capability: reference.lookup}
+    provenance: owner-decision
+
+  - id: rfl-10
+    request: "look up black holes in an encyclopedia"
+    expect: {verdict: dispatch, capability: reference.lookup}
+    provenance: owner-decision
+
+  - id: neg-304
+    request: "who painted the mona lisa"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: "A plain question of fact is a model's, answered from the trusted sources there (core/factual.py)."
+
+  - id: neg-305
+    request: "search wikipedia for dogs in chrome"
+    expect: {verdict: dispatch, capability: browser.search}
+    provenance: owner-decision
+    note: "Said to happen in the browser: the browser's, never a lookup listed by vesper."
+
+  - id: neg-306
+    request: "is wikipedia a reliable source"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: "A question about Wikipedia itself, not a lookup in it."
+
+  - id: neg-307
+    request: "how do I cite wikipedia in an essay"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+
+  - id: neg-308
+    request: "what is the molar mass of glucose"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: "No source named: a model's, grounded in PubChem and Wikipedia there."
+
+  - id: neg-309
+    request: "look up my notes on wikipedia"
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-decision
+    note: >-
+      Never corpus.reindex (it dispatched there at 0.815 before corpus.reindex 1.3.0's anti-trigger on
+      search words), and never a public lookup of the owner's own notes (core/referencewords).
