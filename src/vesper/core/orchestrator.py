@@ -970,6 +970,7 @@ def run_request(
     conversations: Any = None,
     model: str | None = None,
     heard: dict[str, Any] | None = None,
+    trusted_sources: Any = None,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
 
@@ -1010,6 +1011,13 @@ def run_request(
     vector searches the owner's indexed files; when the necessity gate lets it through, a
     verified answer citing the excerpts is given instead of a plain one (never from the cache),
     and a "not in your files" falls back to the plain answer.
+
+    ``trusted_sources`` (``core/factual.References``, 2026-10-24; the front doors pass it while the
+    owner's grounding switch is on): on the model route, after the owner's files, a question
+    of fact (``factual.needed``, rules) is answered from the trusted sources with citations
+    (``core/sources.py``): NORMAL words only, online, never a follow-up leaning on the answer
+    before; never served from or into the answer cache. None (every test unless it opts in)
+    leaves the model route exactly as it was.
 
     ``facts`` (Phase 5, ``memory/facts.FactStore``): on the model route, facts the person asked
     vesper to remember that are near the question are added as context (NORMAL ones only), and
@@ -1680,6 +1688,29 @@ def run_request(
         is not None
     ):
         status = "answered"  # from the owner's files: never cached, never served from cache
+    elif (
+        route.route is Route.MODEL
+        and answering is not None
+        and trusted_sources is not None
+        and not offline
+        and not follow_up
+        and sensitivity.level.value == "NORMAL"
+        and (
+            _refer(
+                text,
+                record,
+                trusted_sources,
+                answering,
+                egress_gate,
+                store,
+                entry_point,
+                extra_rows,
+                remembered,
+            )
+            is not None
+        )
+    ):
+        status = "answered"  # from the trusted sources, cited: never cached, never served
     elif route.route is Route.MODEL and answering is not None:
         # What was said before, in this conversation and related earlier ones (2026-10-16).
         said_before = _conversation_context(
@@ -2024,6 +2055,64 @@ def _ground(
     record.output_text = record.output_preview = shown
     record.output_hash = hashlib.sha256(shown.encode("utf-8")).hexdigest()
     record.plan_json = {"corpus": {"sources": [hit.chunk_id for hit in found.sources]}}
+    return found
+
+
+def _refer(
+    text: str, record: TraceRecord, references: Any, answerer: ModelAnswerer, gate: EgressGate,
+    store: TraceStore, entry_point: str, rows: list[TraceRecord], remembered: Sequence[str] = (),
+) -> Any:  # fmt: skip
+    """On the model route, after the owner's files (2026-10-24): a question of fact answered
+    from the trusted sources, with citations (``core/factual.py``). Returns the FactualAnswer
+    shown, or None for the ordinary answer (not a question of fact, nothing arrived in time, or
+    no model could answer). The gate's verdict, each source's time and the call are traced."""
+    from vesper.core import factual
+    from vesper.core.model_registry import ladder
+
+    need, why = factual.needed(text, on=references.on)
+    if need is None:
+        record.decision_detail["reference"] = {"use": False, "reason": why}
+        return None
+    try:
+        excerpts, report, fetch_ms = factual.gather(
+            need, within_s=references.within_s, clients=references.clients
+        )
+    except Exception as error:  # noqa: BLE001 - the sources are a help, never a reason to fail
+        record.decision_detail["reference"] = need.as_trace_detail() | {
+            "error": type(error).__name__
+        }
+        return None
+    record.add_stage_latency("7_reference", fetch_ms)
+    kept, withheld = factual.admissible(excerpts, gate)
+    detail = need.as_trace_detail() | {"report": report, "excerpts": len(kept),
+                                       "withheld": withheld}  # fmt: skip
+    record.decision_detail["reference"] = detail
+    if not kept:
+        return None
+    found = factual.answer(
+        text, kept, providers=answerer.providers or ladder(),
+        runtime_for=lambda rungs: _model_runtime(answerer, gate, store, rungs),
+        preamble=_with_remembered(PERSONA, remembered),
+        spoken=SPOKEN_ANSWER if _spoken(entry_point) else None,
+    )  # fmt: skip
+    record.add_stage_latency("13_referenced", found.duration_ms)
+    detail["answer"] = found.as_trace_detail()
+    if found.call is not None:
+        rows.extend(model_call_records(
+            record, executed=f"referenced@{factual.PROMPT_VERSION}", call=found.call,
+            duration_ms=found.duration_ms,
+            params={"excerpts": len(found.given), "status": found.status},
+        ))  # fmt: skip
+    if found.status not in ("answered", "uncited"):
+        return None
+    shown = factual.render(found)
+    answerer.on_text(shown + "\n")
+    config = found.call.result.config
+    record.executed, record.tier = config.executed_id, config.tier
+    record.output_text = record.output_preview = shown
+    record.output_hash = hashlib.sha256(shown.encode("utf-8")).hexdigest()
+    cited = [found.given[n - 1]["url"] for n in found.cited]
+    record.plan_json = {"reference": {"cited": cited, "given": len(found.given)}}
     return found
 
 
