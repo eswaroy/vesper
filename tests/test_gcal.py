@@ -185,6 +185,16 @@ def test_a_new_time_without_am_or_pm_is_a_question():
     assert moved is None and "am or pm" in notes[0]
 
 
+@pytest.mark.parametrize("day", ["next monday", "on 31 february", "on 10/12"])
+def test_a_day_that_was_not_read_never_leaves_its_time_on_another_day(day):
+    """Found 2026-10-24: "add a meeting next monday at 9am to my calendar" was planned for
+    tomorrow at 9:00, and a move "to next friday at 9am" for a Sunday."""
+    found = eventwords.new_event(f"add a team meeting {day} at 9am to my calendar", NOW)
+    assert found.start is None and any("not" in note for note in found.notes)
+    moved, notes = eventwords.new_start(f"{day} at 9am", datetime(2026, 10, 9, 10), now=NOW)
+    assert moved is None and notes
+
+
 # ------------------------------------------------------------------ plans and the gate
 def gate_for(registry, capability, plan, text):
     spec = registry.get(capability)
