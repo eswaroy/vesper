@@ -13,7 +13,7 @@
 # macro-enabled Office files, web pages and network locations are refused. APP_STATE, so it
 # always asks (CONFIRM), and it says plainly that vesper undo cannot close a program.
 id: app.open
-version: 1.2.0  # 1.2.0 (2026-10-10): never for "forget", "allow" or "add X back"
+version: 1.3.0  # 1.3.0 (2026-10-24): never for deleting; 1.2.0: never for "forget", "allow" or "add X back"
 class: ACTION
 status: ACTIVE
 
@@ -53,6 +53,10 @@ intent:
     - regex: '(?i)(?<![\w.])(?:forget|forgetting|unforget|allow|allowing|block|unblock)(?![\w.])'
     - regex: '(?i)\b(?:don.?t|do\s+not|stop|never)\s+let(?:ting)?\b|\blet\s+vesper\b'
     - regex: '(?i)\badd\s+\S+(?:\s+\S+){0,2}\s+back\b'
+    # 1.3.0 (2026-10-24): deleting is never opening. "remove the old files from my downloads
+    # folder" put this first among the choices (0.822), "delete the old files in my downloads"
+    # too (0.799), once fs.make_folder stopped taking them; "uninstall X" is not opening X.
+    - regex: '(?i)\b(?:delete|deleting|remove|removing|erase|trash|wipe|purge|uninstall|uninstalling|get\s+rid\s+of|clean\s+out|clear\s+out)\b'
   anti_examples:
     - organise my downloads by type and date
     - find the file called invoice in my downloads
