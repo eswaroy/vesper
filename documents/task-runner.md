@@ -109,7 +109,65 @@ for an arbitrary installed app's name, under its threshold; unchanged by this wo
 
 ## 3. Stage 2: the browser bridge
 
-*(being built)*
+**Why an extension, not a debugging port or screenshots**: an extension reads the page's own
+structure (roles and names, as the screen route reads UI Automation), runs only where it is
+loaded, and needs no browser started with `--remote-debugging-port` (which would expose every
+tab to any local process). Pixels stay banned (tier 4).
+
+**The extension** (`api/browser_extension/`, Manifest V3, id `jeeoaehppbaifdfcmcnodibmaganhohg`,
+fixed by the public key in its manifest): permissions `nativeMessaging`, `tabs`, `scripting`,
+`storage`; no content script until vesper asks, no network request, no
+`externally_connectable` (no web page can message it).
+
+- `background.js` keeps one native port to `com.vesper.bridge` and answers vesper's commands:
+  `tabs`, `active`, `snapshot`, `act`, `open` (http(s) only), `back`, `activate`, `record`.
+  Pages browsers keep from extensions (`chrome://`, the store) are said to be so.
+- `content.js` (version 3) is put into a tab only for a command:
+  - `snapshot`: the interactive elements and headings by role and name, numbered, what is on
+    screen first; a list's choice and options; a field's `secret` kind (password, one-time
+    code, card) and never its value; `challenge` (a "prove you are human" page); the main
+    text, up to 4,000 characters; a results page's results, with their real destinations;
+  - `act`: click, type (optionally sending the form), select, check, focus, scroll. It never
+    types into a password, one-time-code or card field;
+  - `record` ("watch me", stage 4): steps as roles and names, never a secret field.
+
+**The native host** (`api/browserhost.py`): the browser starts it for vesper's extension only
+(the manifest's `allowed_origins`, and the origin argument checked again). It speaks Chrome's
+framing on stdin and stdout and serves vesper's own processes on a named pipe
+(`\\.\pipe\vesper-browser-<pid>-<random>`) that opens only for a client holding the bridge key
+(`multiprocessing.connection`'s HMAC challenge; 256 bits, in the vault as
+`browser_bridge_key`). It lists itself in `data/browser/hosts/<pid>.json` while it runs, and
+logs and keeps nothing. **The client** (`core/browserbridge.py`) finds a live host (the browser
+whose window is in front first), asks one command, and says what is missing.
+
+**`vesper browser setup | status | remove`**: the key, the launcher
+(`data/browser/vesper-browser-host.bat`: `python -I -m vesper.api.browserhost`), the host's
+manifest, and per-user registry values for Chrome, Edge, Comet, Brave and Chromium
+(`HKCU\Software\<vendor>\NativeMessagingHosts\com.vesper.bridge`; no administrator). `status`
+never shows the key; `remove` takes it all back. Loading the unpacked extension is the owner's
+one click (`setup` prints the steps).
+
+**Checked live** (headless Chrome through Playwright, 2026-10-24):
+
+- the page script on a fixture page served on 127.0.0.1: every element kind, typing that sends
+  the form through its own handler, the password, code and card refusals, a list chosen by its
+  words, `check` twice staying checked, and the recorder with real keys and clicks. **Four bugs
+  were found and fixed before any commit**: a checkbox inside its label was unnamed and left
+  out; a list was named by all its options; `check on` aimed at a label toggled the box off
+  again; a checkbox's change was recorded twice (and Enter in a form without a button was not
+  recorded at all);
+- Bing's live results page: 10 results with their real destinations, decoded from Bing's own
+  redirect (`/ck/a`, "a1" + base64url: all six checked against the address Bing shows), not
+  read as a challenge; a snapshot of 53 elements took 2 ms (median of 5; slowest 5.7 ms);
+- Google and DuckDuckGo answered headless Chrome with their human checks (Google's "unusual
+  traffic" page, HTTP 429; DuckDuckGo's duck squares). Both are read as `challenge`, and the
+  challenge phrases were checked on 5 real and 3 look-alike texts (0 wrong). **Their result
+  readers are not verified live**: the owner's own browser normally gets results.
+
+Tests (`tests/test_browser_bridge.py`, 18): the framing, the relay, the host end to end over a
+real named pipe with the key's challenge, a process without the key refused, the client,
+setup/status/remove, the extension's id from its key, and its permissions pinned. Two safety
+lines were mutated by hand to see the tests fail (the origin check, the allowed origin).
 
 ## 4. Stage 3: the task loop
 
