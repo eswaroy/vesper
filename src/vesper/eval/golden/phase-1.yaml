@@ -304,7 +304,13 @@
 # Windows settings pages (settings.open), an app's own search (app.search) and the system's
 # switches (system.control): tsk-01..15, neg-310..313. neg-253 ("switch to dark mode") flipped to
 # system.control, its project boundary kept by neg-310. Fresh wording. Not like-for-like with 56.
-version: 57
+# Version 58 (2026-10-24, branch task-runner): stage 2, one step on the web page in front through
+# vesper's extension (browser.act: a result by its place, a tab by a site's name, a click or typing
+# said to be on the page, a site or the browser, scrolling and going back with the page said):
+# pga-01..13, neg-314..317. ui.click 1.1.0 and ui.type_text 1.1.0 step aside for a step said to be
+# on a web page; pga-12/13 keep their look-alikes ("on the dialog", "on the left") the app's.
+# Fresh wording, none a spec's example. Not like-for-like with 57.
+version: 58
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -417,6 +423,7 @@ capabilities_at_time_of_writing:
   - settings.open  # added in version 57
   - app.search  # added in version 57
   - system.control  # added in version 57
+  - browser.act  # added in version 58
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -4532,3 +4539,95 @@ Hire two engineers.
     expect: {verdict: no_capability, route: wish}
     provenance: owner-decision
     note: "Lights are not a switch vesper sets."
+
+  - id: pga-01
+    request: "open the 4th result"
+    expect: {verdict: dispatch, capability: browser.act}
+    provenance: owner-decision
+
+  - id: pga-02
+    request: "click on the last search result"
+    expect: {verdict: dispatch, capability: browser.act}
+    provenance: owner-decision
+
+  - id: pga-03
+    request: "switch to my youtube tab"
+    expect: {verdict: dispatch, capability: browser.act}
+    provenance: owner-decision
+
+  - id: pga-04
+    request: "click the pricing link"
+    expect: {verdict: dispatch, capability: browser.act}
+    provenance: owner-decision
+
+  - id: pga-05
+    request: "click accept all on this site"
+    expect: {verdict: dispatch, capability: browser.act}
+    provenance: owner-decision
+
+  - id: pga-06
+    request: "type mechanical keyboard into the search bar on flipkart"
+    expect: {verdict: dispatch, capability: browser.act}
+    provenance: owner-decision
+
+  - id: pga-07
+    request: "scroll to the bottom of the page"
+    expect: {verdict: dispatch, capability: browser.act}
+    provenance: owner-decision
+
+  - id: pga-08
+    request: "go back to the previous page"
+    expect: {verdict: dispatch, capability: browser.act}
+    provenance: owner-decision
+
+  - id: pga-09
+    request: "open the second result in a new tab"
+    expect: {verdict: dispatch, capability: browser.act}
+    provenance: owner-decision
+
+  - id: pga-10
+    request: "press the subscribe button on youtube"
+    expect: {verdict: dispatch, capability: browser.act}
+    provenance: owner-decision
+    note: "A button that subscribes is IRREVERSIBLE at the gate (never auto-post): always asked."
+
+  - id: pga-11
+    request: "click download in chrome"
+    expect: {verdict: dispatch, capability: browser.act}
+    provenance: owner-decision
+
+  - id: pga-12
+    request: "click save on the dialog"
+    expect: {verdict: dispatch, capability: ui.click}
+    provenance: owner-decision
+    note: "A dialog is the app's: 'on the dialog' names no site, so the click stays ui.click's."
+
+  - id: pga-13
+    request: "type hello into the box on the left"
+    expect: {verdict: dispatch, capability: ui.type_text}
+    provenance: owner-decision
+    note: "'on the left' names no site: typing stays the app in front's."
+
+  - id: neg-314
+    request: "go to the insert tab"
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-decision
+    note: "Word's ribbon, never a browser tab: a tab is the browser's only when a site is named."
+
+  - id: neg-315
+    request: "close the tab I have open"
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-decision
+    note: "Closing a tab is not built: vesper never closes one."
+
+  - id: neg-316
+    request: "what was the second result"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: "A question about a result opens nothing."
+
+  - id: neg-317
+    request: "scroll down"
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-decision
+    note: "The words do not say which app: never guessed to be the browser."

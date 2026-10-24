@@ -105,10 +105,11 @@ class Bridge:
         self._connection = connection
         self.host = host
 
-    def ask(self, command: str, timeout: float = 15.0, **args: Any) -> Any:
-        """The extension's result for one command; BridgeError with its words when it fails."""
+    def ask(self, name: str, /, timeout: float = 15.0, **args: Any) -> Any:
+        """The extension's result for one command; BridgeError with its words when it fails.
+        ``name`` is positional only: ``act`` has an argument called ``command`` of its own."""
         try:
-            self._connection.send({"command": command, "args": args, "timeout": timeout})
+            self._connection.send({"command": name, "args": args, "timeout": timeout})
             if not self._connection.poll(timeout + 2.0):
                 raise BridgeError(f"the browser did not answer in {timeout:g} s")
             reply = self._connection.recv()

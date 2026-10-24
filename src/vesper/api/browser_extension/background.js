@@ -80,8 +80,10 @@ async function tabDescription(tabId) {
 const COMMANDS = {
   async tabs() {
     const tabs = await chrome.tabs.query({});
+    // "last": when the tab was last in front (Chrome 121+), so vesper acts on the page the
+    // person was on, never on vesper's own page they are typing into.
     return tabs.map((t) => ({ tab: t.id, title: t.title || "", url: t.url || "", active: t.active,
-      window: t.windowId }));
+      window: t.windowId, last: t.lastAccessed || 0 }));
   },
   async active() {
     return tabDescription((await activeTab()).id);
@@ -99,17 +101,19 @@ const COMMANDS = {
     const after = await tabDescription(tabId);
     return { ...(done || {}), before, after };
   },
-  async open({ url, new_tab }) {
+  async open({ url, new_tab, tab }) {
     if (!/^https?:\/\//i.test(url || "")) throw new Error("only an http(s) address is opened");
     if (new_tab) {
-      const tab = await chrome.tabs.create({ url, active: true });
-      await waitLoaded(tab.id, 10000);
-      return tabDescription(tab.id);
+      const beside = tab ? await chrome.tabs.get(tab) : null;
+      const made = await chrome.tabs.create({ url, active: true,
+        ...(beside ? { windowId: beside.windowId, index: beside.index + 1 } : {}) });
+      await waitLoaded(made.id, 10000);
+      return tabDescription(made.id);
     }
-    const tab = await activeTab();
-    await chrome.tabs.update(tab.id, { url });
-    await waitLoaded(tab.id, 10000);
-    return tabDescription(tab.id);
+    const target = tab || (await activeTab()).id;
+    await chrome.tabs.update(target, { url, active: true });
+    await waitLoaded(target, 10000);
+    return tabDescription(target);
   },
   async back({ tab }) {
     const tabId = tab || (await activeTab()).id;

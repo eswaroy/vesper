@@ -5,8 +5,11 @@
 # own pattern; never screenshots or guessed coordinates (tier 4 stays banned). Tiers 1 and 2
 # cannot press a named control in an arbitrary application. Handler:
 # capabilities/actions/ui.py, Windows side: capabilities/actions/desktop.py.
+# 1.1.0 (2026-10-24, the task runner's stage 2): a step the words put on a web page ("on the
+# page", "the X link", "in chrome", "on amazon") is browser.act's, through the page itself:
+# its needs reader and its pressing trigger step aside (core/pagewords.py).
 id: ui.click
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 
@@ -21,12 +24,13 @@ intent:
     - press OK
     - select the Insert tab
     - click on File
-    - tap the search box in chrome
+    - tap the search box
     - choose the Design tab
   triggers:
-    # The verb first, then a name: "click X", "press OK", "tap the search box in chrome". Never
-    # the verb's other senses: "hit me with a joke", "press release", "click through rate".
-    - regex: '^\s*(?:please\s+)?(?:can\s+you\s+)?(?:click|tap|press|hit)\s+(?!(?:me|us|him|her|them|it|release|releases|conference|coverage|kit|rate|through|bait|the\s+(?:gym|road|books|sack|hay))\b)(?:on\s+)?\S'
+    # The verb first, then a name: "click X", "press OK", "tap the search box". Never the verb's
+    # other senses ("hit me with a joke", "press release", "click through rate"), and never a
+    # step on a web page: a result or link, "on the page/site", "in chrome" (browser.act's).
+    - regex: '^\s*(?:please\s+)?(?:can\s+you\s+)?(?!.*\b(?:result|link)\s*[.!?]?\s*$)(?!.*\s(?:on|in)\s+(?:the|this)\s+(?:page|web\s*page|site|website|browser)\s*[.!?]?\s*$)(?!.*\s(?:in|on)\s+(?:google\s+)?(?:chrome|edge|comet|brave)\s*[.!?]?\s*$)(?:click|tap|press|hit)\s+(?!(?:me|us|him|her|them|it|release|releases|conference|coverage|kit|rate|through|bait|the\s+(?:gym|road|books|sack|hay))\b)(?:on\s+)?\S'
     # "select/choose/pick" is mostly a choice asked of a person ("pick a laptop"), so it needs a
     # control word or an app: "select the Insert tab", "choose OK button", "select Insert in excel".
     - regex: '^\s*(?:please\s+)?(?:select|choose|pick)\s+(?!.*\b(?:blank|new|empty)\s+(?:\w+\s+)?(?:workbook|spreadsheet|sheet|document|presentation|deck)\b)(?!.*\b(?:files|folders?)\b)(?!(?:a|an|some|any|my|one|between|which|what)\b)(?:the\s+)?[\w''-]+(?:\s+[\w''-]+){0,3}\s+(?:(?:tab|button|option|menu|item|link|icon|checkbox)(?:\s+(?:in|on)\s+(?:the\s+)?[\w .-]{1,30})?|(?:in|on)\s+(?:the\s+)?(?:excel|word|powerpoint|notepad|chrome|edge|firefox|outlook|file\s+explorer|explorer|vs\s+code|teams|spotify|calculator|paint|onenote)(?:\s+(?:app|window))?)\s*[.!]?\s*$'

@@ -515,3 +515,32 @@ def first_result_opened(
     if parts.hostname in engines and parts.path.rstrip("/") in ("/search", "/results", ""):
         return CheckResult.failed(f"{address} is a search page, not a result")
     return CheckResult.ok(f"opened {address}, the first result")
+
+
+@check("page_step_took_effect")
+def page_step_took_effect(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """browser.act (2026-10-24): the one step was done, on the page as confirmed, and the tab
+    shows it: a result's site, the tab switched to, a page left behind. Never repairable: a
+    click is not taken again."""
+    from urllib.parse import urlsplit
+
+    done, skipped = result.get("done"), result.get("skipped") or []
+    if not isinstance(done, list) or len(done) != 1 or skipped:
+        reasons = "; ".join(str(s.get("reason", "")) for s in skipped if isinstance(s, Mapping))
+        return CheckResult.failed(f"the step was not done{': ' + reasons if reasons else ''}")
+    step = done[0]
+    expect, now = step.get("expect") or {}, step.get("now") or {}
+    kind = step.get("step") or params.get("step")
+    at = (urlsplit(str(now.get("url") or "")).hostname or "").lower().removeprefix("www.")
+    if kind == "result":
+        want = str(expect.get("host") or "")
+        if not at or not (at == want or at.endswith("." + want) or want.endswith("." + at)):
+            return CheckResult.failed(f"{want} was to open; the tab shows {at or 'nothing'}")
+        return CheckResult.ok(f"the result opened: {at}")
+    if kind == "tab" and now.get("tab") != expect.get("tab"):
+        return CheckResult.failed("a different tab is in front than the one confirmed")
+    if kind in ("back", "forward") and (not now.get("url") or now["url"] == expect.get("from")):
+        return CheckResult.failed(f"the tab did not go {kind}")
+    return CheckResult.ok(f"{kind} done on {at or 'the page'}")
