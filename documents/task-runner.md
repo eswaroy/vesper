@@ -169,6 +169,55 @@ real named pipe with the key's challenge, a process without the key refused, the
 setup/status/remove, the extension's id from its key, and its permissions pinned. Two safety
 lines were mutated by hand to see the tests fail (the origin check, the allowed origin).
 
+### One step on the page: `browser.act`
+
+| You say | What happens |
+|---|---|
+| "open the second result", "open result 4 in a new tab" | that result of the search page in front, by its real address (the engine's tracking redirect skipped) |
+| "switch to the gmail tab", "the inbox tab in chrome" | that tab, found by its title or its site |
+| "click the pricing link", "click accept all on this site", "press subscribe on youtube" | that element, by its name on the page |
+| "type usb hub into the search box on amazon (and search)" | those words into that field, sent when said |
+| "scroll to the bottom of the page", "go back a page" | the page in its own tab |
+
+- **The words, by rules** (`core/pagewords.py`, the `page_step_in_request` needs source): a
+  step is read only when the words put it on a web page. A result by its place needs nothing
+  more; a tab must name a site vesper knows or say the browser ("go to the insert tab" is
+  Word's ribbon); clicks, typing, scrolling and going back need "on the page/site", a browser,
+  a site vesper knows, or "the X link". A bare "click sign in" or "scroll down" stays the app in
+  front's: the words cannot say which application is meant, and vesper never guesses the
+  browser.
+- **The page the person was on**: the most recently used web tab (`lastAccessed`), never
+  vesper's own page, where the request may be typed.
+- **The plan** reads the page through the bridge and names the exact element, address or tab
+  at the gate ("open the 2nd result, 'Sign in - Claude' (https://claude.ai/), from 'claude ai -
+  Search' in Chrome"). Two different elements that fit are a question; the same one twice (a
+  header's and a footer's "Pricing") is one. It refuses a password, one-time-code or card field
+  ("that is yours to fill in"), a "prove you are human" page, and a result pointing at this
+  computer or the local network. Typed words pass the egress gate at NORMAL: a page's scripts
+  can send them as they are typed.
+- **Apply** acts only when the same element is still there with the same name ("the page
+  changed since you said yes, so nothing was pressed"); a result opens only from the same
+  results page. The tab is read back (`page_step_took_effect`).
+- **Never auto-post**: a Post/Send/Buy/Subscribe-like button, or Enter in a field that is not a
+  search, is IRREVERSIBLE through the same rule as `ui.act` (`ui.publishing`): always asked,
+  never by voice, never by `--yes`.
+- **`ui.click` and `ui.type_text` 1.1.0** step aside for a step said to be on a web page (their
+  needs readers and pressing/typing triggers), so the page is acted on through its own structure
+  rather than UI Automation. Their look-alikes stay theirs ("click save on the dialog", "type
+  hello into the box on the left": golden pga-12/13).
+- **Found by the tests**: `Bridge.ask`'s own parameter was called `command`, which is also the
+  `act` command's argument, so every click and every typing through the real bridge would have
+  raised a TypeError (now positional only; a regression test). The page's address is read from
+  the page itself once read, not from the tab list.
+- **Measured** (the eval line recorded on AC): golden v58: 705 entries, routing 95.0%, recall@1 95.6%, false dispatch
+  0.0%, 0 wrong (pga-01..13, neg-314..317). Replay of the owner's last 30 days against stage 1:
+  2 of 617 decisions change. One request read as a result by its place moves from `ui.click`
+  to `browser.act` (intended). One request, an 11-word two-step instruction joined by "and",
+  moves from a question to the person to the wish list: its similarity to `ui.click` came from
+  the example "tap the search box in chrome", which now belongs to `browser.act`. Neither
+  capability does a two-step task, which is stage 3's. Not measured end to end: it needs the
+  extension loaded in the owner's browser. The page script reads a live results page in 2 ms.
+
 ## 4. Stage 3: the task loop
 
 *(to build)*

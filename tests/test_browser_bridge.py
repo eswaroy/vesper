@@ -217,6 +217,30 @@ def test_only_running_hosts_are_listed_newest_first(tmp_path):
     assert [(h.pid, h.browser) for h in found] == [(12, "edge"), (11, "chrome")]
 
 
+def test_a_command_with_its_own_command_argument_reaches_the_browser():
+    """act's own argument is called command: Bridge.ask's name for the command must not take
+    it (found 2026-10-24 by browser.act's tests: every click raised TypeError)."""
+    sent = []
+
+    class Pipe:
+        def send(self, message):
+            sent.append(message)
+
+        def poll(self, timeout):
+            return True
+
+        def recv(self):
+            return {"ok": True, "result": {"done": 1}}
+
+        def close(self):
+            pass
+
+    bridge = browserbridge.Bridge(Pipe(), browserbridge.Host(1, "pipe", "chrome", 0.0))
+    assert bridge.ask("act", tab=2, command={"kind": "click", "id": 3}) == {"done": 1}
+    assert sent == [{"command": "act", "args": {"tab": 2, "command": {"kind": "click", "id": 3}},
+                     "timeout": 15.0}]  # fmt: skip
+
+
 def test_connecting_says_what_is_missing():
     with pytest.raises(browserbridge.BridgeError, match="vesper browser setup"):
         browserbridge.connect()  # no key in the vault

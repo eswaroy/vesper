@@ -157,6 +157,16 @@ SCHEMA_SOURCES = frozenset(
         "system_control_in_request",  # system.control: Bluetooth, Wi-Fi, volume, ...
         "system_action_in_request",  # on, off, up, down, set, mute, play_pause, ...
         "system_level_in_request",  # a level 0-100, else -1
+        # browser.act (2026-10-24, core/pagewords.py): one step on the page in front
+        "page_step_in_request",  # result, click, type, tab, back, forward or scroll
+        "page_target_in_request",  # the element's or the tab's name
+        "page_place_in_request",  # a result's place; -1 for the last
+        "page_text_in_request",  # what to type, as said
+        "page_submit_in_request",  # "... and press enter"
+        "page_direction_in_request",  # up, down, top or bottom
+        "page_site_in_request",  # "on amazon"
+        "page_browser_in_request",  # "in chrome"
+        "page_new_tab_in_request",  # "in a new tab"
         "browser_query_in_request",  # browser.search: words asked for in the browser or YouTube
         "search_engine_in_request",  # google unless the words say bing, duckduckgo or youtube
         "browser_in_request",  # "in chrome", "in edge"; else the owner's default browser
@@ -303,6 +313,7 @@ NEEDS_SOURCES = frozenset(
         "settings_page_in_request",  # settings.open: only a settings page named
         "app_search_in_request",  # app.search: only an app's own search
         "system_control_in_request",  # system.control: a switch and what to do
+        "page_step_in_request",  # browser.act: never "click X" without the page or browser said
         "browser_query_in_request",  # browser.search: never "search the web for" (web.search)
         "page_in_request",  # browser.read_page: never "read page 3" or an address to fetch
         "page_summary_in_request",  # browser.summarize: never a file, an address or pasted text
