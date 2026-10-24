@@ -121,6 +121,28 @@ _TIME_24 = re.compile(r"\b(?:at\s+)?(\d{1,2}):(\d{2})\b(?!\s*(?:a\.?m|p\.?m))", 
 _NOON = re.compile(r"\b(?:at\s+)?(?:noon|midday)\b", re.IGNORECASE)
 _MIDNIGHT = re.compile(r"\b(?:at\s+)?midnight\b", re.IGNORECASE)
 _BARE_HOUR = re.compile(r"\bat\s+(\d{1,2})\b(?!\s*(?::|\d|a\.?m|p\.?m|%))", re.IGNORECASE)
+# Said aloud, the part of the day settles am or pm ("tomorrow morning at 8", "tonight at 9",
+# "at 10 at night"; 2026-10-24). Only when every part named agrees and the hour fits it.
+_DAY_PART = re.compile(r"\b(?:in\s+the\s+|at\s+)?(morning|afternoon|evening|tonight|night)\b",
+                       re.IGNORECASE)  # fmt: skip
+_PART_HOURS = {"morning": range(5, 12), "afternoon": range(12, 18), "evening": range(17, 24),
+               "tonight": range(18, 24), "night": range(18, 24)}  # fmt: skip
+_HALF = re.compile(
+    r"\bin\s+(?:(?P<half>half\s+an\s+hour)|(?:an?|one)\s+hour\s+and\s+a\s+half"
+    r"|(?P<hours>\d{1,2}|two|three|four|five|six)\s+and\s+a\s+half\s+hours?)\b",
+    re.IGNORECASE,
+)
+
+
+def _settled(hour: int, minute: int, parts: set[str]) -> tuple[int, int] | None:
+    """The 24-hour time a 1-12 hour means given the parts of the day named, or None when
+    none is named, they disagree, or the hour fits no part named."""
+    if not parts or not 1 <= hour <= 12:
+        return None
+    for candidate in {hour % 12, hour % 12 + 12}:
+        if all(candidate in _PART_HOURS[part] for part in parts):
+            return candidate, minute
+    return None
 
 
 def read_due(text: str, now: datetime | None = None) -> Reading:
@@ -180,7 +202,15 @@ def read_due(text: str, now: datetime | None = None) -> Reading:
 
     moment: datetime | None = None
     moment_span: tuple[int, int] | None = None
+    for match in _HALF.finditer(text):
+        minutes = (30 if match.group("half")
+                   else _count(match.group("hours")) * 60 + 30 if match.group("hours")
+                   else 90)  # fmt: skip
+        taken.append(match.span())
+        moment, moment_span = now + timedelta(minutes=minutes), match.span()
     for match in _IN_SPAN.finditer(text):
+        if not free(match.span()):
+            continue
         count = _count(match.group(1))
         unit = match.group(2).lower()
         delta = (timedelta(minutes=count) if unit.startswith("m")
@@ -195,6 +225,9 @@ def read_due(text: str, now: datetime | None = None) -> Reading:
 
     hour_minute: tuple[int, int] | None = None
     time_spans: list[tuple[int, int]] = []
+    day_parts = list(_DAY_PART.finditer(text))
+    parts = {match.group(1).lower() for match in day_parts}
+    settled_by_part = False
     for match in _TIME_12.finditer(text):
         if not free(match.span()):
             continue
@@ -218,6 +251,9 @@ def read_due(text: str, now: datetime | None = None) -> Reading:
         elif hour >= 13 or written.startswith("0") or hour == 0:
             hour_minute = (hour, minute)
             time_spans.append(match.span())
+        elif settled := _settled(hour, minute, parts):
+            hour_minute, settled_by_part = settled, True
+            time_spans.append(match.span())
         else:
             found.notes.append(f'"{match.group(0).strip()}" was not set: say am or pm, or a '
                                '24-hour time such as 17:30')  # fmt: skip
@@ -229,6 +265,10 @@ def read_due(text: str, now: datetime | None = None) -> Reading:
     for match in _BARE_HOUR.finditer(text):
         if free(match.span()):
             taken.append(match.span())
+            if settled := _settled(int(match.group(1)), 0, parts):
+                hour_minute, settled_by_part = settled, True
+                time_spans.append(match.span())
+                continue
             found.notes.append(f'"{match.group(0)}" was not set: say am or pm (such as "at '
                                f'{match.group(1)}pm") or a 24-hour time')  # fmt: skip
 
@@ -264,6 +304,10 @@ def read_due(text: str, now: datetime | None = None) -> Reading:
     elif day is not None:
         found.due = Due(day, False)
     if found.due is not None:
+        if settled_by_part and found.due.has_time:
+            # The part of the day was read into the time: it leaves the words with it.
+            kept_in_words = set()
+            time_spans = time_spans + [match.span() for match in day_parts]
         found.spans = [span for _, span in days if span not in kept_in_words] + time_spans
     return found
 
