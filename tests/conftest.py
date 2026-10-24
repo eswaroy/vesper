@@ -56,6 +56,42 @@ def never_the_owners_sites_or_bookmarks(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_browser_bridge(monkeypatch, tmp_path):
+    """The browser bridge (core/browserbridge.py): a test's host records and launcher are
+    scratch, the registry is an in-memory stand-in (never HKEY_CURRENT_USER), the key is read
+    only from a vault the test hands in (never Credential Manager), and the window in front is
+    nobody's."""
+    from vesper.api import browserhost
+    from vesper.cli import browser as browser_cli
+    from vesper.core import browserbridge
+
+    def no_vault():
+        raise AssertionError("tests never read the owner's vault for the bridge: inject one")
+
+    monkeypatch.setattr(browser_cli, "vault_factory", no_vault)
+
+    class Registry:
+        values: dict[str, str] = {}
+
+        def set(self, path, value):
+            self.values[path] = value
+
+        def get(self, path):
+            return self.values.get(path)
+
+        def delete(self, path):
+            self.values.pop(path, None)
+
+    Registry.values = {}
+    real_key = browserhost.bridge_key
+    monkeypatch.setattr(browserhost, "hosts_dir", lambda: tmp_path / "browser" / "hosts")
+    monkeypatch.setattr(browserhost, "bridge_key",
+                        lambda vault=None: None if vault is None else real_key(vault))  # fmt: skip
+    monkeypatch.setattr(browserbridge, "_WindowsRegistry", Registry)
+    monkeypatch.setattr(browserbridge, "front_browser", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_sources(monkeypatch, tmp_path):
     """The owner's trusted-sources switches and the public tables kept in data/sources/: a test
     reads and writes a scratch folder (core/sources.py)."""

@@ -12,6 +12,7 @@ from vesper import __version__
 from vesper.cli import analyze as analyze_cli
 from vesper.cli import ask as ask_cli
 from vesper.cli import briefing as briefing_cli
+from vesper.cli import browser as browser_cli
 from vesper.cli import cache as cache_cli
 from vesper.cli import calendar as calendar_cli
 from vesper.cli import capabilities as capabilities_cli
@@ -100,6 +101,7 @@ def build_parser() -> argparse.ArgumentParser:
     remote_cli.register(subparsers)  # the page from the paired phone, over the owner's tailnet
     sources_cli.register(subparsers)  # the trusted sources facts are looked up in
     sites_cli.register(subparsers)  # the sites vesper opens and searches by name
+    browser_cli.register(subparsers)  # the bridge to the owner's browser (the extension's host)
     jobs_cli.register(subparsers)
     lifecycle_cli.register(subparsers)
     memory_cli.register(subparsers)
