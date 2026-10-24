@@ -111,29 +111,60 @@ def probe_git(project: Path) -> dict:
     Read out of ``.git`` directly. Running ``git`` here would risk a network fetch,
     and this tool never reaches the network.
     """
-    git = project / ".git"
-    if not git.is_dir():
+    folders = _git_folders(project)
+    if folders is None:
         return {"repository": False}
+    own, common = folders
     try:
-        head = (git / "HEAD").read_text(encoding="utf-8").strip()
+        head = (own / "HEAD").read_text(encoding="utf-8").strip()
     except OSError:
         return {"repository": False}
     if not head.startswith("ref: "):
         return {"repository": True, "detached": True}
     ref = head[5:].strip()
-    branch = ref.rpartition("/")[2]
-    local = _git_ref(git, ref)
-    upstream_ref = _upstream_ref(git, branch)
-    remote = _git_ref(git, upstream_ref) if upstream_ref else None
+    # The whole name: "feat/x" is one branch (2026-10-24: the text after the last slash was
+    # taken, so its upstream was never found and a push to a stray branch was suggested).
+    branch = ref.removeprefix("refs/heads/")
+    local = _git_ref(common, ref)
+    upstream = _upstream(common, branch)
+    remote_commit = _git_ref(common, upstream[2]) if upstream else None
     return {
         "repository": True,
         "detached": False,
         "branch": branch,
-        "upstream": upstream_ref.rpartition("/")[2] if upstream_ref else None,
+        "upstream": upstream[1] if upstream else None,
+        "remote": upstream[0] if upstream else None,
         "local_commit": local,
-        "remote_commit": remote,
-        "diverged": bool(local and remote and local != remote),
+        "remote_commit": remote_commit,
+        "diverged": bool(local and remote_commit and local != remote_commit),
     }
+
+
+def _git_folders(project: Path) -> tuple[Path, Path] | None:
+    """The repository's own folder (HEAD) and its common one (refs, packed-refs, config).
+
+    The same folder for an ordinary checkout. In a git worktree ``.git`` is a file,
+    ``gitdir: <the worktree's folder>``, and that folder's ``commondir`` names the shared one
+    (2026-10-24; found 2026-10-07: a worktree was "not a repository")."""
+    git = project / ".git"
+    if git.is_dir():
+        return git, git
+    try:
+        pointer = git.read_text(encoding="utf-8").strip() if git.is_file() else ""
+    except OSError:
+        return None
+    if not pointer.startswith("gitdir:"):
+        return None
+    own = Path(pointer[len("gitdir:") :].strip())
+    own = own if own.is_absolute() else project / own
+    if not (own / "HEAD").is_file():
+        return None
+    try:
+        shared = (own / "commondir").read_text(encoding="utf-8").strip()
+    except OSError:
+        return own, own
+    common = Path(shared) if Path(shared).is_absolute() else own / shared
+    return own, common if common.is_dir() else own
 
 
 def venv_interpreter(project: Path) -> Path:
@@ -281,9 +312,12 @@ def _git_rejected(match: re.Match, project: Path, interpreter: Path) -> tuple:
             f"{branch} and its last-fetched upstream agree here, so the remote moved after the "
             "last fetch. Git refuses a push that would drop those newer commits."
         )
+    remote = state.get("remote") or "origin"
+    upstream = state["upstream"]
+    target = branch if upstream == branch else f"{branch}:{upstream}"
     fixes = [
-        f"git pull --rebase origin {branch}",
-        f"git push origin {branch}",
+        f"git pull --rebase {remote} {upstream}",
+        f"git push {remote} {target}",
         "# never git push --force to a shared branch: it deletes the other commits",
     ]
     return summary, facts, fixes
@@ -552,8 +586,9 @@ def _git_ref(git: Path, ref: str) -> str | None:
     return None
 
 
-def _upstream_ref(git: Path, branch: str) -> str | None:
-    """The branch's upstream, read out of .git/config rather than by running git."""
+def _upstream(git: Path, branch: str) -> tuple[str, str, str] | None:
+    """The branch's upstream as (remote, its branch name there, the remote-tracking ref), read
+    out of .git/config rather than by running git. Names keep their slashes."""
     config = git / "config"
     if not config.is_file():
         return None
@@ -574,7 +609,8 @@ def _upstream_ref(git: Path, branch: str) -> str | None:
             merge = value.strip()
     if not remote or not merge:
         return None
-    return f"refs/remotes/{remote}/{merge.rpartition('/')[2]}"
+    name = merge.removeprefix("refs/heads/")
+    return remote, name, f"refs/remotes/{remote}/{name}"
 
 
 def _git_statement(state: dict, project: Path) -> str:

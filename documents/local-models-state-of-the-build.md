@@ -240,6 +240,9 @@ local "..."`) reach 20 decided comparisons; `vesper eval --local-models` re-meas
   repository" and the git-rejection diagnosis offers nothing. It is why one test and golden
   entry `env-08` fail in this worktree and pass in the main tree. A fix is a capability change
   (follow `gitdir:`, read refs from the common folder), with its own version bump and tests.
+  **Fixed 2026-10-24 (`env.diagnose_error` 1.1.0, branch `sources-and-fixes`)**, together with
+  a second bug found beside it: a branch named `feat/x` was read as `x`, so its upstream was
+  never found and `git push -u origin x` (a stray new branch) was offered.
 
 ## 8. Commands for the next session
 
