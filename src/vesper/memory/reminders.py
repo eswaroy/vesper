@@ -135,14 +135,19 @@ def read_due(text: str, now: datetime | None = None) -> Reading:
     def free(span: tuple[int, int]) -> bool:
         return not any(s < span[1] and span[0] < e for s, e in taken)
 
+    # A day named but not read. Its time is never kept on another day (2026-10-24: "next monday
+    # at 9am" was set for tomorrow at 9:00, the day refused and the time kept).
+    day_refused = False
     for match in _NEXT_WEEKDAY.finditer(text):
         taken.append(match.span())
+        day_refused = True
         found.notes.append(f'"{match.group(0)}" was not set: it can mean this coming '
                            f"{match.group(1).capitalize()} or the one after; say "
                            f'"on {match.group(1).lower()}" or a date')  # fmt: skip
     for match in _NUMERIC_DATE.finditer(text):
         if free(match.span()):
             taken.append(match.span())
+            day_refused = True
             found.notes.append(f'"{match.group(0)}" was not read: write the month, such as '
                                '"12 october"')  # fmt: skip
     for match in _MIDNIGHT.finditer(text):
@@ -169,6 +174,7 @@ def read_due(text: str, now: datetime | None = None) -> Reading:
             date = _date(match, order, today)
             if date is None:
                 found.notes.append(f'"{match.group(0).strip()}" is not a date')
+                day_refused = True
                 continue
             days.append((date, match.span()))
 
@@ -227,6 +233,10 @@ def read_due(text: str, now: datetime | None = None) -> Reading:
                                f'{match.group(1)}pm") or a 24-hour time')  # fmt: skip
 
     distinct_days = sorted({day for day, _ in days})
+    if day_refused and (hour_minute is not None or moment is not None or distinct_days):
+        found.notes.append("the day was not read, so no due time was set")
+        found.spans = []
+        return found
     if len(distinct_days) > 1:
         found.notes.append("two different days are named, so no due time was set")
         found.spans = []
