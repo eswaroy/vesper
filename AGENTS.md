@@ -5,7 +5,7 @@ deterministic tools, OS actions and a tiered model pool, with verification and t
 self-extension loops. Not a chatbot and not an LLM wrapper: models are one of three execution
 backends.
 
-**CLAUDE.md is the full instruction file** (about 170 KB, too large for an agent's project-doc
+**CLAUDE.md is the full instruction file** (about 176 KB, too large for an agent's project-doc
 limit), and `documents/` holds every decision and running handover. This file is what every agent
 must hold; before changing a subsystem, read its paragraph in CLAUDE.md, its skill in
 `.claude/skills/` and its handover in `documents/`. The same skills are mirrored for Codex by
@@ -70,6 +70,8 @@ must hold; before changing a subsystem, read its paragraph in CLAUDE.md, its ski
 
 The registry is `.claude/stack.yaml`; `documents/skill-stack.md` says what each item is and why, and `.venv/Scripts/python.exe .claude/stack.py check` holds every file to it. **Vesper's own rules come first**: no third-party skill overrides CLAUDE.md or `vesper-guardrails` (packages only into `.venv` or `tools/`, models and data only through vesper's pinned, checked paths, a measured number before any claim).
 
+**Invoke the matching skill before acting, not after** (Claude Code: the Skill tool; Codex: the same SKILL.md under `.agents/skills`): `test-driven-development` before writing implementation code, `systematic-debugging` before proposing a fix for a bug or a failing test, `verification-before-completion` before saying work is done, fixed or passing, and the research, fine-tuning or paper skill below whenever the task is its topic.
+
 | Task | Use |
 |---|---|
 | Any vesper work | `vesper-guardrails`, then the routing table in `.claude/skills/README.md` |
@@ -79,11 +81,11 @@ The registry is `.claude/stack.yaml`; `documents/skill-stack.md` says what each 
 | Before saying done, fixed or passing | `verification-before-completion`, plus what the change needs here (golden set, parity check, the page's browser checks) |
 | Review | the built-in `/code-review` and `/security-review` |
 | A web page | `frontend-design` (vesper's page follows `documents/ui-frontend-decision.md` first); browser automation only through Playwright MCP (`mcp__playwright__*`: the installed Chrome, headless, an in-memory profile) |
-| Fine-tuning and post-training | `unsloth`, `peft-fine-tuning`, `fine-tuning-with-trl`, `grpo-rl-training`; vesper's own models: `ml-training`; GPU runs on Kaggle through vesper |
+| Fine-tuning or post-training any model | first the library's skill: `unsloth`, `peft-fine-tuning`, `fine-tuning-with-trl`, `grpo-rl-training`; `ml-training` adds vesper's own rules only when the model is part of vesper; GPU runs on Kaggle through vesper |
 | Evaluating models; datasets | `evaluating-llms-harness`; `huggingface-datasets` |
-| Research | `brainstorming-research-ideas`, `creative-thinking-for-research`, the emerging-technique and interpretability skills, `autoresearch`; papers: `ml-paper-writing`, `academic-plotting` (its diagrams call Gemini with a key from the environment: NORMAL content only, never vesper's vaulted key) |
+| Research | ideas: `brainstorming-research-ideas`, `creative-thinking-for-research`; techniques: `model-merging`, `knowledge-distillation`, `long-context`, `model-pruning`, `moe-training`, `speculative-decoding`; interpretability: `transformer-lens-interpretability`, `sparse-autoencoder-training`, `nnsight-remote-interpretability`, `pyvene-interventions`; experiment loops: `autoresearch`; papers: `ml-paper-writing`, `academic-plotting` (its diagrams call Gemini with a key from the environment: NORMAL content only, never vesper's vaulted key) |
 | arXiv, Hugging Face and GitHub reads | the `vesper` MCP server (`mcp__vesper__*`); pull requests through GitHub's REST API (there is no `gh` here) |
 | A new skill | `skill-creator`; a third-party one only through `.claude/stack.py` (a pinned commit, reviewed, licensed) |
 
-Hooks: a shell command naming the owner's private paths, or staging files wholesale, is refused; ruff reports after every Python edit; skill and MCP use is logged as names only (`.claude/stack.py usage`). Whichever model answers in vesper, it is given the same memory (`tests/test_memory_across_models.py`). Codex reads `AGENTS.md` and, after `.claude/stack.py codex-sync`, the same skills.
+Hooks (Claude Code's): a Bash or PowerShell command that names the owner's private paths, searches or globs the whole tree, or stages files wholesale is refused; ruff reports after every Python edit; skill and MCP use is logged as names only (`.claude/stack.py usage`). Codex has none of these hooks, slash commands or MCP servers unless configured in its own settings: there the same rules are the agent's own to keep, and a review is of the diff by hand. Whichever model answers in vesper, it is given the same memory (`tests/test_memory_across_models.py`). Codex reads `AGENTS.md` and, after `.claude/stack.py codex-sync`, the same skills.
 <!-- skill-stack:end -->
