@@ -125,6 +125,34 @@ def test_anything_else_is_refused_with_its_reason(switched_on, headers, why):
     assert status == 403 and why in words
 
 
+def link(**extra):
+    """What a phone's browser sends when the owner taps a link to the page in another app or
+    site: a top-level navigation, marked cross-site, with no Origin (found live, 2026-10-19)."""
+    given = {"origin": None, "sec_fetch_site": "cross-site", "sec_fetch_mode": "navigate",
+             "sec_fetch_dest": "document"}  # fmt: skip
+    return tailnet(**(given | extra))
+
+
+@pytest.mark.parametrize("site", ["cross-site", "same-site"])
+def test_the_page_opens_from_a_link_on_the_phone(switched_on, site):
+    assert remote.refusal("/", link() | {"sec-fetch-site": site}, remote.Pairing(),
+                          switched_on) is None  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("path", "headers"),
+    [("/api/state", link()),  # only the page itself, never a call
+     ("/api/remote/pair", link()),
+     ("/", link(sec_fetch_dest="iframe")),  # framed by another site
+     ("/", link(sec_fetch_mode="no-cors")),  # loaded as a resource, not opened
+     ("/", link(sec_fetch_mode=None)),
+     ("/", link(origin="https://evil.example")),  # a form posted from another site
+     ("/", link(tailscale_user_login="someone@example.com"))],
+)  # fmt: skip
+def test_a_link_opens_only_the_page_itself(switched_on, path, headers):
+    assert remote.refusal(path, headers, remote.Pairing(), switched_on)[0] in (401, 403)
+
+
 @pytest.mark.parametrize("path", ["/api/launch", "/api/voice/start", "/api/voice/audio",
                                   "/api/voice/wake", "/api/remote/code", "/api/remote/status",
                                   "/api/remote/forget"])  # fmt: skip
@@ -270,6 +298,15 @@ def test_remote_access_off_refuses_the_tailnet_name(served):
     app, server, _ = served
     status, body = _call(server, "GET", "/", headers=_phone())
     assert status == 403 and "127.0.0.1" in body["error"]
+
+
+def test_a_link_tapped_on_the_phone_opens_the_page_and_nothing_else(served):
+    app, server, _ = served
+    remote.turn_on(HOST, LOGIN)
+    tapped = {key.title(): value for key, value in link().items() if value is not None}
+    status, page = _call(server, "GET", "/", headers=tapped)
+    assert status == 200 and b"<html" in page.lower()
+    assert _call(server, "GET", "/api/state", headers=tapped)[0] == 403
 
 
 def test_a_phone_pairs_on_the_laptops_code_and_then_asks(served):

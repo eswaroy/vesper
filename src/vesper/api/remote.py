@@ -217,7 +217,11 @@ def refusal(
     if origin is not None and origin != settings.origin:
         return 403, "a request from another site is refused"
     site = headers.get("sec-fetch-site")
-    if site is not None and site not in ("same-origin", "none"):
+    if (
+        site is not None
+        and site not in ("same-origin", "none")
+        and not opened_from_a_link(path, headers)
+    ):
         return 403, "a request from another site is refused"
     if any(path == p or (p.endswith("/") and path.startswith(p)) for p in LAPTOP_ONLY):
         return 403, "that is done on the laptop"
@@ -228,6 +232,20 @@ def refusal(
     if not pairing.valid(headers.get(TOKEN_HEADER, ""), settings.since, now=now):
         return 401, "pair this phone again: a code from the laptop's page (:phone)"
     return None
+
+
+def opened_from_a_link(path: str, headers: dict[str, str]) -> bool:
+    """The owner tapped a link to the page in another app or site (found live, 2026-10-19: the
+    phone's browser marks that navigation cross-site, and the page was refused). Only the page
+    itself, opened whole in the tab (never framed, never fetched), and with no Origin: a form
+    another site posts carries one. What the page then asks for is same-origin and needs the
+    phone's token, so a link opens a page that can do nothing until the phone is paired."""
+    return (
+        not path.startswith("/api/")
+        and headers.get("origin") is None
+        and headers.get("sec-fetch-mode") == "navigate"
+        and headers.get("sec-fetch-dest") == "document"
+    )
 
 
 # ------------------------------------------------------------------ pairing
