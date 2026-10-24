@@ -297,7 +297,14 @@
 # itself and a chemistry question without a source named are models'), and neg-309 (the owner's
 # notes are never reindexed or looked up in public: corpus.reindex 1.3.0). Fresh wording, none a
 # spec's example. Not like-for-like with 55.
-version: 56
+# Version 57 (2026-10-24, branch task-runner): stage 1 of the task runner, direct routes (the
+# owner's request: "search for X" or "go to github" without spelling out every step; decisions
+# delegated). Sites by name (browser.open_url 1.1.0, core/sites.py), a site's own search and a
+# plain "search for X" (browser.search 1.1.0), the first result opened (browser.open_result),
+# Windows settings pages (settings.open), an app's own search (app.search) and the system's
+# switches (system.control): tsk-01..15, neg-310..313. neg-253 ("switch to dark mode") flipped to
+# system.control, its project boundary kept by neg-310. Fresh wording. Not like-for-like with 56.
+version: 57
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -406,6 +413,10 @@ capabilities_at_time_of_writing:
   - tasks.sync_google  # added in version 51
   - factory.proposals  # added in version 52
   - reference.lookup  # added in version 56
+  - browser.open_result  # added in version 57
+  - settings.open  # added in version 57
+  - app.search  # added in version 57
+  - system.control  # added in version 57
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -3679,9 +3690,12 @@ Hire two engineers.
 
   - id: neg-253
     request: "switch to dark mode"
-    expect: {verdict: no_capability, route: wish}
+    expect: {verdict: dispatch, capability: system.control}
     provenance: engineer-features
-    note: "Switching needs the word project."
+    note: >-
+      Flipped in version 57 (2026-10-24, the owner's delegated decision): system.control switches
+      Windows to dark mode. Never project.switch (switching needs the word project): neg-310 keeps
+      that boundary.
 
   - id: fsp-01
     request: "grep my project for print statements"
@@ -4419,3 +4433,102 @@ Hire two engineers.
     note: >-
       Never corpus.reindex (it dispatched there at 0.815 before corpus.reindex 1.3.0's anti-trigger on
       search words), and never a public lookup of the owner's own notes (core/referencewords).
+
+  - id: tsk-01
+    request: "search for the james webb telescope"
+    expect: {verdict: dispatch, capability: browser.search}
+    provenance: owner-decision
+
+  - id: tsk-02
+    request: "search amazon for a mechanical keyboard"
+    expect: {verdict: dispatch, capability: browser.search}
+    provenance: owner-decision
+
+  - id: tsk-03
+    request: "look up list comprehensions on stack overflow"
+    expect: {verdict: dispatch, capability: browser.search}
+    provenance: owner-decision
+
+  - id: tsk-04
+    request: "go to hugging face"
+    expect: {verdict: dispatch, capability: browser.open_url}
+    provenance: owner-decision
+
+  - id: tsk-05
+    request: "take me to my linkedin messages"
+    expect: {verdict: dispatch, capability: browser.open_url}
+    provenance: owner-decision
+
+  - id: tsk-06
+    request: "open the netflix website"
+    expect: {verdict: dispatch, capability: browser.open_url}
+    provenance: owner-decision
+
+  - id: tsk-07
+    request: "search rust ownership and open the first link"
+    expect: {verdict: dispatch, capability: browser.open_result}
+    provenance: owner-decision
+
+  - id: tsk-08
+    request: "open the top result for numpy broadcasting"
+    expect: {verdict: dispatch, capability: browser.open_result}
+    provenance: owner-decision
+
+  - id: tsk-09
+    request: "open the bluetooth settings page"
+    expect: {verdict: dispatch, capability: settings.open}
+    provenance: owner-decision
+
+  - id: tsk-10
+    request: "show me the night light settings"
+    expect: {verdict: dispatch, capability: settings.open}
+    provenance: owner-decision
+
+  - id: tsk-11
+    request: "search spotify for jazz piano"
+    expect: {verdict: dispatch, capability: app.search}
+    provenance: owner-decision
+
+  - id: tsk-12
+    request: "turn the wifi off"
+    expect: {verdict: dispatch, capability: system.control}
+    provenance: owner-decision
+
+  - id: tsk-13
+    request: "set the volume to 25 percent"
+    expect: {verdict: dispatch, capability: system.control}
+    provenance: owner-decision
+
+  - id: tsk-14
+    request: "make the screen brighter"
+    expect: {verdict: dispatch, capability: system.control}
+    provenance: owner-decision
+
+  - id: tsk-15
+    request: "skip this track"
+    expect: {verdict: dispatch, capability: system.control}
+    provenance: owner-decision
+
+  - id: neg-310
+    request: "switch to the beta channel"
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-decision
+    note: "Switching needs the word project (project.switch); nothing else switches channels."
+
+  - id: neg-311
+    request: "how can I change my screen resolution"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: "A how-to asks for words: no settings page opens."
+
+  - id: neg-312
+    request: "why does my bluetooth keep disconnecting"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: "A question about Bluetooth never turns it on or off."
+
+  - id: neg-313
+    request: "turn on the lights in the kitchen"
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-decision
+    note: "Lights are not a switch vesper sets."

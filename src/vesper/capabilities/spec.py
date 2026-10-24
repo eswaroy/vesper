@@ -148,7 +148,15 @@ SCHEMA_SOURCES = frozenset(
         "trigger_words_in_request",  # triggers.list: the words say trigger or automation
         "reminder_words_in_request",  # reminders.list: the words say reminder, task or to-do
         # browser.* (2026-10-16, core/browserwords.py)
-        "site_in_request",  # browser.open_url: an address written out, or a domain after "open"
+        "site_in_request",  # browser.open_url: an address written out, or a site by name
+        "result_query_in_request",  # browser.open_result: words whose first result opens
+        "settings_page_in_request",  # settings.open: a Windows settings page by name
+        "app_search_in_request",  # app.search: Spotify's or the Store's own search
+        "app_search_query_in_request",  # its words
+        "app_search_play_in_request",  # "play X on spotify": play is the next step
+        "system_control_in_request",  # system.control: Bluetooth, Wi-Fi, volume, ...
+        "system_action_in_request",  # on, off, up, down, set, mute, play_pause, ...
+        "system_level_in_request",  # a level 0-100, else -1
         "browser_query_in_request",  # browser.search: words asked for in the browser or YouTube
         "search_engine_in_request",  # google unless the words say bing, duckduckgo or youtube
         "browser_in_request",  # "in chrome", "in edge"; else the owner's default browser
@@ -290,7 +298,11 @@ NEEDS_SOURCES = frozenset(
         "factory_in_request",  # factory.proposals: never advice on tools or a request for code
         "trigger_words_in_request",  # triggers.list: never a list that is not of triggers
         "reminder_words_in_request",  # reminders.list: never "list the steps" (2026-10-16)
-        "site_in_request",  # browser.open_url: never an address the words did not write
+        "site_in_request",  # browser.open_url: an address written, or a reviewed site name
+        "result_query_in_request",  # browser.open_result: "... and open the first result"
+        "settings_page_in_request",  # settings.open: only a settings page named
+        "app_search_in_request",  # app.search: only an app's own search
+        "system_control_in_request",  # system.control: a switch and what to do
         "browser_query_in_request",  # browser.search: never "search the web for" (web.search)
         "page_in_request",  # browser.read_page: never "read page 3" or an address to fetch
         "page_summary_in_request",  # browser.summarize: never a file, an address or pasted text

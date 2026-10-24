@@ -43,6 +43,19 @@ def reproducible_model_choices(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_sites_or_bookmarks(monkeypatch, tmp_path):
+    """Sites by name (core/sites.py): a test writes its switch in a scratch folder and never
+    reads the owner's real browser bookmarks (found 2026-10-24: a test had written the owner's
+    data/sites/settings.json). A test that wants bookmarks passes its own files."""
+    from vesper.core import sites
+
+    folder = tmp_path / "sites-home"
+    monkeypatch.setattr(sites, "default_dir", lambda: folder)
+    monkeypatch.setattr(sites, "bookmark_files", lambda local_appdata=None: [])
+    monkeypatch.setattr(sites, "_BOOKMARK_CACHE", {"stamp": None, "names": {}})
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_sources(monkeypatch, tmp_path):
     """The owner's trusted-sources switches and the public tables kept in data/sources/: a test
     reads and writes a scratch folder (core/sources.py)."""

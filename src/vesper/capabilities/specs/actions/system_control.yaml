@@ -1,0 +1,90 @@
+# system.control — Windows' own switches, set by words (2026-10-24, stage 1 of the task runner;
+# documents/task-runner.md): Bluetooth and Wi-Fi on or off, the volume (a level, up, down, mute),
+# the screen's brightness, play/pause/next/previous/stop, dark or light mode. Tier 1, each one
+# Windows API (capabilities/actions/system.py): the radio API, Core Audio, WMI, the media keys,
+# the theme's registry values; nothing is clicked. The plan reads the current state (the gate
+# shows "turn Bluetooth on (off now)"; one already so is said, not done), and the state is read
+# again once applied (setting_took_effect). Not journalled: the gate says to say the opposite.
+id: system.control
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Turn Bluetooth or Wi-Fi on or off, set the volume or the screen brightness, play or pause music, or switch dark mode
+  mood: instruction
+  needs: [setting]
+  examples:
+    - turn on bluetooth
+    - turn off the wifi
+    - set the volume to 30%
+    - turn up the volume
+    - mute the sound
+    - set brightness to 60%
+    - dim the screen
+    - pause the music
+    - next song
+    - use the dark theme
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:(?:turn|switch)\s+(?:on|off)\s+(?:the\s+|my\s+)?(?:blue\s*tooth|wi[\s-]?fi|wireless|dark\s+(?:mode|theme)|light\s+(?:mode|theme))|(?:turn|switch|put)\s+(?:the\s+|my\s+)?(?:blue\s*tooth|wi[\s-]?fi|wireless)\s+(?:on|off)|(?:enable|disable)\s+(?:the\s+|my\s+)?(?:blue\s*tooth|wi[\s-]?fi|dark\s+(?:mode|theme))|(?:set|change|put|make)\s+(?:the\s+)?(?:volume|sound|brightness|screen\s+brightness)\s+(?:to|at)\s+\d{1,3}|(?:turn|crank)\s+(?:up|down)\s+the\s+volume|turn\s+the\s+volume\s+(?:up|down)|(?:mute|unmute)(?:\s+(?:the\s+)?(?:volume|sound|audio|speakers?))?|(?:pause|resume|stop)\s+(?:the\s+)?(?:music|song|track|video|playback|media)|(?:next|previous)\s+(?:song|track)|skip\s+(?:this|the)\s+(?:song|track)|switch\s+to\s+(?:dark|light)\s+(?:mode|theme))\s*[.!?]*\s*$'
+  anti_examples:
+    - how do I turn on bluetooth
+    - why is my wifi so slow
+    - open bluetooth settings
+    - play lofi beats on spotify
+    - mute the meeting notifications in teams
+    - turn on the lights
+
+input_schema:
+  type: object
+  required: [setting, action]
+  properties:
+    setting:
+      type: string
+      enum: [bluetooth, wifi, volume, brightness, media, theme]
+      source: system_control_in_request
+    action:
+      type: string
+      enum: [on, off, up, down, set, mute, unmute, play_pause, next, previous, stop, dark, light]
+      source: system_action_in_request
+    level:
+      type: integer
+      source: system_level_in_request  # 0-100 for "set"; -1 otherwise
+      default: -1
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    changed: {type: array, display: hidden}
+    said: {type: string, display: paragraph}
+    skipped: {type: array, display: skipped}
+
+preconditions: []
+
+side_effects: APP_STATE  # a Windows setting changes; nothing on disk of the person's
+reversible: false        # not journalled: the opposite words put it back, and the gate says so
+confirmation: CONFIRM
+requires_network: false
+requires_secrets: []
+max_sensitivity: CRITICAL  # nothing leaves the machine
+
+# Measured 2026-10-24 on AC, reading the real state (the plan): Bluetooth 634 ms, Wi-Fi 419 ms
+# (one PowerShell start each), the volume 103 ms, the brightness 506 ms, the theme under 1 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 450
+  latency_ms_p95: 1300
+  runs_local: true
+
+verifier:
+  - setting_took_effect
+
+smoke_test:
+  skip: planning reads this machine's radios, speakers and screen; tests cover it with a stand-in backend
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.system:control
+  sandbox: false
+  timeout_s: 30

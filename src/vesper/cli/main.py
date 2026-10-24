@@ -46,6 +46,7 @@ from vesper.cli import request as request_cli
 from vesper.cli import research as research_cli
 from vesper.cli import secrets as secrets_cli
 from vesper.cli import shell as shell_cli
+from vesper.cli import sites as sites_cli
 from vesper.cli import sources as sources_cli
 from vesper.cli import store as store_cli
 from vesper.cli import trace as trace_cli
@@ -98,6 +99,7 @@ def build_parser() -> argparse.ArgumentParser:
     factory_cli.register(subparsers)  # vesper writes its own tools; the owner approves each
     remote_cli.register(subparsers)  # the page from the paired phone, over the owner's tailnet
     sources_cli.register(subparsers)  # the trusted sources facts are looked up in
+    sites_cli.register(subparsers)  # the sites vesper opens and searches by name
     jobs_cli.register(subparsers)
     lifecycle_cli.register(subparsers)
     memory_cli.register(subparsers)

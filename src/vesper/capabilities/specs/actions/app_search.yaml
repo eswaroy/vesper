@@ -1,0 +1,80 @@
+# app.search — an app's own search, opened from its registered link (2026-10-24, stage 1 of the
+# task runner; documents/task-runner.md): "search spotify for lofi", "play lofi beats on
+# spotify" (Spotify's search opens; pressing play is the next step, the task runner's or the
+# person's), "search the microsoft store for vlc". Tier 1: the shell's handler for spotify: or
+# ms-windows-store:, refused when the app has not registered its link. The words go to the app's
+# own service: only words the egress gate rates NORMAL.
+id: app.search
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Open an app's own search, such as Spotify's or the Microsoft Store's, for some words
+  mood: instruction
+  needs: [app]
+  examples:
+    - search spotify for lofi
+    - play lofi beats on spotify
+    - search the microsoft store for vlc
+    - find a podcast about history on spotify
+    - look up whatsapp in the microsoft store
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:(?:search|look\s+up|find)\s+(?:on\s+|in\s+)?(?:the\s+)?(?:spotify|microsoft\s+store|windows\s+store|ms\s+store)\s+for\s+\S|(?:search(?:\s+for)?|look\s+up|find|look\s+for)\s+.+\s+(?:on|in)\s+(?:the\s+)?(?:spotify|microsoft\s+store|windows\s+store|ms\s+store)(?:\s+app)?\s*[.!?]*\s*$|(?:play|put\s+on)\s+.+\s+(?:on|in|from)\s+spotify\s*[.!?]*\s*$)'
+  anti_examples:
+    - open spotify
+    - what is spotify premium
+    - search the web for spotify alternatives
+    - install vlc
+
+input_schema:
+  type: object
+  required: [app, query]
+  properties:
+    app:
+      type: string
+      enum: [spotify, microsoft store]
+      source: app_search_in_request
+    query:
+      type: string
+      source: app_search_query_in_request
+    play:
+      type: boolean
+      source: app_search_play_in_request
+      default: false
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    opened: {type: array, display: opened}
+    skipped: {type: array, display: skipped}
+
+preconditions: []
+
+side_effects: APP_STATE  # the app opens on its search; nothing on disk changes
+reversible: false
+confirmation: CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.system:app_search_egress
+requires_secrets: []
+max_sensitivity: NORMAL  # the words go to the app's own service
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1  # measured 0.50 / 0.69 ms (battery, n=40): one registry read
+  latency_ms_p95: 1
+  runs_local: true
+
+verifier:
+  - every_planned_change_applied
+  - app_link_opened_as_asked
+
+smoke_test:
+  skip: planning reads whether the app has registered its link on this machine; tests cover it with a stand-in
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.system:search_app
+  sandbox: false
+  timeout_s: 30
