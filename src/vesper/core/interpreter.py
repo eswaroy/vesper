@@ -172,6 +172,8 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("research.",), "following new papers and releases"),
     (("project.",), "your projects: their decisions, standups and write-ups"),
     (("gh.", "hf.", "web."), "GitHub, Hugging Face and the web"),
+    # 2026-10-24: the trusted sources (core/sources.py), looked up by name or answering facts
+    (("reference.",), "looking facts up in trusted sources (Wikipedia, NIST, PubChem and more)"),
     (("browser.",), "your web browser (opening a page asks first; summaries stay here)"),
     (("kaggle.",), "training runs on Kaggle (starting one asks first)"),
     (("mcp.",), "the MCP servers you register (a call always asks first)"),
