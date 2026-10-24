@@ -1881,9 +1881,11 @@ def _conversation_context(
     (``memory/conversation_memory.py``, 2026-10-16); None when there is none to give.
 
     Only words that already went to a hosted model go to one again; when only the local model
-    can answer (a request above NORMAL, which the gate keeps from every hosted model, or a
-    ladder with no hosted rung: offline, a local pick), every turn's words may be used. A memory
-    problem never stops an answer: it is recorded and the answer is given without it."""
+    can answer (no hosted rung may receive the request: above every hosted ceiling, offline, a
+    local pick), every turn's words may be used. Decided from the rungs' own ceilings, never
+    from the level alone (2026-10-24: a paid provider allowed HIGH content must not be sent
+    turns only this machine saw). A memory problem never stops an answer: it is recorded and
+    the answer is given without it."""
     from vesper.memory import conversation_memory as memory
 
     if entry_point not in memory.FAMILIES:
@@ -1895,8 +1897,10 @@ def _conversation_context(
             return None
         if writer is not None:
             writer.flush(timeout=2.0)  # the turn just before this one may still be queued
-        local = sensitivity.level.value != "NORMAL" or all(
-            config.tier is Tier.LOCAL for config in (answerer.providers or ())
+        local = all(
+            config.tier is Tier.LOCAL
+            for config in (answerer.providers or ())
+            if not exceeds(sensitivity.level, config.max_sensitivity)
         )
         context = memory.assemble(
             store._conn(), entry_point=entry_point, now=now, vector=vector,  # noqa: SLF001 - read
