@@ -1,0 +1,75 @@
+# settings.open — a Windows settings page, opened by its name (2026-10-24, stage 1 of the task
+# runner; documents/task-runner.md). "open bluetooth settings", "take me to windows update",
+# "open settings". Tier 1: the shell's own handler for the page's ms-settings: link
+# (capabilities/actions/system.py); nothing is clicked. Only a page in core/systemwords.SETTINGS.
+id: settings.open
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Open a Windows settings page such as Bluetooth, display, sound or Windows Update
+  # No mood: "show me the night light settings" reads as asking for words, and settings_page
+  # already needs a verb that opens and a page Windows has ("how do I change ..." never is one).
+  needs: [uri]
+  examples:
+    - open bluetooth settings
+    - show me the display settings
+    - take me to windows update
+    - open the sound settings
+    - open settings
+    - go to wifi settings
+    - open notification settings
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:open(?:\s+up)?|show(?:\s+me)?|go\s+to|take\s+me\s+to|pull\s+up|bring\s+up|launch)\s+(?:the\s+|my\s+)?(?:windows\s+)?(?:[a-z][a-z \-&]*?\s+)?settings?(?:\s+(?:page|app|panel))?(?:\s+(?:for|on)\s+[a-z][a-z \-&]*)?\s*[.!?]*\s*$'
+  anti_examples:
+    - how do I change the display settings
+    - what are the best settings for gaming
+    - change the settings in this document
+    - open settings.json
+    - turn on bluetooth
+
+input_schema:
+  type: object
+  required: [uri]
+  properties:
+    uri:
+      type: string
+      source: settings_page_in_request  # a page core/systemwords.SETTINGS names
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    opened: {type: array, display: opened}
+    skipped: {type: array, display: skipped}
+
+preconditions: []
+
+side_effects: APP_STATE  # the Settings window opens; nothing on disk changes
+reversible: false        # vesper cannot close it: the gate says so
+confirmation: CONFIRM    # APP_STATE may never be AUTO
+requires_network: false
+requires_secrets: []
+max_sensitivity: CRITICAL  # nothing leaves the machine
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1  # measured 0.02 ms (battery, n=40); the window opening is the shell's
+  latency_ms_p95: 1
+  runs_local: true
+
+verifier:
+  - every_planned_change_applied
+  - app_link_opened_as_asked
+
+smoke_test:
+  params: {uri: "ms-settings:bluetooth"}
+  plan_only: true
+  expect: {planned: 1}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.system:open_settings
+  sandbox: false
+  timeout_s: 30

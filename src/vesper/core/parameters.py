@@ -199,10 +199,19 @@ def named_in_request(
         return bool(_trigger_candidates(text))
     if source in _ASKED_READERS:  # the views (models, briefing, wish list, triggers): asked for
         return _ASKED_READERS[source](text) is not None
-    if source == "site_in_request":  # browser.open_url: an address the words open
+    if source == "site_in_request":  # browser.open_url: an address or a named site to open
+        from vesper.core import browserwords, sites
+
+        try:
+            return browserwords.site(text) is not None
+        except sites.Ambiguous:
+            return True  # a site is asked for; which one is the question (_browser_value)
+    if source in SYSTEM_SOURCES:  # settings.open, app.search, system.control (2026-10-24)
+        return _system_value(source, "", text)[0] is not None
+    if source == "result_query_in_request":  # browser.open_result: the first result for words
         from vesper.core import browserwords
 
-        return browserwords.site(text) is not None
+        return browserwords.first_result(text) is not None
     if source == "coding_task_in_request":  # code.delegate: work for a named coding agent
         from vesper.core import agentwords
 
@@ -339,6 +348,8 @@ def _value_for(
         found = _ASKED_READERS[source](text)
         return found, (f"{name}: {found!r}" if found else ""), ""
 
+    if source in SYSTEM_SOURCES:
+        return _system_value(source, name, text)
     if source in BROWSER_SOURCES:
         return _browser_value(source, name, text)
 
@@ -1109,21 +1120,62 @@ def _kaggle_quota_asked(text: str) -> str | None:
     return kagglewords.quota_asked(text)
 
 
+# ------------------------------------------------ Windows itself (2026-10-24, core/systemwords.py)
+SYSTEM_SOURCES = frozenset({
+    "settings_page_in_request", "app_search_in_request", "app_search_query_in_request",
+    "app_search_play_in_request", "system_control_in_request", "system_action_in_request",
+    "system_level_in_request",
+})  # fmt: skip
+
+
+def _system_value(source: str, name: str, text: str) -> tuple[Any, str, str]:
+    from vesper.core import systemwords
+
+    if source == "settings_page_in_request":
+        page = systemwords.settings_page(text)
+        if page is None:
+            return None, "", f"the request names no settings page to open ({name})"
+        return page.uri, f"{name}: {page.uri}", ""
+    if source.startswith("app_search"):
+        found = systemwords.app_search(text)
+        if found is None:
+            return None, "", f"the request names no app's search ({name})"
+        value = {"app_search_in_request": found.app, "app_search_query_in_request": found.query,
+                 "app_search_play_in_request": found.play}[source]  # fmt: skip
+        return value, f"{name}: {value!r}", ""
+    found = systemwords.control(text)
+    if found is None:
+        return None, "", f"the request names no setting to change, or not what to do ({name})"
+    level = found.level if found.level is not None else -1
+    value = {"system_control_in_request": found.kind, "system_action_in_request": found.value,
+             "system_level_in_request": level}[source]  # fmt: skip
+    return value, f"{name}: {value!r}", ""
+
+
 # ------------------------------------------------ the browser (2026-10-16, core/browserwords.py)
 BROWSER_SOURCES = frozenset({
     "site_in_request", "browser_query_in_request", "search_engine_in_request",
-    "browser_in_request",
+    "browser_in_request", "result_query_in_request",
 })  # fmt: skip
 
 
 def _browser_value(source: str, name: str, text: str) -> tuple[Any, str, str]:
-    from vesper.core import browserwords
+    from vesper.core import browserwords, sites
 
     if source == "site_in_request":
-        address = browserwords.site(text)
+        try:
+            address = browserwords.site(text)
+        except sites.Ambiguous as two:
+            options = " or ".join(f"{p.label} ({p.address})" for p in two.places[:3])
+            return None, "", f"{AMBIGUOUS} site called {two.name!r}: {options}; say which address"
         if address is None:
             return None, "", f"the request writes no web address to open ({name})"
         return address, f"{name}: {address}", ""
+    if source == "result_query_in_request":
+        query = browserwords.first_result(text)
+        if query is None:
+            return None, "", f"the request does not say what to search for ({name})"
+        return query, f"{name}: {query!r}", ""
     if source == "browser_in_request":
         which = browserwords.browser(text)
         return which, f"{name}: {which}", ""

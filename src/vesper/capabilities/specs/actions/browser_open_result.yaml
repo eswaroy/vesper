@@ -1,0 +1,80 @@
+# browser.open_result — the first web result for some words, opened in the browser (2026-10-24,
+# stage 1 of the task runner; documents/task-runner.md). "search claude ai and open the first
+# link" took four spoken steps before. Tier 1, no clicking: the web search (web.search's own call:
+# the words through the egress gate at NORMAL, the key from the vault) finds the first result,
+# the gate shows that exact address, and the shell opens it. The search is not asked again when
+# the confirmed plan is applied (its ranking may have changed since the yes).
+# Handler: capabilities/actions/browser.py (OpenResultAction).
+id: browser.open_result
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Search for something and open the first result in my browser
+  mood: instruction
+  # Offered only when the words ask for the first result of a search (result_query_in_request).
+  needs: [query]
+  examples:
+    - search claude ai and open the first link
+    - open the top result for rust lifetimes
+    - google pytorch install and open the first result
+    - go to the first result for fastapi tutorial
+    - look up the eiffel tower and open the top link in chrome
+  triggers:
+    - regex: '(?i)\b(?:open|click|go\s+to|visit|take\s+me\s+to)\s+(?:on\s+)?(?:the\s+)?(?:first|top|1st)\s+(?:search\s+)?(?:result|link|hit|one|website|site|page)\b'
+  anti_examples:
+    - search the web for rust lifetimes
+    - search for claude ai
+    - open github.com
+    - what is the first result of a google search
+    - download the first paper on arxiv about diffusion models
+
+input_schema:
+  type: object
+  required: [query]
+  properties:
+    query:
+      type: string
+      source: result_query_in_request  # the words before "and open the first result", or after "for"
+    browser:
+      type: string
+      enum: [default, chrome, edge, firefox, brave, opera]
+      source: browser_in_request
+      default: default
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    opened: {type: array, display: opened}
+    skipped: {type: array, display: skipped}
+
+preconditions: []  # the plan searches, checks the address and the browser, and says why
+
+side_effects: APP_STATE  # a browser window opens; nothing on disk changes
+reversible: false        # vesper cannot close it: the gate says so instead of offering undo
+confirmation: CONFIRM    # APP_STATE may never be AUTO; the gate shows the address found
+requires_network: true
+egress: vesper.capabilities.actions.browser:open_result_egress
+requires_secrets: [tavily_api_key]
+max_sensitivity: NORMAL  # the words go to the web search service
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2200  # web.search live p50 2,143 ms + this handler 0.46 ms (battery)
+  latency_ms_p95: 3500  # web.search slowest of 10: 3,409 ms; this handler p95 0.75 ms
+  runs_local: false
+
+verifier:
+  - every_planned_change_applied
+  - first_result_opened
+
+smoke_test:
+  skip: planning it asks the live web search, which the smoke test may not reach; tests cover it with a recorded search
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.browser:open_result
+  sandbox: false
+  timeout_s: 30
