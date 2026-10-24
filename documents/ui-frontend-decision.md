@@ -586,7 +586,7 @@ exactly that:
 | Lock | What it refuses |
 |---|---|
 | The switch (`data/remote/settings.json`, written by `vesper remote on`, typed only) | everything addressed to the tailnet name while it is off; a file this code did not write |
-| The name | any `Host` but the tailnet name the owner gave (`*.ts.net` only); any `Origin` but `https://` that name; any other `Sec-Fetch-Site` |
+| The name | any `Host` but the tailnet name the owner gave (`*.ts.net` only); any `Origin` but `https://` that name; any other `Sec-Fetch-Site`, except the page itself opened from a link (2026-10-24, `remote.opened_from_a_link`: the owner found tapping a link to the page on the phone refused, because the browser marks that navigation cross-site; only a whole-tab navigation to a non-`/api/` path with no `Origin` passes, never a framed or fetched load, a posted form or any call, and the page it opens can do nothing until the phone is paired) |
 | HTTPS | anything without `X-Forwarded-Proto: https` |
 | Who | anything without the owner's own `Tailscale-User-Login`: another tailnet user, a tagged device, **the public internet through Funnel** (refused by name) |
 | The phone's token | a token from a pairing: a code shown on the laptop's page (`:phone`), 8 characters from 30 that cannot be misread, typed within two minutes, five wrong tries and it is void, one use; the token lapses after eight idle hours, when `vesper ui` stops, when the laptop unpairs phones, and when remote access is switched off or on again. **An already open page is cut off too**: a phone's event stream checks its token at every event and ping (at most 15 s), without counting that as use (found reviewing the first build: it was checked only when the stream opened) |

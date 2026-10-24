@@ -1,0 +1,98 @@
+# reference.lookup — what the trusted sources say about a topic, each with its link
+# (2026-10-24, the owner's request to link vesper to the most accurate websites in every field;
+# documents/trusted-sources.md). The registry is core/sources.py; the clients are
+# capabilities/tools/reference.py. No model: the sources' own words, listed.
+#
+# Offered only when the words ask a reference by name (intent.needs, core/referencewords.py):
+# a trusted source named ("what does wikipedia say about X", "check nist for X"), a dictionary
+# asked for a word ("define the word X"), or the sources as such ("look X up in an
+# encyclopedia"). A plain question goes to a model, which core/factual.py grounds in the same
+# sources with citations. Anything in the browser is the browser's; the web is web.search's;
+# papers on arXiv are arxiv.search's.
+id: reference.lookup
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Look a topic up in trusted reference sources such as Wikipedia, a dictionary, NIST constants, PubChem, the Stanford Encyclopedia of Philosophy, MedlinePlus or the World Bank, and say what they hold with links
+  needs: [query]
+  examples:
+    - what does wikipedia say about the treaty of westphalia
+    - look up photosynthesis on wikipedia
+    - define the word serendipity
+    - what does the word ephemeral mean
+    - search pubchem for caffeine
+    - check nist for the speed of light
+    - look up stoicism in the stanford encyclopedia of philosophy
+    - the population of japan according to the world bank
+    - look up diabetes on medlineplus
+    - check trusted sources for the boiling point of ethanol
+  anti_examples:
+    - search the web for flights to paris
+    - search wikipedia for cats in my browser
+    - find papers on transformers on arxiv
+    - search my documents for the invoice
+    - what is my battery level
+    - download the paper 1706.03762
+    - tell me about the repository psf/requests on github
+    - summarize the page I have open
+  # A trusted source named in a lookup, a dictionary asked for a word, or the references as
+  # such: the cases where a request names the reference itself. intent.needs still holds back
+  # anything said to happen in the browser and anything about the owner's own things.
+  triggers:
+    - regex: '(?i)\bwhat\s+(?:does|do)\s+(?:the\s+)?(?:wikipedia|wiktionary|pub\s?chem|nist|codata|stanford\s+encyclopedia(?:\s+of\s+philosophy)?|open\s?alex|medline\s?plus|world\s?bank|dictionary)\s+say\s+(?:about|on)\b'
+    - regex: '(?i)^(?:please\s+)?(?:define\s+the\s+(?:word|term)\s+\S|what\s+does\s+the\s+(?:word|term)\s+\S+(?:\s+\S+){0,2}\s+mean\b)'
+    - regex: '(?i)(?:\b(?:look\s+up|search|check|find|get)\b.*\b(?:on|in|from|using)\s+(?:the\s+)?|\baccording\s+to\s+(?:the\s+)?|\b(?:the\s+)?)(?:wikipedia|wiktionary|pub\s?chem|nist|codata|stanford\s+encyclopedia(?:\s+of\s+philosophy)?|open\s?alex|medline\s?plus|world\s?bank)(?:''s)?(?:\s+(?:entry|article|page|summary)\s+(?:on|about|for|of)\b|\s*[?.!]*$|,)'
+    - regex: '(?i)\b(?:look\s+up|check|search|find)\b.*\b(?:in|on|from)\s+(?:an?|the)\s+(?:encyclopa?edia|dictionary)\s*[?.!]*$|\bcheck\s+(?:the\s+)?trusted\s+sources?\b'
+
+input_schema:
+  type: object
+  required: [query]
+  properties:
+    query: {type: string, source: reference_in_request}
+    source: {type: string, default: '', source: reference_source_in_request}
+
+output_schema:
+  type: object
+  required: [query, sources, count, results, said]
+  properties:
+    query: {type: string}
+    sources: {type: array, display: hidden}
+    count: {type: integer}
+    results: {type: array, display: results}
+    said: {type: string, display: paragraph}
+    reached: {type: object, display: hidden}
+
+side_effects: NETWORK  # reads public sources; writes only vesper's own cache (data/sources/)
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.reference:lookup_egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-10-24 on AC: 12 live lookups through the executor and its checks, every source
+# and three chosen by the words, 1 s apart, 12 of 12 verified; p95 = the slowest of 12. NIST
+# answers in 5 ms once its table is kept.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1154
+  latency_ms_p95: 1781
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - reference_results_hold
+
+smoke_test:
+  skip: it reads live public sources, in process; tests cover every client with recorded answers and nothing leaves
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.reference:lookup
+  # In process: it keeps the public tables it reads (NIST's constants, the SEP's contents, the
+  # World Bank's countries) in vesper's own data/sources for 30 days, and paces the SEP across
+  # requests as its robots rules ask; a sandboxed child would fetch them again every time.
+  sandbox: false
+  timeout_s: 60

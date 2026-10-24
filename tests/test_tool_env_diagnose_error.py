@@ -181,6 +181,71 @@ def test_a_packed_upstream_ref_is_found(tmp_path):
     assert state["remote_commit"] == "a" * 40 and state["diverged"] is False
 
 
+def _repo(git, branch, *, remote="origin", merge=None, local="a" * 40, upstream="b" * 40):
+    merge = merge or branch
+    (git / "refs" / "heads" / branch).parent.mkdir(parents=True, exist_ok=True)
+    (git / "refs" / "heads" / branch).write_text(local + "\n", encoding="utf-8")
+    (git / "refs" / "remotes" / remote / merge).parent.mkdir(parents=True, exist_ok=True)
+    (git / "refs" / "remotes" / remote / merge).write_text(upstream + "\n", encoding="utf-8")
+    (git / "config").write_text(
+        f'[branch "{branch}"]\n\tremote = {remote}\n\tmerge = refs/heads/{merge}\n',
+        encoding="utf-8",
+    )
+
+
+def test_a_branch_name_with_a_slash_is_kept_whole(tmp_path):
+    """Found 2026-10-24: "feat/skill-stack" was read as "skill-stack", its upstream was never
+    found, and the fix offered was ``git push -u origin skill-stack``: a stray new branch."""
+    git = tmp_path / ".git"
+    git.mkdir()
+    (git / "HEAD").write_text("ref: refs/heads/feat/skill-stack\n", encoding="utf-8")
+    _repo(git, "feat/skill-stack")
+    state = probe_git(tmp_path)
+    assert state["branch"] == "feat/skill-stack" and state["upstream"] == "feat/skill-stack"
+    assert state["diverged"] is True
+    result = diagnose_error("! [rejected] feat/skill-stack -> feat/skill-stack (fetch first)",
+                            str(tmp_path))  # fmt: skip
+    assert result["fix_commands"][:2] == ["git pull --rebase origin feat/skill-stack",
+                                          "git push origin feat/skill-stack"]  # fmt: skip
+
+
+def test_an_upstream_on_another_remote_under_another_name_is_pulled_and_pushed_there(tmp_path):
+    git = tmp_path / ".git"
+    git.mkdir()
+    (git / "HEAD").write_text("ref: refs/heads/dev\n", encoding="utf-8")
+    _repo(git, "dev", remote="upstream", merge="main")
+    result = diagnose_error("! [rejected] dev -> main (non-fast-forward)", str(tmp_path))
+    assert result["fix_commands"][:2] == ["git pull --rebase upstream main",
+                                          "git push upstream dev:main"]  # fmt: skip
+
+
+@pytest.mark.parametrize("relative", [True, False])
+def test_a_git_worktree_is_a_repository(tmp_path, relative):
+    """Found 2026-10-07 (local-models handover, section 7): in a worktree ``.git`` is a file
+    naming the worktree's own folder, whose ``commondir`` leads to the shared refs and config."""
+    main = tmp_path / "main" / ".git"
+    own = main / "worktrees" / "wt"
+    own.mkdir(parents=True)
+    (own / "HEAD").write_text("ref: refs/heads/feature/x\n", encoding="utf-8")
+    (own / "commondir").write_text("../..\n", encoding="utf-8")
+    _repo(main, "feature/x", local="c" * 40, upstream="c" * 40)
+    tree = tmp_path / "wt"
+    tree.mkdir()
+    pointer = "../main/.git/worktrees/wt" if relative else str(own)
+    (tree / ".git").write_text(f"gitdir: {pointer}\n", encoding="utf-8")
+    state = probe_git(tree)
+    assert state["repository"] is True and state["branch"] == "feature/x"
+    assert state["local_commit"] == state["remote_commit"] == "c" * 40
+    assert state["diverged"] is False
+
+
+def test_a_git_file_that_points_nowhere_is_not_a_repository(tmp_path):
+    (tmp_path / ".git").write_text("gitdir: ../missing/.git\n", encoding="utf-8")
+    assert probe_git(tmp_path) == {"repository": False}
+    (tmp_path / ".git").write_text("not a pointer\n", encoding="utf-8")
+    assert probe_git(tmp_path) == {"repository": False}
+
+
 def test_a_diverged_branch_is_told_the_remote_is_ahead(tmp_path):
     repo = make_repo(tmp_path, upstream_commit="b" * 40)
     result = diagnose_error("! [rejected] work -> work (fetch first)", str(repo))

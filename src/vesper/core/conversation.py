@@ -268,7 +268,8 @@ class SpokenStream:
     and anything past ``limit`` characters (whole sentences only; then "The rest is on screen.").
     A sentence is not cut after an abbreviation or an initial, nor inside a code block."""
 
-    STOP_AT = ("\nFrom your files:",)  # core/grounded.render's footer: shown, never read out
+    # core/grounded.render's and core/factual.render's footers: shown, never read out
+    STOP_AT = ("\nFrom your files:", "\nFrom trusted sources:")
     _END = re.compile(
         r"[.!?][\"')\]]*\s+(?=\S)"  # a sentence's end, once the next has begun
         r"|\n\s*\n"  # a paragraph

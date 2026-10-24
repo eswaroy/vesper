@@ -8,7 +8,7 @@
 # In process, not sandboxed: the sandbox strips the environment that locates vesper's home and
 # the vault the index's key comes from (handler module docstring).
 id: corpus.reindex
-version: 1.2.0
+version: 1.3.0  # 1.3.0 (2026-10-24): never for deleting or removing things
 class: TOOL
 status: ACTIVE
 
@@ -30,6 +30,14 @@ intent:
     - organise my downloads by type
     - make an index page for my notes
     - what is an index in a database
+  # 1.3.0 (2026-10-24): "get rid of the old files in my documents" offered this first (0.778)
+  # once fs.make_folder stopped taking deletions. Removing things is never reindexing them;
+  # taking a folder out of the index is the typed `vesper corpus remove`.
+  # Nor is looking something up in the files reindexing them: "search my notes for the meeting
+  # time" offered this at 0.817 (found the same day). Its own requests never open that way.
+  anti_triggers:
+    - regex: '(?i)\b(?:delete|deleting|erase|trash|wipe|purge|uninstall|get\s+rid\s+of|clean\s+out|clear\s+out)\b'
+    - regex: '(?i)^(?:please\s+)?(?:(?:can|could)\s+you\s+)?(?:search|find|look\s+up|check|show|what|which|where|who|when)\b'
   triggers:
     - regex: '(?i)^(?:please\s+)?re-?index\s+(?:my|the|all)\b'
     - regex: '(?i)^(?:please\s+)?(?:update|refresh)\s+(?:my|the)\s+(?:file\s+|search\s+|corpus\s+)?index\b'
