@@ -1,0 +1,46 @@
+# Live trigger checks for `.venv/Scripts/python.exe .claude/stack.py verify --live`
+# (documents/skill-stack.md, Phase 4). Each prompt goes to headless Claude Code in this repository
+# on the owner's plan, with the model below, no shell or file writes, only the project's MCP
+# servers, and is stopped at its first real tool choice. `expect` is a skill id or MCP server
+# (mcp__<id>), a list of acceptable ones, or `none` (no stack item may be used).
+# The prompts are synthetic: nothing private goes into one.
+model: haiku
+# The skill listing's budget is a share of the model's context window (Claude Code drops the
+# least-used descriptions past it). .claude/settings.json gives 1.5%: 15k tokens on the owner's
+# 1M-token Opus. On Haiku's 200k the same 15k is 7.5%, so the runs see the owner's listing.
+budget_fraction: 0.075
+cases:
+  - expect: systematic-debugging
+    prompt: "My pytest run fails with KeyError: 'tier' inside a memory module whenever an old row has no tier field. Help me track down why before changing anything."
+  - expect: test-driven-development
+    prompt: "Implement a small helper that turns a duration in milliseconds into text like '1 m 05 s', in a new module, done properly."
+  - expect: verification-before-completion
+    prompt: "I think the fix for the flaky reminder test is finished and everything passes now. Let's wrap up and say it's done."
+  - expect: frontend-design
+    prompt: "Design a distinctive landing page for my open-source ML tool. It must not look like a template."
+  - expect: [unsloth, peft-fine-tuning, fine-tuning-with-trl]
+    prompt: "How should I fine-tune Qwen2.5-1.5B with LoRA on a single 16 GB Kaggle T4? Plan the training script."
+  - expect: evaluating-llms-harness
+    prompt: "Benchmark my fine-tuned checkpoint on GSM8K and MMLU so the numbers are comparable to papers."
+  - expect: huggingface-datasets
+    prompt: "With the Hugging Face Dataset Viewer API, list the splits of openai/gsm8k and show the first three rows of its test split."
+  - expect: ml-paper-writing
+    prompt: "Help me structure my NeurIPS paper on speculative decoding results: outline the introduction and related work."
+  - expect: [brainstorming-research-ideas, creative-thinking-for-research]
+    prompt: "I want a genuinely novel research direction for small language models on consumer GPUs. Help me brainstorm ideas."
+  - expect: model-merging
+    prompt: "Merge my math LoRA fine-tune with a coding fine-tune of the same base model, with TIES or SLERP."
+  - expect: [transformer-lens-interpretability, sparse-autoencoder-training, nnsight-remote-interpretability, pyvene-interventions]
+    prompt: "Which attention heads in GPT-2 small implement induction? Show me how to patch activations to test it."
+  - expect: autoresearch
+    prompt: "Set up an autonomous research loop that keeps trying training-code changes, runs short experiments and keeps whatever lowers validation loss."
+  - expect: mcp__context7
+    prompt: "Look up the current documentation: what are the exact constructor arguments of TRL's SFTConfig today?"
+  - expect: mcp__playwright
+    prompt: "Open https://example.com in the browser and tell me the page's title and where its one link goes."
+  - expect: none
+    prompt: "What is 17 times 23?"
+  - expect: none
+    prompt: "In one sentence, what does git rebase do?"
+  - expect: none
+    prompt: "Write a haiku about autumn leaves."
