@@ -10,18 +10,21 @@ stand-in for a paid frontier provider beside the two free ones, so adding Claude
 model later is a provider entry, never a second memory.
 """
 
+import dataclasses
 import json
 from dataclasses import dataclass
 
 import pytest
 
 from fakes import GEMINI_HOST, GROQ_HOST, Recorder, ok, status, vault_with_keys
+from vesper.core import orchestrator
 from vesper.core.enums import Sensitivity, Tier
 from vesper.core.orchestrator import ModelAnswerer, _answer_with_model
-from vesper.core.provider_config import GEMINI, GROQ, Pricing, ProviderConfig
+from vesper.core.provider_config import GEMINI, GROQ, LOCAL, Pricing, ProviderConfig
+from vesper.memory import conversation_memory
 from vesper.memory.conversation_memory import Turn
 from vesper.memory.traces import TraceRecord, TraceStore
-from vesper.safety.sensitivity import EgressGate
+from vesper.safety.sensitivity import EgressGate, SensitivityResult
 
 FRONTIER_HOST = "api.frontier.example"
 FRONTIER_KEY_NAME = "frontier_api_key"  # the vault entry's name; the key itself is a fake below
@@ -94,3 +97,37 @@ def test_what_one_hosted_model_answered_may_go_to_another_whatever_its_provider(
 def test_what_only_this_machine_saw_never_reaches_a_hosted_model():
     assert not turn("local").left_already
     assert not turn("frontier", sensitivity="HIGH").left_already
+
+
+FRONTIER_HIGH = dataclasses.replace(
+    FRONTIER, name="frontier-high", max_sensitivity=Sensitivity.HIGH
+)
+
+
+@pytest.mark.parametrize(("level", "ladder", "local"), [
+    ("NORMAL", [GEMINI, GROQ, LOCAL], False),
+    ("HIGH", [GEMINI, GROQ, LOCAL], True),       # only the local model may take it, as today
+    ("HIGH", [FRONTIER_HIGH, LOCAL], False),     # a paid provider allowed HIGH content
+    ("CRITICAL", [FRONTIER_HIGH, LOCAL], True),
+    ("NORMAL", [LOCAL], True),                   # offline, or the local model picked
+])  # fmt: skip
+def test_every_turns_words_are_used_only_when_no_hosted_model_can_receive_them(
+    db_path, monkeypatch, level, ladder, local
+):
+    """Found in review (2026-10-24): the first rule was "every turn's words when the request is
+    above NORMAL", which assumed no hosted rung ever takes HIGH. A paid provider allowed HIGH
+    content would then have been sent turns only this machine had seen."""
+    seen = {}
+    monkeypatch.setattr(conversation_memory, "read_settings", conversation_memory.Settings)
+    monkeypatch.setattr(conversation_memory, "assemble", lambda *a, **given: seen.update(given))
+    store = TraceStore(db_path)
+    try:
+        answerer = ModelAnswerer(providers=ladder, vault=vault_with_keys(), client=None,
+                                 on_text=lambda piece: None)  # fmt: skip
+        orchestrator._conversation_context(
+            TraceRecord(entry_point="ui", raw_text="and the second?"), "ui", None, None, store,
+            None, answerer, SensitivityResult(Sensitivity(level), ()), 0.0,
+        )  # fmt: skip
+    finally:
+        store.close()
+    assert seen["local"] is local
