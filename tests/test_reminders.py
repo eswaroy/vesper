@@ -84,6 +84,12 @@ def test_a_stated_time_is_read_and_taken_out_of_the_words(words, due, kept):
     ("call at midnight", "midnight"),
     ("dinner tomorrow and on saturday", "two different days"),
     ("call at 3.5 pm", "write the month"),  # never "5 pm": only hour.two-digit minutes is a time
+    # A day that was not read takes its time with it (found 2026-10-24: "next monday at 9am"
+    # was set for tomorrow at 9:00, the day refused and the time kept on the wrong day):
+    ("submit form next friday at 9am", "this coming Friday or the one after"),
+    ("pay the bill on 10/12 at 5pm", "write the month"),
+    ("renew the license on 31 february at 9am", "is not a date"),
+    ("submit it next monday at 17:30", "this coming Monday or the one after"),
 ])  # fmt: skip
 def test_an_unclear_time_is_never_guessed_and_says_why(words, said):
     reading = read_due(words, NOW)
