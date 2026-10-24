@@ -8,7 +8,7 @@
 # journalled before it happens and `vesper undo` reverses the whole request. It always
 # asks first (CONFIRM), showing every move; the autonomy dial is not built.
 id: fs.organise
-version: 1.1.0
+version: 1.2.0
 class: ACTION
 status: ACTIVE
 
@@ -37,6 +37,10 @@ intent:
   # downloads folder" dispatched here (2026-10-09). 1.1.0.
   anti_triggers:
     - regex: '(?i)\b(?:schedul(?:e|ed|es|ing)|every\s+(?:day|night|morning|evening|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|daily|nightly|weekly|monthly)\b'
+    # 1.2.0 (2026-10-24): removing files is never moving them into folders. Once
+    # fs.make_folder 1.1.0 stopped taking deletions, "remove the stale files from my downloads
+    # folder" dispatched this at 0.813: a substitute action. Deleting stays on the wish list.
+    - regex: '(?i)\b(?:delete|deleting|remove|removing|erase|trash|wipe|purge|uninstall|get\s+rid\s+of|clean\s+out|clear\s+out)\b'
   anti_examples:
     - find the pdf I downloaded last week
     - search my downloads for the invoice
