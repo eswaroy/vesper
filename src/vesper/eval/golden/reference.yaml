@@ -1,0 +1,76 @@
+# The trusted-sources slice (2026-10-24, core/factual.py; documents/trusted-sources.md), written
+# before any grounded answer was measured. `vesper eval --reference` scores the gate offline;
+# `--live` asks every fact twice through the free-tier ladder (with the sources, and without
+# them) and checks the answer's text for the fact. NORMAL content only, $0.
+#
+# Facts are stable (no "latest", nothing that changes by the year) and spread over the fields
+# the sources serve. `contains`: any one phrase must appear in the answer; digits are compared
+# with spaces and commas between them taken out ("299 792 458" = "299,792,458" = "299792458").
+version: 1
+
+gate:
+  ground:
+    - what is the capital of burkina faso
+    - who wrote the critique of pure reason
+    - when did the berlin wall fall
+    - what is the speed of light
+    - what is the molecular weight of caffeine
+    - what are the symptoms of malaria
+    - what is stoicism
+    - why is the sky blue
+    - how many moons does jupiter have
+    - tell me about alan turing
+    - who invented the telephone
+    - what is a hash table
+    - explain quantum entanglement
+    - can you tell me who discovered penicillin
+    - which element has the chemical symbol w
+  keep:
+    - what should I cook tonight
+    - how do I reverse a list in python
+    - write a haiku about rain
+    - what is 17 times 23
+    - what's the weather today
+    - who are you
+    - what did he say
+    - summarize this article
+    - what is my battery level
+    - how to tie a tie
+    - translate hello into french
+    - what is the best laptop for students
+    - what is this
+    - what are the latest ai news
+
+facts:
+  - {id: phy-01, question: "What is the CODATA value of the Newtonian constant of gravitation?", contains: ["6.67430"]}
+  - {id: phy-02, question: "What is the exact speed of light in vacuum in metres per second?", contains: ["299792458"]}
+  - {id: phy-03, question: "What is the mass of a proton in kilograms according to CODATA?", contains: ["1.67262192595"]}
+  - {id: phy-04, question: "What is the value of the Boltzmann constant?", contains: ["1.380649"]}
+  - {id: phy-05, question: "What is the elementary charge in coulombs?", contains: ["1.602176634"]}
+  - {id: phy-06, question: "What is the value of the Avogadro constant?", contains: ["6.02214076"]}
+  - {id: phy-07, question: "What is the value of the fine-structure constant?", contains: ["7.2973525643", "137.035999177"]}
+  - {id: chm-01, question: "What is the molecular weight of caffeine?", contains: ["194.19"]}
+  - {id: chm-02, question: "What is the molecular formula of ibuprofen?", contains: ["C13H18O2"]}
+  - {id: chm-03, question: "What is the molar mass of glucose?", contains: ["180.16"]}
+  - {id: chm-04, question: "What is the chemical formula of table salt?", contains: ["NaCl"]}
+  - {id: chm-05, question: "Which element has the chemical symbol W?", contains: ["tungsten"]}
+  - {id: chm-06, question: "What is the atomic number of tungsten?", contains: ["74"]}
+  - {id: geo-01, question: "What is the capital of Burkina Faso?", contains: ["Ouagadougou"]}
+  - {id: geo-02, question: "What is the capital of Bhutan?", contains: ["Thimphu"]}
+  - {id: geo-03, question: "What is the capital of Kazakhstan?", contains: ["Astana"]}
+  - {id: geo-04, question: "What is the longest river in Africa?", contains: ["Nile"]}
+  - {id: his-01, question: "In what year did the Berlin Wall fall?", contains: ["1989"]}
+  - {id: his-02, question: "In what year was the Peace of Westphalia signed?", contains: ["1648"]}
+  - {id: his-03, question: "Who was the first person to win two Nobel Prizes?", contains: ["Curie"]}
+  - {id: his-04, question: "Who discovered penicillin?", contains: ["Fleming"]}
+  - {id: art-01, question: "Who painted The Garden of Earthly Delights?", contains: ["Bosch"]}
+  - {id: phl-01, question: "Who wrote the Critique of Pure Reason?", contains: ["Kant"]}
+  - {id: phl-02, question: "Which school of philosophy did Zeno of Citium found?", contains: ["Stoic"]}
+  - {id: phl-03, question: "Who formulated the categorical imperative?", contains: ["Kant"]}
+  - {id: med-01, question: "Which disease is caused by Plasmodium parasites?", contains: ["malaria"]}
+  - {id: med-02, question: "Who developed the first widely used polio vaccine in 1955?", contains: ["Salk"]}
+  - {id: sci-01, question: "Who proposed the theory of general relativity?", contains: ["Einstein"]}
+  - {id: sci-02, question: "What is the hardest naturally occurring mineral?", contains: ["diamond"]}
+  - {id: ai-01, question: "In which year was the paper Attention Is All You Need published?", contains: ["2017"]}
+  - {id: ai-02, question: "Who introduced the backpropagation paper in Nature in 1986 with Hinton and Williams?", contains: ["Rumelhart"]}
+  - {id: ai-03, question: "What does the acronym BERT stand for in natural language processing?", contains: ["Bidirectional Encoder Representations from Transformers"]}

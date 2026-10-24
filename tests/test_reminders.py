@@ -84,11 +84,52 @@ def test_a_stated_time_is_read_and_taken_out_of_the_words(words, due, kept):
     ("call at midnight", "midnight"),
     ("dinner tomorrow and on saturday", "two different days"),
     ("call at 3.5 pm", "write the month"),  # never "5 pm": only hour.two-digit minutes is a time
+    # A day that was not read takes its time with it (found 2026-10-24: "next monday at 9am"
+    # was set for tomorrow at 9:00, the day refused and the time kept on the wrong day):
+    ("submit form next friday at 9am", "this coming Friday or the one after"),
+    ("pay the bill on 10/12 at 5pm", "write the month"),
+    ("renew the license on 31 february at 9am", "is not a date"),
+    ("submit it next monday at 17:30", "this coming Monday or the one after"),
 ])  # fmt: skip
 def test_an_unclear_time_is_never_guessed_and_says_why(words, said):
     reading = read_due(words, NOW)
     assert reading.due is None
     assert any(said in note for note in reading.notes), reading.notes
+
+
+@pytest.mark.parametrize(("words", "due"), [
+    # Said aloud, the part of the day settles am or pm (2026-10-24: "say am or pm" before).
+    ("call the plumber tomorrow morning at 8", "2026-10-09T08:00"),
+    ("take the bins out tonight at 9", "2026-10-08T21:00"),
+    ("call dad this evening at 7:30", "2026-10-08T19:30"),
+    ("pick up the kids tomorrow afternoon at 3", "2026-10-09T15:00"),
+    ("stretch at 6 in the morning", "2026-10-09T06:00"),
+    ("lock the door at 10 at night", "2026-10-08T22:00"),
+    ("check the oven in half an hour", "2026-10-08T14:30"),
+    ("leave in an hour and a half", "2026-10-08T15:30"),
+])  # fmt: skip
+def test_the_part_of_the_day_settles_am_or_pm(words, due):
+    reading = read_due(words, NOW)
+    assert reading.due is not None and reading.due.iso() == due, reading.notes
+
+
+@pytest.mark.parametrize(("words", "due"), [
+    ("call the plumber tomorrow morning at 9pm", "2026-10-09T21:00"),  # a written pm stands
+    ("feed the cat in the morning at 15:00", "2026-10-08T15:00"),  # 24-hour is never re-read
+    ("meet tomorrow morning at 4", "2026-10-09"),  # 4 is not "morning": the day only
+    ("call tonight at 3", "2026-10-08"),  # nor 3 "tonight"
+    ("call mom this morning at 7 and tonight at 9", "2026-10-08"),  # morning and night: the day
+])  # fmt: skip
+def test_a_part_of_the_day_that_does_not_fit_the_hour_settles_nothing(words, due):
+    reading = read_due(words, NOW)
+    assert (reading.due.iso() if reading.due else None) == due, reading.notes
+    if due is not None and "T" not in due:
+        assert any("am or pm" in note for note in reading.notes)
+
+
+def test_a_time_settled_by_the_part_of_the_day_leaves_the_words_clean():
+    reading = read_due("call the plumber tomorrow morning at 8", NOW)
+    assert without("call the plumber tomorrow morning at 8", reading.spans) == "call the plumber"
 
 
 def test_words_with_no_time_have_no_due_and_no_note():

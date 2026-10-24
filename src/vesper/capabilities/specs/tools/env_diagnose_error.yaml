@@ -9,7 +9,7 @@
 #   - diagnose, never fix: fix commands are returned as text and never executed
 #   - FILESYSTEM_READ, no network, CRITICAL: tracebacks carry usernames and paths
 id: env.diagnose_error
-version: 1.0.0
+version: 1.1.0  # 1.1.0 (2026-10-24): git worktrees, branch names with slashes, the upstream's own remote and name
 class: TOOL
 status: ACTIVE
 

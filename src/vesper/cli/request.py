@@ -315,6 +315,9 @@ def _report_job(job: Any) -> int:
 # A model reads a request the rules could not place (core/interpreter.py, 2026-10-03).
 # The tests turn it off (tests/conftest.py) unless they opt in, as with exploration and shadows.
 UNDERSTAND = True
+# Questions of fact answered from the trusted sources, with citations (core/factual.py,
+# 2026-10-24); the owner's switch is `vesper sources grounding on|off`. Tests turn it off.
+REFERENCES = True
 
 
 def run_in_session(
@@ -381,7 +384,18 @@ def run_in_session(
         conversations=getattr(session, "conversations", None),
         model=model,
         heard=heard,
+        trusted_sources=_references() if REFERENCES else None,
     )
+
+
+def _references() -> Any:
+    """The trusted sources for this request (the owner's switches, read each time: ~0.2 ms)."""
+    from vesper.core.factual import for_session
+
+    try:
+        return for_session()
+    except Exception:  # noqa: BLE001 - a settings problem never stops a request
+        return None
 
 
 def _session_cache(session: Any, factory: Any) -> Any:
