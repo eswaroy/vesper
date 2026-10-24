@@ -1,0 +1,113 @@
+# The dev-time skill and tool stack (branch feat/skill-stack, 2026-10-20; the owner's mission
+# "evaluate, install, and integrate a skill & tool stack", documents/skill-stack.md).
+#
+# The one registry of what Claude Code (and Codex, when the owner adopts it) uses while working
+# on this repository: third-party skills copied in at a pinned commit, MCP servers, and hooks.
+# `.venv/Scripts/python.exe .claude/stack.py check` and tests/test_skill_stack.py hold every file
+# below to this registry. Vesper's own runtime registry is the capability specs under
+# src/vesper/capabilities/specs/: nothing here is loaded by vesper itself.
+#
+# Vendored skills are byte-identical to their source at `commit` (hashes in
+# .claude/third-party/manifest.json), except the files named in `omit`, each with its reason,
+# and one added file, SOURCE.md, which says where the skill came from and what was left out.
+
+version: 1
+
+sources:
+  superpowers:
+    repo: https://github.com/obra/superpowers
+    commit: bb92a77741419a4ab5f06e711a283343f1ada0c3
+    licence: MIT
+    licence_file: LICENSE
+  anthropic-skills:
+    repo: https://github.com/anthropics/skills
+    commit: dbd4588f9e1033efb41dad4bef2f7947c8993d44
+    licence: Apache-2.0
+    licence_file: skills/frontend-design/LICENSE.txt
+  orchestra:
+    repo: https://github.com/Orchestra-Research/AI-Research-SKILLs
+    commit: 773a52944ba4747a18bd4ae9ade53fff041adcbc
+    licence: MIT
+    licence_file: LICENSE
+  huggingface:
+    repo: https://github.com/huggingface/skills
+    commit: c3ff942be3e07116b475253f0a8fc4f54682c1a8
+    licence: Apache-2.0
+    licence_file: LICENSE
+
+# Read for patterns or kept as references; nothing of theirs is copied or run.
+references:
+  - repo: https://github.com/affaan-m/everything-claude-code
+    commit: 35f57c80e6b7573755fd63136338ca0dc7a0bdb7
+    why: the read guard, the after-edit lint and the tool-use log hooks follow its hook patterns (rewritten in Python, nothing copied)
+  - repo: https://github.com/karpathy/autoresearch
+    commit: 228791fb499afffb54b46200aca536f79142f117
+    why: the experiment loop's reference (it needs an H100-class GPU; this laptop has 2 GB); the autoresearch skill below describes the loop
+  - repo: https://github.com/travisvn/awesome-claude-skills
+    commit: 1da55aa810f206d3fe2005e7e3989b15a275d942
+    why: where to look for more skills; nothing installed from it
+
+# Skills copied into .claude/skills/<id>/ (id = the folder = the SKILL.md name).
+skills:
+  - {id: systematic-debugging, source: superpowers, path: skills/systematic-debugging, tasks: [debug]}
+  - {id: test-driven-development, source: superpowers, path: skills/test-driven-development, tasks: [implement]}
+  - {id: verification-before-completion, source: superpowers, path: skills/verification-before-completion, tasks: [finish]}
+  - {id: frontend-design, source: anthropic-skills, path: skills/frontend-design, tasks: [web-ui]}
+  - id: unsloth
+    source: orchestra
+    path: 03-fine-tuning/unsloth
+    tasks: [fine-tune]
+    omit: [references/llms-full.md, references/llms-txt.md]
+    why_omitted: two copies of Unsloth's documentation, 1,094 KB and 825 KB, over the repository's 500 KB file limit (SKILL.md still names llms-txt.md); Context7 serves the same docs, current
+  - {id: peft-fine-tuning, source: orchestra, path: 03-fine-tuning/peft, tasks: [fine-tune]}
+  - {id: fine-tuning-with-trl, source: orchestra, path: 06-post-training/trl-fine-tuning, tasks: [fine-tune, post-train]}
+  - {id: grpo-rl-training, source: orchestra, path: 06-post-training/grpo-rl-training, tasks: [post-train]}
+  - {id: evaluating-llms-harness, source: orchestra, path: 11-evaluation/lm-evaluation-harness, tasks: [evaluate]}
+  - id: ml-paper-writing
+    source: orchestra
+    path: 20-ml-paper-writing/ml-paper-writing
+    tasks: [paper]
+    omit: [templates/colm2025/colm2025_conference.pdf, templates/iclr2026/iclr2026_conference.pdf, templates/icml2026/example_paper.pdf]
+    why_omitted: three compiled example papers (about 517 KB together), each rebuilt from the .tex beside it; the small figure icml_numpapers.pdf, which the ICML example includes, is kept
+  - {id: academic-plotting, source: orchestra, path: 20-ml-paper-writing/academic-plotting, tasks: [paper]}
+  - {id: brainstorming-research-ideas, source: orchestra, path: 21-research-ideation/brainstorming-research-ideas, tasks: [research-ideas]}
+  - {id: creative-thinking-for-research, source: orchestra, path: 21-research-ideation/creative-thinking-for-research, tasks: [research-ideas]}
+  - {id: knowledge-distillation, source: orchestra, path: 19-emerging-techniques/knowledge-distillation, tasks: [research-techniques]}
+  - {id: long-context, source: orchestra, path: 19-emerging-techniques/long-context, tasks: [research-techniques]}
+  - {id: model-merging, source: orchestra, path: 19-emerging-techniques/model-merging, tasks: [research-techniques]}
+  - {id: model-pruning, source: orchestra, path: 19-emerging-techniques/model-pruning, tasks: [research-techniques]}
+  - {id: moe-training, source: orchestra, path: 19-emerging-techniques/moe-training, tasks: [research-techniques]}
+  - {id: speculative-decoding, source: orchestra, path: 19-emerging-techniques/speculative-decoding, tasks: [research-techniques]}
+  - {id: nnsight-remote-interpretability, source: orchestra, path: 04-mechanistic-interpretability/nnsight, tasks: [interpretability]}
+  - {id: pyvene-interventions, source: orchestra, path: 04-mechanistic-interpretability/pyvene, tasks: [interpretability]}
+  - {id: sparse-autoencoder-training, source: orchestra, path: 04-mechanistic-interpretability/saelens, tasks: [interpretability]}
+  - {id: transformer-lens-interpretability, source: orchestra, path: 04-mechanistic-interpretability/transformer-lens, tasks: [interpretability]}
+  - {id: autoresearch, source: orchestra, path: 0-autoresearch-skill, tasks: [experiments]}
+  - {id: huggingface-datasets, source: huggingface, path: skills/huggingface-datasets, tasks: [datasets]}
+
+# MCP servers. Project scope lives in .mcp.json; vesper's own is the owner's, at user scope.
+mcp:
+  - id: context7
+    scope: project
+    transport: http
+    url: https://mcp.context7.com/mcp
+    tasks: [library-docs]
+    sends: library names and the question to Upstash; never put private content in a query
+  - id: playwright
+    scope: project
+    transport: stdio
+    package: "@playwright/mcp"
+    version: 0.0.83
+    tasks: [browser]
+    note: the one browser-automation path; the Chrome already installed, headless, an in-memory profile; installed into tools/playwright-mcp by `stack.py install-tools`
+  - id: vesper
+    scope: user
+    transport: stdio
+    tasks: [arxiv, hugging-face-search, github-reads, web-page, key-scan]
+    note: vesper's own read-only tools (`vesper mcp serve`), added by the owner with `claude mcp add`
+
+# Hooks, wired in .claude/settings.json; each script is plain Python from the project's .venv.
+hooks:
+  - {id: guard-private-reads, event: PreToolUse, matcher: "Bash|PowerShell", script: .claude/hooks/guard_private_reads.py}
+  - {id: ruff-after-edit, event: PostToolUse, matcher: "Edit|Write|MultiEdit", script: .claude/hooks/ruff_after_edit.py}
+  - {id: log-tool-use, event: PostToolUse, matcher: "Skill|mcp__.*", script: .claude/hooks/log_tool_use.py}

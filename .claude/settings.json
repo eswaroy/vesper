@@ -1,0 +1,66 @@
+{
+  "enabledMcpjsonServers": ["context7", "playwright"],
+  "skillListingBudgetFraction": 0.015,
+  "permissions": {
+    "allow": [
+      "mcp__context7__resolve-library-id",
+      "mcp__context7__query-docs"
+    ],
+    "deny": [
+      "Read(./exported_data/**)",
+      "Read(./data/eval/held-out/**)",
+      "Read(./data/reports/**)",
+      "Read(./capabilities_improvements.txt)",
+      "Read(./commands.txt)",
+      "Read(./run.txt)",
+      "Read(./cap's and their *)",
+      "Read(./wakeupword/**)",
+      "Edit(./exported_data/**)",
+      "Edit(./data/eval/held-out/**)",
+      "Edit(./data/reports/**)",
+      "Edit(./capabilities_improvements.txt)",
+      "Edit(./commands.txt)",
+      "Edit(./run.txt)",
+      "Edit(./cap's and their *)",
+      "Edit(./wakeupword/**)",
+      "mcp__playwright__browser_run_code_unsafe",
+      "mcp__playwright__browser_file_upload"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.venv/Scripts/python.exe\" -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_private_reads.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.venv/Scripts/python.exe\" -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/ruff_after_edit.py\"",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "Skill|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.venv/Scripts/python.exe\" -I -S \"$CLAUDE_PROJECT_DIR/.claude/hooks/log_tool_use.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

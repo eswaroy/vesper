@@ -104,7 +104,10 @@ target-version = "py312"
 line-length = 100
 src = ["src", "tests"]
 # Code snippets in the plan and skills are illustrative; never reformat documentation.
-extend-exclude = ["*.md"]
+# .claude/skills: third-party skills are kept byte-identical to their pinned source (their
+# example scripts are never imported or run by vesper; .claude/stack.yaml), and vesper's own
+# skills hold only markdown.
+extend-exclude = ["*.md", ".claude/skills"]
 
 [tool.ruff.lint]
 select = [
@@ -125,6 +128,9 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "src/vesper/cli/**" = ["T20"]
 "tests/**" = ["S101", "S105", "S311", "S603", "S607", "T20", "TID251"]  # fake secrets, shuffles
+# Development tooling, never part of vesper: the stack's command line prints, and it runs the
+# developer's git and npm (vesper's own code still resolves programs through KNOWN_BINARIES).
+".claude/**" = ["T20", "S607"]
 
 # Guardrails enforced mechanically. Justify any exception with `# noqa: TID251  <reason>`.
 # When src/vesper/capabilities/actions/ is created (Phase 1-2), give it a nested ruff.toml
