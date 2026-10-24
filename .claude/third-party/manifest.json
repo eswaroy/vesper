@@ -1,4 +1,10 @@
 {
+ "_licences": {
+  "anthropic-skills": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+  "huggingface": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+  "orchestra": "80b5899a9ab121a2d4aae63724f0c11defba7f23da487086932bb9abfb0f2a00",
+  "superpowers": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400"
+ },
  "academic-plotting": {
   "SKILL.md": "6613653d8109dcae36596b37d7414d5ae394a18f81543365222286d04485fd83",
   "references/data-visualization.md": "680791b96eb8c3d6b065171f67c00ddfcd1b183629590a5df24182295fa2f013",
