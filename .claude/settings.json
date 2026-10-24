@@ -1,5 +1,6 @@
 {
   "enabledMcpjsonServers": ["context7", "playwright"],
+  "skillListingBudgetFraction": 0.015,
   "permissions": {
     "allow": [
       "mcp__context7__resolve-library-id",
@@ -21,13 +22,15 @@
       "Edit(./commands.txt)",
       "Edit(./run.txt)",
       "Edit(./cap's and their *)",
-      "Edit(./wakeupword/**)"
+      "Edit(./wakeupword/**)",
+      "mcp__playwright__browser_run_code_unsafe",
+      "mcp__playwright__browser_file_upload"
     ]
   },
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",

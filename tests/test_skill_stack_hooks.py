@@ -2,6 +2,7 @@
 on stdin, the project's Python with -I -S."""
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -21,8 +22,8 @@ def run_hook(name: str, event: dict | str, **env) -> subprocess.CompletedProcess
                           env={**os.environ, **env})  # fmt: skip
 
 
-def refused(command: str) -> bool:
-    event = {"tool_name": "Bash", "tool_input": {"command": command}}
+def refused(command: str, tool: str = "Bash") -> bool:
+    event = {"tool_name": tool, "tool_input": {"command": command}}
     done = run_hook("guard_private_reads.py", event)
     assert done.returncode == 0, done.stderr
     if not done.stdout.strip():
@@ -65,6 +66,77 @@ def test_ordinary_commands_and_text_being_written_pass(command):
     """A heredoc's body is text being written (found live: a commit message quoting the rule
     tripped the first draft), and quoted words are not a staging command."""
     assert not refused(command)
+
+
+# Found in review (2026-10-24): the PowerShell tool was never guarded, a heredoc feeding an
+# interpreter was skipped as if it were text, wholesale staging had other spellings, and a
+# recursive or wildcard read reached the owner's files without naming one.
+@pytest.mark.parametrize(("tool", "command"), [
+    ("PowerShell", "Get-Content run.txt"), ("PowerShell", r"gc .\commands.txt"),
+    ("PowerShell", r"Select-String -Path data\eval\held-out\* -Pattern x"),
+    ("PowerShell", "git add -A; git commit -m wip"),
+    ("Bash", ".venv/Scripts/python.exe - <<'EOF'\nprint(open('data/reports/x.txt').read())\nEOF"),
+    ("Bash", "bash <<EOF\ngit add -A\nEOF"),
+    ("Bash", "cat <<'EOF' > run.txt\nhello\nEOF"),
+    ("Bash", "git commit -F - <<EOF\n$(cat commands.txt)\nEOF"),
+    ("Bash", "git add ./"), ("Bash", "git add -v ."), ("Bash", "git add -- ."),
+    ("Bash", "git add -f ."), ("Bash", "git add -Af"), ("Bash", "git add :/"),
+    ("Bash", "git stage ."), ("PowerShell", "git add .\\"),
+    ("Bash", "grep -rn held_out ."), ("Bash", "grep -r foo"), ("Bash", "rg foo"),
+    ("Bash", "rg -t py foo ."), ("Bash", "cat *.txt"), ("Bash", "head *"),
+    ("PowerShell", "Get-Content *.txt"), ("PowerShell", "type *.txt"),
+    ("PowerShell", "Get-ChildItem -Recurse | Select-String foo"),
+    ("PowerShell", "findstr /s foo *.txt"),
+])  # fmt: skip
+def test_every_shell_way_to_reach_the_owners_files_is_refused(tool, command):
+    assert refused(command, tool)
+
+
+@pytest.mark.parametrize(("tool", "command"), [
+    ("Bash", "rg foo src/"), ("Bash", "rg -t py foo src tests"),
+    ("Bash", "grep -rn foo src/vesper"),
+    ("Bash", "cat src/vesper/__init__.py"), ("Bash", "ls *.txt"),
+    ("PowerShell", "Get-ChildItem src -Recurse | Select-String foo"),
+    ("PowerShell", r"Get-Content src\vesper\__init__.py"), ("Bash", "git add -u"),
+    ("Bash", "git add ./src/x.py"), ("Bash", "git add -p src/x.py"), ("Bash", "git stage src/x.py"),
+    ("Bash", "cat > notes.md <<'EOF'\nthe owner's commands.txt stays private\nEOF"),
+    ("Bash", 'python -c "print(1)"'),
+])  # fmt: skip
+def test_scoped_searches_and_text_written_to_a_file_still_pass(tool, command):
+    assert not refused(command, tool)
+
+
+SETTINGS = json.loads((REPO / ".claude" / "settings.json").read_text(encoding="utf-8"))
+
+
+def test_every_shell_tool_is_guarded():
+    entries = [
+        entry
+        for entry in SETTINGS["hooks"]["PreToolUse"]
+        if any("guard_private_reads.py" in hook["command"] for hook in entry["hooks"])
+    ]
+    assert len(entries) == 1
+    matcher = re.compile(entries[0]["matcher"])
+    for tool in ("Bash", "PowerShell"):
+        assert matcher.fullmatch(tool), tool
+
+
+def test_playwrights_tools_that_run_code_or_upload_files_are_denied():
+    """`browser_run_code_unsafe` runs code in Playwright's own process and `browser_file_upload`
+    sends a local file to a page: either could carry the owner's files off the machine."""
+    deny = SETTINGS["permissions"]["deny"]
+    assert "mcp__playwright__browser_run_code_unsafe" in deny
+    assert "mcp__playwright__browser_file_upload" in deny
+
+
+def test_every_private_path_the_file_tools_deny_is_refused_in_the_shell():
+    """The deny rules and the guard's list are kept by hand: this keeps them in step."""
+    paths = {match.group(1).rstrip("*").strip()
+             for rule in SETTINGS["permissions"]["deny"]
+             if (match := re.fullmatch(r"(?:Read|Edit)\(\./(.+?)(?:/\*\*)?\)", rule))}  # fmt: skip
+    assert len(paths) >= 8
+    for path in paths:
+        assert refused(f'cat "{path}"'), path
 
 
 def test_ruff_reports_a_python_file_just_written_and_never_rewrites_it(tmp_path):
