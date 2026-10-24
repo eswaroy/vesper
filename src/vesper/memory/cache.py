@@ -151,6 +151,9 @@ _TRUSTED = (
     # next session from serving it.
     "AND json_extract(plan_json, '$.corpus') IS NULL "
     "AND json_extract(plan_json, '$.past') IS NULL "
+    # Nor one from the trusted sources (2026-10-24, core/factual.py): it is answered from what
+    # they say when asked, and a fact a source corrects must not outlive the correction.
+    "AND json_extract(plan_json, '$.reference') IS NULL "
     "AND coalesce(json_array_length(json_extract(decision_detail, '$.facts.surfaced')), 0) = 0 "
     # Nor one from a model the person picked on the web page (2026-10-07): it is that model's
     # answer, and served again it would stand in for the ladder's.

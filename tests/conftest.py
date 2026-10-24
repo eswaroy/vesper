@@ -37,6 +37,19 @@ def reproducible_model_choices(monkeypatch):
     from vesper.cli import request as request_cli
 
     monkeypatch.setattr(request_cli, "UNDERSTAND", False)
+    # Nor the trusted sources (core/factual.py): they are on the internet. Tests of them pass
+    # recorded clients through ``references=`` themselves.
+    monkeypatch.setattr(request_cli, "REFERENCES", False)
+
+
+@pytest.fixture(autouse=True)
+def never_the_owners_sources(monkeypatch, tmp_path):
+    """The owner's trusted-sources switches and the public tables kept in data/sources/: a test
+    reads and writes a scratch folder (core/sources.py)."""
+    from vesper.core import sources
+
+    folder = tmp_path / "sources-home"
+    monkeypatch.setattr(sources, "default_dir", lambda: folder)
 
 
 @pytest.fixture(autouse=True)

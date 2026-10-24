@@ -189,13 +189,20 @@ class Fetched:
     body: bytes
 
 
-def open_client(accept: str):
-    """An ``httpx.Client`` for :func:`get`: redirects are followed by hand, no cookies kept."""
+def open_client(accept: str, *, contact: str | None = None, timeout_s: float | None = None):
+    """An ``httpx.Client`` for :func:`get`: redirects are followed by hand, no cookies kept.
+
+    ``contact`` is added to the User-Agent for the one kind of site that refuses a program
+    without one (Wikimedia's: Wikipedia, Wiktionary, Wikidata; ``tools/reference.py``, decided
+    2026-10-24 in documents/trusted-sources.md). Every other fetch still names no contact.
+    ``timeout_s`` shortens the wait for a caller on the request path (an answer's sources)."""
     import httpx
 
+    agent = _user_agent() if contact is None else _user_agent()[:-1] + f"; {contact})"
+    limit = _TIMEOUT_S if timeout_s is None else timeout_s
     return httpx.Client(
-        headers={"User-Agent": _user_agent(), "Accept": accept},
-        timeout=httpx.Timeout(_TIMEOUT_S, connect=10.0),
+        headers={"User-Agent": agent, "Accept": accept},
+        timeout=httpx.Timeout(limit, connect=min(10.0, limit)),
         follow_redirects=False,
     )
 

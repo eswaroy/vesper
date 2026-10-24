@@ -221,6 +221,10 @@ def named_in_request(
         return browserwords.search(text) is not None
     if source == "web_query_in_request":  # web.search: only words that ask to search the web
         return web_query(text) is not None
+    if source == "reference_in_request":  # reference.lookup: a trusted source asked by name
+        from vesper.core.referencewords import asked
+
+        return asked(text) is not None
     if source in CALENDAR_NEEDS:  # gcal.*: only words that ask for a calendar change
         from vesper.core import eventwords
 
@@ -458,6 +462,17 @@ def _value_for(
         if query is None:
             return None, "", f"the request does not say what to search the web for ({name})"
         return query, f"{name}: {query!r}", ""
+
+    if source in ("reference_in_request", "reference_source_in_request"):
+        from vesper.core.referencewords import asked
+
+        found = asked(text)
+        if source == "reference_source_in_request":
+            which = found.source if found is not None else ""
+            return which, f"{name}: {which or 'chosen by the question'}", ""
+        if found is None:
+            return None, "", f"the request does not say what to look up, or where ({name})"
+        return found.query, f"{name}: {found.query!r}", ""
 
     if source in CALENDAR_SOURCES:
         return _calendar_value(source, name, text)

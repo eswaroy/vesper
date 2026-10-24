@@ -36,6 +36,7 @@ HINTS: dict[str, str] = {
     "reminder_in_request": "what to remind you of, and when if you like",
     "reminder_ref_in_request": "which reminder: its number from the list, or some of its words",
     "web_query_in_request": 'that it is a web search: "search the web for ..."',
+    "reference_in_request": 'the source to look it up in: "what does wikipedia say about ..."',
     "event_title_in_request": "what the event is and when",
     "event_to_move_in_request": "which event, and the new day or time",
     "event_to_cancel_in_request": "which event, by its name or its day",
@@ -164,6 +165,9 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "paper": r"\b(?:papers?|arxiv)\b",
         "notes": r"\b(?:study\s+notes|notes\s+(?:on|from)\s+(?:a|the|this)\s+paper)\b",
         "web": r"\b(?:web|internet|online|browse|browsing)\b",
+        # the trusted sources (2026-10-24): a source named, or a reference as such
+        "reference": r"\b(?:wikipedia|wiktionary|pubchem|nist|codata|encyclop(?:a)?edias?"
+        r"|dictionar(?:y|ies)|medline\s?plus|world\s?bank|reference\s+sources?)\b",  # fmt: skip
         "browser": r"\b(?:browsers?|chrome|firefox|web\s*pages?|websites?|youtube)\b",
         "kaggle": r"\b(?:kaggle|training\s+runs?|gpu\s+(?:quota|time|hours))\b",
         "code": r"\b(?:coding\s+agents?|claude\s+code|codex)\b",
