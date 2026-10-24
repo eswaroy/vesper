@@ -261,8 +261,10 @@
   const act = async (command) => {
     const kind = command.kind;
     if (kind === "scroll") {
-      const amount = Math.round(window.innerHeight * 0.8) * (command.direction === "up" ? -1 : 1);
-      window.scrollBy({ top: amount, behavior: "instant" });
+      const end = { top: 0, bottom: document.documentElement.scrollHeight }[command.direction];
+      if (end !== undefined) window.scrollTo({ top: end, behavior: "instant" });
+      else window.scrollBy({ top: Math.round(window.innerHeight * 0.8) *
+        (command.direction === "up" ? -1 : 1), behavior: "instant" });
       await settle(150);
       return { ok: true, url: location.href, title: document.title };
     }

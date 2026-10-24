@@ -176,9 +176,9 @@ def named_in_request(
         allowed = {str(choice) for choice in prop.get("enum", [])}
         return any(not allowed or value in allowed for value in _formats_in(text, names).values)
     if source == "ui_target_in_request":  # ui.click: a pressing verb and something after it
-        return _UI_VERB.match(_app_split(text)[0]) is not None
+        return _UI_VERB.match(_app_split(text)[0]) is not None and not _on_a_web_page(text)
     if source == "typed_text_in_request":  # ui.type_text: a typing verb and the words
-        return _TYPE_VERB.match(_app_split(text)[0]) is not None
+        return _TYPE_VERB.match(_app_split(text)[0]) is not None and not _on_a_web_page(text)
     if source == "office_app_in_request":  # office.new_document: an Office app named (two ask)
         return any(pattern.search(text) for pattern, _ in _OFFICE_WORDS)
     if source == "app_name_in_request":  # app.open: a named, installed application
@@ -208,6 +208,10 @@ def named_in_request(
             return True  # a site is asked for; which one is the question (_browser_value)
     if source in SYSTEM_SOURCES:  # settings.open, app.search, system.control (2026-10-24)
         return _system_value(source, "", text)[0] is not None
+    if source == "page_step_in_request":  # browser.act: a step said to be on a web page
+        from vesper.core import pagewords
+
+        return pagewords.page_step(text) is not None
     if source == "result_query_in_request":  # browser.open_result: the first result for words
         from vesper.core import browserwords
 
@@ -350,6 +354,8 @@ def _value_for(
 
     if source in SYSTEM_SOURCES:
         return _system_value(source, name, text)
+    if source in PAGE_SOURCES:
+        return _page_value(source, name, text)
     if source in BROWSER_SOURCES:
         return _browser_value(source, name, text)
 
@@ -1149,6 +1155,40 @@ def _system_value(source: str, name: str, text: str) -> tuple[Any, str, str]:
     level = found.level if found.level is not None else -1
     value = {"system_control_in_request": found.kind, "system_action_in_request": found.value,
              "system_level_in_request": level}[source]  # fmt: skip
+    return value, f"{name}: {value!r}", ""
+
+
+# ------------------------------------------------ one step on the page (2026-10-24, pagewords)
+PAGE_SOURCES = {
+    "page_step_in_request": "kind", "page_target_in_request": "target",
+    "page_place_in_request": "n", "page_text_in_request": "text",
+    "page_submit_in_request": "submit", "page_direction_in_request": "direction",
+    "page_site_in_request": "site", "page_browser_in_request": "browser",
+    "page_new_tab_in_request": "new_tab",
+}  # fmt: skip
+
+
+def _on_a_web_page(text: str) -> bool:
+    """The words put the step on a web page: browser.act's, never the app in front's
+    (ui.click and ui.type_text step aside)."""
+    from vesper.core import pagewords
+
+    return pagewords.page_step(text) is not None
+
+
+def _page_value(source: str, name: str, text: str) -> tuple[Any, str, str]:
+    """browser.act's values, all read from one ``PageStep``. An optional one the words do not
+    give is left to the spec's default (never a question)."""
+    from vesper.core import pagewords
+
+    step = pagewords.page_step(text)
+    if step is None:
+        return None, "", f"the request names no step on a web page ({name})"
+    value = getattr(step, PAGE_SOURCES[source])
+    if source == "page_browser_in_request":
+        value = value or "default"
+    if value in ("", 0, False) and source != "page_step_in_request":
+        return None, "", ""
     return value, f"{name}: {value!r}", ""
 
 

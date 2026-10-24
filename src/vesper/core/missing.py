@@ -38,6 +38,10 @@ HINTS: dict[str, str] = {
     "web_query_in_request": 'that it is a web search: "search the web for ..."',
     "reference_in_request": 'the source to look it up in: "what does wikipedia say about ..."',
     "result_query_in_request": 'what to search for: "search X and open the first result"',
+    "page_step_in_request": (
+        'the step, said to be on the web page: "open the second result", "click sign in on '
+        'this page", "switch to the gmail tab"'
+    ),
     "settings_page_in_request": 'which settings page: "open bluetooth settings"',
     "app_search_in_request": 'the app and the words: "search spotify for lofi"',
     "system_control_in_request": 'the setting and what to do: "turn on bluetooth"',
