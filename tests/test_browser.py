@@ -52,11 +52,15 @@ def test_an_address_to_open_is_read_from_the_words(words, address):
 
 
 @pytest.mark.parametrize("words", [
-    "open notes.md", "open youtube", "open budget.xlsx", "open javascript:alert(1)",
+    "open notes.md", "open budget.xlsx", "open javascript:alert(1)",
     "open file:///C:/x.html", "open D:\\Work\\report.pdf", "open my downloads folder",
     "open https://user:pw@example.com", "read https://example.com", "open the pdf at example.com",
+    "open youtubee", "open the report",
 ])  # fmt: skip
-def test_never_an_address_that_was_not_written_as_one(words):
+def test_never_an_address_that_was_not_written_or_named(words):
+    """Since browser.open_url 1.1.0 (2026-10-24) a site may be named ("open youtube" is a
+    catalogued site: tests/test_sites.py); anything else that was not written as an address
+    still never becomes one."""
     assert browserwords.site(words) is None
 
 
@@ -172,7 +176,7 @@ def test_a_search_opens_the_engines_own_results_page(launched):
 def test_personal_words_never_go_to_a_search_engine():
     with pytest.raises(PlanError, match="look personal"):
         browser.search.plan(query="my divorce lawyer near me")
-    with pytest.raises(PlanError, match="Google, Bing, DuckDuckGo or YouTube"):
+    with pytest.raises(PlanError, match="Google, Bing, DuckDuckGo, YouTube, or a site"):
         browser.search.plan(query="x", engine="altavista")
 
 
