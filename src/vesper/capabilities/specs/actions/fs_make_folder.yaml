@@ -6,7 +6,7 @@
 # must not grow a tree). It asks first (CONFIRM), shows the folder, and `vesper undo`
 # removes it again (only while it is still empty).
 id: fs.make_folder
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 
@@ -29,6 +29,12 @@ intent:
     # structure for my project" and "make a folder of ..." do not fire.
     - regex: '\b(?:create|make|add)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?(?:new\s+)?(?:empty\s+)?(?:folder|directory)\s+(?:named|called|titled|in|on|at|inside|under|within|[A-Za-z]:[\\/]|["“''])'
     - regex: '(?:^|\s)mkdir\s+\S'
+  # 1.1.0 (2026-10-24): "delete the old files in my downloads" dispatched this at 0.862 and
+  # "remove the old files from my downloads folder" at 0.874 (recorded 2026-10-09, found again).
+  # A request to delete, remove or clear things out is never one to make a folder, unless its
+  # own words ask to make one ("make a folder called to delete").
+  anti_triggers:
+    - regex: '(?i)^(?!.*\b(?:create|make|add)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?(?:new\s+)?(?:empty\s+)?(?:folder|directory)\b)(?!.*(?:^|\s)mkdir\s).*\b(?:delete|deleting|remove|removing|erase|trash|wipe|purge|clean\s+out|clear\s+out|get\s+rid\s+of|empty\s+(?:my|the|out)\b)'
   anti_examples:
     - organise my downloads by type and date
     - tidy up my desktop
