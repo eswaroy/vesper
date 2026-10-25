@@ -1,7 +1,8 @@
 # Vesper: roadmap for a world-class personal assistant
 
 Date: 2026-10-25 (Asia/Calcutta).
-Status: owner-approved scope; W00 implementation in progress. See the
+Status: owner-approved scope; W00's acceptance evidenced (two owner items open), W01 in
+progress. See the
 [running implementation handover](world-class-assistant-implementation.md) for current evidence.
 
 Quick navigation:
@@ -984,7 +985,16 @@ no package below is claimed implemented as part of this roadmap.
   (`--workflow-usage`). The acceptance criteria are evidenced; live connector checks and a
   time-saved measurement wait for the owner, so the box stays unchecked. See the
   [running handover](world-class-assistant-implementation.md).
-- [ ] W01: independent goal verification and evidence.
+- [ ] W01: independent goal verification and evidence. In progress: the goal engine
+  (`verify/goal.py`: contract, evidence, verdict; a step's own report is never evidence,
+  artifacts re-read at the end, evidence with a shelf life), every dispatched request's verdict
+  recorded apart from its execution and checks (`decision_detail.goal`, stage `13_goal`) and
+  said at the terminal, on the page, in voice and in `vesper trace --explain`, and the asks a
+  capability does not give (`core/goalwords.py`). Measured on the 100 trials (v8): false
+  completions 12 -> 8, the four that were requests asking more than a search or a run now say
+  "partly done". The deliberate false claims of the acceptance are rejected in tests. Open:
+  the F4 and F5 false completions (content that contradicts the words, totals that leave data
+  out), browser-task hand-overs and external read-backs as evidence.
 - [ ] W02: authority boundaries, adversarial cases and activity receipt.
 - [ ] W03: durable recovery and sensitive-state protection.
 - [ ] W04: bounded delegation and live progress.
@@ -1011,9 +1021,9 @@ version and results, known limitations, migrations/rollback, required owner acti
 next concrete step. Link its detailed subsystem handover rather than duplicating private data.
 Mark completion only when its acceptance criteria and applicable checks are evidenced.
 
-Continue W00 from the running handover: add independent executable postconditions and
-synthetic workflow adapters, then expand representative trials. The new offline probe does
-not establish that F1-F5 execute successfully. Runtime goal verification remains W01.
+Continue from the running handover's checkpoint: W00's owner items, then W01's remaining
+false completions (F5's totals, F4's message and attachment), measured on the same 100
+trials. Fixture results are not the owner's daily success rate.
 
 ## 32. Supporting references
 

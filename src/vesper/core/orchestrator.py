@@ -934,6 +934,7 @@ class RequestOutcome:
     job: Any = None  # jobs.queue.Job, when the work was queued rather than run here
     reply: str | None = None  # a model's sentence for the person (core/interpreter.py)
     grounded: Any = None  # core.grounded.GroundedAnswer: answered from the owner's files
+    goal: Any = None  # verify.goal.GoalVerdict, once a capability ran: was the request achieved?
 
 
 def run_request(
@@ -1378,6 +1379,7 @@ def run_request(
     side_effect_extra: dict[str, Any] = {}  # a composite's mid-chain gates (ACTION steps)
     declined_step: str | None = None  # a composite's ACTION step the person did not approve
     queued: Any = None  # jobs.queue.Job, when the work went to the queue
+    goal: Any = None  # verify.goal.GoalVerdict: the request's outcome, judged once it ran (W01)
     grounded_answer: Any = None  # core.grounded.GroundedAnswer, from the owner's files
     extra_rows: list[TraceRecord] = []  # child rows of helper model calls (a grounded answer)
     recall_reply: str | None = None  # "what do you remember": the facts, by a rule
@@ -1650,6 +1652,8 @@ def run_request(
                     if delivery_record.error:
                         status = "failed"  # the person asked for the copy and did not get it
                         record.error = f"result not copied: {delivery_record.error}"
+                if execution is not None:
+                    goal = _judge_goal(spec, execution, record, deliveries, text, registry)
     elif route.route is Route.MODEL and dry_run:
         status = "dry_run"
         reason = "dry run: a model would answer this (" + route.reason + ")"
@@ -1855,7 +1859,27 @@ def run_request(
         queued,
         understood.reply if understood is not None else recall_reply,
         grounded_answer,
+        goal,
     )
+
+
+def _judge_goal(
+    spec: Any, run: Any, record: TraceRecord, deliveries: Sequence[Any], text: str, registry: Any
+) -> Any:
+    """W01: whether the request was achieved, apart from the run's own checks. The run's
+    evidence (its checks, every file it made or copied out, re-read now) is judged against its
+    capability's deliverable and whatever else the words ask that it does not give
+    (``core/goalwords.py``); the verdict's ids and states go to ``decision_detail.goal``, its
+    cost to ``13_goal``."""
+    from vesper.core import goals
+
+    stage = time.perf_counter()
+    verdict = goals.of_request(
+        spec, run, trace_id=record.id, deliveries=deliveries, text=text, registry=registry
+    )
+    record.decision_detail = (record.decision_detail or {}) | {"goal": verdict.as_trace_detail()}
+    record.add_stage_latency("13_goal", (time.perf_counter() - stage) * 1000)
+    return verdict
 
 
 def _environment_failure(
@@ -2410,6 +2434,8 @@ def run_job(
             if delivery_record.error:
                 status = "failed"
                 record.error = f"result not copied: {delivery_record.error}"
+        # as the same request run in the foreground: its own words, the same registry
+        _judge_goal(spec, execution, record, deliveries, record.raw_text or "", registry)
     record.plan_json = (record.plan_json or {}) | {
         "job": {"id": job.id, "attempts": job.attempts, "waited_ms": round(waited_ms)}
     }

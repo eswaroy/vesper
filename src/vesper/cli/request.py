@@ -529,7 +529,14 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
         return EXIT_FAILED
 
     _print_success(outcome, spec, args)
-    note(f"-- {spec.id} | {execution.duration_ms:.0f} ms | verified | trace {short}")
+    goal = getattr(outcome, "goal", None)
+    said = ""
+    if goal is not None and not goal.accepts_completion:  # W01: ran and checked is not all
+        from vesper.core.goals import footer_note
+
+        print(goal.summary())
+        said = footer_note(goal.status)
+    note(f"-- {spec.id} | {execution.duration_ms:.0f} ms | verified{said} | trace {short}")
     return 0
 
 
@@ -590,11 +597,20 @@ def _report_model(outcome: Any, note: Any, short: str) -> int:
     return EXIT_FAILED
 
 
+def _headline(outcome: Any, spec: Any) -> str:
+    """The first line: "Done: ..." when the request was achieved, else what was (W01)."""
+    from vesper.core.goals import headline
+    from vesper.verify.goal import GoalStatus
+
+    goal = getattr(outcome, "goal", None)
+    return headline(goal.status if goal is not None else GoalStatus.COMPLETED, _purpose(spec))
+
+
 def _print_success(outcome: Any, spec: Any, args: argparse.Namespace) -> None:
     execution = outcome.execution
     result = execution.result or {}
     properties = spec.output_schema.get("properties", {})
-    print(f"Done: {_purpose(spec).lower()}")
+    print(_headline(outcome, spec))
     for binding in getattr(outcome, "references", ()):
         print(f"  from your session: {binding.describe()}")
 

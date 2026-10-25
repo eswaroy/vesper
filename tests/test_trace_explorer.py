@@ -136,6 +136,21 @@ def test_no_text_hides_the_words_paths_and_quoted_content(recorded):
     assert "env.diagnose_error" in text  # the decision itself stays
 
 
+def test_the_goal_verdict_is_explained_from_its_row_with_no_words(recorded):
+    """W01: whether the request was achieved, apart from the run's checks, read back as stored:
+    ids, states and where the evidence came from; the same with the words hidden."""
+    conn = read_only()
+    try:
+        ran = explorer.tree(conn, explorer.find(conn, recorded["tool"]))
+        wished = explorer.tree(conn, explorer.find(conn, recorded["wish"]))
+    finally:
+        conn.close()
+    text = explorer.explain(ran, show_text=False)
+    assert "GOAL" in text and "result         completed  (rules goal-1)" in text
+    assert "capability:env.diagnose_error" in text and "met" in text and "check" in text
+    assert "GOAL" not in explorer.explain(wished)  # nothing ran, so no goal was judged
+
+
 def test_a_row_from_before_migration_10_is_explained_from_its_columns(home):
     with TraceWriter(default_db_path()) as writer:
         writer.submit(
