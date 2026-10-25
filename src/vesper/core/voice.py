@@ -815,6 +815,9 @@ def spoken_reply(outcome: Any) -> str:
         return clean_for_speech(text, limit=400) or "The answer is on screen."
     if status == "executed":
         said = spoken_result(getattr(execution, "result", None))
+        goal = getattr(outcome, "goal", None)
+        if goal is not None and not goal.accepts_completion:  # W01: never a plain "done"
+            return clean_for_speech(f"{said} {_shortfall(goal)}".strip(), limit=500)
         if said:
             return clean_for_speech(said, limit=400)
         return f"Done{': ' + capability if capability else ''}. The details are on screen."
@@ -835,6 +838,19 @@ def spoken_reply(outcome: Any) -> str:
     if status == "failed":
         return "That did not work. The reason is on screen."
     return "Done. The details are on screen."
+
+
+def _shortfall(goal: Any) -> str:
+    """What of a request that ran was not achieved, said after what was found (W01)."""
+    from vesper.verify.goal import GoalStatus
+
+    if goal.status is GoalStatus.PARTIAL:
+        return "Only part of it is done. Not done: " + "; ".join(goal.not_done) + "."
+    return {
+        GoalStatus.CONTRADICTED: "It ran, but it is not as you asked.",
+        GoalStatus.UNVERIFIABLE: "It ran, but I could not confirm it.",
+        GoalStatus.HANDED_OVER: "It needs a step from you.",
+    }.get(goal.status, "It is not done.") + " The details are on screen."
 
 
 def seconds(samples: int) -> float:

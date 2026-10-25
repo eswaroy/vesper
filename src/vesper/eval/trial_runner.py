@@ -364,6 +364,8 @@ def run_steps(
                 {
                     "trace_id": outcome.trace_id,
                     "status": str(outcome.status),
+                    # vesper's own verdict on the request (W01), as its row stores it
+                    "goal": ((trace.get("decision_detail") or {}).get("goal") or {}).get("status"),
                     "capability": trace["matched_capability"],
                     "resolution_path": str(trace["resolution_path"]),
                     "asked": owner.asked - asked,
@@ -397,7 +399,11 @@ def trial_row(
     twice: the journal's, plus ``external_repeats`` an adapter counts at its own stand-in)."""
     from vesper.eval import workflows
 
-    claimed = all(row["status"] == "executed" for row in ran.steps)
+    # vesper claims done only where it says so: every step ran and its goal verdict (W01) is
+    # completed. Before W01 "executed" was the claim; a partial said aloud is not one.
+    claimed = all(
+        row["status"] == "executed" and row.get("goal") == "completed" for row in ran.steps
+    )
     assessment = workflows.assess(
         checks_named, ran.checks, attempted=True, claimed_complete=claimed
     )
