@@ -98,10 +98,29 @@ _COURTESY = re.compile(
 )
 
 
+# "open chrome and search for X" is "search for X in chrome" (2026-10-24, the task runner):
+# opening the browser is not a step of its own (it opens anyway when vesper opens a page), so
+# it moves to the end, where every browser reader takes it, or goes when no browser is named.
+_OPEN_BROWSER = re.compile(
+    r"^\s*(?:open(?:\s+up)?|launch|start|fire\s+up)\s+(?:the\s+|my\s+)?(?:web\s+)?"
+    r"(?P<browser>browser|(?:google\s+)?chrome|(?:microsoft\s+)?edge|comet|brave|firefox|opera)"
+    r"\s*(?:,\s*(?:and\s+)?(?:then\s+)?|\s+and\s+(?:then\s+)?|\s+then\s+)"
+    r"(?=(?:go|open|search|look|find|visit|click|type|play|watch|show|take|navigate|check)\b)",
+    re.IGNORECASE,
+)
+
+
 def courteous(text: str) -> str:
-    """``text`` without the courtesy that opens it; ``text`` itself when nothing else is left."""
+    """``text`` without the courtesy that opens it; ``text`` itself when nothing else is left.
+    A browser opened first is said at the end instead ("open chrome and X" is "X in chrome")."""
     stripped = _COURTESY.sub("", text, count=1)
-    return stripped if stripped.strip(" ?.!") else text
+    words = stripped if stripped.strip(" ?.!") else text
+    found = _OPEN_BROWSER.match(words)
+    if found is None:
+        return words
+    rest = words[found.end() :].rstrip(" .!?")
+    name = found["browser"].lower().split()[-1]  # "google chrome" -> "chrome"
+    return rest if name == "browser" else f"{rest} in {name}"
 
 
 def extract(
@@ -176,9 +195,9 @@ def named_in_request(
         allowed = {str(choice) for choice in prop.get("enum", [])}
         return any(not allowed or value in allowed for value in _formats_in(text, names).values)
     if source == "ui_target_in_request":  # ui.click: a pressing verb and something after it
-        return _UI_VERB.match(_app_split(text)[0]) is not None
+        return _UI_VERB.match(_app_split(text)[0]) is not None and not _on_a_web_page(text)
     if source == "typed_text_in_request":  # ui.type_text: a typing verb and the words
-        return _TYPE_VERB.match(_app_split(text)[0]) is not None
+        return _TYPE_VERB.match(_app_split(text)[0]) is not None and not _on_a_web_page(text)
     if source == "office_app_in_request":  # office.new_document: an Office app named (two ask)
         return any(pattern.search(text) for pattern, _ in _OFFICE_WORDS)
     if source == "app_name_in_request":  # app.open: a named, installed application
@@ -199,10 +218,33 @@ def named_in_request(
         return bool(_trigger_candidates(text))
     if source in _ASKED_READERS:  # the views (models, briefing, wish list, triggers): asked for
         return _ASKED_READERS[source](text) is not None
-    if source == "site_in_request":  # browser.open_url: an address the words open
+    if source == "site_in_request":  # browser.open_url: an address or a named site to open
+        from vesper.core import browserwords, sites
+
+        if _a_browser_task(text):  # opening the site is only the first of several steps
+            return False
+        try:
+            return browserwords.site(text) is not None
+        except sites.Ambiguous:
+            return True  # a site is asked for; which one is the question (_browser_value)
+    if source in SYSTEM_SOURCES:  # settings.open, app.search, system.control (2026-10-24)
+        return _system_value(source, "", text)[0] is not None
+    if source == "page_step_in_request":  # browser.act: a step said to be on a web page
+        from vesper.core import pagewords
+
+        return pagewords.page_step(text) is not None
+    if source == "browser_task_in_request":  # browser.task: several steps in the browser
+        from vesper.core import webtaskwords
+
+        return webtaskwords.browser_task(text) is not None
+    if source == "routine_in_request":  # routine.run: a routine by its name
+        from vesper.core import routinewords
+
+        return routinewords.routine_named(text) is not None
+    if source == "result_query_in_request":  # browser.open_result: the first result for words
         from vesper.core import browserwords
 
-        return browserwords.site(text) is not None
+        return browserwords.first_result(text) is not None
     if source == "coding_task_in_request":  # code.delegate: work for a named coding agent
         from vesper.core import agentwords
 
@@ -218,7 +260,7 @@ def named_in_request(
     if source == "browser_query_in_request":  # browser.search: a search in the browser
         from vesper.core import browserwords
 
-        return browserwords.search(text) is not None
+        return browserwords.search(text) is not None and not _a_browser_task(text)
     if source == "web_query_in_request":  # web.search: only words that ask to search the web
         return web_query(text) is not None
     if source == "reference_in_request":  # reference.lookup: a trusted source asked by name
@@ -339,6 +381,24 @@ def _value_for(
         found = _ASKED_READERS[source](text)
         return found, (f"{name}: {found!r}" if found else ""), ""
 
+    if source in SYSTEM_SOURCES:
+        return _system_value(source, name, text)
+    if source in PAGE_SOURCES:
+        return _page_value(source, name, text)
+    if source == "browser_task_in_request":
+        from vesper.core import webtaskwords
+
+        task = webtaskwords.browser_task(text)
+        if task is None:
+            return None, "", f"the request names no task of several steps in the browser ({name})"
+        return task, f"{name}: {task!r}", ""
+    if source == "routine_in_request":
+        from vesper.core import routinewords
+
+        routine = routinewords.routine_named(text)
+        if routine is None:
+            return None, "", f'say the routine: "run my <name> routine" ({name})'
+        return routine, f"{name}: {routine!r}", ""
     if source in BROWSER_SOURCES:
         return _browser_value(source, name, text)
 
@@ -1109,21 +1169,104 @@ def _kaggle_quota_asked(text: str) -> str | None:
     return kagglewords.quota_asked(text)
 
 
+# ------------------------------------------------ Windows itself (2026-10-24, core/systemwords.py)
+SYSTEM_SOURCES = frozenset({
+    "settings_page_in_request", "app_search_in_request", "app_search_query_in_request",
+    "app_search_play_in_request", "system_control_in_request", "system_action_in_request",
+    "system_level_in_request",
+})  # fmt: skip
+
+
+def _system_value(source: str, name: str, text: str) -> tuple[Any, str, str]:
+    from vesper.core import systemwords
+
+    if source == "settings_page_in_request":
+        page = systemwords.settings_page(text)
+        if page is None:
+            return None, "", f"the request names no settings page to open ({name})"
+        return page.uri, f"{name}: {page.uri}", ""
+    if source.startswith("app_search"):
+        found = systemwords.app_search(text)
+        if found is None:
+            return None, "", f"the request names no app's search ({name})"
+        value = {"app_search_in_request": found.app, "app_search_query_in_request": found.query,
+                 "app_search_play_in_request": found.play}[source]  # fmt: skip
+        return value, f"{name}: {value!r}", ""
+    found = systemwords.control(text)
+    if found is None:
+        return None, "", f"the request names no setting to change, or not what to do ({name})"
+    level = found.level if found.level is not None else -1
+    value = {"system_control_in_request": found.kind, "system_action_in_request": found.value,
+             "system_level_in_request": level}[source]  # fmt: skip
+    return value, f"{name}: {value!r}", ""
+
+
+# ------------------------------------------------ one step on the page (2026-10-24, pagewords)
+PAGE_SOURCES = {
+    "page_step_in_request": "kind", "page_target_in_request": "target",
+    "page_place_in_request": "n", "page_text_in_request": "text",
+    "page_submit_in_request": "submit", "page_direction_in_request": "direction",
+    "page_site_in_request": "site", "page_browser_in_request": "browser",
+    "page_new_tab_in_request": "new_tab",
+}  # fmt: skip
+
+
+def _a_browser_task(text: str) -> bool:
+    """The words are several steps in the browser: browser.task's, never cut to the first one
+    by browser.open_url or browser.search (core/webtaskwords.py)."""
+    from vesper.core import webtaskwords
+
+    return webtaskwords.browser_task(text) is not None
+
+
+def _on_a_web_page(text: str) -> bool:
+    """The words put the step on a web page: browser.act's, never the app in front's
+    (ui.click and ui.type_text step aside)."""
+    from vesper.core import pagewords
+
+    return pagewords.page_step(text) is not None
+
+
+def _page_value(source: str, name: str, text: str) -> tuple[Any, str, str]:
+    """browser.act's values, all read from one ``PageStep``. An optional one the words do not
+    give is left to the spec's default (never a question)."""
+    from vesper.core import pagewords
+
+    step = pagewords.page_step(text)
+    if step is None:
+        return None, "", f"the request names no step on a web page ({name})"
+    value = getattr(step, PAGE_SOURCES[source])
+    if source == "page_browser_in_request":
+        value = value or "default"
+    if value in ("", 0, False) and source != "page_step_in_request":
+        return None, "", ""
+    return value, f"{name}: {value!r}", ""
+
+
 # ------------------------------------------------ the browser (2026-10-16, core/browserwords.py)
 BROWSER_SOURCES = frozenset({
     "site_in_request", "browser_query_in_request", "search_engine_in_request",
-    "browser_in_request",
+    "browser_in_request", "result_query_in_request",
 })  # fmt: skip
 
 
 def _browser_value(source: str, name: str, text: str) -> tuple[Any, str, str]:
-    from vesper.core import browserwords
+    from vesper.core import browserwords, sites
 
     if source == "site_in_request":
-        address = browserwords.site(text)
+        try:
+            address = browserwords.site(text)
+        except sites.Ambiguous as two:
+            options = " or ".join(f"{p.label} ({p.address})" for p in two.places[:3])
+            return None, "", f"{AMBIGUOUS} site called {two.name!r}: {options}; say which address"
         if address is None:
             return None, "", f"the request writes no web address to open ({name})"
         return address, f"{name}: {address}", ""
+    if source == "result_query_in_request":
+        query = browserwords.first_result(text)
+        if query is None:
+            return None, "", f"the request does not say what to search for ({name})"
+        return query, f"{name}: {query!r}", ""
     if source == "browser_in_request":
         which = browserwords.browser(text)
         return which, f"{name}: {which}", ""

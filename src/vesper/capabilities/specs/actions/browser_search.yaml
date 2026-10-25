@@ -8,12 +8,12 @@
 # engine's site, through the browser, shown before it opens. APP_STATE, CONFIRM, not reversible.
 # Handler: capabilities/actions/browser.py.
 id: browser.search
-version: 1.0.0
+version: 1.1.0  # 1.1.0 (2026-10-24): a plain "search for X", and a named site's own search
 class: ACTION
 status: ACTIVE
 
 intent:
-  description: Open a search for something in my browser, on Google, Bing, DuckDuckGo or YouTube
+  description: Open a search for something in my browser, on Google, Bing, DuckDuckGo, YouTube or a site's own search such as Amazon, Stack Overflow, Reddit or Maps
   # No mood: the words are often a question ("search youtube for how to fold a sheet"), and
   # browser_query_in_request already needs a search verb and the browser or YouTube said.
   needs: [query]
@@ -24,11 +24,23 @@ intent:
     - search youtube for lofi beats
     - find cat videos on youtube
     - look up python dataclasses on bing in edge
+    - search for claude ai
+    - search amazon for wireless headphones
+    - find a usb hub on flipkart
+    - look up asyncio on stack overflow
   triggers:
-    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:search(?:\s+for)?|look\s+up|google|find|look\s+for)\s+.+?\s+(?:in|on|using|with|through)\s+(?:my\s+|the\s+|a\s+)?(?:web\s+)?(?:browser|chrome|google\s+chrome|edge|microsoft\s+edge|firefox|brave|opera)\s*[.!?]*\s*$'
+    - regex: '(?i)^(?!.*\b(?:open|click|go\s+to|visit)\s+(?:on\s+)?(?:the\s+)?(?:first|top|1st)\s+(?:search\s+)?(?:result|link|hit|one)\b)\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:search(?:\s+for)?|look\s+up|google|find|look\s+for)\s+.+?\s+(?:in|on|using|with|through)\s+(?:my\s+|the\s+|a\s+)?(?:web\s+)?(?:browser|chrome|google\s+chrome|edge|microsoft\s+edge|firefox|brave|opera)\s*[.!?]*\s*$'
     - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:search|look\s+up)\s+(?:on\s+)?youtube\s+(?:for\s+)?\S'
     - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:open|bring\s+up|pull\s+up)\s+(?:an?\s+|the\s+)?(?:google|bing|duckduckgo|youtube)\s+search\s+(?:for|about|on)\s+\S'
+    # 1.1.0: a plain "search for X" (the owner's choice, delegated: the default engine in the
+    # browser) and a named site's own search; browser_query_in_request reads both, and keeps the
+    # web, papers, repositories, models and the owner's own things out.
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?search\s+(?:for|up)\s+(?!(?:the\s+)?(?:web|internet|online)\b)(?!.*\b(?:my|our|papers?|arxiv|repos?|repositor(?:y|ies)|hugging\s*face|models?|datasets?|files?|folders?|documents?|e-?mails?|mails?|inbox|notes?|reminders?|tasks?|calendar|wikipedia|pubchem|nist|medline\s?plus|world\s?bank|openalex)\b)(?!.*\s(?:on|in)\s+\S+\s*$)\S'
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:search|look\s+up)\s+(?:on\s+)?(?:amazon|flipkart|ebay|stack\s*overflow|reddit|google\s+maps|quora|medium|imdb|netflix|pinterest|linkedin|twitter|facebook|pypi|npm|kaggle|google\s+scholar|semantic\s+scholar|coursera|udemy|docker\s+hub|gitlab|wolfram\s*alpha|youtube\s+music|spotify\s+web)\s+for\s+\S'
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:find|look\s+up|look\s+for|show\s+me)\s+.+\s+on\s+(?:amazon|flipkart|ebay|stack\s*overflow|reddit|google\s+maps|maps|quora|medium|imdb|netflix|pinterest|linkedin|x|twitter|facebook|pypi|npm|kaggle|google\s+scholar|semantic\s+scholar|coursera|udemy|docker\s+hub|gitlab|wolfram\s*alpha|youtube\s+music|spotify\s+web)\s*[.!?]*\s*$'
   anti_triggers:
+    # 1.1.0: opening the first result is browser.open_result's (it opens the page itself).
+    - regex: '(?i)\b(?:open|click|go\s+to|visit|take\s+me\s+to)\s+(?:on\s+)?(?:the\s+)?(?:first|top|1st)\s+(?:search\s+)?(?:result|link|hit|one|website|site|page)\b'
     # A paper, a repository or a model has its own search, and the owner's own things never go.
     - regex: '(?i)\b(?:arxiv|github\s+(?:repos?|repositories)|hugging\s*face)\b'
     - regex: '(?i)\b(?:my|our)\s+(?:own\s+)?(?:files?|documents?|downloads|desktop|emails?|mail|inbox|calendar|notes)\b'
@@ -50,8 +62,7 @@ input_schema:
       source: browser_query_in_request  # only words that ask for a search in the browser
     engine:
       type: string
-      enum: [google, bing, duckduckgo, youtube]
-      source: search_engine_in_request  # "on youtube", "a bing search"; else google
+      source: search_engine_in_request  # "on youtube", "a bing search", a site's own search (core/sites.py); else google
       default: google
     browser:
       type: string

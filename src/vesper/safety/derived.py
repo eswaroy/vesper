@@ -38,6 +38,7 @@ def stores() -> list[DerivedStore]:
         DerivedStore("CI runs it watched", _ciwatch_path, _remove_ci_watches),
         DerivedStore("projects and decisions it made", _projects_path, _remove_projects),
         DerivedStore("eval runs it made", _evals_path, _remove_eval_runs),
+        DerivedStore("routines it kept", _routines_path, _remove_routines),
         DerivedStore(
             "wish-list groups and tools proposed from them",
             _factory_path,
@@ -103,6 +104,22 @@ def _remove_research_follows(path: Path, outputs: list[Any], key: Any, trash: An
     if not ids or not path.is_file():
         return 0
     with ResearchStore(path, key=_key_for(path, key)) as store:
+        return store.remove(ids)
+
+
+def _routines_path() -> Path:
+    from vesper.memory.routines import default_path
+
+    return default_path()
+
+
+def _remove_routines(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:
+    from vesper.memory.routines import RoutineStore, routine_ids_in
+
+    ids = routine_ids_in(outputs)
+    if not ids or not path.is_file():
+        return 0
+    with RoutineStore(path, key=_key_for(path, key)) as store:
         return store.remove(ids)
 
 

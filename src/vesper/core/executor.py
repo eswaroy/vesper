@@ -179,6 +179,7 @@ class Execution:
         backend, whether the timeout was enforced, status), not the call's parameters,
         which live on the parent.
         """
+        model_rows: list[TraceRecord] = []
         if self.model is not None:
             # A call that returned text was checked; its verdict is why it was accepted,
             # repaired or escalated (found missing by notes.compose's live run, 2026-09-27).
@@ -187,7 +188,7 @@ class Execution:
             checked = attempts_with_checks(
                 self.model.get("calls", ()), self.model.get("checks", ())
             )
-            return [
+            model_rows = [
                 TraceRecord(
                     entry_point=parent.entry_point,
                     parent_id=parent.id,
@@ -209,6 +210,8 @@ class Execution:
                 )
                 for call, verdict in checked
             ]
+            if self.tier is not Tier.ACTION:
+                return model_rows  # a MODEL capability: its rows are its calls
         records = []
         for attempt in self.attempts:
             record = TraceRecord(
@@ -233,7 +236,7 @@ class Execution:
                 for name, value in attempt.verification.as_trace_fields().items():
                     setattr(record, name, value)
             records.append(record)
-        return records
+        return records + model_rows  # an ACTION that planned its steps with a model: its calls
 
 
 class ParameterError(ValueError):
@@ -360,14 +363,18 @@ class Executor:
                     clean=clean,
                 )
             attempt = self._apply_action(spec, clean, plan, journal, trace_id, should_stop)
+            # An ACTION that planned its steps with a model hands back the calls' record: the
+            # request's row and child rows carry them, as a MODEL capability's do.
+            model = attempt.value.pop("_model", None) if isinstance(attempt.value, dict) else None
             reason = (
                 f"{spec.id} succeeded"
                 if attempt.status is ExecutionStatus.SUCCEEDED
                 else attempt.error or str(attempt.status)
             )
             return replace(
-                finish(attempt.status, reason, clean=clean, attempts=[attempt]), tier=Tier.ACTION
-            )
+                finish(attempt.status, reason, clean=clean, attempts=[attempt]),
+                tier=Tier.ACTION, model=model,
+            )  # fmt: skip
 
         run_directory = root / run_id
         if run_directory.exists():
@@ -646,6 +653,11 @@ class Executor:
                 value = handler.apply(
                     plan, journal=journal, trace_id=trace_id, should_stop=should_stop
                 )
+            elif getattr(handler, "uses_models", False):  # browser.task plans each step
+                if self.models is None:
+                    return attempt(ExecutionStatus.REFUSED, f"{spec.id} plans its steps with a "
+                                   "model, and no model runtime is open")  # fmt: skip
+                value = handler.apply(plan, journal=journal, trace_id=trace_id, models=self.models)
             else:
                 value = handler.apply(plan, journal=journal, trace_id=trace_id)
         except SpecError as error:

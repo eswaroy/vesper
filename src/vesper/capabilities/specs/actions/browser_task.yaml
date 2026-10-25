@@ -1,0 +1,90 @@
+# browser.task — a task of several steps in the browser, one step at a time (2026-10-24, stage 3
+# of the task runner; documents/task-runner.md): "go to amazon, search for a usb c hub and open
+# the cheapest one". Confirmed once at the gate; then the loop (core/taskloop.py) reads the page
+# through vesper's extension, asks a model for one step in a fixed vocabulary, takes it, and
+# reads the page again, until done, a question for the person, or a budget (15 steps, 90 s).
+# It never takes a step that cannot be taken back (buy, pay, post, send, delete, subscribe):
+# the loop stops and hands it over, with sign-ins and human checks. What the model reads passes
+# the egress gate at NORMAL inside every call; a step planned by the local model is never taken.
+# Handler: capabilities/actions/tasks.py.
+id: browser.task
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Carry out a task of several steps in my web browser one step at a time - going to a site, searching it, clicking, typing, opening results - stopping before anything that buys, posts or sends
+  mood: instruction
+  # Offered only when the words name the web (a site vesper knows, or the browser) and ask for
+  # at least two steps, and no one-step capability takes them (core/webtaskwords.py).
+  needs: [request]
+  examples:
+    - go to amazon, search for a usb c hub and open the cheapest one
+    - open youtube and play some lofi beats
+    - go to github, open my notifications and open the newest one
+    - go to flipkart and search for running shoes then sort by price
+    - go to stack overflow, search for asyncio timeouts and open the best answered question
+  triggers:
+    # A site by name, then another step. Broad on purpose: needs (core/webtaskwords.py) offers
+    # browser.task only for two steps or more, never a one-step request or an installed app's
+    # name. Sites that are also desktop apps (spotify, outlook, notion, ...) are left out here.
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:(?:go\s+to|visit|open|head\s+to|navigate\s+to|browse\s+to)\s+|on\s+)(?:the\s+)?(?:amazon|flipkart|myntra|youtube|github|gitlab|reddit|wikipedia|gmail|linkedin|instagram|facebook|stack\s+overflow|stackoverflow|hugging\s+face|huggingface|kaggle|colab|arxiv|netflix|swiggy|zomato|irctc|makemytrip|bookmyshow|imdb|quora|medium|pinterest|leetcode|coursera|udemy|canva|trello|claude|chatgpt|perplexity|google\s+drive|google\s+docs|google\s+maps|google\s+calendar)\b[^.!?]*?(?:,|\s+and\s+|\s+then\s+)\s*(?:and\s+|then\s+)?(?:search|open|click|press|tap|type|find|look|add|play|watch|sort|select|choose|scroll|sign|log|fill|go|filter|compare|check|read|show|follow)\b'
+  anti_examples:
+    - go to amazon
+    - search amazon for headphones
+    - open the second result
+    - open excel and select a blank workbook
+    - what is amazon and who founded it
+
+input_schema:
+  type: object
+  required: [request]
+  properties:
+    request:
+      type: string
+      source: browser_task_in_request  # the task's words, as said
+    browser:
+      type: string
+      enum: [default, chrome, edge, comet, brave, firefox, opera]
+      source: page_browser_in_request  # "in chrome"; else the browser in front
+      default: default
+
+output_schema:
+  type: object
+  properties:
+    said: {type: string, display: paragraph}
+    steps: {type: array, display: hidden}
+    finished: {type: boolean, display: hidden}
+    question: {type: string, display: hidden}
+    stopped: {type: string, display: hidden}
+
+preconditions: []  # the plan says what is missing: the bridge, a connected browser
+
+side_effects: APP_STATE  # the browser's pages change; nothing on disk of the person's
+reversible: false        # vesper cannot take a click back: the gate says so
+confirmation: CONFIRM    # once, for the whole task; steps that cannot be taken back are never taken
+requires_network: true
+egress: vesper.capabilities.actions.tasks:task_egress
+max_sensitivity: NORMAL  # the task's words and the pages it reads go to the online models
+
+# Not measured end to end: that needs the extension loaded in the owner's browser. Built from
+# measured parts: one planning call per step (the free models answer a short verified call in
+# about 1.6 s on battery: mail.compose's p50), a page that loads after a step (up to 6-10 s,
+# usually 1-2 s), the page read in 2 ms. A five-step task, about 15 s; the budget caps it at 90 s.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 15000
+  latency_ms_p95: 90000
+  runs_local: false
+
+verifier:
+  - task_ran_as_reported
+
+smoke_test:
+  skip: it reads the owner's browser through the extension and plans with an online model; tests cover it with a stand-in browser and planner
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.tasks:task
+  sandbox: false
+  timeout_s: 120

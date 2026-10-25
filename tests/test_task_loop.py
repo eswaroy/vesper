@@ -1,0 +1,284 @@
+"""A task in the browser, one step at a time (2026-10-24, stage 3 of the task runner:
+core/taskwords.py, core/taskloop.py, browser.task). The browser and the model are stand-ins:
+nothing opens, nothing leaves."""
+
+import json
+
+import pytest
+
+from vesper.core import browserwords, taskloop, webtaskwords
+
+
+@pytest.fixture(autouse=True)
+def no_installed_apps(monkeypatch):
+    """Which applications are installed is this machine's: none, unless a test says."""
+    monkeypatch.setattr(browserwords, "_installed", lambda name: False)
+
+
+def test_a_site_that_is_an_installed_app_is_the_apps_not_a_browser_task(monkeypatch):
+    monkeypatch.setattr(browserwords, "_installed", lambda name: name.lower() == "spotify")
+    assert webtaskwords.browser_task("open spotify and play lofi beats") is None
+    assert webtaskwords.browser_task("open spotify in the browser and play lofi beats")
+    assert webtaskwords.browser_task("open youtube and play lofi beats")
+
+
+def test_the_task_trigger_names_only_sites_vesper_knows():
+    """browser.task's trigger lists site names by hand: each must be a catalogued site."""
+    import re
+    from pathlib import Path
+
+    import yaml
+
+    from vesper.core import sites
+
+    spec = Path(__file__).parents[1] / "src/vesper/capabilities/specs/actions/browser_task.yaml"
+    triggers = yaml.safe_load(spec.read_text(encoding="utf-8"))["intent"]["triggers"]
+    listed = next(t["regex"] for t in triggers if "amazon|flipkart" in t["regex"])
+    names = re.search(r"\(\?:(amazon\|[^)]*)\)", listed).group(1).split("|")
+    assert len(names) > 15
+    for name in names:
+        plain = name.replace(r"\s+", " ")
+        assert sites.place(plain, bookmarks=False) is not None, name
+
+
+# ------------------------------------------------------------------ which words are a task
+@pytest.mark.parametrize("words", [
+    "go to amazon, search for a usb c hub and open the cheapest one",
+    "open youtube and play lofi beats",
+    "on github, open my notifications and click the first one",
+    "go to flipkart and search for running shoes then sort by price",
+    "open the browser, go to wikipedia and look up alan turing",
+])  # fmt: skip
+def test_several_steps_on_a_site_are_a_task(words):
+    assert webtaskwords.browser_task(words) is not None
+
+
+@pytest.mark.parametrize("words", [
+    "go to amazon",  # one step: browser.open_url
+    "search amazon for a usb c hub",  # one step: browser.search
+    "search claude ai and open the first link",  # browser.open_result
+    "open the second result",  # browser.act
+    "open excel and select a blank workbook",  # no site: the app's steps
+    "convert a.pdf and b.pdf to word",
+    "what is amazon and who founded it",  # a question
+    "remind me to call amazon and cancel the order",
+])  # fmt: skip
+def test_one_step_or_no_site_is_never_a_task(words):
+    assert webtaskwords.browser_task(words) is None
+
+
+@pytest.mark.parametrize(("words", "read"), [
+    ("open chrome and search for weather in hyderabad",
+     "search for weather in hyderabad in chrome"),
+    ("open the browser and search for claude ai", "search for claude ai"),
+    ("open microsoft edge, then go to github", "go to github in edge"),
+    ("please launch google chrome and open my github notifications",
+     "open my github notifications in chrome"),
+    ("open chrome and edge", "open chrome and edge"),  # two browsers named: nothing moved
+    ("open chrome", "open chrome"),
+])  # fmt: skip
+def test_opening_the_browser_first_is_not_a_step_of_its_own(words, read):
+    """The browser opens anyway when vesper opens a page: "open chrome and X" is "X in chrome"
+    (parameters.courteous, read before every rule reader and every trigger)."""
+    from vesper.core.parameters import courteous
+
+    assert courteous(words) == read
+
+
+def test_a_spoken_browser_task_is_never_split_into_separate_requests():
+    """Split, "search for a usb c hub" would lose the "amazon" it belongs to (core/multitask.py:
+    the voice, tray and page conversations all split there)."""
+    from vesper.core import multitask
+
+    task = "go to amazon and search for a usb c hub then open the cheapest one"
+    assert multitask.split(task).steps == (task,)
+    assert len(multitask.split("open excel and select a blank workbook").steps) == 2
+
+
+@pytest.fixture(scope="module")
+def registry():
+    from vesper.capabilities import Registry
+
+    return Registry.load()
+
+
+@pytest.mark.parametrize("words", [
+    "go to amazon, search for a usb c hub and open the cheapest one",
+    "search amazon for a kettle and open the cheapest one",
+    "open github and click the first link in my notifications",
+])  # fmt: skip
+def test_a_task_of_several_steps_is_never_cut_to_its_first(registry, words):
+    """Opening the site, or searching it, is only the first step of these: browser.task's."""
+    from vesper.core.parameters import named_in_request
+
+    assert not named_in_request(registry.get("browser.open_url"), "url", words)
+    assert not named_in_request(registry.get("browser.search"), "query", words)
+    assert named_in_request(registry.get("browser.task"), "request", words)
+
+
+@pytest.mark.parametrize(("capability", "name", "words"), [
+    ("browser.open_url", "url", "go to amazon"),
+    ("browser.search", "query", "search amazon for a kettle"),
+])  # fmt: skip
+def test_one_step_stays_with_its_own_capability(registry, capability, name, words):
+    from vesper.core.parameters import named_in_request
+
+    assert named_in_request(registry.get(capability), name, words)
+    assert not named_in_request(registry.get("browser.task"), "request", words)
+
+
+# ------------------------------------------------------------------ the model's one step
+PAGE = {
+    "url": "https://www.amazon.in/", "title": "Amazon.in", "challenge": False, "secret_fields": 0,
+    "elements": [
+        {"id": 4, "role": "searchbox", "name": "Search Amazon.in", "input": "search"},
+        {"id": 5, "role": "button", "name": "Go"},
+        {"id": 9, "role": "link", "name": "Today's Deals", "url": "https://www.amazon.in/deals"},
+        {"id": 11, "role": "button", "name": "Buy Now"},
+        {"id": 12, "role": "textbox", "name": "Password", "input": "password",
+         "secret": "password"},
+    ],
+    "results": [{"n": 1, "id": 20, "title": "Anker hub", "url": "https://www.amazon.in/dp/1"}],
+    "text": "Welcome to Amazon",
+}  # fmt: skip
+TASK = "go to amazon and search for usb c hub"
+
+
+def test_a_step_is_one_object_in_the_vocabulary_with_numbers_from_the_page():
+    step, why = taskloop.parse_step('{"click": 9}', TASK, PAGE)
+    assert step is not None and (step.kind, step.element["name"]) == ("click", "Today's Deals")
+    step, _ = taskloop.parse_step('{"type": {"field": 4, "text": "usb c hub", "enter": true}}',
+                                  TASK, PAGE)  # fmt: skip
+    assert (step.kind, step.text, step.submit) == ("type", "usb c hub", True)
+    step, _ = taskloop.parse_step('```json\n{"result": 1}\n```', TASK, PAGE)
+    assert step.kind == "result" and step.address == "https://www.amazon.in/dp/1"
+    step, _ = taskloop.parse_step('{"done": "The results for usb c hub are open."}', TASK, PAGE)
+    assert step.kind == "done" and step.say.startswith("The results")
+
+
+@pytest.mark.parametrize(("answer", "why"), [
+    ('{"click": 99}', "not a number"),
+    ('{"type": {"field": 4, "text": "cheap usb c hub deals", "enter": true}}', "own words"),
+    ('{"type": {"field": 9, "text": "usb c hub"}}', "not a field"),
+    ('{"result": 3}', "no result 3"),
+    ('{"open": "https://evil.example/"}', "never named"),
+    ('{"click": 5, "back": true}', "one step"),
+    ("I will click the search box", "JSON"),
+])  # fmt: skip
+def test_a_step_off_the_page_or_off_the_words_is_sent_back(answer, why):
+    step, problem = taskloop.parse_step(answer, TASK, PAGE)
+    assert step is None and why in problem
+
+
+def test_a_site_named_in_the_task_may_be_opened():
+    step, _ = taskloop.parse_step('{"open": "amazon"}', TASK, PAGE)
+    assert step.kind == "open" and step.address.startswith("https://www.amazon.in")
+
+
+# ------------------------------------------------------------------ the loop
+class Browser:
+    """The extension: pages by tab, each command's effect on the next page."""
+
+    def __init__(self, pages):
+        self.pages, self.asked, self.tab = list(pages), [], 7
+
+    def ask(self, name, /, timeout=15.0, **args):
+        self.asked.append((name, args))
+        if name == "tabs":
+            return [{"tab": 7, "title": "Amazon.in", "url": "https://www.amazon.in/", "last": 5}]
+        if name == "snapshot":
+            return self.pages[0]
+        if len(self.pages) > 1:
+            self.pages.pop(0)
+        page = self.pages[0]
+        reply = {"tab": 7, "url": page["url"], "title": page["title"]}
+        return {"ok": True, **reply, "after": reply} if name == "act" else reply
+
+    def close(self):
+        pass
+
+
+def planner(*answers):
+    replies = list(answers)
+
+    def plan(request, page, history):
+        return taskloop.parse_step(replies.pop(0), request, page)
+
+    return plan
+
+
+RESULTS_PAGE = {**PAGE, "url": "https://www.amazon.in/s?k=usb+c+hub", "title": "usb c hub"}
+
+
+def test_the_loop_takes_one_step_at_a_time_until_done():
+    browser = Browser([PAGE, RESULTS_PAGE])
+    outcome = taskloop.run_task(TASK, browser=browser, planner=planner(
+        '{"type": {"field": 4, "text": "usb c hub", "enter": true}}',
+        '{"done": "The results for usb c hub are open."}'))  # fmt: skip
+    assert outcome.finished and outcome.said == "The results for usb c hub are open."
+    assert [s["kind"] for s in outcome.steps] == ["type"]
+    assert ("act", {"tab": 7, "command": {"kind": "type", "id": 4, "text": "usb c hub",
+                                          "submit": True}}) in browser.asked  # fmt: skip
+
+
+def test_a_step_that_cannot_be_taken_back_is_handed_over_never_pressed():
+    browser = Browser([PAGE])
+    outcome = taskloop.run_task(TASK, browser=browser, planner=planner('{"click": 11}'))
+    assert not outcome.finished and "Buy Now" in outcome.stopped
+    assert not any(name == "act" for name, _ in browser.asked)
+
+
+def test_a_sign_in_a_human_check_or_a_question_stops_and_says_why():
+    browser = Browser([{**PAGE, "challenge": True}])
+    outcome = taskloop.run_task(TASK, browser=browser, planner=planner('{"click": 9}'))
+    assert "prove you are a person" in outcome.stopped
+    asked = taskloop.run_task(TASK, browser=Browser([PAGE]),
+                              planner=planner('{"ask": "Which colour do you want?"}'))  # fmt: skip
+    assert asked.question == "Which colour do you want?" and not asked.finished
+
+
+def test_the_budgets_stop_a_task_that_goes_on():
+    browser = Browser([PAGE] * 30)
+    scrolls = planner(*['{"scroll": "down"}'] * 30)
+    outcome = taskloop.run_task(TASK, browser=browser, planner=scrolls, max_steps=3)
+    assert len(outcome.steps) == 3 and "3 steps" in outcome.stopped
+    ticks = iter([0.0, 0.0, 100.0, 100.0, 100.0])
+    slow = taskloop.run_task(TASK, browser=Browser([PAGE] * 5),
+                             planner=planner(*['{"scroll": "down"}'] * 5),
+                             clock=lambda: next(ticks), max_seconds=90)  # fmt: skip
+    assert "90 s" in slow.stopped
+
+
+def test_no_usable_step_stops_with_the_reason():
+    def silent(request, page, history):
+        return None, "no model answered"
+
+    outcome = taskloop.run_task(TASK, browser=Browser([PAGE]), planner=silent)
+    assert outcome.stopped == "no next step: no model answered"
+
+
+# ------------------------------------------------------------------ browser.task's handler
+def test_the_task_is_confirmed_once_then_run_with_its_model_calls_recorded(monkeypatch):
+    from vesper.capabilities.actions import tasks
+
+    browser = Browser([PAGE, RESULTS_PAGE])
+    monkeypatch.setattr(tasks, "connect", lambda prefer=None: browser)
+    plan = tasks.task.plan(request=TASK)
+    said = plan.changes[0].describe()
+    assert "one step at a time" in said and TASK in said
+    answers = iter(['{"type": {"field": 4, "text": "usb c hub", "enter": true}}',
+                    '{"done": "The results are open."}'])  # fmt: skip
+    monkeypatch.setattr(tasks, "planner_for", lambda models: planner(*answers))
+    result = tasks.task.apply(plan, journal=None, trace_id="t", models=object())
+    assert result["finished"] and result["said"] == "The results are open."
+    assert result["steps"][0]["kind"] == "type"
+    json.dumps({k: v for k, v in result.items() if k != "_model"})  # what the trace keeps
+
+
+def test_personal_task_words_never_reach_a_model(monkeypatch):
+    from vesper.capabilities.actions import tasks
+    from vesper.capabilities.actions.filesystem import PlanError
+
+    monkeypatch.setattr(tasks, "connect", lambda prefer=None: Browser([PAGE]))
+    with pytest.raises(PlanError, match="personal"):
+        tasks.task.plan(request="go to amazon and send my number 9845012345 to the seller")
