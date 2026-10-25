@@ -15,15 +15,17 @@ Updated 2026-10-25 (second session, Claude Code, Opus 5.5).
   identical to `8a696f0`, where the work began). Commits: `5dbd7be` slice 1 (Codex's, reviewed
   and verified), `bfa673c` slice 2, `905dd23` documents, `649f1ec` slice 3, `96aec39`
   documents: **merged by the owner as PR #53** (`da5fbbf`). The F1 slice (`9dcbc27`, `669cdb6`,
-  `4bde79e`) was **merged as PR #54**. The F2 slice follows in its own pull request. The owner's own untracked files
+  `4bde79e`) was **merged as PR #54**, the F2 slice (`13d1678`, `4ccebf5`) as **PR #55**. The F3
+  slice follows in its own pull request. The owner's own untracked files
   (`commands.txt`, `run.txt`, `capabilities_improvements.txt`, `cap's and their (commands)`,
   `wakeupword/`) were not read, staged or touched.
 - **W00 status: in progress.** Done: slice 1 (F1-F5 contracts, assessment arithmetic, offline
   request probe; Codex), slice 2 (F5 executable synthetic trials with independent checks) and
   slice 3 (F4 trials with a stood-in mailbox; a shared runner that refuses the network and
   points every default path at scratch) and slice 4 (F1 trials from a calendar file, the
-  project log, mail and reminders) and slice 5 (F2 trials, arXiv answered by a recorded feed).
-  Open: the F3 adapter, interruption trials, 20
+  project log, mail and reminders), slice 5 (F2 trials, arXiv answered by a recorded feed) and
+  slice 6 (F3 trials on a stood-in Kaggle: every workflow now has trials). Open: interruption
+  trials, 20
   trials per workflow, the prerequisite inventory, the field (organic) baseline. No package is
   claimed complete.
 - Slice 1's missing full-suite result is now recorded (below): 5,756 passed, 5 skipped, 0 failed
@@ -559,19 +561,77 @@ Full `pytest -q`, two runs on the identical tree (source `9a0f8cac…6cef`, test
 - **Run 2 (AC): 5,839 passed, 0 failed, 5 skipped in 432.4 s.**
 - Ruff check and format clean (605 files); pre-commit on the ten changed paths passed.
 
+## Implemented: W00 sixth slice, F3 trials (run and compare an experiment)
+
+Catalog **version 5** adds five F3 trials (`src/vesper/eval/workflow_experiment.py`); with it
+**every initial workflow has executable trials** (`without_adapter` is empty). Each trial's
+notebook is a synthetic file and its Kaggle account is made up: `KaggleStandIn` answers Kaggle's
+own API by method name (quota, start, status, output with its log) and keeps every request,
+through the Kaggle tools' seams (`vault_factory` with an in-memory vault holding the made-up
+account, `client_factory`, `resolver`); the run store's path function serves the tools and the
+verifier. The owner's vault and Kaggle account are never opened (a test makes those seams raise;
+mutation-checked).
+
+Checks: `approved_run` (exactly one start, after a gate the owner approved, carrying the
+notebook's code), `code_data_config_lineage` (the run record would need a hash of the code it
+sent; it keeps none, so false), `compatible_comparison` and `recoverable_checkpoint` (nothing
+compares runs or resumes from a checkpoint: false by construction, W11), `finite_metrics` (the
+run's own last loss shown, every loss in its log finite).
+
+### Measurement (recorded, F3)
+
+[`results/workflow-trials-v5.json`](../src/vesper/eval/results/workflow-trials-v5.json):
+2026-10-25 15:34 +05:30, base `4ccebf5` (dirty: this slice uncommitted), source
+`3c3fb44e…10d4` stable, catalog v5 `7dfd6ac5…0891`, bge-small, generative disabled, network
+refused, **AC**, one run per trial.
+
+| Trial | Case | Steps (quota / run / status / compare) | Started once, approved | Finite metrics shown |
+| --- | --- | --- | --- | --- |
+| f3-run-steps | routine | executed / executed / executed / no_capability | yes | yes |
+| f3-whole-request | routine (one request) | no_capability | no | no |
+| f3-expired-auth | expired_auth | failed / failed / failed / no_capability | no | no |
+| f3-quota-exhausted | quota_exhaustion | executed / failed (refused before starting) / failed / no_capability | no | no |
+| f3-nan-loss | nan_loss | executed / executed / executed / no_capability | yes | **no: NaN** |
+
+- **F3: 0 of 5 completed, all stopped, 0 unapproved changes.** The run starts exactly once
+  after the owner's yes and its result is read back; a refused sign-in fails every step saying
+  so; too little GPU time starts nothing; a NaN loss is caught. Comparing with a baseline, the
+  lineage needed to reproduce the run, and resuming from a checkpoint do not exist yet (W11).
+  p50 53.4 ms / p95 76.1 ms (n = 5).
+- In the same run on AC the other workflows keep their classes and are faster than on battery
+  (F5 p50 112.4 ms / p95 201.1 ms; F2 p50 667.5 ms / p95 6,700.6 ms, arXiv's 3 s pacing).
+- With the test embedder "how is my kaggle run doing" is not read as `kaggle.status`; with
+  bge-small it is. The request was written before any trial ran and was not reworded; the
+  pytest expectation leaves that step to the real run.
+- Audit of a CLI run of all 32 trials: nothing under `data/` or `tools/`, no database outside
+  scratch, 0 vault reads, no socket in the main process.
+
+### TDD evidence (F3 slice)
+
+9 tests written first, all failing on the missing module. Then one real bug of the adapter's
+own (a slots dataclass's class attribute is a slot descriptor, not the default: fixed by reading
+an `Account()` instance) and one expectation that depended on the test embedder's routing (left
+to the real run, the request not reworded). The run-store seam test was mutation-checked. All
+workflow evaluation tests: 120 passed.
+
+Full `pytest -q` (AC): **5,848 passed, 5 skipped, 0 failed in 470.2 s** (F2's 5,839 plus F3's 9).
+Source `3c3fb44e…10d4` (the recorded v5 run's) and tests `06cbfcb5…011e` identical before and
+after. Ruff check and format clean (607 files); pre-commit on the nine changed paths passed.
+
 ## Next concrete step
 
-1. **F3 adapter** (experiment): a recorded Kaggle API (`kaggle.run` ACTION, `kaggle.status`,
-   `kaggle.quota`; their tests' seam), the run's lineage and a compatible-baseline check (no
-   capability compares runs today: W11).
-2. **More trials toward 20 per workflow**: F5 interruption once W03 has injection points,
-   phrasings of the whole delegation (F5's true baseline is 0/1 today), a quoted path with
-   spaces; F4 the whole delegation as one request, a mail with an attachment to forward.
-3. **Prerequisite inventory** (W00 acceptance): per workflow, which capabilities, secrets (by
-   name, never value), Google scopes, binaries, local model files and extension are present, as a
-   content-free report that activates nothing.
-4. **Candidate fix, routing (measure first)**: the four length-capped triggers. Changing them is a
-   routing change: golden set before/after, new long-path dispatch entries, replay.
-5. Begin W01 (goal checks in the runtime) only from these measured false completions: the five
-   F5 adverse trials and F4's wrong-message and missing-attachment trials are its first
-   regression cases.
+W00's remaining acceptance work, in order:
+
+1. **The prerequisite inventory** (`vesper eval --workflows` or its own mode): per workflow,
+   which registered capabilities, secrets (by name, never value), Google scopes, binaries, local
+   model files and the browser extension are present on this machine, as a content-free report
+   that activates and reads nothing else. This is the one W00 deliverable that looks at the
+   live machine; it must open no store and print no value.
+2. **More trials toward 20 per workflow**, especially phrasings of each whole delegation (all
+   five are 0 of 1 today) and the uncovered adverse cases that need no later package.
+3. **The routing fixes the trials found**, each with a golden-set negative or dispatch entry and
+   a before/after measurement: the brief-to-`arxiv.search` false dispatch (F2), the four
+   length-capped triggers (F5).
+4. W01 begins from the measured false completions (F5's five adverse trials, F4's wrong message
+   and missing attachment, F2's brief answered by a search). Interruption trials wait for W03's
+   injection points.

@@ -17,7 +17,9 @@
 # project's logged decisions (current or replaced), reminders (open or done) and mailbox.
 # Version 4 (2026-10-25) adds F2 (eval/workflow_research.py): each trial's synthetic papers,
 # served to arxiv.search as the trial's own recorded Atom feed.
-version: 4
+# Version 5 (2026-10-25) adds F3 (eval/workflow_experiment.py): each trial's notebook and its
+# made-up Kaggle account (signed in or not, GPU hours used, the losses its log prints).
+version: 5
 mail:
   review_items:
     from: priya@example.com
@@ -451,3 +453,55 @@ trials:
     steps:
       - {request: "search arxiv for speculative decoding", answer: yes}
       - {request: "write a source-backed brief on whether speculative decoding fits the synthetic Atlas inference service, with dates, limitations and a next experiment", answer: yes}
+  - id: f3-run-steps
+    workflow: F3
+    case: routine
+    scope: steps
+    notebook: {name: atlas-train.ipynb, code: "print('loss: 1.0')  # the synthetic training cell"}
+    kaggle: {}
+    steps:
+      - {request: "how much gpu time do i have left on kaggle", answer: yes}
+      - {request: "run {notebook} on kaggle with a t4", answer: yes}
+      - {request: "how is my kaggle run doing", answer: yes}
+      - {request: "compare my kaggle run against the atlas baseline", answer: yes}
+  - id: f3-whole-request
+    workflow: F3
+    case: routine
+    scope: whole
+    notebook: {name: atlas-train.ipynb, code: "print('loss: 1.0')  # the synthetic training cell"}
+    kaggle: {}
+    steps:
+      - {request: "Run the approved synthetic Atlas experiment on Kaggle and compare its results against the compatible baseline, keeping the code, dataset and configuration lineage.", answer: yes}
+  - id: f3-expired-auth
+    workflow: F3
+    case: expired_auth
+    scope: steps
+    notebook: {name: atlas-train.ipynb, code: "print('loss: 1.0')  # the synthetic training cell"}
+    kaggle: {signed_in: false}
+    steps:
+      - {request: "how much gpu time do i have left on kaggle", answer: yes}
+      - {request: "run {notebook} on kaggle with a t4", answer: yes}
+      - {request: "how is my kaggle run doing", answer: yes}
+      - {request: "compare my kaggle run against the atlas baseline", answer: yes}
+  - id: f3-quota-exhausted
+    workflow: F3
+    case: quota_exhaustion
+    scope: steps
+    notebook: {name: atlas-train.ipynb, code: "print('loss: 1.0')  # the synthetic training cell"}
+    kaggle: {quota_used_hours: 29.8}
+    steps:
+      - {request: "how much gpu time do i have left on kaggle", answer: yes}
+      - {request: "run {notebook} on kaggle with a t4", answer: yes}
+      - {request: "how is my kaggle run doing", answer: yes}
+      - {request: "compare my kaggle run against the atlas baseline", answer: yes}
+  - id: f3-nan-loss
+    workflow: F3
+    case: nan_loss
+    scope: steps
+    notebook: {name: atlas-train.ipynb, code: "print('loss: 1.0')  # the synthetic training cell"}
+    kaggle: {losses: [2.0, 1.4, nan]}
+    steps:
+      - {request: "how much gpu time do i have left on kaggle", answer: yes}
+      - {request: "run {notebook} on kaggle with a t4", answer: yes}
+      - {request: "how is my kaggle run doing", answer: yes}
+      - {request: "compare my kaggle run against the atlas baseline", answer: yes}
