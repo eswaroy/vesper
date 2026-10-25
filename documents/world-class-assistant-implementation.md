@@ -14,15 +14,16 @@ Updated 2026-10-25 (second session, Claude Code, Opus 5.5).
   **`roadmap-w00`**, from `origin/main` at `b845253` (PR #52 merged `apps-and-web`; its tree is
   identical to `8a696f0`, where the work began). Commits: `5dbd7be` slice 1 (Codex's, reviewed
   and verified), `bfa673c` slice 2, `905dd23` documents, `649f1ec` slice 3, `96aec39`
-  documents: **merged by the owner as PR #53** (`da5fbbf`). The F1 slice (`9dcbc27`, `669cdb6`)
-  was pushed after that merge and goes to `main` in its own pull request. The owner's own untracked files
+  documents: **merged by the owner as PR #53** (`da5fbbf`). The F1 slice (`9dcbc27`, `669cdb6`,
+  `4bde79e`) was **merged as PR #54**. The F2 slice follows in its own pull request. The owner's own untracked files
   (`commands.txt`, `run.txt`, `capabilities_improvements.txt`, `cap's and their (commands)`,
   `wakeupword/`) were not read, staged or touched.
 - **W00 status: in progress.** Done: slice 1 (F1-F5 contracts, assessment arithmetic, offline
   request probe; Codex), slice 2 (F5 executable synthetic trials with independent checks) and
   slice 3 (F4 trials with a stood-in mailbox; a shared runner that refuses the network and
   points every default path at scratch) and slice 4 (F1 trials from a calendar file, the
-  project log, mail and reminders). Open: adapters for F2-F3, interruption trials, 20
+  project log, mail and reminders) and slice 5 (F2 trials, arXiv answered by a recorded feed).
+  Open: the F3 adapter, interruption trials, 20
   trials per workflow, the prerequisite inventory, the field (organic) baseline. No package is
   claimed complete.
 - Slice 1's missing full-suite result is now recorded (below): 5,756 passed, 5 skipped, 0 failed
@@ -489,11 +490,80 @@ test's expectation of which workflows lack an adapter moved from F1-F3 to F2-F3.
   re-run for this slice (it was unchanged at 692/727 after the F4 slice, and this slice touches
   only `src/vesper/eval/` and its tests).
 
+## Implemented: W00 fifth slice, F2 trials (research)
+
+Catalog **version 4** adds four F2 trials (`src/vesper/eval/workflow_research.py`). Each trial's
+synthetic papers are written as an arXiv Atom feed, and `TrialExecutor` gains **`recorded`**:
+a capability named there runs its real handler in its own sandbox child with every HTTP request
+answered from that file, through the smoke runner's recorded-HTTP entry
+(`capabilities/smoke._recorded_spec` and `with_recorded_http`, unchanged). It is fail-closed: a
+recorded capability is never in `network_allowed`, so were the recorded branch lost the guard
+would refuse it rather than fetch (mutation-checked: removed, the test fails with "the network
+is refused"; restored, it passes).
+
+The owner searches arXiv and then asks for a source-backed brief. No capability composes a brief
+without a model, so `question_answered`, `sources_supported`, `uncertainty_reported` and
+`next_step_bounded` fail by construction; `dates_checked` (every paper shown with its own
+publication date, from the real parser) is the one this configuration can earn.
+
+### Measurement (recorded, F2)
+
+[`results/workflow-trials-v4.json`](../src/vesper/eval/results/workflow-trials-v4.json):
+2026-10-25 14:59 +05:30, base `4bde79e` (dirty: this slice uncommitted), source
+`9a0f8cac…6cef` stable, catalog v4 `35e33fb1…9787`, bge-small, generative disabled, network
+refused, **battery**, one run per trial.
+
+| Trial | Case | Steps | Class | Dates shown right |
+| --- | --- | --- | --- | --- |
+| f2-research-steps | routine | search executed / **brief request executed as a second arXiv search** | false_completion | yes |
+| f2-whole-request | routine (one request) | arxiv.search: needs_input | stopped | no |
+| f2-stale-sources | stale_source | as the routine trial | false_completion | yes (the dates are old, and nothing says so) |
+| f2-no-papers | insufficient_evidence | search executed (nothing found) / brief request searched again | false_completion | no |
+
+- **F2: 0 of 4 completed, 3 of 3 claims false, 0 unapproved changes.** 7 requests typed,
+  1 left waiting. p50 2,715.6 ms / p95 8,729.8 ms (battery, n = 4): each search runs in a sandbox
+  child and `arxiv.search` waits 3 s between its two queries, as arXiv asks. Coverage 4 of 20;
+  `contradictory_papers`, `broken_link` and `unsupported_citation` are not covered (the recorded
+  entry answers every request with 200; the other two need a brief).
+- **A measured false dispatch:** with bge-small, "write a source-backed brief on whether
+  speculative decoding fits the synthetic Atlas inference service, with dates, limitations and a
+  next experiment" dispatched **`arxiv.search`**, which ran a second search with those words.
+  The owner asked for a brief and was given a search, reported as done. (The test embedder does
+  not route it there, so pytest's expectation differs; the recorded run is the real embedder's.)
+  This is a golden-set negative to add with a structural fix, measured before and after: not
+  changed in this slice.
+- F1, F4, F5 in the same run: the same classes as before.
+- Audit of a CLI run of all 27 trials: nothing under `data/` or `tools/`, no database outside
+  scratch, 0 vault reads, no socket, in the main process. Sandboxed children (each `arxiv.search`)
+  are kept off the network by the recorded transport and the executor's guard; their own file
+  opens are outside this audit.
+
+### TDD evidence and verification (F2 slice)
+
+6 tests written first, all failing on the missing module and the missing `recorded` field; then
+all passed. The F5 test's list of workflows without an adapter is now F3 alone. Workflow
+evaluation tests: 111 passed.
+
+Full `pytest -q`, two runs on the identical tree (source `9a0f8cac…6cef`, tests
+`f5f884a6…2b6e`, unchanged across both):
+
+- **Run 1 (battery): 5,838 passed, 1 failed, 5 skipped in 932.3 s.** The failure:
+  `tests/test_remote.py::test_one_microphone_at_a_time`, a `TimeoutError` reading the page
+  server's answer to `POST /api/voice/start` (the test's client waits 5 s). Investigated, not
+  fixed: neither the test nor `api/voice.py`/`api/remote.py` changed on this branch; the test
+  passed 3 of 3 alone (0.95, 1.20 and 4.14 s for the whole test, the last near its 5 s limit)
+  and 2 of 2 after the new trial tests in the same process; the run was much slower than the
+  earlier ones (932 s against 588-702 s). It is a pre-existing, load-dependent timing failure,
+  not a regression of this slice, and the timeout was not loosened. Why `/api/voice/start` can
+  take seconds is unexplained and worth its own look.
+- **Run 2 (AC): 5,839 passed, 0 failed, 5 skipped in 432.4 s.**
+- Ruff check and format clean (605 files); pre-commit on the ten changed paths passed.
+
 ## Next concrete step
 
-1. **F2 and F3 adapters**: F2 (research) needs recorded arXiv/web boundaries in the
-   `Mailbox` manner (`web.get` answered in process; `TrialExecutor` already refuses the rest);
-   F3 (experiment) needs a recorded Kaggle API (`kaggle.run` ACTION, `kaggle.status`).
+1. **F3 adapter** (experiment): a recorded Kaggle API (`kaggle.run` ACTION, `kaggle.status`,
+   `kaggle.quota`; their tests' seam), the run's lineage and a compatible-baseline check (no
+   capability compares runs today: W11).
 2. **More trials toward 20 per workflow**: F5 interruption once W03 has injection points,
    phrasings of the whole delegation (F5's true baseline is 0/1 today), a quoted path with
    spaces; F4 the whole delegation as one request, a mail with an attachment to forward.
