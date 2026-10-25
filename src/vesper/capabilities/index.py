@@ -276,16 +276,22 @@ def conflicting_triggers(specs: Sequence[CapabilitySpec]) -> list[str]:
     A trigger skips the threshold logic entirely, so one that fires on a request
     another capability owns dispatches the wrong thing with full confidence — the
     most damaging failure in the system.
+
+    A trigger with a reader (``when``, 2026-10-25) is read with no application installed
+    (``apps.curated_only``): whether the registry loads never depends on the machine.
     """
-    return [
-        f"{spec.id}: trigger {trigger.regex!r} also fires on {other.id}'s example "
-        f"{hits[0]!r}; a trigger skips every threshold, so make it narrower or delete it"
-        for spec in specs
-        for trigger in spec.intent.triggers
-        for other in specs
-        if other.id != spec.id
-        and (hits := [text for text in other.intent.examples if trigger.matches(text)])
-    ]
+    from vesper.capabilities.actions.apps import curated_only
+
+    with curated_only():
+        return [
+            f"{spec.id}: trigger {trigger.regex!r} also fires on {other.id}'s example "
+            f"{hits[0]!r}; a trigger skips every threshold, so make it narrower or delete it"
+            for spec in specs
+            for trigger in spec.intent.triggers
+            for other in specs
+            if other.id != spec.id
+            and (hits := [text for text in other.intent.examples if trigger.matches(text)])
+        ]
 
 
 def _intent_texts(spec: CapabilitySpec) -> tuple[str, ...]:

@@ -302,6 +302,7 @@ def run_task(request: str, *, browser: Any, planner: Callable[..., tuple[TaskSte
              max_seconds: float = MAX_SECONDS) -> TaskOutcome:  # fmt: skip
     """Work through ``request`` on the page in ``tab``: read, one step, read again."""
     from vesper.capabilities.actions.pages import _page_tab
+    from vesper.core.browserbridge import BridgeError, unreadable
 
     outcome = TaskOutcome()
     started = clock()
@@ -310,6 +311,7 @@ def run_task(request: str, *, browser: Any, planner: Callable[..., tuple[TaskSte
             tab = int(_page_tab(browser.ask("tabs"), "")["tab"])
         except Exception:  # noqa: BLE001 - no web page open: the first step opens one, in a new tab
             tab = None
+    where = ""  # the page the last step reached
     while True:
         if len(outcome.steps) >= max_steps:
             outcome.stopped = f"the task reached its limit of {max_steps} steps"
@@ -320,7 +322,20 @@ def run_task(request: str, *, browser: Any, planner: Callable[..., tuple[TaskSte
         if tab is None:  # never vesper's own tab: the first step opens a site in a new one
             page: dict[str, Any] = {"url": "", "title": "(no page is open yet: open a site)"}
         else:
-            page = browser.ask("snapshot", tab=tab, limit=200) or {}
+            try:
+                page = browser.ask("snapshot", tab=tab, limit=200) or {}
+            except BridgeError as error:
+                if not unreadable(error):
+                    raise
+                if outcome.steps:  # reached on the way: nothing on it can be read or done
+                    outcome.stopped = (f"the page it reached ({where or 'a page'}) is one "
+                                       "browsers let no extension read")  # fmt: skip
+                    return outcome
+                # 2026-10-25: the page the person was on (the Chrome Web Store) may not be read;
+                # the task begins in a tab of its own, and that page is left as it was.
+                tab = None
+                page = {"url": "", "title": "(vesper cannot read the page open now: open a site "
+                                            "the task names)"}  # fmt: skip
         if page.get("challenge"):
             outcome.stopped = "the page asks you to prove you are a person: that is yours"
             return outcome
@@ -344,7 +359,7 @@ def run_task(request: str, *, browser: Any, planner: Callable[..., tuple[TaskSte
             outcome.stopped = f"the step could not be taken: {error}"
             return outcome
         tab = int(now.get("tab") or 0) or tab
-        where = host(now.get("url", ""))
+        where = host(now.get("url", "")) or where
         outcome.steps.append({"kind": step.kind, "did": _did(step, now), "url": where,
                               "replay": step.replay()})  # fmt: skip
 

@@ -324,7 +324,16 @@
 # site's own search (browser.search 1.2.0), and an app's own search for Spotify and the Store
 # (app.search 1.1.0): one step, no model; another step after the search stays browser.task's.
 # btk-09..12. Fresh wording, none a spec's example. Not like-for-like with 60.
-version: 61
+# Version 62 (2026-10-25, branch apps-and-web, from the owner's "open arxiv and search for paper
+# called attention is all you need", which went to the task loop and stopped on the Chrome Web
+# Store): opening a site vesper also searches itself (arXiv, Hugging Face) and then searching it
+# is the site's own search (browser.search 1.3.0); searching it alone stays vesper's own
+# (arxiv.search 1.3.0); what a paper is called is the search. An application installed here,
+# named whole, is now app.open's trigger (when: app_opened_in_request); words that only contain
+# an app's name, or start something figurative, never are. btk-13..15, neg-321..322. Store apps
+# by name (Camera, Calculator) are tested hermetically, not here: this set routes the same on
+# any machine. Fresh wording, none a spec's example. Not like-for-like with 61.
+version: 62
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -4740,3 +4749,32 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: owner-decision
     note: "A question about routines runs nothing."
+
+  - id: btk-13
+    request: "open arxiv and search for the paper called attention is all you need"
+    expect: {verdict: dispatch, capability: browser.search}
+    provenance: owner-decision
+    note: "Opening the site says the browser, though vesper searches arXiv itself too."
+
+  - id: btk-14
+    request: "go to hugging face and search for whisper models"
+    expect: {verdict: dispatch, capability: browser.search}
+    provenance: owner-decision
+
+  - id: btk-15
+    request: "search arxiv for a paper titled attention is all you need"
+    expect: {verdict: dispatch, capability: arxiv.search}
+    provenance: owner-decision
+    note: "Searching it alone stays vesper's own search, listed here."
+
+  - id: neg-321
+    request: "launch an investigation into why the camera stopped working"
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-decision
+    note: "An app's name inside the words is not opening the app."
+
+  - id: neg-322
+    request: "start a new chapter in my life"
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-decision
+    note: "A figurative start opens nothing."

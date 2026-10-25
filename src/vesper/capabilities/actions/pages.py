@@ -203,6 +203,7 @@ def plan_step(step: str = "", target: str = "", n: int = 0, text: str = "", subm
               "direction": direction, "site": site, "browser": browser,
               "new_tab": new_tab}  # fmt: skip
     bridge = _open(browser)
+    where = "the page"
     try:
         tabs = bridge.ask("tabs")
         if step == "tab":
@@ -228,7 +229,7 @@ def plan_step(step: str = "", target: str = "", n: int = 0, text: str = "", subm
             return plan
         page = bridge.ask("snapshot", tab=plan.tab, limit=300) or {}
     except browserbridge.BridgeError as error:
-        raise PlanError(str(error)) from None
+        raise PlanError(browserbridge.refusal(error, where)) from None
     finally:
         bridge.close()
     where = host(page.get("url") or "") or where  # the page as read now, newer than the tabs

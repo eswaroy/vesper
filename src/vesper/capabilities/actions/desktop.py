@@ -39,7 +39,14 @@ APP_OF_EXE = {
     "code.exe": "vs code", "onenote.exe": "onenote", "teams.exe": "teams",
     "ms-teams.exe": "teams", "spotify.exe": "spotify", "calc.exe": "calculator",
     "calculatorapp.exe": "calculator", "mspaint.exe": "paint",
+    # Store apps by their own process (2026-10-25); any other is found by its title.
+    "windowscamera.exe": "camera", "systemsettings.exe": "settings",
+    "winstore.app.exe": "microsoft store",
 }  # fmt: skip
+# A Store app's top-level window is a frame owned by this process; the app's own window, in its
+# own process, is the frame's child (when the app is suspended or minimised, only the frame).
+FRAME_HOST = "applicationframehost.exe"
+_TITLE_PARTS = re.compile(r"\s+[-–—]\s+")
 EXE_OF_APP = {app: exe for exe, app in APP_OF_EXE.items()}
 # Windows the person talks to vesper from, never what they work in: ignored as "the app in front".
 TERMINALS = frozenset({
@@ -130,7 +137,11 @@ def working_window(app: str = "", desk: Desktop | None = None) -> Window | None:
     desk = desk or get()
     if app:
         key = app_key(app)
-        found = [w for w in desk.windows() if w.app == key or w.exe == EXE_OF_APP.get(key)]
+        windows = desk.windows()
+        found = [w for w in windows if w.app == key or w.exe == EXE_OF_APP.get(key)]
+        if not found:  # a Store app vesper knows no process name for: its window's title
+            found = [w for w in windows
+                     if w.exe not in TERMINALS | SHELL and _titled(w.title, app)]  # fmt: skip
         return found[0] if found else None
     front = desk.foreground()
     if front is not None and front.exe not in TERMINALS | SHELL:
@@ -139,6 +150,17 @@ def working_window(app: str = "", desk: Desktop | None = None) -> Window | None:
     others = [w for w in desk.windows()
               if w.exe not in skip and w.title and w.title != "Program Manager"]  # fmt: skip
     return others[0] if others else None
+
+
+def _titled(title: str, app: str) -> bool:
+    """The window's title names the app: the whole of it ("Calculator"), or its last part, as
+    Windows titles a document's window ("Untitled - Paint"). Never its first part: "camera -
+    Word" is a Word document named camera."""
+    wanted = _norm(app)
+    if not wanted:
+        return False
+    parts = [part for part in _TITLE_PARTS.split(title) if part.strip()]
+    return _norm(title) == wanted or (len(parts) > 1 and _norm(parts[-1]) == wanted)
 
 
 def wait_for_window(app: str, desk: Desktop | None = None, timeout: float | None = None,
@@ -263,13 +285,28 @@ class WindowsDesktop:
         import ctypes
         from ctypes import wintypes
 
-        user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+        user32 = ctypes.windll.user32
         length = user32.GetWindowTextLengthW(handle)
         buffer = ctypes.create_unicode_buffer(length + 1)
         user32.GetWindowTextW(handle, buffer, length + 1)
         pid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(handle, ctypes.byref(pid))
-        process = kernel32.OpenProcess(0x1000, False, pid.value)  # QUERY_LIMITED_INFORMATION
+        exe, owner = self._exe_of(pid.value), int(pid.value)
+        if exe == FRAME_HOST:  # a Store app's frame: the app is the child in its own process
+            child = user32.FindWindowExW(handle, None, "Windows.UI.Core.CoreWindow", None)
+            hosted = wintypes.DWORD()
+            if child and user32.GetWindowThreadProcessId(child, ctypes.byref(hosted)):
+                exe, owner = self._exe_of(hosted.value) or exe, int(hosted.value)
+        return Window(int(handle), buffer.value, exe, owner)
+
+    @staticmethod
+    def _exe_of(pid: int) -> str:
+        """A process's program file name, lower-case ("excel.exe"); "" when it cannot be read."""
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.windll.kernel32
+        process = kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
         exe = ""
         if process:
             try:
@@ -279,7 +316,7 @@ class WindowsDesktop:
                     exe = path.value.rsplit("\\", 1)[-1].lower()
             finally:
                 kernel32.CloseHandle(process)
-        return Window(int(handle), buffer.value, exe, int(pid.value))
+        return exe
 
     def capture(self, window: Window) -> bytes:
         """The window's image as PNG bytes, for reading its text only (``core/ocr.py``: the

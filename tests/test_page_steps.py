@@ -333,6 +333,25 @@ def test_going_back_and_scrolling_reach_the_page_in_its_own_tab(bridge):
     assert ("act", {"tab": 2, "command": {"kind": "scroll", "direction": "bottom"}}) in bridge.asked
 
 
+class Gallery(FakeBridge):
+    """The person is on the Chrome Web Store, which Chrome lets no extension script (2026-10-25:
+    Chrome answered "The extensions gallery cannot be scripted.")."""
+
+    def ask(self, command, /, timeout=15.0, **args):
+        if command == "snapshot":
+            self.asked.append((command, args))
+            raise browserbridge.BridgeError("The extensions gallery cannot be scripted.")
+        return super().ask(command, timeout=timeout, **args)
+
+
+def test_a_page_browsers_let_no_extension_read_is_said_plainly(monkeypatch):
+    store = {"tab": 4, "title": "Chrome Web Store", "url": "https://chromewebstore.google.com/",
+             "last": 250}  # fmt: skip
+    monkeypatch.setattr(pages, "connect", lambda prefer=None: Gallery([OWN_PAGE, store], {}))
+    with pytest.raises(PlanError, match=r"chromewebstore\.google\.com.* no extension"):
+        pages.act.plan(step="click", target="add to chrome")
+
+
 def test_the_bridge_not_set_up_or_a_browser_without_it_is_said(monkeypatch):
     def refused(prefer=None):
         raise browserbridge.BridgeError(
