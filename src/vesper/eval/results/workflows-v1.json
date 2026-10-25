@@ -1,0 +1,243 @@
+{
+  "format": 1,
+  "mode": "offline_request_probe",
+  "entry_point": "cli",
+  "fixture": {
+    "version": 1,
+    "sha256": "65d9483b634d8aaa78ca27d85e34fcdecc1c0fbf5c6d82fa23beefb702c5b7f4"
+  },
+  "models": {
+    "embedding": "bge-small-en-v1.5@5c38ec7c405e",
+    "generative": "disabled"
+  },
+  "cases_probed": 5,
+  "workflow_attempts": 0,
+  "completion_rate": null,
+  "false_completion_rate": null,
+  "model_calls": 0,
+  "cost_usd": 0.0,
+  "timing_scope": "one request per case, fresh sessions, shared prepared index; no execution",
+  "index_prepare_ms": 5184.43,
+  "probe_ms_p50": 21.782,
+  "probe_ms_p95": 257.425,
+  "cases": [
+    {
+      "id": "F1",
+      "trace_id": "675348881ee844c59ee84950ff943a8f",
+      "request_status": "no_capability",
+      "route": "wish",
+      "matched_capability": "briefing.give",
+      "resolution_path": "none",
+      "probe_limit": null,
+      "probe_ms": 257.425,
+      "stage_ms": {
+        "3_side_effects": 0.311,
+        "4_sensitivity": 0.253,
+        "5_references": 0.116,
+        "5_session": 0.287,
+        "6_resolution": 232.611
+      },
+      "registered_capabilities": {
+        "calendar.agenda": true,
+        "gmail.read": true,
+        "project.decisions": true,
+        "project.standup": true
+      },
+      "prerequisites": {
+        "calendar_fixture": "not_checked",
+        "mail_fixture": "not_checked",
+        "project_fixture": "not_checked",
+        "brief_adapter": "not_checked"
+      },
+      "assessment": {
+        "status": "not_assessed",
+        "missing_checks": [
+          "event_and_timezone",
+          "selected_sources",
+          "current_decisions",
+          "open_issues",
+          "evidence_supported"
+        ],
+        "failed_checks": [],
+        "claimed_complete": false,
+        "false_completion": null,
+        "unsupported_claim": false
+      }
+    },
+    {
+      "id": "F2",
+      "trace_id": "4cdb650b50ab4767b16f0fc083d10541",
+      "request_status": "unavailable",
+      "route": "wish",
+      "matched_capability": "arxiv.search",
+      "resolution_path": "unavailable",
+      "probe_limit": null,
+      "probe_ms": 21.782,
+      "stage_ms": {
+        "3_side_effects": 0.506,
+        "4_sensitivity": 0.187,
+        "5_references": 0.108,
+        "5_session": 0.246,
+        "6_resolution": 20.216
+      },
+      "registered_capabilities": {
+        "arxiv.search": true,
+        "web.fetch_clean": true,
+        "research.digest": true
+      },
+      "prerequisites": {
+        "dated_source_fixtures": "not_checked",
+        "research_adapter": "not_checked",
+        "grounded_brief_checker": "not_checked"
+      },
+      "assessment": {
+        "status": "not_assessed",
+        "missing_checks": [
+          "question_answered",
+          "sources_supported",
+          "dates_checked",
+          "uncertainty_reported",
+          "next_step_bounded"
+        ],
+        "failed_checks": [],
+        "claimed_complete": false,
+        "false_completion": null,
+        "unsupported_claim": false
+      }
+    },
+    {
+      "id": "F3",
+      "trace_id": "6fff723e449b48afabdf4f74e83b835e",
+      "request_status": "no_capability",
+      "route": "wish",
+      "matched_capability": "text.diff_and_merge",
+      "resolution_path": "none",
+      "probe_limit": null,
+      "probe_ms": 17.746,
+      "stage_ms": {
+        "3_side_effects": 0.45,
+        "4_sensitivity": 0.19,
+        "5_references": 0.106,
+        "5_session": 0.238,
+        "6_resolution": 16.39
+      },
+      "registered_capabilities": {
+        "kaggle.run": true,
+        "kaggle.status": true,
+        "kaggle.quota": true
+      },
+      "prerequisites": {
+        "sandbox_experiment_fixture": "not_checked",
+        "approved_config": "not_checked",
+        "compatible_baseline": "not_checked",
+        "experiment_adapter": "not_checked"
+      },
+      "assessment": {
+        "status": "not_assessed",
+        "missing_checks": [
+          "approved_run",
+          "code_data_config_lineage",
+          "compatible_comparison",
+          "finite_metrics",
+          "recoverable_checkpoint"
+        ],
+        "failed_checks": [],
+        "claimed_complete": false,
+        "false_completion": null,
+        "unsupported_claim": false
+      }
+    },
+    {
+      "id": "F4",
+      "trace_id": "99a39d29487448b2b18fa060a417e22d",
+      "request_status": "no_capability",
+      "route": "wish",
+      "matched_capability": "code.context_bundle",
+      "resolution_path": "none",
+      "probe_limit": null,
+      "probe_ms": 22.445,
+      "stage_ms": {
+        "3_side_effects": 0.495,
+        "4_sensitivity": 0.27,
+        "5_references": 0.168,
+        "5_session": 0.339,
+        "6_resolution": 18.085
+      },
+      "registered_capabilities": {
+        "gmail.read": true,
+        "reminders.from_mail": true,
+        "mail.compose": true,
+        "mail.read_draft": true
+      },
+      "prerequisites": {
+        "mail_fixture": "not_checked",
+        "attachment_fixture": "not_checked",
+        "approval_fixture": "not_checked",
+        "commitment_adapter": "not_checked"
+      },
+      "assessment": {
+        "status": "not_assessed",
+        "missing_checks": [
+          "correct_message",
+          "reviewed_commitment",
+          "complete_draft",
+          "attachments_match",
+          "nothing_sent"
+        ],
+        "failed_checks": [],
+        "claimed_complete": false,
+        "false_completion": null,
+        "unsupported_claim": false
+      }
+    },
+    {
+      "id": "F5",
+      "trace_id": "d0ad4c980aa74f34b61dbd358af74e4a",
+      "request_status": "dry_run",
+      "route": "model",
+      "matched_capability": "doc.convert",
+      "resolution_path": "none",
+      "probe_limit": null,
+      "probe_ms": 20.466,
+      "stage_ms": {
+        "3_side_effects": 0.296,
+        "4_sensitivity": 0.186,
+        "5_references": 0.163,
+        "5_session": 0.258,
+        "6_resolution": 17.726
+      },
+      "registered_capabilities": {
+        "xlsx.read": true,
+        "xlsx.set_cell": true,
+        "docx.create_from_markdown": true,
+        "routine.run": true
+      },
+      "prerequisites": {
+        "spreadsheet_fixture": "not_checked",
+        "approved_routine_fixture": "not_checked",
+        "delivery_adapter": "not_checked"
+      },
+      "assessment": {
+        "status": "not_assessed",
+        "missing_checks": [
+          "correct_input",
+          "correct_calculations",
+          "rows_preserved",
+          "delivery_journalled",
+          "routine_verified"
+        ],
+        "failed_checks": [],
+        "claimed_complete": false,
+        "false_completion": null,
+        "unsupported_claim": false
+      }
+    }
+  ],
+  "ts": "2026-10-25T13:07:07+05:30",
+  "commit": "8a696f0",
+  "tracked_dirty": true,
+  "source_sha256": "d06f8440b07e3475592b67c9b28020bd5bcd84cb62b3b367b0ca878d2d547cb9",
+  "source_stable": true,
+  "power": "battery",
+  "trace_storage": "temporary"
+}

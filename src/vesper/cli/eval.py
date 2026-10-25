@@ -44,6 +44,12 @@ def register(subparsers: Any) -> None:
     )
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument(
+        "--workflows",
+        action="store_true",
+        help="probe the five synthetic workflow requests offline (no execution; task completion "
+        "is not assessed). Combine only with --json",
+    )
+    parser.add_argument(
         "--side-effect-samples",
         action="store_true",
         help="also score the side-effect rules on the private labelled samples in "
@@ -538,8 +544,78 @@ def _reference(args: argparse.Namespace) -> int:
     return 1 if scored["keep_sent"] else 0
 
 
+def _workflows(args: argparse.Namespace) -> int:
+    from datetime import datetime
+
+    # Never silently ignore --live, --record, private samples, or another evaluation mode.
+    allowed = {"command", "handler", "workflows", "json", "embedder"}
+    conflicts = [name for name, value in vars(args).items() if name not in allowed and value]
+    if args.embedder != "bge-small":
+        conflicts.append("embedder")
+    if conflicts:
+        flags = ", ".join("--" + name.replace("_", "-") for name in sorted(conflicts))
+        print(f"error: --workflows cannot be combined with {flags}", file=sys.stderr)
+        return 1
+
+    from vesper.capabilities.registry import Registry
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core import power
+    from vesper.core.paths import home
+    from vesper.eval import results, workflows
+
+    source = Path(workflows.__file__).resolve().parents[1]
+    before = workflows.source_hash(source)
+    started = datetime.now().astimezone().isoformat(timespec="seconds")
+    commit, dirty = results.base_commit(home())
+    battery = power.read()
+    embedder = embedder_factory()
+    # No persistent vector cache or owner health marks in a reproducible fixture probe.
+    registry = Registry.load(embedder=embedder)
+    catalog = workflows.load_catalog()
+    with tempfile.TemporaryDirectory(prefix="vesper-workflows-") as directory:
+        report = workflows.probe(catalog, registry, embedder, Path(directory))
+    report.update(
+        {
+            "ts": started,
+            "commit": commit,
+            "tracked_dirty": dirty,
+            "source_sha256": before,
+            "source_stable": before == workflows.source_hash(source),
+            "power": "unknown" if battery is None else "battery" if battery.on_battery else "AC",
+            "trace_storage": "temporary",
+        }
+    )
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print("Workflow probe (offline, synthetic): completion NOT ASSESSED")
+        for row in report["cases"]:
+            print(
+                f"  {row['id']}: {row['request_status']}; "
+                f"route={row['route']}; candidate={row['matched_capability'] or '-'}; "
+                f"probe={row['probe_ms']:.1f} ms"
+            )
+            if row["probe_limit"]:
+                print(f"      probe limit: {row['probe_limit']}")
+        print(
+            f"  {report['cases_probed']} probes, 0 workflow attempts, 0 model calls. "
+            "Account/service prerequisites not checked."
+        )
+        print(
+            f"  Probe-only p50 {report['probe_ms_p50']:.1f} ms / "
+            f"p95 {report['probe_ms_p95']:.1f} ms; power {report['power']}; "
+            f"index preparation {report['index_prepare_ms']:.1f} ms separately."
+        )
+    if not report["source_stable"]:
+        print("error: source changed during the probe; rerun on a stable tree", file=sys.stderr)
+        return 1
+    return 0  # a completed probe, never a claim that any workflow passed
+
+
 def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
+    if getattr(args, "workflows", False):
+        return _workflows(args)
     if getattr(args, "history", False):
         from vesper.eval import results
 
