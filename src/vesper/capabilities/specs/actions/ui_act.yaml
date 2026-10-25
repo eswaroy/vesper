@@ -7,7 +7,7 @@
 # request by itself; the interpreter's "screen" verdict dispatches it. Tier 3 (UI Automation);
 # never screenshots or coordinates. Handler: capabilities/actions/ui.py.
 id: ui.act
-version: 1.0.0
+version: 1.0.1  # 1.0.1 (2026-10-25): a Store app's window is found by its own process or its title
 class: ACTION
 status: ACTIVE
 

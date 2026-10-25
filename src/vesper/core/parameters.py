@@ -1496,6 +1496,40 @@ def _app_object(name: str, text: str) -> tuple[Any, str, str]:
     return key, f"{name}: {key}", ""
 
 
+# "open camera", "launch the microsoft store", "start whatsapp" (2026-10-25): the whole request
+# opens one application installed here, named exactly as Start, App Paths or a shortcut names it.
+# The gate of app.open's trigger, so an installed app opens by rule, never by a model's reading
+# ("open camera" scored 0.676 by meaning, under the floor). Installed means what browser.open_url
+# steps aside for (browserwords._installed): a browser's web app is the site ("open youtube").
+# Windows' Settings is settings.open's, with its pages by name.
+_APP_OPENED = re.compile(
+    r"^\s*(?:open(?:\s+up)?|launch|start(?:\s+up)?|fire\s+up|bring\s+up|pull\s+up)\s+"
+    r"(?:the\s+|my\s+)?(?P<name>[^,;:]+?)(?:\s+(?:app|application|program))?"
+    r"(?:\s+(?:for\s+me|please|now))?\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
+_LEFT_TO_OTHERS = frozenset({"settings"})
+
+
+def _app_opened(text: str) -> str | None:
+    from vesper.capabilities.actions import apps
+    from vesper.core import browserwords
+
+    found = _APP_OPENED.match(text)
+    if found is None or not browserwords._installed(found.group("name").strip()):
+        return None
+    key = apps.resolve_application_name(found.group("name"))
+    return None if key is None or key in _LEFT_TO_OTHERS else key
+
+
+def found_by(source: str, text: str) -> bool:
+    """Whether the reader ``source`` finds what it reads in the words: a trigger's ``when``
+    (``capabilities.spec.TRIGGER_GATES``)."""
+    if source == "app_opened_in_request":
+        return _app_opened(courteous(text)) is not None
+    raise ValueError(f"{source} does not gate a trigger")
+
+
 def _app_name(name: str, text: str) -> tuple[Any, str, str]:
     from vesper.capabilities.actions import apps
 
@@ -1854,7 +1888,8 @@ def _topic(text: str) -> str | None:
 # search ("on github", "in hugging face") and what kind of thing ("repos", "papers") at the
 # end are not part of the query.
 _QUERY_MARKER = re.compile(
-    r"\b(?:for|about|on|named|called|matching|regarding|covering|related\s+to)\s+", re.IGNORECASE
+    r"\b(?:for|about|on|named|called|titled|entitled|matching|regarding|covering|related\s+to)\s+",
+    re.IGNORECASE,
 )
 _PLATFORM = r"(?:arxiv|github|git\s*hub|hugging\s*face|huggingface|the\s+hub|hf)"
 _QUERY_TAIL = re.compile(
@@ -1889,10 +1924,12 @@ def _query(text: str) -> str | None:
     return rest or None
 
 
-# "papers about X", "repos on X", "models for X": the kind of thing is not the query.
+# "papers about X", "repos on X", "models for X": the kind of thing is not the query; nor is
+# "called" (2026-10-25, the owner's "search on arxiv for paper called attention is all you need").
 _QUERY_KIND = re.compile(
     r"^(?:(?:papers?|preprints?|articles?|repos?|repositories|projects?|models?|datasets?"
-    r"|libraries|library|code)\s+(?:about|on|for|related\s+to|matching|covering|regarding)\s+)",
+    r"|libraries|library|code)\s+(?:about|on|for|related\s+to|matching|covering|regarding"
+    r"|called|named|titled|entitled)\s+)",
     re.IGNORECASE,
 )
 

@@ -358,6 +358,8 @@ def test_installed_applications_merges_both_sources_start_menu_wins_the_label(tm
     merged = _real_installed_applications(
         app_paths=lambda: app_paths,
         start_menu=lambda: start_menu,
+        start_apps=lambda: {},
+        marks=lambda: (),
         cache_path=tmp_path / "catalog_cache.json",
     )
     assert merged["code"].label == "Visual Studio Code"
@@ -372,16 +374,13 @@ def test_installed_applications_is_cached_until_it_is_stale(tmp_path):
         calls["app_paths"] += 1
         return {"code": apps.InstalledApp("Code", Path("C:/code.exe"), "app_paths")}
 
-    first = _real_installed_applications(
-        app_paths=app_paths, start_menu=lambda: {}, cache_path=cache_path
-    )
-    second = _real_installed_applications(
-        app_paths=app_paths, start_menu=lambda: {}, cache_path=cache_path
-    )
+    sources = {"start_menu": lambda: {}, "start_apps": lambda: {}, "marks": lambda: ()}
+    first = _real_installed_applications(app_paths=app_paths, cache_path=cache_path, **sources)
+    second = _real_installed_applications(app_paths=app_paths, cache_path=cache_path, **sources)
     assert first == second and calls["app_paths"] == 1  # the second call was served from disk
 
     fresh = _real_installed_applications(
-        app_paths=app_paths, start_menu=lambda: {}, cache_path=cache_path, wait=True
+        app_paths=app_paths, cache_path=cache_path, wait=True, **sources
     )
     assert fresh == first and calls["app_paths"] == 2  # wait=True scans while it waits
 
@@ -567,7 +566,7 @@ def test_a_stale_catalog_is_answered_at_once_and_refreshed_later(tmp_path, monke
     cache_path = tmp_path / "catalog_cache.json"
     first = _real_installed_applications(
         app_paths=lambda: {"a": apps.InstalledApp("A", Path("C:/a.exe"), "app_paths")},
-        start_menu=lambda: {}, cache_path=cache_path,
+        start_menu=lambda: {}, start_apps=lambda: {}, marks=lambda: (), cache_path=cache_path,
     )  # fmt: skip
     refreshes = []
     monkeypatch.setattr(apps, "_start_refresh", lambda *args: refreshes.append(args))
@@ -575,9 +574,11 @@ def test_a_stale_catalog_is_answered_at_once_and_refreshed_later(tmp_path, monke
     def never(*args):
         raise AssertionError("a request must never wait for a scan once a catalog exists")
 
-    served = _real_installed_applications(app_paths=never, start_menu=never,
-                                          cache_path=cache_path, max_age_s=0)  # fmt: skip
+    served = _real_installed_applications(app_paths=never, start_menu=never, start_apps=never,
+                                          marks=lambda: (), cache_path=cache_path,
+                                          max_age_s=0)  # fmt: skip
     assert served == first and len(refreshes) == 1
+    assert not served.behind  # only old: nothing says Windows' records changed
 
 
 def test_an_old_catalog_version_is_rebuilt_and_shortcuts_survive_the_cache(tmp_path):
@@ -587,11 +588,12 @@ def test_an_old_catalog_version_is_rebuilt_and_shortcuts_survive_the_cache(tmp_p
     cache_path.write_text(json.dumps({"at": 9e12, "apps": {}}), encoding="utf-8")  # no version
     docs = apps.InstalledApp("Docs", Path("C:/chrome_proxy.exe"), "start_menu",
                              Path("C:/Start/Docs.lnk"))  # fmt: skip
+    none = {"start_apps": lambda: {}, "marks": lambda: ()}
     rebuilt = _real_installed_applications(app_paths=lambda: {}, start_menu=lambda: {"docs": docs},
-                                           cache_path=cache_path)  # fmt: skip
+                                           cache_path=cache_path, **none)  # fmt: skip
     assert rebuilt == {"docs": docs}
     again = _real_installed_applications(app_paths=lambda: {}, start_menu=lambda: {},
-                                         cache_path=cache_path)  # fmt: skip
+                                         cache_path=cache_path, **none)  # fmt: skip
     assert again["docs"].shortcut == Path("C:/Start/Docs.lnk")
 
 
@@ -629,11 +631,255 @@ def test_the_forgotten_list_is_written_whole_or_not_at_all(tmp_path, monkeypatch
     assert apps.forgotten_apps(path) == {"excel"}  # the old list is intact
 
 
+# ------------------------------------------------------------------ every app in Start (2026-10-25)
+# The owner's "open camera" (2026-10-25): Camera is a Store app, in neither App Paths nor the
+# Start Menu's shortcut folders, only in Start's own list (shell:AppsFolder), as were 94 more
+# here: Calculator, Settings, Photos, the Store, Clock, Paint, File Explorer, Control Panel.
+CAMERA_ID = "Microsoft.WindowsCamera_8wekyb3d8bbwe!App"
+
+
+def _camera() -> apps.InstalledApp:
+    return apps.InstalledApp("Camera", None, "start_apps", app_id=CAMERA_ID, kind="store")
+
+
+def _never(*args):
+    raise AssertionError("a request must never wait for a scan once a catalog exists")
+
+
+@pytest.fixture
+def store_catalog(monkeypatch, tmp_path):
+    camera = _camera()
+    monkeypatch.setattr(apps, "installed_applications", lambda: {"camera": camera})
+    monkeypatch.setattr(apps, "_forgotten_path", lambda: tmp_path / "forgotten.json")
+    return camera
+
+
+def test_starts_own_list_adds_the_apps_the_other_records_miss(tmp_path):
+    code_shortcut = apps.InstalledApp("Visual Studio Code", Path("C:/code.exe"), "start_menu")
+    code_in_start = apps.InstalledApp("Visual Studio Code", None, "start_apps",
+                                      app_id="Microsoft.VisualStudioCode")  # fmt: skip
+    merged = _real_installed_applications(
+        app_paths=lambda: {}, start_menu=lambda: {"visualstudiocode": code_shortcut},
+        start_apps=lambda: {"camera": _camera(), "visualstudiocode": code_in_start},
+        marks=lambda: (), cache_path=tmp_path / "catalog_cache.json",
+    )  # fmt: skip
+    assert merged["camera"] == _camera()
+    # Where both name an app, the shortcut's own executable wins: a file can be opened with it.
+    assert merged["visualstudiocode"] == code_shortcut
+
+
+def test_start_entries_are_apps_never_links_documents_or_uninstallers():
+    program_files = "{6D809377-6AF0-444B-8957-A3773F02200E}"
+    entries = [
+        ("Camera", CAMERA_ID),
+        ("YouTube", "Chrome._crx_agimnkijcaahngcdmfeangaknmldooml"),
+        ("Word", "Microsoft.Office.WINWORD.EXE.15"),
+        ("Git Bash", program_files + "\\Git\\git-bash.exe"),
+        ("Python 3.12 Module Docs", "https://docs.python.org/3.12/"),
+        ("Python 3.12 Manuals", program_files + "\\Python312\\Doc\\python312.chm"),
+        ("Uninstall Foo", program_files + "\\Foo\\unins000.exe"),
+        ("", "Nameless.App_8wekyb3d8bbwe!App"),
+    ]
+    found = apps._start_apps_from(entries, known_folder=lambda guid: Path("C:/Program Files"))
+    assert sorted(found) == ["camera", "gitbash", "word", "youtube"]
+    assert (found["camera"].kind, found["camera"].executable) == ("store", None)
+    assert found["youtube"].kind == "web_app"  # a browser's web app: the site (browserwords)
+    word = found["word"]
+    assert (word.kind, word.app_id) == ("desktop", "Microsoft.Office.WINWORD.EXE.15")
+    assert found["gitbash"].executable == Path("C:/Program Files/Git/git-bash.exe")
+
+
+def test_a_store_app_starts_the_way_start_starts_it(store_catalog):
+    plan = plan_open(application="camera")
+    [change] = plan.changes
+    assert str(change.target) == "shell:AppsFolder\\" + CAMERA_ID
+    assert change.describe() == "start Camera"
+    assert plan.launches == [(change.target, None)]
+
+
+def test_a_store_app_is_found_by_the_persons_word(store_catalog):
+    """The model reading "open camera" passes the word as said, not a catalog key."""
+    assert plan_open(application="Camera").changes[0].via == "Camera"
+
+
+def test_a_store_app_is_not_handed_a_file(store_catalog, docs):
+    with pytest.raises(PreconditionError, match="Store app"):
+        plan_open(path=str(docs / "photo.png"), application="camera")
+
+
+def test_a_store_app_is_launched_through_the_shells_own_open(monkeypatch):
+    opened = []
+    monkeypatch.setattr(apps.os, "startfile", opened.append, raising=False)
+    apps._launch(apps.start_address(CAMERA_ID), None, opens_file=False)
+    assert opened == ["shell:AppsFolder\\" + CAMERA_ID]
+
+
+def test_the_check_holds_for_a_store_app_still_in_start_and_fails_once_it_is_gone(
+    store_catalog, monkeypatch
+):
+    opened = [{"operation": "open", "target": "shell:AppsFolder\\" + CAMERA_ID, "via": "Camera"}]
+    params = {"path": "", "application": "camera"}
+    assert opened_what_was_asked({"opened": opened}, params, None).passed
+    monkeypatch.setattr(apps, "installed_applications", lambda: {})
+    assert not opened_what_was_asked({"opened": opened}, params, None).passed
+
+
+def test_the_catalog_keeps_starts_apps_on_disk(tmp_path):
+    cache_path = tmp_path / "catalog_cache.json"
+    sources = {"app_paths": lambda: {}, "start_menu": lambda: {}, "marks": lambda: ("m",)}
+    _real_installed_applications(start_apps=lambda: {"camera": _camera()}, cache_path=cache_path,
+                                 **sources)  # fmt: skip
+    again = _real_installed_applications(start_apps=_never, cache_path=cache_path, **sources)
+    assert again == {"camera": _camera()} and not again.behind
+
+
+def test_an_install_is_noticed_at_once_not_five_minutes_later(tmp_path, monkeypatch):
+    """Windows' own records changed (App Paths, the Store's package list, the Start Menu's
+    folders): the catalog is behind and is refreshed now, whatever its age."""
+    cache_path = tmp_path / "catalog_cache.json"
+    _real_installed_applications(app_paths=lambda: {}, start_menu=lambda: {},
+                                 start_apps=lambda: {}, marks=lambda: ("before",),
+                                 cache_path=cache_path)  # fmt: skip
+    refreshes = []
+    monkeypatch.setattr(apps, "_start_refresh", lambda *args: refreshes.append(args))
+    served = _real_installed_applications(app_paths=_never, start_menu=_never, start_apps=_never,
+                                          marks=lambda: ("after",),
+                                          cache_path=cache_path)  # fmt: skip
+    assert served == {} and served.behind and len(refreshes) == 1
+
+
+def test_a_name_missed_while_the_catalog_is_behind_is_found_once_it_catches_up(tmp_path):
+    cache_path = tmp_path / "catalog_cache.json"
+    zoom = apps.InstalledApp("Zoom", Path("C:/zoom.exe"), "start_menu")
+    _real_installed_applications(app_paths=lambda: {}, start_menu=lambda: {},
+                                 start_apps=lambda: {}, marks=lambda: ("before",),
+                                 cache_path=cache_path)  # fmt: skip
+    behind = _real_installed_applications(app_paths=lambda: {}, start_menu=lambda: {"zoom": zoom},
+                                          start_apps=lambda: {}, marks=lambda: ("after",),
+                                          cache_path=cache_path)  # fmt: skip
+    assert behind.behind and "zoom" not in behind  # answered at once, from what it had
+    assert behind.settle(5)["zoom"] == zoom  # the refresh it started, finished
+
+
+def test_resolving_a_name_waits_only_when_the_catalog_is_behind(monkeypatch):
+    zoom = apps.InstalledApp("Zoom", Path("C:/zoom.exe"), "start_menu")
+    settled = []
+
+    class Behind(dict):
+        behind = True
+
+        def settle(self, timeout):
+            settled.append(timeout)
+            return {"zoom": zoom}
+
+    monkeypatch.setattr(apps, "installed_applications", lambda: Behind())
+    assert apps.resolve_application_name("zoom") == "zoom" and len(settled) == 1
+    monkeypatch.setattr(apps, "installed_applications", lambda: {})
+    assert apps.resolve_application_name("zoom") is None  # a plain miss waits for nothing
+
+
+def test_a_catalog_from_before_starts_list_is_served_and_brought_up_to_date(tmp_path, monkeypatch):
+    import json
+
+    cache_path = tmp_path / "catalog_cache.json"
+    cache_path.write_text(json.dumps({"version": 2, "at": 9e12, "apps": {"spotify": {
+        "label": "Spotify", "executable": "C:/spotify.exe", "source": "start_menu",
+        "shortcut": None}}}), encoding="utf-8")  # fmt: skip
+    refreshes = []
+    monkeypatch.setattr(apps, "_start_refresh", lambda *args: refreshes.append(args))
+    served = _real_installed_applications(app_paths=_never, start_menu=_never, start_apps=_never,
+                                          marks=lambda: (), cache_path=cache_path)  # fmt: skip
+    assert served["spotify"].executable == Path("C:/spotify.exe")
+    assert served.behind and len(refreshes) == 1  # it lacks Start's own list: refreshed now
+
+
+def test_a_store_app_is_an_app_and_a_browsers_web_app_is_the_site(monkeypatch):
+    from vesper.core import browserwords
+
+    whatsapp = apps.InstalledApp("WhatsApp", None, "start_apps", kind="store",
+                                 app_id="5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App")  # fmt: skip
+    youtube = apps.InstalledApp("YouTube", None, "start_apps", kind="web_app",
+                                app_id="Chrome._crx_agimnkijcaahngcdmfeangaknmldooml")  # fmt: skip
+    monkeypatch.setattr(apps, "installed_applications",
+                        lambda: {"whatsapp": whatsapp, "youtube": youtube})  # fmt: skip
+    assert browserwords._installed("whatsapp") and not browserwords._installed("youtube")
+
+
+# ------------------------------------------------------------ "open camera", by rule (2026-10-25)
+# Measured on this machine before: "open camera" 0.676, "open calculator" 0.716, "open whatsapp"
+# 0.723 (under the floor: a model's reading), "open file explorer" 0.792 and "open microsoft
+# store" 0.778 (a question). An app installed here, named whole, is now app.open's trigger.
+@pytest.fixture
+def start_apps_here(monkeypatch):
+    from vesper.core import browserwords
+
+    catalog = {
+        "camera": _camera(),
+        "microsoftstore": apps.InstalledApp("Microsoft Store", None, "start_apps", kind="store",
+                                            app_id="Microsoft.WindowsStore_8wekyb3d8bbwe!App"),
+        "settings": apps.InstalledApp("Settings", None, "start_apps", kind="store",
+                                      app_id="windows.immersivecontrolpanel_cw5n1h2txyewy!a"),
+        "youtube": apps.InstalledApp("YouTube", None, "start_apps", kind="web_app",
+                                     app_id="Chrome._crx_agimnkijcaahngcdmfeangaknmldooml"),
+    }  # fmt: skip
+    monkeypatch.setattr(apps, "installed_applications", lambda: catalog)
+    monkeypatch.setattr(
+        browserwords,
+        "_installed",
+        lambda name: (
+            apps.resolve_application_name(name) in catalog
+            and catalog[apps.resolve_application_name(name)].kind != "web_app"
+        ),
+    )
+    return catalog
+
+
+@pytest.mark.parametrize(("text", "key"), [
+    ("open camera", "camera"),
+    ("open the camera app", "camera"),
+    ("can you launch the microsoft store", "microsoftstore"),
+    ("start camera please", "camera"),
+])  # fmt: skip
+def test_opening_an_app_installed_here_is_decided_by_rule(registry, start_apps_here, text, key):
+    resolution = Resolver(registry).resolve(text, None)
+    assert resolution.verdict is Verdict.DISPATCH and resolution.capability.id == "app.open"
+    assert extract(registry.get("app.open"), text).params == {"application": key}
+
+
+@pytest.mark.parametrize("text", [
+    "launch an investigation into the delay",  # names no application
+    "open the camera roll folder",  # an app's name inside it is not the app
+    "start a conversation with the team about deadlines",
+    "open youtube",  # a browser's web app: the site (browser.open_url)
+    "open settings",  # Windows' Settings: settings.open, its pages by name
+])  # fmt: skip
+def test_words_naming_no_app_here_or_anothers_are_not_this_rule(registry, start_apps_here, text):
+    assert "app.open" not in [spec.id for spec in registry.triggers(text)]
+
+
+def test_the_registry_loads_the_same_whatever_is_installed(monkeypatch):
+    """The trigger collision check reads the curated four only: an app here named like another
+    capability's example ("open youtube" as a desktop app) never stops the registry starting."""
+    youtube = apps.InstalledApp("YouTube", Path("C:/yt.exe"), "start_menu")
+    monkeypatch.setattr(apps, "installed_applications", lambda: {"youtube": youtube})
+    assert Registry.load().get("app.open") is not None
+
+
 # ------------------------------------------------------------------ this machine
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
 def test_notepad_is_found_where_windows_keeps_it():
     found = apps.application_path("notepad")
     assert found is not None and found.name.lower() == "notepad.exe" and found.is_absolute()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
+def test_starts_own_list_is_read_as_start_shows_it():
+    """Read-only (about 2.5 s here: the shell builds the list). Every entry can be started the
+    way Start starts it; a Store app has no executable vesper could run by itself."""
+    found = apps._scan_start_apps()
+    assert found and all(app.app_id and app.source == "start_apps" for app in found.values())
+    assert all(app.executable is None for app in found.values() if app.kind == "store")
+    assert all(app.executable is None or app.executable.is_absolute() for app in found.values())
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
