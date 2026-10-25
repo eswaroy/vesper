@@ -110,8 +110,18 @@ class TrialExecutor(Executor):
     """The real executor, except that nothing networked runs unless the trial stands it in."""
 
     network_allowed: frozenset[str] = field(default_factory=frozenset)
+    # A capability named here runs its real handler, in its own sandbox, with every HTTP request
+    # answered from this file: the smoke runner's recorded-HTTP entry (capabilities/smoke.py).
+    recorded: Mapping[str, Path] = field(default_factory=dict)
 
     def execute(self, spec: Any, params: Mapping[str, Any], **kwargs: Any) -> Execution:
+        if spec.id in self.recorded:
+            from vesper.capabilities import smoke
+
+            answer = self.recorded[spec.id]
+            params = {**params, "smoke_entrypoint": spec.handler.entrypoint,
+                      "smoke_http": str(answer)}  # fmt: skip
+            return Executor.execute(self, smoke._recorded_spec(spec), params, **kwargs)
         if spec.requires_network and spec.id not in self.network_allowed:
             return Execution(
                 capability_id=spec.id,
