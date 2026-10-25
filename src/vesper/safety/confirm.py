@@ -45,7 +45,9 @@ NOT_FROM_THE_PHONE = "not_from_the_phone"  # an `always` decision typed on the p
 SPOKEN_REASON = "it was spoken: vesper says what it heard and asks before anything runs"
 # A planned change with one of these operations happens inside an application (ui.click,
 # ui.type_text, office.new_document): shown as "acts", never as a write, never as undoable.
-IN_APP_OPERATIONS = ("click", "type", "key", "new_document")
+# "set" (2026-10-24, system.control): a Windows switch (Bluetooth, the volume, dark mode), not
+# a write to the person's files, and not journalled: the gate's line says how to put it back.
+IN_APP_OPERATIONS = ("click", "type", "key", "new_document", "set")
 
 
 # ------------------------------------------------------------------ the surfaces (Phase 4)

@@ -1,0 +1,132 @@
+# browser.act — one step on the web page in front, through vesper's extension (2026-10-24, stage
+# 2 of the task runner; documents/task-runner.md): "open the second result", "switch to the gmail
+# tab", "click the pricing link", "type usb hub into the search box on amazon", "scroll down the
+# page", "go back a page". The words are read by rules (core/pagewords.py); the plan reads the
+# page through the bridge (core/browserbridge.py) and names the exact element, result address or
+# tab at the gate; two that fit are a question. Apply acts only if the element is still the one
+# confirmed. A Post/Send/Buy-like button, or Enter in a field that is not a search, is
+# IRREVERSIBLE (ui.publishing): always asked. Typed words pass the egress gate at NORMAL.
+# Handler: capabilities/actions/pages.py.
+id: browser.act
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Do one step on the web page open in my browser - open a search result by its place, click a link or button, type into a field, switch tab, go back or forward, or scroll
+  mood: instruction
+  # Offered only when the words say a step on a web page (page_step_in_request): "click sign in"
+  # alone stays the app in front's (ui.click), never guessed to be the browser's.
+  needs: [step]
+  examples:
+    - open the third result
+    - click the second link
+    - open result 2 in a new tab
+    - switch to the github tab
+    - click the docs link
+    - click log in on this page
+    - type wireless mouse into the search box on amazon
+    - scroll down the page
+    - go back a page
+  triggers:
+    - regex: '(?i)^(?:open|click(?:\s+on)?|go\s+to|visit|follow|select|choose|pick)\s+(?:the\s+)?(?:(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|top|\d{1,2}(?:st|nd|rd|th))\s+(?:search\s+)?(?:result|link|hit)|(?:search\s+)?(?:result|link)\s+(?:number\s+)?\d{1,2})(?:\s+in\s+a\s+new\s+tab)?\s*[.!?]?\s*$'
+    - regex: '(?i)^(?:switch|go|change|move|jump|flip)\s+(?:back\s+|over\s+)?to\s+(?:the\s+|my\s+)?(?:gmail|youtube|github|linkedin|reddit|chatgpt|claude|perplexity|notion|figma|amazon|flipkart|netflix|wikipedia|kaggle|colab|arxiv)\s+tab\s*[.!?]?\s*$'
+    - regex: '(?i)^(?:click|press|tap)\s+(?:on\s+)?(?:the\s+)?\S.{0,60}?\s+(?:(?:on|in)\s+(?:the|this)\s+(?:page|web\s*page|site|website|browser)|in\s+(?:google\s+)?(?:chrome|edge|comet|brave))\s*[.!?]?\s*$'
+    - regex: '(?i)^(?:click|press|tap)\s+(?:on\s+)?(?:the\s+)?\S.{0,60}?\s+link\s*[.!?]?\s*$'
+    # "... on youtube": a site named. Broad on purpose: needs (core/pagewords.py) offers browser.act
+    # only when the name is a site vesper knows, so "click save on the dialog" never reaches it.
+    - regex: '(?i)^(?:click|press|tap)\s+(?:on\s+)?(?:the\s+)?\S.{0,60}?\s+on\s+[a-z0-9][a-z0-9 .''&-]{1,30}\s*[.!?]?\s*$'
+    - regex: '(?i)^(?:type|enter|write|put)\s+\S.{0,120}?\s+(?:in|into)\s+(?:the\s+)?\S.{0,40}?\s+(?:box|field|bar|input)\s+(?:on|in)\s+\S.{0,40}?(?:\s+and\s+(?:(?:press|hit)\s+enter|search|submit|send(?:\s+it)?|go))?\s*[.!?]?\s*$'
+    - regex: '(?i)^(?:scroll\s+(?:up|down|to\s+the\s+(?:top|bottom))(?:\s+(?:a\s+(?:bit|little)|a\s+lot|more))?\s+(?:(?:of|on)\s+)?the\s+page|go\s+(?:back|forward)\s+(?:a|one)\s+page|go\s+back\s+to\s+the\s+previous\s+page)\s*[.!?]?\s*$'
+  anti_examples:
+    - open github
+    - search amazon for headphones
+    - open the second file in my downloads
+    - read this page to me
+    - summarize this page
+    - click the save button in excel
+    - go to the insert tab in word
+    - close this tab
+
+input_schema:
+  type: object
+  required: [step]
+  properties:
+    step:
+      type: string
+      enum: [result, click, type, tab, back, forward, scroll]
+      source: page_step_in_request  # what kind of step the words ask for
+    target:
+      type: string
+      source: page_target_in_request  # the element's or tab's name, as said
+      default: ""
+    n:
+      type: integer
+      source: page_place_in_request  # a result's place; -1 for the last
+      default: 0
+    text:
+      type: string
+      source: page_text_in_request  # what to type, exactly as said
+      default: ""
+    submit:
+      type: boolean
+      source: page_submit_in_request  # "... and press enter", "... and search"
+      default: false
+    direction:
+      type: string
+      enum: [up, down, top, bottom]
+      source: page_direction_in_request
+      default: down
+    site:
+      type: string
+      source: page_site_in_request  # "on amazon": a site vesper knows by name
+      default: ""
+    browser:
+      type: string
+      enum: [default, chrome, edge, comet, brave, firefox, opera]
+      source: page_browser_in_request  # "in chrome"; else the browser in front
+      default: default
+    new_tab:
+      type: boolean
+      source: page_new_tab_in_request
+      default: false
+
+output_schema:
+  type: object
+  properties:
+    planned: {type: integer}
+    done: {type: array, display: hidden}
+    said: {type: string, display: paragraph}
+    skipped: {type: array, display: skipped}
+
+preconditions: []  # the plan says what is missing: the bridge, a connected browser, the element
+
+side_effects: APP_STATE  # the browser's page changes; nothing on disk of the person's
+reversible: false        # vesper cannot take a click back: the gate says so
+confirmation: CONFIRM    # APP_STATE may never be AUTO; publishing steps are raised to ALWAYS
+requires_network: true   # the browser loads what the step leads to, and typed words reach the site
+egress: vesper.capabilities.actions.pages:act_egress
+requires_secrets: []
+max_sensitivity: NORMAL  # typed words reach a web site
+
+# Not measured end to end: that needs the extension loaded in the owner's browser. Measured
+# parts (2026-10-24, battery): the page script reads a live results page in 2 ms (median of 5;
+# slowest 5.7 ms). The rest is bounded by the extension's own waits: a page that loads after a
+# result, back or forward is waited for up to 6-10 s, a click or typing settles 250 ms.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1200
+  latency_ms_p95: 6000
+  runs_local: true
+
+verifier:
+  - page_step_took_effect
+
+smoke_test:
+  skip: planning reads the page open in the owner's browser through the extension; tests cover it with a stand-in bridge
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.pages:act
+  sandbox: false
+  timeout_s: 30

@@ -3,8 +3,10 @@
 # and the words are sent as keystrokes to where its focus is; a brace is typed as itself. Tier
 # 3 (Windows UI Automation's SendKeys); never a shell, never a macro. Handler:
 # capabilities/actions/ui.py.
+# 1.1.0 (2026-10-24, the task runner's stage 2): typing into a field the words put on a web page
+# ("on the page", "in chrome", "... box on amazon") is browser.act's, through the page itself.
 id: ui.type_text
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 
@@ -23,7 +25,8 @@ intent:
     # file itself); this types into the open application.
     # Never "type" as a noun ("type hints in python", "type of file") and never a request to
     # write something ("type up a cover letter"): those are questions and requests for text.
-    - regex: '^\s*(?:please\s+)?(?:type|key\s+in|dictate)\s*:?\s+(?!(?:of|up|out|me|us|hints?|hinting|check\w*|cast\w*|conversion|coercion|inference|errors?|annotations?|safe\w*|system|alias\w*|definitions?|vs|versus|script)\b)(?!.*\b(?:file|cell|spreadsheet)\b)(?!.*\.(?:txt|md|xlsx?|docx?|csv)\b)\S'
+    # Never a field on a web page (browser.act's): "on the page/site", "in chrome", "box on amazon".
+    - regex: '^\s*(?:please\s+)?(?!.*\s(?:on|in)\s+(?:the|this)\s+(?:page|web\s*page|site|website|browser)\b)(?!.*\s(?:in|on)\s+(?:google\s+)?(?:chrome|edge|comet|brave)\b)(?!.*\b(?:box|field|bar)\s+on\s+\S)(?:type|key\s+in|dictate)\s*:?\s+(?!(?:of|up|out|me|us|hints?|hinting|check\w*|cast\w*|conversion|coercion|inference|errors?|annotations?|safe\w*|system|alias\w*|definitions?|vs|versus|script)\b)(?!.*\b(?:file|cell|spreadsheet)\b)(?!.*\.(?:txt|md|xlsx?|docx?|csv)\b)\S'
   anti_triggers:
     - regex: '\b(?:into|in)\s+(?:a\s+|the\s+)?(?:new\s+)?(?:file|cell)\b|\.(?:txt|md|xlsx?|docx?|csv|pptx?)\b'
     # Words to be written, not typed as said: "type a cover letter for ...", "type up an email".

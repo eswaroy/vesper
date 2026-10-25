@@ -450,3 +450,116 @@ def browser_opened_as_asked(
     if why is not None:
         return CheckResult.failed(f"what was opened is not an address to open: {why}")
     return CheckResult.ok(f"opened {address}")
+
+
+@check("app_link_opened_as_asked")
+def app_link_opened_as_asked(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """settings.open, app.search (2026-10-24): the one link opened is the page or the search the
+    words asked for, built again here from the parameters."""
+    from vesper.core import systemwords
+
+    opened = result.get("opened")
+    if not isinstance(opened, list) or len(opened) != 1:
+        return CheckResult.failed(f"expected one link to be opened, {opened!r} was reported")
+    link = str(opened[0].get("link") or "")
+    if params.get("uri") is not None and "app" not in params:
+        wanted = str(params["uri"])
+        if wanted not in systemwords.SETTINGS.values():
+            return CheckResult.failed(f"{wanted} is not a settings page vesper opens")
+    else:
+        wanted = systemwords.AppSearch(str(params.get("app")), str(params.get("query")),
+                                       bool(params.get("play"))).link()  # fmt: skip
+    if link != wanted:
+        return CheckResult.failed(f"opened {link}, but {wanted} was asked for")
+    return CheckResult.ok(f"opened {link}")
+
+
+@check("setting_took_effect")
+def setting_took_effect(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """system.control (2026-10-24): the switch reads, after the change, what it was set to (the
+    handler read it back; a media key cannot be read back, and says so)."""
+    changed = result.get("changed")
+    if not isinstance(changed, list) or len(changed) != 1:
+        return CheckResult.failed(f"expected one setting to be changed, {changed!r} was reported")
+    item = changed[0]
+    if item.get("expected") is None:
+        return CheckResult.ok("a media key was pressed (what plays cannot be read back)")
+    if item.get("after") != item.get("expected"):
+        return CheckResult.failed(f"it reads {item.get('after')}, not {item.get('expected')}")
+    return CheckResult.ok(f"it reads {item.get('after')} now")
+
+
+@check("first_result_opened")
+def first_result_opened(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """browser.open_result (2026-10-24): one address opened, still one a browser may be given,
+    and a result itself, never a search engine's own page (that would be browser.search's)."""
+    from urllib.parse import urlsplit
+
+    from vesper.core import browserwords
+
+    opened = result.get("opened")
+    if not isinstance(opened, list) or len(opened) != 1:
+        return CheckResult.failed(f"expected one address to be opened, {opened!r} was reported")
+    address = str(opened[0].get("address") or "")
+    why = browserwords.valid(address)
+    if why is not None:
+        return CheckResult.failed(f"what was opened is not an address to open: {why}")
+    engines = {urlsplit(e).hostname for e in browserwords.ENGINES.values()}
+    parts = urlsplit(address)
+    if parts.hostname in engines and parts.path.rstrip("/") in ("/search", "/results", ""):
+        return CheckResult.failed(f"{address} is a search page, not a result")
+    return CheckResult.ok(f"opened {address}, the first result")
+
+
+@check("page_step_took_effect")
+def page_step_took_effect(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """browser.act (2026-10-24): the one step was done, on the page as confirmed, and the tab
+    shows it: a result's site, the tab switched to, a page left behind. Never repairable: a
+    click is not taken again."""
+    from urllib.parse import urlsplit
+
+    done, skipped = result.get("done"), result.get("skipped") or []
+    if not isinstance(done, list) or len(done) != 1 or skipped:
+        reasons = "; ".join(str(s.get("reason", "")) for s in skipped if isinstance(s, Mapping))
+        return CheckResult.failed(f"the step was not done{': ' + reasons if reasons else ''}")
+    step = done[0]
+    expect, now = step.get("expect") or {}, step.get("now") or {}
+    kind = step.get("step") or params.get("step")
+    at = (urlsplit(str(now.get("url") or "")).hostname or "").lower().removeprefix("www.")
+    if kind == "result":
+        want = str(expect.get("host") or "")
+        if not at or not (at == want or at.endswith("." + want) or want.endswith("." + at)):
+            return CheckResult.failed(f"{want} was to open; the tab shows {at or 'nothing'}")
+        return CheckResult.ok(f"the result opened: {at}")
+    if kind == "tab" and now.get("tab") != expect.get("tab"):
+        return CheckResult.failed("a different tab is in front than the one confirmed")
+    if kind in ("back", "forward") and (not now.get("url") or now["url"] == expect.get("from")):
+        return CheckResult.failed(f"the tab did not go {kind}")
+    return CheckResult.ok(f"{kind} done on {at or 'the page'}")
+
+
+@check("task_ran_as_reported")
+def task_ran_as_reported(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """browser.task (2026-10-24): every step taken is reported in words, and the task either
+    finished or says why it stopped (a question, a step handed over, a budget). Never
+    repairable: a step is not taken again."""
+    steps = result.get("steps")
+    if not isinstance(steps, list) or any(
+        not isinstance(s, Mapping) or not s.get("kind") or not s.get("did") for s in steps
+    ):
+        return CheckResult.failed("the steps taken are not all reported")
+    if result.get("finished"):
+        return CheckResult.ok(f"done in {len(steps)} step(s)")
+    if not (result.get("stopped") or result.get("question")):
+        return CheckResult.failed("the task stopped without saying why")
+    return CheckResult.ok(f"stopped after {len(steps)} step(s), and said why")
