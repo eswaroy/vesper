@@ -297,7 +297,9 @@ def trial_run(tmp_path_factory):
     scratch = tmp_path_factory.mktemp("trials")
     embedder = RealisticEmbedder()
     registry = Registry.load(embedder=embedder)
-    catalog = workflow_trials.load_trials()
+    full = workflow_trials.load_trials()
+    f5 = tuple(t for t in full.trials if t.workflow == "F5")  # each adapter's own file runs its own
+    catalog = workflow_trials.TrialCatalog(full.version, full.sha256, full.fixtures, f5, full.mail)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(socket.socket, "connect", refuse)
         report = workflow_trials.run_all(catalog, registry, embedder, scratch)
@@ -372,10 +374,20 @@ def test_every_trial_is_one_class_with_counts_that_add_up(trial_run):
     assert summary["false_completion"]["of_claimed"] == sum(
         row["assessment"]["claimed_complete"] for row in f5.values()
     )
-    assert summary["coverage"]["not_covered"] == ["interruption"]
-    assert sum(s["trials"] for s in report["workflows"].values()) == len(rows)
-    assert report["without_adapter"] == []  # every initial workflow has trials
+    assert summary["coverage"]["not_covered"] == []  # every planned F5 case has a trial
+    assert summary["trials"] == len(rows) == 20
     assert summary["ms_p95"] >= summary["ms_p50"] > 0
+
+
+def test_every_workflow_has_an_adapter_and_twenty_trials():
+    from collections import Counter
+
+    from vesper.eval import workflow_trials, workflows
+
+    contracts = {case.id for case in workflows.load_catalog().cases}
+    assert set(workflow_trials.ADAPTERS) == contracts
+    counts = Counter(trial.workflow for trial in workflow_trials.load_trials().trials)
+    assert counts == dict.fromkeys(contracts, 20)
 
 
 def test_the_report_holds_no_request_words_or_scratch_paths(trial_run):

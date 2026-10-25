@@ -92,8 +92,7 @@ def test_experiment_trials_report_no_code_paths_or_account(experiment_run):
     assert "atlas" not in text and "ipynb" not in text and "w00trial" not in text
     summary = report["workflows"]["F3"]
     assert sum(summary["classes"].values()) == summary["trials"] == len(report["trials"])
-    assert set(summary["coverage"]["not_covered"]) == {
-        "interrupted_job", "dataset_change", "missing_checkpoint"}  # fmt: skip
+    assert set(summary["coverage"]["not_covered"]) == {"dataset_change"}  # needs W11
 
 
 def test_the_kaggle_seams_are_put_back_and_the_owners_vault_never_opened(
