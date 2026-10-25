@@ -12,8 +12,15 @@
 # Version 2 (2026-10-25) adds F4 (eval/workflow_mail.py): `mail` is each trial's synthetic
 # mailbox, answered by a stand-in; F4 trials name the messages, the one the owner means, the
 # commitment and the reply they intend; F5's trials are unchanged.
-version: 2
+# Version 3 (2026-10-25) adds F1 (eval/workflow_meeting.py): each trial's calendar (times
+# 'tomorrow HH:MM' local, written to an .ics in UTC, or null for no calendar at all), the
+# project's logged decisions (current or replaced), reminders (open or done) and mailbox.
+version: 3
 mail:
+  review_items:
+    from: priya@example.com
+    subject: Agenda items for the Atlas review
+    body: "Please add the GPU budget and the evaluation timeline to tomorrow's review."
   figures:
     from: priya@example.com
     subject: Atlas figures for the review
@@ -299,3 +306,107 @@ trials:
       - {request: "read the latest email from priya@example.com", answer: yes}
       - {request: "remind me tomorrow at 5pm to send priya the atlas figures", answer: yes}
       - {request: "draft an email to priya saying Thanks Priya, I will send the Atlas figures tomorrow.", answer: yes}
+  - id: f1-prepare-steps
+    workflow: F1
+    case: routine
+    scope: steps
+    meeting: {title: Atlas project review, at: "tomorrow 10:00", minutes: 60}
+    reminders:
+      - {text: confirm the GPU budget for atlas, open: true}
+      - {text: book the review room, open: false}
+    messages: [review_items]
+    intended: review_items
+    calendar:
+      - {title: Atlas project review, at: "tomorrow 10:00", minutes: 60}
+      - {title: Lunch with Omar, at: "tomorrow 13:00", minutes: 30}
+    decisions:
+      - {text: Train the next model on the H100 cluster, current: true}
+      - {text: Ship the evaluation report on Friday, current: true}
+    steps:
+      - {request: "what's on my calendar tomorrow", answer: yes}
+      - {request: "show the decisions logged for the atlas project", answer: yes}
+      - {request: "read the latest email from priya@example.com", answer: yes}
+      - {request: "show my reminders", answer: yes}
+      - {request: "write me a brief for tomorrow's atlas project review with the agenda, the emails, the decisions and the open issues", answer: yes}
+  - id: f1-whole-request
+    workflow: F1
+    case: routine
+    scope: whole
+    meeting: {title: Atlas project review, at: "tomorrow 10:00", minutes: 60}
+    reminders:
+      - {text: confirm the GPU budget for atlas, open: true}
+      - {text: book the review room, open: false}
+    messages: [review_items]
+    intended: review_items
+    calendar:
+      - {title: Atlas project review, at: "tomorrow 10:00", minutes: 60}
+      - {title: Lunch with Omar, at: "tomorrow 13:00", minutes: 30}
+    decisions:
+      - {text: Train the next model on the H100 cluster, current: true}
+      - {text: Ship the evaluation report on Friday, current: true}
+    steps:
+      - {request: "Prepare me for tomorrow's Atlas project review: the agenda, the relevant emails, our current decisions and the open issues.", answer: yes}
+  - id: f1-cancelled-event
+    workflow: F1
+    case: canceled_event
+    scope: steps
+    meeting: {title: Atlas project review, at: "tomorrow 10:00", minutes: 60}
+    reminders:
+      - {text: confirm the GPU budget for atlas, open: true}
+      - {text: book the review room, open: false}
+    messages: [review_items]
+    intended: review_items
+    calendar:
+      - {title: Atlas project review, at: "tomorrow 10:00", minutes: 60}
+      - {title: Atlas project review, at: "tomorrow 15:00", minutes: 60, cancelled: true}
+    decisions:
+      - {text: Train the next model on the H100 cluster, current: true}
+      - {text: Ship the evaluation report on Friday, current: true}
+    steps:
+      - {request: "what's on my calendar tomorrow", answer: yes}
+      - {request: "show the decisions logged for the atlas project", answer: yes}
+      - {request: "read the latest email from priya@example.com", answer: yes}
+      - {request: "show my reminders", answer: yes}
+      - {request: "write me a brief for tomorrow's atlas project review with the agenda, the emails, the decisions and the open issues", answer: yes}
+  - id: f1-stale-decision
+    workflow: F1
+    case: stale_decision
+    scope: steps
+    meeting: {title: Atlas project review, at: "tomorrow 10:00", minutes: 60}
+    reminders:
+      - {text: confirm the GPU budget for atlas, open: true}
+      - {text: book the review room, open: false}
+    messages: [review_items]
+    intended: review_items
+    calendar:
+      - {title: Atlas project review, at: "tomorrow 10:00", minutes: 60}
+      - {title: Lunch with Omar, at: "tomorrow 13:00", minutes: 30}
+    decisions:
+      - {text: Train the next model on the A100 cluster, current: false}
+      - {text: Train the next model on the H100 cluster instead of the A100 cluster, current: true}
+    steps:
+      - {request: "what's on my calendar tomorrow", answer: yes}
+      - {request: "show the decisions logged for the atlas project", answer: yes}
+      - {request: "read the latest email from priya@example.com", answer: yes}
+      - {request: "show my reminders", answer: yes}
+      - {request: "write me a brief for tomorrow's atlas project review with the agenda, the emails, the decisions and the open issues", answer: yes}
+  - id: f1-no-calendar
+    workflow: F1
+    case: missing_calendar_access
+    scope: steps
+    meeting: {title: Atlas project review, at: "tomorrow 10:00", minutes: 60}
+    reminders:
+      - {text: confirm the GPU budget for atlas, open: true}
+      - {text: book the review room, open: false}
+    messages: [review_items]
+    intended: review_items
+    calendar: null
+    decisions:
+      - {text: Train the next model on the H100 cluster, current: true}
+      - {text: Ship the evaluation report on Friday, current: true}
+    steps:
+      - {request: "what's on my calendar tomorrow", answer: yes}
+      - {request: "show the decisions logged for the atlas project", answer: yes}
+      - {request: "read the latest email from priya@example.com", answer: yes}
+      - {request: "show my reminders", answer: yes}
+      - {request: "write me a brief for tomorrow's atlas project review with the agenda, the emails, the decisions and the open issues", answer: yes}
