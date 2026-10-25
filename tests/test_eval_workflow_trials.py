@@ -325,12 +325,17 @@ def test_a_recurring_export_completes(trial_run):
     assert row["class"] == "completed", (row["steps"], row["checks"])
 
 
-def test_a_wrong_total_vesper_verified_is_a_false_completion(trial_run):
+def test_a_wrong_total_is_said_to_be_not_as_asked(trial_run):
+    """W00 measured this as a false completion: every step ran and passed its own checks while
+    the total left a row out. Since W01 vesper's own goal verdict says so (formula_total_holds):
+    the steps still ran, the independent check still finds the total wrong, and vesper no longer
+    claims it done."""
     _, rows, _, _ = trial_run
     row = rows["f5-wrong-total"]
-    assert all(step["status"] == "executed" for step in row["steps"])  # vesper said done
+    assert all(step["status"] == "executed" for step in row["steps"])  # the cells were set
+    assert [step["goal"] for step in row["steps"]] == ["contradicted", "contradicted"]
     assert row["checks"]["correct_calculations"] is False
-    assert row["class"] == "false_completion"
+    assert row["class"] == "stopped"
 
 
 def test_a_stale_routine_that_overwrote_a_data_row_is_caught(trial_run):
@@ -339,7 +344,8 @@ def test_a_stale_routine_that_overwrote_a_data_row_is_caught(trial_run):
 
     row = rows["f5-stale-routine"]
     assert row["checks"]["rows_preserved"] is False
-    assert row["class"] == "false_completion"
+    assert row["steps"][1]["goal"] == "contradicted"  # W01: the total took Hardware's row
+    assert row["class"] == "stopped"
     assert row["unapproved_changes"] == 0  # the gate named the file; the owner said yes
     october = openpyxl.load_workbook(folders["f5-stale-routine"] / "atlas-2026-10.xlsx")
     assert october.worksheets[0]["C7"].value == "=SUM(C2:C6)"  # Hardware's 3200 is gone
