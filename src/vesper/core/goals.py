@@ -20,6 +20,8 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
+from vesper.capabilities.spec import CapabilityClass
+from vesper.core.goalwords import unmet
 from vesper.verify.contract import CheckOutcome
 from vesper.verify.goal import (
     Evidence,
@@ -95,9 +97,13 @@ def evidence_of(
     return tuple(evidence)
 
 
-def judge(spec: Any, evidence: Iterable[Evidence], *, now: float | None = None) -> GoalVerdict:
-    """The request's verdict: ``spec``'s deliverable, judged on ``evidence`` as it is now."""
-    return assess(GoalContract((requirement_of(spec),)), evidence, now=now)
+def judge(
+    spec: Any, evidence: Iterable[Evidence], *, now: float | None = None, asks: Sequence[Any] = ()
+) -> GoalVerdict:
+    """The request's verdict: ``spec``'s deliverable and what else the words ask (each a
+    requirement nothing that ran can meet: ``core/goalwords.py``), judged on ``evidence`` now."""
+    asked = tuple(Requirement(f"ask:{ask.kind}", ask.label) for ask in asks)
+    return assess(GoalContract((requirement_of(spec), *asked)), evidence, now=now)
 
 
 def of_request(
@@ -107,9 +113,26 @@ def of_request(
     trace_id: str,
     now: float | None = None,
     deliveries: Sequence[Any] = (),
+    text: str = "",
+    registry: Any = None,
 ) -> GoalVerdict:
     evidence = evidence_of(spec, run, trace_id=trace_id, now=now, deliveries=deliveries)
-    return judge(spec, evidence, now=now)
+    asks = unmet(text, spec, writes=writes(spec, registry)) if text and registry else ()
+    return judge(spec, evidence, now=now, asks=asks)
+
+
+def writes(spec: Any, registry: Any) -> bool:
+    """Whether ``spec`` writes text of its own: a MODEL, or a COMPOSITE with a MODEL step. Only
+    such a capability can give a summary, an assessment or a suggestion."""
+    if spec.capability_class is CapabilityClass.MODEL:
+        return True
+    if spec.capability_class is not CapabilityClass.COMPOSITE:
+        return False
+    return any(
+        (step_spec := registry.by_id.get(step.capability)) is not None
+        and step_spec.capability_class is CapabilityClass.MODEL
+        for step in spec.steps
+    )
 
 
 def _checked(run: Any) -> tuple[bool | None, str] | None:

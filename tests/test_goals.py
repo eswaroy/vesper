@@ -170,6 +170,40 @@ def test_a_declined_composite_is_not_done():
     assert goals.of_request(COMPOSITE, run, trace_id="t1", now=NOW).status is (GoalStatus.NOT_DONE)
 
 
+SEARCH = SimpleNamespace(
+    id="arxiv.search", version="1.4.0", capability_class=CapabilityClass.TOOL,
+    output_schema={"properties": {}}, steps=(),
+    intent=SimpleNamespace(examples=("search arxiv for speculative decoding",), triggers=()),
+)  # fmt: skip
+ASKED = "summarize the recent research on speculative decoding and suggest one experiment"
+
+
+def test_what_the_words_ask_beyond_a_search_is_not_done():
+    found = ran(ExecutionStatus.SUCCEEDED, checked(CheckOutcome.PASSED), {"count": 3})
+    verdict = goals.of_request(SEARCH, found, trace_id="t1", now=NOW, text=ASKED,
+                               registry=SimpleNamespace(by_id={}))  # fmt: skip
+    assert verdict.status is GoalStatus.PARTIAL
+    assert verdict.done == ("arxiv.search",)
+    assert verdict.not_done == ("the summary you asked for", "the suggestion you asked for")
+    assert [r["id"] for r in verdict.as_trace_detail()["requirements"]] == [
+        "capability:arxiv.search", "ask:summary", "ask:suggestion"]  # fmt: skip
+
+
+def test_a_capability_that_writes_is_not_asked_for_more():
+    teach = SimpleNamespace(id="model.teach_paper", capability_class=CapabilityClass.MODEL)
+    composite_with_a_model = SimpleNamespace(
+        capability_class=CapabilityClass.COMPOSITE,
+        steps=(SimpleNamespace(capability="paper.fetch"),
+               SimpleNamespace(capability="model.teach_paper")),
+    )  # fmt: skip
+    registry = SimpleNamespace(by_id={"model.teach_paper": teach, "paper.fetch": SEARCH})
+    assert goals.writes(teach, registry) and goals.writes(composite_with_a_model, registry)
+    assert not goals.writes(SEARCH, registry)
+    only_fetches = SimpleNamespace(capability_class=CapabilityClass.COMPOSITE,
+                                   steps=(SimpleNamespace(capability="paper.fetch"),))  # fmt: skip
+    assert not goals.writes(only_fetches, registry)
+
+
 def test_the_words_for_each_verdict():
     assert goals.headline(GoalStatus.COMPLETED, "Convert a document") == (
         "Done: convert a document"
