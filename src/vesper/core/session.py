@@ -31,7 +31,7 @@ missing.
 import json
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -414,6 +414,9 @@ class Repeat:
     params: dict[str, Any]
     from_trace: str
     bindings: tuple[Binding, ...]
+    # The repeated request's own parameters, before a file was substituted: what the goal's
+    # checks compare with ("do the same for X" sums the column it summed before; W01).
+    earlier: dict[str, Any] = field(default_factory=dict)
 
 
 def asks_to_repeat(text: str) -> bool:
@@ -462,7 +465,7 @@ def repeat_request(text: str, state: SessionState, registry: Any, cwd: Path) -> 
     if not bindings:
         bindings.append(Binding("*", last.capability, 2, "the last request", last.trace_id,
                                 "repeat"))  # fmt: skip
-    return Repeat(spec, params, last.trace_id, tuple(bindings))
+    return Repeat(spec, params, last.trace_id, tuple(bindings), dict(last.params))
 
 
 def _masked(value: Any) -> bool:
