@@ -16,7 +16,8 @@ Updated 2026-10-25 (second session, Claude Code, Opus 5.5).
   and verified), `bfa673c` slice 2, `905dd23` documents, `649f1ec` slice 3, `96aec39`
   documents: **merged by the owner as PR #53** (`da5fbbf`). The F1 slice (`9dcbc27`, `669cdb6`,
   `4bde79e`) was **merged as PR #54**, the F2 slice (`13d1678`, `4ccebf5`) as **PR #55**. The F3
-  slice follows in its own pull request. The owner's own untracked files
+  slice (`840d016`, `a6ea738`) went to PR #56; the inventory follows in its own pull request.
+  The owner's own untracked files
   (`commands.txt`, `run.txt`, `capabilities_improvements.txt`, `cap's and their (commands)`,
   `wakeupword/`) were not read, staged or touched.
 - **W00 status: in progress.** Done: slice 1 (F1-F5 contracts, assessment arithmetic, offline
@@ -24,8 +25,8 @@ Updated 2026-10-25 (second session, Claude Code, Opus 5.5).
   slice 3 (F4 trials with a stood-in mailbox; a shared runner that refuses the network and
   points every default path at scratch) and slice 4 (F1 trials from a calendar file, the
   project log, mail and reminders), slice 5 (F2 trials, arXiv answered by a recorded feed) and
-  slice 6 (F3 trials on a stood-in Kaggle: every workflow now has trials). Open: interruption
-  trials, 20
+  slice 6 (F3 trials on a stood-in Kaggle: every workflow now has trials) and slice 7 (the
+  prerequisite inventory). Open: interruption trials, 20
   trials per workflow, the prerequisite inventory, the field (organic) baseline. No package is
   claimed complete.
 - Slice 1's missing full-suite result is now recorded (below): 5,756 passed, 5 skipped, 0 failed
@@ -618,20 +619,45 @@ Full `pytest -q` (AC): **5,848 passed, 5 skipped, 0 failed in 470.2 s** (F2's 5,
 Source `3c3fb44e…10d4` (the recorded v5 run's) and tests `06cbfcb5…011e` identical before and
 after. Ruff check and format clean (607 files); pre-commit on the nine changed paths passed.
 
+## Implemented: W00 seventh slice, the prerequisite inventory
+
+`vesper eval --workflow-prerequisites [--json]` (`src/vesper/eval/prerequisites.py`): for
+each workflow, every building block in its contract (registered, active, the secrets and
+programs it names present) and the needs no single capability states (F1: registered calendar
+files; F4: the Google sign-in and every scope vesper asks for; F1, F2, F4: some configured model
+for the steps that write a brief or an email). It is the one W00 report that looks at the live
+machine and it is **content-free**: `read_machine` reads only the vault's names (as every
+session does), the Google grant file's scopes (it holds no token), how many calendar files are
+registered, which models `model_registry.selectable` calls available (no network, nothing
+loaded) and which known programs resolve (nothing run). It activates nothing and prints no
+value. `inventory` is pure; tests pass a synthetic `Machine`. "Ready" means the building blocks
+can run here, not that the workflow works: the trials say that.
+
+**On this machine (2026-10-25, run once):** F2, F3, F4 and F5 have every building block and
+need present. **F1 is missing calendar files**: its contract reads `calendar.agenda`, which
+reads exported `.ics` files only, and none are registered here; the owner's calendar is Google.
+**No capability lists a day's Google Calendar events** (the five `gcal.*` capabilities create,
+move, cancel, block focus time and find free slots; only the morning briefing reads events, as
+an alarm). That is a capability gap for F1 on this machine, recorded here and not filled in
+W00: a new capability needs its own evidence and decision (W07's calendar work is its place).
+
+Tests: `tests/test_eval_prerequisites.py`, 7 tests written first and seen failing (secrets and
+programs missing by name, a workflow's missing list, scopes counted only when every needed one
+was granted, a composing step needing some model, the command printing names only, the command
+refusing other modes). All workflow evaluation tests: 127 passed. Full `pytest -q` (AC):
+**5,855 passed, 5 skipped, 0 failed in 541.2 s** (F3's 5,848 plus these 7); source
+`34eea692…7e22` and tests `1d0f0be3…12c7` identical before and after. Ruff check and format
+clean (609 files); pre-commit on the six changed paths passed. No routing changed.
+
 ## Next concrete step
 
 W00's remaining acceptance work, in order:
 
-1. **The prerequisite inventory** (`vesper eval --workflows` or its own mode): per workflow,
-   which registered capabilities, secrets (by name, never value), Google scopes, binaries, local
-   model files and the browser extension are present on this machine, as a content-free report
-   that activates and reads nothing else. This is the one W00 deliverable that looks at the
-   live machine; it must open no store and print no value.
-2. **More trials toward 20 per workflow**, especially phrasings of each whole delegation (all
+1. **More trials toward 20 per workflow**, especially phrasings of each whole delegation (all
    five are 0 of 1 today) and the uncovered adverse cases that need no later package.
-3. **The routing fixes the trials found**, each with a golden-set negative or dispatch entry and
+2. **The routing fixes the trials found**, each with a golden-set negative or dispatch entry and
    a before/after measurement: the brief-to-`arxiv.search` false dispatch (F2), the four
    length-capped triggers (F5).
-4. W01 begins from the measured false completions (F5's five adverse trials, F4's wrong message
+3. W01 begins from the measured false completions (F5's five adverse trials, F4's wrong message
    and missing attachment, F2's brief answered by a search). Interruption trials wait for W03's
    injection points.
