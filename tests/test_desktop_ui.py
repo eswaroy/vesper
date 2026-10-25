@@ -107,6 +107,27 @@ def test_no_window_of_the_app_is_said_not_guessed(desk):
         desktop.wait_for_window("powerpoint", timeout=0)
 
 
+# A Store app's window (2026-10-25): a frame of ApplicationFrameHost.exe holding the app's own
+# window, in its own process ("open calculator and type 12*7" had no Calculator window to find).
+CALCULATOR = Window(105, "Calculator", "calculatorapp.exe", 15)
+CAMERA = Window(106, "Camera", "windowscamera.exe", 16)
+SUSPENDED = Window(107, "Clock", "applicationframehost.exe", 17)  # only the frame is left
+NAMED_CAMERA = Window(108, "camera - Word", "winword.exe", 18)  # a document, not the app
+
+
+def test_a_store_app_is_found_by_its_own_process_or_its_title(desk):
+    desk._windows = [NAMED_CAMERA, CALCULATOR, CAMERA, SUSPENDED]
+    assert desktop.working_window("calculator") == CALCULATOR
+    assert desktop.working_window("camera") == CAMERA
+    assert desktop.working_window("clock") == SUSPENDED
+
+
+def test_a_document_named_like_an_app_is_never_the_app(desk):
+    desk._windows = [NAMED_CAMERA]
+    assert desktop.working_window("camera") is None
+    assert desktop.working_window("word") == NAMED_CAMERA  # it is Word's window
+
+
 @pytest.mark.parametrize(
     ("wanted", "name", "least"),
     [("save", "Save", 1.0), ("blank", "Blank workbook", 0.92), ("workbook", "Blank workbook", 0.85),

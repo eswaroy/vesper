@@ -85,6 +85,8 @@ class Change:
         if self.operation == "edit":
             return f"change {self.target}: {self.note or 'rewrite the file'}"
         if self.operation == "open":
+            if str(self.target).lower().startswith("shell:appsfolder\\"):  # an app Start lists
+                return f"start {self.via or 'the app'}"
             if self.target.suffix.lower() == ".exe":  # an application on its own
                 return f"start {self.via or self.target.stem} ({self.target})"
             return f"open {self.target} with {self.via or 'its default program'}"

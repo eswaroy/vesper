@@ -103,6 +103,94 @@ def test_arxiv_falls_back_to_the_words_and_never_requires_one_arxiv_ignores(regi
     assert result["matched"] == "every word: attention all you need"
 
 
+# ------------------------------------------------------------------ arXiv refusing (2026-10-25)
+# The owner's three searches on 2026-10-25 each got 429 on their first request to export.arxiv.org,
+# and so did one request 14 minutes later (16 s, no Retry-After): arXiv refusing this network,
+# not vesper's pace. Its papers are then found through OpenAlex, which indexes them (arXiv is
+# source S4306400194 there), and the result says where they came from.
+OPENALEX_ARXIV = {"results": [
+    {"id": "https://openalex.org/W2626778328", "display_name": "Attention Is All You Need",
+     "publication_year": 2017, "publication_date": "2017-06-12",
+     "authorships": [{"author": {"display_name": name}} for name in
+                     ("Ashish Vaswani", "Noam Shazeer", "Niki Parmar", "Jakob Uszkoreit")],
+     "abstract_inverted_index": {"The": [0], "dominant": [1], "sequence": [2], "models": [3]},
+     "locations": [{"source": {"id": "https://openalex.org/S1"},
+                    "landing_page_url": "https://x.org/a"},
+                   {"source": {"id": "https://openalex.org/S4306400194"},
+                    "landing_page_url": "http://arxiv.org/abs/1706.03762"}]},
+    {"id": "https://openalex.org/W1", "display_name": "No arXiv place given",
+     "publication_year": 2020,
+     "locations": [{"source": {"id": "https://openalex.org/S4306400194"},
+                    "landing_page_url": "https://example.org/elsewhere"}]},
+    # A recent paper's arXiv place is arXiv's DOI (checked live: every newest work's was).
+    {"id": "https://openalex.org/W2", "display_name": "A Recent Preprint",
+     "publication_date": "2026-10-22",
+     "locations": [{"source": {"id": "https://openalex.org/S4306400194"},
+                    "landing_page_url": "https://doi.org/10.48550/arxiv.2610.30644"}]},
+]}  # fmt: skip
+
+
+def refusing_arxiv(openalex_status=200, body=OPENALEX_ARXIV):
+    asked: list[httpx.Request] = []
+
+    def handle(request):
+        asked.append(request)
+        if request.url.host == "export.arxiv.org":
+            return httpx.Response(429, content=b"Rate exceeded.",
+                                  headers={"content-type": "text/plain"})  # fmt: skip
+        return httpx.Response(openalex_status, json=body)
+
+    return httpx.Client(transport=httpx.MockTransport(handle)), asked
+
+
+def test_when_arxiv_refuses_its_papers_are_found_through_openalex(registry):
+    client, asked = refusing_arxiv()
+    with client:
+        result = arxiv_search("attention is all you need", client=client, resolve=public,
+                              pause=lambda seconds: None)  # fmt: skip
+    paper, recent = result["results"]  # a work without an arXiv address is not listed
+    assert (paper["title"], paper["arxiv_id"]) == ("Attention Is All You Need", "1706.03762")
+    assert paper["url"] == "https://arxiv.org/abs/1706.03762"
+    assert (recent["arxiv_id"], recent["url"]) == ("2610.30644", "https://arxiv.org/abs/2610.30644")
+    assert paper["detail"] == "Ashish Vaswani, Noam Shazeer, Niki Parmar et al. (2017-06-12)"
+    assert "429" in result["matched"] and "OpenAlex" in result["matched"]
+    assert [r.url.host for r in asked] == ["export.arxiv.org", "api.openalex.org"]  # arXiv once
+    query = parse_qs(urlsplit(str(asked[1].url)).query)
+    assert query["filter"] == ["locations.source.id:S4306400194"]  # arXiv's papers only
+    assert query["search"] == ["attention is all you need"]
+    assert verify(registry.get("arxiv.search"), result, {"query": "x", "max_results": 10}).passed
+
+
+def test_a_newest_first_search_stays_newest_first_through_openalex():
+    """By date, OpenAlex's ranked search matches too loosely (checked live: the newest works for
+    "attention is all you need" held none of its words); its title-and-abstract filter does not."""
+    client, asked = refusing_arxiv()
+    with client:
+        arxiv_search("speculative decoding", client=client, resolve=public, order="newest",
+                     pause=lambda seconds: None)  # fmt: skip
+    query = parse_qs(urlsplit(str(asked[1].url)).query)
+    assert query["sort"] == ["publication_date:desc"] and "search" not in query
+    assert query["filter"] == [
+        "locations.source.id:S4306400194,title_and_abstract.search:speculative decoding"
+    ]
+
+
+def test_when_arxiv_and_openalex_both_refuse_the_reason_given_is_arxivs():
+    from vesper.capabilities.errors import CapabilityError
+
+    client, _ = refusing_arxiv(openalex_status=503)
+    with client, pytest.raises(CapabilityError, match="arXiv is refusing.*429.*OpenAlex"):
+        arxiv_search("attention is all you need", client=client, resolve=public,
+                     pause=lambda seconds: None)  # fmt: skip
+
+
+def test_what_leaves_names_openalex_too():
+    from vesper.capabilities.tools.lookup import arxiv_egress
+
+    hosts = [host for _, host in arxiv_egress("diffusion models")]
+    assert hosts[0] == "export.arxiv.org" and "api.openalex.org" in hosts[1]
+
+
 # ------------------------------------------------------------------ Hugging Face
 def test_hf_search_lists_models_and_skips_malformed_ids(registry):
     site = serve("hf_search.json", "application/json")
@@ -256,6 +344,10 @@ def test_needs_must_name_a_words_only_parameter():
         ('find "speech to text" models on hugging face', "speech to text"),
         ("look for python libraries for pdf parsing on github", "python libraries for pdf parsing"),
         ("search arxiv please", None),
+        # 2026-10-25, the owner's words: what a thing is called is the search, never "called".
+        ("search on arxiv for paper called attention is all you need", "attention is all you need"),
+        ("find the paper titled attention is all you need on arxiv", "attention is all you need"),
+        ("search github for a repo named vesper", "vesper"),
     ],
 )
 def test_what_to_search_for_is_read_never_guessed(text, query):

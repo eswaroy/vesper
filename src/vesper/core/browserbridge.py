@@ -18,6 +18,7 @@ else for an unpacked extension); ``status`` says what is missing.
 import contextlib
 import ctypes
 import json
+import re
 import secrets
 import sys
 from collections.abc import Callable
@@ -43,6 +44,30 @@ PIPE_PREFIX = "\\\\.\\pipe\\vesper-browser-"
 
 class BridgeError(Exception):
     """The bridge cannot answer: not set up, no browser connected, or the page refused."""
+
+
+# A page the browser lets no extension script (2026-10-25: the owner's task stopped on the Chrome
+# Web Store, "The extensions gallery cannot be scripted."): Chrome's and Edge's extension
+# galleries, the browser's own pages, files without the permission. Chrome's words, and the
+# extension's own for a page it already knows it may not read.
+_UNREADABLE = re.compile(
+    r"cannot be scripted|cannot access (?:a |contents of |the )|extensions gallery"
+    r"|does not let extensions read",
+    re.IGNORECASE,
+)
+
+
+def unreadable(error: BaseException | str) -> bool:
+    """The browser would not let the extension read the page (the bridge itself is fine)."""
+    return _UNREADABLE.search(str(error)) is not None
+
+
+def refusal(error: BaseException | str, where: str) -> str:
+    """The bridge's refusal in words: a page no extension may read is named as one."""
+    if unreadable(error):
+        return (f"{where} is a page browsers let no extension read (an extensions gallery, or "
+                "the browser's own pages): open the page you mean, then ask again")  # fmt: skip
+    return str(error)
 
 
 @dataclass(frozen=True, slots=True)

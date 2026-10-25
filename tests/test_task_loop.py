@@ -28,6 +28,27 @@ def test_opening_a_site_then_searching_it_is_the_sites_own_search(words, query, 
     assert webtaskwords.browser_task(words) is None
 
 
+@pytest.mark.parametrize(("words", "query", "engine"), [
+    ("open arxiv and search for paper called attention is all you need",
+     "attention is all you need", "arxiv"),
+    ("go to github and search for vesper", "vesper", "github"),
+    ("open hugging face then search for whisper", "whisper", "huggingface"),
+    ("open youtube and search for a song called despacito", "despacito", "youtube"),
+])  # fmt: skip
+def test_opening_a_site_vesper_also_searches_is_still_the_sites_own_search(words, query, engine):
+    """2026-10-25: the owner's "open arxiv and search for paper called attention is all you
+    need" went to the task loop, because arXiv's search is also vesper's own (arxiv.search), as
+    for "search arxiv for ...". "Open" says the browser: the site's own search page opens, for
+    what is named ("a paper called X" is a search for X)."""
+    assert browserwords.search(words) == browserwords.Search(query, engine)
+    assert webtaskwords.browser_task(words) is None
+
+
+def test_searching_a_site_vesper_searches_itself_stays_vespers_own():
+    assert browserwords.search("search arxiv for attention is all you need") is None
+    assert browserwords.search("search github for vesper") is None
+
+
 def test_opening_an_app_then_searching_it_is_the_apps_own_search():
     """As "search spotify for lofi" is: app.search opens Spotify's (the Store's) own search."""
     from vesper.core import systemwords
@@ -76,7 +97,7 @@ def test_the_task_trigger_names_only_sites_vesper_knows():
     "open youtube and play lofi beats",
     "on github, open my notifications and click the first one",
     "go to flipkart and search for running shoes then sort by price",
-    "open the browser, go to wikipedia and look up alan turing",
+    "open the browser, go to wikipedia, look up alan turing and open his first paper",
 ])  # fmt: skip
 def test_several_steps_on_a_site_are_a_task(words):
     assert webtaskwords.browser_task(words) is not None
@@ -85,6 +106,9 @@ def test_several_steps_on_a_site_are_a_task(words):
 @pytest.mark.parametrize("words", [
     "go to amazon",  # one step: browser.open_url
     "search amazon for a usb c hub",  # one step: browser.search
+    # 2026-10-25: going to a site and searching it is its own search, for a site vesper also
+    # searches itself too (this was a task while Wikipedia's search was only reference.lookup's).
+    "open the browser, go to wikipedia and look up alan turing",
     "search claude ai and open the first link",  # browser.open_result
     "open the second result",  # browser.act
     "open excel and select a blank workbook",  # no site: the app's steps
@@ -129,6 +153,22 @@ def registry():
     from vesper.capabilities import Registry
 
     return Registry.load()
+
+
+@pytest.mark.parametrize(("words", "capability"), [
+    ("open arxiv and search for paper called attention is all you need", "browser.search"),
+    ("open hugging face then search for whisper", "browser.search"),
+    ("go to github and search for vesper", "browser.search"),
+    ("search on arxiv for paper called attention is all you need", "arxiv.search"),
+])  # fmt: skip
+def test_opening_a_site_vesper_searches_too_is_its_search_by_rule(registry, words, capability):
+    """The owner's "open arxiv and search for ..." (2026-10-25) was multi_step: browser.search
+    refused any request naming arXiv or Hugging Face (an anti-trigger keeping "search arxiv for
+    X" for arxiv.search). Opening the site first says the browser; searching it stays vesper's."""
+    from vesper.core.resolver import Resolver, Verdict
+
+    resolution = Resolver(registry).resolve(words, None)
+    assert resolution.verdict is Verdict.DISPATCH and resolution.capability.id == capability
 
 
 @pytest.mark.parametrize("words", [
@@ -249,6 +289,55 @@ def test_the_loop_takes_one_step_at_a_time_until_done():
     assert [s["kind"] for s in outcome.steps] == ["type"]
     assert ("act", {"tab": 7, "command": {"kind": "type", "id": 4, "text": "usb c hub",
                                           "submit": True}}) in browser.asked  # fmt: skip
+
+
+class Unreadable:
+    """The page the person was on is one browsers let no extension script: the Chrome Web Store
+    (2026-10-25: the owner's "open arxiv and search for ..." ended there, "The extensions gallery
+    cannot be scripted."). ``everywhere``: so is every page the task reaches."""
+
+    def __init__(self, everywhere=False):
+        self.asked, self.everywhere = [], everywhere
+
+    def ask(self, name, /, timeout=15.0, **args):
+        from vesper.core.browserbridge import BridgeError
+
+        self.asked.append((name, args))
+        if name == "snapshot":
+            if args.get("tab") == 3 or self.everywhere:
+                raise BridgeError("The extensions gallery cannot be scripted.")
+            return {"url": "https://arxiv.org/", "title": "arXiv.org", "elements": []}
+        if name == "open":
+            return {"tab": 8, "url": args["url"], "title": "arXiv.org"}
+        raise AssertionError(name)
+
+    def close(self):
+        pass
+
+
+def test_a_page_the_extension_may_not_read_starts_the_task_in_a_tab_of_its_own():
+    seen = []
+    replies = ['{"open": "arxiv"}', '{"done": "arXiv is open."}']
+
+    def plan(request, page, history):
+        seen.append(page)
+        return taskloop.parse_step(replies.pop(0), request, page)
+
+    browser = Unreadable()
+    outcome = taskloop.run_task("open arxiv and show me its new submissions", browser=browser,
+                                planner=plan, tab=3)  # fmt: skip
+    assert outcome.finished, outcome.stopped
+    assert "cannot read" in taskloop.render("x", seen[0], [])  # the model is told, not shown it
+    opened = [args for name, args in browser.asked if name == "open"]
+    assert opened == [{"url": "https://arxiv.org", "new_tab": True}]  # the person's tab is left
+
+
+def test_a_page_reached_that_the_extension_may_not_read_stops_the_task_and_says_where():
+    browser = Unreadable(everywhere=True)
+    outcome = taskloop.run_task("open arxiv and show me its new submissions", browser=browser,
+                                planner=planner('{"open": "arxiv"}'))  # fmt: skip
+    assert not outcome.finished
+    assert "arxiv.org" in outcome.stopped and "no extension" in outcome.stopped
 
 
 def test_a_step_that_cannot_be_taken_back_is_handed_over_never_pressed():

@@ -51,7 +51,8 @@ _FORMATS = {
 
 # ------------------------------------------------------------------ what leaves the machine
 def arxiv_egress(query: str, **_: object) -> list[tuple[str, str]]:
-    return [(f"the search words {query!r}", "export.arxiv.org")]
+    return [(f"the search words {query!r}", "export.arxiv.org"),
+            ("the same words, only if arXiv refuses", "api.openalex.org")]  # fmt: skip
 
 
 def hf_search_egress(query: str, **_: object) -> list[tuple[str, str]]:
@@ -185,18 +186,120 @@ def arxiv_search(
     _check_words(query, "export.arxiv.org")
     words = _words(query)
     phrase = " ".join(words)
-    items, url = _arxiv_feed(f'ti:"{phrase}" OR abs:"{phrase}"', max_results, client, resolve,
-                             sort_by)  # fmt: skip
-    matched = "the words as a phrase, in a title or an abstract"
-    if not items and len(words) > 1:
-        kept = [word for word in words if word.lower() not in _ARXIV_STOPWORDS] or words
-        (pause or time.sleep)(ARXIV_PAUSE_S)
-        terms = " AND ".join(f"all:{word}" for word in kept)
-        items, url = _arxiv_feed(terms, max_results, client, resolve, sort_by)
-        matched = "every word: " + " ".join(kept)
+    try:
+        items, url = _arxiv_feed(f'ti:"{phrase}" OR abs:"{phrase}"', max_results, client,
+                                 resolve, sort_by)  # fmt: skip
+        matched = "the words as a phrase, in a title or an abstract"
+        if not items and len(words) > 1:
+            kept = [word for word in words if word.lower() not in _ARXIV_STOPWORDS] or words
+            (pause or time.sleep)(ARXIV_PAUSE_S)
+            terms = " AND ".join(f"all:{word}" for word in kept)
+            items, url = _arxiv_feed(terms, max_results, client, resolve, sort_by)
+            matched = "every word: " + " ".join(kept)
+    except CapabilityError as error:
+        refused = _arxiv_refused(error)
+        if refused is None:
+            raise
+        items, url = _openalex_arxiv(phrase, max_results, client, resolve, order, refused)
+        matched = (f"arXiv refused vesper just now ({refused}), so these arXiv papers come from "
+                   "OpenAlex, which indexes them")  # fmt: skip
     if order == "newest":
         matched += ", newest first"
     return _results(query, "arxiv", items, url) | {"matched": matched}
+
+
+# When export.arxiv.org will not answer (2026-10-25: 429 to the owner's first request and to every
+# one after; 16 s for one 429 fourteen minutes later, no Retry-After: a refusal of this network,
+# not of vesper's pace, so asking again soon would not help). Its papers are then found through
+# OpenAlex, which indexes arXiv: S4306400194 is "arXiv (Cornell University)" there, 1.48 million
+# works, each with its arXiv address (checked live: "attention is all you need" -> 1706.03762).
+OPENALEX_WORKS = "https://api.openalex.org/works"
+OPENALEX_ARXIV = "S4306400194"
+_ARXIV_REFUSAL = re.compile(r"export\.arxiv\.org answered (429|503)|could not fetch export\.arxiv")
+# An arXiv paper's place as OpenAlex gives it: its arXiv page (older papers) or arXiv's own DOI,
+# 10.48550/arXiv.<id> (checked live: every recent work's place was the DOI).
+_ARXIV_ABS = re.compile(
+    r"^https?://(?:(?:www\.|export\.)?arxiv\.org/(?:abs|pdf)/|(?:dx\.)?doi\.org/10\.48550/arxiv\.)"
+    r"(?P<id>[\w./-]+?)(?:v\d+)?(?:\.pdf)?/?$",
+    re.IGNORECASE,
+)
+
+
+def _arxiv_refused(error: CapabilityError) -> str | None:
+    """Why arXiv did not answer, in words, when it refused or could not be reached; None for
+    any other failure (an unreadable feed is not a reason to ask somewhere else)."""
+    found = _ARXIV_REFUSAL.search(str(error))
+    if found is None:
+        return None
+    return {"429": "429: too many requests from this network", "503": "503: arXiv is overloaded"
+            }.get(found.group(1) or "", "it could not be reached")  # fmt: skip
+
+
+def _openalex_arxiv(phrase: str, max_results: int, client, resolve, order: str,
+                    refused: str) -> tuple[list[dict[str, Any]], str]:  # fmt: skip
+    """arXiv's papers for the words, from OpenAlex: the same fields as arXiv's own feed, each
+    paper at its arXiv address; a work OpenAlex gives no arXiv address for is left out."""
+    _check_words(phrase, "api.openalex.org")
+    on_arxiv = f"locations.source.id:{OPENALEX_ARXIV}"
+    if order == "newest":
+        # By date, OpenAlex's ranked search matches too loosely (checked live, 2026-10-25: the
+        # newest works for "attention is all you need" held none of its words); its title and
+        # abstract filter keeps only works that hold them.
+        params: dict[str, Any] = {"filter": f"{on_arxiv},title_and_abstract.search:{phrase}",
+                                  "sort": "publication_date:desc"}  # fmt: skip
+    else:
+        params = {"search": phrase, "filter": on_arxiv}
+    params |= {"per-page": _limit(max_results),
+               "select": "id,display_name,publication_year,publication_date,authorships,"
+                         "abstract_inverted_index,locations"}  # fmt: skip
+    url = f"{OPENALEX_WORKS}?{urlencode(params)}"
+    try:
+        body = _fetch(url, "application/json", _json_only, client, resolve)
+    except CapabilityError as error:
+        raise CapabilityError(f"arXiv is refusing requests from this network right now "
+                              f"({refused}), and OpenAlex, which also lists its papers, could not "
+                              f"answer either ({error}); try again later") from None  # fmt: skip
+    items = []
+    for work in _json(body, "OpenAlex").get("results") or []:
+        title = " ".join(str(work.get("display_name") or "").split())
+        arxiv_id = _arxiv_id_of(work)
+        if not title or not arxiv_id:
+            continue
+        authors = [" ".join(str((a.get("author") or {}).get("display_name") or "").split())
+                   for a in work.get("authorships") or []]  # fmt: skip
+        authors = [name for name in authors if name]
+        names = ", ".join(authors[:3]) + (" et al." if len(authors) > 3 else "")
+        published = str(work.get("publication_date") or work.get("publication_year") or "")[:10]
+        items.append({
+            "title": title,
+            "url": f"https://arxiv.org/abs/{arxiv_id}",
+            "detail": f"{names} ({published})",
+            "arxiv_id": arxiv_id,
+            "published": published,
+            "summary": _short(_abstract_text(work.get("abstract_inverted_index")), 300),
+        })  # fmt: skip
+        if len(items) >= max_results:
+            break
+    return items, url
+
+
+def _arxiv_id_of(work: dict[str, Any]) -> str | None:
+    for place in work.get("locations") or []:
+        source = str((place.get("source") or {}).get("id") or "")
+        if not source.endswith("/" + OPENALEX_ARXIV):
+            continue
+        found = _ARXIV_ABS.match(str(place.get("landing_page_url") or ""))
+        if found is not None:
+            return found.group("id")
+    return None
+
+
+def _abstract_text(inverted: dict[str, list[int]] | None) -> str:
+    """OpenAlex keeps an abstract as each word's places; read back in order."""
+    if not isinstance(inverted, dict):
+        return ""
+    placed = sorted((at, word) for word, places in inverted.items() for at in places or [])
+    return " ".join(word for _, word in placed)
 
 
 def _arxiv_feed(
