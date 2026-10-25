@@ -1653,7 +1653,7 @@ def run_request(
                         status = "failed"  # the person asked for the copy and did not get it
                         record.error = f"result not copied: {delivery_record.error}"
                 if execution is not None:
-                    goal = _judge_goal(spec, execution, record, deliveries)
+                    goal = _judge_goal(spec, execution, record, deliveries, text, registry)
     elif route.route is Route.MODEL and dry_run:
         status = "dry_run"
         reason = "dry run: a model would answer this (" + route.reason + ")"
@@ -1863,14 +1863,20 @@ def run_request(
     )
 
 
-def _judge_goal(spec: Any, run: Any, record: TraceRecord, deliveries: Sequence[Any]) -> Any:
+def _judge_goal(
+    spec: Any, run: Any, record: TraceRecord, deliveries: Sequence[Any], text: str, registry: Any
+) -> Any:
     """W01: whether the request was achieved, apart from the run's own checks. The run's
-    evidence (its checks, every file it made or copied out, re-read now) is judged and the
-    verdict's ids and states go to ``decision_detail.goal``; its cost to ``13_goal``."""
+    evidence (its checks, every file it made or copied out, re-read now) is judged against its
+    capability's deliverable and whatever else the words ask that it does not give
+    (``core/goalwords.py``); the verdict's ids and states go to ``decision_detail.goal``, its
+    cost to ``13_goal``."""
     from vesper.core import goals
 
     stage = time.perf_counter()
-    verdict = goals.of_request(spec, run, trace_id=record.id, deliveries=deliveries)
+    verdict = goals.of_request(
+        spec, run, trace_id=record.id, deliveries=deliveries, text=text, registry=registry
+    )
     record.decision_detail = (record.decision_detail or {}) | {"goal": verdict.as_trace_detail()}
     record.add_stage_latency("13_goal", (time.perf_counter() - stage) * 1000)
     return verdict
@@ -2428,7 +2434,8 @@ def run_job(
             if delivery_record.error:
                 status = "failed"
                 record.error = f"result not copied: {delivery_record.error}"
-        _judge_goal(spec, execution, record, deliveries)  # as the same request run in the front
+        # as the same request run in the foreground: its own words, the same registry
+        _judge_goal(spec, execution, record, deliveries, record.raw_text or "", registry)
     record.plan_json = (record.plan_json or {}) | {
         "job": {"id": job.id, "attempts": job.attempts, "waited_ms": round(waited_ms)}
     }
