@@ -13,7 +13,7 @@
 # a cell inside a merged range. A formula is written, not calculated: Excel calculates it
 # the next time the file opens.
 id: xlsx.set_cell
-version: 1.1.0
+version: 1.2.0
 class: ACTION
 status: ACTIVE
 
@@ -105,6 +105,14 @@ verifier:
   - changes_took_effect
   - every_planned_change_applied
   - only_the_asked_cell_changed
+
+# 1.2.0 (W01, 2026-10-25): the cell is set as asked, and the verifier above says so; whether
+# the request it served is met is the goal verdict's. A total over one column is read against
+# the sheet after the edit: a number beside the range left out, a blank or text inside it, rows
+# in two units, a row of data replaced, or (on "do the same for X") a different column summed.
+# W00's trials found five such totals passing every check above.
+goal_checks:
+  - formula_total_holds
 
 # A smoke run must work on a COPY of a workbook: it edits one.
 smoke_test:

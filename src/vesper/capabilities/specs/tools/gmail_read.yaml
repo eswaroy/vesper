@@ -2,7 +2,7 @@
 # Read-only (gmail.readonly cannot mark it read). Plain text up to 8,000 characters; CRITICAL
 # values masked and secrets redacted before it is shown or kept; no model sees it.
 id: gmail.read
-version: 1.1.0
+version: 1.2.0
 class: TOOL
 status: ACTIVE
 
@@ -48,6 +48,7 @@ output_schema:
     attachments: {type: array}
     link: {type: string}
     note: {type: string}
+    matched: {type: integer, display: hidden}  # 1.2.0: how many matched, up to 5 (W01)
 
 side_effects: NETWORK  # reads the owner's mailbox; changes nothing there
 reversible: true
@@ -68,6 +69,13 @@ cost_model:
 verifier:
   - output_matches_schema
   - mail_message_holds
+
+# 1.2.0 (W01, 2026-10-25): the result says how many messages matched (`matched`, up to the 5
+# asked for), and the goal verdict says when the newest of several may not be the one meant.
+# W00's trials found "the latest email from X about Y" reading a follow-up, not the message
+# the owner meant, while every check above passed.
+goal_checks:
+  - mail_read_is_the_one_meant
 
 smoke_test:
   skip: it reads the owner's live mailbox; checked by hand, counts only (documents/google-integration-decision.md)

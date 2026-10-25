@@ -258,6 +258,10 @@ def test_do_the_same_for_substitutes_the_one_file(traces, registry, files):
     assert other.params["source_path"] == str(files / "other.pdf")
     assert other.params["include_fields"] is True  # everything else as it was
     assert other.bindings[0].level == 2
+    # W01: what the repeated request was, before the file changed, for the goal's checks
+    # ("do the same for X" sums the column it summed before).
+    assert other.earlier["source_path"] == str(files / "report.pdf")
+    assert other.earlier is not other.params
 
 
 def test_repeat_questions(traces, registry, files):

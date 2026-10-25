@@ -72,6 +72,12 @@ verifier:                        # names resolved by verify/dispatch.py
   - page_count_matches_source
   - output_non_empty
 
+# goal_checks:                   # optional (W01): whether the REQUEST is met, beyond the output's
+#   - formula_total_holds        #   own checks; names registered with verify.goal.goal_check. Each
+#                                #   returns findings (holds / not / cannot say) or nothing when it
+#                                #   does not apply; a finding is a constraint on the goal verdict
+#                                #   (decision_detail.goal), never a retry of the operation
+
 smoke_test:                      # weekly health check — capabilities rot (Phase 6: it runs)
   fixture: tests/fixtures/three_page.pdf
   params: {source_path: "{fixture}"}   # the call: {fixture} {fixture_text} {scratch} {scratch_dir}

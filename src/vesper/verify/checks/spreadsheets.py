@@ -11,13 +11,24 @@ Each one recomputes its claim from the file rather than trusting the plan:
   read back cell by cell through a different route from the one that produced it.
 
 None is repairable: a wrong edit is not fixed by editing again.
+
+And one goal check (W01, ``verify/goal.py``), on whether the request a cell edit served is met:
+
+- ``formula_total_holds`` — a single-column total (=SUM(C2:C6) and its kin) read against the
+  sheet as it is after the edit: no number beside the range is left out and the total is not
+  inside it; every cell it totals holds a number (a blank cannot be told from a missing value;
+  text is left out); the rows share one unit when the sheet has a unit column; the total's row
+  is not a row of data; and on "do the same for X", the column summed has the header it had in
+  the file repeated. W00's trials found each of these passing every step's own checks.
 """
 
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from vesper.verify.contract import CheckContext, CheckResult, check
+from vesper.verify.goal import Finding, GoalContext, goal_check
 
 
 @check("only_the_asked_cell_changed")
@@ -151,3 +162,188 @@ def xlsx_read_matches_the_file(
             f"{len(wrong)} reported value(s) differ from the file: " + ", ".join(wrong[:5])
         )
     return CheckResult.ok(f"all {sum(len(r) for r in rows)} value(s) in {shown} match the file")
+
+
+# ------------------------------------------------------------------ W01: a total's goal
+# A total over one column: =SUM(C2:C6), =average(c2:c6), = SUM( $C$2 : $C$6 ). Anything else
+# (a value, a product of two cells, two columns, a sum plus something) is not judged here.
+_TOTAL = re.compile(
+    r"^=\s*(?:SUM|AVERAGE|MIN|MAX|COUNT|COUNTA|PRODUCT)\(\s*\$?(?P<c1>[A-Z]{1,3})\$?(?P<r1>[0-9]+)"
+    r"\s*:\s*\$?(?P<c2>[A-Z]{1,3})\$?(?P<r2>[0-9]+)\s*\)\s*$",
+    re.IGNORECASE,
+)
+_UNIT_HEADER = re.compile(r"^\s*(?:units?|currency|currencies|uom|unit of measure)\s*$", re.I)
+_TOTAL_LABEL = re.compile(r"\b(?:totals?|sum|subtotal|overall)\b", re.IGNORECASE)
+
+
+@goal_check("formula_total_holds")
+def formula_total_holds(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: GoalContext
+) -> list[Finding]:
+    """xlsx.set_cell: a single-column total, against the sheet as it is now."""
+    from openpyxl.utils.cell import column_index_from_string, coordinate_from_string
+
+    value = str(params.get("value") or "").strip()
+    total = _TOTAL.match(value)
+    if total is None or total["c1"].upper() != total["c2"].upper():
+        return []
+    letter = total["c1"].upper()
+    column = column_index_from_string(letter)
+    top, bottom = sorted((int(total["r1"]), int(total["r2"])))
+    at_letter, at_row = coordinate_from_string(str(params["cell"]).strip().upper())
+    at = (column_index_from_string(at_letter), at_row)
+    page = _page(Path(str(params["workbook"])), str(params.get("sheet") or ""))
+    span = f"{letter}{top}:{letter}{bottom}"
+    header_row = _header_row(page, column, top)
+    found = [
+        _covers(page, letter, column, top, bottom, at, span),
+        _numbers(page, letter, column, top, bottom, at, span),
+        _units(page, header_row, top, bottom, at),
+        _own_row(page, at),
+        _same_column(page, letter, column, top, header_row, value, params, context),
+    ]
+    return [finding for finding in found if finding is not None]
+
+
+def _page(path: Path, sheet: str) -> Any:
+    import openpyxl
+
+    book = openpyxl.load_workbook(path, data_only=False)
+    return book[sheet] if sheet else book.active
+
+
+def _number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _formula(value: Any) -> bool:
+    return isinstance(value, str) and value.startswith("=")
+
+
+def _shown(value: Any) -> str:
+    return str(int(value)) if isinstance(value, float) and value.is_integer() else str(value)
+
+
+def _covers(
+    page: Any, letter: str, column: int, top: int, bottom: int, at: tuple[int, int], span: str
+) -> Finding:
+    """No number right beside the range is left out, and the total is not inside it."""
+    label = "the total covers its column's numbers"
+    if at[0] == column and top <= at[1] <= bottom:
+        return Finding("total_covers_its_column", label, False,
+                       f"{letter}{at[1]} is inside the range {span} it totals")  # fmt: skip
+    beside = [row for row in (top - 1, bottom + 1) if row >= 1 and (column, row) != at]
+    for row in beside:
+        held = page.cell(row=row, column=column).value
+        if _number(held):
+            return Finding("total_covers_its_column", label, False,
+                           f"{letter}{row} holds a number ({_shown(held)}) the range {span} "
+                           "leaves out")  # fmt: skip
+    return Finding("total_covers_its_column", label, True, f"no number beside {span} is left out")
+
+
+def _numbers(
+    page: Any, letter: str, column: int, top: int, bottom: int, at: tuple[int, int], span: str
+) -> Finding:
+    """Every cell totalled holds a number (a formula counts: Excel computes it)."""
+    label = "every cell totalled holds a number"
+    empty: str | None = None
+    for row in range(top, bottom + 1):
+        if (column, row) == at:
+            continue
+        held = page.cell(row=row, column=column).value
+        if isinstance(held, str) and held.strip() and not _formula(held):
+            said = f"{letter}{row} holds text ({held!r}), which the total leaves out"
+            return Finding("total_cells_are_numbers", label, False, said)
+        if (held is None or (isinstance(held, str) and not held.strip())) and empty is None:
+            empty = f"{letter}{row}"
+    if empty is not None:
+        return Finding("total_cells_are_numbers", label, None,
+                       f"{empty} in {span} is empty: the total may be missing a value")  # fmt: skip
+    return Finding("total_cells_are_numbers", label, True, f"every cell in {span} holds a number")
+
+
+def _header_row(page: Any, column: int, top: int) -> int | None:
+    """The nearest row above the range whose cell in this column is a heading (text)."""
+    for row in range(top - 1, 0, -1):
+        held = page.cell(row=row, column=column).value
+        if isinstance(held, str) and held.strip() and not _formula(held):
+            return row
+    return None
+
+
+def _units(
+    page: Any, header_row: int | None, top: int, bottom: int, at: tuple[int, int]
+) -> Finding | None:
+    """The rows totalled share one unit, when the sheet has a column headed unit or currency."""
+    if header_row is None:
+        return None
+    for column in range(1, page.max_column + 1):
+        heading = page.cell(row=header_row, column=column).value
+        if not (isinstance(heading, str) and _UNIT_HEADER.match(heading)):
+            continue
+        units = sorted({
+            str(held).strip()
+            for row in range(top, bottom + 1)
+            if row != at[1] and (held := page.cell(row=row, column=column).value) is not None
+            and str(held).strip()
+        })  # fmt: skip
+        if not units:
+            return None
+        label = "the rows totalled share one unit"
+        if len(units) > 1:
+            return Finding("total_rows_share_a_unit", label, False,
+                           f"the rows summed mix units in the {heading.strip()} column: "
+                           + ", ".join(units))  # fmt: skip
+        return Finding("total_rows_share_a_unit", label, True,
+                       f"the rows summed are all in {units[0]}")  # fmt: skip
+    return None
+
+
+def _own_row(page: Any, at: tuple[int, int]) -> Finding:
+    """The total's row is not a row of data: a label other than a total's means one was replaced."""
+    label = "the total has a row of its own"
+    words = [
+        str(held).strip()
+        for column in range(1, page.max_column + 1)
+        if column != at[0]
+        and isinstance(held := page.cell(row=at[1], column=column).value, str)
+        and held.strip() and not _formula(held)
+    ]  # fmt: skip
+    if any(_TOTAL_LABEL.search(word) for word in words):
+        return Finding("total_row_is_its_own", label, True, f"row {at[1]} is labelled a total")
+    if words:
+        return Finding("total_row_is_its_own", label, False,
+                       f"row {at[1]} holds {words[0]}: the total took the place of that row's "
+                       "value")  # fmt: skip
+    return Finding("total_row_is_its_own", label, True, f"row {at[1]} holds nothing but the total")
+
+
+def _same_column(
+    page: Any, letter: str, column: int, top: int, header_row: int | None, value: str,
+    params: Mapping[str, Any], context: GoalContext,
+) -> Finding | None:  # fmt: skip
+    """On "do the same for X": the column totalled has the heading it had in the file repeated."""
+    earlier = context.earlier or {}
+    before = str(earlier.get("workbook") or "")
+    if (not before or str(earlier.get("value") or "").strip() != value
+            or Path(before) == Path(str(params["workbook"]))):  # fmt: skip
+        return None
+    label = "the column totalled is the one totalled before"
+    name = Path(before).name
+    try:
+        then_page = _page(Path(before), str(earlier.get("sheet") or ""))
+    except Exception as error:  # noqa: BLE001  an unreadable earlier file cannot be compared
+        said = f"{name}, the file it repeats, cannot be read ({type(error).__name__})"
+        return Finding("total_sums_the_same_column", label, None, said)
+    then_row = _header_row(then_page, column, top)
+    now = page.cell(row=header_row, column=column).value if header_row else None
+    then = then_page.cell(row=then_row, column=column).value if then_row else None
+    if now is None or then is None:
+        return None
+    if str(now).strip().lower() != str(then).strip().lower():
+        return Finding("total_sums_the_same_column", label, False,
+                       f"column {letter} is {str(now).strip()!r} here but {str(then).strip()!r} "
+                       f"in {name}, the file it repeats")  # fmt: skip
+    return Finding("total_sums_the_same_column", label, True,
+                   f"column {letter} is {str(now).strip()!r}, as in {name}")  # fmt: skip
