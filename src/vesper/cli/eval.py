@@ -57,6 +57,13 @@ def register(subparsers: Any) -> None:
         "with --json",
     )
     parser.add_argument(
+        "--workflow-prerequisites",
+        action="store_true",
+        help="list, by name only, what each workflow's building blocks need on this machine "
+        "(secrets present, the Google sign-in's scopes, calendar files, models, programs); "
+        "reads no value and activates nothing. Combine only with --json",
+    )
+    parser.add_argument(
         "--side-effect-samples",
         action="store_true",
         help="also score the side-effect rules on the private labelled samples in "
@@ -700,8 +707,46 @@ def _workflow_trials(args: argparse.Namespace) -> int:
     return 0  # trials ran; their classes are the result, never an exit code
 
 
+def _workflow_prerequisites(args: argparse.Namespace) -> int:
+    allowed = {"command", "handler", "workflow_prerequisites", "json", "embedder"}
+    conflicts = [name for name, value in vars(args).items() if name not in allowed and value]
+    if args.embedder != "bge-small":
+        conflicts.append("embedder")
+    if conflicts:
+        flags = ", ".join("--" + name.replace("_", "-") for name in sorted(conflicts))
+        print(f"error: --workflow-prerequisites cannot be combined with {flags}", file=sys.stderr)
+        return 1
+
+    from vesper.capabilities.registry import Registry
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.eval import prerequisites, workflows
+
+    registry = Registry.load(embedder=embedder_factory())
+    report = prerequisites.inventory(
+        workflows.load_catalog(), registry, prerequisites.read_machine(registry)
+    )
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return 0
+    found = report["machine"]
+    print("Workflow prerequisites on this machine (names only; nothing activated)")
+    print(
+        f"  secrets present: {', '.join(found['secrets_present']) or 'none'}; Google sign-in "
+        f"{'recorded' if found['google_sign_in'] else 'not recorded'} "
+        f"({found['google_scopes']} scopes); calendar files {found['calendar_files']}; "
+        f"models {', '.join(found['models']) or 'none'}"
+    )
+    for workflow, row in report["workflows"].items():
+        state = "ready" if row["ready"] else "missing " + "; ".join(row["missing"])
+        print(f"  {workflow}: {state}")
+    print("  Ready means the building blocks can run here, not that the workflow works.")
+    return 0
+
+
 def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
+    if getattr(args, "workflow_prerequisites", False):
+        return _workflow_prerequisites(args)
     if getattr(args, "workflow_trials", False):
         return _workflow_trials(args)
     if getattr(args, "workflows", False):
