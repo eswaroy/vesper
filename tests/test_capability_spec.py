@@ -109,6 +109,16 @@ def test_trigger_must_be_a_regex_mapping():
     )
 
 
+def test_a_trigger_may_also_need_a_reader_of_the_words_to_find_what_it_reads():
+    """2026-10-25: "open camera" is a trigger only when the words name an app installed here."""
+    spec = parse(with_intent(triggers=[{"regex": "^open ", "when": "app_opened_in_request"}]))
+    assert spec.intent.triggers == (Trigger("^open ", when="app_opened_in_request"),)
+
+
+def test_only_a_reader_made_to_gate_a_trigger_may_gate_one():
+    assert "when" in problems(with_intent(triggers=[{"regex": "a", "when": "url_in_request"}]))
+
+
 def test_unknown_intent_field():
     assert "intent: unknown field(s): keywords" in problems(with_intent(keywords=["pdf"]))
 
