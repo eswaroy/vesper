@@ -147,6 +147,19 @@ _SITE_SEARCHES = (
     re.compile(r"(?i)^\s*(?:search(?:\s+for)?|look\s+up|look\s+for|find|show\s+me)\s+(?P<q>.+?)"
                r"\s+(?:on|in|at|from)\s+(?P<site>.+?)\s*[.!?]*\s*$"),
 )  # fmt: skip
+# "open amazon and search for X" (2026-10-25): opening the site is the search's own first part,
+# so it is the site's search, one step, with no model.
+_OPEN_THEN_SEARCH = re.compile(
+    r"(?i)^\s*(?:open|go\s+to|visit|head\s+to|navigate\s+to)\s+(?P<site>.+?)\s*"
+    r"(?:,\s*(?:and\s+)?(?:then\s+)?|\s+and\s+(?:then\s+)?|\s+then\s+)"
+    r"(?:search(?:\s+for)?|look\s+(?:up|for)|find)\s+(?P<q>.+?)\s*[.!?]*\s*$"
+)
+_SITE_SEARCHES = (*_SITE_SEARCHES, _OPEN_THEN_SEARCH)
+# A step after the search ("... then sort by price"): a task of several steps, not one search.
+_ANOTHER_STEP = re.compile(
+    r"(?i)(?:,|\s+and|\s+then)\s+(?:then\s+)?(?:sort|filter|open|click|add|play|watch|select"
+    r"|choose|scroll|show|read|check|compare|type|go|buy|subscribe|follow)\b"
+)
 _BARE_SEARCH = re.compile(r"(?i)^\s*(?:search(?:\s+for)?|search\s+up)\s+(?P<q>.+?)\s*[.!?]*\s*$")
 # Searches vesper's own capabilities make, or the web listed in vesper: never the browser's bare
 # search ("search the web for X" is web.search's; papers, repositories, models have their own).
@@ -164,15 +177,30 @@ _POLITE = re.compile(
 _OWN_TOOL = Search("", "")  # a site vesper searches itself was named: not the browser's
 
 
-def _site_search(text: str, cue: bool) -> Search | None:
+def _apps_own_search(text: str) -> bool:
+    from vesper.core import systemwords
+
+    return systemwords.app_search(text) is not None
+
+
+def opened_then_searched(text: str) -> Search | None:
+    """ "open amazon and search for X" as the site's own search; None for any other shape, a
+    site without its own search, or another step after the search (browser.task's)."""
+    found = _site_search(text, bool(BROWSER_CUE.search(text)), (_OPEN_THEN_SEARCH,))
+    return None if found is None or found is _OWN_TOOL else found
+
+
+def _site_search(text: str, cue: bool, patterns: tuple[Any, ...] = ()) -> Search | None:
     """The named site's own search; ``_OWN_TOOL`` when the site has a capability of its own in
     vesper and the browser was not said ("search github for X" is gh.search_repos's)."""
     from vesper.core import sites
 
-    for pattern in _SITE_SEARCHES:
+    for pattern in patterns or _SITE_SEARCHES:
         found = pattern.match(BROWSER_CUE.sub("", text).strip())
         if found is None:
             continue
+        if pattern is _OPEN_THEN_SEARCH and not cue and _apps_own_search(text):
+            continue  # "open spotify and search for X" is the app's own search (app.search)
         site = sites.searchable(found.group("site"))
         if site is None:
             continue
@@ -180,6 +208,8 @@ def _site_search(text: str, cue: bool) -> Search | None:
             return _OWN_TOOL
         query = " ".join(found.group("q").strip(" .,;:!?\"'“”‘’").split())
         query = re.sub(r"(?i)^(?:for|about)\s+", "", query)
+        if _ANOTHER_STEP.search(query):
+            return None  # the search is only one of several steps: browser.task's
         if query:
             return Search(query[:500], site.id)
     return None

@@ -15,6 +15,35 @@ def no_installed_apps(monkeypatch):
     monkeypatch.setattr(browserwords, "_installed", lambda name: False)
 
 
+@pytest.mark.parametrize(("words", "query", "engine"), [
+    ("open amazon and search for iq phone", "iq phone", "amazon"),
+    ("go to flipkart and search for running shoes", "running shoes", "flipkart"),
+    ("open youtube, then search for lofi beats", "lofi beats", "youtube"),
+    ("visit amazon and search a phone case", "a phone case", "amazon"),
+])  # fmt: skip
+def test_opening_a_site_then_searching_it_is_the_sites_own_search(words, query, engine):
+    """One step at the site's own search address: no model, no extension needed (2026-10-25:
+    the owner's "open amazon and search for ..." went through the task loop instead)."""
+    assert browserwords.search(words) == browserwords.Search(query, engine)
+    assert webtaskwords.browser_task(words) is None
+
+
+def test_opening_an_app_then_searching_it_is_the_apps_own_search():
+    """As "search spotify for lofi" is: app.search opens Spotify's (the Store's) own search."""
+    from vesper.core import systemwords
+
+    words = "open spotify and search for lofi beats"
+    assert systemwords.app_search(words) == systemwords.AppSearch("spotify", "lofi beats", False)
+    assert browserwords.search(words) is None
+    assert webtaskwords.browser_task(words) is None
+
+
+def test_another_step_after_the_search_keeps_it_a_task():
+    words = "go to flipkart and search for running shoes then sort by price"
+    assert browserwords.search(words) is None
+    assert webtaskwords.browser_task(words) is not None
+
+
 def test_a_site_that_is_an_installed_app_is_the_apps_not_a_browser_task(monkeypatch):
     monkeypatch.setattr(browserwords, "_installed", lambda name: name.lower() == "spotify")
     assert webtaskwords.browser_task("open spotify and play lofi beats") is None
@@ -119,6 +148,7 @@ def test_a_task_of_several_steps_is_never_cut_to_its_first(registry, words):
 @pytest.mark.parametrize(("capability", "name", "words"), [
     ("browser.open_url", "url", "go to amazon"),
     ("browser.search", "query", "search amazon for a kettle"),
+    ("browser.search", "query", "open amazon and search for iq phone"),  # the owner's words
 ])  # fmt: skip
 def test_one_step_stays_with_its_own_capability(registry, capability, name, words):
     from vesper.core.parameters import named_in_request
@@ -282,3 +312,50 @@ def test_personal_task_words_never_reach_a_model(monkeypatch):
     monkeypatch.setattr(tasks, "connect", lambda prefer=None: Browser([PAGE]))
     with pytest.raises(PlanError, match="personal"):
         tasks.task.plan(request="go to amazon and send my number 9845012345 to the seller")
+
+
+# ------------------------------------------------------------------ the whole request
+def test_a_confirmed_task_plans_through_the_requests_own_model_runtime(tmp_path, monkeypatch):
+    """The session's executor holds no model runtime (cli/session.py): the request path hands
+    one to an ACTION that plans with a model, as it does to a MODEL or a COMPOSITE. Found
+    2026-10-25: "open amazon and search for iq phone" was confirmed, then refused with "no
+    model runtime is open" (those words are now Amazon's own search, one step: this is a task
+    of several). Only the browser and the providers are stand-ins."""
+    from fakes import GEMINI_HOST, GROQ_HOST, Recorder, ok, vault_with_keys
+    from test_request_path import RealisticEmbedder
+    from vesper.capabilities import Registry
+    from vesper.capabilities.actions import tasks
+    from vesper.core.executor import Executor
+    from vesper.core.model_registry import ladder
+    from vesper.core.orchestrator import ModelAnswerer, run_request
+    from vesper.memory.traces import TraceStore, TraceWriter
+    from vesper.safety.sensitivity import EgressGate
+    from vesper.safety.undo import UndoJournal
+
+    words = "go to amazon, search for iq phone and sort by price"
+    results = {**PAGE, "url": "https://www.amazon.in/s?k=iq+phone", "title": "iq phone"}
+    monkeypatch.setattr(tasks, "connect", lambda prefer=None: Browser([PAGE, results]))
+    answers = [ok('{"type": {"field": 4, "text": "iq phone", "enter": true}}'),
+               ok('{"done": "The results for iq phone are open."}')]  # fmt: skip
+    recorder = Recorder({GEMINI_HOST: lambda request: answers.pop(0)(request),
+                         GROQ_HOST: ok("unused")})  # fmt: skip
+    vault = vault_with_keys()
+    registry = Registry.load(embedder=RealisticEmbedder())
+    asked = []
+    with (TraceWriter(tmp_path / "t.sqlite") as writer, TraceStore(writer.db_path) as store,
+          UndoJournal(tmp_path / "undo", trash=lambda path: None) as journal):  # fmt: skip
+        outcome = run_request(
+            words, registry=registry, embedder=RealisticEmbedder(),
+            executor=Executor(runs_root=tmp_path / "runs"), writer=writer, store=store,
+            gate=EgressGate(vault.redactor()), journal=journal,
+            confirm=lambda gate: asked.append(gate.capability) or True,
+            answerer=ModelAnswerer(ladder(), vault, recorder.client(), lambda piece: None),
+        )  # fmt: skip
+        writer.flush()
+        row, children = store.get(outcome.trace_id), store.children(outcome.trace_id)
+    assert asked == ["browser.task"]
+    assert outcome.status == "executed", outcome.reason
+    assert outcome.execution.result["said"] == "The results for iq phone are open."
+    assert recorder.hosts() == [GEMINI_HOST, GEMINI_HOST]  # one planning call a step
+    assert row["executed"].startswith("browser.task@") and row["tokens_in"]
+    assert ladder()[0].executed_id in [child["executed"] for child in children]
