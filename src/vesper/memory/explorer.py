@@ -171,6 +171,7 @@ class _Explainer:
         self.confirmation()
         self.execution()
         self.verification()
+        self.goal()
         self.feedback()
         self.totals()
         return self.out
@@ -570,6 +571,19 @@ class _Explainer:
         self.line("escalated", escalated)
         if row.get("escalation_reason"):
             self.line("escalation", self.text(row["escalation_reason"]))
+
+    def goal(self) -> None:
+        """W01: whether the request was achieved, apart from the run's checks
+        (``decision_detail.goal``): ids, states and evidence origins, never words."""
+        goal = (self.row.get("decision_detail") or {}).get("goal")
+        if not goal:
+            return
+        self.heading("GOAL", "13_goal")
+        self.line("result", f"{goal.get('status', '-')}  (rules {goal.get('rules', '-')})")
+        for requirement in goal.get("requirements") or []:
+            origins = ", ".join(requirement.get("origins") or []) or "no evidence"
+            named, state = requirement.get("id", "-"), requirement.get("state", "-")
+            self.out.append(f"    {named:<34} {state:<13} {origins}")
 
     def feedback(self) -> None:
         row = self.row
