@@ -543,6 +543,9 @@ class CapabilitySpec:
     # How to take it back, for a TOOL that keeps something in vesper's own store (a reminder):
     # shown by the gate instead of "it changes nothing" (2026-10-09).
     undo_note: str | None = None
+    # What says whether the request this served was met, beyond the output's own checks
+    # (W01, verify/goal.py): a total that covers its column, a draft's attachment. Optional.
+    goal_checks: tuple[str, ...] = ()
     source: str = "<memory>"  # where it was loaded from, for error messages
 
     # ------------------------------------------------------------------ views
@@ -610,6 +613,11 @@ class CapabilitySpec:
         verifier = _str_tuple(data.get("verifier", ()), "verifier", problems)
         if not verifier:
             problems.add("verifier must list at least one check (invariant 2)")
+        goal_checks = _str_tuple(data.get("goal_checks", ()), "goal_checks", problems)
+        if any(not name.strip() for name in goal_checks) or len(set(goal_checks)) != len(
+            goal_checks
+        ):
+            problems.add("goal_checks must name each goal check once, by a non-empty name")
 
         requires_network = _bool(data.get("requires_network", False), "requires_network", problems)
         reversible = _bool(_stated(data, "reversible", problems), "reversible", problems)
@@ -691,6 +699,7 @@ class CapabilitySpec:
             smoke_test=smoke_test,
             async_threshold_ms=async_threshold,
             undo_note=undo_note,
+            goal_checks=goal_checks,
             source=source,
         )
 
@@ -699,7 +708,7 @@ _SPEC_KEYS = frozenset({
     "id", "version", "class", "status", "intent", "input_schema", "output_schema",
     "preconditions", "side_effects", "reversible", "confirmation", "requires_network",
     "egress", "requires_secrets", "max_sensitivity", "cost_model", "verifier", "smoke_test",
-    "handler", "steps", "async_threshold_ms", "undo_note",
+    "handler", "steps", "async_threshold_ms", "undo_note", "goal_checks",
 })  # fmt: skip
 
 
