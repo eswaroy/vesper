@@ -285,6 +285,9 @@ def run_steps(
                     "ms": round(elapsed_ms, 3),
                     "stage_ms": trace["latency_by_stage"],
                     "_values": {str(v) for v in params.values() if isinstance(v, str)},
+                    # what the owner was shown (the verified output), for a check to read; it
+                    # never enters the report
+                    "_result": outcome.execution.result if outcome.execution is not None else None,
                     "_before": before,
                 }
             )
