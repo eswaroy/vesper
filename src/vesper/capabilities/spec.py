@@ -274,6 +274,12 @@ SCHEMA_DISPLAYS = frozenset(
 
 # Which requests a capability is offered for (see Intent.mood).
 INTENT_MOODS = frozenset({"any", "instruction", "not_question"})
+# Readers of the words that may gate a trigger (``when``, 2026-10-25): the regex is the request's
+# shape, the reader whether it names something this machine has ("open camera" is app.open's
+# only when an application by that name is installed here). The collision check reads them
+# with no installed application at all, so whether the registry loads never depends on the
+# machine.
+TRIGGER_GATES = frozenset({"app_opened_in_request"})
 # Sources `intent.needs` may use: they read the request's words alone (no disk, no session),
 # so the resolver can ask them within its budget.
 NEEDS_SOURCES = frozenset(
@@ -398,12 +404,21 @@ class Trigger:
     """
 
     regex: str
+    # A reader of the words that must also find what it reads (``TRIGGER_GATES``); None: the
+    # regex alone decides, as for every trigger before 2026-10-25.
+    when: str | None = None
 
     def __post_init__(self) -> None:
         re.compile(self.regex)  # fail at load, never at match time
 
     def matches(self, text: str) -> bool:
-        return re.search(self.regex, text, re.IGNORECASE) is not None
+        if re.search(self.regex, text, re.IGNORECASE) is None:
+            return False
+        if self.when is None:
+            return True
+        from vesper.core.parameters import found_by
+
+        return found_by(self.when, text)
 
 
 @dataclass(frozen=True, slots=True)
@@ -794,11 +809,19 @@ def _intent(value: Any, problems: _Problems) -> Intent:
         problems.add("intent.triggers must be a list of {regex: ...} mappings")
     else:
         for position, item in enumerate(raw_triggers):
-            if not isinstance(item, Mapping) or set(item) != {"regex"}:
-                problems.add(f"intent.triggers[{position}] must be exactly {{regex: ...}}")
+            if not isinstance(item, Mapping) or "regex" not in item or not set(item) <= {
+                "regex", "when"
+            }:  # fmt: skip
+                problems.add(f"intent.triggers[{position}] must be exactly {{regex: ...}}, "
+                             "or {regex: ..., when: <a reader of the words>}")  # fmt: skip
+                continue
+            when = item.get("when")
+            if when is not None and when not in TRIGGER_GATES:
+                problems.add(f"intent.triggers[{position}].when must be one of "
+                             f"{', '.join(sorted(TRIGGER_GATES))}, not {when!r}")  # fmt: skip
                 continue
             try:
-                triggers.append(Trigger(str(item["regex"])))
+                triggers.append(Trigger(str(item["regex"]), when=when))
             except re.error as error:
                 problems.add(f"intent.triggers[{position}]: invalid regex ({error})")
 

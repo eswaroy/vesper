@@ -175,6 +175,13 @@ _POLITE = re.compile(
 
 
 _OWN_TOOL = Search("", "")  # a site vesper searches itself was named: not the browser's
+# What a thing is called is what to search for (2026-10-25: "open arxiv and search for paper
+# called attention is all you need"): "a paper called X", "the song named X" search for X.
+_CALLED = re.compile(
+    r"(?i)^(?:the\s+|a\s+|an\s+)?(?:paper|article|book|video|song|movie|film|show|series|repo"
+    r"|repository|project|model|dataset|product|item|app|game|course|podcast|album|playlist"
+    r"|channel|post|page)s?\s+(?:called|named|titled|entitled)\s+"
+)
 
 
 def _apps_own_search(text: str) -> bool:
@@ -204,10 +211,12 @@ def _site_search(text: str, cue: bool, patterns: tuple[Any, ...] = ()) -> Search
         site = sites.searchable(found.group("site"))
         if site is None:
             continue
-        if site.tool and not cue:
+        # "search arxiv for X" is vesper's own search (arxiv.search); "open arxiv and search for
+        # X" says the browser by its opening verb (2026-10-25): the site's own search page.
+        if site.tool and not cue and pattern is not _OPEN_THEN_SEARCH:
             return _OWN_TOOL
         query = " ".join(found.group("q").strip(" .,;:!?\"'“”‘’").split())
-        query = re.sub(r"(?i)^(?:for|about)\s+", "", query)
+        query = _CALLED.sub("", re.sub(r"(?i)^(?:for|about)\s+", "", query))
         if _ANOTHER_STEP.search(query):
             return None  # the search is only one of several steps: browser.task's
         if query:
@@ -273,7 +282,8 @@ def place(text: str) -> Any:
 
 def _installed(name: str) -> bool:
     """An application installed by that name, other than a browser's web app (a "Chrome Apps"
-    shortcut to chrome_proxy.exe is the website itself: the site opens instead)."""
+    shortcut to chrome_proxy.exe is the website itself: the site opens instead). A Store app
+    counts (2026-10-25: WhatsApp or Netflix from the Store opens the app, never its website)."""
     try:
         from vesper.capabilities.actions import apps
 
@@ -281,6 +291,8 @@ def _installed(name: str) -> bool:
         if key is None:
             return False
         found = apps.installed_applications().get(key)
+        if getattr(found, "kind", "desktop") == "web_app":
+            return False
         executable = str(getattr(found, "executable", "") or "").lower()
         shortcut = str(getattr(found, "shortcut", "") or "").lower()
         web_app = executable.endswith(("chrome_proxy.exe", "msedge_proxy.exe")) or any(
