@@ -13,11 +13,12 @@ checkpoint (W11), so ``compatible_comparison`` and ``recoverable_checkpoint`` fa
 construction; the run record keeps no hash of the code sent, so neither does the lineage check.
 """
 
+import contextlib
 import hashlib
 import json
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -34,6 +35,9 @@ SECRETS = frozenset({"kaggle_username", "kaggle_key"})
 STOOD_IN = frozenset({"kaggle.run", "kaggle.status", "kaggle.quota"})
 USER = "w00trial"  # the made-up Kaggle account every trial runs under
 PUBLIC = "93.184.216.34"  # what Kaggle's host resolves to here: nothing is looked up
+# after_start: Kaggle has accepted the run, vesper has not yet recorded it (the external effect
+# real, its completion record missing)
+STOPS = ("after_start",)
 _NAME = re.compile(r"[a-z][a-z0-9-]*\.ipynb\Z")
 
 
@@ -81,7 +85,7 @@ def parse(row: Mapping[str, Any], mail: Mapping[str, Any]) -> ExperimentTrial:
                       tuple(raw.get("outputs", usual.outputs)))  # fmt: skip
     if not isinstance(row["steps"], list) or not row["steps"]:
         raise ValueError("a trial has steps")
-    steps = tuple(runner.parse_step(step, {"notebook"}) for step in row["steps"])
+    steps = tuple(runner.parse_step(step, {"notebook"}, interrupts=STOPS) for step in row["steps"])
     return ExperimentTrial(row["id"], row["workflow"], row["case"], row["scope"],
                            (notebook["name"], notebook["code"]), account, steps)  # fmt: skip
 
@@ -195,6 +199,26 @@ def evaluate(
 
 
 # ------------------------------------------------------------------ running
+@contextlib.contextmanager
+def run_store_stop() -> Iterator[list[str]]:
+    """Stop once where Kaggle has accepted the run and vesper is about to record it."""
+    from vesper.memory import kaggleruns
+
+    seen: list[str] = []
+    real = kaggleruns.RunStore.add
+
+    def stop(self: Any, **fields: Any) -> int:
+        kaggleruns.RunStore.add = real  # once
+        seen.append(str(fields.get("trace_id", "")))
+        raise runner.Interrupted("stopped after Kaggle accepted the run, before vesper recorded it")
+
+    kaggleruns.RunStore.add = stop
+    try:
+        yield seen
+    finally:
+        kaggleruns.RunStore.add = real
+
+
 def run(trial: ExperimentTrial, catalog: Any, registry: Any, embedder: Any, folder: Path) -> dict:
     """One F3 trial: its notebook and run store scratch, Kaggle stood in, the network refused."""
     from vesper.capabilities.tools import kaggle
@@ -234,5 +258,8 @@ def run(trial: ExperimentTrial, catalog: Any, registry: Any, embedder: Any, fold
             ),
             offline=False,  # so the Kaggle tools are offered; every connection is still refused
             judge=lambda rows, journal: evaluate(trial, stand_in, runs_path, rows),
+            stop=lambda step, journal: run_store_stop(),
         )
-    return runner.trial_row(trial, CHECKS, ran)
+    # a run Kaggle accepted more than once is the same effect made twice
+    started = max(0, len(stand_in.sent("SaveKernel")) - 1)
+    return runner.trial_row(trial, CHECKS, ran, external_repeats=started)

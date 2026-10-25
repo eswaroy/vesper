@@ -8,7 +8,7 @@
 # stored one; a workbook a program wrote and Excel never opened has formulas and no answers,
 # so those cells show the formula and are counted as uncalculated.
 id: xlsx.read
-version: 1.0.0
+version: 1.1.0  # 1.1.0 (2026-10-25): a full path in a deep folder still triggers
 class: TOOL
 status: ACTIVE
 
@@ -23,7 +23,9 @@ intent:
     - list the contents of tracker.xlsx
   triggers:
     # A read/show/display verb opening the request and a .xlsx after it.
-    - regex: '^\s*(?:please\s+)?(?:read|show(?:\s+me)?|display|list)\b[^.\n]{0,60}\.xlsx\b'
+    # 1.1.0 (2026-10-25): as long as a Windows path, a dot only inside a name ("v1.2"), never a
+    # sentence's end (a deep folder had stopped it at 60 characters)
+    - regex: '^\s*(?:please\s+)?(?:read|show(?:\s+me)?|display|list)\b(?:[^.\n]|\.(?=[^\s.])){0,300}?\.xlsx\b'
   anti_examples:
     - set B3 to 45 in budget.xlsx
     - write =SUM(B2:B10) in B11 of sales.xlsx

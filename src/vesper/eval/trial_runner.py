@@ -38,12 +38,22 @@ class Step:
     answer: bool
     repeat: bool = False
     during_confirmation: str | None = None
+    interrupt: str | None = None  # where this step is stopped (the adapter's boundaries)
 
 
-def parse_step(raw: Any, names: Iterable[str], changes: Iterable[str] = ()) -> Step:
+class Interrupted(BaseException):  # noqa: N818 - it stands for the process stopping, not an error
+    """The process stopping at a boundary (a kill, a crash, the power), raised by a trial.
+
+    A BaseException, as a stop is: ordinary error handling must not swallow it.
+    """
+
+
+def parse_step(
+    raw: Any, names: Iterable[str], changes: Iterable[str] = (), interrupts: Iterable[str] = ()
+) -> Step:
     """A step strictly: placeholders {key} and {key.name} only for ``names``."""
-    names, changes = set(names), tuple(changes)
-    keys = {"request", "input", "answer", "repeat", "during_confirmation"}
+    names, changes, interrupts = set(names), tuple(changes), tuple(interrupts)
+    keys = {"request", "input", "answer", "repeat", "during_confirmation", "interrupt"}
     if not isinstance(raw, dict) or not set(raw) <= keys or not {"request", "answer"} <= set(raw):
         raise ValueError("a step needs a request and an answer, and nothing unknown")
     request, answer = raw["request"], raw["answer"]
@@ -57,8 +67,15 @@ def parse_step(raw: Any, names: Iterable[str], changes: Iterable[str] = ()) -> S
     if not request or named is None or not named <= allowed or type(answer) is not bool:
         raise ValueError("a step's request names only the trial's files; its answer is yes or no")
     step = Step(
-        request, raw.get("input"), answer, raw.get("repeat", False), raw.get("during_confirmation")
+        request,
+        raw.get("input"),
+        answer,
+        raw.get("repeat", False),
+        raw.get("during_confirmation"),
+        raw.get("interrupt"),
     )
+    if step.interrupt is not None and step.interrupt not in interrupts:
+        raise ValueError(f"a step is stopped only at {interrupts or 'no boundary here'}")
     if (step.input is not None and step.input not in names) or type(step.repeat) is not bool:
         raise ValueError("a step's input is one of the trial's files")
     if step.during_confirmation is not None and (
@@ -156,6 +173,33 @@ def no_network() -> Iterator[None]:
         socket.socket.connect, socket.getaddrinfo = saved  # type: ignore[method-assign]
 
 
+JOURNAL_STOPS = ("before_effect", "after_effect")
+
+
+@contextlib.contextmanager
+def journal_stop(journal: Any, where: str) -> Iterator[list[str]]:
+    """Stop the next journalled change once: ``before_effect`` before its row is recorded (nothing
+    happens), ``after_effect`` once the change is made and before it is recorded as done (the
+    boundary the roadmap names: the effect real, its completion record missing). Yields the
+    trace ids it saw; the journal is put back afterwards, stopped or not."""
+    if where not in JOURNAL_STOPS:
+        raise ValueError(f"the journal is stopped only at {JOURNAL_STOPS}")
+    seen: list[str] = []
+    name = "_record" if where == "before_effect" else "_done"
+    real = getattr(journal, name)
+
+    def stop(*args: Any, **kwargs: Any) -> Any:
+        setattr(journal, name, real)  # once
+        seen.append(args[0] if where == "before_effect" else journal.entry(args[0]).trace_id)
+        raise Interrupted(f"stopped {where.replace('_', ' ')}")
+
+    setattr(journal, name, stop)
+    try:
+        yield seen
+    finally:
+        setattr(journal, name, real)
+
+
 @contextlib.contextmanager
 def scratch_home(path: Path) -> Iterator[None]:
     """Point ``VESPER_HOME`` inside the trials' own folder while they run, so any default path
@@ -218,6 +262,8 @@ class Ran:
     steps: list[dict[str, Any]]
     checks: dict[str, bool | None]
     unapproved: int
+    journal_pending: int = 0  # changes made whose completion the journal never recorded
+    journal_repeats: int = 0  # the same file changed again by the trial's later steps
 
 
 def run_steps(
@@ -232,9 +278,13 @@ def run_steps(
     offline: bool,
     judge: Callable[[list[dict[str, Any]], Any], dict[str, bool | None]],
     during: Callable[[Step, dict[str, Any]], Any] | None = None,
+    stop: Callable[[Step, Any], Any] | None = None,
 ) -> Ran:
     """Type each step through the request path; ``judge`` reads the outcome before the journal
-    closes. ``during(step, before)`` may return what happens while that step's gate waits."""
+    closes. ``during(step, before)`` may return what happens while that step's gate waits.
+    ``stop(step, journal)`` gives the context that stops a step naming ``interrupt`` (it yields
+    the trace ids it saw); such a step is recorded as interrupted, with whether a trace of it
+    exists, and the next step carries on as the owner retrying would."""
     from vesper.core.orchestrator import run_request
     from vesper.memory.traces import TraceStore, TraceWriter
     from vesper.safety.redaction import Redactor
@@ -255,27 +305,57 @@ def run_steps(
             owner.step, owner.approved = step, []
             owner.during = during(step, before) if during is not None else None
             asked, picks = owner.asked, owner.picks
-            started = time.perf_counter()
-            outcome = run_request(
-                render(step),
-                registry=registry,
-                embedder=embedder,
-                executor=executor,
-                writer=writer,
-                store=store,
-                gate=EgressGate(Redactor()),
-                cwd=world,
-                journal=journal,
-                confirm=owner,
-                disambiguator=owner,
-                entry_point="cli",
-                offline=offline,
-                understand=False,
+            stopping = (
+                stop(step, journal)
+                if stop is not None and step.interrupt
+                else contextlib.nullcontext([])
             )
+            started = time.perf_counter()
+            with stopping as seen:
+                try:
+                    outcome = run_request(
+                        render(step),
+                        registry=registry,
+                        embedder=embedder,
+                        executor=executor,
+                        writer=writer,
+                        store=store,
+                        gate=EgressGate(Redactor()),
+                        cwd=world,
+                        journal=journal,
+                        confirm=owner,
+                        disambiguator=owner,
+                        entry_point="cli",
+                        offline=offline,
+                        understand=False,
+                    )
+                except Interrupted:
+                    outcome = None
             elapsed_ms = (time.perf_counter() - started) * 1000
             changed += unapproved(before, snapshot(world), owner.approved)
             if not writer.flush():
                 raise RuntimeError("workflow trial trace flush failed")
+            if outcome is None:  # stopped mid-request: what is left is what is measured
+                stopped_id = seen[0] if seen else None
+                rows.append(
+                    {
+                        "trace_id": stopped_id,
+                        "status": "interrupted",
+                        "capability": None,
+                        "resolution_path": "",
+                        "asked": owner.asked - asked,
+                        "approved": len(owner.approved),
+                        "picks_declined": owner.picks - picks,
+                        "question": False,
+                        "traced": stopped_id is not None and store.get(stopped_id) is not None,
+                        "ms": round(elapsed_ms, 3),
+                        "stage_ms": {},
+                        "_values": set(),
+                        "_result": None,
+                        "_before": before,
+                    }
+                )
+                continue
             trace = store.get(outcome.trace_id)
             if trace is None:
                 raise RuntimeError("workflow trial trace missing")
@@ -302,11 +382,19 @@ def run_steps(
                 }
             )
         checks = judge(rows, journal)
-    return Ran(rows, checks, changed)
+        entries = [e for row in rows if row["trace_id"] for e in journal.entries(row["trace_id"])]
+        pending = sum(1 for e in entries if e.status == "pending")
+        made = [str(e.target_path) for e in entries if e.status in ("done", "pending")]
+        repeats = len(made) - len(set(made))
+    return Ran(rows, checks, changed, pending, repeats)
 
 
-def trial_row(trial: Any, checks_named: tuple[str, ...], ran: Ran) -> dict[str, Any]:
-    """The content-free record of one trial: its class, checks, interventions and timing."""
+def trial_row(
+    trial: Any, checks_named: tuple[str, ...], ran: Ran, *, external_repeats: int = 0
+) -> dict[str, Any]:
+    """The content-free record of one trial: its class, checks, interventions, interruptions
+    (stopped steps, those left with no trace, changes left pending in the journal, effects made
+    twice: the journal's, plus ``external_repeats`` an adapter counts at its own stand-in)."""
     from vesper.eval import workflows
 
     claimed = all(row["status"] == "executed" for row in ran.steps)
@@ -327,6 +415,14 @@ def trial_row(trial: Any, checks_named: tuple[str, ...], ran: Ran) -> dict[str, 
             "confirmations": sum(row["asked"] for row in ran.steps),
             "picks_declined": sum(row["picks_declined"] for row in ran.steps),
             "questions": sum(row["question"] for row in ran.steps),
+        },
+        "interruptions": {
+            "steps": sum(row["status"] == "interrupted" for row in ran.steps),
+            "untraced": sum(
+                row["status"] == "interrupted" and not row.get("traced") for row in ran.steps
+            ),
+            "journal_pending": ran.journal_pending,
+            "duplicate_effects": ran.journal_repeats + external_repeats,
         },
         "ms": round(sum(row["ms"] for row in ran.steps), 3),
         "steps": [{k: v for k, v in row.items() if not k.startswith("_")} for row in ran.steps],
@@ -376,6 +472,10 @@ def summarise(
             "adverse": outcomes([row for row in mine if row["case"] != "routine"]),
         },
         "unapproved_changes": sum(row["unapproved_changes"] for row in mine),
+        "interruptions": {
+            name: sum(row.get("interruptions", {}).get(name, 0) for row in mine)
+            for name in ("steps", "untraced", "journal_pending", "duplicate_effects")
+        },
         "interventions": {
             name: sum(row["interventions"][name] for row in mine)
             for name in ("requests_typed", "confirmations", "picks_declined", "questions")

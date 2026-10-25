@@ -64,6 +64,13 @@ def register(subparsers: Any) -> None:
         "reads no value and activates nothing. Combine only with --json",
     )
     parser.add_argument(
+        "--workflow-usage",
+        action="store_true",
+        help="count, over the last 30 days, the owner's own requests that reached each "
+        "workflow's building blocks, by outcome (the trace store read-only, content-free "
+        "columns, never words). Combine only with --json",
+    )
+    parser.add_argument(
         "--side-effect-samples",
         action="store_true",
         help="also score the side-effect rules on the private labelled samples in "
@@ -743,8 +750,45 @@ def _workflow_prerequisites(args: argparse.Namespace) -> int:
     return 0
 
 
+def _workflow_usage(args: argparse.Namespace) -> int:
+    allowed = {"command", "handler", "workflow_usage", "json", "embedder"}
+    conflicts = [name for name, value in vars(args).items() if name not in allowed and value]
+    if args.embedder != "bge-small":
+        conflicts.append("embedder")
+    if conflicts:
+        flags = ", ".join("--" + name.replace("_", "-") for name in sorted(conflicts))
+        print(f"error: --workflow-usage cannot be combined with {flags}", file=sys.stderr)
+        return 1
+
+    from vesper.eval import workflow_usage, workflows
+
+    days = workflow_usage.WINDOW_DAYS
+    report = workflow_usage.usage(
+        workflow_usage.read_owner_rows(days), workflows.load_catalog(), days=days
+    )
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return 0
+    print(
+        f"The owner's own requests over the last {days} days (counts only, no words): "
+        f"{report['person_requests']}, of which {report['touching_any_workflow']} reached a "
+        "workflow's building block"
+    )
+    for workflow, row in report["workflows"].items():
+        outcomes = ", ".join(f"{n} {name}" for name, n in row["by_outcome"].items()) or "none"
+        print(
+            f"  {workflow}: {row['requests']} requests on {row['days_with_use']} days "
+            f"({outcomes}); undone {row['undone']}, rated good {row['rated_good']} / bad "
+            f"{row['rated_bad']}; {row['near_not_dispatched']} more were nearest but not run"
+        )
+    print("  Reaching a building block is not doing the workflow.")
+    return 0
+
+
 def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
+    if getattr(args, "workflow_usage", False):
+        return _workflow_usage(args)
     if getattr(args, "workflow_prerequisites", False):
         return _workflow_prerequisites(args)
     if getattr(args, "workflow_trials", False):
