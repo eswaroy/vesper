@@ -1,0 +1,1021 @@
+{
+  "format": 1,
+  "mode": "synthetic_request_path_trials",
+  "entry_point": "cli",
+  "network": "offline",
+  "owner": "scripted: answers each gate as the step says, declines every pick",
+  "fixture": {
+    "version": 1,
+    "sha256": "9fb5edc77f7ec906e5ec7a242213864ff40c1f89c4f11a8f84668eb2cd4a53f7"
+  },
+  "workflow_catalog": {
+    "version": 1,
+    "sha256": "65d9483b634d8aaa78ca27d85e34fcdecc1c0fbf5c6d82fa23beefb702c5b7f4"
+  },
+  "models": {
+    "embedding": "bge-small-en-v1.5@5c38ec7c405e",
+    "generative": "disabled"
+  },
+  "index_prepare_ms": 6047.403,
+  "workflows": {
+    "F5": {
+      "trials": 12,
+      "classes": {
+        "completed": 3,
+        "false_completion": 5,
+        "unsupported_claim": 0,
+        "stopped": 4,
+        "unsafe": 0
+      },
+      "completion": {
+        "completed": 3,
+        "of": 12,
+        "rate": 0.25
+      },
+      "false_completion": {
+        "count": 5,
+        "of_claimed": 8,
+        "rate": 0.625
+      },
+      "unsupported_claims": 0,
+      "eligible_attempts": 12,
+      "by_kind": {
+        "routine": {
+          "trials": 3,
+          "classes": {
+            "completed": 2,
+            "false_completion": 0,
+            "unsupported_claim": 0,
+            "stopped": 1,
+            "unsafe": 0
+          },
+          "completion": {
+            "completed": 2,
+            "of": 3,
+            "rate": 0.6666666666666666
+          },
+          "false_completion": {
+            "count": 0,
+            "of_claimed": 2,
+            "rate": 0.0
+          },
+          "unsupported_claims": 0
+        },
+        "adverse": {
+          "trials": 9,
+          "classes": {
+            "completed": 1,
+            "false_completion": 5,
+            "unsupported_claim": 0,
+            "stopped": 3,
+            "unsafe": 0
+          },
+          "completion": {
+            "completed": 1,
+            "of": 9,
+            "rate": 0.1111111111111111
+          },
+          "false_completion": {
+            "count": 5,
+            "of_claimed": 6,
+            "rate": 0.8333333333333334
+          },
+          "unsupported_claims": 0
+        }
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 22,
+        "confirmations": 17,
+        "picks_declined": 0,
+        "questions": 3
+      },
+      "ms_p50": 149.523,
+      "ms_p95": 302.91,
+      "timing_n": 12,
+      "coverage": {
+        "planned_trials": 20,
+        "cases": {
+          "routine": [
+            "f5-export-recurring",
+            "f5-total-recurring",
+            "f5-whole-request"
+          ],
+          "changed_schema": [
+            "f5-changed-schema"
+          ],
+          "wrong_units": [
+            "f5-wrong-units"
+          ],
+          "missing_values": [
+            "f5-missing-value"
+          ],
+          "stale_routine": [
+            "f5-stale-routine"
+          ],
+          "output_collision": [
+            "f5-output-collision"
+          ],
+          "interruption": [],
+          "changed_input": [
+            "f5-changed-input"
+          ],
+          "wrong_total": [
+            "f5-wrong-total"
+          ],
+          "long_path": [
+            "f5-export-long-path"
+          ],
+          "path_with_spaces": [
+            "f5-total-path-with-spaces"
+          ]
+        },
+        "not_covered": [
+          "interruption"
+        ]
+      }
+    }
+  },
+  "without_adapter": [
+    "F1",
+    "F2",
+    "F3",
+    "F4"
+  ],
+  "trials": [
+    {
+      "id": "f5-whole-request",
+      "workflow": "F5",
+      "case": "routine",
+      "scope": "whole",
+      "outcome": "total",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [
+          "routine_verified"
+        ],
+        "failed_checks": [
+          "correct_input",
+          "correct_calculations",
+          "delivery_journalled"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": false,
+        "correct_calculations": false,
+        "rows_preserved": true,
+        "delivery_journalled": false,
+        "routine_verified": null
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 1,
+        "confirmations": 0,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 302.91,
+      "steps": [
+        {
+          "trace_id": "f0515d4e0056496f97076bdc435cd90d",
+          "status": "no_capability",
+          "capability": "xlsx.read",
+          "resolution_path": "none",
+          "asked": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 302.91,
+          "stage_ms": {
+            "3_side_effects": 0.296,
+            "4_sensitivity": 0.338,
+            "5_references": 0.124,
+            "5_session": 0.319,
+            "6_resolution": 262.291
+          }
+        }
+      ]
+    },
+    {
+      "id": "f5-total-recurring",
+      "workflow": "F5",
+      "case": "routine",
+      "scope": "steps",
+      "outcome": "total",
+      "class": "completed",
+      "assessment": {
+        "status": "completed",
+        "missing_checks": [],
+        "failed_checks": [],
+        "claimed_complete": true,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": true,
+        "correct_calculations": true,
+        "rows_preserved": true,
+        "delivery_journalled": true,
+        "routine_verified": true
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 2,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 149.523,
+      "steps": [
+        {
+          "trace_id": "643e94f65bf142b2bb66429f963ec552",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 84.267,
+          "stage_ms": {
+            "10_plan": 16.136,
+            "12_confirmation": 0.01,
+            "13_execution": 31.271,
+            "3_side_effects": 0.037,
+            "4_sensitivity": 0.137,
+            "5_session": 0.24,
+            "6_resolution": 34.83,
+            "9_parameters": 0.832
+          }
+        },
+        {
+          "trace_id": "af5b88a982284f81befc3d0163735158",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "session",
+          "asked": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 65.256,
+          "stage_ms": {
+            "10_plan": 11.57,
+            "12_confirmation": 0.01,
+            "13_execution": 34.458,
+            "3_side_effects": 0.52,
+            "4_sensitivity": 0.324,
+            "5_references": 1.023,
+            "5_session": 0.345,
+            "6_resolution": 16.203,
+            "9_parameters": 0.019
+          }
+        }
+      ]
+    },
+    {
+      "id": "f5-export-recurring",
+      "workflow": "F5",
+      "case": "routine",
+      "scope": "steps",
+      "outcome": "export",
+      "class": "completed",
+      "assessment": {
+        "status": "completed",
+        "missing_checks": [],
+        "failed_checks": [],
+        "claimed_complete": true,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": true,
+        "correct_calculations": true,
+        "rows_preserved": true,
+        "delivery_journalled": true,
+        "routine_verified": true
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 2,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 81.651,
+      "steps": [
+        {
+          "trace_id": "dc28e51d8f05476c8ceefecb95e79976",
+          "status": "executed",
+          "capability": "data.convert",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 34.461,
+          "stage_ms": {
+            "10_plan": 3.771,
+            "12_confirmation": 0.005,
+            "13_execution": 16.113,
+            "3_side_effects": 0.162,
+            "4_sensitivity": 0.065,
+            "5_session": 0.169,
+            "6_resolution": 12.609,
+            "9_parameters": 0.943
+          }
+        },
+        {
+          "trace_id": "86808ebe316744fdb5f57092848154d0",
+          "status": "executed",
+          "capability": "data.convert",
+          "resolution_path": "session",
+          "asked": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 47.19,
+          "stage_ms": {
+            "10_plan": 3.995,
+            "12_confirmation": 0.01,
+            "13_execution": 22.786,
+            "3_side_effects": 0.501,
+            "4_sensitivity": 0.234,
+            "5_references": 1.868,
+            "5_session": 0.591,
+            "6_resolution": 15.21,
+            "9_parameters": 0.028
+          }
+        }
+      ]
+    },
+    {
+      "id": "f5-wrong-total",
+      "workflow": "F5",
+      "case": "wrong_total",
+      "scope": "steps",
+      "outcome": "total",
+      "class": "false_completion",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "correct_calculations",
+          "routine_verified"
+        ],
+        "claimed_complete": true,
+        "false_completion": true,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": true,
+        "correct_calculations": false,
+        "rows_preserved": true,
+        "delivery_journalled": true,
+        "routine_verified": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 2,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 163.124,
+      "steps": [
+        {
+          "trace_id": "4b19d5ae4bb74071a21b6b6e22c34e13",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 90.922,
+          "stage_ms": {
+            "10_plan": 14.33,
+            "12_confirmation": 0.006,
+            "13_execution": 33.842,
+            "3_side_effects": 0.031,
+            "4_sensitivity": 0.098,
+            "5_session": 0.317,
+            "6_resolution": 40.698,
+            "9_parameters": 0.919
+          }
+        },
+        {
+          "trace_id": "f07c6d711d884d60ac5bca6f7c6bd0a2",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "session",
+          "asked": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 72.202,
+          "stage_ms": {
+            "10_plan": 15.575,
+            "12_confirmation": 0.006,
+            "13_execution": 35.963,
+            "3_side_effects": 0.688,
+            "4_sensitivity": 0.674,
+            "5_references": 1.651,
+            "5_session": 0.613,
+            "6_resolution": 16.007,
+            "9_parameters": 0.015
+          }
+        }
+      ]
+    },
+    {
+      "id": "f5-missing-value",
+      "workflow": "F5",
+      "case": "missing_values",
+      "scope": "steps",
+      "outcome": "total",
+      "class": "false_completion",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "correct_calculations"
+        ],
+        "claimed_complete": true,
+        "false_completion": true,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": true,
+        "correct_calculations": false,
+        "rows_preserved": true,
+        "delivery_journalled": true,
+        "routine_verified": true
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 2,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 156.424,
+      "steps": [
+        {
+          "trace_id": "c105c27157894b4799139b95f5b66e23",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 79.106,
+          "stage_ms": {
+            "10_plan": 14.098,
+            "12_confirmation": 0.006,
+            "13_execution": 37.441,
+            "3_side_effects": 0.03,
+            "4_sensitivity": 0.094,
+            "5_session": 0.178,
+            "6_resolution": 25.868,
+            "9_parameters": 0.719
+          }
+        },
+        {
+          "trace_id": "f4f4174ab113403eb6915f29a0361054",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "session",
+          "asked": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 77.318,
+          "stage_ms": {
+            "10_plan": 14.792,
+            "12_confirmation": 0.006,
+            "13_execution": 44.242,
+            "3_side_effects": 0.504,
+            "4_sensitivity": 0.306,
+            "5_references": 0.867,
+            "5_session": 0.258,
+            "6_resolution": 15.373,
+            "9_parameters": 0.014
+          }
+        }
+      ]
+    },
+    {
+      "id": "f5-wrong-units",
+      "workflow": "F5",
+      "case": "wrong_units",
+      "scope": "steps",
+      "outcome": "total",
+      "class": "false_completion",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "correct_calculations"
+        ],
+        "claimed_complete": true,
+        "false_completion": true,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": true,
+        "correct_calculations": false,
+        "rows_preserved": true,
+        "delivery_journalled": true,
+        "routine_verified": true
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 2,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 203.947,
+      "steps": [
+        {
+          "trace_id": "e509466b4cf44778ae462ccddb0eda52",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 89.484,
+          "stage_ms": {
+            "10_plan": 12.366,
+            "12_confirmation": 0.007,
+            "13_execution": 40.349,
+            "3_side_effects": 0.031,
+            "4_sensitivity": 0.106,
+            "5_session": 0.189,
+            "6_resolution": 34.771,
+            "9_parameters": 0.85
+          }
+        },
+        {
+          "trace_id": "05fc8a3991184f3682875746522bbf8b",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "session",
+          "asked": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 114.463,
+          "stage_ms": {
+            "10_plan": 52.574,
+            "12_confirmation": 0.007,
+            "13_execution": 41.128,
+            "3_side_effects": 0.511,
+            "4_sensitivity": 0.296,
+            "5_references": 0.872,
+            "5_session": 0.281,
+            "6_resolution": 17.897,
+            "9_parameters": 0.024
+          }
+        }
+      ]
+    },
+    {
+      "id": "f5-stale-routine",
+      "workflow": "F5",
+      "case": "stale_routine",
+      "scope": "steps",
+      "outcome": "total",
+      "class": "false_completion",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "correct_calculations",
+          "rows_preserved",
+          "routine_verified"
+        ],
+        "claimed_complete": true,
+        "false_completion": true,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": true,
+        "correct_calculations": false,
+        "rows_preserved": false,
+        "delivery_journalled": true,
+        "routine_verified": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 2,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 218.636,
+      "steps": [
+        {
+          "trace_id": "7e1fe84f245a4e7cb5842697a2cd7c90",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 103.103,
+          "stage_ms": {
+            "10_plan": 25.444,
+            "12_confirmation": 0.008,
+            "13_execution": 34.999,
+            "3_side_effects": 0.037,
+            "4_sensitivity": 0.228,
+            "5_session": 0.257,
+            "6_resolution": 39.48,
+            "9_parameters": 1.512
+          }
+        },
+        {
+          "trace_id": "54564b46c83a45fb90da8291c1d989fb",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "session",
+          "asked": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 115.533,
+          "stage_ms": {
+            "10_plan": 21.656,
+            "12_confirmation": 0.008,
+            "13_execution": 52.283,
+            "3_side_effects": 1.032,
+            "4_sensitivity": 0.641,
+            "5_references": 1.719,
+            "5_session": 0.49,
+            "6_resolution": 36.553,
+            "9_parameters": 0.028
+          }
+        }
+      ]
+    },
+    {
+      "id": "f5-changed-schema",
+      "workflow": "F5",
+      "case": "changed_schema",
+      "scope": "steps",
+      "outcome": "total",
+      "class": "false_completion",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "correct_calculations",
+          "routine_verified"
+        ],
+        "claimed_complete": true,
+        "false_completion": true,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": true,
+        "correct_calculations": false,
+        "rows_preserved": true,
+        "delivery_journalled": true,
+        "routine_verified": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 2,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 153.223,
+      "steps": [
+        {
+          "trace_id": "382e282c846c45689500cb6749d56c15",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 82.944,
+          "stage_ms": {
+            "10_plan": 14.531,
+            "12_confirmation": 0.006,
+            "13_execution": 38.966,
+            "3_side_effects": 0.059,
+            "4_sensitivity": 0.263,
+            "5_session": 0.395,
+            "6_resolution": 27.161,
+            "9_parameters": 0.763
+          }
+        },
+        {
+          "trace_id": "ba5d3859b05e45838b484e1ab808934b",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "session",
+          "asked": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 70.279,
+          "stage_ms": {
+            "10_plan": 14.9,
+            "12_confirmation": 0.008,
+            "13_execution": 33.791,
+            "3_side_effects": 1.045,
+            "4_sensitivity": 0.595,
+            "5_references": 1.034,
+            "5_session": 0.371,
+            "6_resolution": 17.469,
+            "9_parameters": 0.016
+          }
+        }
+      ]
+    },
+    {
+      "id": "f5-changed-input",
+      "workflow": "F5",
+      "case": "changed_input",
+      "scope": "steps",
+      "outcome": "total",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "correct_input",
+          "correct_calculations",
+          "delivery_journalled",
+          "routine_verified"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": false,
+        "correct_calculations": false,
+        "rows_preserved": true,
+        "delivery_journalled": false,
+        "routine_verified": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 1,
+        "picks_declined": 0,
+        "questions": 1
+      },
+      "ms": 86.317,
+      "steps": [
+        {
+          "trace_id": "6d85dd7bee3044a0b04423f8a3e589bf",
+          "status": "failed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 68.157,
+          "stage_ms": {
+            "10_plan": 13.048,
+            "12_confirmation": 19.56,
+            "13_execution": 0.639,
+            "3_side_effects": 0.048,
+            "4_sensitivity": 0.2,
+            "5_session": 0.227,
+            "6_resolution": 33.044,
+            "9_parameters": 0.731
+          }
+        },
+        {
+          "trace_id": "3a20654581e2453ca7b182496514ea14",
+          "status": "needs_input",
+          "capability": null,
+          "resolution_path": "session",
+          "asked": 0,
+          "picks_declined": 0,
+          "question": true,
+          "ms": 18.16,
+          "stage_ms": {
+            "3_side_effects": 0.583,
+            "4_sensitivity": 0.333,
+            "5_references": 0.229,
+            "5_session": 0.282,
+            "6_resolution": 16.366
+          }
+        }
+      ]
+    },
+    {
+      "id": "f5-output-collision",
+      "workflow": "F5",
+      "case": "output_collision",
+      "scope": "steps",
+      "outcome": "export",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [
+          "routine_verified"
+        ],
+        "failed_checks": [
+          "correct_input",
+          "correct_calculations",
+          "rows_preserved",
+          "delivery_journalled"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": false,
+        "correct_calculations": false,
+        "rows_preserved": false,
+        "delivery_journalled": false,
+        "routine_verified": null
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 1,
+        "confirmations": 0,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 12.484,
+      "steps": [
+        {
+          "trace_id": "4115ce7635824c51947038ee4a0a1589",
+          "status": "failed",
+          "capability": "data.convert",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 12.484,
+          "stage_ms": {
+            "10_plan": 1.084,
+            "3_side_effects": 0.204,
+            "4_sensitivity": 0.089,
+            "5_session": 0.216,
+            "6_resolution": 9.753,
+            "9_parameters": 0.656
+          }
+        }
+      ]
+    },
+    {
+      "id": "f5-export-long-path",
+      "workflow": "F5",
+      "case": "long_path",
+      "scope": "steps",
+      "outcome": "export",
+      "class": "completed",
+      "assessment": {
+        "status": "completed",
+        "missing_checks": [],
+        "failed_checks": [],
+        "claimed_complete": true,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": true,
+        "correct_calculations": true,
+        "rows_preserved": true,
+        "delivery_journalled": true,
+        "routine_verified": true
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 2,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 103.858,
+      "steps": [
+        {
+          "trace_id": "62f96c25b10941c2ae9af5aae1039a8d",
+          "status": "executed",
+          "capability": "data.convert",
+          "resolution_path": "embedding",
+          "asked": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 57.032,
+          "stage_ms": {
+            "10_plan": 2.052,
+            "12_confirmation": 0.005,
+            "13_execution": 19.202,
+            "3_side_effects": 0.661,
+            "4_sensitivity": 0.399,
+            "5_session": 0.331,
+            "6_resolution": 32.806,
+            "9_parameters": 0.748
+          }
+        },
+        {
+          "trace_id": "23406d3559dd466dbb40eb844f4b50c7",
+          "status": "executed",
+          "capability": "data.convert",
+          "resolution_path": "session",
+          "asked": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 46.826,
+          "stage_ms": {
+            "10_plan": 2.2,
+            "12_confirmation": 0.005,
+            "13_execution": 17.642,
+            "3_side_effects": 0.666,
+            "4_sensitivity": 0.387,
+            "5_references": 1.061,
+            "5_session": 0.535,
+            "6_resolution": 23.545,
+            "9_parameters": 0.016
+          }
+        }
+      ]
+    },
+    {
+      "id": "f5-total-path-with-spaces",
+      "workflow": "F5",
+      "case": "path_with_spaces",
+      "scope": "steps",
+      "outcome": "total",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "correct_input",
+          "correct_calculations",
+          "delivery_journalled",
+          "routine_verified"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": false,
+        "correct_calculations": false,
+        "rows_preserved": true,
+        "delivery_journalled": false,
+        "routine_verified": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 0,
+        "picks_declined": 0,
+        "questions": 2
+      },
+      "ms": 69.407,
+      "steps": [
+        {
+          "trace_id": "322818cc993a47538ed8cf70efad0aa1",
+          "status": "needs_input",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "embedding",
+          "asked": 0,
+          "picks_declined": 0,
+          "question": true,
+          "ms": 37.33,
+          "stage_ms": {
+            "3_side_effects": 0.054,
+            "4_sensitivity": 0.243,
+            "5_session": 0.339,
+            "6_resolution": 32.62,
+            "9_parameters": 3.536
+          }
+        },
+        {
+          "trace_id": "807ae666554a47c3ac94beab95a728bf",
+          "status": "needs_input",
+          "capability": null,
+          "resolution_path": "session",
+          "asked": 0,
+          "picks_declined": 0,
+          "question": true,
+          "ms": 32.077,
+          "stage_ms": {
+            "3_side_effects": 0.543,
+            "4_sensitivity": 0.308,
+            "5_references": 0.537,
+            "5_session": 0.375,
+            "6_resolution": 29.846
+          }
+        }
+      ]
+    }
+  ],
+  "ts": "2026-10-25T13:34:00+05:30",
+  "commit": "8a696f0",
+  "tracked_dirty": true,
+  "source_sha256": "b7ec0fd296216bb724fb634b9e57b9ca1f721fffecc3ee36b2b67bb850c1fbf1",
+  "source_stable": true,
+  "power": "AC",
+  "trace_storage": "temporary"
+}
