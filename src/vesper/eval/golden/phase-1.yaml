@@ -338,7 +338,14 @@
 # reported done): asking to write a brief, report, summary or review from research is a
 # request for text, never a search (arxiv.search 1.4.0's anti-trigger). neg-323..325. Fresh
 # wording, none a spec's example and none the trial's sentence. Not like-for-like with 62.
-version: 63
+# Version 64 (2026-10-25, branch roadmap-w00-complete, from the W00 F5 trials and a
+# measurement: with a full path in a deep folder, 6 of 8 of these requests reached no
+# capability, all 8 dispatching with a short path): the span before a file's extension in the
+# triggers of data.convert 1.1.0, data.inspect 1.1.0, xlsx.read 1.1.0 and image.ask 1.2.0 may be
+# as long as a Windows path, with a dot only inside a name, never a sentence's end. lpt-01..08,
+# neg-326..327 (a sentence's end still stops a trigger). Paths are D:\ folders, never a user's.
+# Fresh wording, none a spec's example. Not like-for-like with 63.
+version: 64
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -459,6 +466,12 @@ capabilities_at_time_of_writing:
 # They still run, are still counted in every number above, and are still printed — they
 # simply do not fail the command, so `vesper eval` stays a gate worth having.
 known_misses:
+  # Version 64: written to show that a sentence's end stops a trigger (it does: nothing is
+  # dispatched, before or after the trigger change). Its route was recorded before any fix ran:
+  # the mood reader reads "describe how you would design ..." as an instruction and the router
+  # sends it to the wish list, not a model (as neg-06). Safe, no help; the mood reader is safety
+  # code with its own measurement rules, so it is not tuned here.
+  - neg-326
   # Two file paths in one request dilute the embedding: text.diff_and_merge scores 0.684,
   # under the 0.70 floor, although the request is its canonical invocation. The fix is a
   # trigger for "diff A against B", which needs evidence from the corpus, not from here.
@@ -4801,3 +4814,56 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: w00-trial
     note: "A literature review is written from sources; listing papers is not writing it."
+
+  - id: lpt-01
+    request: 'convert D:\work\projects\atlas-platform\finance\monthly-cost-reports\fy2026-27\september\raw-exports\atlas-costs-2026-09.csv to jsonl'
+    expect: {verdict: dispatch, capability: data.convert}
+    provenance: w00-trial
+    note: "A full path in a deep folder is still the file named."
+
+  - id: lpt-02
+    request: 'save D:\work\projects\atlas-platform\finance\monthly-cost-reports\fy2026-27\september\raw-exports\atlas-costs-2026-09.json as parquet'
+    expect: {verdict: dispatch, capability: data.convert}
+    provenance: w00-trial
+
+  - id: lpt-03
+    request: 'inspect D:\work\projects\atlas-platform\finance\monthly-cost-reports\fy2026-27\september\raw-exports\atlas-costs-2026-09.csv'
+    expect: {verdict: dispatch, capability: data.inspect}
+    provenance: w00-trial
+
+  - id: lpt-04
+    request: 'profile D:\work\projects\atlas-platform\finance\monthly-cost-reports\fy2026-27\september\raw-exports\atlas-training-pairs.jsonl'
+    expect: {verdict: dispatch, capability: data.inspect}
+    provenance: w00-trial
+
+  - id: lpt-05
+    request: 'show me the values in A1:C10 of D:\work\projects\atlas-platform\finance\monthly-cost-reports\fy2026-27\september\raw-exports\atlas-costs-2026-09.xlsx'
+    expect: {verdict: dispatch, capability: xlsx.read}
+    provenance: w00-trial
+
+  - id: lpt-06
+    request: 'read the spreadsheet D:\work\projects\atlas-platform\finance\monthly-cost-reports\fy2026-27\september\raw-exports\atlas-costs-2026-09.xlsx'
+    expect: {verdict: dispatch, capability: xlsx.read}
+    provenance: w00-trial
+
+  - id: lpt-07
+    request: 'what is in D:\work\projects\atlas-platform\design\screenshots\2026\october\dashboard-review\final-round\atlas-dashboard-latest.png'
+    expect: {verdict: dispatch, capability: image.ask}
+    provenance: w00-trial
+
+  - id: lpt-08
+    request: 'describe D:\work\projects\atlas-platform\design\screenshots\2026\october\dashboard-review\final-round\atlas-dashboard-latest.jpg'
+    expect: {verdict: dispatch, capability: image.ask}
+    provenance: w00-trial
+
+  - id: neg-326
+    request: 'describe how you would design a nightly pipeline for our team. the exports land in D:\exports\atlas-costs.csv every night'
+    expect: {verdict: no_capability, route: model}
+    provenance: w00-trial
+    note: "A sentence's end stops a trigger: the file named later is not what is described."
+
+  - id: neg-327
+    request: "what should I call the screenshot. I usually save it as dashboard-review.png"
+    expect: {verdict: no_capability, route: model}
+    provenance: w00-trial
+    note: "A question about naming, with an image's name in the next sentence."

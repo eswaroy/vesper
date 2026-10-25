@@ -4,7 +4,7 @@
 # after the person agrees (CONFIRM: asked every time), only to a model that reads images, and
 # its content cannot be checked by the egress gate (it reads text), which the question says.
 id: image.ask
-version: 1.1.0  # 1.1.0 (2026-10-10): never offered a request that names a document or code file
+version: 1.2.0  # 1.1.0 (2026-10-10): never offered a request that names a document or code file. 1.2.0 (2026-10-25): a full path in a deep folder still triggers, a sentence's end still stops it
 class: MODEL
 status: ACTIVE
 
@@ -24,7 +24,9 @@ intent:
     - click the button shown in the screenshot
     - what is image compression
   triggers:
-    - regex: '(?i)\b(?:what|describe|read|explain|summari[sz]e|tell me)\b.{0,60}\.(?:png|jpe?g|webp)\b'
+    # 1.2.0: the span before the extension may be as long as a Windows path, with a dot only
+    # inside a name, never a sentence's end (a deep folder had stopped it at 60 characters)
+    - regex: '(?i)\b(?:what|describe|read|explain|summari[sz]e|tell me)\b(?:[^.\n]|\.(?=[^\s.])){0,300}?\.(?:png|jpe?g|webp)\b'
   # Anything that would act on what the picture shows is never this (Category E).
   anti_triggers:
     - regex: '(?i)\b(?:click|press|tap|type|select|drag|scroll|open)\b'
