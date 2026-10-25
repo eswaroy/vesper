@@ -13,7 +13,9 @@ Updated 2026-10-25 (second session, Claude Code, Opus 5.5).
 - The owner authorized commits, a push and a pull request on 2026-10-25. Branch
   **`roadmap-w00`**, from `origin/main` at `b845253` (PR #52 merged `apps-and-web`; its tree is
   identical to `8a696f0`, where the work began). Commits: `5dbd7be` slice 1 (Codex's, reviewed
-  and verified), `bfa673c` slice 2, then these documents. The owner's own untracked files
+  and verified), `bfa673c` slice 2, `905dd23` documents, `649f1ec` slice 3, `96aec39`
+  documents: **merged by the owner as PR #53** (`da5fbbf`). The F1 slice (`9dcbc27`, `669cdb6`)
+  was pushed after that merge and goes to `main` in its own pull request. The owner's own untracked files
   (`commands.txt`, `run.txt`, `capabilities_improvements.txt`, `cap's and their (commands)`,
   `wakeupword/`) were not read, staged or touched.
 - **W00 status: in progress.** Done: slice 1 (F1-F5 contracts, assessment arithmetic, offline
