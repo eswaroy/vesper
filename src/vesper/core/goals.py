@@ -108,13 +108,15 @@ def judge(
     now: float | None = None,
     asks: Sequence[Any] = (),
     constraints: Sequence[Requirement] = (),
+    handed_over: str | None = None,
 ) -> GoalVerdict:
     """The request's verdict: ``spec``'s deliverable, the constraints its goal checks found,
     and what else the words ask (each a requirement nothing that ran can meet:
-    ``core/goalwords.py``), judged on ``evidence`` as it is now."""
+    ``core/goalwords.py``), judged on ``evidence`` as it is now. ``handed_over``: what is the
+    person's to do, when a goal check found the rest is theirs."""
     asked = tuple(Requirement(f"ask:{ask.kind}", ask.label) for ask in asks)
     contract = GoalContract((requirement_of(spec), *constraints, *asked))
-    return assess(contract, evidence, now=now)
+    return assess(contract, evidence, now=now, handed_over=handed_over)
 
 
 def of_request(
@@ -133,6 +135,7 @@ def of_request(
     evidence = list(evidence_of(spec, run, trace_id=trace_id, now=now, deliveries=deliveries))
     asks = unmet(text, spec, writes=writes(spec, registry)) if text and registry else ()
     constraints: dict[str, Requirement] = {}
+    over: str | None = None
     if run.succeeded and getattr(spec, "goal_checks", ()):
         context = GoalContext(spec=spec, words=text, earlier=earlier)
         capability = f"{run.capability_id}@{run.capability_version}"
@@ -142,7 +145,10 @@ def of_request(
             )
             evidence.append(Evidence(requirement.id, Origin.CHECK, finding.holds, finding.reason,
                                      trace_id, capability, now))  # fmt: skip
-    return judge(spec, evidence, now=now, asks=asks, constraints=tuple(constraints.values()))
+            if finding.over_to_you and over is None:
+                over = finding.reason
+    return judge(spec, evidence, now=now, asks=asks, constraints=tuple(constraints.values()),
+                 handed_over=over)  # fmt: skip
 
 
 def findings(spec: Any, run: Any, context: GoalContext) -> list[Finding]:
