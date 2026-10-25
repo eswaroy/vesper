@@ -210,6 +210,9 @@ def read(query: str = "") -> dict[str, Any]:
             if others
             else ""
         ),  # fmt: skip
+        # How many matched (up to the 5 asked for): whether the one read can be the one meant
+        # is the goal's to say (W01, mail_read_is_the_one_meant), from a number, not the note.
+        "matched": len(ids),
     }
 
 

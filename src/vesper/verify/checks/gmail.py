@@ -1,12 +1,19 @@
 """Checks for ``gmail.*`` (2026-10-09). A check sends nothing: it holds a result to its own
 promises (a listing no longer than asked, links into Gmail, no CRITICAL value left in what is
-shown), reads the drafts store back, and compares a sent message with Google's own read-back."""
+shown), reads the drafts store back, and compares a sent message with Google's own read-back.
 
+Two goal checks (W01, ``verify/goal.py``), on whether the request a mail step served is met,
+each found by W00's F4 trials passing every check above: ``mail_read_is_the_one_meant`` (the
+newest of several matching messages may not be the one meant) and ``draft_attachment_holds``
+(a draft that says something is attached, kept with nothing attached)."""
+
+import re
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlsplit
 
 from vesper.verify.contract import CheckContext, CheckResult, check
+from vesper.verify.goal import Finding, GoalContext, goal_check
 
 
 def open_drafts() -> Any:
@@ -220,3 +227,42 @@ def email_is_grounded(
             repairable=True,
         )
     return CheckResult.ok("every time, day, number and name in it is the person's own")
+
+
+# ------------------------------------------------------------------ W01: goal checks
+# gmail.read asks for at most 5 matches (tools/gmail._ids): 5 means "5 or more".
+_READ_LIMIT = 5
+# Words that say a file goes with the message. "PFA" is "please find attached".
+_SAYS_ATTACHED = re.compile(
+    r"\b(?:attached|attaching|attachments?|enclosed|enclosing|pfa)\b", re.IGNORECASE
+)
+
+
+@goal_check("mail_read_is_the_one_meant")
+def mail_read_is_the_one_meant(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: GoalContext
+) -> list[Finding]:
+    """gmail.read: the newest message of several matching may not be the one meant. The words
+    cannot tell which; "say more" can. A read from before the count was kept says nothing."""
+    matched = result.get("matched")
+    if not isinstance(matched, int) or isinstance(matched, bool) or matched < 1:
+        return []
+    label = "the message you meant"
+    if matched == 1:
+        return [Finding("mail_read_is_the_one_meant", label, True, "the only message matching")]
+    many = f"{matched} or more" if matched >= _READ_LIMIT else str(matched)
+    return [Finding("mail_read_is_the_one_meant", label, None,
+                    f"{many} messages matched and the newest was read: say more to read "
+                    "another")]  # fmt: skip
+
+
+@goal_check("draft_attachment_holds")
+def draft_attachment_holds(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: GoalContext
+) -> list[Finding]:
+    """gmail.draft: a draft that says something is attached. A draft kept on this machine never
+    carries a file, so what it says is not so; a draft that mentions none is not judged here."""
+    if not _SAYS_ATTACHED.search(str(params.get("body") or "")):
+        return []
+    said = "the draft says something is attached; a draft vesper keeps has none"
+    return [Finding("draft_attachment_holds", "the attachment the draft mentions", False, said)]

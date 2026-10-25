@@ -33,6 +33,7 @@ from vesper.capabilities.index import (
 from vesper.capabilities.spec import RESOLVABLE_STATUSES, CapabilitySpec, Status
 from vesper.core.enums import Sensitivity
 from vesper.core.paths import data_dir, home
+from vesper.verify.goal import unknown_goal_checks
 
 
 class RegistryError(ValueError):
@@ -291,6 +292,11 @@ def startup_problems(
             f"{spec.id}: verifier names no such check: {', '.join(missing)}"
             for spec in specs
             if (missing := verify.unknown_checks(spec))
+        ),
+        *(
+            f"{spec.id}: goal_checks names no such goal check: {', '.join(missing)}"
+            for spec in specs
+            if (missing := unknown_goal_checks(spec))
         ),
         *conflicting_triggers(specs),
     ]
