@@ -333,7 +333,12 @@
 # an app's name, or start something figurative, never are. btk-13..15, neg-321..322. Store apps
 # by name (Camera, Calculator) are tested hermetically, not here: this set routes the same on
 # any machine. Fresh wording, none a spec's example. Not like-for-like with 61.
-version: 62
+# Version 63 (2026-10-25, branch roadmap-w00, from the W00 F2 workflow trial: "write a
+# source-backed brief on ..." dispatched arxiv.search by meaning, which searched again and
+# reported done): asking to write a brief, report, summary or review from research is a
+# request for text, never a search (arxiv.search 1.4.0's anti-trigger). neg-323..325. Fresh
+# wording, none a spec's example and none the trial's sentence. Not like-for-like with 62.
+version: 63
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -4778,3 +4783,21 @@ Hire two engineers.
     expect: {verdict: no_capability, route: wish}
     provenance: owner-decision
     note: "A figurative start opens nothing."
+
+  - id: neg-323
+    request: "write a source-backed brief on whether speculative decoding suits our inference service, with dates and one experiment to try"
+    expect: {verdict: no_capability, route: model}
+    provenance: w00-trial
+    note: "Asking to write a brief is a request for text, not a search."
+
+  - id: neg-324
+    request: "draft a short report on recent mixture-of-experts papers with their dates and limitations"
+    expect: {verdict: no_capability, route: model}
+    provenance: w00-trial
+    note: "A report about papers is written, not searched."
+
+  - id: neg-325
+    request: "compose a literature review of retrieval augmented generation for my thesis"
+    expect: {verdict: no_capability, route: model}
+    provenance: w00-trial
+    note: "A literature review is written from sources; listing papers is not writing it."
