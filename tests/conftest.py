@@ -56,6 +56,18 @@ def never_the_owners_sites_or_bookmarks(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_routines(monkeypatch, tmp_path):
+    """The routines the owner kept and approved (data/routines/) are theirs: a test's are
+    scratch and unencrypted (memory/routines.py)."""
+    from vesper.memory import routines
+
+    monkeypatch.setattr(routines, "default_dir", lambda: tmp_path / "routines-home")
+    monkeypatch.setattr(routines, "default_path",
+                        lambda: tmp_path / "routines-home" / routines.FILENAME)  # fmt: skip
+    monkeypatch.setattr(routines, "store_key", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_browser_bridge(monkeypatch, tmp_path):
     """The browser bridge (core/browserbridge.py): a test's host records and launcher are
     scratch, the registry is an in-memory stand-in (never HKEY_CURRENT_USER), the key is read

@@ -195,6 +195,7 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
         "dark mode, play and pause)",
     ),
     (("settings.",), "opening Windows settings pages"),
+    (("routine.",), "your routines: a browser task done again, once you approve it"),
     (("triggers.",), "your triggers (only your typed yes lets one run by itself)"),
     (("social.",), "posting online (always with your say-so first)"),
     # tools the capability factory wrote and the owner approved (2026-10-18), each its own name
