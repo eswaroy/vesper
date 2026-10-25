@@ -7,7 +7,7 @@
 # model may work out the rest from its words (core/taskloop.py, its calls traced).
 # Handler: capabilities/actions/routines.py.
 id: routine.run
-version: 1.0.0
+version: 1.1.0
 class: ACTION
 status: ACTIVE
 
@@ -71,6 +71,11 @@ cost_model:
 
 verifier:
   - task_ran_as_reported
+
+# 1.1.0 (W01, 2026-10-25): as browser.task, a routine that stopped is over to the person and
+# one that finished is not confirmed: nothing independent read the page's end.
+goal_checks:
+  - task_reached_its_end
 
 smoke_test:
   skip: it replays a routine in the owner's browser through the extension; tests cover it with a stand-in browser

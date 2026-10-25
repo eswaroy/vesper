@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from vesper.verify.contract import CheckContext, CheckResult, check
+from vesper.verify.goal import Finding, GoalContext, goal_check
 
 
 @check("changes_are_journalled")
@@ -571,3 +572,28 @@ def task_ran_as_reported(
     if not (result.get("stopped") or result.get("question")):
         return CheckResult.failed("the task stopped without saying why")
     return CheckResult.ok(f"stopped after {len(steps)} step(s), and said why")
+
+
+@goal_check("task_reached_its_end")
+def task_reached_its_end(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: GoalContext
+) -> list[Finding]:
+    """browser.task, routine.run (W01): whether the task reached the end the person asked for.
+
+    ``task_ran_as_reported`` passes an honest report of either ending, and both used to read
+    "Done". A task that stopped (a question, a human check, a step that is the person's, a
+    limit) leaves the rest to the person: over to them, with why. A task that finished rests
+    on the planner's own "done", a report and never evidence: nothing here can read the page's
+    end against the request, so it cannot be confirmed."""
+    if "finished" not in result or "stopped" not in result:
+        return []
+    label = "the task's end"
+    if result.get("finished"):
+        said = str(result.get("said") or "").strip()
+        told = f" ({said!r})" if said else ""
+        return [Finding("task_reached_its_end", label, None,
+                        f"the planner said it is done{told}; nothing independent checked the "
+                        "page")]  # fmt: skip
+    question = str(result.get("question") or "").strip()
+    why = f"it asks you: {question}" if question else f"it stopped: {result.get('stopped')}"
+    return [Finding("task_reached_its_end", label, None, why, over_to_you=True)]
