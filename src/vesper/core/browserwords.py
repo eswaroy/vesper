@@ -19,6 +19,7 @@ Three things are read, and nothing is guessed:
 
 import re
 from dataclasses import dataclass
+from typing import Any
 from urllib.parse import quote_plus, urlsplit
 
 # The browsers a person names, and the catalog key each is opened by (capabilities/actions/apps.py).
@@ -110,24 +111,154 @@ _LEAD_ENGINE = re.compile(r"(?i)\s*(google|bing)\b")
 @dataclass(frozen=True, slots=True)
 class Search:
     query: str
-    engine: str  # a key of ENGINES
+    engine: str  # a key of ENGINES, or a catalogued site's id (core/sites.py) with a search
 
     def address(self) -> str:
-        return ENGINES[self.engine].format(quote_plus(self.query))
+        if self.engine in ENGINES:
+            return ENGINES[self.engine].format(quote_plus(self.query))
+        return engine_site(self.engine).search_address(self.query)
+
+
+def engine_site(engine: str) -> Any:
+    """The catalogued site whose own search ``engine`` names; ValueError for any other."""
+    from vesper.core import sites
+
+    for site in sites.CATALOGUE:
+        if site.id == engine and site.search:
+            return site
+    raise ValueError(f"{engine} has no search vesper opens")
+
+
+def engine_label(engine: str) -> str:
+    if engine in ENGINES:
+        named = {"youtube": "YouTube", "duckduckgo": "DuckDuckGo"}
+        return named.get(engine, engine.title())
+    site = engine_site(engine)
+    return site.names[0].title() if site.names[0].islower() else site.names[0]
+
+
+# A site's own search, named (2026-10-24): "search amazon for headphones", "find a usb hub on
+# flipkart", "look up asyncio on stack overflow". A site with its own capability in vesper
+# (GitHub, Hugging Face, arXiv, Wikipedia, Gmail: ``sites.Site.tool``) keeps it unless the words
+# say the browser; a bare "search for X" opens the default engine (the owner's choice, delegated).
+_SITE_SEARCHES = (
+    re.compile(r"(?i)^\s*(?:search|look\s+up|look\s+for|find)\s+(?:on\s+|in\s+)?(?P<site>.+?)"
+               r"\s+for\s+(?P<q>.+?)\s*[.!?]*\s*$"),
+    re.compile(r"(?i)^\s*(?:search(?:\s+for)?|look\s+up|look\s+for|find|show\s+me)\s+(?P<q>.+?)"
+               r"\s+(?:on|in|at|from)\s+(?P<site>.+?)\s*[.!?]*\s*$"),
+)  # fmt: skip
+_BARE_SEARCH = re.compile(r"(?i)^\s*(?:search(?:\s+for)?|search\s+up)\s+(?P<q>.+?)\s*[.!?]*\s*$")
+# Searches vesper's own capabilities make, or the web listed in vesper: never the browser's bare
+# search ("search the web for X" is web.search's; papers, repositories, models have their own).
+_NOT_BARE = re.compile(
+    r"(?i)^(?:the\s+)?(?:web|internet|online|net)\b|\b(?:papers?|arxiv|repos?|repositor(?:y|ies)"
+    r"|hugging\s*face|models?|datasets?|files?|folders?|documents?|e-?mails?|mails?|inbox|notes?"
+    r"|reminders?|tasks?|calendar|events?|meetings?|wikipedia|my|our)\b"
+)
+_POLITE = re.compile(
+    r"(?i)^\s*(?:(?:hey\s+)?vesper[,\s]+)?(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?"
+    r"(?:please\s+)?"
+)
+
+
+_OWN_TOOL = Search("", "")  # a site vesper searches itself was named: not the browser's
+
+
+def _site_search(text: str, cue: bool) -> Search | None:
+    """The named site's own search; ``_OWN_TOOL`` when the site has a capability of its own in
+    vesper and the browser was not said ("search github for X" is gh.search_repos's)."""
+    from vesper.core import sites
+
+    for pattern in _SITE_SEARCHES:
+        found = pattern.match(BROWSER_CUE.sub("", text).strip())
+        if found is None:
+            continue
+        site = sites.searchable(found.group("site"))
+        if site is None:
+            continue
+        if site.tool and not cue:
+            return _OWN_TOOL
+        query = " ".join(found.group("q").strip(" .,;:!?\"'“”‘’").split())
+        query = re.sub(r"(?i)^(?:for|about)\s+", "", query)
+        if query:
+            return Search(query[:500], site.id)
+    return None
 
 
 def site(text: str) -> str | None:
     """The address the request asks to open, ``https://`` added when it was written without
-    one; None when the words do not ask to open an address."""
+    one, or the address a named site leads to (``core/sites.py``, 2026-10-24: "go to github",
+    "open my youtube subscriptions"); None when the words do not ask to open one. Two
+    addresses for one name raise ``sites.Ambiguous`` (a question, never a pick)."""
     found = _SITE.match(text)
     if found is None:
-        return None
+        named = place(text)
+        return named.address if named is not None else None
     address = found.group("site")
     while address and address[-1] in _TRAILING:
         address = address[:-1]
     if not address.lower().startswith(("http://", "https://")):
         address = f"https://{address}"
     return address if valid(address) is None else None
+
+
+# "go to github", "open my github notifications on chrome", "take me to the claude website":
+# the opening verb, a name (core/sites.py), and nothing else but where.
+_NAMED = re.compile(
+    r"(?i)^\s*" + _OPENING + r"\s+(?P<name>.+?)(?:\s+" + _IN_BROWSER + r")?"
+    r"(?:\s+(?:for\s+me|please))?\s*[.!]?\s*$"
+)
+_SAID_SITE = re.compile(
+    r"(?i)\b(?:web\s*site|site|web\s*page|home\s*page|in\s+(?:my|the|a)\s+(?:web\s+)?browser"
+    r"|on\s+(?:my|the|a)?\s*(?:web\s+)?browser|in\s+(?:chrome|edge|firefox|brave|opera)"
+    r"|on\s+(?:chrome|edge|firefox|brave|opera))\b"
+)
+_NOT_A_SITE = re.compile(r"(?i)\.(?:\w{1,5})\s*$|[\\/:]|\bfiles?\b|\bfolders?\b|\bdocuments?\b")
+_GOING = re.compile(
+    r"(?i)^\s*(?:go\s+to|goto|visit|take\s+me\s+to|navigate\s+to|browse\s+to|head\s+to)\b"
+)
+
+
+def place(text: str) -> Any:
+    """The named site the words ask to open (``sites.Place``), or None. An application installed
+    by that name is ``app.open``'s unless the words say a site or a browser ("open spotify" is
+    the app; "open the spotify website" is the site)."""
+    from vesper.core import sites
+
+    found = _NAMED.match(text)
+    if found is None:
+        return None
+    name = found.group("name")
+    if _NOT_A_SITE.search(name):
+        return None
+    named = sites.place(name)
+    if named is None:
+        return None
+    # "go to youtube", "visit amazon": only ever somewhere to go. "open youtube" may be the app
+    # installed by that name (a web app's shortcut too), unless the words say a site or browser.
+    if _GOING.match(text) is None and not _SAID_SITE.search(text) and _installed(name):
+        return None
+    return named
+
+
+def _installed(name: str) -> bool:
+    """An application installed by that name, other than a browser's web app (a "Chrome Apps"
+    shortcut to chrome_proxy.exe is the website itself: the site opens instead)."""
+    try:
+        from vesper.capabilities.actions import apps
+
+        key = apps.resolve_application_name(name)
+        if key is None:
+            return False
+        found = apps.installed_applications().get(key)
+        executable = str(getattr(found, "executable", "") or "").lower()
+        shortcut = str(getattr(found, "shortcut", "") or "").lower()
+        web_app = executable.endswith(("chrome_proxy.exe", "msedge_proxy.exe")) or any(
+            folder in shortcut for folder in ("\\chrome apps\\", "\\edge apps\\")
+        )
+        return not web_app
+    except Exception:  # noqa: BLE001 - no app catalog (tests, a machine without one): not an app
+        return False
 
 
 def valid(address: str) -> str | None:
@@ -161,6 +292,13 @@ def search(text: str) -> Search | None:
         return None
     if re.match(r"(?i)\s*google\s+" + _GOOGLE_PRODUCT, text):
         return None  # "google drive keeps logging me out in chrome" names a product, not a search
+    text = _POLITE.sub("", text, count=1)
+    cue = BROWSER_CUE.search(text) is not None
+    named = _site_search(text, cue)
+    if named is _OWN_TOOL:
+        return None
+    if named is not None:
+        return named
     for pattern in _SEARCHES:
         found = pattern.match(text)
         if found is None:
@@ -180,6 +318,53 @@ def search(text: str) -> Search | None:
         if not query:
             return None
         return Search(query[:500], engine or "google")
+    return _bare_search(text)
+
+
+def _bare_search(text: str) -> Search | None:
+    """ "search for claude ai", "search up the eclipse tonight": the owner's default engine in
+    the default browser (2026-10-24, the owner's choice, delegated). Never the web listed in
+    vesper ("search the web for X" is web.search's), never what has its own search."""
+    from vesper.core.parameters import web_query
+
+    found = _BARE_SEARCH.match(text)
+    if found is None or web_query(text) is not None:
+        return None
+    query = " ".join(found.group("q").strip(" .,;:!?\"'“”‘’").split())
+    if not query or _NOT_BARE.search(query) or first_result(text) is not None:
+        return None
+    return Search(query[:500], "google")
+
+
+# "search claude ai and open the first link", "open the top result for rust lifetimes", "go to
+# the first result for pytorch docs" (2026-10-24): the first result, opened directly
+# (browser.open_result: the web search finds it; nothing is clicked).
+_FIRST = r"(?:first|top|1st)\s+(?:search\s+)?(?:result|link|hit|one|website|site|page)"
+_FIRST_RESULTS = (
+    re.compile(r"(?i)^\s*(?:search(?:\s+for)?|google|look\s+up|find)\s+(?P<q>.+?)\s*,?\s+and\s+"
+               r"(?:then\s+)?(?:open|click|go\s+to|visit|take\s+me\s+to)\s+(?:on\s+)?(?:the\s+)?"
+               + _FIRST + r"\b.*$"),
+    re.compile(r"(?i)^\s*(?:open|click|go\s+to|visit|take\s+me\s+to|show\s+me|load)\s+(?:the\s+)?"
+               + _FIRST + r"\s+(?:for|about|on|of)\s+(?P<q>.+?)\s*[.!?]*\s*$"),
+)  # fmt: skip
+_ON_ENGINE = re.compile(r"(?i)\s+(?:on|in|using|with)\s+(?:google|bing|duck\s*duck\s*go|the\s+web"
+                        r"|the\s+internet|my\s+browser|the\s+browser|chrome|edge)\s*$")  # fmt: skip
+
+
+def first_result(text: str) -> str | None:
+    """The words whose first web result the request asks to open, or None."""
+    from vesper.core.parameters import _OWN_THINGS
+
+    if _OWN_THINGS.search(text):
+        return None
+    text = _POLITE.sub("", text, count=1)
+    for pattern in _FIRST_RESULTS:
+        found = pattern.match(text)
+        if found is None:
+            continue
+        query = _ON_ENGINE.sub("", found.group("q"))
+        query = " ".join(query.strip(" .,;:!?\"'“”‘’").split())
+        return query[:400] or None
     return None
 
 

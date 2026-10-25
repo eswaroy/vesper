@@ -189,7 +189,13 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("reminders.", "tasks."), "reminders (kept in step with Google Tasks when you ask)"),
     (("memory.",), "remembering what you tell me to"),
     (("image.",), "questions about a picture"),
-    (("system.",), "the laptop's battery"),
+    (
+        ("system.",),
+        "the laptop's battery and its switches (Bluetooth, Wi-Fi, volume, brightness, "
+        "dark mode, play and pause)",
+    ),
+    (("settings.",), "opening Windows settings pages"),
+    (("routine.",), "your routines: a browser task done again, once you approve it"),
     (("triggers.",), "your triggers (only your typed yes lets one run by itself)"),
     (("social.",), "posting online (always with your say-so first)"),
     # tools the capability factory wrote and the owner approved (2026-10-18), each its own name

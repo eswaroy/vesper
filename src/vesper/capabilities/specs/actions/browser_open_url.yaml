@@ -2,21 +2,23 @@
 # of documents/jarvis-features.md: "browser actions, always confirmed"). Tier 1: the shell's own
 # open of an http(s) address (the default browser), or one named browser's program from
 # Windows' App Paths with the address as its only argument. Nothing is clicked or typed in the
-# page: acting there is the screen route's (ui.act), which asks before every step. Only an
-# address written in the words (core/browserwords.site): never one vesper made up. What leaves
+# page: acting there is the screen route's (ui.act), which asks before every step. An address
+# written in the words, or (1.1.0, 2026-10-24) a site named from vesper's reviewed catalogue or
+# the owner's own bookmarks (core/sites.py): never one a model made up. What leaves
 # is the address, through the owner's browser, shown before it opens; one carrying a credential
 # is refused (the egress gate's address check at HIGH: the owner's own browser). APP_STATE: a
 # window opens, vesper cannot close it, and the gate says so.
 # Handler: capabilities/actions/browser.py.
 id: browser.open_url
-version: 1.0.0
+version: 1.2.0  # 1.1.0 (2026-10-24): sites by name ("go to github", "open my youtube subscriptions"); 1.2.0: never the first step of a task ("go to amazon, search for X and ...": browser.task's)
 class: ACTION
 status: ACTIVE
 
 intent:
-  description: Open a web address in my browser
+  description: Open a web address or a website by its name in my browser
   mood: instruction
-  # Offered only when the words open an address they write out (site_in_request).
+  # Offered only when the words open an address they write out, or a site by its name
+  # (site_in_request); an application installed by that name stays app.open's.
   needs: [url]
   examples:
     - open youtube.com
@@ -25,7 +27,25 @@ intent:
     - take me to docs.python.org
     - visit www.bbc.co.uk in my browser
     - pull up example.org in edge
+    - go to github
+    - take me to the claude website
+    - open my youtube subscriptions in chrome
+    - open github pull requests
+    - show me the watch later list on youtube
+    - open gmail
+    - open chatgpt
+    - open google drive
   triggers:
+    # 1.1.0: a site by name after a verb that only ever means going somewhere ("go to github",
+    # "visit amazon"), or "open" with the site said ("open the claude website"); site_in_request
+    # holds it back unless the name is a catalogued site, a page of one, or a bookmark.
+    # 1.2.0: never when another step follows ("go to amazon, search for X and ..."): browser.task's.
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:go\s+to|visit|take\s+me\s+to|navigate\s+to|head\s+to|browse\s+to)\s+(?![^,;]*?(?:,|;|\s+and\s+|\s+then\s+)\s*(?:and\s+|then\s+)?(?:search|open|click|press|tap|type|find|look|add|play|watch|sort|select|choose|scroll|sign|log|fill)\b)(?!(?:the\s+)?(?:first|top|1st)\s+(?:search\s+)?(?:result|link|hit|one)\b)(?!.*\b(?:tabs?|menus?|ribbon|panel|pane|section|folders?|files?|settings|sheets?|slides?|lines?|cells?|columns?|rows?|page\s+\d+|windows\s+update|night\s+light|airplane\s+mode)\s*[.!?]*$)\S'
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:open(?:\s+up)?|pull\s+up|bring\s+up|load)\s+(?:the\s+|my\s+)?\S+(?:\s+\S+){0,3}\s+(?:web\s*site|site|home\s*page|web\s*page)(?:\s+(?:in|on)\s+(?:my\s+|the\s+)?(?:browser|chrome|edge|firefox|brave|opera))?\s*[.!]?\s*$'
+    # 1.1.0: "open <a site vesper's catalogue names>" and nothing else (core/sites.py; a test
+    # keeps every name here in the catalogue). An application installed by that name is still
+    # app.open's: site_in_request holds this back for it ("open discord" with Discord installed).
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:open(?:\s+up)?|pull\s+up|bring\s+up|load)\s+(?:my\s+|the\s+)?(?:github|gitlab|youtube|gmail|google\s+drive|google\s+docs|google\s+sheets|google\s+slides|google\s+calendar|google\s+maps|google\s+photos|google\s+keep|google\s+meet|google\s+scholar|google\s+translate|claude(?:\s+ai)?|chatgpt|chat\s+gpt|gemini|perplexity|hugging\s+face|huggingface|kaggle|colab|google\s+colab|arxiv|stack\s+overflow|stackoverflow|reddit|linkedin|twitter|instagram|facebook|amazon|flipkart|myntra|wikipedia|notion|figma|canva|trello|leetcode|coursera|udemy|medium|quora|pinterest|imdb|irctc|swiggy|zomato|bookmyshow|makemytrip|overleaf|wolfram\s+alpha|desmos|speedtest|chrome\s+web\s+store|aws\s+console|azure\s+portal|google\s+cloud\s+console|firebase\s+console|vercel|netlify|tailscale|pypi|npm|docker\s+hub|mdn|python\s+docs|outlook|onedrive|dropbox|youtube\s+music|google\s+ai\s+studio)\s*[.!]?\s*$'
     # The whole request: a verb that opens, an address, and at most which browser.
     - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:open(?:\s+up)?|go\s+to|visit|load|pull\s+up|bring\s+up|take\s+me\s+to|navigate\s+to|browse\s+to|head\s+to)\s+(?:the\s+)?(?:(?:web\s*)?(?:site|page|website|link|address|url)\s+)?(?:https?://\S+|www\.\S+|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|dev|ai|app|co|edu|gov|in|uk|me|tv|info)(?:[/?#]\S*)?)(?:\s+(?:in|on|using|with)\s+(?:my\s+|the\s+)?(?:web\s+)?(?:browser|chrome|edge|firefox|brave|opera))?\s*[.!]?\s*$'
   anti_triggers:
@@ -48,7 +68,7 @@ input_schema:
     url:
       type: string
       format: url
-      source: site_in_request  # written out, or a plain domain after "open", "go to", "visit"
+      source: site_in_request  # written out, a plain domain, or a site's name (core/sites.py)
     browser:
       type: string
       enum: [default, chrome, edge, firefox, brave, opera]

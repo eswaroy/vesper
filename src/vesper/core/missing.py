@@ -37,6 +37,18 @@ HINTS: dict[str, str] = {
     "reminder_ref_in_request": "which reminder: its number from the list, or some of its words",
     "web_query_in_request": 'that it is a web search: "search the web for ..."',
     "reference_in_request": 'the source to look it up in: "what does wikipedia say about ..."',
+    "result_query_in_request": 'what to search for: "search X and open the first result"',
+    "routine_in_request": 'the routine by its name: "run my usb hub search routine"',
+    "browser_task_in_request": (
+        'the site and the steps: "go to amazon, search for a usb hub and open the cheapest one"'
+    ),
+    "page_step_in_request": (
+        'the step, said to be on the web page: "open the second result", "click sign in on '
+        'this page", "switch to the gmail tab"'
+    ),
+    "settings_page_in_request": 'which settings page: "open bluetooth settings"',
+    "app_search_in_request": 'the app and the words: "search spotify for lofi"',
+    "system_control_in_request": 'the setting and what to do: "turn on bluetooth"',
     "event_title_in_request": "what the event is and when",
     "event_to_move_in_request": "which event, and the new day or time",
     "event_to_cancel_in_request": "which event, by its name or its day",
@@ -188,6 +200,13 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "research": r"\b(?:research\s+(?:topics?|radar|digest|updates?)|(?:follow|track)\w*\s+"
         r"(?:new\s+)?(?:papers?|research)|new\s+releases?)\b",  # fmt: skip
         "app": r"\b(?:apps?|applications?)\b",
+        # routines (2026-10-25): the word itself, as the owner names a kept one
+        "routine": r"\broutines?\b",
+        # Windows itself (2026-10-24): its settings pages and its switches, named as such
+        "settings": r"\b(?:settings?\s+(?:page|app)|windows\s+settings|(?:bluetooth|wi-?fi|"
+        r"display|sound|notification|privacy|update)\s+settings)\b",
+        "system": r"\b(?:bluetooth|wi-?fi|volume|brightness|dark\s+mode|light\s+mode|media\s+"
+        r"keys?)\b",  # fmt: skip
         "office": r"\b(?:excel|powerpoint|workbooks?|spreadsheets?|presentations?)\b",
         "ui": r"\b(?:click\w*|press\w*|type|typing)\b",
         "memory": r"\b(?:remember\w*|facts?|preferences?)\b",

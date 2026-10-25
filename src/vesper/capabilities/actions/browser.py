@@ -125,13 +125,13 @@ def plan_open_url(url: str = "", browser: str = browserwords.DEFAULT) -> Browser
     return plan
 
 
-def _check_words(query: str, engine: str) -> None:
+def _check_words(query: str, destination: str) -> None:
     """The search words leave for the search engine: only NORMAL ones (as ``web.search``)."""
     from vesper.safety.redaction import Redactor
     from vesper.safety.sensitivity import EgressBlockedError, EgressGate, Sensitivity
 
     try:
-        EgressGate(Redactor()).check(query, destination=host(browserwords.ENGINES[engine]),
+        EgressGate(Redactor()).check(query, destination=destination,
                                      ceiling=Sensitivity.NORMAL)  # fmt: skip
     except EgressBlockedError as error:
         kinds = ", ".join(sorted({f.kind for f in error.result.findings})) or "personal words"
@@ -146,18 +146,51 @@ def plan_search(query: str = "", engine: str = "google",
     query = " ".join(str(query or "").split())
     if not query:
         raise PlanError("say what to search for")
-    if engine not in browserwords.ENGINES:
-        raise PlanError(f"{engine} is not a search vesper opens: Google, Bing, DuckDuckGo or "
-                        "YouTube")  # fmt: skip
-    _check_words(query, engine)
-    address = browserwords.Search(query, engine).address()
+    try:
+        address = browserwords.Search(query, engine).address()
+    except ValueError:
+        raise PlanError(
+            f"{engine} is not a search vesper opens: Google, Bing, DuckDuckGo, YouTube, or a "
+            "site vesper knows by name (vesper sites)"
+        ) from None
+    _check_words(query, host(address))
     _check_address(address)
     program = _program(browser)
     plan = BrowserPlan(address, browser, program,
                        params={"query": query, "engine": engine, "browser": browser})  # fmt: skip
-    where = "YouTube" if engine == "youtube" else engine.title().replace("Duckduckgo", "DuckDuckGo")
+    where = browserwords.engine_label(engine)
     plan.changes.append(BrowserChange("open", f'a {where} search for "{query}" in '
                                               f"{LABELS[browser]}"))  # fmt: skip
+    return plan
+
+
+def plan_open_result(query: str = "", browser: str = browserwords.DEFAULT,
+                     search: Any = None) -> BrowserPlan:  # fmt: skip
+    """The first web result for the words, found by the web search (``web.search``'s own call:
+    the words through the gate at NORMAL, the key from the vault) and opened directly. Nothing
+    is clicked; the gate shows the exact address before it opens."""
+    query = " ".join(str(query or "").split())
+    if not query:
+        raise PlanError("say what to search for")
+    from vesper.capabilities.errors import PreconditionError
+    from vesper.capabilities.tools.websearch import web_search
+
+    try:
+        listing = (search or web_search)(query, max_results=3)
+    except PreconditionError as error:
+        raise PlanError(str(error)) from None
+    results = listing.get("results") or []
+    if not results:
+        raise PlanError(f'the web search found nothing for "{query}"')
+    first = results[0]
+    address = str(first.get("url") or "")
+    _check_address(address)
+    program = _program(browser)
+    plan = BrowserPlan(address, browser, program,
+                       params={"query": query, "browser": browser, "address": address})  # fmt: skip
+    title = " ".join(str(first.get("title") or host(address)).split())[:90]
+    plan.changes.append(BrowserChange("open", f'{address} ("{title}", the first web result for '
+                                              f'"{query}") in {LABELS[browser]}'))  # fmt: skip
     return plan
 
 
@@ -202,6 +235,22 @@ class SearchAction(_Opening):
         return plan_search(**params)
 
 
+class OpenResultAction(_Opening):
+    """``browser.open_result``: the confirmed address is opened as it was planned (the web
+    search is not asked again: its ranking may have changed since the person's yes)."""
+
+    search: Any = None  # tests replace the web search
+
+    def plan(self, **params: Any) -> BrowserPlan:
+        if params.get("address"):  # applying the confirmed plan: that address, checked again
+            address = str(params["address"])
+            _check_address(address)
+            browser = params.get("browser", browserwords.DEFAULT)
+            return BrowserPlan(address, browser, _program(browser), params=dict(params))
+        return plan_open_result(params.get("query", ""), params.get("browser",
+                                browserwords.DEFAULT), search=self.search)  # fmt: skip
+
+
 def open_url_egress(url: str = "", browser: str = browserwords.DEFAULT,
                     **_: object) -> list[tuple[str, str]]:  # fmt: skip
     """What ``browser.open_url`` sends, and where, for the gate to show."""
@@ -211,10 +260,25 @@ def open_url_egress(url: str = "", browser: str = browserwords.DEFAULT,
 def search_egress(query: str = "", engine: str = "google", browser: str = browserwords.DEFAULT,
                   **_: object) -> list[tuple[str, str]]:  # fmt: skip
     """What ``browser.search`` sends, and where: the words, to the engine's site."""
-    address = browserwords.ENGINES.get(engine, browserwords.ENGINES["google"])
+    try:
+        address = browserwords.Search(query or "x", engine).address()
+    except ValueError:
+        address = browserwords.ENGINES["google"]
     return [(f'the words "{query}", searched by {LABELS.get(browser, "your browser")}',
              host(address))]  # fmt: skip
 
 
+def open_result_egress(query: str = "", browser: str = browserwords.DEFAULT,
+                       **_: object) -> list[tuple[str, str]]:  # fmt: skip
+    """What ``browser.open_result`` sends: the words to the web search, then the first result's
+    address through the browser (shown by the gate once found)."""
+    from vesper.capabilities.tools.websearch import HOST
+
+    return [(f'the search words "{query}"', HOST),
+            (f"the first result's address, opened by {LABELS.get(browser, 'your browser')}",
+             "the result's site")]  # fmt: skip
+
+
 open_url = OpenUrlAction()
 search = SearchAction()
+open_result = OpenResultAction()
