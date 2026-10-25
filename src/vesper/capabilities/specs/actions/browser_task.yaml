@@ -29,6 +29,8 @@ intent:
     # browser.task only for two steps or more, never a one-step request or an installed app's
     # name. Sites that are also desktop apps (spotify, outlook, notion, ...) are left out here.
     - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:(?:go\s+to|visit|open|head\s+to|navigate\s+to|browse\s+to)\s+|on\s+)(?:the\s+)?(?:amazon|flipkart|myntra|youtube|github|gitlab|reddit|wikipedia|gmail|linkedin|instagram|facebook|stack\s+overflow|stackoverflow|hugging\s+face|huggingface|kaggle|colab|arxiv|netflix|swiggy|zomato|irctc|makemytrip|bookmyshow|imdb|quora|medium|pinterest|leetcode|coursera|udemy|canva|trello|claude|chatgpt|perplexity|google\s+drive|google\s+docs|google\s+maps|google\s+calendar)\b[^.!?]*?(?:,|\s+and\s+|\s+then\s+)\s*(?:and\s+|then\s+)?(?:search|open|click|press|tap|type|find|look|add|play|watch|sort|select|choose|scroll|sign|log|fill|go|filter|compare|check|read|show|follow)\b'
+    # A site's search, then another step ("search amazon for a kettle and open the cheapest one").
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:search|look\s+up|look\s+for|find)\s+(?:on\s+)?(?:the\s+)?(?:amazon|flipkart|myntra|youtube|reddit|stack\s+overflow|stackoverflow|netflix|imdb|quora|medium|pinterest|linkedin|coursera|udemy|swiggy|zomato|makemytrip|bookmyshow)\s+for\s+.+?(?:,|\s+and\s+|\s+then\s+)\s*(?:then\s+)?(?:open|click|sort|filter|add|play|watch|select|choose|show|read|check|compare|go)\b'
   anti_examples:
     - go to amazon
     - search amazon for headphones

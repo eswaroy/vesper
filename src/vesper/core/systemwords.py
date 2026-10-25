@@ -280,6 +280,11 @@ _APP_SEARCHES = (
                r"(?:on|in)\s+" + _APP_NAME + r"(?:\s+app)?\s*[.!?]*\s*$", re.IGNORECASE),
     re.compile(_POLITE + r"(?:play|put\s+on)\s+(?P<q>.+?)\s+(?:on|in|from)\s+(?P<app>spotify)"
                r"\s*[.!?]*\s*$", re.IGNORECASE),
+    # "open spotify and search for X" (2026-10-25): as "search spotify for X", the app's search
+    re.compile(_POLITE + r"(?:open|launch|start)\s+" + _APP_NAME
+               + r"\s*(?:,\s*(?:and\s+)?(?:then\s+)?|\s+and\s+(?:then\s+)?|\s+then\s+)"
+               r"(?:search(?:\s+for)?|look\s+(?:up|for)|find)\s+(?P<q>.+?)\s*[.!?]*\s*$",
+               re.IGNORECASE),
 )  # fmt: skip
 
 

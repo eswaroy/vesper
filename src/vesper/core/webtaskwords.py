@@ -42,6 +42,12 @@ def browser_task(text: str) -> str | None:
         return None
     if pagewords.page_step(words) is not None or browserwords.first_result(words) is not None:
         return None  # one step vesper already takes
+    if browserwords.opened_then_searched(words) is not None:
+        return None  # "open amazon and search for X" is the site's own search: one step
+    from vesper.core import systemwords
+
+    if systemwords.app_search(words) is not None:
+        return None  # "open spotify and search for X" is the app's own search: one step
     if _BROWSER.search(words):
         return words
     folded = sites.fold(words)
