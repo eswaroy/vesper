@@ -375,7 +375,9 @@ const KINDS = {
   nothing: (v) => el("p", "headline", v.headline),
   cancelled: (v) => el("p", "headline", v.headline),
   failed: (v) => [el("p", "headline", v.headline), ...(v.fields ? success(v) : [])],
-  done: (v) => [el("p", "headline", v.headline), ...success(v)],
+  // A detail on a done view says what of the request was not achieved (W01): never shown green.
+  done: (v) => [el("p", v.detail ? "headline short" : "headline", v.headline),
+    v.detail ? el("p", "detail", v.detail) : null, ...success(v)],
 };
 
 function candidates(items) {
