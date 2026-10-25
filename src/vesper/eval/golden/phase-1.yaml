@@ -310,7 +310,16 @@
 # pga-01..13, neg-314..317. ui.click 1.1.0 and ui.type_text 1.1.0 step aside for a step said to be
 # on a web page; pga-12/13 keep their look-alikes ("on the dialog", "on the left") the app's.
 # Fresh wording, none a spec's example. Not like-for-like with 57.
-version: 58
+# Version 59 (2026-10-24, branch task-runner): stage 3, a task of several steps in the
+# browser (browser.task: a site named, then more steps; the loop takes one step at a time and
+# never what cannot be taken back): btk-01..06, neg-318. browser.open_url 1.2.0 and
+# browser.search step aside for a task of several steps (never cut to its first step);
+# btk-07/08: a browser opened first is not a step of its own (parameters.courteous). Fresh
+# wording, none a spec's example. Not like-for-like with 58.
+# Version 60 (2026-10-25, branch task-runner): stage 4, routines (routine.run: a routine the
+# owner approved, by name, done again without a model): rtn-01..02, neg-319..320. Fresh wording,
+# none a spec's example. Not like-for-like with 59.
+version: 60
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -424,6 +433,8 @@ capabilities_at_time_of_writing:
   - app.search  # added in version 57
   - system.control  # added in version 57
   - browser.act  # added in version 58
+  - browser.task  # added in version 59
+  - routine.run  # added in version 60
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -4631,3 +4642,74 @@ Hire two engineers.
     expect: {verdict: no_capability, route: wish}
     provenance: owner-decision
     note: "The words do not say which app: never guessed to be the browser."
+
+  - id: btk-01
+    request: "go to amazon, search for wireless earbuds and open the top rated one"
+    expect: {verdict: dispatch, capability: browser.task}
+    provenance: owner-decision
+
+  - id: btk-02
+    request: "on reddit, search for mechanical keyboards and sort by top"
+    expect: {verdict: dispatch, capability: browser.task}
+    provenance: owner-decision
+
+  - id: btk-03
+    request: "go to github, search for fastapi and open the most starred repository"
+    expect: {verdict: dispatch, capability: browser.task}
+    provenance: owner-decision
+
+  - id: btk-04
+    request: "visit flipkart, look for a phone stand and add the cheapest to my cart"
+    expect: {verdict: dispatch, capability: browser.task}
+    provenance: owner-decision
+    note: "A cart is not a purchase: placing the order would be handed over, never pressed."
+
+  - id: btk-05
+    request: "open youtube and search for lofi beats then play the first video"
+    expect: {verdict: dispatch, capability: browser.task}
+    provenance: owner-decision
+
+  - id: btk-06
+    request: "go to wikipedia"
+    expect: {verdict: dispatch, capability: browser.open_url}
+    provenance: owner-decision
+    note: "One step stays browser.open_url's."
+
+  - id: btk-07
+    request: "open chrome and search for the weather in mumbai"
+    expect: {verdict: dispatch, capability: browser.search}
+    provenance: owner-decision
+    note: "Opening the browser first is not a step: it is the search, in chrome."
+
+  - id: btk-08
+    request: "open the browser and go to github"
+    expect: {verdict: dispatch, capability: browser.open_url}
+    provenance: owner-decision
+
+  - id: neg-318
+    request: "what is amazon and who owns it"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: "A question about a site, with two parts, is never a browser task."
+
+  - id: rtn-01
+    request: "do my weekly groceries routine"
+    expect: {verdict: dispatch, capability: routine.run}
+    provenance: owner-decision
+
+  - id: rtn-02
+    request: "start the inbox cleanup routine"
+    expect: {verdict: dispatch, capability: routine.run}
+    provenance: owner-decision
+
+  - id: neg-319
+    request: "help me plan a morning routine"
+    expect: {verdict: no_capability, route: wish}
+    provenance: owner-decision
+    note: "Planning a routine for a life is not running a kept one."
+
+  - id: neg-320
+    request: "what is a good evening routine"
+    expect: {verdict: no_capability, route: model}
+    provenance: owner-decision
+    note: "A question about routines runs nothing."

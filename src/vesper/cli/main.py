@@ -45,6 +45,7 @@ from vesper.cli import remote as remote_cli
 from vesper.cli import replay as replay_cli
 from vesper.cli import request as request_cli
 from vesper.cli import research as research_cli
+from vesper.cli import routines as routines_cli
 from vesper.cli import secrets as secrets_cli
 from vesper.cli import shell as shell_cli
 from vesper.cli import sites as sites_cli
@@ -102,6 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
     sources_cli.register(subparsers)  # the trusted sources facts are looked up in
     sites_cli.register(subparsers)  # the sites vesper opens and searches by name
     browser_cli.register(subparsers)  # the bridge to the owner's browser (the extension's host)
+    routines_cli.register(subparsers)  # routines kept from tasks or watched; the owner approves
     jobs_cli.register(subparsers)
     lifecycle_cli.register(subparsers)
     memory_cli.register(subparsers)

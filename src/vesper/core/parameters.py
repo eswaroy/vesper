@@ -98,10 +98,29 @@ _COURTESY = re.compile(
 )
 
 
+# "open chrome and search for X" is "search for X in chrome" (2026-10-24, the task runner):
+# opening the browser is not a step of its own (it opens anyway when vesper opens a page), so
+# it moves to the end, where every browser reader takes it, or goes when no browser is named.
+_OPEN_BROWSER = re.compile(
+    r"^\s*(?:open(?:\s+up)?|launch|start|fire\s+up)\s+(?:the\s+|my\s+)?(?:web\s+)?"
+    r"(?P<browser>browser|(?:google\s+)?chrome|(?:microsoft\s+)?edge|comet|brave|firefox|opera)"
+    r"\s*(?:,\s*(?:and\s+)?(?:then\s+)?|\s+and\s+(?:then\s+)?|\s+then\s+)"
+    r"(?=(?:go|open|search|look|find|visit|click|type|play|watch|show|take|navigate|check)\b)",
+    re.IGNORECASE,
+)
+
+
 def courteous(text: str) -> str:
-    """``text`` without the courtesy that opens it; ``text`` itself when nothing else is left."""
+    """``text`` without the courtesy that opens it; ``text`` itself when nothing else is left.
+    A browser opened first is said at the end instead ("open chrome and X" is "X in chrome")."""
     stripped = _COURTESY.sub("", text, count=1)
-    return stripped if stripped.strip(" ?.!") else text
+    words = stripped if stripped.strip(" ?.!") else text
+    found = _OPEN_BROWSER.match(words)
+    if found is None:
+        return words
+    rest = words[found.end() :].rstrip(" .!?")
+    name = found["browser"].lower().split()[-1]  # "google chrome" -> "chrome"
+    return rest if name == "browser" else f"{rest} in {name}"
 
 
 def extract(
@@ -202,6 +221,8 @@ def named_in_request(
     if source == "site_in_request":  # browser.open_url: an address or a named site to open
         from vesper.core import browserwords, sites
 
+        if _a_browser_task(text):  # opening the site is only the first of several steps
+            return False
         try:
             return browserwords.site(text) is not None
         except sites.Ambiguous:
@@ -212,6 +233,14 @@ def named_in_request(
         from vesper.core import pagewords
 
         return pagewords.page_step(text) is not None
+    if source == "browser_task_in_request":  # browser.task: several steps in the browser
+        from vesper.core import webtaskwords
+
+        return webtaskwords.browser_task(text) is not None
+    if source == "routine_in_request":  # routine.run: a routine by its name
+        from vesper.core import routinewords
+
+        return routinewords.routine_named(text) is not None
     if source == "result_query_in_request":  # browser.open_result: the first result for words
         from vesper.core import browserwords
 
@@ -231,7 +260,7 @@ def named_in_request(
     if source == "browser_query_in_request":  # browser.search: a search in the browser
         from vesper.core import browserwords
 
-        return browserwords.search(text) is not None
+        return browserwords.search(text) is not None and not _a_browser_task(text)
     if source == "web_query_in_request":  # web.search: only words that ask to search the web
         return web_query(text) is not None
     if source == "reference_in_request":  # reference.lookup: a trusted source asked by name
@@ -356,6 +385,20 @@ def _value_for(
         return _system_value(source, name, text)
     if source in PAGE_SOURCES:
         return _page_value(source, name, text)
+    if source == "browser_task_in_request":
+        from vesper.core import webtaskwords
+
+        task = webtaskwords.browser_task(text)
+        if task is None:
+            return None, "", f"the request names no task of several steps in the browser ({name})"
+        return task, f"{name}: {task!r}", ""
+    if source == "routine_in_request":
+        from vesper.core import routinewords
+
+        routine = routinewords.routine_named(text)
+        if routine is None:
+            return None, "", f'say the routine: "run my <name> routine" ({name})'
+        return routine, f"{name}: {routine!r}", ""
     if source in BROWSER_SOURCES:
         return _browser_value(source, name, text)
 
@@ -1166,6 +1209,14 @@ PAGE_SOURCES = {
     "page_site_in_request": "site", "page_browser_in_request": "browser",
     "page_new_tab_in_request": "new_tab",
 }  # fmt: skip
+
+
+def _a_browser_task(text: str) -> bool:
+    """The words are several steps in the browser: browser.task's, never cut to the first one
+    by browser.open_url or browser.search (core/webtaskwords.py)."""
+    from vesper.core import webtaskwords
+
+    return webtaskwords.browser_task(text) is not None
 
 
 def _on_a_web_page(text: str) -> bool:
