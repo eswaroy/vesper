@@ -19,7 +19,7 @@ Request-level metrics must therefore filter ``parent_id IS NULL``.
 
 import hashlib
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -1653,7 +1653,11 @@ def run_request(
                         status = "failed"  # the person asked for the copy and did not get it
                         record.error = f"result not copied: {delivery_record.error}"
                 if execution is not None:
-                    goal = _judge_goal(spec, execution, record, deliveries, text, registry)
+                    repeated = isinstance(repeat, session_rules.Repeat)
+                    goal = _judge_goal(
+                        spec, execution, record, deliveries, text, registry,
+                        earlier=repeat.earlier if repeated else None,
+                    )  # fmt: skip
     elif route.route is Route.MODEL and dry_run:
         status = "dry_run"
         reason = "dry run: a model would answer this (" + route.reason + ")"
@@ -1864,19 +1868,28 @@ def run_request(
 
 
 def _judge_goal(
-    spec: Any, run: Any, record: TraceRecord, deliveries: Sequence[Any], text: str, registry: Any
+    spec: Any,
+    run: Any,
+    record: TraceRecord,
+    deliveries: Sequence[Any],
+    text: str,
+    registry: Any,
+    *,
+    earlier: Mapping[str, Any] | None = None,
 ) -> Any:
     """W01: whether the request was achieved, apart from the run's own checks. The run's
     evidence (its checks, every file it made or copied out, re-read now) is judged against its
-    capability's deliverable and whatever else the words ask that it does not give
-    (``core/goalwords.py``); the verdict's ids and states go to ``decision_detail.goal``, its
-    cost to ``13_goal``."""
+    capability's deliverable, what its spec's goal checks find (``earlier``: the parameters of
+    the request a "do the same for X" repeats), and whatever else the words ask that it does not
+    give (``core/goalwords.py``); the verdict's ids and states go to ``decision_detail.goal``,
+    its cost to ``13_goal``."""
     from vesper.core import goals
 
     stage = time.perf_counter()
     verdict = goals.of_request(
-        spec, run, trace_id=record.id, deliveries=deliveries, text=text, registry=registry
-    )
+        spec, run, trace_id=record.id, deliveries=deliveries, text=text, registry=registry,
+        earlier=earlier,
+    )  # fmt: skip
     record.decision_detail = (record.decision_detail or {}) | {"goal": verdict.as_trace_detail()}
     record.add_stage_latency("13_goal", (time.perf_counter() - stage) * 1000)
     return verdict
