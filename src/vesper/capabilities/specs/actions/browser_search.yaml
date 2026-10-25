@@ -8,7 +8,7 @@
 # engine's site, through the browser, shown before it opens. APP_STATE, CONFIRM, not reversible.
 # Handler: capabilities/actions/browser.py.
 id: browser.search
-version: 1.1.0  # 1.1.0 (2026-10-24): a plain "search for X", and a named site's own search
+version: 1.2.0  # 1.1.0 (2026-10-24): a plain "search for X", and a named site's own search; 1.2.0 (2026-10-25): "open amazon and search for X" is the site's own search, one step
 class: ACTION
 status: ACTIVE
 
@@ -38,6 +38,10 @@ intent:
     - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?search\s+(?:for|up)\s+(?!(?:the\s+)?(?:web|internet|online)\b)(?!.*\b(?:my|our|papers?|arxiv|repos?|repositor(?:y|ies)|hugging\s*face|models?|datasets?|files?|folders?|documents?|e-?mails?|mails?|inbox|notes?|reminders?|tasks?|calendar|wikipedia|pubchem|nist|medline\s?plus|world\s?bank|openalex)\b)(?!.*\s(?:on|in)\s+\S+\s*$)\S'
     - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:search|look\s+up)\s+(?:on\s+)?(?:amazon|flipkart|ebay|stack\s*overflow|reddit|google\s+maps|quora|medium|imdb|netflix|pinterest|linkedin|twitter|facebook|pypi|npm|kaggle|google\s+scholar|semantic\s+scholar|coursera|udemy|docker\s+hub|gitlab|wolfram\s*alpha|youtube\s+music|spotify\s+web)\s+for\s+\S'
     - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:find|look\s+up|look\s+for|show\s+me)\s+.+\s+on\s+(?:amazon|flipkart|ebay|stack\s*overflow|reddit|google\s+maps|maps|quora|medium|imdb|netflix|pinterest|linkedin|x|twitter|facebook|pypi|npm|kaggle|google\s+scholar|semantic\s+scholar|coursera|udemy|docker\s+hub|gitlab|wolfram\s*alpha|youtube\s+music|spotify\s+web)\s*[.!?]*\s*$'
+    # 1.2.0: opening a site, then searching it, with nothing after (the owner's "open amazon and
+    # search for iq phone", 2026-10-25): its own search, one step; another step after it is
+    # browser.task's. Needs (browser_query_in_request) holds it to a site with its own search.
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:open|go\s+to|visit|head\s+to|navigate\s+to)\s+(?:the\s+)?\S.{0,40}?\s*(?:,\s*(?:and\s+)?(?:then\s+)?|\s+and\s+(?:then\s+)?|\s+then\s+)(?:search(?:\s+for)?|look\s+(?:up|for)|find)\s+(?!.*(?:,|\s+and|\s+then)\s+(?:then\s+)?(?:sort|filter|open|click|add|play|watch|select|choose|scroll|show|read|check|compare|type|go|buy|subscribe|follow)\b)\S'
   anti_triggers:
     # 1.1.0: opening the first result is browser.open_result's (it opens the page itself).
     - regex: '(?i)\b(?:open|click|go\s+to|visit|take\s+me\s+to)\s+(?:on\s+)?(?:the\s+)?(?:first|top|1st)\s+(?:search\s+)?(?:result|link|hit|one|website|site|page)\b'
