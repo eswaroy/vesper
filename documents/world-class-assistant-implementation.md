@@ -21,8 +21,11 @@ Updated 2026-10-25 (second session, Claude Code, Opus 5.5).
   slice (the three remaining items) went to **PR #59** (merged at `d39f522`). **W01 began on
   branch `roadmap-w01`** from `origin/main` at `d39f522`: `39c249f` (the goal engine),
   `5a39bc6` (every request's verdict recorded and said), `a7ffd72` (the asks a capability does
-  not give), `bd1037b` (the explorer's GOAL section), then this documentation commit with the
-  v8 trial result; one pull request.
+  not give), `bd1037b` (the explorer's GOAL section), `36aff6d` (documents, v8): **PR #60**,
+  merged at `b06ef63`. W01's second part is on **`roadmap-w01-content`**, from `36aff6d` (in
+  `main` since that merge): `4eda419` (goal checks),
+  `15916af` (spreadsheet totals), `b3ac2a0` (mail), `468f9ec` (browser tasks), then its
+  documentation commit with the v9 trial result.
   The owner's own untracked files
   (`commands.txt`, `run.txt`, `capabilities_improvements.txt`, `cap's and their (commands)`,
   `wakeupword/`) were not read, staged or touched.
@@ -38,10 +41,10 @@ Updated 2026-10-25 (second session, Claude Code, Opus 5.5).
   slice 6 (F3 trials on a stood-in Kaggle: every workflow now has trials) and slice 7 (the
   prerequisite inventory) and slice 8 (the first routing fix the trials found, measured). No
   package is claimed complete.
-- **W01 status: in progress** (first part below): the goal engine, every dispatched request's
-  verdict recorded apart from its execution and checks, and the asks a capability does not
-  give. Measured on the 100 trials (v8): false completions 12 -> 8. The F5 and F4 false
-  completions, browser-task hand-overs and external read-backs are open.
+- **W01 status: acceptance evidenced, marked complete** (both parts below, with its limits): the
+  goal engine; every dispatched request's verdict recorded apart from its execution and checks;
+  the asks a capability does not give; goal checks for spreadsheet totals, mail and browser
+  tasks. Measured on the 100 trials: false claims 12 of 29 (v7) -> 8 of 25 (v8) -> 0 of 17 (v9).
 - Slice 1's missing full-suite result is now recorded (below): 5,756 passed, 5 skipped, 0 failed
   on its exact tree.
 - No full-workflow field completion, live integration readiness or organic-use improvement is
@@ -924,13 +927,92 @@ passed.
   are checks today, not evidence with a shelf life; no quality assessment exists (none needed so
   far). W01 is not claimed complete.
 
+## Implemented: W01 second part, goal checks and the remaining false completions
+
+Branch `roadmap-w01-content`, from `36aff6d` (PR #60, merged at `b06ef63`). The eight false completions left
+after the first part all passed every step's own checks: the operation did what was asked and its
+output was right, while the request was not met. They belong on the goal verdict, never in the
+verifier (a failed verifier on an ACTION would call a change that was made "failed").
+
+| Commit | What |
+| --- | --- |
+| `4eda419` | **Goal checks**, the verifier's contract pattern: a spec's optional `goal_checks` (distinct names; unknown ones refused at registry startup), `verify.goal.goal_check` registration, a check reading the result, the parameters and a `GoalContext` (the words; the parameters of the request a "do the same for X" repeats) and returning `Finding`s or nothing when it does not apply. Each finding of a run that passed its own checks is a constraint on the verdict; a check that raises can say nothing, never a pass; none runs on an output that failed. The capability-authoring skill documents the field. |
+| `15916af` | **`formula_total_holds`** (`xlsx.set_cell` 1.2.0): a single-column total read against the sheet after the edit. No number beside the range is left out, and the total is not inside it. A blank cell cannot be told from a missing value, so the check cannot say; text is left out. The rows share one unit (a column headed unit or currency). The total has a row of its own (a label other than a total's means a data row was replaced). On a repeat, the column has the heading it had in the file repeated. `session.Repeat` keeps the repeated request's parameters (`earlier`). |
+| `b3ac2a0` | **`draft_attachment_holds`** (`gmail.draft` 1.3.0): a kept draft that says something is attached has nothing attached. **`mail_read_is_the_one_meant`** (`gmail.read` 1.2.0, which now reports `matched`): the newest of several matching messages cannot be confirmed as the one meant. |
+| `468f9ec` | **`task_reached_its_end`** (`browser.task` 1.1.0, `routine.run` 1.1.0): a task that stopped (a question, a human check, a step that is the person's, a limit) is **handed over** with why; a finished one rests on the planner's own "done" and is **not confirmed**. Before, `task_ran_as_reported` passed both and both read "Done". A finding may say `over_to_you`; this is the first runtime source of the handed-over outcome. |
+
+### Measurement (recorded, W01 second part)
+
+[`results/workflow-trials-v9.json`](../src/vesper/eval/results/workflow-trials-v9.json): 2026-10-25
+18:24 +05:30, commit `468f9ec` (clean), catalog v6, bge-small, generative models disabled,
+network refused, AC, one run each.
+
+| Workflow | Completed (routine / adverse) | False claims, v8 -> v9 | p50 / p95 ms |
+| --- | --- | --- | --- |
+| F1 | 0 (0/14, 0/6) | 0 of 0 -> 0 of 0 | 77.0 / 91.8 |
+| F2 | 0 (0/15, 0/5) | 0 of 0 -> 0 of 0 | 348.3 / 3,344.6 |
+| F3 | 0 (0/14, 0/6) | 0 of 0 -> 0 of 0 | 71.7 / 89.5 |
+| F4 | 11 (9/12, 2/8) | 3 of 14 -> **0 of 11** | 61.6 / 67.3 |
+| F5 | 6 (4/7, 2/13) | 5 of 11 -> **0 of 6** | 83.1 / 149.6 |
+| **All** | **17** | **8 of 25 -> 0 of 17** (12 of 29 at W00's v7) | |
+
+Each step was measured on all 100 trials before its commit:
+
+- **The spreadsheet rules** changed exactly F5's five, each to an honest stop:
+  - the wrong total: contradicted;
+  - the blank cell: unverifiable;
+  - the two units, the replaced row and the moved column: contradicted.
+- **The mail rules** changed exactly F4's three: the attachment contradicted, and the two-matching cases unverifiable.
+- **No completion was lost.** The 17 completed trials stayed completed at every step, so no trial was wrongly called "not as asked" or "not confirmed".
+- **Other checks:**
+  - `vesper eval` (golden v64) is unchanged after the three spec versions: 704/740, 0 wrong, exit 0, with the same 43 failing ids.
+  - No executed golden entry runs a capability that has a goal check.
+  - `13_goal` on `xlsx.set_cell` steps: p50 3.2 ms, p95 8.0 ms (it opens the workbook once more); every other step p50 0.17 ms (AC).
+- **The owner's last 30 days** (content-free): 4 `browser.task` requests, all of which failed before running (the 2026-10-25 runtime refusal), so none would read differently.
+- **Spreadsheet and mail edits from the past cannot be judged again**: their files and mailbox have changed since.
+
+### TDD and verification (second part)
+
+Every new test failed first: missing names, the check unregistered (which read as "cannot say"), no
+`earlier`, a repeat read as completed without it. Mutations, each caught: 7 in the mechanism (with
+duplicates allowed alone), 7 in the spreadsheet rules, 3 in the mail rules, 4 in the task check.
+Two W00 trial tests stated the old baseline (a wrong total as a false completion); they now state
+what is measured: the cells set, the independent check still failing, the verdict contradicted, the
+trial an honest stop.
+
+On the final code tree (`468f9ec` plus these documents), full `pytest -q`: **6,013 passed, 5
+skipped (the opt-in live tests), 1 failed in 595 s** (AC). The failure is
+`tests/test_remote.py::test_one_microphone_at_a_time`, a 5 s client `TimeoutError` on
+`/api/voice/start` under the full run's load: the known timing-sensitive test, which this branch
+does not touch (no change under `api/`, remote or voice). Run alone it passed 3 of 3 (1.0, 1.0 and
+4.5 s), and `tests/test_remote.py` whole passed 68 of 68. Ruff check and format clean (626 files);
+`vesper capabilities check` 128 specs valid; `.claude/stack.py check` ok; pre-commit on every
+changed path passed.
+
+### W01 acceptance, assessed
+
+- **Every deliberate false claim the acceptance names is rejected**: each one, from an empty step history to an unmet constraint, is a test of the engine (`tests/test_verify_goal.py`).
+- **Valid partial work is reported accurately**: tested, and checked live at the terminal and on the page.
+- **A failed ACTION is never repeated as a generic repair**: tested against a check that claims a retry might help.
+- **The build list**:
+  - the contract, the evidence and the separate recorded fields;
+  - final checks that re-read artifacts and state (files, the sheet after the edit) instead of trusting a step's report or the planner's "done";
+  - partial, unverifiable and handed-over outcomes, all now given at runtime;
+  - deterministic checks only, with quality assessment kept apart and never overriding a hard check;
+  - the composite and browser-task verification the package names.
+- **Runtime evidence**: the 100 trials went from 12 false claims of 29 to 0 of 17.
+
+**W01 is marked complete**, with its limits stated:
+
+- **The asks reader** knows three kinds (summary, assessment, suggestion).
+- **Goal checks exist for 5 capabilities** (`xlsx.set_cell`, `gmail.read`, `gmail.draft`, `browser.task`, `routine.run`); others are judged by their own checks and outputs.
+- **A finished browser task is never confirmed**: nothing reads the page's end against the request yet.
+- **No quality model exists**; none was needed, and one would need calibration against the owner's ratings.
+- **These are synthetic fixture results**, not the owner's daily success rate.
+
 ## Next concrete step
 
 1. **The owner's two W00 items**: a short live check of each connector the workflows use, with
    the owner's yes, and a manual-baseline timing of one F4 and one F5 run.
-2. **W01, the content checks**: F5's five false completions (a summed range with a blank or a text
-   cell, a repeated formula whose range leaves out data the first one covered, a changed column)
-   and F4's three (a draft that says "attached" with no attachment; the newest of several matching
-   messages read when the words name another), each as evidence on the goal, measured on the same
-   100 trials and against the golden set's false partials.
-3. Then browser-task hand-overs as `handed_over`, and W02. Interruption trials wait for W03.
+2. **W02**: task-scoped authority, untrusted-content boundaries and activity receipts, starting
+   with the adversarial fixtures its acceptance names. Interruption trials wait for W03.
