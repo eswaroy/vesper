@@ -18,13 +18,13 @@ Four layers, built in order:
 
 1. **Direct routes** (stage 1, built): sites by name, a site's own search, the first result
    opened directly, Windows settings pages, an app's own search, and the system's switches.
-2. **The browser bridge** (stage 2): a vesper extension for Chrome, Edge and Comet that gives
+2. **The browser bridge** (stage 2, built): a vesper extension for Chrome, Edge and Comet that gives
    vesper the page's structure (links, buttons, fields by name) and acts on an element by its
    number, through Chrome's native messaging (no debugging port, no screenshots).
-3. **The task loop** (stage 3): look, decide one step, act, check; budgets, risk gates,
+3. **The task loop** (stage 3, built): look, decide one step, act, check; budgets, risk gates,
    hand-overs, progress, traces; the browser through the bridge, desktop apps through UI
    Automation.
-4. **Routines** (stage 4): a successful task kept as a routine that replays without a model,
+4. **Routines** (stage 4, built): a successful task kept as a routine that replays without a model,
    checked step by step, falling back to the loop when a screen changed; "watch me" recording in
    the browser; the owner approves every routine.
 
@@ -218,10 +218,102 @@ lines were mutated by hand to see the tests fail (the origin check, the allowed 
   capability does a two-step task, which is stage 3's. Not measured end to end: it needs the
   extension loaded in the owner's browser. The page script reads a live results page in 2 ms.
 
-## 4. Stage 3: the task loop
+## 4. Stage 3: the task loop (`browser.task`)
 
-*(to build)*
+"go to amazon, search for wireless earbuds and open the top rated one", "on reddit, search for
+mechanical keyboards and sort by top", "open youtube and search for lofi beats then play the
+first video": several steps, said once.
 
-## 5. Stage 4: routines
+- **The words, by rules** (`core/webtaskwords.py`, the `browser_task_in_request` needs source):
+  a site vesper knows by name, or the browser, and at least two steps (an action verb, then a
+  connector and another); never a question, a reminder or an email; never what a one-step
+  capability already reads (a site opened, a site's search, the first result, a step on the
+  page). A site that is also an application installed here ("open spotify and play lofi" with
+  Spotify installed) is the app's, as for one step. `browser.open_url` 1.2.0 and `browser.search`
+  step aside for a task of several steps, so it is never cut to its first step.
+- **A browser opened first is not a step** (`parameters.courteous`, before every reader and
+  trigger): "open chrome and search for X" is "search for X in chrome", "open the browser and
+  go to github" is "go to github". Before, none of the readers took these (golden btk-07/08).
+- **The voice keeps it whole**: `core/multitask.split` (the voice, tray and page conversations)
+  no longer splits a browser task into separate requests, which lost the site ("search for a usb
+  hub" without "on amazon").
+- **Confirmed once** at the gate: the task, the browser, the limits, and what it will never do.
+- **The loop** (`core/taskloop.py`, prompt `task-1`): read the page (the most recently used web
+  tab, never vesper's own page; with no page open, the first step opens a site in a new tab),
+  ask a model for **one** step, take it, read the page again. The vocabulary: click an element by
+  its number, type the person's own words into a field (copied exactly: the extractor's
+  grounding rule), choose a shown option, open a result by its number, open a site the task names
+  or an address it writes, scroll, go back, done, ask the person. Anything else, a number not on
+  the page, or words the person did not say is sent back to the model once (a verified call).
+  Budgets: 15 steps, 90 seconds.
+- **Never what cannot be taken back**: a Post/Send/Buy/Subscribe-like control, or Enter in a field
+  that is not a search (`ui.publishing`), a password, code or card field, and a "prove you are
+  human" page each stop the task and hand that step to the person, who does it themselves or
+  asks for it alone (`browser.act`: the gate always asks).
+- **Privacy**: what the model reads (the page's address, title, elements, results and 600
+  characters of text) passes the egress gate at NORMAL inside every call: a page showing
+  personal information is not sent, and the task stops and says so. A step planned by the local
+  model is never taken.
+- **Traced like any model capability**: the executor gives an ACTION that declares
+  `uses_models` the session's model runtime (governor, gate, breaker); its planning calls come
+  back as one record, so the request's row carries their tokens and cost and each provider
+  attempt is a child row, beside the action's own attempt row.
+- **Measured**: golden v59 (recorded on AC): 714 entries, routing 95.1%, recall@1 95.7%, false
+  dispatch 0.0%, 0 wrong (btk-01..08, neg-318). Replay of the owner's last 30 days against stage
+  2: 0 of 617 decisions change. Tests (`tests/test_task_loop.py`, 43): the words, every step of
+  the vocabulary and every refusal, the loop with a stand-in browser and planner (done, a hand-
+  over, a human check, a question, both budgets, no usable step), the handler, the voice
+  splitter. The never-press rule and the own-words rule were mutated by hand: the tests caught
+  both. **Not run live**: it needs the extension in the owner's browser and spends free-tier
+  calls on the owner's own pages.
+- **Known gaps**: the steps are shown when the task ends, not one by one as they happen; a task
+  in a desktop application still goes through the screen route, which plans all its steps from
+  one look.
 
-*(to build)*
+## 5. Stage 4: routines (`routine.run`, `vesper routines`)
+
+A task done once, done again without a model: "run my usb hub search routine".
+
+- **Where a routine comes from**:
+  - a finished `browser.task` of two steps or more is kept as one, **pending**, and the result
+    says so (`routine_id`, the command that approves it);
+  - or "watch me": `vesper routines record NAME`, then the owner does the steps in the browser
+    and `vesper routines stop`. The extension notes clicks, typing, choices and a form sent with
+    Enter as roles and names, never a password, code or card field.
+- **What is kept** (`memory/routines.py`, `data/routines/routines.sqlite`, encrypted with the
+  trace store's key when that store is): the name, the task's own words, and each step as it can
+  be replayed (an element by its role and name, the words typed, a result's place, an address
+  opened). Nothing else from the page. `vesper forget` and `purge` of the request that made one
+  remove it (`safety/derived.py`). At most 100 routines and 30 steps each.
+- **Only the owner approves one, typed** (`vesper routines approve N`); a pending routine never
+  runs. `vesper routines`, `show N` and `remove N` list, show and forget them.
+- **The replay** (`capabilities/actions/routines.py`, `routine.run`, APP_STATE, CONFIRM every
+  run): each step is found on the page as it is now by its role and name, never by its number
+  from another day; a result by its place on today's results page. A step that cannot be taken
+  back, or a "prove you are human" page, stops it, as in the task loop.
+- **A page that changed** stops the replay at that step, unless the routine came from a task
+  and a model may carry on. The task loop then works out the rest from the routine's own words,
+  and the result says the page had changed at step N.
+- **The words, by rules** (`core/routinewords.py`): a verb that runs, "my" or "the", the name,
+  and "routine", as the whole request. "help me plan a morning routine" and "what is a good
+  evening routine" run nothing (golden neg-319/320).
+- **Not built**: a routine never runs unasked. There is no schedule, no trigger and no
+  promotion to AUTO: a routine is an ACTION on the owner's own browser, and promoting one is
+  the owner's decision, as for every capability.
+- **Measured**: golden v60 (recorded on battery): 718 entries, routing 95.1%, recall@1 95.7%, false
+  dispatch 0.0%, 0 wrong (rtn-01/02, neg-319/320). Replay of the owner's last 30 days against
+  stage 3: 0 of 617 decisions change. Tests (`tests/test_routines.py`, 17): the store, forget's
+  reach, the words, "watch me", the replay (as kept, on today's result, a pending or unknown
+  routine refused, a changed page stopped or carried on by the loop, a Post button never
+  pressed), and the command.
+
+## 6. The whole runner, for the owner
+
+One step is the owner's: load the extension once in each browser (chrome://extensions, then
+Developer mode, then Load unpacked, choosing `src\vesper\api\browser_extension`). `vesper browser
+status` then shows the browser as connected.
+
+Not yet tried end to end on the owner's own browser (it needs the extension loaded): the
+bridge's commands through Chrome's native messaging, `browser.act`, `browser.task` and
+`routine.run`. Each is covered by tests with stand-ins, and the page script was checked live in
+headless Chrome.
