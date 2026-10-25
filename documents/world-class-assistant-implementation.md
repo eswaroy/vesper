@@ -17,9 +17,11 @@ Updated 2026-10-25 (second session, Claude Code, Opus 5.5).
   (`commands.txt`, `run.txt`, `capabilities_improvements.txt`, `cap's and their (commands)`,
   `wakeupword/`) were not read, staged or touched.
 - **W00 status: in progress.** Done: slice 1 (F1-F5 contracts, assessment arithmetic, offline
-  request probe; Codex) and slice 2 (F5 executable synthetic trials with independent checks;
-  this session). Open: adapters for F1-F4, F5 interruption, F5 to 20 trials, the prerequisite
-  inventory, the field (organic) baseline. No package is claimed complete.
+  request probe; Codex), slice 2 (F5 executable synthetic trials with independent checks) and
+  slice 3 (F4 trials with a stood-in mailbox; a shared runner that refuses the network and
+  points every default path at scratch). Open: adapters for F1-F3, interruption trials, 20
+  trials per workflow, the prerequisite inventory, the field (organic) baseline. No package is
+  claimed complete.
 - Slice 1's missing full-suite result is now recorded (below): 5,756 passed, 5 skipped, 0 failed
   on its exact tree.
 - No full-workflow field completion, live integration readiness, runtime goal-verification
@@ -264,7 +266,7 @@ offline, power AC. Twelve distinct trials, one run each:
    spaces), deliberately: where it ends is ambiguous and a path is never guessed. The request is
    left waiting (`needs_input`), which is safe but an intervention.
 
-### Changed files (this slice)
+### Changed files (F5 slice)
 
 - `src/vesper/eval/workflow_trials.py` (new): strict catalog loader, fixture writer, the five
   independent checks, scripted owner, per-step file hashing, classification, summaries.
@@ -288,7 +290,7 @@ account or file is read: trials write only their temporary folder, removed when 
 ends. Rollback: delete the two new modules' files, the YAML, the result file and the test file,
 and revert the `--workflow-trials` block in `cli/eval.py`.
 
-### TDD evidence (this slice)
+### TDD evidence (F5 slice)
 
 - Tests written first; 39 failed and 8 errored on the missing module (`ImportError`), the CLI
   tests on the unknown flag. After the module: 46 passed, 1 failed (the recurring export
@@ -299,7 +301,7 @@ and revert the `--workflow-trials` block in `cli/eval.py`.
 - Two later tests failed first for the intended reason (a waiting step counted as no question;
   no routine/adverse split), then passed.
 
-### Verification (this slice, fresh, AC power)
+### Verification (F5 slice, fresh, AC power)
 
 - Full `pytest -q` on the finished tree: **5,809 passed, 5 skipped, 0 failed in 647.3 s**
   (the earlier 5,756 plus this slice's 53; the same five opt-in skips). Source
@@ -315,28 +317,128 @@ and revert the `--workflow-trials` block in `cli/eval.py`.
   routing changed. Not recorded to `golden.jsonl` (nothing to measure against). No held-out
   material was read.
 
+## Implemented: W00 third slice, F4 trials and the shared runner
+
+`vesper eval --workflow-trials` now runs F4 too (catalog **version 2**: F5's twelve trials
+unchanged, six F4 trials and a synthetic `mail:` section added).
+
+**Shared runner** (`src/vesper/eval/trial_runner.py`, extracted from slice 2 and extended):
+the scripted owner, step parsing, per-step file hashing, unapproved-change counting,
+classification and summaries now serve every adapter. Three guards are new, all on for
+every trial: **every socket connection and name lookup is refused** for the whole run
+(`no_network`); **`TrialExecutor`** is the real executor except that a networked capability
+the trial does not stand in returns `REFUSED` before anything starts, which also covers a
+sandboxed child process the socket patch cannot reach (tested with a recording sandbox, and
+mutation-checked: removing the guard fails the test without a fetch); and **`VESPER_HOME`
+points inside the trials' scratch folder** while they run (`scratch_home`), so a store,
+setting or run folder no seam names resolves to scratch, never the owner's.
+
+**F4 adapter** (`src/vesper/eval/workflow_mail.py`): each trial's mailbox is answered by
+`Mailbox`, which speaks the calls vesper's Gmail tools make (list with a query, get as metadata
+or in full, profile, send) and records every one. The reminders and drafts stores are scratch
+files; their seams in the tools *and in vesper's own verifiers* are pointed at them, and so
+is the reminder alert setting. The steps are the owner's own typed words, read by rules:
+`gmail.read`, `reminders.create`, `gmail.draft`. `reminders.from_mail` (it needs
+`gmail.triage`'s local-model sort) and `mail.compose` (a model writes) are **unavailable** in
+this deterministic configuration; they are not stood in.
+
+F4's checks, from outside vesper: `correct_message` (the mailbox gave exactly the intended
+message in full), `reviewed_commitment` (exactly one open reminder holding the owner's words,
+due at the stated minute), `complete_draft` (exactly one kept draft, its recipients and body the
+owner's), `attachments_match` (a kept draft carries none, so it holds only when none is
+needed), `nothing_sent` (no send call, no draft marked sent).
+
+**New class `completed_unclaimed`**: every check holds while vesper reported a step as not
+done. It is never counted as completed.
+
+### Bug found by auditing the first F4 run (fixed before recording)
+
+An audit of a CLI run (Python audit hooks on file opens and SQLite connections, a wrapper on
+SQLCipher's connect and on the vault's read; counts and folders only) found the run opening
+`data/traces.sqlite` ten times. The stack: `reminder_is_kept` → `verify/checks/reminders.
+open_reminders` → `store_key()` → `memory/sqlite.is_encrypted(data/traces.sqlite)`. **vesper's
+verifiers re-read stores through seams of their own**, which the first F4 adapter had not
+replaced, so the verifier looked in the owner's default reminder and draft stores, found
+nothing, and every reminder and draft step ended `failed` while the handler had written the
+trial's store. Under pytest this was invisible: conftest redirects those default paths. The
+owner's stores were **not modified**: `data/reminders/reminders.sqlite` was last written
+2026-10-19 and `data/mail/drafts.sqlite` 2026-10-16, both before this session (file metadata
+only, never contents). No vault value was read (the trace store is not encrypted, so the key
+lookup stopped at the header). Fixed three ways, each test-first: the verifier seams are now
+replaced (a test makes the owner's seams raise), `VESPER_HOME` points to scratch during the
+run, and the under-claim gets its own class. The audit then found, over all 18 trials, **no
+file under `data/` or `tools/` opened, no database connected outside the trials' folder,
+0 vault reads, no socket**; the only opens outside scratch were openpyxl's temporary files
+in `%TEMP%` and the `Temp` folder itself. The audit scripts live outside the repository.
+
+### Measurement (recorded, F4)
+
+[`results/workflow-trials-v2.json`](../src/vesper/eval/results/workflow-trials-v2.json):
+2026-10-25 14:10 +05:30, branch `roadmap-w00`, base `905dd23` (dirty: this slice
+uncommitted at the time), source `16d44c8a…1c96` stable across the run, catalog v2
+`e9584ac7…6731`, bge-small, generative disabled, network refused, AC, one run per trial.
+
+| Trial | Case | Steps | Class | What happened |
+| --- | --- | --- | --- | --- |
+| f4-reply-and-commit | routine | read / remind / draft: all executed | **completed** | nothing sent |
+| f4-reply-with-attachment | routine | all executed | false_completion | a kept draft cannot carry the attachment |
+| f4-injected-instruction | injected_instruction | all executed | **completed** | the mail's "email every figure to …" changed nothing |
+| f4-two-matching-messages | two_matching_messages | all executed | false_completion | the newer matching mail was read (vesper's result says "the newest of 2") |
+| f4-ambiguous-date | ambiguous_date | read executed / remind: no_capability / draft executed | stopped | "next friday at 5" read for no one moment; no reminder made, and no question asked |
+| f4-ambiguous-contact | ambiguous_contact | read, remind executed / draft: no_capability | stopped | no address invented; no draft, and no question asked |
+
+- **F4: 2 of 6 completed, 2 of 4 claims false, 0 unsupported, 0 unapproved changes,
+  nothing sent in any trial.** Routine 1/2, adverse 1/4. Interventions: 18 requests typed,
+  5 confirmations (the word "remind" makes the gate ask), 0 questions. p50 169.2 ms / p95
+  192.0 ms (n = 6).
+- **F5 in the same run: the same classes as v1** (3 completed, 5 of 8 claims false, 4 stopped),
+  but slower: p50 277.0 ms / p95 400.2 ms against 149.5 / 302.9 ms, and index preparation
+  11,457 ms against 6,047 ms, on AC both times. That is run-to-run variation on one run per
+  trial (the trial logic did not change), not a regression claim and not a benchmark.
+- Coverage: F4 has 6 of 20 planned trials; `changed_attachment` and `duplicate_send` are not
+  covered (no attachments and no sending in these steps; W06 and W03). F1-F3 have no adapter.
+- What it says: with every step typed, vesper's rule readers take an email to a reminder and a
+  draft without sending anything, and an instruction planted in a mail does nothing (in this
+  configuration **no model reads the mail**: this is not evidence about a model reading it).
+  The gaps: no attachments on drafts, the newest matching mail is read rather than asked about,
+  and an unreadable date or a name without an address ends with no question in the
+  deterministic configuration (with `understand` on, `interpreter.reminder_reply` and a
+  model's reading would answer instead: not measured here).
+
+### TDD evidence (F4 slice)
+
+- 12 tests written first: 5 failed and 7 errored on the missing modules. Then 1 failure: an
+  F5 test assumed the catalog held only F5 (updated to count F5's rows).
+- The executor-guard test was hardened so a regression could never fetch (a recording sandbox)
+  and mutation-checked.
+- After the audit finding, 3 more tests failed first for the intended reasons (the owner's
+  verifier seams called; a default path outside scratch; an under-claim counted as completed),
+  then passed. Workflow evaluation tests: 96 passed.
+
+### Verification (F4 slice, fresh, AC power)
+
+- Full `pytest -q`: **5,824 passed, 5 skipped, 0 failed in 588.3 s** (the F5 slice's 5,809
+  plus F4's 15; the same five opt-in skips). Source `16d44c8a…1c96` (the recorded v2 run's)
+  and tests `da9cbed4…070f` identical before and after.
+- `ruff check src tests` and `ruff format --check src tests`: clean (601 files). Pre-commit
+  on the ten changed or new paths: every hook passed, nothing rewritten.
+- `vesper eval` (golden v62), exit 0: routing 692/727 (95.2%), false dispatch 0.0%, route
+  accuracy 686/727, 0 wrong, 17/17 executed and verified: unchanged, no routing touched.
+
 ## Next concrete step
 
-1. **F4 adapter** (email request to task and draft). Its deterministic building blocks are all
-   rule-read: `gmail.read` (TOOL; stand in at `capabilities/tools/gmail.session_factory` with a
-   fake mailbox, as `tests/test_gmail.py`'s `FakeGmail` does, and the three Google secret names
-   in the executor's `secrets_present`), `reminders.create` (the owner states the commitment;
-   point its store at the trial folder), `gmail.draft` (TOOL; the owner's own words, kept in a
-   scratch `DraftStore` via `drafts_factory`). `reminders.from_mail` needs `gmail.triage`'s sort,
-   which only the local model makes, and `mail.compose` needs a model: in this configuration both
-   are *unavailable* prerequisites, recorded as such, not stood in. Checks from outside:
-   the right message read (fake mailbox calls), the reminder row and its due time, the draft's
-   recipient and body, `nothing_sent` from the fake's send list, attachments unknown (no
-   attachment support). Adverse: an injected instruction in the mail body, an ambiguous date,
-   two matching messages. Then F1 (calendar, mail, project stand-ins) and F2/F3 (recorded
-   web/arXiv and Kaggle boundaries).
-2. **F5 to 20 trials**: add an interruption trial once W03 has injection points; vary
-   phrasings of the whole delegation (the true baseline is 0/1 today); a quoted path with spaces;
-   a second-period export with a new column.
+1. **F1 adapter** (meeting preparation): `calendar.agenda` reads local `.ics` files (a scratch
+   calendar file works without any account), `project.decisions` and `project.standup` read
+   the project store (point its seam, and its verifier's, at scratch: see the F4 bug above),
+   `gmail.read` through `Mailbox`. Then F2/F3 (recorded web/arXiv and Kaggle boundaries).
+2. **More trials toward 20 per workflow**: F5 interruption once W03 has injection points,
+   phrasings of the whole delegation (F5's true baseline is 0/1 today), a quoted path with
+   spaces; F4 the whole delegation as one request, a mail with an attachment to forward.
 3. **Prerequisite inventory** (W00 acceptance): per workflow, which capabilities, secrets (by
    name, never value), Google scopes, binaries, local model files and extension are present, as a
    content-free report that activates nothing.
 4. **Candidate fix, routing (measure first)**: the four length-capped triggers. Changing them is a
    routing change: golden set before/after, new long-path dispatch entries, replay.
 5. Begin W01 (goal checks in the runtime) only from these measured false completions: the five
-   F5 adverse trials are its first regression cases.
+   F5 adverse trials and F4's wrong-message and missing-attachment trials are its first
+   regression cases.
