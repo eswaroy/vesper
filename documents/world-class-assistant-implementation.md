@@ -13,13 +13,16 @@ Updated 2026-10-25 (second session, Claude Code, Opus 5.5).
 - The owner authorized commits, a push and a pull request on 2026-10-25. Branch
   **`roadmap-w00`**, from `origin/main` at `b845253` (PR #52 merged `apps-and-web`; its tree is
   identical to `8a696f0`, where the work began). Commits: `5dbd7be` slice 1 (Codex's, reviewed
-  and verified), `bfa673c` slice 2, then these documents. The owner's own untracked files
+  and verified), `bfa673c` slice 2, `905dd23` documents, `649f1ec` slice 3, `96aec39`
+  documents: **merged by the owner as PR #53** (`da5fbbf`). The F1 slice (`9dcbc27`, `669cdb6`)
+  was pushed after that merge and goes to `main` in its own pull request. The owner's own untracked files
   (`commands.txt`, `run.txt`, `capabilities_improvements.txt`, `cap's and their (commands)`,
   `wakeupword/`) were not read, staged or touched.
 - **W00 status: in progress.** Done: slice 1 (F1-F5 contracts, assessment arithmetic, offline
   request probe; Codex), slice 2 (F5 executable synthetic trials with independent checks) and
   slice 3 (F4 trials with a stood-in mailbox; a shared runner that refuses the network and
-  points every default path at scratch). Open: adapters for F1-F3, interruption trials, 20
+  points every default path at scratch) and slice 4 (F1 trials from a calendar file, the
+  project log, mail and reminders). Open: adapters for F2-F3, interruption trials, 20
   trials per workflow, the prerequisite inventory, the field (organic) baseline. No package is
   claimed complete.
 - Slice 1's missing full-suite result is now recorded (below): 5,756 passed, 5 skipped, 0 failed
@@ -425,12 +428,72 @@ uncommitted at the time), source `16d44c8a…1c96` stable across the run, catalo
 - `vesper eval` (golden v62), exit 0: routing 692/727 (95.2%), false dispatch 0.0%, route
   accuracy 686/727, 0 wrong, 17/17 executed and verified: unchanged, no routing touched.
 
+## Implemented: W00 fourth slice, F1 trials (meeting preparation)
+
+Catalog **version 3** adds five F1 trials and one synthetic mail (`src/vesper/eval/
+workflow_meeting.py`). Each trial's calendar is written as an `.ics` file with its times in
+UTC, so the local time vesper shows is a real conversion; it is registered through a scratch
+registration (`calendar.sources_path`). The project and its logged decisions, the reminders
+(open and done) and the mailbox are scratch too; the project store's one path function
+(`memory/projects.default_path`) serves the tools and vesper's verifier alike, and the reminder
+seams are replaced as in F4. The runner now keeps each step's verified output internally
+(`_result`, never reported) so a check can compare **what the owner was shown** with the
+fixture's truth.
+
+The owner gathers by hand (tomorrow's agenda, the decisions logged for the project, the mail,
+the reminders) and then asks for the brief. **No capability composes a brief without a model**,
+so `evidence_supported` is false by construction in this configuration and the trial ends
+`stopped`: the other four checks say which pieces vesper got right.
+
+### Measurement (recorded, F1)
+
+[`results/workflow-trials-v3.json`](../src/vesper/eval/results/workflow-trials-v3.json):
+2026-10-25 14:33 +05:30, base `96aec39` (dirty: this slice uncommitted), source
+`d471c886…edd12` stable, catalog v3 `7cfec7d5…ba68`, bge-small, generative disabled, network
+refused, **battery** (timings are upper bounds), one run per trial.
+
+| Trial | Case | Event + timezone | Mail | Current decisions | Open issues | Brief |
+| --- | --- | --- | --- | --- | --- | --- |
+| f1-prepare-steps | routine | yes | yes | yes | yes | no: the request was a close call (`ambiguous`), the pick declined |
+| f1-whole-request | routine (one request) | no | no | no | no | no_capability |
+| f1-cancelled-event | canceled_event | yes (the cancelled one left out) | yes | yes | yes | ambiguous |
+| f1-stale-decision | stale_decision | yes | yes | **no: the replaced decision is still shown** | yes | ambiguous |
+| f1-no-calendar | missing_calendar_access | no (agenda failed, saying why) | yes | yes | yes | ambiguous |
+
+- **F1: 0 of 5 completed, all stopped, 0 unapproved changes**; 21 requests typed, 4
+  confirmations, 4 picks declined, 4 requests left waiting. p50 261.1 ms / p95 300.0 ms
+  (battery, n = 5). Coverage 5 of 20; `two_matching_meetings` and `private_source` are not
+  covered (they need a brief step that picks the meeting and decides what may leave).
+- F4 and F5 in the same run: the same classes as v2 (F4 2/6, F5 3/12 completed); slower on
+  battery (F5 p95 889.3 ms against 400.2 ms on AC).
+- What it says: the pieces of a meeting brief are retrievable by rule, with the timezone
+  converted and a cancelled meeting left out, but nothing assembles them; the decision log has
+  no notion of a replaced decision (W05's case); the whole request as one sentence reaches
+  nothing.
+- Audit of a CLI run of all 23 trials (as for F4): no file under `data/` or `tools/`, no
+  database outside scratch, 0 vault reads, no socket.
+
+### TDD evidence (F1 slice)
+
+9 tests written first, all failing on the missing module; then all passed. The store-seam
+test was mutation-checked (the project seam removed: it fails; restored: it passes). One F5
+test's expectation of which workflows lack an adapter moved from F1-F3 to F2-F3.
+
+### Verification (F1 slice, fresh)
+
+- Full `pytest -q`: **5,833 passed, 5 skipped, 0 failed in 702.1 s** (F4's 5,824 plus F1's 9;
+  the same opt-in skips). Source `d471c886…edd12` (the recorded v3 run's) and tests
+  `fc62044d…84fd` identical before and after.
+- `ruff check` and `ruff format --check` on `src tests`: clean (603 files); pre-commit on the
+  ten changed or new paths: passed. No routing, rule or spec changed, so the golden set was not
+  re-run for this slice (it was unchanged at 692/727 after the F4 slice, and this slice touches
+  only `src/vesper/eval/` and its tests).
+
 ## Next concrete step
 
-1. **F1 adapter** (meeting preparation): `calendar.agenda` reads local `.ics` files (a scratch
-   calendar file works without any account), `project.decisions` and `project.standup` read
-   the project store (point its seam, and its verifier's, at scratch: see the F4 bug above),
-   `gmail.read` through `Mailbox`. Then F2/F3 (recorded web/arXiv and Kaggle boundaries).
+1. **F2 and F3 adapters**: F2 (research) needs recorded arXiv/web boundaries in the
+   `Mailbox` manner (`web.get` answered in process; `TrialExecutor` already refuses the rest);
+   F3 (experiment) needs a recorded Kaggle API (`kaggle.run` ACTION, `kaggle.status`).
 2. **More trials toward 20 per workflow**: F5 interruption once W03 has injection points,
    phrasings of the whole delegation (F5's true baseline is 0/1 today), a quoted path with
    spaces; F4 the whole delegation as one request, a mail with an attachment to forward.
