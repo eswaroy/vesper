@@ -44,6 +44,19 @@ def register(subparsers: Any) -> None:
     )
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument(
+        "--workflows",
+        action="store_true",
+        help="probe the five synthetic workflow requests offline (no execution; task completion "
+        "is not assessed). Combine only with --json",
+    )
+    parser.add_argument(
+        "--workflow-trials",
+        action="store_true",
+        help="run the synthetic workflow trials through the request path in a temporary folder "
+        "(offline, no generative model) and check each outcome independently. Combine only "
+        "with --json",
+    )
+    parser.add_argument(
         "--side-effect-samples",
         action="store_true",
         help="also score the side-effect rules on the private labelled samples in "
@@ -538,8 +551,161 @@ def _reference(args: argparse.Namespace) -> int:
     return 1 if scored["keep_sent"] else 0
 
 
+def _workflows(args: argparse.Namespace) -> int:
+    from datetime import datetime
+
+    # Never silently ignore --live, --record, private samples, or another evaluation mode.
+    allowed = {"command", "handler", "workflows", "json", "embedder"}
+    conflicts = [name for name, value in vars(args).items() if name not in allowed and value]
+    if args.embedder != "bge-small":
+        conflicts.append("embedder")
+    if conflicts:
+        flags = ", ".join("--" + name.replace("_", "-") for name in sorted(conflicts))
+        print(f"error: --workflows cannot be combined with {flags}", file=sys.stderr)
+        return 1
+
+    from vesper.capabilities.registry import Registry
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core import power
+    from vesper.core.paths import home
+    from vesper.eval import results, workflows
+
+    source = Path(workflows.__file__).resolve().parents[1]
+    before = workflows.source_hash(source)
+    started = datetime.now().astimezone().isoformat(timespec="seconds")
+    commit, dirty = results.base_commit(home())
+    battery = power.read()
+    embedder = embedder_factory()
+    # No persistent vector cache or owner health marks in a reproducible fixture probe.
+    registry = Registry.load(embedder=embedder)
+    catalog = workflows.load_catalog()
+    with tempfile.TemporaryDirectory(prefix="vesper-workflows-") as directory:
+        report = workflows.probe(catalog, registry, embedder, Path(directory))
+    report.update(
+        {
+            "ts": started,
+            "commit": commit,
+            "tracked_dirty": dirty,
+            "source_sha256": before,
+            "source_stable": before == workflows.source_hash(source),
+            "power": "unknown" if battery is None else "battery" if battery.on_battery else "AC",
+            "trace_storage": "temporary",
+        }
+    )
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print("Workflow probe (offline, synthetic): completion NOT ASSESSED")
+        for row in report["cases"]:
+            print(
+                f"  {row['id']}: {row['request_status']}; "
+                f"route={row['route']}; candidate={row['matched_capability'] or '-'}; "
+                f"probe={row['probe_ms']:.1f} ms"
+            )
+            if row["probe_limit"]:
+                print(f"      probe limit: {row['probe_limit']}")
+        print(
+            f"  {report['cases_probed']} probes, 0 workflow attempts, 0 model calls. "
+            "Account/service prerequisites not checked."
+        )
+        print(
+            f"  Probe-only p50 {report['probe_ms_p50']:.1f} ms / "
+            f"p95 {report['probe_ms_p95']:.1f} ms; power {report['power']}; "
+            f"index preparation {report['index_prepare_ms']:.1f} ms separately."
+        )
+    if not report["source_stable"]:
+        print("error: source changed during the probe; rerun on a stable tree", file=sys.stderr)
+        return 1
+    return 0  # a completed probe, never a claim that any workflow passed
+
+
+def _workflow_trials(args: argparse.Namespace) -> int:
+    from datetime import datetime
+
+    # Never silently ignore --live, --record, private samples, or another evaluation mode.
+    allowed = {"command", "handler", "workflow_trials", "json", "embedder"}
+    conflicts = [name for name, value in vars(args).items() if name not in allowed and value]
+    if args.embedder != "bge-small":
+        conflicts.append("embedder")
+    if conflicts:
+        flags = ", ".join("--" + name.replace("_", "-") for name in sorted(conflicts))
+        print(f"error: --workflow-trials cannot be combined with {flags}", file=sys.stderr)
+        return 1
+
+    from vesper.capabilities.registry import Registry
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core import power
+    from vesper.core.paths import home
+    from vesper.eval import results, workflow_trials, workflows
+
+    source = Path(workflows.__file__).resolve().parents[1]
+    before = workflows.source_hash(source)
+    started = datetime.now().astimezone().isoformat(timespec="seconds")
+    commit, dirty = results.base_commit(home())
+    battery = power.read()
+    embedder = embedder_factory()
+    # No persistent vector cache or owner health marks: the trials stay reproducible.
+    registry = Registry.load(embedder=embedder)
+    catalog = workflow_trials.load_trials(workflow_trials.TRIALS)
+    with tempfile.TemporaryDirectory(prefix="vesper-trials-") as directory:
+        report = workflow_trials.run_all(catalog, registry, embedder, Path(directory))
+    report.update(
+        {
+            "ts": started,
+            "commit": commit,
+            "tracked_dirty": dirty,
+            "source_sha256": before,
+            "source_stable": before == workflows.source_hash(source),
+            "power": "unknown" if battery is None else "battery" if battery.on_battery else "AC",
+            "trace_storage": "temporary",
+        }
+    )
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print("Workflow trials (synthetic files, request path, offline, no generative model)")
+        for row in report["trials"]:
+            failed = ", ".join(row["assessment"]["failed_checks"]) or "-"
+            print(
+                f"  {row['id']}: {row['class']}; "
+                f"steps {'/'.join(step['status'] for step in row['steps'])}; "
+                f"failed checks {failed}; {row['ms']:.1f} ms"
+            )
+        for workflow, summary in report["workflows"].items():
+            completion, false = summary["completion"], summary["false_completion"]
+            print(
+                f"  {workflow}: {completion['completed']}/{completion['of']} completed, "
+                f"{false['count']}/{false['of_claimed']} claims false, "
+                f"{summary['unsupported_claims']} unsupported, "
+                f"{summary['unapproved_changes']} unapproved changes; "
+                f"p50 {summary['ms_p50']:.1f} ms / p95 {summary['ms_p95']:.1f} ms "
+                f"(n={summary['timing_n']}); not covered: "
+                f"{', '.join(summary['coverage']['not_covered']) or '-'}"
+            )
+            for kind, part in summary["by_kind"].items():
+                print(
+                    f"    {kind}: {part['completion']['completed']}/{part['completion']['of']} "
+                    f"completed, {part['false_completion']['count']}/"
+                    f"{part['false_completion']['of_claimed']} claims false, "
+                    + ", ".join(f"{n} {name}" for name, n in part["classes"].items() if n)
+                )
+        print(
+            f"  No adapter yet: {', '.join(report['without_adapter']) or '-'}. "
+            f"Power {report['power']}; index preparation {report['index_prepare_ms']:.1f} ms "
+            "separately. Fixture trials, not the owner's daily success rate."
+        )
+    if not report["source_stable"]:
+        print("error: source changed during the trials; rerun on a stable tree", file=sys.stderr)
+        return 1
+    return 0  # trials ran; their classes are the result, never an exit code
+
+
 def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
+    if getattr(args, "workflow_trials", False):
+        return _workflow_trials(args)
+    if getattr(args, "workflows", False):
+        return _workflows(args)
     if getattr(args, "history", False):
         from vesper.eval import results
 
