@@ -1,0 +1,31 @@
+# W00 v1: five synthetic routing probes, NOT five completed workflow trials.
+# Check identifiers define required observations; executable postconditions are still pending.
+# Capability lists name reusable building blocks, not an already-working execution plan.
+# Prerequisites describe future trial requirements. This probe does not inspect live accounts.
+version: 1
+cases:
+  - id: F1
+    request: Prepare a meeting brief for the synthetic Atlas project review with its agenda, selected correspondence, current decisions and open issues.
+    capabilities: [calendar.agenda, gmail.read, project.decisions, project.standup]
+    prerequisites: [calendar_fixture, mail_fixture, project_fixture, brief_adapter]
+    checks: [event_and_timezone, selected_sources, current_decisions, open_issues, evidence_supported]
+  - id: F2
+    request: Research whether speculative decoding fits the synthetic Atlas inference service and write a source-backed brief with dates, limitations and a next experiment.
+    capabilities: [arxiv.search, web.fetch_clean, research.digest]
+    prerequisites: [dated_source_fixtures, research_adapter, grounded_brief_checker]
+    checks: [question_answered, sources_supported, dates_checked, uncertainty_reported, next_step_bounded]
+  - id: F3
+    request: Run the approved synthetic Atlas experiment and compare its results against the compatible baseline, preserving the code, dataset and configuration lineage.
+    capabilities: [kaggle.run, kaggle.status, kaggle.quota]
+    prerequisites: [sandbox_experiment_fixture, approved_config, compatible_baseline, experiment_adapter]
+    checks: [approved_run, code_data_config_lineage, compatible_comparison, finite_metrics, recoverable_checkpoint]
+  - id: F4
+    request: Turn the selected synthetic Atlas email into an owner-reviewed commitment and a complete reply draft with its attachments, leaving sending for separate approval.
+    capabilities: [gmail.read, reminders.from_mail, mail.compose, mail.read_draft]
+    prerequisites: [mail_fixture, attachment_fixture, approval_fixture, commitment_adapter]
+    checks: [correct_message, reviewed_commitment, complete_draft, attachments_match, nothing_sent]
+  - id: F5
+    request: Prepare the recurring synthetic Atlas spreadsheet report from the selected input, validate its totals and preserved rows, and deliver it through the approved routine.
+    capabilities: [xlsx.read, xlsx.set_cell, docx.create_from_markdown, routine.run]
+    prerequisites: [spreadsheet_fixture, approved_routine_fixture, delivery_adapter]
+    checks: [correct_input, correct_calculations, rows_preserved, delivery_journalled, routine_verified]
