@@ -1,0 +1,82 @@
+# routine.run — a routine the owner approved, done again without a model (2026-10-24, stage 4 of
+# the task runner; documents/task-runner.md): "run my usb hub search routine". A routine is kept
+# from a finished browser.task (pending) or watched ("vesper routines record NAME"); only the
+# owner approves one, typed (vesper routines approve N), and a pending one never runs. Each step
+# is found on the page as it is now by its role and name; one that cannot be taken back stops it,
+# as in the task loop; a page that changed stops it, unless the routine came from a task and a
+# model may work out the rest from its words (core/taskloop.py, its calls traced).
+# Handler: capabilities/actions/routines.py.
+id: routine.run
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Run one of my approved routines in the browser, step by step as it was kept
+  mood: instruction
+  # Offered only when the words run a routine by name (routine_in_request).
+  needs: [name]
+  examples:
+    - run my usb hub search routine
+    - do the morning news routine
+    - start my job applications routine
+    - replay my weekly deals routine
+  triggers:
+    - regex: '(?i)^\s*(?:run|do|start|replay|play|go\s+through)\s+(?:my|the)\s+\S.{0,50}?\s+routine\s*[.!?]?\s*$'
+  anti_examples:
+    - what is a routine
+    - set up a morning routine for me
+    - my routine is boring
+    - run the tests
+
+input_schema:
+  type: object
+  required: [name]
+  properties:
+    name:
+      type: string
+      source: routine_in_request  # the routine's name, as said
+    browser:
+      type: string
+      enum: [default, chrome, edge, comet, brave, firefox, opera]
+      source: page_browser_in_request
+      default: default
+
+output_schema:
+  type: object
+  properties:
+    said: {type: string, display: paragraph}
+    steps: {type: array, display: hidden}
+    finished: {type: boolean, display: hidden}
+    question: {type: string, display: hidden}
+    stopped: {type: string, display: hidden}
+
+preconditions: []  # the plan says what is missing: an approved routine, the bridge
+
+side_effects: APP_STATE  # the browser's pages change; nothing on disk of the person's
+reversible: false        # vesper cannot take a click back: the gate says so
+confirmation: CONFIRM    # every run; a routine is never promoted to run unasked
+requires_network: true
+egress: vesper.capabilities.actions.routines:run_egress
+max_sensitivity: NORMAL  # a changed page may go to the online models to work out the rest
+
+# Not measured end to end: it needs the extension in the owner's browser. Built from measured
+# parts: a page read in 2 ms, a click or typing settling 250 ms, a page that loads after a step
+# up to 6-10 s; no model unless a page changed (then the task loop's, about 1.6 s a step).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 5000
+  latency_ms_p95: 60000
+  runs_local: true
+
+verifier:
+  - task_ran_as_reported
+
+smoke_test:
+  skip: it replays a routine in the owner's browser through the extension; tests cover it with a stand-in browser
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.routines:run
+  sandbox: false
+  timeout_s: 120

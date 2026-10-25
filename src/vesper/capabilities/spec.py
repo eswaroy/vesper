@@ -167,6 +167,8 @@ SCHEMA_SOURCES = frozenset(
         "page_site_in_request",  # "on amazon"
         "page_browser_in_request",  # "in chrome"
         "page_new_tab_in_request",  # "in a new tab"
+        "browser_task_in_request",  # browser.task: several steps in the browser (webtaskwords)
+        "routine_in_request",  # routine.run: a routine by name (core/routinewords.py)
         "browser_query_in_request",  # browser.search: words asked for in the browser or YouTube
         "search_engine_in_request",  # google unless the words say bing, duckduckgo or youtube
         "browser_in_request",  # "in chrome", "in edge"; else the owner's default browser
@@ -314,6 +316,8 @@ NEEDS_SOURCES = frozenset(
         "app_search_in_request",  # app.search: only an app's own search
         "system_control_in_request",  # system.control: a switch and what to do
         "page_step_in_request",  # browser.act: never "click X" without the page or browser said
+        "browser_task_in_request",  # browser.task: a site or the browser, and two steps or more
+        "routine_in_request",  # routine.run: "run my X routine" as the whole request
         "browser_query_in_request",  # browser.search: never "search the web for" (web.search)
         "page_in_request",  # browser.read_page: never "read page 3" or an address to fetch
         "page_summary_in_request",  # browser.summarize: never a file, an address or pasted text

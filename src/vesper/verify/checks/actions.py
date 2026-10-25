@@ -544,3 +544,22 @@ def page_step_took_effect(
     if kind in ("back", "forward") and (not now.get("url") or now["url"] == expect.get("from")):
         return CheckResult.failed(f"the tab did not go {kind}")
     return CheckResult.ok(f"{kind} done on {at or 'the page'}")
+
+
+@check("task_ran_as_reported")
+def task_ran_as_reported(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """browser.task (2026-10-24): every step taken is reported in words, and the task either
+    finished or says why it stopped (a question, a step handed over, a budget). Never
+    repairable: a step is not taken again."""
+    steps = result.get("steps")
+    if not isinstance(steps, list) or any(
+        not isinstance(s, Mapping) or not s.get("kind") or not s.get("did") for s in steps
+    ):
+        return CheckResult.failed("the steps taken are not all reported")
+    if result.get("finished"):
+        return CheckResult.ok(f"done in {len(steps)} step(s)")
+    if not (result.get("stopped") or result.get("question")):
+        return CheckResult.failed("the task stopped without saying why")
+    return CheckResult.ok(f"stopped after {len(steps)} step(s), and said why")

@@ -150,7 +150,14 @@ def split(text: str, model: Callable[[str], list[str] | None] | None = None) -> 
     """The tasks in a request, in the order to run them.
 
     ``model(text)`` returns ordered steps or None (no model, refused, or ungrounded); it is
-    asked only when the rules found ordering words they could not resolve."""
+    asked only when the rules found ordering words they could not resolve.
+
+    A task of several steps in the browser stays whole (2026-10-24, browser.task): split, "search
+    for a usb c hub" would lose the "amazon" it belongs to; the task loop takes its steps."""
+    from vesper.core import webtaskwords
+
+    if webtaskwords.browser_task(text) is not None:
+        return Split((" ".join(text.split()),), "single")
     steps = split_rules(text)
     if not steps:
         return Split((), "single")
