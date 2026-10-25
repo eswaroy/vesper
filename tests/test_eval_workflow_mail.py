@@ -139,7 +139,7 @@ def test_mail_trials_report_no_message_words_or_addresses(mail_run):
     text = json.dumps(report).lower()
     assert "@example.com" not in text and "atlas figures" not in text
     summary = report["workflows"]["F4"]
-    assert sum(summary["classes"].values()) == summary["trials"] == 6
+    assert sum(summary["classes"].values()) == summary["trials"] == 20
     assert set(summary["coverage"]["not_covered"]) == {"changed_attachment", "duplicate_send"}
 
 

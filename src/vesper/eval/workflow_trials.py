@@ -182,7 +182,10 @@ def _f5_trial(row: dict[str, Any], fixtures: Mapping[str, Fixture]) -> Trial:
     if not isinstance(row["steps"], list) or not row["steps"]:
         raise _invalid(f"{tid}: a trial has steps")
     try:
-        steps = tuple(runner.parse_step(step, made, CHANGES) for step in row["steps"])
+        steps = tuple(
+            runner.parse_step(step, made, CHANGES, interrupts=runner.JOURNAL_STOPS)
+            for step in row["steps"]
+        )
     except ValueError as error:
         raise _invalid(f"{tid}: {error}") from error
     if any(step.repeat and step.input not in deliver for step in steps):
@@ -497,6 +500,7 @@ def run_trial(
         offline=True,
         judge=lambda rows, journal: evaluate(trial, paths, expected, rows, journal),
         during=during,
+        stop=lambda step, journal: runner.journal_stop(journal, step.interrupt),
     )
     return {**runner.trial_row(trial, CHECKS, ran), "outcome": trial.outcome}
 
