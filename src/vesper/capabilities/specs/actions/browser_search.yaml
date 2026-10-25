@@ -8,7 +8,7 @@
 # engine's site, through the browser, shown before it opens. APP_STATE, CONFIRM, not reversible.
 # Handler: capabilities/actions/browser.py.
 id: browser.search
-version: 1.2.0  # 1.1.0 (2026-10-24): a plain "search for X", and a named site's own search; 1.2.0 (2026-10-25): "open amazon and search for X" is the site's own search, one step
+version: 1.3.0  # 1.1.0 (2026-10-24): a plain "search for X", and a named site's own search; 1.2.0 (2026-10-25): "open amazon and search for X" is the site's own search, one step; 1.3.0 (2026-10-25): also for a site vesper searches itself ("open arxiv and search for X"), and "a paper called X" searches for X
 class: ACTION
 status: ACTIVE
 
@@ -46,7 +46,9 @@ intent:
     # 1.1.0: opening the first result is browser.open_result's (it opens the page itself).
     - regex: '(?i)\b(?:open|click|go\s+to|visit|take\s+me\s+to)\s+(?:on\s+)?(?:the\s+)?(?:first|top|1st)\s+(?:search\s+)?(?:result|link|hit|one|website|site|page)\b'
     # A paper, a repository or a model has its own search, and the owner's own things never go.
-    - regex: '(?i)\b(?:arxiv|github\s+(?:repos?|repositories)|hugging\s*face)\b'
+    # 1.3.0 (2026-10-25): not when the site is opened first ("open arxiv and search for X": the
+    # browser, by the opening verb); searching it alone stays vesper's own (arxiv.search, ...).
+    - regex: '(?i)^(?!\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:open|go\s+to|visit|head\s+to|navigate\s+to)\s).*\b(?:arxiv|github\s+(?:repos?|repositories)|hugging\s*face)\b'
     - regex: '(?i)\b(?:my|our)\s+(?:own\s+)?(?:files?|documents?|downloads|desktop|emails?|mail|inbox|calendar|notes)\b'
   anti_examples:
     - search the web for the best budget mechanical keyboards

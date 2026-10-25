@@ -8,7 +8,7 @@
 # the egress gate at NORMAL inside every call; a step planned by the local model is never taken.
 # Handler: capabilities/actions/tasks.py.
 id: browser.task
-version: 1.0.0
+version: 1.0.1  # 1.0.1 (2026-10-25): a page no extension may read (the Chrome Web Store) never ends a task before it starts; the task begins in a tab of its own
 class: ACTION
 status: ACTIVE
 

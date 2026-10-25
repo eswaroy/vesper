@@ -5,6 +5,9 @@
 // is stored but whether "watch me" is recording, and nothing happens unless vesper asks.
 const HOST = "com.vesper.bridge";
 const RESTRICTED = /^(chrome|edge|comet|brave|about|devtools|chrome-extension|view-source):/;
+// https pages the browsers let no extension script either: their extension galleries (2026-10-25,
+// the owner's task stopped on the Chrome Web Store: "The extensions gallery cannot be scripted.").
+const GALLERIES = /^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore|microsoftedge\.microsoft\.com\/addons)(\/|$)/;
 let port = null;
 let retry = 1000;
 let recordingTab = null;
@@ -48,7 +51,7 @@ async function activeTab() {
 
 async function inPage(tabId, func, args) {
   const tab = await chrome.tabs.get(tabId);
-  if (!tab.url || RESTRICTED.test(tab.url)) {
+  if (!tab.url || RESTRICTED.test(tab.url) || GALLERIES.test(tab.url)) {
     throw new Error("the browser does not let extensions read this kind of page");
   }
   await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });

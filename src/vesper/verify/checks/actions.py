@@ -139,7 +139,12 @@ def opened_what_was_asked(
     checks what can be: the one thing reported opened is the file, folder or application
     that was asked for, it is still on the disk, and the rules that allowed it still hold.
     """
-    from vesper.capabilities.actions.apps import PlanError, plan_open
+    from vesper.capabilities.actions.apps import (
+        PlanError,
+        is_start_address,
+        listed_in_start,
+        plan_open,
+    )
 
     opened = result.get("opened")
     if not isinstance(opened, list) or len(opened) != 1:
@@ -148,7 +153,10 @@ def opened_what_was_asked(
     asked = str(params.get("path") or "")
     if asked and target != Path(asked):
         return CheckResult.failed(f"opened {target}, but {asked} was asked for")
-    if not target.exists():
+    if is_start_address(target):  # an app Start lists (2026-10-25): no file to look at
+        if not listed_in_start(target):
+            return CheckResult.failed(f"{opened[0].get('via') or target} is no longer in Start")
+    elif not target.exists():
         return CheckResult.failed(f"{target} is not there")
     try:
         plan_open(asked, str(params.get("application") or "none"))

@@ -6,7 +6,7 @@
 # 1.1.0 (2026-10-24, the task runner's stage 2): typing into a field the words put on a web page
 # ("on the page", "in chrome", "... box on amazon") is browser.act's, through the page itself.
 id: ui.type_text
-version: 1.1.0
+version: 1.1.1  # 1.1.1 (2026-10-25): a Store app's window is found by its own process or its title
 class: ACTION
 status: ACTIVE
 
