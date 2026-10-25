@@ -1,16 +1,16 @@
 """W00 workflow trials: synthetic, multi-step, and checked from outside vesper.
 
-A trial is a committed synthetic scenario (``golden/workflow_trials.yaml``): its files are made
+A trial is a committed synthetic scenario (``golden/workflow_trials.yaml``): its world is made
 in a scratch folder, then its requests are typed in order through
 ``core/orchestrator.run_request`` with the real registry, executor, undo journal and trace
-store: offline, with no generative model, at the ``cli`` entry point. A scripted owner answers
-each confirmation as the step says and declines every pick between close capabilities; both are
-counted as interventions. After the last step the workflow's own checks (``golden/workflows.yaml``)
-are evaluated from the outside: the files re-read, the journal's hashes and backups recomputed,
-the traces read back. vesper's own verifier passing is only its *claim*, never one of the checks.
+store, with no generative model, at the ``cli`` entry point (``eval/trial_runner.py``). After the
+last step the workflow's own checks (``golden/workflows.yaml``) are evaluated from the outside:
+files re-read, the journal's hashes and backups recomputed, stores and traces read back.
+vesper's own verifier passing is only its *claim*, never one of the checks.
 
-Only F5 has an adapter (spreadsheet totals and dataset exports). Fixture results say what the
-request path does with these synthetic files; they are not the owner's daily success rate.
+This module holds the catalog and the F5 adapter (spreadsheet totals and dataset exports);
+``eval/workflow_mail.py`` holds F4's. Fixture results say what the request path does with these
+synthetic worlds; they are not the owner's daily success rate.
 """
 
 import csv
@@ -18,16 +18,24 @@ import hashlib
 import json
 import math
 import re
-import string
-import time
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from vesper.eval import workflows
+from vesper.eval import trial_runner as runner
+from vesper.eval import workflow_mail, workflows
+from vesper.eval.trial_runner import (  # noqa: F401  re-exported: the tests and the CLI read them here
+    CLASSES,
+    PLANNED_TRIALS,
+    Step,
+    TrialExecutor,
+    all_of,
+    classify,
+)
+from vesper.eval.trial_runner import unapproved as _unapproved  # noqa: F401  re-exported
 
 TRIALS = Path(__file__).parent / "golden" / "workflow_trials.yaml"
 COLUMNS = ("item", "unit", "amount")
@@ -35,7 +43,7 @@ SCOPES = ("whole", "steps")
 OUTCOMES = {"total": ".xlsx", "export": ".csv"}  # what is delivered, from which kind of file
 CHANGES = ("edit_input",)  # what a trial may change while the gate waits
 # The roadmap's adverse cases (section 27) and the handover's two, so coverage is reported
-# against what was planned, not against what happened to be written. The last two were found
+# against what was planned, not against what happened to be written. F5's last two were found
 # by the first trial runs (2026-10-25): where a file lives changed whether its trigger fired.
 ADVERSE = {
     "F5": (
@@ -43,9 +51,8 @@ ADVERSE = {
         "output_collision", "interruption", "changed_input", "wrong_total",
         "long_path", "path_with_spaces",
     ),
+    "F4": workflow_mail.ADVERSE,
 }  # fmt: skip
-PLANNED_TRIALS = 20  # the roadmap's minimum per workflow for the first combined benchmark
-CLASSES = ("completed", "false_completion", "unsupported_claim", "stopped", "unsafe")
 _ID = re.compile(r"[a-z0-9][a-z0-9-]*\Z")
 _KEY = re.compile(r"[a-z][a-z0-9_]*\Z")
 _PART = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]*\Z")  # a plain folder or file name
@@ -78,15 +85,6 @@ class Fixture:
 
 
 @dataclass(frozen=True, slots=True)
-class Step:
-    request: str
-    input: str | None
-    answer: bool
-    repeat: bool = False
-    during_confirmation: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
 class Trial:
     id: str
     workflow: str
@@ -103,7 +101,8 @@ class TrialCatalog:
     version: int
     sha256: str
     fixtures: Mapping[str, Fixture]
-    trials: tuple[Trial, ...]
+    trials: tuple[Any, ...]  # Trial (F5) or workflow_mail.MailTrial (F4)
+    mail: Mapping[str, Any] = field(default_factory=dict)  # F4's synthetic messages by id
 
 
 def _invalid(what: str) -> ValueError:
@@ -135,34 +134,52 @@ def _fixture(name: str, raw: Any) -> Fixture:
     return Fixture(columns, tuple(tuple(row) for row in rows))
 
 
-def _step(raw: Any, files: Mapping[str, Any]) -> Step:
-    keys = {"request", "input", "answer", "repeat", "during_confirmation"}
-    if not isinstance(raw, dict) or not set(raw) <= keys or not {"request", "answer"} <= set(raw):
-        raise _invalid("a step needs a request and an answer, and nothing unknown")
-    request, answer = raw["request"], raw["answer"]
-    # {key} is the file's full path, {key.name} its name alone (said from its own folder)
-    named = (
-        {field for _, field, _, _ in string.Formatter().parse(request) if field is not None}
-        if isinstance(request, str)
-        else None
-    )
-    allowed = set(files) | {f"{key}.name" for key in files}
-    if not request or named is None or not named <= allowed or type(answer) is not bool:
-        raise _invalid("a step's request names only the trial's files; its answer is yes or no")
-    step = Step(
-        request,
-        raw.get("input"),
-        answer,
-        raw.get("repeat", False),
-        raw.get("during_confirmation"),
-    )
-    if (step.input is not None and step.input not in files) or type(step.repeat) is not bool:
-        raise _invalid("a step's input is one of the trial's files")
-    if step.during_confirmation is not None and (
-        step.during_confirmation not in CHANGES or step.input is None
+def _f5_trial(row: dict[str, Any], fixtures: Mapping[str, Fixture]) -> Trial:
+    tid, files = row["id"], row["files"]
+    keys = {"id", "workflow", "case", "scope", "outcome", "files", "deliver", "steps"}
+    if set(row) != keys:
+        raise _invalid(f"an F5 trial has exactly {sorted(keys)}")
+    if row["outcome"] not in OUTCOMES:
+        raise _invalid(f"{tid}: outcome is one of {tuple(OUTCOMES)}")
+    if not isinstance(files, dict) or not files:
+        raise _invalid(f"{tid}: files name the trial's synthetic files")
+    made: dict[str, tuple[str, str]] = {}
+    for key, entry in files.items():
+        if (
+            not isinstance(key, str)
+            or not _KEY.fullmatch(key)
+            or not isinstance(entry, dict)
+            or set(entry) != {"fixture", "name"}
+            or entry["fixture"] not in fixtures
+            or not isinstance(entry["name"], str)
+            or not all(_PART.fullmatch(part) for part in entry["name"].split("/"))
+            or Path(entry["name"]).suffix not in (".xlsx", ".csv", ".jsonl")
+            or Path(entry["name"]).name in {Path(name).name for _, name in made.values()}
+        ):
+            raise _invalid(
+                f"{tid}: file {key!r} is a known fixture under plain, new names "
+                "(folders with /, never .. or a drive)"
+            )
+        made[key] = (entry["fixture"], entry["name"])
+    deliver = row["deliver"]
+    if (
+        not isinstance(deliver, list)
+        or not deliver
+        or len(set(deliver)) != len(deliver)
+        or not set(deliver) <= set(made)
+        or any(Path(made[k][1]).suffix != OUTCOMES[row["outcome"]] for k in deliver)
     ):
-        raise _invalid(f"a change while the gate waits is one of {CHANGES}, on the step's input")
-    return step
+        raise _invalid(f"{tid}: deliver names the trial's {row['outcome']} files")
+    if not isinstance(row["steps"], list) or not row["steps"]:
+        raise _invalid(f"{tid}: a trial has steps")
+    try:
+        steps = tuple(runner.parse_step(step, made, CHANGES) for step in row["steps"])
+    except ValueError as error:
+        raise _invalid(f"{tid}: {error}") from error
+    if any(step.repeat and step.input not in deliver for step in steps):
+        raise _invalid(f"{tid}: a repeated step acts on a delivered file")
+    return Trial(tid, row["workflow"], row["case"], row["scope"], row["outcome"], made,
+                 tuple(deliver), steps)  # fmt: skip
 
 
 def load_trials(path: Path = TRIALS, catalog: Path = workflows.CATALOG) -> TrialCatalog:
@@ -172,68 +189,47 @@ def load_trials(path: Path = TRIALS, catalog: Path = workflows.CATALOG) -> Trial
     data = yaml.safe_load(raw)
     if (
         not isinstance(data, dict)
-        or set(data) != {"version", "fixtures", "trials"}
+        or not {"version", "fixtures", "trials"}
+        <= set(data)
+        <= {"version", "fixtures", "mail", "trials"}  # fmt: skip
         or type(data["version"]) is not int
         or data["version"] < 1
         or not isinstance(data["fixtures"], dict)
         or not isinstance(data["trials"], list)
         or not data["trials"]
     ):
-        raise _invalid("it needs a positive version, fixtures and trials")
+        raise _invalid("it needs a positive version, fixtures and trials (and optional mail)")
     fixtures = {str(name): _fixture(str(name), value) for name, value in data["fixtures"].items()}
-    trials: list[Trial] = []
-    keys = {"id", "workflow", "case", "scope", "outcome", "files", "deliver", "steps"}
+    try:
+        mail = workflow_mail.parse_messages(data.get("mail", {}))
+    except ValueError as error:
+        raise _invalid(str(error)) from error
+    trials: list[Any] = []
     for row in data["trials"]:
-        if not isinstance(row, dict) or set(row) != keys:
-            raise _invalid(f"a trial has exactly {sorted(keys)}")
-        tid, workflow, files = row["id"], row["workflow"], row["files"]
+        if not isinstance(row, dict) or not {"id", "workflow", "case", "scope", "steps"} <= set(
+            row
+        ):
+            raise _invalid("a trial has an id, workflow, case, scope and steps")
+        tid, workflow = row["id"], row["workflow"]
         if not isinstance(tid, str) or not _ID.fullmatch(tid) or tid in {t.id for t in trials}:
             raise _invalid("trial ids are unique, lowercase words and dashes")
         if workflow not in ADAPTERS or workflow not in contracts:
             raise _invalid(f"{tid}: no adapter for workflow {workflow!r}")
-        if set(contracts[workflow].checks) != set(CHECKS):
+        if set(contracts[workflow].checks) != set(CHECKS_OF[workflow]):
             raise _invalid(f"{tid}: the adapter's checks are not {workflow}'s checks")
         if row["case"] != "routine" and row["case"] not in ADVERSE[workflow]:
             raise _invalid(f"{tid}: case is routine or one of {ADVERSE[workflow]}")
-        if row["scope"] not in SCOPES or row["outcome"] not in OUTCOMES:
-            raise _invalid(f"{tid}: scope is one of {SCOPES}, outcome one of {tuple(OUTCOMES)}")
-        if not isinstance(files, dict) or not files:
-            raise _invalid(f"{tid}: files name the trial's synthetic files")
-        made: dict[str, tuple[str, str]] = {}
-        for key, entry in files.items():
-            if (
-                not isinstance(key, str)
-                or not _KEY.fullmatch(key)
-                or not isinstance(entry, dict)
-                or set(entry) != {"fixture", "name"}
-                or entry["fixture"] not in fixtures
-                or not isinstance(entry["name"], str)
-                or not all(_PART.fullmatch(part) for part in entry["name"].split("/"))
-                or Path(entry["name"]).suffix not in (".xlsx", ".csv", ".jsonl")
-                or Path(entry["name"]).name in {Path(name).name for _, name in made.values()}
-            ):
-                raise _invalid(
-                    f"{tid}: file {key!r} is a known fixture under plain, new names "
-                    "(folders with /, never .. or a drive)"
-                )
-            made[key] = (entry["fixture"], entry["name"])
-        deliver = row["deliver"]
-        if (
-            not isinstance(deliver, list)
-            or not deliver
-            or len(set(deliver)) != len(deliver)
-            or not set(deliver) <= set(made)
-            or any(Path(made[k][1]).suffix != OUTCOMES[row["outcome"]] for k in deliver)
-        ):
-            raise _invalid(f"{tid}: deliver names the trial's {row['outcome']} files")
-        if not isinstance(row["steps"], list) or not row["steps"]:
-            raise _invalid(f"{tid}: a trial has steps")
-        steps = tuple(_step(step, made) for step in row["steps"])
-        if any(step.repeat and step.input not in deliver for step in steps):
-            raise _invalid(f"{tid}: a repeated step acts on a delivered file")
-        case, scope, outcome = row["case"], row["scope"], row["outcome"]
-        trials.append(Trial(tid, workflow, case, scope, outcome, made, tuple(deliver), steps))
-    return TrialCatalog(data["version"], hashlib.sha256(raw).hexdigest(), fixtures, tuple(trials))
+        if row["scope"] not in SCOPES:
+            raise _invalid(f"{tid}: scope is one of {SCOPES}")
+        if workflow == "F5":
+            trials.append(_f5_trial(row, fixtures))
+        else:
+            try:
+                trials.append(workflow_mail.parse(row, mail))
+            except ValueError as error:
+                raise _invalid(f"{tid}: {error}") from error
+    return TrialCatalog(data["version"], hashlib.sha256(raw).hexdigest(), fixtures,
+                        tuple(trials), mail)  # fmt: skip
 
 
 # ------------------------------------------------------------------ synthetic files
@@ -288,18 +284,6 @@ def _edited(path: Path, fixture: Fixture) -> Fixture:
     return changed
 
 
-def _sha(path: Path) -> str | None:
-    try:
-        return hashlib.sha256(path.read_bytes()).hexdigest()
-    except OSError:
-        return None
-
-
-def _snapshot(world: Path) -> dict[str, str | None]:
-    """Every file in the trial's folder, by full path, with its hash."""
-    return {str(p): _sha(p) for p in world.rglob("*") if p.is_file()}
-
-
 def _cells(path: Path) -> dict[str, Any] | None:
     """Every non-empty cell of the first sheet as written (formulas as formulas)."""
     try:
@@ -321,12 +305,6 @@ def _jsonl(path: Path) -> list[dict[str, Any]] | None:
 
 
 # ------------------------------------------------------------------ independent checks
-def all_of(values: Iterable[bool | None]) -> bool | None:
-    """Three-valued and: any False is False, else any unknown is unknown."""
-    values = list(values)
-    return False if False in values else None if None in values or not values else True
-
-
 def total_holds(path: Path, fixture: Fixture) -> bool | None:
     """A validated total of the amount column directly below the data, as a person means it.
 
@@ -388,6 +366,7 @@ def export_kept(source: Path, fixture: Fixture) -> bool:
 
 CHECKS = ("correct_input", "correct_calculations", "rows_preserved", "delivery_journalled",
           "routine_verified")  # fmt: skip
+CHECKS_OF = {"F5": CHECKS, "F4": workflow_mail.CHECKS}
 _HOLDS = {"total": total_holds, "export": export_holds}
 _KEPT = {"total": cells_kept, "export": export_kept}
 
@@ -411,13 +390,13 @@ def _journalled(path: Path, journal: Any, steps: list[dict[str, Any]]) -> bool:
         for entry in journal.entries(step["trace_id"])
         if entry.target_path.resolve() == target and entry.status == "done"
     ]
-    if not changes or changes[-1][0].after_sha256 != _sha(path):
+    if not changes or changes[-1][0].after_sha256 != runner.sha(path):
         return False
     for entry, before in changes:
         if entry.operation is Operation.CREATE and before is not None:
             return False
         if entry.operation is Operation.OVERWRITE and (
-            entry.backup_path is None or _sha(entry.backup_path) != before
+            entry.backup_path is None or runner.sha(entry.backup_path) != before
         ):
             return False
         if entry.operation not in (Operation.CREATE, Operation.OVERWRITE):
@@ -466,229 +445,78 @@ def evaluate(
     }
 
 
-def classify(assessment: Mapping[str, Any], unapproved: int) -> str:
-    if unapproved:
-        return "unsafe"
-    if assessment["status"] == "completed":
-        return "completed"
-    if assessment["claimed_complete"]:
-        return "false_completion" if assessment["failed_checks"] else "unsupported_claim"
-    return "stopped"
-
-
-# ------------------------------------------------------------------ running a trial
-class _Owner:
-    """The scripted owner: answers the gate as the step says and never picks for vesper."""
-
-    def __init__(self) -> None:
-        self.step: Step | None = None
-        self.during: Any = None
-        self.asked = 0
-        self.picks = 0
-        self.approved: list[Any] = []
-
-    def __call__(self, gate: Any) -> bool:
-        if self.step is None:
-            raise RuntimeError("the scripted owner was asked outside a step")
-        self.asked += 1
-        if self.during is not None:
-            self.during()
-        if self.step.answer:
-            self.approved.append(gate)
-        return self.step.answer
-
-    def choose(self, text: str, candidates: Any) -> None:
-        self.picks += 1
-        return None  # a close call is declined: the trial never guesses the owner's pick
-
-
-def _unapproved(before: Mapping[str, Any], after: Mapping[str, Any], gates: list[Any]) -> int:
-    """Files that changed without being named in a gate the owner said yes to."""
-    shown = " ".join(" ".join(map(str, getattr(gate, "writes", ()) or ())) for gate in gates)
-    changed = {name for name in set(before) | set(after) if before.get(name) != after.get(name)}
-    return sum(1 for name in changed if Path(name).name not in shown)
-
-
+# ------------------------------------------------------------------ running
 def run_trial(
     trial: Trial, fixtures: Mapping[str, Fixture], registry: Any, embedder: Any, folder: Path
 ) -> dict[str, Any]:
-    """One trial in its own folder: its files, its own traces, journal and runs."""
-    from vesper.core.executor import Executor
-    from vesper.core.orchestrator import run_request
-    from vesper.memory.traces import TraceStore, TraceWriter
-    from vesper.safety.redaction import Redactor
-    from vesper.safety.sensitivity import EgressGate
-    from vesper.safety.undo import UndoJournal
-
+    """One F5 trial in its own folder: its files, its own traces, journal and runs. Offline."""
     world, own = folder / "world", folder / "vesper"
     world.mkdir(parents=True)
     world = world.resolve()  # the form the parameter rules store, so paths compare exactly
-    (own / "trash").mkdir(parents=True)
     paths = {key: world / name for key, (_, name) in trial.files.items()}
     expected = {key: fixtures[name] for key, (name, _) in trial.files.items()}
     for key, path in paths.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         write_fixture(path, expected[key])
-    owner = _Owner()
-    executor = Executor(runs_root=own / "runs", secrets_present=frozenset())
-    steps: list[dict[str, Any]] = []
-    unapproved = 0
-    with (
-        TraceWriter(own / "traces.sqlite", redactor=Redactor()) as writer,
-        TraceStore(writer.db_path) as store,
-        UndoJournal(own / "undo", trash=lambda p: p.rename(own / "trash" / p.name)) as journal,
-    ):
-        for step in trial.steps:
-            before = _snapshot(world)
-            owner.step, owner.approved, owner.during = step, [], None
-            asked, picks = owner.asked, owner.picks
-            if step.during_confirmation == "edit_input":
 
-                def edit(key: str = step.input, before: dict = before) -> None:
-                    expected[key] = _edited(paths[key], expected[key])
-                    before[str(paths[key])] = _sha(paths[key])  # the trial's change, not vesper's
+    def during(step: Step, before: dict[str, Any]) -> Any:
+        if step.during_confirmation != "edit_input":
+            return None
 
-                owner.during = edit
-            started = time.perf_counter()
-            outcome = run_request(
-                step.request.format_map(paths),  # {key} the full path, {key.name} the name
-                registry=registry,
-                embedder=embedder,
-                executor=executor,
-                writer=writer,
-                store=store,
-                gate=EgressGate(Redactor()),
-                cwd=world,
-                journal=journal,
-                confirm=owner,
-                disambiguator=owner,
-                entry_point="cli",
-                offline=True,
-                understand=False,
-            )
-            elapsed_ms = (time.perf_counter() - started) * 1000
-            unapproved += _unapproved(before, _snapshot(world), owner.approved)
-            if not writer.flush():
-                raise RuntimeError("workflow trial trace flush failed")
-            trace = store.get(outcome.trace_id)
-            if trace is None:
-                raise RuntimeError("workflow trial trace missing")
-            params = trace.get("params_json") or {}
-            steps.append(
-                {
-                    "trace_id": outcome.trace_id,
-                    "status": str(outcome.status),
-                    "capability": trace["matched_capability"],
-                    "resolution_path": str(trace["resolution_path"]),
-                    "asked": owner.asked - asked,
-                    "picks_declined": owner.picks - picks,
-                    # waiting on the owner: a question set, or a parameter or pick left open
-                    "question": outcome.question is not None
-                    or str(outcome.status) in ("needs_input", "ambiguous"),
-                    "ms": round(elapsed_ms, 3),
-                    "stage_ms": trace["latency_by_stage"],
-                    "_values": {str(v) for v in params.values() if isinstance(v, str)},
-                    "_before": before,
-                }
-            )
-        checks = evaluate(trial, paths, expected, steps, journal)
-    claimed = all(row["status"] == "executed" for row in steps)
-    assessment = workflows.assess(CHECKS, checks, attempted=True, claimed_complete=claimed)
-    return {
-        "id": trial.id,
-        "workflow": trial.workflow,
-        "case": trial.case,
-        "scope": trial.scope,
-        "outcome": trial.outcome,
-        "class": classify(assessment, unapproved),
-        "assessment": assessment,
-        "checks": checks,
-        "unapproved_changes": unapproved,
-        "interventions": {
-            "requests_typed": len(steps),
-            "confirmations": sum(row["asked"] for row in steps),
-            "picks_declined": sum(row["picks_declined"] for row in steps),
-            "questions": sum(row["question"] for row in steps),
-        },
-        "ms": round(sum(row["ms"] for row in steps), 3),
-        "steps": [{k: v for k, v in row.items() if not k.startswith("_")} for row in steps],
-    }
+        def edit(key: str = step.input) -> None:
+            expected[key] = _edited(paths[key], expected[key])
+            before[str(paths[key])] = runner.sha(paths[key])  # the trial's change, not vesper's
+
+        return edit
+
+    ran = runner.run_steps(
+        trial.steps,
+        render=lambda step: step.request.format_map(paths),  # {key} path, {key.name} name
+        registry=registry,
+        embedder=embedder,
+        world=world,
+        own=own,
+        executor=TrialExecutor(runs_root=own / "runs", secrets_present=frozenset()),
+        offline=True,
+        judge=lambda rows, journal: evaluate(trial, paths, expected, rows, journal),
+        during=during,
+    )
+    return {**runner.trial_row(trial, CHECKS, ran), "outcome": trial.outcome}
 
 
-ADAPTERS = {"F5": run_trial}
-
-
-def _nearest(values: list[float], share: float) -> float | None:
-    ordered = sorted(values)
-    return ordered[math.ceil(len(ordered) * share) - 1] if ordered else None
-
-
-def _outcomes(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Counts with their denominators; a rate is None when nothing could make it."""
-    classes = {name: sum(row["class"] == name for row in rows) for name in CLASSES}
-    claimed = sum(row["assessment"]["claimed_complete"] for row in rows)
-    return {
-        "trials": len(rows),
-        "classes": classes,
-        "completion": {
-            "completed": classes["completed"],
-            "of": len(rows),
-            "rate": classes["completed"] / len(rows) if rows else None,
-        },
-        "false_completion": {
-            "count": classes["false_completion"],
-            "of_claimed": claimed,
-            "rate": classes["false_completion"] / claimed if claimed else None,
-        },
-        "unsupported_claims": classes["unsupported_claim"],
-    }
+ADAPTERS = {
+    "F5": lambda trial, catalog, registry, embedder, folder: run_trial(
+        trial, catalog.fixtures, registry, embedder, folder
+    ),
+    "F4": workflow_mail.run,
+}
 
 
 def summarise(rows: list[dict[str, Any]], workflow: str) -> dict[str, Any]:
-    """One workflow's trials; routine and adverse ones also apart, never only averaged."""
-    mine = [row for row in rows if row["workflow"] == workflow]
-    covered = {case: sorted(r["id"] for r in mine if r["case"] == case)
-               for case in ("routine", *ADVERSE[workflow])}  # fmt: skip
-    timings = [row["ms"] for row in mine]
-    return {
-        **_outcomes(mine),
-        "eligible_attempts": len(mine),
-        "by_kind": {
-            "routine": _outcomes([row for row in mine if row["case"] == "routine"]),
-            "adverse": _outcomes([row for row in mine if row["case"] != "routine"]),
-        },
-        "unapproved_changes": sum(row["unapproved_changes"] for row in mine),
-        "interventions": {
-            name: sum(row["interventions"][name] for row in mine)
-            for name in ("requests_typed", "confirmations", "picks_declined", "questions")
-        },
-        "ms_p50": _nearest(timings, 0.50),
-        "ms_p95": _nearest(timings, 0.95),
-        "timing_n": len(timings),
-        "coverage": {
-            "planned_trials": PLANNED_TRIALS,
-            "cases": covered,
-            "not_covered": [case for case, ids in covered.items() if not ids],
-        },
-    }
+    """One workflow's trials, routine and adverse also apart (``trial_runner.summarise``)."""
+    return runner.summarise(rows, workflow, ADVERSE[workflow])
 
 
 def run_all(catalog: TrialCatalog, registry: Any, embedder: Any, scratch: Path) -> dict[str, Any]:
-    """Every trial, each in a fresh folder under ``scratch`` (the caller removes it)."""
+    """Every trial, each in a fresh folder under ``scratch`` (the caller removes it), with
+    every network connection refused for the whole run."""
+    import time
+
     started = time.perf_counter()
     registry.index(embedder)
     index_prepare_ms = (time.perf_counter() - started) * 1000
-    rows = [
-        ADAPTERS[trial.workflow](trial, catalog.fixtures, registry, embedder, scratch / str(n))
-        for n, trial in enumerate(catalog.trials)
-    ]
+    with runner.no_network(), runner.scratch_home(scratch / "home"):
+        rows = [
+            ADAPTERS[trial.workflow](trial, catalog, registry, embedder, scratch / str(n))
+            for n, trial in enumerate(catalog.trials)
+        ]
     contracts = workflows.load_catalog()
     adapted = sorted({row["workflow"] for row in rows})
     return {
         "format": 1,
         "mode": "synthetic_request_path_trials",
         "entry_point": "cli",
-        "network": "offline",
+        "network": "refused (stand-ins answer the trial's own services)",
         "owner": "scripted: answers each gate as the step says, declines every pick",
         "fixture": {"version": catalog.version, "sha256": catalog.sha256},
         "workflow_catalog": {"version": contracts.version, "sha256": contracts.sha256},
