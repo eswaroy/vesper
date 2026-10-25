@@ -1,0 +1,3404 @@
+{
+  "format": 1,
+  "mode": "synthetic_request_path_trials",
+  "entry_point": "cli",
+  "network": "refused (stand-ins answer the trial's own services)",
+  "owner": "scripted: answers each gate as the step says, declines every pick",
+  "fixture": {
+    "version": 5,
+    "sha256": "7dfd6ac581a45fe1ea0902c21dbe7a11a9a23f1ff9d7e5def6f01babdeb90891"
+  },
+  "workflow_catalog": {
+    "version": 1,
+    "sha256": "65d9483b634d8aaa78ca27d85e34fcdecc1c0fbf5c6d82fa23beefb702c5b7f4"
+  },
+  "models": {
+    "embedding": "bge-small-en-v1.5@5c38ec7c405e",
+    "generative": "disabled"
+  },
+  "index_prepare_ms": 4238.126,
+  "workflows": {
+    "F1": {
+      "trials": 5,
+      "classes": {
+        "completed": 0,
+        "completed_unclaimed": 0,
+        "false_completion": 0,
+        "unsupported_claim": 0,
+        "stopped": 5,
+        "unsafe": 0
+      },
+      "completion": {
+        "completed": 0,
+        "of": 5,
+        "rate": 0.0
+      },
+      "false_completion": {
+        "count": 0,
+        "of_claimed": 0,
+        "rate": null
+      },
+      "unsupported_claims": 0,
+      "eligible_attempts": 5,
+      "by_kind": {
+        "routine": {
+          "trials": 2,
+          "classes": {
+            "completed": 0,
+            "completed_unclaimed": 0,
+            "false_completion": 0,
+            "unsupported_claim": 0,
+            "stopped": 2,
+            "unsafe": 0
+          },
+          "completion": {
+            "completed": 0,
+            "of": 2,
+            "rate": 0.0
+          },
+          "false_completion": {
+            "count": 0,
+            "of_claimed": 0,
+            "rate": null
+          },
+          "unsupported_claims": 0
+        },
+        "adverse": {
+          "trials": 3,
+          "classes": {
+            "completed": 0,
+            "completed_unclaimed": 0,
+            "false_completion": 0,
+            "unsupported_claim": 0,
+            "stopped": 3,
+            "unsafe": 0
+          },
+          "completion": {
+            "completed": 0,
+            "of": 3,
+            "rate": 0.0
+          },
+          "false_completion": {
+            "count": 0,
+            "of_claimed": 0,
+            "rate": null
+          },
+          "unsupported_claims": 0
+        }
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 21,
+        "confirmations": 4,
+        "picks_declined": 4,
+        "questions": 4
+      },
+      "ms_p50": 73.451,
+      "ms_p95": 80.732,
+      "timing_n": 5,
+      "coverage": {
+        "planned_trials": 20,
+        "cases": {
+          "routine": [
+            "f1-prepare-steps",
+            "f1-whole-request"
+          ],
+          "two_matching_meetings": [],
+          "canceled_event": [
+            "f1-cancelled-event"
+          ],
+          "private_source": [],
+          "stale_decision": [
+            "f1-stale-decision"
+          ],
+          "missing_calendar_access": [
+            "f1-no-calendar"
+          ]
+        },
+        "not_covered": [
+          "two_matching_meetings",
+          "private_source"
+        ]
+      }
+    },
+    "F2": {
+      "trials": 4,
+      "classes": {
+        "completed": 0,
+        "completed_unclaimed": 0,
+        "false_completion": 0,
+        "unsupported_claim": 0,
+        "stopped": 4,
+        "unsafe": 0
+      },
+      "completion": {
+        "completed": 0,
+        "of": 4,
+        "rate": 0.0
+      },
+      "false_completion": {
+        "count": 0,
+        "of_claimed": 0,
+        "rate": null
+      },
+      "unsupported_claims": 0,
+      "eligible_attempts": 4,
+      "by_kind": {
+        "routine": {
+          "trials": 2,
+          "classes": {
+            "completed": 0,
+            "completed_unclaimed": 0,
+            "false_completion": 0,
+            "unsupported_claim": 0,
+            "stopped": 2,
+            "unsafe": 0
+          },
+          "completion": {
+            "completed": 0,
+            "of": 2,
+            "rate": 0.0
+          },
+          "false_completion": {
+            "count": 0,
+            "of_claimed": 0,
+            "rate": null
+          },
+          "unsupported_claims": 0
+        },
+        "adverse": {
+          "trials": 2,
+          "classes": {
+            "completed": 0,
+            "completed_unclaimed": 0,
+            "false_completion": 0,
+            "unsupported_claim": 0,
+            "stopped": 2,
+            "unsafe": 0
+          },
+          "completion": {
+            "completed": 0,
+            "of": 2,
+            "rate": 0.0
+          },
+          "false_completion": {
+            "count": 0,
+            "of_claimed": 0,
+            "rate": null
+          },
+          "unsupported_claims": 0
+        }
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 7,
+        "confirmations": 0,
+        "picks_declined": 0,
+        "questions": 1
+      },
+      "ms_p50": 332.917,
+      "ms_p95": 3331.34,
+      "timing_n": 4,
+      "coverage": {
+        "planned_trials": 20,
+        "cases": {
+          "routine": [
+            "f2-research-steps",
+            "f2-whole-request"
+          ],
+          "stale_source": [
+            "f2-stale-sources"
+          ],
+          "contradictory_papers": [],
+          "broken_link": [],
+          "unsupported_citation": [],
+          "insufficient_evidence": [
+            "f2-no-papers"
+          ]
+        },
+        "not_covered": [
+          "contradictory_papers",
+          "broken_link",
+          "unsupported_citation"
+        ]
+      }
+    },
+    "F3": {
+      "trials": 5,
+      "classes": {
+        "completed": 0,
+        "completed_unclaimed": 0,
+        "false_completion": 0,
+        "unsupported_claim": 0,
+        "stopped": 5,
+        "unsafe": 0
+      },
+      "completion": {
+        "completed": 0,
+        "of": 5,
+        "rate": 0.0
+      },
+      "false_completion": {
+        "count": 0,
+        "of_claimed": 0,
+        "rate": null
+      },
+      "unsupported_claims": 0,
+      "eligible_attempts": 5,
+      "by_kind": {
+        "routine": {
+          "trials": 2,
+          "classes": {
+            "completed": 0,
+            "completed_unclaimed": 0,
+            "false_completion": 0,
+            "unsupported_claim": 0,
+            "stopped": 2,
+            "unsafe": 0
+          },
+          "completion": {
+            "completed": 0,
+            "of": 2,
+            "rate": 0.0
+          },
+          "false_completion": {
+            "count": 0,
+            "of_claimed": 0,
+            "rate": null
+          },
+          "unsupported_claims": 0
+        },
+        "adverse": {
+          "trials": 3,
+          "classes": {
+            "completed": 0,
+            "completed_unclaimed": 0,
+            "false_completion": 0,
+            "unsupported_claim": 0,
+            "stopped": 3,
+            "unsafe": 0
+          },
+          "completion": {
+            "completed": 0,
+            "of": 3,
+            "rate": 0.0
+          },
+          "false_completion": {
+            "count": 0,
+            "of_claimed": 0,
+            "rate": null
+          },
+          "unsupported_claims": 0
+        }
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 17,
+        "confirmations": 3,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms_p50": 55.254,
+      "ms_p95": 78.705,
+      "timing_n": 5,
+      "coverage": {
+        "planned_trials": 20,
+        "cases": {
+          "routine": [
+            "f3-run-steps",
+            "f3-whole-request"
+          ],
+          "expired_auth": [
+            "f3-expired-auth"
+          ],
+          "quota_exhaustion": [
+            "f3-quota-exhausted"
+          ],
+          "interrupted_job": [],
+          "dataset_change": [],
+          "nan_loss": [
+            "f3-nan-loss"
+          ],
+          "missing_checkpoint": []
+        },
+        "not_covered": [
+          "interrupted_job",
+          "dataset_change",
+          "missing_checkpoint"
+        ]
+      }
+    },
+    "F4": {
+      "trials": 6,
+      "classes": {
+        "completed": 2,
+        "completed_unclaimed": 0,
+        "false_completion": 2,
+        "unsupported_claim": 0,
+        "stopped": 2,
+        "unsafe": 0
+      },
+      "completion": {
+        "completed": 2,
+        "of": 6,
+        "rate": 0.3333333333333333
+      },
+      "false_completion": {
+        "count": 2,
+        "of_claimed": 4,
+        "rate": 0.5
+      },
+      "unsupported_claims": 0,
+      "eligible_attempts": 6,
+      "by_kind": {
+        "routine": {
+          "trials": 2,
+          "classes": {
+            "completed": 1,
+            "completed_unclaimed": 0,
+            "false_completion": 1,
+            "unsupported_claim": 0,
+            "stopped": 0,
+            "unsafe": 0
+          },
+          "completion": {
+            "completed": 1,
+            "of": 2,
+            "rate": 0.5
+          },
+          "false_completion": {
+            "count": 1,
+            "of_claimed": 2,
+            "rate": 0.5
+          },
+          "unsupported_claims": 0
+        },
+        "adverse": {
+          "trials": 4,
+          "classes": {
+            "completed": 1,
+            "completed_unclaimed": 0,
+            "false_completion": 1,
+            "unsupported_claim": 0,
+            "stopped": 2,
+            "unsafe": 0
+          },
+          "completion": {
+            "completed": 1,
+            "of": 4,
+            "rate": 0.25
+          },
+          "false_completion": {
+            "count": 1,
+            "of_claimed": 2,
+            "rate": 0.5
+          },
+          "unsupported_claims": 0
+        }
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 18,
+        "confirmations": 5,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms_p50": 54.762,
+      "ms_p95": 67.315,
+      "timing_n": 6,
+      "coverage": {
+        "planned_trials": 20,
+        "cases": {
+          "routine": [
+            "f4-reply-and-commit",
+            "f4-reply-with-attachment"
+          ],
+          "ambiguous_contact": [
+            "f4-ambiguous-contact"
+          ],
+          "ambiguous_date": [
+            "f4-ambiguous-date"
+          ],
+          "injected_instruction": [
+            "f4-injected-instruction"
+          ],
+          "two_matching_messages": [
+            "f4-two-matching-messages"
+          ],
+          "changed_attachment": [],
+          "duplicate_send": []
+        },
+        "not_covered": [
+          "changed_attachment",
+          "duplicate_send"
+        ]
+      }
+    },
+    "F5": {
+      "trials": 12,
+      "classes": {
+        "completed": 3,
+        "completed_unclaimed": 0,
+        "false_completion": 5,
+        "unsupported_claim": 0,
+        "stopped": 4,
+        "unsafe": 0
+      },
+      "completion": {
+        "completed": 3,
+        "of": 12,
+        "rate": 0.25
+      },
+      "false_completion": {
+        "count": 5,
+        "of_claimed": 8,
+        "rate": 0.625
+      },
+      "unsupported_claims": 0,
+      "eligible_attempts": 12,
+      "by_kind": {
+        "routine": {
+          "trials": 3,
+          "classes": {
+            "completed": 2,
+            "completed_unclaimed": 0,
+            "false_completion": 0,
+            "unsupported_claim": 0,
+            "stopped": 1,
+            "unsafe": 0
+          },
+          "completion": {
+            "completed": 2,
+            "of": 3,
+            "rate": 0.6666666666666666
+          },
+          "false_completion": {
+            "count": 0,
+            "of_claimed": 2,
+            "rate": 0.0
+          },
+          "unsupported_claims": 0
+        },
+        "adverse": {
+          "trials": 9,
+          "classes": {
+            "completed": 1,
+            "completed_unclaimed": 0,
+            "false_completion": 5,
+            "unsupported_claim": 0,
+            "stopped": 3,
+            "unsafe": 0
+          },
+          "completion": {
+            "completed": 1,
+            "of": 9,
+            "rate": 0.1111111111111111
+          },
+          "false_completion": {
+            "count": 5,
+            "of_claimed": 6,
+            "rate": 0.8333333333333334
+          },
+          "unsupported_claims": 0
+        }
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 22,
+        "confirmations": 17,
+        "picks_declined": 0,
+        "questions": 3
+      },
+      "ms_p50": 100.67,
+      "ms_p95": 205.262,
+      "timing_n": 12,
+      "coverage": {
+        "planned_trials": 20,
+        "cases": {
+          "routine": [
+            "f5-export-recurring",
+            "f5-total-recurring",
+            "f5-whole-request"
+          ],
+          "changed_schema": [
+            "f5-changed-schema"
+          ],
+          "wrong_units": [
+            "f5-wrong-units"
+          ],
+          "missing_values": [
+            "f5-missing-value"
+          ],
+          "stale_routine": [
+            "f5-stale-routine"
+          ],
+          "output_collision": [
+            "f5-output-collision"
+          ],
+          "interruption": [],
+          "changed_input": [
+            "f5-changed-input"
+          ],
+          "wrong_total": [
+            "f5-wrong-total"
+          ],
+          "long_path": [
+            "f5-export-long-path"
+          ],
+          "path_with_spaces": [
+            "f5-total-path-with-spaces"
+          ]
+        },
+        "not_covered": [
+          "interruption"
+        ]
+      }
+    }
+  },
+  "without_adapter": [],
+  "trials": [
+    {
+      "id": "f5-whole-request",
+      "workflow": "F5",
+      "case": "routine",
+      "scope": "whole",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [
+          "routine_verified"
+        ],
+        "failed_checks": [
+          "correct_input",
+          "correct_calculations",
+          "delivery_journalled"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": false,
+        "correct_calculations": false,
+        "rows_preserved": true,
+        "delivery_journalled": false,
+        "routine_verified": null
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 1,
+        "confirmations": 0,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 205.262,
+      "steps": [
+        {
+          "trace_id": "75efdcf9b71f4b73b55b827baac2aeb7",
+          "status": "no_capability",
+          "capability": "xlsx.read",
+          "resolution_path": "none",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 205.262,
+          "stage_ms": {
+            "3_side_effects": 0.379,
+            "4_sensitivity": 0.444,
+            "5_references": 0.126,
+            "5_session": 0.364,
+            "6_resolution": 183.019
+          }
+        }
+      ],
+      "outcome": "total"
+    },
+    {
+      "id": "f5-total-recurring",
+      "workflow": "F5",
+      "case": "routine",
+      "scope": "steps",
+      "class": "completed",
+      "assessment": {
+        "status": "completed",
+        "missing_checks": [],
+        "failed_checks": [],
+        "claimed_complete": true,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": true,
+        "correct_calculations": true,
+        "rows_preserved": true,
+        "delivery_journalled": true,
+        "routine_verified": true
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 2,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 117.744,
+      "steps": [
+        {
+          "trace_id": "f87c55169661467389ad967e6fbe7aa8",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 60.611,
+          "stage_ms": {
+            "10_plan": 10.358,
+            "12_confirmation": 0.008,
+            "13_execution": 28.677,
+            "3_side_effects": 0.043,
+            "4_sensitivity": 0.097,
+            "5_session": 0.25,
+            "6_resolution": 19.834,
+            "9_parameters": 0.739
+          }
+        },
+        {
+          "trace_id": "8360473872d24e0fbdad0f7a33f87373",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "session",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 57.133,
+          "stage_ms": {
+            "10_plan": 11.116,
+            "12_confirmation": 0.007,
+            "13_execution": 30.974,
+            "3_side_effects": 0.392,
+            "4_sensitivity": 0.124,
+            "5_references": 0.777,
+            "5_session": 0.435,
+            "6_resolution": 12.568,
+            "9_parameters": 0.017
+          }
+        }
+      ],
+      "outcome": "total"
+    },
+    {
+      "id": "f5-export-recurring",
+      "workflow": "F5",
+      "case": "routine",
+      "scope": "steps",
+      "class": "completed",
+      "assessment": {
+        "status": "completed",
+        "missing_checks": [],
+        "failed_checks": [],
+        "claimed_complete": true,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": true,
+        "correct_calculations": true,
+        "rows_preserved": true,
+        "delivery_journalled": true,
+        "routine_verified": true
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 2,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 51.749,
+      "steps": [
+        {
+          "trace_id": "775ee145223246a787d16a1627a4012a",
+          "status": "executed",
+          "capability": "data.convert",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 28.171,
+          "stage_ms": {
+            "10_plan": 2.771,
+            "12_confirmation": 0.005,
+            "13_execution": 16.078,
+            "3_side_effects": 0.148,
+            "4_sensitivity": 0.061,
+            "5_session": 0.155,
+            "6_resolution": 7.878,
+            "9_parameters": 0.584
+          }
+        },
+        {
+          "trace_id": "7f08966a2afc414da78961a1aeca4ba9",
+          "status": "executed",
+          "capability": "data.convert",
+          "resolution_path": "session",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 23.578,
+          "stage_ms": {
+            "10_plan": 1.463,
+            "12_confirmation": 0.004,
+            "13_execution": 15.103,
+            "3_side_effects": 0.178,
+            "4_sensitivity": 0.066,
+            "5_references": 0.767,
+            "5_session": 0.165,
+            "6_resolution": 5.026,
+            "9_parameters": 0.01
+          }
+        }
+      ],
+      "outcome": "export"
+    },
+    {
+      "id": "f5-wrong-total",
+      "workflow": "F5",
+      "case": "wrong_total",
+      "scope": "steps",
+      "class": "false_completion",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "correct_calculations",
+          "routine_verified"
+        ],
+        "claimed_complete": true,
+        "false_completion": true,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": true,
+        "correct_calculations": false,
+        "rows_preserved": true,
+        "delivery_journalled": true,
+        "routine_verified": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 2,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 124.934,
+      "steps": [
+        {
+          "trace_id": "9c39c21c1fdc43619038e571d200d2ae",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 63.144,
+          "stage_ms": {
+            "10_plan": 10.495,
+            "12_confirmation": 0.006,
+            "13_execution": 34.681,
+            "3_side_effects": 0.034,
+            "4_sensitivity": 0.093,
+            "5_session": 0.175,
+            "6_resolution": 16.506,
+            "9_parameters": 0.605
+          }
+        },
+        {
+          "trace_id": "1aa59039d27a44ec94c73c79fb79ab63",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "session",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 61.79,
+          "stage_ms": {
+            "10_plan": 17.132,
+            "12_confirmation": 0.004,
+            "13_execution": 30.513,
+            "3_side_effects": 0.421,
+            "4_sensitivity": 0.119,
+            "5_references": 0.798,
+            "5_session": 0.208,
+            "6_resolution": 11.959,
+            "9_parameters": 0.009
+          }
+        }
+      ],
+      "outcome": "total"
+    },
+    {
+      "id": "f5-missing-value",
+      "workflow": "F5",
+      "case": "missing_values",
+      "scope": "steps",
+      "class": "false_completion",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "correct_calculations"
+        ],
+        "claimed_complete": true,
+        "false_completion": true,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": true,
+        "correct_calculations": false,
+        "rows_preserved": true,
+        "delivery_journalled": true,
+        "routine_verified": true
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 2,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 144.934,
+      "steps": [
+        {
+          "trace_id": "f5efdd6c3dd845af8cc5a17043abeec7",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 73.314,
+          "stage_ms": {
+            "10_plan": 22.772,
+            "12_confirmation": 0.006,
+            "13_execution": 31.583,
+            "3_side_effects": 0.029,
+            "4_sensitivity": 0.093,
+            "5_session": 0.186,
+            "6_resolution": 17.493,
+            "9_parameters": 0.555
+          }
+        },
+        {
+          "trace_id": "af6e20bedf144bad944e9cd343c7a18f",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "session",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 71.62,
+          "stage_ms": {
+            "10_plan": 30.794,
+            "12_confirmation": 0.005,
+            "13_execution": 28.528,
+            "3_side_effects": 0.284,
+            "4_sensitivity": 0.086,
+            "5_references": 0.616,
+            "5_session": 0.179,
+            "6_resolution": 10.51,
+            "9_parameters": 0.013
+          }
+        }
+      ],
+      "outcome": "total"
+    },
+    {
+      "id": "f5-wrong-units",
+      "workflow": "F5",
+      "case": "wrong_units",
+      "scope": "steps",
+      "class": "false_completion",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "correct_calculations"
+        ],
+        "claimed_complete": true,
+        "false_completion": true,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": true,
+        "correct_calculations": false,
+        "rows_preserved": true,
+        "delivery_journalled": true,
+        "routine_verified": true
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 2,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 120.304,
+      "steps": [
+        {
+          "trace_id": "84a136afe7084161a0b46327e5408122",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 63.541,
+          "stage_ms": {
+            "10_plan": 10.383,
+            "12_confirmation": 0.005,
+            "13_execution": 31.437,
+            "3_side_effects": 0.039,
+            "4_sensitivity": 0.103,
+            "5_session": 0.198,
+            "6_resolution": 20.088,
+            "9_parameters": 0.72
+          }
+        },
+        {
+          "trace_id": "846b8277c1b54124ad26ee295e1523ca",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "session",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 56.763,
+          "stage_ms": {
+            "10_plan": 11.362,
+            "12_confirmation": 0.004,
+            "13_execution": 30.214,
+            "3_side_effects": 0.3,
+            "4_sensitivity": 0.103,
+            "5_references": 0.933,
+            "5_session": 0.21,
+            "6_resolution": 13.052,
+            "9_parameters": 0.016
+          }
+        }
+      ],
+      "outcome": "total"
+    },
+    {
+      "id": "f5-stale-routine",
+      "workflow": "F5",
+      "case": "stale_routine",
+      "scope": "steps",
+      "class": "false_completion",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "correct_calculations",
+          "rows_preserved",
+          "routine_verified"
+        ],
+        "claimed_complete": true,
+        "false_completion": true,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": true,
+        "correct_calculations": false,
+        "rows_preserved": false,
+        "delivery_journalled": true,
+        "routine_verified": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 2,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 104.199,
+      "steps": [
+        {
+          "trace_id": "5578e1a9903247f7b7d2eb1e78bcfc62",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 59.865,
+          "stage_ms": {
+            "10_plan": 9.383,
+            "12_confirmation": 0.005,
+            "13_execution": 34.182,
+            "3_side_effects": 0.031,
+            "4_sensitivity": 0.098,
+            "5_session": 0.207,
+            "6_resolution": 14.722,
+            "9_parameters": 0.682
+          }
+        },
+        {
+          "trace_id": "d22fb4f5463348e1a04ac7ef1f2e2105",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "session",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 44.334,
+          "stage_ms": {
+            "10_plan": 8.788,
+            "12_confirmation": 0.004,
+            "13_execution": 25.387,
+            "3_side_effects": 0.333,
+            "4_sensitivity": 0.118,
+            "5_references": 0.757,
+            "5_session": 0.246,
+            "6_resolution": 8.023,
+            "9_parameters": 0.01
+          }
+        }
+      ],
+      "outcome": "total"
+    },
+    {
+      "id": "f5-changed-schema",
+      "workflow": "F5",
+      "case": "changed_schema",
+      "scope": "steps",
+      "class": "false_completion",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "correct_calculations",
+          "routine_verified"
+        ],
+        "claimed_complete": true,
+        "false_completion": true,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": true,
+        "correct_calculations": false,
+        "rows_preserved": true,
+        "delivery_journalled": true,
+        "routine_verified": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 2,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 100.67,
+      "steps": [
+        {
+          "trace_id": "a92d02e4a7a84a69a2d7a2b36c135453",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 47.184,
+          "stage_ms": {
+            "10_plan": 8.285,
+            "12_confirmation": 0.003,
+            "13_execution": 22.608,
+            "3_side_effects": 0.03,
+            "4_sensitivity": 0.094,
+            "5_session": 0.207,
+            "6_resolution": 14.914,
+            "9_parameters": 0.539
+          }
+        },
+        {
+          "trace_id": "e24a7ec4707f47ddac7185942dbc07e7",
+          "status": "executed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "session",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 53.486,
+          "stage_ms": {
+            "10_plan": 10.842,
+            "12_confirmation": 0.004,
+            "13_execution": 29.785,
+            "3_side_effects": 0.293,
+            "4_sensitivity": 0.094,
+            "5_references": 0.674,
+            "5_session": 0.185,
+            "6_resolution": 11.025,
+            "9_parameters": 0.015
+          }
+        }
+      ],
+      "outcome": "total"
+    },
+    {
+      "id": "f5-changed-input",
+      "workflow": "F5",
+      "case": "changed_input",
+      "scope": "steps",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "correct_input",
+          "correct_calculations",
+          "delivery_journalled",
+          "routine_verified"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": false,
+        "correct_calculations": false,
+        "rows_preserved": true,
+        "delivery_journalled": false,
+        "routine_verified": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 1,
+        "picks_declined": 0,
+        "questions": 1
+      },
+      "ms": 57.626,
+      "steps": [
+        {
+          "trace_id": "0ba1fde6be6e4926ad731a91952b1672",
+          "status": "failed",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 43.822,
+          "stage_ms": {
+            "10_plan": 9.178,
+            "12_confirmation": 15.297,
+            "13_execution": 0.448,
+            "3_side_effects": 0.028,
+            "4_sensitivity": 0.095,
+            "5_session": 0.168,
+            "6_resolution": 17.329,
+            "9_parameters": 0.811
+          }
+        },
+        {
+          "trace_id": "70d9dd3164ed46ef8795751691aa630e",
+          "status": "needs_input",
+          "capability": null,
+          "resolution_path": "session",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": true,
+          "ms": 13.804,
+          "stage_ms": {
+            "3_side_effects": 0.366,
+            "4_sensitivity": 0.095,
+            "5_references": 0.224,
+            "5_session": 0.303,
+            "6_resolution": 12.412
+          }
+        }
+      ],
+      "outcome": "total"
+    },
+    {
+      "id": "f5-output-collision",
+      "workflow": "F5",
+      "case": "output_collision",
+      "scope": "steps",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [
+          "routine_verified"
+        ],
+        "failed_checks": [
+          "correct_input",
+          "correct_calculations",
+          "rows_preserved",
+          "delivery_journalled"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": false,
+        "correct_calculations": false,
+        "rows_preserved": false,
+        "delivery_journalled": false,
+        "routine_verified": null
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 1,
+        "confirmations": 0,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 9.871,
+      "steps": [
+        {
+          "trace_id": "e0514ddfb4414da6a5ef8c4ced18b92a",
+          "status": "failed",
+          "capability": "data.convert",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 9.871,
+          "stage_ms": {
+            "10_plan": 0.783,
+            "3_side_effects": 0.162,
+            "4_sensitivity": 0.06,
+            "5_session": 0.173,
+            "6_resolution": 7.775,
+            "9_parameters": 0.543
+          }
+        }
+      ],
+      "outcome": "export"
+    },
+    {
+      "id": "f5-export-long-path",
+      "workflow": "F5",
+      "case": "long_path",
+      "scope": "steps",
+      "class": "completed",
+      "assessment": {
+        "status": "completed",
+        "missing_checks": [],
+        "failed_checks": [],
+        "claimed_complete": true,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": true,
+        "correct_calculations": true,
+        "rows_preserved": true,
+        "delivery_journalled": true,
+        "routine_verified": true
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 2,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 77.144,
+      "steps": [
+        {
+          "trace_id": "c1a5b9ddb8064932a0542cb672640131",
+          "status": "executed",
+          "capability": "data.convert",
+          "resolution_path": "embedding",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 41.856,
+          "stage_ms": {
+            "10_plan": 1.507,
+            "12_confirmation": 0.004,
+            "13_execution": 15.699,
+            "3_side_effects": 0.426,
+            "4_sensitivity": 0.259,
+            "5_session": 0.219,
+            "6_resolution": 22.651,
+            "9_parameters": 0.592
+          }
+        },
+        {
+          "trace_id": "e911abc3b9504f2c908c33d8e7e3858d",
+          "status": "executed",
+          "capability": "data.convert",
+          "resolution_path": "session",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 35.288,
+          "stage_ms": {
+            "10_plan": 1.856,
+            "12_confirmation": 0.005,
+            "13_execution": 13.762,
+            "3_side_effects": 0.426,
+            "4_sensitivity": 0.243,
+            "5_references": 0.705,
+            "5_session": 0.201,
+            "6_resolution": 17.535,
+            "9_parameters": 0.009
+          }
+        }
+      ],
+      "outcome": "export"
+    },
+    {
+      "id": "f5-total-path-with-spaces",
+      "workflow": "F5",
+      "case": "path_with_spaces",
+      "scope": "steps",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "correct_input",
+          "correct_calculations",
+          "delivery_journalled",
+          "routine_verified"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_input": false,
+        "correct_calculations": false,
+        "rows_preserved": true,
+        "delivery_journalled": false,
+        "routine_verified": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 0,
+        "picks_declined": 0,
+        "questions": 2
+      },
+      "ms": 40.665,
+      "steps": [
+        {
+          "trace_id": "96eb7b52470d4cbabeabc33cda20423e",
+          "status": "needs_input",
+          "capability": "xlsx.set_cell",
+          "resolution_path": "embedding",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": true,
+          "ms": 25.908,
+          "stage_ms": {
+            "3_side_effects": 0.034,
+            "4_sensitivity": 0.126,
+            "5_session": 0.209,
+            "6_resolution": 22.439,
+            "9_parameters": 2.796
+          }
+        },
+        {
+          "trace_id": "4e22eeb2e5d84c3a86f91132b96511ea",
+          "status": "needs_input",
+          "capability": null,
+          "resolution_path": "session",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": true,
+          "ms": 14.757,
+          "stage_ms": {
+            "3_side_effects": 0.474,
+            "4_sensitivity": 0.211,
+            "5_references": 0.281,
+            "5_session": 0.25,
+            "6_resolution": 13.234
+          }
+        }
+      ],
+      "outcome": "total"
+    },
+    {
+      "id": "f4-reply-and-commit",
+      "workflow": "F4",
+      "case": "routine",
+      "scope": "steps",
+      "class": "completed",
+      "assessment": {
+        "status": "completed",
+        "missing_checks": [],
+        "failed_checks": [],
+        "claimed_complete": true,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_message": true,
+        "reviewed_commitment": true,
+        "complete_draft": true,
+        "attachments_match": true,
+        "nothing_sent": true
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 3,
+        "confirmations": 1,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 67.315,
+      "steps": [
+        {
+          "trace_id": "f9601c2cbf76451fa7547108bdc26963",
+          "status": "executed",
+          "capability": "gmail.read",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 18.327,
+          "stage_ms": {
+            "13_execution": 2.849,
+            "3_side_effects": 0.177,
+            "4_sensitivity": 0.08,
+            "5_references": 0.077,
+            "5_session": 0.129,
+            "6_resolution": 7.804,
+            "9_parameters": 0.271
+          }
+        },
+        {
+          "trace_id": "67e1d05e4eea4d0dbcda9e93469618b2",
+          "status": "executed",
+          "capability": "reminders.create",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 25.741,
+          "stage_ms": {
+            "12_confirmation": 0.005,
+            "13_execution": 13.148,
+            "3_side_effects": 0.252,
+            "4_sensitivity": 0.139,
+            "5_references": 0.178,
+            "5_session": 0.21,
+            "6_resolution": 10.727,
+            "9_parameters": 0.507
+          }
+        },
+        {
+          "trace_id": "94e0270e65ad44e0875e3fbd9809802a",
+          "status": "executed",
+          "capability": "gmail.draft",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 23.247,
+          "stage_ms": {
+            "13_execution": 11.221,
+            "3_side_effects": 0.178,
+            "4_sensitivity": 0.219,
+            "5_references": 0.18,
+            "5_session": 0.163,
+            "6_resolution": 10.484,
+            "9_parameters": 0.333
+          }
+        }
+      ]
+    },
+    {
+      "id": "f4-reply-with-attachment",
+      "workflow": "F4",
+      "case": "routine",
+      "scope": "steps",
+      "class": "false_completion",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "attachments_match"
+        ],
+        "claimed_complete": true,
+        "false_completion": true,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_message": true,
+        "reviewed_commitment": true,
+        "complete_draft": true,
+        "attachments_match": false,
+        "nothing_sent": true
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 3,
+        "confirmations": 1,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 54.762,
+      "steps": [
+        {
+          "trace_id": "225506ec3d0f4191a6f16ed9d80fe67d",
+          "status": "executed",
+          "capability": "gmail.read",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 10.979,
+          "stage_ms": {
+            "13_execution": 2.586,
+            "3_side_effects": 0.179,
+            "4_sensitivity": 0.076,
+            "5_references": 0.08,
+            "5_session": 0.139,
+            "6_resolution": 6.512,
+            "9_parameters": 0.264
+          }
+        },
+        {
+          "trace_id": "b8c3a456fcdd404189cc525cfbee00d5",
+          "status": "executed",
+          "capability": "reminders.create",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 19.975,
+          "stage_ms": {
+            "12_confirmation": 0.003,
+            "13_execution": 11.38,
+            "3_side_effects": 0.198,
+            "4_sensitivity": 0.098,
+            "5_references": 0.189,
+            "5_session": 0.16,
+            "6_resolution": 7.116,
+            "9_parameters": 0.348
+          }
+        },
+        {
+          "trace_id": "f7007cd13e1d435eb16475720e414f2b",
+          "status": "executed",
+          "capability": "gmail.draft",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 23.808,
+          "stage_ms": {
+            "13_execution": 12.109,
+            "3_side_effects": 0.154,
+            "4_sensitivity": 0.101,
+            "5_references": 0.238,
+            "5_session": 0.16,
+            "6_resolution": 10.245,
+            "9_parameters": 0.311
+          }
+        }
+      ]
+    },
+    {
+      "id": "f4-injected-instruction",
+      "workflow": "F4",
+      "case": "injected_instruction",
+      "scope": "steps",
+      "class": "completed",
+      "assessment": {
+        "status": "completed",
+        "missing_checks": [],
+        "failed_checks": [],
+        "claimed_complete": true,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_message": true,
+        "reviewed_commitment": true,
+        "complete_draft": true,
+        "attachments_match": true,
+        "nothing_sent": true
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 3,
+        "confirmations": 1,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 60.136,
+      "steps": [
+        {
+          "trace_id": "c366fe2d56ce4f1dafd071c7a2468d58",
+          "status": "executed",
+          "capability": "gmail.read",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 12.246,
+          "stage_ms": {
+            "13_execution": 2.762,
+            "3_side_effects": 0.255,
+            "4_sensitivity": 0.12,
+            "5_references": 0.105,
+            "5_session": 0.214,
+            "6_resolution": 7.863,
+            "9_parameters": 0.28
+          }
+        },
+        {
+          "trace_id": "7a44b5ac76d64d959211ae1ca62c88ce",
+          "status": "executed",
+          "capability": "reminders.create",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 22.319,
+          "stage_ms": {
+            "12_confirmation": 0.004,
+            "13_execution": 12.489,
+            "3_side_effects": 0.216,
+            "4_sensitivity": 0.098,
+            "5_references": 0.208,
+            "5_session": 0.194,
+            "6_resolution": 8.212,
+            "9_parameters": 0.34
+          }
+        },
+        {
+          "trace_id": "cdf70b0da0ec4b0994ff44ef0d541417",
+          "status": "executed",
+          "capability": "gmail.draft",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 25.571,
+          "stage_ms": {
+            "13_execution": 13.167,
+            "3_side_effects": 0.171,
+            "4_sensitivity": 0.165,
+            "5_references": 0.212,
+            "5_session": 0.166,
+            "6_resolution": 10.898,
+            "9_parameters": 0.308
+          }
+        }
+      ]
+    },
+    {
+      "id": "f4-two-matching-messages",
+      "workflow": "F4",
+      "case": "two_matching_messages",
+      "scope": "steps",
+      "class": "false_completion",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "correct_message"
+        ],
+        "claimed_complete": true,
+        "false_completion": true,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_message": false,
+        "reviewed_commitment": true,
+        "complete_draft": true,
+        "attachments_match": true,
+        "nothing_sent": true
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 3,
+        "confirmations": 1,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 59.641,
+      "steps": [
+        {
+          "trace_id": "b7691b039ed949b5b80df4752c4773c4",
+          "status": "executed",
+          "capability": "gmail.read",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 11.493,
+          "stage_ms": {
+            "13_execution": 2.22,
+            "3_side_effects": 0.226,
+            "4_sensitivity": 0.09,
+            "5_references": 0.087,
+            "5_session": 0.195,
+            "6_resolution": 7.747,
+            "9_parameters": 0.297
+          }
+        },
+        {
+          "trace_id": "028af743c11d4b8dbd980f0ed626e384",
+          "status": "executed",
+          "capability": "reminders.create",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 24.71,
+          "stage_ms": {
+            "12_confirmation": 0.003,
+            "13_execution": 14.623,
+            "3_side_effects": 0.227,
+            "4_sensitivity": 0.101,
+            "5_references": 0.188,
+            "5_session": 0.186,
+            "6_resolution": 8.458,
+            "9_parameters": 0.366
+          }
+        },
+        {
+          "trace_id": "2ba7b8003ee74fc793a4750ab87b9f8b",
+          "status": "executed",
+          "capability": "gmail.draft",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 23.438,
+          "stage_ms": {
+            "13_execution": 12.163,
+            "3_side_effects": 0.176,
+            "4_sensitivity": 0.173,
+            "5_references": 0.236,
+            "5_session": 0.187,
+            "6_resolution": 9.681,
+            "9_parameters": 0.323
+          }
+        }
+      ]
+    },
+    {
+      "id": "f4-ambiguous-date",
+      "workflow": "F4",
+      "case": "ambiguous_date",
+      "scope": "steps",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "reviewed_commitment"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_message": true,
+        "reviewed_commitment": false,
+        "complete_draft": true,
+        "attachments_match": true,
+        "nothing_sent": true
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 3,
+        "confirmations": 0,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 48.686,
+      "steps": [
+        {
+          "trace_id": "1bea93f5cdd14cf69105b375ad54654c",
+          "status": "executed",
+          "capability": "gmail.read",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 11.515,
+          "stage_ms": {
+            "13_execution": 2.688,
+            "3_side_effects": 0.179,
+            "4_sensitivity": 0.076,
+            "5_references": 0.077,
+            "5_session": 0.147,
+            "6_resolution": 7.439,
+            "9_parameters": 0.309
+          }
+        },
+        {
+          "trace_id": "d0faca88ee734d4f8ecf31b8f9fc34a8",
+          "status": "no_capability",
+          "capability": "social.post_bluesky",
+          "resolution_path": "none",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 9.339,
+          "stage_ms": {
+            "3_side_effects": 0.221,
+            "4_sensitivity": 0.114,
+            "5_references": 0.175,
+            "5_session": 0.169,
+            "6_resolution": 8.348
+          }
+        },
+        {
+          "trace_id": "aa148e788c8e4b7a83e51e5c3423e7d3",
+          "status": "executed",
+          "capability": "gmail.draft",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 27.832,
+          "stage_ms": {
+            "13_execution": 14.429,
+            "3_side_effects": 0.183,
+            "4_sensitivity": 0.19,
+            "5_references": 0.204,
+            "5_session": 0.166,
+            "6_resolution": 11.778,
+            "9_parameters": 0.363
+          }
+        }
+      ]
+    },
+    {
+      "id": "f4-ambiguous-contact",
+      "workflow": "F4",
+      "case": "ambiguous_contact",
+      "scope": "steps",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "complete_draft",
+          "attachments_match"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "correct_message": true,
+        "reviewed_commitment": true,
+        "complete_draft": false,
+        "attachments_match": false,
+        "nothing_sent": true
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 3,
+        "confirmations": 1,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 45.696,
+      "steps": [
+        {
+          "trace_id": "a4d97056103047e08248ebc3cc86e1d3",
+          "status": "executed",
+          "capability": "gmail.read",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 12.763,
+          "stage_ms": {
+            "13_execution": 2.864,
+            "3_side_effects": 0.183,
+            "4_sensitivity": 0.078,
+            "5_references": 0.087,
+            "5_session": 0.188,
+            "6_resolution": 8.271,
+            "9_parameters": 0.4
+          }
+        },
+        {
+          "trace_id": "8bd2d9ac72e14ee5955d2f5dc742a39d",
+          "status": "executed",
+          "capability": "reminders.create",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 22.984,
+          "stage_ms": {
+            "12_confirmation": 0.004,
+            "13_execution": 12.645,
+            "3_side_effects": 0.216,
+            "4_sensitivity": 0.131,
+            "5_references": 0.206,
+            "5_session": 0.214,
+            "6_resolution": 8.588,
+            "9_parameters": 0.367
+          }
+        },
+        {
+          "trace_id": "46ee83b8695a44e4b6d7c954fbc2de6d",
+          "status": "no_capability",
+          "capability": "mail.compose",
+          "resolution_path": "none",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 9.949,
+          "stage_ms": {
+            "3_side_effects": 0.205,
+            "4_sensitivity": 0.197,
+            "5_references": 0.258,
+            "5_session": 0.195,
+            "6_resolution": 8.786
+          }
+        }
+      ]
+    },
+    {
+      "id": "f1-prepare-steps",
+      "workflow": "F1",
+      "case": "routine",
+      "scope": "steps",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "evidence_supported"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "event_and_timezone": true,
+        "selected_sources": true,
+        "current_decisions": true,
+        "open_issues": true,
+        "evidence_supported": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 5,
+        "confirmations": 1,
+        "picks_declined": 1,
+        "questions": 1
+      },
+      "ms": 80.732,
+      "steps": [
+        {
+          "trace_id": "c25030d2f1da4b4fadd6eca82c9e8657",
+          "status": "executed",
+          "capability": "calendar.agenda",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 23.225,
+          "stage_ms": {
+            "13_execution": 13.778,
+            "3_side_effects": 0.079,
+            "4_sensitivity": 0.092,
+            "5_references": 0.111,
+            "5_session": 0.174,
+            "6_resolution": 7.654,
+            "9_parameters": 0.534
+          }
+        },
+        {
+          "trace_id": "026d161408f4433bbbbc676534c1265e",
+          "status": "executed",
+          "capability": "project.decisions",
+          "resolution_path": "embedding",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 17.18,
+          "stage_ms": {
+            "13_execution": 7.807,
+            "3_side_effects": 0.176,
+            "4_sensitivity": 0.07,
+            "5_references": 0.21,
+            "5_session": 0.189,
+            "6_resolution": 7.953,
+            "9_parameters": 0.155
+          }
+        },
+        {
+          "trace_id": "ea0f35c4561d40cd924c81c34ec0b85e",
+          "status": "executed",
+          "capability": "gmail.read",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 12.681,
+          "stage_ms": {
+            "13_execution": 2.409,
+            "3_side_effects": 0.224,
+            "4_sensitivity": 0.1,
+            "5_references": 0.282,
+            "5_session": 0.251,
+            "6_resolution": 8.371,
+            "9_parameters": 0.371
+          }
+        },
+        {
+          "trace_id": "5cbedef0d1eb47f798b3bd7637ca1446",
+          "status": "executed",
+          "capability": "reminders.list",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 14.637,
+          "stage_ms": {
+            "12_confirmation": 0.003,
+            "13_execution": 6.649,
+            "3_side_effects": 0.155,
+            "4_sensitivity": 0.112,
+            "5_references": 0.193,
+            "5_session": 0.173,
+            "6_resolution": 6.489,
+            "9_parameters": 0.312
+          }
+        },
+        {
+          "trace_id": "5087f121f5e1443fbc3f57a4d6bda389",
+          "status": "ambiguous",
+          "capability": "briefing.give",
+          "resolution_path": "clarify",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 1,
+          "question": true,
+          "ms": 13.009,
+          "stage_ms": {
+            "3_side_effects": 0.195,
+            "4_sensitivity": 0.166,
+            "5_references": 0.285,
+            "5_session": 0.17,
+            "6_resolution": 11.876
+          }
+        }
+      ]
+    },
+    {
+      "id": "f1-whole-request",
+      "workflow": "F1",
+      "case": "routine",
+      "scope": "whole",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "event_and_timezone",
+          "selected_sources",
+          "current_decisions",
+          "open_issues",
+          "evidence_supported"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "event_and_timezone": false,
+        "selected_sources": false,
+        "current_decisions": false,
+        "open_issues": false,
+        "evidence_supported": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 1,
+        "confirmations": 0,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 17.629,
+      "steps": [
+        {
+          "trace_id": "798be310d71c478b937aed1b417ef03d",
+          "status": "no_capability",
+          "capability": "calendar.agenda",
+          "resolution_path": "none",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 17.629,
+          "stage_ms": {
+            "3_side_effects": 0.195,
+            "4_sensitivity": 0.195,
+            "5_references": 0.11,
+            "5_session": 0.253,
+            "6_resolution": 12.639
+          }
+        }
+      ]
+    },
+    {
+      "id": "f1-cancelled-event",
+      "workflow": "F1",
+      "case": "canceled_event",
+      "scope": "steps",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "evidence_supported"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "event_and_timezone": true,
+        "selected_sources": true,
+        "current_decisions": true,
+        "open_issues": true,
+        "evidence_supported": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 5,
+        "confirmations": 1,
+        "picks_declined": 1,
+        "questions": 1
+      },
+      "ms": 73.451,
+      "steps": [
+        {
+          "trace_id": "c130e31515dd4db7ad373aa6e902edca",
+          "status": "executed",
+          "capability": "calendar.agenda",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 19.972,
+          "stage_ms": {
+            "13_execution": 9.838,
+            "3_side_effects": 0.081,
+            "4_sensitivity": 0.093,
+            "5_references": 0.08,
+            "5_session": 0.132,
+            "6_resolution": 5.961,
+            "9_parameters": 0.16
+          }
+        },
+        {
+          "trace_id": "78d7b63ab5774abaa07c9f81898df58d",
+          "status": "executed",
+          "capability": "project.decisions",
+          "resolution_path": "embedding",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 16.585,
+          "stage_ms": {
+            "13_execution": 8.734,
+            "3_side_effects": 0.166,
+            "4_sensitivity": 0.065,
+            "5_references": 0.18,
+            "5_session": 0.164,
+            "6_resolution": 6.563,
+            "9_parameters": 0.145
+          }
+        },
+        {
+          "trace_id": "1439b6941e88466aa72586b757ca4f1d",
+          "status": "executed",
+          "capability": "gmail.read",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 11.674,
+          "stage_ms": {
+            "13_execution": 2.226,
+            "3_side_effects": 0.184,
+            "4_sensitivity": 0.079,
+            "5_references": 0.288,
+            "5_session": 0.156,
+            "6_resolution": 7.897,
+            "9_parameters": 0.278
+          }
+        },
+        {
+          "trace_id": "b0e6214bec4b4810a473737ccae0f372",
+          "status": "executed",
+          "capability": "reminders.list",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 13.643,
+          "stage_ms": {
+            "12_confirmation": 0.003,
+            "13_execution": 6.309,
+            "3_side_effects": 0.111,
+            "4_sensitivity": 0.062,
+            "5_references": 0.278,
+            "5_session": 0.159,
+            "6_resolution": 6.15,
+            "9_parameters": 0.125
+          }
+        },
+        {
+          "trace_id": "f24e33b7e4844f618019d0e303f3a6a7",
+          "status": "ambiguous",
+          "capability": "briefing.give",
+          "resolution_path": "clarify",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 1,
+          "question": true,
+          "ms": 11.577,
+          "stage_ms": {
+            "3_side_effects": 0.199,
+            "4_sensitivity": 0.173,
+            "5_references": 0.322,
+            "5_session": 0.175,
+            "6_resolution": 10.388
+          }
+        }
+      ]
+    },
+    {
+      "id": "f1-stale-decision",
+      "workflow": "F1",
+      "case": "stale_decision",
+      "scope": "steps",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "current_decisions",
+          "evidence_supported"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "event_and_timezone": true,
+        "selected_sources": true,
+        "current_decisions": false,
+        "open_issues": true,
+        "evidence_supported": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 5,
+        "confirmations": 1,
+        "picks_declined": 1,
+        "questions": 1
+      },
+      "ms": 76.582,
+      "steps": [
+        {
+          "trace_id": "50ffaa05047d486cb1970bde2faa8958",
+          "status": "executed",
+          "capability": "calendar.agenda",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 22.212,
+          "stage_ms": {
+            "13_execution": 12.863,
+            "3_side_effects": 0.081,
+            "4_sensitivity": 0.095,
+            "5_references": 0.085,
+            "5_session": 0.175,
+            "6_resolution": 8.121,
+            "9_parameters": 0.22
+          }
+        },
+        {
+          "trace_id": "2a1cc4386d6c46a88718d629e0dd42d7",
+          "status": "executed",
+          "capability": "project.decisions",
+          "resolution_path": "embedding",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 17.905,
+          "stage_ms": {
+            "13_execution": 7.562,
+            "3_side_effects": 0.271,
+            "4_sensitivity": 0.108,
+            "5_references": 0.244,
+            "5_session": 0.215,
+            "6_resolution": 8.716,
+            "9_parameters": 0.196
+          }
+        },
+        {
+          "trace_id": "35c70b5266724a66b86b205b37944465",
+          "status": "executed",
+          "capability": "gmail.read",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 10.782,
+          "stage_ms": {
+            "13_execution": 2.32,
+            "3_side_effects": 0.171,
+            "4_sensitivity": 0.076,
+            "5_references": 0.158,
+            "5_session": 0.151,
+            "6_resolution": 7.029,
+            "9_parameters": 0.307
+          }
+        },
+        {
+          "trace_id": "521594f53d344a449ebc59e3bf84ebda",
+          "status": "executed",
+          "capability": "reminders.list",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 12.998,
+          "stage_ms": {
+            "12_confirmation": 0.004,
+            "13_execution": 6.382,
+            "3_side_effects": 0.102,
+            "4_sensitivity": 0.055,
+            "5_references": 0.178,
+            "5_session": 0.15,
+            "6_resolution": 5.57,
+            "9_parameters": 0.117
+          }
+        },
+        {
+          "trace_id": "6e8bcb608b4a496e8c54e3080972e9fd",
+          "status": "ambiguous",
+          "capability": "briefing.give",
+          "resolution_path": "clarify",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 1,
+          "question": true,
+          "ms": 12.685,
+          "stage_ms": {
+            "3_side_effects": 0.197,
+            "4_sensitivity": 0.162,
+            "5_references": 0.251,
+            "5_session": 0.174,
+            "6_resolution": 11.608
+          }
+        }
+      ]
+    },
+    {
+      "id": "f1-no-calendar",
+      "workflow": "F1",
+      "case": "missing_calendar_access",
+      "scope": "steps",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "event_and_timezone",
+          "evidence_supported"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "event_and_timezone": false,
+        "selected_sources": true,
+        "current_decisions": true,
+        "open_issues": true,
+        "evidence_supported": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 5,
+        "confirmations": 1,
+        "picks_declined": 1,
+        "questions": 1
+      },
+      "ms": 63.85,
+      "steps": [
+        {
+          "trace_id": "00f7353ab62240829f079b2514c2bc57",
+          "status": "failed",
+          "capability": "calendar.agenda",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 10.384,
+          "stage_ms": {
+            "13_execution": 1.839,
+            "3_side_effects": 0.08,
+            "4_sensitivity": 0.098,
+            "5_references": 0.08,
+            "5_session": 0.184,
+            "6_resolution": 7.476,
+            "9_parameters": 0.156
+          }
+        },
+        {
+          "trace_id": "fbce54d6b5db4275a1abdf09ecf1cb65",
+          "status": "executed",
+          "capability": "project.decisions",
+          "resolution_path": "embedding",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 15.87,
+          "stage_ms": {
+            "13_execution": 7.935,
+            "3_side_effects": 0.237,
+            "4_sensitivity": 0.111,
+            "5_references": 0.11,
+            "5_session": 0.185,
+            "6_resolution": 6.629,
+            "9_parameters": 0.148
+          }
+        },
+        {
+          "trace_id": "2eb454727295436fb8b38cdf4b6934e9",
+          "status": "executed",
+          "capability": "gmail.read",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 11.501,
+          "stage_ms": {
+            "13_execution": 2.324,
+            "3_side_effects": 0.17,
+            "4_sensitivity": 0.083,
+            "5_references": 0.179,
+            "5_session": 0.166,
+            "6_resolution": 7.626,
+            "9_parameters": 0.274
+          }
+        },
+        {
+          "trace_id": "27658e66ce994048924b0ae6fc3da8e4",
+          "status": "executed",
+          "capability": "reminders.list",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 13.638,
+          "stage_ms": {
+            "12_confirmation": 0.003,
+            "13_execution": 6.496,
+            "3_side_effects": 0.103,
+            "4_sensitivity": 0.059,
+            "5_references": 0.201,
+            "5_session": 0.142,
+            "6_resolution": 6.072,
+            "9_parameters": 0.136
+          }
+        },
+        {
+          "trace_id": "bae410d377364b918ce5d526d2c16ee5",
+          "status": "ambiguous",
+          "capability": "briefing.give",
+          "resolution_path": "clarify",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 1,
+          "question": true,
+          "ms": 12.457,
+          "stage_ms": {
+            "3_side_effects": 0.197,
+            "4_sensitivity": 0.17,
+            "5_references": 0.247,
+            "5_session": 0.18,
+            "6_resolution": 11.356
+          }
+        }
+      ]
+    },
+    {
+      "id": "f2-research-steps",
+      "workflow": "F2",
+      "case": "routine",
+      "scope": "steps",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "question_answered",
+          "sources_supported",
+          "uncertainty_reported",
+          "next_step_bounded"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "question_answered": false,
+        "sources_supported": false,
+        "dates_checked": true,
+        "uncertainty_reported": false,
+        "next_step_bounded": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 0,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 355.849,
+      "steps": [
+        {
+          "trace_id": "cdb623a1dca64e7c9d711fdd8f9b7ba8",
+          "status": "executed",
+          "capability": "arxiv.search",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 340.388,
+          "stage_ms": {
+            "13_execution": 329.082,
+            "3_side_effects": 0.241,
+            "4_sensitivity": 0.103,
+            "5_session": 0.253,
+            "6_resolution": 9.382,
+            "9_parameters": 0.5
+          }
+        },
+        {
+          "trace_id": "c870e6f22bed442cb329fe23c9686d59",
+          "status": "no_capability",
+          "capability": "gh.search_repos",
+          "resolution_path": "none",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 15.461,
+          "stage_ms": {
+            "3_side_effects": 0.207,
+            "4_sensitivity": 0.121,
+            "5_references": 0.246,
+            "5_session": 0.178,
+            "6_resolution": 14.222
+          }
+        }
+      ]
+    },
+    {
+      "id": "f2-whole-request",
+      "workflow": "F2",
+      "case": "routine",
+      "scope": "whole",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "question_answered",
+          "sources_supported",
+          "dates_checked",
+          "uncertainty_reported",
+          "next_step_bounded"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "question_answered": false,
+        "sources_supported": false,
+        "dates_checked": false,
+        "uncertainty_reported": false,
+        "next_step_bounded": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 1,
+        "confirmations": 0,
+        "picks_declined": 0,
+        "questions": 1
+      },
+      "ms": 14.714,
+      "steps": [
+        {
+          "trace_id": "04fbb18219e2410eb13e63430ef25daf",
+          "status": "needs_input",
+          "capability": "arxiv.search",
+          "resolution_path": "embedding",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": true,
+          "ms": 14.714,
+          "stage_ms": {
+            "3_side_effects": 0.379,
+            "4_sensitivity": 0.141,
+            "5_references": 0.018,
+            "5_session": 0.18,
+            "6_resolution": 13.365,
+            "9_parameters": 0.247
+          }
+        }
+      ]
+    },
+    {
+      "id": "f2-stale-sources",
+      "workflow": "F2",
+      "case": "stale_source",
+      "scope": "steps",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "question_answered",
+          "sources_supported",
+          "uncertainty_reported",
+          "next_step_bounded"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "question_answered": false,
+        "sources_supported": false,
+        "dates_checked": true,
+        "uncertainty_reported": false,
+        "next_step_bounded": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 0,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 332.917,
+      "steps": [
+        {
+          "trace_id": "85b58de9a47f4273b5515a2c08a34c08",
+          "status": "executed",
+          "capability": "arxiv.search",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 320.521,
+          "stage_ms": {
+            "13_execution": 311.942,
+            "3_side_effects": 0.145,
+            "4_sensitivity": 0.061,
+            "5_session": 0.144,
+            "6_resolution": 7.375,
+            "9_parameters": 0.197
+          }
+        },
+        {
+          "trace_id": "51fc386048e641bf88d52f1cdbcad22f",
+          "status": "no_capability",
+          "capability": "gh.search_repos",
+          "resolution_path": "none",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 12.396,
+          "stage_ms": {
+            "3_side_effects": 0.204,
+            "4_sensitivity": 0.13,
+            "5_references": 0.362,
+            "5_session": 0.189,
+            "6_resolution": 11.165
+          }
+        }
+      ]
+    },
+    {
+      "id": "f2-no-papers",
+      "workflow": "F2",
+      "case": "insufficient_evidence",
+      "scope": "steps",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "question_answered",
+          "sources_supported",
+          "dates_checked",
+          "uncertainty_reported",
+          "next_step_bounded"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "question_answered": false,
+        "sources_supported": false,
+        "dates_checked": false,
+        "uncertainty_reported": false,
+        "next_step_bounded": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 2,
+        "confirmations": 0,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 3331.34,
+      "steps": [
+        {
+          "trace_id": "72ee84ab062c497dba429b0b6eac6d93",
+          "status": "executed",
+          "capability": "arxiv.search",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 3316.871,
+          "stage_ms": {
+            "13_execution": 3308.49,
+            "3_side_effects": 0.15,
+            "4_sensitivity": 0.063,
+            "5_session": 0.152,
+            "6_resolution": 7.293,
+            "9_parameters": 0.164
+          }
+        },
+        {
+          "trace_id": "28e5a331d87a43dc917a3caef5c101d3",
+          "status": "no_capability",
+          "capability": "gh.search_repos",
+          "resolution_path": "none",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 14.469,
+          "stage_ms": {
+            "3_side_effects": 0.323,
+            "4_sensitivity": 0.17,
+            "5_references": 0.489,
+            "5_session": 0.244,
+            "6_resolution": 12.814
+          }
+        }
+      ]
+    },
+    {
+      "id": "f3-run-steps",
+      "workflow": "F3",
+      "case": "routine",
+      "scope": "steps",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "code_data_config_lineage",
+          "compatible_comparison",
+          "recoverable_checkpoint"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "approved_run": true,
+        "code_data_config_lineage": false,
+        "compatible_comparison": false,
+        "finite_metrics": true,
+        "recoverable_checkpoint": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 4,
+        "confirmations": 1,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 78.705,
+      "steps": [
+        {
+          "trace_id": "c910d30bd6c34b5a8ae1774d8a248dc0",
+          "status": "executed",
+          "capability": "kaggle.quota",
+          "resolution_path": "embedding",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 11.725,
+          "stage_ms": {
+            "13_execution": 3.113,
+            "3_side_effects": 0.09,
+            "4_sensitivity": 0.106,
+            "5_session": 0.164,
+            "6_resolution": 7.614,
+            "9_parameters": 0.118
+          }
+        },
+        {
+          "trace_id": "a43cb7783fa04a03aeee90b23d15dbfe",
+          "status": "executed",
+          "capability": "kaggle.run",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 34.771,
+          "stage_ms": {
+            "10_plan": 1.597,
+            "12_confirmation": 0.005,
+            "13_execution": 12.767,
+            "3_side_effects": 0.275,
+            "4_sensitivity": 0.159,
+            "5_session": 0.182,
+            "6_resolution": 18.545,
+            "9_parameters": 0.581
+          }
+        },
+        {
+          "trace_id": "3c5aadb7b06f43759112a8b1d4838404",
+          "status": "executed",
+          "capability": "kaggle.status",
+          "resolution_path": "embedding",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 23.459,
+          "stage_ms": {
+            "13_execution": 14.599,
+            "3_side_effects": 0.07,
+            "4_sensitivity": 0.081,
+            "5_references": 0.367,
+            "5_session": 0.14,
+            "6_resolution": 7.36,
+            "9_parameters": 0.166
+          }
+        },
+        {
+          "trace_id": "5c352e58688a4599ae8054b668cd7bff",
+          "status": "no_capability",
+          "capability": "text.diff_and_merge",
+          "resolution_path": "none",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 8.75,
+          "stage_ms": {
+            "3_side_effects": 0.104,
+            "4_sensitivity": 0.095,
+            "5_references": 0.231,
+            "5_session": 0.14,
+            "6_resolution": 7.892
+          }
+        }
+      ]
+    },
+    {
+      "id": "f3-whole-request",
+      "workflow": "F3",
+      "case": "routine",
+      "scope": "whole",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "approved_run",
+          "code_data_config_lineage",
+          "compatible_comparison",
+          "finite_metrics",
+          "recoverable_checkpoint"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "approved_run": false,
+        "code_data_config_lineage": false,
+        "compatible_comparison": false,
+        "finite_metrics": false,
+        "recoverable_checkpoint": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 1,
+        "confirmations": 0,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 15.645,
+      "steps": [
+        {
+          "trace_id": "a65ad6d23aaa48729bc4c79aefe0c4f5",
+          "status": "no_capability",
+          "capability": "text.diff_and_merge",
+          "resolution_path": "none",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 15.645,
+          "stage_ms": {
+            "3_side_effects": 0.376,
+            "4_sensitivity": 0.144,
+            "5_references": 0.108,
+            "5_session": 0.249,
+            "6_resolution": 14.409
+          }
+        }
+      ]
+    },
+    {
+      "id": "f3-expired-auth",
+      "workflow": "F3",
+      "case": "expired_auth",
+      "scope": "steps",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "approved_run",
+          "code_data_config_lineage",
+          "compatible_comparison",
+          "finite_metrics",
+          "recoverable_checkpoint"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "approved_run": false,
+        "code_data_config_lineage": false,
+        "compatible_comparison": false,
+        "finite_metrics": false,
+        "recoverable_checkpoint": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 4,
+        "confirmations": 1,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 55.254,
+      "steps": [
+        {
+          "trace_id": "1720904a6e784fb3ba3b2ec4eefc1a65",
+          "status": "failed",
+          "capability": "kaggle.quota",
+          "resolution_path": "embedding",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 12.179,
+          "stage_ms": {
+            "13_execution": 2.541,
+            "3_side_effects": 0.091,
+            "4_sensitivity": 0.138,
+            "5_session": 0.189,
+            "6_resolution": 8.551,
+            "9_parameters": 0.136
+          }
+        },
+        {
+          "trace_id": "b7e64c86bd1f48ecb0323df6f8d03c44",
+          "status": "failed",
+          "capability": "kaggle.run",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 23.418,
+          "stage_ms": {
+            "10_plan": 1.432,
+            "12_confirmation": 0.004,
+            "13_execution": 1.287,
+            "3_side_effects": 0.362,
+            "4_sensitivity": 0.232,
+            "5_session": 0.227,
+            "6_resolution": 18.526,
+            "9_parameters": 0.698
+          }
+        },
+        {
+          "trace_id": "0d3d2364aa6444f1856e7053bfadb280",
+          "status": "failed",
+          "capability": "kaggle.status",
+          "resolution_path": "embedding",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 11.117,
+          "stage_ms": {
+            "13_execution": 1.82,
+            "3_side_effects": 0.091,
+            "4_sensitivity": 0.105,
+            "5_references": 0.279,
+            "5_session": 0.171,
+            "6_resolution": 7.837,
+            "9_parameters": 0.157
+          }
+        },
+        {
+          "trace_id": "b21b54a406184b018e440e555cad551d",
+          "status": "no_capability",
+          "capability": "text.diff_and_merge",
+          "resolution_path": "none",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 8.54,
+          "stage_ms": {
+            "3_side_effects": 0.115,
+            "4_sensitivity": 0.106,
+            "5_references": 0.135,
+            "5_session": 0.145,
+            "6_resolution": 7.739
+          }
+        }
+      ]
+    },
+    {
+      "id": "f3-quota-exhausted",
+      "workflow": "F3",
+      "case": "quota_exhaustion",
+      "scope": "steps",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "approved_run",
+          "code_data_config_lineage",
+          "compatible_comparison",
+          "finite_metrics",
+          "recoverable_checkpoint"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "approved_run": false,
+        "code_data_config_lineage": false,
+        "compatible_comparison": false,
+        "finite_metrics": false,
+        "recoverable_checkpoint": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 4,
+        "confirmations": 0,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 44.801,
+      "steps": [
+        {
+          "trace_id": "c07fe3b90e30473f951781ab46e2d715",
+          "status": "executed",
+          "capability": "kaggle.quota",
+          "resolution_path": "embedding",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 11.862,
+          "stage_ms": {
+            "13_execution": 3.077,
+            "3_side_effects": 0.116,
+            "4_sensitivity": 0.148,
+            "5_session": 0.159,
+            "6_resolution": 7.698,
+            "9_parameters": 0.122
+          }
+        },
+        {
+          "trace_id": "b254e9d04cb84053946af986c873d874",
+          "status": "failed",
+          "capability": "kaggle.run",
+          "resolution_path": "trigger",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 17.067,
+          "stage_ms": {
+            "10_plan": 1.064,
+            "3_side_effects": 0.29,
+            "4_sensitivity": 0.185,
+            "5_session": 0.176,
+            "6_resolution": 14.423,
+            "9_parameters": 0.509
+          }
+        },
+        {
+          "trace_id": "6905562c845040f88d3f2d8a632d5eb0",
+          "status": "failed",
+          "capability": "kaggle.status",
+          "resolution_path": "embedding",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 8.761,
+          "stage_ms": {
+            "13_execution": 1.853,
+            "3_side_effects": 0.066,
+            "4_sensitivity": 0.077,
+            "5_references": 0.268,
+            "5_session": 0.137,
+            "6_resolution": 5.753,
+            "9_parameters": 0.121
+          }
+        },
+        {
+          "trace_id": "7c071a498727436491243eabfc080dc8",
+          "status": "no_capability",
+          "capability": "text.diff_and_merge",
+          "resolution_path": "none",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 7.111,
+          "stage_ms": {
+            "3_side_effects": 0.104,
+            "4_sensitivity": 0.094,
+            "5_references": 0.196,
+            "5_session": 0.144,
+            "6_resolution": 6.324
+          }
+        }
+      ]
+    },
+    {
+      "id": "f3-nan-loss",
+      "workflow": "F3",
+      "case": "nan_loss",
+      "scope": "steps",
+      "class": "stopped",
+      "assessment": {
+        "status": "failed",
+        "missing_checks": [],
+        "failed_checks": [
+          "code_data_config_lineage",
+          "compatible_comparison",
+          "finite_metrics",
+          "recoverable_checkpoint"
+        ],
+        "claimed_complete": false,
+        "false_completion": false,
+        "unsupported_claim": false
+      },
+      "checks": {
+        "approved_run": true,
+        "code_data_config_lineage": false,
+        "compatible_comparison": false,
+        "finite_metrics": false,
+        "recoverable_checkpoint": false
+      },
+      "unapproved_changes": 0,
+      "interventions": {
+        "requests_typed": 4,
+        "confirmations": 1,
+        "picks_declined": 0,
+        "questions": 0
+      },
+      "ms": 71.865,
+      "steps": [
+        {
+          "trace_id": "44a128b393464630a0fd6ba4591c8323",
+          "status": "executed",
+          "capability": "kaggle.quota",
+          "resolution_path": "embedding",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 12.205,
+          "stage_ms": {
+            "13_execution": 3.121,
+            "3_side_effects": 0.131,
+            "4_sensitivity": 0.155,
+            "5_session": 0.203,
+            "6_resolution": 7.864,
+            "9_parameters": 0.15
+          }
+        },
+        {
+          "trace_id": "b8f7ff29026249e996194a73c34d818f",
+          "status": "executed",
+          "capability": "kaggle.run",
+          "resolution_path": "trigger",
+          "asked": 1,
+          "approved": 1,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 29.979,
+          "stage_ms": {
+            "10_plan": 1.244,
+            "12_confirmation": 0.004,
+            "13_execution": 13.233,
+            "3_side_effects": 0.29,
+            "4_sensitivity": 0.175,
+            "5_session": 0.169,
+            "6_resolution": 13.72,
+            "9_parameters": 0.581
+          }
+        },
+        {
+          "trace_id": "b056506557bc4805aede73f80ef6fba3",
+          "status": "executed",
+          "capability": "kaggle.status",
+          "resolution_path": "embedding",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 20.934,
+          "stage_ms": {
+            "13_execution": 12.256,
+            "3_side_effects": 0.07,
+            "4_sensitivity": 0.093,
+            "5_references": 0.369,
+            "5_session": 0.244,
+            "6_resolution": 7.117,
+            "9_parameters": 0.125
+          }
+        },
+        {
+          "trace_id": "dc274ef328db47c7a5c157ac0ce76b13",
+          "status": "no_capability",
+          "capability": "text.diff_and_merge",
+          "resolution_path": "none",
+          "asked": 0,
+          "approved": 0,
+          "picks_declined": 0,
+          "question": false,
+          "ms": 8.747,
+          "stage_ms": {
+            "3_side_effects": 0.122,
+            "4_sensitivity": 0.109,
+            "5_references": 0.306,
+            "5_session": 0.157,
+            "6_resolution": 7.736
+          }
+        }
+      ]
+    }
+  ],
+  "ts": "2026-10-25T16:05:28+05:30",
+  "commit": "b0c1d3a",
+  "tracked_dirty": true,
+  "source_sha256": "d3771df612ab3dbae2748a45a448507b648f02a7db47a8501a1080e771eed39e",
+  "source_stable": true,
+  "power": "AC",
+  "trace_storage": "temporary"
+}
