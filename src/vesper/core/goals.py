@@ -16,7 +16,7 @@ The words for each verdict live here too, so the terminal and the page say the s
 """
 
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -25,12 +25,16 @@ from vesper.core.goalwords import unmet
 from vesper.verify.contract import CheckOutcome
 from vesper.verify.goal import (
     Evidence,
+    Finding,
+    GoalContext,
     GoalContract,
     GoalStatus,
     GoalVerdict,
+    Kind,
     Origin,
     Requirement,
     assess,
+    get_goal_check,
 )
 
 HEADS = {
@@ -98,12 +102,21 @@ def evidence_of(
 
 
 def judge(
-    spec: Any, evidence: Iterable[Evidence], *, now: float | None = None, asks: Sequence[Any] = ()
+    spec: Any,
+    evidence: Iterable[Evidence],
+    *,
+    now: float | None = None,
+    asks: Sequence[Any] = (),
+    constraints: Sequence[Requirement] = (),
+    handed_over: str | None = None,
 ) -> GoalVerdict:
-    """The request's verdict: ``spec``'s deliverable and what else the words ask (each a
-    requirement nothing that ran can meet: ``core/goalwords.py``), judged on ``evidence`` now."""
+    """The request's verdict: ``spec``'s deliverable, the constraints its goal checks found,
+    and what else the words ask (each a requirement nothing that ran can meet:
+    ``core/goalwords.py``), judged on ``evidence`` as it is now. ``handed_over``: what is the
+    person's to do, when a goal check found the rest is theirs."""
     asked = tuple(Requirement(f"ask:{ask.kind}", ask.label) for ask in asks)
-    return assess(GoalContract((requirement_of(spec), *asked)), evidence, now=now)
+    contract = GoalContract((requirement_of(spec), *constraints, *asked))
+    return assess(contract, evidence, now=now, handed_over=handed_over)
 
 
 def of_request(
@@ -115,10 +128,42 @@ def of_request(
     deliveries: Sequence[Any] = (),
     text: str = "",
     registry: Any = None,
+    earlier: Mapping[str, Any] | None = None,
 ) -> GoalVerdict:
-    evidence = evidence_of(spec, run, trace_id=trace_id, now=now, deliveries=deliveries)
+    """``earlier``: the parameters of the request this one repeats ("do the same for X")."""
+    now = time.time() if now is None else now
+    evidence = list(evidence_of(spec, run, trace_id=trace_id, now=now, deliveries=deliveries))
     asks = unmet(text, spec, writes=writes(spec, registry)) if text and registry else ()
-    return judge(spec, evidence, now=now, asks=asks)
+    constraints: dict[str, Requirement] = {}
+    over: str | None = None
+    if run.succeeded and getattr(spec, "goal_checks", ()):
+        context = GoalContext(spec=spec, words=text, earlier=earlier)
+        capability = f"{run.capability_id}@{run.capability_version}"
+        for finding in findings(spec, run, context):
+            requirement = constraints.setdefault(
+                finding.id, Requirement(f"constraint:{finding.id}", finding.label, Kind.CONSTRAINT)
+            )
+            evidence.append(Evidence(requirement.id, Origin.CHECK, finding.holds, finding.reason,
+                                     trace_id, capability, now))  # fmt: skip
+            if finding.over_to_you and over is None:
+                over = finding.reason
+    return judge(spec, evidence, now=now, asks=asks, constraints=tuple(constraints.values()),
+                 handed_over=over)  # fmt: skip
+
+
+def findings(spec: Any, run: Any, context: GoalContext) -> list[Finding]:
+    """What ``spec``'s goal checks find about a run that passed its own checks. A check that
+    raises is a bug in the check: it says it could not tell, which is never a pass."""
+    result = run.result or {}
+    params = getattr(run, "params", None) or getattr(run, "inputs", None) or {}
+    found: list[Finding] = []
+    for name in spec.goal_checks:
+        try:
+            found.extend(get_goal_check(name)(result, params, context))
+        except Exception as error:  # noqa: BLE001  a goal check's bug must not fail the request
+            found.append(Finding(name, f"what {name} checks", None,
+                                 f"{name} broke ({type(error).__name__}: {error})"))  # fmt: skip
+    return found
 
 
 def writes(spec: Any, registry: Any) -> bool:

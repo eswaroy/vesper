@@ -8,7 +8,7 @@
 # the egress gate at NORMAL inside every call; a step planned by the local model is never taken.
 # Handler: capabilities/actions/tasks.py.
 id: browser.task
-version: 1.0.1  # 1.0.1 (2026-10-25): a page no extension may read (the Chrome Web Store) never ends a task before it starts; the task begins in a tab of its own
+version: 1.1.0  # 1.1.0 (2026-10-25, W01): a task that stopped is handed over and a finished one is not confirmed (task_reached_its_end); 1.0.1 (2026-10-25): a page no extension may read (the Chrome Web Store) never ends a task before it starts; the task begins in a tab of its own
 class: ACTION
 status: ACTIVE
 
@@ -81,6 +81,12 @@ cost_model:
 
 verifier:
   - task_ran_as_reported
+
+# W01: the report above passes either ending, and both used to read "Done". A stopped task
+# leaves the rest to the person (over to you, with why); a finished one rests on the planner's
+# own "done", never evidence, so it is not confirmed.
+goal_checks:
+  - task_reached_its_end
 
 smoke_test:
   skip: it reads the owner's browser through the extension and plans with an online model; tests cover it with a stand-in browser and planner
