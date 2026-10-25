@@ -20,6 +20,7 @@ from vesper.cli.request import (
     _changes_folder,
     _common_folder,
     _folder_of,
+    _headline,
     _purpose,
     _relative_to,
     _routed_to_a_model,
@@ -161,6 +162,12 @@ def present(outcome: Any, *, heard: str | None = None) -> dict[str, Any]:
         done["kind"] = "failed"
     else:
         done["footer"] = f"{spec.id} | {execution.duration_ms:.0f} ms | verified"
+        goal = getattr(outcome, "goal", None)
+        if goal is not None and not goal.accepts_completion:  # W01: what was not achieved
+            from vesper.core.goals import footer_note
+
+            done["detail"] = goal.summary()
+            done["footer"] += footer_note(goal.status)
     return done
 
 
@@ -248,7 +255,7 @@ def _success(outcome: Any, spec: Any) -> dict[str, Any]:
             continue
         fields.append({"name": name, "display": display, **_field(display, value)})
     view: dict[str, Any] = {
-        "headline": f"Done: {_purpose(spec).lower()}",
+        "headline": _headline(outcome, spec),
         "references": [b.describe() for b in getattr(outcome, "references", ())],
         "files": files,
         "fields": fields,

@@ -296,6 +296,36 @@ def test_spoken_replies(status, words):
     assert words in voice.spoken_reply(outcome)
 
 
+def _short_of(status):
+    from vesper.verify.goal import Evidence, GoalContract, Origin, Requirement, assess
+
+    papers = Requirement("capability:arxiv.search", "arxiv.search")
+    summary = Requirement("ask:summary", "the summary you asked for")
+    holds = status == "partial"
+    found = Evidence(papers.id, Origin.CHECK, holds, "it ran", "t", "arxiv.search@1", 1.0)
+    return assess(GoalContract((papers, summary) if holds else (papers,)), [found], now=1.0)
+
+
+def test_a_partly_done_request_is_said_to_be_partly_done():
+    """W01: the results are said, then what of the request was not done: never a plain done."""
+    found = {"results": [{"title": "Tree Speculation"}], "count": 1}
+    outcome = SimpleNamespace(status="executed", question=None, reason=None, answer=None,
+                              execution=SimpleNamespace(capability_id="arxiv.search",
+                                                        result=found),
+                              goal=_short_of("partial"))  # fmt: skip
+    said = voice.spoken_reply(outcome)
+    assert said.startswith("I found 1. The first is Tree Speculation.")
+    assert "Only part of it is done. Not done: the summary you asked for." in said
+
+
+def test_a_run_whose_goal_was_contradicted_is_never_said_done():
+    outcome = SimpleNamespace(status="executed", question=None, reason=None, answer=None,
+                              execution=SimpleNamespace(capability_id="doc.convert", result={}),
+                              goal=_short_of("contradicted"))  # fmt: skip
+    said = voice.spoken_reply(outcome)
+    assert "Done" not in said and "not as you asked" in said
+
+
 def test_an_answer_is_spoken_without_its_code():
     completion = SimpleNamespace(text="Use a list.\n```python\nx = [1]\n```\nThat is all.")
     answer = SimpleNamespace(cascade=SimpleNamespace(completion=completion))
