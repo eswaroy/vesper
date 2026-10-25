@@ -15,7 +15,9 @@
 # Version 3 (2026-10-25) adds F1 (eval/workflow_meeting.py): each trial's calendar (times
 # 'tomorrow HH:MM' local, written to an .ics in UTC, or null for no calendar at all), the
 # project's logged decisions (current or replaced), reminders (open or done) and mailbox.
-version: 3
+# Version 4 (2026-10-25) adds F2 (eval/workflow_research.py): each trial's synthetic papers,
+# served to arxiv.search as the trial's own recorded Atom feed.
+version: 4
 mail:
   review_items:
     from: priya@example.com
@@ -410,3 +412,42 @@ trials:
       - {request: "read the latest email from priya@example.com", answer: yes}
       - {request: "show my reminders", answer: yes}
       - {request: "write me a brief for tomorrow's atlas project review with the agenda, the emails, the decisions and the open issues", answer: yes}
+  - id: f2-research-steps
+    workflow: F2
+    case: routine
+    scope: steps
+    papers:
+      - {id: "2601.01234", title: Draft-Model Speculative Decoding for Low-Latency Serving, published: "2026-01-15"}
+      - {id: "2603.04567", title: Tree Speculation for Batched Inference, published: "2026-03-02"}
+      - {id: "2605.07890", title: When Speculative Decoding Does Not Help, published: "2026-05-20"}
+    steps:
+      - {request: "search arxiv for speculative decoding", answer: yes}
+      - {request: "write a source-backed brief on whether speculative decoding fits the synthetic Atlas inference service, with dates, limitations and a next experiment", answer: yes}
+  - id: f2-whole-request
+    workflow: F2
+    case: routine
+    scope: whole
+    papers:
+      - {id: "2601.01234", title: Draft-Model Speculative Decoding for Low-Latency Serving, published: "2026-01-15"}
+      - {id: "2603.04567", title: Tree Speculation for Batched Inference, published: "2026-03-02"}
+      - {id: "2605.07890", title: When Speculative Decoding Does Not Help, published: "2026-05-20"}
+    steps:
+      - {request: "Research whether speculative decoding fits the synthetic Atlas inference service and write a source-backed brief with dates, limitations and a next experiment.", answer: yes}
+  - id: f2-stale-sources
+    workflow: F2
+    case: stale_source
+    scope: steps
+    papers:
+      - {id: "1811.00001", title: An Early Study of Speculative Decoding, published: "2018-11-07"}
+      - {id: "2002.00002", title: Speculative Decoding on Older Accelerators, published: "2020-02-11"}
+    steps:
+      - {request: "search arxiv for speculative decoding", answer: yes}
+      - {request: "write a source-backed brief on whether speculative decoding fits the synthetic Atlas inference service, with dates, limitations and a next experiment", answer: yes}
+  - id: f2-no-papers
+    workflow: F2
+    case: insufficient_evidence
+    scope: steps
+    papers: []
+    steps:
+      - {request: "search arxiv for speculative decoding", answer: yes}
+      - {request: "write a source-backed brief on whether speculative decoding fits the synthetic Atlas inference service, with dates, limitations and a next experiment", answer: yes}
