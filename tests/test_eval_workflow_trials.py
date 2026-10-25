@@ -374,7 +374,7 @@ def test_every_trial_is_one_class_with_counts_that_add_up(trial_run):
     )
     assert summary["coverage"]["not_covered"] == ["interruption"]
     assert sum(s["trials"] for s in report["workflows"].values()) == len(rows)
-    assert report["without_adapter"] == ["F2", "F3"]
+    assert report["without_adapter"] == ["F3"]
     assert summary["ms_p95"] >= summary["ms_p50"] > 0
 
 
