@@ -5,7 +5,7 @@
 # rules (core/mailwords.py): written addresses only, never a model's words. `send draft N`
 # (gmail.send) is the only way one leaves, through a gate that always asks.
 id: gmail.draft
-version: 1.2.0
+version: 1.3.0
 class: TOOL
 status: ACTIVE
 
@@ -67,6 +67,12 @@ cost_model:
 verifier:
   - output_matches_schema
   - draft_is_kept
+
+# 1.3.0 (W01, 2026-10-25): a draft vesper keeps never carries a file, so one that says
+# something is attached is not as asked, and the goal verdict says so (W00's trials found
+# "the Atlas figures are attached" kept with nothing attached, every check above passing).
+goal_checks:
+  - draft_attachment_holds
 
 smoke_test:
   skip: it writes vesper's own drafts store; its tests use a scratch store (tests/test_gmail.py)
