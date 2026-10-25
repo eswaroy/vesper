@@ -16,7 +16,8 @@ Updated 2026-10-25 (second session, Claude Code, Opus 5.5).
   and verified), `bfa673c` slice 2, `905dd23` documents, `649f1ec` slice 3, `96aec39`
   documents: **merged by the owner as PR #53** (`da5fbbf`). The F1 slice (`9dcbc27`, `669cdb6`,
   `4bde79e`) was **merged as PR #54**, the F2 slice (`13d1678`, `4ccebf5`) as **PR #55**. The F3
-  slice (`840d016`, `a6ea738`) went to PR #56; the inventory follows in its own pull request.
+  slice (`840d016`, `a6ea738`) went to PR #56 (merged), the inventory (`8e08b21`, `b0c1d3a`) to
+  PR #57; the first routing fix follows in its own pull request.
   The owner's own untracked files
   (`commands.txt`, `run.txt`, `capabilities_improvements.txt`, `cap's and their (commands)`,
   `wakeupword/`) were not read, staged or touched.
@@ -26,8 +27,9 @@ Updated 2026-10-25 (second session, Claude Code, Opus 5.5).
   points every default path at scratch) and slice 4 (F1 trials from a calendar file, the
   project log, mail and reminders), slice 5 (F2 trials, arXiv answered by a recorded feed) and
   slice 6 (F3 trials on a stood-in Kaggle: every workflow now has trials) and slice 7 (the
-  prerequisite inventory). Open: interruption trials, 20
-  trials per workflow, the prerequisite inventory, the field (organic) baseline. No package is
+  prerequisite inventory) and slice 8 (the first routing fix the trials found, measured).
+  Open: interruption trials, 20
+  trials per workflow, the four length-capped triggers, the field (organic) baseline. No package is
   claimed complete.
 - Slice 1's missing full-suite result is now recorded (below): 5,756 passed, 5 skipped, 0 failed
   on its exact tree.
@@ -649,15 +651,57 @@ refusing other modes). All workflow evaluation tests: 127 passed. Full `pytest -
 `34eea692…7e22` and tests `1d0f0be3…12c7` identical before and after. Ruff check and format
 clean (609 files); pre-commit on the six changed paths passed. No routing changed.
 
+## Implemented: W00 eighth slice, the first routing fix the trials found
+
+**F2's false dispatch fixed, measured.** "write a source-backed brief on ..." reached
+`arxiv.search` by meaning alone (0.872, no trigger; its existing anti-example "write a literature
+review on transformers" only lowered the score). **`arxiv.search` 1.4.0** adds an anti-trigger:
+a request that opens with a writing verb (write, draft, compose, prepare, produce, put together;
+"can/could/would you" and "please" allowed) and names a written deliverable within 40 characters
+(brief, briefing, report, summary, review, overview, memo, essay, article, write-up) is never
+offered `arxiv.search`. "find papers", "list the papers", "track down papers" stay searches. A
+rule, not a copied example; the spec's own examples are not refused (`capabilities check`: 128
+specs valid).
+
+**Golden set v63** (written before the fix): `neg-323..325`, three requests to write something
+from research, each `no_capability` with route `model`, fresh wording, none the trial's sentence
+or a spec's example.
+
+| `vesper eval`, golden v63 | Before (1.3.0) | After (1.4.0) |
+| --- | --- | --- |
+| Routing | 692/730 (94.8%) | **695/730 (95.2%)** |
+| False dispatch | 0.3% (2 wrong: neg-323, neg-325) | **0.0% (0 wrong)** |
+| Recall@1 | 454/474 | 454/474 (no search lost) |
+| Route accuracy | 686/730 | 689/730 |
+| neg-324 | asked to clarify | model route |
+| Exit | 1 | 0 |
+
+Resolve latency after: p50 2.39 ms / p95 4.75 ms; 17/17 executed and verified (AC). Recorded
+with `vesper eval --record` (one line appended to `src/vesper/eval/results/golden.jsonl`). **Replay
+of the owner's last 30 days** (`vesper replay --last 30d --no-text --json`, counts only, never
+words), run with 1.3.0 and with 1.4.0: 652 requests replayed, the same 76 decisions differ from
+what was stored in both runs (all from other changes since they were made), every one of the 30
+kinds of move identical: **this fix changes 0 of 652 of the owner's decisions.**
+
+**Workflow trials after the fix** ([`results/workflow-trials-v6.json`](../src/vesper/eval/results/workflow-trials-v6.json),
+catalog v5 unchanged, AC): F2's brief request is no longer dispatched (it goes the model route,
+which the trials leave unavailable), so **F2's false completions fall from 3 of 3 to 0** and its
+trials end `stopped`; F1, F3, F4 and F5 keep their classes.
+
+Verification: `vesper capabilities check` 128 specs valid; full `pytest -q` (AC) **5,855 passed,
+5 skipped, 0 failed in 519.8 s**, source `d3771df6…d39e` (the v6 trial run's) and tests
+`1d0f0be3…12c7` identical before and after; Ruff and pre-commit clean. The golden entries are
+this fix's failing test: they failed before it (exit 1) and pass after (exit 0).
+
 ## Next concrete step
 
 W00's remaining acceptance work, in order:
 
 1. **More trials toward 20 per workflow**, especially phrasings of each whole delegation (all
    five are 0 of 1 today) and the uncovered adverse cases that need no later package.
-2. **The routing fixes the trials found**, each with a golden-set negative or dispatch entry and
-   a before/after measurement: the brief-to-`arxiv.search` false dispatch (F2), the four
-   length-capped triggers (F5).
+2. **The next routing fix the trials found**, measured the same way: the four length-capped
+   triggers (F5: `data.convert`, `data.inspect`, `image.ask`, `xlsx.read`), with long-path
+   dispatch entries.
 3. W01 begins from the measured false completions (F5's five adverse trials, F4's wrong message
    and missing attachment, F2's brief answered by a search). Interruption trials wait for W03's
    injection points.
