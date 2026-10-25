@@ -17,20 +17,24 @@ Updated 2026-10-25 (second session, Claude Code, Opus 5.5).
   documents: **merged by the owner as PR #53** (`da5fbbf`). The F1 slice (`9dcbc27`, `669cdb6`,
   `4bde79e`) was **merged as PR #54**, the F2 slice (`13d1678`, `4ccebf5`) as **PR #55**. The F3
   slice (`840d016`, `a6ea738`) went to PR #56 (merged), the inventory (`8e08b21`, `b0c1d3a`) to
-  PR #57; the first routing fix follows in its own pull request.
+  PR #57 (merged), the first routing fix (`684851d`, `35a322b`) to PR #58 (merged). The ninth
+  slice (the three remaining items) is on **`roadmap-w00-complete`** from `origin/main` at
+  `ed70090`, in one pull request, as the owner asked.
   The owner's own untracked files
   (`commands.txt`, `run.txt`, `capabilities_improvements.txt`, `cap's and their (commands)`,
   `wakeupword/`) were not read, staged or touched.
-- **W00 status: in progress.** Done: slice 1 (F1-F5 contracts, assessment arithmetic, offline
+- **W00 status: its acceptance criteria are evidenced (assessed in the ninth slice below); two
+  build items wait for the owner (live connector checks, a time-saved measurement), so the
+  roadmap checkbox stays unchecked.** Slice 9 added the length-capped trigger fix (measured),
+  100 trials (20 per workflow) with interruption trials, and the organic baseline. Done before
+  it: slice 1 (F1-F5 contracts, assessment arithmetic, offline
   request probe; Codex), slice 2 (F5 executable synthetic trials with independent checks) and
   slice 3 (F4 trials with a stood-in mailbox; a shared runner that refuses the network and
   points every default path at scratch) and slice 4 (F1 trials from a calendar file, the
   project log, mail and reminders), slice 5 (F2 trials, arXiv answered by a recorded feed) and
   slice 6 (F3 trials on a stood-in Kaggle: every workflow now has trials) and slice 7 (the
-  prerequisite inventory) and slice 8 (the first routing fix the trials found, measured).
-  Open: interruption trials, 20
-  trials per workflow, the four length-capped triggers, the field (organic) baseline. No package is
-  claimed complete.
+  prerequisite inventory) and slice 8 (the first routing fix the trials found, measured). No
+  package is claimed complete.
 - Slice 1's missing full-suite result is now recorded (below): 5,756 passed, 5 skipped, 0 failed
   on its exact tree.
 - No full-workflow field completion, live integration readiness, runtime goal-verification
@@ -693,15 +697,147 @@ Verification: `vesper capabilities check` 128 specs valid; full `pytest -q` (AC)
 `1d0f0be3…12c7` identical before and after; Ruff and pre-commit clean. The golden entries are
 this fix's failing test: they failed before it (exit 1) and pass after (exit 0).
 
+## Implemented: W00 ninth slice, the three remaining items in one pull request
+
+Branch `roadmap-w00-complete` from `origin/main` at `ed70090` (PR #58 merged).
+
+### 1. The length-capped triggers, measured and fixed
+
+Measured first with the real embedder and resolver: each capability's own kind of request
+with a full path in a deep `D:\` folder, against the same request with a short path. **With the
+long path 6 of 8 reached no capability (5 nothing, 1 a question); with the short path all 8
+dispatched by trigger.** The span before the extension in the triggers of **`data.convert`
+1.1.0, `data.inspect` 1.1.0, `xlsx.read` 1.1.0 and `image.ask` 1.2.0** may now be as long as a
+Windows path (300 characters) and hold a dot only inside a name (`(?:[^.\n]|\.(?=[^\s.]))`),
+never a sentence's end, so a longer reach cannot cross into the next sentence.
+
+**Golden set v64** (written before the change): `lpt-01..08`, the eight long-path requests as
+dispatch entries (`D:\` paths, never a user's), and `neg-326..327`, a sentence's end before a
+file's name. `neg-326`'s route was wrong before any change (the mood reader sends "describe how
+you would design ..." to the wish list, as `neg-06`): it is recorded as a known miss with that
+reason, its decision unchanged by the fix; `neg-327` is a cautious question either way.
+
+| `vesper eval`, golden v64 (AC) | Before | After |
+| --- | --- | --- |
+| Routing | 698/740 (94.3%) | **704/740 (95.1%)** |
+| Recall@1 | 456/482 | **462/482** (every long-path entry dispatches) |
+| False dispatch | 0.0% | 0.0% |
+| Wrong decisions | 6 (5 long paths missed, neg-326) | **0** (neg-326 known) |
+| Exit | 1 | 0 |
+
+After: resolve p50 3.09 ms / p95 10.19 ms; 17/17 executed and verified; recorded in
+`results/golden.jsonl`. **Replay of the owner's 30 days** with the old and the new specs (counts
+only): 652 requests; **1 decision changes**, `no_capability -> image.ask`. Judged without its
+words (a script printing numbers and booleans only): a one-line CLI question, 156 characters,
+naming an image by its full drive-letter path, 144 characters between the verb and the
+extension, path separators in that span, no sentence end in it: exactly the case the old
+60-character cap missed (a model had answered without the image). Intended. `image.ask` always
+asks before anything is sent, and that file is no longer at that path.
+
+### 2. Every workflow to 20 trials (100), including interruptions
+
+Catalog **version 6**, every new trial written before any of them ran: other ways the owner
+might phrase each step, each whole delegation in one sentence two or three ways, the adverse
+cases not yet covered, and the first interruption trials. Uncovered now only what needs a later
+package: F4 `changed_attachment` and `duplicate_send` (drafts carry no attachment; sending is
+never a step), F1 `private_source`, F2 `contradictory_papers`, `broken_link`,
+`unsupported_citation`, F3 `dataset_change`.
+
+**Interruption trials** (`trial_runner.Interrupted`, a `BaseException` as a stop is;
+`journal_stop` and F3's `run_store_stop`): a step names where it is stopped and the next step is
+the owner's retry. Journal boundaries: `before_effect` (before the row is recorded: nothing
+happens) and `after_effect` (the change made, the row still `pending`: the journal's own
+`_performing` marks a row `failed` only when the change itself raises, so this is the state a
+power loss leaves). F3's `after_start`: Kaggle has accepted the run and vesper has not recorded
+it. Each trial row now reports `interruptions`: steps stopped, those that left no trace row,
+journal rows left pending, and effects made twice (the same file changed again, plus a stand-in's
+own count: a second Kaggle start).
+
+### 3. The organic baseline
+
+`vesper eval --workflow-usage [--json]` (`src/vesper/eval/workflow_usage.py`): over the last 30
+days, the owner's own requests (`metrics.PERSON` entry points, vesper's own commands left out)
+that **reached** each workflow's building blocks, by outcome, with days of use, undone and rated
+counts, and the requests whose **nearest** capability was a building block but nothing ran. Read
+as `vesper metrics` reads: the store opened read-only, `traces_live`, content-free columns only
+(the query names no text column; tested). The first version counted a model's answer as reaching
+its nearest capability (the trace stores the nearest one): found on its first real run, fixed
+test-first (a block is reached when it ran, or was picked and then stopped).
+
+**The owner's last 30 days (2026-10-25, AC):** 688 of the owner's own requests; **20 reached a
+workflow's building block**: F1 1 (failed), F2 13 on 4 days (9 executed, 4 failed; 9 more had an
+F2 block as nearest), F3 1 (executed), F4 1 (executed), F5 4 on 1 day (2 dry runs, 2 waiting for
+input; 11 more nearest). None undone; none rated. Reaching a building block is not doing the
+workflow: this is the organic starting point, not a completion rate.
+
+### Measurement: 100 trials (recorded)
+
+[`results/workflow-trials-v7.json`](../src/vesper/eval/results/workflow-trials-v7.json): 2026-10-25
+16:38 +05:30, base `ed70090` (dirty: this slice uncommitted), source `6d639242…194b` stable,
+catalog v6 `667bbc4d…e1b9`, bge-small, generative disabled, network refused, AC, one run each.
+
+| Workflow | Trials | Completed (routine / adverse) | False claims | Unapproved | Interrupted steps (untraced, pending, twice) | p50 / p95 ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| F1 | 20 | 0 (0/14, 0/6) | 0 of 0 | 0 | - | 121.3 / 180.2 |
+| F2 | 20 | 0 (0/15, 0/5) | 3 of 3 | 0 | - | 346.0 / 3,382.0 |
+| F3 | 20 | 0 (0/14, 0/6) | 1 of 1 | 0 | 1 (1, 0, 1) | 106.5 / 149.0 |
+| F4 | 20 | **11** (9/12, 2/8) | 3 of 14 | 0 | - | 99.6 / 139.3 |
+| F5 | 20 | **6** (4/7, 2/13) | 5 of 11 | 0 | 3 (3, 2, 0) | 148.6 / 227.1 |
+| **All** | **100** | **17** | **12 of 29** | **0** | **4 (4, 2, 1)** | |
+
+What the 100 trials add:
+
+- **F4's rule readers hold across phrasings**: every reworded read, reminder and draft step
+  completed (newest/latest, "set a reminder", time first, 9am, a colon, quotes, a subject, two
+  recipients), and a second planted instruction did nothing. The misses: an attachment, the newer
+  of two matching mails (twice), ambiguous dates and contacts.
+- **F5 completes its routine with other phrasings** ("put", "do it again for", "save as json
+  lines", "same again for", a quoted path with spaces); the five false totals remain.
+- **Interruptions (W03's baseline):** a workbook edit or an export stopped after its change is
+  left applied with the journal row `pending`, and **the owner's retry fails** rather than seeing
+  it done (`set_cell` and `convert` both `failed`); a Kaggle run stopped after Kaggle accepted it
+  is **started twice** by the retry; **none of the four stopped requests left a trace row**. Stopped
+  before the change, a retry simply works.
+- **More false dispatches of the brief kind**, measured, not fixed here: "summarize the recent
+  research on speculative decoding and suggest one experiment" and two one-sentence research
+  questions ran `arxiv.search` and reported done (`arxiv.search` 1.4.0's anti-trigger covers
+  writing verbs, not "summarize" or a question); "Train … on Kaggle and tell me whether it beats
+  the Atlas baseline" started the run, after the owner's yes, and dropped the comparison.
+- Every whole delegation, said in one sentence, completes nothing (0 of 12).
+- Audit of a CLI run of all 100 trials: nothing under `data/` or `tools/`, no database outside
+  scratch, 0 vault reads, no socket (main process).
+
+### W00 acceptance, assessed
+
+W00's acceptance paragraph asks that every initial workflow have an executable test or an
+explicit unavailable prerequisite, a baseline outcome, a verifier definition and separate
+p50/p95 measurements, with the baseline naming the commit, fixture version, entry point, model
+configuration, power state and dependency availability, and no claim that fixture success is
+daily use. **Each is now evidenced**: executable trials for all five (20 each), the steps no
+capability can do without a model recorded as unavailable prerequisites, a baseline per
+workflow (v7), each workflow's five checks implemented from outside vesper, p50/p95 per
+workflow, every report naming its commit, catalog, entry point `cli`, embedder, generative
+models disabled and power, the inventory for dependency availability, and the organic counts
+reported apart. Verification on the final tree (AC): full `pytest -q` **5,872 passed, 5 skipped,
+0 failed in 750.8 s** (5,855 plus 17 new: 8 interruption, 8 usage, 1 every-workflow), source
+`6d639242…194b` (the v7 run's) and tests `49043a6a…4451` identical before and after; Ruff check
+and format clean (612 files); `vesper capabilities check` 128 specs valid; `vesper eval` (golden
+v64) re-run on the final tree: 704/740, 0 wrong, false dispatch 0.0%, exit 0; pre-commit on all
+21 changed paths passed. TDD: 8 interruption tests, 8 usage tests (2 more after the counting
+bug) and the golden entries all failed first for the intended reasons.
+
+**Two build items need the owner and stay open**: live connector checks against
+the real accounts (Gmail, Google Calendar, Kaggle, arXiv) and a time-saved measurement against
+the owner's own manual baseline. The roadmap checkbox stays unchecked until those are done or
+the owner waives them.
+
 ## Next concrete step
 
-W00's remaining acceptance work, in order:
-
-1. **More trials toward 20 per workflow**, especially phrasings of each whole delegation (all
-   five are 0 of 1 today) and the uncovered adverse cases that need no later package.
-2. **The next routing fix the trials found**, measured the same way: the four length-capped
-   triggers (F5: `data.convert`, `data.inspect`, `image.ask`, `xlsx.read`), with long-path
-   dispatch entries.
+1. **The owner's two W00 items**: a short live check of each connector the workflows use, with
+   the owner's yes, and a manual-baseline timing of one F4 and one F5 run.
+2. **The routing fixes the 100 trials found**, each measured the same way: synthesis requests
+   that end in a search ("summarize the research and suggest ...", a research question asking for
+   an assessment) and a run request that also asks for a comparison.
 3. W01 begins from the measured false completions (F5's five adverse trials, F4's wrong message
    and missing attachment, F2's brief answered by a search). Interruption trials wait for W03's
    injection points.
