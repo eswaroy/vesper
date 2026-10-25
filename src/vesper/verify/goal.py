@@ -27,7 +27,7 @@ and an honest stop (not done, handed over) reads differently from a completed ta
 
 import hashlib
 import time
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -133,6 +133,77 @@ class Evidence:
             capability, observed_at, sensitivity=sensitivity, artifact=path, sha256=digest,
             size=size,
         )  # fmt: skip
+
+
+# ------------------------------------------------------------------ goal checks
+# A spec's ``verifier`` says whether the operation's output is right; its ``goal_checks`` say
+# whether the request it served is met: a total that covers its column, a draft that says
+# "attached" with nothing attached. A goal check reads the result and the parameters (and, for
+# "do the same for X", the request it repeats) and returns findings, or nothing when it does not
+# apply. Each finding is a constraint on the verdict; a check that raises can say nothing.
+
+
+@dataclass(frozen=True, slots=True)
+class Finding:
+    """What a goal check found about one constraint on the request."""
+
+    id: str  # a content-free tag: the requirement is "constraint:<id>"
+    label: str  # what the person reads: "the total covers the column's numbers"
+    holds: bool | None  # None: it cannot say (an empty cell in the range)
+    reason: str  # verbatim to the person, never into the trace detail
+
+    def __post_init__(self) -> None:
+        if not self.label.strip():
+            raise ValueError("a finding needs a label: it is what the person reads")
+        if not self.reason.strip():
+            raise ValueError("a finding needs a reason; it is shown verbatim")
+
+
+@dataclass(frozen=True, slots=True)
+class GoalContext:
+    """What a goal check may look at besides the result and the parameters."""
+
+    spec: Any
+    words: str = ""  # the request as said: for asks the result cannot show
+    earlier: Mapping[str, Any] | None = None  # the parameters of the request this one repeats
+
+
+GoalCheck = Callable[[Mapping[str, Any], Mapping[str, Any], GoalContext], Iterable[Finding]]
+
+_GOAL_CHECKS: dict[str, GoalCheck] = {}
+
+
+def goal_check(name: str) -> Callable[[GoalCheck], GoalCheck]:
+    """Register a goal check under the name specs use in their ``goal_checks`` list."""
+
+    def register(function: GoalCheck) -> GoalCheck:
+        existing = _GOAL_CHECKS.get(name)
+        if existing is not None and existing is not function:
+            raise ValueError(
+                f"goal check {name!r} is already registered by "
+                f"{existing.__module__}:{existing.__qualname__}"
+            )
+        _GOAL_CHECKS[name] = function
+        return function
+
+    return register
+
+
+def get_goal_check(name: str) -> GoalCheck:
+    try:
+        return _GOAL_CHECKS[name]
+    except KeyError:
+        raise KeyError(f"no goal check named {name!r}") from None
+
+
+def registered_goal_checks() -> tuple[str, ...]:
+    return tuple(sorted(_GOAL_CHECKS))
+
+
+def unknown_goal_checks(spec: Any) -> list[str]:
+    """Goal checks ``spec`` names that nothing registers: refused at registry startup."""
+    known = set(registered_goal_checks())
+    return [name for name in getattr(spec, "goal_checks", ()) if name not in known]
 
 
 @dataclass(frozen=True, slots=True)
