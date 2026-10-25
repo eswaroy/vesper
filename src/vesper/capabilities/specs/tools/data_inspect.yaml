@@ -5,7 +5,7 @@
 # with pyarrow. Read on this machine; nothing leaves it and no model reads the rows. Handler:
 # capabilities/tools/datasets.py.
 id: data.inspect
-version: 1.0.0
+version: 1.1.0  # 1.1.0 (2026-10-25): a full path in a deep folder still triggers
 class: TOOL
 status: ACTIVE
 
@@ -26,7 +26,9 @@ intent:
     - open D:\data\train.csv in excel
   triggers:
     # a verb that inspects and a dataset file ("profile the dataset ... .csv" was at 0.758)
-    - regex: '(?i)^\s*(?:please\s+)?(?:inspect|profile|describe|summari[sz]e|analy[sz]e|examine|explore|validate|audit)\b.{0,60}\.(?:csv|tsv|jsonl|ndjson|json|parquet)\b'
+    # 1.1.0 (2026-10-25): the span before the extension may be as long as a Windows path, with a
+    # dot only inside a name, never a sentence's end (a deep folder had stopped it at 60 characters)
+    - regex: '(?i)^\s*(?:please\s+)?(?:inspect|profile|describe|summari[sz]e|analy[sz]e|examine|explore|validate|audit)\b(?:[^.\n]|\.(?=[^\s.])){0,300}?\.(?:csv|tsv|jsonl|ndjson|json|parquet)\b'
     # a question about a dataset file's rows, columns, duplicates, tokens or personal data, the
     # file either side ("what fields does reviews.json have" went to a model at 0.724)
     - regex: '(?i)^(?=.*\.(?:csv|tsv|jsonl|ndjson|json|parquet)\b)(?=.*\b(?:how\s+many\s+(?:rows|records|examples|samples|lines|tokens|columns|fields|duplicates)|(?:what|which)\s+(?:columns|fields)\s+(?:does|do|did|are|is|were|in|has)|what\s+are\s+(?:the\s+)?(?:columns|fields)|(?:any|are\s+there|has|have)\s+(?:any\s+)?(?:duplicates|duplicate\s+rows|personal\s+data|pii|emails?|phone\s+numbers)|token\s+count|count\s+(?:the\s+)?tokens)\b)'
