@@ -18,8 +18,11 @@ Updated 2026-10-25 (second session, Claude Code, Opus 5.5).
   `4bde79e`) was **merged as PR #54**, the F2 slice (`13d1678`, `4ccebf5`) as **PR #55**. The F3
   slice (`840d016`, `a6ea738`) went to PR #56 (merged), the inventory (`8e08b21`, `b0c1d3a`) to
   PR #57 (merged), the first routing fix (`684851d`, `35a322b`) to PR #58 (merged). The ninth
-  slice (the three remaining items) is on **`roadmap-w00-complete`** from `origin/main` at
-  `ed70090`, in one pull request, as the owner asked.
+  slice (the three remaining items) went to **PR #59** (merged at `d39f522`). **W01 began on
+  branch `roadmap-w01`** from `origin/main` at `d39f522`: `39c249f` (the goal engine),
+  `5a39bc6` (every request's verdict recorded and said), `a7ffd72` (the asks a capability does
+  not give), `bd1037b` (the explorer's GOAL section), then this documentation commit with the
+  v8 trial result; one pull request.
   The owner's own untracked files
   (`commands.txt`, `run.txt`, `capabilities_improvements.txt`, `cap's and their (commands)`,
   `wakeupword/`) were not read, staged or touched.
@@ -35,10 +38,15 @@ Updated 2026-10-25 (second session, Claude Code, Opus 5.5).
   slice 6 (F3 trials on a stood-in Kaggle: every workflow now has trials) and slice 7 (the
   prerequisite inventory) and slice 8 (the first routing fix the trials found, measured). No
   package is claimed complete.
+- **W01 status: in progress** (first part below): the goal engine, every dispatched request's
+  verdict recorded apart from its execution and checks, and the asks a capability does not
+  give. Measured on the 100 trials (v8): false completions 12 -> 8. The F5 and F4 false
+  completions, browser-task hand-overs and external read-backs are open.
 - Slice 1's missing full-suite result is now recorded (below): 5,756 passed, 5 skipped, 0 failed
   on its exact tree.
-- No full-workflow field completion, live integration readiness, runtime goal-verification
-  improvement or organic-use improvement is claimed.
+- No full-workflow field completion, live integration readiness or organic-use improvement is
+  claimed. The goal verdict is runtime behaviour on synthetic trials; the owner's own requests
+  show 0 of 189 executed ones judged partial in the last 30 days.
 
 ## Starting evidence and limitations
 
@@ -831,13 +839,98 @@ the real accounts (Gmail, Google Calendar, Kaggle, arXiv) and a time-saved measu
 the owner's own manual baseline. The roadmap checkbox stays unchecked until those are done or
 the owner waives them.
 
+## Implemented: W01 first part, the goal verdict
+
+Branch `roadmap-w01` from `origin/main` at `d39f522` (PR #59 merged). W01's outcome: vesper tells
+apart an operation running, its result passing its checks, and the person's whole request being
+achieved. Before this, the trace held the first two (`outcome`, `verifier_*`) and "executed" was
+taken as "done"; W00's trials showed 12 of 29 such claims false.
+
+**Not a routing change, deliberately.** The four F2/F3 false completions are requests that ask
+more than a search or a run gives ("summarize the recent research ... and suggest one
+experiment", "train ... and tell me whether it beats the baseline"). Sending them to a model
+would trade one false completion for another (an answer without the fresh papers or the run's
+result); the briefs and comparisons themselves are W10 and W11. The honest fix is the verdict.
+
+### What was built
+
+| Commit | What |
+| --- | --- |
+| `39c249f` | `verify/goal.py`: the engine. A contract of requirements (deliverable, constraint, quality), each met only by evidence (a check, an artifact re-read at the end, a read-back with a shelf life). A step's own report is never evidence; a quality assessment meets only a quality requirement and never overrides a failed hard check; inconclusive is never a pass; a contract with nothing to check is not completed. Verdicts: completed, partial, unverifiable, contradicted, handed over, not done; the trace detail holds ids, kinds and states only. |
+| `5a39bc6` | `core/goals.py` judges every dispatched request from what ran (its checks; every file it made or copied out, re-read; a composite by its steps, the stopping step deciding), in `run_request` and `run_job` alike: `decision_detail.goal` (no schema migration: the owner's store is not rewritten), stage `13_goal`, `RequestOutcome.goal`. The terminal and the page say "Done:" only when the goal was met ("Partly done:", "Ran, but not as asked:" ...), a line names what was and was not done, the footer keeps "verified" with the shortfall beside it; voice says what was found, then what was not done. The trials take vesper's own verdict as its claim. |
+| `a7ffd72` | `core/goalwords.py`: the asks a capability does not give (summary, assessment, suggestion), each only as a clause of its own; only a capability that writes (a MODEL, or a COMPOSITE with a MODEL step) gives them, unless its own examples make that ask or its own trigger took the words. |
+| `bd1037b` | `vesper trace --explain` (and the page's "why") shows the GOAL section: status, rules, each requirement's id, state and evidence origins; the same with `--no-text`. |
+
+### Measurement (recorded, W01)
+
+[`results/workflow-trials-v8.json`](../src/vesper/eval/results/workflow-trials-v8.json): 2026-10-25
+17:47 +05:30, commit `bd1037b` (clean), catalog v6, bge-small, generative models disabled,
+network refused, battery, one run each.
+
+| Workflow | Completed (routine / adverse) | False claims, v7 -> v8 | p50 / p95 ms |
+| --- | --- | --- | --- |
+| F1 | 0 (0/14, 0/6) | 0 of 0 -> 0 of 0 | 100.6 / 111.0 |
+| F2 | 0 (0/15, 0/5) | 3 of 3 -> **0 of 0** | 538.7 / 3,520.8 |
+| F3 | 0 (0/14, 0/6) | 1 of 1 -> **0 of 0** | 86.5 / 92.8 |
+| F4 | 11 (9/12, 2/8) | 3 of 14 -> 3 of 14 | 73.6 / 81.9 |
+| F5 | 6 (4/7, 2/13) | 5 of 11 -> 5 of 11 | 109.6 / 287.1 |
+| **All** | **17** | **12 of 29 -> 8 of 25** | |
+
+Exactly four classes changed against v7, each from false completion to an honest partial stop;
+the 17 completions, the interruption figures (W03's) and every other trial are unchanged. With
+the wiring alone (before the asks), 0 of 100 classes changed: all 203 executed steps recorded
+`completed`, every failed run that reached execution `contradicted` or `not_done`.
+
+Other measurements:
+
+- **False partials**: 0 of 482 golden dispatch entries read as asking more than their capability
+  gives (a test freezes it). `fct-06` ("propose a tool for my wish list") did, before the
+  trigger rule: `factory.proposals`' own trigger takes those words.
+- **The owner's last 30 days**, content-free (the words read in process by the rule only; counts,
+  capability ids and ask kinds printed): 0 of 189 executed requests would read as partly done.
+- **`vesper eval`** (golden v64): 704/740, recall@1 462/482, false dispatch 0.0%, 0 wrong, exit 0;
+  the same 43 failing ids as the v64 record (no routing change, so no new record line).
+- **`13_goal`** over 212 judged trial steps: p50 0.38 ms, p95 1.06 ms, max 8.1 ms (battery read
+  just after: an upper bound). After execution, never on the always-run path.
+- **Live, from a scratch home** (`tools/` and `tests/` junctions, scratch data): "extract the text
+  from report.pdf and summarize it" ran `pdf.extract_text` by rule and said "Partly done: ...",
+  "Not done: the summary you asked for." and "verified | partly done" at the terminal and on the
+  page (headless Chrome through Playwright, a scratch `vesper ui` on 127.0.0.1): the headline in
+  the warning colour, nothing overflowing at 390 px; without "and summarize it" it stayed a green
+  "Done" with no line. `vesper trace --explain --no-text` printed its GOAL section.
+
+### TDD and verification
+
+Every test failed first for the intended reason (a missing module, field, page line or section,
+or the old claim rule). Mutations, each run and restored: 7 of 7 in the engine (the ACTION test
+caught an added repair loop as `[1, 1, 1]`), 4 of 4 in `core/goals.py`, 5 of 5 in the reader.
+Suites run per commit are in each commit message. On the final code tree (`bd1037b` plus these
+documents): full `pytest -q` **5,949 passed, 5 skipped (the opt-in live tests), 0 failed in
+573 s** (AC at the end); `ruff check .` and `ruff format --check .` clean (622 files); `vesper
+capabilities check` 128 specs valid; `.claude/stack.py check` ok; pre-commit on every changed path
+passed.
+
+### W01 acceptance, where it stands
+
+- "Deliberately claim completion with an empty step history, a missing output, wrong content,
+  stale evidence, or unmet constraints; verification must reject each": each is a test of the
+  engine (`tests/test_verify_goal.py`).
+- "Valid partial work is reported accurately": tested, live at the terminal and on the page.
+- "A failed ACTION is never repeated as a generic repair": tested against a check that says a
+  retry might help.
+- **Not yet**: the remaining 8 false completions (F5's totals over blank, text or left-out cells,
+  and F4's wrong message and missing attachment) need deterministic content checks; browser tasks
+  do not yet report a hand-over as `handed_over`; read-backs of external state (calendar, mail)
+  are checks today, not evidence with a shelf life; no quality assessment exists (none needed so
+  far). W01 is not claimed complete.
+
 ## Next concrete step
 
 1. **The owner's two W00 items**: a short live check of each connector the workflows use, with
    the owner's yes, and a manual-baseline timing of one F4 and one F5 run.
-2. **The routing fixes the 100 trials found**, each measured the same way: synthesis requests
-   that end in a search ("summarize the research and suggest ...", a research question asking for
-   an assessment) and a run request that also asks for a comparison.
-3. W01 begins from the measured false completions (F5's five adverse trials, F4's wrong message
-   and missing attachment, F2's brief answered by a search). Interruption trials wait for W03's
-   injection points.
+2. **W01, the content checks**: F5's five false completions (a summed range with a blank or a text
+   cell, a repeated formula whose range leaves out data the first one covered, a changed column)
+   and F4's three (a draft that says "attached" with no attachment; the newest of several matching
+   messages read when the words name another), each as evidence on the goal, measured on the same
+   100 trials and against the golden set's false partials.
+3. Then browser-task hand-overs as `handed_over`, and W02. Interruption trials wait for W03.
