@@ -26,7 +26,7 @@ from typing import Any
 import yaml
 
 from vesper.eval import trial_runner as runner
-from vesper.eval import workflow_mail, workflow_meeting, workflows
+from vesper.eval import workflow_mail, workflow_meeting, workflow_research, workflows
 from vesper.eval.trial_runner import (  # noqa: F401  re-exported: the tests and the CLI read them here
     CLASSES,
     PLANNED_TRIALS,
@@ -53,6 +53,7 @@ ADVERSE = {
     ),
     "F4": workflow_mail.ADVERSE,
     "F1": workflow_meeting.ADVERSE,
+    "F2": workflow_research.ADVERSE,
 }  # fmt: skip
 _ID = re.compile(r"[a-z0-9][a-z0-9-]*\Z")
 _KEY = re.compile(r"[a-z][a-z0-9_]*\Z")
@@ -225,7 +226,8 @@ def load_trials(path: Path = TRIALS, catalog: Path = workflows.CATALOG) -> Trial
         if workflow == "F5":
             trials.append(_f5_trial(row, fixtures))
         else:
-            parser = workflow_mail.parse if workflow == "F4" else workflow_meeting.parse
+            parser = {"F4": workflow_mail.parse, "F1": workflow_meeting.parse,
+                      "F2": workflow_research.parse}[workflow]  # fmt: skip
             try:
                 trials.append(parser(row, mail))
             except ValueError as error:
@@ -368,7 +370,8 @@ def export_kept(source: Path, fixture: Fixture) -> bool:
 
 CHECKS = ("correct_input", "correct_calculations", "rows_preserved", "delivery_journalled",
           "routine_verified")  # fmt: skip
-CHECKS_OF = {"F5": CHECKS, "F4": workflow_mail.CHECKS, "F1": workflow_meeting.CHECKS}
+CHECKS_OF = {"F5": CHECKS, "F4": workflow_mail.CHECKS, "F1": workflow_meeting.CHECKS,
+             "F2": workflow_research.CHECKS}  # fmt: skip
 _HOLDS = {"total": total_holds, "export": export_holds}
 _KEPT = {"total": cells_kept, "export": export_kept}
 
@@ -492,6 +495,7 @@ ADAPTERS = {
     ),
     "F4": workflow_mail.run,
     "F1": workflow_meeting.run,
+    "F2": workflow_research.run,
 }
 
 
