@@ -151,6 +151,9 @@ class Finding:
     label: str  # what the person reads: "the total covers the column's numbers"
     holds: bool | None  # None: it cannot say (an empty cell in the range)
     reason: str  # verbatim to the person, never into the trace detail
+    # The rest is the person's (a task stopped at a human check, a question, a limit): the
+    # verdict is handed over, with this finding's reason as what is theirs to do.
+    over_to_you: bool = False
 
     def __post_init__(self) -> None:
         if not self.label.strip():
@@ -244,10 +247,11 @@ class GoalVerdict:
 
     @property
     def unconfirmed(self) -> tuple[tuple[str, str], ...]:
+        """What may be so and is not established; a hand-over is said once, as the person's."""
         return tuple(
             (one.requirement.label, one.reason)
             for one in self.requirements
-            if one.state in {State.STALE, State.INCONCLUSIVE}
+            if one.state in {State.STALE, State.INCONCLUSIVE} and one.reason != self.handed_over
         )
 
     def summary(self) -> str:
