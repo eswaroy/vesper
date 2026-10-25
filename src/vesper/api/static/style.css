@@ -310,6 +310,7 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 0 5px; border: 1px sol
 .kind-failed .headline, .kind-blocked .headline { color: var(--bad); }
 .kind-declined .headline, .kind-unmet .headline { color: var(--warn); }
 .kind-done .headline { color: var(--good); }
+.kind-done .headline.short { color: var(--warn); }
 
 .meta { margin-top: 8px; font-size: 12px; color: var(--faint); }
 .meta:empty { display: none; }
