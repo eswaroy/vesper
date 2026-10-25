@@ -978,9 +978,10 @@ The following tracks new work, not the presence of earlier foundations. At docum
 no package below is claimed implemented as part of this roadmap.
 
 - [ ] W00: baseline and phase/prerequisite inventory. In progress: versioned F1-F5 contracts,
-  isolated request probes and assessment arithmetic implemented; F5 has 12, F4 6, F1 5 and F2 4
-  executable synthetic trials through the request path with independent checks (`vesper eval
-  --workflow-trials`); the F3 adapter, interruption and the prerequisite inventory remain. See the
+  isolated request probes and assessment arithmetic implemented; every workflow has executable
+  synthetic trials through the request path with independent checks (`vesper eval
+  --workflow-trials`: F5 12, F4 6, F1 5, F3 5, F2 4); 20 trials each, interruption, the
+  prerequisite inventory and an organic baseline remain. See the
   [running handover](world-class-assistant-implementation.md).
 - [ ] W01: independent goal verification and evidence.
 - [ ] W02: authority boundaries, adversarial cases and activity receipt.
