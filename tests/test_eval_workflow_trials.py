@@ -365,14 +365,16 @@ def test_an_occupied_output_is_refused_and_left_as_it_was(trial_run):
 
 def test_every_trial_is_one_class_with_counts_that_add_up(trial_run):
     report, rows, _, _ = trial_run
+    f5 = {k: row for k, row in rows.items() if row["workflow"] == "F5"}
     summary = report["workflows"]["F5"]
-    assert sum(summary["classes"].values()) == summary["trials"] == len(rows)
-    assert summary["completion"]["of"] == len(rows)
+    assert sum(summary["classes"].values()) == summary["trials"] == len(f5)
+    assert summary["completion"]["of"] == len(f5)
     assert summary["false_completion"]["of_claimed"] == sum(
-        row["assessment"]["claimed_complete"] for row in rows.values()
+        row["assessment"]["claimed_complete"] for row in f5.values()
     )
     assert summary["coverage"]["not_covered"] == ["interruption"]
-    assert report["without_adapter"] == ["F1", "F2", "F3", "F4"]
+    assert sum(s["trials"] for s in report["workflows"].values()) == len(rows)
+    assert report["without_adapter"] == ["F1", "F2", "F3"]
     assert summary["ms_p95"] >= summary["ms_p50"] > 0
 
 
