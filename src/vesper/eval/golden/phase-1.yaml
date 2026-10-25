@@ -319,7 +319,12 @@
 # Version 60 (2026-10-25, branch task-runner): stage 4, routines (routine.run: a routine the
 # owner approved, by name, done again without a model): rtn-01..02, neg-319..320. Fresh wording,
 # none a spec's example. Not like-for-like with 59.
-version: 60
+# Version 61 (2026-10-25, branch task-runner, from the owner's "open amazon and search for ..."
+# going through the task loop): opening a site, then searching it, with nothing after, is the
+# site's own search (browser.search 1.2.0), and an app's own search for Spotify and the Store
+# (app.search 1.1.0): one step, no model; another step after the search stays browser.task's.
+# btk-09..12. Fresh wording, none a spec's example. Not like-for-like with 60.
+version: 61
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -4691,6 +4696,28 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: owner-decision
     note: "A question about a site, with two parts, is never a browser task."
+
+  - id: btk-09
+    request: "go to amazon and search for a phone case"
+    expect: {verdict: dispatch, capability: browser.search}
+    provenance: owner-decision
+    note: "Opening the site is the search's first part: its own search, one step, no model."
+
+  - id: btk-10
+    request: "open flipkart then search for a desk lamp"
+    expect: {verdict: dispatch, capability: browser.search}
+    provenance: owner-decision
+
+  - id: btk-11
+    request: "search flipkart for a desk lamp and open the cheapest one"
+    expect: {verdict: dispatch, capability: browser.task}
+    provenance: owner-decision
+    note: "A step after the search: a task of several steps."
+
+  - id: btk-12
+    request: "open the microsoft store and search for a pdf reader"
+    expect: {verdict: dispatch, capability: app.search}
+    provenance: owner-decision
 
   - id: rtn-01
     request: "do my weekly groceries routine"

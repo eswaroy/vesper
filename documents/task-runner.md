@@ -317,3 +317,31 @@ Not yet tried end to end on the owner's own browser (it needs the extension load
 bridge's commands through Chrome's native messaging, `browser.act`, `browser.task` and
 `routine.run`. Each is covered by tests with stand-ins, and the page script was checked live in
 headless Chrome.
+
+## 7. The owner's first try (2026-10-25)
+
+"open amazon and search for iq phone" was routed to `browser.task` and confirmed, then refused:
+"browser.task plans its steps with a model, and no model runtime is open". Two findings:
+
+- **The bug**: the session's executor holds no model runtime; the request path handed one to a
+  MODEL or a COMPOSITE, never to an ACTION, and `browser.task` and `routine.run` are the first
+  ACTIONs that plan with a model. The stand-in tests called the handler directly and never took
+  that path. Now `run_request` hands an ACTION the request's own runtime (`_model_runtime`: a
+  constructor only, no network, no secret read; None without a model, and the refusal stands).
+  A test drives the whole request path with only the browser and the providers stood in: it
+  fails without the fix with the owner's exact words and passes with it. Fixed by the session
+  vesper-6a, verified and committed here.
+- **The words**: opening a site, then searching it, with nothing after, is one step, the site's
+  own search: "open amazon and search for iq phone" now opens `amazon.in/s?k=iq+phone` at once,
+  with no model and no extension (`browserwords.opened_then_searched`, `browser.search` 1.2.0).
+  The same for Spotify and the Microsoft Store through their own links (`app.search` 1.1.0). A
+  step after the search ("... and open the cheapest one", "... then sort by price") stays
+  `browser.task`'s, with a new trigger for `search <site> for X and <step>`.
+- **Measured**: golden v61 (recorded on battery): 722 entries, routing 95.2%, false dispatch
+  0.0%, 0 wrong (btk-09..12). Replay of the owner's last 30 days: 3 of 620 decisions change
+  against stage 4, all from `browser.task` to `browser.search`: the owner's own tries. Full
+  suite: 5,679 passed, 1 failed: `test_classification_fits_the_stage_4_budget` (the gate's
+  median 15.1 ms against 10 ms), a timing test that `main`'s own code fails the same way on this
+  machine on battery (14.3-17.7 ms against the branch's 14.2-20.0 ms, timed alternately), and
+  that passed in the earlier full run; the gate's code is unchanged here, and the test was not
+  loosened.

@@ -1564,8 +1564,15 @@ def run_request(
                     or ("an ACTION step asks mid-chain" if _action_steps(spec, registry) else None)
                 )
                 if action_plan is not None and job_refusal is not None:
+                    from dataclasses import replace as _replace
+
                     # Exactly the plan the person saw and confirmed, journalled change by change.
-                    execution = executor.execute(
+                    # An ACTION that plans its steps with a model (browser.task, routine.run) is
+                    # handed this request's model runtime, as a MODEL or a COMPOSITE is: the
+                    # session's executor holds none (found 2026-10-25).
+                    execution = _replace(
+                        executor, models=_model_runtime(answerer, egress_gate, store)
+                    ).execute(
                         spec, extraction.params, journal=journal, trace_id=record.id,
                         plan=action_plan.plan,
                     )  # fmt: skip
