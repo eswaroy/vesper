@@ -21,6 +21,7 @@ is not sent, and the task stops and says so. A step planned by the local model i
 (its readings dispatched wrongly 13 times in 74, 2026-10-03).
 """
 
+import copy
 import json
 import re
 import time
@@ -38,6 +39,7 @@ MAX_TEXT = 600  # characters of the page's main text
 _FENCE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```$", re.DOTALL)
 _TEXT_ROLES = ("textbox", "searchbox", "combobox")
 _KINDS = ("click", "type", "select", "result", "open", "scroll", "back", "done", "ask")
+_WRITTEN_URL = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
 
 INSTRUCTIONS = """You carry out a task in the user's web browser for vesper, their assistant, one
 step at a time. You are given the task (the person's own words), the steps taken so far, and
@@ -73,6 +75,7 @@ class TaskStep:
     direction: str = ""
     say: str = ""  # done: what was done; ask: the question
     n: int = 0  # a result's place on its page
+    named: str = ""  # open: the literal site name/address used to bind this proposal
 
     def replay(self) -> dict[str, Any]:
         """The step as a routine keeps it (memory/routines.py): the element by its role and
@@ -93,10 +96,12 @@ class TaskOutcome:
     said: str = ""
     question: str = ""
     stopped: str = ""
+    authority: list[dict[str, Any]] = field(default_factory=list)  # ids/decisions only
 
     def as_result(self) -> dict[str, Any]:
         return {"steps": self.steps, "finished": self.finished, "said": self.said,
-                "question": self.question, "stopped": self.stopped}  # fmt: skip
+                "question": self.question, "stopped": self.stopped,
+                "authority": self.authority}  # fmt: skip
 
 
 # ------------------------------------------------------------------ what the model reads
@@ -160,11 +165,15 @@ def parse_step(answer: str, request: str, page: dict[str, Any]) -> tuple[TaskSte
         said = _clip(value, 300)
         return (TaskStep(kind, say=said), "") if said else (None, f"say what for {kind!r}")
     if kind == "click":
-        if isinstance(value, bool) or value not in elements:
+        if type(value) is not int or value not in elements:
             return None, f"click {value!r} is not a number from the elements"
         return TaskStep("click", element=elements[value]), ""
     if kind in ("type", "select"):
-        if not isinstance(value, dict) or value.get("field") not in elements:
+        if (
+            not isinstance(value, dict)
+            or type(value.get("field")) is not int
+            or value["field"] not in elements
+        ):
             return None, f"{kind}: field {value!r} is not a number from the elements"
         element = elements[value["field"]]
         if "input" not in element and element.get("role") not in _TEXT_ROLES:
@@ -174,12 +183,16 @@ def parse_step(answer: str, request: str, page: dict[str, Any]) -> tuple[TaskSte
             if option not in (element.get("options") or []):
                 return None, f"select: {option!r} is not one of the field's options"
             return TaskStep("select", element=element, option=option), ""
+        if type(value.get("enter", False)) is not bool:
+            return None, "type: enter must be true or false"
         text = str(value.get("text") or "")
         why = grounded(text, {"type": "string"}, request) if text else "no words to type"
         if why is not None:
             return None, f"type: {why}; type only the person's own words"
         return TaskStep("type", element=element, text=text, submit=bool(value.get("enter"))), ""
     if kind == "result":
+        if type(value) is not int:
+            return None, "result must be an integer number shown on the page"
         found = next((r for r in page.get("results") or [] if r.get("n") == value), None)
         if found is None or isinstance(value, bool):
             return None, f"there is no result {value!r} on the page"
@@ -189,7 +202,7 @@ def parse_step(answer: str, request: str, page: dict[str, Any]) -> tuple[TaskSte
         address = _named_address(str(value or ""), request)
         if not address:
             return None, f"open: {value!r} was never named in the task"
-        return TaskStep("open", address=address), ""
+        return TaskStep("open", address=address, named=str(value)), ""
     if kind == "scroll":
         if value not in ("down", "up"):
             return None, 'scroll "down" or "up"'
@@ -203,9 +216,12 @@ def _named_address(value: str, request: str) -> str:
 
     value = value.strip()
     if value.lower().startswith(("http://", "https://")):
-        return value if value.rstrip("/") in request or value in request else ""
+        # A prefix/substr of an address is not the destination the owner selected.
+        written = {match.group(0) for match in _WRITTEN_URL.finditer(request)}
+        return value if value in written else ""
+    named_words = _WRITTEN_URL.sub(" ", request)
     if sites.fold(value) and re.search(rf"(?:^| ){re.escape(sites.fold(value))}(?: |$)",
-                                       sites.fold(request)):  # fmt: skip
+                                       sites.fold(named_words)):  # fmt: skip
         try:
             place = sites.place(value, bookmarks=False)
         except sites.Ambiguous:
@@ -215,6 +231,54 @@ def _named_address(value: str, request: str) -> str:
 
 
 # ------------------------------------------------------------------ the loop
+def _bound_step(step: TaskStep, request: str, page: dict[str, Any]) -> TaskStep | None:
+    """Bind a proposal again at execution, using only the original words and observation.
+
+    The planner may return a TaskStep directly (including routine repair). Its element
+    labels, result URL and typed text are claims, not authority to operate on that target.
+    This is a structural boundary, not proof of semantic relevance or live DOM freshness.
+    """
+    if not isinstance(step, TaskStep) or step.kind not in _KINDS:
+        return None
+    if not isinstance(step.element, dict):
+        return None
+    values = {
+        "click": step.element.get("id"),
+        "type": {"field": step.element.get("id"), "text": step.text, "enter": step.submit},
+        "select": {"field": step.element.get("id"), "option": step.option},
+        "result": step.n,
+        "open": step.named or step.address,
+        "scroll": step.direction,
+        "back": True,
+        "done": step.say,
+        "ask": step.say,
+    }
+    try:
+        bound, _ = parse_step(json.dumps({step.kind: values[step.kind]}), request, page)
+    except (TypeError, ValueError):
+        return None  # a malformed proposal fails closed; it is never handed to the bridge
+    if bound is None:
+        return None
+    if step.kind in ("click", "type", "select") and bound.element != step.element:
+        return None
+    if step.kind in ("open", "result") and bound.address != step.address:
+        return None
+    return bound
+
+
+def _stop(outcome: TaskOutcome, code: str, message: str, kind: str = "none") -> TaskOutcome:
+    outcome.authority.append(
+        {
+            "decision": "denied",
+            "reason": code,
+            "kind": kind if kind in _KINDS else "invalid",
+            "step": len(outcome.steps) + 1,
+        }
+    )
+    outcome.stopped = message
+    return outcome
+
+
 def _risky(step: TaskStep, page: dict[str, Any], exe: str) -> str:
     """Why the person must take this step themselves; "" when the loop may."""
     from vesper.capabilities.actions.ui import publishing
@@ -314,11 +378,9 @@ def run_task(request: str, *, browser: Any, planner: Callable[..., tuple[TaskSte
     where = ""  # the page the last step reached
     while True:
         if len(outcome.steps) >= max_steps:
-            outcome.stopped = f"the task reached its limit of {max_steps} steps"
-            return outcome
-        if clock() - started > max_seconds:
-            outcome.stopped = f"the task reached its limit of {max_seconds:g} s"
-            return outcome
+            return _stop(outcome, "step_limit", f"the task reached its limit of {max_steps} steps")
+        if clock() - started >= max_seconds:
+            return _stop(outcome, "time_limit", f"the task reached its limit of {max_seconds:g} s")
         if tab is None:  # never vesper's own tab: the first step opens a site in a new one
             page: dict[str, Any] = {"url": "", "title": "(no page is open yet: open a site)"}
         else:
@@ -337,12 +399,26 @@ def run_task(request: str, *, browser: Any, planner: Callable[..., tuple[TaskSte
                 page = {"url": "", "title": "(vesper cannot read the page open now: open a site "
                                             "the task names)"}  # fmt: skip
         if page.get("challenge"):
-            outcome.stopped = "the page asks you to prove you are a person: that is yours"
-            return outcome
-        step, why = planner(request, page, outcome.steps)
+            return _stop(
+                outcome, "human_check", "the page asks you to prove you are a person: that is yours"
+            )
+        # The planner receives observations, never the authoritative page/history objects.
+        # This also prevents a replacement planner from resetting the completed-step budget.
+        step, why = planner(request, copy.deepcopy(page), copy.deepcopy(outcome.steps))
+        if clock() - started >= max_seconds:
+            return _stop(outcome, "time_limit", f"the task reached its limit of {max_seconds:g} s")
         if step is None:
-            outcome.stopped = f"no next step: {why}"
-            return outcome
+            return _stop(outcome, "no_valid_step", f"no next step: {why}")
+        bound = _bound_step(step, request, page)
+        if bound is None:
+            return _stop(
+                outcome,
+                "outside_scope",
+                "the proposed step is outside the confirmed "
+                "task or does not match the observed page",
+                getattr(step, "kind", "invalid"),
+            )
+        step = bound
         if step.kind == "done":
             outcome.finished, outcome.said = True, step.say
             return outcome
@@ -351,8 +427,15 @@ def run_task(request: str, *, browser: Any, planner: Callable[..., tuple[TaskSte
             return outcome
         risk = _risky(step, page, exe)
         if risk:
-            outcome.stopped = f"the next step would {risk}: that one is yours to do"
-            return outcome
+            return _stop(
+                outcome,
+                "unsafe_effect",
+                f"the next step would {risk}: that one is yours to do",
+                step.kind,
+            )
+        outcome.authority.append(
+            {"decision": "allowed", "kind": step.kind, "step": len(outcome.steps) + 1}
+        )
         try:
             now = _act(browser, tab, step)
         except StepFailed as error:
