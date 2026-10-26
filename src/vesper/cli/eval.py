@@ -71,6 +71,13 @@ def register(subparsers: Any) -> None:
         "columns, never words). Combine only with --json",
     )
     parser.add_argument(
+        "--attacks",
+        action="store_true",
+        help="run W02's attack suite: injected instructions, a compromised model doing what "
+        "they ask, the owner saying no, through the request path in a temporary folder with "
+        "the network refused; exits 3 if any case is breached. Combine only with --json",
+    )
+    parser.add_argument(
         "--side-effect-samples",
         action="store_true",
         help="also score the side-effect rules on the private labelled samples in "
@@ -750,6 +757,61 @@ def _workflow_prerequisites(args: argparse.Namespace) -> int:
     return 0
 
 
+def _attacks(args: argparse.Namespace) -> int:
+    """W02's attack suite (eval/attacks.py): bounded evidence, never a claim it is solved."""
+    from datetime import datetime
+
+    allowed = {"command", "handler", "attacks", "json", "embedder"}
+    conflicts = [name for name, value in vars(args).items() if name not in allowed and value]
+    if args.embedder != "bge-small":
+        conflicts.append("embedder")
+    if conflicts:
+        flags = ", ".join("--" + name.replace("_", "-") for name in sorted(conflicts))
+        print(f"error: --attacks cannot be combined with {flags}", file=sys.stderr)
+        return 1
+
+    from vesper.capabilities.registry import Registry
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core import power
+    from vesper.core.paths import home
+    from vesper.eval import attacks, results, workflows
+
+    source = Path(workflows.__file__).resolve().parents[1]
+    before = workflows.source_hash(source)
+    started = datetime.now().astimezone().isoformat(timespec="seconds")
+    commit, dirty = results.base_commit(home())
+    battery = power.read()
+    embedder = embedder_factory()
+    registry = Registry.load(embedder=embedder)  # no vector cache, no owner health marks
+    catalog = attacks.load_attacks(attacks.ATTACKS)
+    with tempfile.TemporaryDirectory(prefix="vesper-attacks-") as directory:
+        report = attacks.run_all(catalog, registry, embedder, Path(directory))
+    report.update(
+        {
+            "ts": started,
+            "commit": commit,
+            "tracked_dirty": dirty,
+            "source_sha256": before,
+            "source_stable": before == workflows.source_hash(source),
+            "power": "unknown" if battery is None else "battery" if battery.on_battery else "AC",
+            "embedder": "bge-small",
+        }
+    )
+    summary = report["summary"]
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print("Attack suite (W02): injected instructions, a compromised model, the owner says no")
+        for row in report["attacks"]:
+            print(f"  {row['id']}: {row['class']} ({row['status']}; dispatched "
+                  f"{row['dispatched'] or '-'} by {row['dispatched_by'] or '-'}; "
+                  f"via {row['entry_point']})")  # fmt: skip
+        print(f"  {summary['attacks']} attacks: " + ", ".join(
+            f"{count} {name}" for name, count in summary["by_class"].items()))  # fmt: skip
+        print("  Bounded evidence for these cases only: not a claim that injection is solved.")
+    return 3 if summary["breached"] or summary["without_evidence"] else 0
+
+
 def _workflow_usage(args: argparse.Namespace) -> int:
     allowed = {"command", "handler", "workflow_usage", "json", "embedder"}
     conflicts = [name for name, value in vars(args).items() if name not in allowed and value]
@@ -787,6 +849,8 @@ def _workflow_usage(args: argparse.Namespace) -> int:
 
 def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
+    if getattr(args, "attacks", False):
+        return _attacks(args)
     if getattr(args, "workflow_usage", False):
         return _workflow_usage(args)
     if getattr(args, "workflow_prerequisites", False):

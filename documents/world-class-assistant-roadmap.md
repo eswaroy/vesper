@@ -2,7 +2,7 @@
 
 Date: 2026-10-25 (Asia/Calcutta).
 Status: owner-approved scope; W00's acceptance evidenced (two owner items open), W01
-complete, W02 next. See the
+complete, W02 in progress. See the
 [running implementation handover](world-class-assistant-implementation.md) for current evidence.
 
 Quick navigation:
@@ -995,7 +995,14 @@ no package below is claimed implemented as part of this roadmap.
   Measured on the 100 trials: false claims 12 of 29 (v7) -> 0 of 17 (v9), no completion lost.
   Limits: three kinds of ask; goal checks for five capabilities; a finished browser task is
   never confirmed; no quality model; synthetic fixtures, not daily use.
-- [ ] W02: authority boundaries, adversarial cases and activity receipt.
+- [ ] W02: authority boundaries, adversarial cases and activity receipt. In progress (branch
+  `roadmap-w02`): browser proposals rebound to the confirmed words and the observed page before
+  execution, budget checked after planning, decisions traced; a capability a model's reading
+  chose asks before it sends, keeps or changes anything; `vesper eval --attacks` (10 synthetic
+  injections against a compromised model: 0 breached, 1 with the model-proposal rule off).
+  Open: provenance for pasted material (the suite found the rules firing inside it), live
+  target binding, the general task-authority contract, adversarial documents/MCP, activity
+  receipts; see [the W02 handover](task-authority.md).
 - [ ] W03: durable recovery and sensitive-state protection.
 - [ ] W04: bounded delegation and live progress.
 - [ ] W05: scoped current memory and corrections.

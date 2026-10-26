@@ -43,6 +43,11 @@ NOT_BY_VOICE = "not_by_voice"  # an `always` decision reached from speech: decli
 NOT_FROM_THE_PHONE = "not_from_the_phone"  # an `always` decision typed on the phone (2026-10-18)
 
 SPOKEN_REASON = "it was spoken: vesper says what it heard and asks before anything runs"
+# W02: what a model's reading chose is a proposal, never the person's own authority.
+MODEL_CHOSE_REASON = (
+    "a model's reading chose {capability} from your words, so vesper asks before it sends, "
+    "keeps or changes anything"
+)
 # A planned change with one of these operations happens inside an application (ui.click,
 # ui.type_text, office.new_document): shown as "acts", never as a write, never as undoable.
 # "set" (2026-10-24, system.control): a Windows switch (Bluetooth, the volume, dark mode), not
@@ -189,6 +194,7 @@ class GateDecision:
     cost: str  # latency and money, from the spec's measured cost_model
     opens: tuple[str, ...] = ()  # programs and files it will start or open (app.open)
     acts: tuple[str, ...] = ()  # what it presses or types inside an application (ui.*)
+    chosen_by: str = "rules"  # "model": a model's reading chose the capability (W02)
 
     def as_trace_detail(self, answer: str) -> dict[str, Any]:
         return {
@@ -196,6 +202,7 @@ class GateDecision:
             "always": self.always,
             "reasons": list(self.reasons),
             "answer": answer,
+            "chosen_by": self.chosen_by,
         }
 
 
@@ -211,6 +218,7 @@ def decide(
     references: Sequence[str] = (),
     spoken: bool = False,
     battery: Any = None,
+    chosen_by_model: bool = False,
 ) -> GateDecision:
     """The gate's decision for running ``spec`` with ``params``. Pure: touches nothing.
 
@@ -230,6 +238,10 @@ def decide(
     pure), or ``None`` when it is unknown or there is nothing to say (plugged in). Adds one
     clause to the cost line for a capability slow enough to be worth knowing about on battery
     (``power.SLOW_MS``); never changes what runs.
+    ``chosen_by_model``: a model's reading chose the capability (stage 7), not the rules
+    matching the person's own words. A reading is a proposal: words carrying injected
+    instructions (a pasted mail, a copied page) can steer it, so it asks before anything is
+    sent, kept in vesper's stores or changed; a pure local read still runs at once (W02).
     """
     level = assessment.level
     declared = spec.side_effects
@@ -385,6 +397,16 @@ def decide(
 
     if spoken:
         reasons.append(SPOKEN_REASON)
+    if chosen_by_model and (
+        is_action
+        or sends
+        or step_actions
+        or deliver_to is not None
+        or spec.requires_network
+        or spec.undo_note
+        or rank(level) >= rank(SideEffectLevel.FILESYSTEM_WRITE)
+    ):
+        reasons.append(MODEL_CHOSE_REASON.format(capability=spec.id))
 
     return GateDecision(
         capability=spec.id,
@@ -404,6 +426,7 @@ def decide(
         and not told,
         undo=undo,
         cost=_cost(spec, battery),
+        chosen_by="model" if chosen_by_model else "rules",
     )
 
 
