@@ -105,16 +105,48 @@ def test_a_prefix_of_an_owners_url_is_not_an_authorized_destination(address):
     assert step is None
 
 
-def test_url_punctuation_is_not_silently_removed_to_authorize_another_path():
-    request = "open https://shop.example/path! and inspect it"
-    step, _ = taskloop.parse_step('{"open": "https://shop.example/path"}', request, PAGE)
-    assert step is None
-    step, _ = taskloop.parse_step('{"open": "https://shop.example/path!"}', request, PAGE)
-    assert step.address == "https://shop.example/path!"
+def opened(address, request):
+    step, _ = taskloop.parse_step(json.dumps({"open": address}), request, PAGE)
+    return step.address if step is not None else None
 
 
-def test_a_site_name_inside_a_written_url_is_not_permission_to_open_its_catalogue_site():
-    request = "open https://research.example/amazon and inspect it"
+@pytest.mark.parametrize("ending", [".", "!", "?", ",", ";", ":", ")"])
+def test_the_sentences_own_punctuation_after_an_address_is_not_part_of_it(ending):
+    """One reading of a written address across vesper (parameters._urls_in, the same words'
+    reading for browser.open_url): closing punctuation is the sentence's, so the address the
+    person wrote is the one without it, and only that one opens."""
+    request = f"open https://shop.example/path{ending} then read the reviews"
+    assert opened("https://shop.example/path", request) == "https://shop.example/path"
+    assert opened(f"https://shop.example/path{ending}", request) is None
+    assert opened("https://shop.example/pat", request) is None  # a prefix is still no grant
+
+
+def test_an_address_that_keeps_its_own_bracket_is_read_whole():
+    request = "open https://en.wikipedia.org/wiki/Python_(language) and read the history"
+    address = "https://en.wikipedia.org/wiki/Python_(language)"
+    assert opened(address, request) == address
+    assert opened("https://en.wikipedia.org/wiki/Python_(", request) is None
+
+
+def test_an_address_written_without_its_scheme_opens_with_it():
+    request = "go to www.shop.example and search for usb c hubs"
+    assert opened("https://www.shop.example", request) == "https://www.shop.example"
+    assert opened("https://www.shop.example/admin", request) is None
+
+
+def test_a_sites_root_with_or_without_its_slash_is_one_address():
+    request = "open https://shop.example then search for usb c hubs"
+    assert opened("https://shop.example/", request) == "https://shop.example/"
+    assert opened("https://shop.example/admin", request) is None
+    request = "open https://shop.example/ then search for usb c hubs"
+    assert opened("https://shop.example", request) == "https://shop.example"
+
+
+@pytest.mark.parametrize(
+    "written", ["https://research.example/amazon", "www.research.example/amazon"]
+)
+def test_a_site_name_inside_a_written_url_is_not_permission_to_open_its_catalogue_site(written):
+    request = f"open {written} and inspect it"
     step, _ = taskloop.parse_step('{"open": "amazon"}', request, PAGE)
     assert step is None
 
