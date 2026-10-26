@@ -270,6 +270,18 @@ first video": several steps, said once.
   in a desktop application still goes through the screen route, which plans all its steps from
   one look.
 
+### W02 continuation: browser proposal guard
+
+`browser.task` / `routine.run` 1.2.0 revalidate model-loop proposals at the execution boundary,
+protect observed page/history objects from planner modification, refuse expired steps, and
+record content-free `authority` decisions. An address to open must be one the person wrote,
+read as `parameters._urls_in` reads every written address (the sentence's punctuation is not
+the address's; `www.` gains https; only a site root's slash is folded), and identifiers and
+`enter` must be real integers and booleans: substring and truthiness admission are gone.
+Routine repair retains the loop's decisions. The detailed implementation, verification and
+remaining live-DOM binding gap are recorded in [task-authority.md](task-authority.md). The
+prompt remains `task-1`; W01 goal checks remain.
+
 ## 5. Stage 4: routines (`routine.run`, `vesper routines`)
 
 A task done once, done again without a model: "run my usb hub search routine".

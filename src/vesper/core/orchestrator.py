@@ -1498,6 +1498,7 @@ def run_request(
                 step_actions=_action_steps(spec, registry),
                 references=[binding.describe() for binding in references],
                 spoken=where.asks_every_dispatch, battery=power.read(),
+                chosen_by_model=resolution.path is ResolutionPath.MODEL,
             )  # fmt: skip
 
         if not extraction.complete:

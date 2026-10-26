@@ -223,4 +223,5 @@ def test_trace_detail_carries_the_answer():
     detail = decision.as_trace_detail(REJECTED)
     assert detail == {
         "required": True, "always": True, "reasons": list(decision.reasons), "answer": "rejected",
+        "chosen_by": "rules",  # W02: who chose the capability (the rules, or a model's reading)
     }  # fmt: skip
