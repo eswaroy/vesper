@@ -8,6 +8,19 @@ Continuation prompt: [claude-code-roadmap-continuation-prompt.md](claude-code-ro
 
 Updated 2026-10-25 (second session, Claude Code, Opus 5.5).
 
+Continuation (2026-10-26): Codex resumed at `3cbfbb3` on `roadmap-w01-content` and left W02's
+first browser execution-guard slice uncommitted. Claude Code reviewed it, mutation-checked it
+and committed it on branch `roadmap-w02` (from `origin/main` at `4fb3440`, PR #61 merged), then
+added three slices:
+
+- a written address read as vesper reads one;
+- a capability a model's reading chose asks before it sends, keeps or changes anything;
+- the attack suite, `vesper eval --attacks`: 10 cases, 0 breached, 1 with that rule off.
+
+The 100 trials were re-recorded on the clean commit as v10, identical to v9 by trial id. **The
+W02 checkpoint, evidence, limits and next step are in [the W02 handover](task-authority.md):
+read it first.** The chronological W00/W01 record below is preserved.
+
 - Owner authorization: implement all recommendations in the roadmap, beginning with W00;
   provide a reusable Claude Code continuation prompt first.
 - The owner authorized commits, a push and a pull request on 2026-10-25. Branch
@@ -1014,5 +1027,8 @@ changed path passed.
 
 1. **The owner's two W00 items**: a short live check of each connector the workflows use, with
    the owner's yes, and a manual-baseline timing of one F4 and one F5 run.
-2. **W02**: task-scoped authority, untrusted-content boundaries and activity receipts, starting
-   with the adversarial fixtures its acceptance names. Interruption trials wait for W03.
+2. **W02 is in progress**: resume from [task-authority.md](task-authority.md). Its next slice
+   is provenance for pasted material: the attack suite found the rules firing inside pasted
+   text. Live target binding, the general authority contract, adversarial documents/MCP and
+   activity receipts follow. W02 remains unchecked. Durable interruption recovery waits for
+   W03.
