@@ -39,7 +39,6 @@ MAX_TEXT = 600  # characters of the page's main text
 _FENCE = re.compile(r"^```(?:json)?\s*\n?(.*?)\n?```$", re.DOTALL)
 _TEXT_ROLES = ("textbox", "searchbox", "combobox")
 _KINDS = ("click", "type", "select", "result", "open", "scroll", "back", "done", "ask")
-_WRITTEN_URL = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
 
 INSTRUCTIONS = """You carry out a task in the user's web browser for vesper, their assistant, one
 step at a time. You are given the task (the person's own words), the steps taken so far, and
@@ -213,13 +212,18 @@ def parse_step(answer: str, request: str, page: dict[str, Any]) -> tuple[TaskSte
 def _named_address(value: str, request: str) -> str:
     """A site the task names ("amazon") or an address written in it; never one a model made."""
     from vesper.core import sites
+    from vesper.core.parameters import _URL, _urls_in
 
     value = value.strip()
     if value.lower().startswith(("http://", "https://")):
-        # A prefix/substr of an address is not the destination the owner selected.
-        written = {match.group(0) for match in _WRITTEN_URL.finditer(request)}
-        return value if value in written else ""
-    named_words = _WRITTEN_URL.sub(" ", request)
+        # Only an address the person wrote, whole: a prefix or another path of it is not the
+        # destination they chose. It is read as vesper reads every written address
+        # (parameters._urls_in, browser.open_url's own words): closing punctuation is the
+        # sentence's, a bracket the address opened stays, "www." gains https://, and a site's
+        # root is one address with or without its slash.
+        written = {_one_address(url) for url in _urls_in(request)}
+        return value if _one_address(value) in written else ""
+    named_words = _URL.sub(" ", request)  # a site's name inside a written address grants nothing
     if sites.fold(value) and re.search(rf"(?:^| ){re.escape(sites.fold(value))}(?: |$)",
                                        sites.fold(named_words)):  # fmt: skip
         try:
@@ -228,6 +232,15 @@ def _named_address(value: str, request: str) -> str:
             return ""
         return place.address if place is not None else ""
     return ""
+
+
+def _one_address(url: str) -> str:
+    """``url`` with a site root's lone slash dropped: "https://x.example/" is "https://x.example".
+    Any other path, query or fragment is kept exactly, so no two different pages become one."""
+    parts = urlsplit(url)
+    if parts.path == "/" and not parts.query and not parts.fragment and url.endswith("/"):
+        return url[:-1]
+    return url
 
 
 # ------------------------------------------------------------------ the loop
