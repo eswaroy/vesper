@@ -138,6 +138,7 @@ class RoutineAction:
                         rest = taskloop.run_task(routine.phrase, browser=bridge, planner=planner,
                                                  tab=tab, exe=exe)  # fmt: skip
                         outcome.steps += rest.steps
+                        outcome.authority += rest.authority
                         outcome.finished, outcome.question = rest.finished, rest.question
                         outcome.stopped = rest.stopped
                         outcome.said = (f"The page had changed at step {number}, so vesper worked "

@@ -447,4 +447,6 @@ def test_a_confirmed_task_plans_through_the_requests_own_model_runtime(tmp_path,
     assert outcome.execution.result["said"] == "The results for iq phone are open."
     assert recorder.hosts() == [GEMINI_HOST, GEMINI_HOST]  # one planning call a step
     assert row["executed"].startswith("browser.task@") and row["tokens_in"]
+    saved = json.loads(row["output_text"])
+    assert saved["authority"][0] == {"decision": "allowed", "kind": "type", "step": 1}
     assert ladder()[0].executed_id in [child["executed"] for child in children]
