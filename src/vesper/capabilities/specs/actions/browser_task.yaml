@@ -8,7 +8,7 @@
 # the egress gate at NORMAL inside every call; a step planned by the local model is never taken.
 # Handler: capabilities/actions/tasks.py.
 id: browser.task
-version: 1.1.0  # 1.1.0 (2026-10-25, W01): a task that stopped is handed over and a finished one is not confirmed (task_reached_its_end); 1.0.1 (2026-10-25): a page no extension may read (the Chrome Web Store) never ends a task before it starts; the task begins in a tab of its own
+version: 1.2.0  # 1.2.0 (2026-10-25, W02): every planner proposal is bound again to the confirmed words and the observed page before it acts, and each decision is recorded (authority); 1.1.0 (2026-10-25, W01): a task that stopped is handed over and a finished one is not confirmed (task_reached_its_end); 1.0.1 (2026-10-25): a page no extension may read (the Chrome Web Store) never ends a task before it starts; the task begins in a tab of its own
 class: ACTION
 status: ACTIVE
 
@@ -59,6 +59,7 @@ output_schema:
     finished: {type: boolean, display: hidden}
     question: {type: string, display: hidden}
     stopped: {type: string, display: hidden}
+    authority: {type: array, display: hidden}  # scoped step decisions, ids and codes only
 
 preconditions: []  # the plan says what is missing: the bridge, a connected browser
 
