@@ -23,7 +23,10 @@ merged at `79bad48`. On 2026-10-27, branch `roadmap-w02-provenance` added two sl
 - What the pasted words chose (after the first blank line) asks before it sends, keeps or
   changes anything. The attack catalogue is now v2 (13 cases, 0 breached; one breached before
   the rule).
-- A confirmed move or Recycle Bin send of a file that changed since the plan is not made. **The W02
+- A confirmed move or Recycle Bin send of a file that changed since the plan is not made.
+
+Then branch `roadmap-w02-live-target` (stacked on it, PR #63 open): a step on a web page acts
+only on the element vesper saw, compared by the extension's page script at the click. **The W02
 checkpoint, evidence, limits and next step are in [the W02 handover](task-authority.md): read it
 first.** The chronological W00/W01 record below is preserved.
 
