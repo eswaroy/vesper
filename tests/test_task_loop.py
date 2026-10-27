@@ -287,8 +287,12 @@ def test_the_loop_takes_one_step_at_a_time_until_done():
         '{"done": "The results for usb c hub are open."}'))  # fmt: skip
     assert outcome.finished and outcome.said == "The results for usb c hub are open."
     assert [s["kind"] for s in outcome.steps] == ["type"]
+    # W02: with what vesper saw of the field, which the page script compares before typing.
     assert ("act", {"tab": 7, "command": {"kind": "type", "id": 4, "text": "usb c hub",
-                                          "submit": True}}) in browser.asked  # fmt: skip
+                                          "submit": True,
+                                          "expect": {"role": "searchbox",
+                                                     "name": "Search Amazon.in"}}}
+            ) in browser.asked  # fmt: skip
 
 
 class Unreadable:

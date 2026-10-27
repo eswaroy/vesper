@@ -70,6 +70,17 @@ def refusal(error: BaseException | str, where: str) -> str:
     return str(error)
 
 
+def expectation(element: dict[str, Any]) -> dict[str, Any]:
+    """What vesper saw of an element, sent with every step on it (W02): its role, its name and a
+    link's address. The page script compares them in the same moment as the step and refuses an
+    element relabelled or retargeted since ("Read help" now "Buy now"), so a step acts only on
+    the element as it was read, and, in `browser.act`, as the gate showed it."""
+    seen = {"role": element.get("role"), "name": element.get("name")}
+    if element.get("url"):
+        seen["url"] = element["url"]
+    return seen
+
+
 @dataclass(frozen=True, slots=True)
 class Host:
     pid: int
