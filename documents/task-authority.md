@@ -4,10 +4,11 @@ Started 2026-10-25 by Codex (base `roadmap-w01-content`, HEAD `3cbfbb3`, left un
 continued 2026-10-26 by Claude Code on branch **`roadmap-w02`** from `origin/main` at `4fb3440`
 (PR #61 merged; merged itself as PR #62 at `79bad48`), then on **`roadmap-w02-provenance`** from
 `79bad48` (2026-10-27). Scope: W02 in the [assistant roadmap](world-class-assistant-roadmap.md).
-Status: eleven slices committed and measured (below); W02 as a whole remains incomplete. Slices
-1-8 are merged (PRs #62-#66; `main` at `f5e0ec4`). The ninth is on **`roadmap-w02-adversarial`**,
-from `f5e0ec4`; the tenth on **`roadmap-w02-connectors`**, stacked on it; the eleventh on
-**`roadmap-w02-scope`**, stacked on that.
+Status: twelve slices committed and measured (below); W02 as a whole remains incomplete. Slices
+1-8 are merged (PRs #62-#66; `main` at `f5e0ec4`). The ninth is on **`roadmap-w02-adversarial`**
+(PR #67), from `f5e0ec4`; the tenth on **`roadmap-w02-connectors`** (#68), stacked on it; the
+eleventh on **`roadmap-w02-scope`** (#69), stacked on that; the twelfth on
+**`roadmap-w02-receipt-page`**, stacked on that.
 
 | Commit | Slice |
 | --- | --- |
@@ -22,6 +23,7 @@ from `f5e0ec4`; the tenth on **`roadmap-w02-connectors`**, stacked on it; the el
 | `9b385f9` | Attack tests for documents and MCP tool metadata: catalogue v3, 19 cases, 0 breached. |
 | `1a88a3a` | `vesper connectors`: what each connected account lets vesper do, reviewed for the least that works. |
 | `940b91c` | A task touches only what its confirmed plan names (the journal held to the plan's scope); a queued job's yes lapses after 6 hours. |
+| `38a0ec0` | The receipt on the page: a `receipt` link on every turn and `:receipt [id]`, the terminal's own words. |
 
 ## Checkpoint inherited from Claude
 
@@ -683,6 +685,32 @@ would already break the action-safety rules the lint enforces; an application st
 browser step, a post or a mail send changes nothing the journal holds, and those keep their own
 bounds (the confirmed plan, the live element check, the always-ask gate).
 
+## Twelfth slice: the receipt on the page (`38a0ec0`)
+
+The roadmap's receipt "using existing trace/why/undo interfaces", now on the web page as well as
+the terminal. `GET /api/receipt?trace=ID` (`api/views.Views.receipt`) runs the terminal's own
+`vesper trace ID --receipt` (`cli/trace.print_receipt`) on the stored row and the undo journal,
+read-only, behind the page's token like every view, and returns its words; the page shows them
+in the drawer the `why` view uses. Each request's turn gains a `receipt` link beside `why`;
+`:receipt [id]` is typed (the newest request with no id) and listed in Help and the Ctrl K
+palette. **No new visual component**: the drawer and its phone layout are the existing ones,
+so there was no design to choose (the owner's mockup-first rule is for new visual work).
+
+**Tests**: the view reads a real request's row and journal (the terminal's `way back` line, word
+for word), refuses a malformed id and says when nothing is found; the route answers 401 without
+the token and 400 for a malformed id; the page's wiring (the turn's link, the colon command, Help,
+the palette) is pinned, and dropping the turn's link was caught.
+
+**In a browser** (headless Chrome against a scratch `vesper ui`, 2026-10-27): a confirmed
+folder's receipt showed what ran, the change and "vesper undo puts it back: 1 change still
+undoable"; typed at phone width (390 px) it filled the screen with no sideways scroll; after the
+page's undo the same receipt said "already undone: 1 change reversed"; no console warning or
+error. The full suite on the commit: 6,169 passed, 5 skipped (the opt-in live tests).
+
+**Limits**: the phone sees the same receipt as the laptop, as it sees `why`: the paired phone is
+the owner's own authorized surface (decision 12). The receipt holds the request's words and
+paths, as the terminal's does; `--no-text` stays a terminal option.
+
 ## Remaining W02 work and next implementation
 
 These are structural guards, not a complete prompt-injection solution. Done and remaining, the
@@ -695,11 +723,10 @@ remaining in the order to take it:
   the journal with a lapsing yes for queued work (eleventh slice). The rest of the contract was
   already in force: a job runs only its capability's confirmed version, egress is gated per
   capability and per hop, the governor caps each request's cost, the gate records its surface,
-  and a browser task's replans are rebound to the confirmed words (first slice).
+  and a browser task's replans are rebound to the confirmed words (first slice). The receipt is
+  on the page too (twelfth slice).
 
-1. The receipt on the page (`api/`): it is visual work, so it reuses the page's existing view
-   styles.
-2. Provenance beyond the blank line: front doors that know a paste structurally (the tray's
+1. Provenance beyond the blank line: front doors that know a paste structurally (the tray's
    copied text, a page paste event) could pass it as material instead of joining it into the
    words. Measured 2026-10-27: none of the owner's 31 paste-like live requests was dispatched.
 
