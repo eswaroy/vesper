@@ -596,6 +596,14 @@ function autosize() {
 function wirePrompt() {
   const words = $("words");
   words.addEventListener("input", autosize);
+  // W02: what is pasted into the box is material, not the person's instruction. The page keeps
+  // the pasted text (never reads the clipboard otherwise) and sends what is still in the words
+  // with the request (core/provenance.py); the server drops anything no longer there.
+  state.pasted = [];
+  words.addEventListener("paste", (event) => {
+    const text = event.clipboardData ? event.clipboardData.getData("text") : "";
+    if (text && text.trim() && state.pasted.length < 20) state.pasted.push(text);
+  });
   words.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
@@ -621,7 +629,9 @@ function wirePrompt() {
     event.preventDefault();
     const text = words.value.trim();
     if (!text) return;
+    const pasted = state.pasted.filter((span) => text.includes(span.trim()));
     if (text.startsWith(":")) { // the prompt's colon commands, never a request (views.js)
+      state.pasted = [];
       words.value = "";
       autosize();
       colonCommand(text);
@@ -634,6 +644,7 @@ function wirePrompt() {
       offline: $("opt-offline").checked,
       out: $("opt-out").value.trim() || null,
       model: state.model || "automatic", // stays until changed: it is always in view
+      pasted,
     };
     const reply = await call("/api/request", body);
     if (!reply.ok) {
@@ -643,6 +654,7 @@ function wirePrompt() {
     fillSaid(turnFor(reply.body.rid), text, "ui", body.dry_run || body.fresh || body.offline || body.out
       ? { dry_run: body.dry_run, fresh: body.fresh, offline: body.offline, deliver_to: body.out } : {});
     words.value = "";
+    state.pasted = []; // the next request's pastes are its own
     $("opt-dry-run").checked = false; // one request's switches, as a command's flags are
     $("opt-fresh").checked = false;
     $("opt-out").value = "";
