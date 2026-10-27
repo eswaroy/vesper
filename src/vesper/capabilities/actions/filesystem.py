@@ -73,6 +73,9 @@ class Change:
     via: str | None = None  # open only: the application named (Excel, Word...), else the default
     note: str | None = None  # edit only: what changes inside the file, in words
     before_sha256: str | None = None  # edit only: the file as planned; a different file is refused
+    # move and trash (W02): what was there when planned, (kind, size, modified ns); a file since
+    # saved over or replaced is not the one the person said yes to. A folder: its kind only.
+    seen: tuple[str, int, int] | None = None
 
     def describe(self) -> str:
         if self.operation == "mkdir":
@@ -206,7 +209,9 @@ class FilePlan:
             )
         if self.exists(destination):
             raise PlanError(f"{destination} already exists; a move never overwrites")
-        return self._add(Change("move", destination, source), vacated=source)
+        return self._add(
+            Change("move", destination, source, seen=self._seen(source)), vacated=source
+        )
 
     def rename(self, path: Path, new_name: str) -> Change:
         if not new_name or new_name in {".", ".."} or Path(new_name).name != new_name:
@@ -217,7 +222,13 @@ class FilePlan:
         path = _checked(path, self._resolved)
         if not self.exists(path):
             raise PlanError(f"nothing to delete: {path} does not exist")
-        return self._add(Change("trash", path), vacated=path, claim=False)
+        return self._add(Change("trash", path, seen=self._seen(path)), vacated=path, claim=False)
+
+    def _seen(self, path: Path) -> tuple[str, int, int] | None:
+        """What is on the disk at ``path`` now, unless the plan itself puts it there first."""
+        if path in self._claimed or path in self._created:
+            return None
+        return seen_now(path)
 
     # ------------------------------------------------------------- the plan's view of the disk
     def exists(self, path: Path) -> bool:
@@ -251,6 +262,29 @@ class FilePlan:
         if claim and change.operation in {"move", "create"}:
             self._claimed.add(change.target)
         return change
+
+
+def seen_now(path: Path) -> tuple[str, int, int] | None:
+    """(kind, size, modified ns) of a file; a folder's kind only, because its own times move
+    whenever something is moved out of it, the plan's own earlier changes included."""
+    try:
+        if path.is_file():
+            stat = path.stat()
+            return ("file", stat.st_size, stat.st_mtime_ns)
+        if path.is_dir():
+            return ("folder", 0, 0)
+    except OSError:
+        return None
+    return None
+
+
+def _as_planned(change: Change, path: Path, doing: str) -> None:
+    """Refuse to act on a confirmed target that changed since the plan (W02)."""
+    if change.seen is not None and seen_now(path) != change.seen:
+        raise UndoError(
+            f"{path.name} was changed since it was planned (saved over or replaced?); "
+            f"it was not {doing}"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -297,8 +331,10 @@ def apply(plan: FilePlan, *, journal: Any, trace_id: str) -> tuple[list[Applied]
             elif change.operation == "move":
                 if change.source is None:
                     raise UndoError(f"a planned move to {change.target} has no source")
+                _as_planned(change, change.source, "moved")
                 entry = journal.move(trace_id, change.source, change.target)
             else:
+                _as_planned(change, change.target, "sent to the Recycle Bin")
                 entry = journal.trash(trace_id, change.target)
         except (UndoError, OSError) as error:
             skipped.append(Skipped(change, str(error)))
