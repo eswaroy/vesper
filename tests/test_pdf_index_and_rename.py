@@ -149,6 +149,28 @@ def traces(tmp_path):
         yield writer, store, journal
 
 
+def test_a_pdf_saved_over_while_the_question_was_open_is_not_renamed(registry, tmp_path, folder,
+                                                                    traces):  # fmt: skip
+    """W02: a change to a confirmed target is detected before acting. The person said yes to
+    renaming the file the gate showed; a file saved over it since is not that file."""
+    writer, store, journal = traces
+    source = copy("paper_sample.pdf", folder, "paper.pdf")
+
+    def saved_meanwhile(gate):
+        with source.open("ab") as handle:
+            handle.write(b"\n% saved again while the question was open\n")
+        return True
+
+    outcome = request("rename paper.pdf to its title", registry, tmp_path, writer, store,
+                      journal, folder, confirm=saved_meanwhile)  # fmt: skip
+    assert outcome.status != "executed"
+    assert source.exists() and not (folder / f"{PAPER_TITLE}.pdf").exists()  # untouched
+    writer.flush()
+    row = store.get(outcome.trace_id)
+    assert "changed since it was planned" in str(row["error"] or "")
+    assert journal.undoable() == []  # nothing was changed, so nothing to take back
+
+
 def test_typed_it_asks_renames_verifies_and_undoes(registry, tmp_path, folder, traces):
     writer, store, journal = traces
     source = copy("paper_sample.pdf", folder, "paper.pdf")
