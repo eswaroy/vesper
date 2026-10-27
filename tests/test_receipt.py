@@ -235,6 +235,14 @@ def test_a_row_from_before_the_way_back_was_recorded_says_so():
     assert "way back       not recorded for this request (before 2026-10-27)" in text
 
 
+def test_a_row_no_gate_decided_never_claims_a_date():
+    """vesper's own commands (remote.on, google.auth) write a row and no gate decides them: found
+    on the owner's store, 274 of the newest 400 receipts said "before 2026-10-27" for them."""
+    text = lines(row(executed="remote.on", side_effect_detail={}))
+    assert "way back       not recorded: no gate decided this request" in text
+    assert "before 2026-10-27" not in text
+
+
 def test_model_answers_name_the_model_the_words_went_to():
     child = {"id": "c1", "executed": "gemini-3.5-flash-lite", "tier": "hosted",
              "params_json": {"error_kind": None}, "children": []}  # fmt: skip
