@@ -247,6 +247,42 @@ def test_a_clone_is_confirmed_queued_and_applied_by_the_worker(registry, folder,
     assert not (folder / "Hello-World").exists()
 
 
+def test_a_yes_given_long_before_the_job_runs_has_lapsed(registry, folder, home, monkeypatch):
+    """W02: a queued job's confirmation is for now, not for whenever vesper next runs a worker."""
+    from vesper.capabilities import loader
+    from vesper.core.orchestrator import CONFIRMED_FOR_S
+
+    handler = CloneAction(repo_info=facts)
+    monkeypatch.setattr(loader, "resolve_entrypoint", lambda spec: handler)
+    import vesper.core.executor as executor_module
+
+    monkeypatch.setattr(executor_module, "_action_handler", lambda spec: handler)
+    started = []
+    monkeypatch.setattr(clone_module, "_run_git", lambda *a: started.append(a))
+    jobs = JobStore(home / "jobs")
+    with (
+        TraceWriter(home / "traces.sqlite", redactor=Redactor()) as writer,
+        TraceStore(writer.db_path) as store,
+        UndoJournal(home / "undo", trash=lambda p: None) as journal,
+    ):
+        outcome = run_request(
+            f'clone {REPO} into "{folder}"', registry=registry, embedder=RealisticEmbedder(),
+            executor=Executor(), writer=writer, store=store, gate=EgressGate(Redactor()),
+            journal=journal, confirm=lambda gate: True, jobs=jobs,
+        )  # fmt: skip
+        assert outcome.status == "queued", outcome.reason
+        job = jobs.claim()
+        later = job.created_at + CONFIRMED_FOR_S + 1
+        done = run_job(job, registry=registry, executor=Executor(), writer=writer,
+                       journal=journal, clock=lambda: later)  # fmt: skip
+        writer.flush()
+        row = store.get(outcome.trace_id)
+    assert done.status == "needs_input" and "ask again" in done.reason
+    assert started == [] and not (folder / "Hello-World").exists()
+    assert row["outcome"] == "needs_input" and row["error"] is None
+    assert row["decision_detail"]["scope"]["lapsed"] is True
+
+
 # ------------------------------------------------------------------ "download", not only "clone"
 # 1.1.0 (2026-10-04, the owner's report: "vesper still can't download repos from GitHub"):
 # "clone" alone always triggered; "download" needed a repo-flavoured word or a github.com
