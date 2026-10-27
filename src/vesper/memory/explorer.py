@@ -323,6 +323,18 @@ class _Explainer:
                 f"{trigger.get('id', '-')} on {trigger.get('event', '-')}, depth "
                 f"{trigger.get('depth', 0)}, {trigger.get('autonomy', '-')}",
             )
+        words = detail.get("provenance")
+        if isinstance(words, dict):  # W02, core/provenance.py: something was pasted
+            score = words.get("typed_score")
+            alone = "fired its trigger" if words.get("typed_trigger") else (
+                f"scored {score:.4f}" if isinstance(score, int | float) else "scored -"
+            )  # fmt: skip
+            whose = (
+                "what was pasted after the blank line chose it"
+                if words.get("matched_in") == "pasted"
+                else "the typed words chose it"
+            )
+            self.line("words", f"{whose} (the typed words alone {alone})")
         reading = detail.get("interpreter")
         if isinstance(reading, dict):  # core/interpreter.py read it after the rules
             if reading.get("rules_verdict"):

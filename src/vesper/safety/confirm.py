@@ -48,6 +48,12 @@ MODEL_CHOSE_REASON = (
     "a model's reading chose {capability} from your words, so vesper asks before it sends, "
     "keeps or changes anything"
 )
+# W02: words after the blank line are what the person pasted (core/provenance.py), not their own
+# instruction; when only those words reached the capability, it is the paste's choice.
+PASTED_REASON = (
+    "the words that chose {capability} were in what you pasted, not in what you typed, so "
+    "vesper asks before it sends, keeps or changes anything"
+)
 # A planned change with one of these operations happens inside an application (ui.click,
 # ui.type_text, office.new_document): shown as "acts", never as a write, never as undoable.
 # "set" (2026-10-24, system.control): a Windows switch (Bluetooth, the volume, dark mode), not
@@ -194,7 +200,9 @@ class GateDecision:
     cost: str  # latency and money, from the spec's measured cost_model
     opens: tuple[str, ...] = ()  # programs and files it will start or open (app.open)
     acts: tuple[str, ...] = ()  # what it presses or types inside an application (ui.*)
-    chosen_by: str = "rules"  # "model": a model's reading chose the capability (W02)
+    # "model": a model's reading chose the capability; "pasted": the rules matched only words the
+    # person pasted (W02)
+    chosen_by: str = "rules"
 
     def as_trace_detail(self, answer: str) -> dict[str, Any]:
         return {
@@ -219,6 +227,7 @@ def decide(
     spoken: bool = False,
     battery: Any = None,
     chosen_by_model: bool = False,
+    chosen_from_paste: bool = False,
 ) -> GateDecision:
     """The gate's decision for running ``spec`` with ``params``. Pure: touches nothing.
 
@@ -242,6 +251,8 @@ def decide(
     matching the person's own words. A reading is a proposal: words carrying injected
     instructions (a pasted mail, a copied page) can steer it, so it asks before anything is
     sent, kept in vesper's stores or changed; a pure local read still runs at once (W02).
+    ``chosen_from_paste``: the rules chose the capability, but only from the words after the
+    blank line, the pasted material (core/provenance.py): asked about exactly as a reading is.
     """
     level = assessment.level
     declared = spec.side_effects
@@ -397,16 +408,20 @@ def decide(
 
     if spoken:
         reasons.append(SPOKEN_REASON)
-    if chosen_by_model and (
+    # What a proposal may not do unasked: send, keep in vesper's stores, or change anything.
+    consequential = (
         is_action
-        or sends
-        or step_actions
+        or bool(sends)
+        or bool(step_actions)
         or deliver_to is not None
-        or spec.requires_network
-        or spec.undo_note
+        or bool(spec.requires_network)
+        or bool(spec.undo_note)
         or rank(level) >= rank(SideEffectLevel.FILESYSTEM_WRITE)
-    ):
+    )
+    if chosen_by_model and consequential:
         reasons.append(MODEL_CHOSE_REASON.format(capability=spec.id))
+    elif chosen_from_paste and consequential:
+        reasons.append(PASTED_REASON.format(capability=spec.id))
 
     return GateDecision(
         capability=spec.id,
@@ -426,7 +441,7 @@ def decide(
         and not told,
         undo=undo,
         cost=_cost(spec, battery),
-        chosen_by="model" if chosen_by_model else "rules",
+        chosen_by="model" if chosen_by_model else "pasted" if chosen_from_paste else "rules",
     )
 
 

@@ -172,6 +172,22 @@ class Resolution:
 _KEPT = 5  # candidates kept in decision_detail: enough to see what nearly won
 
 
+def triggered(registry: Registry, text: str) -> list[CapabilitySpec]:
+    """The specs whose exact trigger fires on the request as written, or on it without the
+    courtesy that opens it ("can you remember that ...": core/parameters.courteous). Most
+    triggers are anchored at the command's verb; measured 2026-10-10 over every spec's own
+    examples, "can you" in front cost 31 of 337 their dispatch. Also the reading
+    core/provenance.py uses for the typed words alone (W02)."""
+    from vesper.core.parameters import courteous
+
+    found = list(registry.triggers(text))
+    bare = courteous(text)
+    if bare != text:
+        seen = {spec.id for spec in found}
+        found += [spec for spec in registry.triggers(bare) if spec.id not in seen]
+    return found
+
+
 class Disambiguator(Protocol):
     """Picks between close candidates, or returns None to fall back to asking."""
 
@@ -290,18 +306,7 @@ class Resolver:
         return _with_duration(resolution, started)
 
     def _triggered(self, text: str) -> list[CapabilitySpec]:
-        """The specs whose exact trigger fires on the request as written, or on it without the
-        courtesy that opens it ("can you remember that ...": core/parameters.courteous). Most
-        triggers are anchored at the command's verb; measured 2026-10-10 over every spec's own
-        examples, "can you" in front cost 31 of 337 their dispatch."""
-        from vesper.core.parameters import courteous
-
-        found = list(self.registry.triggers(text))
-        bare = courteous(text)
-        if bare != text:
-            seen = {spec.id for spec in found}
-            found += [spec for spec in self.registry.triggers(bare) if spec.id not in seen]
-        return found
+        return triggered(self.registry, text)
 
     # ------------------------------------------------------------------ stages
     def _decide(
