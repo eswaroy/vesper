@@ -979,8 +979,13 @@ def run_request(
     model: str | None = None,
     heard: dict[str, Any] | None = None,
     trusted_sources: Any = None,
+    pasted: Sequence[str] = (),
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
+
+    ``pasted``: what a front door saw pasted into ``text`` (the page's paste event, the tray's
+    copied text). Each span still in the words is material, not the person's instruction, when
+    the gate reads whose words chose a capability (``core/provenance.py``); routing is unchanged.
 
     The router (``core/router.py``, Phase 3) decides what happens to a request no capability
     takes: a question or a request for text goes to a model (``answerer``; without one it
@@ -1509,11 +1514,11 @@ def run_request(
             # W02: words after the blank line are what the person pasted; when only they reached
             # the capability, it is the paste's choice, asked about as a model's reading is.
             stage = time.perf_counter()
-            pasted = provenance.of(text, resolution, registry, embedder,
-                                   floor=resolver.thresholds.floor)  # fmt: skip
-            if pasted is not None:
+            whose = provenance.of(text, resolution, registry, embedder,
+                                  floor=resolver.thresholds.floor, pasted=pasted)  # fmt: skip
+            if whose is not None:
                 record.add_stage_latency("6_provenance", (time.perf_counter() - stage) * 1000)
-                record.decision_detail["provenance"] = pasted.as_detail()
+                record.decision_detail["provenance"] = whose.as_detail()
             gate = decide_gate(
                 spec, side_effects, dict(extraction.params), deliver_to=deliver_to,
                 changes=action_plan.changes if action_plan is not None else (), sends=sends,
@@ -1521,7 +1526,7 @@ def run_request(
                 references=[binding.describe() for binding in references],
                 spoken=where.asks_every_dispatch, battery=power.read(),
                 chosen_by_model=resolution.path is ResolutionPath.MODEL,
-                chosen_from_paste=pasted is not None and pasted.pasted,
+                chosen_from_paste=whose is not None and whose.pasted,
             )  # fmt: skip
 
         if not extraction.complete:
