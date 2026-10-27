@@ -3,6 +3,8 @@
     vesper trace                          the last 20 requests
     vesper trace 8f3a2b                   one decision explained (same as --explain)
     vesper trace 8f3a2b --explain --no-text   the decision without your words or paths
+    vesper trace 8f3a2b --receipt         what it did, what left, what it cost, the way back
+    vesper trace --receipt                the same for the newest request
     vesper trace --failures --last 7d     what failed, and the checks that said so
     vesper trace --capability doc.convert --stats   one capability's numbers
     vesper trace --stats --last 30d       every capability's numbers
@@ -30,6 +32,11 @@ def register(subparsers: Any) -> None:
     )
     parser.add_argument("trace_id", nargs="?", help="a trace id or its first characters")
     parser.add_argument("--explain", action="store_true", help="explain one decision (default)")
+    parser.add_argument(
+        "--receipt", action="store_true",
+        help="what one request did, what left the machine, what it cost and the real way back "
+        "(the newest request when no id is given)",
+    )  # fmt: skip
     parser.add_argument("--failures", action="store_true", help="requests that failed")
     parser.add_argument("--stats", action="store_true", help="per-capability statistics")
     parser.add_argument("--capability", metavar="ID", help="one capability (implies --stats)")
@@ -49,6 +56,10 @@ def _run(args: argparse.Namespace) -> int:
 
     if args.json and args.no_text and not (args.stats or args.capability):
         print("--json prints the stored columns, your words included; leave out --no-text.")
+        return 2
+    if args.receipt and (args.json or args.stats or args.capability or args.failures):
+        print("--receipt prints one request's receipt; leave out --json, --stats, --capability "
+              "and --failures.")  # fmt: skip
         return 2
     since = 0.0
     if args.last:
@@ -86,6 +97,9 @@ def _run(args: argparse.Namespace) -> int:
             else:
                 print("\n".join(explorer.failure_lines(rows, show_text=show_text)))
             return 0
+        if args.receipt:
+            journal = data_dir() / "undo" / "journal.sqlite"
+            return print_receipt(conn, args.trace_id, journal, show_text=show_text)
         if args.trace_id is None:
             rows = explorer.recent(conn, since, DEFAULT_RECENT)
             if not rows:
@@ -125,6 +139,32 @@ def print_explanation(conn: Any, prefix: str, journal: Any, *, show_text: bool =
         return 1
     undo = explorer.undo_summary(journal, row["id"])
     print(explorer.explain(explorer.tree(conn, row), undo=undo, show_text=show_text))
+    return 0
+
+
+def print_receipt(conn: Any, prefix: str | None, journal: Any, *, show_text: bool = True) -> int:
+    """One request's receipt (W02, memory/receipt.py): the newest request when ``prefix`` is
+    None. Read-only, like every view here. Exit code."""
+    from vesper.memory import explorer, receipt
+    from vesper.memory.traces import AmbiguousTraceIdError
+
+    if prefix is None:
+        newest = explorer.recent(conn, 0.0, 1)
+        if not newest:
+            print("No requests recorded yet.")
+            return 0
+        row: dict[str, Any] | None = newest[0]
+    else:
+        try:
+            row = explorer.find(conn, prefix)
+        except (ValueError, AmbiguousTraceIdError) as error:
+            print(error)
+            return 2
+        if row is None:
+            print(f"No trace starts with {prefix}.")
+            return 1
+    effects = receipt.journal_effects(journal, row["id"]) or []
+    print("\n".join(receipt.render(explorer.tree(conn, row), effects, show_text=show_text)))
     return 0
 
 
