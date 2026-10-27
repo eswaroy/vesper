@@ -32,7 +32,8 @@ compared by the extension's page script at the click. All seven slices are merge
 `roadmap-w02-adversarial` (attack catalogue v3: documents and MCP tool metadata) and, stacked on
 it, `roadmap-w02-connectors` (`vesper connectors`: what each connected account allows), then
 `roadmap-w02-scope` (a task touches only what its confirmed plan names), then
-`roadmap-w02-receipt-page` (the receipt on the page). **The W02
+`roadmap-w02-receipt-page` (the receipt on the page), then `roadmap-w02-paste-marked` (a paste
+the front door saw). **The W02
 checkpoint, evidence, limits and next step are in [the W02 handover](task-authority.md): read it
 first.** The chronological W00/W01 record below is preserved.
 
