@@ -30,6 +30,8 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
 
+from vesper.core.browserbridge import expectation
+
 PROMPT_VERSION = "task-1"
 MAX_STEPS = 15
 MAX_SECONDS = 90.0
@@ -322,14 +324,16 @@ def _act(browser: Any, tab: int | None, step: TaskStep) -> dict[str, Any]:
         if step.kind == "scroll":
             command["direction"] = step.direction
         else:
-            command["id"] = step.element["id"]
+            # The element as vesper read it: the page script refuses one changed since (W02).
+            command |= {"id": step.element["id"], "expect": expectation(step.element)}
         if step.kind == "type":
             command |= {"text": step.text, "submit": step.submit}
         if step.kind == "select":
             command["option"] = step.option
         reply = browser.ask("act", tab=tab, command=command)
         if isinstance(reply, dict) and reply.get("ok") is False:
-            raise StepFailed(str(reply.get("error") or "the page refused"))
+            failed = TargetChanged if reply.get("changed") else StepFailed
+            raise failed(str(reply.get("error") or "the page refused"))
         return reply.get("after") or reply if isinstance(reply, dict) else {}
     if step.kind in ("result", "open"):
         _openable(step.address, from_page=step.kind == "result")
@@ -339,6 +343,10 @@ def _act(browser: Any, tab: int | None, step: TaskStep) -> dict[str, Any]:
 
 class StepFailed(Exception):
     """A step the page refused, or an address that may not open."""
+
+
+class TargetChanged(StepFailed):
+    """The page script refused: the element is not the one vesper read (W02)."""
 
 
 def _openable(address: str, *, from_page: bool) -> None:
@@ -451,6 +459,8 @@ def run_task(request: str, *, browser: Any, planner: Callable[..., tuple[TaskSte
         )
         try:
             now = _act(browser, tab, step)
+        except TargetChanged as error:
+            return _stop(outcome, "target_changed", f"the step was not taken: {error}", step.kind)
         except StepFailed as error:
             outcome.stopped = f"the step could not be taken: {error}"
             return outcome
