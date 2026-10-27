@@ -145,13 +145,18 @@ class RequestRunner:
 
     def _one(self, session: Any, text: str, entry_point: str, confirm: Any, chooser: Any,
              sink: Callable[[str], None], done: Callable[[Any], None],
-             on_text: Callable[[str], None] | None = None) -> None:  # fmt: skip
+             on_text: Callable[[str], None] | None = None,
+             pasted: tuple[str, ...] = ()) -> None:  # fmt: skip
         outcome = None
         routed = self.output.to(sink) if self.output is not None else contextlib.nullcontext()
         try:
             with routed:
                 run = self._runner()
-                extra = {} if on_text is None else {"answerer": _answerer(session, on_text)}
+                extra: dict[str, Any] = {}
+                if on_text is not None:
+                    extra["answerer"] = _answerer(session, on_text)
+                if pasted:  # W02: what was copied, known as such (core/provenance.py)
+                    extra["pasted"] = pasted
                 outcome = run(session, text, confirm=confirm, disambiguator=chooser,
                               entry_point=entry_point, **extra)  # fmt: skip
                 self._reporter()(outcome)
@@ -180,9 +185,11 @@ class RequestRunner:
 
     def submit(self, text: str, *, entry_point: str, confirm: Any, chooser: Any,
                sink: Callable[[str], None], done: Callable[[Any], None],
-               on_text: Callable[[str], None] | None = None) -> None:  # fmt: skip
-        """``on_text`` also takes a model's answer as it streams (said as it is written)."""
-        self._queue.put((text, entry_point, confirm, chooser, sink, done, on_text))
+               on_text: Callable[[str], None] | None = None,
+               pasted: tuple[str, ...] = ()) -> None:  # fmt: skip
+        """``on_text`` also takes a model's answer as it streams (said as it is written);
+        ``pasted`` is what the window knows was copied into ``text``."""
+        self._queue.put((text, entry_point, confirm, chooser, sink, done, on_text, pasted))
 
     def run_and_wait(self, text: str, *, entry_point: str, confirm: Any, chooser: Any,
                      sink: Callable[[str], None], timeout: float = 3600.0,
@@ -243,8 +250,11 @@ class OverlayController:
         if problem:
             return problem
         self.busy.set()
+        # W02: the copied text is material, known as such, not only by the blank line before it.
+        pasted = (copied.text,) if include and copied is not None and copied.text.strip() else ()
         self.runner.submit(text, entry_point="hotkey", confirm=self.confirm,
-                           chooser=self.chooser, sink=self.show, done=self._done)  # fmt: skip
+                           chooser=self.chooser, sink=self.show, done=self._done,
+                           pasted=pasted)  # fmt: skip
         return None
 
     def _done(self, outcome: Any) -> None:

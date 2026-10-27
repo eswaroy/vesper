@@ -335,6 +335,7 @@ def run_in_session(
     offline: bool | None = None,
     model: str | None = None,
     heard: dict[str, Any] | None = None,
+    pasted: tuple[str, ...] = (),
 ) -> Any:
     """Hand one request to the request path with a loaded session's parts.
 
@@ -342,7 +343,8 @@ def run_in_session(
     from one session. ``model`` is the web page's pick of the model that answers (an ``id`` from
     ``core/model_registry.selectable``; ``ui`` and ``ui_voice`` only; None is the ladder).
     ``heard`` is how a spoken request's words were cut from the sound (``voice.Endpoint``,
-    numbers only), recorded in its trace.
+    numbers only), recorded in its trace. ``pasted`` is what the page or the tray's window saw
+    pasted into ``text`` (W02, ``core/provenance.py``).
 
     The one-shot command and the interactive shell both come through here, so a request
     means the same thing whichever way it arrived. A question no tool answers goes to a
@@ -385,6 +387,7 @@ def run_in_session(
         model=model,
         heard=heard,
         trusted_sources=_references() if REFERENCES else None,
+        pasted=pasted,
     )
 
 
