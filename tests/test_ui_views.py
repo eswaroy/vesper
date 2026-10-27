@@ -147,6 +147,35 @@ def test_why_explains_a_request_from_its_stored_row(page):
         assert app.views.why("0000ffff")[1]["found"] is False
 
 
+def test_the_receipt_is_the_terminals_own_and_reads_the_journal(page, tmp_path):
+    """W02: the page's receipt is `vesper trace ID --receipt`, word for word: what it did, what
+    left, and the way back read from the undo journal."""
+    app, events, work = page
+    result = _request(app, events, f"make a folder named Kept in {work}")
+    assert (work / "Kept").is_dir()
+    with printing(app.routed):
+        status, body = app.views.receipt(result["trace"][:8])
+    assert status == 200 and body["found"]
+    assert "RECEIPT" in body["text"] and str(work / "Kept") in body["text"]
+    assert "way back       vesper undo puts it back: 1 change still undoable" in body["text"]
+    assert app.views.receipt("zz")[0] == 400
+    with printing(app.routed):
+        assert app.views.receipt("0000ffff")[1]["found"] is False
+
+
+def test_every_turn_and_the_box_reach_the_receipt():
+    """A receipt button beside why on each request, `:receipt [id]` typed, in help and Ctrl K."""
+    static = Path(__file__).parents[1] / "src" / "vesper" / "api" / "static"
+    views_js = (static / "views.js").read_text(encoding="utf-8")
+    menu_js = (static / "menu.js").read_text(encoding="utf-8")
+    actions = _between(views_js, "function turnActions(", "\n}")
+    assert 'button("receipt", "link", () => receipt(view.trace))' in actions
+    assert "`/api/receipt?trace=${encodeURIComponent(trace)}`" in views_js
+    commands = _between(views_js, "function colonCommand(", "\n}")
+    assert 'case "receipt":' in commands and "receipt(last)" in commands
+    assert '[":receipt [id]",' in views_js and '{ line: ":receipt",' in menu_js
+
+
 def test_a_rating_lands_on_that_requests_row(page):
     app, events, _ = page
     result = _request(app, events, "extract the text from report.pdf")
