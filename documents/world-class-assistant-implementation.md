@@ -1039,6 +1039,7 @@ changed path passed.
 1. **The owner's two W00 items**: a short live check of each connector the workflows use, with
    the owner's yes, and a manual-baseline timing of one F4 and one F5 run.
 2. **W02 is in progress**: resume from [task-authority.md](task-authority.md), whose remaining
-   list is in order: adversarial documents/MCP fixtures, the connector review, the general
-   authority contract, the receipt on the page, then pastes without a blank line (measured:
-   no need yet). W02 remains unchecked. Durable interruption recovery waits for W03.
+   list is in order: the connector review, the general authority contract, the receipt on the
+   page, then pastes without a blank line. Adversarial documents and MCP metadata are done
+   (ninth slice, branch `roadmap-w02-adversarial`). W02 remains unchecked. Durable interruption
+   recovery waits for W03.
