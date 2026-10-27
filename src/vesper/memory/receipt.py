@@ -232,6 +232,8 @@ class _Receipt:
         if reversal is None:
             if not self.row.get("executed") or self.row.get("route") == "model":
                 return "nothing to undo: an answer changes nothing"
+            if not self.gate:  # vesper's own commands (remote.on, google.auth): no gate decides
+                return "not recorded: no gate decided this request"
             return f"not recorded for this request (before {RECORDED_FROM})"
         if reversal == "journal":
             return "nothing of yours was changed: the journal holds no change for it"
