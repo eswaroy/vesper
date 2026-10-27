@@ -3,7 +3,7 @@
 // (links, buttons, fields, headings: their role and name, never a password's value) and acts on
 // one element by the number it gave it. No network request, no storage, nothing kept.
 (() => {
-  if (window.__vesper && window.__vesper.version === 3) return;
+  if (window.__vesper && window.__vesper.version === 4) return;
 
   const INTERACTIVE = [
     "a[href]", "button", "input:not([type=hidden])", "textarea", "select", "summary",
@@ -14,7 +14,10 @@
   const CONTEXT = "h1,h2,h3,[role=heading],label,[role=alert],[role=dialog]";
   const NOT_TEXT = ["checkbox", "radio", "button", "submit", "reset", "image", "file", "range",
     "color"];
-  let counter = 0;
+  // A newer script taking over from an older one on the same page goes on from the numbers
+  // already given, so no element is ever given a number another one holds.
+  let counter = Array.from(document.querySelectorAll("[data-vesper-id]"))
+    .reduce((top, el) => Math.max(top, Number(el.dataset.vesperId) || 0), 0);
 
   const clip = (text, limit) => {
     const flat = (text || "").replace(/\s+/g, " ").trim();
@@ -231,6 +234,16 @@
 
   const find = (id) => document.querySelector(`[data-vesper-id="${Number(id)}"]`);
 
+  // W02: the element as vesper read it (its role, its name, a link's address). A page can
+  // relabel or retarget an element after vesper read it ("Read help" now "Buy now"): the step
+  // is refused here, in the same moment as it would act, never on what the page became.
+  const linkOf = (el) => (roleOf(el) === "link" && el.href ? destination(el) || el.href : "");
+  const asSeen = (el, expect) => {
+    if (!expect) return true;
+    if (roleOf(el) !== (expect.role || "") || nameOf(el) !== (expect.name || "")) return false;
+    return expect.url === undefined || linkOf(el) === expect.url;
+  };
+
   const setValue = (el, text) => {
     el.focus();
     if (el.isContentEditable) {
@@ -270,6 +283,10 @@
     }
     const el = find(command.id);
     if (!el) return { ok: false, error: "that element is no longer on the page" };
+    if (!asSeen(el, command.expect)) {
+      return { ok: false, changed: true,
+        error: "that element changed since vesper looked at the page; nothing was done" };
+    }
     const secret = secretKind(el);
     if (secret && kind === "type") {
       return { ok: false, error: `vesper never types into a ${secret} field: that is yours` };
@@ -352,5 +369,5 @@
     return recorded.splice(0, recorded.length);
   };
 
-  window.__vesper = { version: 3, snapshot, act, record };
+  window.__vesper = { version: 4, snapshot, act, record };
 })();
