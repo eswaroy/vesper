@@ -475,6 +475,14 @@ def test_a_page_trades_its_code_for_the_token_and_then_talks(served):
     assert reply.status == 200 and json.loads(body)["cwd"] == str(Path.cwd())
 
 
+def test_the_receipt_is_behind_the_token_like_every_view(served):
+    """W02: GET /api/receipt reaches views.receipt only with the page's token."""
+    app, server = served
+    assert _call(server, "GET", "/api/receipt?trace=0123")[0].status == 401
+    reply, body = _call(server, "GET", "/api/receipt?trace=zz", token=app.keys.token)
+    assert reply.status == 400 and "trace id" in json.loads(body)["error"]
+
+
 def test_a_request_from_the_page_streams_its_events_and_result(served):
     app, server = served
     events: queue.Queue = queue.Queue()
