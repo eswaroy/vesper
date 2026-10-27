@@ -183,7 +183,9 @@ class RoutineAction:
             risk = taskloop._risky(as_task, page, exe) if kind != "check" else ""
             if risk:
                 return f"risk: the next step would {risk}: that one is yours to do", None
-            command: dict[str, Any] = {"kind": kind, "id": element["id"]}
+            # The element as read just now: the page script refuses one changed since (W02).
+            command: dict[str, Any] = {"kind": kind, "id": element["id"],
+                                       "expect": browserbridge.expectation(element)}  # fmt: skip
             if kind == "type":
                 command |= {"text": step.get("text", ""), "submit": bool(step.get("submit"))}
             elif kind == "select":
