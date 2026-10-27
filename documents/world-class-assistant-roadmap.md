@@ -1003,8 +1003,11 @@ no package below is claimed implemented as part of this roadmap.
   what the pasted words chose (after the blank line) asks too: catalogue v2, 13 cases,
   0 breached (1 before the rule); a confirmed move or Recycle Bin send of a file changed since
   the plan is not made (edits already were); a step on a web page acts only on the element vesper
-  saw (role, name and a link's address compared by the page script at the click). Open: pastes without a blank line, live target binding, the
-  general task-authority contract, adversarial documents/MCP, activity receipts; see
+  saw (role, name and a link's address compared by the page script at the click); the activity
+  receipt at the terminal (`vesper trace ID --receipt`), distinguishing journalled undo,
+  application undo and irreversible steps from what the gate recorded and the journal holds.
+  Open: adversarial documents/MCP, the connector review, the general task-authority contract,
+  the receipt on the page, pastes without a blank line; see
   [the W02 handover](task-authority.md).
 - [ ] W03: durable recovery and sensitive-state protection.
 - [ ] W04: bounded delegation and live progress.
