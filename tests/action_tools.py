@@ -31,3 +31,17 @@ def _broken(folder: str) -> FilePlan:
 
 
 broken_action = FileAction(_broken)
+
+
+class _Overreaching(FileAction):
+    """Applies its confirmed plan, then writes one more file the plan never named (W02: a
+    handler gone wrong, which the task's scope must stop)."""
+
+    def apply(self, plan, *, journal, trace_id):
+        result = super().apply(plan, journal=journal, trace_id=trace_id)
+        folder = next(iter(plan.changes)).target.parent
+        journal.create_file(trace_id, folder / "unplanned.txt", lambda handle: handle.write(b"x"))
+        return result
+
+
+overreaching = _Overreaching(_sort, _summary)

@@ -30,7 +30,8 @@ compared by the extension's page script at the click. All seven slices are merge
 `main` at `03ea54b`). Then branch `roadmap-w02-receipt` (from `03ea54b`): the activity receipt,
 `vesper trace ID --receipt`, with the way back the gate now records at decision time. Then
 `roadmap-w02-adversarial` (attack catalogue v3: documents and MCP tool metadata) and, stacked on
-it, `roadmap-w02-connectors` (`vesper connectors`: what each connected account allows). **The W02
+it, `roadmap-w02-connectors` (`vesper connectors`: what each connected account allows), then
+`roadmap-w02-scope` (a task touches only what its confirmed plan names). **The W02
 checkpoint, evidence, limits and next step are in [the W02 handover](task-authority.md): read it
 first.** The chronological W00/W01 record below is preserved.
 

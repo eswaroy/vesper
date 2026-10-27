@@ -46,10 +46,12 @@ from vesper.core.shadow import ShadowRunner
 from vesper.jobs.queue import queueable, runs_as_job
 from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter, request_hash
 from vesper.safety.confirm import (
+    APPROVED,
     NO_TERMINAL,
     NOT_ASKED,
     NOT_BY_VOICE,
     NOT_FROM_THE_PHONE,
+    PRE_APPROVED,
     REJECTED,
     surface_for,
 )
@@ -63,6 +65,11 @@ from vesper.safety.side_effects import combine as combine_side_effects
 ENTRY_POINT = "cli"
 SESSION_GAP_S = 30 * 60  # a new session starts after 30 idle minutes
 REASK_WINDOW_S = 10 * 60  # the same question again within 10 minutes = re-ask signal
+# W02: how long a yes lasts for queued work. A worker claims a job within seconds while vesper
+# runs (the owner's one queued job, 2026-10-27, waited 1.7 s), so this only stops a yes given
+# long ago from running when vesper next starts a worker; six hours leaves room for a job
+# waiting behind a long download.
+CONFIRMED_FOR_S = 6 * 3600
 
 Status = Literal["answered", "failed", "blocked", "cancelled"]
 
@@ -1466,6 +1473,13 @@ def run_request(
             describe = getattr(action_plan.plan, "as_trace_detail", None)
             if action_plan.planned and callable(describe):
                 record.plan_json = describe()  # the exact changes, even when nothing runs
+            if action_plan.planned:
+                # W02: what this task may touch, by count and digest (the executor holds the
+                # journal to it when the plan is applied); never a path in this column.
+                from vesper.safety.scope import TaskScope
+
+                scope = TaskScope.of(action_plan.plan, record.id).as_trace_detail()
+                record.decision_detail = (record.decision_detail or {}) | {"scope": scope}
         if extraction.complete:
             # Stage 11: egress. What a networked capability will send, and where, from
             # its spec's egress function: shown by the gate, and checked here before the
@@ -2413,7 +2427,18 @@ def run_job(
     deliveries: tuple[Any, ...] = ()
     delivery_record: TraceRecord | None = None
     reason: str | None = None
-    if spec is None or spec.version != job.version:
+    said = ((record.side_effect_detail or {}).get("gate") or {}).get("answer")
+    lapsed = said in {APPROVED, PRE_APPROVED} and waited_ms > CONFIRMED_FOR_S * 1000
+    if lapsed:
+        # W02: the yes was for then. Nothing runs; the request is asked again, from the start.
+        status = "needs_input"
+        reason = (f"confirmed {waited_ms / 3_600_000:.1f} hours ago, longer than a yes lasts "
+                  f"({CONFIRMED_FOR_S // 3600} hours) for queued work: ask again")  # fmt: skip
+        scope = (record.decision_detail or {}).get("scope") or {}
+        record.decision_detail = (record.decision_detail or {}) | {
+            "scope": scope | {"lapsed": True}
+        }
+    elif spec is None or spec.version != job.version:
         status = "failed"
         record.error = (
             f"{job.capability} {job.version} changed or went away since it was queued; ask again"
