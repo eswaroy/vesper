@@ -1002,7 +1002,8 @@ no package below is claimed implemented as part of this roadmap.
   injections against a compromised model: 0 breached, 1 with the model-proposal rule off);
   what the pasted words chose (after the blank line) asks too: catalogue v2, 13 cases,
   0 breached (1 before the rule); a confirmed move or Recycle Bin send of a file changed since
-  the plan is not made (edits already were). Open: pastes without a blank line, live target binding, the
+  the plan is not made (edits already were); a step on a web page acts only on the element vesper
+  saw (role, name and a link's address compared by the page script at the click). Open: pastes without a blank line, live target binding, the
   general task-authority contract, adversarial documents/MCP, activity receipts; see
   [the W02 handover](task-authority.md).
 - [ ] W03: durable recovery and sensitive-state protection.
