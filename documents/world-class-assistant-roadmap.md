@@ -1008,8 +1008,9 @@ no package below is claimed implemented as part of this roadmap.
   application undo and irreversible steps from what the gate recorded and the journal holds.
   Attack catalogue v3 adds documents and MCP tool metadata (19 cases, 0 breached).
   `vesper connectors` reviews what each connected account allows, by name only, with least
-  privilege held in code by its tests. Open: the general task-authority contract, the receipt on
-  the page, pastes without a blank line; see
+  privilege held in code by its tests. A task touches only what its confirmed plan names: every
+  ACTION applies through the journal held to its plan's scope, and a queued job's yes lapses
+  after 6 hours. Open: the receipt on the page, pastes without a blank line; see
   [the W02 handover](task-authority.md).
 - [ ] W03: durable recovery and sensitive-state protection.
 - [ ] W04: bounded delegation and live progress.
