@@ -94,6 +94,25 @@ class Views:
             conn.close()
         return 200, {"text": text, "found": code == 0}
 
+    # ------------------------------------------------------------ :receipt (W02)
+    def receipt(self, trace: str) -> tuple[int, dict[str, Any]]:
+        """``vesper trace ID --receipt``: what the request did, what left the machine, what it
+        cost and the way back, from its stored row and the undo journal (memory/receipt.py)."""
+        trace = trace.strip().lower()
+        if not _TRACE.fullmatch(trace):
+            return 400, {"error": "give a trace id (at least 4 of its characters)"}
+        from vesper.cli.trace import open_read_only, print_receipt
+
+        session = self.session
+        session.writer.flush()  # the request just made must be on disk to be read
+        conn = open_read_only(session.store.db_path)
+        try:
+            text, code = self._captured(lambda: print_receipt(
+                conn, trace, session.journal.directory / "journal.sqlite"))  # fmt: skip
+        finally:
+            conn.close()
+        return 200, {"text": text, "found": code == 0}
+
     # ------------------------------------------------------------ :good / :bad
     def rate(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         """A rating from the page: its one key, a turn's good/bad, or ``:good``/``:bad``, with how

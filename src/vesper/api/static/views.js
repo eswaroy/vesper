@@ -375,6 +375,7 @@ function showHelp() {
       [":undo list", "what can be undone, numbered"],
       [":undo 3", "undo the 3rd one in that list"],
       [":why [id]", "why the last request (or that trace) went the way it did"],
+      [":receipt [id]", "what the last request (or that trace) did, what left this computer, what it cost, and the way back"],
       [":good / :bad", "rate the last answer or action"],
       [":gaps", "what you asked for that vesper cannot do yet"],
       [":models", "which models vesper can use"],
@@ -404,7 +405,8 @@ function turnActions(turn, view) {
   const bad = button("bad", "link", () => rateTrace(view.trace, -1, "button"));
   good.dataset.rate = "1";
   bad.dataset.rate = "-1";
-  add(actions, button("why", "link", () => why(view.trace)), good, bad);
+  add(actions, button("why", "link", () => why(view.trace)),
+    button("receipt", "link", () => receipt(view.trace)), good, bad);
   // A change the undo journal holds (a file, or an event on another service): the server reads it
   // from the request's own trace (`undoable`); a "changes" field is the older sign of the same.
   if (view.undoable || (view.fields || []).some((f) => f.display === "changes")) add(actions, button("undo", "link", () => undo({ trace: view.trace })));
@@ -435,6 +437,13 @@ async function why(trace) {
   body.replaceChildren(reply.ok ? el("pre", "text", reply.body.text) : el("p", "detail", reply.body.error));
 }
 
+// W02: `vesper trace ID --receipt`, word for word: what it did, what left, the way back.
+async function receipt(trace) {
+  const body = drawer("Receipt");
+  const reply = await get(`/api/receipt?trace=${encodeURIComponent(trace)}`);
+  body.replaceChildren(reply.ok ? el("pre", "text", reply.body.text) : el("p", "detail", reply.body.error));
+}
+
 // ------------------------------------------------------------------ typed colon commands
 function colonCommand(line) {
   const [name, ...rest] = line.slice(1).trim().split(/\s+/);
@@ -449,6 +458,9 @@ function colonCommand(line) {
     case "why":
       if (arg) return why(arg.toLowerCase());
       return last ? why(last) : toast("Nothing to explain yet", "make a request first, or give a trace id");
+    case "receipt":
+      if (arg) return receipt(arg.toLowerCase());
+      return last ? receipt(last) : toast("No receipt yet", "make a request first, or give a trace id");
     case "good":
     case "bad":
       return rateLast(name.toLowerCase() === "good" ? 1 : -1, "command");
