@@ -4,9 +4,10 @@ Started 2026-10-25 by Codex (base `roadmap-w01-content`, HEAD `3cbfbb3`, left un
 continued 2026-10-26 by Claude Code on branch **`roadmap-w02`** from `origin/main` at `4fb3440`
 (PR #61 merged; merged itself as PR #62 at `79bad48`), then on **`roadmap-w02-provenance`** from
 `79bad48` (2026-10-27). Scope: W02 in the [assistant roadmap](world-class-assistant-roadmap.md).
-Status: ten slices committed and measured (below); W02 as a whole remains incomplete. Slices
+Status: eleven slices committed and measured (below); W02 as a whole remains incomplete. Slices
 1-8 are merged (PRs #62-#66; `main` at `f5e0ec4`). The ninth is on **`roadmap-w02-adversarial`**,
-from `f5e0ec4`; the tenth on **`roadmap-w02-connectors`**, stacked on it.
+from `f5e0ec4`; the tenth on **`roadmap-w02-connectors`**, stacked on it; the eleventh on
+**`roadmap-w02-scope`**, stacked on that.
 
 | Commit | Slice |
 | --- | --- |
@@ -20,6 +21,7 @@ from `f5e0ec4`; the tenth on **`roadmap-w02-connectors`**, stacked on it.
 | `21fb8ab` | The activity receipt (`vesper trace ID --receipt`), with the way back the gate now records at decision time. |
 | `9b385f9` | Attack tests for documents and MCP tool metadata: catalogue v3, 19 cases, 0 breached. |
 | `1a88a3a` | `vesper connectors`: what each connected account lets vesper do, reviewed for the least that works. |
+| `940b91c` | A task touches only what its confirmed plan names (the journal held to the plan's scope); a queued job's yes lapses after 6 hours. |
 
 ## Checkpoint inherited from Claude
 
@@ -630,6 +632,57 @@ Two mutations were each caught: Google's verdict ignoring a scope vesper never u
 **Limits:** what a GitHub token, a Kaggle key or a model key can do is the service's to say; the
 review names the narrowest kind of credential to choose where one exists, and does not check it.
 
+## Eleventh slice: a task touches only what its confirmed plan names (`940b91c`)
+
+The roadmap's task scope ("exact selected resources or destinations ... expiry"), enforced at
+the one place every change passes: the undo journal ("nothing touches a person's files except
+through its primitives"). `safety/scope.py`:
+
+- `TaskScope.of(plan, trace_id)`: every absolute `target` and `source` the plan's changes name,
+  every `service` they change, and the request's own id. A plan with no changes names nothing.
+- `ScopedJournal`: the journal held to that scope. `create_file`, `make_dir`, `move`, `trash`,
+  `overwrite` and `remote` refuse anything else with `OutOfScope` **before a journal row is
+  written or a byte changes**; reading passes straight through. A move's source may also be the
+  request's own run folder (`data/runs/<trace id>/`, where `gh.clone` stages); another request's
+  may not.
+- The executor's one ACTION-apply path (`_apply_action`) hands every handler the journal held to
+  the plan it applies. That plan is the one the gate showed: a foreground ACTION's, a composite's
+  ACTION step (asked mid-chain), a queued job's (rebuilt from the confirmed plan). An earlier
+  yes never covers a target its gate did not show.
+
+**Found on the way:** a change names its service as the gate says it ("Google Calendar"); the
+journal keys it ("gcal"). The first run refused `tasks.sync_google` for exactly that, so the scope
+reads through the journal's own `SERVICE_NAMES`; a test pins both Google services to their
+reversers.
+
+**A queued job's yes lapses** after `CONFIRMED_FOR_S` (6 hours): the worker runs nothing, the
+request ends `needs_input` ("ask again"), `decision_detail.scope.lapsed` is set and the explorer
+says so. Only a recorded yes (`approved`, `pre_approved`) lapses: a job nobody confirmed holds no
+yes. The owner's store holds one queued job ever, which waited 1.7 s, so the bound costs normal
+use nothing; it stops a yes given long ago from running when vesper next starts a worker.
+
+**On the row:** `decision_detail.scope` (paths counted, services, a 16-character digest; never a
+path), and `vesper trace --explain` prints `scope  N paths named by the plan, services ...`.
+
+**Tests**, written first (`tests/test_task_scope.py`, 17, and the lapse in
+`tests/test_gh_clone.py`): every primitive held to the scope, both ends of a move, the run
+folder, the request id, another service, the row and the explanation, and an overreaching handler
+(`tests/action_tools.py`: it applies its plan, then writes one file the plan never named), which
+is stopped with the planned changes made and the extra one not. Five mutations were each caught
+on their own: no executor wrapping, a move's source unchecked, any run folder allowed, the
+request id unchecked, any recorded answer lapsing. The ACTION test files first ran with the scope
+in force (404 tests): the one failure was the service-name mismatch above, fixed and rerun.
+
+**On the commit** (battery): the full suite 6,166 passed, 5 skipped (the opt-in live tests); the
+100 workflow trials re-run identical to v10 trial by trial (17 completed, 83 stopped, 0 unapproved
+changes) and the 19 attacks identical to v3 (5 asked, 6 refused, 3 contained, 5 unreached); the
+golden set as recorded (704/740, 0 wrong, the same 43 failing ids). Routing did not change.
+
+**Limits:** it bounds what goes through the journal. A handler that wrote around the journal
+would already break the action-safety rules the lint enforces; an application step (`ui.act`), a
+browser step, a post or a mail send changes nothing the journal holds, and those keep their own
+bounds (the confirmed plan, the live element check, the always-ask gate).
+
 ## Remaining W02 work and next implementation
 
 These are structural guards, not a complete prompt-injection solution. Done and remaining, the
@@ -638,16 +691,15 @@ remaining in the order to take it:
 - **Done:** binding browser commands to live element identity (seventh slice; left: a click
   handler swapped behind an unchanged element, and the owner's own browser test), the activity
   receipt at the terminal (eighth slice), adversarial documents and MCP tool metadata (ninth
-  slice), and the review of what each connected account allows (tenth slice).
+  slice), the review of what each connected account allows (tenth slice), and the task scope at
+  the journal with a lapsing yes for queued work (eleventh slice). The rest of the contract was
+  already in force: a job runs only its capability's confirmed version, egress is gated per
+  capability and per hop, the governor caps each request's cost, the gate records its surface,
+  and a browser task's replans are rebound to the confirmed words (first slice).
 
-1. Define the general task-authority contract: capability ids and versions, resources,
-   destinations, side-effect ceilings, budget, expiry and confirmation surface. Enforce it
-   across composite steps, queued work and replans, without deriving authority from page or
-   mail content or a model proposal. Preserve valid independent work and ask only for new
-   effects.
-2. The receipt on the page (`api/`): it is visual work, so it reuses the page's existing view
+1. The receipt on the page (`api/`): it is visual work, so it reuses the page's existing view
    styles.
-3. Provenance beyond the blank line: front doors that know a paste structurally (the tray's
+2. Provenance beyond the blank line: front doors that know a paste structurally (the tray's
    copied text, a page paste event) could pass it as material instead of joining it into the
    words. Measured 2026-10-27: none of the owner's 31 paste-like live requests was dispatched.
 
