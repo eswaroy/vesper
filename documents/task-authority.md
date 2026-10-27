@@ -4,7 +4,7 @@ Started 2026-10-25 by Codex (base `roadmap-w01-content`, HEAD `3cbfbb3`, left un
 continued 2026-10-26 by Claude Code on branch **`roadmap-w02`** from `origin/main` at `4fb3440`
 (PR #61 merged; merged itself as PR #62 at `79bad48`), then on **`roadmap-w02-provenance`** from
 `79bad48` (2026-10-27). Scope: W02 in the [assistant roadmap](world-class-assistant-roadmap.md).
-Status: five slices committed and measured (below); W02 as a whole remains incomplete.
+Status: six slices committed and measured (below); W02 as a whole remains incomplete.
 
 | Commit | Slice |
 | --- | --- |
@@ -13,6 +13,7 @@ Status: five slices committed and measured (below); W02 as a whole remains incom
 | `6dc1cb4` | A capability a model's reading chose asks before it sends, keeps or changes anything. |
 | `1212c7d` | The attack suite, `vesper eval --attacks`: 10 cases, 0 breached. |
 | `422da19` | What the pasted words chose asks before it sends, keeps or changes anything; attack catalogue v2 (13 cases, 0 breached). |
+| `094756d` | A confirmed move or Recycle Bin send of a file changed since the plan is not made. |
 
 ## Checkpoint inherited from Claude
 
@@ -324,6 +325,57 @@ rule's, and the gate says why.
 - The page and the terminal do not mark a paste structurally. A person typing two paragraphs
   whose instruction is in the second is asked once more, and only for what sends, keeps or
   changes anything.
+
+## Sixth slice: a confirmed target that changed is not acted on (`094756d`)
+
+W02's acceptance asks that "changes to a confirmed target are detected before acting". An
+ACTION is planned read-only and the gate shows its exact changes. They are applied only after
+the person's yes, which can be minutes later.
+
+**Found by reading the code:**
+
+- An edit already refused a file that changed in between (the plan keeps its hash).
+- `code.apply_agent_changes` already compares a hash.
+- `gmail.send` sends exactly the text confirmed at planning.
+- Google Calendar changes go with `If-Match`.
+- **A move or a send to the Recycle Bin did not check.** A file saved over, replaced or still
+  being written after the plan was moved or binned as if it were the one shown.
+
+**The rule** (`capabilities/actions/filesystem.py`): `FilePlan.move` and `FilePlan.trash`
+record `Change.seen`, what is on the disk when planned.
+
+- For a file: its kind, size and modification time in nanoseconds. One stat, no hashing, so a
+  large download costs nothing more.
+- For a folder: its kind only. A folder's own times move whenever the plan moves things out of
+  it.
+- `apply()` compares this just before the journal acts. A difference skips that change, and the
+  rest go on, as for any change that no longer fits. The skip says "was changed since it was
+  planned (saved over or replaced?); it was not moved / sent to the Recycle Bin".
+- The skip reaches the request's row through `every_planned_change_applied`, so the request is
+  never reported done.
+- A path the plan itself fills first is moved on as planned.
+
+**Evidence:**
+
+- Tests, failing first:
+  - a move after the file was saved over at a new size;
+  - a move after the file was saved over at the same size;
+  - a Recycle Bin send after newer work was saved under the name;
+  - a folder emptied by the plan itself still moves;
+  - a file the plan moved first moves on;
+  - end to end: `pdf.index_and_rename` with the PDF saved over while the question was open is
+    not renamed, the row's error says why, and there is nothing to undo.
+- Two mutations, each caught: the check off; the modification time not compared.
+- Suites: 971 passed (action, undo, organise, PDF, datasets, workflow, goal, health), 1 opt-in
+  skip.
+
+**Limits:**
+
+- A change that keeps both the size and the modification time exactly is not seen. Writing the
+  same number of bytes and setting the time back is deliberate, not an accident.
+- A folder's contents are not compared.
+- The browser's targets are compared against the retained observation, not the live page
+  (item 2 below).
 
 ## Remaining W02 work and next implementation
 

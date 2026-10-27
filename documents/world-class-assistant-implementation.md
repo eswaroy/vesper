@@ -18,9 +18,12 @@ added three slices:
 - the attack suite, `vesper eval --attacks`: 10 cases, 0 breached, 1 with that rule off.
 
 The 100 trials were re-recorded on the clean commit as v10, identical to v9 by trial id. PR #62
-merged at `79bad48`. On 2026-10-27, branch `roadmap-w02-provenance` added a fifth slice: what the
-pasted words chose (after the first blank line) asks before it sends, keeps or changes anything.
-The attack catalogue is now v2 (13 cases, 0 breached; one breached before the rule). **The W02
+merged at `79bad48`. On 2026-10-27, branch `roadmap-w02-provenance` added two slices:
+
+- What the pasted words chose (after the first blank line) asks before it sends, keeps or
+  changes anything. The attack catalogue is now v2 (13 cases, 0 breached; one breached before
+  the rule).
+- A confirmed move or Recycle Bin send of a file that changed since the plan is not made. **The W02
 checkpoint, evidence, limits and next step are in [the W02 handover](task-authority.md): read it
 first.** The chronological W00/W01 record below is preserved.
 
