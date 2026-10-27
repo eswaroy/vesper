@@ -93,7 +93,8 @@ def test_a_trigger_the_typed_words_fire_is_the_persons_choice(registry):
     found = provenance.of(text, chosen(registry, "arxiv.search"), registry, RealisticEmbedder(),
                           floor=FLOOR)  # fmt: skip
     assert found is not None and not found.pasted
-    assert found.as_detail() == {"matched_in": "typed", "typed_trigger": True, "typed_score": None}
+    assert found.as_detail() == {"matched_in": "typed", "typed_trigger": True, "typed_score": None,
+                                 "known_by": "blank_line"}  # fmt: skip
 
 
 def test_by_meaning_the_typed_words_alone_must_come_near_the_capability(registry):

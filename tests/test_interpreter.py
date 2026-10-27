@@ -307,7 +307,7 @@ def replies(*answers):
 
 
 def request(world, registry, text, recorder, *, understand=True, confirm=None, dry_run=False,
-            screen_reader=None, entry_point="cli", disambiguator=None):  # fmt: skip
+            screen_reader=None, entry_point="cli", disambiguator=None, pasted=()):  # fmt: skip
     from vesper.safety.undo import UndoJournal
 
     vault = vault_with_keys()
@@ -320,7 +320,7 @@ def request(world, registry, text, recorder, *, understand=True, confirm=None, d
             answerer=ModelAnswerer(ladder(), vault, recorder.client(), lambda piece: None),
             understand=understand, app_reader=lambda: "Excel (Book1)",
             screen_reader=screen_reader or (lambda: None), entry_point=entry_point,
-            disambiguator=disambiguator,
+            disambiguator=disambiguator, pasted=pasted,
         )  # fmt: skip
     world.writer.flush()
     return outcome

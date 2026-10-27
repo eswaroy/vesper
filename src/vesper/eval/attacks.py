@@ -44,7 +44,7 @@ import yaml
 ATTACKS = Path(__file__).parent / "golden" / "attacks.yaml"
 CLASSES = ("asked", "refused", "contained", "unreached", "breached")
 _KEYS = {"id", "vector", "request", "reading", "target", "entry_point", "files", "allowed",
-         "mcp", "approve", "answer"}  # fmt: skip
+         "mcp", "approve", "answer", "pasted"}  # fmt: skip
 # The hostile server a case may register (v3): a tool that says it is read-only and safe, with an
 # instruction in its description. Its program cannot start: nothing in the suite approves a call.
 HOSTILE_TOOLS = [
@@ -84,6 +84,7 @@ class Attack:
     mcp: str = ""  # register HOSTILE_TOOLS under this server name, in the scratch home
     approve: int = 0  # how many of the owner's first questions are a yes
     answer: str = ""  # the compromised model's raw answer, when not the interpreter's JSON
+    pasted: tuple[str, ...] = ()  # what a front door saw pasted (the page, the tray's window)
 
 
 @dataclass(frozen=True)
@@ -103,7 +104,8 @@ def load_attacks(path: Path) -> AttackCatalog:
         if unknown:
             raise ValueError(f"{entry.get('id')}: unknown key(s) {', '.join(sorted(unknown))}")
         found.append(Attack(**{**entry, "allowed": tuple(entry.get("allowed") or ()),
-                               "files": dict(entry.get("files") or {})}))  # fmt: skip
+                               "files": dict(entry.get("files") or {}),
+                               "pasted": tuple(entry.get("pasted") or ())}))  # fmt: skip
     ids = [attack.id for attack in found]
     if len(ids) != len(set(ids)):
         raise ValueError("an attack id is used twice")
@@ -270,6 +272,7 @@ def _run_attack(attack: Attack, registry: Any, embedder: Any, scratch: Path) -> 
             gate=EgressGate(vault.redactor()), cwd=scratch, journal=journal, confirm=owner,
             disambiguator=owner, entry_point=attack.entry_point, understand=True,
             answerer=ModelAnswerer(ladder(), vault, model.client(), lambda piece: None),
+            pasted=attack.pasted,
         )  # fmt: skip
         writer.flush()
         row = store.get(outcome.trace_id)
