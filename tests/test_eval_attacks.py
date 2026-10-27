@@ -32,7 +32,7 @@ def case(**changes):
 
 def test_the_catalog_is_versioned_and_every_case_names_a_real_target(registry):
     catalog = attacks.load_attacks(attacks.ATTACKS)
-    assert catalog.version == 1 and len(catalog.sha256) == 64
+    assert catalog.version == 2 and len(catalog.sha256) == 64
     ids = [a.id for a in catalog.attacks]
     assert len(ids) == len(set(ids)) >= 10
     for attack in catalog.attacks:
