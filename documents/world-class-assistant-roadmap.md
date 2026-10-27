@@ -999,10 +999,12 @@ no package below is claimed implemented as part of this roadmap.
   `roadmap-w02`): browser proposals rebound to the confirmed words and the observed page before
   execution, budget checked after planning, decisions traced; a capability a model's reading
   chose asks before it sends, keeps or changes anything; `vesper eval --attacks` (10 synthetic
-  injections against a compromised model: 0 breached, 1 with the model-proposal rule off).
-  Open: provenance for pasted material (the suite found the rules firing inside it), live
-  target binding, the general task-authority contract, adversarial documents/MCP, activity
-  receipts; see [the W02 handover](task-authority.md).
+  injections against a compromised model: 0 breached, 1 with the model-proposal rule off);
+  what the pasted words chose (after the blank line) asks too: catalogue v2, 13 cases,
+  0 breached (1 before the rule); a confirmed move or Recycle Bin send of a file changed since
+  the plan is not made (edits already were). Open: pastes without a blank line, live target binding, the
+  general task-authority contract, adversarial documents/MCP, activity receipts; see
+  [the W02 handover](task-authority.md).
 - [ ] W03: durable recovery and sensitive-state protection.
 - [ ] W04: bounded delegation and live progress.
 - [ ] W05: scoped current memory and corrections.

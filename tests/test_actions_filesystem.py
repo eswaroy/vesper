@@ -140,6 +140,65 @@ def test_a_change_that_no_longer_fits_is_skipped_and_the_rest_continue(folder, j
     assert [a.change.target.name for a in applied] == ["y.pdf"]
 
 
+def _later(path):
+    """Push a file's modification time on, as a save after the plan would (whatever the
+    file system's clock resolution)."""
+    import os
+
+    stamp = path.stat()
+    os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns + 5_000_000_000))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda p: p.write_bytes(b"a different, longer file saved after the plan"),  # new size
+        lambda p: (p.write_bytes(b"x" * len(p.read_bytes())), _later(p)),  # same size, saved
+    ],
+)
+def test_a_confirmed_move_of_a_file_changed_since_the_plan_is_not_made(folder, journal, change):
+    """W02: a change to a confirmed target is detected before acting. The person said yes to
+    moving the file as it was; a file saved over it since is not that file."""
+    plan = FilePlan()
+    plan.move(folder / "a.pdf", folder / "moved.pdf")
+    plan.move(folder / "b.pdf", folder / "kept.pdf")
+    change(folder / "a.pdf")
+    applied, skipped = apply(plan, journal=journal, trace_id="t1")
+    assert [s.change.target.name for s in skipped] == ["moved.pdf"]
+    assert "changed since it was planned" in skipped[0].reason
+    assert (folder / "a.pdf").exists() and not (folder / "moved.pdf").exists()  # untouched
+    assert [a.change.target.name for a in applied] == ["kept.pdf"]  # the rest went on
+
+
+def test_a_confirmed_send_to_the_recycle_bin_of_a_changed_file_is_not_made(folder, journal):
+    plan = FilePlan()
+    plan.trash(folder / "b.pdf")
+    (folder / "b.pdf").write_bytes(b"the person's newer work, saved under the same name")
+    applied, skipped = apply(plan, journal=journal, trace_id="t1")
+    assert applied == [] and "changed since it was planned" in skipped[0].reason
+    assert (folder / "b.pdf").read_bytes().startswith(b"the person's newer work")
+
+
+def test_a_folder_moved_whole_is_only_checked_to_still_be_a_folder(folder, journal):
+    """A folder's own times move whenever the plan moves things out of it, so they are not
+    compared: only that it is still a folder, not a file put in its place."""
+    (folder / "sub").mkdir()
+    (folder / "sub" / "inside.txt").write_bytes(b"x")
+    plan = FilePlan()
+    plan.move(folder / "sub" / "inside.txt", folder / "inside.txt")
+    plan.move(folder / "sub", folder / "renamed")
+    applied, skipped = apply(plan, journal=journal, trace_id="t1")
+    assert skipped == [] and len(applied) == 2
+
+
+def test_a_file_the_plan_itself_puts_somewhere_is_moved_on_as_planned(folder, journal):
+    plan = FilePlan()
+    plan.move(folder / "a.pdf", folder / "step.pdf")
+    plan.move(folder / "step.pdf", folder / "final.pdf")  # not on disk when planned
+    applied, skipped = apply(plan, journal=journal, trace_id="t1")
+    assert skipped == [] and (folder / "final.pdf").exists()
+
+
 def test_a_file_action_plans_when_called_and_reports_what_it_did(folder, journal):
     def sort_pdfs(folder_path):
         plan = FilePlan()
