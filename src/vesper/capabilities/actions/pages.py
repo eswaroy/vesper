@@ -243,7 +243,10 @@ def plan_step(step: str = "", target: str = "", n: int = 0, text: str = "", subm
         why = publishing([{"op": "click", "target": chosen["name"]}], exe)[0]
         link = f", a link to {_clip(chosen['url'])}" if chosen.get("url") else ""
         plan.command = "act"
-        plan.args = {"tab": plan.tab, "command": {"kind": "click", "id": chosen["id"]}}
+        # The element as the gate shows it: the page script refuses one changed since (W02).
+        seen = browserbridge.expectation(chosen)
+        plan.args = {"tab": plan.tab,
+                     "command": {"kind": "click", "id": chosen["id"], "expect": seen}}  # fmt: skip
         plan.expect = {"id": chosen["id"], "role": chosen.get("role"), "name": chosen["name"]}
         plan.changes.append(UiChange("click", f"click '{_clip(chosen['name'])}' "
                                               f"({chosen.get('role')}{link}) on {where} in "
@@ -260,8 +263,9 @@ def plan_step(step: str = "", target: str = "", n: int = 0, text: str = "", subm
                or "search" in _fold(chosen["name"]).split())  # fmt: skip
     why = _SENDS if submit and not searchy else ""
     plan.command = "act"
+    seen = browserbridge.expectation(chosen)  # the page script refuses it changed (W02)
     plan.args = {"tab": plan.tab, "command": {"kind": "type", "id": chosen["id"], "text": text,
-                                              "submit": bool(submit)}}  # fmt: skip
+                                              "submit": bool(submit), "expect": seen}}  # fmt: skip
     plan.expect = {"id": chosen["id"], "role": chosen.get("role"), "name": chosen["name"]}
     sent = " and send it" if submit else ""
     plan.changes.append(UiChange("type", f"type '{_clip(text)}' into '{_clip(chosen['name'])}' "
