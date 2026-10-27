@@ -496,14 +496,21 @@ id; `--no-text` honoured; read-only) is written from stored values only:
 
 **Evidence:**
 
-- Tests, failing first: `tests/test_receipt.py` (29). They cover:
+- Tests, failing first: `tests/test_receipt.py` (30). They cover:
   - each class's code, and that code and sentence never disagree;
   - both journal tables;
   - every kind of receipt, from stored rows;
   - a real request through `run_request`, read back before and after `vesper undo`;
-  - a declined request, the command and its refusals, and the explanation.
+  - a declined request, the command and its refusals, and the explanation;
+  - a row no gate decided (found on the owner's store, below).
 - Four mutations, each caught: the gate recording `journal` for everything; the journal
   ignored; the model calls under a request not walked; paths shown without the words.
+- **The owner's store, content-free** (`--no-text`, the 400 newest requests): all rendered.
+  - The first run found 274 of vesper's own commands (`remote.*`) told "before 2026-10-27".
+    No gate decides an own command, so that date was false; fixed in `5d14b34`.
+  - After the fix: 279 own commands say no gate decided them; 66 gated rows from before the
+    code keep the date; 46 answers say an answer changes nothing; 9 say nothing was done.
+  - None of the 400 held journal rows, so the journal path is covered by the tests only.
 - Golden set v64: identical to its last record, failing ids included.
 
 **Limits:**
