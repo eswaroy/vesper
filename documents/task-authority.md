@@ -4,9 +4,9 @@ Started 2026-10-25 by Codex (base `roadmap-w01-content`, HEAD `3cbfbb3`, left un
 continued 2026-10-26 by Claude Code on branch **`roadmap-w02`** from `origin/main` at `4fb3440`
 (PR #61 merged; merged itself as PR #62 at `79bad48`), then on **`roadmap-w02-provenance`** from
 `79bad48` (2026-10-27). Scope: W02 in the [assistant roadmap](world-class-assistant-roadmap.md).
-Status: nine slices committed and measured (below); W02 as a whole remains incomplete. Slices
+Status: ten slices committed and measured (below); W02 as a whole remains incomplete. Slices
 1-8 are merged (PRs #62-#66; `main` at `f5e0ec4`). The ninth is on **`roadmap-w02-adversarial`**,
-from `f5e0ec4`.
+from `f5e0ec4`; the tenth on **`roadmap-w02-connectors`**, stacked on it.
 
 | Commit | Slice |
 | --- | --- |
@@ -19,6 +19,7 @@ from `f5e0ec4`.
 | `f774c47` | A step on a web page acts only on the element vesper saw: the page script compares role, name and a link's address in the same moment as the click. |
 | `21fb8ab` | The activity receipt (`vesper trace ID --receipt`), with the way back the gate now records at decision time. |
 | `9b385f9` | Attack tests for documents and MCP tool metadata: catalogue v3, 19 cases, 0 breached. |
+| `1a88a3a` | `vesper connectors`: what each connected account lets vesper do, reviewed for the least that works. |
 
 ## Checkpoint inherited from Claude
 
@@ -582,6 +583,53 @@ harness mutations were each caught: the allowed list not counted; model steps re
 **Limits:** documents are CSV, PDF and a README; mail bodies have F4's injected-mail trials. The
 suite is synthetic and offline, and bounded evidence only.
 
+## Tenth slice: what each connected account lets vesper do (`1a88a3a`, `vesper connectors`)
+
+The roadmap's build item "review connector access for the least necessary permissions".
+`core/connectors.py` is a review, not a switch: `read()` looks at this machine by name only (the
+vault's names, never a value; the scopes in Google's grant record, which holds no token; the MCP
+servers registered; the extension's shipped manifest and the browsers its host is registered
+for), and `review()` is pure. Nothing is sent and nothing changes; narrowing an account is the
+owner's step at the service, and each finding says where. `vesper connectors [--json]` prints it
+and writes no trace.
+
+The verdicts say only what vesper can know: **least that works** (vesper sees what was granted,
+and it is no more than vesper uses), **more than vesper uses** (the credential, by its kind,
+reaches more, and the findings say what vesper keeps to), **only the service can say** (a GitHub
+token; a Google sign-in with no record of its scopes), **asked every time** (an MCP server,
+whatever it says of its tools), **review** (something to change), **not connected**.
+
+**Least privilege held in code** (`tests/test_connectors.py`, written first):
+
+- every capability that needs the Google sign-in names its scopes in `GOOGLE_NEEDS`, with the
+  features that are not capabilities (the morning briefing, calendar alerts, Drive folders in
+  the index);
+- every scope vesper asks Google for is needed by something, and only `gmail.send` needs the
+  send scope. **Found while writing the table:** sending needs the read scope too, since the plan
+  reads the address it sends from (Gmail's profile) and the sent message is read back; the
+  table says so;
+- every request vesper makes to GitHub is a GET (the module's calls, read as code), and its
+  session has no other public method; every GitHub capability that calls the API is counted as
+  using the token;
+- the extension's manifest holds exactly the reviewed permissions, each with what it is used for
+  (`scripting` also puts the page script on each page of a tab being watched by "watch me"; the
+  first draft said only "when you ask for a step"), and no script in it fetches, opens a socket
+  or sends a beacon.
+
+**On this machine** (2026-10-27, names and scopes only): Google holds the five scopes vesper asks
+for (three core, Drive and Tasks) and nothing else: least that works. GitHub, Kaggle, Tavily,
+Gemini and Groq keys are stored; Bluesky is not; no MCP server is registered; the extension's host
+is registered. Agents given `vesper mcp serve` are listed by the read-only tools they may ask,
+since vesper cannot see which agents were given it. Measured on battery, in process: the
+registry's load 1.9 s, the machine read 7.3 ms p50, the review 0.14 ms; the whole command 1.8-5.8
+s wall.
+
+Two mutations were each caught: Google's verdict ignoring a scope vesper never uses, and
+`gmail.send` left out of the table.
+
+**Limits:** what a GitHub token, a Kaggle key or a model key can do is the service's to say; the
+review names the narrowest kind of credential to choose where one exists, and does not check it.
+
 ## Remaining W02 work and next implementation
 
 These are structural guards, not a complete prompt-injection solution. Done and remaining, the
@@ -589,22 +637,19 @@ remaining in the order to take it:
 
 - **Done:** binding browser commands to live element identity (seventh slice; left: a click
   handler swapped behind an unchanged element, and the owner's own browser test), the activity
-  receipt at the terminal (eighth slice), and adversarial documents and MCP tool metadata (ninth
-  slice).
+  receipt at the terminal (eighth slice), adversarial documents and MCP tool metadata (ninth
+  slice), and the review of what each connected account allows (tenth slice).
 
-2. Review connector access for the least necessary permissions (the roadmap's build item):
-   Google's scopes, the GitHub token, the MCP servers registered. A server's own annotations or
-   descriptions are information, never proof of a tool's safety.
-3. Define the general task-authority contract: capability ids and versions, resources,
+1. Define the general task-authority contract: capability ids and versions, resources,
    destinations, side-effect ceilings, budget, expiry and confirmation surface. Enforce it
    across composite steps, queued work and replans, without deriving authority from page or
    mail content or a model proposal. Preserve valid independent work and ask only for new
    effects.
-4. The receipt on the page (`api/`), after a mockup the owner can steer: it is visual work.
-5. Provenance beyond the blank line: front doors that know a paste structurally (the tray's
+2. The receipt on the page (`api/`): it is visual work, so it reuses the page's existing view
+   styles.
+3. Provenance beyond the blank line: front doors that know a paste structurally (the tray's
    copied text, a page paste event) could pass it as material instead of joining it into the
-   words. Measured 2026-10-27: none of the owner's 31 paste-like live requests was dispatched,
-   so it waits for a measured need.
+   words. Measured 2026-10-27: none of the owner's 31 paste-like live requests was dispatched.
 
 The roadmap's W02 checkbox stays unchecked until the broader acceptance criteria are evidenced.
 Rollback is a code and spec rollback to the base versions; no owner-store migration is needed.
