@@ -27,7 +27,7 @@ from typing import Any, Literal
 import httpx
 
 from vesper.capabilities.spec import CapabilityClass
-from vesper.core import power
+from vesper.core import power, provenance
 from vesper.core.cascade import (
     Breaker,
     CascadeResult,
@@ -1492,6 +1492,14 @@ def run_request(
                 sensitivity_detail["sends_to"] = sorted({where for _, where in sends})
             if blocked is not None:
                 sensitivity_detail["egress_blocked"] = True
+            # W02: words after the blank line are what the person pasted; when only they reached
+            # the capability, it is the paste's choice, asked about as a model's reading is.
+            stage = time.perf_counter()
+            pasted = provenance.of(text, resolution, registry, embedder,
+                                   floor=resolver.thresholds.floor)  # fmt: skip
+            if pasted is not None:
+                record.add_stage_latency("6_provenance", (time.perf_counter() - stage) * 1000)
+                record.decision_detail["provenance"] = pasted.as_detail()
             gate = decide_gate(
                 spec, side_effects, dict(extraction.params), deliver_to=deliver_to,
                 changes=action_plan.changes if action_plan is not None else (), sends=sends,
@@ -1499,6 +1507,7 @@ def run_request(
                 references=[binding.describe() for binding in references],
                 spoken=where.asks_every_dispatch, battery=power.read(),
                 chosen_by_model=resolution.path is ResolutionPath.MODEL,
+                chosen_from_paste=pasted is not None and pasted.pasted,
             )  # fmt: skip
 
         if not extraction.complete:
