@@ -8,7 +8,7 @@
 # IRREVERSIBLE (ui.publishing): always asked. Typed words pass the egress gate at NORMAL.
 # Handler: capabilities/actions/pages.py.
 id: browser.act
-version: 1.0.1  # 1.0.1 (2026-10-25): a page no extension may read (an extensions gallery) is said as one
+version: 1.1.0  # 1.1.0 (2026-10-27, W02): the step carries the element as the gate showed it (role, name, a link's address) and the page script refuses one changed since, in the same moment as it would act; 1.0.1 (2026-10-25): a page no extension may read (an extensions gallery) is said as one
 class: ACTION
 status: ACTIVE
 
