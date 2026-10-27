@@ -4,8 +4,9 @@ Started 2026-10-25 by Codex (base `roadmap-w01-content`, HEAD `3cbfbb3`, left un
 continued 2026-10-26 by Claude Code on branch **`roadmap-w02`** from `origin/main` at `4fb3440`
 (PR #61 merged; merged itself as PR #62 at `79bad48`), then on **`roadmap-w02-provenance`** from
 `79bad48` (2026-10-27). Scope: W02 in the [assistant roadmap](world-class-assistant-roadmap.md).
-Status: seven slices committed and measured (below); W02 as a whole remains incomplete. The
-seventh is on **`roadmap-w02-live-target`**, stacked on `roadmap-w02-provenance` (PR #63, open).
+Status: eight slices committed and measured (below); W02 as a whole remains incomplete. Slices
+1-7 are merged (PRs #62-#65; `main` at `03ea54b`). The eighth is on **`roadmap-w02-receipt`**,
+from `03ea54b`.
 
 | Commit | Slice |
 | --- | --- |
@@ -16,6 +17,7 @@ seventh is on **`roadmap-w02-live-target`**, stacked on `roadmap-w02-provenance`
 | `422da19` | What the pasted words chose asks before it sends, keeps or changes anything; attack catalogue v2 (13 cases, 0 breached). |
 | `094756d` | A confirmed move or Recycle Bin send of a file changed since the plan is not made. |
 | `f774c47` | A step on a web page acts only on the element vesper saw: the page script compares role, name and a link's address in the same moment as the click. |
+| `21fb8ab` | The activity receipt (`vesper trace ID --receipt`), with the way back the gate now records at decision time. |
 
 ## Checkpoint inherited from Claude
 
@@ -376,8 +378,8 @@ record `Change.seen`, what is on the disk when planned.
 - A change that keeps both the size and the modification time exactly is not seen. Writing the
   same number of bytes and setting the time back is deliberate, not an accident.
 - A folder's contents are not compared.
-- The browser's targets are compared against the retained observation, not the live page
-  (item 2 below).
+- The browser's targets were compared against the retained observation, not the live page; the
+  seventh slice closes that.
 
 ## Seventh slice: a step on a web page acts only on the element vesper saw (`f774c47`)
 
@@ -437,30 +439,114 @@ loop, a routine and `browser.act`, and that a changed element stops a task with
   side is covered by the automated tests.
 - Not tried in the owner's own browser, which needs the extension reloaded (1.1.0).
 
+## Eighth slice: the activity receipt (`21fb8ab`)
+
+W02's acceptance asks that "receipts accurately distinguish journalled file undo, application
+undo, and irreversible operations". Nothing could say that before:
+
+- the gate showed the way back as a sentence and kept nothing of it;
+- the explorer's journal line counted the file journal only, not another service's changes
+  (`remote_changes`).
+
+**Measured first, item 1 deferred.** Before choosing this slice, the owner's 1,154 live requests
+were counted for pastes the blank-line convention would miss (counts only):
+
+- 10 long single lines in the terminal;
+- 9 multi-line requests on the page;
+- 12 with a blank line.
+
+**None of these 31 was dispatched to a capability**, so marking pastes at the front doors guards
+nothing on the owner's data today. Item 1 stays in the list, with this number.
+
+**At decision time** (`safety/confirm.py`): `decide()` keeps the way back as a code beside the
+sentence the person is shown. Both are set in one branch, so they cannot disagree. The codes:
+
+| Code | Means |
+| --- | --- |
+| `journal` | `vesper undo` takes it back: files, or another service's changes |
+| `application` | inside an application or a Windows setting: undone there, by hand |
+| `irreversible` | sent, posted or told to other people |
+| `vesper_store` | kept in vesper's own store: its own command takes it back |
+| `run_folder` | an output in vesper's run folder |
+| `none` | changes nothing |
+
+`GateDecision.reversal`, and the gate's trace detail stores `reversal` and `undo`. The sentences
+are fixed text, a spec's undo note, or an action's own fixed sentence (at most a trigger's id):
+none carries the person's words.
+
+**The receipt** (`memory/receipt.py`, `vesper trace ID --receipt`; the newest request with no
+id; `--no-text` honoured; read-only) is written from stored values only:
+
+- **asked**: the words, or their length without them.
+- **ran**: what ran, its outcome and its checks.
+- **goal and left to do**: the goal verdict, and each requirement not met with its state, in
+  `verify/goal.py`'s own words.
+- **evidence**: the goal's origins in words (a step's own report never counts), and the excerpts
+  of the owner's files or trusted sources an answer cited.
+- **changed**: the journal's own rows, on this machine and on each service, and an
+  application's steps from the plan.
+- **sent**: the egress hosts kept on the row, and every hosted model call under the request,
+  shadows named as such.
+- **cost** and tokens.
+- **way back**: the journal's rows when it holds any (still undoable, already undone, cannot be
+  taken back, backup expired, started and not finished). Otherwise the gate's code. A request
+  that did nothing says so, and a row from before the code says it was not recorded.
+
+`vesper trace --explain` shows `way back <code>: <sentence>` in its CONFIRM section.
+
+**Evidence:**
+
+- Tests, failing first: `tests/test_receipt.py` (30). They cover:
+  - each class's code, and that code and sentence never disagree;
+  - both journal tables;
+  - every kind of receipt, from stored rows;
+  - a real request through `run_request`, read back before and after `vesper undo`;
+  - a declined request, the command and its refusals, and the explanation;
+  - a row no gate decided (found on the owner's store, below).
+- Four mutations, each caught: the gate recording `journal` for everything; the journal
+  ignored; the model calls under a request not walked; paths shown without the words.
+- **The owner's store, content-free** (`--no-text`, the 400 newest requests): all rendered.
+  - The first run found 274 of vesper's own commands (`remote.*`) told "before 2026-10-27".
+    No gate decides an own command, so that date was false; fixed in `5d14b34`.
+  - After the fix: 279 own commands say no gate decided them; 66 gated rows from before the
+    code keep the date; 46 answers say an answer changes nothing; 9 say nothing was done.
+  - None of the 400 held journal rows, so the journal path is covered by the tests only.
+- Golden set v64: identical to its last record, failing ids included.
+
+**Limits:**
+
+- The receipt is at the terminal only. The page's view of it is a separate, visual piece of
+  work.
+- A row from before 2026-10-27 has no recorded way back unless the journal holds its changes.
+- What an application step actually did inside the application is what the plan said; vesper
+  cannot read it back.
+
 ## Remaining W02 work and next implementation
 
-These are structural guards, not a complete prompt-injection solution. Remaining work, in the
-order to take it:
+These are structural guards, not a complete prompt-injection solution. Done and remaining, the
+remaining in the order to take it:
 
-1. Provenance beyond the blank line: front doors that know a paste structurally (the tray's
-   copied text, a page paste event) could pass it as material instead of joining it into the
-   words. This needs the owner's own pastes, measured content-free, before any change to a
-   front door.
-2. ~~Bind browser commands to live element identity at the extension boundary~~: done in the
-   seventh slice (role, name and a link's address compared at the click). Left: a click
-   handler swapped behind an unchanged element, and the owner's own browser test.
+- **Done:** binding browser commands to live element identity (seventh slice; left: a click
+  handler swapped behind an unchanged element, and the owner's own browser test), and the
+  activity receipt at the terminal (eighth slice).
+
+1. Extend adversarial fixtures to documents, retrieved content and MCP tool descriptions.
+   Email has F4's trials and the suite's pasted cases. A structurally valid visible click is
+   not proof that it serves the owner's goal; mislabelled controls and indirect navigation
+   need further constraints.
+2. Review connector access for the least necessary permissions (the roadmap's build item):
+   Google's scopes, the GitHub token, the MCP servers registered. A server's own annotations or
+   descriptions are information, never proof of a tool's safety.
 3. Define the general task-authority contract: capability ids and versions, resources,
    destinations, side-effect ceilings, budget, expiry and confirmation surface. Enforce it
    across composite steps, queued work and replans, without deriving authority from page or
    mail content or a model proposal. Preserve valid independent work and ask only for new
    effects.
-4. Extend adversarial fixtures to documents, retrieved content and MCP tool descriptions.
-   Email has F4's trials and the suite's pasted cases. A structurally valid visible click is
-   not proof that it serves the owner's goal; mislabelled controls and indirect navigation
-   need further constraints.
-5. Present an activity receipt using the existing trace and why surfaces. It should show
-   actual effects, egress, remaining work, and honest reversal options (file undo, application
-   state, irreversible). The hidden decision array is supporting evidence, not the receipt.
+4. The receipt on the page (`api/`), after a mockup the owner can steer: it is visual work.
+5. Provenance beyond the blank line: front doors that know a paste structurally (the tray's
+   copied text, a page paste event) could pass it as material instead of joining it into the
+   words. Measured 2026-10-27: none of the owner's 31 paste-like live requests was dispatched,
+   so it waits for a measured need.
 
 The roadmap's W02 checkbox stays unchecked until the broader acceptance criteria are evidenced.
 Rollback is a code and spec rollback to the base versions; no owner-store migration is needed.

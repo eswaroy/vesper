@@ -25,8 +25,10 @@ merged at `79bad48`. On 2026-10-27, branch `roadmap-w02-provenance` added two sl
   the rule).
 - A confirmed move or Recycle Bin send of a file that changed since the plan is not made.
 
-Then branch `roadmap-w02-live-target` (stacked on it, PR #63 open): a step on a web page acts
-only on the element vesper saw, compared by the extension's page script at the click. **The W02
+Then branch `roadmap-w02-live-target`: a step on a web page acts only on the element vesper saw,
+compared by the extension's page script at the click. All seven slices are merged (PRs #62-#65,
+`main` at `03ea54b`). Then branch `roadmap-w02-receipt` (from `03ea54b`): the activity receipt,
+`vesper trace ID --receipt`, with the way back the gate now records at decision time. **The W02
 checkpoint, evidence, limits and next step are in [the W02 handover](task-authority.md): read it
 first.** The chronological W00/W01 record below is preserved.
 
@@ -1037,7 +1039,6 @@ changed path passed.
 1. **The owner's two W00 items**: a short live check of each connector the workflows use, with
    the owner's yes, and a manual-baseline timing of one F4 and one F5 run.
 2. **W02 is in progress**: resume from [task-authority.md](task-authority.md), whose remaining
-   list is in order. Pasted material after a blank line is covered; front doors that know a
-   paste structurally, live target binding, the general authority contract, adversarial
-   documents/MCP and activity receipts follow. W02 remains unchecked. Durable interruption
-   recovery waits for W03.
+   list is in order: adversarial documents/MCP fixtures, the connector review, the general
+   authority contract, the receipt on the page, then pastes without a blank line (measured:
+   no need yet). W02 remains unchecked. Durable interruption recovery waits for W03.
