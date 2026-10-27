@@ -487,6 +487,8 @@ class _Explainer:
         self.heading("CONFIRM", "12_confirmation")
         if gate and gate.get("surface"):  # stored from Phase 4 deliverable 10; absent before
             self.line("surface", str(gate["surface"]))
+        if gate and gate.get("reversal"):  # W02 (2026-10-27): the way back the gate showed
+            self.line("way back", f"{gate['reversal']}: {self.text(gate.get('undo'))}")
         for step_gate in [gate, *steps]:
             if not step_gate:
                 continue
