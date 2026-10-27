@@ -224,4 +224,8 @@ def test_trace_detail_carries_the_answer():
     assert detail == {
         "required": True, "always": True, "reasons": list(decision.reasons), "answer": "rejected",
         "chosen_by": "rules",  # W02: who chose the capability (the rules, or a model's reading)
+        # W02's receipt: the way back the gate showed, as a code and as the sentence itself. The
+        # words ask to delete, but the capability only writes into vesper's run folder.
+        "reversal": "run_folder",
+        "undo": "nothing of yours changes; its output stays in vesper's run folder",
     }  # fmt: skip

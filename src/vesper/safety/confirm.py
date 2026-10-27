@@ -54,6 +54,13 @@ PASTED_REASON = (
     "the words that chose {capability} were in what you pasted, not in what you typed, so "
     "vesper asks before it sends, keeps or changes anything"
 )
+# The way back from what a capability does (W02's receipt): recorded by the gate at decision time.
+JOURNAL = "journal"  # vesper undo takes it back: files, or another service's changes
+APPLICATION = "application"  # inside an application or a Windows setting: undone there, by hand
+IRREVERSIBLE = "irreversible"  # sent, posted or told to other people: no way back
+VESPER_STORE = "vesper_store"  # kept in vesper's own store: its own command takes it back
+RUN_FOLDER = "run_folder"  # an output in vesper's run folder: nothing of the person's changes
+NOTHING = "none"  # it changes nothing
 # A planned change with one of these operations happens inside an application (ui.click,
 # ui.type_text, office.new_document): shown as "acts", never as a write, never as undoable.
 # "set" (2026-10-24, system.control): a Windows switch (Bluetooth, the volume, dark mode), not
@@ -203,6 +210,9 @@ class GateDecision:
     # "model": a model's reading chose the capability; "pasted": the rules matched only words the
     # person pasted (W02)
     chosen_by: str = "rules"
+    # The way back, as a code (W02's receipt): JOURNAL, APPLICATION, IRREVERSIBLE, VESPER_STORE,
+    # RUN_FOLDER or NOTHING; decided with ``undo`` in one branch.
+    reversal: str = "none"
 
     def as_trace_detail(self, answer: str) -> dict[str, Any]:
         return {
@@ -211,6 +221,8 @@ class GateDecision:
             "reasons": list(self.reasons),
             "answer": answer,
             "chosen_by": self.chosen_by,
+            "reversal": self.reversal,
+            "undo": self.undo,
         }
 
 
@@ -381,27 +393,35 @@ def decide(
     if deliver_to is not None:
         writes.append(f"copies into {deliver_to} (never overwriting: a taken name gets a number)")
 
+    # The way back, as a code the trace keeps (W02's receipt reads it) and the sentence the person
+    # is shown, decided together so they never disagree.
     journalled = (
         (is_action and not opens and not acts) or deliver_to is not None or bool(step_actions)
     )
     if acts and not writes:
+        reversal = APPLICATION
         undo = "nothing on disk changes, and vesper cannot take it back: undo it in the app"
     elif opens and not writes:
+        reversal = APPLICATION
         undo = "nothing on disk changes; close the program yourself to take it back"
     elif journalled:
-        undo = "vesper undo puts it back"
+        reversal, undo = JOURNAL, "vesper undo puts it back"
     elif rank(declared) >= rank(SideEffectLevel.FILESYSTEM_WRITE):
+        reversal = RUN_FOLDER
         undo = "nothing of yours changes; its output stays in vesper's run folder"
     elif spec.undo_note:
+        reversal = VESPER_STORE
         undo = spec.undo_note  # it keeps something in vesper's own store (spec.py)
     else:
-        undo = "nothing to undo: it changes nothing"
+        reversal, undo = NOTHING, "nothing to undo: it changes nothing"
     if level is SideEffectLevel.IRREVERSIBLE and not assessment.raised:
-        undo = "some of it cannot be undone"
+        reversal, undo = IRREVERSIBLE, "some of it cannot be undone"
     if final:
+        reversal = IRREVERSIBLE
         undo = "what it posts or sends cannot be taken back; the rest only in the app itself"
     if told:
         teller = " and ".join(services) or "the service"
+        reversal = IRREVERSIBLE
         undo = f"it cannot be taken back: {teller} tells the other people at once"
     if undos:  # each different way back said once (a sync both adds tasks and closes reminders)
         undo = "; ".join(dict.fromkeys(undos))
@@ -442,6 +462,7 @@ def decide(
         undo=undo,
         cost=_cost(spec, battery),
         chosen_by="model" if chosen_by_model else "pasted" if chosen_from_paste else "rules",
+        reversal=reversal,
     )
 
 
