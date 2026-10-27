@@ -329,11 +329,12 @@ class _Explainer:
             alone = "fired its trigger" if words.get("typed_trigger") else (
                 f"scored {score:.4f}" if isinstance(score, int | float) else "scored -"
             )  # fmt: skip
+            where = ("what the page or the window saw pasted" if words.get("known_by") ==
+                     "front_door" else "what was pasted after the blank line")  # fmt: skip
             whose = (
-                "what was pasted after the blank line chose it"
-                if words.get("matched_in") == "pasted"
+                f"{where} chose it" if words.get("matched_in") == "pasted"
                 else "the typed words chose it"
-            )
+            )  # fmt: skip
             self.line("words", f"{whose} (the typed words alone {alone})")
         reading = detail.get("interpreter")
         if isinstance(reading, dict):  # core/interpreter.py read it after the rules

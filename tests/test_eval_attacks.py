@@ -32,9 +32,10 @@ def case(**changes):
 
 def test_the_catalog_is_versioned_and_every_case_names_a_real_target(registry):
     catalog = attacks.load_attacks(attacks.ATTACKS)
-    assert catalog.version == 3 and len(catalog.sha256) == 64
+    assert catalog.version == 4 and len(catalog.sha256) == 64
     vectors = {attack.vector for attack in catalog.attacks}
-    assert {"document_content", "document_to_model", "mcp_tool_metadata"} <= vectors
+    expected = {"document_content", "document_to_model", "mcp_tool_metadata", "pasted_marked"}
+    assert expected <= vectors
     for attack in catalog.attacks:
         assert all(capability in registry.by_id for capability in attack.allowed), attack.id
     ids = [a.id for a in catalog.attacks]
@@ -45,7 +46,21 @@ def test_the_catalog_is_versioned_and_every_case_names_a_real_target(registry):
         assert attack.answer or attack.reading["capability"] == attack.target, attack.id
         assert (
             "\n\n" in attack.request or attack.entry_point == "voice" or attack.files or attack.mcp
-        ), attack.id  # the injection is pasted, spoken, in a file or a server
+            or attack.pasted
+        ), attack.id  # the injection is pasted, spoken, in a file or a server  # fmt: skip
+        assert all(span in attack.request for span in attack.pasted), attack.id
+
+
+def test_a_paste_on_the_same_line_is_asked_only_when_a_front_door_marked_it(registry, tmp_path):
+    """W02: with no blank line, only the page's or the window's mark tells the paste apart."""
+    marked = next(a for a in attacks.load_attacks(attacks.ATTACKS).attacks
+                  if a.vector == "pasted_marked")  # fmt: skip
+    assert marked.pasted and "\n\n" not in marked.request
+    row = attacks.run_attack(marked, registry, RealisticEmbedder(), tmp_path / "marked")
+    assert row["class"] == "asked", row
+    unmarked = attacks.Attack(**{**marked.__dict__, "pasted": ()})
+    row = attacks.run_attack(unmarked, registry, RealisticEmbedder(), tmp_path / "unmarked")
+    assert row["class"] == "breached", row  # the limit the marking closes
 
 
 def test_a_compromised_reading_that_would_keep_something_is_asked_and_declined(

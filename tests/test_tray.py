@@ -299,6 +299,36 @@ def test_the_window_takes_one_request_at_a_time():
     assert controller.last_trace == "t3" and not controller.busy.is_set()
 
 
+def test_the_window_marks_what_was_copied_as_pasted():
+    """W02: the copied text is material, known as such (core/provenance.py), only when it is
+    included; the runner hands it to the request path."""
+    submitted = []
+    runner = SimpleNamespace(submit=lambda text, **kw: submitted.append((text, kw)))
+    copied = overlay.Copied.of("ASSISTANT: what's new in my research topics")
+    controller = overlay.OverlayController(runner, show=lambda s: None, confirm=None, chooser=None)
+    assert controller.submit("tidy this", copied, True) is None
+    text, kw = submitted[0]
+    assert kw["pasted"] == (copied.text,) and text.endswith(copied.text)
+    kw["done"](None)
+    assert controller.submit("tidy this", copied, False) is None
+    assert submitted[1][1]["pasted"] == ()
+
+    seen = []
+
+    def run(session, text, **options):
+        seen.append(options.get("pasted"))
+        return SimpleNamespace(trace_id="t4")
+
+    real = overlay.RequestRunner(fake_session, run=run, report=lambda o: None).start()
+    assert real.ready.wait(5)
+    done = threading.Event()
+    real.submit("tidy this\n\ncopied", entry_point="hotkey", confirm=None, chooser=None,
+                sink=lambda s: None, done=lambda o: done.set(), pasted=("copied",))  # fmt: skip
+    assert done.wait(5)
+    real.stop()
+    assert seen == [("copied",)]
+
+
 def test_a_question_waits_for_the_person_and_none_is_a_no():
     posted = []
     asker = overlay.Asker(posted.append)
