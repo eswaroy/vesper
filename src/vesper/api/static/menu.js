@@ -34,6 +34,7 @@ const COMMANDS = [
   { line: ":undo", says: "put back the last thing vesper changed (shows what, asks first)" },
   { line: ":undo list", says: "what can be undone, numbered" },
   { line: ":why", says: "why the last request went the way it did" },
+  { line: ":receipt", says: "what the last request did, what left, and the way back" },
   { line: ":good", says: "rate the last answer good" },
   { line: ":bad", says: "rate the last answer bad" },
   { line: ":ask ", says: "ask a hosted model directly (free tier: nothing private)", more: true },

@@ -33,6 +33,8 @@ owner runs ``vesper remote on``; the socket stays on 127.0.0.1)::
 The prompt's colon commands (``api/views.py``, each the terminal's own code)::
 
     GET  /api/why?trace=ID  :why          GET  /api/briefing   :briefing
+    GET  /api/receipt?trace=ID  :receipt (vesper trace ID --receipt: the way back, read from
+                            the undo journal)
     GET  /api/models        :models       GET  /api/gaps       :gaps (only when opened)
     GET  /api/undo          :undo list    POST /api/undo       {number | trace}: asked first
     POST /api/rate          {trace, verdict}: :good / :bad, for that request
@@ -468,6 +470,8 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(*app.remote_status())
             elif path == "/api/why":
                 self._json(*views.why(parse_qs(address.query).get("trace", [""])[0]))
+            elif path == "/api/receipt":
+                self._json(*views.receipt(parse_qs(address.query).get("trace", [""])[0]))
             elif path == "/api/report":
                 self._json(*views.report(parse_qs(address.query).get("name", [""])[0]))
             elif path == "/api/reminders":
