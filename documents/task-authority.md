@@ -4,7 +4,8 @@ Started 2026-10-25 by Codex (base `roadmap-w01-content`, HEAD `3cbfbb3`, left un
 continued 2026-10-26 by Claude Code on branch **`roadmap-w02`** from `origin/main` at `4fb3440`
 (PR #61 merged; merged itself as PR #62 at `79bad48`), then on **`roadmap-w02-provenance`** from
 `79bad48` (2026-10-27). Scope: W02 in the [assistant roadmap](world-class-assistant-roadmap.md).
-Status: six slices committed and measured (below); W02 as a whole remains incomplete.
+Status: seven slices committed and measured (below); W02 as a whole remains incomplete. The
+seventh is on **`roadmap-w02-live-target`**, stacked on `roadmap-w02-provenance` (PR #63, open).
 
 | Commit | Slice |
 | --- | --- |
@@ -14,6 +15,7 @@ Status: six slices committed and measured (below); W02 as a whole remains incomp
 | `1212c7d` | The attack suite, `vesper eval --attacks`: 10 cases, 0 breached. |
 | `422da19` | What the pasted words chose asks before it sends, keeps or changes anything; attack catalogue v2 (13 cases, 0 breached). |
 | `094756d` | A confirmed move or Recycle Bin send of a file changed since the plan is not made. |
+| `f774c47` | A step on a web page acts only on the element vesper saw: the page script compares role, name and a link's address in the same moment as the click. |
 
 ## Checkpoint inherited from Claude
 
@@ -377,6 +379,64 @@ record `Change.seen`, what is on the disk when planned.
 - The browser's targets are compared against the retained observation, not the live page
   (item 2 below).
 
+## Seventh slice: a step on a web page acts only on the element vesper saw (`f774c47`)
+
+The extension's page script stamps each element it reads with a number, and acts on whatever
+element holds that number when a command arrives. Between the read and the step, a page can
+relabel or retarget that element. The gap is a model's planning call of seconds in
+`browser.task`, the person's yes in `browser.act`, or a routine's replay.
+
+- The first slice compared a proposal with the page as vesper observed it, never as it is at
+  the click.
+- `browser.act` did re-read the page after the yes. It compared role and name but not a link's
+  address, and there were two round trips between that read and the click.
+
+**The rule:**
+
+- Every step on an element carries what vesper saw of it, `browserbridge.expectation`: its
+  role, its name and a link's address, nothing more. All three callers send it
+  (`taskloop._act`, `pages.plan_step`, `routines._step`).
+- The page script (`content.js` version 4; extension 1.1.0) compares these in the same moment
+  as it would act. It refuses an element that differs: `{ok: false, changed: true}`, "that
+  element changed since vesper looked at the page; nothing was done".
+- On a refusal:
+  - the task loop stops with an authority record (`denied`, `target_changed`);
+  - a routine says "changed: ..." as it already did for a missing element;
+  - `browser.act` says "Not done".
+- A command without an expectation acts as before.
+- A navigation between the read and the step leaves the new page's elements unnumbered ("no
+  longer on the page"). If one were numbered, its role, name and address would still have to
+  match. This is by reading the code; navigation was not part of the live check.
+- A newer script taking over a page an older one numbered goes on from the highest number. The
+  old one restarted at 0, so after an update an element added later could have taken a number
+  another element held. This was found by reading the code; it was not seen in use.
+- `browser.act` 1.1.0, `browser.task` 1.3.0 and `routine.run` 1.3.0.
+
+**Evidence:**
+
+Checked live in headless Chrome through Playwright, on a fixture page served on 127.0.0.1, with
+the script injected as the extension does:
+
+- the previous script (v3) pressed a "Read help" button relabelled "Buy now" after the read,
+  and a link retargeted to another site;
+- this one refuses both, and refuses a search field renamed after the read (nothing typed);
+- an unchanged element, and the relabelled one once read again, act;
+- taking over a page v3 numbered (1..5), a newly added element gets 6;
+- a command with no expectation still acts;
+- the one console error was the fixture's missing favicon.
+
+Tests, failing first: `tests/test_live_target.py` (5). They cover what is sent by the task
+loop, a routine and `browser.act`, and that a changed element stops a task with
+`target_changed`, counting nothing done. The browser and capability suites: 712 passed.
+
+**Limits:**
+
+- An element whose role, name and address stay the same while what it does changes (a page
+  script swapping a click handler) is not detected. Nothing a page shows can tell them apart.
+- The page script is checked live, not in the automated suite, which has no browser. The Python
+  side is covered by the automated tests.
+- Not tried in the owner's own browser, which needs the extension reloaded (1.1.0).
+
 ## Remaining W02 work and next implementation
 
 These are structural guards, not a complete prompt-injection solution. Remaining work, in the
@@ -386,9 +446,9 @@ order to take it:
    copied text, a page paste event) could pass it as material instead of joining it into the
    words. This needs the owner's own pastes, measured content-free, before any change to a
    front door.
-2. Bind browser commands to live document/element identity at the extension boundary, with
-   tests that change the DOM or navigate while planning. The first slice compares against the
-   retained observation; it cannot prevent a page changing afterward.
+2. ~~Bind browser commands to live element identity at the extension boundary~~: done in the
+   seventh slice (role, name and a link's address compared at the click). Left: a click
+   handler swapped behind an unchanged element, and the owner's own browser test.
 3. Define the general task-authority contract: capability ids and versions, resources,
    destinations, side-effect ceilings, budget, expiry and confirmation surface. Enforce it
    across composite steps, queued work and replans, without deriving authority from page or

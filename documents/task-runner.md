@@ -278,9 +278,16 @@ record content-free `authority` decisions. An address to open must be one the pe
 read as `parameters._urls_in` reads every written address (the sentence's punctuation is not
 the address's; `www.` gains https; only a site root's slash is folded), and identifiers and
 `enter` must be real integers and booleans: substring and truthiness admission are gone.
-Routine repair retains the loop's decisions. The detailed implementation, verification and
-remaining live-DOM binding gap are recorded in [task-authority.md](task-authority.md). The
-prompt remains `task-1`; W01 goal checks remain.
+Routine repair retains the loop's decisions. The detailed implementation and verification are
+recorded in [task-authority.md](task-authority.md). The prompt remains `task-1`; W01 goal
+checks remain.
+
+**Live element binding (2026-10-27, W02).** Every step on an element now carries what vesper saw
+of it: its role, its name and a link's address (`browserbridge.expectation`). The page script
+(`content.js` version 4, extension 1.1.0) refuses an element that changed since, in the same
+moment as it would act. `browser.act` is 1.1.0, and `browser.task` and `routine.run` are 1.3.0.
+**After pulling, the owner reloads the unpacked extension once** (chrome://extensions, then the
+reload button on vesper's card); until then the old page script ignores the expectation.
 
 ## 5. Stage 4: routines (`routine.run`, `vesper routines`)
 
