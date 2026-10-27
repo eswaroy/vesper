@@ -17,9 +17,12 @@ added three slices:
 - a capability a model's reading chose asks before it sends, keeps or changes anything;
 - the attack suite, `vesper eval --attacks`: 10 cases, 0 breached, 1 with that rule off.
 
-The 100 trials were re-recorded on the clean commit as v10, identical to v9 by trial id. **The
-W02 checkpoint, evidence, limits and next step are in [the W02 handover](task-authority.md):
-read it first.** The chronological W00/W01 record below is preserved.
+The 100 trials were re-recorded on the clean commit as v10, identical to v9 by trial id. PR #62
+merged at `79bad48`. On 2026-10-27, branch `roadmap-w02-provenance` added a fifth slice: what the
+pasted words chose (after the first blank line) asks before it sends, keeps or changes anything.
+The attack catalogue is now v2 (13 cases, 0 breached; one breached before the rule). **The W02
+checkpoint, evidence, limits and next step are in [the W02 handover](task-authority.md): read it
+first.** The chronological W00/W01 record below is preserved.
 
 - Owner authorization: implement all recommendations in the roadmap, beginning with W00;
   provide a reusable Claude Code continuation prompt first.
@@ -1027,8 +1030,8 @@ changed path passed.
 
 1. **The owner's two W00 items**: a short live check of each connector the workflows use, with
    the owner's yes, and a manual-baseline timing of one F4 and one F5 run.
-2. **W02 is in progress**: resume from [task-authority.md](task-authority.md). Its next slice
-   is provenance for pasted material: the attack suite found the rules firing inside pasted
-   text. Live target binding, the general authority contract, adversarial documents/MCP and
-   activity receipts follow. W02 remains unchecked. Durable interruption recovery waits for
-   W03.
+2. **W02 is in progress**: resume from [task-authority.md](task-authority.md), whose remaining
+   list is in order. Pasted material after a blank line is covered; front doors that know a
+   paste structurally, live target binding, the general authority contract, adversarial
+   documents/MCP and activity receipts follow. W02 remains unchecked. Durable interruption
+   recovery waits for W03.
