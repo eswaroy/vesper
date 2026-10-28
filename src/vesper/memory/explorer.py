@@ -329,11 +329,12 @@ class _Explainer:
             alone = "fired its trigger" if words.get("typed_trigger") else (
                 f"scored {score:.4f}" if isinstance(score, int | float) else "scored -"
             )  # fmt: skip
+            where = ("what the page or the window saw pasted" if words.get("known_by") ==
+                     "front_door" else "what was pasted after the blank line")  # fmt: skip
             whose = (
-                "what was pasted after the blank line chose it"
-                if words.get("matched_in") == "pasted"
+                f"{where} chose it" if words.get("matched_in") == "pasted"
                 else "the typed words chose it"
-            )
+            )  # fmt: skip
             self.line("words", f"{whose} (the typed words alone {alone})")
         reading = detail.get("interpreter")
         if isinstance(reading, dict):  # core/interpreter.py read it after the rules
@@ -489,6 +490,14 @@ class _Explainer:
             self.line("surface", str(gate["surface"]))
         if gate and gate.get("reversal"):  # W02 (2026-10-27): the way back the gate showed
             self.line("way back", f"{gate['reversal']}: {self.text(gate.get('undo'))}")
+        scope = (self.row.get("decision_detail") or {}).get("scope")
+        if scope:  # W02: what the task may touch; anything else through the journal is refused
+            paths = int(scope.get("paths") or 0)
+            services = ", ".join(scope.get("services") or ()) or "none"
+            self.line("scope", f"{paths} path{'' if paths == 1 else 's'} named by the plan, "
+                      f"services {services} (digest {scope.get('digest', '-')})")  # fmt: skip
+            if scope.get("lapsed"):
+                self.line("scope", "lapsed: queued longer than a yes lasts; nothing ran")
         for step_gate in [gate, *steps]:
             if not step_gate:
                 continue
