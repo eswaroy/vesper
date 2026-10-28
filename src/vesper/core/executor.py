@@ -73,6 +73,7 @@ from vesper.safety.sandbox import (
     SandboxRequest,
     run_in_sandbox,
 )
+from vesper.safety.scope import ScopedJournal, TaskScope
 from vesper.verify import Action, Decision, Verification, next_action, verify
 from vesper.verify.policy import MAX_REPAIRS
 
@@ -649,6 +650,9 @@ class Executor:
 
         try:
             handler = _action_handler(spec)
+            # W02: the plan applied is the plan the gate showed, and its changes are all this
+            # task may touch: anything else through the journal is refused before it is made.
+            journal = ScopedJournal(journal, TaskScope.of(plan, trace_id))
             if getattr(handler, "cancellable", False):  # a long ACTION run as a job (gh.clone)
                 value = handler.apply(
                     plan, journal=journal, trace_id=trace_id, should_stop=should_stop
