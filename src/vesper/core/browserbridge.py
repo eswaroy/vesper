@@ -248,17 +248,22 @@ def status(vault: Any, *, folder: Path | None = None, registry: Any = None) -> d
     """What is set up and which browsers are connected now; never a key's value."""
     folder = folder or data_dir()
     launcher, manifest = files(folder)
-    registry = registry or _WindowsRegistry()
-    registered = [name for name, root in REGISTRY_ROOTS.items()
-                  if registry.get(rf"{root}\{HOST_NAME}") == str(manifest)]  # fmt: skip
     return {
         "key": browserhost.bridge_key(vault) is not None,
         "files": launcher.exists() and manifest.exists(),
-        "registered": registered,
+        "registered": registered(folder, registry),
         "connected": sorted({host.browser for host in hosts(folder / "hosts")}),
         "extension_id": EXTENSION_ID,
         "extension_folder": str(EXTENSION_DIR),
     }
+
+
+def registered(folder: Path | None = None, registry: Any = None) -> list[str]:
+    """The browsers whose native-messaging entry names this vesper's host (per user; a read)."""
+    _, manifest = files(folder or data_dir())
+    registry = registry or _WindowsRegistry()
+    return [name for name, root in REGISTRY_ROOTS.items()
+            if registry.get(rf"{root}\{HOST_NAME}") == str(manifest)]  # fmt: skip
 
 
 class _WindowsRegistry:

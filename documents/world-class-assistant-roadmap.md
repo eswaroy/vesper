@@ -1006,9 +1006,14 @@ no package below is claimed implemented as part of this roadmap.
   saw (role, name and a link's address compared by the page script at the click); the activity
   receipt at the terminal (`vesper trace ID --receipt`), distinguishing journalled undo,
   application undo and irreversible steps from what the gate recorded and the journal holds.
-  Attack catalogue v3 adds documents and MCP tool metadata (19 cases, 0 breached). Open: the
-  connector review, the general task-authority contract, the receipt on the page, pastes without
-  a blank line; see
+  Attack catalogue v3 adds documents and MCP tool metadata (19 cases, 0 breached).
+  `vesper connectors` reviews what each connected account allows, by name only, with least
+  privilege held in code by its tests. A task touches only what its confirmed plan names: every
+  ACTION applies through the journal held to its plan's scope, and a queued job's yes lapses
+  after 6 hours. The receipt is on the page too (a link on every turn, `:receipt`), and a paste
+  the page or the tray's window saw is material without a blank line (attack catalogue v4: 20
+  cases, 0 breached). Open: the owner's live trials and a click handler swapped behind an
+  unchanged element; see
   [the W02 handover](task-authority.md).
 - [ ] W03: durable recovery and sensitive-state protection.
 - [ ] W04: bounded delegation and live progress.

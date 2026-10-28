@@ -25,6 +25,7 @@ import pytest
 
 from test_request_path import RAISED, RealisticEmbedder
 from vesper.api import access
+from vesper.api import server as server_module
 from vesper.api.access import Keys, refusal
 from vesper.api.events import EventHub
 from vesper.api.present import gate_view, present
@@ -473,6 +474,51 @@ def test_a_page_trades_its_code_for_the_token_and_then_talks(served):
     assert _call(server, "POST", "/api/launch", {"code": code})[0].status == 403
     reply, body = _call(server, "GET", "/api/state", token=token)
     assert reply.status == 200 and json.loads(body)["cwd"] == str(Path.cwd())
+
+
+def test_the_receipt_is_behind_the_token_like_every_view(served):
+    """W02: GET /api/receipt reaches views.receipt only with the page's token."""
+    app, server = served
+    assert _call(server, "GET", "/api/receipt?trace=0123")[0].status == 401
+    reply, body = _call(server, "GET", "/api/receipt?trace=zz", token=app.keys.token)
+    assert reply.status == 400 and "trace id" in json.loads(body)["error"]
+
+
+def test_what_the_box_saw_pasted_reaches_the_request_path(served):
+    """W02: the page's paste events, as run_request's ``pasted``: only what is still in the
+    words, never shown as a switch, and a value that is not a list of texts refused."""
+    app, server = served
+    seen: queue.Queue = queue.Queue()
+    answered = app._run  # noqa: SLF001 - the fixture's stand-in, wrapped to see its options
+
+    def run(session, text, **options):
+        seen.put(options)
+        return answered(session, text, **options)
+
+    app._run = run  # noqa: SLF001 - as above
+    token = app.keys.token
+    body = {"text": "tidy this: the copied words", "pasted": ["the copied words", "since deleted"]}
+    assert _call(server, "POST", "/api/request", body, token=token)[0].status == 202
+    options = seen.get(timeout=10)
+    assert options["pasted"] == ("the copied words",)
+    for wrong in ("the copied words", [1], ["x"] * 21):
+        bad = {"text": "tidy this", "pasted": wrong}
+        assert _call(server, "POST", "/api/request", bad, token=token)[0].status == 400
+    assert server_module._shown({"pasted": ("x",), "fresh": True}) == {"fresh": True}
+
+
+def test_the_box_keeps_what_was_pasted_and_sends_what_is_still_there():
+    """The page reads the clipboard only in its box's paste event, and clears what it kept once
+    the request is sent (a refused send keeps the words, and their marks)."""
+    page = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert 'words.addEventListener("paste", (event) => {' in page
+    assert 'event.clipboardData.getData("text")' in page
+    assert page.count("clipboardData") == 2  # the paste event's own data, nowhere else
+    assert "clipboard.read" not in page  # the Copy button only writes: the page never reads it
+    assert "const pasted = state.pasted.filter((span) => text.includes(span.trim()));" in page
+    assert "      pasted,\n    };" in page
+    sent = page[page.index('const reply = await call("/api/request", body);') :]
+    assert sent.index("state.pasted = []") > sent.index("if (!reply.ok)")
 
 
 def test_a_request_from_the_page_streams_its_events_and_result(served):

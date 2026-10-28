@@ -33,6 +33,8 @@ owner runs ``vesper remote on``; the socket stays on 127.0.0.1)::
 The prompt's colon commands (``api/views.py``, each the terminal's own code)::
 
     GET  /api/why?trace=ID  :why          GET  /api/briefing   :briefing
+    GET  /api/receipt?trace=ID  :receipt (vesper trace ID --receipt: the way back, read from
+                            the undo journal)
     GET  /api/models        :models       GET  /api/gaps       :gaps (only when opened)
     GET  /api/undo          :undo list    POST /api/undo       {number | trace}: asked first
     POST /api/rate          {trace, verdict}: :good / :bad, for that request
@@ -278,12 +280,16 @@ class App:
         model, wrong = picked_model(body.get("model"))
         if wrong:
             return 400, {"error": wrong}
+        pasted, wrong = pasted_spans(body.get("pasted"), text)
+        if wrong:
+            return 400, {"error": wrong}
         options = {
             "dry_run": body.get("dry_run") is True,
             "fresh": body.get("fresh") is True,
             "offline": True if body.get("offline") is True else None,
             "deliver_to": self._folder(body.get("out")),
             "model": model,
+            "pasted": pasted,
         }
         request_id = "r" + uuid.uuid4().hex[:12]
         self.hub.publish({"type": "request", "rid": request_id, "text": text,
@@ -402,7 +408,28 @@ def _still_paired(app: App, token: str) -> bool:
 
 
 def _shown(options: dict[str, Any]) -> dict[str, Any]:
-    return {k: (str(v) if isinstance(v, Path) else v) for k, v in options.items() if v}
+    """A request's switches as the page labels them (what was pasted is already in its words)."""
+    return {k: (str(v) if isinstance(v, Path) else v) for k, v in options.items()
+            if v and k != "pasted"}  # fmt: skip
+
+
+MAX_PASTES = 20  # spans the page reports for one request; more is refused, never cut
+
+
+def pasted_spans(value: Any, text: str) -> tuple[tuple[str, ...], str | None]:
+    """W02: what the page's box saw pasted (its paste events), as ``run_request``'s ``pasted``:
+    (spans still in the words, None), or ((), why) for a value that is not a list of strings.
+    A span the person deleted since is dropped (``core/provenance.marked``); it is never a way to
+    send words the request does not hold."""
+    if value is None:
+        return (), None
+    if not isinstance(value, list) or not all(isinstance(span, str) for span in value):
+        return (), "pasted is a list of the pasted texts"
+    if len(value) > MAX_PASTES:
+        return (), f"pasted holds up to {MAX_PASTES} texts"
+    from vesper.core.provenance import marked
+
+    return tuple(marked(text, value)), None
 
 
 # ------------------------------------------------------------------ the socket
@@ -468,6 +495,8 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(*app.remote_status())
             elif path == "/api/why":
                 self._json(*views.why(parse_qs(address.query).get("trace", [""])[0]))
+            elif path == "/api/receipt":
+                self._json(*views.receipt(parse_qs(address.query).get("trace", [""])[0]))
             elif path == "/api/report":
                 self._json(*views.report(parse_qs(address.query).get("name", [""])[0]))
             elif path == "/api/reminders":
