@@ -53,6 +53,7 @@ from typing import Any, BinaryIO, Protocol
 from send2trash import send2trash
 
 from vesper.core.paths import data_dir
+from vesper.safety import operations
 
 BACKUP_DAYS = 30
 _CHUNK = 1 << 20
@@ -93,7 +94,8 @@ _SCHEMA = (
     " reversed_at REAL)",
     "CREATE INDEX IF NOT EXISTS idx_remote_trace ON remote_changes(trace_id, id)",
 )
-SERVICE_NAMES = {"gcal": "Google Calendar", "gtasks": "Google Tasks"}
+# kaggle (W03): a run started is written down before the call and never reversed by vesper
+SERVICE_NAMES = {"gcal": "Google Calendar", "gtasks": "Google Tasks", "kaggle": "Kaggle account"}
 # Who takes a remote change back: service -> "module:factory". Each service's deliverable adds
 # its own (gcal, deliverable 4; gtasks, 2026-10-17); a service with none here is reported, never
 # guessed at.
@@ -101,6 +103,10 @@ REVERSERS: dict[str, str] = {
     "gcal": "vesper.capabilities.actions.gcal:reverser",
     "gtasks": "vesper.capabilities.actions.gtasks:reverser",
 }
+
+
+class RemoteEffectUnclear(RuntimeError):
+    """A remote mutation call ended without proof of whether the service applied it."""
 
 
 class Operation(StrEnum):
@@ -276,8 +282,19 @@ class UndoJournal:
         # A journal row must be on disk before the change it describes: full sync.
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=FULL")
-        for statement in _SCHEMA:
+        for statement in (*_SCHEMA, *operations.SCHEMA):
             self._db.execute(statement)
+
+    @property
+    def ledger(self) -> operations.Ledger:
+        """W03: the operation ledger in this journal's database (``safety/operations.py``)."""
+        return operations.Ledger(self._db, str(self.directory / "journal.sqlite"), self._clock)
+
+    @staticmethod
+    def staged_path(target: Path, entry_id: int) -> Path:
+        """Where a created or rewritten file is written before it is renamed into place: beside
+        the target, hidden by its leading dot, ignored by the folder watcher (``*.tmp``)."""
+        return target.with_name(f".{target.name}.vesper-{entry_id}.tmp")
 
     def close(self) -> None:
         self._db.close()
@@ -290,19 +307,38 @@ class UndoJournal:
 
     # ------------------------------------------------------------- the primitives
     def create_file(self, trace_id: str, path: Path, write: Callable[[BinaryIO], None]) -> Entry:
-        """Create a NEW file at ``path`` (never overwriting) and fill it with ``write``."""
+        """Create a NEW file at ``path`` (never overwriting) and fill it with ``write``.
+
+        W03: the content is written to a staged file beside the target, its hash recorded in the
+        row, and only then renamed into place. A file under the target's name is therefore always
+        whole, and after a stop recovery tells it is vesper's by that hash. The rename never
+        replaces a file that appeared meanwhile.
+        """
         path = _absolute(path)
         _parent_must_exist(path)
         if path.exists():
             raise UndoError(f"{path} already exists; creating never overwrites")
         entry_id = self._record(trace_id, Operation.CREATE, path, reversible=True)
+        staged = self.staged_path(path, entry_id)
         with self._performing(entry_id):
             try:
-                with path.open("xb") as handle:
+                with staged.open("xb") as handle:
                     write(handle)
-            except FileExistsError as error:
-                raise UndoError(f"{path} appeared before it could be created") from error
-        return self._done(entry_id, after_sha256=_sha256(path))
+                digest = _sha256(staged)
+                self._db.execute(
+                    "UPDATE undo_journal SET after_sha256 = ? WHERE id = ?", (digest, entry_id)
+                )  # recorded before the file appears under its name
+                if path.exists():
+                    raise UndoError(f"{path} appeared before it could be created")
+                try:
+                    staged.rename(path)  # on Windows a rename never replaces an existing file
+                except FileExistsError as error:
+                    raise UndoError(f"{path} appeared before it could be created") from error
+            except BaseException:
+                if staged.exists():
+                    self._trash(staged)  # vesper's own half-written file, never the person's
+                raise
+        return self._done(entry_id, after_sha256=digest)
 
     def make_dir(self, trace_id: str, path: Path) -> Entry:
         """Create one new folder. Its parent must exist: a missing parent is a question."""
@@ -349,9 +385,13 @@ class UndoJournal:
         entry_id = self._record(trace_id, Operation.OVERWRITE, path, reversible=True)
         with self._performing(entry_id):
             backup = self._backup(entry_id, path)
-            temporary = path.with_name(f".{path.name}.vesper-{entry_id}.tmp")
+            temporary = self.staged_path(path, entry_id)
             with temporary.open("xb") as handle:
                 write(handle)
+            self._db.execute(
+                "UPDATE undo_journal SET after_sha256 = ? WHERE id = ?",
+                (_sha256(temporary), entry_id),
+            )  # W03: recorded before the replace, so recovery can tell whether it happened
             temporary.replace(path)
         return self._done(entry_id, backup_path=backup, after_sha256=_sha256(path))
 
@@ -372,8 +412,10 @@ class UndoJournal:
         The row, with ``prior_state`` (what reversing needs: an event's whole previous body),
         is committed before ``call`` runs. ``call`` makes the change and returns what vesper
         left, JSON-serialisable, with ``resource`` (a create's new id) and ``etag`` (its
-        version, so a later edit by anyone is noticed). If ``call`` raises, the row is
-        ``failed`` and the error is raised: nothing is reversed that may not have happened.
+        version, so a later edit by anyone is noticed). An exception is ambiguous by default:
+        the service may have accepted the request before the connection failed, so the row stays
+        pending and ``RemoteEffectUnclear`` stops the request. A service-specific exception may
+        set ``remote_not_applied = True`` only when its response proves no effect occurred.
         """
         cursor = self._db.execute(
             "INSERT INTO remote_changes (trace_id, ts, service, operation, resource, summary,"
@@ -392,12 +434,21 @@ class UndoJournal:
         entry_id = int(cursor.lastrowid)
         try:
             after = call()
-        except BaseException as error:
-            self._db.execute(
-                "UPDATE remote_changes SET status = 'failed', detail = ? WHERE id = ?",
-                (f"{type(error).__name__}: {error}"[:500], entry_id),
-            )
-            raise
+        except Exception as error:
+            if getattr(error, "remote_not_applied", False):
+                self._db.execute(
+                    "UPDATE remote_changes SET status = 'failed', detail = ? WHERE id = ?",
+                    (f"{type(error).__name__}: confirmed not applied", entry_id),
+                )
+                raise
+            # Never keep a response body or request value in recovery metadata. The type is
+            # enough to diagnose transport loss; the pending row is the safety fact.
+            self._note_remote(entry_id, f"remote effect unclear after {type(error).__name__}")
+            where = SERVICE_NAMES.get(service, service)
+            raise RemoteEffectUnclear(
+                f"the call to {where} ended without a result; vesper cannot tell whether "
+                "the change was made"
+            ) from error
         self._db.execute(
             "UPDATE remote_changes SET status = 'done', after_state = ?, resource = ? WHERE id = ?",
             (json.dumps(after), str(after.get("resource") or resource), entry_id),
@@ -427,6 +478,66 @@ class UndoJournal:
             "SELECT * FROM undo_journal WHERE trace_id = ? ORDER BY id", (trace_id,)
         )
         return [Entry.from_row(row) for row in rows]
+
+    # ------------------------------------------------------------- W03: after a stop
+    def read_back(self, entry: "Entry | RemoteEntry") -> str:
+        """Whether a change happened: ``happened``, ``not`` or ``unclear``. A row the journal
+        settled says so itself; a ``pending`` one (the process stopped mid-change) is read back
+        from the disk against what was recorded before the change, never assumed."""
+        if entry.status in ("done", "reversed", "expired"):
+            return "happened"
+        if entry.status == "failed" and isinstance(entry, RemoteEntry):
+            return "not"
+        if isinstance(entry, RemoteEntry):
+            return "unclear"  # the call may have reached the service: only the service knows
+        return _read_back(entry)
+
+    def settle_pending(self, trace_id: str) -> dict[str, int]:
+        """Read back one request's ``pending`` rows and record what was found: a change that
+        happened is ``done`` (so ``vesper undo`` can take it back), one that did not is
+        ``failed``, an unclear one stays ``pending`` and says why. A staged file a stop left
+        behind goes to the Recycle Bin. Returns how many of the request's changes, all of them,
+        happened, did not, or are unclear."""
+        counts = {"happened": 0, "not": 0, "unclear": 0}
+        for entry in self.entries(trace_id):
+            found = self.read_back(entry)
+            counts[found] += 1
+            if entry.status != "pending":
+                continue
+            if found == "happened":
+                self._db.execute(
+                    "UPDATE undo_journal SET status = 'done', detail = ? WHERE id = ?",
+                    ("recovered after a stop: confirmed on the disk", entry.id),
+                )
+            elif found == "not":  # not on the disk now: never made, or removed since
+                self._db.execute(
+                    "UPDATE undo_journal SET status = 'failed', detail = ? WHERE id = ?",
+                    ("stopped mid-change: not in effect on the disk, so recorded as not made",
+                     entry.id),
+                )  # fmt: skip
+            else:
+                self._note(entry.id, "stopped mid-change: unclear whether it was made")
+            if found != "happened" and entry.operation in (Operation.CREATE, Operation.OVERWRITE):
+                staged = self.staged_path(entry.target_path, entry.id)
+                if staged.exists():
+                    self._trash(staged)  # vesper's own staged copy, never the person's file
+        for entry in self.remote_entries(trace_id):
+            found = self.read_back(entry)
+            counts[found] += 1
+            if entry.status == "pending":
+                self._note_remote(entry.id, "stopped while the call was out: it may have been made")
+        return counts
+
+    def in_place(self, trace_id: str) -> bool:
+        """Whether every change the request's rows say was made is still there on the disk now
+        (a later edit, a move or ``vesper undo`` may have changed it since). A change on another
+        service cannot be read from here, and counts as in place unless it was reversed."""
+        for entry in [*self.entries(trace_id), *self.remote_entries(trace_id)]:
+            if entry.status == "reversed":
+                return False
+            if entry.status == "done" and not entry.remote and _read_back(entry) != "happened":
+                return False
+        return True
 
     def operations(self, limit: int = 20) -> list[OperationSummary]:
         """Recent operations, newest first. Failed-only operations are included."""
@@ -571,6 +682,8 @@ class UndoJournal:
         self._db.execute("DELETE FROM undo_journal WHERE trace_id = ?", (trace_id,))
         # A remote change's row holds what it changed (an event's title, its previous body).
         remote = self._db.execute("DELETE FROM remote_changes WHERE trace_id = ?", (trace_id,))
+        # W03: the request's operation rows go with it (they name its capability and when).
+        self._db.execute("DELETE FROM operations WHERE trace_id = ?", (trace_id,))
         return len(rows) + remote.rowcount
 
     def prune(self, days: int = BACKUP_DAYS) -> int:
@@ -696,7 +809,8 @@ class UndoJournal:
     def _performing(self, entry_id: int) -> Iterator[None]:
         try:
             yield
-        except BaseException as error:
+        except Exception as error:  # the change raised. A stop (Ctrl+C, a kill) is not an
+            # error: it leaves the row pending, as a power loss does, and recovery reads it back
             self._db.execute(
                 "UPDATE undo_journal SET status = 'failed', detail = ? WHERE id = ?",
                 (f"{type(error).__name__}: {error}", entry_id),
@@ -729,6 +843,51 @@ class UndoJournal:
             "UPDATE undo_journal SET backup_path = ? WHERE id = ?", (str(backup), entry_id)
         )  # recorded before the destructive step, so a crash still leaves the copy findable
         return backup
+
+
+# ---------------------------------------------------------------- W03: reading back a change
+def _read_back(entry: Entry) -> str:
+    """A ``pending`` file row against the disk. Each primitive records what proves its change
+    before making it (a created or rewritten file's hash before it appears, a backup before a
+    deletion), so a missing proof means the change was not reached."""
+    target = entry.target_path
+    match entry.operation:
+        case Operation.CREATE:
+            if entry.after_sha256 is None or not target.exists():
+                return "not"  # the hash is recorded before the rename: no hash, no rename
+            if target.is_file() and _sha256(target) == entry.after_sha256:
+                return "happened"
+            return "unclear"  # vesper's file, changed since, or another one in its place
+        case Operation.OVERWRITE:
+            if entry.backup_path is None:
+                return "not"  # the backup is taken before anything is touched
+            if not target.is_file():
+                return "unclear"
+            now = _sha256(target)
+            if entry.after_sha256 is not None and now == entry.after_sha256:
+                return "happened"
+            if entry.backup_path.is_file() and now == _sha256(entry.backup_path):
+                return "not"
+            return "unclear"
+        case Operation.MOVE:
+            there = target.exists()
+            left = entry.source_path is not None and entry.source_path.exists()
+            if there and not left:
+                return "happened"
+            if left and not there:
+                return "not"
+            return "unclear"  # both (a copy across drives not finished) or neither
+        case Operation.TRASH:
+            if target.exists():
+                return "not"
+            if entry.backup_path is not None and entry.backup_path.exists():
+                return "happened"
+            return "unclear"
+        case Operation.MKDIR:
+            if target.is_dir():
+                return "happened"
+            return "not" if not target.exists() else "unclear"
+    return "unclear"  # application state: nothing on the disk says
 
 
 # ---------------------------------------------------------------- undo steps

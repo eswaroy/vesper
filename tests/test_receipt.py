@@ -226,6 +226,24 @@ def test_nothing_done_is_said_plainly():
     assert "way back       nothing to take back: nothing was done" in text
 
 
+def test_a_retry_that_found_the_work_made_points_at_the_interrupted_request():
+    """W03: the retry ran nothing; the change, and the way back, are the earlier request's."""
+    found = {"recovery": {"earlier": "4d5e6f70" + "0" * 24, "verdict": "complete"}}
+    text = lines(row(outcome="recovered", executed=None, decision_detail=found,
+                     side_effect_detail={}))  # fmt: skip
+    assert ("way back       nothing done here: the interrupted request 4d5e6f70 made the "
+            "change, and its receipt has the way back") in text  # fmt: skip
+
+
+def test_an_interrupted_request_with_nothing_to_read_back_says_so():
+    found = {"recovery": {"verdict": "unclear"}}
+    text = lines(row(outcome="interrupted", executed="app.open@1.4.0", decision_detail=found,
+                     side_effect_detail={}))  # fmt: skip
+    assert "ran            app.open@1.4.0: interrupted" in text
+    assert ("way back       unknown: it was interrupted before its record was written "
+            "(vesper recover shows what was found)") in text  # fmt: skip
+
+
 def test_a_row_from_before_the_way_back_was_recorded_says_so():
     old = {"gate": {"required": True, "answer": "approved"}}
     text = lines(row(side_effect_detail=old), [effect()])

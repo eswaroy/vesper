@@ -320,6 +320,51 @@ def test_a_declined_step_changes_nothing_and_resumes(registry, journal, project,
     assert again.status is CompositeStatus.SUCCEEDED and (project / "skills.md").exists()
 
 
+def test_an_action_effect_without_a_completed_checkpoint_is_not_applied_again(
+    registry, journal, project, tmp_path, monkeypatch
+):
+    from vesper.core.workspace import Workspace
+
+    class Stop(BaseException):
+        pass
+
+    spec, run_composite = runner(registry, tmp_path)
+    params = {"folder": str(project), "files": {"skills.md": "# S\n"}}
+    checkpoint = Workspace.checkpoint
+
+    def stop_after_effect(workspace):
+        if workspace.step_states.get("save") == "effect_observed":
+            raise Stop()
+        return checkpoint(workspace)
+
+    monkeypatch.setattr(Workspace, "checkpoint", stop_after_effect)
+    with pytest.raises(Stop):
+        run_composite.run(
+            spec,
+            params,
+            task_id="stopped",
+            journal=journal,
+            trace_id="r1",
+            confirm_step=lambda *args: True,
+        )
+    assert (project / "skills.md").is_file()
+
+    monkeypatch.setattr(Workspace, "checkpoint", checkpoint)
+    asked = []
+    resumed = run_composite.run(
+        spec,
+        params,
+        task_id="stopped",
+        journal=journal,
+        trace_id="r2",
+        confirm_step=lambda *args: asked.append(args) or True,
+    )
+    assert resumed.status is CompositeStatus.REFUSED
+    assert "may already have changed" in resumed.reason
+    assert asked == [] and len(journal.entries("r1")) == 1
+    assert journal.entries("r2") == []
+
+
 def test_an_action_step_never_runs_without_the_journal(registry, project, tmp_path):
     spec, run_composite = runner(registry, tmp_path)
     run = run_composite.run(spec, {"folder": str(project), "files": {"skills.md": "# S\n"}},

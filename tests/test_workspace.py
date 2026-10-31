@@ -17,6 +17,8 @@ from vesper.core.workspace import (
     references_in,
 )
 
+KEY = "11" * 32
+
 
 @pytest.fixture
 def workspace(tmp_path):
@@ -112,6 +114,7 @@ def test_sensitivity_only_rises():
 
 # ------------------------------------------------------------------ checkpoints
 def test_a_checkpoint_round_trips_every_type(workspace, report):
+    workspace = Workspace("task-1", workspace.root, key=KEY)
     workspace.inputs = {"source_path": str(report)}
     bind(workspace, "source", report, ArtifactType.FILE, Sensitivity.HIGH, step=None)
     bind(workspace, "text", "héllo", ArtifactType.TEXT)
@@ -121,7 +124,7 @@ def test_a_checkpoint_round_trips_every_type(workspace, report):
     workspace.completed.append("s1")
     workspace.checkpoint()
 
-    loaded = Workspace.load(workspace.root)
+    loaded = Workspace.load(workspace.root, key=KEY)
     assert loaded.artifacts == workspace.artifacts
     assert loaded.completed == ["s1"]
     assert loaded.inputs == {"source_path": str(report)}
@@ -144,6 +147,61 @@ def test_a_large_value_spills_out_of_the_checkpoint(workspace):
     assert Workspace.load(workspace.root).artifacts["big"].value == big
 
 
+def test_sensitive_values_are_never_checkpointed_without_protection(workspace):
+    secret = "private-health-detail-that-must-not-be-copied"
+    bind(workspace, "private", secret, ArtifactType.TEXT, Sensitivity.HIGH)
+
+    with pytest.raises(WorkspaceError, match="protected checkpoint key"):
+        workspace.checkpoint()
+
+    assert not (workspace.root / CHECKPOINT_FILE).exists()
+
+
+def test_declared_sensitive_task_state_is_protected_even_without_artifacts(tmp_path):
+    root = tmp_path / "task"
+    unprotected = Workspace("sensitive-empty", root)
+    unprotected.metadata = {"sensitivity": "HIGH"}
+    with pytest.raises(WorkspaceError, match="protected checkpoint key"):
+        unprotected.checkpoint()
+    assert not (root / CHECKPOINT_FILE).exists()
+
+    protected = Workspace("sensitive-empty", root, key=KEY)
+    protected.metadata = {"sensitivity": "HIGH"}
+    path = protected.checkpoint()
+    assert not path.read_bytes().startswith(b"{")
+    assert Workspace.load(root, key=KEY).metadata["sensitivity"] == "HIGH"
+
+
+def test_a_key_never_makes_a_legacy_plaintext_sensitive_checkpoint_trusted(workspace):
+    path = workspace.checkpoint()
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["metadata"] = {"sensitivity": "CRITICAL"}
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    with pytest.raises(WorkspaceError, match="plaintext checkpoint contains sensitive state"):
+        Workspace.load(workspace.root, key=KEY)
+
+
+def test_sensitive_checkpoint_and_spill_are_authenticated_encrypted(tmp_path):
+    secret = "private-health-detail-that-must-not-be-copied"
+    workspace = Workspace("protected-task", tmp_path / "task", key=KEY)
+    bind(
+        workspace,
+        "private",
+        secret + "x" * SPILL_BYTES,
+        ArtifactType.TEXT,
+        Sensitivity.CRITICAL,
+    )
+
+    path = workspace.checkpoint()
+    copies = [path, *(workspace.root / "artifacts").iterdir()]
+    assert all(secret.encode() not in copy.read_bytes() for copy in copies)
+    loaded = Workspace.load(workspace.root, key=KEY)
+    assert loaded.artifacts["private"].value.startswith(secret)
+    with pytest.raises(WorkspaceError, match="could not be opened"):
+        Workspace.load(workspace.root, key="22" * 32)
+
+
 def test_an_unknown_checkpoint_version_is_refused(workspace):
     workspace.checkpoint()
     path = workspace.root / CHECKPOINT_FILE
@@ -151,6 +209,38 @@ def test_an_unknown_checkpoint_version_is_refused(workspace):
     document["version"] = 99
     path.write_text(json.dumps(document), encoding="utf-8")
     with pytest.raises(WorkspaceError, match="unsupported version"):
+        Workspace.load(workspace.root)
+
+
+def test_an_unknown_persisted_step_state_is_refused(workspace):
+    path = workspace.checkpoint()
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["step_states"] = {"s1": "somehow_finished"}
+    path.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(WorkspaceError, match="unknown step state"):
+        Workspace.load(workspace.root)
+
+
+def test_a_checkpoint_spill_cannot_escape_its_task_folder(workspace, tmp_path):
+    outside = tmp_path / "outside.json"
+    outside.write_text(json.dumps("private elsewhere"), encoding="utf-8")
+    path = workspace.checkpoint()
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["artifacts"] = [
+        {
+            "name": "x",
+            "type": "text",
+            "value": None,
+            "produced_by": "demo",
+            "step_id": "s1",
+            "sensitivity": "NORMAL",
+            "sha256": None,
+            "spilled": "../../outside.json",
+        }
+    ]
+    path.write_text(json.dumps(document), encoding="utf-8")
+
+    with pytest.raises(WorkspaceError, match="spill name"):
         Workspace.load(workspace.root)
 
 

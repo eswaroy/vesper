@@ -107,6 +107,15 @@ class RunStore:
         row = self.conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
         return _run(row) if row is not None else None
 
+    def by_trace(self, trace_id: str) -> Run | None:
+        """The run a request started (W03: recovery records it once), or None."""
+        if not trace_id:
+            return None
+        row = self.conn.execute(
+            "SELECT * FROM runs WHERE trace_id = ? ORDER BY id LIMIT 1", (trace_id,)
+        ).fetchone()
+        return _run(row) if row is not None else None
+
     def all(self) -> list[Run]:
         return [_run(r) for r in self.conn.execute("SELECT * FROM runs ORDER BY id").fetchall()]
 

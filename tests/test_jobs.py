@@ -94,7 +94,8 @@ def test_cancel_ends_a_waiting_job_and_asks_a_running_one(tmp_path):
     assert store.claim() is None  # a cancelled job is never started
 
 
-def test_restart_recovery(tmp_path):
+def test_restart_recovery(tmp_path, monkeypatch):
+    monkeypatch.setattr(jobs_queue, "_owner_alive", lambda owner: False)
     clock = Clock()
     store = JobStore(tmp_path, clock=clock)
     job = submit(store)
@@ -112,7 +113,8 @@ def test_restart_recovery(tmp_path):
     assert failed.state is State.FAILED and "interrupted" in failed.error
 
 
-def test_a_cancelled_job_whose_worker_died_ends_cancelled(tmp_path):
+def test_a_cancelled_job_whose_worker_died_ends_cancelled(tmp_path, monkeypatch):
+    monkeypatch.setattr(jobs_queue, "_owner_alive", lambda owner: False)
     clock = Clock()
     store = JobStore(tmp_path, clock=clock)
     job = submit(store)
@@ -121,6 +123,21 @@ def test_a_cancelled_job_whose_worker_died_ends_cancelled(tmp_path):
     clock.now += jobs_queue.STALE_S + 1
     store.recover()
     assert store.get(job.id).state is State.CANCELLED
+
+
+def test_sleep_wake_never_reclaims_a_stale_job_from_a_live_worker(tmp_path):
+    clock = Clock()
+    store = JobStore(tmp_path, clock=clock)
+    job = submit(store)
+    store.claim()
+    clock.now += jobs_queue.STALE_S + 3600
+
+    assert store.recover() == []
+    assert store.get(job.id).state is State.RUNNING
+    assert store.claim() is None
+    store.heartbeat(job.id)  # the original worker resumes and can finish its one attempt
+    store.finish(job.id, State.DONE)
+    assert store.get(job.id).attempts == 1
 
 
 def test_prune_keeps_what_is_active(tmp_path):
@@ -132,6 +149,15 @@ def test_prune_keeps_what_is_active(tmp_path):
     clock.now += (jobs_queue.KEEP_DAYS + 1) * 86400
     assert store.prune() == 1
     assert store.get(old.id) is None and store.get(active.id) is not None
+
+
+def test_forgetting_a_request_removes_its_queued_copy(tmp_path):
+    store = JobStore(tmp_path)
+    removed = submit(store, record=record("a" * 32))
+    kept = submit(store, record=record("b" * 32))
+
+    assert store.remove_traces([removed.trace_id]) == 1
+    assert store.get(removed.id) is None and store.get(kept.id) is not None
 
 
 # ------------------------------------------------------------------ what queues
@@ -336,6 +362,51 @@ def test_a_cancelled_job_is_a_designed_outcome(registry, traces, tmp_path, monke
     writer.flush()
     row = store.get(outcome.trace_id)
     assert done.status == "cancelled" and row["outcome"] == "cancelled" and row["error"] is None
+
+
+def test_a_job_whose_trace_committed_before_worker_death_never_runs_twice(
+    registry, traces, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(orchestrator, "runs_as_job", lambda spec: spec.id == "pdf.extract_text")
+    jobs = JobStore(tmp_path / "jobs")
+    queued_request(registry, traces, tmp_path, jobs)
+    job = jobs.claim()
+    writer, store = traces
+    first = run_job(
+        job, registry=registry, executor=Executor(runs_root=tmp_path / "runs"), writer=writer
+    )
+    assert first.status == "executed"
+    assert writer.durable(job.trace_id)
+
+    def never(*args, **kwargs):
+        raise AssertionError("a committed job must not execute again")
+
+    monkeypatch.setattr(Executor, "execute", never)
+    repeated = run_job(job, registry=registry, executor=Executor(), writer=writer)
+    assert repeated.status == "executed"
+    assert len(store.children(job.trace_id)) == 1
+
+
+def test_the_worker_reports_a_recovered_job_as_done(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from vesper.cli.jobs import make_runner
+    from vesper.core.orchestrator import JobRun
+
+    monkeypatch.setattr(
+        orchestrator, "run_job", lambda *a, **kw: JobRun("recovered", "t1", None, None)
+    )
+    session = SimpleNamespace(
+        store=SimpleNamespace(another=lambda: SimpleNamespace(close=lambda: None)),
+        journal=SimpleNamespace(directory=tmp_path / "undo"),
+        vault=None,
+        registry=None,
+        executor=None,
+        writer=None,
+    )
+    done = make_runner(session)(SimpleNamespace(), lambda: False)
+    assert done.state is State.DONE
+    assert done.result["status"] == "recovered"
 
 
 def test_a_capability_that_changed_since_queued_is_not_run(registry, traces, tmp_path):

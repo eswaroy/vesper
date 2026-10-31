@@ -225,6 +225,13 @@ class _Receipt:
         outcome = self.row.get("outcome")
         if outcome == "nothing_to_do":
             return "nothing to take back: there was nothing to change"
+        if outcome == "recovered":  # W03: the retry ran nothing; the earlier request made it
+            found = (self.row.get("decision_detail") or {}).get("recovery") or {}
+            return (f"nothing done here: the interrupted request {str(found.get('earlier'))[:8]} "
+                    "made the change, and its receipt has the way back")  # fmt: skip
+        if outcome == "interrupted":  # W03: written at recovery; nothing in the journal for it
+            return ("unknown: it was interrupted before its record was written (vesper recover "
+                    "shows what was found)")  # fmt: skip
         if outcome not in _DID_SOMETHING:
             return "nothing to take back: nothing was done"
         reversal = self.gate.get("reversal")

@@ -74,6 +74,7 @@ from vesper.safety.sandbox import (
     run_in_sandbox,
 )
 from vesper.safety.scope import ScopedJournal, TaskScope
+from vesper.safety.undo import RemoteEffectUnclear
 from vesper.verify import Action, Decision, Verification, next_action, verify
 from vesper.verify.policy import MAX_REPAIRS
 
@@ -93,6 +94,7 @@ class ExecutionStatus(StrEnum):
     CRASHED = "crashed"  # the process died without a result
     REFUSED = "refused"  # not executable here (class, status, sandbox policy)
     CANCELLED = "cancelled"  # stopped on request (a cancelled job): nothing to verify
+    EFFECT_UNCLEAR = "effect_unclear"  # remote call ended without a trustworthy result
 
 
 # Only these statuses ever produce a result a caller may use.
@@ -299,9 +301,11 @@ class Executor:
         trace_id: str | None = None,
         plan: Any = None,
         should_stop: Any = None,
+        entry_point: str | None = None,
     ) -> Execution:
         """``should_stop`` (a job's cancel check) is asked before each attempt and, for a
-        sandboxed handler, while it runs; True stops it and kills its process tree."""
+        sandboxed handler, while it runs; True stops it and kills its process tree.
+        ``entry_point`` goes on an ACTION's operation row (W03), for the row recovery writes."""
         started = self._clock()
         run_id = run_id or uuid.uuid4().hex
 
@@ -363,7 +367,10 @@ class Executor:
                     "journal and a trace id",
                     clean=clean,
                 )
-            attempt = self._apply_action(spec, clean, plan, journal, trace_id, should_stop)
+            attempt = self._apply_action(
+                spec, clean, plan, journal, trace_id, should_stop,
+                operation=(params, entry_point),
+            )  # fmt: skip
             # An ACTION that planned its steps with a model hands back the calls' record: the
             # request's row and child rows carry them, as a MODEL capability's do.
             model = attempt.value.pop("_model", None) if isinstance(attempt.value, dict) else None
@@ -638,7 +645,49 @@ class Executor:
 
     def _apply_action(
         self, spec: CapabilitySpec, params: Mapping[str, Any], plan: Any, journal: Any,
-        trace_id: str, should_stop: Any = None,
+        trace_id: str, should_stop: Any = None, operation: Any = None,
+    ) -> Attempt:  # fmt: skip
+        """W03: the operation's row is written before the handler starts (``running``), then
+        ``applied`` when it returns and ``verified`` or ``failed`` after its checks. A stop
+        (a Ctrl+C, a kill) leaves it where it was: recovery reads back what was made."""
+        ledger = getattr(journal, "ledger", None)
+        op_id = None
+        if ledger is not None:
+            from vesper.safety.operations import journal_backed
+
+            requested, entry_point = operation or (params, None)
+            changes = list(getattr(plan, "changes", None) or ())
+            op_id = ledger.begin(
+                trace_id, capability=spec.id, version=spec.version, params=requested,
+                planned=len(changes), entry_point=entry_point,
+                journaled=bool(changes) and all(journal_backed(c) for c in changes),
+            )  # fmt: skip
+        try:
+            attempt = self._apply_once(
+                spec, params, plan, journal, trace_id, should_stop, ledger, op_id
+            )
+            if op_id is not None:
+                if attempt.status is ExecutionStatus.EFFECT_UNCLEAR:
+                    # Make this row recoverable immediately (not only after a process stop).
+                    # Recovery records the pending remote call as waiting for the owner.
+                    ledger.release(op_id)
+                    from vesper.core import recovery
+
+                    found = recovery.of_request(journal, None, trace_id)
+                    if found is not None:
+                        attempt = replace(attempt, error=found.said)
+                else:
+                    ledger.mark(op_id, "verified" if attempt.status is ExecutionStatus.SUCCEEDED
+                                else "failed")  # fmt: skip
+        except BaseException:
+            if op_id is not None:
+                ledger.release(op_id)  # unwound by a stop: nothing here runs it any more
+            raise
+        return attempt
+
+    def _apply_once(
+        self, spec: CapabilitySpec, params: Mapping[str, Any], plan: Any, journal: Any,
+        trace_id: str, should_stop: Any, ledger: Any, op_id: int | None,
     ) -> Attempt:  # fmt: skip
         started = self._clock()
 
@@ -664,6 +713,8 @@ class Executor:
                 value = handler.apply(plan, journal=journal, trace_id=trace_id, models=self.models)
             else:
                 value = handler.apply(plan, journal=journal, trace_id=trace_id)
+        except RemoteEffectUnclear as error:
+            return attempt(ExecutionStatus.EFFECT_UNCLEAR, str(error))
         except SpecError as error:
             return attempt(ExecutionStatus.FAILED, "; ".join(error.problems))
         except Exception as error:  # noqa: BLE001  reported as a structured failure
@@ -672,6 +723,8 @@ class Executor:
             return attempt(
                 ExecutionStatus.FAILED, f"{spec.id} failed: {type(error).__name__}: {error}"
             )
+        if op_id is not None:
+            ledger.mark(op_id, "applied")  # the handler returned: its changes are made or skipped
         if not isinstance(value, Mapping):
             return attempt(
                 ExecutionStatus.FAILED,
