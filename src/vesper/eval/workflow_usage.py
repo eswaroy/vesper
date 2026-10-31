@@ -25,7 +25,7 @@ WINDOW_DAYS = 30
 # available) the stored capability is only the nearest one, and it never ran.
 DISPATCHED = frozenset({"executed", "failed", "declined", "needs_input", "dry_run",
                         "nothing_to_do", "cancelled", "blocked", "queued", "undone",
-                        "partly_undone"})  # fmt: skip
+                        "partly_undone", "interrupted", "recovered"})  # fmt: skip
 # Content-free columns only: never raw_text, output_text, params_json, error or outcome_reason.
 ROWS_SQL = (
     "SELECT ts, entry_point, outcome, executed, matched_capability, resolution_path, undone, "

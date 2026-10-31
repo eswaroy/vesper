@@ -41,6 +41,7 @@ from vesper.cli import models as models_cli
 from vesper.cli import ocr as ocr_cli
 from vesper.cli import office as office_cli
 from vesper.cli import projects as projects_cli
+from vesper.cli import recover as recover_cli
 from vesper.cli import reminders as reminders_cli
 from vesper.cli import remote as remote_cli
 from vesper.cli import replay as replay_cli
@@ -113,6 +114,7 @@ def build_parser() -> argparse.ArgumentParser:
     models_cli.register(subparsers)
     ocr_cli.register(subparsers)
     office_cli.register(subparsers)
+    recover_cli.register(subparsers)  # what an interrupted vesper left mid-way (W03)
     reminders_cli.register(subparsers)
     replay_cli.register(subparsers)
     request_cli.register(subparsers)

@@ -8,7 +8,7 @@
 # in vesper's run registry so kaggle.status and the run alarm can follow it.
 # Handler: capabilities/actions/kaggle.py; session: capabilities/tools/kaggle.py.
 id: kaggle.run
-version: 1.0.0
+version: 1.0.1
 class: ACTION
 status: ACTIVE
 

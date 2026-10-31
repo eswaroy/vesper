@@ -17,6 +17,7 @@ composite that needs them; the plan format already allows it.
 """
 
 import json
+import re
 import time
 import uuid
 from collections.abc import Mapping
@@ -58,6 +59,8 @@ class CompositeStatus(StrEnum):
     INVALID = "invalid"  # the plan or the call is wrong; nothing ran
     REFUSED = "refused"  # a resume that would be unsafe; nothing ran
     DECLINED = "declined"  # an ACTION step was shown and the person said no; resumable
+    CANCELLED = "cancelled"  # stopped between/inside steps; verified progress is resumable
+    WAITING = "waiting"  # a remote effect is unclear; owner must inspect before resume
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,6 +103,7 @@ class CompositeRun:
     aggregate_side_effects: SideEffectLevel | None = None
     task_directory: Path | None = None
     duration_ms: float = 0.0
+    checkpoint_protected: bool = False
 
     @property
     def succeeded(self) -> bool:
@@ -114,6 +118,8 @@ class CompositeRun:
             "params_json": dict(self.inputs or {}),
             "plan_json": {
                 "task_id": self.task_id,
+                "status": str(self.status),
+                "checkpoint_protected": self.checkpoint_protected,
                 "aggregate_side_effects": (
                     str(self.aggregate_side_effects) if self.aggregate_side_effects else None
                 ),
@@ -385,6 +391,7 @@ class CompositeRunner:
     executor: Executor
     registry: Registry
     tasks_root: Path | None = None  # default: data/tasks
+    checkpoint_key: Any = None  # trace-store key; required for HIGH/CRITICAL persisted state
 
     def run(
         self,
@@ -396,11 +403,15 @@ class CompositeRunner:
         journal: Any = None,
         trace_id: str | None = None,
         confirm_step: Any = None,
+        entry_point: str | None = None,
+        should_stop: Any = None,
     ) -> CompositeRun:
         """Run ``composite``. An ACTION step needs ``journal`` and ``trace_id`` (every change
         journalled under the request) and ``confirm_step(spec, params, action_plan) -> bool``,
-        which shows the exact changes and asks; without an answer of yes nothing is changed."""
+        which shows the exact changes and asks; without an answer of yes nothing is changed.
+        ``entry_point`` goes on an ACTION step's operation row (W03)."""
         started = time.perf_counter()
+        sensitivity = Sensitivity(sensitivity)
         task_id = task_id or uuid.uuid4().hex
 
         def finish(status: CompositeStatus, reason: str, **extra: Any) -> CompositeRun:
@@ -411,7 +422,15 @@ class CompositeRunner:
                 status=status,
                 reason=reason,
                 duration_ms=(time.perf_counter() - started) * 1000,
+                checkpoint_protected=sensitivity is not Sensitivity.NORMAL,
                 **extra,
+            )
+
+        if not isinstance(task_id, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", task_id
+        ):
+            return finish(
+                CompositeStatus.REFUSED, "a task id must be a plain identifier, not a path"
             )
 
         plan, problems = plan_composite(composite, self.registry, sensitivity=sensitivity)
@@ -448,6 +467,17 @@ class CompositeRunner:
             if step.id in workspace.completed:
                 runs.append(StepRun(step.id, planned.spec.id, reused=True))
                 continue
+            if should_stop is not None and should_stop():
+                workspace.step_states[step.id] = "waiting"
+                workspace.checkpoint()
+                complete = ", ".join(workspace.completed) or "none"
+                return finish(
+                    CompositeStatus.CANCELLED,
+                    f"stopped after {len(workspace.completed)} of {len(plan.steps)} steps; "
+                    f"completed: {complete}. Running task {task_id} again resumes here.",
+                    steps=tuple(runs),
+                    **common,
+                )
             try:
                 resolved = workspace.resolve(step.params, planned.spec.input_schema)
             except WorkspaceError as error:
@@ -457,6 +487,8 @@ class CompositeRunner:
                     steps=tuple(runs), **common,
                 )  # fmt: skip
 
+            workspace.step_states[step.id] = "running"
+            workspace.checkpoint()
             if planned.spec.capability_class is CapabilityClass.ACTION:
                 if journal is None or trace_id is None or confirm_step is None:
                     return finish(
@@ -467,6 +499,7 @@ class CompositeRunner:
                     )  # fmt: skip
                 action_plan = executor.plan_action(planned.spec, resolved)
                 if not action_plan.planned:
+                    workspace.step_states[step.id] = "failed"
                     workspace.checkpoint()
                     return finish(
                         CompositeStatus.FAILED,
@@ -474,6 +507,8 @@ class CompositeRunner:
                         f"{action_plan.reason}",
                         steps=tuple(runs), **common,
                     )  # fmt: skip
+                workspace.step_states[step.id] = "waiting"
+                workspace.checkpoint()
                 if not confirm_step(planned.spec, resolved, action_plan):
                     workspace.checkpoint()
                     return finish(
@@ -482,16 +517,45 @@ class CompositeRunner:
                         f"nothing was changed. Running task {task_id} again resumes here.",
                         steps=tuple(runs), **common,
                     )  # fmt: skip
+                workspace.step_states[step.id] = "approved"
+                workspace.metadata.setdefault("attempted_actions", []).append(step.id)
+                workspace.checkpoint()
                 execution = executor.execute(
                     planned.spec, resolved, journal=journal, trace_id=trace_id,
-                    plan=action_plan.plan,
+                    plan=action_plan.plan, entry_point=entry_point, should_stop=should_stop,
                 )  # fmt: skip
             else:
                 execution = executor.execute(
-                    planned.spec, resolved, run_id=f"{step.id}-{uuid.uuid4().hex[:12]}"
+                    planned.spec,
+                    resolved,
+                    run_id=f"{step.id}-{uuid.uuid4().hex[:12]}",
+                    should_stop=should_stop,
                 )
             runs.append(StepRun(step.id, planned.spec.id, reused=False, execution=execution))
+            if str(execution.status) == "cancelled":
+                workspace.step_states[step.id] = "waiting"
+                workspace.checkpoint()
+                complete = ", ".join(workspace.completed) or "none"
+                return finish(
+                    CompositeStatus.CANCELLED,
+                    f"stopped during step {step.id} after {len(workspace.completed)} of "
+                    f"{len(plan.steps)} steps; completed: {complete}. Running task {task_id} "
+                    "again resumes here.",
+                    steps=tuple(runs),
+                    **common,
+                )
+            if str(execution.status) == "effect_unclear":
+                workspace.step_states[step.id] = "waiting"
+                workspace.checkpoint()
+                return finish(
+                    CompositeStatus.WAITING,
+                    f"step {step.id} stopped because its remote effect is unclear: "
+                    f"{execution.reason}. Inspect and settle it before resuming task {task_id}.",
+                    steps=tuple(runs),
+                    **common,
+                )
             if not execution.succeeded:
+                workspace.step_states[step.id] = "failed"
                 workspace.checkpoint()
                 return finish(
                     CompositeStatus.FAILED,
@@ -500,6 +564,8 @@ class CompositeRunner:
                     steps=tuple(runs), **common,
                 )  # fmt: skip
 
+            workspace.step_states[step.id] = "effect_observed"
+            workspace.checkpoint()
             consumed = [name for value in step.params.values() for name in references_in(value)]
             derived = raise_sensitivity(sensitivity, workspace.sensitivity_of(consumed))
             outputs = planned.spec.output_schema.get("properties", {})
@@ -525,6 +591,7 @@ class CompositeRunner:
                     steps=tuple(runs), **common,
                 )  # fmt: skip
             workspace.completed.append(step.id)
+            workspace.step_states[step.id] = "completed"
             workspace.checkpoint()
 
         result = {
@@ -557,9 +624,15 @@ class CompositeRunner:
         sensitivity: Sensitivity,
     ) -> tuple[Workspace | None, str]:
         """A fresh workspace, or a verified resume of an earlier one."""
+        if sensitivity is not Sensitivity.NORMAL and self.checkpoint_key is None:
+            return None, (
+                "sensitive task state needs the protected checkpoint key; nothing was written"
+            )
         if not (task_directory / CHECKPOINT_FILE).exists():
-            workspace = Workspace(task_id, task_directory)
+            workspace = Workspace(task_id, task_directory, key=self.checkpoint_key)
             workspace.inputs = dict(inputs)
+            workspace.metadata = _resume_metadata(plan, sensitivity)
+            workspace.step_states = {planned.step.id: "planned" for planned in plan.steps}
             properties = plan.composite.input_schema.get("properties", {})
             for name, value in inputs.items():
                 workspace.bind(
@@ -573,11 +646,42 @@ class CompositeRunner:
             workspace.checkpoint()
             return workspace, ""
 
-        workspace = Workspace.load(task_directory)
+        try:
+            workspace = Workspace.load(task_directory, key=self.checkpoint_key)
+        except (OSError, ValueError, WorkspaceError) as error:
+            return None, f"task {task_id}'s checkpoint could not be opened safely: {error}"
+        if workspace.task_id != task_id:
+            return None, (
+                f"task {task_id}'s checkpoint belongs to another task; start a new task instead"
+            )
+        expected = _resume_metadata(plan, sensitivity)
+        saved = workspace.metadata
+        if saved.get("composite") != expected["composite"]:
+            return None, (f"task {task_id}'s composite version changed; start a new task instead")
+        if saved.get("sensitivity") != expected["sensitivity"]:
+            return None, (f"task {task_id}'s sensitivity changed; start a new task instead")
         if workspace.inputs != dict(inputs):
             return None, (
                 f"task {task_id} was started with different inputs; resuming it would mix "
                 "two tasks' results. Start a new task instead"
+            )
+        attempted = set(saved.get("attempted_actions") or ())
+        unsafe_action = next(
+            (
+                planned.step.id
+                for planned in plan.steps
+                if planned.spec.capability_class is CapabilityClass.ACTION
+                and planned.step.id not in workspace.completed
+                and planned.step.id in attempted
+            ),
+            None,
+        )
+        if unsafe_action is not None:
+            return None, (
+                f"task {task_id}'s ACTION step {unsafe_action} may already have changed "
+                "something before its completion checkpoint. Run vesper recover check and "
+                "review its effects; no ACTION is applied again by this resume. Start a new "
+                "task only after deciding what remains to do"
             )
         stale = set(workspace.stale())
         changed_inputs = sorted(
@@ -589,18 +693,72 @@ class CompositeRunner:
                 "task started, so its earlier results no longer apply. Start a new task instead"
             )
 
-        # A step whose output changed or vanished runs again, and so does everything
+        saved_steps = saved.get("steps") or {}
+        changed_versions = {
+            planned.step.id
+            for planned in plan.steps
+            if saved_steps.get(planned.step.id) != expected["steps"][planned.step.id]
+        }
+        changed_action = next(
+            (
+                planned
+                for planned in plan.steps
+                if planned.step.id in changed_versions
+                and planned.step.id in workspace.completed
+                and planned.spec.capability_class is CapabilityClass.ACTION
+            ),
+            None,
+        )
+        if changed_action is not None:
+            return None, (
+                f"task {task_id}'s completed ACTION step {changed_action.step.id} changed "
+                "version; its earlier effect is not run again. Start a new task after reviewing it"
+            )
+
+        # A step whose version/output changed or vanished runs again, and so does everything
         # downstream of it: their inputs are about to change.
         invalid: set[str] = set()
         for planned in plan.steps:
             produced_stale = any(name in stale for name in planned.bindings)
             upstream_invalid = any(dep in invalid for dep in planned.depends_on)
-            if planned.step.id not in workspace.completed or produced_stale or upstream_invalid:
+            if (
+                planned.step.id not in workspace.completed
+                or planned.step.id in changed_versions
+                or produced_stale
+                or upstream_invalid
+            ):
                 invalid.add(planned.step.id)
         for step_id in invalid:
+            planned = next(p for p in plan.steps if p.step.id == step_id)
+            if (
+                planned.spec.capability_class is CapabilityClass.ACTION
+                and step_id in workspace.completed
+            ):
+                return None, (
+                    f"task {task_id}'s completed ACTION step {step_id} depends on invalidated "
+                    "work; review its earlier effect before starting a new task. It is not "
+                    "applied again"
+                )
+        for step_id in invalid:
             workspace.discard_step(step_id)
+            workspace.step_states[step_id] = "planned"
+        workspace.metadata = expected | {"attempted_actions": sorted(attempted)}
         workspace.checkpoint()
         return workspace, ""
+
+
+def _resume_metadata(plan: Plan, sensitivity: Sensitivity) -> dict[str, Any]:
+    """Content-free guards that decide whether a checkpoint may be reused."""
+    return {
+        "composite": f"{plan.composite.id}@{plan.composite.version}",
+        "sensitivity": str(sensitivity),
+        "steps": {
+            planned.step.id: (
+                f"{planned.spec.id}@{planned.spec.version}:{planned.spec.capability_class}"
+            )
+            for planned in plan.steps
+        },
+    }
 
 
 def input_artifact_type(prop: Mapping[str, Any]) -> ArtifactType:

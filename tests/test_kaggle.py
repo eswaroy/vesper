@@ -19,6 +19,7 @@ from vesper.capabilities.errors import PreconditionError
 from vesper.capabilities.tools import kaggle
 from vesper.core import alarms, kagglewords, trainlog
 from vesper.memory import kaggleruns
+from vesper.safety.undo import RemoteEffectUnclear
 
 PUBLIC = "93.184.216.34"
 LEGACY = "0123456789abcdef0123456789abcdef"
@@ -169,6 +170,15 @@ def account(monkeypatch):
     return service
 
 
+@pytest.fixture
+def undo(tmp_path):
+    """The journal a run is applied through (W03: the start is written down before the call)."""
+    from vesper.safety.undo import UndoJournal
+
+    with UndoJournal(tmp_path / "undo", trash=lambda path: None) as journal:
+        yield journal
+
+
 def test_the_calls_are_kaggles_own_with_the_legacy_key_as_basic(account):
     with kaggle.session() as session:
         session.call("GetKernelSessionStatus", {"userName": "ada", "kernelSlug": "x"})
@@ -288,9 +298,9 @@ def test_a_script_runs_as_a_script(account, tmp_path):
     assert plan.body["slug"] == "ada/train-model"
 
 
-def test_applying_starts_it_once_and_records_it(account, tmp_path):
+def test_applying_starts_it_once_and_records_it(account, tmp_path, undo):
     plan = run_action.run.plan(source=str(notebook(tmp_path)))
-    result = run_action.run.apply(plan, journal=None, trace_id="t1")
+    result = run_action.run.apply(plan, journal=undo, trace_id="t1")
     (started,) = result["started"]
     assert (
         started["url"] == "https://www.kaggle.com/code/ada/finetune-run" and started["version"] == 3
@@ -302,12 +312,64 @@ def test_applying_starts_it_once_and_records_it(account, tmp_path):
     assert kaggleruns.run_ids_in([json.dumps(result)]) == [started["run_id"]]
 
 
-def test_kaggle_refusing_it_starts_nothing(account, tmp_path):
+def test_kaggle_refusing_it_starts_nothing(account, tmp_path, undo):
     plan = run_action.run.plan(source=str(notebook(tmp_path)))
     account.answers["SaveKernel"] = {"error": "Notebook not found"}
-    result = run_action.run.apply(plan, journal=None, trace_id="t1")
+    result = run_action.run.apply(plan, journal=undo, trace_id="t1")
     assert result["started"] == [] and result["skipped"][0]["reason"] == "Notebook not found"
     assert kaggleruns.open_if_any() is None
+
+
+def test_a_start_is_written_down_before_the_call_and_never_taken_back(account, tmp_path, undo):
+    """W03: the journal's remote table holds the start, so after a stop recovery knows whether
+    Kaggle accepted it; vesper cannot stop a run, so ``vesper undo`` offers nothing."""
+    plan = run_action.run.plan(source=str(notebook(tmp_path)))
+    run_action.run.apply(plan, journal=undo, trace_id="t1")
+    (entry,) = undo.remote_entries("t1")
+    assert entry.service == "kaggle" and entry.status == "done" and not entry.reversible
+    assert entry.resource == "ada/finetune" and entry.after_state["version"] == 3
+    assert "text" not in entry.after_state  # never the notebook's code
+    assert undo.plan("t1") == []
+
+
+def test_a_start_kaggle_refused_is_recorded_as_not_made(account, tmp_path, undo):
+    plan = run_action.run.plan(source=str(notebook(tmp_path)))
+    account.answers["SaveKernel"] = {"error": "Notebook not found"}
+    run_action.run.apply(plan, journal=undo, trace_id="t1")
+    (entry,) = undo.remote_entries("t1")
+    assert entry.status == "failed"
+
+
+def test_a_start_lost_to_the_network_is_unclear_not_reported_as_skipped(
+    account, tmp_path, undo, monkeypatch
+):
+    plan = run_action.run.plan(source=str(notebook(tmp_path)))
+
+    def lost_client():
+        def lose(request):
+            raise httpx.ConnectError("connection lost after send", request=request)
+
+        return httpx.Client(transport=httpx.MockTransport(lose), follow_redirects=False)
+
+    monkeypatch.setattr(kaggle, "client_factory", lost_client)
+    with pytest.raises(RemoteEffectUnclear, match="cannot tell"):
+        run_action.run.apply(plan, journal=undo, trace_id="t1")
+    (entry,) = undo.remote_entries("t1")
+    assert entry.status == "pending"
+
+
+def test_recovery_records_an_accepted_start_once(account, tmp_path, undo):
+    result = run_action.run.apply(run_action.run.plan(source=str(notebook(tmp_path))),
+                                  journal=undo, trace_id="t1")  # fmt: skip
+    (entry,) = undo.remote_entries("t1")
+    assert run_action.record_recovered(entry, "t1") is False  # apply recorded it
+    with kaggleruns.RunStore() as store:
+        store.remove([result["started"][0]["run_id"]])  # as if the stop came before it did
+    assert run_action.record_recovered(entry, "t1") is True
+    assert run_action.record_recovered(entry, "t1") is False
+    with kaggleruns.RunStore() as store:
+        (run,) = store.all()
+    assert run.trace_id == "t1" and run.ref == "ada/finetune" and run.title == "finetune"
 
 
 # ------------------------------------------------------------------ how a run is doing
@@ -347,7 +409,7 @@ def test_a_failed_run_says_what_kaggle_said(account):
 
 
 # ------------------------------------------------------------------ the checks
-def test_the_checks(account, tmp_path):
+def test_the_checks(account, tmp_path, undo):
     from vesper.verify.checks.kaggle import (
         kaggle_quota_holds,
         kaggle_run_started,
@@ -355,7 +417,7 @@ def test_the_checks(account, tmp_path):
     )
 
     result = run_action.run.apply(run_action.run.plan(source=str(notebook(tmp_path))),
-                                  journal=None, trace_id="t")  # fmt: skip
+                                  journal=undo, trace_id="t")  # fmt: skip
     assert kaggle_run_started(result, {}, None).passed
     bad = {**result, "started": [{**result["started"][0], "url": "https://evil.example/x"}]}
     assert not kaggle_run_started(bad, {}, None).passed
@@ -447,11 +509,11 @@ def test_a_private_run_title_is_never_said(account):
 
 
 # ------------------------------------------------------------------ forget, briefing, command
-def test_forget_reaches_the_run_it_started(account, tmp_path):
+def test_forget_reaches_the_run_it_started(account, tmp_path, undo):
     from vesper.safety.derived import remove_all, stores
 
     result = run_action.run.apply(run_action.run.plan(source=str(notebook(tmp_path))),
-                                  journal=None, trace_id="t")  # fmt: skip
+                                  journal=undo, trace_id="t")  # fmt: skip
     removed = remove_all(stores(), [json.dumps(result)], None)
     assert removed == {"Kaggle runs it started": 1}
     with kaggleruns.RunStore() as store:

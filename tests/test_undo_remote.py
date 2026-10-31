@@ -6,7 +6,7 @@ import sqlite3
 
 import pytest
 
-from vesper.safety.undo import REVERSERS, RemoteEntry, UndoJournal
+from vesper.safety.undo import REVERSERS, RemoteEffectUnclear, RemoteEntry, UndoJournal
 
 DAY = 86_400
 
@@ -90,15 +90,16 @@ def test_the_row_is_on_disk_before_the_call(journal, tmp_path):
     assert entry.after_state == {"resource": "e9", "etag": "v1"}
 
 
-def test_a_call_that_fails_is_never_reversed(journal):
+def test_a_call_lost_to_the_network_is_left_unclear_and_never_reversed(journal):
     def call():
         raise ConnectionError("timed out")
 
-    with pytest.raises(ConnectionError):
+    with pytest.raises(RemoteEffectUnclear, match="cannot tell"):
         journal.remote("t1", service="gcal", operation="create", resource="(new)",
                        summary="event 'x'", prior_state=None, call=call)  # fmt: skip
     [entry] = journal.remote_entries("t1")
-    assert entry.status == "failed" and "timed out" in entry.detail
+    assert entry.status == "pending" and "ConnectionError" in entry.detail
+    assert journal.read_back(entry) == "unclear"
     assert journal.plan("t1") == [] and journal.undoable() == []
 
 

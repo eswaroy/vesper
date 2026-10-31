@@ -100,6 +100,11 @@ class Outcome(StrEnum):
     UNDONE = "undone"  # vesper undo: everything put back
     PARTLY_UNDONE = "partly_undone"  # vesper undo: some changes could not be put back
     NOTHING_TO_DO = "nothing_to_do"  # vesper undo, or an ACTION whose plan changes nothing
+    # W03: an ACTION stopped mid-way (a crash, a kill, Ctrl+C): its row is written when it is
+    # recovered, with what was read back in decision_detail.recovery
+    INTERRUPTED = "interrupted"
+    # W03: asked again after such a stop, and found already made: nothing was done again
+    RECOVERED = "recovered"
 
 
 # One front door, several surfaces (plan Revision 4, section 0.6): every surface hands its

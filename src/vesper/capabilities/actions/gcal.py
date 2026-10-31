@@ -341,11 +341,17 @@ def _guarded(call: Any) -> Any:
         return call()
     except ServiceRefused as error:
         if error.status == 412:
-            raise CapabilityError(
+            raise ChangedBeforeApply(
                 f"the event changed in {SERVICE} after vesper read it; nothing was changed. "
                 "Ask again to see it as it is now"
             ) from None
         raise
+
+
+class ChangedBeforeApply(CapabilityError):
+    """Google's precondition response proves this mutation did not run."""
+
+    remote_not_applied = True
 
 
 class EventAction:
