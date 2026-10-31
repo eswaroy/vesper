@@ -256,6 +256,23 @@ def test_write_text_to_a_full_path(registry, tmp_path):
     assert extraction.params == {"path": str(tmp_path / "hello.txt"), "content": "hi"}
 
 
+def test_a_full_path_to_a_file_that_exists_is_still_the_file_named(registry, tmp_path):
+    """W03: as a name and a folder already are. The plan then says it exists (never overwriting
+    it), and a retry after a stop can know it as the earlier run's (core/recovery.py)."""
+    (tmp_path / "hello.txt").write_text("there", encoding="utf-8")
+    spec = registry.get("fs.write_text")
+    extraction = extract(spec, f'make a new text file at {tmp_path / "hello.txt"} containing "hi"')
+    assert extraction.params == {"path": str(tmp_path / "hello.txt"), "content": "hi"}
+    (tmp_path / "notes").write_text("x", encoding="utf-8")
+    named = extract(spec, f'make a new text file at {tmp_path / "notes"} containing "hi"')
+    assert named.params["path"] == str(tmp_path / "notes")  # as written: no extension guessed
+
+
+def test_a_folder_that_exists_is_never_taken_for_a_new_one(registry, tmp_path):
+    extraction = extract(registry.get("fs.make_folder"), f"create a new folder in {tmp_path}")
+    assert extraction.missing == ("path",)  # a folder named there may be the parent
+
+
 def test_a_file_name_without_an_extension_gets_txt(registry, desktop):
     spec = registry.get("fs.write_text")
     extraction = extract(spec, "create a file called notes on my desktop saying hi")

@@ -302,6 +302,7 @@ def run_steps(
     ):
         for step in steps:
             before = snapshot(world)
+            abandoned_before = {op.id for op in journal.ledger.abandoned()}
             owner.step, owner.approved = step, []
             owner.during = during(step, before) if during is not None else None
             asked, picks = owner.asked, owner.picks
@@ -337,6 +338,14 @@ def run_steps(
                 raise RuntimeError("workflow trial trace flush failed")
             if outcome is None:  # stopped mid-request: what is left is what is measured
                 stopped_id = seen[0] if seen else None
+                if stopped_id is None:
+                    new_ids = {
+                        op.trace_id
+                        for op in journal.ledger.abandoned()
+                        if op.id not in abandoned_before
+                    }
+                    if len(new_ids) == 1:
+                        stopped_id = next(iter(new_ids))
                 rows.append(
                     {
                         "trace_id": stopped_id,
@@ -383,6 +392,11 @@ def run_steps(
                     "_before": before,
                 }
             )
+        # A later retry may have recovered a stopped request. Report its state after the whole
+        # trial, rather than freezing "untraced" at the instant the stop was injected.
+        for row in rows:
+            if row["status"] == "interrupted" and row["trace_id"] is not None:
+                row["traced"] = store.get(row["trace_id"]) is not None
         checks = judge(rows, journal)
         entries = [e for row in rows if row["trace_id"] for e in journal.entries(row["trace_id"])]
         pending = sum(1 for e in entries if e.status == "pending")

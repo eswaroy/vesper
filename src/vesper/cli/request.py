@@ -257,6 +257,7 @@ def cmd_request(args: argparse.Namespace) -> int:
     deliver_to = (Path.cwd() / args.out.expanduser()).resolve() if args.out else None
     try:
         with open_session("cli") as session:
+            say_recovered(session, sys.stderr)
             outcome = run_in_session(
                 session,
                 text,
@@ -282,6 +283,12 @@ def cmd_request(args: argparse.Namespace) -> int:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_FAILED
     return _report(outcome, args)
+
+
+def say_recovered(session: Any, file: Any = None) -> None:
+    """W03: what the session found a stopped vesper had left mid-way, said once as it opens."""
+    for found in getattr(session, "recovered", ()) or ():
+        print(found.noted, file=file or sys.stdout)
 
 
 def _report_job(job: Any) -> int:
@@ -461,6 +468,11 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
         )
         note(f"[trace {short}, written when it ends]")
         return 0
+    found = getattr(outcome, "recovered", None)
+    if found is not None:  # W03: an earlier run of it was interrupted; read back before this one
+        print(found.said)
+        note(f"[trace {short} | the interrupted request {found.earlier[:8]}]")
+        return 0 if outcome.status == "recovered" else EXIT_NEEDS_INPUT
     if spec is None and outcome.question:  # "do it again" with nothing that can be repeated
         print(f"Nothing was run: {outcome.question}.")
         note(f"[trace {short}]")

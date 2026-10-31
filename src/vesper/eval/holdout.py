@@ -72,6 +72,7 @@ OWN_COMMANDS = frozenset(
         "remote.pair",
         "remote.voice_on",
         "remote.voice_off",
+        "recover.settle",  # W03: the owner settled an interrupted operation
     }
 )
 SKIP = "skip"

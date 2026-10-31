@@ -833,6 +833,8 @@ def spoken_reply(outcome: Any) -> str:
         return "I cannot do that yet. It is noted on the wish list."
     if status == "nothing_to_do":
         return "There was nothing to change."
+    if status == "recovered":  # W03: made before an interruption; nothing done again
+        return clean_for_speech(outcome.reason or "That was already done.", limit=300)
     if status == "blocked":
         return "That was not sent: it looked sensitive. The reason is on screen."
     if status == "failed":

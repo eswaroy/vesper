@@ -8,8 +8,8 @@ worker thread and the prompt never share a connection.
 States: ``PENDING`` -> ``RUNNING`` -> ``DONE`` | ``FAILED`` | ``CANCELLED``. A worker claims
 the next job atomically (one ``UPDATE ... WHERE state = 'PENDING'``), so two processes (the
 prompt and ``vesper jobs work``) never run the same job. While a job runs its worker writes a
-heartbeat; on start, a RUNNING job whose heartbeat is older than ``STALE_S`` belonged to a
-process that died and goes back to PENDING (**restart recovery**), at most ``MAX_ATTEMPTS``
+heartbeat; on start, a RUNNING job whose heartbeat is older than ``STALE_S`` and whose owning
+process has died goes back to PENDING (**restart recovery**), at most ``MAX_ATTEMPTS``
 times. Cancelling a PENDING job ends it at once; a RUNNING one is asked to stop, and its
 sandboxed process tree is killed at the next check.
 
@@ -38,7 +38,7 @@ from typing import Any
 
 from vesper.core.paths import data_dir
 
-STALE_S = 30.0  # a RUNNING job with no heartbeat for this long lost its worker
+STALE_S = 30.0  # look for a dead worker after this silence; a live process is never reclaimed
 MAX_ATTEMPTS = 3  # a job interrupted this often fails instead of starting again
 KEEP_DAYS = 30
 DEFAULT_ASYNC_THRESHOLD_MS = 30_000  # above every capability measured so far (max p95 16.7 s)
@@ -65,7 +65,7 @@ _SCHEMA = (
     " priority INTEGER NOT NULL DEFAULT 5,"
     " attempts INTEGER NOT NULL DEFAULT 0,"
     " cancel_requested INTEGER NOT NULL DEFAULT 0,"
-    " owner TEXT)",  # pid@host of the worker running it
+    " owner TEXT)",  # PID:creation-time of the worker; legacy rows have pid@host
     "CREATE INDEX IF NOT EXISTS idx_jobs_state ON jobs(state, priority, created_at)",
 )
 
@@ -228,6 +228,15 @@ class JobStore:
             raise ValueError(f"more than one job starts with {prefix}; use more characters")
         return Job.from_row(rows[0]) if rows else None
 
+    def active_traces(self) -> set[str]:
+        """The trace ids of requests waiting in the queue or running: W03 leaves a stopped
+        attempt of theirs to their own retry (``run_job`` reads it back first)."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT trace_id FROM jobs WHERE state IN ('PENDING', 'RUNNING')"
+            ).fetchall()
+        return {row["trace_id"] for row in rows}
+
     def recent(self, *, limit: int = 20, active_only: bool = False) -> list[Job]:
         where = "WHERE state IN ('PENDING', 'RUNNING') " if active_only else ""
         with self._connect() as conn:
@@ -323,11 +332,13 @@ class JobStore:
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             rows = conn.execute(
-                "SELECT id, attempts, cancel_requested FROM jobs WHERE state = 'RUNNING' "
+                "SELECT id, attempts, cancel_requested, owner FROM jobs WHERE state = 'RUNNING' "
                 "AND coalesce(heartbeat_at, started_at, 0) < ?",
                 (stale,),
             ).fetchall()
             for row in rows:
+                if _owner_alive(row["owner"]):
+                    continue  # sleep/wake or a stalled heartbeat is not proof of worker death
                 if row["cancel_requested"]:
                     conn.execute(
                         "UPDATE jobs SET state = 'CANCELLED', finished_at = ? WHERE id = ?",
@@ -357,6 +368,37 @@ class JobStore:
             )
         return cursor.rowcount
 
+    def remove_traces(self, trace_ids: list[str]) -> int:
+        """Transitive forget: remove every queued/finished copy of these requests."""
+        if not trace_ids:
+            return 0
+        marks = ", ".join("?" for _ in trace_ids)
+        with self._connect() as conn:
+            cursor = conn.execute(
+                f"DELETE FROM jobs WHERE trace_id IN ({marks})",  # noqa: S608 - placeholders
+                tuple(trace_ids),
+            )
+        return cursor.rowcount
+
 
 def _owner() -> str:
-    return f"{os.getpid()}@{os.environ.get('COMPUTERNAME', 'local')}"
+    from vesper.safety.operations import HOLDER
+
+    return HOLDER  # PID plus creation time: PID reuse cannot revive a dead worker
+
+
+def _owner_alive(owner: str | None) -> bool:
+    from vesper.safety import operations
+
+    if not owner:
+        return False
+    if ":" in owner:
+        return operations.running(owner)
+    # Legacy queues used pid@host, without a process creation time. Be conservative if that
+    # PID is still live; future claims automatically use the stronger identity above.
+    pid, _, host = owner.partition("@")
+    if not pid.isdecimal() or not host:
+        return False
+    if host != os.environ.get("COMPUTERNAME", "local"):
+        return True  # ownership elsewhere is not disproved by this machine
+    return operations._started_at(int(pid)) is not None  # noqa: SLF001 - legacy identity migration

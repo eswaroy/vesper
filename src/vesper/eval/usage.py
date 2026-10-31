@@ -27,7 +27,9 @@ from typing import Any
 DID_WORK = frozenset({"executed", "answered", "undone", "partly_undone"})
 FAILED = frozenset({"failed"})
 # everything else recorded is designed behaviour: dry_run, needs_input, ambiguous,
-# no_capability, unavailable, declined, blocked, cancelled, nothing_to_do
+# no_capability, unavailable, declined, blocked, cancelled, nothing_to_do; and (W03) interrupted
+# (a Ctrl+C or a crash: the row cannot tell which) and recovered (a retry that found the earlier
+# request's work made and did nothing again)
 
 
 @dataclass(frozen=True, slots=True)
