@@ -35,7 +35,15 @@ from vesper.core.cascade import (
     attempts_with_checks,
     run_cascade,
 )
-from vesper.core.enums import Outcome, ResolutionPath, RetentionClass, Route, SideEffectLevel, Tier
+from vesper.core.enums import (
+    Outcome,
+    ResolutionPath,
+    RetentionClass,
+    Route,
+    Sensitivity,
+    SideEffectLevel,
+    Tier,
+)
 from vesper.core.governor import CostCheck, Governor, by_model_detail, costs_by_model
 from vesper.core.model_registry import next_rung
 from vesper.core.persona import PERSONA
@@ -45,6 +53,7 @@ from vesper.core.router import FOLLOW_UP_REASON, RECALL_REASON, decide_route
 from vesper.core.shadow import ShadowRunner
 from vesper.jobs.queue import queueable, runs_as_job
 from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter, request_hash
+from vesper.safety import operations
 from vesper.safety.confirm import (
     APPROVED,
     NO_TERMINAL,
@@ -587,6 +596,7 @@ RequestStatus = Literal[
     "answered",  # the router sent it to a model, and a model answered (Phase 3)
     "cancelled",  # the person interrupted a model's answer
     "queued",  # confirmed and handed to the job queue: the worker writes the trace row
+    "recovered",  # W03: asked again after a stop, and found already made: nothing ran again
 ]
 
 
@@ -942,8 +952,23 @@ class RequestOutcome:
     reply: str | None = None  # a model's sentence for the person (core/interpreter.py)
     grounded: Any = None  # core.grounded.GroundedAnswer: answered from the owner's files
     goal: Any = None  # verify.goal.GoalVerdict, once a capability ran: was the request achieved?
+    recovered: Any = None  # core.recovery.Found: an earlier, interrupted run of this ACTION (W03)
 
 
+def _traced(journal: Any, writer: Any, trace_id: str, *, submitted: bool) -> None:
+    """Settle operation rows only after their request trace is committed and readable."""
+    ledger = getattr(journal, "ledger", None)
+    if ledger is None or not ledger.has_untraced(trace_id):
+        return
+    if submitted and writer.durable(trace_id):
+        ledger.traced(trace_id)
+    else:
+        # The request may return, but a retry must still read its effect back.  This also covers
+        # a full trace queue, serialization failure, a full disk, and a writer thread failure.
+        ledger.release_trace(trace_id)
+
+
+@operations.releasing  # W03: a stop that unwinds the request lets its operation rows go
 def run_request(
     text: str,
     *,
@@ -1392,6 +1417,7 @@ def run_request(
     declined_step: str | None = None  # a composite's ACTION step the person did not approve
     queued: Any = None  # jobs.queue.Job, when the work went to the queue
     goal: Any = None  # verify.goal.GoalVerdict: the request's outcome, judged once it ran (W01)
+    recovered: Any = None  # core.recovery.Found: an earlier run of this ACTION that stopped (W03)
     grounded_answer: Any = None  # core.grounded.GroundedAnswer, from the owner's files
     extra_rows: list[TraceRecord] = []  # child rows of helper model calls (a grounded answer)
     recall_reply: str | None = None  # "what do you remember": the facts, by a rule
@@ -1468,7 +1494,20 @@ def run_request(
                 extraction = _with_model_values(extraction, model_read)
         record.params_json = dict(extraction.params)
         action_plan = None
-        if extraction.complete and spec.capability_class is CapabilityClass.ACTION:
+        if (extraction.complete and spec.capability_class is CapabilityClass.ACTION
+                and journal is not None and not dry_run):  # fmt: skip
+            # W03: an earlier run of this same operation that stopped mid-way is read back and
+            # settled before anything is planned (its change may make a fresh plan refuse).
+            from vesper.core import recovery
+
+            stage = time.perf_counter()
+            recovered = recovery.before_retry(spec, extraction.params, journal, writer, store,
+                                              jobs=jobs)  # fmt: skip
+            if recovered is not None:
+                record.add_stage_latency("10_recovery", (time.perf_counter() - stage) * 1000)
+                record.decision_detail["recovery"] = recovered.as_detail()
+        halted = recovered is not None and (recovered.stops or recovered.complete)
+        if extraction.complete and not halted and spec.capability_class is CapabilityClass.ACTION:
             if journal is None:
                 raise ValueError(f"{spec.id} is an ACTION: it runs only with the undo journal")
             # Stage 10: the ACTION's read-only plan, the exact changes the gate will show.
@@ -1485,7 +1524,7 @@ def run_request(
 
                 scope = TaskScope.of(action_plan.plan, record.id).as_trace_detail()
                 record.decision_detail = (record.decision_detail or {}) | {"scope": scope}
-        if extraction.complete:
+        if extraction.complete and not halted:
             # Stage 11: egress. What a networked capability will send, and where, from
             # its spec's egress function: shown by the gate, and checked here before the
             # sandbox starts (the handler checks again, on every hop).
@@ -1532,6 +1571,11 @@ def run_request(
         if not extraction.complete:
             status = "needs_input"
             reason = "missing parameter(s): " + ", ".join(extraction.missing)
+        elif halted and recovered.complete:
+            status, reason = "recovered", recovered.said  # made before the stop: nothing again
+        elif halted:
+            status = "needs_input"  # partly made, or unclear: the owner's to look at first
+            question = reason = recovered.said
         elif deliver_to is not None and not (
             Path(deliver_to).is_absolute() and Path(deliver_to).is_dir()
         ):
@@ -1605,7 +1649,7 @@ def run_request(
                         executor, models=_model_runtime(answerer, egress_gate, store)
                     ).execute(
                         spec, extraction.params, journal=journal, trace_id=record.id,
-                        plan=action_plan.plan,
+                        plan=action_plan.plan, entry_point=entry_point,
                     )  # fmt: skip
                 elif job_refusal is None:
                     # Long work (plan section 24): confirmed now, run by a worker; the trace
@@ -1650,7 +1694,9 @@ def run_request(
                         spec, extraction.params, executor=executor, registry=registry,
                         models=_model_runtime(answerer, egress_gate, store),
                         sensitivity=sensitivity.level, journal=journal, trace_id=record.id,
-                        confirm_step=confirm_step,
+                        confirm_step=confirm_step, entry_point=entry_point,
+                        checkpoint_key=(writer.protection_key()
+                                        if sensitivity.level is not Sensitivity.NORMAL else None),
                     )  # fmt: skip
                     if step_gates:
                         side_effect_extra["step_gates"] = step_gates
@@ -1667,7 +1713,12 @@ def run_request(
                 for name, value in (execution.as_trace_fields() if execution else {}).items():
                     setattr(record, name, value)
                 if execution is not None:
-                    status = "executed" if execution.succeeded else "failed"
+                    if str(execution.status) in ("effect_unclear", "waiting"):
+                        status = "needs_input"
+                        question = reason = execution.reason
+                        record.error = None
+                    else:
+                        status = "executed" if execution.succeeded else "failed"
                 if execution is not None and getattr(execution, "environment", ()):
                     record.error = (record.error or execution.reason) + _environment_failure(
                         record, spec, execution.environment, registry, store
@@ -1855,12 +1906,13 @@ def run_request(
     record.latency_ms_total = round((time.perf_counter() - started) * 1000)
     vector_model = getattr(embedder, "model_name", None)
     extraction_rows = _extraction_records(record, model_read) if model_read is not None else []
+    trace_submitted = True
     if status == "queued":
         pass  # the worker writes this request's row when the job ends (run_job)
     elif model_answer is not None:
         _submit_answer(record, model_answer, writer, vector=vector, vector_model=vector_model)
     else:
-        writer.submit(record, vector=vector, vector_model=vector_model)
+        trace_submitted = writer.submit(record, vector=vector, vector_model=vector_model)
     if execution is not None:
         for attempt in execution.attempt_records(record):
             writer.submit(attempt)
@@ -1874,6 +1926,8 @@ def run_request(
         for row in model_call_records(record, executed=executed, call=call,
                                       duration_ms=duration_ms, params=params):  # fmt: skip
             writer.submit(row)
+    if status != "queued":
+        _traced(journal, writer, record.id, submitted=trace_submitted)
 
     return RequestOutcome(
         status,
@@ -1893,6 +1947,7 @@ def run_request(
         understood.reply if understood is not None else recall_reply,
         grounded_answer,
         goal,
+        recovered if recovered is not None and (recovered.stops or recovered.complete) else None,
     )
 
 
@@ -2352,16 +2407,17 @@ def run_capability(
     run_id: str | None = None,
     should_stop: Any = None,
     task_id: str | None = None,
+    entry_point: str | None = None,
+    checkpoint_key: Any = None,
 ) -> Any:
     """Stage 13 for a TOOL, MODEL or COMPOSITE: the request path and a job worker share it.
 
     An ACTION is not here: it applies the plan the person confirmed (``executor.execute(...,
     plan=)``), which only the request path holds. ``run_id``, ``should_stop`` and ``task_id``
     come from a job (its run folder, its cancel check, a composite's resumable task).
+    ``entry_point`` goes on a composite's ACTION steps' operation rows (W03).
     """
     from dataclasses import replace as _replace
-
-    from vesper.core.enums import Sensitivity
 
     extra: dict[str, Any] = {}
     if run_id is not None:
@@ -2369,10 +2425,14 @@ def run_capability(
     if spec.capability_class is CapabilityClass.COMPOSITE:
         from vesper.core.composite import CompositeRunner
 
-        runner = CompositeRunner(_replace(executor, models=models), registry)
+        runner = CompositeRunner(
+            _replace(executor, models=models), registry, checkpoint_key=checkpoint_key
+        )
         return runner.run(
-            spec, params, task_id=task_id, sensitivity=sensitivity or Sensitivity.NORMAL,
+            spec, params, task_id=task_id or trace_id,
+            sensitivity=sensitivity or Sensitivity.NORMAL,
             journal=journal, trace_id=trace_id, confirm_step=confirm_step,
+            entry_point=entry_point, should_stop=should_stop,
         )  # fmt: skip
     if spec.capability_class is CapabilityClass.MODEL:
         return _replace(executor, models=models).execute(spec, params, **extra)
@@ -2399,6 +2459,7 @@ class JobRun:
     deliveries: tuple[Any, ...] = ()
 
 
+@operations.releasing  # W03: a stop that unwinds the job lets its operation rows go
 def run_job(
     job: Any,
     *,
@@ -2420,6 +2481,26 @@ def run_job(
     started = time.perf_counter()
     plan = job.plan or {}
     record = TraceRecord(**job.record)
+    # A worker can die after the terminal trace commits and before JobStore.finish. The queue
+    # then reclaims the job, but its durable request outcome already proves that attempt ended.
+    if not writer.flush():
+        raise RuntimeError("cannot read back the job's trace safely; nothing was executed")
+    with TraceStore(writer.db_path, key=writer.protection_key()) as previous_traces:
+        previous = previous_traces.get(record.id)
+    if previous is not None and previous.get("outcome") in {
+        "executed",
+        "failed",
+        "cancelled",
+        "needs_input",
+        "recovered",
+    }:
+        _traced(journal, writer, record.id, submitted=True)
+        return JobRun(
+            previous["outcome"],
+            record.id,
+            None,
+            previous.get("error") or previous.get("outcome_reason"),
+        )
     waited_ms = max(0.0, (clock() - job.created_at) * 1000)
     record.add_stage_latency("13_queue_wait", waited_ms)
     record.side_effect_level = plan.get("side_effect_level") or record.side_effect_level
@@ -2434,7 +2515,19 @@ def run_job(
     reason: str | None = None
     said = ((record.side_effect_detail or {}).get("gate") or {}).get("answer")
     lapsed = said in {APPROVED, PRE_APPROVED} and waited_ms > CONFIRMED_FOR_S * 1000
-    if lapsed:
+    # W03: this job applied before and stopped (its worker died, the machine went down): what it
+    # made is read back first, whatever else is true of the job now, and never applied twice.
+    from vesper.core import recovery
+
+    recovered = recovery.of_request(journal, writer, record.id)
+    if recovered is not None:
+        found = {"recovery": recovered.as_detail()}
+        record.decision_detail = (record.decision_detail or {}) | found
+    if recovered is not None and recovered.complete:
+        status, reason = "recovered", recovered.said
+    elif recovered is not None and recovered.stops:
+        status, reason = "needs_input", recovered.said  # the owner's to look at first
+    elif lapsed:
         # W02: the yes was for then. Nothing runs; the request is asked again, from the start.
         status = "needs_input"
         reason = (f"confirmed {waited_ms / 3_600_000:.1f} hours ago, longer than a yes lasts "
@@ -2463,13 +2556,15 @@ def run_job(
             confirmed = resolve_entrypoint(spec).from_job(plan["action_plan"])
             execution = executor.execute(
                 spec, job.params, journal=journal, trace_id=record.id, plan=confirmed,
-                should_stop=should_stop,
+                should_stop=should_stop, entry_point=record.entry_point,
             )  # fmt: skip
         else:
             execution = run_capability(
                 spec, job.params, executor=executor, registry=registry, models=models,
                 sensitivity=record.sensitivity, run_id=f"{job.id}-{job.attempts}",
-                should_stop=should_stop, task_id=job.id,
+                should_stop=should_stop, task_id=record.id,
+                checkpoint_key=(writer.protection_key()
+                                if record.sensitivity != str(Sensitivity.NORMAL) else None),
             )  # fmt: skip
         record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
         for name, value in execution.as_trace_fields().items():
@@ -2477,6 +2572,9 @@ def run_job(
         if str(execution.status) == "cancelled":
             status, reason = "cancelled", "stopped on request (vesper jobs cancel)"
             record.error = None  # a designed outcome, not a failure (migration 4)
+        elif str(execution.status) in ("effect_unclear", "waiting"):
+            status, reason = "needs_input", execution.reason
+            record.error = None
         else:
             status = "executed" if execution.succeeded else "failed"
         deliver_to = plan.get("deliver_to")
@@ -2500,7 +2598,7 @@ def run_job(
         + round((time.perf_counter() - started) * 1000)
     )
     vector = plan.get("vector")
-    writer.submit(
+    trace_submitted = writer.submit(
         record,
         vector=vector,
         vector_model=plan.get("vector_model") if vector else None,
@@ -2510,6 +2608,7 @@ def run_job(
             writer.submit(attempt)
     if delivery_record is not None:
         writer.submit(delivery_record)
+    _traced(journal, writer, record.id, submitted=trace_submitted)
     return JobRun(status, record.id, execution, record.error or reason, deliveries)
 
 

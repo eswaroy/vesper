@@ -115,6 +115,10 @@ def present(outcome: Any, *, heard: str | None = None) -> dict[str, Any]:
             "detail": "It runs in the background; Jobs shows its progress, and you are told "
             "when it is done.",
         }  # fmt: skip
+    found = getattr(outcome, "recovered", None)
+    if found is not None:  # W03: an earlier run of it was interrupted; read back before this one
+        kind = "nothing" if outcome.status == "recovered" else "question"
+        return view | {"kind": kind, "headline": found.said}
     if spec is None and outcome.question:  # "do it again" with nothing that can be repeated
         return view | {"kind": "question", "headline": f"Nothing was run: {outcome.question}."}
     if outcome.status == "needs_input" and outcome.question:

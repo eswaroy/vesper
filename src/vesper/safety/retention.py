@@ -61,6 +61,7 @@ class DeletionReport:
     by_class: dict[tuple[str, str], int] = field(default_factory=dict)  # (class, source)
     snapshot_rows: dict[str, int] = field(default_factory=dict)  # snapshot name -> rows
     runs: list[Path] = field(default_factory=list)
+    tasks: list[Path] = field(default_factory=list)
     journal_entries: int = 0
     private_mentions: dict[str, int] = field(default_factory=dict)  # file -> removed
     derived_slice_entries: list[str] = field(default_factory=list)  # committed paraphrases
@@ -171,13 +172,13 @@ def _prune_snapshots(backups: Path, now: float, keep: Path | None, trash, report
             report.snapshots_pruned.append(path)
 
 
-def _prune_runs(runs_root: Path, now: float, trash, report) -> None:
+def _prune_runs(runs_root: Path, now: float, trash, report, *, tasks: bool = False) -> None:
     if not runs_root.is_dir():
         return
     for folder in sorted(runs_root.iterdir()):
         if folder.is_dir() and folder.stat().st_mtime < now - RUN_DAYS * _DAY:
             trash(str(folder))
-            report.runs.append(folder)
+            (report.tasks if tasks else report.runs).append(folder)
 
 
 # ------------------------------------------------------------------ purge
@@ -208,6 +209,7 @@ def purge(
     drafts_path: Path | None = None,
     derived: Iterable[Any] = (),
     agents_root: Path | None = None,
+    tasks_root: Path | None = None,
 ) -> DeletionReport:
     """Delete what is past retention (or older than ``before``) from the store and every
     snapshot; prune old run folders and snapshots. Snapshots the store first. Facts the deleted
@@ -243,6 +245,8 @@ def purge(
     _apply_to_snapshots(backups, ids, key, report)
     _prune_snapshots(backups, now, report.snapshot_taken, trash, report)
     _prune_runs(runs_root, now, trash, report)
+    if tasks_root is not None:
+        _prune_runs(tasks_root, now, trash, report, tasks=True)
     if agents_root is not None:  # the coding agents' copies, after the same 90 days
         _prune_runs(agents_root, now, trash, report)
     return report

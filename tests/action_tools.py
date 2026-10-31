@@ -5,7 +5,7 @@ Imported by entrypoint (``action_tools:sort_by_extension``) the way a real handl
 
 from pathlib import Path
 
-from vesper.capabilities.actions.filesystem import FileAction, FilePlan
+from vesper.capabilities.actions.filesystem import Change, FileAction, FilePlan
 
 
 def _sort(folder: str) -> FilePlan:
@@ -45,3 +45,58 @@ class _Overreaching(FileAction):
 
 
 overreaching = _Overreaching(_sort, _summary)
+
+
+class _Opener:
+    """Opens each file in its program, as ``app.open`` does: an effect outside the journal, so
+    after a stop nothing on this machine says whether it happened (W03)."""
+
+    def __call__(self, **params):
+        return self.plan(**params)
+
+    def plan(self, folder: str) -> FilePlan:
+        plan = FilePlan()
+        for path in sorted(p for p in Path(folder).iterdir() if p.is_file()):
+            plan.changes.append(Change("open", path))
+        return plan
+
+    def launch(self, path: Path) -> None:
+        """Where a real handler asks Windows to open the file; tests stop it here."""
+
+    def apply(self, plan, *, journal, trace_id):
+        for change in plan.changes:
+            self.launch(change.target)
+        return {"planned": len(plan.changes), "applied": [], "skipped": [],
+                "journal": str(journal.directory), "moved": 0}  # fmt: skip
+
+
+open_each = _Opener()
+
+
+class _RemoteTimeout:
+    """A remote ACTION whose transport vanishes after the mutation may have been sent."""
+
+    def __call__(self, **params):
+        return self.plan(**params)
+
+    def plan(self, folder: str):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(changes=[SimpleNamespace(operation="create", service="gcal")])
+
+    def apply(self, plan, *, journal, trace_id):
+        def lost():
+            raise ConnectionError("timed out after send")
+
+        journal.remote(
+            trace_id,
+            service="gcal",
+            operation="create",
+            resource="(new)",
+            summary="test remote change",
+            prior_state=None,
+            call=lost,
+        )
+
+
+remote_timeout = _RemoteTimeout()

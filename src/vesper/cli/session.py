@@ -40,6 +40,8 @@ class Session:
     corpus: Any = None  # the owner's indexed files (core/grounded.Corpus), or None (Phase 5)
     facts: Any = None  # what the owner said to remember (memory/facts.FactStore) (Phase 5)
     conversations: Any = None  # the owner's past conversations (core/past.Conversations)
+    # W03: what a stopped vesper left mid-way, settled when this session opened (recovery.Found)
+    recovered: Any = ()
 
     def close_models(self) -> None:
         """Finish shadow runs, then close the HTTP client. Before the trace writer closes."""
@@ -136,6 +138,7 @@ def open_session(entry_point: str = "cli") -> Iterator[Session]:
             from vesper.jobs.queue import JobStore
 
             session.jobs = JobStore()
+            session.recovered = _recover(journal, writer, store, session.jobs)
             session.corpus = _open_corpus(embedder)
             session.facts = _open_facts()
             session.conversations = _open_conversations(embedder)
@@ -151,6 +154,19 @@ def open_session(entry_point: str = "cli") -> Iterator[Session]:
                     session.conversations.close()
     except StoreLockedError as error:
         raise SessionError(str(error)) from error
+
+
+def _recover(journal: Any, writer: Any, store: Any, jobs: Any) -> list[Any]:
+    """W03: what a vesper that stopped (a crash, a kill, the machine going down) left mid-way,
+    read back and settled: its trace rows written, what was made confirmed, what is unclear
+    said. A queued job's is left to the job; an operation another running vesper holds is left
+    alone. A failure here is tried again at the next opening and at the retry: never fatal."""
+    from vesper.core import recovery
+
+    try:
+        return recovery.check_all(journal, writer, store, jobs=jobs)
+    except Exception:  # noqa: BLE001 - recovery is retried at the retry and the next opening
+        return []
 
 
 def _open_corpus(embedder: Any) -> Any:

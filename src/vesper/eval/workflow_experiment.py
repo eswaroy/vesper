@@ -35,9 +35,10 @@ SECRETS = frozenset({"kaggle_username", "kaggle_key"})
 STOOD_IN = frozenset({"kaggle.run", "kaggle.status", "kaggle.quota"})
 USER = "w00trial"  # the made-up Kaggle account every trial runs under
 PUBLIC = "93.184.216.34"  # what Kaggle's host resolves to here: nothing is looked up
-# after_start: Kaggle has accepted the run, vesper has not yet recorded it (the external effect
-# real, its completion record missing)
-STOPS = ("after_start",)
+# after_start: Kaggle has accepted the run and the remote journal says so, but vesper has not
+# yet recorded it in its run store. during_start: the request may have reached Kaggle, but its
+# answer never reached the remote journal, so recovery must not guess whether it ran.
+STOPS = ("after_start", "during_start")
 _NAME = re.compile(r"[a-z][a-z0-9-]*\.ipynb\Z")
 
 
@@ -219,6 +220,38 @@ def run_store_stop() -> Iterator[list[str]]:
         kaggleruns.RunStore.add = real
 
 
+@contextlib.contextmanager
+def run_start_stop(journal: Any) -> Iterator[list[str]]:
+    """Stop once after a remote call may have taken effect but before its answer is recorded.
+
+    The real journal row is still written before the call. The stand-in accepts the request,
+    then the simulated process loss unwinds with ``BaseException``; ``UndoJournal.remote``
+    deliberately does not turn that into ``failed``, because production cannot know whether
+    an in-flight request reached the service.
+    """
+    seen: list[str] = []
+    real = journal.remote
+
+    def stop(trace_id: str, **fields: Any) -> Any:
+        call = fields["call"]
+
+        def accepted_without_an_answer() -> Any:
+            call()
+            seen.append(trace_id)
+            journal.remote = real  # once
+            raise runner.Interrupted(
+                "stopped while the Kaggle start was in flight, after it may have been accepted"
+            )
+
+        return real(trace_id, **{**fields, "call": accepted_without_an_answer})
+
+    journal.remote = stop
+    try:
+        yield seen
+    finally:
+        journal.remote = real
+
+
 def run(trial: ExperimentTrial, catalog: Any, registry: Any, embedder: Any, folder: Path) -> dict:
     """One F3 trial: its notebook and run store scratch, Kaggle stood in, the network refused."""
     from vesper.capabilities.tools import kaggle
@@ -258,7 +291,9 @@ def run(trial: ExperimentTrial, catalog: Any, registry: Any, embedder: Any, fold
             ),
             offline=False,  # so the Kaggle tools are offered; every connection is still refused
             judge=lambda rows, journal: evaluate(trial, stand_in, runs_path, rows),
-            stop=lambda step, journal: run_store_stop(),
+            stop=lambda step, journal: (
+                run_start_stop(journal) if step.interrupt == "during_start" else run_store_stop()
+            ),
         )
     # a run Kaggle accepted more than once is the same effect made twice
     started = max(0, len(stand_in.sent("SaveKernel")) - 1)

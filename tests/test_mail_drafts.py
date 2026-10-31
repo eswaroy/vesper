@@ -272,7 +272,13 @@ def ask(text, registry, tmp_path, recorder, *, confirm=lambda gate: True, **kw):
     from vesper.safety.sensitivity import EgressGate
     from vesper.safety.undo import UndoJournal
 
-    with TraceWriter(tmp_path / "t.sqlite") as writer, TraceStore(writer.db_path) as store:
+    # Sensitive composite inputs (including recipient addresses) require protected checkpoints.
+    # Model and Gmail responses are still the recorded stand-ins; this key is synthetic.
+    key = "77" * 32
+    with (
+        TraceWriter(tmp_path / "t.sqlite", key=key) as writer,
+        TraceStore(writer.db_path, key=key) as store,
+    ):
         outcome = run_request(
             text, registry=registry, embedder=RealisticEmbedder(),
             executor=Executor(runs_root=tmp_path / "runs", secrets_present=SECRETS),

@@ -19,14 +19,14 @@ existing name gets a numbered sibling, and the file is created with exclusive
 creation, so even a file appearing at the same moment is not clobbered. Every
 delivery goes through the undo journal, which it requires: ``vesper undo`` takes it back.
 
-Checkpoints hold real values, unredacted, because a resumed task needs them. They
-live under ``data/tasks/`` (local, gitignored), next to the output files that hold
-the same content. Large text and JSON values spill to their own files so the
-checkpoint stays small.
+Checkpoints hold real values because a resumed task needs them. NORMAL state is local and
+plaintext under ``data/tasks/``. HIGH and CRITICAL checkpoint JSON and spills are authenticated-
+encrypted with the trace-store key; without that key they are refused before a copy is written.
 """
 
 import hashlib
 import json
+import os
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
@@ -42,6 +42,18 @@ SPILL_BYTES = 256_000  # inline values larger than this are written to their own
 _REFERENCE = re.compile(r"\$([a-z_][a-z0-9_]*)")
 _HASH_CHUNK = 1 << 20
 _SENSITIVITY_ORDER = (Sensitivity.NORMAL, Sensitivity.HIGH, Sensitivity.CRITICAL)
+STEP_STATES = frozenset(
+    {
+        "planned",
+        "approved",
+        "running",
+        "effect_observed",
+        "verified",
+        "waiting",
+        "failed",
+        "completed",
+    }
+)
 
 
 class ArtifactType(StrEnum):
@@ -131,12 +143,15 @@ class Artifact:
 class Workspace:
     """The artifacts of one task, and its checkpoint on disk."""
 
-    def __init__(self, task_id: str, root: Path) -> None:
+    def __init__(self, task_id: str, root: Path, *, key: Any = None) -> None:
         self.task_id = task_id
         self.root = root
+        self._key = key
         self.artifacts: dict[str, Artifact] = {}
         self.completed: list[str] = []  # step ids, in completion order
         self.inputs: dict[str, Any] = {}
+        self.metadata: dict[str, Any] = {}
+        self.step_states: dict[str, str] = {}
 
     # ------------------------------------------------------------------ binding
     def bind(
@@ -207,6 +222,14 @@ class Workspace:
     # ------------------------------------------------------------------ checkpoints
     def checkpoint(self) -> Path:
         """Write the workspace atomically: a crash mid-write leaves the old checkpoint."""
+        declared = _declared_sensitivity(self.metadata)
+        protected_state = declared is not Sensitivity.NORMAL or any(
+            artifact.sensitivity is not Sensitivity.NORMAL for artifact in self.artifacts.values()
+        )
+        if protected_state and self._key is None:
+            raise WorkspaceError(
+                ["sensitive task state needs the protected checkpoint key; nothing was written"]
+            )
         self.root.mkdir(parents=True, exist_ok=True)
         spill_dir = self.root / "artifacts"
         artifacts = []
@@ -219,7 +242,12 @@ class Workspace:
                 if len(encoded.encode("utf-8")) > SPILL_BYTES:
                     spill_dir.mkdir(exist_ok=True)
                     spill = spill_dir / f"{artifact.name}.json"
-                    _atomic_write(spill, encoded)
+                    _write_state(
+                        spill,
+                        encoded,
+                        key=self._key if protected_state else None,
+                        aad=f"task:{self.task_id}:artifact:{spill.name}".encode(),
+                    )
                     record["value"] = None
                     record["spilled"] = spill.name
             artifacts.append(record)
@@ -229,27 +257,52 @@ class Workspace:
             "task_id": self.task_id,
             "inputs": self.inputs,
             "completed": self.completed,
+            "metadata": self.metadata,
+            "step_states": self.step_states,
             "artifacts": artifacts,
         }
         path = self.root / CHECKPOINT_FILE
-        _atomic_write(path, json.dumps(document, ensure_ascii=False, indent=1, default=str))
+        _write_state(
+            path,
+            json.dumps(document, ensure_ascii=False, indent=1, default=str),
+            key=self._key if protected_state else None,
+            aad=b"checkpoint",
+        )
         return path
 
     @classmethod
-    def load(cls, root: Path) -> "Workspace":
+    def load(cls, root: Path, *, key: Any = None) -> "Workspace":
         """Read a checkpoint. File artifacts are re-verified by the caller (``stale``)."""
         path = root / CHECKPOINT_FILE
-        document = json.loads(path.read_text(encoding="utf-8"))
+        protected_on_disk = _state_is_protected(path)
+        document = json.loads(_read_state(path, key=key, aad=b"checkpoint"))
         if document.get("version") != CHECKPOINT_VERSION:
             raise WorkspaceError([f"checkpoint {path} has an unsupported version"])
-        workspace = cls(document["task_id"], root)
+        workspace = cls(document["task_id"], root, key=key)
         workspace.inputs = document["inputs"]
         workspace.completed = list(document["completed"])
+        workspace.metadata = dict(document.get("metadata") or {})
+        declared = _declared_sensitivity(workspace.metadata)
+        workspace.step_states = dict(document.get("step_states") or {})
+        unknown = sorted(set(workspace.step_states.values()) - STEP_STATES)
+        if unknown:
+            raise WorkspaceError([f"checkpoint has unknown step state(s): {', '.join(unknown)}"])
         for record in document["artifacts"]:
             value = record["value"]
             if record.get("spilled"):
-                spill = root / "artifacts" / record["spilled"]
-                value = json.loads(spill.read_text(encoding="utf-8"))
+                spill_name = record["spilled"]
+                if not isinstance(spill_name, str) or Path(spill_name).name != spill_name:
+                    raise WorkspaceError(["checkpoint artifact has an unsafe spill name"])
+                spill = root / "artifacts" / spill_name
+                if protected_on_disk and not _state_is_protected(spill):
+                    raise WorkspaceError(["a protected checkpoint has an unprotected spill"])
+                value = json.loads(
+                    _read_state(
+                        spill,
+                        key=key,
+                        aad=f"task:{workspace.task_id}:artifact:{spill.name}".encode(),
+                    )
+                )
             workspace.artifacts[record["name"]] = Artifact(
                 name=record["name"],
                 type=ArtifactType(record["type"]),
@@ -258,6 +311,14 @@ class Workspace:
                 step_id=record["step_id"],
                 sensitivity=Sensitivity(record["sensitivity"]),
                 sha256=record.get("sha256"),
+            )
+        sensitive = declared is not Sensitivity.NORMAL or any(
+            artifact.sensitivity is not Sensitivity.NORMAL
+            for artifact in workspace.artifacts.values()
+        )
+        if sensitive and not protected_on_disk:
+            raise WorkspaceError(
+                ["a plaintext checkpoint contains sensitive state; start a protected task instead"]
             )
         return workspace
 
@@ -369,9 +430,47 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _atomic_write(path: Path, text: str) -> None:
-    # A failed write leaves the temporary file behind rather than deleting anything;
-    # the next checkpoint overwrites it.
+def _declared_sensitivity(metadata: Mapping[str, Any]) -> Sensitivity:
+    """The task-level label persisted in resume metadata, fail-closed when malformed."""
+    raw = metadata.get("sensitivity", Sensitivity.NORMAL)
+    try:
+        return Sensitivity(raw)
+    except (TypeError, ValueError):
+        raise WorkspaceError([f"checkpoint declares an unknown sensitivity: {raw!r}"]) from None
+
+
+def _state_is_protected(path: Path) -> bool:
+    from vesper.safety.protected import sealed
+
+    return sealed(path.read_bytes())
+
+
+def _write_state(path: Path, text: str, *, key: Any, aad: bytes) -> None:
+    from vesper.safety.protected import seal
+
+    value = text.encode("utf-8")
+    if key is not None:
+        value = seal(value, key, aad=aad)
     temporary = path.with_name(f".{path.name}.tmp")
-    temporary.write_text(text, encoding="utf-8")
-    temporary.replace(path)  # atomic on the same volume, including Windows
+    with temporary.open("wb") as handle:
+        handle.write(value)
+        handle.flush()
+        os.fsync(handle.fileno())
+    temporary.replace(path)
+
+
+def _read_state(path: Path, *, key: Any, aad: bytes) -> str:
+    from vesper.safety.protected import ProtectionError, open_sealed, sealed
+
+    value = path.read_bytes()
+    if sealed(value):
+        if key is None:
+            raise WorkspaceError(["protected task state needs the protected checkpoint key"])
+        try:
+            value = open_sealed(value, key, aad=aad)
+        except ProtectionError as error:
+            raise WorkspaceError([str(error)]) from None
+    try:
+        return value.decode("utf-8")
+    except UnicodeDecodeError:
+        raise WorkspaceError([f"checkpoint {path} is not valid protected or UTF-8 state"]) from None

@@ -675,6 +675,17 @@ def _new_path(prop: dict, text: str, paths: "_Paths", cwd: Path) -> tuple[Any, s
     marker = _NAME_MARKER.search(text)
     if absolute and marker is None:
         return _with_extension(absolute[0], prop), f"path: {absolute[0]}", ""
+    if not absolute and marker is None and not wants_dir:
+        # W03: a full path to a file that exists is still the file the person named, as a name
+        # and a folder already are: the plan says it exists (never overwriting it), or recovery
+        # knows it as made by an earlier run that stopped. Never a folder: one named may be the
+        # parent. Taken exactly as written, so no extension is guessed onto someone's file.
+        named = sorted(raw for raw in paths.consumed if _ABSOLUTE.match(raw)
+                       and Path(raw).is_file() and Path(raw).resolve() in paths.found)  # fmt: skip
+        if len(named) > 1:
+            return None, "", f"{AMBIGUOUS} location ({', '.join(named)})"
+        if named:
+            return named[0], f"path: {named[0]}", ""
 
     leaf = _new_name(text, marker, wants_dir)
     if isinstance(leaf, tuple):  # (None, problem)
