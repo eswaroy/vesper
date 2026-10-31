@@ -72,6 +72,33 @@ def test_an_unreadable_store_is_a_sentence_not_a_traceback(home, monkeypatch):
         pass
 
 
+def test_a_session_opening_settles_what_a_stopped_vesper_left(home):
+    """W03: a vesper that died mid-change (its process gone) left an operation with no trace
+    row; the next session to open reads it back, writes that row, and says what it found."""
+    import os
+
+    from vesper.safety.undo import UndoJournal, default_journal_dir
+
+    target = home / "notes.txt"
+    with UndoJournal(default_journal_dir(), trash=lambda path: None) as journal:
+        op = journal.ledger.begin("t-dead", capability="fs.write_text", version="1.2.0",
+                                  params={"path": str(target), "content": "hi"}, planned=1,
+                                  journaled=True, entry_point="cli")  # fmt: skip
+        journal.create_file("t-dead", target, lambda handle: handle.write(b"hi"))
+        journal._db.execute(  # noqa: SLF001 - the process that held it has gone
+            "UPDATE operations SET holder = ? WHERE id = ?", (f"{os.getpid()}:1", op)
+        )
+        journal.ledger.release(op)
+    with open_session("cli") as session:
+        (found,) = session.recovered
+        session.writer.flush()
+        row = session.store.get("t-dead")
+    assert found.verdict == "complete" and "recorded now" in found.noted
+    assert row["outcome"] == "interrupted" and row["raw_text"] is None
+    with open_session("cli") as session:
+        assert session.recovered == []  # once
+
+
 def test_a_request_typed_at_the_prompt_that_nothing_does_lands_on_the_wish_list(home, capsys):
     """The scenario: ask in PowerShell, get told it is noted, see it in `vesper gaps`."""
     assert main([UNKNOWN_WISH]) == EXIT_NOTHING_MATCHED

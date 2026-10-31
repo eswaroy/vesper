@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from vesper.capabilities.actions.filesystem import PlanError
+from vesper.safety.undo import RemoteEffectUnclear
 
 SERVICE = "Kaggle account"
 MAX_BYTES = 2 * 1_048_576
@@ -218,32 +219,80 @@ class RunAction:
 
     def apply(self, plan: RunPlan, *, journal: Any, trace_id: str) -> dict[str, Any]:
         """One SaveKernel call with exactly the planned body; never retried (a second call
-        would start a second run). Nothing is journalled: nothing on this machine changes."""
+        would start a second run). W03: the start is written down in the journal's remote
+        table before the call (``service = kaggle``, never reversed by vesper) and marked done
+        with Kaggle's answer, so after a stop recovery knows whether Kaggle accepted it."""
         from vesper.capabilities.tools import kaggle
-        from vesper.memory import kaggleruns
 
         change = plan.changes[0].as_dict()
-        try:
+        ref = f"{plan.owner}/{plan.slug}"
+
+        def start() -> dict[str, Any]:
             with kaggle.session() as account:
                 answer = account.call("SaveKernel", plan.body)
+            if answer.get("error"):
+                raise Refused(str(answer["error"]).splitlines()[0][:300])
+            version = answer.get("versionNumber")
+            invalid = [str(item) for key in ("invalidDatasetSources", "invalidModelSources",
+                                             "invalidKernelSources", "invalidCompetitionSources")
+                       for item in answer.get(key) or []]  # fmt: skip
+            return {"resource": ref, "owner": plan.owner, "slug": plan.slug,
+                    "version": version if isinstance(version, int) else None,
+                    "url": str(answer.get("url") or kaggle.page(plan.owner, plan.slug)),
+                    "title": plan.title, "source": plan.source, "accelerator": plan.accelerator,
+                    "invalid_sources": invalid}  # fmt: skip
+
+        try:
+            # "create": a new version of the notebook, made and run on Kaggle
+            entry = journal.remote(trace_id, service="kaggle", operation="create", resource=ref,
+                                   summary=f"run {plan.source} on Kaggle as {ref}",
+                                   prior_state=None, call=start, reversible=False)  # fmt: skip
+        except Refused as refused:
+            return {"planned": 1, "started": [], "skipped": [{**change, "reason": str(refused)}]}
+        except RemoteEffectUnclear:
+            raise
         except Exception as error:  # noqa: BLE001 - reported as not started, with the reason
             return {"planned": 1, "started": [], "skipped": [{**change, "reason": str(error)}]}
-        if answer.get("error"):
-            reason = str(answer["error"]).splitlines()[0][:300]
-            return {"planned": 1, "started": [], "skipped": [{**change, "reason": reason}]}
-        url = str(answer.get("url") or kaggle.page(plan.owner, plan.slug))
-        version = answer.get("versionNumber")
-        with kaggleruns.RunStore(key=kaggleruns.store_key()) as runs:
-            run_id = runs.add(owner=plan.owner, slug=plan.slug,
-                              version=int(version) if isinstance(version, int) else None,
-                              title=plan.title, source=plan.source, accelerator=plan.accelerator,
-                              url=url, trace_id=trace_id)  # fmt: skip
-        invalid = [str(item) for key in ("invalidDatasetSources", "invalidModelSources",
-                                         "invalidKernelSources", "invalidCompetitionSources")
-                   for item in answer.get(key) or []]  # fmt: skip
-        started = {**change, "run_id": run_id, "ref": f"{plan.owner}/{plan.slug}", "url": url,
-                   "version": version, "invalid_sources": invalid}  # fmt: skip
+        after = entry.after_state or {}
+        run_id = record_run(after, trace_id)
+        started = {**change, "run_id": run_id, "ref": ref, "url": after["url"],
+                   "version": after["version"],
+                   "invalid_sources": after["invalid_sources"]}  # fmt: skip
         return {"planned": 1, "started": [started], "skipped": []}
+
+
+class Refused(Exception):
+    """Kaggle answered and did not start the run: nothing was made."""
+
+    remote_not_applied = True
+
+
+def record_run(after: dict[str, Any], trace_id: str) -> int:
+    """Vesper's own record of a run Kaggle accepted (``memory/kaggleruns.py``), once per
+    request: when one is already there for ``trace_id`` it is that one's id."""
+    from vesper.memory import kaggleruns
+
+    with kaggleruns.RunStore(key=kaggleruns.store_key()) as runs:
+        existing = runs.by_trace(trace_id)
+        if existing is not None:
+            return existing.id
+        return runs.add(owner=str(after["owner"]), slug=str(after["slug"]),
+                        version=after.get("version"), title=str(after.get("title") or ""),
+                        source=str(after.get("source") or ""),
+                        accelerator=str(after.get("accelerator") or ""), url=str(after["url"]),
+                        trace_id=trace_id)  # fmt: skip
+
+
+def record_recovered(entry: Any, trace_id: str) -> bool:
+    """W03 (``core/recovery.FINISHERS``): a start Kaggle accepted before vesper stopped,
+    recorded once. True when it was added now, False when it was already there."""
+    from vesper.memory import kaggleruns
+
+    with kaggleruns.RunStore(key=kaggleruns.store_key()) as runs:
+        if runs.by_trace(trace_id) is not None:
+            return False
+    record_run(entry.after_state or {}, trace_id)
+    return True
 
 
 def run_egress(source: str = "", accelerator: str = "gpu", **_: object) -> list[tuple[str, str]]:

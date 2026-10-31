@@ -283,6 +283,39 @@ def test_where_the_scratch_folder_lives_cannot_decide_a_trial(tmp_path):
 
 
 # ------------------------------------------------------------------ through the request path
+def test_interrupted_trial_finds_its_trace_id_from_the_ledger_and_checks_final_tracing(
+    tmp_path, monkeypatch
+):
+    import contextlib
+
+    from test_request_path import RealisticEmbedder
+    from vesper.capabilities.registry import Registry
+    from vesper.eval import trial_runner, workflow_trials
+
+    real_stop = trial_runner.journal_stop
+
+    @contextlib.contextmanager
+    def no_adapter_id(journal, where):
+        with real_stop(journal, where):
+            yield []  # a stop seam can have no id; the durable ledger still has it
+
+    monkeypatch.setattr(trial_runner, "journal_stop", no_adapter_id)
+    catalog = workflow_trials.load_trials()
+    trial = next(
+        t
+        for t in catalog.trials
+        if t.workflow == "F5" and any(s.interrupt == "after_effect" for s in t.steps)
+    )
+    embedder = RealisticEmbedder()
+    row = workflow_trials.run_trial(
+        trial, catalog.fixtures, Registry.load(embedder=embedder), embedder, tmp_path / "trial"
+    )
+    stopped = next(s for s in row["steps"] if s["status"] == "interrupted")
+    assert stopped["trace_id"] is not None
+    assert stopped["traced"] is True  # the subsequent retry has now recovered that request
+    assert row["interruptions"]["untraced"] == 0
+
+
 @pytest.fixture(scope="module")
 def trial_run(tmp_path_factory):
     import socket

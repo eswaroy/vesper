@@ -184,6 +184,9 @@ _ANCHOR = re.compile(
     r"bisexual|transgender|queer|asexual|non-binary|rs|inr)\b|\d|[₹$€£]",
     re.IGNORECASE,
 )
+# ASCII prose can be lowercased without changing its length or regex meaning. Avoid Unicode
+# case-fold work at every alternation on that common path; non-ASCII keeps the original rule.
+_ASCII_ANCHOR = re.compile(_ANCHOR.pattern)
 
 # Identifies the rule set a trace was classified under (as side_effects.RULES_VERSION).
 RULES_VERSION = hashlib.sha256(
@@ -234,7 +237,10 @@ def _prose(text: str, *, anchored: bool = True) -> tuple[str, list[tuple[int, in
             and len(_NOT_PROSE.findall(stripped)) <= (1 - PROSE_SHARE) * len(stripped)
             and _WORDS.search(stripped) is not None
         )
-        has_anchor = is_prose and anchored and _ANCHOR.search(stripped) is not None
+        anchor, content = (
+            (_ASCII_ANCHOR, stripped.lower()) if stripped.isascii() else (_ANCHOR, stripped)
+        )
+        has_anchor = is_prose and anchored and anchor.search(content) is not None
         keep = is_prose and (not anchored or has_anchor or previous_anchored)
         kept.append(line if keep else " " * len(line))
         if keep:

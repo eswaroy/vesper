@@ -146,7 +146,7 @@ def make_runner(session: Any) -> Any:
                 client.close()
             journal.close()
             store.close()
-        state = {"executed": State.DONE, "cancelled": State.CANCELLED}.get(
+        state = {"executed": State.DONE, "recovered": State.DONE, "cancelled": State.CANCELLED}.get(
             outcome.status, State.FAILED
         )
         execution = outcome.execution

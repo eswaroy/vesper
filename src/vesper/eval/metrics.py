@@ -65,9 +65,12 @@ OWN_COMMANDS = frozenset(
         "remote.pair",
         "remote.voice_on",
         "remote.voice_off",
+        "recover.settle",  # W03: the owner settled an interrupted operation
     }
 )
-HANDLED = frozenset({"executed", "nothing_to_do", "answered"})
+# recovered (W03): a retry that found the earlier, interrupted request's change in place and
+# said so by rule, running nothing and calling no model
+HANDLED = frozenset({"executed", "nothing_to_do", "answered", "recovered"})
 # The gate's answers that ran nothing (safety/confirm.py): a no, nobody to ask, what always asks
 # reached by voice or from the paired phone.
 DECLINED = ("rejected", "no_terminal", "not_by_voice", "not_from_the_phone")
@@ -139,8 +142,8 @@ def kind(row: Mapping[str, Any]) -> str:
         return "asked"
     if outcome in {"no_capability", "unavailable"}:
         return "unmet"
-    if outcome in {"declined", "blocked", "cancelled"}:
-        return "stopped"
+    if outcome in {"declined", "blocked", "cancelled", "interrupted"}:
+        return "stopped"  # interrupted (W03): a Ctrl+C or a crash; the row cannot tell which
     if outcome == "failed":
         return "failed"
     return "unrecorded"  # an outcome this code does not know: never guessed into a kind
