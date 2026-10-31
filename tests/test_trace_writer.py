@@ -36,6 +36,32 @@ def test_submitted_trace_is_persisted_with_json_round_trip(writer, store):
     assert writer.stats()["written"] == 1
 
 
+def test_durability_acknowledgement_requires_a_complete_wal_checkpoint(writer, monkeypatch):
+    from types import SimpleNamespace
+
+    from vesper.memory import traces
+
+    record = rec(raw_text="synthetic operation")
+    writer.submit(record)
+    assert writer.flush()
+    real_connect = traces.connect
+
+    class BusyCheckpoint:
+        def __init__(self, *args):
+            self.connection = real_connect(*args)
+
+        def execute(self, sql, params=()):
+            if sql == "PRAGMA wal_checkpoint(FULL)":
+                return SimpleNamespace(fetchone=lambda: (1, 5, 2))
+            return self.connection.execute(sql, params)
+
+        def close(self):
+            self.connection.close()
+
+    monkeypatch.setattr(traces, "connect", BusyCheckpoint)
+    assert writer.durable(record.id) is False
+
+
 def test_secrets_never_reach_disk(writer, db_path):
     writer.submit(rec(raw_text=f"key {GROQ}", error=f"failed with {GROQ}", params_json={"k": GROQ}))
     writer.flush()

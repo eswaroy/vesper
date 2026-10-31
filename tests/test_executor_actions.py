@@ -139,6 +139,21 @@ def test_a_handler_without_plan_and_apply_is_refused(executor, folder):
     assert "needs plan() and apply()" in planned.reason
 
 
+def test_a_remote_timeout_is_an_unclear_effect_that_waits_for_the_owner(executor, folder, journal):
+    spec = action_spec(entrypoint="action_tools:remote_timeout")
+    planned = executor.plan_action(spec, {"folder": str(folder)})
+    execution = executor.execute(
+        spec, {"folder": str(folder)}, journal=journal, trace_id="t1", plan=planned.plan
+    )
+
+    assert str(execution.status) == "effect_unclear"
+    assert "cannot tell whether it was made" in execution.reason
+    [remote] = journal.remote_entries("t1")
+    assert remote.status == "pending"
+    [operation] = journal.ledger.waiting()
+    assert operation.state == "interrupted" and operation.traced is False
+
+
 def test_the_result_reads_as_changes_not_a_dict_dump(executor, folder, journal, capsys):
     import argparse
     from types import SimpleNamespace

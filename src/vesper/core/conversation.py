@@ -99,7 +99,8 @@ SPOT_MAX_MS = 3500  # a phrase this short is checked by speech-to-text for "vesp
 # only phrases up to SPOT_MAX_MS were ever checked).
 HEAD_MS = 2000
 # Step outcomes after which the task goes on to its next step.
-GOES_ON = frozenset({"executed", "answered", "queued", "nothing_to_do", "dry_run"})
+# recovered (W03): the step's change was made before an interruption, and is in place
+GOES_ON = frozenset({"executed", "answered", "queued", "nothing_to_do", "dry_run", "recovered"})
 
 _TRIM = re.compile(r"[^a-z' ]+")
 _SLEEP = re.compile(

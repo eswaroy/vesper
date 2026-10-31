@@ -32,6 +32,13 @@ class DerivedStore:
 def stores() -> list[DerivedStore]:
     """Every store a request may have written to, beyond the facts, reminders and drafts."""
     return [
+        DerivedStore("queued work", _jobs_path, _remove_nothing, by_ids=_remove_jobs),
+        DerivedStore(
+            "task checkpoints and artifacts",
+            _tasks_path,
+            _remove_nothing,
+            by_ids=_remove_tasks,
+        ),
         DerivedStore("Kaggle runs it started", _kaggle_path, _remove_kaggle_runs),
         DerivedStore("coding work it handed over", _agents_path, _remove_agent_runs),
         DerivedStore("research topics it followed", _research_path, _remove_research_follows),
@@ -46,6 +53,44 @@ def stores() -> list[DerivedStore]:
             by_ids=_remove_factory_groups,
         ),  # fmt: skip
     ]
+
+
+def _remove_nothing(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:
+    return 0
+
+
+def _jobs_path() -> Path:
+    from vesper.jobs.queue import default_jobs_dir
+
+    return default_jobs_dir() / "jobs.sqlite"
+
+
+def _remove_jobs(path: Path, trace_ids: list[str], key: Any, trash: Any = None) -> int:
+    if not path.is_file():
+        return 0
+    from vesper.jobs.queue import JobStore
+
+    return JobStore(path.parent).remove_traces(trace_ids)
+
+
+def _tasks_path() -> Path:
+    from vesper.core.paths import data_dir
+
+    return data_dir() / "tasks"
+
+
+def _remove_tasks(path: Path, trace_ids: list[str], key: Any, trash: Any = None) -> int:
+    if trash is None or not path.is_dir():
+        return 0
+    removed = 0
+    for trace_id in trace_ids:
+        if Path(trace_id).name != trace_id or trace_id in (".", ".."):
+            continue
+        task = path / trace_id
+        if task.is_dir() and task.resolve().is_relative_to(path.resolve()):
+            trash(str(task))
+            removed += 1
+    return removed
 
 
 def _key_for(path: Path, key: Any) -> Any:

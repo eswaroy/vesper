@@ -130,6 +130,9 @@ def cmd_shell(args: argparse.Namespace | None = None) -> int:
                 f"vesper ready ({len(session.registry)} capabilities, loaded in {loaded:.1f} s). "
                 "Say what you want; :help lists the rest; :exit leaves."
             )
+            from vesper.cli.request import say_recovered
+
+            say_recovered(session)  # W03: what a stopped vesper left, settled as it opened
             _opening_briefing(session)
             try:
                 return shell.run()

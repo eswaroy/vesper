@@ -83,7 +83,7 @@ RESET = "conversation.new"  # what the row of "start a new conversation" execute
 OWN_COMMANDS = (
     "vesper.undo", "corpus.index", "conversations.index", "google.auth", "evals.run",
     "factory.propose", "factory.approve", "factory.rollback", "remote.on", "remote.off",
-    "remote.pair", "remote.voice_on", "remote.voice_off",
+    "remote.pair", "remote.voice_on", "remote.voice_off", "recover.settle",
 )  # fmt: skip
 
 # One conversation per kind of front door. The page's typed and spoken requests are one
@@ -128,6 +128,8 @@ _OUTCOME_WORDS = {
     "answered": "vesper answered it on this machine",
     "undone": "it was undone",
     "partly_undone": "it was partly undone",
+    "interrupted": "vesper was interrupted while doing it",
+    "recovered": "it had been done before an interruption, so nothing was done again",
 }
 
 

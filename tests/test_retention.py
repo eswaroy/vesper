@@ -128,6 +128,27 @@ def test_purge_prunes_old_coding_agent_copies_as_run_folders(store, tmp_path):
     assert binned == [str(old_copy)]
 
 
+def test_purge_prunes_old_task_checkpoints(store, tmp_path):
+    path, *_ = store
+    tasks = tmp_path / "tasks"
+    old, new = tasks / "old-task", tasks / "new-task"
+    old.mkdir(parents=True)
+    new.mkdir()
+    os.utime(old, (NOW - 91 * DAY, NOW - 91 * DAY))
+    binned = []
+
+    report = purge(
+        path,
+        tmp_path / "backups",
+        tmp_path / "runs",
+        now=NOW,
+        tasks_root=tasks,
+        trash=binned.append,
+    )
+    assert str(old) in binned and str(new) not in binned
+    assert report.tasks == [old]
+
+
 def test_purge_before_a_date_takes_every_class(store, tmp_path):
     path, r = store
     purge(path, tmp_path / "b", tmp_path / "r", now=NOW, before=NOW - 150 * DAY,

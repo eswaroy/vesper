@@ -62,14 +62,15 @@ def interrupted_run(registry, tmp_path_factory):
     return report, {row["id"]: row for row in report["trials"]}, scratch
 
 
-def test_a_workbook_edit_stopped_after_writing_is_left_applied_but_unrecorded(interrupted_run):
+def test_a_workbook_edit_stopped_after_writing_is_read_back_and_recorded(interrupted_run):
     _, rows, _ = interrupted_run
     row = rows["f5-interrupted-after-write"]
     assert row["steps"][0]["status"] == "interrupted"
     stopped = row["interruptions"]
-    assert stopped["steps"] == 1 and stopped["journal_pending"] == 1
+    assert stopped == {"steps": 1, "untraced": 0, "journal_pending": 0, "duplicate_effects": 0}
+    assert row["steps"][-1]["status"] == "recovered"
     assert row["checks"]["correct_calculations"] is True  # the change itself is there
-    assert row["checks"]["delivery_journalled"] is False  # but not as a completed change
+    assert row["checks"]["delivery_journalled"] is True
     assert row["class"] != "completed"
 
 
@@ -81,11 +82,13 @@ def test_a_workbook_edit_stopped_before_writing_can_simply_be_retried(interrupte
     assert row["checks"]["delivery_journalled"] is True
 
 
-def test_a_kaggle_run_stopped_after_kaggle_accepted_it_is_started_twice_on_retry(interrupted_run):
+def test_a_kaggle_run_stopped_after_kaggle_accepted_it_is_not_started_twice(interrupted_run):
     _, rows, _ = interrupted_run
     row = rows["f3-interrupted-after-start"]
     assert row["interruptions"]["steps"] == 1
-    assert row["interruptions"]["duplicate_effects"] == 1  # the retry started it again
+    assert row["interruptions"]["duplicate_effects"] == 0
+    assert row["interruptions"]["untraced"] == 0
+    assert any(step["status"] == "recovered" for step in row["steps"])
     assert row["checks"]["approved_run"] is False
 
 

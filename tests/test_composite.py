@@ -4,8 +4,10 @@ Steps are real sandboxed tools from ``executor_tools``: an extractor that writes
 file, and a word counter that reads it.
 """
 
-from dataclasses import replace
+import json
+from dataclasses import asdict, replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -15,13 +17,15 @@ from vesper.capabilities.spec import CapabilityClass, CapabilitySpec, Handler
 from vesper.core.composite import CompositeRunner, CompositeStatus, plan_composite
 from vesper.core.enums import Sensitivity, SideEffectLevel
 from vesper.core.executor import Executor
+from vesper.core.orchestrator import run_capability, run_job
 from vesper.core.workspace import Workspace
-from vesper.memory.traces import TraceRecord
+from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter
 from vesper.safety.sandbox.passthrough import PassThroughBackend
 from vesper.verify import contract
 
 TESTS_DIR = Path(__file__).parent
 FILE_PATH = {"type": "string", "format": "file-path", "must_exist": True}
+CHECKPOINT_KEY = "33" * 32
 
 
 def tool_spec(
@@ -99,12 +103,13 @@ def source(tmp_path):
     return path
 
 
-def runner_for(tmp_path, *specs):
+def runner_for(tmp_path, *specs, checkpoint_key=None):
     backend = PassThroughBackend(allowed_packages=("executor_tools",), extra_sys_path=(TESTS_DIR,))
     return CompositeRunner(
         executor=Executor(backends=[backend]),
         registry=Registry([EXTRACT, COUNT, *specs]),
         tasks_root=tmp_path / "tasks",
+        checkpoint_key=checkpoint_key,
     )
 
 
@@ -120,6 +125,12 @@ def test_a_composite_runs_its_steps_and_passes_values_between_them(tmp_path, sou
     # Every file the steps made lives inside the task directory.
     extracted = Workspace.load(run.task_directory).artifacts["text_file"].value
     assert Path(extracted).is_relative_to(run.task_directory)
+
+
+def test_queue_json_sensitivity_labels_keep_their_enum_meaning(tmp_path, source):
+    run = runner_for(tmp_path).run(pipeline(), {"source_path": str(source)}, sensitivity="NORMAL")
+    assert run.succeeded, run.reason
+    assert run.checkpoint_protected is False
 
 
 def test_steps_run_in_dependency_order_not_declared_order(tmp_path, source):
@@ -146,6 +157,7 @@ def test_a_checkpoint_is_written_after_every_step(tmp_path, source):
     run = runner_for(tmp_path).run(pipeline(), {"source_path": str(source)}, task_id="t1")
     workspace = Workspace.load(run.task_directory)
     assert workspace.completed == ["extract", "count"]
+    assert workspace.step_states == {"extract": "completed", "count": "completed"}
     assert set(workspace.artifacts) == {"source_path", "text_file", "words"}
 
 
@@ -231,6 +243,87 @@ def test_resuming_after_the_input_file_changed_is_refused(tmp_path, source):
     run = runner.run(spec, {"source_path": str(source)}, task_id="t")
     assert run.status is CompositeStatus.REFUSED
     assert "changed since the task started" in run.reason
+
+
+def test_a_changed_step_version_invalidates_it_and_everything_after_it(tmp_path, source):
+    marker = tmp_path / "marker"
+    spec, counter = marker_pipeline(marker)
+    first_runner = runner_for(tmp_path, counter)
+    first = first_runner.run(spec, {"source_path": str(source)}, task_id="versions")
+    assert first.status is CompositeStatus.FAILED
+    marker.touch()
+
+    changed_extract = replace(EXTRACT, version="9.0.0")
+    backend = PassThroughBackend(allowed_packages=("executor_tools",), extra_sys_path=(TESTS_DIR,))
+    second_runner = CompositeRunner(
+        executor=Executor(backends=[backend]),
+        registry=Registry([changed_extract, COUNT, counter]),
+        tasks_root=tmp_path / "tasks",
+    )
+    second = second_runner.run(spec, {"source_path": str(source)}, task_id="versions")
+
+    assert second.succeeded, second.reason
+    assert [step.reused for step in second.steps] == [False, False]
+
+
+def test_a_changed_composite_version_is_not_resumed(tmp_path, source):
+    spec = pipeline()
+    runner = runner_for(tmp_path)
+    assert runner.run(spec, {"source_path": str(source)}, task_id="composite-version").succeeded
+
+    changed = replace(spec, version="9.0.0")
+    resumed = runner.run(changed, {"source_path": str(source)}, task_id="composite-version")
+    assert resumed.status is CompositeStatus.REFUSED
+    assert "composite version changed" in resumed.reason
+
+
+def test_a_checkpoint_copied_from_another_task_is_not_resumed(tmp_path, source):
+    runner = runner_for(tmp_path)
+    first = runner.run(pipeline(), {"source_path": str(source)}, task_id="right-task")
+    checkpoint = first.task_directory / "checkpoint.json"
+    document = json.loads(checkpoint.read_text(encoding="utf-8"))
+    document["task_id"] = "another-task"
+    checkpoint.write_text(json.dumps(document), encoding="utf-8")
+
+    resumed = runner.run(pipeline(), {"source_path": str(source)}, task_id="right-task")
+    assert resumed.status is CompositeStatus.REFUSED
+    assert "belongs to another task" in resumed.reason
+
+
+@pytest.mark.parametrize("task_id", ["../escaped", "../../outside", "a/b"])
+def test_a_task_id_cannot_write_outside_the_tasks_root(tmp_path, source, task_id):
+    run = runner_for(tmp_path).run(pipeline(), {"source_path": str(source)}, task_id=task_id)
+    assert run.status is CompositeStatus.REFUSED
+    assert "plain identifier" in run.reason
+    assert not (tmp_path / "tasks").exists()
+
+
+def test_cancellation_between_steps_keeps_verified_progress_for_resume(tmp_path, source):
+    runner = runner_for(tmp_path)
+    task = tmp_path / "tasks" / "cancelled"
+
+    def stop_after_extract():
+        checkpoint = task / "checkpoint.json"
+        if not checkpoint.is_file():
+            return False
+        return Workspace.load(task).completed == ["extract"]
+
+    stopped = runner.run(
+        pipeline(),
+        {"source_path": str(source)},
+        task_id="cancelled",
+        should_stop=stop_after_extract,
+    )
+    assert stopped.status is CompositeStatus.CANCELLED
+    assert "1 of 2" in stopped.reason and "extract" in stopped.reason
+    assert Workspace.load(task).completed == ["extract"]
+
+    resumed = runner.run(pipeline(), {"source_path": str(source)}, task_id="cancelled")
+    assert resumed.succeeded, resumed.reason
+    assert [(step.step_id, step.reused) for step in resumed.steps] == [
+        ("extract", True),
+        ("count", False),
+    ]
 
 
 # ------------------------------------------------------------------ validation before anything runs
@@ -369,12 +462,76 @@ def test_a_missing_required_step_parameter_is_caught():
 
 # ------------------------------------------------------------------ sensitivity and verification
 def test_derived_artifacts_inherit_the_request_sensitivity(tmp_path, source):
-    run = runner_for(tmp_path).run(
+    run = runner_for(tmp_path, checkpoint_key=CHECKPOINT_KEY).run(
         pipeline(), {"source_path": str(source)}, task_id="secret", sensitivity=Sensitivity.CRITICAL
     )
     assert run.succeeded, run.reason
-    artifacts = Workspace.load(run.task_directory).artifacts
+    artifacts = Workspace.load(run.task_directory, key=CHECKPOINT_KEY).artifacts
     assert {a.sensitivity for a in artifacts.values()} == {Sensitivity.CRITICAL}
+
+
+def test_sensitive_task_refuses_before_writing_a_plaintext_checkpoint(tmp_path, source):
+    run = runner_for(tmp_path).run(
+        pipeline(),
+        {"source_path": str(source)},
+        task_id="unprotected",
+        sensitivity=Sensitivity.HIGH,
+    )
+    assert run.status is CompositeStatus.REFUSED
+    assert "protected checkpoint key" in run.reason
+    assert not (tmp_path / "tasks" / "unprotected" / "checkpoint.json").exists()
+
+
+def test_the_request_path_hands_protection_to_a_sensitive_composite(tmp_path, source, monkeypatch):
+    monkeypatch.setenv("VESPER_HOME", str(tmp_path / "home"))
+    backend = PassThroughBackend(allowed_packages=("executor_tools",), extra_sys_path=(TESTS_DIR,))
+    spec = pipeline()
+    registry = Registry([EXTRACT, COUNT])
+    run = run_capability(
+        spec,
+        {"source_path": str(source)},
+        executor=Executor(backends=[backend]),
+        registry=registry,
+        sensitivity=Sensitivity.HIGH,
+        checkpoint_key=CHECKPOINT_KEY,
+        task_id="request-path",
+    )
+    assert run.succeeded, run.reason
+    assert Workspace.load(run.task_directory, key=CHECKPOINT_KEY).completed == ["extract", "count"]
+
+
+def test_a_cancelled_queued_composite_is_traced_as_cancelled(tmp_path, source, monkeypatch):
+    monkeypatch.setenv("VESPER_HOME", str(tmp_path / "home"))
+    backend = PassThroughBackend(allowed_packages=("executor_tools",), extra_sys_path=(TESTS_DIR,))
+    spec = pipeline()
+    registry = Registry([EXTRACT, COUNT, spec])
+    record = TraceRecord(
+        id="a" * 32, entry_point="cli", raw_text="count this", sensitivity="NORMAL"
+    )
+    job = SimpleNamespace(
+        id="job-1",
+        attempts=1,
+        created_at=0.0,
+        capability=spec.id,
+        version=spec.version,
+        params={"source_path": str(source)},
+        record=asdict(record),
+        plan={},
+    )
+    with TraceWriter(tmp_path / "traces.sqlite") as writer:
+        done = run_job(
+            job,
+            registry=registry,
+            executor=Executor(backends=[backend]),
+            writer=writer,
+            should_stop=lambda: True,
+            clock=lambda: 1.0,
+        )
+        writer.flush()
+        with TraceStore(writer.db_path) as store:
+            row = store.get(record.id)
+    assert done.status == "cancelled"
+    assert row["outcome"] == "cancelled" and row["error"] is None
 
 
 def test_the_composites_own_result_is_verified(tmp_path, source, monkeypatch):

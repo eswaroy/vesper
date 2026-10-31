@@ -59,6 +59,7 @@ def _places() -> dict[str, Path]:
         "store": default_db_path(),
         "backups": data / "backups",
         "runs": data / "runs",
+        "tasks": data / "tasks",
         "side_effects": data / "side_effects",
         "sensitivity": data / "sensitivity",
         "reports": data / "reports",
@@ -117,8 +118,8 @@ def _purge(args: argparse.Namespace) -> int:
         print("that is the original conversation, not the import.")
         print("They go from the store and from every snapshot. This cannot be undone.")
     print(
-        "Run folders and coding agents' copies older than 90 days, and snapshots older than "
-        "14, go to the Recycle Bin."
+        "Run folders, task checkpoints and coding agents' copies older than 90 days, and "
+        "snapshots older than 14, go to the Recycle Bin."
     )
     if args.dry_run:
         return 0
@@ -130,7 +131,7 @@ def _purge(args: argparse.Namespace) -> int:
         take_snapshot=lambda: snapshot(places["store"], places["backups"], "before-purge", key),
         facts_path=facts_store_path(), conversations_path=conversations_path(),
         reminders_path=reminders_store_path(), drafts_path=drafts_store_path(),
-        derived=derived_stores(), agents_root=_agents_root(),
+        derived=derived_stores(), agents_root=_agents_root(), tasks_root=places["tasks"],
     )  # fmt: skip
     print(f"Purged {report.requests} request(s), {report.rows} row(s).")
     if report.facts:
@@ -146,8 +147,8 @@ def _purge(args: argparse.Namespace) -> int:
         )
     for name, rows in report.snapshot_rows.items():
         print(f"  also from snapshot {name}: {rows} row(s)")
-    print(f"  run folders pruned: {len(report.runs)}; snapshots pruned: "
-          f"{len(report.snapshots_pruned)}")  # fmt: skip
+    print(f"  run folders pruned: {len(report.runs)}; task folders pruned: "
+          f"{len(report.tasks)}; snapshots pruned: {len(report.snapshots_pruned)}")  # fmt: skip
     return 0
 
 

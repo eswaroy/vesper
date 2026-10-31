@@ -272,6 +272,18 @@ class TraceWriter:
             raise ValueError("a supplied vector must name the model that produced it")
         return self._enqueue((_Kind.INSERT, record, vector, vector_model))
 
+    def protection_key(self) -> Any:
+        """The existing store key for sensitive derived state, or None for plaintext.
+
+        This never creates or prints a key. The returned ``SecretValue`` is unwrapped only at
+        the authenticated file or SQLCipher boundary.
+        """
+        if self._key is not None:
+            return self._key
+        from vesper.memory import sqlite as db
+
+        return db.stored_key() if db.is_encrypted(self.db_path) else None
+
     def record_feedback(
         self,
         trace_id: str,
@@ -295,6 +307,35 @@ class TraceWriter:
         except queue.Full:
             return False
         return done.wait(timeout)
+
+    def durable(self, trace_id: str, timeout: float = 30.0) -> bool:
+        """Whether a submitted trace is now committed and readable from the store.
+
+        ACTION recovery uses this as its durability boundary.  A queue acknowledgement is not
+        enough: serialization, a full disk, or a process stop can still leave no SQLite row.
+        Other request paths remain asynchronous and do not call this method.
+        """
+        if not self.flush(timeout):
+            return False
+        conn = None
+        try:
+            conn = connect(self.db_path, self._key)
+            # Ordinary tracing uses WAL/NORMAL for its asynchronous latency budget. A complete
+            # FULL checkpoint syncs the WAL before copying and syncs the database afterward;
+            # a busy/incomplete checkpoint must not settle an operation's FULL-sync ledger.
+            checkpoint = conn.execute("PRAGMA wal_checkpoint(FULL)").fetchone()
+            if checkpoint is None or checkpoint[0] or checkpoint[1] != checkpoint[2]:
+                return False
+            return (
+                conn.execute("SELECT 1 FROM traces WHERE id = ?", (trace_id,)).fetchone()
+                is not None
+            )
+        except Exception:  # noqa: BLE001 - recovery must fail closed when the store cannot be read
+            logger.exception("could not confirm trace %s was durable", trace_id)
+            return False
+        finally:
+            if conn is not None:
+                conn.close()
 
     def close(self, timeout: float = 30.0) -> None:
         """Write what is queued, then stop. Called automatically at interpreter exit."""

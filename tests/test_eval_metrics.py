@@ -38,6 +38,10 @@ def row(id, **fields):
         ({"outcome": "declined"}, "stopped"),
         ({"outcome": "blocked"}, "stopped"),
         ({"outcome": "failed"}, "failed"),
+        # W03: a stop (Ctrl+C or a crash), and a retry that found the change made, by rule
+        ({"outcome": "interrupted", "executed": "fs.write_text@1.2.0"}, "stopped"),
+        ({"outcome": "recovered", "route": "action"}, "rule"),
+        ({"executed": "recover.settle"}, "own_command"),
         ({"outcome": "dry_run"}, "dry_run"),
         ({"outcome": None}, "unrecorded"),
         ({"outcome": "undone", "executed": "vesper.undo"}, "own_command"),
