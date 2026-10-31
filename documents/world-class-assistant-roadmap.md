@@ -2,7 +2,8 @@
 
 Date: 2026-10-25 (Asia/Calcutta).
 Status: owner-approved scope; W00's acceptance evidenced (two owner items open), W01
-complete, W02 in progress. See the
+complete, W02 implementation built with acceptance items open, W03 implementation complete.
+W04 is the next implementation package. See the
 [running implementation handover](world-class-assistant-implementation.md) for current evidence.
 
 Quick navigation:
@@ -294,6 +295,10 @@ as a guarantee that all prompt injection is solved.
 browser structure handling, trace explorer and the existing API presentation components.
 
 ## 8. W03: durable work and safe recovery
+
+Implementation completed 2026-10-31 for the supported recovery boundaries. See
+[the W03 handover](durable-recovery.md) for the evidence, persisted-copy policy and limits.
+Physical power-loss field testing and W02's separate browser acceptance items remain open.
 
 **Outcome.** Interruptions preserve verified progress without duplicating an effect or silently
 continuing from an invalid state.
@@ -1015,7 +1020,8 @@ no package below is claimed implemented as part of this roadmap.
   cases, 0 breached). Open: the owner's live trials and a click handler swapped behind an
   unchanged element; see
   [the W02 handover](task-authority.md).
-- [ ] W03: durable recovery and sensitive-state protection.
+- [x] W03: durable recovery and sensitive-state protection; supported boundaries and limits in
+  [durable-recovery.md](durable-recovery.md). Queue remains NORMAL-only; ambiguous effects stop.
 - [ ] W04: bounded delegation and live progress.
 - [ ] W05: scoped current memory and corrections.
 - [ ] W06: contact and communication workflows.
