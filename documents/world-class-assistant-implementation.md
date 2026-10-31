@@ -1043,8 +1043,36 @@ changed path passed.
 
 1. **The owner's two W00 items**: a short live check of each connector the workflows use, with
    the owner's yes, and a manual-baseline timing of one F4 and one F5 run.
-2. **W02 is in progress**: resume from [task-authority.md](task-authority.md), whose remaining
-   list is in order: the connector review, the general authority contract, the receipt on the
-   page, then pastes without a blank line. Adversarial documents and MCP metadata are done
-   (ninth slice, branch `roadmap-w02-adversarial`). W02 remains unchecked. Durable interruption
-   recovery waits for W03.
+2. **W02 implementation is built**: [task-authority.md](task-authority.md) records its remaining
+   owner live trials and the unchanged-element/changed-click-handler limit. W02 remains unchecked.
+3. **W03 implementation is complete**: [durable-recovery.md](durable-recovery.md) records the
+   supported recovery boundaries, privacy policy, verification and field-validation limits.
+4. **W04 starts with its task contract**, followed by one explicit workflow before dynamic
+   planning. Keep W01's evidence engine, W02's gates and W03's protected workspace on their
+   normal paths.
+
+## W03 continuation: durable recovery (2026-10-31)
+
+Continued Claude's uncommitted slice 1 on `roadmap-w03`. Full design, persisted-copy audit,
+failure matrix, commands and limits: [durable-recovery.md](durable-recovery.md).
+
+Implemented both W03 slices: operation ledger/read-back, interrupted-request traces and owner
+settlement; Kaggle start journalling; checkpoint encryption and spill protection; composite
+version/input/output validation and cancellation; derived queue/task forgetting and retention.
+The audit also closed the trace enqueue/commit gap, the worker terminal-trace/queue-finish gap,
+ambiguous remote-network failures, incomplete composite ACTION replay, task-path traversal and
+the string sensitivity labels used by actual queue JSON. Recovered jobs now finish DONE.
+
+Measured golden v64: 704/740 routing, 462/482 recall@1, zero wrong dispatches, 17/17 execution
+cases verified, zero generative calls. Stable 100 synthetic workflow trials: F4 11/20 and F5
+6/20 completed, F1-F3 0/20; zero false completion claims and zero unapproved changes. The
+after-write/export/Kaggle retry paths report recovered; incomplete whole-workflow behavior
+still belongs to W04 and later. Fixture trials do not measure the owner's daily success rate.
+
+417 focused tests passed after the recovery/privacy audit; the last queue-compatibility
+regressions pass separately. Repository-wide verification and PR details are recorded in the
+W03 handover before handoff.
+
+The next development package is W04, starting with its task contract before a selected explicit
+workflow composite, then bounded dynamic planning. The owner's W00 live checks and W02's
+documented remaining acceptance items remain open; W03 does not silently close those.
