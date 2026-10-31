@@ -109,14 +109,18 @@ class Redactor:
                 start = text.find(value, start + 1)
         for name, pattern in _PATTERNS:
             spans.extend((name, match.start(), match.end()) for match in pattern.finditer(text))
-        spans.extend(
-            ("connection_password", match.start(), match.end())
-            for match in _CONNECTION_PASSWORD.finditer(text)
-        )
-        spans.extend(
-            ("assigned_secret", match.start(3), match.end(3))
-            for match in _ASSIGNED_SECRET.finditer(text)
-        )
+        # These literal separators are mandatory in the patterns. Avoid their expensive
+        # identifier/backtracking scans when ordinary prose contains no possible match.
+        if "://" in text:
+            spans.extend(
+                ("connection_password", match.start(), match.end())
+                for match in _CONNECTION_PASSWORD.finditer(text)
+            )
+        if "=" in text or ":" in text:
+            spans.extend(
+                ("assigned_secret", match.start(3), match.end(3))
+                for match in _ASSIGNED_SECRET.finditer(text)
+            )
         return spans
 
     def redact(self, text: str) -> str:
