@@ -218,7 +218,15 @@ class EgressGate:
             Finding(f"credential:{name}", Sensitivity.CRITICAL, start, end)
             for name, start, end in self.redactor.find(text)
         ]
+        # Every structured rule except email requires a decimal digit. Email requires '@'.
+        # These necessary-condition checks preserve Unicode \d and skip impossible scans of
+        # long prose; they do not change the detector patterns, validators, or findings.
+        has_digit = re.search(r"\d", text) is not None
         for rule in _RULES:
+            if (rule.kind == "email" and "@" not in text) or (
+                rule.kind != "email" and not has_digit
+            ):
+                continue
             for match in rule.pattern.finditer(text):
                 if rule.validate is None or rule.validate(match.group()):
                     findings.append(Finding(rule.kind, rule.level, match.start(), match.end()))
