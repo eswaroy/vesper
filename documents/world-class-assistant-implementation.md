@@ -1047,8 +1047,9 @@ changed path passed.
    owner live trials and the unchanged-element/changed-click-handler limit. W02 remains unchecked.
 3. **W03 implementation is complete**: [durable-recovery.md](durable-recovery.md) records the
    supported recovery boundaries, privacy policy, verification and field-validation limits.
-4. **W04 starts with its task contract**, followed by one explicit workflow before dynamic
-   planning. Keep W01's evidence engine, W02's gates and W03's protected workspace on their
+4. **W04's implementation is built**, including F5, planning, one revision, progress, stopping
+   and reviewed chain drafts. Its acceptance follow-up is verified within its stated limits. Then implement
+   **W05**, following [current-memory.md](current-memory.md), while keeping W01-W03 on their
    normal paths.
 
 ## W03 continuation: durable recovery (2026-10-31)
@@ -1099,3 +1100,21 @@ capability and judged completed (6 of 8 in the first probe). Every number, test 
 replanning from the failed step is slice 6 on `roadmap-w04-replan` (PR #75), stacked on it;
 progress with a stop between steps (slice 7) and promotion of repeated chains (slice 8) are on
 `roadmap-w04-progress`, stacked on that. Next: a live planning evaluation slice.
+
+## W04 acceptance follow-up (2026-11-01, Codex)
+
+PRs #74-#76 are merged (`origin/main` at `5031588`). On `roadmap-w04-acceptance`: the remaining
+meaning-dispatched false completion now gets an unmet coverage requirement; a repeatable
+twenty-case live planning slice uses scratch files and an explicitly empty desktop; an
+interrupted dynamic plan resumes verified work. Latest live result: 8/12 supported chains
+completed, 0 false completions, 0 wrong plans run, 20/20 requests traced. See
+[bounded-delegation.md](bounded-delegation.md) for exact measurement boundaries and final
+verification. W05's full plan is [current-memory.md](current-memory.md).
+
+Final evidence: the full run had 6,429 passed, 5 skipped and the known remote-microphone
+readiness timeout. Its external readiness dependency was isolated without changing production
+behavior or the deadline; the subsequent 139-case focused group passed. Golden remains
+713/749 with zero wrong dispatches and 17/17 execution cases verified. The final twenty-case
+live planning result has 8/12 supported chains completed, no false completions or wrong plans
+run, and every request traced. W04 is marked complete within the bounded scope in its handover;
+W00/W02 field acceptance remains open. Commit/PR details follow when available.
