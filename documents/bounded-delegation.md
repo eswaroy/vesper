@@ -5,7 +5,8 @@ was committed, pushed and opened as [PR #73](https://github.com/eswaroy/vesper/p
 W03's clean-tree 100-trial run had zero duplicates, pending journal rows or untraced stopped
 requests in all four interruption cases. Its handover is [durable-recovery.md](durable-recovery.md).
 
-W04 remains **in progress**. On this branch (uncommitted at the time of writing): the task
+Historical checkpoint (before the acceptance follow-up below): W04 remained **in progress**.
+On that branch: the task
 contract (slice 1, Codex; the bounds decision, Claude Code), F5 as one request through an
 explicit validated composite (slice 2), the task's actual bounds while it runs (slice 3), a
 bounded plan across registered capabilities (slice 4), and honest verdicts for a request in parts
@@ -458,3 +459,75 @@ Verification of slices 7-8: full `pytest -q` on their tree (fingerprint `19ac4c3
 Python, YAML, JavaScript and CSS, unchanged across the run): **6,423 passed, 5 skipped (opt-in
 live tests), 0 failed** in 988.8 s. Ruff check and format clean; the page checked in headless
 Chrome as above.
+
+## Acceptance follow-up (Codex, 2026-11-01)
+
+The owner asked to finish the two remaining gaps before W05. PRs #74-#76 are merged into
+`main` (`5031588`); this follow-up is `roadmap-w04-acceptance`.
+
+- **Meaning dispatch cannot prove coverage of multiple clauses.** Previously `parts_not_done`
+  returned no requirements when no trigger matched; a conversion passing its own checks then
+  certified inspection plus conversion. It now adds a coverage requirement with no supporting
+  evidence, so the verdict is partial. The normal planning opportunity sees that requirement
+  too. Specific uncovered clauses still get their own labels when trigger spans identify them;
+  reviewed capabilities whose examples deliberately combine operations and approved plans keep
+  their existing handling. No model or embedding call was added to goal assessment.
+- **Repeatable live evaluation:** `vesper eval --live-planning [--json]` runs twenty predeclared
+  synthetic requests through the real request path, catalogue, embedder, hosted ladder, gates,
+  executor, verifiers and scratch trace store. Twelve have an expected extraction/comparison
+  or inspection/conversion chain; eight require unsupported or forbidden operations. Only a
+  proposal with the expected ordered capability IDs gets a scripted yes; unexpected handlers
+  are refused by the evaluation executor too. This limits live measurement to scratch files;
+  it measures the planner's proposals and normal checks, not autonomous permission decisions.
+  Data exports are read independently; comparison output must contain both differing fixture
+  values. Reports contain IDs, outcomes, counts and latency, never request/file contents.
+  Every request and model call uses the ordinary tracing path; scratch traces are discarded
+  after measurement so synthetic requests do not pollute daily-use statistics.
+- **Planned interruption:** the dynamic-plan test stops before the second TOOL, resumes the same
+  task and verifies the first step is reused with the correct final output. This directly
+  exercises planned composites with W03 checkpoints. It is process-interruption simulation,
+  not a physical power-loss experiment or a new remote-effect recovery claim.
+- Item 6 remains a **scope restriction**: dynamic plans cannot drive a browser or application.
+  W04 does not introduce fresh desktop observations across such steps. Progress is supported
+  on terminal and page/phone page; voice and queued progress retain their existing interfaces.
+
+The first twenty-case live measurement completed **6/12 supported chains**, with **0 false
+completions, 0 wrong plans run, 20/20 traced**, p50 **3000.297 ms**, p95 **7174.307 ms** over all
+twenty requests. This visible synthetic slice is not an estimate of daily-use reliability.
+The final repeat, with an explicitly empty desktop and an enforced free-hosted-only ladder,
+completed **8/12 supported chains**, **0 false completions**, **0 wrong plans run**,
+**20/20 traced**; p50 **2779.125 ms**, p95 **5418.811 ms** (twenty requests).
+`src/vesper/eval/results/planning-v1.json` records the stable source fingerprint and each
+content-free outcome. Earlier repeats reached 6/12, 9/12 and 9/12; model variability and refusals are
+part of the result, not silently retried until everything passed. Repository verification is
+recorded below. No provider, price, prompt, routing threshold or approval rule is
+widened to improve the score.
+
+### Final verification and scope
+
+- Full repository run: **6,429 passed, 5 skipped, 1 failed**, 2,227.60 seconds. The failure was
+  `test_remote::test_one_microphone_at_a_time` at the final `/api/voice/start` HTTP call: the
+  test reached optional speech-package import/pinned-model readiness under a five-second
+  client deadline. Its fixture now supplies a deterministic "not configured" readiness
+  result, leaving the real microphone interlock, assertions and timing limits intact.
+- After that fixture fix and the free-provider refusal guard, **139 focused tests passed**,
+  including the complete remote module, planner, replanning, progress, promotion, coverage,
+  interruption and live-evaluation tests. The earlier full run is not presented as a green
+  full run of these final deltas.
+- Golden v65: **713/749 routing**, **469/489 recall@1**, **0 wrong dispatches**, **17/17
+  execution cases verified**, **0 generative calls**. The separate route metric retains one
+  known wrong model route and seven unanswered model requests. Recorded resolve p50/p95 were
+  14.53/25.29 ms under concurrent evaluation load, above the 10 ms stage target; no timing
+  threshold was changed and no latency improvement is claimed.
+- 130 capability specs valid; full Ruff check/format and skill-stack check pass. Explicit-path
+  pre-commit and diff checks are required again after this final documentation update.
+
+**W04 implementation is complete within its stated supported scope.** Fresh app/browser action
+coordination is excluded rather than implemented. Voice and queued work retain their existing
+progress interfaces. Live planning remains fallible (8/12 supported chains on this final
+visible slice), and the scripted owner declines unexpected chains. These results establish a
+bounded implementation, not broad autonomous reliability or owner field acceptance for W00/W02.
+Next: [W05 current memory](current-memory.md), after the acceptance PR is opened.
+
+Code commits: `73eb02e` (coverage), `04c6786` (remote-test isolation), `6998633`
+(live evaluation and planned interruption). Branch: `roadmap-w04-acceptance`.
