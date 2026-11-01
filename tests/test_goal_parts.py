@@ -33,10 +33,30 @@ def test_a_request_in_one_part_has_no_other_parts(registry):
     assert parts(registry, "extract the text from report.pdf", "pdf.extract_text") == ()
 
 
-def test_nothing_attributable_to_what_ran_is_not_called_undone(registry):
-    """When no part is the capability's, vesper cannot tell which part it did: it says nothing
-    rather than claim the whole request was left undone."""
-    assert parts(registry, "make it nicer and then make it shorter", "pdf.extract_text") == ()
+def test_unattributable_parts_never_claim_the_whole_request_completed(registry):
+    found = parts(registry, "make it nicer and then make it shorter", "pdf.extract_text")
+    assert [ask.kind for ask in found] == ["coverage"]
+
+
+def test_a_meaning_dispatch_cannot_certify_both_requested_operations(registry):
+    from types import SimpleNamespace
+
+    from vesper.core import goals
+    from vesper.verify.contract import CheckOutcome
+
+    spec = registry.get("data.convert")
+    passed = SimpleNamespace(outcome=CheckOutcome.PASSED, diagnosis=lambda: "checks passed")
+    run = SimpleNamespace(capability_id=spec.id, capability_version=spec.version, succeeded=True,
+                          result={}, verification=passed, params={})  # fmt: skip
+    verdict = goals.of_request(
+        spec,
+        run,
+        trace_id="t",
+        registry=registry,
+        text="inspect costs.csv and then convert it to jsonl",
+    )
+    assert str(verdict.status) == "partial"
+    assert verdict.not_done
 
 
 def test_the_verdict_says_partly_done_and_names_the_part(registry, tmp_path):
