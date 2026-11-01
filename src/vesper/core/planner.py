@@ -90,12 +90,38 @@ class Proposal:
     duration_ms: float = 0.0
 
     def as_trace_detail(self) -> dict[str, Any]:
-        return {
+        detail: dict[str, Any] = {
             "prompt": PROMPT_VERSION,
             "offered": self.offered,
             "outcome": self.outcome,
             "steps": list(self.planned.capabilities) if self.planned else [],
         }
+        if self.planned is not None:  # W04 item 8: the chain, without the person's words
+            found = shape(self.planned.spec)
+            detail |= {"shape": found, "shape_sha256": shape_digest(found)}
+        return detail
+
+
+def shape(spec: CapabilitySpec) -> dict[str, Any]:
+    """A plan's wiring without the person's words (W04 item 8): its inputs by kind, each step's
+    capability and parameters as references (``$path_1``, ``$s1.artifact``), and ``<words>``
+    wherever the person's own words were. The same chain said with other words is the same
+    shape; ``memory/chains.py`` counts how often one ran and completed."""
+    inputs = {
+        name: prop.get("format", prop.get("type"))
+        for name, prop in spec.input_schema.get("properties", {}).items()
+    }
+    steps = [
+        {"capability": step.capability,
+         "params": {name: _as_written(value) if isinstance(value, str) and value.startswith("$")
+                    else "<words>" for name, value in step.params.items()}}
+        for step in spec.steps
+    ]  # fmt: skip
+    return {"inputs": inputs, "steps": steps}
+
+
+def shape_digest(found: Mapping[str, Any]) -> str:
+    return hashlib.sha256(json.dumps(found, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def is_planned(spec: Any) -> bool:
@@ -189,9 +215,13 @@ def _describe(spec: CapabilitySpec) -> dict[str, Any]:
 
 def propose(
     runtime: Any, text: str, specs: Sequence[CapabilitySpec], paths: Sequence[Path],
-    registry: Any,
+    registry: Any, *, revising: "Planned | None" = None, failed: str = "",
 ) -> Proposal:  # fmt: skip
-    """One verified call (a repair at the same rung, one rung up): a usable plan, or why not."""
+    """One verified call (a repair at the same rung, one rung up): a usable plan, or why not.
+
+    ``revising``/``failed``: the plan that ran and the id of its step that did not succeed: the
+    one revision a request gets (W04), the steps before ``failed`` kept exactly
+    (``check_revision``)."""
     from vesper.core.cascade import Check
 
     refusals: list[str] = []
@@ -199,14 +229,21 @@ def propose(
     def check(answer: str) -> Check:
         try:
             planned = build(answer, text=text, offered=specs, paths=paths, registry=registry)
+            if planned is not None and revising is not None:
+                check_revision(revising, planned, failed=failed)
         except PlanRefused as refused:
             refusals.append(refused.code)
             return Check(False, f"not a usable plan: {refused}", repairable=True)
         return Check(True, "planned" if planned else "no plan fits", value=planned)
 
+    sent = (
+        revision_messages(text, specs, paths, revising, failed=failed)
+        if revising is not None
+        else messages(text, specs, paths)
+    )
     started = time.perf_counter()
     try:
-        call = runtime.complete(messages(text, specs, paths), check, max_tokens=MAX_TOKENS)
+        call = runtime.complete(sent, check, max_tokens=MAX_TOKENS)
     except Exception:  # noqa: BLE001 - no model, no network, a refusal: the request goes on
         return Proposal(None, "refused:no_model", len(specs))
     duration = (time.perf_counter() - started) * 1000
@@ -216,6 +253,64 @@ def propose(
         return Proposal(None, f"refused:{code}", len(specs), call, duration)
     planned = result.value
     return Proposal(planned, "planned" if planned else "none", len(specs), call, duration)
+
+
+_REVISION = """The plan below was run for this request. Its step {failed} ({capability}) did
+not succeed; the steps before it did. Reply with a revised plan in the same JSON form: every step
+before {failed} kept exactly as it is (same id, capability and params), and {failed} or the steps
+after it changed, using only the capabilities listed. If no other plan does the request, reply
+{{"steps": []}}."""
+
+
+def revision_messages(
+    text: str, specs: Sequence[CapabilitySpec], paths: Sequence[Path], earlier: "Planned",
+    *, failed: str,
+) -> list[dict]:  # fmt: skip
+    """The planning prompt again, with the plan that ran and which of its steps failed: never
+    why (a failure's text can name a folder or a file's contents), only the step and its id."""
+    shown = [
+        {"id": step.id, "capability": step.capability,
+         "params": {name: _as_written(value) for name, value in step.params.items()}}
+        for step in earlier.spec.steps
+    ]  # fmt: skip
+    capability = next((s.capability for s in earlier.spec.steps if s.id == failed), "")
+    note = _REVISION.format(failed=failed, capability=capability)
+    return [
+        *messages(text, specs, paths)[:2],
+        {"role": "system", "content": note + "\nPlan that ran: " + json.dumps(shown)},
+        messages(text, specs, paths)[2],
+    ]
+
+
+def _as_written(value: Any) -> Any:
+    """A step reference as the model wrote it: "$s1_artifact" back to "$s1.artifact"."""
+    if isinstance(value, str):
+        found = re.fullmatch(r"\$(s[1-9][0-9]?)_([a-z_][a-z0-9_]*)", value)
+        if found:
+            return f"${found[1]}.{found[2]}"
+    return value
+
+
+def check_revision(earlier: Planned, revised: Planned, *, failed: str) -> None:
+    """A revision keeps every step before the failed one exactly, changes the failed one, and
+    works on the same files; else refused (the runner reuses only what is kept)."""
+    before = [step.id for step in earlier.spec.steps]
+    if failed not in before:
+        raise PlanRefused("bad_revision", f"the earlier plan has no step {failed}")
+    kept = before.index(failed)
+
+    def shape(step: Any) -> tuple[str, str, Any]:
+        return step.id, step.capability, json.dumps(dict(step.params), sort_keys=True)
+
+    old, new = list(earlier.spec.steps), list(revised.spec.steps)
+    if [shape(s) for s in old] == [shape(s) for s in new]:
+        raise PlanRefused("same_plan", "the revised plan is the plan that failed")
+    if len(new) <= kept or [shape(s) for s in new[:kept]] != [shape(s) for s in old[:kept]]:
+        raise PlanRefused("kept_steps_changed", f"the steps before {failed} must stay as they ran")
+    if shape(new[kept]) == shape(old[kept]):
+        raise PlanRefused("failed_step_kept", f"step {failed} would run again exactly as it failed")
+    if revised.params != earlier.params:
+        raise PlanRefused("inputs_changed", "a revision works on the files the request named")
 
 
 # ------------------------------------------------------------------ the rules' part

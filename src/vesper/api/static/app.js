@@ -252,6 +252,7 @@ const HANDLERS = {
     turn.console.hidden = false;
     turn.console.textContent += e.text;
   },
+  progress: (e) => showProgress(turnFor(e.rid), e), // W04: a plan's steps, as they happen
   result: (e) => showResult(turnFor(e.rid), e),
   question: (e) => ask(e),
   question_closed: (e) => closeQuestion(e.id),
@@ -325,7 +326,37 @@ function scrollDown() {
   main.scrollTop = main.scrollHeight;
 }
 
+// A composite's or a plan's steps, each a confirmed fact from the runner (W04 item 7): the line is
+// the terminal's own (cli/request.describe_progress). Stop asks the runner to end before the next
+// step; a step already changing a file is never cut off half way.
+function showProgress(turn, e) {
+  if (!turn.steps) {
+    turn.steps = new Map();
+    turn.stepList = el("ol", "steps");
+    turn.stop = button("stop after this step", "link", () => stopRequest(turn));
+    turn.node.insertBefore(turn.stepList, turn.result);
+    turn.node.insertBefore(turn.stop, turn.result);
+  }
+  let item = turn.steps.get(e.step);
+  if (!item) {
+    item = el("li", "step");
+    turn.steps.set(e.step, item);
+    turn.stepList.append(item);
+  }
+  item.textContent = e.line;
+  item.className = `step state-${e.state}`;
+  scrollDown();
+}
+
+async function stopRequest(turn) {
+  turn.stop.disabled = true;
+  turn.stop.textContent = "stopping after this step";
+  const r = await call("/api/request/stop", { rid: turn.node.dataset.rid });
+  if (!r.ok) { toast("Not stopped", r.body.error); turn.stop.remove(); }
+}
+
 function showResult(turn, view) {
+  if (turn.stop) turn.stop.remove(); // the request has ended: nothing left to stop
   turn.node.classList.remove("busy");
   mood();
   turn.node.classList.add(`kind-${view.kind || "done"}`);
