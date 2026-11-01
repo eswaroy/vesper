@@ -143,14 +143,13 @@ def parts_not_done(text: str, spec: Any, registry: Any) -> tuple[Ask, ...]:
 
     By rule, from where the capability's own trigger took the words (as ``unmet`` reads asks):
     a part lying wholly outside every span that ``spec``'s triggers (or, for a composite, its
-    steps') matched in the whole request was not what dispatched it. Nothing is claimed when
-    the capability was not dispatched by its trigger (vesper cannot tell which part ran), when
-    every part is outside (the same), or when its own examples are said in parts (it takes a
+    steps') matched in the whole request was not what dispatched it. With no attributable
+    trigger span, coverage is unverified, so passing one capability's checks cannot certify
+    every clause. Exempt when its own examples are said in parts (it takes a
     request in parts: ``browser.task``'s steps, "add up the price column ... and put the total
     under the data"), or for a plan (``core/planner.py``: its steps were read from the whole
     request and approved at the gate one by one). Measured 2026-10-31 on golden v65: 0 of 488
-    dispatches called partly done; 4 of the live probe's 5 two-part misses named (the fifth
-    dispatched by meaning).
+    dispatches called partly done; the later acceptance follow-up covers the meaning match too.
     """
     from vesper.core.multitask import VERBS, split_rules
     from vesper.core.planner import PLAN_VERBS, is_planned
@@ -179,8 +178,9 @@ def parts_not_done(text: str, spec: Any, registry: Any) -> tuple[Ask, ...]:
         for trigger in one.intent.triggers
         for match in re.finditer(trigger.regex, words)
     ]
+    unknown = (Ask("coverage", "confirmation that every part of this request was done"),)
     if not spans:
-        return ()
+        return unknown  # a meaning match provides no evidence of coverage of every clause
     undone: list[Ask] = []
     cursor = 0
     for number, part in enumerate(parts, start=1):
@@ -190,4 +190,4 @@ def parts_not_done(text: str, spec: Any, registry: Any) -> tuple[Ask, ...]:
         end = cursor = start + len(part)
         if not any(s < end and start < e for s, e in spans):
             undone.append(Ask(f"part{number}", f'"{part}"'))
-    return () if len(undone) == len(parts) else tuple(undone)
+    return unknown if len(undone) == len(parts) else tuple(undone)
