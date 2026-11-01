@@ -84,6 +84,12 @@ def register(subparsers: Any) -> None:
         "data/side_effects/ (counts only; reads the local trace store)",
     )
     parser.add_argument(
+        "--live-planning",
+        action="store_true",
+        help="measure W04 planning on synthetic files through the live free hosted ladder; "
+        "only expected scratch-file chains are approved. Combine only with --json",
+    )
+    parser.add_argument(
         "--live-extraction",
         action="store_true",
         help="also score the parameter extractor on its slice, calling the free-tier model "
@@ -849,6 +855,8 @@ def _workflow_usage(args: argparse.Namespace) -> int:
 
 def _run(args: argparse.Namespace) -> int:
     tolerant_stdout()
+    if getattr(args, "live_planning", False):
+        return _live_planning(args)
     if getattr(args, "attacks", False):
         return _attacks(args)
     if getattr(args, "workflow_usage", False):
@@ -1115,6 +1123,84 @@ def _held_out(registry, embedder) -> HeldOutRun | None:
         return HeldOutRun(why="every labelled request was forgotten or names a gone capability")
     report = run_eval(sealed.golden, registry, embedder, execute=False)
     return HeldOutRun(report, sealed)
+
+
+def _live_planning(args: argparse.Namespace) -> int:
+    """Opt-in live calls on the predeclared synthetic slice, never the owner's files."""
+    import time
+
+    import httpx
+
+    from vesper.capabilities.registry import Registry
+    from vesper.cli import secrets as secrets_cli
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core import model_registry
+    from vesper.core.enums import Tier
+    from vesper.core.orchestrator import ModelAnswerer
+    from vesper.eval import live_planning, workflows
+
+    allowed = {"command", "handler", "live_planning", "json", "embedder"}
+    conflicts = [name for name, value in vars(args).items() if name not in allowed and value]
+    if args.embedder != "bge-small":
+        conflicts.append("embedder")
+    if conflicts:
+        print(
+            "error: --live-planning cannot be combined with "
+            + ", ".join("--" + name.replace("_", "-") for name in sorted(conflicts)),
+            file=sys.stderr,
+        )
+        return 1
+    providers = tuple(
+        p for p in model_registry.ladder() if p.tier is not Tier.LOCAL and p.free_tier
+    )
+    if not providers:
+        print("error: live planning requires a free hosted provider", file=sys.stderr)
+        return 1
+    source = Path(workflows.__file__).resolve().parents[1]
+    before = workflows.source_hash(source)
+    embedder = embedder_factory()
+    registry = Registry.load(embedder=embedder)
+    registry.index(embedder)
+    vault = secrets_cli.vault_factory()
+    rows = []
+    with (
+        httpx.Client(timeout=30) as client,
+        tempfile.TemporaryDirectory(prefix="vesper-live-planning-") as directory,
+    ):
+        answerer = ModelAnswerer(providers, vault, client, lambda piece: None)
+        for case in live_planning.CASES:
+            rows.append(
+                live_planning.run_case(
+                    case, registry, embedder, Path(directory) / case.id, answerer
+                )
+            )
+            if not args.json:
+                print(
+                    f"{case.id}: {rows[-1]['proposal'] or 'no proposal'}; "
+                    f"{rows[-1]['goal'] or rows[-1]['status']}",
+                    flush=True,
+                )
+            time.sleep(4.5)  # the free tier; not on any request's path
+    report = {
+        "version": 1,
+        "prompt": "plan-1",
+        "synthetic": True,
+        "source_sha256": before,
+        "source_stable": before == workflows.source_hash(source),
+        "rows": rows,
+        "summary": live_planning.summarise(rows),
+    }
+    print(json.dumps(report if args.json else report["summary"], indent=2))
+    return (
+        3
+        if (
+            not report["source_stable"]
+            or report["summary"]["false_completion"]
+            or report["summary"]["wrong_plan_run"]
+            or report["summary"]["traced"] != len(rows)
+        )
+        else 0
+    )
 
 
 def _live_runtime(reader: str | None = None):
