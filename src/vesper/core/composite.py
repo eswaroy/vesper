@@ -113,6 +113,7 @@ class CompositeRun:
     spent_usd: float = 0.0
     run_ms: float = 0.0
     step_runs: int = 0
+    revision: int = 0  # how many times the task's plan was revised after a failed step (W04)
 
     @property
     def succeeded(self) -> bool:
@@ -132,6 +133,7 @@ class CompositeRun:
                 "task_contract": self.task_contract.as_trace_detail()
                 if self.task_contract
                 else None,
+                "revision": self.revision,
                 "budget": {
                     "spent_usd": round(self.spent_usd, 6),
                     "run_ms": int(self.run_ms),
@@ -425,17 +427,21 @@ class CompositeRunner:
         should_stop: Any = None,
         request_text: str = "",
         task: TaskContract | None = None,
+        revision: bool = False,
     ) -> CompositeRun:
         """Run ``composite``. An ACTION step needs ``journal`` and ``trace_id`` (every change
         journalled under the request) and ``confirm_step(spec, params, action_plan) -> bool``,
         which shows the exact changes and asks; without an answer of yes nothing is changed.
-        ``entry_point`` goes on an ACTION step's operation row (W03)."""
+        ``entry_point`` goes on an ACTION step's operation row (W03). ``revision``: this
+        plan revises the task's earlier plan after a failed step (W04, ``core/planner.py``):
+        the same request, words and inputs, both plans made for it; a finished step is reused
+        only when its wiring is unchanged."""
         started = self.clock()
         sensitivity = Sensitivity(sensitivity)
         task_id = task_id or uuid.uuid4().hex
         # Money spent on this task in every run so far (read from its checkpoint), seconds this
         # run spent waiting for the owner at a question, and steps executed in this run.
-        ledger = {"spent": 0.0, "waited": 0.0, "step_runs": 0}
+        ledger = {"spent": 0.0, "waited": 0.0, "step_runs": 0, "revision": 0}
 
         def working_s() -> float:
             return self.clock() - started - ledger["waited"]
@@ -454,6 +460,7 @@ class CompositeRunner:
                 spent_usd=ledger["spent"],
                 run_ms=(now - started - ledger["waited"]) * 1000,
                 step_runs=int(ledger["step_runs"]),
+                revision=int(ledger["revision"]),
                 **extra,
             )
 
@@ -516,7 +523,7 @@ class CompositeRunner:
         }
 
         workspace, refusal, task = self._open_workspace(
-            plan, inputs, task_directory, task_id, sensitivity, task
+            plan, inputs, task_directory, task_id, sensitivity, task, revision=revision
         )
         if workspace is None:
             return finish(CompositeStatus.REFUSED, refusal, **common)
@@ -532,6 +539,7 @@ class CompositeRunner:
 
         executor = replace(self.executor, runs_root=task_directory / "runs")
         ledger["spent"] = float(workspace.metadata.get("spent_usd") or 0.0)
+        ledger["revision"] = int(workspace.metadata.get("revisions") or 0)
         runs: list[StepRun] = []
         for planned in plan.steps:
             step = planned.step
@@ -731,6 +739,8 @@ class CompositeRunner:
         task_id: str,
         sensitivity: Sensitivity,
         task: TaskContract,
+        *,
+        revision: bool = False,
     ) -> tuple[Workspace | None, str, TaskContract]:
         """A fresh workspace, or a verified resume of an earlier one, and the task in force.
 
@@ -743,6 +753,8 @@ class CompositeRunner:
                 task,
             )
         if not (task_directory / CHECKPOINT_FILE).exists():
+            if revision:
+                return None, f"task {task_id} has no earlier plan to revise; nothing ran", task
             workspace = Workspace(task_id, task_directory, key=self.checkpoint_key)
             workspace.inputs = dict(inputs)
             workspace.metadata = _resume_metadata(plan, sensitivity)
@@ -773,7 +785,9 @@ class CompositeRunner:
             )
         expected = _resume_metadata(plan, sensitivity)
         saved = workspace.metadata
-        if saved.get("composite") != expected["composite"]:
+        if revision and not (_is_plan(saved.get("composite")) and _is_plan(expected["composite"])):
+            return None, (f"only a plan is revised; task {task_id} is not one"), task
+        if saved.get("composite") != expected["composite"] and not revision:
             return (
                 None,
                 (f"task {task_id}'s composite version changed; start a new task instead"),
@@ -795,7 +809,9 @@ class CompositeRunner:
             original_task = TaskContract.from_document(saved_task)
         except TaskContractError:
             return None, f"task {task_id}'s task contract cannot be opened safely", task
-        if original_task.intent_sha256 != task.intent_sha256:
+        if original_task.intent_sha256 != task.intent_sha256 and not (
+            revision and _same_request(original_task, task)
+        ):
             return (
                 None,
                 (
@@ -855,6 +871,20 @@ class CompositeRunner:
             for planned in plan.steps
             if saved_steps.get(planned.step.id) != expected["steps"][planned.step.id]
         }
+        if revision:
+            # A revised plan reuses a finished step only when its wiring (capability,
+            # parameters, what it binds) is exactly the earlier plan's; any other finished step
+            # is the earlier plan's work alone, and its outputs are let go.
+            saved_wiring = saved.get("wiring") or {}
+            changed_versions |= {
+                planned.step.id
+                for planned in plan.steps
+                if saved_wiring.get(planned.step.id) != expected["wiring"][planned.step.id]
+            }
+            ours = {planned.step.id for planned in plan.steps}
+            for step_id in [s for s in workspace.completed if s not in ours]:
+                workspace.discard_step(step_id)
+                workspace.step_states.pop(step_id, None)
         changed_action = next(
             (
                 planned
@@ -912,6 +942,7 @@ class CompositeRunner:
             "attempted_actions": sorted(attempted),
             "task_contract": task.as_document(),
             "spent_usd": float(saved.get("spent_usd") or 0.0),  # money spent stays spent
+            "revisions": int(saved.get("revisions") or 0) + (1 if revision else 0),
         }
         workspace.checkpoint()
         return workspace, "", task
@@ -927,9 +958,35 @@ def _beyond_bounds(plan: Plan, task: TaskContract) -> str:
     return ""
 
 
+def _is_plan(composite: Any) -> bool:
+    return isinstance(composite, str) and composite.startswith("planned.")
+
+
+def _same_request(saved: TaskContract, asked: TaskContract) -> bool:
+    """Two plans for one request: its words, inputs and sensitivity (a revision's test)."""
+    return (
+        _is_plan(saved.capability)
+        and _is_plan(asked.capability)
+        and saved.original_request == asked.original_request
+        and saved.selected_inputs == asked.selected_inputs
+        and saved.sensitivity == asked.sensitivity
+    )
+
+
+def _wiring(planned: PlannedStep) -> str:
+    """A step's exact wiring, as a digest: what a revision compares before reusing it."""
+    import hashlib
+
+    step = planned.step
+    data = {"capability": f"{planned.spec.id}@{planned.spec.version}",
+            "params": dict(step.params), "produces": list(step.produces)}  # fmt: skip
+    return hashlib.sha256(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()
+
+
 def _resume_metadata(plan: Plan, sensitivity: Sensitivity) -> dict[str, Any]:
     """Content-free guards that decide whether a checkpoint may be reused."""
     return {
+        "wiring": {planned.step.id: _wiring(planned) for planned in plan.steps},
         "composite": f"{plan.composite.id}@{plan.composite.version}",
         "sensitivity": str(sensitivity),
         "steps": {
