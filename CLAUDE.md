@@ -5,6 +5,11 @@
 Not a chatbot, not an LLM wrapper, not a model router. Models are one of three execution backends. The system's job is resource allocation, execution, verification, and self-extension.
 
 **Full plan:** `documents/personal-ai-layer-complete-plan.md`
+**Roadmap checkpoint (2026-11-01):** W04 PRs #74-#76 are merged. The acceptance follow-up
+(`roadmap-w04-acceptance`, `documents/bounded-delegation.md`) adds the live planning slice,
+unknown-coverage completion guard and planned interruption test. Its verification record
+supersedes the older W04 open-items note below. W05's implementation order and acceptance
+checks are in `documents/current-memory.md`.
 **Skills:** `.claude/skills/` — see `.claude/skills/README.md` for the routing table.
 
 ---
