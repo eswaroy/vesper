@@ -90,12 +90,38 @@ class Proposal:
     duration_ms: float = 0.0
 
     def as_trace_detail(self) -> dict[str, Any]:
-        return {
+        detail: dict[str, Any] = {
             "prompt": PROMPT_VERSION,
             "offered": self.offered,
             "outcome": self.outcome,
             "steps": list(self.planned.capabilities) if self.planned else [],
         }
+        if self.planned is not None:  # W04 item 8: the chain, without the person's words
+            found = shape(self.planned.spec)
+            detail |= {"shape": found, "shape_sha256": shape_digest(found)}
+        return detail
+
+
+def shape(spec: CapabilitySpec) -> dict[str, Any]:
+    """A plan's wiring without the person's words (W04 item 8): its inputs by kind, each step's
+    capability and parameters as references (``$path_1``, ``$s1.artifact``), and ``<words>``
+    wherever the person's own words were. The same chain said with other words is the same
+    shape; ``memory/chains.py`` counts how often one ran and completed."""
+    inputs = {
+        name: prop.get("format", prop.get("type"))
+        for name, prop in spec.input_schema.get("properties", {}).items()
+    }
+    steps = [
+        {"capability": step.capability,
+         "params": {name: _as_written(value) if isinstance(value, str) and value.startswith("$")
+                    else "<words>" for name, value in step.params.items()}}
+        for step in spec.steps
+    ]  # fmt: skip
+    return {"inputs": inputs, "steps": steps}
+
+
+def shape_digest(found: Mapping[str, Any]) -> str:
+    return hashlib.sha256(json.dumps(found, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def is_planned(spec: Any) -> bool:
