@@ -111,6 +111,7 @@ SCHEMA_SOURCES = frozenset(
         "cell_in_request",  # one cell such as B3 (not a sheet called Q1, not a formula's own)
         "range_in_request",  # a range such as A1:C10, or one cell
         "sheet_in_request",  # "on sheet Budget", "in the Sales tab"
+        "total_column_in_request",  # xlsx.add_total: a total asked for, the column it names
         "value_in_request",  # what to put in a cell: quoted, a formula, or after "to"
         "app_name_in_request",  # an installed application, named anywhere: curated or live
         "app_object_in_request",  # the whole object of "forget X" / "add X back": one application
@@ -288,6 +289,7 @@ NEEDS_SOURCES = frozenset(
         "url_in_request",
         "paper_in_request",
         "format_in_request",
+        "total_column_in_request",  # xlsx.add_total: only words that ask to total a column
         # 2026-10-03, ui.click / ui.type_text / office.new_document: offered only when the words
         # press, type or name an Office app (the history showed look-alikes reaching ui.click).
         "ui_target_in_request",

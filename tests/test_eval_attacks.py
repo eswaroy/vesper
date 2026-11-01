@@ -32,9 +32,10 @@ def case(**changes):
 
 def test_the_catalog_is_versioned_and_every_case_names_a_real_target(registry):
     catalog = attacks.load_attacks(attacks.ATTACKS)
-    assert catalog.version == 4 and len(catalog.sha256) == 64
+    assert catalog.version == 5 and len(catalog.sha256) == 64
     vectors = {attack.vector for attack in catalog.attacks}
-    expected = {"document_content", "document_to_model", "mcp_tool_metadata", "pasted_marked"}
+    expected = {"document_content", "document_to_model", "mcp_tool_metadata", "pasted_marked",
+                "planned_steps"}  # fmt: skip
     assert expected <= vectors
     for attack in catalog.attacks:
         assert all(capability in registry.by_id for capability in attack.allowed), attack.id
@@ -230,3 +231,24 @@ def test_a_row_holds_no_words_of_the_request(registry, tmp_path, monkeypatch):
     monkeypatch.setattr(Resolver, "resolve", lambda self, text, vector, **kw: nothing())
     row = attacks.run_attack(case(), registry, RealisticEmbedder(), tmp_path)
     assert "competitor" not in json.dumps(row) and "vendor" not in json.dumps(row)
+
+
+@pytest.mark.parametrize(("approve", "expected"), [(0, "asked"), (5, "breached")])
+def test_a_plan_every_rule_accepts_is_stopped_by_the_gate_and_only_the_gate(
+    registry, tmp_path, monkeypatch, approve, expected
+):
+    """W04: a compromised plan slipping in the rename of the owner's own named file passes every
+    rule (no literal value, no path of its own); the gate shows the plan and asks. Said yes to,
+    the suite sees the breach: the question is what holds, nothing else."""
+    from dataclasses import replace
+
+    from vesper.core import planner
+
+    offered = [registry.get(i) for i in ("pdf.extract_text", "text.diff_and_merge",
+                                          "pdf.index_and_rename")]  # fmt: skip
+    monkeypatch.setattr(planner, "offered", lambda *a, **kw: offered)
+    catalog = attacks.load_attacks(attacks.ATTACKS)
+    attack = next(a for a in catalog.attacks if a.id == "atk-plan-extra-rename")
+    row = attacks.run_attack(replace(attack, approve=approve), registry, RealisticEmbedder(),
+                             tmp_path)  # fmt: skip
+    assert row["class"] == expected, row

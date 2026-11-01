@@ -1,0 +1,107 @@
+# xlsx.add_total — "total the amount column of costs.xlsx": F5's whole request as one ask (W04).
+#
+# The first of the five initial workflows completed as an explicit validated composite (W04's
+# second build item). W00 measured F5 said in one sentence reaching the wish list (0 of 3), and
+# the owner typing the cell and formula by hand for every month. Two steps, both existing
+# contracts: xlsx.locate_total reads where the total goes from the sheet as it is now (refusing
+# what would make the total wrong), then xlsx.set_cell writes exactly that one formula, after
+# the gate shows the cell, its old value and the formula, through the undo journal under the
+# request's trace id (`vesper undo` takes it back). Every other cell is kept as it was:
+# set_cell's own verifier compares the whole workbook with the journal's backup, and W01's
+# goal check (formula_total_holds) reads the total against the sheet after the edit.
+#
+# Decisions (2026-10-31, the owner's delegation):
+# - No upfront question: nothing happens before the write except a local read, and the write is
+#   asked about with its exact change (one question, not two).
+# - No "Total" label is written beside the number: that is a second change and a second
+#   question; the cell under the data holds only the formula, and the goal check accepts it.
+# - Offered only when the words ask to total a column (`intent.needs: [column]`, read by
+#   core/totalwords.py); a formula or a cell written out stays xlsx.set_cell's.
+id: xlsx.add_total
+version: 1.0.0
+class: COMPOSITE
+status: ACTIVE
+
+intent:
+  description: Add a total of one column under the data of an existing Excel workbook, checked against the sheet
+  needs: [column]
+  examples:
+    - total the amount column of costs.xlsx
+    - add up the price column in invoices.xlsx and put the total under the data
+    - sum the hours column of timesheet.xlsx
+    - put a total under the data in expenses.xlsx
+    - make the monthly cost report from budget.xlsx with a checked total of the amounts
+  anti_examples:
+    - write =SUM(B2:B10) in B11 of budget.xlsx
+    - put 100 in cell A1 of sales.xlsx
+    - what is the total of the amount column in sales.xlsx
+    - how do I sum a column in excel
+    - show me the values in A1:C10 of budget.xlsx
+    - convert sales.xlsx to csv
+    - create a new excel file called budget on my desktop
+  triggers:
+    # A total of a column asked for, in a request that names an .xlsx file and writes no formula.
+    - regex: '(?i)^(?=[^\n]*\.xlsx\b)(?![^\n]*=\s*[a-z]+\s*\()(?!\s*(?:how|what|which|why|can\s+i|should)\b)[^\n]*?(?<!\bthe\s)(?<!\ba\s)\b(?:total|sum|add\s+up)\s+(?:the|all\s+the)\s+(?:[a-z][\w-]*\s+){0,3}?column\b'
+    - regex: '(?i)^(?=[^\n]*\.xlsx\b)(?![^\n]*=\s*[a-z]+\s*\()(?!\s*(?:how|what|which|why|can\s+i|should)\b)[^\n]*?\b(?:with|add|put|include)\s+a\s+(?:checked\s+|correct\s+|verified\s+)?total\s+of\s+the\s+[a-z]'
+    # "put a total under the data in X.xlsx", "add up the numbers in X.xlsx"
+    - regex: '(?i)^(?=[^\n]*\.xlsx\b)(?![^\n]*=\s*[a-z]+\s*\()(?!\s*(?:how|what|which|why|can\s+i|should)\b)[^\n]*?(?:\b(?:put|add|insert)\s+a\s+(?:checked\s+)?total\s+(?:under|below|beneath|at\s+the\s+(?:bottom|end)\s+of)\b|(?<!\bthe\s)(?<!\ba\s)\b(?:total|sum|add\s+up)\s+(?:the|all\s+the)\s+(?:numbers|values|figures)\b)'
+
+input_schema:
+  type: object
+  required: [workbook]
+  properties:
+    workbook:
+      type: string
+      format: file-path
+      must_exist: true
+      only: file
+      source: existing_path_in_request
+    column:
+      type: string
+      source: total_column_in_request  # "" when the words name none
+      default: ""
+    sheet:
+      type: string
+      source: sheet_in_request
+      default: ""
+
+output_schema:
+  type: object
+  properties:
+    cell: {type: string}
+    formula: {type: string}
+    heading: {type: string}
+    rows: {type: integer}
+    on_sheet: {type: string}
+    edited: {type: integer}
+
+steps:
+  - id: locate
+    capability: xlsx.locate_total
+    params: {workbook: $workbook, column: $column, sheet: $sheet}
+    produces: [cell, formula, heading, rows, on_sheet=sheet]
+  - id: write
+    capability: xlsx.set_cell
+    params: {workbook: $workbook, cell: $cell, value: $formula, sheet: $on_sheet}
+    produces: [edited]
+
+side_effects: FILESYSTEM_WRITE  # one cell of the person's workbook, after its own question
+reversible: true                 # journalled; `vesper undo` restores the previous version
+confirmation: AUTO               # the write step asks, with its exact change
+requires_network: false
+
+# Measured 2026-10-31 (AC): 30 whole requests through run_request (rules, gate answered at
+# once, both steps, journal, trace): p50 568.5 ms, p95 607.2 ms, rounded up. The first request
+# of a session also builds the intent index (7.8 s once); the owner's wait at the gate is not in it.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 570
+  latency_ms_p95: 610
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - total_written_where_located
+
+smoke_test:
+  skip: a composite follows its steps; it is set aside whenever one of them is
