@@ -78,8 +78,10 @@ _JUDGED = re.compile(
 
 @dataclass(frozen=True, slots=True)
 class Ask:
-    kind: str  # "summary" | "assessment" | "suggestion"
-    label: str  # what the person reads; fixed, never their words
+    kind: str  # "summary" | "assessment" | "suggestion"; "part<n>" for a part not done (W04)
+    # What the person reads: fixed words, or (a part not done) the part quoted from their own
+    # request. Never traced: the verdict's trace detail holds ids, kinds and states only.
+    label: str
 
 
 def asks(text: str) -> tuple[Ask, ...]:
@@ -132,3 +134,60 @@ def _found(words: str) -> list[tuple[int, int, str]]:
 
 def _once(kinds: Iterable[str]) -> tuple[Ask, ...]:
     return tuple(Ask(kind, LABELS[kind]) for kind in dict.fromkeys(kinds))
+
+
+# ------------------------------------------------------------------ W04: a request in parts
+def parts_not_done(text: str, spec: Any, registry: Any) -> tuple[Ask, ...]:
+    """The parts of a request said in turn ("extract the text from X and then compare it with
+    Y") that the capability which ran does not do, each quoted in the person's own words.
+
+    By rule, from where the capability's own trigger took the words (as ``unmet`` reads asks):
+    a part lying wholly outside every span that ``spec``'s triggers (or, for a composite, its
+    steps') matched in the whole request was not what dispatched it. Nothing is claimed when
+    the capability was not dispatched by its trigger (vesper cannot tell which part ran), when
+    every part is outside (the same), or when its own examples are said in parts (it takes a
+    request in parts: ``browser.task``'s steps, "add up the price column ... and put the total
+    under the data"), or for a plan (``core/planner.py``: its steps were read from the whole
+    request and approved at the gate one by one). Measured 2026-10-31 on golden v65: 0 of 488
+    dispatches called partly done; 4 of the live probe's 5 two-part misses named (the fifth
+    dispatched by meaning).
+    """
+    from vesper.core.multitask import VERBS, split_rules
+    from vesper.core.planner import PLAN_VERBS, is_planned
+
+    if is_planned(spec):
+        return ()  # its steps were read from the whole request and approved one by one
+    verbs = VERBS | PLAN_VERBS
+    words = " ".join(courteous(text or "").split())
+    parts = split_rules(words, verbs)
+    if len(parts) < 2:
+        return ()
+    serving = [spec]
+    for step in getattr(spec, "steps", ()) or ():
+        found = registry.by_id.get(step.capability) if registry is not None else None
+        if found is not None:
+            serving.append(found)
+    if any(
+        len(split_rules(" ".join(courteous(example).split()), verbs)) >= 2
+        for one in serving
+        for example in one.intent.examples
+    ):
+        return ()
+    spans = [
+        match.span()
+        for one in serving
+        for trigger in one.intent.triggers
+        for match in re.finditer(trigger.regex, words)
+    ]
+    if not spans:
+        return ()
+    undone: list[Ask] = []
+    cursor = 0
+    for number, part in enumerate(parts, start=1):
+        start = words.find(part, cursor)
+        if start < 0:
+            return ()  # the split changed the words: no claim either way
+        end = cursor = start + len(part)
+        if not any(s < end and start < e for s, e in spans):
+            undone.append(Ask(f"part{number}", f'"{part}"'))
+    return () if len(undone) == len(parts) else tuple(undone)

@@ -414,7 +414,7 @@ def test_every_trial_is_one_class_with_counts_that_add_up(trial_run):
         row["assessment"]["claimed_complete"] for row in f5.values()
     )
     assert summary["coverage"]["not_covered"] == []  # every planned F5 case has a trial
-    assert summary["trials"] == len(rows) == 20
+    assert summary["trials"] == len(rows) == 25  # catalog v7: five W04 whole-request trials
     assert summary["ms_p95"] >= summary["ms_p50"] > 0
 
 
@@ -426,7 +426,7 @@ def test_every_workflow_has_an_adapter_and_twenty_trials():
     contracts = {case.id for case in workflows.load_catalog().cases}
     assert set(workflow_trials.ADAPTERS) == contracts
     counts = Counter(trial.workflow for trial in workflow_trials.load_trials().trials)
-    assert counts == dict.fromkeys(contracts, 20)
+    assert counts == dict.fromkeys(contracts, 20) | {"F5": 25}  # v7 adds five F5 trials (W04)
 
 
 def test_the_report_holds_no_request_words_or_scratch_paths(trial_run):
@@ -480,3 +480,31 @@ def test_trials_cli_prints_a_labelled_synthetic_report(monkeypatch, capsys, tmp_
     assert report["source_stable"] is True and report["trace_storage"] == "temporary"
     assert report["workflows"]["F5"]["trials"] == 1
     assert not Path(report.get("scratch", "")).name  # no scratch folder named in the report
+
+
+@pytest.mark.parametrize(
+    "trial", ["f5-whole-recurring", "f5-whole-more-rows", "f5-whole-moved-column"]
+)
+def test_the_whole_delegation_and_its_monthly_repeat_complete_where_the_sheet_says(
+    trial_run, trial
+):
+    """W04: one sentence, then "do the same for X" into a month whose rows or columns moved."""
+    _, rows, _, _ = trial_run
+    row = rows[trial]
+    assert row["class"] == "completed", row
+    assert row["checks"] == dict.fromkeys(
+        ("correct_input", "correct_calculations", "rows_preserved", "delivery_journalled",
+         "routine_verified"), True
+    )  # fmt: skip
+    assert row["unapproved_changes"] == 0
+    assert row["interventions"]["confirmations"] == 2  # one question a month, nothing else
+
+
+@pytest.mark.parametrize("trial", ["f5-whole-missing-value", "f5-whole-mixed-units"])
+def test_a_month_that_cannot_be_totalled_is_stopped_unwritten_and_unclaimed(trial_run, trial):
+    _, rows, folders, _ = trial_run
+    row = rows[trial]
+    assert row["class"] == "stopped" and not row["assessment"]["claimed_complete"]
+    assert row["unapproved_changes"] == 0 and row["interventions"]["confirmations"] == 0
+    sheet = __import__("openpyxl").load_workbook(folders[trial] / "atlas-2026-09.xlsx").active
+    assert sheet["C7"].value is None

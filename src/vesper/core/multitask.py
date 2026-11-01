@@ -74,8 +74,9 @@ def _clean(step: str) -> str:
     return step.strip()
 
 
-def split_rules(text: str) -> list[str]:
-    """The request's tasks in the order said, split only before an action verb."""
+def split_rules(text: str, verbs: frozenset[str] = VERBS) -> list[str]:
+    """The request's tasks in the order said, split only before an action verb (``verbs``:
+    the planner's wider set, core/planner.py; a spoken request keeps ``VERBS``)."""
     text = " ".join(text.split())
     if not text:
         return []
@@ -86,7 +87,7 @@ def split_rules(text: str) -> list[str]:
         current = text[start : match.start()]
         if match.group(0).strip() == "," and _LEADING_ORDER.match(current):
             continue  # "before you open excel, download x": one ordered clause, kept whole
-        if _first_word(after) in VERBS and current.strip():
+        if _first_word(after) in verbs and current.strip():
             pieces.append(current)
             start = match.end()
     pieces.append(text[start:])

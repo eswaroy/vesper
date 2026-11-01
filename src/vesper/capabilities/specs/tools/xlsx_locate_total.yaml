@@ -1,0 +1,79 @@
+# xlsx.locate_total — where one column's total goes, read from the workbook itself (W04, F5).
+#
+# The first step of xlsx.add_total. W00's trials found the owner typing the cell and the formula
+# by hand ("write =SUM(C2:C6) in C7 of ..."), and "do the same for X" repeating last month's
+# cell into a sheet whose rows or columns had moved: a total in the wrong place, every step's
+# own checks passing. This step reads the sheet as it is now instead: the heading row, the data
+# under it (to the first empty row), the column by its heading (or the only column of numbers)
+# and the cell right under the data. What would make that total wrong is refused, saying why:
+# a blank or text cell in the column, rows in two units, a total already there, values below the
+# data, two columns with the heading asked for. Read-only: nothing is written anywhere.
+id: xlsx.locate_total
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Find where a total of one column of an Excel workbook goes, under its data
+  step_only: true  # only xlsx.add_total runs it; its answer alone changes nothing
+  examples:
+    - find where the total of the amount column of costs.xlsx goes
+    - locate the cell under the data for a total of the hours column in timesheet.xlsx
+    - which cell would a total of the price column of invoices.xlsx go in
+
+input_schema:
+  type: object
+  required: [workbook]
+  properties:
+    workbook:
+      type: string
+      format: file-path
+      must_exist: true
+      only: file
+    column: {type: string, default: ""}  # the heading; "" means the only column of numbers
+    sheet: {type: string, default: ""}  # the first sheet
+
+output_schema:
+  type: object
+  required: [workbook, sheet, heading, cell, formula, rows]
+  properties:
+    workbook: {type: string}
+    sheet: {type: string}
+    heading: {type: string}
+    cell: {type: string}
+    formula: {type: string}
+    rows: {type: integer}
+    total: {type: number}  # only when every cell totalled is a number written out
+
+preconditions:
+  - file_exists: '{workbook}'
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+max_sensitivity: CRITICAL  # read locally; nothing leaves the machine
+
+# Measured 2026-10-31 (AC): 30 runs through the executor and its sandbox child on a 6-row
+# sheet: p50 425.6 ms, p95 443.6 ms, slowest 481.9 ms (mostly the child's start), rounded up.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 430
+  latency_ms_p95: 490
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - total_location_holds
+
+smoke_test:
+  fixture: tests/fixtures/costs.xlsx
+  params: {workbook: "{fixture}", column: amount}
+  expect: {cell: C5, formula: "=SUM(C2:C4)"}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.spreadsheets:locate_total
+  sandbox: true
+  timeout_s: 60

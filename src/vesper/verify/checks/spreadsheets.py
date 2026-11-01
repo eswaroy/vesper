@@ -347,3 +347,58 @@ def _same_column(
                        f"in {name}, the file it repeats")  # fmt: skip
     return Finding("total_sums_the_same_column", label, True,
                    f"column {letter} is {str(now).strip()!r}, as in {name}")  # fmt: skip
+
+
+# ------------------------------------------------------------- W04: xlsx.add_total (F5)
+@check("total_location_holds")
+def total_location_holds(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """xlsx.locate_total, read again: the heading is above the cell, the formula covers exactly
+    the rows between them, the cell and the rest of its column below are empty, every cell
+    totalled holds a number, and a total reported is the sum of those numbers."""
+    import openpyxl
+    from openpyxl.utils.cell import column_index_from_string, coordinate_from_string
+
+    try:
+        letter, row = coordinate_from_string(str(result.get("cell")))
+        book = openpyxl.load_workbook(str(params["workbook"]), data_only=False)
+        page = book[str(result.get("sheet"))]
+    except Exception as error:  # noqa: BLE001  an unreadable result or file is a failed check
+        return CheckResult.failed(f"the located total cannot be read back ({error})")
+    column = column_index_from_string(letter)
+    head = _header_row(page, column, row)
+    heading = page.cell(row=head, column=column).value if head else None
+    if heading is None or str(heading).strip() != result.get("heading"):
+        return CheckResult.failed(f"column {letter} is not headed {result.get('heading')!r}")
+    span = f"{letter}{head + 1}:{letter}{row - 1}"
+    if result.get("formula") != f"=SUM({span})":
+        return CheckResult.failed(f"the formula does not total {span}")
+    if result.get("rows") != row - 1 - head:
+        return CheckResult.failed("the number of rows reported is not the rows totalled")
+    if any(page.cell(row=r, column=column).value is not None for r in range(row, page.max_row + 1)):
+        return CheckResult.failed(f"{letter}{row} or a cell below it is not empty")
+    values = [page.cell(row=r, column=column).value for r in range(head + 1, row)]
+    if not all(_number(v) or _formula(v) for v in values):
+        return CheckResult.failed(f"a cell in {span} is not a number")
+    if "total" in result and result["total"] != sum(v for v in values if _number(v)):
+        return CheckResult.failed("the total reported is not the sum of the cells")
+    return CheckResult.ok(f"{letter}{row} totals {span} under its heading")
+
+
+@check("total_written_where_located")
+def total_written_where_located(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """xlsx.add_total: the workbook, read back, holds the located formula in the located cell."""
+    import openpyxl
+
+    try:
+        book = openpyxl.load_workbook(str(params["workbook"]), data_only=False)
+        page = book[str(result["on_sheet"])] if result.get("on_sheet") else book.active
+        held = page[str(result.get("cell"))].value
+    except Exception as error:  # noqa: BLE001
+        return CheckResult.failed(f"the total cannot be read back from the workbook ({error})")
+    if held != result.get("formula"):
+        return CheckResult.failed(f"{result.get('cell')} holds {held!r}, not the total")
+    return CheckResult.ok(f"{result.get('cell')} holds {held}")

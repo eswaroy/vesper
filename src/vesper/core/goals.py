@@ -134,6 +134,10 @@ def of_request(
     now = time.time() if now is None else now
     evidence = list(evidence_of(spec, run, trace_id=trace_id, now=now, deliveries=deliveries))
     asks = unmet(text, spec, writes=writes(spec, registry)) if text and registry else ()
+    if text and registry is not None:  # W04: a request in parts, a part the run did not do
+        from vesper.core.goalwords import parts_not_done
+
+        asks = (*asks, *parts_not_done(text, spec, registry))
     constraints: dict[str, Requirement] = {}
     over: str | None = None
     if run.succeeded and getattr(spec, "goal_checks", ()):
