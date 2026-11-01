@@ -1095,5 +1095,6 @@ not intent; the stricter of saved and asked on resume), F5 as one request (`xlsx
 verdicts for a request in parts (`goalwords.parts_not_done`), trial catalog v7 (105 trials) and
 attack catalogue v5. Found live and fixed: two-part requests dispatched to their first part's
 capability and judged completed (6 of 8 in the first probe). Every number, test and limit is in
-[bounded-delegation.md](bounded-delegation.md), "Where W04 stands". Next: replanning from the
-failed node, then progress on every surface.
+[bounded-delegation.md](bounded-delegation.md), "Where W04 stands". PR #74 holds slices 1-5;
+replanning from the failed step is slice 6 on `roadmap-w04-replan`, stacked on it. Next:
+progress on every surface.
