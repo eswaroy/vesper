@@ -336,8 +336,9 @@ Current implementation: [the W04 handover](bounded-delegation.md). Built: the ta
 F5 as one request through an explicit validated composite (`xlsx.add_total`), the task's actual
 cost and time bounds, a bounded model-proposed, rule-validated plan across registered
 capabilities (`core/planner.py`), and honest verdicts for a request in parts. Not built:
-replanning from the failed node, step-by-step progress on every surface, promotion of repeated
-chains. This work package is not marked complete.
+a live planning evaluation slice and one known false completion. Replanning (PR #75), progress
+with a stop between steps, and promotion of repeated chains (vesper plans) are built on stacked
+branches. This work package is not marked complete.
 
 **Outcome.** One request can coordinate useful work across applications and tools while keeping
 the existing deterministic routes fast and the owner's intent intact.
@@ -1034,8 +1035,10 @@ no package below is claimed implemented as part of this roadmap.
   713/749, 0 wrong; F5 trials 6/20 -> 9/25 completed, 0 false completions); the task's actual
   bounds; a bounded plan (`plan-1`: live probe 2 of 8 planned and completed, 0 wrong plans run, 1
   unsafe plan refused); a request in parts judged part by part (0 of 488 golden dispatches
-  called partial); attack catalogue v5, 23 cases, 0 breached. Open: replanning, progress,
-  promotion. See [the W04 handover](bounded-delegation.md).
+  called partial); attack catalogue v5, 23 cases, 0 breached; replanning from the failed step
+  (one revision, the steps before it kept and reused, asked again); progress at the terminal
+  and on the page with a stop between steps; repeated chains listed and drafted for review
+  (`vesper plans`). Open: a live planning slice, the meaning-dispatched false completion. See [the W04 handover](bounded-delegation.md).
 - [ ] W05: scoped current memory and corrections.
 - [ ] W06: contact and communication workflows.
 - [ ] W07: commitments, recurrence and realistic day planning.

@@ -40,6 +40,7 @@ from vesper.cli import metrics as metrics_cli
 from vesper.cli import models as models_cli
 from vesper.cli import ocr as ocr_cli
 from vesper.cli import office as office_cli
+from vesper.cli import plans as plans_cli
 from vesper.cli import projects as projects_cli
 from vesper.cli import recover as recover_cli
 from vesper.cli import reminders as reminders_cli
@@ -91,6 +92,7 @@ def build_parser() -> argparse.ArgumentParser:
     drafts_cli.register(subparsers)
     eval_cli.register(subparsers)
     gaps_cli.register(subparsers)
+    plans_cli.register(subparsers)
     google_cli.register(subparsers)  # the owner's own sign-in (2026-10-09)
     health_cli.register(subparsers)
     holdout_cli.register(subparsers)

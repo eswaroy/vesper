@@ -40,6 +40,7 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
     POST /api/rate          {trace, verdict}: :good / :bad, for that request
     POST /api/ask           {text}: :ask        POST /api/compare {text}: :compare, picked blind
     GET  /api/jobs          the queue     POST /api/jobs/cancel {job}
+    POST /api/request/stop {rid}: stop a running request's plan before its next step (W04)
     GET  /api/triggers      read-only     POST /api/triggers/pause {paused}: the kill switch
     GET  /api/report?name=  vesper cost, usage or metrics, as typed with no options
     GET  /api/reminders?all=1  vesper reminders [--all]
@@ -179,6 +180,8 @@ class App:
         self.port = 0  # set once the socket is bound
         self.info: dict[str, Any] = {}  # set once the session is open (``describe``)
         self.stopping = threading.Event()
+        # W04 item 7: a stop per running request, asked between a composite's steps.
+        self.stops: dict[str, threading.Event] = {}
         self.heard_model: str | None = None  # the picker's choice for spoken requests
         self.pairing = remote.Pairing()  # the phones paired in this run (api/remote.py)
         self._run = run  # run_in_session; replaced in the tests
@@ -190,6 +193,15 @@ class App:
             return 403, {"error": "that address was used already or belongs to another run: "
                          "press Enter in the vesper ui terminal for a new one"}  # fmt: skip
         return 200, {"token": token}
+
+    def stop_request(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """Stop a running request before its next step (a plan, a composite): never in the
+        middle of a change to the person's files. Safe from the phone too: it only stops."""
+        stop = self.stops.get(str(body.get("rid") or ""))
+        if stop is None:
+            return 404, {"error": "that request is not running"}
+        stop.set()
+        return 200, {"stopping": True}
 
     def state(self, *, phone: bool = False) -> dict[str, Any]:
         """What the page shows before anything is asked. ``talk``: the phone may use its
@@ -362,17 +374,30 @@ class App:
                 on_text(piece)
 
         answerer = model_answerer(session, shown)
+        from vesper.cli.request import describe_progress
+
+        stop = self.stops.setdefault(request_id, threading.Event())
+
+        def progressed(event: Any) -> None:  # the terminal's own line, and its parts
+            self.hub.publish({"type": "progress", "rid": request_id, "step": event.step_id,
+                              "capability": event.capability, "number": event.number,
+                              "of": event.of, "state": event.state,
+                              "line": describe_progress(event)})  # fmt: skip
+
         try:
             outcome = run(
                 session, text, confirm=PageConfirm(self.hub, request_id, heard=heard),
                 disambiguator=PageChooser(self.hub, request_id), answerer=answerer,
-                entry_point=entry_point, **options, **({"heard": cut} if cut else {}),
+                entry_point=entry_point, progress=progressed, should_stop=stop.is_set,
+                **options, **({"heard": cut} if cut else {}),
             )  # fmt: skip
         except Exception as error:  # noqa: BLE001 - said on the page; the thread lives on
+            self.stops.pop(request_id, None)
             self.hub.publish({"type": "result", "rid": request_id, "status": "error",
                               "kind": "failed",
                               "headline": f"error: {type(error).__name__}: {error}"})  # fmt: skip
             return None
+        self.stops.pop(request_id, None)
         self.hub.publish({"type": "result", "rid": request_id, **present(outcome, heard=heard),
                           "undoable": undoable(session, outcome)})  # fmt: skip
         return outcome
@@ -552,6 +577,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                      "/api/rate": views.rate,
                      "/api/undo": lambda b: views.undo(b, entry_point=entry),
                      "/api/jobs/cancel": views.cancel_job,
+                     "/api/request/stop": app.stop_request,
                      "/api/ask": lambda b: views.ask(b, entry_point=entry),
                      "/api/compare": lambda b: views.compare(b, entry_point=entry),
                      "/api/triggers/pause": views.pause_triggers,
