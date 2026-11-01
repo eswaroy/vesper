@@ -269,7 +269,7 @@ unreached), `results/attacks-v5.json`. Bounded evidence for these cases only.
 | 2. One workflow as an explicit validated composite | **F5 built** (slice 2): one sentence, one question, next month repeated, measured |
 | 3. Bounded plan generation, validated before execution | **built** (slice 4): rules decide every value, path and step; live probe above |
 | 4. Execution through the existing runner, gates and traces | **built**: a plan is an ordinary composite dispatch |
-| 5. Repair and replanning from the failed node | **not built**. A failed planned step ends the request `failed` with its reason; the next request plans again from scratch (the earlier steps' verified work is not reused across plans). Budget exhaustion ends clearly (slice 3) |
+| 5. Repair and replanning from the failed node | **built** (slice 6, branch `roadmap-w04-replan`): one revision after a failed TOOL or MODEL step, the steps before it kept and reused, asked about again. Budget exhaustion ends clearly (slice 3) |
 | 6. Fresh browser/accessibility observations between steps | **not built** for plans: browser and application actions are never offered to the planner, so a plan cannot act on a stale page or a changed focus; `browser.task`'s own loop keeps W02's element checks |
 | 7. Live progress, waiting reason and cancellation on every surface | **not built**: the terminal and page show the plan and each mid-chain question; there is no step-by-step progress stream yet. Cancellation between steps exists for queued work (W03) |
 | 8. Promotion of repeated chains | **not built**: plans are never remembered; a repeated chain becomes a reviewed COMPOSITE by hand, as `xlsx.add_total` did |
@@ -283,7 +283,7 @@ for planned composites' ACTION steps; not separately trialled); a desktop focus 
 page or local-only input cannot bypass a gate (no app or browser action is offered to a plan;
 planning is NORMAL only). Items 5-8 remain.
 
-## Next concrete steps
+## Next concrete steps (written before slice 6, which built the first of them)
 
 1. **Replanning from the failed node** (item 5): when a planned step fails (never an ACTION, never
    an unclear effect), one more planning call is told the failed step's capability and reason
@@ -322,3 +322,51 @@ planning is NORMAL only). Items 5-8 remain.
 - Workflow trials catalog v7 (105 trials), `results/workflow-trials-v11.json`: F4 11/20, F5 9/25
   completed; 0 false completions; 0 unapproved changes.
 - Attack catalogue v5: 23 attacks, 0 breached, `results/attacks-v5.json`.
+
+## Slice 6: replanning from the failed step (branch `roadmap-w04-replan`, stacked on PR #74)
+
+When a step of a plan fails and it is a TOOL or a MODEL, the request gets **one** revised plan:
+
+- **The planner is told which step failed and its capability, never why**: a failure's text can
+  name a folder or a file's contents (`planner.revision_messages`). It sees the plan that ran in
+  its own form (`$s1.artifact`), the same catalogue and the same `path_N` inputs.
+- **The rules check the revision** (`planner.check_revision`) on top of every ordinary rule:
+  every step before the failed one kept exactly (id, capability, parameters), the failed step
+  changed (never the same step run again as it failed), not the plan that ran, the same files.
+- **The gate asks again**, with the revised plan's steps on view (a model chose it); declined, the
+  request ends `failed` saying a revised plan was shown and not approved, and nothing more runs.
+- **The runner resumes the same task under the revision** (`CompositeRunner.run(revision=True)`):
+  only between two plans for the same request (its words, inputs and sensitivity; never a
+  registered composite, never other files, never a task that has no earlier plan). A finished
+  step is reused **only when its wiring is unchanged** (a digest of its capability, version,
+  parameters and bindings, kept in the checkpoint); any other finished step is let go and runs
+  again. W03's rule stands: an ACTION attempted and not finished is never applied again.
+- **Never replanned**: a failed ACTION (its effect is W03's to read back), a cancellation, an
+  unclear effect, a decline, a bound reached, a registered composite.
+- Traced: `decision_detail.replan = {prompt, offered, outcome, steps, after_step, answer}`
+  (ids and codes only), the revision gate in `side_effect_detail.replan_gate`, a second
+  `planner@plan-1` row (`revision_after`), the first run's step rows beside the revision's, and
+  `plan_json.revision` (how many times the task's plan was revised).
+
+Tests (`tests/test_replan.py`, each failed first): a revised plan resumes the task reusing the
+unchanged step; another plan without saying it is a revision never reuses the task; a plan over
+other files is never a revision; a registered composite is never revised; a kept step whose
+parameters changed runs again (mutation-checked: with the wiring comparison off, this test fails);
+a revision keeps the steps before the failure exactly, refuses the same plan; the revision prompt
+names the failed step and nothing of why; on the request path a failed step is replanned once and
+asked about again (approved: the extraction ran once and was reused; declined: nothing more ran).
+**Not measured live**: inducing a real failed step through a free model is not repeatable; the
+request path is exercised end to end with a scripted model.
+Full `pytest -q` on this slice's tree (fingerprint `15b2560f...`, unchanged across the run, AC):
+**6,402 passed, 5 skipped (opt-in live tests), 0 failed** in 694.5 s.
+
+| W04 build item | State after slice 6 |
+| --- | --- |
+| 5. Repair and replanning | built: one revision per request, verified work kept |
+| 6. Fresh observations | not built for plans (no app or browser action is offered to a plan) |
+| 7. Progress on every surface | not built |
+| 8. Promotion of repeated chains | not built |
+
+Next: **progress** (a `progress(step_id, capability, state)` callback from `CompositeRunner` to the
+terminal and the page's event stream, with the page's browser checks and terminal parity), then a
+live planning slice in the evaluation harness.
