@@ -125,6 +125,8 @@ def present(outcome: Any, *, heard: str | None = None) -> dict[str, Any]:
             "kind": "question", "headline": f"{spec.id} is ready, but {outcome.question}.",
             "detail": "Nothing was run.",
         }  # fmt: skip
+    if outcome.status == "cancelled":  # stopped between its steps, as the person asked (W04)
+        return view | {"kind": "cancelled", "headline": f"Stopped as you asked: {outcome.reason}"}
     if outcome.status == "blocked":
         sends = list(outcome.gate.sends) if outcome.gate is not None else []
         return view | {

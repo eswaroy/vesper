@@ -16,6 +16,7 @@ Steps run one at a time in dependency order. Parallel branches wait for a real
 composite that needs them; the plan format already allows it.
 """
 
+import contextlib
 import json
 import math
 import re
@@ -64,6 +65,21 @@ class CompositeStatus(StrEnum):
     CANCELLED = "cancelled"  # stopped between/inside steps; verified progress is resumable
     WAITING = "waiting"  # a remote effect is unclear; owner must inspect before resume
     EXHAUSTED = "exhausted"  # a task bound was reached between steps; nothing more ran (W04)
+
+
+@dataclass(frozen=True, slots=True)
+class Progress:
+    """One confirmed fact about a task's step, as it happens (W04 item 7): never a guess.
+
+    ``state``: "running" (started), "done" (finished and its checks passed), "reused" (done in an
+    earlier run, kept), "waiting" (asking the owner before it changes anything, or an effect to
+    settle), "failed", or "stopped" (a stop, a bound or a no ended the task before it ran)."""
+
+    step_id: str
+    capability: str
+    number: int  # 1-based place in the run order
+    of: int  # steps in the plan
+    state: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -428,6 +444,7 @@ class CompositeRunner:
         request_text: str = "",
         task: TaskContract | None = None,
         revision: bool = False,
+        progress: Any = None,
     ) -> CompositeRun:
         """Run ``composite``. An ACTION step needs ``journal`` and ``trace_id`` (every change
         journalled under the request) and ``confirm_step(spec, params, action_plan) -> bool``,
@@ -435,7 +452,8 @@ class CompositeRunner:
         ``entry_point`` goes on an ACTION step's operation row (W03). ``revision``: this
         plan revises the task's earlier plan after a failed step (W04, ``core/planner.py``):
         the same request, words and inputs, both plans made for it; a finished step is reused
-        only when its wiring is unchanged."""
+        only when its wiring is unchanged. ``progress(Progress)`` hears each step's confirmed
+        state as it happens (W04 item 7); a listener that raises is ignored."""
         started = self.clock()
         sensitivity = Sensitivity(sensitivity)
         task_id = task_id or uuid.uuid4().hex
@@ -541,12 +559,23 @@ class CompositeRunner:
         ledger["spent"] = float(workspace.metadata.get("spent_usd") or 0.0)
         ledger["revision"] = int(workspace.metadata.get("revisions") or 0)
         runs: list[StepRun] = []
-        for planned in plan.steps:
+        for number, planned in enumerate(plan.steps, start=1):
             step = planned.step
+
+            def say(state: str, planned: PlannedStep = planned, number: int = number) -> None:
+                if progress is None:
+                    return
+                # A listener that raises (a page gone away) never stops the task's work.
+                with contextlib.suppress(Exception):
+                    progress(Progress(planned.step.id, planned.spec.id, number, len(plan.steps),
+                                      state))  # fmt: skip
+
             if step.id in workspace.completed:
                 runs.append(StepRun(step.id, planned.spec.id, reused=True))
+                say("reused")
                 continue
             if should_stop is not None and should_stop():
+                say("stopped")
                 workspace.step_states[step.id] = "waiting"
                 workspace.checkpoint()
                 complete = ", ".join(workspace.completed) or "none"
@@ -573,6 +602,7 @@ class CompositeRunner:
                     f"estimated at USD {price:.4f}; start a new task to go on"
                 )
             if exhausted:
+                say("stopped")
                 workspace.step_states[step.id] = "waiting"
                 workspace.checkpoint()
                 complete = ", ".join(workspace.completed) or "none"
@@ -586,6 +616,7 @@ class CompositeRunner:
             try:
                 resolved = workspace.resolve(step.params, planned.spec.input_schema)
             except WorkspaceError as error:
+                say("failed")
                 return finish(
                     CompositeStatus.FAILED,
                     f"step {step.id} ({planned.spec.id}) could not read its inputs: {error}",
@@ -604,6 +635,7 @@ class CompositeRunner:
                     )  # fmt: skip
                 action_plan = executor.plan_action(planned.spec, resolved)
                 if not action_plan.planned:
+                    say("failed")
                     workspace.step_states[step.id] = "failed"
                     workspace.checkpoint()
                     return finish(
@@ -614,10 +646,12 @@ class CompositeRunner:
                     )  # fmt: skip
                 workspace.step_states[step.id] = "waiting"
                 workspace.checkpoint()
+                say("waiting")
                 asked_at = self.clock()
                 approved = confirm_step(planned.spec, resolved, action_plan)
                 ledger["waited"] += self.clock() - asked_at  # the owner's time, not the task's
                 if not approved:
+                    say("stopped")
                     workspace.checkpoint()
                     return finish(
                         CompositeStatus.DECLINED,
@@ -628,11 +662,13 @@ class CompositeRunner:
                 workspace.step_states[step.id] = "approved"
                 workspace.metadata.setdefault("attempted_actions", []).append(step.id)
                 workspace.checkpoint()
+                say("running")
                 execution = executor.execute(
                     planned.spec, resolved, journal=journal, trace_id=trace_id,
                     plan=action_plan.plan, entry_point=entry_point, should_stop=should_stop,
                 )  # fmt: skip
             else:
+                say("running")
                 execution = executor.execute(
                     planned.spec,
                     resolved,
@@ -649,6 +685,7 @@ class CompositeRunner:
             ledger["step_runs"] += 1
             workspace.metadata["spent_usd"] = ledger["spent"]
             if str(execution.status) == "cancelled":
+                say("stopped")
                 workspace.step_states[step.id] = "waiting"
                 workspace.checkpoint()
                 complete = ", ".join(workspace.completed) or "none"
@@ -661,6 +698,7 @@ class CompositeRunner:
                     **common,
                 )
             if str(execution.status) == "effect_unclear":
+                say("waiting")
                 workspace.step_states[step.id] = "waiting"
                 workspace.checkpoint()
                 return finish(
@@ -671,6 +709,7 @@ class CompositeRunner:
                     **common,
                 )
             if not execution.succeeded:
+                say("failed")
                 workspace.step_states[step.id] = "failed"
                 workspace.checkpoint()
                 return finish(
@@ -698,6 +737,7 @@ class CompositeRunner:
                         sensitivity=derived,
                     )
             except WorkspaceError as error:
+                say("failed")
                 workspace.discard_step(step.id)  # never keep half of a step's outputs
                 workspace.checkpoint()
                 return finish(
@@ -709,6 +749,7 @@ class CompositeRunner:
             workspace.completed.append(step.id)
             workspace.step_states[step.id] = "completed"
             workspace.checkpoint()
+            say("done")
 
         result = {
             name: workspace.artifacts[name].value
