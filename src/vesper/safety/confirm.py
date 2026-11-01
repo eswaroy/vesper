@@ -213,6 +213,13 @@ class GateDecision:
     # The way back, as a code (W02's receipt): JOURNAL, APPLICATION, IRREVERSIBLE, VESPER_STORE,
     # RUN_FOLDER or NOTHING; decided with ``undo`` in one branch.
     reversal: str = "none"
+    # A COMPOSITE's ACTION steps, each asked about mid-chain with its exact changes (W04): the
+    # plan says the write is asked about, never that it "would run without asking".
+    asks_later: tuple[str, ...] = ()
+
+    @property
+    def headline(self) -> str:
+        return headline(self)
 
     def as_trace_detail(self, answer: str) -> dict[str, Any]:
         return {
@@ -224,6 +231,16 @@ class GateDecision:
             "reversal": self.reversal,
             "undo": self.undo,
         }
+
+
+def headline(gate: Any) -> str:
+    """The plan's first line, in the person's words: the terminal's and the page's alike."""
+    if gate.reasons:
+        return f"{gate.capability} asks first, because:"
+    later = tuple(getattr(gate, "asks_later", ()) or ())
+    if later:
+        return f"{gate.capability} asks before {' and '.join(later)} changes anything."
+    return f"{gate.capability} would run without asking."
 
 
 def decide(
@@ -463,6 +480,7 @@ def decide(
         cost=_cost(spec, battery),
         chosen_by="model" if chosen_by_model else "pasted" if chosen_from_paste else "rules",
         reversal=reversal,
+        asks_later=tuple(step_actions),
     )
 
 
