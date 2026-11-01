@@ -1076,3 +1076,24 @@ W03 handover before handoff.
 The next development package is W04, starting with its task contract before a selected explicit
 workflow composite, then bounded dynamic planning. The owner's W00 live checks and W02's
 documented remaining acceptance items remain open; W03 does not silently close those.
+
+## W04 started: task-contract prerequisite (2026-10-31)
+
+W03 is pushed and open as [PR #73](https://github.com/eswaroy/vesper/pull/73). Development moved
+to `roadmap-w04-task-contract`. The first slice adds a typed intent/goal/input/output/checks/
+sensitivity/authority/bounds/questions contract to the existing composite runner and protected
+workspace. Trace summaries are content-free; incompatible intent/static wiring cannot silently
+reuse a checkpoint. Full details, migration behavior, tests and the remaining implementation
+order are in [bounded-delegation.md](bounded-delegation.md). W04 remains in progress.
+
+## W04 continued (2026-10-31 to 11-01, Claude Code, Opus 5.5)
+
+On `roadmap-w04-task-contract`, uncommitted: the bounds decision for Codex's contract (a ceiling,
+not intent; the stricter of saved and asked on resume), F5 as one request (`xlsx.add_total`,
+`xlsx.locate_total`, `core/totalwords.py`; golden v65), the task's actual bounds
+(`CompositeStatus.EXHAUSTED`), a bounded plan (`core/planner.py`, prompt `plan-1`), honest
+verdicts for a request in parts (`goalwords.parts_not_done`), trial catalog v7 (105 trials) and
+attack catalogue v5. Found live and fixed: two-part requests dispatched to their first part's
+capability and judged completed (6 of 8 in the first probe). Every number, test and limit is in
+[bounded-delegation.md](bounded-delegation.md), "Where W04 stands". Next: replanning from the
+failed node, then progress on every surface.

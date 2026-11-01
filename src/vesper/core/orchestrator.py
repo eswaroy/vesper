@@ -345,6 +345,27 @@ def _extraction_records(parent: TraceRecord, model_read: Any) -> list[TraceRecor
     )  # fmt: skip
 
 
+def _does_one_part(text: str, spec: Any, registry: Any) -> bool:
+    """A request in parts that ``spec`` does only some of, by rule (W04, goalwords)."""
+    from vesper.core import goalwords
+
+    if spec is None or _is_planned(spec):
+        return False
+    return bool(goalwords.parts_not_done(text, spec, registry))
+
+
+def _is_planned(spec: Any) -> bool:
+    from vesper.core.planner import is_planned
+
+    return is_planned(spec)
+
+
+def _never_queued(spec: Any) -> str | None:
+    from vesper.core.planner import NEVER_QUEUED
+
+    return NEVER_QUEUED if _is_planned(spec) else None
+
+
 def model_call_records(
     parent: Any, *, executed: str, call: Any, duration_ms: float, params: dict[str, Any]
 ) -> list[TraceRecord]:
@@ -582,6 +603,10 @@ def _attempt_records(parent: TraceRecord, cascade: CascadeResult | None) -> list
 # Stages 1 intake, 3 triage (side effects), 4 sensitivity, 5 session, 6 resolution,
 # 9 parameters, 13 execution (the executor verifies inside stage 13) and 17 trace.
 
+# An execution that stopped for the owner to decide, never a failure: an effect that is unclear
+# (W03), a composite waiting on a question, or a task bound reached between its steps (W04).
+_OWNER_DECIDES = frozenset({"effect_unclear", "waiting", "exhausted"})
+
 RequestStatus = Literal[
     "executed",  # ran and verified
     "failed",  # ran and did not verify, or could not run
@@ -789,6 +814,46 @@ def _decided_from_the_log(text: str, resolution: Any) -> Understood | None:
     }
     route = RouteDecision(Route.MODEL, "read by a rule: chat")
     return Understood(resolution, route, detail, {}, reply, answered=True, calls=[])
+
+
+def _planned(
+    text: str, vector: Any, resolution: Any, words: Any, *, registry: Any, runtime: Any,
+    executor: Any, offline: bool, sensitivity: Any, cwd: Any, embedder: Any = None,
+) -> Understood | None:  # fmt: skip
+    """W04: a bounded plan for words that ask for several things no one capability does, as
+    stage 7's first reading (``core/planner.py``). The plan is a proposal: every step, value and
+    path is checked by rule before it may run, and it is dispatched as a capability a model's
+    reading chose, so the gate shows it and asks first. None when nothing usable came back: the
+    interpreter then reads the request exactly as before."""
+    from vesper.core import planner
+    from vesper.core.parameters import _paths_in, courteous
+    from vesper.core.resolver import Resolution, Verdict
+
+    named = _paths_in(courteous(text), Path(cwd) if cwd else Path.cwd())
+    if named.rejected:
+        return None  # a path the words name that is not there: the usual question, not a plan
+    present = getattr(executor, "secrets_present", None)
+    specs = planner.offered(registry, vector, sensitivity=sensitivity, offline=offline,
+                            secrets_present=present, embedder=embedder)  # fmt: skip
+    if len(specs) < 2:
+        return None
+    proposal = planner.propose(runtime, text, specs, tuple(named.found), registry)
+    calls: list[tuple[str, Any, float, dict[str, Any]]] = []
+    if proposal.call is not None:
+        calls.append((f"planner@{planner.PROMPT_VERSION}", proposal.call, proposal.duration_ms,
+                      {"offered": proposal.offered, "outcome": proposal.outcome}))  # fmt: skip
+    detail = {"plan": proposal.as_trace_detail() | {"rules_verdict": str(resolution.verdict)}}
+    if proposal.planned is None:
+        return Understood(resolution, decide_route(resolution, words), detail, {}, calls=calls)
+    spec = proposal.planned.spec
+    chosen = Resolution(
+        Verdict.DISPATCH, ResolutionPath.MODEL,
+        f"a plan of {len(spec.steps)} steps, proposed by a model ({planner.PROMPT_VERSION}) and "
+        f"checked by rule; the rules alone: {resolution.reason}",
+        capability=spec, candidates=resolution.candidates,
+    )  # fmt: skip
+    return Understood(chosen, decide_route(chosen, words), detail,
+                      dict(proposal.planned.params), calls=calls)  # fmt: skip
 
 
 def _understand(
@@ -1250,6 +1315,7 @@ def run_request(
     follow_up = route.reason == FOLLOW_UP_REASON
     # Stage 7: the rules did not dispatch, so a model reads the request (core/interpreter.py).
     understood: Understood | None = None
+    plan_note: Understood | None = None  # W04: a plan refused, when no reading followed it
     # "What did we decide about X" (feature 7, 2026-10-17): the decision log answers it by rule
     # when it holds a decision about X, before any model reads the request; otherwise the
     # request goes on exactly as before (the interpreter, the owner's files). The words first:
@@ -1301,11 +1367,35 @@ def run_request(
         and _worth_reading(route, resolution, entry_point)
     ):
         stage = time.perf_counter()
-        understood = _understand(
-            text, resolution, route, words, registry=registry,
-            runtime=_model_runtime(answerer, gate, store), app_reader=app_reader,
-            screen_reader=screen_reader,
-        )  # fmt: skip
+        from vesper.core import planner
+
+        runtime = _model_runtime(answerer, gate, store)
+        planned: Understood | None = None
+        if (
+            sensitivity.level is Sensitivity.NORMAL
+            and not provenance.split(text, pasted)[1]
+            and planner.wants_a_plan(text)
+        ):
+            # W04: a bounded plan across capabilities, hosted rungs only (a local reading never
+            # dispatches); nothing usable, and the interpreter reads the request as before.
+            # Never from pasted material (W02): it may carry another person's instructions.
+            planned = _planned(
+                text, vector, resolution, words, registry=registry, runtime=runtime,
+                executor=executor, offline=bool(offline), sensitivity=sensitivity.level, cwd=cwd,
+                embedder=embedder,
+            )  # fmt: skip
+        if planned is not None and planned.resolution.verdict is Verdict.DISPATCH:
+            understood = planned
+        else:
+            understood = _understand(
+                text, resolution, route, words, registry=registry, runtime=runtime,
+                app_reader=app_reader, screen_reader=screen_reader,
+            )  # fmt: skip
+            if planned is not None and understood is not None:
+                understood.detail |= planned.detail  # the plan refused, said as well
+                understood.calls = [*planned.calls, *(understood.calls or [])]
+            elif planned is not None:
+                plan_note = planned  # no reading: the rules' verdict stands, the plan is said
         record.add_stage_latency("7_understanding", (time.perf_counter() - stage) * 1000)
         if understood is not None:
             resolution, route = understood.resolution, understood.route
@@ -1328,6 +1418,37 @@ def run_request(
             Verdict.UNAVAILABLE: "unavailable",
             Verdict.MULTI_STEP: "no_capability",
         }.get(resolution.verdict, "executed")
+    elif (
+        understand
+        and answerer is not None
+        and not offline
+        and not dry_run
+        and preset is None
+        and repeat is None
+        and not asks_the_past
+        and not follow_up
+        and sensitivity.level is Sensitivity.NORMAL
+        and resolution.verdict is Verdict.DISPATCH
+        and not provenance.split(text, pasted)[1]
+        and _does_one_part(text, resolution.capability, registry)
+    ):
+        # W04 (found live 2026-10-31): the rules dispatched the capability of one part of a
+        # request in parts. A plan for the whole is asked for first; with none usable the
+        # dispatch stands, and the goal verdict names the part not done.
+        stage = time.perf_counter()
+        planned = _planned(
+            text, vector, resolution, words, registry=registry,
+            runtime=_model_runtime(answerer, gate, store), executor=executor,
+            offline=bool(offline), sensitivity=sensitivity.level, cwd=cwd, embedder=embedder,
+        )  # fmt: skip
+        if planned is not None and planned.resolution.verdict is Verdict.DISPATCH:
+            understood = planned
+            resolution, route = understood.resolution, understood.route
+            for name, value in resolution.as_trace_fields().items():
+                setattr(record, name, value)
+        elif planned is not None:
+            plan_note = planned
+        record.add_stage_latency("7_understanding", (time.perf_counter() - stage) * 1000)
     if (
         deferred_choice
         and not asked_to_pick
@@ -1404,6 +1525,8 @@ def run_request(
         }  # fmt: skip
     if understood is not None:
         record.decision_detail |= understood.detail
+    if plan_note is not None:
+        record.decision_detail |= plan_note.detail
     model_answer: ModelAnswer | None = None
     egress_gate = gate  # `gate` is the confirmation decision from here on
     extraction = execution = gate = None
@@ -1449,6 +1572,11 @@ def run_request(
         if isinstance(repeat, session_rules.Repeat):
             extraction = Extraction(
                 params=dict(repeat.params), notes=tuple(b.describe() for b in references)
+            )
+        elif understood is not None and _is_planned(spec):
+            extraction = Extraction(
+                params=dict(understood.params),
+                notes=tuple(f"{name}: a file your request named" for name in understood.params),
             )
         elif preset is not None:
             missing = tuple(n for n in spec.required_params if n not in preset.params)
@@ -1633,9 +1761,8 @@ def run_request(
                 job_refusal = (
                     "no job queue here"
                     if jobs is None or not runs_as_job(spec)
-                    else queueable(
-                        spec, sensitivity.level, action_plan.plan if action_plan else None
-                    )
+                    else _never_queued(spec)
+                    or queueable(spec, sensitivity.level, action_plan.plan if action_plan else None)
                     or ("an ACTION step asks mid-chain" if _action_steps(spec, registry) else None)
                 )
                 if action_plan is not None and job_refusal is not None:
@@ -1697,6 +1824,7 @@ def run_request(
                         confirm_step=confirm_step, entry_point=entry_point,
                         checkpoint_key=(writer.protection_key()
                                         if sensitivity.level is not Sensitivity.NORMAL else None),
+                        request_text=text,
                     )  # fmt: skip
                     if step_gates:
                         side_effect_extra["step_gates"] = step_gates
@@ -1713,7 +1841,7 @@ def run_request(
                 for name, value in (execution.as_trace_fields() if execution else {}).items():
                     setattr(record, name, value)
                 if execution is not None:
-                    if str(execution.status) in ("effect_unclear", "waiting"):
+                    if str(execution.status) in _OWNER_DECIDES:
                         status = "needs_input"
                         question = reason = execution.reason
                         record.error = None
@@ -1922,7 +2050,9 @@ def run_request(
         writer.submit(row)
     for row in extra_rows:
         writer.submit(row)
-    for executed, call, duration_ms, params in understood.calls if understood else ():
+    helper_calls = [*(understood.calls or [] if understood else []),
+                    *(plan_note.calls if plan_note else [])]  # fmt: skip
+    for executed, call, duration_ms, params in helper_calls:
         for row in model_call_records(record, executed=executed, call=call,
                                       duration_ms=duration_ms, params=params):  # fmt: skip
             writer.submit(row)
@@ -2409,6 +2539,7 @@ def run_capability(
     task_id: str | None = None,
     entry_point: str | None = None,
     checkpoint_key: Any = None,
+    request_text: str = "",
 ) -> Any:
     """Stage 13 for a TOOL, MODEL or COMPOSITE: the request path and a job worker share it.
 
@@ -2433,6 +2564,7 @@ def run_capability(
             sensitivity=sensitivity or Sensitivity.NORMAL,
             journal=journal, trace_id=trace_id, confirm_step=confirm_step,
             entry_point=entry_point, should_stop=should_stop,
+            request_text=request_text,
         )  # fmt: skip
     if spec.capability_class is CapabilityClass.MODEL:
         return _replace(executor, models=models).execute(spec, params, **extra)
@@ -2565,6 +2697,7 @@ def run_job(
                 should_stop=should_stop, task_id=record.id,
                 checkpoint_key=(writer.protection_key()
                                 if record.sensitivity != str(Sensitivity.NORMAL) else None),
+                request_text=record.raw_text or "",
             )  # fmt: skip
         record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
         for name, value in execution.as_trace_fields().items():
@@ -2572,7 +2705,7 @@ def run_job(
         if str(execution.status) == "cancelled":
             status, reason = "cancelled", "stopped on request (vesper jobs cancel)"
             record.error = None  # a designed outcome, not a failure (migration 4)
-        elif str(execution.status) in ("effect_unclear", "waiting"):
+        elif str(execution.status) in _OWNER_DECIDES:
             status, reason = "needs_input", execution.reason
             record.error = None
         else:

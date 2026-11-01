@@ -115,12 +115,11 @@ def print_gate(gate: Any, file: Any = None, limit: int | None = None) -> None:
     passes none and shows every one.
     """
     out = file or sys.stdout
-    if gate.reasons:
-        print(f"{gate.capability} asks first, because:", file=out)
-        for reason in gate.reasons:
-            print(f"  - {reason}", file=out)
-    else:
-        print(f"{gate.capability} would run without asking.", file=out)
+    from vesper.safety.confirm import headline  # here: the parser stays light (startup test)
+
+    print(headline(gate), file=out)
+    for reason in gate.reasons:
+        print(f"  - {reason}", file=out)
     # When everything happens inside one folder the person named, say the folder once and
     # write each change relative to it: exactly the same files, and readable.
     base = _common_folder(gate)

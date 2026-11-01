@@ -206,6 +206,10 @@ def named_in_request(
         return _app_object_key(text) is not None
     if source == "fact_in_request":  # memory.remember: "remember that" and something after it
         return FACT.match(text) is not None
+    if source == "total_column_in_request":  # xlsx.add_total: a total of a column asked for
+        from vesper.core.totalwords import asked
+
+        return asked(text) is not None
     if source == "reminder_in_request":  # reminders.create: "remind me to ...", "add a task: ..."
         from vesper.memory.reminders import asked
 
@@ -346,6 +350,14 @@ def _value_for(
 
     if source == "sheet_in_request":
         return _sheet_name(name, text)
+
+    if source == "total_column_in_request":  # "" when no column is named: the step then
+        from vesper.core.totalwords import asked  # needs the sheet's only column of numbers
+
+        found = asked(text)
+        if found is None or not found.column:
+            return None, "", ""  # the spec's default
+        return found.column, f"{name}: {found.column!r}", ""
 
     if source == "value_in_request":
         return _cell_value(name, text)

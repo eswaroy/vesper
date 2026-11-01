@@ -17,11 +17,12 @@ composite that needs them; the plan format already allows it.
 """
 
 import json
+import math
 import re
 import time
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -31,6 +32,7 @@ from vesper.capabilities.spec import CapabilityClass, CapabilitySpec, Status, St
 from vesper.core.enums import Sensitivity, SideEffectLevel, Tier
 from vesper.core.executor import Execution, Executor, ParameterError, validate_params
 from vesper.core.paths import data_dir
+from vesper.core.task_contract import TaskContract, TaskContractError, for_composite
 from vesper.core.workspace import (
     CHECKPOINT_FILE,
     ArtifactType,
@@ -61,6 +63,7 @@ class CompositeStatus(StrEnum):
     DECLINED = "declined"  # an ACTION step was shown and the person said no; resumable
     CANCELLED = "cancelled"  # stopped between/inside steps; verified progress is resumable
     WAITING = "waiting"  # a remote effect is unclear; owner must inspect before resume
+    EXHAUSTED = "exhausted"  # a task bound was reached between steps; nothing more ran (W04)
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +107,12 @@ class CompositeRun:
     task_directory: Path | None = None
     duration_ms: float = 0.0
     checkpoint_protected: bool = False
+    task_contract: TaskContract | None = field(default=None, repr=False)
+    # W04's actual accounting: money spent on the task over all its runs, this run's compute
+    # time (the owner's wait at a question left out), and the steps executed in this run.
+    spent_usd: float = 0.0
+    run_ms: float = 0.0
+    step_runs: int = 0
 
     @property
     def succeeded(self) -> bool:
@@ -120,6 +129,14 @@ class CompositeRun:
                 "task_id": self.task_id,
                 "status": str(self.status),
                 "checkpoint_protected": self.checkpoint_protected,
+                "task_contract": self.task_contract.as_trace_detail()
+                if self.task_contract
+                else None,
+                "budget": {
+                    "spent_usd": round(self.spent_usd, 6),
+                    "run_ms": int(self.run_ms),
+                    "step_runs": self.step_runs,
+                },
                 "aggregate_side_effects": (
                     str(self.aggregate_side_effects) if self.aggregate_side_effects else None
                 ),
@@ -392,6 +409,7 @@ class CompositeRunner:
     registry: Registry
     tasks_root: Path | None = None  # default: data/tasks
     checkpoint_key: Any = None  # trace-store key; required for HIGH/CRITICAL persisted state
+    clock: Any = time.perf_counter  # seconds; a test's clock, so the time bound needs no sleep
 
     def run(
         self,
@@ -405,24 +423,37 @@ class CompositeRunner:
         confirm_step: Any = None,
         entry_point: str | None = None,
         should_stop: Any = None,
+        request_text: str = "",
+        task: TaskContract | None = None,
     ) -> CompositeRun:
         """Run ``composite``. An ACTION step needs ``journal`` and ``trace_id`` (every change
         journalled under the request) and ``confirm_step(spec, params, action_plan) -> bool``,
         which shows the exact changes and asks; without an answer of yes nothing is changed.
         ``entry_point`` goes on an ACTION step's operation row (W03)."""
-        started = time.perf_counter()
+        started = self.clock()
         sensitivity = Sensitivity(sensitivity)
         task_id = task_id or uuid.uuid4().hex
+        # Money spent on this task in every run so far (read from its checkpoint), seconds this
+        # run spent waiting for the owner at a question, and steps executed in this run.
+        ledger = {"spent": 0.0, "waited": 0.0, "step_runs": 0}
+
+        def working_s() -> float:
+            return self.clock() - started - ledger["waited"]
 
         def finish(status: CompositeStatus, reason: str, **extra: Any) -> CompositeRun:
+            now = self.clock()
             return CompositeRun(
                 capability_id=composite.id,
                 capability_version=composite.version,
                 task_id=task_id,
                 status=status,
                 reason=reason,
-                duration_ms=(time.perf_counter() - started) * 1000,
+                duration_ms=(now - started) * 1000,
                 checkpoint_protected=sensitivity is not Sensitivity.NORMAL,
+                task_contract=task,
+                spent_usd=ledger["spent"],
+                run_ms=(now - started - ledger["waited"]) * 1000,
+                step_runs=int(ledger["step_runs"]),
                 **extra,
             )
 
@@ -447,6 +478,36 @@ class CompositeRunner:
                 aggregate_side_effects=plan.aggregate_side_effects,
             )
 
+        expected_task = for_composite(
+            composite,
+            tuple(p.spec for p in plan.steps),
+            input_names=tuple(inputs),
+            original_request=request_text or (task.original_request if task else ""),
+            sensitivity=sensitivity,
+            bounds=task.bounds if task else None,
+        )
+        if task is None:
+            task = expected_task
+        elif any(
+            getattr(task, name) != getattr(expected_task, name)
+            for name in (
+                "capability",
+                "original_request",
+                "selected_inputs",
+                "required_outputs",
+                "completion_checks",
+                "sensitivity",
+                "authority",
+                "plan_sha256",
+            )
+        ):
+            return finish(
+                CompositeStatus.REFUSED,
+                "task contract does not match the validated registered composite; nothing ran",
+            )
+        if beyond := _beyond_bounds(plan, task):
+            return finish(CompositeStatus.REFUSED, beyond)
+
         task_directory = (self.tasks_root or data_dir() / "tasks") / task_id
         common = {
             "inputs": inputs,
@@ -454,13 +515,23 @@ class CompositeRunner:
             "task_directory": task_directory,
         }
 
-        workspace, refusal = self._open_workspace(
-            plan, inputs, task_directory, task_id, sensitivity
+        workspace, refusal, task = self._open_workspace(
+            plan, inputs, task_directory, task_id, sensitivity, task
         )
         if workspace is None:
             return finish(CompositeStatus.REFUSED, refusal, **common)
+        if beyond := _beyond_bounds(plan, task):  # a resume's saved bounds may be stricter
+            return finish(CompositeStatus.REFUSED, beyond, **common)
+        if task.unresolved_questions or task.constraints or task.goal != expected_task.goal:
+            return finish(
+                CompositeStatus.WAITING,
+                "task contract has unresolved questions or requirements needing completion "
+                "checks; nothing ran",
+                **common,
+            )
 
         executor = replace(self.executor, runs_root=task_directory / "runs")
+        ledger["spent"] = float(workspace.metadata.get("spent_usd") or 0.0)
         runs: list[StepRun] = []
         for planned in plan.steps:
             step = planned.step
@@ -475,6 +546,32 @@ class CompositeRunner:
                     CompositeStatus.CANCELLED,
                     f"stopped after {len(workspace.completed)} of {len(plan.steps)} steps; "
                     f"completed: {complete}. Running task {task_id} again resumes here.",
+                    steps=tuple(runs),
+                    **common,
+                )
+            # The task's actual bounds, checked before each step starts (W04): never in the
+            # middle of one, so a bound reached leaves no half-made effect behind.
+            exhausted = ""
+            price = planned.spec.cost_model.money_usd
+            if working_s() > task.bounds.max_seconds:
+                exhausted = (
+                    f"the task's time bound ({task.bounds.max_seconds:g} s of work in one run) "
+                    f"was reached; running task {task_id} again continues from here"
+                )
+            elif ledger["spent"] + price > task.bounds.max_cost_usd:
+                exhausted = (
+                    f"the task's cost bound (USD {task.bounds.max_cost_usd:.2f}) would be "
+                    f"passed: USD {ledger['spent']:.4f} is spent already and step {step.id} is "
+                    f"estimated at USD {price:.4f}; start a new task to go on"
+                )
+            if exhausted:
+                workspace.step_states[step.id] = "waiting"
+                workspace.checkpoint()
+                complete = ", ".join(workspace.completed) or "none"
+                return finish(
+                    CompositeStatus.EXHAUSTED,
+                    f"stopped after {len(workspace.completed)} of {len(plan.steps)} steps "
+                    f"(completed: {complete}): {exhausted}. Nothing else ran.",
                     steps=tuple(runs),
                     **common,
                 )
@@ -509,7 +606,10 @@ class CompositeRunner:
                     )  # fmt: skip
                 workspace.step_states[step.id] = "waiting"
                 workspace.checkpoint()
-                if not confirm_step(planned.spec, resolved, action_plan):
+                asked_at = self.clock()
+                approved = confirm_step(planned.spec, resolved, action_plan)
+                ledger["waited"] += self.clock() - asked_at  # the owner's time, not the task's
+                if not approved:
                     workspace.checkpoint()
                     return finish(
                         CompositeStatus.DECLINED,
@@ -532,6 +632,14 @@ class CompositeRunner:
                     should_stop=should_stop,
                 )
             runs.append(StepRun(step.id, planned.spec.id, reused=False, execution=execution))
+            # What the step cost, whatever its outcome (a billed call that failed still costs):
+            # a model's metered spend, else the capability's own declared price.
+            metered = (execution.model or {}).get("cost_usd")
+            ledger["spent"] += float(
+                metered if metered is not None else planned.spec.cost_model.money_usd
+            )
+            ledger["step_runs"] += 1
+            workspace.metadata["spent_usd"] = ledger["spent"]
             if str(execution.status) == "cancelled":
                 workspace.step_states[step.id] = "waiting"
                 workspace.checkpoint()
@@ -622,16 +730,23 @@ class CompositeRunner:
         task_directory: Path,
         task_id: str,
         sensitivity: Sensitivity,
-    ) -> tuple[Workspace | None, str]:
-        """A fresh workspace, or a verified resume of an earlier one."""
+        task: TaskContract,
+    ) -> tuple[Workspace | None, str, TaskContract]:
+        """A fresh workspace, or a verified resume of an earlier one, and the task in force.
+
+        On resume the task keeps the stricter of its saved bounds and the ones asked for now.
+        """
         if sensitivity is not Sensitivity.NORMAL and self.checkpoint_key is None:
-            return None, (
-                "sensitive task state needs the protected checkpoint key; nothing was written"
+            return (
+                None,
+                ("sensitive task state needs the protected checkpoint key; nothing was written"),
+                task,
             )
         if not (task_directory / CHECKPOINT_FILE).exists():
             workspace = Workspace(task_id, task_directory, key=self.checkpoint_key)
             workspace.inputs = dict(inputs)
             workspace.metadata = _resume_metadata(plan, sensitivity)
+            workspace.metadata["task_contract"] = task.as_document()
             workspace.step_states = {planned.step.id: "planned" for planned in plan.steps}
             properties = plan.composite.input_schema.get("properties", {})
             for name, value in inputs.items():
@@ -644,26 +759,59 @@ class CompositeRunner:
                     sensitivity=sensitivity,
                 )
             workspace.checkpoint()
-            return workspace, ""
+            return workspace, "", task
 
         try:
             workspace = Workspace.load(task_directory, key=self.checkpoint_key)
         except (OSError, ValueError, WorkspaceError) as error:
-            return None, f"task {task_id}'s checkpoint could not be opened safely: {error}"
+            return None, f"task {task_id}'s checkpoint could not be opened safely: {error}", task
         if workspace.task_id != task_id:
-            return None, (
-                f"task {task_id}'s checkpoint belongs to another task; start a new task instead"
+            return (
+                None,
+                (f"task {task_id}'s checkpoint belongs to another task; start a new task instead"),
+                task,
             )
         expected = _resume_metadata(plan, sensitivity)
         saved = workspace.metadata
         if saved.get("composite") != expected["composite"]:
-            return None, (f"task {task_id}'s composite version changed; start a new task instead")
+            return (
+                None,
+                (f"task {task_id}'s composite version changed; start a new task instead"),
+                task,
+            )
         if saved.get("sensitivity") != expected["sensitivity"]:
-            return None, (f"task {task_id}'s sensitivity changed; start a new task instead")
+            return None, (f"task {task_id}'s sensitivity changed; start a new task instead"), task
+        saved_task = saved.get("task_contract")
+        if saved_task is None:
+            return (
+                None,
+                (
+                    f"task {task_id}'s legacy checkpoint has no task contract; its original "
+                    "intent cannot be verified. Start a new task instead"
+                ),
+                task,
+            )
+        try:
+            original_task = TaskContract.from_document(saved_task)
+        except TaskContractError:
+            return None, f"task {task_id}'s task contract cannot be opened safely", task
+        if original_task.intent_sha256 != task.intent_sha256:
+            return (
+                None,
+                (
+                    f"task {task_id}'s task contract changed; its earlier work cannot be "
+                    "silently reused. Start a new task instead"
+                ),
+                task,
+            )
         if workspace.inputs != dict(inputs):
-            return None, (
-                f"task {task_id} was started with different inputs; resuming it would mix "
-                "two tasks' results. Start a new task instead"
+            return (
+                None,
+                (
+                    f"task {task_id} was started with different inputs; resuming it would mix "
+                    "two tasks' results. Start a new task instead"
+                ),
+                task,
             )
         attempted = set(saved.get("attempted_actions") or ())
         unsafe_action = next(
@@ -677,20 +825,28 @@ class CompositeRunner:
             None,
         )
         if unsafe_action is not None:
-            return None, (
-                f"task {task_id}'s ACTION step {unsafe_action} may already have changed "
-                "something before its completion checkpoint. Run vesper recover check and "
-                "review its effects; no ACTION is applied again by this resume. Start a new "
-                "task only after deciding what remains to do"
+            return (
+                None,
+                (
+                    f"task {task_id}'s ACTION step {unsafe_action} may already have changed "
+                    "something before its completion checkpoint. Run vesper recover check and "
+                    "review its effects; no ACTION is applied again by this resume. Start a new "
+                    "task only after deciding what remains to do"
+                ),
+                task,
             )
         stale = set(workspace.stale())
         changed_inputs = sorted(
             name for name in stale if workspace.artifacts[name].produced_by == INPUT
         )
         if changed_inputs:
-            return None, (
-                f"task {task_id}: input file(s) {', '.join(changed_inputs)} changed since the "
-                "task started, so its earlier results no longer apply. Start a new task instead"
+            return (
+                None,
+                (
+                    f"task {task_id}: input file(s) {', '.join(changed_inputs)} changed since the "
+                    "task started, so its earlier results no longer apply. Start a new task instead"
+                ),
+                task,
             )
 
         saved_steps = saved.get("steps") or {}
@@ -710,9 +866,14 @@ class CompositeRunner:
             None,
         )
         if changed_action is not None:
-            return None, (
-                f"task {task_id}'s completed ACTION step {changed_action.step.id} changed "
-                "version; its earlier effect is not run again. Start a new task after reviewing it"
+            return (
+                None,
+                (
+                    f"task {task_id}'s completed ACTION step {changed_action.step.id} changed "
+                    "version; its earlier effect is not run again. Start a new task after "
+                    "reviewing it"
+                ),
+                task,
             )
 
         # A step whose version/output changed or vanished runs again, and so does everything
@@ -734,17 +895,36 @@ class CompositeRunner:
                 planned.spec.capability_class is CapabilityClass.ACTION
                 and step_id in workspace.completed
             ):
-                return None, (
-                    f"task {task_id}'s completed ACTION step {step_id} depends on invalidated "
-                    "work; review its earlier effect before starting a new task. It is not "
-                    "applied again"
+                return (
+                    None,
+                    (
+                        f"task {task_id}'s completed ACTION step {step_id} depends on invalidated "
+                        "work; review its earlier effect before starting a new task. It is not "
+                        "applied again"
+                    ),
+                    task,
                 )
         for step_id in invalid:
             workspace.discard_step(step_id)
             workspace.step_states[step_id] = "planned"
-        workspace.metadata = expected | {"attempted_actions": sorted(attempted)}
+        task = replace(task, bounds=original_task.bounds.tightest(task.bounds))
+        workspace.metadata = expected | {
+            "attempted_actions": sorted(attempted),
+            "task_contract": task.as_document(),
+            "spent_usd": float(saved.get("spent_usd") or 0.0),  # money spent stays spent
+        }
         workspace.checkpoint()
-        return workspace, ""
+        return workspace, "", task
+
+
+def _beyond_bounds(plan: Plan, task: TaskContract) -> str:
+    """The static preflight: why this plan does not fit the task's bounds, or ""."""
+    if len(plan.steps) > task.bounds.max_steps:
+        return "the plan exceeds the task step bound; nothing ran"
+    estimated_cost = sum(p.spec.cost_model.money_usd for p in plan.steps)
+    if not math.isfinite(estimated_cost) or estimated_cost > task.bounds.max_cost_usd:
+        return "the plan exceeds the task estimated-cost bound; nothing ran"
+    return ""
 
 
 def _resume_metadata(plan: Plan, sensitivity: Sensitivity) -> dict[str, Any]:
