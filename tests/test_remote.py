@@ -619,7 +619,12 @@ def test_the_menu_and_settings_say_whether_the_phone_may_talk(phone_paired):
     assert _call(server, "POST", "/api/settings", {}, token=laptop)[0] == 404  # never a button
 
 
-def test_one_microphone_at_a_time(phone_paired):
+def test_one_microphone_at_a_time(phone_paired, monkeypatch):
+    from vesper.api import voice
+
+    # Readiness imports optional packages and validates model files; this test exercises the
+    # microphone interlock and its release, independently of the machine's speech setup.
+    monkeypatch.setattr(voice, "ready", lambda **options: "no speech models in this fixture")
     app, server, _, phone = phone_paired
     remote.turn_voice(True)
     laptop = app.keys.token
