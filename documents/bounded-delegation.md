@@ -370,3 +370,91 @@ Full `pytest -q` on this slice's tree (fingerprint `15b2560f...`, unchanged acro
 Next: **progress** (a `progress(step_id, capability, state)` callback from `CompositeRunner` to the
 terminal and the page's event stream, with the page's browser checks and terminal parity), then a
 live planning slice in the evaluation harness.
+
+## Slice 7: progress you can see, and a stop between steps (branch `roadmap-w04-progress`)
+
+- **The runner reports confirmed facts only** (`core/composite.Progress`): for each step of a
+  COMPOSITE or a plan, `running` (started), `done` (finished and its checks passed), `reused`
+  (done in an earlier run, kept), `waiting` (an ACTION step asking before it changes anything,
+  or an effect to settle), `failed`, `stopped`. Never a guessed percentage. A listener that
+  raises (a page gone away) never stops the work.
+- **One line, said the same everywhere** (`cli/request.describe_progress`):
+  `[2/3] text.diff_and_merge: done, its checks passed`. The terminal prints it as it happens
+  (`print_progress`, the default listener of `run_in_session`); the page receives a structured
+  `progress` event carrying the same line and shows the steps as a list in the turn
+  (`static/app.js`, `showProgress`), each updated in place. The paired phone is the same page.
+- **Stop** (`POST /api/request/stop {rid}`, the turn's "stop after this step" button, shown only
+  while a plan runs and removed when its result arrives): the runner ends **before the next
+  step** (a cancellable step already running stops as a job's does; a change to the person's
+  files is never left half made; while a step's question is open, the answer to stop is No).
+  The request ends `cancelled` (as a stopped job does: a designed outcome, `error` empty), and
+  the terminal and the page say "Stopped as you asked: stopped after N of M steps ...". Allowed
+  from the phone: it only stops.
+- `run_request(progress=, should_stop=)`; a plan's revision gets both.
+- **Parity**: only a composite reports progress, so a TOOL or ACTION request prints exactly what it
+  did before (tested); none of the PowerShell parity script's commands runs a composite. That
+  script lived in an earlier session's scratchpad and was **not re-run**; the composites' new
+  terminal lines are a deliberate change.
+- **Checked in a real browser** (headless Chrome through Playwright, a scratch `vesper ui` on
+  127.0.0.1 from a scratch home): "total the amount column of atlas-2026-10.xlsx" showed
+  `[1/2] xlsx.locate_total: done, its checks passed`, `[2/2] xlsx.set_cell: waiting for your answer`
+  and the stop button beside the question (the exact change `Costs!C8` to `=SUM(C2:C7)`); after
+  Go ahead both steps read done, the button was gone, the result Done; 0 console errors or
+  warnings; at 390 px the page stayed 390 px wide with every step line inside it.
+- **Not built**: the voice front door's own progress (spoken step by step would be noise; the
+  page's voice requests get the page's list); progress for queued work (the job's own
+  `progress.json` and `vesper jobs --watch` are unchanged).
+
+Tests (`tests/test_progress.py`, 16; each failed first; the page's event mutation-checked): the
+order and numbering of states, reuse, a stop between steps, a failure, an ACTION waiting before
+it runs, a broken listener, the line for every state, the request path's listener, a TOOL saying
+nothing new, a stop ending `cancelled`, the terminal's line, the page's event with the terminal's
+line, the stop reaching only the running request, and a stopped request said in the same words at
+the terminal and on the page. The page tests run with thread exceptions as errors.
+
+## Slice 8: a chain that keeps working becomes a reviewed COMPOSITE (branch `roadmap-w04-progress`)
+
+- **Every plan's trace keeps its shape** (`planner.shape`, in `decision_detail.plan.shape` and
+  `.shape_sha256`, and in `.replan` for a revision): its inputs by kind, each step's capability
+  and parameters as references (`$path_1`, `$s1.artifact`), and `<words>` wherever the person's
+  words were. Never the words, never a path. The same chain said with other words is one shape.
+- **`vesper plans`** (`cli/plans.py`, `memory/chains.py`): the trace store read-only, the owner's
+  live requests only (`traces_live`: never imported history or shadows), plans that ended
+  `executed` and whose goal verdict was `completed`, grouped by shape (a revised plan by the shape
+  that ran); listed when one ran **at least five times** (the orchestration rule,
+  `MIN_OCCURRENCES`), with counts, days, conversations and capability ids only; `--all` lists
+  every one; `--json`.
+- **`vesper plans draft N`** writes a draft COMPOSITE to `data/reports/chains/chain-<digest>.yaml`,
+  never over a file, built from the shape and the registry (its outputs, bindings, side effects,
+  cost; CONFIRM; NORMAL). **It cannot load as it is**: its id is `TODO.choose_an_id` and it has no
+  examples, so the spec validator refuses it. Completing it is a person's review: the id, a
+  description and at least three examples in their own words, each `words_N` input's source, the
+  confirmation; then `capability-authoring`, `vesper capabilities check`, golden entries and
+  `vesper eval`. A completed draft is checked in the tests to be a composite the runner accepts.
+  **vesper registers nothing by itself** (invariants 7 and 9 unchanged).
+- Tests (`tests/test_chains.py`, 6, each failed first): the shape keeps the wiring and none of the
+  words; only completed live plans count; a revision counts as the shape that ran; four is not
+  enough; the draft is never over a file, refused unreviewed and valid once completed; the
+  command prints counts and capability ids only.
+- No chain can be listed on the owner's store yet: plans exist only from this work on.
+
+| W04 build item | State after slices 7-8 |
+| --- | --- |
+| 1-5 | built (slices 1-6) |
+| 6. Fresh observations between steps | not built for plans: no application or browser action is offered to a plan, so a plan cannot act on a stale page or a changed focus; `browser.task` keeps W02's element checks |
+| 7. Progress, waiting, cancellation | **built**: terminal and page (and the phone's page); not voice, not queued work |
+| 8. Promotion of repeated chains | **built**: listed at five completions, drafted for a person's review, never registered by vesper |
+
+**W04 is still not marked complete.** Every build item is now done except item 6, which is
+addressed by construction (no application or browser action is offered to a plan) rather than
+built. Acceptance still has these open:
+
+- a live planning evaluation slice (the prompt has an 8-request probe, not a measured slice);
+- the known false completion (a request in parts dispatched by meaning);
+- interruption of a planned task, not trialled on its own;
+- the owner's review and merge of PRs #74 and #75 and this one.
+
+Verification of slices 7-8: full `pytest -q` on their tree (fingerprint `19ac4c3b...` over the
+Python, YAML, JavaScript and CSS, unchanged across the run): **6,423 passed, 5 skipped (opt-in
+live tests), 0 failed** in 988.8 s. Ruff check and format clean; the page checked in headless
+Chrome as above.
