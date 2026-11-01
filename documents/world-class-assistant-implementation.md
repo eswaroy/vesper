@@ -1096,5 +1096,6 @@ verdicts for a request in parts (`goalwords.parts_not_done`), trial catalog v7 (
 attack catalogue v5. Found live and fixed: two-part requests dispatched to their first part's
 capability and judged completed (6 of 8 in the first probe). Every number, test and limit is in
 [bounded-delegation.md](bounded-delegation.md), "Where W04 stands". PR #74 holds slices 1-5;
-replanning from the failed step is slice 6 on `roadmap-w04-replan`, stacked on it. Next:
-progress on every surface.
+replanning from the failed step is slice 6 on `roadmap-w04-replan` (PR #75), stacked on it;
+progress with a stop between steps (slice 7) and promotion of repeated chains (slice 8) are on
+`roadmap-w04-progress`, stacked on that. Next: a live planning evaluation slice.
