@@ -3,7 +3,7 @@
 Date: 2026-10-25 (Asia/Calcutta).
 Status: owner-approved scope; W00's acceptance evidenced (two owner items open), W01
 complete, W02 implementation built with acceptance items open, W03 implementation complete.
-W04 is the next implementation package. See the
+W04 is in progress with its task-contract prerequisite. See the
 [running implementation handover](world-class-assistant-implementation.md) for current evidence.
 
 Quick navigation:
@@ -331,6 +331,13 @@ content cannot appear in plaintext queue/checkpoint copies outside its declared 
 journal, encryption helpers, and `safety/derived.py`. Preserve existing restart recovery.
 
 ## 9. W04: bounded delegation across capabilities
+
+Current implementation: [the W04 handover](bounded-delegation.md). Built: the task contract,
+F5 as one request through an explicit validated composite (`xlsx.add_total`), the task's actual
+cost and time bounds, a bounded model-proposed, rule-validated plan across registered
+capabilities (`core/planner.py`), and honest verdicts for a request in parts. Not built:
+replanning from the failed node, step-by-step progress on every surface, promotion of repeated
+chains. This work package is not marked complete.
 
 **Outcome.** One request can coordinate useful work across applications and tools while keeping
 the existing deterministic routes fast and the owner's intent intact.
@@ -1022,7 +1029,13 @@ no package below is claimed implemented as part of this roadmap.
   [the W02 handover](task-authority.md).
 - [x] W03: durable recovery and sensitive-state protection; supported boundaries and limits in
   [durable-recovery.md](durable-recovery.md). Queue remains NORMAL-only; ambiguous effects stop.
-- [ ] W04: bounded delegation and live progress.
+- [ ] W04: bounded delegation and live progress. In progress: the task contract (bounds a
+  ceiling, the stricter applying on resume); F5 as one request (`xlsx.add_total`: golden v65
+  713/749, 0 wrong; F5 trials 6/20 -> 9/25 completed, 0 false completions); the task's actual
+  bounds; a bounded plan (`plan-1`: live probe 2 of 8 planned and completed, 0 wrong plans run, 1
+  unsafe plan refused); a request in parts judged part by part (0 of 488 golden dispatches
+  called partial); attack catalogue v5, 23 cases, 0 breached. Open: replanning, progress,
+  promotion. See [the W04 handover](bounded-delegation.md).
 - [ ] W05: scoped current memory and corrections.
 - [ ] W06: contact and communication workflows.
 - [ ] W07: commitments, recurrence and realistic day planning.

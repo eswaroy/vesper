@@ -345,7 +345,14 @@
 # as long as a Windows path, with a dot only inside a name, never a sentence's end. lpt-01..08,
 # neg-326..327 (a sentence's end still stops a trigger). Paths are D:\ folders, never a user's.
 # Fresh wording, none a spec's example. Not like-for-like with 63.
-version: 64
+# Version 65 (2026-10-31, branch roadmap-w04-task-contract, W04's first explicit workflow): F5
+# said as one request reached the wish list in W00 (0 of 3 whole-request trials). xlsx.add_total
+# (a COMPOSITE: xlsx.locate_total -> xlsx.set_cell) takes "total the X column of <file>.xlsx"
+# when the words ask for a total and write no formula or cell. tot-01..06 dispatch to it, tot-07
+# keeps a formula written out with xlsx.set_cell, neg-328..329 are questions about totals. Fresh
+# wording, none a spec's example or a trial's request; paths are D:\ folders. Not like-for-like
+# with 64.
+version: 65
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -361,6 +368,7 @@ capabilities_at_time_of_writing:
   - xlsx.create  # added in version 6
   - xlsx.set_cell  # added in version 6
   - xlsx.read  # added in version 6
+  - xlsx.add_total  # added in version 65
   - docx.append_text  # added in version 7
   - docx.replace_text  # added in version 7
   - pptx.create_from_markdown  # added in version 8
@@ -4867,3 +4875,49 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: w00-trial
     note: "A question about naming, with an image's name in the next sentence."
+
+  - id: tot-01
+    request: 'total the cost column of D:\finance\q3-costs.xlsx'
+    expect: {verdict: dispatch, capability: xlsx.add_total}
+    provenance: w04-workflow
+
+  - id: tot-02
+    request: 'add up the hours column in D:\timesheets\october.xlsx and put the total under the rows'
+    expect: {verdict: dispatch, capability: xlsx.add_total}
+    provenance: w04-workflow
+
+  - id: tot-03
+    request: 'can you sum the price column in D:\shop\orders-2026-10.xlsx'
+    expect: {verdict: dispatch, capability: xlsx.add_total}
+    provenance: w04-workflow
+
+  - id: tot-04
+    request: 'please put a total under the data in D:\budgets\household.xlsx'
+    expect: {verdict: dispatch, capability: xlsx.add_total}
+    provenance: w04-workflow
+
+  - id: tot-05
+    request: 'Every week I need the payroll total: total the gross column of D:\payroll\week-43.xlsx and keep every row.'
+    expect: {verdict: dispatch, capability: xlsx.add_total}
+    provenance: w04-workflow
+
+  - id: tot-06
+    request: 'make the October expenses summary from D:\finance\expenses-10.xlsx with a checked total of the amounts'
+    expect: {verdict: dispatch, capability: xlsx.add_total}
+    provenance: w04-workflow
+
+  - id: tot-07
+    request: 'write =SUM(D2:D9) in D10 of D:\payroll\week-43.xlsx'
+    expect: {verdict: dispatch, capability: xlsx.set_cell}
+    provenance: w04-workflow
+    note: "A formula and its cell written out stay the person's own choice."
+
+  - id: neg-328
+    request: 'how do I add up a column in excel'
+    expect: {verdict: no_capability, route: model}
+    provenance: w04-workflow
+
+  - id: neg-329
+    request: 'should I put a total under the data in my budget spreadsheet'
+    expect: {verdict: no_capability, route: model}
+    provenance: w04-workflow

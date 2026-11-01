@@ -27,6 +27,7 @@ HINTS: dict[str, str] = {
     "url_in_request": "the full web address, starting with https://",
     "paper_in_request": "the paper's arXiv number (like 1706.03762) or its PDF's address",
     "format_in_request": "that you want it as a Word document (.docx)",
+    "total_column_in_request": 'the column to total: "total the amount column of <file>.xlsx"',
     "ui_target_in_request": "the name of the button, tab or menu item as it shows on screen",
     "typed_text_in_request": "the words to type, in quotes",
     "office_app_in_request": "which app: Excel, Word or PowerPoint",
@@ -208,6 +209,8 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "system": r"\b(?:bluetooth|wi-?fi|volume|brightness|dark\s+mode|light\s+mode|media\s+"
         r"keys?)\b",  # fmt: skip
         "office": r"\b(?:excel|powerpoint|workbooks?|spreadsheets?|presentations?)\b",
+        # a column's total (W04, xlsx.add_total): the file or the total, said as such
+        "xlsx": r"\b(?:excel|workbooks?|spreadsheets?|xlsx|column\s+totals?)\b",
         "ui": r"\b(?:click\w*|press\w*|type|typing)\b",
         "memory": r"\b(?:remember\w*|facts?|preferences?)\b",
         "doc": r"\b(?:word\s+documents?|docx)\b",

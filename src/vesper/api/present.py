@@ -25,6 +25,7 @@ from vesper.cli.request import (
     _relative_to,
     _routed_to_a_model,
 )
+from vesper.safety.confirm import headline as gate_headline
 
 CANDIDATES = 3  # the person picks from the top three, as at the terminal
 
@@ -61,9 +62,7 @@ def gate_view(gate: Any) -> dict[str, Any]:
     rows.append(["cost", gate.cost])
     return {
         "capability": gate.capability,
-        "headline": f"{gate.capability} asks first, because:"
-        if gate.reasons
-        else f"{gate.capability} would run without asking.",
+        "headline": gate_headline(gate),
         "reasons": list(gate.reasons),
         "rows": rows,
         "required": bool(gate.required),

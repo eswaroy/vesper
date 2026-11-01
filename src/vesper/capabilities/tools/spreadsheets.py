@@ -130,3 +130,173 @@ def _bounds(cells: str, grid: Any, letter: Any) -> tuple[int, int, int, int]:
         first_col, last_col = sorted((first_col, last_col))
         first_row, last_row = sorted((first_row, last_row))
     return first_row, first_col, last_row, last_col
+
+
+# ------------------------------------------------------------- xlsx.locate_total (W04, F5)
+# Where one column's total goes, read from the sheet: never assumed from last month's layout.
+# A heading row (the first row holding anything), the data under it (up to the first empty
+# row), the column named by its heading (or the only column of numbers), and the cell right
+# under the data. Whatever would make that total wrong is refused, saying why: a blank or text
+# cell in the column, rows in two units, a total already there, values below the data.
+_UNIT_HEADING = re.compile(r"^\s*(?:units?|currency|currencies|uom|unit\s+of\s+measure)\s*$", re.I)
+_TOTAL_WORD = re.compile(r"\b(?:totals?|sum|subtotal|overall)\b", re.IGNORECASE)
+_SUM_FORMULA = re.compile(r"^=\s*(?:SUM|SUBTOTAL)\s*\(", re.IGNORECASE)
+
+
+def locate_total(workbook: str, column: str = "", sheet: str = "") -> dict[str, Any]:
+    """The cell and formula for a total of one column, under its data; read-only."""
+    import openpyxl
+    from openpyxl.utils import get_column_letter
+
+    path = Path(workbook)
+    if path.suffix.lower() != ".xlsx":
+        raise PreconditionError(f"{path.name} is not an .xlsx workbook")
+    if not path.is_file():
+        raise PreconditionError(f"{path} does not exist")
+    if path.stat().st_size > MAX_FILE_BYTES:
+        raise PreconditionError(f"{path.name} is over {MAX_FILE_BYTES:,} bytes; too large to read")
+    try:
+        book = openpyxl.load_workbook(path, data_only=False)
+    except Exception as error:  # noqa: BLE001  openpyxl raises many types for a damaged file
+        raise CapabilityError(f"{path.name} could not be read as a workbook ({error})") from error
+    title = _pick([s.title for s in book.worksheets], sheet, path)
+    grid = book[title]
+    width = grid.max_column
+
+    def filled(row: int) -> bool:
+        return any(_held(grid.cell(row=row, column=c).value) for c in range(1, width + 1))
+
+    head = next((r for r in range(1, grid.max_row + 1) if filled(r)), None)
+    if head is None:
+        raise PreconditionError(f"sheet {title!r} of {path.name} is empty")
+    headings: dict[int, str] = {}
+    for c in range(1, width + 1):
+        value = grid.cell(row=head, column=c).value
+        if isinstance(value, str) and value.strip() and not value.startswith("="):
+            headings[c] = value.strip()
+        elif _held(value):
+            raise PreconditionError(
+                f"row {head} of sheet {title!r} is not a row of headings, so which column is "
+                "which cannot be read; add a heading row, then ask again"
+            )
+    last = head
+    while last + 1 <= grid.max_row and filled(last + 1):
+        last += 1
+    if last == head:
+        raise PreconditionError(f"sheet {title!r} has headings but no rows of data under them")
+    rows = range(head + 1, last + 1)
+
+    if column:
+        wanted = _stem(column)
+        matches = [c for c, heading in headings.items() if _stem(heading) == wanted]
+        if not matches:
+            raise PreconditionError(
+                f"sheet {title!r} of {path.name} has no column headed {column!r}; its headings "
+                "are " + ", ".join(repr(h) for h in headings.values())
+            )
+        if len(matches) > 1:
+            letters = " and ".join(get_column_letter(c) for c in matches)
+            count = "two" if len(matches) == 2 else str(len(matches))
+            raise PreconditionError(
+                f"{count} columns ({letters}) are headed {column!r}; rename one, then ask again"
+            )
+    else:
+        matches = [
+            c
+            for c in headings
+            if all(_number(v) or _formula(v) for v in _cells(grid, c, rows))
+            and any(_number(v) for v in _cells(grid, c, rows))
+        ]
+        if len(matches) != 1:
+            named = ", ".join(headings[c] for c in matches) or "none"
+            raise PreconditionError(
+                f"which column should be totalled? Sheet {title!r} has {len(matches)} columns "
+                f"of numbers ({named}); say the column's heading"
+            )
+    at = matches[0]
+    letter = get_column_letter(at)
+
+    for r in rows:
+        for c in range(1, width + 1):
+            value = grid.cell(row=r, column=c).value
+            if isinstance(value, str) and not value.startswith("=") and _TOTAL_WORD.search(value):
+                raise PreconditionError(
+                    f"row {r} of sheet {title!r} is already a total ({value.strip()!r}); "
+                    "nothing was changed"
+                )
+        value = grid.cell(row=r, column=at).value
+        if isinstance(value, str) and _SUM_FORMULA.match(value):
+            raise PreconditionError(
+                f"{letter}{r} already holds a total ({value}); nothing was changed"
+            )
+
+    total: float = 0
+    literal = True
+    for r in rows:
+        value = grid.cell(row=r, column=at).value
+        if not _held(value):
+            raise PreconditionError(
+                f"{letter}{r} is empty: a value may be missing, and a total would hide it. "
+                "Fill it in (0 if there is nothing), then ask again"
+            )
+        if _formula(value):
+            literal = False
+        elif _number(value):
+            total += value
+        elif isinstance(value, str):
+            raise PreconditionError(
+                f"{letter}{r} holds text ({value.strip()!r}), which a total would leave out"
+            )
+        else:
+            raise PreconditionError(f"{letter}{r} holds {plain(value)!r}, not a number")
+
+    for c, heading in headings.items():
+        if not _UNIT_HEADING.match(heading):
+            continue
+        units = sorted({str(v).strip() for v in _cells(grid, c, rows) if _held(v)})
+        if len(units) > 1:
+            raise PreconditionError(
+                f"the rows mix units in the {heading} column ({', '.join(units)}); a total "
+                "across them would be wrong"
+            )
+
+    for r in range(last + 2, grid.max_row + 1):
+        if _held(grid.cell(row=r, column=at).value):
+            raise PreconditionError(
+                f"{letter}{r}, below the data, also holds a value, so where the data ends is "
+                "not clear; move it or say the cell, then ask again"
+            )
+
+    found: dict[str, Any] = {
+        "workbook": str(path),
+        "sheet": title,
+        "heading": headings[at],
+        "cell": f"{letter}{last + 1}",
+        "formula": f"=SUM({letter}{head + 1}:{letter}{last})",
+        "rows": len(rows),
+    }
+    if literal:  # a formula in the data is Excel's to calculate: no total is claimed for it
+        found["total"] = int(total) if float(total).is_integer() else total
+    return found
+
+
+def _held(value: Any) -> bool:
+    return value is not None and not (isinstance(value, str) and not value.strip())
+
+
+def _number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _formula(value: Any) -> bool:
+    return isinstance(value, str) and value.startswith("=")
+
+
+def _cells(grid: Any, column: int, rows: range) -> list[Any]:
+    return [grid.cell(row=r, column=column).value for r in rows]
+
+
+def _stem(words: str) -> str:
+    """A heading as compared: lower case, single spaces, a plural's s dropped ("Amounts")."""
+    text = " ".join(str(words).lower().split())
+    return text[:-1] if len(text) > 3 and text.endswith("s") and not text.endswith("ss") else text
