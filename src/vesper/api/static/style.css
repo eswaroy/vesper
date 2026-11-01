@@ -301,6 +301,10 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 0 5px; border: 1px sol
 
 .answer, .reply, .paragraph { white-space: pre-wrap; overflow-wrap: anywhere; }
 .answer:empty { display: none; }
+/* W04: a plan's steps as they happen; the line is the terminal's own */
+.steps { margin: 6px 0 2px; padding-left: 0; list-style: none; font: 12px/1.6 var(--mono); color: var(--muted); }
+.steps .state-running, .steps .state-waiting { color: inherit; }
+.steps .state-failed { color: var(--warn); }
 .console { white-space: pre-wrap; font: 12px/1.45 var(--mono); color: var(--muted); max-height: 200px; overflow: auto; }
 
 .result p { margin: 6px 0; }

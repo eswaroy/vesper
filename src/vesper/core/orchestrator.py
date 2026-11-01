@@ -1113,9 +1113,14 @@ def run_request(
     heard: dict[str, Any] | None = None,
     trusted_sources: Any = None,
     pasted: Sequence[str] = (),
+    progress: Any = None,
+    should_stop: Any = None,
 ) -> RequestOutcome:
     """Resolve a typed request, fill its parameters, run it, and record all of it.
 
+    ``progress``: hears each step of a COMPOSITE (a plan too) as it happens, confirmed facts only
+    (``core/composite.Progress``, W04 item 7); ``should_stop``: the front door's stop, asked
+    between a composite's steps (and inside a cancellable step).
     ``pasted``: what a front door saw pasted into ``text`` (the page's paste event, the tray's
     copied text). Each span still in the words is material, not the person's instruction, when
     the gate reads whose words chose a capability (``core/provenance.py``); routing is unchanged.
@@ -1870,7 +1875,7 @@ def run_request(
                         confirm_step=confirm_step, entry_point=entry_point,
                         checkpoint_key=(writer.protection_key()
                                         if sensitivity.level is not Sensitivity.NORMAL else None),
-                        request_text=text,
+                        request_text=text, progress=progress, should_stop=should_stop,
                     )  # fmt: skip
                     found = (
                         _replan(
@@ -1911,7 +1916,8 @@ def run_request(
                                     sensitivity=sensitivity.level, journal=journal,
                                     trace_id=record.id, confirm_step=confirm_step,
                                     entry_point=entry_point, checkpoint_key=None,
-                                    request_text=text, revision=True,
+                                    request_text=text, revision=True, progress=progress,
+                                    should_stop=should_stop,
                                 )  # fmt: skip
                             else:
                                 revision_note = (
@@ -1938,6 +1944,9 @@ def run_request(
                         status = "needs_input"
                         question = reason = execution.reason
                         record.error = None
+                    elif str(execution.status) == "cancelled":
+                        status, reason = "cancelled", execution.reason
+                        record.error = None  # stopped as asked: a designed outcome (migration 4)
                     else:
                         status = "executed" if execution.succeeded else "failed"
                 if revision_note is not None and status == "failed":
@@ -2639,6 +2648,7 @@ def run_capability(
     checkpoint_key: Any = None,
     request_text: str = "",
     revision: bool = False,
+    progress: Any = None,
 ) -> Any:
     """Stage 13 for a TOOL, MODEL or COMPOSITE: the request path and a job worker share it.
 
@@ -2663,7 +2673,7 @@ def run_capability(
             sensitivity=sensitivity or Sensitivity.NORMAL,
             journal=journal, trace_id=trace_id, confirm_step=confirm_step,
             entry_point=entry_point, should_stop=should_stop,
-            request_text=request_text, revision=revision,
+            request_text=request_text, revision=revision, progress=progress,
         )  # fmt: skip
     if spec.capability_class is CapabilityClass.MODEL:
         return _replace(executor, models=models).execute(spec, params, **extra)
