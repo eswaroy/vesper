@@ -3,7 +3,8 @@
 Date: 2026-10-25 (Asia/Calcutta).
 Status: owner-approved scope; W00's acceptance evidenced (two owner items open), W01
 complete, W02 implementation built with acceptance items open, W03 implementation complete.
-W04 is in progress with its task-contract prerequisite. See the
+W04's bounded implementation and acceptance follow-up are complete; W05's plan is
+[current-memory.md](current-memory.md). See the
 [running implementation handover](world-class-assistant-implementation.md) for current evidence.
 
 Quick navigation:
@@ -336,9 +337,11 @@ Current implementation: [the W04 handover](bounded-delegation.md). Built: the ta
 F5 as one request through an explicit validated composite (`xlsx.add_total`), the task's actual
 cost and time bounds, a bounded model-proposed, rule-validated plan across registered
 capabilities (`core/planner.py`), and honest verdicts for a request in parts. Not built:
-a live planning evaluation slice and one known false completion. Replanning (PR #75), progress
-with a stop between steps, and promotion of repeated chains (vesper plans) are built on stacked
-branches. This work package is not marked complete.
+a live planning evaluation slice and one known false completion were the remaining gaps.
+The acceptance follow-up adds a twenty-case live slice (final 8/12 supported chains complete,
+0 false completions, 0 wrong plans run) and refuses to certify unknown multi-clause coverage.
+Replanning, progress and promotion are merged in PRs #74-#76. Final verification is recorded
+in the handover; browser/application actions remain excluded from dynamic plans.
 
 **Outcome.** One request can coordinate useful work across applications and tools while keeping
 the existing deterministic routes fast and the owner's intent intact.
@@ -1030,7 +1033,7 @@ no package below is claimed implemented as part of this roadmap.
   [the W02 handover](task-authority.md).
 - [x] W03: durable recovery and sensitive-state protection; supported boundaries and limits in
   [durable-recovery.md](durable-recovery.md). Queue remains NORMAL-only; ambiguous effects stop.
-- [ ] W04: bounded delegation and live progress. In progress: the task contract (bounds a
+- [x] W04: bounded delegation and live progress, within the scope below: the task contract (bounds a
   ceiling, the stricter applying on resume); F5 as one request (`xlsx.add_total`: golden v65
   713/749, 0 wrong; F5 trials 6/20 -> 9/25 completed, 0 false completions); the task's actual
   bounds; a bounded plan (`plan-1`: live probe 2 of 8 planned and completed, 0 wrong plans run, 1
@@ -1038,8 +1041,11 @@ no package below is claimed implemented as part of this roadmap.
   called partial); attack catalogue v5, 23 cases, 0 breached; replanning from the failed step
   (one revision, the steps before it kept and reused, asked again); progress at the terminal
   and on the page with a stop between steps; repeated chains listed and drafted for review
-  (`vesper plans`). Open: a live planning slice, the meaning-dispatched false completion. See [the W04 handover](bounded-delegation.md).
-- [ ] W05: scoped current memory and corrections.
+  (`vesper plans`). Acceptance follow-up: twenty-case live slice (final 8/12 supported chains,
+  no false completions or wrong plans run), conservative coverage for meaning dispatches,
+  and a planned-task interruption/resume test. Verification and scope limits are recorded.
+  See [the W04 handover](bounded-delegation.md).
+- [ ] W05: scoped current memory and corrections; [implementation plan](current-memory.md).
 - [ ] W06: contact and communication workflows.
 - [ ] W07: commitments, recurrence and realistic day planning.
 - [ ] W08: proactive help and attention controls.
