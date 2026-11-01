@@ -108,6 +108,28 @@ class AskToConfirm:
         return (self.input.readline() or "").strip().lower() in {"y", "yes"}
 
 
+# What each confirmed step state reads as, at the terminal and on the page alike (W04 item 7).
+_PROGRESS_SAID = {
+    "running": "running",
+    "done": "done, its checks passed",
+    "reused": "done in an earlier run, kept",
+    "waiting": "waiting for your answer",
+    "failed": "did not succeed",
+    "stopped": "stopped before it started",
+}
+
+
+def describe_progress(event: Any) -> str:
+    """One step's state as the person reads it: "[2/3] text.diff_and_merge: running"."""
+    said = _PROGRESS_SAID.get(event.state, event.state)
+    return f"[{event.number}/{event.of}] {event.capability}: {said}"
+
+
+def print_progress(event: Any) -> None:
+    """The terminal's listener: each confirmed step state on its own line, as it happens."""
+    print(f"  {describe_progress(event)}", flush=True)
+
+
 def print_gate(gate: Any, file: Any = None, limit: int | None = None) -> None:
     """The plan the gate asks about, in the person's words.
 
@@ -342,6 +364,8 @@ def run_in_session(
     model: str | None = None,
     heard: dict[str, Any] | None = None,
     pasted: tuple[str, ...] = (),
+    progress: Any = None,
+    should_stop: Any = None,
 ) -> Any:
     """Hand one request to the request path with a loaded session's parts.
 
@@ -350,7 +374,9 @@ def run_in_session(
     ``core/model_registry.selectable``; ``ui`` and ``ui_voice`` only; None is the ladder).
     ``heard`` is how a spoken request's words were cut from the sound (``voice.Endpoint``,
     numbers only), recorded in its trace. ``pasted`` is what the page or the tray's window saw
-    pasted into ``text`` (W02, ``core/provenance.py``).
+    pasted into ``text`` (W02, ``core/provenance.py``). ``progress`` hears a composite's steps as
+    they happen (the terminal prints them, ``print_progress``; the page shows them as events);
+    ``should_stop`` is the front door's stop between them.
 
     The one-shot command and the interactive shell both come through here, so a request
     means the same thing whichever way it arrived. A question no tool answers goes to a
@@ -394,6 +420,8 @@ def run_in_session(
         heard=heard,
         trusted_sources=_references() if REFERENCES else None,
         pasted=pasted,
+        progress=progress if progress is not None else print_progress,
+        should_stop=should_stop,
     )
 
 
@@ -481,6 +509,10 @@ def _report(outcome: Any, args: argparse.Namespace) -> int:
         print("Nothing was run.")
         note(f"[trace {short}]")
         return EXIT_NEEDS_INPUT
+    if outcome.status == "cancelled":  # stopped between its steps, as the person asked (W04)
+        print(f"Stopped as you asked: {outcome.reason}")
+        note(f"[trace {short}]")
+        return EXIT_CANCELLED
     if outcome.status == "blocked":
         print(f"{spec.id} was not run, and nothing left this machine.")
         print(f"  {outcome.reason}")
