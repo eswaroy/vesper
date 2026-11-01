@@ -856,6 +856,49 @@ def _planned(
                       dict(proposal.planned.params), calls=calls)  # fmt: skip
 
 
+def _replan(
+    text: str, vector: Any, spec: Any, run: Any, params: Mapping[str, Any], *, registry: Any,
+    runtime: Any, executor: Any, offline: bool, sensitivity: Any, cwd: Any, embedder: Any,
+) -> tuple[str, Any, list[tuple[str, Any, float, dict[str, Any]]]] | None:  # fmt: skip
+    """W04: the one revision a plan gets, after its TOOL or MODEL step failed: the planner is
+    told which step failed and never why, keeps the steps before it exactly, and proposes the
+    rest (``planner.check_revision``). Never after an ACTION step (its effect is W03's to read
+    back), a cancellation or an unclear effect. (failed step id, proposal, call rows) or None."""
+    from vesper.core import planner
+    from vesper.core.parameters import _paths_in, courteous
+
+    failed = next(
+        (one for one in reversed(run.steps) if one.execution is not None and not one.succeeded),
+        None,
+    )
+    if failed is None or str(failed.execution.status) in ("cancelled", "effect_unclear"):
+        return None
+    failed_spec = registry.by_id.get(failed.capability_id)
+    if failed_spec is None or failed_spec.capability_class not in (
+        CapabilityClass.TOOL, CapabilityClass.MODEL,
+    ):  # fmt: skip
+        return None
+    named = _paths_in(courteous(text), Path(cwd) if cwd else Path.cwd())
+    if named.rejected:
+        return None
+    present = getattr(executor, "secrets_present", None)
+    specs = planner.offered(registry, vector, sensitivity=sensitivity, offline=offline,
+                            secrets_present=present, embedder=embedder)  # fmt: skip
+    for step in spec.steps:  # the steps kept must be offered again, as they were the first time
+        kept = registry.by_id.get(step.capability)
+        if kept is not None and planner.eligible(kept) and kept not in specs:
+            specs.append(kept)
+    earlier = planner.Planned(spec, dict(params), tuple(s.capability for s in spec.steps))
+    proposal = planner.propose(runtime, text, specs, tuple(named.found), registry,
+                               revising=earlier, failed=failed.step_id)  # fmt: skip
+    calls: list[tuple[str, Any, float, dict[str, Any]]] = []
+    if proposal.call is not None:
+        calls.append((f"planner@{planner.PROMPT_VERSION}", proposal.call, proposal.duration_ms,
+                      {"offered": proposal.offered, "outcome": proposal.outcome,
+                       "revision_after": failed.step_id}))  # fmt: skip
+    return failed.step_id, proposal, calls
+
+
 def _understand(
     text: str, resolution: Any, route: Any, words: Any, *, registry: Any, runtime: Any,
     app_reader: Callable[[], str] | None, screen_reader: Callable[[], Any] | None,
@@ -1538,6 +1581,9 @@ def run_request(
     model_read: Any = None  # core.extractor.ModelExtraction, when a model read a parameter
     side_effect_extra: dict[str, Any] = {}  # a composite's mid-chain gates (ACTION steps)
     declined_step: str | None = None  # a composite's ACTION step the person did not approve
+    earlier_runs: list[Any] = []  # W04: a plan's run before its revision (its step rows traced)
+    replan_calls: list[tuple[str, Any, float, dict[str, Any]]] = []  # the revision's planning
+    revision_note: str | None = None  # why a revised plan did not run
     queued: Any = None  # jobs.queue.Job, when the work went to the queue
     goal: Any = None  # verify.goal.GoalVerdict: the request's outcome, judged once it ran (W01)
     recovered: Any = None  # core.recovery.Found: an earlier run of this ACTION that stopped (W03)
@@ -1826,6 +1872,53 @@ def run_request(
                                         if sensitivity.level is not Sensitivity.NORMAL else None),
                         request_text=text,
                     )  # fmt: skip
+                    found = (
+                        _replan(
+                            text, vector, spec, execution, extraction.params, registry=registry,
+                            runtime=_model_runtime(answerer, egress_gate, store),
+                            executor=executor, offline=bool(offline),
+                            sensitivity=sensitivity.level, cwd=cwd, embedder=embedder,
+                        )
+                        if _is_planned(spec) and understood is not None and answerer is not None
+                        and str(execution.status) == "failed"
+                        else None
+                    )  # fmt: skip
+                    if found is not None:
+                        after, proposal, replan_calls = found
+                        replan_detail = proposal.as_trace_detail() | {"after_step": after,
+                                                                      "answer": None}  # fmt: skip
+                        if proposal.planned is not None:
+                            revised = proposal.planned
+                            regate = decide_gate(
+                                revised.spec,
+                                combine_side_effects(words, revised.spec.side_effects),
+                                dict(revised.params),
+                                step_actions=_action_steps(revised.spec, registry),
+                                spoken=where.asks_every_dispatch, battery=power.read(),
+                                chosen_by_model=True,
+                            )  # fmt: skip
+                            yes, said = settle_gate(regate, pre_approved=pre_approved,
+                                                    ask=confirm, surface=where)  # fmt: skip
+                            replan_detail["answer"] = said
+                            side_effect_extra["replan_gate"] = regate.as_trace_detail(said)
+                            if yes:
+                                earlier_runs.append(execution)
+                                spec = revised.spec
+                                execution = run_capability(
+                                    spec, dict(revised.params), executor=executor,
+                                    registry=registry,
+                                    models=_model_runtime(answerer, egress_gate, store),
+                                    sensitivity=sensitivity.level, journal=journal,
+                                    trace_id=record.id, confirm_step=confirm_step,
+                                    entry_point=entry_point, checkpoint_key=None,
+                                    request_text=text, revision=True,
+                                )  # fmt: skip
+                            else:
+                                revision_note = (
+                                    f"A revised plan from step {after} on was shown and not "
+                                    "approved; nothing more ran."
+                                )
+                        record.decision_detail["replan"] = replan_detail
                     if step_gates:
                         side_effect_extra["step_gates"] = step_gates
                     if str(execution.status) == "declined":
@@ -1847,6 +1940,8 @@ def run_request(
                         record.error = None
                     else:
                         status = "executed" if execution.succeeded else "failed"
+                if revision_note is not None and status == "failed":
+                    record.error = f"{record.error or execution.reason} {revision_note}"
                 if execution is not None and getattr(execution, "environment", ()):
                     record.error = (record.error or execution.reason) + _environment_failure(
                         record, spec, execution.environment, registry, store
@@ -2041,6 +2136,9 @@ def run_request(
         _submit_answer(record, model_answer, writer, vector=vector, vector_model=vector_model)
     else:
         trace_submitted = writer.submit(record, vector=vector, vector_model=vector_model)
+    for earlier in earlier_runs:  # a plan's run before its revision: its steps ran too
+        for attempt in earlier.attempt_records(record):
+            writer.submit(attempt)
     if execution is not None:
         for attempt in execution.attempt_records(record):
             writer.submit(attempt)
@@ -2051,7 +2149,7 @@ def run_request(
     for row in extra_rows:
         writer.submit(row)
     helper_calls = [*(understood.calls or [] if understood else []),
-                    *(plan_note.calls if plan_note else [])]  # fmt: skip
+                    *(plan_note.calls if plan_note else []), *replan_calls]  # fmt: skip
     for executed, call, duration_ms, params in helper_calls:
         for row in model_call_records(record, executed=executed, call=call,
                                       duration_ms=duration_ms, params=params):  # fmt: skip
@@ -2540,6 +2638,7 @@ def run_capability(
     entry_point: str | None = None,
     checkpoint_key: Any = None,
     request_text: str = "",
+    revision: bool = False,
 ) -> Any:
     """Stage 13 for a TOOL, MODEL or COMPOSITE: the request path and a job worker share it.
 
@@ -2564,7 +2663,7 @@ def run_capability(
             sensitivity=sensitivity or Sensitivity.NORMAL,
             journal=journal, trace_id=trace_id, confirm_step=confirm_step,
             entry_point=entry_point, should_stop=should_stop,
-            request_text=request_text,
+            request_text=request_text, revision=revision,
         )  # fmt: skip
     if spec.capability_class is CapabilityClass.MODEL:
         return _replace(executor, models=models).execute(spec, params, **extra)
