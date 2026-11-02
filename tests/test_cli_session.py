@@ -50,6 +50,21 @@ def test_the_default_entry_point_is_the_typed_command(home):
         assert session.entry_point == "cli"
 
 
+def test_an_unavailable_fact_store_keeps_a_content_free_error_for_every_front_door(
+    home, monkeypatch
+):
+    from vesper.cli import session as sessions
+    from vesper.memory.sqlite import StoreLockedError
+
+    def locked():
+        raise StoreLockedError("fixture detail must not be retained")
+
+    monkeypatch.setattr(sessions, "_open_facts", locked)
+    with sessions.open_session("shell") as session:
+        assert session.facts is None
+        assert session.memory_error == "StoreLockedError"
+
+
 def test_a_locked_vault_does_not_stop_local_work(home, monkeypatch):
     def locked():
         raise VaultError("no credential store here")

@@ -400,7 +400,7 @@ def test_a_past_question_is_never_sent_to_a_hosted_model(world, registry):
     assert outcome.reply.startswith("From our past conversations:")
     row = world.store.get(outcome.trace_id)
     assert row["route"] == "model" and row["decision_detail"]["past"]["status"] == "listed"
-    assert row["plan_json"] == {"past": {"turns": ["c1"]}}
+    assert row["plan_json"] == {"past": {"turns": ["c1"], "sources": ["c1"]}}
 
 
 def test_a_past_question_with_nothing_indexed_says_how_never_guesses(world, registry):
