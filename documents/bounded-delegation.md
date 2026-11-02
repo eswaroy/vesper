@@ -527,7 +527,13 @@ coordination is excluded rather than implemented. Voice and queued work retain t
 progress interfaces. Live planning remains fallible (8/12 supported chains on this final
 visible slice), and the scripted owner declines unexpected chains. These results establish a
 bounded implementation, not broad autonomous reliability or owner field acceptance for W00/W02.
-Next: [W05 current memory](current-memory.md), after the acceptance PR is opened.
+The acceptance follow-up is [PR #77](https://github.com/eswaroy/vesper/pull/77), merged into
+`main` at `a283686`. Development continued with [W05 current memory](current-memory.md).
 
 Code commits: `73eb02e` (coverage), `04c6786` (remote-test isolation), `6998633`
-(live evaluation and planned interruption). Branch: `roadmap-w04-acceptance`.
+(live evaluation and planned interruption), `dcc0de2` (handover and W05 plan).
+Branch: `roadmap-w04-acceptance`.
+
+Subsequent verification (2026-11-02): W05's full run passed **6,509 tests, 5 opt-in skips,
+0 failures**, including this final W04 implementation and the isolated remote-readiness fixture.
+The frozen source and complete record are in [current-memory.md](current-memory.md).

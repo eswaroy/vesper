@@ -673,6 +673,7 @@ class CompositeRunner:
                     planned.spec,
                     resolved,
                     run_id=f"{step.id}-{uuid.uuid4().hex[:12]}",
+                    trace_id=trace_id,
                     should_stop=should_stop,
                 )
             runs.append(StepRun(step.id, planned.spec.id, reused=False, execution=execution))

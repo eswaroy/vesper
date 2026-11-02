@@ -249,7 +249,13 @@ class AnswerCache:
         return {ids[i]: float(sims[i]) for i in order if sims[i] >= self.similarity}
 
     def lookup(
-        self, text: str, text_hash: str, vector: Sequence[float] | None, *, bypass: str = ""
+        self,
+        text: str,
+        text_hash: str,
+        vector: Sequence[float] | None,
+        *,
+        bypass: str = "",
+        context: str = "",
     ) -> CacheLookup:
         started = time.perf_counter()
 
@@ -269,8 +275,10 @@ class AnswerCache:
         conn = self.store._conn()  # noqa: SLF001 - the cache is a view of the store
         row = conn.execute(
             f"SELECT id, ts, output_text, executed FROM traces WHERE text_hash = ? "  # noqa: S608 - constant clauses
-            f"AND {_ELIGIBLE} AND {_TRUSTED} ORDER BY ts DESC LIMIT 1",
-            (text_hash, oldest),
+            f"AND {_ELIGIBLE} AND {_TRUSTED} "
+            "AND coalesce(json_extract(decision_detail, '$.facts.context'), '') = ? "
+            "ORDER BY ts DESC LIMIT 1",
+            (text_hash, oldest, context),
         ).fetchone()
         if row is not None:
             hit = CacheHit(
@@ -288,8 +296,9 @@ class AnswerCache:
         marks = ",".join("?" for _ in close)
         rows = conn.execute(
             f"SELECT id, ts, raw_text, output_text, executed FROM traces WHERE id IN ({marks}) "  # noqa: S608 - placeholders only
-            f"AND {_ELIGIBLE} AND {_TRUSTED}",
-            (*close, oldest),
+            f"AND {_ELIGIBLE} AND {_TRUSTED} "
+            "AND coalesce(json_extract(decision_detail, '$.facts.context'), '') = ?",
+            (*close, oldest, context),
         ).fetchall()
         wanted = salient(text)
         for candidate in sorted(rows, key=lambda r: -close[r["id"]]):

@@ -352,7 +352,9 @@
 # keeps a formula written out with xlsx.set_cell, neg-328..329 are questions about totals. Fresh
 # wording, none a spec's example or a trial's request; paths are D:\ folders. Not like-for-like
 # with 64.
-version: 65
+# Version 66 (2026-11-01, W05): explicit correction by memory ID, project-scoped keep,
+# and negative controls. New visible synthetic wording, not copied spec examples.
+version: 66
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -4921,3 +4923,33 @@ Hire two engineers.
     request: 'should I put a total under the data in my budget spreadsheet'
     expect: {verdict: no_capability, route: model}
     provenance: w04-workflow
+
+  - id: mem-current-01
+    request: 'please replace fact 12 with My preferred editor is VS Code'
+    expect: {verdict: dispatch, capability: memory.remember}
+    provenance: w05-synthetic
+
+  - id: mem-current-02
+    request: 'correct fact 27: The laptop now has 32 GB of RAM'
+    expect: {verdict: dispatch, capability: memory.remember}
+    provenance: w05-synthetic
+
+  - id: mem-current-03
+    request: 'remember that for this project I prefer reports as tables'
+    expect: {verdict: dispatch, capability: memory.remember}
+    provenance: w05-synthetic
+
+  - id: mem-current-04
+    request: 'remember that for project atlas: reports should be concise'
+    expect: {verdict: dispatch, capability: memory.remember}
+    provenance: w05-synthetic
+
+  - id: mem-current-05
+    request: 'how can I correct a fact in an essay'
+    expect: {verdict: no_capability, route: model}
+    provenance: w05-synthetic
+
+  - id: mem-current-06
+    request: 'replace the title in this paragraph with a better one'
+    expect: {verdict: no_capability, route: model}
+    provenance: w05-synthetic
