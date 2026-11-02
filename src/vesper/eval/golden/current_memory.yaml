@@ -1,0 +1,34 @@
+# W05 v1: invented statements, authored before the first similarity measurement.
+# A visible fixing set, not owner data or a held-out quality estimate. No threshold tuning.
+version: 1
+facts:
+  - {id: global, text: I prefer reports in detailed paragraphs, key: reports.format}
+  - {id: atlas, text: I prefer reports in concise bullet points, key: reports.format, scope: atlas}
+  - {id: boreal, text: I prefer reports as tables, key: reports.format, scope: boreal}
+  - {id: oldram, text: My laptop has 8 GB of RAM, key: laptop.ram}
+  - {id: ram, text: My laptop has 32 GB of RAM, replaces: oldram}
+  - {id: deadline, text: The project deadline is Friday, expires: true}
+  - {id: python, text: I write Python with type hints and run ruff}
+  - {id: codename, text: My project codename is Juniper, local_only: true}
+  - {id: health, text: I am allergic to penicillin, sensitivity: HIGH}
+questions:
+  - {id: global-format, q: What format do I prefer for reports, expect: [global]}
+  - {id: atlas-format, q: What format do I prefer for reports, scope: atlas, expect: [atlas]}
+  - {id: boreal-format, q: What format do I prefer for reports, scope: boreal, expect: [boreal]}
+  - {id: global-paraphrase, q: How should you format my reports, expect: [global]}
+  - {id: atlas-paraphrase, q: How should you format my reports, scope: atlas, expect: [atlas]}
+  - {id: boreal-paraphrase, q: How should you format my reports, scope: boreal, expect: [boreal]}
+  - {id: ram, q: How much RAM does my laptop have, expect: [ram]}
+  - {id: ram-project, q: How much RAM does my laptop have, scope: atlas, expect: [ram]}
+  - {id: python, q: What language and linter do I use for programming, expect: [python]}
+  - {id: python-project, q: What language and linter do I use for programming, scope: boreal, expect: [python]}
+  - {id: codename-local, q: What is my project codename, local: true, expect: [codename]}
+  - {id: allergy-local, q: Which antibiotic am I allergic to, local: true, expect: [health]}
+  - {id: codename-hosted, q: What is my project codename, expect: []}
+  - {id: allergy-hosted, q: Which antibiotic am I allergic to, expect: []}
+  - {id: expired, q: When is my project deadline, expect: []}
+  - {id: unrelated-sort, q: Explain how quicksort works, expect: []}
+  - {id: unrelated-plant, q: How do plants make energy, expect: []}
+  - {id: unrelated-capital, q: What is the capital of Japan, expect: []}
+  - {id: unrelated-translate, q: Translate good morning into French, expect: []}
+  - {id: unrelated-season, q: What causes the seasons, expect: []}
