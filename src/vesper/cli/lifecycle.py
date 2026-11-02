@@ -86,6 +86,8 @@ def _trash() -> Any:
 # ------------------------------------------------------------------ purge
 def _purge(args: argparse.Namespace) -> int:
     from vesper.memory.corpus.conversations import default_path as conversations_path
+    from vesper.memory.corpus.library import library_dir
+    from vesper.memory.corpus.store import default_path as corpus_store_path
     from vesper.memory.drafts import default_path as drafts_store_path
     from vesper.memory.facts import default_path as facts_store_path
     from vesper.memory.reminders import default_path as reminders_store_path
@@ -123,17 +125,29 @@ def _purge(args: argparse.Namespace) -> int:
     )
     if args.dry_run:
         return 0
+    print("This includes their recorded dependent requests and stored results.")
     if not _ask("Purge now?", args):
         return EXIT_NEEDS_INPUT
-    report = purge(
-        places["store"], places["backups"], places["runs"], now=now, before=before,
-        key=key, trash=_trash(),
-        take_snapshot=lambda: snapshot(places["store"], places["backups"], "before-purge", key),
-        facts_path=facts_store_path(), conversations_path=conversations_path(),
-        reminders_path=reminders_store_path(), drafts_path=drafts_store_path(),
-        derived=derived_stores(), agents_root=_agents_root(), tasks_root=places["tasks"],
-    )  # fmt: skip
+    from vesper.safety.undo import UndoJournal
+
+    with UndoJournal(places["runs"].parent / "undo") as journal:
+        report = purge(
+            places["store"], places["backups"], places["runs"], now=now, before=before,
+            key=key, trash=_trash(), journal=journal,
+            take_snapshot=lambda: snapshot(places["store"], places["backups"], "before-purge", key),
+            facts_path=facts_store_path(), conversations_path=conversations_path(),
+            reminders_path=reminders_store_path(), drafts_path=drafts_store_path(),
+            corpus_path=corpus_store_path(), library_root=library_dir(),
+            private_dirs=[places["side_effects"], places["sensitivity"], places["held_out"]],
+            derived_sources=sorted(places["side_effects"].glob("derived*_sources.json")),
+            derived=derived_stores(), agents_root=_agents_root(), tasks_root=places["tasks"],
+        )  # fmt: skip
     print(f"Purged {report.requests} request(s), {report.rows} row(s).")
+    if report.library:
+        print(
+            f"  corpus library: {len(report.library)} folder(s), "
+            f"{report.corpus_chunks} indexed chunk(s)"
+        )
     if report.facts:
         print(f"  remembered facts they wrote: {report.facts}")
     if report.reminders:
@@ -149,6 +163,13 @@ def _purge(args: argparse.Namespace) -> int:
         print(f"  also from snapshot {name}: {rows} row(s)")
     print(f"  run folders pruned: {len(report.runs)}; task folders pruned: "
           f"{len(report.tasks)}; snapshots pruned: {len(report.snapshots_pruned)}")  # fmt: skip
+    for path, removed in report.private_mentions.items():
+        print(f"  from {Path(path).name}: {removed} labelled mention(s)")
+    if report.derived_slice_entries:
+        print(
+            "Review needed: committed paraphrase entries remain: "
+            + ", ".join(report.derived_slice_entries)
+        )
     return 0
 
 
@@ -201,6 +222,9 @@ def _forget(args: argparse.Namespace) -> int:
     print(f"Forget request {found['id'][:12]} ({when} UTC, {found.get('entry_point')}),")
     print("with its attempts, vectors, run folders, undo entries and their backups, its rows")
     print("in every snapshot, and every mention of it in the private labelled sets.")
+    print(
+        "For a memory source, this includes its replacement versions and recorded derived answers."
+    )
     print("It can no longer be undone, and this cannot be undone either.")
     if not _ask("Forget it?", args):
         return EXIT_NEEDS_INPUT

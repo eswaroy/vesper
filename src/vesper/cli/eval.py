@@ -137,6 +137,12 @@ def register(subparsers: Any) -> None:
         help="score when a remembered fact is surfaced (golden/facts.yaml), and stop",
     )
     parser.add_argument(
+        "--current-memory",
+        action="store_true",
+        help="measure W05 current scoped facts on synthetic stores (local embeddings only). "
+        "Combine only with --json",
+    )
+    parser.add_argument(
         "--reference",
         action="store_true",
         help="score the trusted sources' gate (golden/reference.yaml), and stop; with --live, "
@@ -424,6 +430,44 @@ def _page_summaries(args: argparse.Namespace) -> int:
     header = f"page summary slice v{page_summary.slice_version()} ({len(pages)} pages), {on}"
     print(page_summary.format_rows(rows, header))
     return 0
+
+
+def _current_memory(args: argparse.Namespace) -> int:
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core import paths, power
+    from vesper.eval import current_memory, workflows
+
+    allowed = {"command", "handler", "current_memory", "json", "embedder"}
+    conflicts = [name for name, value in vars(args).items() if name not in allowed and value]
+    if getattr(args, "embedder", "bge-small") != "bge-small":
+        conflicts.append("embedder")
+    if conflicts:
+        print(
+            "--current-memory cannot combine with "
+            + ", ".join("--" + name.replace("_", "-") for name in sorted(conflicts)),
+            file=sys.stderr,
+        )
+        return 2
+    source = paths.home() / "src" / "vesper"
+    before = workflows.source_hash(source)
+    report = current_memory.score(embedder_factory())
+    state = power.read()
+    report.update(
+        source_sha256=before,
+        source_stable=before == workflows.source_hash(source),
+        on_battery=state.on_battery if state else None,
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(report, indent=2))
+    else:
+        print(
+            f"current memory v{report['fixture_version']}: useful "
+            f"{report['useful']}/{report['asked']}, wrong pairs {report['wrong_pairs']}, "
+            f"inapplicable {report['inapplicable']}, unrelated/withheld queries given facts "
+            f"{report['unrelated']}/{report['unrelated_asked']}; "
+            f"p50/p95 {report['retrieval_ms_p50']}/{report['retrieval_ms_p95']} ms"
+        )
+    return 1 if report["errors"] or report["inapplicable"] or not report["source_stable"] else 0
 
 
 def _facts(args: argparse.Namespace) -> int:
@@ -854,6 +898,8 @@ def _workflow_usage(args: argparse.Namespace) -> int:
 
 
 def _run(args: argparse.Namespace) -> int:
+    if getattr(args, "current_memory", False):
+        return _current_memory(args)
     tolerant_stdout()
     if getattr(args, "live_planning", False):
         return _live_planning(args)

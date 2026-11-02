@@ -804,7 +804,8 @@ def _content(name: str, text: str) -> tuple[Any, str, str]:
 # Only an explicit "remember that ..." or "remember: ...": everything after it, as typed (a final
 # full stop dropped). Never a model's reading, never a fact inferred from another request.
 FACT = re.compile(
-    r"^\s*(?:please\s+|hey\s+)?(?:vesper[,\s]+)?(?:please\s+)?remember\s*(?:that\b|:)\s*(.+?)[\s.!]*$",
+    r"^\s*(?:please\s+|hey\s+)?(?:vesper[,\s]+)?(?:please\s+)?"
+    r"(?:(?:remember\s*(?:that\b|:)\s*)|(?=(?:replace|correct)\s+fact\b))(.+?)[\s.!]*$",
     re.IGNORECASE | re.DOTALL,
 )
 

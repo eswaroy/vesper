@@ -65,6 +65,7 @@ class ProjectStore:
         self.path = Path(path) if path is not None else default_path()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.conn = db.connect(self.path, key)
+        self._key = key
         with db.transaction(self.conn):
             self.conn.execute(
                 "CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY, name TEXT NOT NULL,"
@@ -77,6 +78,12 @@ class ProjectStore:
             )
             self.conn.execute(
                 "CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+            )
+            self.conn.execute("INSERT OR IGNORE INTO state VALUES ('last_project_id', '0')")
+            self.conn.execute(
+                "UPDATE state SET value = CAST(max(CAST(value AS INTEGER), "
+                "(SELECT coalesce(max(id), 0) FROM projects)) AS TEXT) "
+                "WHERE key = 'last_project_id'"
             )
 
     def close(self) -> None:
@@ -91,9 +98,19 @@ class ProjectStore:
     # ------------------------------------------------------------ projects
     def create(self, name: str, root: str) -> Project:
         with db.transaction(self.conn):
+            before = self.conn.execute(
+                "SELECT value FROM state WHERE key = 'last_project_id'"
+            ).fetchone()
+            highest = self.conn.execute("SELECT coalesce(max(id), 0) FROM projects").fetchone()[0]
+            number = max(int(before[0]) if before else 0, highest) + 1
             cursor = self.conn.execute(
-                "INSERT INTO projects(name, normal, root, created_at) VALUES (?, ?, ?, ?)",
-                (" ".join(name.split()), normal(name), root, time.time()),
+                "INSERT INTO projects(id, name, normal, root, created_at) VALUES (?, ?, ?, ?, ?)",
+                (number, " ".join(name.split()), normal(name), root, time.time()),
+            )
+            self.conn.execute(
+                "INSERT INTO state VALUES ('last_project_id', ?) ON CONFLICT(key) "
+                "DO UPDATE SET value = excluded.value",
+                (str(number),),
             )
         return self.get(int(cursor.lastrowid))  # type: ignore[return-value]
 
@@ -153,6 +170,7 @@ class ProjectStore:
 
     # ------------------------------------------------------------ forget
     def remove(self, *, projects: Iterable[int] = (), decisions: Iterable[int] = ()) -> int:
+        projects = list(projects)
         removed = 0
         with db.transaction(self.conn):
             for decision_id in decisions:
@@ -169,6 +187,13 @@ class ProjectStore:
                 self.conn.execute(
                     "DELETE FROM state WHERE key = 'active' AND value = ?", (str(project_id),)
                 )
+        if projects:
+            from vesper.memory.facts import open_if_any
+
+            facts = open_if_any(key=self._key)
+            if facts is not None:
+                with facts:
+                    facts.remove_projects(projects)
         return removed
 
 
