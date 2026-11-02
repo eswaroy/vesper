@@ -43,11 +43,6 @@ RUN_DAYS = 90
 SNAPSHOT_DAYS = 14
 _DAY = 86_400
 _RUN_ID = re.compile(r"runs[\\/]+([0-9a-f]{32})")
-_TREE = (
-    "WITH RECURSIVE tree(id) AS (SELECT id FROM traces WHERE id IN ({marks}) "
-    "UNION ALL SELECT t.id FROM traces t JOIN tree ON t.parent_id = tree.id) "
-    "SELECT id FROM tree"
-)
 
 
 class RetentionError(RuntimeError):
@@ -115,15 +110,42 @@ def requests_before(conn: Any, cutoff: float) -> dict[tuple[str, str], list[str]
     return due
 
 
-def tree(conn: Any, roots: Iterable[str]) -> list[str]:
+def tree(
+    conn: Any,
+    roots: Iterable[str],
+    *,
+    facts_path: Path | None = None,
+    key: Any = None,
+    conversations_path: Path | None = None,
+) -> list[str]:
     """Every id at or below ``roots``."""
-    roots = list(roots)
-    found: list[str] = []
-    for start in range(0, len(roots), 500):
-        chunk = roots[start : start + 500]
-        sql = _TREE.format(marks=", ".join("?" for _ in chunk))
-        found.extend(row[0] for row in conn.execute(sql, chunk))
-    return found
+    from vesper.memory.facts import FactStore
+    from vesper.memory.lineage import request_tree
+
+    roots = set(roots)
+    if not roots:
+        return []
+    links = []
+    if facts_path is not None and Path(facts_path).is_file():
+        with FactStore(facts_path, key=key if db.is_encrypted(facts_path) else None) as store:
+            links = store.origins()
+    return request_tree(conn, roots, links, _past_origins(conversations_path, key))
+
+
+def _past_origins(path: Path | None, key: Any) -> dict[str, str]:
+    if path is None or not Path(path).is_file():
+        return {}
+    from vesper.memory.corpus.conversations import trace_of
+
+    conn = db.connect(path, key if db.is_encrypted(path) else None, read_only=True)
+    try:
+        return {
+            r[0]: identity
+            for r in conn.execute("SELECT id, source_path FROM corpus_chunks")
+            if (identity := trace_of(r[1])) is not None
+        }
+    finally:
+        conn.close()
 
 
 def delete_rows(conn: Any, ids: list[str]) -> int:
@@ -148,7 +170,15 @@ def snapshots(backups: Path) -> list[Path]:
     return sorted(backups.glob("traces-*.sqlite")) if backups.is_dir() else []
 
 
-def _apply_to_snapshots(backups: Path, ids: list[str], key: Any, report: DeletionReport) -> None:
+def _apply_to_snapshots(
+    backups: Path,
+    ids: list[str],
+    key: Any,
+    report: DeletionReport,
+    *,
+    facts_path: Path | None = None,
+    conversations_path: Path | None = None,
+) -> None:
     for path in snapshots(backups):
         encrypted = db.is_encrypted(path)
         conn = db.connect(path, key if encrypted else None)
@@ -160,7 +190,14 @@ def _apply_to_snapshots(backups: Path, ids: list[str], key: Any, report: Deletio
                 sql = f"SELECT id FROM traces WHERE id IN ({marks})"  # noqa: S608  bound values
                 present.extend(row[0] for row in conn.execute(sql, chunk))
             if present:
-                report.snapshot_rows[path.name] = delete_rows(conn, present)
+                reached = tree(
+                    conn,
+                    present,
+                    facts_path=facts_path,
+                    key=key,
+                    conversations_path=conversations_path,
+                )
+                report.snapshot_rows[path.name] = delete_rows(conn, reached)
         finally:
             conn.close()
 
@@ -210,6 +247,11 @@ def purge(
     derived: Iterable[Any] = (),
     agents_root: Path | None = None,
     tasks_root: Path | None = None,
+    journal: Any = None,
+    corpus_path: Path | None = None,
+    library_root: Path | None = None,
+    private_dirs: Iterable[Path] = (),
+    derived_sources: Iterable[Path] = (),
 ) -> DeletionReport:
     """Delete what is past retention (or older than ``before``) from the store and every
     snapshot; prune old run folders and snapshots. Snapshots the store first. Facts the deleted
@@ -221,28 +263,43 @@ def purge(
     report.snapshot_taken = take_snapshot() if take_snapshot is not None else None
     conn = db.connect(store, key)
     try:
-        ids = tree(conn, [i for group in due.values() for i in group])
-        outputs = [
-            row[0]
+        ids = tree(
+            conn,
+            [i for group in due.values() for i in group],
+            facts_path=facts_path,
+            key=key,
+            conversations_path=conversations_path,
+        )
+        rows = [
+            row
             for start in range(0, len(ids), 500)
             for row in conn.execute(
-                "SELECT output_text FROM traces WHERE id IN ("  # noqa: S608 - placeholders
+                "SELECT id, text_hash, output_text, output_preview, verifier_detail, params_json "
+                "FROM traces WHERE id IN ("  # noqa: S608 - placeholders
                 + ", ".join("?" for _ in ids[start : start + 500])
                 + ")",
                 ids[start : start + 500],
             )
         ]
+        outputs = [row[2] for row in rows]
         report.rows = delete_rows(conn, ids) if ids else 0
     finally:
         conn.close()
     report.requests = sum(counts.values())
     report.by_class = counts
-    report.facts = _remove_facts(facts_path, _fact_ids(outputs), key)
+    _remove_runs(rows, runs_root, trash, report)
+    if journal is not None:
+        report.journal_entries = sum(journal.forget(identity) for identity in ids)
+    _apply_to_snapshots(
+        backups, ids, key, report, facts_path=facts_path, conversations_path=conversations_path
+    )
+    report.facts = _remove_facts(facts_path, _fact_ids(outputs), key, trace_ids=ids)
     report.reminders = _remove_reminders(reminders_path, outputs, key)
     report.drafts = _remove_drafts(drafts_path, outputs, key)
     report.derived = remove_all(derived, outputs, key, trash, ids=ids)
     report.conversation_chunks = _remove_conversations(conversations_path, ids, key)
-    _apply_to_snapshots(backups, ids, key, report)
+    _remove_library(ids, library_root, corpus_path, key, trash, report)
+    _remove_private_copies(rows, private_dirs, derived_sources, report)
     _prune_snapshots(backups, now, report.snapshot_taken, trash, report)
     _prune_runs(runs_root, now, trash, report)
     if tasks_root is not None:
@@ -285,14 +342,14 @@ def forget(
     conn = db.connect(store, key)
     try:
         root = _root(conn, trace_prefix)
-        ids = tree(conn, [root])
+        ids = tree(
+            conn, [root], facts_path=facts_path, key=key, conversations_path=conversations_path
+        )
         rows = conn.execute(
             f"SELECT id, text_hash, output_text, output_preview, verifier_detail, params_json "  # noqa: S608
             f"FROM traces WHERE id IN ({', '.join('?' for _ in ids)})",
             ids,
         ).fetchall()
-        run_ids = {m for row in rows for value in row[2:] if value for m in _RUN_ID.findall(value)}
-        hashes = {row[1] for row in rows if row[1]}
         fact_ids = _fact_ids([row[2] for row in rows])
         outputs = [row[2] for row in rows]
         report.snapshot_taken = take_snapshot() if take_snapshot is not None else None
@@ -300,31 +357,33 @@ def forget(
     finally:
         conn.close()
     report.requests = 1
-    _apply_to_snapshots(backups, ids, key, report)
+    _apply_to_snapshots(
+        backups, ids, key, report, facts_path=facts_path, conversations_path=conversations_path
+    )
+    _remove_runs(rows, runs_root, trash, report)
+    if journal is not None:
+        report.journal_entries = sum(journal.forget(identity) for identity in ids)
+    report.facts = _remove_facts(facts_path, fact_ids, key, trace_ids=ids)
+    report.reminders = _remove_reminders(reminders_path, outputs, key)
+    report.drafts = _remove_drafts(drafts_path, outputs, key)
+    report.derived = remove_all(derived, outputs, key, trash, ids=ids)
+    report.conversation_chunks = _remove_conversations(conversations_path, ids, key)
+    _remove_library(ids, library_root, corpus_path, key, trash, report)
+    _remove_private_copies(rows, private_dirs, derived_sources, report)
+    return report
+
+
+def _remove_runs(rows, runs_root, trash, report) -> None:
+    run_ids = {m for row in rows for value in row[2:] if value for m in _RUN_ID.findall(value)}
     for run_id in sorted(run_ids):
         folder = runs_root / run_id
         if folder.is_dir():
             trash(str(folder))
             report.runs.append(folder)
-    if journal is not None:
-        report.journal_entries = journal.forget(root)
-    report.facts = _remove_facts(facts_path, fact_ids, key)
-    report.reminders = _remove_reminders(reminders_path, outputs, key)
-    report.drafts = _remove_drafts(drafts_path, outputs, key)
-    report.derived = remove_all(derived, outputs, key, trash, ids=ids)
-    report.conversation_chunks = _remove_conversations(conversations_path, ids, key)
-    if library_root is not None:
-        from vesper.memory.corpus.library import forget as forget_library
 
-        report.library = forget_library([root], root=library_root, trash=trash)
-        if report.library and corpus_path is not None and Path(corpus_path).is_file():
-            from vesper.memory.corpus.store import CorpusStore
 
-            corpus_key = key if db.is_encrypted(corpus_path) else None
-            with CorpusStore(corpus_path, key=corpus_key) as corpus:
-                for folder in report.library:
-                    report.corpus_chunks += corpus.remove_under(folder.resolve())[1]
-    needles = set(ids) | hashes
+def _remove_private_copies(rows, private_dirs, derived_sources, report) -> None:
+    needles = {row[0] for row in rows} | {row[1] for row in rows if row[1]}
     # Committed paraphrases are found through the private source maps, so read those
     # before the mentions are removed from them.
     for sources in derived_sources:
@@ -335,7 +394,6 @@ def forget(
                 removed = _remove_mentions(path, needles)
                 if removed:
                     report.private_mentions[str(path)] = removed
-    return report
 
 
 def remove_all(
@@ -379,6 +437,22 @@ def _remove_drafts(path: Path | None, outputs: list[Any], key: Any) -> int:
         return store.remove(ids)
 
 
+def _remove_library(ids, root, corpus_path, key, trash, report) -> None:
+    """Every reached request's owned library copy and index entries, never external originals."""
+    if root is None or not ids:
+        return
+    from vesper.memory.corpus.library import forget as forget_library
+
+    report.library = forget_library(ids, root=root, trash=trash)
+    if report.library and corpus_path is not None and Path(corpus_path).is_file():
+        from vesper.memory.corpus.store import CorpusStore
+
+        corpus_key = key if db.is_encrypted(corpus_path) else None
+        with CorpusStore(corpus_path, key=corpus_key) as corpus:
+            for folder in report.library:
+                report.corpus_chunks += corpus.remove_under(folder.resolve())[1]
+
+
 def _remove_conversations(path: Path | None, trace_ids: list[str], key: Any) -> int:
     """The deleted requests' turns, out of the past-conversations index (Phase 5)."""
     if path is None or not trace_ids or not Path(path).is_file():
@@ -388,14 +462,16 @@ def _remove_conversations(path: Path | None, trace_ids: list[str], key: Any) -> 
     return forget_turns(list(trace_ids), Path(path), key=key if db.is_encrypted(path) else None)
 
 
-def _remove_facts(facts_path: Path | None, fact_ids: list[int], key: Any) -> int:
+def _remove_facts(
+    facts_path: Path | None, fact_ids: list[int], key: Any, *, trace_ids: Iterable[str] = ()
+) -> int:
     """Remembered facts written by deleted requests go with them (Phase 5)."""
-    if facts_path is None or not fact_ids or not Path(facts_path).is_file():
+    if facts_path is None or not Path(facts_path).is_file():
         return 0
     from vesper.memory.facts import FactStore
 
     with FactStore(facts_path, key=key if db.is_encrypted(facts_path) else None) as store:
-        return store.remove(fact_ids)
+        return store.remove(fact_ids) + store.remove_traces(trace_ids)
 
 
 def _root(conn: Any, prefix: str) -> str:

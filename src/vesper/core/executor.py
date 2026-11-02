@@ -401,7 +401,12 @@ class Executor:
                     clean=clean, attempts=attempts, directory=run_directory,
                 )  # fmt: skip
             attempt = self._attempt(
-                spec, clean, run_directory / f"attempt-{number}", number, should_stop
+                spec,
+                clean,
+                run_directory / f"attempt-{number}",
+                number,
+                should_stop,
+                request_id=trace_id,
             )
             attempts.append(attempt)
             if attempt.status is not ExecutionStatus.SUCCEEDED and attempt.decision is None:
@@ -542,6 +547,7 @@ class Executor:
         directory: Path,
         number: int,
         should_stop: Any = None,
+        request_id: str | None = None,
     ) -> Attempt:
         directory.mkdir(parents=True, exist_ok=False)
         started = self._clock()
@@ -552,7 +558,7 @@ class Executor:
         if handler.sandbox:
             outcome = self._run_sandboxed(spec, params, directory, should_stop)
         else:
-            outcome = _run_in_process(spec, params, handler.timeout_s)
+            outcome = _run_in_process(spec, params, handler.timeout_s, request_id=request_id)
 
         status, value, error, backend, enforced = outcome
         duration = (self._clock() - started) * 1000
@@ -1028,7 +1034,11 @@ def _place_file_outputs(
 
 
 def _run_in_process(
-    spec: CapabilitySpec, params: Mapping[str, Any], timeout_s: float
+    spec: CapabilitySpec,
+    params: Mapping[str, Any],
+    timeout_s: float,
+    *,
+    request_id: str | None = None,
 ) -> tuple[ExecutionStatus, Any, str | None, str | None, bool]:
     """Call a non-sandboxed handler on a worker thread.
 
@@ -1045,7 +1055,12 @@ def _run_in_process(
 
     def run() -> None:
         try:
-            box["value"] = function(**params)
+            metadata = (
+                {"_request_id": request_id}
+                if getattr(function, "accepts_request_id", False)
+                else {}
+            )
+            box["value"] = function(**params, **metadata)
         except BaseException as error:  # noqa: BLE001  reported below as a structured failure
             box["error"] = error
 
