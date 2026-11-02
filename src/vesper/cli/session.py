@@ -42,6 +42,7 @@ class Session:
     conversations: Any = None  # the owner's past conversations (core/past.Conversations)
     # W03: what a stopped vesper left mid-way, settled when this session opened (recovery.Found)
     recovered: Any = ()
+    memory_error: str | None = None  # unavailable memory must not revive old derived context
 
     def close_models(self) -> None:
         """Finish shadow runs, then close the HTTP client. Before the trace writer closes."""
@@ -140,7 +141,10 @@ def open_session(entry_point: str = "cli") -> Iterator[Session]:
             session.jobs = JobStore()
             session.recovered = _recover(journal, writer, store, session.jobs)
             session.corpus = _open_corpus(embedder)
-            session.facts = _open_facts()
+            try:
+                session.facts = _open_facts()
+            except Exception as error:  # noqa: BLE001 - continue without stale memory, trace type only
+                session.memory_error = type(error).__name__
             session.conversations = _open_conversations(embedder)
             try:
                 yield session
@@ -196,16 +200,13 @@ def _open_conversations(embedder: Any) -> Any:
 
 
 def _open_facts() -> Any:
-    """The facts store, opened with the trace store's key (created empty on first use); None
-    when it cannot be opened. A memory problem never stops vesper."""
+    """The facts store with the trace store's key, created empty on first use. The session
+    retains an opening error's type so every request can suppress stale derived context."""
     from vesper.cli.store import store_key
     from vesper.memory.facts import FactStore
     from vesper.memory.traces import default_db_path
 
-    try:
-        return FactStore(key=store_key(default_db_path()))
-    except Exception:  # noqa: BLE001 - answers without remembered facts are still answers
-        return None
+    return FactStore(key=store_key(default_db_path()))
 
 
 def _installed_heads() -> Any:
