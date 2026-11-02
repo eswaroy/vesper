@@ -266,6 +266,7 @@ def read(
     sessions: int = DEFAULT_SESSIONS,
     exclude: str | None = None,
     lookback_s: float = LOOKBACK_S,
+    valid_fact_ids: frozenset[int] | None = None,
 ) -> Conversations | None:
     """The conversation ``entry_point`` is in at ``now`` and up to ``sessions`` before it; None
     for an entry point that has no conversation. Live, top-level rows only (never imported
@@ -285,11 +286,16 @@ def read(
         "ORDER BY ts DESC LIMIT ?",
         [*family, now - lookback_s, now, *OWN_COMMANDS, MAX_ROWS],
     ).fetchall()
+    invalid = set()
+    if valid_fact_ids is not None:
+        from vesper.memory.lineage import invalid_context
+
+        invalid = invalid_context(conn, {r["id"] for r in rows}, valid_fact_ids)
     groups: list[list[Turn]] = [[]]  # [this conversation, the one before, ...], newest first
     reset_at: str | None = None
     newer = now  # the time of the turn read just before this one (it is newer)
     for row in rows:
-        if row["id"] == exclude:
+        if row["id"] == exclude or row["id"] in invalid:
             continue
         turn = _turn(row)
         if newer - turn.ts > GAP_S:  # 30 quiet minutes: an earlier conversation begins
@@ -469,6 +475,7 @@ def assemble(
     local: bool = False,
     settings: Settings | None = None,
     exclude: str | None = None,
+    valid_fact_ids: frozenset[int] | None = None,
 ) -> Context | None:
     """The context for one model answer, or None when there is none to give (memory off, a
     front door with no conversation, or nothing said before). ``local``: only a model on this
@@ -478,7 +485,9 @@ def assemble(
     if not settings.enabled:
         return None
     sessions = settings.sessions if settings.earlier != "off" else 0
-    found = read(conn, entry_point, now, sessions=sessions, exclude=exclude)
+    found = read(
+        conn, entry_point, now, sessions=sessions, exclude=exclude, valid_fact_ids=valid_fact_ids
+    )
     if found is None:
         return None
     context = Context(None, (), local=local, earlier_mode=settings.earlier,

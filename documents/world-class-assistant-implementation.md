@@ -6,6 +6,20 @@ Continuation prompt: [claude-code-roadmap-continuation-prompt.md](claude-code-ro
 
 ## Current checkpoint
 
+**2026-11-02, W05 continuation:** W04's acceptance follow-up was committed, pushed and merged
+as [PR #77](https://github.com/eswaroy/vesper/pull/77), `main` at `a283686`. W05 is implemented
+on `roadmap-w05-current-memory`: current scoped facts, explicit correction history, provenance,
+expiry and inherited privacy, shared direct/routed model context, stale cache/conversation
+invalidation and transitive forgetting. W05 is complete and open as
+[PR #78](https://github.com/eswaroy/vesper/pull/78). Full suite: **6,509 passed, 5 opt-in skips,
+0 failed** in 801.32 seconds on unchanged source/tests. Acceptance,
+commands, verification and migration/rollback details are in [current-memory.md](current-memory.md).
+Current-memory synthetic v1: 12/12 useful selections, no wrong/inapplicable selections or
+intrusion on 8 controls, zero generative calls. Golden v66: 719/755 routing, 0 wrong dispatches,
+17/17 executions verified. Focused groups passed, including 245 context/runtime cases and 321
+stored-copy/maintenance cases. These do not measure organic daily performance. W00/W02's owner
+field acceptance remains open; W06 contacts/communication is the next implementation package.
+
 Updated 2026-10-25 (second session, Claude Code, Opus 5.5).
 
 Continuation (2026-10-26): Codex resumed at `3cbfbb3` on `roadmap-w01-content` and left W02's
@@ -1048,8 +1062,10 @@ changed path passed.
 3. **W03 implementation is complete**: [durable-recovery.md](durable-recovery.md) records the
    supported recovery boundaries, privacy policy, verification and field-validation limits.
 4. **W04's implementation is built**, including F5, planning, one revision, progress, stopping
-   and reviewed chain drafts. Its acceptance follow-up is verified within its stated limits. Then implement
-   **W05**, following [current-memory.md](current-memory.md), while keeping W01-W03 on their
+   and reviewed chain drafts. Its acceptance follow-up is verified within its stated limits.
+5. **W05 is complete**, with [current-memory.md](current-memory.md) recording its
+   acceptance, commands and upgrade/erasure limits. Next is **W06**, following its roadmap
+   contract and existing connector/draft safety boundaries while keeping W01-W05 on their
    normal paths.
 
 ## W03 continuation: durable recovery (2026-10-31)

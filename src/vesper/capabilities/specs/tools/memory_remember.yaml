@@ -5,12 +5,12 @@
 # is every word after it, by a rule. Writes vesper's own store only; `vesper memory forget N`,
 # `vesper forget` of this request and `vesper purge` take it back.
 id: memory.remember
-version: 1.0.0
+version: 1.1.0  # W05: explicit scope, correction history and request provenance
 class: TOOL
 status: ACTIVE
 
 intent:
-  description: Remember a fact or a preference I tell you, to use in later answers
+  description: Remember or explicitly correct a fact or preference I give you for later answers
   needs: [fact]
   examples:
     - remember that my laptop has an MX450 graphics card
@@ -18,6 +18,8 @@ intent:
     - remember that the project deadline is the end of October
     - vesper, remember that my main project is vesper
     - 'remember: I write Python with type hints'
+    - 'replace fact 3 with I prefer plain text answers'
+    - 'correct fact 4: I use Python on Windows'
   anti_examples:
     - do you remember what we talked about yesterday
     - remind me to call the bank tomorrow
@@ -26,6 +28,7 @@ intent:
     - write this down in my notes file
   triggers:
     - regex: '(?i)^\s*(?:please\s+|hey\s+)?(?:vesper[,\s]+)?(?:please\s+)?remember\s*(?:that\b|:)'
+    - regex: '(?i)^\s*(?:please\s+)?(?:replace|correct)\s+fact\b'
 
 input_schema:
   type: object
@@ -42,6 +45,9 @@ output_schema:
     already: {type: integer}
     count: {type: integer}
     sensitivity: {type: string, display: hidden}
+    fact_root: {type: integer, display: hidden}
+    fact_scope: {type: integer, display: hidden}
+    scope: {type: string, display: paragraph}
 
 side_effects: FILESYSTEM_READ  # writes only vesper's own store, never a file of the owner's
 reversible: true               # vesper memory forget N, vesper forget, vesper purge

@@ -32,17 +32,27 @@ def _embedder() -> Any:
 
 
 def _gate() -> Any:
-    from vesper.safety.redaction import Redactor
     from vesper.safety.sensitivity import EgressGate
 
-    return EgressGate(Redactor())
+    return EgressGate(vault_factory().redactor())
 
 
-def remember(fact: str) -> dict[str, Any]:
+def vault_factory() -> Any:
+    from vesper.safety.secrets import SecretsVault
+
+    return SecretsVault()
+
+
+def remember(fact: str, *, _request_id: str | None = None) -> dict[str, Any]:
     from vesper.core.enums import Sensitivity
-    from vesper.memory.facts import MAX_CHARS, MAX_FACTS
+    from vesper.core.memorywords import parse
+    from vesper.memory.facts import MAX_CHARS, MAX_FACTS, FactError
 
-    text = " ".join(str(fact).split())
+    try:
+        statement = parse(str(fact))
+    except FactError as error:
+        raise PreconditionError(str(error)) from None
+    text = statement.text
     if not text:
         raise PreconditionError('say what to remember after "remember that"')
     if len(text) > MAX_CHARS:
@@ -55,8 +65,8 @@ def remember(fact: str) -> dict[str, Any]:
         )
     embedder = _embedder()
     with _store() as store:
-        existing = store.find(text)
-        if existing is not None:
+        existing = store.find(text, project_id=statement.project_id, fact_key=statement.fact_key)
+        if existing is not None and statement.replaces is None:
             # No fact_id: forgetting this request must leave the first one's fact alone.
             return {"remembered": text, "already": existing.id, "count": store.count(),
                     "sensitivity": existing.sensitivity}  # fmt: skip
@@ -64,10 +74,32 @@ def remember(fact: str) -> dict[str, Any]:
             raise PreconditionError(
                 f"{MAX_FACTS} facts are kept already: forget some first (vesper memory)"
             )
-        fact_id = store.add(
-            text, sensitivity=str(found.level), model=embedder.model_name,
-            vector=embedder.embed([text])[0],
-        )  # fmt: skip
+        try:
+            options = {
+                "sensitivity": str(found.level),
+                "model": embedder.model_name,
+                "vector": embedder.embed([text])[0],
+                "source_trace_id": _request_id,
+            }
+            if statement.replaces is not None:
+                fact_id = store.correct(statement.replaces, text, **options)
+            else:
+                fact_id = store.add(
+                    text, project_id=statement.project_id, fact_key=statement.fact_key, **options
+                )
+        except FactError as error:
+            raise PreconditionError(str(error)) from None
         count = store.count()
-    return {"remembered": text, "fact_id": fact_id, "count": count,
-            "sensitivity": str(found.level)}  # fmt: skip
+        kept = store.get(fact_id)
+    return {
+        "remembered": text,
+        "fact_id": fact_id,
+        "fact_root": kept.root_id,
+        "fact_scope": kept.project_id or 0,
+        "scope": "global" if kept.project_id is None else f"project #{kept.project_id}",
+        "count": count,
+        "sensitivity": kept.sensitivity,
+    }
+
+
+remember.accepts_request_id = True  # runtime metadata, never an input-schema parameter

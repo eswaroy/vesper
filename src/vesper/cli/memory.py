@@ -33,6 +33,29 @@ def register(subparsers: Any) -> None:
     )
     sub = parser.add_subparsers(dest="memory_command", metavar="<action>")
     parser.set_defaults(handler=_list)
+    keep = sub.add_parser("keep", help="keep an explicit statement with optional scope and expiry")
+    keep.add_argument("text")
+    keep.add_argument("--project", default="", help="an existing project name; otherwise global")
+    keep.add_argument("--key", help="an explicit preference key, e.g. reports.format")
+    keep.add_argument("--expires", help="YYYY-MM-DD (UTC) or a timestamp with timezone")
+    keep.add_argument("--local-only", action="store_true")
+    keep.set_defaults(handler=_write)
+    correct = sub.add_parser(
+        "correct", help="replace one version, preserving its scope and history"
+    )
+    correct.add_argument("number", type=int)
+    correct.add_argument("text")
+    correct.add_argument("--key", help="explicitly label this version's preference key")
+    ends = correct.add_mutually_exclusive_group()
+    ends.add_argument("--expires", help="a new explicit expiry")
+    ends.add_argument("--no-expiry", action="store_true", help="explicitly clear the old expiry")
+    correct.add_argument("--local-only", action="store_true")
+    correct.add_argument("--yes", action="store_true")
+    correct.set_defaults(handler=_write)
+    for name in ("inspect", "history"):
+        view = sub.add_parser(name, help="inspect a fact or its replacement history")
+        view.add_argument("number", type=int)
+        view.set_defaults(handler=_inspect)
     forget = sub.add_parser("forget", help="remove one fact")
     forget.add_argument("number", type=int)
     forget.add_argument("--yes", action="store_true", help="do not ask first")
@@ -59,13 +82,11 @@ def register(subparsers: Any) -> None:
 
 
 def open_facts() -> Any:
-    from vesper.cli.store import store_key
-    from vesper.memory.facts import default_path, open_if_any
-    from vesper.memory.traces import default_db_path
+    from vesper.memory.facts import default_path, open_if_any, store_key
 
     if not default_path().is_file():
         return None
-    return open_if_any(key=store_key(default_db_path()))
+    return open_if_any(key=store_key())
 
 
 def _list(args: argparse.Namespace) -> int:
@@ -80,7 +101,9 @@ def _list(args: argparse.Namespace) -> int:
     for fact in facts:
         when = datetime.fromtimestamp(fact.created_at).strftime("%Y-%m-%d")
         kept = "" if fact.sensitivity == "NORMAL" else "  (personal: never sent off this machine)"
-        print(f"  {fact.id:>3}. {fact.text}  [{when}]{kept}")
+        scope = f"project #{fact.project_id}" if fact.project_id is not None else "global"
+        private = " local-only" if fact.local_only else ""
+        print(f"  {fact.id:>3}. {fact.text}  [{when}; {scope}{private}]{kept}")
     state = "on" if read_settings().enabled else "off"
     print(f"Conversation memory is {state}: `vesper memory context` says what it gives a model.")
     return 0
@@ -92,17 +115,115 @@ def _forget(args: argparse.Namespace) -> int:
         print("Nothing is remembered.")
         return 0
     with store:
-        fact = next((f for f in store.all() if f.id == args.number), None)
+        fact = store.get(args.number)
         if fact is None:
             print(f"vesper memory: there is no fact {args.number}", file=sys.stderr)
             return 1
         if not args.yes:
-            answer = input(f"Forget {fact.text!r}? [y/N] ")
+            try:
+                answer = input(
+                    f"Forget all versions of fact {fact.id}, its source request history "
+                    "and those requests' stored results? This cannot be undone. [y/N] "
+                )
+            except (EOFError, KeyboardInterrupt):
+                answer = ""
             if answer.strip().lower() not in {"y", "yes"}:
                 print("Kept.")
                 return 0
-        store.remove([fact.id])
-    print(f"Forgotten: {fact.text}")
+        from vesper.memory.facts import FactError
+        from vesper.memory.maintenance import erase
+
+        reports = []
+        try:
+            erase(store, fact.id, reports=reports)
+        except FactError as error:
+            print(f"Forgetting needs review: {error}")
+            return 1
+    print(f"Forgotten: fact {fact.id}, its versions and recorded request history.")
+    return 0 if erasure_report(reports) else 1
+
+
+def erasure_report(reports: list[Any]) -> bool:
+    """Expose incomplete cleanup by saved-store names and public entry IDs, never words."""
+    unreadable = sorted({name for r in reports for name, count in r.derived.items() if count < 0})
+    entries = sorted({entry for r in reports for entry in r.derived_slice_entries})
+    for name in unreadable:
+        print(f"Review needed: saved results in {name} could not be cleared.")
+    if entries:
+        print("Review needed: committed paraphrase entries remain: " + ", ".join(entries))
+    return not unreadable and not entries
+
+
+def _write(args: argparse.Namespace) -> int:
+    from vesper.memory import maintenance
+    from vesper.memory.facts import UNCHANGED, FactError
+
+    number = getattr(args, "number", None)
+    if number is not None and not args.yes:
+        try:
+            answer = input(f"Replace fact {number}, keeping its history? [y/N] ")
+        except (EOFError, KeyboardInterrupt):
+            answer = ""
+        if answer.strip().lower() not in {"y", "yes"}:
+            print("Kept.")
+            return 0
+    expires = None if getattr(args, "no_expiry", False) else args.expires or UNCHANGED
+    try:
+        result = maintenance.write(
+            args.text,
+            number=number,
+            project=getattr(args, "project", ""),
+            fact_key=args.key,
+            expires=expires,
+            local_only=args.local_only,
+        )
+    except FactError as error:
+        print(f"Not kept: {error}")
+        return 1
+    print(
+        f"Fact {result.get('fact_id') or result.get('already')}: kept. "
+        "Inspect with vesper memory inspect N."
+    )
+    return 0
+
+
+def _inspect(args: argparse.Namespace) -> int:
+    import time
+
+    store = open_facts()
+    if store is None:
+        print("Nothing is remembered.")
+        return 1
+    with store:
+        rows = (
+            store.history(args.number)
+            if args.memory_command == "history"
+            else [store.get(args.number)]
+        )
+        if not rows or rows[0] is None:
+            print(f"There is no fact {args.number}.")
+            return 1
+        for fact in rows:
+            state = (
+                "superseded"
+                if fact.superseded_by
+                else "expired"
+                if (fact.expires_at is not None and fact.expires_at <= time.time())
+                else "current"
+            )
+            scope = "global" if fact.project_id is None else f"project #{fact.project_id}"
+            ends = (
+                datetime.fromtimestamp(fact.expires_at).astimezone().isoformat()
+                if fact.expires_at
+                else "none"
+            )
+            print(
+                f"{fact.id}. {fact.text}\n  {state}; {scope}; key {fact.fact_key or 'none'}; "
+                f"{fact.sensitivity}; local-only {fact.local_only}; expiry {ends}\n  "
+                f"recorded {datetime.fromtimestamp(fact.created_at).astimezone().isoformat()}; "
+                f"origin {fact.origin}; source {fact.source_trace_id or 'unknown'}; "
+                f"replaces {fact.replaces or 'none'}"
+            )
     return 0
 
 

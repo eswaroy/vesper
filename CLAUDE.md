@@ -5,11 +5,14 @@
 Not a chatbot, not an LLM wrapper, not a model router. Models are one of three execution backends. The system's job is resource allocation, execution, verification, and self-extension.
 
 **Full plan:** `documents/personal-ai-layer-complete-plan.md`
-**Roadmap checkpoint (2026-11-01):** W04 PRs #74-#76 are merged. The acceptance follow-up
-(`roadmap-w04-acceptance`, `documents/bounded-delegation.md`) adds the live planning slice,
-unknown-coverage completion guard and planned interruption test. Its verification record
-supersedes the older W04 open-items note below. W05's implementation order and acceptance
-checks are in `documents/current-memory.md`.
+**Roadmap checkpoint (2026-11-02):** W04 PRs #74-#77 are merged. W05 is implemented on
+`roadmap-w05-current-memory`, complete and open as PR #78: scoped
+current facts, explicit correction history/provenance/expiry, current context/cache handling,
+inherited privacy and lineage erasure. Its commands, measurements, migration/rollback limits
+and final acceptance record (6,509 tests passed, 5 opt-in skips) are in
+`documents/current-memory.md`; read that checkpoint before
+continuing. Do not roll back to the old fact reader on a migrated store. Older chronological
+W04 open-items notes below are superseded by `documents/bounded-delegation.md`.
 **Skills:** `.claude/skills/` — see `.claude/skills/README.md` for the routing table.
 
 ---

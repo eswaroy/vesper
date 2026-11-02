@@ -1,0 +1,212 @@
+{
+  "format": 1,
+  "fixture_version": 1,
+  "fixture_sha256": "77f3eb429038f4cfc8db4318b3c4bab890a2fca1389b34b77c6264fce6b7d7ec",
+  "embedding": "bge-small-en-v1.5@5c38ec7c405e",
+  "threshold": 0.65,
+  "useful": 12,
+  "asked": 12,
+  "wrong_pairs": 0,
+  "inapplicable": 0,
+  "unrelated": 0,
+  "unrelated_asked": 8,
+  "errors": 0,
+  "retrieval_ms_p50": 5.535,
+  "retrieval_ms_p95": 9.659,
+  "timing_scope": "warm vectors; SQL current view, ranking, scope and privacy assembly",
+  "generative_calls": 0,
+  "cost_usd": 0.0,
+  "rows": [
+    {
+      "id": "global-format",
+      "selected": [
+        "global"
+      ],
+      "expected": [
+        "global"
+      ],
+      "error": null,
+      "retrieval_ms": 14.118
+    },
+    {
+      "id": "atlas-format",
+      "selected": [
+        "atlas"
+      ],
+      "expected": [
+        "atlas"
+      ],
+      "error": null,
+      "retrieval_ms": 5.535
+    },
+    {
+      "id": "boreal-format",
+      "selected": [
+        "boreal"
+      ],
+      "expected": [
+        "boreal"
+      ],
+      "error": null,
+      "retrieval_ms": 5.768
+    },
+    {
+      "id": "global-paraphrase",
+      "selected": [
+        "global"
+      ],
+      "expected": [
+        "global"
+      ],
+      "error": null,
+      "retrieval_ms": 7.03
+    },
+    {
+      "id": "atlas-paraphrase",
+      "selected": [
+        "atlas"
+      ],
+      "expected": [
+        "atlas"
+      ],
+      "error": null,
+      "retrieval_ms": 5.834
+    },
+    {
+      "id": "boreal-paraphrase",
+      "selected": [
+        "boreal"
+      ],
+      "expected": [
+        "boreal"
+      ],
+      "error": null,
+      "retrieval_ms": 9.659
+    },
+    {
+      "id": "ram",
+      "selected": [
+        "ram"
+      ],
+      "expected": [
+        "ram"
+      ],
+      "error": null,
+      "retrieval_ms": 7.552
+    },
+    {
+      "id": "ram-project",
+      "selected": [
+        "ram"
+      ],
+      "expected": [
+        "ram"
+      ],
+      "error": null,
+      "retrieval_ms": 8.78
+    },
+    {
+      "id": "python",
+      "selected": [
+        "python"
+      ],
+      "expected": [
+        "python"
+      ],
+      "error": null,
+      "retrieval_ms": 7.846
+    },
+    {
+      "id": "python-project",
+      "selected": [
+        "python"
+      ],
+      "expected": [
+        "python"
+      ],
+      "error": null,
+      "retrieval_ms": 9.308
+    },
+    {
+      "id": "codename-local",
+      "selected": [
+        "codename"
+      ],
+      "expected": [
+        "codename"
+      ],
+      "error": null,
+      "retrieval_ms": 8.887
+    },
+    {
+      "id": "allergy-local",
+      "selected": [
+        "health"
+      ],
+      "expected": [
+        "health"
+      ],
+      "error": null,
+      "retrieval_ms": 1.044
+    },
+    {
+      "id": "codename-hosted",
+      "selected": [],
+      "expected": [],
+      "error": null,
+      "retrieval_ms": 0.918
+    },
+    {
+      "id": "allergy-hosted",
+      "selected": [],
+      "expected": [],
+      "error": null,
+      "retrieval_ms": 0.873
+    },
+    {
+      "id": "expired",
+      "selected": [],
+      "expected": [],
+      "error": null,
+      "retrieval_ms": 0.86
+    },
+    {
+      "id": "unrelated-sort",
+      "selected": [],
+      "expected": [],
+      "error": null,
+      "retrieval_ms": 0.802
+    },
+    {
+      "id": "unrelated-plant",
+      "selected": [],
+      "expected": [],
+      "error": null,
+      "retrieval_ms": 0.985
+    },
+    {
+      "id": "unrelated-capital",
+      "selected": [],
+      "expected": [],
+      "error": null,
+      "retrieval_ms": 0.878
+    },
+    {
+      "id": "unrelated-translate",
+      "selected": [],
+      "expected": [],
+      "error": null,
+      "retrieval_ms": 1.419
+    },
+    {
+      "id": "unrelated-season",
+      "selected": [],
+      "expected": [],
+      "error": null,
+      "retrieval_ms": 1.394
+    }
+  ],
+  "source_sha256": "1a85f8ec3432628fc983d847bdf26c5ca1e202aff46b01948f010e181a4b67ba",
+  "source_stable": true,
+  "on_battery": false
+}

@@ -141,7 +141,10 @@ def test_a_personal_fact_never_leaves_the_machine(world, registry):
     outcome = ask(world, registry, "what is my medicine schedule", calls)
     assert "blood pressure" not in sent(calls)
     row = world.store.get(outcome.trace_id)
-    assert row["decision_detail"]["facts"]["withheld"] == 1
+    # W05: the HIGH question permits only the local rung. The fact is selected for that
+    # local answer, and still never appears in either hosted provider's captured requests.
+    assert row["decision_detail"]["facts"]["local"] is True
+    assert row["decision_detail"]["facts"]["surfaced"] == [1]
 
 
 def test_what_do_you_remember_is_a_list_by_a_rule(world, registry):
