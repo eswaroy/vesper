@@ -27,4 +27,19 @@ def fact_is_kept(
         return CheckResult.failed(f"fact {wanted} is not in the store")
     if fact.text.casefold() != text.casefold():
         return CheckResult.failed("the stored fact is not the words remembered")
+    if params.get("fact"):
+        from vesper.core.memorywords import parse
+        from vesper.memory.facts import FactError
+
+        try:
+            wanted_statement = parse(str(params["fact"]))
+        except FactError:
+            return CheckResult.failed("the requested statement/scope is ambiguous")
+        if fact.text.casefold() != wanted_statement.text.casefold():
+            return CheckResult.failed("the stored words differ from the explicit statement")
+        if wanted_statement.replaces is not None:
+            if fact.replaces != wanted_statement.replaces:
+                return CheckResult.failed("the wrong version was replaced")
+        elif fact.project_id != wanted_statement.project_id:
+            return CheckResult.failed("the stored statement has a different scope")
     return CheckResult.ok(f"fact {wanted} is kept, word for word")

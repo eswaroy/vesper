@@ -306,6 +306,19 @@ def never_the_owners_projects(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_facts(monkeypatch, tmp_path):
+    """Current-memory queries and maintenance use scratch statements, never the owner's."""
+    from fakes import vault_with_keys
+    from vesper.capabilities.tools import memory
+    from vesper.memory import facts, maintenance
+
+    monkeypatch.setattr(facts, "default_path", lambda: tmp_path / "memory" / "facts.sqlite")
+    monkeypatch.setattr(facts, "store_key", lambda: None)
+    monkeypatch.setattr(maintenance, "trace_path", lambda: tmp_path / "memory" / "traces.sqlite")
+    monkeypatch.setattr(memory, "vault_factory", vault_with_keys)
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_google_extras(monkeypatch, tmp_path):
     """Deeper Google (feature 9) is the owner's: their Drive mirror and the folders they added
     (data/corpus/drive/), the links between their reminders and Google Tasks, and the last inbox
