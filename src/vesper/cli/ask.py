@@ -137,7 +137,9 @@ def run_ask(
     own_shadow = shadow is None
     runner = shadow or shadow_runner(vault=vault, gate=gate, client=client, writer=writer,
                                      store=store)  # fmt: skip
+    facts = None
     try:
+        facts, embedder, memory_error = _memory_inputs()
         outcome = ask(
             text,
             providers=providers,
@@ -150,8 +152,13 @@ def run_ask(
             entry_point=entry_point,
             policy=policy_factory(),
             shadow=runner,
+            facts=facts,
+            embedder=embedder,
+            memory_error=memory_error,
         )
     finally:
+        if facts is not None:
+            facts.close()
         if own_shadow:
             runner.drain()
     short_id = outcome.trace_id[:8]
@@ -175,6 +182,23 @@ def run_ask(
     print(f"\nerror: no provider answered. {cascade.error if cascade else ''}", file=sys.stderr)
     print(f"[trace {short_id}]", file=sys.stderr)
     return EXIT_FAILED
+
+
+def _memory_inputs() -> tuple[Any, Any, str | None]:
+    from vesper.memory.facts import open_if_any, store_key
+
+    try:
+        facts = open_if_any(key=store_key())
+    except Exception as error:  # noqa: BLE001 - no stale context when the facts store cannot open
+        return None, None, type(error).__name__
+    if facts is None:
+        return None, None, None
+    try:
+        from vesper.cli.capabilities import embedder_factory
+
+        return facts, embedder_factory(), None
+    except Exception as error:  # noqa: BLE001 - traced as unavailable; never reuse stale context
+        return facts, None, type(error).__name__
 
 
 def shadow_runner(*, vault: Any, gate: Any, client: Any, writer: Any, store: Any) -> Any:
