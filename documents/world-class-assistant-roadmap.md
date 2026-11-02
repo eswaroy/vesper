@@ -1045,7 +1045,11 @@ no package below is claimed implemented as part of this roadmap.
   no false completions or wrong plans run), conservative coverage for meaning dispatches,
   and a planned-task interruption/resume test. Verification and scope limits are recorded.
   See [the W04 handover](bounded-delegation.md).
-- [ ] W05: scoped current memory and corrections; [implementation plan](current-memory.md).
+- [x] W05: scoped current memory, correction/expiry history, shared private context and lineage
+  erasure. **6,509 tests passed, 5 opt-in skips**; current-memory v1 12/12 useful selections,
+  no wrong/inapplicable selections or intrusion on 8 controls. Broader facts recall remains
+  6/10; limits, migration and full evidence are in [current-memory.md](current-memory.md).
+  [PR #78](https://github.com/eswaroy/vesper/pull/78), open for owner review.
 - [ ] W06: contact and communication workflows.
 - [ ] W07: commitments, recurrence and realistic day planning.
 - [ ] W08: proactive help and attention controls.
