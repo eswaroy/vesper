@@ -1933,7 +1933,7 @@ def run_request(
                     execution = run_capability(
                         spec, extraction.params, executor=executor, registry=registry,
                         models=_model_runtime(answerer, egress_gate, store),
-                        sensitivity=sensitivity.level,
+                        sensitivity=sensitivity.level, trace_id=record.id,
                     )  # fmt: skip
                 if execution is not None:
                     record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
@@ -2662,6 +2662,8 @@ def run_capability(
     extra: dict[str, Any] = {}
     if run_id is not None:
         extra["run_id"] = run_id
+    if trace_id is not None:
+        extra["trace_id"] = trace_id
     if spec.capability_class is CapabilityClass.COMPOSITE:
         from vesper.core.composite import CompositeRunner
 
@@ -2803,7 +2805,7 @@ def run_job(
             execution = run_capability(
                 spec, job.params, executor=executor, registry=registry, models=models,
                 sensitivity=record.sensitivity, run_id=f"{job.id}-{job.attempts}",
-                should_stop=should_stop, task_id=record.id,
+                should_stop=should_stop, task_id=record.id, trace_id=record.id,
                 checkpoint_key=(writer.protection_key()
                                 if record.sensitivity != str(Sensitivity.NORMAL) else None),
                 request_text=record.raw_text or "",

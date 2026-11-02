@@ -107,16 +107,26 @@ def _remove(args: argparse.Namespace) -> int:
         if not args.yes:
             try:
                 answer = input(f"Forget the project {found.name} and its {count} decision"
-                               f"{'s' if count != 1 else ''} for good? Its folder stays as it "
+                               f"{'s' if count != 1 else ''}, its scoped memories and their "
+                               "source history and stored results for good? Its folder stays as it "
                                "is. [y/N] ")  # fmt: skip
             except (EOFError, KeyboardInterrupt):
                 answer = ""
             if answer.strip().lower() not in {"y", "yes"}:
                 print("Kept.")
                 return 0
+        from vesper.cli.memory import erasure_report
+        from vesper.memory.facts import FactError
+        from vesper.memory.maintenance import erase_project
+
+        reports = []
+        try:
+            erase_project(found.id, reports=reports)
+        except FactError as error:
+            return _refused(error)
         store.remove(projects=[found.id])
     print(f"Forgot the project {found.name}; {found.root} is untouched.")
-    return 0
+    return 0 if erasure_report(reports) else 1
 
 
 def _standup(args: argparse.Namespace) -> int:
