@@ -356,7 +356,15 @@
 # and negative controls. New visible synthetic wording, not copied spec examples.
 # Version 67 (2026-11-03, W06): explicit contact/attachment/thread/reply tracking grammar
 # with communication negatives; the eight new positive capability families are declared below.
-version: 67
+# Version 68 (2026-11-03, W07, documents/commitments.md): commitments, repeats, planning,
+# booking, candidates from mail and snoozing, read by core/commitmentwords' narrow grammar.
+# cmt/cmu/cml/cmp/cmb/cmc/cmd/rsz dispatch entries and neg-330..340 written before the run,
+# fresh wording, none a spec's example. neg-105 flipped (the roadmap's W07 recurrence, approved
+# with the roadmap; the owner's delegation): a repeating reminder is now kept as a repeating
+# commitment with its reminders; its old job, "a repeat is never one reminder", is kept by
+# neg-336 ("the weekly report" is one reminder, never a repeat) and neg-334 (a question about
+# recurring reminders is a model's). Not like-for-like with 67.
+version: 68
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -481,6 +489,14 @@ capabilities_at_time_of_writing:
   - browser.act  # added in version 58
   - browser.task  # added in version 59
   - routine.run  # added in version 60
+  - commitments.create  # added in version 68
+  - commitments.update  # added in version 68
+  - commitments.list  # added in version 68
+  - commitments.plan  # added in version 68
+  - commitments.book  # added in version 68
+  - commitments.capture  # added in version 68
+  - commitments.decide  # added in version 68
+  - reminders.snooze  # added in version 68
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -2551,9 +2567,9 @@ Hire two engineers.
 
   - id: neg-105
     request: set a reminder every monday at 9am to water the plants
-    expect: {verdict: no_capability, route: wish}
+    expect: {verdict: dispatch, capability: commitments.create}
     provenance: assistant-reminders
-    note: "Repeating reminders are not kept; never one reminder made from it. Live, a rule says so (interpreter.reminder_reply)."
+    note: "v68 (W07): flipped. A repeat is kept as a repeating commitment with one reminder per occurrence, never one reminder; before W07 it was the wish list."
 
   - id: neg-106
     request: set up a reminder system for my team
@@ -5068,3 +5084,184 @@ Hire two engineers.
     request: 'describe the privacy tradeoffs of cloud contact sync'
     expect: {verdict: no_capability, route: model}
     provenance: w06-synthetic
+
+
+  - id: cmt-01
+    request: 'the conference abstract is due thursday at 6pm, about three hours, high priority'
+    expect: {verdict: dispatch, capability: commitments.create}
+    provenance: w07-synthetic
+
+  - id: cmt-02
+    request: 'new deadline: insurance renewal by 30 november'
+    expect: {verdict: dispatch, capability: commitments.create}
+    provenance: w07-synthetic
+
+  - id: cmt-03
+    request: 'The lab notes are due wednesday. I need the measurements first, then 90 minutes to write them up.'
+    expect: {verdict: dispatch, capability: commitments.create}
+    provenance: w07-synthetic
+
+  - id: cmt-04
+    request: 'remind me every weekday at 8:30am to check the build'
+    expect: {verdict: dispatch, capability: commitments.create}
+    provenance: w07-synthetic
+
+  - id: cmt-05
+    request: 'remind me to pay the electricity bill every month on the 5th'
+    expect: {verdict: dispatch, capability: commitments.create}
+    provenance: w07-synthetic
+
+  - id: cmt-06
+    request: 'log a commitment: code review for project atlas due friday'
+    expect: {verdict: dispatch, capability: commitments.create}
+    provenance: w07-synthetic
+
+  - id: cmu-01
+    request: 'commitment 7 is finished'
+    expect: {verdict: dispatch, capability: commitments.update}
+    provenance: w07-synthetic
+
+  - id: cmu-02
+    request: 'drop commitment 2'
+    expect: {verdict: dispatch, capability: commitments.update}
+    provenance: w07-synthetic
+
+  - id: cmu-03
+    request: 'commitment 4 needs commitment 1 first'
+    expect: {verdict: dispatch, capability: commitments.update}
+    provenance: w07-synthetic
+
+  - id: cmu-04
+    request: 'commitment 6 will take 45 minutes'
+    expect: {verdict: dispatch, capability: commitments.update}
+    provenance: w07-synthetic
+
+  - id: cmu-05
+    request: 'skip the next occurrence of commitment 9'
+    expect: {verdict: dispatch, capability: commitments.update}
+    provenance: w07-synthetic
+
+  - id: cmu-06
+    request: 'Priya got back to me about commitment 5'
+    expect: {verdict: dispatch, capability: commitments.update}
+    provenance: w07-synthetic
+
+  - id: cmu-07
+    request: 'push commitment 3 to monday'
+    expect: {verdict: dispatch, capability: commitments.update}
+    provenance: w07-synthetic
+
+  - id: cml-01
+    request: 'show me my deadlines'
+    expect: {verdict: dispatch, capability: commitments.list}
+    provenance: w07-synthetic
+
+  - id: cml-02
+    request: 'what are my open commitments'
+    expect: {verdict: dispatch, capability: commitments.list}
+    provenance: w07-synthetic
+
+  - id: cml-03
+    request: 'what am I waiting for'
+    expect: {verdict: dispatch, capability: commitments.list}
+    provenance: w07-synthetic
+
+  - id: cmp-01
+    request: 'plan my work for this week'
+    expect: {verdict: dispatch, capability: commitments.plan}
+    provenance: w07-synthetic
+
+  - id: cmp-02
+    request: 'when could I work on commitment 8'
+    expect: {verdict: dispatch, capability: commitments.plan}
+    provenance: w07-synthetic
+
+  - id: cmp-03
+    request: 'can I still meet the abstract deadline in time'
+    expect: {verdict: dispatch, capability: commitments.plan}
+    provenance: w07-synthetic
+
+  - id: cmb-01
+    request: 'book block 1 and 2'
+    expect: {verdict: dispatch, capability: commitments.book}
+    provenance: w07-synthetic
+
+  - id: cmb-02
+    request: 'schedule the proposed blocks'
+    expect: {verdict: dispatch, capability: commitments.book}
+    provenance: w07-synthetic
+
+  - id: cmc-01
+    request: 'capture the commitments from my inbox'
+    expect: {verdict: dispatch, capability: commitments.capture}
+    provenance: w07-synthetic
+
+  - id: cmd-01
+    request: 'reject candidate 4'
+    expect: {verdict: dispatch, capability: commitments.decide}
+    provenance: w07-synthetic
+
+  - id: rsz-01
+    request: 'snooze reminder 2 for half an hour'
+    expect: {verdict: dispatch, capability: reminders.snooze}
+    provenance: w07-synthetic
+
+  - id: rsz-02
+    request: 'snooze that reminder until 6pm'
+    expect: {verdict: dispatch, capability: reminders.snooze}
+    provenance: w07-synthetic
+
+  - id: neg-336
+    request: 'remind me to send the weekly report tomorrow'
+    expect: {verdict: dispatch, capability: reminders.create}
+    provenance: w07-synthetic
+
+  - id: neg-330
+    request: 'what makes a good deadline for a research paper'
+    expect: {verdict: no_capability, route: model}
+    provenance: w07-synthetic
+
+  - id: neg-331
+    request: 'how should I plan my week as a grad student'
+    expect: {verdict: no_capability, route: model}
+    provenance: w07-synthetic
+
+  - id: neg-332
+    request: 'what is a recurring revenue model'
+    expect: {verdict: no_capability, route: model}
+    provenance: w07-synthetic
+
+  - id: neg-333
+    request: 'explain what a dependency graph is'
+    expect: {verdict: no_capability, route: model}
+    provenance: w07-synthetic
+
+  - id: neg-334
+    request: 'how do I set a recurring reminder on my phone'
+    expect: {verdict: no_capability, route: model}
+    provenance: w07-synthetic
+
+  - id: neg-335
+    request: 'book a hotel in goa for the weekend'
+    expect: {verdict: no_capability, route: wish}
+    provenance: w07-synthetic
+
+  - id: neg-337
+    request: 'has commitment 2 been finished yet?'
+    expect: {verdict: no_capability, route: model}
+    provenance: w07-synthetic
+
+  - id: neg-338
+    request: 'what deadlines did the government extend for tax filing'
+    expect: {verdict: no_capability, route: model}
+    provenance: w07-synthetic
+
+  - id: neg-339
+    request: 'snooze my phone alarm for ten minutes'
+    expect: {verdict: no_capability, route: wish}
+    provenance: w07-synthetic
+
+  - id: neg-340
+    request: 'why do people miss deadlines when they plan too optimistically'
+    expect: {verdict: no_capability, route: model}
+    provenance: w07-synthetic
