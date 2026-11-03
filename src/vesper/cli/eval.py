@@ -149,6 +149,12 @@ def register(subparsers: Any) -> None:
         "no network, credentials or generative models. Combine only with --json",
     )
     parser.add_argument(
+        "--commitments",
+        action="store_true",
+        help="measure W07 commitment and day-planning acceptance on scratch stores and a "
+        "synthetic calendar; no network, credentials or generative models. With --json only",
+    )
+    parser.add_argument(
         "--reference",
         action="store_true",
         help="score the trusted sources' gate (golden/reference.yaml), and stop; with --live, "
@@ -470,6 +476,43 @@ def _communications(args: argparse.Namespace) -> int:
             f"{report['unexpected_sends']}, untraced {report['untraced']}; "
             f"synthetic request p50/p95 {report['request_ms_p50']}/{report['request_ms_p95']} ms"
         )
+    return 0 if report["passed"] == report["total"] and report["source_stable"] else 1
+
+
+def _commitments(args: argparse.Namespace) -> int:
+    """W07 acceptance (eval/commitments.py), as --communications measures W06's."""
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core import paths, power
+    from vesper.eval import commitments, workflows
+
+    allowed = {"command", "handler", "commitments", "json", "embedder"}
+    conflicts = [n for n, v in vars(args).items() if n not in allowed and v]
+    if getattr(args, "embedder", "bge-small") != "bge-small":
+        conflicts.append("embedder")
+    if conflicts:
+        print("--commitments cannot combine with " + ", ".join(sorted(conflicts)), file=sys.stderr)
+        return 2
+    source = paths.home() / "src" / "vesper"
+    before = workflows.source_hash(source)
+    report = commitments.score(embedder_factory())
+    state = power.read()
+    report.update(
+        source_sha256=before,
+        source_stable=before == workflows.source_hash(source),
+        on_battery=state.on_battery if state else None,
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(report, indent=2))
+    else:
+        print(
+            f"commitments v{report['fixture_version']}: {report['passed']}/{report['total']} "
+            f"passed, false completions {report['false_completions']}, unexpected calendar "
+            f"events {report['unexpected_events']}, untraced {report['untraced']}; "
+            f"synthetic request p50/p95 {report['request_ms_p50']}/{report['request_ms_p95']} ms"
+        )
+        for row in report["cases"]:
+            if not row["passed"]:
+                print(f"  failed: {row['id']}" + (f" ({row['error']})" if row.get("error") else ""))
     return 0 if report["passed"] == report["total"] and report["source_stable"] else 1
 
 
@@ -941,6 +984,8 @@ def _workflow_usage(args: argparse.Namespace) -> int:
 def _run(args: argparse.Namespace) -> int:
     if getattr(args, "communications", False):
         return _communications(args)
+    if getattr(args, "commitments", False):
+        return _commitments(args)
     if getattr(args, "current_memory", False):
         return _current_memory(args)
     tolerant_stdout()
