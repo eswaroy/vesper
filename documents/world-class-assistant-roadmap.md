@@ -1052,7 +1052,8 @@ no package below is claimed implemented as part of this roadmap.
   [PR #78](https://github.com/eswaroy/vesper/pull/78), merged.
 - [x] W06: implementation complete and verified; 19/19 visible synthetic communication cases pass,
   zero false completions/unexpected sends/untraced requests. Golden v67 740/776, zero wrong
-  dispatches, 17/17 execution cases verified. **6,573 tests passed, 5 opt-in skips**; PR pending. Commands,
+  dispatches, 17/17 execution cases verified. **6,573 tests passed, 5 opt-in skips**;
+  [PR #79](https://github.com/eswaroy/vesper/pull/79) is open. Commands,
   source privacy, attachment formats and owner activation in
   [communication-workflows.md](communication-workflows.md).
 - [ ] W07: commitments, recurrence and realistic day planning.

@@ -10,7 +10,8 @@ Not a chatbot, not an LLM wrapper, not a model router. Models are one of three e
 granted read-only Google Contacts, names bound before generation, exact attachment review,
 thread replies, explicit on-demand waiting, verified sending and duplicate-send protection.
 `documents/communication-workflows.md` is the current handover: W06 implementation is complete
-and verified (19/19 synthetic acceptance; 6,573 tests passed, 5 opt-in skips). Read its formats, source
+and verified (19/19 synthetic acceptance; 6,573 tests passed, 5 opt-in skips), open as
+[PR #79](https://github.com/eswaroy/vesper/pull/79). Read its formats, source
 privacy, owner activation and rollback boundaries. W05's 6,509-test acceptance and scoped-memory
 migration limits remain in `documents/current-memory.md`. Never use an old reader to send
 attachment/thread-bearing or claimed drafts, or read migrated facts without scope/history
