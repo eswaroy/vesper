@@ -63,6 +63,10 @@ HINTS: dict[str, str] = {
         'who it goes to, as an email address, an exact local contact name/alias or "to myself", '
         'and the words after "saying"'
     ),
+    "commitment_in_request": (
+        'the commitment and its day: "the report is due friday, 2 hours"; "commitment 3 is '
+        'done"; "plan my week"; "book the suggested blocks"'
+    ),
     "communication_in_request": (
         "the exact contact name/alias, message ID or draft number for that operation; "
         "for an attachment, also its quoted absolute path and purpose"
@@ -178,6 +182,9 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "contacts": r"\b(?:contacts?|address\s+books?)\b",
         "gcal": r"\b(?:calendars?|events?|meetings?|appointments?)\b",
         "reminders": r"\b(?:remind\w*|tasks?|to-?dos?|todos?)\b",
+        # W07 commitments: the word itself, a deadline, or planning the owner's own time
+        "commitments": r"\b(?:commitments?|deadlines?|deliverables?|plan\s+my\s+(?:day|week)|"
+        r"work\s+blocks?)\b",
         # Google Tasks kept in step with the reminders (2026-10-17): the service named
         "tasks": r"\bgoogle\s+tasks?\b",
         "gh": r"\b(?:github|repos?|repositor(?:y|ies)|clon\w*)\b",

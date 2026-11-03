@@ -233,11 +233,13 @@ def test_a_reminder_the_rules_cannot_place_is_answered_with_what_is_missing(requ
     assert reply is not None and "cannot" not in reply
 
 
-def test_a_repeating_reminder_is_said_to_be_one_at_a_time():
+def test_a_repeating_reminder_the_rules_cannot_place_says_how_to_say_it():
+    """W07: repeats are kept (a repeating commitment with its reminders), so a model's "I
+    cannot set repeating reminders" would be wrong; the rule says how to put it."""
     from vesper.core import interpreter
 
-    reply = interpreter.reminder_reply("set a reminder every day at 7am to take my pills")
-    assert reply is not None and "not a repeating one" in reply
+    reply = interpreter.reminder_reply("set a reminder every day at 7 to take my pills")
+    assert reply is not None and "remind me every day at 7am" in reply and "cannot" not in reply
 
 
 @pytest.mark.parametrize("request_words", [

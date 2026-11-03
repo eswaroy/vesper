@@ -1,0 +1,69 @@
+# commitments.decide — accept or reject one commitment candidate by its number (W07,
+# documents/commitments.md). Accepting makes it a commitment now (its due day as the mail said
+# it, read by the reminders' rules); rejecting keeps it rejected, never an obligation.
+# Handler: capabilities/tools/commitments.py.
+id: commitments.decide
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Accept or reject one of the commitment candidates found in my mail
+  needs: [number]
+  examples:
+    - accept candidate 2
+    - reject candidate 3
+    - accept commitment candidate 1
+    - dismiss candidate 4
+  anti_examples:
+    - accept the meeting invitation
+    - reject the pull request
+    - show my commitment candidates
+  triggers:
+    - regex: '(?i)\bcandidate\b'
+      when: commitment_decide_in_request
+
+input_schema:
+  type: object
+  required: [number, accept]
+  properties:
+    number: {type: integer, source: commitment_in_request}
+    accept: {type: boolean, source: commitment_in_request}
+
+output_schema:
+  type: object
+  required: [said, commitments, candidate, accepted]
+  properties:
+    said: {type: string, display: paragraph}
+    commitments: {type: array, display: commitments}
+    candidate: {type: integer, display: hidden}
+    accepted: {type: boolean, display: hidden}
+    commitment_id: {type: integer, display: hidden}
+    commitment_ids: {type: array, items: {type: integer}, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store
+reversible: true               # an accepted one is cancelled (cancel commitment N)
+confirmation: AUTO
+undo_note: "cancel the commitment it made (cancel commitment N)"
+requires_network: false
+max_sensitivity: HIGH
+
+# Planning estimates (a store write like commitments.create's, measured at p50 9 ms).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 10
+  latency_ms_p95: 18
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - candidate_decided_as_asked
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.commitments:decide
+  sandbox: false  # opens vesper's own store with the trace store's key
+  timeout_s: 30
+
+smoke_test:
+  skip: it changes the owner's own candidates; candidate_decided_as_asked re-reads the store, and tests use scratch stores

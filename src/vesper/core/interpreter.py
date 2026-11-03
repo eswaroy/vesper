@@ -188,6 +188,12 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("gmail.", "mail."), "your Gmail and the emails I draft (a send always asks first)"),
     (("contacts.",), "your local address book and optional read-only Google Contacts lookup"),
     (("reminders.", "tasks."), "reminders (kept in step with Google Tasks when you ask)"),
+    # W07 (2026-11-03): commitments, their repeats and prerequisites, and realistic plans
+    (
+        ("commitments.",),
+        "commitments with deadlines, prerequisites and repeats, and plans in your free time "
+        "(booking a block asks first)",
+    ),
     (("memory.",), "remembering what you tell me to"),
     (("image.",), "questions about a picture"),
     (
@@ -422,9 +428,11 @@ def reminder_reply(text: str) -> str | None:
         )
     if _REMIND_CREATE.match(text):
         if _REPEATING.search(text):
+            # W07: repeats are kept now, as a repeating commitment with a reminder each time
             return (
-                "I keep one reminder at a time, not a repeating one yet. Say it once with its "
-                "time, like: remind me to take my pills tomorrow at 7am."
+                "I keep repeating reminders when the repeat and its time are clear. Say it like: "
+                "remind me every day at 7am to take my pills, or remind me every monday at 9am "
+                "to water the plants."
             )
         return (
             "I couldn't read that as a reminder. Say what and when, like: remind me to call "

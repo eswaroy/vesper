@@ -1,0 +1,84 @@
+# commitments.update — change one commitment by its number (or "the <words> commitment"): done,
+# cancelled, a repeat's occurrence skipped or the repeat stopped, waiting on a person or no longer,
+# a prerequisite added or removed, its priority, effort or due time, a reminder for it, or the
+# W06 reply watch it follows (W07, documents/commitments.md). Every consequence is said and
+# re-read: finishing one closes its reminder and frees exactly the work waiting on it alone;
+# cancelling one never frees what waits on it. Handler: capabilities/tools/commitments.py.
+id: commitments.update
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Mark a commitment done or cancelled, or change its prerequisites, priority, effort, due time or waiting
+  needs: [which]
+  examples:
+    - commitment 3 is done
+    - cancel commitment 3
+    - skip commitment 4
+    - commitment 3 takes 2 hours
+    - commitment 5 depends on commitment 3
+    - commitment 3 is waiting on Rahul
+    - make commitment 2 high priority
+  anti_examples:
+    - mark the dry cleaning reminder done
+    - cancel reminder 3
+    - cancel my dentist appointment
+    - is commitment 3 done?
+    - what does commitment mean
+    - plan my week
+  triggers:
+    - regex: '(?i)\bcommitment\b'
+      when: commitment_update_in_request
+
+input_schema:
+  type: object
+  required: [which, operation]
+  properties:
+    which: {type: string, source: commitment_in_request}
+    operation:
+      type: string
+      enum: [done, cancel, skip, stop, waiting, watch, not_waiting, needs, unneeds, priority, effort, due, remind]
+      source: commitment_in_request
+    value: {type: string, default: "", source: commitment_in_request}
+    note: {type: string, default: "", source: commitment_in_request}
+
+output_schema:
+  type: object
+  required: [said, commitments, commitment, operation]
+  properties:
+    said: {type: string, display: paragraph}
+    commitments: {type: array, display: commitments}
+    commitment: {type: integer, display: hidden}  # never commitment_id: forget leaves it alone
+    operation: {type: string, display: hidden}
+    consequences: {type: object, display: hidden}
+    reminder_id: {type: integer, display: hidden}
+    open: {type: integer}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store
+reversible: true               # each change has its opposite; a done one is reopened by the owner
+confirmation: AUTO
+undo_note: "say the opposite (commitment N depends on / no longer depends on ...), or vesper commitments reopen N"
+requires_network: false
+max_sensitivity: CRITICAL      # nothing leaves the machine
+
+# Measured 2026-11-03 (AC power) through the Executor, handler and checks, 30 runs after 3
+# warm-up, a scratch store with 40 open commitments, unencrypted (SQLCipher adds ~0.4 ms an open).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 8
+  latency_ms_p95: 9
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - commitment_changed_as_asked
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.commitments:update
+  sandbox: false  # opens vesper's own store with the trace store's key
+  timeout_s: 30
+
+smoke_test:
+  skip: it changes the owner's own commitments; commitment_changed_as_asked reads the store back after every run, and tests use scratch stores
