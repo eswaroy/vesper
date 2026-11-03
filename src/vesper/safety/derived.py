@@ -47,6 +47,12 @@ def stores() -> list[DerivedStore]:
         DerivedStore("eval runs it made", _evals_path, _remove_eval_runs),
         DerivedStore("routines it kept", _routines_path, _remove_routines),
         DerivedStore(
+            "commitments, repeats, candidates and work blocks it kept",
+            _commitments_path,
+            _remove_nothing,
+            by_ids=_remove_commitments,
+        ),  # fmt: skip
+        DerivedStore(
             "wish-list groups and tools proposed from them",
             _factory_path,
             _remove_factory_proposals,
@@ -166,6 +172,24 @@ def _remove_routines(path: Path, outputs: list[Any], key: Any, trash: Any = None
         return 0
     with RoutineStore(path, key=_key_for(path, key)) as store:
         return store.remove(ids)
+
+
+def _commitments_path() -> Path:
+    from vesper.memory.commitments import default_path
+
+    return default_path()
+
+
+def _remove_commitments(path: Path, trace_ids: list[str], key: Any, trash: Any = None) -> int:
+    """W07: what the forgotten requests made (by their trace ids, kept on every row), with the
+    reminders linked to those commitments. A calendar event booked is the owner's calendar's:
+    its row here goes, the event stays (``vesper undo`` takes an event back)."""
+    from vesper.memory.commitments import CommitmentStore
+
+    if not path.is_file():
+        return 0
+    with CommitmentStore(path, key=_key_for(path, key)) as store:
+        return store.remove_traces(trace_ids)
 
 
 def _ciwatch_path() -> Path:

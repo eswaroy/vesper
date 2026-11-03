@@ -1,0 +1,68 @@
+# commitments.capture — the last inbox triage's action items kept as commitment CANDIDATES (W07,
+# documents/commitments.md): promises found in mail begin as candidates, never obligations. A
+# candidate is in no list, plan or risk until the owner accepts it (commitments.decide). Each is
+# kept once (the triage request and the item's number); nothing is read from the mailbox here:
+# only the last triage's own result (gmail.triage, within 24 hours). CRITICAL items are left out.
+# Handler: capabilities/tools/commitments.py.
+id: commitments.capture
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Keep the action items from my last inbox triage as commitment candidates for me to accept
+  needs: [source]
+  examples:
+    - turn the action items into commitment candidates
+    - capture commitments from my mail
+    - make the action items into candidates
+    - find the promises in my email
+  anti_examples:
+    - turn the action items into reminders
+    - sort my email
+    - what are my commitments
+    - accept candidate 2
+  triggers:
+    - regex: '(?i)\b(?:candidates?|commitments|promises)\b'
+      when: commitment_capture_in_request
+
+input_schema:
+  type: object
+  properties:
+    source: {type: string, enum: [mail], default: mail, source: commitment_in_request}
+
+output_schema:
+  type: object
+  required: [said, commitments, candidate_ids]
+  properties:
+    said: {type: string, display: paragraph}
+    commitments: {type: array, display: commitments}
+    candidate_ids: {type: array, items: {type: integer}, display: hidden}
+    already: {type: integer}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store
+reversible: true               # reject candidate N; vesper forget of this request
+confirmation: AUTO
+undo_note: "reject candidate N, or vesper forget this request"
+requires_network: false
+max_sensitivity: HIGH
+
+# Planning estimates (a store write like commitments.create's, measured at p50 9 ms).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 15
+  latency_ms_p95: 30
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - candidates_are_not_commitments
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.commitments:capture
+  sandbox: false  # opens vesper's own store and the trace store with its key
+  timeout_s: 30
+
+smoke_test:
+  skip: it reads the owner's last inbox triage and writes their own store; tests use a scratch trace store

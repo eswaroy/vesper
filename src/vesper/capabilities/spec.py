@@ -87,6 +87,7 @@ SCHEMA_SOURCES = frozenset(
     {
         "request_text",
         "communication_in_request",
+        "commitment_in_request",  # W07: core/commitmentwords.parse, one capability and its values
         "working_directory",
         "path_in_request",
         "format_in_request",
@@ -271,6 +272,7 @@ SCHEMA_DISPLAYS = frozenset(
         "acted",  # a list of {action, target, where, how} done in an application (ui.*)
         "events",  # a list of {day, when, title, location} from a calendar (calendar.agenda)
         "reminders",  # a list of {id, text, due, status, overdue} (reminders.*, 2026-10-09)
+        "commitments",  # a list of {id, text, due, status, overdue, detail} (commitments.*, W07)
     }
 )
 
@@ -281,12 +283,26 @@ INTENT_MOODS = frozenset({"any", "instruction", "not_question"})
 # only when an application by that name is installed here). The collision check reads them
 # with no installed application at all, so whether the registry loads never depends on the
 # machine.
-TRIGGER_GATES = frozenset({"app_opened_in_request"})
+TRIGGER_GATES = frozenset(
+    {
+        "app_opened_in_request",
+        # W07: each fires only when core/commitmentwords.parse names that very capability
+        "commitment_create_in_request",
+        "commitment_update_in_request",
+        "commitment_list_in_request",
+        "commitment_plan_in_request",
+        "commitment_book_in_request",
+        "commitment_capture_in_request",
+        "commitment_decide_in_request",
+        "reminder_snooze_in_request",
+    }
+)
 # Sources `intent.needs` may use: they read the request's words alone (no disk, no session),
 # so the resolver can ask them within its budget.
 NEEDS_SOURCES = frozenset(
     {
         "communication_in_request",
+        "commitment_in_request",  # W07: only the narrow commitment forms
         "repo_id_in_request",
         "url_in_request",
         "paper_in_request",

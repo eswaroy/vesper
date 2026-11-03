@@ -211,8 +211,84 @@ def _close(which: str, status: str) -> dict[str, Any]:
         count = store.count_open()
     # "reminder", never "reminder_id": only the request that MADE a reminder takes it with it
     # when forgotten (memory/reminders.reminder_ids_in).
-    return {"reminders": [closed.as_item(now)], "reminder": closed.id, "status": status,
-            "open": count}  # fmt: skip
+    result: dict[str, Any] = {"reminders": [closed.as_item(now)], "reminder": closed.id,
+                              "status": status, "open": count}  # fmt: skip
+    consequence = _commitment_consequence(closed.id, status)
+    if consequence is not None:  # W07: closing a linked reminder never finishes the work
+        result["commitment"] = consequence["commitment"]
+        result["consequence"] = consequence["effect"]
+        result["note"] = consequence["said"]
+    return result
+
+
+def _commitment_consequence(reminder_id: int, status: str) -> dict[str, Any] | None:
+    """What closing this reminder means for the commitment linked to it (W07), recorded in the
+    commitment's history; None when no open commitment is linked."""
+    from vesper.capabilities.tools import commitments
+
+    store = commitments._store_if_any()  # noqa: SLF001 - the same store the commitments use
+    if store is None:
+        return None
+    with store:
+        return store.reminder_closed(reminder_id, status)
+
+
+# ------------------------------------------------------------------ snooze (W07)
+SNOOZE_LOOKBACK_S = 3600  # "snooze it": the reminder said within the last hour
+
+
+def snooze(which: str = "", until: str = "", note: str = "") -> dict[str, Any]:
+    """``reminders.snooze``: due again later, and said again then. "It" is the reminder said
+    most recently (within the hour); otherwise its number or words, as complete and cancel."""
+    from vesper.memory.reminders import matches
+
+    if not until:
+        raise PreconditionError(f"until when? {note or 'say how long, like for 10 minutes'}")
+    when = _due(until)
+    now = _now()
+    if when.at <= now:
+        raise PreconditionError(f"{when.label()} has already passed: say a later time")
+    reference = " ".join(str(which).split())
+    with _store() as store:
+        if not reference:
+            reminder = store.last_said(now.timestamp() - SNOOZE_LOOKBACK_S)
+            if reminder is None:
+                raise PreconditionError('no reminder was said in the last hour: say which one, '
+                                        'like "snooze reminder 3 for 10 minutes"')  # fmt: skip
+        elif reference.startswith("#") and reference[1:].isdigit():
+            reminder = store.get(int(reference[1:]))
+            if reminder is None:
+                raise PreconditionError(f"there is no reminder {reference[1:]}")
+        else:
+            candidates = [r for r in store.all("open") if matches(reference, r.text)]
+            if len(candidates) != 1:
+                raise PreconditionError(
+                    f"{'no' if not candidates else 'more than one'} open reminder matches "
+                    f"{reference!r}: {_listing(candidates or store.all('open'))}"
+                )
+            reminder = candidates[0]
+        before = reminder.due.label() if reminder.due else "no time"
+        try:
+            snoozed = store.snooze(reminder.id, when.at.timestamp())
+        except (LookupError, ValueError) as error:
+            raise PreconditionError(str(error)) from None
+    said = f"Reminder {snoozed.id} is snoozed until {when.label()} (it was {before})."
+    consequence = _linked(snoozed.id)
+    if consequence:
+        said += f" Commitment {consequence} keeps its own due day: snoozing never moves it."
+    return {"reminders": [snoozed.as_item(now)], "reminder": snoozed.id, "status": "open",
+            "snoozed_until": when.iso(), "said": said}  # fmt: skip
+
+
+def _linked(reminder_id: int) -> int | None:
+    from vesper.capabilities.tools import commitments
+
+    store = commitments._store_if_any()  # noqa: SLF001 - the same store the commitments use
+    if store is None:
+        return None
+    with store:
+        found = store.by_reminder(reminder_id)
+    return found.id if found is not None and found.is_open else None
 
 
 def _listing(reminders: list[Any]) -> str:

@@ -187,6 +187,11 @@ def named_in_request(
 
         found = parse(text)
         return found is not None and found[0] == spec.id and name in found[1]
+    if source == "commitment_in_request":  # W07: the commitment forms, one capability each
+        from vesper.core.commitmentwords import parse as commitment
+
+        found = commitment(text)
+        return found is not None and found[0] == spec.id and name in found[1]
     if source == "repo_id_in_request":
         return bool(_repo_ids(text))
     if source == "url_in_request":
@@ -307,6 +312,13 @@ def _value_for(
         found = parse(text)
         value = found[1].get(name) if found else None
         return value, (f"{name}: explicitly selected" if value is not None else ""), ""
+
+    if source == "commitment_in_request":  # W07: read by core/commitmentwords' rules
+        from vesper.core.commitmentwords import parse as commitment
+
+        found = commitment(courteous(text))
+        value = found[1].get(name) if found else None
+        return value, (f"{name}: {value!r}" if value not in (None, "", [], 0, False) else ""), ""
 
     if source == "working_directory":
         return str(cwd), f"{name}: the current directory ({cwd})", ""
@@ -1558,11 +1570,27 @@ def _app_opened(text: str) -> str | None:
     return None if key is None or key in _LEFT_TO_OTHERS else key
 
 
+COMMITMENT_GATES = {
+    "commitment_create_in_request": "commitments.create",
+    "commitment_update_in_request": "commitments.update",
+    "commitment_list_in_request": "commitments.list",
+    "commitment_plan_in_request": "commitments.plan",
+    "commitment_book_in_request": "commitments.book",
+    "commitment_capture_in_request": "commitments.capture",
+    "commitment_decide_in_request": "commitments.decide",
+    "reminder_snooze_in_request": "reminders.snooze",
+}
+
+
 def found_by(source: str, text: str) -> bool:
     """Whether the reader ``source`` finds what it reads in the words: a trigger's ``when``
     (``capabilities.spec.TRIGGER_GATES``)."""
     if source == "app_opened_in_request":
         return _app_opened(courteous(text)) is not None
+    if source in COMMITMENT_GATES:  # W07: the grammar names this very capability
+        from vesper.core.commitmentwords import capability
+
+        return capability(courteous(text)) == COMMITMENT_GATES[source]
     raise ValueError(f"{source} does not gate a trigger")
 
 
