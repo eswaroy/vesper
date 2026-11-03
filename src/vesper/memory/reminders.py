@@ -627,6 +627,30 @@ class ReminderStore:
             raise LookupError(f"there is no reminder {reminder_id}")
         return found
 
+    def snooze(self, reminder_id: int, until: float) -> Reminder:
+        """Due again at ``until`` (W07): said once more then, never twice for one time."""
+        found = self.get(reminder_id)
+        if found is None:
+            raise LookupError(f"there is no reminder {reminder_id}")
+        if found.status != "open":
+            raise ValueError(f"reminder {reminder_id} is {found.status}: reopen it first")
+        with db.transaction(self.conn):
+            self.conn.execute(
+                "UPDATE reminders SET due_at = ?, due_has_time = 1, alerted_at = NULL"
+                " WHERE id = ? AND status = 'open'",
+                (until, reminder_id),
+            )
+        return self.get(reminder_id)  # type: ignore[return-value]
+
+    def last_said(self, since: float) -> Reminder | None:
+        """The reminder said as due most recently, since ``since`` ("snooze it")."""
+        row = self.conn.execute(
+            "SELECT * FROM reminders WHERE alerted_at IS NOT NULL AND alerted_at >= ?"
+            " AND status = 'open' ORDER BY alerted_at DESC, id DESC LIMIT 1",
+            (since,),
+        ).fetchone()
+        return _reminder(row) if row is not None else None
+
     def remove(self, ids: Iterable[int]) -> int:
         removed = 0
         with db.transaction(self.conn):
