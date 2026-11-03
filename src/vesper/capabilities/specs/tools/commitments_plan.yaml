@@ -1,0 +1,82 @@
+# commitments.plan — realistic work blocks for the owner's commitments, in their real free time
+# (W07, documents/commitments.md). Reads Google Calendar's busy times for the days planned (the
+# calendar.events scope already granted), the blocks already booked, and the owner's planning
+# preferences (keyed facts: planning.work_hours, .focus_hours, .workdays, .max_block,
+# .min_block; W05). Proposes blocks earliest deadline first, prerequisites before what waits on
+# them, focus hours first; says what does not fit and why, which booked block a later event now
+# overlaps and where it could move, and the risks. Changes nothing: commitments.book books, at
+# the gate. Rules only (core/dayplan.py). Handler: capabilities/tools/commitments.py.
+id: commitments.plan
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Plan realistic work blocks for my commitments in my free time, and say what does not fit
+  needs: [which]
+  examples:
+    - plan my week
+    - plan my day
+    - when should I work on commitment 3
+    - can I still finish the grant proposal in time
+    - check my work blocks
+    - what should I work on today
+  anti_examples:
+    - when am I free tomorrow
+    - plan a trip to japan
+    - how do I plan my week better
+    - block 2 hours of focus time tomorrow
+    - what's on my calendar today
+  triggers:
+    - regex: '(?i)\b(?:plan|work\s+on|finish|make|meet|deliver|get\s+done|blocks?|conflicts?)\b'
+      when: commitment_plan_in_request
+
+input_schema:
+  type: object
+  properties:
+    which: {type: string, default: "", source: commitment_in_request}
+    scope: {type: string, enum: [day, week], default: week, source: commitment_in_request}
+
+output_schema:
+  type: object
+  required: [said, proposals, commitments]
+  properties:
+    said: {type: string, display: paragraph}
+    commitments: {type: array, display: commitments}
+    proposals: {type: array, display: hidden}  # commitments.book books from them
+    conflicts: {type: array, display: hidden}
+    risks: {type: array, display: hidden}
+    free_minutes: {type: integer, display: hidden}
+    preferences: {type: string, display: hidden}
+    scope: {type: string, display: hidden}
+    planned_at: {type: string, display: hidden}
+
+side_effects: NETWORK  # reads the calendar; writes only vesper's own record of booked blocks
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.commitments:plan_egress
+requires_secrets: [google_client_id, google_client_secret, google_refresh_token]
+max_sensitivity: HIGH
+
+# Measured 2026-11-03 (AC) through the Executor against the synthetic calendar, 41 open
+# commitments: p50 14 ms, p95 15 ms. Google's own read (gcal.free_slots, live 2026-10-17: p50
+# 446 ms) is on top, so the figures below are an estimate with it, not a live measurement.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 600
+  latency_ms_p95: 1500
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - plan_is_consistent
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.commitments:plan
+  sandbox: false  # reviewed, in process; the sign-in from the vault only
+  timeout_s: 60
+
+smoke_test:
+  skip: it reads the owner's live calendar; checked against a recorded calendar in tests/test_commitments.py

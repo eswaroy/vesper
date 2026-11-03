@@ -3,7 +3,7 @@
 # open reminder; none or several is a question, never a pick. Kept in the store as cancelled, so
 # `vesper reminders reopen N` brings it back. Never a calendar event (gcal.cancel_event).
 id: reminders.cancel
-version: 1.1.0
+version: 1.2.0  # 1.2.0 (W07, 2026-11-03): says what closing a linked reminder means for its commitment
 class: TOOL
 status: ACTIVE
 
@@ -46,6 +46,9 @@ output_schema:
     reminder: {type: integer, display: hidden}  # the number is in the item shown
     status: {type: string}
     open: {type: integer}
+    commitment: {type: integer, display: hidden}  # W07: the commitment linked to it
+    consequence: {type: string, display: hidden}  # kept_open | unlinked
+    note: {type: string, display: paragraph}  # what that means, said
 
 side_effects: FILESYSTEM_READ  # writes only vesper's own store, never a file of the owner's
 reversible: true               # vesper reminders reopen N
