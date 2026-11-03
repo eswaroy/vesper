@@ -15,7 +15,12 @@ and verified (19/19 synthetic acceptance; 6,573 tests passed, 5 opt-in skips), o
 privacy, owner activation and rollback boundaries. W05's 6,509-test acceptance and scoped-memory
 migration limits remain in `documents/current-memory.md`. Never use an old reader to send
 attachment/thread-bearing or claimed drafts, or read migrated facts without scope/history
-support. W00/W02 owner field gates remain open. Older chronological W04 open-items notes below
+support. **W07 (branch `roadmap-w07-commitments`, from `ed8d671`, W06 merged)**: commitments,
+repeats, realistic plans, gated booking, mail candidates, snooze and an off-by-default risk alarm,
+rules only; `documents/commitments.md` is its handover (25/25 acceptance, golden v68 775/812 with 0
+wrong, 6,730 tests passed). A commitment is never finished by closing its reminder, a deadline never
+authorizes a calendar change, and a pre-W07 binary must not run repeating commitments from a
+migrated store. W00/W02 owner field gates remain open. Older chronological W04 open-items notes below
 are superseded by `documents/bounded-delegation.md`.
 **Skills:** `.claude/skills/` — see `.claude/skills/README.md` for the routing table.
 
