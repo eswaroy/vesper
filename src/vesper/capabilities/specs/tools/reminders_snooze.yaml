@@ -1,0 +1,71 @@
+# reminders.snooze — a reminder due again later, and said again then (W07,
+# documents/commitments.md). "It" is the reminder said most recently, within the hour; otherwise
+# its number or its words, as complete and cancel read them. Only a reminder: a commitment linked
+# to it keeps its own due day (said). Handler: capabilities/tools/reminders.py.
+id: reminders.snooze
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Snooze a reminder for a while or until a time, so it is said again then
+  needs: [which]
+  examples:
+    - snooze reminder 3 for 10 minutes
+    - snooze it until 5pm
+    - snooze the dentist reminder for an hour
+    - snooze that reminder 15 minutes
+  anti_examples:
+    - snooze my alarm
+    - how does snooze work on an iphone
+    - remind me in 10 minutes to check the oven
+    - cancel reminder 3
+  triggers:
+    - regex: '(?i)\bsnooze\b'
+      when: reminder_snooze_in_request
+
+input_schema:
+  type: object
+  required: [until]
+  properties:
+    which: {type: string, default: "", source: commitment_in_request}
+    until: {type: string, source: commitment_in_request}
+    note: {type: string, default: "", source: commitment_in_request}
+
+output_schema:
+  type: object
+  required: [reminders, reminder, status, said]
+  properties:
+    said: {type: string, display: paragraph}
+    reminders: {type: array, display: reminders}
+    reminder: {type: integer, display: hidden}
+    status: {type: string, display: hidden}
+    snoozed_until: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store
+reversible: true               # snooze it again to the time the result says it was
+confirmation: AUTO
+undo_note: "snooze it again to the time it had (the result says it), or cancel it"
+requires_network: false
+max_sensitivity: CRITICAL      # nothing leaves the machine
+
+# Measured 2026-11-03 (AC power) through the Executor, handler and checks, 30 runs after 3
+# warm-up, a scratch store with 40 open commitments, unencrypted (SQLCipher adds ~0.4 ms an open).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 10
+  latency_ms_p95: 11
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - reminder_snoozed_as_asked
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.reminders:snooze
+  sandbox: false  # opens vesper's own store with the trace store's key
+  timeout_s: 30
+
+smoke_test:
+  skip: it changes the owner's own reminders; reminder_snoozed_as_asked re-reads the store, and tests use scratch stores

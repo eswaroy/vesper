@@ -6,6 +6,22 @@ Continuation prompt: [claude-code-roadmap-continuation-prompt.md](claude-code-ro
 
 ## Current checkpoint
 
+**2026-11-03, W07:** W06 [PR #79](https://github.com/eswaroy/vesper/pull/79) is merged; branch
+`roadmap-w07-commitments` starts from `main` at `ed8d671`. W07 is implemented and verified:
+commitments with deadline, effort, priority, project, prerequisites (derived blocking, cycles
+refused, only the intended work unblocked) and people waited on (linked to W06 reply watches,
+never auto-completed); repeats with exactly one open occurrence, missed ones counted, exceptions,
+DST-correct wall time; realistic plans in real free time with W05 keyed focus preferences, what
+does not fit said with numbers, conflicts with a proposed move; booking only through
+`commitments.book` at CONFIRM, re-checked against the calendar, undoable; candidates from mail
+that are never obligations until accepted; snooze; explicit consequences when a linked reminder
+closes; an off-by-default, local-only risk alarm. Rules only, no model. Visible acceptance
+`vesper eval --commitments` **25/25**, 0 false completions, 0 unexpected calendar events, 0
+untraced. Golden v68 **775/812**, 0 wrong dispatches (neg-105 flipped for recurrence, recorded);
+replay of the owner's 30 days: 0 of 466 decisions differ from `main`. Full suite **6,730 passed, 5
+opt-in skips, 0 failed**. Contract, evidence, limits, activation and rollback:
+[commitments.md](commitments.md). W08 is next. W00/W02 owner field gates remain open.
+
 **2026-11-03, W06:** W05 [PR #78](https://github.com/eswaroy/vesper/pull/78) is merged, and
 `roadmap-w06-communications` starts from merged `main` at `dc73a4b`. W06's local/optional Google
 contacts, recipient binding before generation, exact attachments, thread replies, explicit

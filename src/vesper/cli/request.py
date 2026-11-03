@@ -806,6 +806,16 @@ def _print_displayed(display: str, value: Any) -> None:
             state = f"  [{item.get('status')}]" if item.get("status") != "open" else ""
             print(f"  {item.get('id'):>3}. {item.get('text')}{due}{state}")
         return
+    if display == "commitments":  # commitments.* (W07): each with its number, state and detail
+        print(f"\n  Commitments ({len(value)}):" if value else "\n  No commitments.")
+        for item in value:
+            late = ", overdue" if item.get("overdue") else ""
+            due = f"  (due {item.get('due')}{late})" if item.get("due") else ""
+            state = f"  [{item.get('status')}]" if item.get("status") != "open" else ""
+            print(f"  {item.get('id'):>3}. {item.get('text')}{due}{state}")
+            if item.get("detail"):
+                print(f"       {item.get('detail')}")
+        return
     if display == "results":
         print(f"\n  Found {len(value)}:" if value else "\n  Nothing found.")
         for number, item in enumerate(value, start=1):
