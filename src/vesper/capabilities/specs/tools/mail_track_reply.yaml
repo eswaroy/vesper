@@ -1,0 +1,68 @@
+# W06: documents/communication-workflows.md. New permissions require owner-typed sign-in.
+id: mail.track_reply
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  needs: [draft_number]
+  description: "Explicitly start on-demand waiting-for-reply tracking for one sent local draft"
+  examples:
+    - "track replies to draft 2"
+    - "track replies to draft 4"
+    - "track replies to draft 1"
+    - "track replies to draft 3"
+    - "track replies to draft 5"
+  anti_examples:
+    - "check replies to draft 2"
+    - "remind me to email Rahul"
+    - "send draft 2"
+    - "track all my relationships"
+  triggers:
+    - regex: "(?i)^\\s*(?:please\\s+)?track(?:ing)?\\s+replies\\s+to\\s+draft\\s+#?\\d+\\s*[.!]?\\s*$"
+
+input_schema:
+  type: object
+  required: ["draft_number"]
+  properties:
+    draft_number: {"type":"integer","source":"communication_in_request"}
+    stop: {"type":"boolean","default":false,"source":"communication_in_request"}
+
+output_schema:
+  type: object
+  required: ["done","draft_number","state"]
+  properties:
+    done: {"type":"string","display":"paragraph"}
+    draft_number: {"type":"integer","display":"hidden"}
+    state: {"type":"string","display":"hidden"}
+    waiting_for_draft: {"type":"integer","display":"hidden"}
+    _sensitivity: {"type":"string","const":"HIGH","display":"hidden"}
+    communication_sources: {type: array, items: {type: string}, display: hidden}
+
+side_effects: NETWORK
+reversible: true
+confirmation: AUTO
+requires_network: true
+max_sensitivity: HIGH
+requires_secrets: [google_client_id, google_client_secret, google_refresh_token]
+egress: vesper.capabilities.tools.communications:egress
+
+# Planning estimates until the W06 offline acceptance run is recorded; no live latency claim.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2000
+  latency_ms_p95: 5000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - communication_wait_holds
+
+smoke_test:
+  skip: requires explicit local draft/contact fixtures or owner-authorized Google access; covered by W06 tests
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.communications:track_wait
+  sandbox: false  # reviewed local-store/service handler, same boundary as existing Gmail tools
+  timeout_s: 60

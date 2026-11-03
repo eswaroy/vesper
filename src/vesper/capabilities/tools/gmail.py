@@ -33,7 +33,7 @@ MAX_RESULTS = 25
 BODY_CHARS = 8_000
 SNIPPET_CHARS = 200
 FETCHES = 5  # message headers fetched at once in a search
-_HEADERS = ("From", "To", "Subject", "Date")
+_HEADERS = ("From", "To", "Subject", "Date", "Reply-To", "Message-ID", "References")
 
 # Seams for the tests: a session with ``call``, and the drafts store.
 session_factory: Any = None
@@ -222,12 +222,14 @@ def check_message(
 ) -> tuple[list[str], str, str]:
     """A message vesper may keep or send: written addresses, a body, no CRITICAL value. A
     draft may wait for its recipients (``need_recipients=False``, mail.compose); a send never."""
+    from vesper.capabilities.tools.memory import _gate
     from vesper.core.eventwords import EMAIL
     from vesper.core.mailwords import MAX_RECIPIENTS, SELF
+    from vesper.memory.contacts import resolve_recipients
     from vesper.memory.drafts import MAX_BODY, MAX_SUBJECT
-    from vesper.safety.redaction import Redactor
-    from vesper.safety.sensitivity import EgressGate, Sensitivity, exceeds
+    from vesper.safety.sensitivity import Sensitivity, exceeds
 
+    to = resolve_recipients(to or [])
     people = list(dict.fromkeys(str(a).strip().lower() for a in to or []))
     if not people and need_recipients:
         raise PreconditionError("say who it goes to, as an email address")
@@ -242,7 +244,7 @@ def check_message(
     if len(body) > MAX_BODY or len(subject) > MAX_SUBJECT:
         raise PreconditionError(f"a message here is at most {MAX_BODY:,} characters, "
                                 f"its subject {MAX_SUBJECT}")  # fmt: skip
-    result = EgressGate(Redactor()).classify("\n".join((subject, body, *people)))
+    result = _gate().classify("\n".join((subject, body, *people)))
     if exceeds(result.level, Sensitivity.HIGH):
         raise PreconditionError(
             f"this message holds something rated {result.level} ({', '.join(result.kinds)}); "
@@ -257,21 +259,29 @@ def _who(person: str) -> str:
     return "yourself (your own Gmail address)" if person == SELF else person
 
 
-def draft(to: list[str] | None = None, subject: str = "", body: str = "") -> dict[str, Any]:
+def draft(to: list[str] | None = None, subject: str = "", body: str = "", *,
+          _request_id: str | None = None) -> dict[str, Any]:  # fmt: skip
     """Keep a draft on this machine, exactly as given. Nothing reaches Google. As a step of
     mail.compose the words are a model's and nobody may be named yet (said when it is sent)."""
+    from vesper.memory.contacts import bind_recipients
     from vesper.memory.drafts import MAX_KEPT
 
-    people, subject, body = check_message(to or [], subject, body, need_recipients=False)
+    bound, sources = bind_recipients(to or [])
+    people, subject, body = check_message(bound, subject, body, need_recipients=False)
     with open_drafts() as store:
         if len(store.all("kept")) >= MAX_KEPT:
             raise PreconditionError(f"{MAX_KEPT} drafts are kept already; send or delete some")
-        draft_id = store.add(people, subject, body)
+        draft_id = store.add(people, subject, body, source_trace_id=_request_id)
         kept = store.get(draft_id)
     if kept is None:
         raise CapabilityError("the draft was not kept")
     return {"done": shown_draft(kept, kept_now=True), "draft_id": draft_id,
-            "draft": kept.as_item()}  # fmt: skip
+            "draft": kept.as_item(), "communication_sources": sources,
+            **({"_sensitivity": "HIGH"} if any(p.startswith("contact:") for p in to or [])
+               else {})}  # fmt: skip
+
+
+draft.accepts_request_id = True
 
 
 def shown_draft(kept: Any, *, kept_now: bool = False, changed: bool = False) -> str:
@@ -292,4 +302,10 @@ def shown_draft(kept: Any, *, kept_now: bool = False, changed: bool = False) -> 
     if kept.status == "sent":
         nxt = "It has been sent; a change now would not reach anyone."
     subject = kept.subject or "(no subject)"
-    return f"{lead}, to {who}.\n\nSubject: {subject}\n\n{kept.body}\n\n{nxt}"
+    files = "".join(
+        f"\nAttachment {i}: {a['path']} ({a['size']} bytes), SHA-256 {a['sha256']}, "
+        f"purpose: {a['purpose']}"
+        for i, a in enumerate(kept.attachments, 1)
+    )
+    thread = f"\nReply in thread: {kept.thread['thread_id']}" if kept.thread else ""
+    return f"{lead}, to {who}.\n\nSubject: {subject}\n\n{kept.body}{files}{thread}\n\n{nxt}"

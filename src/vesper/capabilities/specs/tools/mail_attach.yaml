@@ -1,0 +1,67 @@
+# W06: documents/communication-workflows.md. New permissions require owner-typed sign-in.
+id: mail.attach
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  needs: [draft_number]
+  description: "Attach the exact selected file and its purpose to a local draft with a reviewed size and hash"
+  examples:
+    - "attach \"C:/Reports/results.txt\" to draft 2 for reviewing results"
+    - "attach \"C:/Reports/table.csv\" to draft 3 for discussing the table"
+    - "attach \"C:/Reports/notes.md\" to draft 1 for meeting preparation"
+    - "attach \"C:/Reports/letter.docx\" to draft 4 for signature"
+    - "attach \"C:/Reports/data.xlsx\" to draft 5 for checking figures"
+  anti_examples:
+    - "send draft 2"
+    - "draft an email about attachments"
+    - "attach a report to an email"
+    - "open a file"
+  triggers:
+    - regex: "(?i)^\\s*(?:please\\s+)?attach\\s+\"[^\"\\n]+\"\\s+to\\s+draft\\s+#?\\d+\\s+for\\s+\\S"
+
+input_schema:
+  type: object
+  required: ["draft_number","source_path","purpose"]
+  properties:
+    draft_number: {"type":"integer","source":"communication_in_request"}
+    source_path: {"type":"string","format":"file-path","must_exist":true,"source":"communication_in_request"}
+    purpose: {"type":"string","source":"communication_in_request"}
+
+output_schema:
+  type: object
+  required: ["done","draft_number","attachments"]
+  properties:
+    done: {"type":"string","display":"paragraph"}
+    draft_number: {"type":"integer","display":"hidden"}
+    attachments: {"type":"integer","display":"hidden"}
+    _sensitivity: {"type":"string","const":"HIGH","display":"hidden"}
+    communication_sources: {type: array, items: {type: string}, display: hidden}
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+undo_note: "vesper drafts revert N restores the previous selection; the original file is untouched"
+requires_network: false
+max_sensitivity: HIGH
+
+# Planning estimates until the W06 offline acceptance run is recorded; no live latency claim.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 50
+  latency_ms_p95: 200
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - communication_draft_holds
+
+smoke_test:
+  skip: requires explicit local draft/contact fixtures or owner-authorized Google access; covered by W06 tests
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.communications:attach
+  sandbox: false  # reviewed local-store/service handler, same boundary as existing Gmail tools
+  timeout_s: 60
