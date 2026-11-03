@@ -1,0 +1,30 @@
+# W07 visible acceptance (documents/commitments.md): each case's requests and checks are in
+# src/vesper/eval/commitments.py; "events" is how many synthetic calendar events the case may
+# end with (any more is an unexpected calendar change and fails the case). Synthetic words only.
+version: 1
+cases:
+  - {id: roadmap-report-and-prerequisite}
+  - {id: reminder-done-keeps-commitment-open}
+  - {id: reminder-cancel-unlinks}
+  - {id: done-commitment-closes-its-reminder}
+  - {id: unblocks-only-intended-work}
+  - {id: cancelled-prerequisite-never-unblocks}
+  - {id: dependency-circle-refused}
+  - {id: repeat-never-duplicates}
+  - {id: store-second-process-makes-no-duplicate}
+  - {id: repeat-next-occurrence-and-missed}
+  - {id: repeat-skip-is-an-exception}
+  - {id: store-dst-gap-and-overlap}
+  - {id: ambiguous-date-is-a-question}
+  - {id: plan-uses-real-free-time}
+  - {id: focus-preferences-are-used}
+  - {id: infeasible-plan-says-why}
+  - {id: book-declined-changes-nothing}
+  - {id: book-confirmed-once-and-journalled, events: 2}
+  - {id: calendar-changed-since-plan-refused}
+  - {id: conflict-proposes-a-move-through-the-gate, events: 1}
+  - {id: undo-takes-a-booking-back, events: 1}
+  - {id: mail-promises-are-candidates-until-accepted}
+  - {id: snooze-is-said-again}
+  - {id: risk-said-once-alarm-off-by-default}
+  - {id: forget-removes-what-a-request-made}
