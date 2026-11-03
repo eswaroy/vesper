@@ -1,0 +1,22 @@
+# W06 synthetic acceptance: declared before measuring; never the owner's contacts or mail.
+version: 1
+cases:
+  - {id: named-draft, sends: 0}
+  - {id: duplicate-name, sends: 0}
+  - {id: multiple-addresses, sends: 0}
+  - {id: missing-contact, sends: 0}
+  - {id: local-lookup, sends: 0}
+  - {id: google-lookup, sends: 0}
+  - {id: missing-contacts-scope, sends: 0}
+  - {id: attach-exact-file, sends: 0}
+  - {id: changed-attachment, sends: 0}
+  - {id: changed-after-review, sends: 0}
+  - {id: declined-send, sends: 0}
+  - {id: duplicate-send, sends: 1}
+  - {id: uncertain-send, sends: 1}
+  - {id: exact-thread-reply, sends: 0}
+  - {id: ambiguous-reply-address, sends: 0}
+  - {id: unexpected-thread-sender, sends: 1}
+  - {id: expected-thread-reply, sends: 1}
+  - {id: stop-tracking-offline, sends: 1}
+  - {id: critical-attachment, sends: 0}

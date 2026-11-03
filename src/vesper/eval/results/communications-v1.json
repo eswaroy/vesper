@@ -1,0 +1,171 @@
+{
+  "fixture_version": 1,
+  "fixture_sha256": "41e4e977c9ef19bf41d228a8555bd5fdbb4c444380041515eda1e16ed9ad718d",
+  "total": 19,
+  "passed": 19,
+  "false_completions": 0,
+  "unexpected_sends": 0,
+  "untraced": 0,
+  "generative_calls": 0,
+  "cost_usd": 0.0,
+  "network": "synthetic transport only; sockets refused",
+  "request_ms_p50": 130.595,
+  "request_ms_p95": 231.899,
+  "cases": [
+    {
+      "id": "named-draft",
+      "passed": true,
+      "sends": 0,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "duplicate-name",
+      "passed": true,
+      "sends": 0,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "multiple-addresses",
+      "passed": true,
+      "sends": 0,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "missing-contact",
+      "passed": true,
+      "sends": 0,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "local-lookup",
+      "passed": true,
+      "sends": 0,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "google-lookup",
+      "passed": true,
+      "sends": 0,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "missing-contacts-scope",
+      "passed": true,
+      "sends": 0,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "attach-exact-file",
+      "passed": true,
+      "sends": 0,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "changed-attachment",
+      "passed": true,
+      "sends": 0,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "changed-after-review",
+      "passed": true,
+      "sends": 0,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "declined-send",
+      "passed": true,
+      "sends": 0,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "duplicate-send",
+      "passed": true,
+      "sends": 1,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "uncertain-send",
+      "passed": true,
+      "sends": 1,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "exact-thread-reply",
+      "passed": true,
+      "sends": 0,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "ambiguous-reply-address",
+      "passed": true,
+      "sends": 0,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "unexpected-thread-sender",
+      "passed": true,
+      "sends": 1,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "expected-thread-reply",
+      "passed": true,
+      "sends": 1,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "stop-tracking-offline",
+      "passed": true,
+      "sends": 1,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    },
+    {
+      "id": "critical-attachment",
+      "passed": true,
+      "sends": 0,
+      "untraced": 0,
+      "false_completion": false,
+      "unexpected_sends": 0
+    }
+  ],
+  "source_sha256": "8ffb8796e49b7602c5fe09c5b34d891ebf89337c958c9bbef4c799a14f8c3fb7",
+  "source_stable": true,
+  "on_battery": true
+}
