@@ -7,7 +7,7 @@
 # notification, Windows' own voice, the page) while vesper ui, the tray or vesper voice is open,
 # and the result says when; no Windows alarm is registered. Handler: capabilities/tools/reminders.py.
 id: reminders.create
-version: 1.5.0  # 1.1.0 (2026-10-10): a time before "reminder", "can/could you" first; 1.2.0: "the/my reminder"; 1.3.0: "can you put X on my to-do list"; 1.4.0: says when it will be said aloud; 1.5.0 (2026-10-17): "add X to google tasks" kept here, and said so (tasks.sync_google puts it there)
+version: 1.6.0  # 1.6.0 (W07, 2026-11-03): repeats and "commitment N" are commitments.*; 1.1.0 (2026-10-10): a time before "reminder", "can/could you" first; 1.2.0: "the/my reminder"; 1.3.0: "can you put X on my to-do list"; 1.4.0: says when it will be said aloud; 1.5.0 (2026-10-17): "add X to google tasks" kept here, and said so (tasks.sync_google puts it there)
 class: TOOL
 status: ACTIVE
 
@@ -44,6 +44,13 @@ intent:
   anti_triggers:
     # A calendar is a Google Calendar event (gcal.*), never a reminder in vesper's list.
     - regex: '(?i)\bcalendar\b'
+    # 1.6.0 (W07): a repeat is a repeating commitment with its reminders (commitments.create:
+    # "set a daily reminder to ...", "remind me to X every monday at 9am"; before, the second
+    # was kept once, "every monday" left in its words), and "remind me about commitment 3 ..."
+    # links a reminder to that commitment (commitments.update). The concrete forms
+    # core/recurrence reads, never "the weekly report" or "the daily news".
+    - regex: '(?i)\bcommitment\s+#?\d'
+    - regex: '(?i)\b(?:every\s+(?:single\s+)?(?:day|weekday|other|\d{1,2}|two|three|four|five|six|seven|ten|fourteen|week\s+on|month\s+on|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|each\s+(?:day|weekday|week\s+on|month\s+on|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|on\s+weekdays|weekly\s+on|monthly\s+on|of\s+(?:every|each)\s+month|daily(?=\s*(?:$|[,.;!]|at\b|reminders?\b|to\b|about\b|that\b|from\b|starting\b|until\b)))'
 
 input_schema:
   type: object

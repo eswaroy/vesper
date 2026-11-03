@@ -1,0 +1,73 @@
+# commitments.book — the work blocks (and moves of booked blocks) the newest plan proposed, put in
+# the owner's Google Calendar (W07, documents/commitments.md). A deadline never authorizes a
+# calendar change: nothing is booked until the owner asks and says yes at the gate, which shows
+# every event. The plan re-reads the calendar: a block the calendar filled since the plan is
+# refused, one booked already is left out. Events nobody else is on, shown as busy; vesper undo
+# deletes a booked block or moves it back (gcal's remote journal). Handler:
+# capabilities/actions/commitments.py.
+id: commitments.book
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Book the work blocks my last plan proposed in my Google Calendar, after I confirm
+  needs: [proposals]
+  mood: instruction
+  examples:
+    - book the suggested blocks
+    - book blocks 1 and 3
+    - book block 2
+    - apply the rescheduling
+    - book all the proposed blocks
+  anti_examples:
+    - book a table for two
+    - block 2 hours of focus time tomorrow
+    - book a train to pune for saturday
+    - plan my week
+  triggers:
+    - regex: '(?i)\b(?:book|schedule|put|add|apply|accept)\b'
+      when: commitment_book_in_request
+
+input_schema:
+  type: object
+  properties:
+    proposals: {type: string, default: all, source: commitment_in_request}
+
+output_schema:
+  type: object
+  required: [done, changed, journal]
+  properties:
+    done: {type: string, display: paragraph}
+    changed: {type: array, display: hidden}
+    journal: {type: object, display: hidden}
+
+preconditions: []  # the plan reads the newest plan and the calendar again
+
+side_effects: FILESYSTEM_WRITE  # reversible changes to the owner's own calendar
+reversible: true
+confirmation: CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.commitments:book_egress
+requires_secrets: [google_client_id, google_client_secret, google_refresh_token]
+max_sensitivity: HIGH
+
+# Against a recorded calendar (tests): plan and apply in milliseconds; Google's own read and
+# create (gcal.*, measured live 2026-10-09: p50 446 ms and 1,284 ms) per block on top.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2000
+  latency_ms_p95: 6000
+  runs_local: true
+
+verifier:
+  - commitment_blocks_booked
+
+smoke_test:
+  skip: its plan reads the owner's live calendar and the newest plan; checked against a recorded calendar in tests/test_commitments.py
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.commitments:book
+  sandbox: false  # an ACTION, in process, reviewed (action-safety); the sign-in from the vault only
+  timeout_s: 120

@@ -1056,7 +1056,11 @@ no package below is claimed implemented as part of this roadmap.
   [PR #79](https://github.com/eswaroy/vesper/pull/79) is open. Commands,
   source privacy, attachment formats and owner activation in
   [communication-workflows.md](communication-workflows.md).
-- [ ] W07: commitments, recurrence and realistic day planning.
+- [x] W07: implementation complete and verified; 25/25 visible synthetic commitment cases pass,
+  zero false completions/unexpected calendar events/untraced requests, no generative calls.
+  Golden v68 775/812, zero wrong dispatches; 0 of 466 replayed decisions differ from `main`.
+  **6,730 tests passed, 5 opt-in skips.** Contract, limits and activation in
+  [commitments.md](commitments.md).
 - [ ] W08: proactive help and attention controls.
 - [ ] W09: documents, spreadsheets and numerical checking.
 - [ ] W10: fresh evidence-backed research and decisions.

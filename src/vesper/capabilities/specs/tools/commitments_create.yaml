@@ -1,0 +1,92 @@
+# commitments.create — keep a commitment: work with a deadline, an effort, a priority, the work it
+# waits on, a person it waits on, a project, or a repeat (W07, documents/commitments.md). The words
+# are read by rules (core/commitmentwords.py), never a model; a day the rules would have to guess
+# is a question and nothing is kept. Beside the reminders, in their encrypted store
+# (memory/commitments.py). Not a reminder (reminders.create), not a calendar event (gcal.*):
+# "the report is due friday" keeps work to plan, and closing a reminder never finishes it.
+# Handler: capabilities/tools/commitments.py.
+id: commitments.create
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Keep a commitment with its deadline, effort, priority, prerequisites, or a repeat
+  needs: [text]
+  examples:
+    - The experiment report is due Friday. I need results first, then two hours to write it.
+    - "add a commitment: grant proposal due friday at 5pm, 3 hours, high priority"
+    - the slides are due thursday, after commitment 4
+    - "deadline: tax filing by 15 november"
+    - set a daily reminder to drink water
+    - "add a recurring commitment: submit the timesheet every friday at 5pm"
+    - the dataset review is due monday, waiting on Rahul for the data
+  anti_examples:
+    - remind me to call mom tomorrow at 5pm
+    - add a task to finish the report by friday
+    - what is due today
+    - put a meeting with the team on my calendar at 3pm
+    - make a commitment to yourself
+    - how do I meet my deadlines better
+    - plan my week
+  triggers:
+    - regex: '(?i)\b(?:due|commitment|deadline|deliverable|every|daily|weekly|monthly)\b'
+      when: commitment_create_in_request
+
+input_schema:
+  type: object
+  required: [text]
+  properties:
+    text: {type: string, source: commitment_in_request}
+    due: {type: string, default: "", source: commitment_in_request}
+    due_note: {type: string, default: "", source: commitment_in_request}
+    effort: {type: integer, default: 0, source: commitment_in_request}
+    priority: {type: string, enum: [high, normal, low], default: normal, source: commitment_in_request}
+    needs: {type: array, items: {type: string}, default: [], source: commitment_in_request}
+    waiting: {type: string, default: "", source: commitment_in_request}
+    project: {type: string, default: "", source: commitment_in_request}
+    start: {type: string, default: "", source: commitment_in_request}
+    repeat: {type: string, default: "", source: commitment_in_request}
+    remind: {type: boolean, default: false, source: commitment_in_request}
+
+output_schema:
+  type: object
+  required: [said, commitments]
+  properties:
+    said: {type: string, display: paragraph}
+    commitments: {type: array, display: commitments}
+    commitment_id: {type: integer, display: hidden}
+    commitment_ids: {type: array, items: {type: integer}, display: hidden}  # forget reads them
+    reminder_ids: {type: array, items: {type: integer}, display: hidden}
+    series_id: {type: integer, display: hidden}
+    already: {type: integer, display: hidden}
+    open: {type: integer}
+    sensitivity: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store, never a file of the owner's
+reversible: true               # cancel commitment N; vesper forget of this request
+confirmation: AUTO             # what is kept is printed at once, as the reminders are
+undo_note: "cancel it by its number (cancel commitment N), or vesper forget this request"
+requires_network: false
+max_sensitivity: HIGH          # CRITICAL is refused by the handler; HIGH stays on this machine
+
+# Measured 2026-11-03 (AC power) through the Executor, handler and checks, 30 runs after 3
+# warm-up, a scratch store with 40 open commitments, unencrypted (SQLCipher adds ~0.4 ms an open).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 9
+  latency_ms_p95: 12
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - commitment_is_kept
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.commitments:create
+  sandbox: false  # opens vesper's own store with the trace store's key, as reminders.create does
+  timeout_s: 30
+
+smoke_test:
+  skip: it writes the owner's own commitments; commitment_is_kept reads the store back after every run, and tests use scratch stores

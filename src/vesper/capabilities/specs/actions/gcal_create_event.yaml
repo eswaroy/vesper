@@ -4,7 +4,7 @@
 # with nobody else on it can be taken back (vesper undo deletes it); inviting anyone makes Google
 # email them, which cannot be unsent: the plan says how many, and the gate then always asks.
 id: gcal.create_event
-version: 1.1.0
+version: 1.2.0  # 1.2.0 (W07, 2026-11-03): a plan's suggested work blocks are commitments.book's
 class: ACTION
 status: ACTIVE
 
@@ -39,6 +39,9 @@ intent:
     - regex: '(?i)\b(?:reminders?|remind|to-?dos?|todos?|tasks?|backups?|jobs?)\b'
     # 1.1.0 (2026-10-17): focus time is gcal.block_focus's, which finds the free slot itself
     - regex: '(?i)\b(?:focus(?:\s+(?:time|block|session|hours?))?|deep\s+work)\b'
+    # 1.2.0 (W07): the work blocks a commitments plan proposed are booked by commitments.book,
+    # which re-reads the calendar for each one; never a new event made from the words
+    - regex: '(?i)\b(?:suggested|proposed|planned)\s+(?:work\s+)?(?:blocks?|slots?|times?)\b|\bblocks?\s+#?\d'
 
 input_schema:
   type: object
