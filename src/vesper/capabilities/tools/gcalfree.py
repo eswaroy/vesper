@@ -49,6 +49,7 @@ class Busy:
     start: datetime
     end: datetime
     title: str  # as the owner's calendar holds it; said only when NORMAL
+    event_id: str = ""  # W07: which event, so commitments' own work blocks are told apart
 
 
 def _local(value: dict[str, Any]) -> datetime:
@@ -85,7 +86,8 @@ def busy_between(session: Any, first: datetime, last: datetime) -> list[Busy]:
         for event in answer.get("items") or []:
             if is_busy(event):
                 found.append(Busy(_local(event["start"]), _local(event["end"]),
-                                  str(event.get("summary") or "(no title)")))  # fmt: skip
+                                  str(event.get("summary") or "(no title)"),
+                                  str(event.get("id") or "")))  # fmt: skip
         token = str(answer.get("nextPageToken") or "")
         if not token or len(found) >= MAX_EVENTS:
             return sorted(found, key=lambda busy: (busy.start, busy.end))

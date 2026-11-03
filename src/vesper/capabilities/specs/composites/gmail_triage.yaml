@@ -4,7 +4,7 @@
 # by their headers), model.triage_mail reads with the local model only. Nothing is kept or sent:
 # "make reminders from the action items" (reminders.from_mail) keeps them, after asking.
 id: gmail.triage
-version: 1.0.0
+version: 1.1.0  # 1.1.0 (W07, 2026-11-03): action items kept as candidates are commitments.capture's
 class: COMPOSITE
 status: ACTIVE
 
@@ -27,6 +27,10 @@ intent:
     # sorting, triaging, going through or summarising the owner's inbox or unread mail, or the
     # action items in it; the words-only needs reader still decides
     - regex: '(?i)\b(?:sort|triage|go\s+through|summari[sz]e)\s+(?:my\s+|the\s+)?(?:inbox|unread\s+(?:e-?mails?|mails?|messages)|e-?mails?|mails?|newsletters)\b|\baction\s+items?\s+(?:in|from)\s+(?:my\s+|the\s+)?(?:inbox|e-?mails?|mails?)\b'
+  anti_triggers:
+    # 1.1.0 (W07): keeping the last triage's action items as commitment candidates is
+    # commitments.capture's; it reads the triage already made, never the mailbox again
+    - regex: '(?i)\bcandidates?\b'
 
 input_schema:
   type: object

@@ -94,6 +94,15 @@ def _status(args: argparse.Namespace) -> int:
             return 0
         changed = store.set_status(found.id, args.status)
     print(f"Reminder {changed.id} is {changed.status}: {changed.text}")
+    if args.status in ("done", "cancelled"):  # W07: what it means for a linked commitment
+        from vesper.cli.commitments import open_commitments
+
+        commitments = open_commitments()
+        if commitments is not None:
+            with commitments:
+                said = commitments.reminder_closed(changed.id, args.status)
+            if said is not None:
+                print(f"  {said['said'][0].upper()}{said['said'][1:]}.")
     return 0
 
 

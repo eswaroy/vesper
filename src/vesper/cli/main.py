@@ -16,6 +16,7 @@ from vesper.cli import browser as browser_cli
 from vesper.cli import cache as cache_cli
 from vesper.cli import calendar as calendar_cli
 from vesper.cli import capabilities as capabilities_cli
+from vesper.cli import commitments as commitments_cli
 from vesper.cli import compare as compare_cli
 from vesper.cli import connectors as connectors_cli
 from vesper.cli import contacts as contacts_cli
@@ -120,6 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
     office_cli.register(subparsers)
     recover_cli.register(subparsers)  # what an interrupted vesper left mid-way (W03)
     reminders_cli.register(subparsers)
+    commitments_cli.register(subparsers)
     replay_cli.register(subparsers)
     request_cli.register(subparsers)
     secrets_cli.register(subparsers)

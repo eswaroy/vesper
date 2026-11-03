@@ -783,6 +783,7 @@ ALARMS = (
     ("calendar alerts will not be given", "start_calendar_alarm"),
     ("Kaggle runs will not be watched", "start_kaggle_alarm"),
     ("GitHub CI runs will not be watched", "start_github_alarm"),
+    ("commitment risks will not be said", "start_commitment_alarm"),
 )
 
 
@@ -1299,4 +1300,248 @@ def github_alert_record(kind: str, failed_jobs: int, failed: list[str]) -> Any:
         outcome=Outcome.EXECUTED,
         latency_ms_total=0,
         decision_detail={"route_reason": "a CI run the owner watched ended (core/alarms.py)"},
+    )
+
+
+# ------------------------------------------------------------------ commitment risks (W07)
+COMMITMENT_FILENAME = "risk-alerts.json"
+COMMITMENT_POLL_S = 300.0  # deadlines move in hours, not seconds
+
+
+def commitment_alerts_path() -> Path:
+    from vesper.memory.reminders import default_path
+
+    return default_path().parent / COMMITMENT_FILENAME
+
+
+def read_commitment_alerts(path: Path | None = None) -> dict[str, bool]:
+    """``{"enabled": ..., "voice": ...}``; **off** until the owner switches them on
+    (``vesper commitments alerts on``), as every new notice is (W07)."""
+    settings = {"enabled": False, "voice": False}
+    try:
+        stored = json.loads((path or commitment_alerts_path()).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return settings
+    if isinstance(stored, dict):
+        settings.update({k: v for k, v in stored.items() if k in settings and isinstance(v, bool)})
+    return settings
+
+
+def write_commitment_alerts(settings: dict[str, bool], path: Path | None = None) -> None:
+    target = path or commitment_alerts_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staged = target.with_suffix(".tmp")
+    staged.write_text(json.dumps(settings, indent=2), encoding="utf-8")
+    staged.replace(target)
+
+
+@dataclass(frozen=True, slots=True)
+class RiskAlert:
+    commitment_id: int
+    kind: str  # prerequisite_late | does_not_fit | waiting_near_deadline | overdue
+    words: str | None  # None for a personal commitment: never on a toast or said aloud
+    detail: str  # numbers and days only
+
+    def sentence(self) -> str:
+        what = f"'{self.words}'" if self.words is not None else "a private commitment"
+        return f"Commitment {self.commitment_id} ({what}) is at risk: {self.detail}."
+
+
+class CommitmentRiskAlarm:
+    """Looks every ``poll_s`` at the open commitments, **this machine only** (no calendar is
+    read: what does not fit is measured against working hours alone, an upper bound), and says
+    each risk once (``CommitmentStore.claim_notice``: one per commitment, kind and due time, so
+    a moved deadline may be said again). Rules only; the reminder alerts are untouched."""
+
+    def __init__(
+        self,
+        open_store: Callable[[], Any],
+        channels: Sequence[Callable[[RiskAlert], Any]],
+        *,
+        trace: Callable[[RiskAlert, list[str]], Any] | None = None,
+        clock: Callable[[], float] = time.time,
+        poll_s: float = COMMITMENT_POLL_S,
+        prefs: Any = None,
+    ) -> None:
+        self.open_store = open_store
+        self.channels = tuple(channels)
+        self.trace = trace
+        self.clock = clock
+        self.poll_s = poll_s
+        self.prefs = prefs
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def risks(self, store: Any, now: float) -> list[RiskAlert]:
+        from vesper.core import dayplan
+        from vesper.core.dayplan import said_minutes
+
+        prefs = self.prefs or dayplan.Preferences()
+        moment = datetime.fromtimestamp(now)
+        found: list[RiskAlert] = []
+        for commitment in store.all():
+            words = commitment.text if commitment.sensitivity == "NORMAL" else None
+            due = datetime.fromtimestamp(commitment.due_at) if commitment.due_at else None
+            work = dayplan.Work(
+                commitment.id, commitment.text, due, commitment.due_has_time,
+                commitment.effort_minutes,
+            )  # fmt: skip
+            deadline = dayplan.deadline_of(work, prefs)
+            late = []
+            for prerequisite in store.blocked_by(commitment.id):
+                if not prerequisite.is_open or prerequisite.due_at is None:
+                    continue
+                other = dayplan.Work(
+                    prerequisite.id, "", datetime.fromtimestamp(prerequisite.due_at),
+                    prerequisite.due_has_time, None,
+                )  # fmt: skip
+                limit = dayplan.deadline_of(other, prefs)
+                if limit is not None and limit <= moment:
+                    late.append(prerequisite.id)
+            if late:
+                waits = ", ".join(f"commitment {n}" for n in late)
+                found.append(RiskAlert(commitment.id, "prerequisite_late", words,
+                                       f"it waits on {waits}, past due and not done"))  # fmt: skip
+            if deadline is None:
+                continue
+            if deadline <= moment:
+                found.append(RiskAlert(commitment.id, "overdue", words,
+                                       f"it was due {deadline:%a %d %b %H:%M}"))  # fmt: skip
+                continue
+            if commitment.status == "waiting" and deadline - moment <= timedelta(days=2):
+                found.append(RiskAlert(
+                    commitment.id, "waiting_near_deadline", words,
+                    f"it still waits on someone and is due {deadline:%a %d %b %H:%M}",
+                ))  # fmt: skip
+            if commitment.effort_minutes:
+                booked = sum(
+                    max(0, int((b.end - b.start) // 60)) for b in store.blocks(commitment.id)
+                )
+                remaining = commitment.effort_minutes - booked
+                left = dayplan.working_minutes(moment, deadline, prefs)
+                if remaining > left:
+                    found.append(RiskAlert(
+                        commitment.id, "does_not_fit", words,
+                        f"it needs {said_minutes(remaining)} more and only {said_minutes(left)} "
+                        f"of working time is left before {deadline:%a %d %b %H:%M}",
+                    ))  # fmt: skip
+        return found
+
+    def check(self) -> list[RiskAlert]:
+        """One look: every new risk, said once. Never raises."""
+        now = self.clock()
+        try:
+            store = self.open_store()
+            if store is None:
+                return []
+            with store:
+                found = self.risks(store, now)
+                due = [r for r in found if store.claim_notice(self._key(store, r), now)]
+        except Exception:  # noqa: BLE001 - a store that cannot be read now is read next time
+            return []
+        for alert in due:
+            failed = []
+            for channel in self.channels:
+                try:
+                    channel(alert)
+                except Exception as error:  # noqa: BLE001 - one channel failing is recorded
+                    failed.append(f"{getattr(channel, '__name__', 'channel')}: "
+                                  f"{type(error).__name__}")  # fmt: skip
+            if self.trace is not None:
+                with contextlib.suppress(Exception):
+                    self.trace(alert, failed)
+        return due
+
+    @staticmethod
+    def _key(store: Any, alert: RiskAlert) -> str:
+        found = store.get(alert.commitment_id)
+        due = int(found.due_at or 0) if found is not None else 0
+        return f"risk:{alert.kind}:{alert.commitment_id}:{due}"
+
+    def start(self) -> "CommitmentRiskAlarm":
+        if self._thread is None:
+            self._thread = threading.Thread(
+                target=self._run, name="vesper-commitment-risks", daemon=True
+            )
+            self._thread.start()
+        return self
+
+    def stop(self, timeout: float = 1.0) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout)
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            self.check()
+            self._stop.wait(self.poll_s)
+
+
+def start_commitment_alarm(
+    writer: Any,
+    *,
+    say: Callable[[str], Any] | None = None,
+    page: Callable[[dict[str, Any]], Any] | None = None,
+    toast: Callable[[str, str], Any] | None = None,
+    settings: dict[str, bool] | None = None,
+) -> CommitmentRiskAlarm | None:
+    """The risk alarm the front doors run; None until the owner switches it on."""
+    from vesper.core import notify
+    from vesper.memory import commitments
+
+    settings = settings if settings is not None else read_commitment_alerts()
+    if not settings["enabled"]:
+        return None
+    key = commitments.store_key()
+
+    def open_store() -> Any:
+        return commitments.open_if_any(key=key)
+
+    show = toast or notify.toast
+
+    def notification(alert: RiskAlert) -> None:
+        show("Commitment at risk", alert.sentence())
+
+    channels: list[Callable[[RiskAlert], Any]] = [notification]
+    if page is not None:
+
+        def page_notice(alert: RiskAlert) -> None:
+            page({"type": "commitment_risk", "id": alert.commitment_id, "kind": alert.kind,
+                  "title": "Commitment at risk", "body": alert.sentence()})  # fmt: skip
+
+        channels.append(page_notice)
+    if say is not None and settings["voice"]:
+
+        def voice(alert: RiskAlert) -> None:
+            say(alert.sentence())
+
+        channels.append(voice)
+
+    def trace(alert: RiskAlert, failed: list[str]) -> None:
+        writer.submit(commitment_alert_record(alert, failed))
+
+    return CommitmentRiskAlarm(open_store, channels, trace=trace).start()
+
+
+def commitment_alert_record(alert: RiskAlert, failed: list[str]) -> Any:
+    """One content-free row per risk said: which commitment and what kind, never its words."""
+    from vesper.core.enums import Outcome, ResolutionPath, SideEffectLevel
+    from vesper.memory.traces import TraceRecord
+
+    return TraceRecord(
+        entry_point="schedule",
+        raw_text="commitment risk",  # never the commitment's words
+        resolution_path=ResolutionPath.NONE,
+        propensity=1.0,
+        executed="maintenance.commitment_risk",
+        side_effect_level=SideEffectLevel.NONE,
+        params_json={
+            "commitment_id": alert.commitment_id,
+            "kind": alert.kind,
+            "personal": alert.words is None,
+            "failed": failed,
+        },  # fmt: skip
+        outcome=Outcome.EXECUTED,
+        latency_ms_total=0,
+        decision_detail={"route_reason": "a commitment's deadline is at risk (core/alarms.py)"},
     )

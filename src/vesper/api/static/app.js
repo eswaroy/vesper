@@ -507,6 +507,13 @@ const DISPLAYS = {
       `${r.id}. ${r.text}${r.due ? `  (due ${r.due}${r.overdue ? ", overdue" : ""})` : ""}`
       + `${r.status !== "open" ? `  [${r.status}]` : ""}`)))
     : el("p", "sub", "No reminders.")),
+  commitments: (f) => (f.value.length
+    ? titled(`Commitments (${f.value.length}):`, list(f.value, (c) => [
+      el("span", null,
+        `${c.id}. ${c.text}${c.due ? `  (due ${c.due}${c.overdue ? ", overdue" : ""})` : ""}`
+        + `${c.status !== "open" ? `  [${c.status}]` : ""}`),
+      ...(c.detail ? [el("p", "sub", c.detail)] : [])]))
+    : el("p", "sub", "No commitments.")),
 };
 
 // ------------------------------------------------------------------ the gate and other questions

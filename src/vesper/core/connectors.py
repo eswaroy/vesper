@@ -61,6 +61,9 @@ GOOGLE_NEEDS: Mapping[str, tuple[str, ...]] = {
     "gcal.move_event": (EVENTS,),
     "gcal.cancel_event": (EVENTS,),
     "gcal.block_focus": (EVENTS,),
+    # W07: planning reads busy times; booking makes or moves work blocks (both calendar.events)
+    "commitments.plan": (EVENTS,),
+    "commitments.book": (EVENTS,),
     "alerts.calendar": (EVENTS,),
     "gmail.search": (MAIL_READ,),
     "gmail.read": (MAIL_READ,),
