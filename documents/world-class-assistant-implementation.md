@@ -6,6 +6,20 @@ Continuation prompt: [claude-code-roadmap-continuation-prompt.md](claude-code-ro
 
 ## Current checkpoint
 
+**2026-11-03, W06:** W05 [PR #78](https://github.com/eswaroy/vesper/pull/78) is merged, and
+`roadmap-w06-communications` starts from merged `main` at `dc73a4b`. W06's local/optional Google
+contacts, recipient binding before generation, exact attachments, thread replies, explicit
+waiting, stronger read-back and durable send claims are built. Visible acceptance: **19/19**
+synthetic cases, zero false completions/unexpected sends/untraced requests, no generative calls.
+Golden v67: **740/776**, zero wrong dispatches, **17/17** execution cases verified. W06's
+implementation is complete and verified: **6,573 tests passed, 5 opt-in skips**, zero failures
+in 599.19 seconds on unchanged source/tests. PR creation is next. Commands, source
+hashes, migration/rollback, supported formats and field-acceptance bounds are in
+[communication-workflows.md](communication-workflows.md). W07 is the next implementation
+package after W06 verification and review. W00/W02 owner field gates remain open.
+
+The W05 checkpoint below is historical; its PR is now merged.
+
 **2026-11-02, W05 continuation:** W04's acceptance follow-up was committed, pushed and merged
 as [PR #77](https://github.com/eswaroy/vesper/pull/77), `main` at `a283686`. W05 is implemented
 on `roadmap-w05-current-memory`: current scoped facts, explicit correction history, provenance,
@@ -1063,10 +1077,10 @@ changed path passed.
    supported recovery boundaries, privacy policy, verification and field-validation limits.
 4. **W04's implementation is built**, including F5, planning, one revision, progress, stopping
    and reviewed chain drafts. Its acceptance follow-up is verified within its stated limits.
-5. **W05 is complete**, with [current-memory.md](current-memory.md) recording its
-   acceptance, commands and upgrade/erasure limits. Next is **W06**, following its roadmap
-   contract and existing connector/draft safety boundaries while keeping W01-W05 on their
-   normal paths.
+5. **W05 is merged**, with [current-memory.md](current-memory.md) recording its acceptance,
+   commands and upgrade/erasure limits. **W06 implementation is complete and verified**;
+   publish its PR, recorded in [communication-workflows.md](communication-workflows.md).
+   Then continue to **W07**, preserving W01-W06's normal paths and their stated limits.
 
 ## W03 continuation: durable recovery (2026-10-31)
 

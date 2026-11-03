@@ -1049,8 +1049,12 @@ no package below is claimed implemented as part of this roadmap.
   erasure. **6,509 tests passed, 5 opt-in skips**; current-memory v1 12/12 useful selections,
   no wrong/inapplicable selections or intrusion on 8 controls. Broader facts recall remains
   6/10; limits, migration and full evidence are in [current-memory.md](current-memory.md).
-  [PR #78](https://github.com/eswaroy/vesper/pull/78), open for owner review.
-- [ ] W06: contact and communication workflows.
+  [PR #78](https://github.com/eswaroy/vesper/pull/78), merged.
+- [x] W06: implementation complete and verified; 19/19 visible synthetic communication cases pass,
+  zero false completions/unexpected sends/untraced requests. Golden v67 740/776, zero wrong
+  dispatches, 17/17 execution cases verified. **6,573 tests passed, 5 opt-in skips**; PR pending. Commands,
+  source privacy, attachment formats and owner activation in
+  [communication-workflows.md](communication-workflows.md).
 - [ ] W07: commitments, recurrence and realistic day planning.
 - [ ] W08: proactive help and attention controls.
 - [ ] W09: documents, spreadsheets and numerical checking.
