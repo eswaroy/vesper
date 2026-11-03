@@ -58,6 +58,7 @@ SCOPES = (
 OPTIONAL_SCOPES = {
     "drive": "https://www.googleapis.com/auth/drive.readonly",
     "tasks": "https://www.googleapis.com/auth/tasks",
+    "contacts": "https://www.googleapis.com/auth/contacts.readonly",
 }
 # How each scope reads to the owner (the terminal and the web page say the same words).
 SCOPE_WORDS = {
@@ -66,11 +67,18 @@ SCOPE_WORDS = {
     SCOPES[2]: "Gmail: send",
     OPTIONAL_SCOPES["drive"]: "Google Drive: read files (only the folders you add to the index)",
     OPTIONAL_SCOPES["tasks"]: "Google Tasks: read and change task lists (vesper keeps to its own)",
+    OPTIONAL_SCOPES["contacts"]: (
+        "Google Contacts: search saved names and email addresses (read only)"
+    ),
 }
 # What each optional scope serves, in the words its refusal uses.
-OPTIONAL_USE = {"drive": "read your Google Drive", "tasks": "use your Google Tasks"}
+OPTIONAL_USE = {
+    "drive": "read your Google Drive",
+    "tasks": "use your Google Tasks",
+    "contacts": "read your Google Contacts",
+}
 # The API the owner switches on in their own Google Cloud project for each.
-OPTIONAL_API = {"drive": "Google Drive API", "tasks": "Google Tasks API"}
+OPTIONAL_API = {"drive": "Google Drive API", "tasks": "Google Tasks API", "contacts": "People API"}
 CLIENT_ID = "google_client_id"
 CLIENT_SECRET = "google_client_secret"  # noqa: S105 - the vault entry's name, not a value
 REFRESH_TOKEN = "google_refresh_token"  # noqa: S105 - the vault entry's name, not a value

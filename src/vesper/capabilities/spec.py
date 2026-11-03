@@ -86,6 +86,7 @@ SCHEMA_FORMATS = frozenset({"file-path", "dir-path", "glob", "url", "date", "dur
 SCHEMA_SOURCES = frozenset(
     {
         "request_text",
+        "communication_in_request",
         "working_directory",
         "path_in_request",
         "format_in_request",
@@ -285,6 +286,7 @@ TRIGGER_GATES = frozenset({"app_opened_in_request"})
 # so the resolver can ask them within its budget.
 NEEDS_SOURCES = frozenset(
     {
+        "communication_in_request",
         "repo_id_in_request",
         "url_in_request",
         "paper_in_request",

@@ -259,7 +259,7 @@ class Compose:
     body: str
 
 
-def compose_asked(request: str) -> Compose | None:
+def compose_asked(request: str, *, allow_contacts: bool = False) -> Compose | None:
     """The message a request asks to draft or send, or None. Recipients must be written."""
     text = " ".join(request.split()) if "\n" not in request else request.strip()
     found = _COMPOSE.match(text)
@@ -285,6 +285,16 @@ def compose_asked(request: str) -> Compose | None:
     to_self = _TO_SELF.search(header) or (verb in _SENDING_VERBS and _SELF_OBJECT.match(header))
     if not to and to_self and (verb in ("email", "e-mail", "mail") or _ABOUT_MAIL.search(text)):
         to = (SELF,)  # "email me ...", "an email to myself ...": the owner's own address
+    if not to and allow_contacts and _ABOUT_MAIL.search(text):
+        named = re.search(
+            r"\bto\s+(.+?)(?=\s+(?:about|regarding|subject|asking|requesting|telling)\b|$)",
+            header,
+            re.IGNORECASE,
+        )
+        if named:
+            names = re.split(r"\s+and\s+|,|;", named.group(1).strip(), flags=re.IGNORECASE)
+            if all(re.fullmatch(r"[^\W\d_][\w '\u2019-]{0,119}", n.strip()) for n in names):
+                to = tuple("contact:" + n.strip() for n in names)
     if not to:
         return None  # only written addresses (or "me"): no recipient, no mail
     subject = ""
@@ -417,7 +427,7 @@ def asks_for_written_email(request: str) -> bool:
     topic = _ASKING_ONLY.sub(" ", EMAIL.sub(" ", written(text)))
     if len(re.findall(r"[^\W\d_]{2,}", topic)) < MIN_TOPIC_WORDS:
         return False
-    found = compose_asked(text)
+    found = compose_asked(text, allow_contacts=True)
     return found is None or not found.body
 
 

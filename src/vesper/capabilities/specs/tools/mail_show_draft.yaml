@@ -3,7 +3,7 @@
 # vesper's own drafts store only; nothing reaches Google. "Save it as a draft" right after an
 # email was written lands here too: it was kept when it was written, and this shows it.
 id: mail.show_draft
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
@@ -45,6 +45,7 @@ output_schema:
     done: {type: string, display: paragraph}
     draft_number: {type: integer, display: hidden}
     status: {type: string, display: hidden}
+    communication_sources: {type: array, items: {type: string}, display: hidden}
 
 side_effects: FILESYSTEM_READ  # vesper's own drafts store
 reversible: true

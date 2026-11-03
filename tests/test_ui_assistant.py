@@ -158,7 +158,7 @@ def test_a_draft_is_listed_and_shown_in_full_only_when_asked():
     views = views_with(vault=signed_in_vault())
     listed = views.google()[1]["drafts"]
     assert listed == [{"id": number, "to": ["someone@example.com"], "subject": "Lunch",
-                       "characters": 16, "status": "kept"}]  # fmt: skip
+                       "characters": 16, "status": "kept", "attachments": 0}]  # fmt: skip
     assert "See you" not in json.dumps(listed)  # the list holds no body
     status, body = views.draft(str(number))
     assert status == 200 and body["draft"]["body"] == "See you at noon."

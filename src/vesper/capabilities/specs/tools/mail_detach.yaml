@@ -1,0 +1,65 @@
+# W06: documents/communication-workflows.md. New permissions require owner-typed sign-in.
+id: mail.detach
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  needs: [draft_number]
+  description: "Remove one selected attachment from a local email draft while preserving the previous version"
+  examples:
+    - "detach attachment 1 from draft 2"
+    - "detach attachment 2 from draft 3"
+    - "detach attachment 1 from draft 1"
+    - "detach attachment 3 from draft 4"
+    - "detach attachment 2 from draft 5"
+  anti_examples:
+    - "delete a file"
+    - "send draft 2"
+    - "detach an application"
+  triggers:
+    - regex: "(?i)^\\s*(?:please\\s+)?detach\\s+attachment\\s+\\d+\\s+from\\s+draft\\s+#?\\d+\\s*[.!]?\\s*$"
+
+input_schema:
+  type: object
+  required: ["draft_number","attachment_number"]
+  properties:
+    draft_number: {"type":"integer","source":"communication_in_request"}
+    attachment_number: {"type":"integer","source":"communication_in_request"}
+
+output_schema:
+  type: object
+  required: ["done","draft_number","attachments"]
+  properties:
+    done: {"type":"string","display":"paragraph"}
+    draft_number: {"type":"integer","display":"hidden"}
+    attachments: {"type":"integer","display":"hidden"}
+    _sensitivity: {"type":"string","const":"HIGH","display":"hidden"}
+    communication_sources: {type: array, items: {type: string}, display: hidden}
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+undo_note: "vesper drafts revert N restores the previous attachment selection; no file was deleted"
+requires_network: false
+max_sensitivity: HIGH
+
+# Planning estimates until the W06 offline acceptance run is recorded; no live latency claim.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 50
+  latency_ms_p95: 200
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - communication_draft_holds
+
+smoke_test:
+  skip: requires explicit local draft/contact fixtures or owner-authorized Google access; covered by W06 tests
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.communications:detach
+  sandbox: false  # reviewed local-store/service handler, same boundary as existing Gmail tools
+  timeout_s: 60
