@@ -66,11 +66,30 @@ class FakeGmail:
             sent = email.message_from_bytes(base64.urlsafe_b64decode(body["raw"]))
             self.sent.append(sent)
             message_id = f"s{len(self.sent)}"
+
+            def part_of(part):
+                value = {
+                    "mimeType": part.get_content_type(),
+                    "headers": [{"name": k, "value": v} for k, v in part.items()],
+                }
+                if part.get_filename():
+                    value["filename"] = part.get_filename()
+                if part.is_multipart():
+                    value["parts"] = [part_of(p) for p in part.get_payload()]
+                else:
+                    payload = part.get_payload(decode=True) or b""
+                    value["body"] = {
+                        "data": base64.urlsafe_b64encode(payload).decode(),
+                        "size": len(payload),
+                    }
+                return value
+
+            thread = body.get("threadId") or f"t{message_id}"
             self.messages[message_id] = {
-                "id": message_id, "threadId": f"t{message_id}", "labelIds": ["SENT"],
-                "payload": {"headers": [{"name": k, "value": v} for k, v in sent.items()]},
+                "id": message_id, "threadId": thread, "labelIds": ["SENT"],
+                "payload": part_of(sent),
             }  # fmt: skip
-            return {"id": message_id, "threadId": f"t{message_id}", "labelIds": ["SENT"]}
+            return {"id": message_id, "threadId": thread, "labelIds": ["SENT"]}
         return dict(self.messages[path.rsplit("/", 1)[-1]])
 
 

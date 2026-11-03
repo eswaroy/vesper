@@ -1,0 +1,53 @@
+# W06: a local stop always works offline and without Google credentials.
+id: mail.stop_reply
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+intent:
+  description: Stop explicitly enabled reply tracking for one sent draft without contacting Google
+  needs: [draft_number]
+  examples:
+    - stop tracking replies to draft 1
+    - stop tracking replies to draft 2
+    - stop tracking replies to draft 3
+    - stop tracking replies to draft 4
+    - stop tracking replies to draft 5
+  anti_examples:
+    - track replies to draft 1
+    - check replies to draft 1
+    - stop sending emails
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?stop\s+tracking\s+replies\s+to\s+draft\s+#?\d+\s*[.!]?\s*$'
+input_schema:
+  type: object
+  required: [draft_number]
+  properties:
+    draft_number: {type: integer, source: communication_in_request}
+output_schema:
+  type: object
+  required: [done, draft_number, state, _sensitivity]
+  properties:
+    done: {type: string, display: paragraph}
+    draft_number: {type: integer, display: hidden}
+    state: {type: string, display: hidden}
+    _sensitivity: {type: string, const: HIGH, display: hidden}
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+undo_note: "track replies to draft N enables it again; no service call or email is sent"
+requires_network: false
+max_sensitivity: HIGH
+# Initial planning estimates; W06's measurement records the real synthetic timings.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 20
+  latency_ms_p95: 100
+  runs_local: true
+verifier: [output_matches_schema, communication_wait_holds]
+smoke_test:
+  skip: requires an explicitly created scratch waiting record; covered by W06 acceptance
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.communications:stop_wait
+  sandbox: false  # reviewed local-store mutation, same boundary as existing reminders
+  timeout_s: 30

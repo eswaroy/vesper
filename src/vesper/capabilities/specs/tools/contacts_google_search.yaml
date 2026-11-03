@@ -1,0 +1,65 @@
+# W06: documents/communication-workflows.md. New permissions require owner-typed sign-in.
+id: contacts.google_search
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  needs: [query]
+  description: "Search saved Google Contacts names and addresses using explicitly granted read-only permission"
+  examples:
+    - "search google contacts for Rahul"
+    - "search google contacts for Priya"
+    - "search google contacts for Alex"
+    - "search google contacts for Sam"
+    - "search google contacts for research"
+  anti_examples:
+    - "find contact Rahul"
+    - "search my email for Rahul"
+    - "send an email to Rahul"
+  triggers:
+    - regex: "(?i)^\\s*(?:please\\s+)?search\\s+google\\s+contacts\\s+for\\s+\\S"
+
+input_schema:
+  type: object
+  required: ["query"]
+  properties:
+    query: {"type":"string","source":"communication_in_request"}
+
+output_schema:
+  type: object
+  required: ["done","results","count"]
+  properties:
+    done: {"type":"string","display":"paragraph"}
+    results: {"type":"array","display":"hidden"}
+    count: {"type":"integer","display":"hidden"}
+    _sensitivity: {"type":"string","const":"HIGH","display":"hidden"}
+    communication_sources: {type: array, items: {type: string}, display: hidden}
+
+side_effects: NETWORK
+reversible: true
+confirmation: AUTO
+requires_network: true
+max_sensitivity: HIGH
+requires_secrets: [google_client_id, google_client_secret, google_refresh_token]
+egress: vesper.capabilities.tools.contacts:search_egress
+
+# Planning estimates until the W06 offline acceptance run is recorded; no live latency claim.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2000
+  latency_ms_p95: 5000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - contact_results_hold
+
+smoke_test:
+  skip: requires explicit local draft/contact fixtures or owner-authorized Google access; covered by W06 tests
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.contacts:google_search
+  sandbox: false  # reviewed local-store/service handler, same boundary as existing Gmail tools
+  timeout_s: 60

@@ -34,14 +34,24 @@ def show_draft(which: str = "") -> dict[str, Any]:
     """One draft in full, as kept ("show the draft", "save it as a draft": it is kept)."""
     with open_drafts() as store:
         found = _find(store, which, kept_only=False)
-    return {"done": shown_draft(found), "draft_number": found.id, "status": found.status}
+    return {
+        "done": shown_draft(found),
+        "draft_number": found.id,
+        "status": found.status,
+        "communication_sources": [found.source_trace_id] if found.source_trace_id else [],
+    }
 
 
 def read_draft(which: str = "") -> dict[str, Any]:
     """mail.revise's first step: the kept draft to change, exactly as it is."""
     with open_drafts() as store:
         found = _find(store, which, kept_only=True)
-    return {"draft_number": found.id, "subject": found.subject, "body": found.body}
+    return {
+        "draft_number": found.id,
+        "subject": found.subject,
+        "body": found.body,
+        **({"communication_sources": [found.source_trace_id]} if found.source_trace_id else {}),
+    }
 
 
 def update_draft(draft_number: int, subject: str, body: str) -> dict[str, Any]:
@@ -58,4 +68,5 @@ def update_draft(draft_number: int, subject: str, body: str) -> dict[str, Any]:
         "done": shown_draft(changed, changed=True)
         + f" The earlier version is kept: `vesper drafts revert {changed.id}` puts it back.",
         "draft_number": changed.id,
+        "communication_sources": [changed.source_trace_id] if changed.source_trace_id else [],
     }

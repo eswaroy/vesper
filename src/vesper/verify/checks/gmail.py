@@ -97,7 +97,9 @@ def draft_is_kept(
         kept = store.get(draft_id)
     if kept is None:
         return CheckResult.failed(f"draft {draft_id} is not in the store")
-    wanted = [str(a).strip().lower() for a in params.get("to") or []]
+    from vesper.memory.contacts import resolve_recipients
+
+    wanted = resolve_recipients([str(a).strip().lower() for a in params.get("to") or []])
     problems = []
     if list(kept.to) != list(dict.fromkeys(wanted)):
         problems.append("it is not to the people asked")
@@ -126,10 +128,39 @@ def mail_sent_as_confirmed(
         problems.append("Gmail does not list it as sent")
     if str(confirmed.get("subject") or "") != str(message.get("subject") or ""):
         problems.append("Gmail holds another subject than the one confirmed")
-    to = str(confirmed.get("to") or "").lower()
-    missing = [person for person in message.get("to") or [] if person.lower() not in to]
-    if missing:
-        problems.append(f"Gmail does not list {', '.join(missing)} as recipients")
+    from email.utils import getaddresses
+
+    to = {a.lower() for _, a in getaddresses([str(confirmed.get("to") or "")])}
+    wanted = {p.lower() for p in message.get("to") or []}
+    if not wanted or to != wanted:
+        problems.append("Gmail does not list exactly the confirmed recipients")
+    if confirmed.get("cc") or confirmed.get("bcc"):
+        problems.append("Gmail lists additional recipients that were not confirmed")
+    if not re.fullmatch(r"[0-9a-f]{64}", str(message.get("body_sha256") or "")):
+        problems.append("the result has no usable message-body evidence")
+    else:
+        if confirmed.get("body_sha256") != message["body_sha256"]:
+            problems.append("Gmail holds different message words")
+        if confirmed.get("message") != message.get("message"):
+            problems.append("Gmail returned a different message ID")
+        if confirmed.get("attachments") != message.get("attachments", []):
+            problems.append("Gmail does not hold the exact selected attachments")
+        if message.get("thread") and confirmed.get("thread") != message["thread"]:
+            problems.append("Gmail placed the reply in a different thread")
+        if params.get("body"):
+            from vesper.capabilities.actions.gmail import body_digest
+
+            if body_digest(str(params["body"]).strip()) != message["body_sha256"]:
+                problems.append("the sent words are not the requested words")
+            if " ".join(str(params.get("subject") or "").split()) != message.get("subject"):
+                problems.append("the sent subject is not the requested subject")
+        given_to = params.get("to") or []
+        if (
+            given_to
+            and all(p != "me" and not p.startswith("contact:") for p in given_to)
+            and {p.strip().lower() for p in given_to} != wanted
+        ):
+            problems.append("the sent recipients are not the requested recipients")
     if problems:
         return CheckResult.failed("; ".join(problems), repairable=False)
     return CheckResult.ok("Gmail lists it as sent, to everyone confirmed, with that subject")

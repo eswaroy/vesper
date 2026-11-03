@@ -5,14 +5,18 @@
 Not a chatbot, not an LLM wrapper, not a model router. Models are one of three execution backends. The system's job is resource allocation, execution, verification, and self-extension.
 
 **Full plan:** `documents/personal-ai-layer-complete-plan.md`
-**Roadmap checkpoint (2026-11-02):** W04 PRs #74-#77 are merged. W05 is implemented on
-`roadmap-w05-current-memory`, complete and open as PR #78: scoped
-current facts, explicit correction history/provenance/expiry, current context/cache handling,
-inherited privacy and lineage erasure. Its commands, measurements, migration/rollback limits
-and final acceptance record (6,509 tests passed, 5 opt-in skips) are in
-`documents/current-memory.md`; read that checkpoint before
-continuing. Do not roll back to the old fact reader on a migrated store. Older chronological
-W04 open-items notes below are superseded by `documents/bounded-delegation.md`.
+**Roadmap checkpoint (2026-11-03):** W04 PRs #74-#77 and W05 PR #78 are merged (`main`
+`dc73a4b`). W06 is built on `roadmap-w06-communications`: local contacts plus optional owner-
+granted read-only Google Contacts, names bound before generation, exact attachment review,
+thread replies, explicit on-demand waiting, verified sending and duplicate-send protection.
+`documents/communication-workflows.md` is the current handover: W06 implementation is complete
+and verified (19/19 synthetic acceptance; 6,573 tests passed, 5 opt-in skips), open as
+[PR #79](https://github.com/eswaroy/vesper/pull/79). Read its formats, source
+privacy, owner activation and rollback boundaries. W05's 6,509-test acceptance and scoped-memory
+migration limits remain in `documents/current-memory.md`. Never use an old reader to send
+attachment/thread-bearing or claimed drafts, or read migrated facts without scope/history
+support. W00/W02 owner field gates remain open. Older chronological W04 open-items notes below
+are superseded by `documents/bounded-delegation.md`.
 **Skills:** `.claude/skills/` — see `.claude/skills/README.md` for the routing table.
 
 ---

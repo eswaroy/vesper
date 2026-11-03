@@ -1,0 +1,63 @@
+# W06: documents/communication-workflows.md. New permissions require owner-typed sign-in.
+id: contacts.lookup
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  needs: [query]
+  description: "Find an exact name or alias in my local address book without selecting a recipient"
+  examples:
+    - "find contact Rahul"
+    - "look up contact research lead"
+    - "show local contact Sam"
+    - "find contact Priya"
+    - "show contact Alex"
+  anti_examples:
+    - "search google contacts for Rahul"
+    - "draft an email to Rahul saying Hello"
+    - "find files about contacts"
+  triggers:
+    - regex: "(?i)^\\s*(?:please\\s+)?(?:find|look\\s+up|show)\\s+(?:the\\s+)?(?:local\\s+)?contact\\s+\\S"
+
+input_schema:
+  type: object
+  required: ["query"]
+  properties:
+    query: {"type":"string","source":"communication_in_request"}
+
+output_schema:
+  type: object
+  required: ["done","results","count"]
+  properties:
+    done: {"type":"string","display":"paragraph"}
+    results: {"type":"array","display":"hidden"}
+    count: {"type":"integer","display":"hidden"}
+    _sensitivity: {"type":"string","const":"HIGH","display":"hidden"}
+    communication_sources: {type: array, items: {type: string}, display: hidden}
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: HIGH
+
+# Planning estimates until the W06 offline acceptance run is recorded; no live latency claim.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 50
+  latency_ms_p95: 200
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - contact_results_hold
+
+smoke_test:
+  skip: requires explicit local draft/contact fixtures or owner-authorized Google access; covered by W06 tests
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.contacts:lookup
+  sandbox: false  # reviewed local-store/service handler, same boundary as existing Gmail tools
+  timeout_s: 60

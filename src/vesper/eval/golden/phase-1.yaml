@@ -354,7 +354,9 @@
 # with 64.
 # Version 66 (2026-11-01, W05): explicit correction by memory ID, project-scoped keep,
 # and negative controls. New visible synthetic wording, not copied spec examples.
-version: 66
+# Version 67 (2026-11-03, W06): explicit contact/attachment/thread/reply tracking grammar
+# with communication negatives; the eight new positive capability families are declared below.
+version: 67
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -412,6 +414,14 @@ capabilities_at_time_of_writing:
   - gmail.read  # added in version 32
   - gmail.draft  # added in version 32
   - gmail.send  # added in version 32
+  - contacts.lookup  # added in version 67
+  - contacts.google_search  # added in version 67
+  - mail.attach  # added in version 67
+  - mail.detach  # added in version 67
+  - mail.reply  # added in version 67
+  - mail.track_reply  # added in version 67
+  - mail.check_reply  # added in version 67
+  - mail.stop_reply  # added in version 67
   - triggers.pause  # added in version 37
   - triggers.resume  # added in version 37
   - triggers.enable  # added in version 37
@@ -4953,3 +4963,108 @@ Hire two engineers.
     request: 'replace the title in this paragraph with a better one'
     expect: {verdict: no_capability, route: model}
     provenance: w05-synthetic
+
+  - id: comm-01
+    request: 'please find contact Nina Rao'
+    expect: {verdict: dispatch, capability: contacts.lookup}
+    provenance: w06-synthetic
+
+  - id: comm-02
+    request: 'look up the local contact research partner'
+    expect: {verdict: dispatch, capability: contacts.lookup}
+    provenance: w06-synthetic
+
+  - id: comm-03
+    request: 'please search google contacts for Nina'
+    expect: {verdict: dispatch, capability: contacts.google_search}
+    provenance: w06-synthetic
+
+  - id: comm-04
+    request: 'draft an email to Nina Rao about results saying The experiment is ready for review'
+    expect: {verdict: dispatch, capability: gmail.draft}
+    provenance: w06-synthetic
+
+  - id: comm-05
+    request: 'send an email to research partner saying Could you review the results'
+    expect: {verdict: dispatch, capability: gmail.send}
+    provenance: w06-synthetic
+
+  - id: comm-06
+    request: 'please attach "C:/Reports/experiment.csv" to draft 17 for reviewing numerical results'
+    expect: {verdict: dispatch, capability: mail.attach}
+    provenance: w06-synthetic
+
+  - id: comm-07
+    request: 'detach attachment 2 from draft 17'
+    expect: {verdict: dispatch, capability: mail.detach}
+    provenance: w06-synthetic
+
+  - id: comm-08
+    request: 'please draft a reply to gmail message abc901 saying Thank you for the latest figures'
+    expect: {verdict: dispatch, capability: mail.reply}
+    provenance: w06-synthetic
+
+  - id: comm-09
+    request: 'draft reply to message abc902 saying I will send comments tomorrow'
+    expect: {verdict: dispatch, capability: mail.reply}
+    provenance: w06-synthetic
+
+  - id: comm-10
+    request: 'track replies to draft 17'
+    expect: {verdict: dispatch, capability: mail.track_reply}
+    provenance: w06-synthetic
+
+  - id: comm-11
+    request: 'please check replies to draft 17'
+    expect: {verdict: dispatch, capability: mail.check_reply}
+    provenance: w06-synthetic
+
+  - id: comm-12
+    request: 'stop tracking replies to draft 17'
+    expect: {verdict: dispatch, capability: mail.stop_reply}
+    provenance: w06-synthetic
+
+  - id: comm-13
+    request: 'please draft an email to research partner saying The measurements are attached'
+    expect: {verdict: dispatch, capability: gmail.draft}
+    provenance: w06-synthetic
+
+  - id: comm-14
+    request: 'how do email attachments work internally'
+    expect: {verdict: no_capability, route: model}
+    provenance: w06-synthetic
+
+  - id: comm-15
+    request: 'explain how to handle two contacts with the same name'
+    expect: {verdict: no_capability, route: model}
+    provenance: w06-synthetic
+
+  - id: comm-16
+    request: 'what is the difference between reply and reply all'
+    expect: {verdict: no_capability, route: model}
+    provenance: w06-synthetic
+
+  - id: comm-17
+    request: 'how can an email client avoid duplicate sends'
+    expect: {verdict: no_capability, route: model}
+    provenance: w06-synthetic
+
+  - id: comm-18
+    request: 'what does waiting for a reply mean in a task manager'
+    expect: {verdict: no_capability, route: model}
+    provenance: w06-synthetic
+
+  - id: comm-19
+    request: 'explain why attachment hashes are useful'
+    expect: {verdict: no_capability, route: model}
+    provenance: w06-synthetic
+
+  - id: comm-20
+    request: 'what is a Gmail message thread identifier'
+    expect: {verdict: no_capability, route: model}
+    provenance: w06-synthetic
+
+  - id: comm-21
+    request: 'describe the privacy tradeoffs of cloud contact sync'
+    expect: {verdict: no_capability, route: model}
+    provenance: w06-synthetic
