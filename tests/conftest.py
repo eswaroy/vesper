@@ -321,6 +321,25 @@ def never_the_owners_projects(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_commitments(monkeypatch, tmp_path):
+    """The owner's commitments, repeats, candidates and booked blocks (W07; beside their
+    reminders in data/reminders/) are theirs: a test that does not pass a store gets scratch,
+    and the risk alarm's switch is scratch too."""
+    from vesper.core import alarms
+    from vesper.memory import commitments, reminders
+
+    # The reminders' own file too (W07: found when `vesper reminders done N` in a test opened
+    # the owner's store, read-only, through the command's default path): every default path
+    # and key of the shared store is scratch, and the commitments follow it as they do live.
+    monkeypatch.setattr(reminders, "default_path",
+                        lambda: tmp_path / "reminders" / "reminders.sqlite")  # fmt: skip
+    monkeypatch.setattr(reminders, "store_key", lambda: None)
+    monkeypatch.setattr(commitments, "store_key", lambda: None)
+    monkeypatch.setattr(alarms, "commitment_alerts_path",
+                        lambda: tmp_path / "commitments" / "risk-alerts.json")  # fmt: skip
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_facts(monkeypatch, tmp_path):
     """Current-memory queries and maintenance use scratch statements, never the owner's."""
     from fakes import vault_with_keys
