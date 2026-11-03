@@ -5,6 +5,11 @@ planning slice and the meaning-dispatch completion fix. The owner authorized com
 opening its PR, then W05. W04 limits remain in [bounded-delegation.md](bounded-delegation.md).
 Implementation and validation updated 2026-11-02.
 
+2026-11-03 checkpoint update: W05 [PR #78](https://github.com/eswaroy/vesper/pull/78) is merged
+in `main` at `dc73a4b`. W06 continues in
+[communication-workflows.md](communication-workflows.md). Older open-PR references below are
+the historical W05 acceptance record.
+
 ## Contract and implementation order
 
 1. **Extend the existing fact store.** Add an idempotent migration for source request ID,
