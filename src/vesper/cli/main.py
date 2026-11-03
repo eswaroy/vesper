@@ -18,6 +18,7 @@ from vesper.cli import calendar as calendar_cli
 from vesper.cli import capabilities as capabilities_cli
 from vesper.cli import compare as compare_cli
 from vesper.cli import connectors as connectors_cli
+from vesper.cli import contacts as contacts_cli
 from vesper.cli import conversations as conversations_cli
 from vesper.cli import corpus as corpus_cli
 from vesper.cli import cost as cost_cli
@@ -86,6 +87,7 @@ def build_parser() -> argparse.ArgumentParser:
     capabilities_cli.register(subparsers)
     compare_cli.register(subparsers)
     connectors_cli.register(subparsers)  # what each connected account lets vesper do (W02)
+    contacts_cli.register(subparsers)
     conversations_cli.register(subparsers)
     corpus_cli.register(subparsers)
     cost_cli.register(subparsers)

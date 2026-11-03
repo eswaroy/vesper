@@ -169,6 +169,11 @@ class Execution:
             fields |= {key: self.model[key] for key in keys if self.model.get(key) is not None}
             fields["repaired"] = bool(self.model.get("repaired"))
         if self.result is not None:
+            from vesper.core.result_privacy import result_level
+
+            level = result_level(self.result)
+            if str(level) != "NORMAL":
+                fields["sensitivity"] = fields["retention_class"] = str(level)
             encoded = json.dumps(self.result, ensure_ascii=False, sort_keys=True, default=str)
             fields["output_text"] = encoded
             fields["output_preview"] = encoded[:_PREVIEW_CHARS]

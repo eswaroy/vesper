@@ -1709,6 +1709,38 @@ def run_request(
                 extraction = _with_interpreted(extraction, understood.params)
             if focus is not None:
                 references = references + _draft_binding(extraction, text, focus)
+        from vesper.core.result_privacy import request_level
+
+        source_floor = request_level(spec, extraction.params)
+        if exceeds(source_floor, sensitivity.level):
+            sensitivity = SensitivityResult(source_floor, sensitivity.findings)
+            record.sensitivity = source_floor
+            record.retention_class = RetentionClass(source_floor.value)
+            record.sensitivity_detail = (record.sensitivity_detail or {}) | {
+                "source_floor": str(source_floor)
+            }
+        named_to = extraction.params.get("to") or []
+        if isinstance(named_to, list) and any(
+            isinstance(p, str) and p.startswith("contact:") for p in named_to
+        ):
+            from dataclasses import replace as _replace
+
+            from vesper.capabilities.errors import PreconditionError
+            from vesper.memory.contacts import bind_recipients
+
+            try:
+                people, contact_sources = bind_recipients(named_to)
+                extraction = _replace(extraction, params=extraction.params | {"to": people})
+            except PreconditionError as refusal:
+                contact_sources = list(getattr(refusal, "source_trace_ids", ()))
+                extraction = _replace(
+                    extraction,
+                    missing=tuple(dict.fromkeys((*extraction.missing, "to"))),
+                    problems=(*extraction.problems, str(refusal)),
+                )
+            record.decision_detail = (record.decision_detail or {}) | {
+                "communications": {"sources": contact_sources}
+            }
         record.add_stage_latency("9_parameters", (time.perf_counter() - stage) * 1000)
         if not extraction.complete and points_back:
             # Stage 5, the ladder's levels 1 and 3: a file the words point at ("convert it",
@@ -2004,7 +2036,9 @@ def run_request(
                     )  # fmt: skip
                 if execution is not None:
                     record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
-                for name, value in (execution.as_trace_fields() if execution else {}).items():
+                from vesper.core.result_privacy import trace_fields
+
+                for name, value in (trace_fields(record, execution) if execution else {}).items():
                     setattr(record, name, value)
                 if execution is not None:
                     if str(execution.status) in _OWNER_DECIDES:
@@ -2965,7 +2999,9 @@ def run_job(
                 request_text=record.raw_text or "",
             )  # fmt: skip
         record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
-        for name, value in execution.as_trace_fields().items():
+        from vesper.core.result_privacy import trace_fields
+
+        for name, value in trace_fields(record, execution).items():
             setattr(record, name, value)
         if str(execution.status) == "cancelled":
             status, reason = "cancelled", "stopped on request (vesper jobs cancel)"

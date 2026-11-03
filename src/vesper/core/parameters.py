@@ -182,6 +182,11 @@ def named_in_request(
     focus = (context or {}).get("draft_in_focus")
     prop = spec.input_schema.get("properties", {}).get(name, {})
     source = prop.get("source") or _infer_source(prop)
+    if source == "communication_in_request":
+        from vesper.core.communicationwords import parse
+
+        found = parse(text)
+        return found is not None and found[0] == spec.id and name in found[1]
     if source == "repo_id_in_request":
         return bool(_repo_ids(text))
     if source == "url_in_request":
@@ -295,6 +300,13 @@ def _value_for(
 ) -> tuple[Any, str, str]:  # fmt: skip
     if source == "request_text":
         return text, f"{name}: the request itself", ""
+
+    if source == "communication_in_request":
+        from vesper.core.communicationwords import parse
+
+        found = parse(text)
+        value = found[1].get(name) if found else None
+        return value, (f"{name}: explicitly selected" if value is not None else ""), ""
 
     if source == "working_directory":
         return str(cwd), f"{name}: the current directory ({cwd})", ""
@@ -2068,7 +2080,7 @@ def _mail_named(source: str, text: str, focus: int | None = None) -> bool:
         return mailwords.read_asked(text) is not None
     if source == "email_brief_in_request":
         return mailwords.asks_for_written_email(text)
-    compose = mailwords.compose_asked(text)
+    compose = mailwords.compose_asked(text, allow_contacts=True)
     if source == "draft_to_in_request":
         return compose is not None and not compose.send and bool(compose.body)
     if mailwords.send_draft_asked(text, focus) is not None:
@@ -2100,11 +2112,17 @@ def _mail_value(
     if source == "email_brief_in_request":  # the whole request is the brief
         return text, f"{name}: the request itself", ""
     if source == "compose_to_in_request":
-        people = list(mailwords.recipients(text))
+        composed = mailwords.compose_asked(text, allow_contacts=True)
+        people = list(composed.to if composed else mailwords.recipients(text))
+        # A descriptive writing brief can intentionally precede choosing recipients (the
+        # existing "write an email to the team ..." flow). A proper name or explicit alias
+        # is resolved first; a role-only brief stays unaddressed and can never be sent as-is.
+        if people and all(re.match(r"contact:(?:the|my|our)\s+", p, re.IGNORECASE) for p in people):
+            people = []
         if not people:
             return None, "", f"nobody was named ({name}); say who later: send it to ..."
         return people, f"{name}: {', '.join(people)}", ""
-    compose = mailwords.compose_asked(text)
+    compose = mailwords.compose_asked(text, allow_contacts=True)
     wanted_send = source.startswith("send_")
     if compose is None or compose.send != wanted_send:
         return None, "", f"the request names no message ({name})"

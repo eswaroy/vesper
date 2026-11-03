@@ -113,7 +113,8 @@ def test_the_resolver_ranks_what_it_held_back_for_a_missing_name_only():
 
     embedder = RealisticEmbedder()
     resolver = Resolver(Registry.load(embedder=embedder))
-    text = "send an email to my boss saying I will be late"
+    # W06 accepts an exact local name/alias too. This case supplies no recipient at all.
+    text = "send an email saying I will be late"
     found = resolver.resolve(text, embedder.embed([text])[0])
     held_ids = [m.spec.id for m in found.held_back_matches]
     assert "gmail.send" in held_ids and set(held_ids) <= set(found.held_back_by_needs)
