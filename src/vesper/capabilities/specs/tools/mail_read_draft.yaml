@@ -1,7 +1,7 @@
 # mail.read_draft — mail.revise's first step: the kept draft to change, exactly as it is
 # (2026-10-10). Reads vesper's own drafts store only.
 id: mail.read_draft
-version: 1.0.0
+version: 1.1.0
 class: TOOL
 status: ACTIVE
 
@@ -21,11 +21,13 @@ input_schema:
 
 output_schema:
   type: object
+  # Source ancestry for transitive forgetting; it is never passed into the writing model.
   required: [draft_number, subject, body]
   properties:
     draft_number: {type: integer}
     subject: {type: string}
     body: {type: string}
+    communication_sources: {type: array, items: {type: string}, display: hidden}
 
 side_effects: FILESYSTEM_READ
 reversible: true

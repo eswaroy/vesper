@@ -14,10 +14,12 @@ once (``messages.send``, the ``gmail.send`` scope) and reads it back from Sent.
 
 import base64
 import hashlib
+import json
 from dataclasses import dataclass, field
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from vesper.capabilities.actions.filesystem import PlanError
 from vesper.capabilities.errors import CapabilityError, PreconditionError
@@ -26,6 +28,28 @@ from vesper.core.mailwords import SELF
 
 SERVICE = "Gmail"
 PREVIEW = 160
+
+
+def body_digest(text: str) -> str:
+    return hashlib.sha256(text.replace("\r\n", "\n").rstrip("\n").encode()).hexdigest()
+
+
+def _confirmed_files(session: Any, sent_id: str, part: dict) -> list[dict[str, str]]:
+    files = []
+    if part.get("filename"):
+        body = part.get("body") or {}
+        if body.get("attachmentId"):
+            url = (
+                f"{gmail.API}/messages/{quote(sent_id, safe='')}/attachments/"
+                f"{quote(str(body['attachmentId']), safe='')}"
+            )
+            body = json.loads(session.download(url, max_bytes=8_000_000))
+        data = str(body.get("data") or "")
+        content = base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
+        files.append({"name": str(part["filename"]), "sha256": hashlib.sha256(content).hexdigest()})
+    for child in part.get("parts") or []:
+        files.extend(_confirmed_files(session, sent_id, child))
+    return files
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +65,10 @@ class MailChange:
     service: str = SERVICE
     effect: str = "it sends an email from your Gmail"
     undo: str = "it cannot be taken back: once Gmail sends it, it is delivered"
+    attachments: tuple[dict[str, Any], ...] = field(default=(), repr=False)
+    thread: dict[str, str] = field(default_factory=dict, repr=False)
+    draft_fingerprint: str = ""
+    source_traces: tuple[str, ...] = ()
 
     @property
     def notifies(self) -> int:
@@ -53,11 +81,15 @@ class MailChange:
 
     def describe(self) -> str:
         subject = f"'{self.subject}'" if self.subject else "(no subject)"
-        flat = " ".join(self.body.split())
-        preview = flat if len(flat) <= PREVIEW else flat[: PREVIEW - 3] + "..."
         which = f"draft {self.draft}: " if self.draft else ""
+        files = "".join(
+            f"\nAttachment: {a['path']} ({a['size']} bytes), SHA-256 {a['sha256']}, "
+            f"purpose: {a['purpose']}"
+            for a in self.attachments
+        )
+        thread = f"\nReply in thread: {self.thread['thread_id']}" if self.thread else ""
         return (f"send {which}an email from {self.sender} to {', '.join(self.to)}, {subject}, "
-                f'{len(self.body)} characters: "{preview}"')  # fmt: skip
+                f'{len(self.body)} characters: "{self.body}"{files}{thread}')  # fmt: skip
 
     def as_dict(self) -> dict[str, Any]:
         return {"operation": "send", "target": SERVICE, "notifies": self.notifies}
@@ -77,6 +109,7 @@ class MailPlan:
         return {"mail": {
             "to": len(message.to), "characters": len(message.body), "draft": message.draft or None,
             "sha256": hashlib.sha256(message.body.encode()).hexdigest(),
+            "attachments": len(message.attachments), "reply": bool(message.thread),
         }}  # fmt: skip
 
 
@@ -97,6 +130,8 @@ def _kept_draft(which: str) -> Any:
                 raise PlanError(f"there is no draft {which[1:]}: `vesper drafts` lists them")
             if found.status != "kept":
                 raise PlanError(f"draft {found.id} was sent already")
+            if store.pending_send(found.id):
+                raise PlanError("this draft's send already started; check Sent mail")
             return found
         found = store.latest()
     if found is None:
@@ -112,15 +147,28 @@ def plan_send(
     No words given means a kept draft: "send draft 3", "send the draft", and "send it to
     bob@example.com" (the draft in focus, to the people named now, else its own)."""
     number = 0
+    attachments: tuple[dict, ...] = ()
+    thread: dict[str, str] = {}
+    fingerprint = ""
+    sources = []
     if not body:
         kept = _kept_draft(draft or "")
         to = list(to or []) or list(kept.to)
         subject, body, number = kept.subject, kept.body, kept.id
+        attachments, thread = kept.attachments, kept.thread
+        from vesper.memory.drafts import draft_digest
+
+        fingerprint = draft_digest(kept)
+        sources = [kept.source_trace_id] if kept.source_trace_id else []
         if not to:
             raise PlanError(
                 f"draft {kept.id} is to nobody yet: say who, like 'send it to name@example.com'"
             )
     try:
+        from vesper.memory.contacts import bind_recipients
+
+        to, contact_sources = bind_recipients(to or [])
+        sources.extend(contact_sources)
         people, subject, body = gmail.check_message(to or [], subject, body)
     except PreconditionError as refusal:
         raise PlanError(str(refusal)) from None
@@ -130,7 +178,25 @@ def plan_send(
         raise PlanError("Gmail did not say which address you send from")
     # "me": the owner's own address as Gmail says it now (core/mailwords.SELF); the gate shows it.
     people = list(dict.fromkeys(sender if person == SELF else person for person in people))
-    return MailPlan([MailChange(sender, tuple(people), subject, body, number)])
+    from vesper.memory.attachments import read_selected
+
+    for item in attachments:
+        read_selected(item)
+    return MailPlan(
+        [
+            MailChange(
+                sender,
+                tuple(people),
+                subject,
+                body,
+                number,
+                attachments=attachments,
+                thread=thread,
+                draft_fingerprint=fingerprint,
+                source_traces=tuple(dict.fromkeys(sources)),
+            )
+        ]
+    )
 
 
 class SendAction:
@@ -150,42 +216,107 @@ class SendAction:
         mime = EmailMessage()
         mime["From"], mime["To"] = message.sender, ", ".join(message.to)
         mime["Subject"] = message.subject
+        from vesper.memory.attachments import read_selected
+
+        if message.thread:
+            mime["In-Reply-To"] = message.thread["in_reply_to"]
+            mime["References"] = message.thread["references"]
         mime.set_content(message.body)
+        for item in message.attachments:
+            content = read_selected(item)
+            mime.add_attachment(
+                content, maintype="application", subtype="octet-stream", filename=item["name"]
+            )
         raw = base64.urlsafe_b64encode(mime.as_bytes()).decode("ascii")
         session = gmail.open_session()
-        sent = session.call("POST", f"{gmail.API}/messages/send", {"raw": raw})
+        current_sender = session.call("GET", f"{gmail.API}/profile").get("emailAddress", "")
+        if str(current_sender).lower() != message.sender.lower():
+            raise PreconditionError("the sending account changed after review; review it again")
+        digest = hashlib.sha256(
+            json.dumps(
+                [
+                    message.sender,
+                    message.to,
+                    message.subject,
+                    message.body,
+                    message.attachments,
+                    message.thread,
+                ],
+                sort_keys=True,
+            ).encode()
+        ).hexdigest()
+        with gmail.open_drafts() as store:
+            store.claim_send(trace_id, message.draft, digest, expected=message.draft_fingerprint)
+        outgoing = {"raw": raw}
+        if message.thread:
+            outgoing["threadId"] = message.thread["thread_id"]
+        try:
+            sent = session.call("POST", f"{gmail.API}/messages/send", outgoing)
+        except Exception:  # noqa: BLE001 - uncertain service result must never authorize a retry
+            raise CapabilityError(
+                "the send result is uncertain; check your Sent mail. "
+                "Nothing is retried automatically"
+            ) from None
         sent_id = str(sent.get("id") or "")
         if not sent_id:
             raise CapabilityError("Gmail did not say it sent the message; check your Sent mail")
-        if message.draft:
-            with gmail.open_drafts() as store:
+        with gmail.open_drafts() as store:
+            store.finish_send(trace_id, sent_id)
+            if message.draft:
                 store.mark_sent(message.draft, sent_id)
         confirmed: dict[str, Any] = {}
         try:  # the message exists now: a failed read-back is reported, never raised
-            back = gmail.metadata(session, sent_id)
+            back = session.call(
+                "GET", f"{gmail.API}/messages/{quote(sent_id, safe='')}?format=full"
+            )
             head = {str(h.get("name", "")).lower(): str(h.get("value", ""))
                     for h in (back.get("payload") or {}).get("headers") or []}  # fmt: skip
             confirmed = {"to": head.get("to", ""), "subject": head.get("subject", ""),
                          "labels": list(back.get("labelIds") or [])}  # fmt: skip
-        except Exception as error:  # noqa: BLE001 - reported in the result
-            confirmed = {"error": f"{type(error).__name__}: {error}"}
+            confirmed.update(
+                {
+                    "message": str(back.get("id") or ""),
+                    "thread": str(back.get("threadId") or ""),
+                    "cc": head.get("cc", ""),
+                    "bcc": head.get("bcc", ""),
+                    "body_sha256": body_digest(gmail._text_of(back.get("payload") or {})),  # noqa: SLF001 - same MIME reader as incoming Gmail
+                    "attachments": _confirmed_files(session, sent_id, back.get("payload") or {}),
+                }
+            )
+        except Exception as error:  # noqa: BLE001 - report the type, never private service prose
+            confirmed = {"error": type(error).__name__}
         subject = f"'{message.subject}'" if message.subject else "(no subject)"
-        return {
+        result = {
+            "_sensitivity": "HIGH",
             "done": (
                 f"Sent to {', '.join(message.to)}: {subject}, {len(message.body)} "
                 "characters. It cannot be taken back."
             ),  # fmt: skip
             "link": gmail.link({"threadId": sent.get("threadId"), "id": sent_id}),
+            "communication_sources": list(message.source_traces),
             "sent": [
                 {
                     "to": list(message.to),
                     "subject": message.subject,
                     "message": sent_id,
                     "draft": message.draft or None,
+                    "attachments": [
+                        {"name": a["name"], "sha256": a["sha256"]} for a in message.attachments
+                    ],
+                    "thread": message.thread.get("thread_id", ""),
+                    "body_sha256": body_digest(message.body),
                     "confirmed": confirmed,
                 }
             ],  # fmt: skip
         }
+        from vesper.verify.checks.gmail import mail_sent_as_confirmed
+
+        if not mail_sent_as_confirmed(result, {}, None).passed:
+            result["done"] = (
+                "Gmail acknowledged the send, but its contents could not be fully verified. "
+                "Check Sent mail; nothing will be retried automatically."
+            )
+        return result
 
 
 send_email = SendAction()

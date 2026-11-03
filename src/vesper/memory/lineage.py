@@ -12,6 +12,9 @@ _META = """SELECT id, parent_id, matched_capability, executed,
  json_extract(plan_json, '$.cache.source') AS cache_source,
  json_extract(plan_json, '$.past.sources') AS past_sources,
  json_extract(plan_json, '$.past.turns') AS past_chunks,
+ json_extract(CASE WHEN json_valid(output_text) THEN output_text ELSE '{}' END,
+ '$.communication_sources') AS communication_sources,
+ json_extract(decision_detail, '$.communications.sources') AS communication_inputs,
  json_extract(CASE WHEN json_valid(output_text) THEN output_text ELSE '{}' END, '$.fact_id')
  AS made_fact,
  json_extract(CASE WHEN json_valid(output_text) THEN output_text ELSE '{}' END, '$.already')
@@ -41,6 +44,8 @@ def references(row: Any) -> set[str]:
             *array(row["turns"]),
             *array(row["earlier"]),
             *array(row["past_sources"]),
+            *array(row["communication_sources"]),
+            *array(row["communication_inputs"]),
             row["cache_source"],
         ]
         if isinstance(v, str) and v

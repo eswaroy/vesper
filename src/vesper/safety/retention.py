@@ -296,6 +296,7 @@ def purge(
     report.facts = _remove_facts(facts_path, _fact_ids(outputs), key, trace_ids=ids)
     report.reminders = _remove_reminders(reminders_path, outputs, key)
     report.drafts = _remove_drafts(drafts_path, outputs, key)
+    _remove_communication_records(ids, drafts_path, key)
     report.derived = remove_all(derived, outputs, key, trash, ids=ids)
     report.conversation_chunks = _remove_conversations(conversations_path, ids, key)
     _remove_library(ids, library_root, corpus_path, key, trash, report)
@@ -366,6 +367,7 @@ def forget(
     report.facts = _remove_facts(facts_path, fact_ids, key, trace_ids=ids)
     report.reminders = _remove_reminders(reminders_path, outputs, key)
     report.drafts = _remove_drafts(drafts_path, outputs, key)
+    _remove_communication_records(ids, drafts_path, key)
     report.derived = remove_all(derived, outputs, key, trash, ids=ids)
     report.conversation_chunks = _remove_conversations(conversations_path, ids, key)
     _remove_library(ids, library_root, corpus_path, key, trash, report)
@@ -435,6 +437,19 @@ def _remove_drafts(path: Path | None, outputs: list[Any], key: Any) -> int:
         return 0
     with DraftStore(path, key=key if db.is_encrypted(path) else None) as store:
         return store.remove(ids)
+
+
+def _remove_communication_records(ids: Iterable[str], drafts_path: Path | None, key: Any) -> None:
+    from vesper.memory.contacts import ContactStore, default_path
+    from vesper.memory.drafts import DraftStore
+
+    contacts = default_path()
+    if contacts.is_file():
+        with ContactStore(contacts, key=key if db.is_encrypted(contacts) else None) as store:
+            store.remove_traces(ids)
+    if drafts_path is not None and Path(drafts_path).is_file():
+        with DraftStore(drafts_path, key=key if db.is_encrypted(drafts_path) else None) as store:
+            store.forget_traces(ids)
 
 
 def _remove_library(ids, root, corpus_path, key, trash, report) -> None:

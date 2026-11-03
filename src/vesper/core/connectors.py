@@ -66,6 +66,10 @@ GOOGLE_NEEDS: Mapping[str, tuple[str, ...]] = {
     "gmail.read": (MAIL_READ,),
     "gmail.unread": (MAIL_READ,),
     "gmail.send": (MAIL_READ, MAIL_SEND),
+    "mail.reply": (MAIL_READ,),
+    "mail.track_reply": (MAIL_READ,),
+    "mail.check_reply": (MAIL_READ,),
+    "contacts.google_search": (OPTIONAL_SCOPES["contacts"],),
     "briefing.morning": (EVENTS, MAIL_READ),
     "tasks.sync_google": (TASKS,),
     "corpus.drive": (DRIVE,),
@@ -73,6 +77,7 @@ GOOGLE_NEEDS: Mapping[str, tuple[str, ...]] = {
 SCOPE_LABELS: Mapping[str, str] = {
     EVENTS: "Calendar events", MAIL_READ: "Gmail read", MAIL_SEND: "Gmail send",
     DRIVE: "Google Drive", TASKS: "Google Tasks",
+    OPTIONAL_SCOPES["contacts"]: "Google Contacts (read only)",
 }  # fmt: skip
 OPTIONAL_NAMES = {scope: name for name, scope in OPTIONAL_SCOPES.items()}
 

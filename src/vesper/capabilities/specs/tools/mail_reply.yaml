@@ -1,0 +1,68 @@
+# W06: documents/communication-workflows.md. New permissions require owner-typed sign-in.
+id: mail.reply
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  needs: [message_id]
+  description: "Keep a local reply to one exact Gmail message using its verified reply address and thread headers"
+  examples:
+    - "draft a reply to gmail message abc123 saying Thank you for the report"
+    - "draft a reply to message def456 saying I will review it tomorrow"
+    - "draft reply to message abc456 saying The results look good"
+    - "draft a reply to message def123 saying Could you clarify the deadline"
+    - "draft a reply to gmail message abc789 saying Thanks for the update"
+  anti_examples:
+    - "reply to the latest email"
+    - "send a reply to my team"
+    - "write a polite email about lunch"
+    - "read my latest email"
+  triggers:
+    - regex: "(?i)^\\s*(?:please\\s+)?draft\\s+(?:a\\s+)?reply\\s+to\\s+(?:gmail\\s+)?message\\s+[A-Za-z0-9_-]{1,100}\\s+saying\\s+\\S"
+
+input_schema:
+  type: object
+  required: ["message_id","body"]
+  properties:
+    message_id: {"type":"string","source":"communication_in_request"}
+    body: {"type":"string","source":"communication_in_request"}
+
+output_schema:
+  type: object
+  required: ["done","draft_id","source_message","thread_id"]
+  properties:
+    done: {"type":"string","display":"paragraph"}
+    draft_id: {"type":"integer","display":"hidden"}
+    source_message: {"type":"string","display":"hidden"}
+    thread_id: {"type":"string","display":"hidden"}
+    _sensitivity: {"type":"string","const":"HIGH","display":"hidden"}
+    communication_sources: {type: array, items: {type: string}, display: hidden}
+
+side_effects: NETWORK
+reversible: true
+confirmation: AUTO
+requires_network: true
+max_sensitivity: HIGH
+requires_secrets: [google_client_id, google_client_secret, google_refresh_token]
+egress: vesper.capabilities.tools.communications:egress
+
+# Planning estimates until the W06 offline acceptance run is recorded; no live latency claim.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 2000
+  latency_ms_p95: 5000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - communication_draft_holds
+
+smoke_test:
+  skip: requires explicit local draft/contact fixtures or owner-authorized Google access; covered by W06 tests
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.communications:reply
+  sandbox: false  # reviewed local-store/service handler, same boundary as existing Gmail tools
+  timeout_s: 60

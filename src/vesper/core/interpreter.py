@@ -186,6 +186,7 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     # never named them.
     (("gcal.",), "your Google Calendar"),
     (("gmail.", "mail."), "your Gmail and the emails I draft (a send always asks first)"),
+    (("contacts.",), "your local address book and optional read-only Google Contacts lookup"),
     (("reminders.", "tasks."), "reminders (kept in step with Google Tasks when you ask)"),
     (("memory.",), "remembering what you tell me to"),
     (("image.",), "questions about a picture"),
