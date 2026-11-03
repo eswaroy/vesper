@@ -13,7 +13,8 @@ waiting, stronger read-back and durable send claims are built. Visible acceptanc
 synthetic cases, zero false completions/unexpected sends/untraced requests, no generative calls.
 Golden v67: **740/776**, zero wrong dispatches, **17/17** execution cases verified. W06's
 implementation is complete and verified: **6,573 tests passed, 5 opt-in skips**, zero failures
-in 599.19 seconds on unchanged source/tests. PR creation is next. Commands, source
+in 599.19 seconds on unchanged source/tests.
+[PR #79](https://github.com/eswaroy/vesper/pull/79) is open for owner review and merge. Commands, source
 hashes, migration/rollback, supported formats and field-acceptance bounds are in
 [communication-workflows.md](communication-workflows.md). W07 is the next implementation
 package after W06 verification and review. W00/W02 owner field gates remain open.
@@ -1079,7 +1080,8 @@ changed path passed.
    and reviewed chain drafts. Its acceptance follow-up is verified within its stated limits.
 5. **W05 is merged**, with [current-memory.md](current-memory.md) recording its acceptance,
    commands and upgrade/erasure limits. **W06 implementation is complete and verified**;
-   publish its PR, recorded in [communication-workflows.md](communication-workflows.md).
+   [PR #79](https://github.com/eswaroy/vesper/pull/79) awaits owner review/merge. Its evidence is
+   in [communication-workflows.md](communication-workflows.md).
    Then continue to **W07**, preserving W01-W06's normal paths and their stated limits.
 
 ## W03 continuation: durable recovery (2026-10-31)

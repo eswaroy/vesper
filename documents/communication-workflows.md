@@ -1,7 +1,8 @@
 # W06: contacts and complete communication workflows
 
 Started 2026-11-03 from `origin/main` at `dc73a4b` (W05 merged, PR #78).
-Branch: `roadmap-w06-communications`. Status: W06 implementation complete and verified; PR pending.
+Branch: `roadmap-w06-communications`. Status: W06 implementation complete and verified;
+[PR #79](https://github.com/eswaroy/vesper/pull/79) is open for owner review and merge.
 The owner selected **local address book plus optional Google Contacts** on 2026-11-03.
 
 ## Contract and boundaries
