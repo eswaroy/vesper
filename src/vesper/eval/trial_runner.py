@@ -207,10 +207,19 @@ def scratch_home(path: Path) -> Iterator[None]:
     import os
 
     saved = os.environ.get("VESPER_HOME")
+    from types import SimpleNamespace
+
+    from vesper.capabilities.tools import memory
+    from vesper.safety.redaction import Redactor
+
+    # Scratch files alone do not isolate Windows Credential Manager. Reviewed handlers
+    # classify against an empty evaluation vault; a live owner's secrets are never read.
+    empty_vault = SimpleNamespace(redactor=Redactor)
     path.mkdir(parents=True, exist_ok=True)
     os.environ["VESPER_HOME"] = str(path.resolve())
     try:
-        yield
+        with seams((memory, "vault_factory", lambda: empty_vault)):
+            yield
     finally:
         if saved is None:
             os.environ.pop("VESPER_HOME", None)

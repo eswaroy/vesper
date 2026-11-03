@@ -182,6 +182,11 @@ class CompositeRun:
                 None if self.succeeded or self.status is CompositeStatus.DECLINED else self.reason
             ),
         }
+        from vesper.core.result_privacy import result_level
+
+        level = raise_sensitivity(*(result_level(r.execution.result) for r in executed))
+        if level is not Sensitivity.NORMAL:
+            fields["sensitivity"] = fields["retention_class"] = str(level)
         reasons = [
             f"step {run.step_id}: {reason}"
             for run in executed
@@ -208,13 +213,16 @@ class CompositeRun:
         for run in self.steps:
             if run.execution is None:
                 continue
+            from vesper.core.result_privacy import trace_fields
+
             step_record = TraceRecord(
                 entry_point=parent.entry_point,
                 parent_id=parent.id,
                 session_id=parent.session_id,
-                sensitivity=parent.sensitivity,
-                retention_class=parent.retention_class,
-                **run.execution.as_trace_fields(),
+                **(
+                    {"sensitivity": parent.sensitivity, "retention_class": parent.retention_class}
+                    | trace_fields(parent, run.execution)
+                ),
             )
             records.append(step_record)
             records.extend(run.execution.attempt_records(step_record))
@@ -473,7 +481,9 @@ class CompositeRunner:
                 status=status,
                 reason=reason,
                 duration_ms=(now - started) * 1000,
-                checkpoint_protected=sensitivity is not Sensitivity.NORMAL,
+                checkpoint_protected=extra.pop(
+                    "checkpoint_protected", sensitivity is not Sensitivity.NORMAL
+                ),
                 task_contract=task,
                 spent_usd=ledger["spent"],
                 run_ms=(now - started - ledger["waited"]) * 1000,
@@ -623,6 +633,17 @@ class CompositeRunner:
                     steps=tuple(runs), **common,
                 )  # fmt: skip
 
+            consumed = [n for v in step.params.values() for n in references_in(v)]
+            inherited = raise_sensitivity(sensitivity, workspace.sensitivity_of(consumed))
+            if not planned.spec.allows(inherited):
+                workspace.step_states[step.id] = "waiting"
+                workspace.checkpoint()
+                return finish(
+                    CompositeStatus.REFUSED,
+                    f"step {step.id} cannot receive {inherited} source data; nothing was sent",
+                    steps=tuple(runs),
+                    **common,
+                )
             workspace.step_states[step.id] = "running"
             workspace.checkpoint()
             if planned.spec.capability_class is CapabilityClass.ACTION:
@@ -669,7 +690,18 @@ class CompositeRunner:
                 )  # fmt: skip
             else:
                 say("running")
-                execution = executor.execute(
+                step_executor = executor
+                private_source = any(
+                    workspace.artifacts[n].produced_by != INPUT
+                    and workspace.artifacts[n].sensitivity is not Sensitivity.NORMAL
+                    for n in consumed
+                )
+                if private_source and executor.models is not None:
+                    # Source labels survive even when the text itself looks innocuous. A
+                    # private source may only be interpreted by the local model, never hosted.
+                    local = [p for p in executor.models.ladder if p.tier is Tier.LOCAL]
+                    step_executor = replace(executor, models=replace(executor.models, ladder=local))
+                execution = step_executor.execute(
                     planned.spec,
                     resolved,
                     run_id=f"{step.id}-{uuid.uuid4().hex[:12]}",
@@ -723,7 +755,23 @@ class CompositeRunner:
             workspace.step_states[step.id] = "effect_observed"
             workspace.checkpoint()
             consumed = [name for value in step.params.values() for name in references_in(value)]
-            derived = raise_sensitivity(sensitivity, workspace.sensitivity_of(consumed))
+            from vesper.core.result_privacy import result_level
+
+            derived = raise_sensitivity(
+                sensitivity, workspace.sensitivity_of(consumed), result_level(execution.result)
+            )
+            if derived is not Sensitivity.NORMAL and self.checkpoint_key is None:
+                workspace.step_states[step.id] = "waiting"
+                workspace.checkpoint()
+                return finish(
+                    CompositeStatus.REFUSED,
+                    "private source data needs the protected checkpoint key; no private "
+                    "artifact was written or passed to another step",
+                    steps=tuple(runs),
+                    **common,
+                )
+            if derived is not Sensitivity.NORMAL:
+                common["checkpoint_protected"] = True
             outputs = planned.spec.output_schema.get("properties", {})
             try:
                 for name, field_name in planned.bindings.items():

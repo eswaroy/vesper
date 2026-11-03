@@ -42,12 +42,14 @@ def register(subparsers: Any) -> None:
     sub = parser.add_subparsers(dest="google_command", metavar="<action>")
     auth = sub.add_parser("auth", help="sign in (opens your browser; only at a terminal)")
     auth.add_argument(
-        "--with", dest="add", action="append", default=[], choices=("drive", "tasks"),
+        "--with", dest="add", action="append", default=[], choices=("drive", "tasks", "contacts"),
         help="also ask for this permission (yours to give): drive = read the Drive folders you "
-        "add to the index; tasks = keep your reminders in a Google Tasks list",
+        "add to the index; tasks = keep your reminders in a Google Tasks list; "
+        "contacts = read saved names and email addresses",
     )  # fmt: skip
     auth.add_argument(
-        "--without", dest="drop", action="append", default=[], choices=("drive", "tasks"),
+        "--without", dest="drop", action="append", default=[],
+        choices=("drive", "tasks", "contacts"),
         help="stop asking for a permission given before",
     )  # fmt: skip
     auth.set_defaults(handler=_auth)

@@ -56,10 +56,16 @@ HINTS: dict[str, str] = {
     "mail_query_in_request": "what to look for in your mail: a sender, a subject, words in it",
     "mail_read_in_request": "which email: from whom, or about what",
     "draft_to_in_request": (
-        'who it goes to, as an email address or "to myself", and the words after "saying"'
+        'who it goes to, as an email address, an exact local contact name/alias or "to myself", '
+        'and the words after "saying"'
     ),
     "send_to_in_request": (
-        'who it goes to, as an email address or "to myself", and the words after "saying"'
+        'who it goes to, as an email address, an exact local contact name/alias or "to myself", '
+        'and the words after "saying"'
+    ),
+    "communication_in_request": (
+        "the exact contact name/alias, message ID or draft number for that operation; "
+        "for an attachment, also its quoted absolute path and purpose"
     ),
     "draft_ref_in_request": 'which draft: its number, like draft 2, or "the draft"',
     "email_brief_in_request": (
@@ -169,6 +175,7 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
     for domain, pattern in {
         "gmail": r"\b(?:e-?mails?|mails?|gmail|inbox)\b",
         "mail": r"\b(?:e-?mails?|mails?|drafts?|letters?)\b",
+        "contacts": r"\b(?:contacts?|address\s+books?)\b",
         "gcal": r"\b(?:calendars?|events?|meetings?|appointments?)\b",
         "reminders": r"\b(?:remind\w*|tasks?|to-?dos?|todos?)\b",
         # Google Tasks kept in step with the reminders (2026-10-17): the service named

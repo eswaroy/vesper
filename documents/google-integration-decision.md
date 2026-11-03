@@ -10,6 +10,16 @@ out-of-sequence, owner-requested record as `documents/ui-frontend-decision.md` a
 
 ## The decision
 
+**2026-11-03 W06 addition:** the owner chose a local address book plus optional Google Contacts.
+`vesper google auth --with contacts` now offers only `contacts.readonly`, through the existing
+owner-typed terminal consent. It is not a default scope. Search returns candidate names and
+addresses without selecting, editing, syncing or importing them. Local entries are explicitly
+maintained with `vesper contacts`; chosen recipients are bound before drafting, and every send
+still always asks. The owner enables the People API and grants any new permission themselves.
+Exact scope, measurement, commands and upgrade boundaries:
+[communication-workflows.md](communication-workflows.md). The historical deferred-Contacts
+rows below describe the earlier decision and are superseded only within that W06 scope.
+
 The owner asked for vesper to work with their **real, live Google account**: write to their
 Google Calendar (create, move and cancel events) and use their Gmail (search, read, draft,
 send). Both need the same thing first, a way for vesper to act as the owner at Google, so it is
