@@ -5,6 +5,21 @@ from vesper.memory.traces import TraceStore, TraceWriter
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_communication_sources(monkeypatch, tmp_path):
+    from vesper.cli import contacts as contacts_cli
+    from vesper.memory import contacts, drafts
+    from vesper.memory.corpus import store as corpus_store
+
+    monkeypatch.setattr(contacts, "default_path", lambda: tmp_path / "contacts.sqlite")
+    monkeypatch.setattr(contacts, "store_key", lambda: None)
+    monkeypatch.setattr(drafts, "default_path", lambda: tmp_path / "drafts.sqlite")
+    monkeypatch.setattr(drafts, "store_key", lambda: None)
+    monkeypatch.setattr(corpus_store, "default_path", lambda: tmp_path / "corpus.sqlite")
+    monkeypatch.setattr(corpus_store, "store_key", lambda trace_db=None: None)
+    monkeypatch.setattr(contacts_cli, "trace_path", lambda: tmp_path / "contact-traces.sqlite")
+
+
+@pytest.fixture(autouse=True)
 def never_the_real_credential_manager(monkeypatch):
     """No test may fetch the trace store key from the real Credential Manager.
 
