@@ -187,6 +187,11 @@ def named_in_request(
 
         found = parse(text)
         return found is not None and found[0] == spec.id and name in found[1]
+    if source == "figures_in_request":  # W09: a calculation, or a file's figures, by rule
+        from vesper.core.docwords import parse as figures
+
+        found = figures(text)
+        return found is not None and found[0] == spec.id and name in found[1]
     if source == "commitment_in_request":  # W07: the commitment forms, one capability each
         from vesper.core.commitmentwords import parse as commitment
 
@@ -312,6 +317,13 @@ def _value_for(
         found = parse(text)
         value = found[1].get(name) if found else None
         return value, (f"{name}: explicitly selected" if value is not None else ""), ""
+
+    if source == "figures_in_request":  # W09: read by core/docwords' rules
+        from vesper.core.docwords import parse as figures
+
+        found = figures(courteous(text))
+        value = found[1].get(name) if found else None
+        return value, (f"{name}: {value!r}" if value not in (None, "", [], 0, False) else ""), ""
 
     if source == "commitment_in_request":  # W07: read by core/commitmentwords' rules
         from vesper.core.commitmentwords import parse as commitment
@@ -1570,6 +1582,13 @@ def _app_opened(text: str) -> str | None:
     return None if key is None or key in _LEFT_TO_OTHERS else key
 
 
+FIGURES_GATES = {  # W09 (core/docwords.py)
+    "calc_asked_in_request": "calc.evaluate",
+    "analysis_asked_in_request": "xlsx.analyze",
+    "reconcile_asked_in_request": "xlsx.reconcile",
+    "doc_compare_asked_in_request": "doc.compare",
+    "report_check_asked_in_request": "doc.check_report",
+}
 COMMITMENT_GATES = {
     "commitment_create_in_request": "commitments.create",
     "commitment_update_in_request": "commitments.update",
@@ -1587,6 +1606,10 @@ def found_by(source: str, text: str) -> bool:
     (``capabilities.spec.TRIGGER_GATES``)."""
     if source == "app_opened_in_request":
         return _app_opened(courteous(text)) is not None
+    if source in FIGURES_GATES:  # W09: the grammar names this very capability
+        from vesper.core.docwords import capability as figures
+
+        return figures(courteous(text)) == FIGURES_GATES[source]
     if source in COMMITMENT_GATES:  # W07: the grammar names this very capability
         from vesper.core.commitmentwords import capability
 

@@ -1,0 +1,83 @@
+# doc.check_report — a report's figures checked against its own tables and, given one, a
+# spreadsheet or CSV of its source data, by rules (W09, documents/document-workflows.md).
+# Totals rows and total columns recomputed from their cells, share columns that must add to
+# 100%, a figure the text states as a table's total, and a total, average or row count the text
+# states for one of the source's columns. Each comparison allows only the rounding the written
+# figures carry. Pictures, charts and every figure no rule could compare are listed as not
+# checked, never claimed. No model reads the report; read-only, every SHA-256 before and after
+# in the result. Correcting the report is not this: a check changes nothing.
+id: doc.check_report
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Check that a report's totals, shares and stated figures agree with its own tables and with its source data
+  needs: [asked]
+  examples:
+    - check the numbers in report.docx against sales.xlsx
+    - do the totals in report.md add up
+    - verify the figures in summary.pdf
+    - check the totals in quarterly.docx against ledger.csv
+  anti_examples:
+    - update the totals in report.docx
+    - proofread report.docx
+    - convert report.docx to pdf
+    - write a report on sales as a word document
+    - compare plan-v1.docx and plan-v2.docx
+  triggers:
+    - regex: '\.(?:docx|md|markdown|txt|pdf)\b'
+      when: report_check_asked_in_request
+
+input_schema:
+  type: object
+  required: [report]
+  properties:
+    report: {type: string, format: file-path, must_exist: true, only: file, source: existing_path_in_request}
+    source: {type: string, format: file-path, default: "", only: file, source: existing_path_in_request}
+    asked: {type: string, default: check, source: figures_in_request}
+
+output_schema:
+  type: object
+  required: [said, findings, checked, disagree, complete, sources]
+  properties:
+    said: {type: string, display: paragraph}
+    findings: {type: array, display: grid}
+    not_checked: {type: array, display: statements}
+    checked: {type: integer, display: hidden}
+    disagree: {type: integer, display: hidden}
+    complete: {type: boolean, display: hidden}
+    sources: {type: array, display: hidden}
+
+preconditions:
+  - file_exists: '{report}'
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL
+
+# Measured 2026-11-05 on AC power through the Executor (sandboxed), handler and checks, 20 runs
+# after 3 warm-up, a Word report with 4 tables against a 2,000-row CSV
+# (documents/document-workflows.md section 6).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 323
+  latency_ms_p95: 352
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - report_check_holds
+
+smoke_test:
+  fixture: tests/fixtures/report.docx
+  params: {report: "{fixture}"}
+  expect: {disagree: 0}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.doccheck:check_report
+  sandbox: true
+  timeout_s: 120
