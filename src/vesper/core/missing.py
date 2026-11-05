@@ -63,6 +63,10 @@ HINTS: dict[str, str] = {
         'who it goes to, as an email address, an exact local contact name/alias or "to myself", '
         'and the words after "saying"'
     ),
+    "figures_in_request": (
+        'the numbers or the file: "what is 17.5% of 2,400", "the total of amount in '
+        'sales.xlsx by region", "compare v1.docx and v2.docx", "check the totals in report.docx"'
+    ),
     "commitment_in_request": (
         'the commitment and its day: "the report is due friday, 2 hours"; "commitment 3 is '
         'done"; "plan my week"; "book the suggested blocks"'
@@ -225,6 +229,8 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "office": r"\b(?:excel|powerpoint|workbooks?|spreadsheets?|presentations?)\b",
         # a column's total (W04, xlsx.add_total): the file or the total, said as such
         "xlsx": r"\b(?:excel|workbooks?|spreadsheets?|xlsx|column\s+totals?)\b",
+        # W09: arithmetic, conversions and rounding, said as such
+        "calc": r"\b(?:calculat\w*|arithmetic|maths?|unit\s+conversions?|convert\s+units)\b",
         "ui": r"\b(?:click\w*|press\w*|type|typing)\b",
         "memory": r"\b(?:remember\w*|facts?|preferences?)\b",
         "doc": r"\b(?:word\s+documents?|docx)\b",

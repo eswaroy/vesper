@@ -88,6 +88,7 @@ SCHEMA_SOURCES = frozenset(
         "request_text",
         "communication_in_request",
         "commitment_in_request",  # W07: core/commitmentwords.parse, one capability and its values
+        "figures_in_request",  # W09: core/docwords.parse, one capability and its values
         "working_directory",
         "path_in_request",
         "format_in_request",
@@ -295,6 +296,12 @@ TRIGGER_GATES = frozenset(
         "commitment_capture_in_request",
         "commitment_decide_in_request",
         "reminder_snooze_in_request",
+        # W09: each fires only when core/docwords.parse names that very capability
+        "calc_asked_in_request",
+        "analysis_asked_in_request",
+        "reconcile_asked_in_request",
+        "doc_compare_asked_in_request",
+        "report_check_asked_in_request",
     }
 )
 # Sources `intent.needs` may use: they read the request's words alone (no disk, no session),
@@ -303,6 +310,7 @@ NEEDS_SOURCES = frozenset(
     {
         "communication_in_request",
         "commitment_in_request",  # W07: only the narrow commitment forms
+        "figures_in_request",  # W09: a calculation, or a file's figures asked about by rule
         "repo_id_in_request",
         "url_in_request",
         "paper_in_request",

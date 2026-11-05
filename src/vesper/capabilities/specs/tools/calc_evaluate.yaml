@@ -1,0 +1,87 @@
+# calc.evaluate — arithmetic, shares, unit conversions and rounding, computed exactly by rules
+# (W09, documents/document-workflows.md). Never a model's number: a calculation the rules cannot
+# read is not offered, and one they read but cannot compute (a currency without a rate, a
+# dimension mismatch, a division by zero) is refused with the reason, never approximated.
+# Handler: capabilities/tools/calculate.py; its check recomputes with exact fractions by a
+# second, independent path (verify/checks/numbers.py).
+id: calc.evaluate
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Calculate an arithmetic expression, a percentage of a number, a unit conversion or a rounding, exactly
+  needs: [operation]
+  examples:
+    - what is (1200 + 350) * 1.18
+    - calculate 17.5% of 2,400
+    - convert 5 miles to km
+    - how many cm is 3 inches
+    - round 2.675 to 2 decimal places
+    - 12 times 7 plus 3
+  anti_examples:
+    - how do I calculate compound interest
+    - what is the total of amount in sales.xlsx
+    - write a python function that adds two numbers
+    - what time is it in tokyo
+    - convert report.docx to pdf
+  triggers:
+    # any request with a number in it, but only when core/docwords reads a calculation
+    - regex: '\d'
+      when: calc_asked_in_request
+
+input_schema:
+  type: object
+  required: [operation]
+  properties:
+    operation:
+      type: string
+      enum: [expression, percent_of, convert, round]
+      source: figures_in_request
+    expression: {type: string, default: "", source: figures_in_request}
+    value: {type: string, default: "", source: figures_in_request}
+    source: {type: string, default: "", source: figures_in_request}
+    target: {type: string, default: "", source: figures_in_request}
+    places: {type: integer, default: 0, source: figures_in_request}
+    mode:
+      type: string
+      enum: [half_even, half_up]
+      default: half_even
+      source: figures_in_request
+
+output_schema:
+  type: object
+  required: [said, result, operation, exact]
+  properties:
+    said: {type: string, display: paragraph}
+    result: {type: string, display: hidden}
+    operation: {type: string, display: hidden}
+    exact: {type: boolean, display: hidden}
+
+side_effects: NONE
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL  # nothing leaves the machine and nothing is kept
+
+# Measured 2026-11-05 on AC power through the Executor, handler and check, 20 runs after 3
+# warm-up (documents/document-workflows.md section 6).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1
+  latency_ms_p95: 3
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - calculation_holds
+
+smoke_test:
+  params: {operation: expression, expression: "(1200 + 350) * 1.18"}
+  expect: {result: "1829"}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.calculate:evaluate
+  sandbox: false  # pure arithmetic on its arguments: no file, no network; a fresh process would cost half a second for a sum
+  timeout_s: 10
