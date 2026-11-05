@@ -5,7 +5,8 @@
 # with pyarrow. Read on this machine; nothing leaves it and no model reads the rows. Handler:
 # capabilities/tools/datasets.py.
 id: data.inspect
-version: 1.1.0  # 1.1.0 (2026-10-25): a full path in a deep folder still triggers
+version: 1.2.0  # 1.1.0 (2026-10-25): a full path in a deep folder still triggers; 1.2.0 (W09):
+  # an aggregation of a column is xlsx.analyze's
 class: TOOL
 status: ACTIVE
 
@@ -24,6 +25,9 @@ intent:
     - read the cells in D:\data\budget.xlsx
     - what is a jsonl file
     - open D:\data\train.csv in excel
+  anti_triggers:
+    # 1.2.0 (W09): a column's total, average, median, minimum or maximum, or one per group
+    - regex: '(?i)(?<!sheet\s)(?<!tab\s)(?<!called\s)(?<!named\s)\b(?:totals?(?!\s+(?:number|count)\s+of)|sum|average|mean|median|minimum|maximum|highest|lowest|grouped\s+by|per\s+(?!cent\b)[a-z]+)\b(?!\s+(?:sheet|tab)\b)'
   triggers:
     # a verb that inspects and a dataset file ("profile the dataset ... .csv" was at 0.758)
     # 1.1.0 (2026-10-25): the span before the extension may be as long as a Windows path, with a

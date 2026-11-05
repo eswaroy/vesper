@@ -162,7 +162,9 @@ _PUNCTUATION = re.compile(r"[?.!]+\s*$")
 # still counted in the total, just not named in the sentence.
 _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("doc.", "docx.", "pdf.", "text.", "code.", "env.", "repo."), "documents, text and code"),
-    (("xlsx.",), "spreadsheets"),
+    (("xlsx.",), "spreadsheets: totals, averages and changes between versions, checked"),
+    # W09 (2026-11-05): exact arithmetic by rule, never a model's number
+    (("calc.",), "exact arithmetic, unit conversions and rounding"),
     (("pptx.", "deck."), "presentations"),
     (("fs.",), "files and folders"),
     (("app.", "office.", "ui."), "opening and working inside apps"),

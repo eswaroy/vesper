@@ -6,6 +6,53 @@ Continuation prompt: [claude-code-roadmap-continuation-prompt.md](claude-code-ro
 
 ## Current checkpoint
 
+**2026-11-05, W09:** W08 [PR #81](https://github.com/eswaroy/vesper/pull/81) is merged; branch
+`roadmap-w09-documents` starts from `main` at `feedf80`. W09 is implemented and verified by
+Claude Code. It adds five read-only capabilities, read by one rule grammar
+(`core/docwords.parse`). No model reads a file or produces a number.
+
+- `calc.evaluate`: exact `Decimal` arithmetic, shares, unit conversions and stated rounding.
+  There is no `eval`. Currency conversion, dimension mismatches and division by zero are
+  refused.
+- `xlsx.analyze`: one aggregation of a column, per group if asked. Every left-out row is named
+  (empty, text, a number stored as text, a formula error, an uncalculated formula, a row below a
+  blank row), along with duplicates. Mixed units get one answer each, and a partial answer is
+  marked partial.
+- `xlsx.reconcile`: rows keyed in both tables. It reports columns added and removed, rows only
+  in one, each changed value, duplicate keys, and total differences.
+- `doc.compare`: cited sections, figures that disagree beyond their rounding, placeholders, and
+  which version is newer.
+- `doc.check_report`: total rows and columns, shares adding to 100%, and text against tables
+  and source data. Pictures and unmatched figures are listed as not checked.
+
+Every source is hashed before and after. Macro files are refused, and findings workbooks hold
+no formula. Each check recomputes by a second path.
+
+Evidence:
+
+- **Acceptance:** `vesper eval --documents` **18/18**, 0 sources changed, 0 untraced.
+- **Mutation check:**
+  - a wrong sum is stopped by its verifier;
+  - a dropped contradiction or dropped total passes vesper's checks and is caught by the
+    acceptance expectations. That limit is recorded.
+- **Golden v69:** **801/839**, 0 wrong, false dispatch 0.0%. Every earlier entry decides as
+  before. `neg-257` is flipped to `calc.evaluate`; `neg-346` is its replacement.
+- **Replay:** 0 of the owner's last 472 decisions move to or from a W09 capability.
+- **Found and fixed:**
+  - a CSV "=" cell was read as a formula;
+  - 55% + 44% was accepted as 100%;
+  - an overflowing power crashed;
+  - "1e400" came out as Infinity;
+  - long decimals were read through floats and rounded;
+  - huge results were padded with zeros;
+  - an `xlsx.read` anti-trigger caught a sheet named "Totals".
+- **Full suite:** 6,924 passed, 5 opt-in skips, 0 failed (one test asked a model "12 times 12";
+  it now asks a non-arithmetic question, and a new test pins arithmetic to `calc.evaluate`).
+
+Contract, evidence, measurements, limits and rollback:
+[document-workflows.md](document-workflows.md). W10 is next. W00/W02 owner field gates remain
+open.
+
 **2026-11-05, W08:** W07 [PR #80](https://github.com/eswaroy/vesper/pull/80) is merged; branch
 `roadmap-w08-attention` starts from `main` at `12de284`. Codex built the shared notification queue
 and policy, owner controls and three disabled sources; Claude Code reviewed and completed it.
