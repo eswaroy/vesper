@@ -32,6 +32,12 @@ class DerivedStore:
 def stores() -> list[DerivedStore]:
     """Every store a request may have written to, beyond the facts, reminders and drafts."""
     return [
+        DerivedStore(
+            "notification evidence and selected dataset watches",
+            _attention_path,
+            _remove_nothing,
+            by_ids=_remove_attention,
+        ),
         DerivedStore("queued work", _jobs_path, _remove_nothing, by_ids=_remove_jobs),
         DerivedStore(
             "task checkpoints and artifacts",
@@ -63,6 +69,21 @@ def stores() -> list[DerivedStore]:
 
 def _remove_nothing(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:
     return 0
+
+
+def _attention_path() -> Path:
+    from vesper.memory.attention import default_path
+
+    return default_path()
+
+
+def _remove_attention(path: Path, trace_ids: list[str], key: Any, trash: Any = None) -> int:
+    from vesper.memory.attention import AttentionStore
+
+    if not path.is_file():
+        return 0
+    with AttentionStore(path, key=_key_for(path, key)) as store:
+        return store.forget(trace_ids)
 
 
 def _jobs_path() -> Path:

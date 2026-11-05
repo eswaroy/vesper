@@ -1,0 +1,35 @@
+version: 2
+# Visible synthetic cases, independent expected outward notification counts.
+# v2 (2026-11-05): what a notice says. A source's ordinary words reach the owner,
+# personal ones and a private channel's never do, settled rows and traces hold
+# none; a stale reminder is cancelled; the morning briefing is said in full.
+cases:
+  - {id: due, expected: 1}
+  - {id: repeated, expected: 1}
+  - {id: restart, expected: 1}
+  - {id: quiet, expected: 0}
+  - {id: quiet-release, expected: 1}
+  - {id: expired, expected: 0}
+  - {id: focus, expected: 0}
+  - {id: urgency-unapproved, expected: 0}
+  - {id: urgency-approved, expected: 1}
+  - {id: urgency-paused, expected: 0}
+  - {id: shared-cap, expected: 1}
+  - {id: digest, expected: 1}
+  - {id: snooze-early, expected: 0}
+  - {id: snooze-due, expected: 1}
+  - {id: no-channel, expected: 0}
+  - {id: private-legacy, expected: 1}
+  - {id: uncertain-display, expected: 1}
+  - {id: trace-unavailable, expected: 0}
+  - {id: meeting-prepare, expected: 1}
+  - {id: meeting-named, expected: 1}
+  - {id: meeting-focus, expected: 0}
+  - {id: expected-reply, expected: 1}
+  - {id: unrelated-reply, expected: 0}
+  - {id: changed-dataset, expected: 1}
+  - {id: unchanged-dataset, expected: 0}
+  - {id: private-channel, expected: 1}
+  - {id: ordinary-words, expected: 1}
+  - {id: morning-briefing, expected: 1}
+  - {id: stale-reminder, expected: 0}

@@ -346,14 +346,17 @@ def test_the_front_doors_start_it_and_one_that_cannot_start_stops_nothing(monkey
         monkeypatch.setattr(alarms, name, starter(name))
     say, page = (lambda text: None), (lambda message: None)
     running, problems = alarms.start_alarms(writer, say=say, page=page)
-    assert running == list(names)
-    assert problems == [] and all(s is say and p is page for _, s, p in started)
+    policy = running[0]
+    policy.stop()
+    assert running[1:] == list(names)
+    assert problems == [] and all(s is None and p is None for _, s, p in started)
 
     def broken(writer, **kw):
         raise OSError("disk")
 
     monkeypatch.setattr(alarms, "start_calendar_alarm", broken)
     running, problems = alarms.start_alarms(writer, say=say)
-    assert running == ["start_reminder_alarm", "start_morning_alarm", "start_kaggle_alarm",
+    running[0].stop()
+    assert running[1:] == ["start_reminder_alarm", "start_morning_alarm", "start_kaggle_alarm",
                        "start_github_alarm"]  # fmt: skip
     assert problems == ["calendar alerts will not be given: OSError"]
