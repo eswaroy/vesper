@@ -180,8 +180,10 @@ def write(
 ) -> Path:
     """The recording for ``papers``: its ``sources.routes.json`` path."""
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "arxiv.xml").write_text(arxiv_feed(papers), encoding="utf-8")
-    (folder / "openalex.json").write_text(openalex_answer(papers) + "\n", encoding="utf-8")
+    (folder / "arxiv.xml").write_text(arxiv_feed(papers), encoding="utf-8", newline="\n")
+    (folder / "openalex.json").write_text(
+        openalex_answer(papers) + "\n", encoding="utf-8", newline="\n"
+    )
     routes = {
         "export.arxiv.org": {
             "file": "arxiv.xml",
@@ -195,5 +197,5 @@ def write(
         },
     }
     path = folder / "sources.routes.json"
-    path.write_text(json.dumps(routes, indent=1) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(routes, indent=1) + "\n", encoding="utf-8", newline="\n")
     return path
