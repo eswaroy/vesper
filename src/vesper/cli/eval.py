@@ -155,6 +155,12 @@ def register(subparsers: Any) -> None:
         "using scratch stores and synthetic services",
     )
     parser.add_argument(
+        "--documents",
+        action="store_true",
+        help="measure W09 document and data acceptance: synthetic spreadsheets, CSVs and "
+        "documents through the full request path; no network or generative models. With --json",
+    )
+    parser.add_argument(
         "--commitments",
         action="store_true",
         help="measure W07 commitment and day-planning acceptance on scratch stores and a "
@@ -515,6 +521,43 @@ def _attention(args: argparse.Namespace) -> int:
         for row in report["cases"]:
             if not row["passed"]:
                 print(f"  failed: {row['id']} ({row.get('error', 'evidence mismatch')})")
+    return 0 if report["passed"] == report["total"] and report["source_stable"] else 1
+
+
+def _documents(args: argparse.Namespace) -> int:
+    """W09 acceptance (eval/documents.py), as --commitments measures W07's."""
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core import paths, power
+    from vesper.eval import documents, workflows
+
+    allowed = {"command", "handler", "documents", "json", "embedder"}
+    conflicts = [n for n, v in vars(args).items() if n not in allowed and v]
+    if getattr(args, "embedder", "bge-small") != "bge-small":
+        conflicts.append("embedder")
+    if conflicts:
+        print("--documents cannot combine with " + ", ".join(sorted(conflicts)), file=sys.stderr)
+        return 2
+    source = paths.home() / "src" / "vesper"
+    before = workflows.source_hash(source)
+    report = documents.score(embedder_factory())
+    state = power.read()
+    report.update(
+        source_sha256=before,
+        source_stable=before == workflows.source_hash(source),
+        on_battery=state.on_battery if state else None,
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(report, indent=2))
+    else:
+        print(
+            f"documents v{report['fixture_version']}: {report['passed']}/{report['total']} "
+            f"passed, sources changed {report['sources_changed']}, untraced "
+            f"{report['untraced']}; synthetic request p50/p95 {report['request_ms_p50']}/"
+            f"{report['request_ms_p95']} ms"
+        )
+        for row in report["cases"]:
+            if not row["passed"]:
+                print(f"  failed: {row['id']}" + (f" ({row['error']})" if row.get("error") else ""))
     return 0 if report["passed"] == report["total"] and report["source_stable"] else 1
 
 
@@ -1025,6 +1068,8 @@ def _run(args: argparse.Namespace) -> int:
         return _communications(args)
     if getattr(args, "attention", False):
         return _attention(args)
+    if getattr(args, "documents", False):
+        return _documents(args)
     if getattr(args, "commitments", False):
         return _commitments(args)
     if getattr(args, "current_memory", False):
