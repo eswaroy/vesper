@@ -1065,7 +1065,11 @@ no package below is claimed implemented as part of this roadmap.
   (0 unwanted interruptions, 0 privacy breaches, 0 untraced); golden v68 775/812, zero wrong,
   unchanged from W07. **6,783 passed, 5 opt-in skips, 0 failed.** Policy, presentation, sources and activation in
   [proactive-attention.md](proactive-attention.md).
-- [ ] W09: documents, spreadsheets and numerical checking.
+- [x] W09: implementation complete and verified; 18/18 visible synthetic document and data cases
+  pass (0 sources changed, 0 untraced), no generative calls; golden v69 801/839, zero wrong,
+  neg-257 flipped to exact arithmetic; 0 of 472 replayed decisions move to or from a W09
+  capability. **6,924 passed, 5 opt-in skips, 0 failed.** Contract, checks and limits in
+  [document-workflows.md](document-workflows.md).
 - [ ] W10: fresh evidence-backed research and decisions.
 - [ ] W11: reproducible experiments and validated coding delegation.
 - [ ] W12: correctable multilingual voice and latency work.

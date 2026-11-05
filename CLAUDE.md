@@ -25,8 +25,15 @@ Claude Code)**: one notification policy over every proactive notice (pause, quie
 owner-typed urgency, shared caps, digest, snooze, feedback, dedup, durable intents); a notice
 shows only what its source already allowed, gate-checked, wiped once settled, never traced;
 three disabled NOTIFY_ONLY sources (meetings, replies, datasets); `documents/proactive-attention.md`
-(29/29 acceptance, golden v68 unchanged). No notice authorizes anything. W00/W02 owner field
-gates remain open. Older chronological W04 open-items notes below
+(29/29 acceptance, golden v68 unchanged). No notice authorizes anything. **W09 (branch
+`roadmap-w09-documents`, from `feedf80`, W08 merged)**: `calc.evaluate`, `xlsx.analyze`,
+`xlsx.reconcile`, `doc.compare`, `doc.check_report`, read by one rule grammar
+(`core/docwords.parse`, source `figures_in_request`, per-capability trigger gates); exact
+`Decimal` arithmetic (`core/numbers`, no `eval`), every cell's kind (`core/tables`), sources
+hashed before and after, macro files refused, findings workbooks hold no formula, each check
+recomputes by a second path; no model reads a file or makes a number;
+`documents/document-workflows.md` (18/18 acceptance, golden v69 801/839 0 wrong, neg-257
+flipped). W00/W02 owner field gates remain open. Older chronological W04 open-items notes below
 are superseded by `documents/bounded-delegation.md`.
 **Skills:** `.claude/skills/` — see `.claude/skills/README.md` for the routing table.
 
