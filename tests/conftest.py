@@ -455,6 +455,14 @@ def never_the_owners_triggers(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_attention(monkeypatch, tmp_path):
+    from vesper.memory import attention
+
+    monkeypatch.setattr(attention, "default_path", lambda: tmp_path / "attention.sqlite")
+    monkeypatch.setattr(attention, "store_key", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def never_a_real_docker(monkeypatch, tmp_path):
     """No test starts a container or asks the owner's Docker anything (2026-10-18, the factory):
     by default Docker is "not installed"; a test hands a backend its own docker and runner, and
