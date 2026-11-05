@@ -187,6 +187,10 @@ def named_in_request(
 
         found = parse(text)
         return found is not None and found[0] == spec.id and name in found[1]
+    if source == "brief_in_request":  # W10: a research brief asked for, by rule
+        from vesper.core.briefwords import asked as brief
+
+        return brief(text) is not None
     if source == "figures_in_request":  # W09: a calculation, or a file's figures, by rule
         from vesper.core.docwords import parse as figures
 
@@ -317,6 +321,13 @@ def _value_for(
         found = parse(text)
         value = found[1].get(name) if found else None
         return value, (f"{name}: explicitly selected" if value is not None else ""), ""
+
+    if source == "brief_in_request":  # W10: read by core/briefwords' rules
+        from vesper.core.briefwords import asked as brief
+
+        found = brief(courteous(text))
+        value = found.params().get(name) if found else None
+        return value, (f"{name}: {value!r}" if value not in (None, "", 0, False) else ""), ""
 
     if source == "figures_in_request":  # W09: read by core/docwords' rules
         from vesper.core.docwords import parse as figures
@@ -1606,6 +1617,10 @@ def found_by(source: str, text: str) -> bool:
     (``capabilities.spec.TRIGGER_GATES``)."""
     if source == "app_opened_in_request":
         return _app_opened(courteous(text)) is not None
+    if source == "brief_asked_in_request":  # W10: core/briefwords reads a brief
+        from vesper.core.briefwords import asked as brief
+
+        return brief(courteous(text)) is not None
     if source in FIGURES_GATES:  # W09: the grammar names this very capability
         from vesper.core.docwords import capability as figures
 

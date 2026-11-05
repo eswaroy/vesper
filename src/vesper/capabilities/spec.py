@@ -89,6 +89,7 @@ SCHEMA_SOURCES = frozenset(
         "communication_in_request",
         "commitment_in_request",  # W07: core/commitmentwords.parse, one capability and its values
         "figures_in_request",  # W09: core/docwords.parse, one capability and its values
+        "brief_in_request",  # W10: core/briefwords.asked, a research brief's topic and window
         "working_directory",
         "path_in_request",
         "format_in_request",
@@ -302,6 +303,8 @@ TRIGGER_GATES = frozenset(
         "reconcile_asked_in_request",
         "doc_compare_asked_in_request",
         "report_check_asked_in_request",
+        # W10: research.brief fires only when core/briefwords reads a brief
+        "brief_asked_in_request",
     }
 )
 # Sources `intent.needs` may use: they read the request's words alone (no disk, no session),
@@ -311,6 +314,7 @@ NEEDS_SOURCES = frozenset(
         "communication_in_request",
         "commitment_in_request",  # W07: only the narrow commitment forms
         "figures_in_request",  # W09: a calculation, or a file's figures asked about by rule
+        "brief_in_request",  # W10: research.brief: never "find papers on X" alone
         "repo_id_in_request",
         "url_in_request",
         "paper_in_request",

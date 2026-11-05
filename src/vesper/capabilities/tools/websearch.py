@@ -61,9 +61,14 @@ def _key() -> Any:
 
 
 def web_search(
-    query: str, max_results: int = 5, client: Any = None, resolve: Any = None
-) -> dict[str, Any]:
-    """Pages on the web matching ``query``, as the search service ranks them."""
+    query: str, max_results: int = 5, client: Any = None, resolve: Any = None,
+    topic: str = "general", days: int | None = None,
+) -> dict[str, Any]:  # fmt: skip
+    """Pages on the web matching ``query``, as the search service ranks them. ``topic`` "news"
+    with ``days`` asks the service's news index for that many days back (W10's current
+    evidence: ``core/freshness.py``); a result keeps its own date when the service gives one."""
+    if topic not in ("general", "news"):
+        raise PreconditionError(f"{topic!r} is not a search topic: general or news")
     words = " ".join(str(query).split())
     if not words:
         raise PreconditionError("say what to search the web for")
@@ -81,6 +86,10 @@ def web_search(
         "include_raw_content": False,
         "include_images": False,
     }
+    if topic == "news":
+        body["topic"] = "news"
+        if days is not None:
+            body["days"] = max(1, min(int(days), 365))
     owned = client is None
     client = client if client is not None else web.open_client("application/json")
     try:
@@ -132,6 +141,9 @@ def _listing(raw: Any, limit: int) -> dict[str, Any]:
             "detail": lookup._short(entry.get("content"), DETAIL_CHARS),  # noqa: SLF001
             "site": parts.hostname,
         })  # fmt: skip
+        published = str(entry.get("published_date") or "").strip()
+        if published:
+            items[-1]["published"] = published[:40]
         if len(items) == limit:
             break
     return {"count": len(items), "results": items}
