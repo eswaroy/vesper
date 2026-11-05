@@ -20,7 +20,13 @@ repeats, realistic plans, gated booking, mail candidates, snooze and an off-by-d
 rules only; `documents/commitments.md` is its handover (25/25 acceptance, golden v68 775/812 with 0
 wrong, 6,730 tests passed). A commitment is never finished by closing its reminder, a deadline never
 authorizes a calendar change, and a pre-W07 binary must not run repeating commitments from a
-migrated store. W00/W02 owner field gates remain open. Older chronological W04 open-items notes below
+migrated store. **W08 (branch `roadmap-w08-attention`, from `12de284`, W07 merged; Codex then
+Claude Code)**: one notification policy over every proactive notice (pause, quiet hours, focus,
+owner-typed urgency, shared caps, digest, snooze, feedback, dedup, durable intents); a notice
+shows only what its source already allowed, gate-checked, wiped once settled, never traced;
+three disabled NOTIFY_ONLY sources (meetings, replies, datasets); `documents/proactive-attention.md`
+(29/29 acceptance, golden v68 unchanged). No notice authorizes anything. W00/W02 owner field
+gates remain open. Older chronological W04 open-items notes below
 are superseded by `documents/bounded-delegation.md`.
 **Skills:** `.claude/skills/` — see `.claude/skills/README.md` for the routing table.
 
