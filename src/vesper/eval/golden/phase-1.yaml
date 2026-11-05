@@ -373,7 +373,19 @@
 # "arithmetic is never an eval run", still holds (calc.evaluate is not evals.results), and
 # neg-346 keeps an evaluation that is neither arithmetic nor an eval run with a model. Not
 # like-for-like with 68.
-version: 69
+# Version 70 (2026-11-05, W10, documents/research-briefs.md): research briefs read by
+# core/briefwords' rules (a brief named, or research words with a comparison with the owner's own
+# approach or an experiment asked). rsb-01..05 dispatch entries and neg-348..352 written before
+# the run, fresh wording, none a spec's example: a search alone stays arxiv.search's, a question
+# about a current office holder stays a model's (answered from current evidence only,
+# core/freshness.py: not a routing change), and a "brief summary" or a how-to is not a brief.
+# neg-350 was written expecting the model route; arxiv.search 1.2.0 takes "the latest research on
+# X" newest first, a correct handling, so its expectation was corrected and said. neg-323 and
+# neg-325 flipped (the roadmap's W10 brief, approved with the roadmap; the owner's delegation):
+# writing a source-backed brief or a literature review is now research.brief's; their old job, "a
+# brief is never a search", still holds, and neg-353..354 keep a brief or review that is not
+# research with a model. Not like-for-like with 69.
+version: 70
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -511,6 +523,7 @@ capabilities_at_time_of_writing:
   - xlsx.reconcile  # added in version 69
   - doc.compare  # added in version 69
   - doc.check_report  # added in version 69
+  - research.brief  # added in version 70
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -4849,9 +4862,9 @@ Hire two engineers.
 
   - id: neg-323
     request: "write a source-backed brief on whether speculative decoding suits our inference service, with dates and one experiment to try"
-    expect: {verdict: no_capability, route: model}
+    expect: {verdict: dispatch, capability: research.brief}
     provenance: w00-trial
-    note: "Asking to write a brief is a request for text, not a search."
+    note: "Asking to write a brief is a request for text, not a search. v70 (W10): flipped; the brief is research.brief's, never arxiv.search's (neg-353 keeps a brief that is not research with a model)."
 
   - id: neg-324
     request: "draft a short report on recent mixture-of-experts papers with their dates and limitations"
@@ -4861,9 +4874,9 @@ Hire two engineers.
 
   - id: neg-325
     request: "compose a literature review of retrieval augmented generation for my thesis"
-    expect: {verdict: no_capability, route: model}
+    expect: {verdict: dispatch, capability: research.brief}
     provenance: w00-trial
-    note: "A literature review is written from sources; listing papers is not writing it."
+    note: "A literature review is written from sources; listing papers is not writing it. v70 (W10): flipped; written by research.brief from dated sources (neg-354 keeps a review that is not of research with a model)."
 
   - id: lpt-01
     request: 'convert D:\work\projects\atlas-platform\finance\monthly-cost-reports\fy2026-27\september\raw-exports\atlas-costs-2026-09.csv to jsonl'
@@ -5437,3 +5450,68 @@ Hire two engineers.
     request: 'merge D:\drafts\a.docx and D:\drafts\b.docx into one file'
     expect: {verdict: no_capability, route: wish}
     provenance: w09-synthetic
+
+  # ------------------------------------------------- W10: research briefs and current evidence
+  - id: rsb-01
+    request: 'put together a literature review of graph neural networks for drug discovery'
+    expect: {verdict: dispatch, capability: research.brief}
+    provenance: w10-synthetic
+
+  - id: rsb-02
+    request: 'find good recent research on mixture of experts routing and suggest one experiment I could run'
+    expect: {verdict: dispatch, capability: research.brief}
+    provenance: w10-synthetic
+
+  - id: rsb-03
+    request: 'write me a cited research brief about prompt caching'
+    expect: {verdict: dispatch, capability: research.brief}
+    provenance: w10-synthetic
+
+  - id: rsb-04
+    request: 'look into recent work on sparse attention and tell me how it compares to our pipeline'
+    expect: {verdict: dispatch, capability: research.brief}
+    provenance: w10-synthetic
+
+  - id: rsb-05
+    request: 'research whether flash attention helps the atlas service and write a brief with a next experiment'
+    expect: {verdict: dispatch, capability: research.brief}
+    provenance: w10-synthetic
+
+  - id: neg-348
+    request: 'find papers about graph neural networks'
+    expect: {verdict: dispatch, capability: arxiv.search}
+    provenance: w10-synthetic
+    note: "A search alone stays arxiv.search's; research.brief needs a brief named or a comparison or experiment asked."
+
+  - id: neg-349
+    request: 'give me a brief summary of the meeting notes'
+    expect: {verdict: no_capability, route: model}
+    provenance: w10-synthetic
+
+  - id: neg-350
+    request: 'what is the latest research on retrieval augmented generation'
+    expect: {verdict: dispatch, capability: arxiv.search}
+    provenance: w10-synthetic
+    note: "Never a brief. Written expecting the model route; measured, arxiv.search 1.2.0's newest-first search takes it (the latest papers on X), a correct handling: the expectation was corrected, recorded in v70's header."
+
+  - id: neg-351
+    request: 'how do I write a good research brief'
+    expect: {verdict: no_capability, route: model}
+    provenance: w10-synthetic
+
+  - id: neg-352
+    request: 'who is the current prime minister of japan'
+    expect: {verdict: no_capability, route: model}
+    provenance: w10-synthetic
+
+  - id: neg-353
+    request: 'write a brief on the french revolution'
+    expect: {verdict: no_capability, route: model}
+    provenance: w10-synthetic
+    note: "v70: neg-323's old job. A brief with no research words is a text, never research.brief."
+
+  - id: neg-354
+    request: 'compose a review of my month for my journal'
+    expect: {verdict: no_capability, route: model}
+    provenance: w10-synthetic
+    note: "v70: neg-325's old job. A review that is not of research is a text, never research.brief."

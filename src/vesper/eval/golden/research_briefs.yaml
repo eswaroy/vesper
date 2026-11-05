@@ -1,0 +1,23 @@
+# W10 visible acceptance (documents/research-briefs.md): each case's sources, project, scripted
+# model answers and checks are in src/vesper/eval/research_briefs.py. Synthetic papers only, dated
+# relative to the day the acceptance runs; the model is scripted (good and deliberately wrong
+# answers), so these measure vesper's own rules, never a model's writing (that is --live).
+version: 1
+cases:
+  - {id: brief-grounded}
+  - {id: unsupported-citation}
+  - {id: unsupported-majority-is-sent-back}
+  - {id: contradictory-findings}
+  - {id: stale-source}
+  - {id: duplicate-papers}
+  - {id: unavailable-source}
+  - {id: no-source-answers}
+  - {id: irrelevant-project}
+  - {id: project-compared-private-withheld}
+  - {id: search-carries-only-the-topic}
+  - {id: experiment-must-be-measurable}
+  - {id: fresh-current-evidence}
+  - {id: fresh-only-stale-evidence}
+  - {id: fresh-unsupported-answer-refused}
+  - {id: fresh-offline}
+  - {id: stable-fact-path-kept}

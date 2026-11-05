@@ -1,0 +1,70 @@
+# research.discover — the evidence for a research brief, found by rules (W10,
+# documents/research-briefs.md). The first step of research.brief only. One arXiv search and one
+# OpenAlex search, bounded, inside the window the words asked for; records that are one paper
+# merged; stale, undated, abstract-less and off-topic records left out and said; each paper's own
+# dates and version kept apart from the day it was read. Only the topic words leave, gate-checked
+# at NORMAL. A source that does not answer is said; no source at all is a refusal, never a brief
+# from what a model knows. Handler: capabilities/tools/briefs.py.
+id: research.discover
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Find dated, deduplicated papers on a topic as evidence for a research brief
+  step_only: true  # only research.brief runs it; a search on its own is arxiv.search's
+  examples:
+    - gather dated sources on speculative decoding as evidence
+    - collect deduplicated papers on kv cache compression
+    - list dated, deduplicated sources on low-rank adaptation
+
+input_schema:
+  type: object
+  required: [topic]
+  properties:
+    topic: {type: string}
+    window_days: {type: integer, default: 0}  # 0: any date
+
+output_schema:
+  type: object
+  required: [said, evidence, coverage]
+  properties:
+    said: {type: string, display: paragraph}
+    count: {type: integer, display: hidden}
+    evidence: {type: array, display: hidden}
+    coverage: {type: object, display: hidden}
+    results: {type: array, display: results}
+
+side_effects: NETWORK  # the topic words to arXiv and OpenAlex; nothing is written
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.tools.briefs:discover_egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-11-05 on AC power through the Executor (sandboxed) and its check: live, five
+# runs of "speculative decoding" with a two-year window, p50 1,379 ms, slowest 3,821 ms (OpenAlex
+# answered 429 to four of the five from this network, said in each result); against recorded
+# answers 322/345 ms p50/p95, 20 runs (documents/research-briefs.md section 6).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1379
+  latency_ms_p95: 3821
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+  - discovery_holds
+
+smoke_test:
+  fixture: tests/fixtures/briefs/sources.routes.json
+  params: {topic: speculative decoding}
+  http: tests/fixtures/briefs/sources.routes.json
+  expect: {count_at_least: 3}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.briefs:discover
+  sandbox: true
+  timeout_s: 60
