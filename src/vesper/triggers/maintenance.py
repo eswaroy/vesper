@@ -22,6 +22,12 @@ from typing import Any
 
 def run(name: str, context: Any) -> tuple[str, dict[str, Any]]:
     """(one line, detail). ``context`` supplies ``store_path``, ``store_key`` and ``registry``."""
+    if name.startswith("attention_"):
+        from vesper.core.attention import for_writer
+        from vesper.core.attention_sources import scan
+
+        counts = scan(name.removeprefix("attention_"), for_writer(context.writer))
+        return "Selected attention source checked; evidence is queued by policy.", counts
     if name == "retention_preview":
         return retention_preview(context)
     if name == "budget":
