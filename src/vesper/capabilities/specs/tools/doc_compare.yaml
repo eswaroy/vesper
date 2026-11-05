@@ -1,0 +1,88 @@
+# doc.compare — two documents compared section by section, by rules (W09,
+# documents/document-workflows.md): .docx, .md, .txt or .pdf. Changed sections cited with the
+# sentences that differ, sections only in one, labelled figures that disagree beyond the
+# rounding both carry ("Revenue was 4.2 million" against "Revenue: 3.9 million"), placeholders
+# left in either ("TBD", "[to fill in: ...]"), and which is newer by the files' own facts.
+# Pictures and charts are counted as not compared. No model reads the documents; read-only,
+# both SHA-256s before and after in the result. A diff or merge of two plain-text files stays
+# text.diff_and_merge's.
+id: doc.compare
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Compare two documents section by section, with contradictions, missing information and which version is newer
+  needs: [asked]
+  examples:
+    - compare plan-v1.docx and plan-v2.docx
+    - do plan.docx and budget.md contradict each other
+    - what changed between proposal-draft.docx and proposal-final.docx
+    - are spec.md and design.pdf inconsistent
+  anti_examples:
+    - diff a.txt and b.txt
+    - merge report.docx and notes.docx
+    - compare these two versions of the script
+    - convert report.docx to pdf
+    - what changed between january.xlsx and february.xlsx
+  triggers:
+    - regex: '\.(?:docx|md|markdown|txt|pdf)\b.*\.(?:docx|md|markdown|txt|pdf)\b'
+      when: doc_compare_asked_in_request
+
+input_schema:
+  type: object
+  required: [left, right]
+  properties:
+    left: {type: string, format: file-path, must_exist: true, only: file, source: existing_path_in_request}
+    right: {type: string, format: file-path, must_exist: true, only: file, source: existing_path_in_request}
+    asked: {type: string, default: compare, source: figures_in_request}
+
+output_schema:
+  type: object
+  required: [said, findings, identical, sources]
+  properties:
+    said: {type: string, display: paragraph}
+    findings: {type: array, display: grid}
+    not_checked: {type: array, display: statements}
+    findings_count: {type: integer, display: hidden}
+    changed: {type: integer, display: hidden}
+    only_first: {type: integer, display: hidden}
+    only_second: {type: integer, display: hidden}
+    contradictions: {type: array, display: hidden}
+    placeholders: {type: array, display: hidden}
+    version: {type: string, display: hidden}
+    identical: {type: boolean, display: hidden}
+    sources: {type: array, display: hidden}
+
+preconditions:
+  - file_exists: '{left}'
+  - file_exists: '{right}'
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL
+
+# Measured 2026-11-05 on AC power through the Executor (sandboxed), handler and checks, 20 runs
+# after 3 warm-up, two 12-section Word documents (documents/document-workflows.md section 6).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 321
+  latency_ms_p95: 343
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - comparison_holds
+
+smoke_test:
+  fixture: tests/fixtures/notes.md
+  params: {left: "{fixture}", right: "{scratch}"}
+  expect: {identical: true}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.doccheck:compare
+  sandbox: true
+  timeout_s: 120
