@@ -1,0 +1,67 @@
+# model.compose_brief — a research brief written from research.discover's evidence and the
+# project's items, ending in one measurable next experiment (W10, documents/research-briefs.md).
+# A step of research.brief only. Every sentence of the answer and every finding is checked
+# against the abstracts it cites (core/evidence.supports, rules); what they do not support is
+# dropped and counted, and a brief resting on nothing is refused. Sources, dates, versions and
+# coverage are appended by rule. Handler: capabilities/models/brief.py (prompt brief-1).
+id: model.compose_brief
+version: 1.0.0
+class: MODEL
+status: ACTIVE
+
+intent:
+  description: Write a cited research brief with disagreements, limits, a project comparison and one measurable experiment
+  step_only: true
+  examples:
+    - write the brief from these papers and project items
+    - compose a cited research brief from the evidence found
+    - turn the papers found into a brief with a next experiment
+
+input_schema:
+  type: object
+  required: [topic, evidence, coverage, context]
+  properties:
+    topic: {type: string}
+    evidence: {type: array}  # research.discover's papers, numbered
+    coverage: {type: object}
+    context: {type: object}  # research.project_context's items
+
+output_schema:
+  type: object
+  properties:
+    markdown: {type: string}
+    summary: {type: string}  # the brief's answer, printed at once
+    title: {type: string}
+    sources: {type: array}
+    dropped: {type: integer}
+    findings: {type: integer}
+
+side_effects: NETWORK  # the abstracts and the project's NORMAL items go to a hosted model
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.models.brief:egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-11-05 on AC power: 6 live free-tier runs on the acceptance's synthetic evidence
+# (documents/research-briefs.md section 4): p50 of the held runs 12.2 s, slowest 64.7 s (a run
+# that escalated to the local model); $0.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 12214
+  latency_ms_p95: 64686
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+  - brief_is_grounded
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.models.brief:compose_brief
+  sandbox: false
+  timeout_s: 120
+
+smoke_test:
+  skip: a model's answer cannot be checked without calling a model; every live answer is checked by this spec's verifier in the cascade, and the acceptance harness drives it with scripted answers

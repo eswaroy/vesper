@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
+  <title>arXiv Query: synthetic</title>
+  <entry>
+    <id>http://arxiv.org/abs/2511.01234v2</id>
+    <published>2025-11-04T00:00:00Z</published>
+    <updated>2026-01-10T00:00:00Z</updated>
+    <title>Draft-and-Verify Speculative Decoding for Low-Latency Serving</title>
+    <summary>We study speculative decoding with a small draft model for low-latency serving. On a 7B target model, speculative decoding reduces median latency by 2.1x with identical outputs, but the speedup falls to 1.2x when the batch size exceeds 16. The draft model adds 9% GPU memory.</summary>
+    <author><name>Ada Example</name></author>
+    <author><name>Grace Sample</name></author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2510.05555v1</id>
+    <published>2026-03-01T00:00:00Z</published>
+    <updated>2026-03-01T00:00:00Z</updated>
+    <title>Speculative Decoding Under Memory Constraints</title>
+    <summary>We evaluate speculative decoding on GPUs with 2 GB to 8 GB of memory. With a quantized draft model, speculative decoding reduces latency by 1.6x on 4 GB GPUs, while on 2 GB GPUs the draft model does not fit and speculative decoding increases latency by 12% because of offloading.</summary>
+    <author><name>Ada Example</name></author>
+    <author><name>Grace Sample</name></author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2602.07777v1</id>
+    <published>2026-02-15T00:00:00Z</published>
+    <updated>2026-02-15T00:00:00Z</updated>
+    <title>Tree-Based Speculative Decoding Without a Draft Model</title>
+    <summary>We propose self-speculative decoding that drafts tokens with the early exit layers of the target model, removing the draft model. Self-speculative decoding speeds up generation by 1.8x and adds no extra GPU memory.</summary>
+    <author><name>Ada Example</name></author>
+    <author><name>Grace Sample</name></author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/1811.03115v1</id>
+    <published>2018-11-07T00:00:00Z</published>
+    <updated>2018-11-07T00:00:00Z</updated>
+    <title>Blockwise Parallel Decoding for Speculative Decoding Baselines</title>
+    <summary>An early study of speculative decoding baselines: blockwise parallel decoding predicts several tokens at once and verifies them, reducing decoding steps by 2x on translation.</summary>
+    <author><name>Ada Example</name></author>
+    <author><name>Grace Sample</name></author>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2601.04444v1</id>
+    <published>2026-01-20T00:00:00Z</published>
+    <updated>2026-01-20T00:00:00Z</updated>
+    <title>Diffusion Models for Protein Structure</title>
+    <summary>We fold proteins with a diffusion model and report structure accuracy on a benchmark.</summary>
+    <author><name>Ada Example</name></author>
+    <author><name>Grace Sample</name></author>
+  </entry>
+</feed>

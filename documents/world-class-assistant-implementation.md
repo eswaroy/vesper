@@ -6,6 +6,42 @@ Continuation prompt: [claude-code-roadmap-continuation-prompt.md](claude-code-ro
 
 ## Current checkpoint
 
+**2026-11-05, W10:** W09 [PR #82](https://github.com/eswaroy/vesper/pull/82) is merged; branch
+`roadmap-w10-research` starts from `main` at `910c22e`. W10 is implemented and verified by
+Claude Code. Two paths:
+
+- **Questions whose answer changes** (`core/freshness.py`, on the model route before the
+  stable-fact path, which is unchanged). News, prices, results, the latest research or release,
+  and a current office holder are answered only from evidence dated inside a window: web search
+  (news index) and arXiv newest first. Each sentence must be held by the excerpt it cites.
+  Without current evidence, or offline, a rule says so, lists what was tried and any older or
+  undated results, and calls no model.
+- **Research briefs** (`research.brief`: discover, then project context, then compose, then a
+  Word file; read by `core/briefwords`):
+  - discovery is bounded: one arXiv and one OpenAlex search, each paper's own dates and version
+    kept, duplicates merged, stale/undated/abstract-less/off-topic papers listed not used, and
+    an unavailable source said;
+  - the selected project's constraints and decisions are compared only when they bear on the
+    topic, private ones withheld, never part of a search;
+  - every finding is held by the abstract it cites (`core/evidence.supports`) or dropped;
+  - disagreements cite two papers, vesper's inference is a section of its own, the next
+    experiment has measurable acceptance criteria, and the sources and coverage are appended by
+    rule.
+
+Evidence:
+
+- **Acceptance:** `vesper eval --research-briefs` **17/17**, covering every roadmap adverse case
+  and the freshness path. Each of 4 guards removed fails its case.
+- **Live:** **5/6** briefs held by their evidence on the free ladder. Live runs found the
+  model's typography (bold labels, non-breaking hyphens) failing the checks; fixed, from 3/6.
+- **Golden v70:** **812/851**, 0 wrong. `neg-323`/`neg-325` flipped to `research.brief`, and
+  the `neg-350` expectation corrected (recorded).
+- **Replay:** 0 of 472 decisions move.
+- **Full suite:** 6,981 passed, 5 opt-in skips, 0 failed.
+
+Contract, evidence, live numbers, limits and rollback:
+[research-briefs.md](research-briefs.md). W11 is next. W00/W02 owner field gates remain open.
+
 **2026-11-05, W09:** W08 [PR #81](https://github.com/eswaroy/vesper/pull/81) is merged; branch
 `roadmap-w09-documents` starts from `main` at `feedf80`. W09 is implemented and verified by
 Claude Code. It adds five read-only capabilities, read by one rule grammar

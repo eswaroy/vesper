@@ -63,6 +63,11 @@ HINTS: dict[str, str] = {
         'who it goes to, as an email address, an exact local contact name/alias or "to myself", '
         'and the words after "saying"'
     ),
+    "brief_in_request": (
+        'a topic and what the brief is for: "write a source-backed brief on speculative '
+        'decoding", "find recent work on X, compare it with my approach and suggest one '
+        'experiment"'
+    ),
     "figures_in_request": (
         'the numbers or the file: "what is 17.5% of 2,400", "the total of amount in '
         'sales.xlsx by region", "compare v1.docx and v2.docx", "check the totals in report.docx"'

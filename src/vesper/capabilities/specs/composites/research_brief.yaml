@@ -1,0 +1,93 @@
+# research.brief — find strong recent work on a topic, compare it with the selected project's own
+# constraints and decisions, and identify one measurable experiment (W10, the roadmap's example;
+# documents/research-briefs.md). research.discover (rules: arXiv and OpenAlex, bounded, dated,
+# deduplicated; only the topic words leave) -> research.project_context (rules, this machine; the
+# project never leaves for a search) -> model.compose_brief (each claim checked against the
+# abstract it cites; sources and coverage appended by rule) -> docx.create_from_markdown.
+# Read by core/briefwords' rules: a brief named, or research words with a comparison with the
+# owner's own approach or an experiment to find. "find papers on X" alone stays arxiv.search's.
+id: research.brief
+version: 1.0.0
+class: COMPOSITE
+status: ACTIVE
+
+intent:
+  description: Find recent research on a topic, compare it with my project, and propose one measurable experiment, as a cited brief
+  needs: [topic]
+  examples:
+    - write a source-backed brief on speculative decoding
+    - find strong recent work on KV-cache compression, compare it with my approach, and identify one experiment worth trying
+    - give me a literature review of retrieval augmented generation from the last 3 years
+    - write a research brief on low-rank adaptation for the atlas project
+    - find recent papers on quantization and compare them with my approach
+  anti_examples:
+    - find papers on diffusion models
+    - search arxiv for speculative decoding
+    - what's new in my field
+    - make study notes from arXiv 1706.03762
+    - write a brief for the client meeting
+    - how do I write a literature review
+  triggers:
+    - regex: '(?i)\b(?:brief|briefing|literature\s+review|research\s+review|survey|work|research|papers?|literature|studies|findings|evidence)\b'
+      when: brief_asked_in_request
+
+input_schema:
+  type: object
+  required: [topic]
+  properties:
+    topic: {type: string, source: brief_in_request}
+    window_days: {type: integer, default: 0, source: brief_in_request}
+    project: {type: string, default: "", source: brief_in_request}
+    compare: {type: boolean, default: false, source: brief_in_request}
+    file_name: {type: string, default: research-brief.docx}
+
+output_schema:
+  type: object
+  properties:
+    artifact: {type: file}
+    title: {type: string}
+    summary: {type: string, display: paragraph}  # the brief's answer, printed at once
+    sources: {type: array, display: results}
+    headings: {type: integer}
+
+steps:
+  - id: discover
+    capability: research.discover
+    params: {topic: $topic, window_days: $window_days}
+    produces: [evidence, coverage]
+  - id: context
+    capability: research.project_context
+    params: {topic: $topic, project: $project, compare: $compare}
+    produces: [context]
+  - id: compose
+    capability: model.compose_brief
+    params: {topic: $topic, evidence: $evidence, coverage: $coverage, context: $context}
+    produces: [markdown, summary, title, sources]
+  - id: write
+    capability: docx.create_from_markdown
+    params: {markdown: $markdown, file_name: $file_name}
+    produces: [artifact, headings]
+
+side_effects: FILESYSTEM_WRITE  # the brief, inside vesper's run folder
+reversible: true
+confirmation: AUTO  # nothing of the person's changes; what leaves (the topic, then public
+                    # abstracts and the project's NORMAL items) is shown, as for notes.compose
+requires_network: true
+max_sensitivity: NORMAL
+
+# Estimated 2026-11-05 as the sum of its measured steps (discovery live p50 1.4 s, the model
+# step live p50 12.2 s, the Word file ~0.5 s); slowest when the model step escalates to the local
+# rung (documents/research-briefs.md section 5).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 14100
+  latency_ms_p95: 70000
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+  - file_exists
+  - output_format_matches_extension
+
+smoke_test:
+  skip: a composite follows its steps; it is set aside whenever one of them is

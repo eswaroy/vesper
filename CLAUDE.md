@@ -33,7 +33,13 @@ three disabled NOTIFY_ONLY sources (meetings, replies, datasets); `documents/pro
 hashed before and after, macro files refused, findings workbooks hold no formula, each check
 recomputes by a second path; no model reads a file or makes a number;
 `documents/document-workflows.md` (18/18 acceptance, golden v69 801/839 0 wrong, neg-257
-flipped). W00/W02 owner field gates remain open. Older chronological W04 open-items notes below
+flipped). **W10 (branch `roadmap-w10-research`, from `910c22e`, W09 merged)**: changing
+facts (`core/freshness.py`) answered only from evidence dated inside a window, else said with no
+model; `research.brief` (discover -> project context -> compose -> docx; `core/briefwords`):
+bounded, deduplicated, dated primary sources, each claim held by its cited abstract
+(`core/evidence.supports`) or dropped, the project compared only when it bears on the topic,
+never searched; `documents/research-briefs.md` (17/17 acceptance, 5/6 live, golden v70 812/851 0
+wrong). W00/W02 owner field gates remain open. Older chronological W04 open-items notes below
 are superseded by `documents/bounded-delegation.md`.
 **Skills:** `.claude/skills/` — see `.claude/skills/README.md` for the routing table.
 

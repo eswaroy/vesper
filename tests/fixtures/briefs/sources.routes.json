@@ -1,0 +1,12 @@
+{
+ "export.arxiv.org": {
+  "file": "arxiv.xml",
+  "type": "application/atom+xml",
+  "status": 200
+ },
+ "api.openalex.org": {
+  "file": "openalex.json",
+  "type": "application/json",
+  "status": 200
+ }
+}
