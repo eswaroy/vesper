@@ -155,6 +155,12 @@ def register(subparsers: Any) -> None:
         "using scratch stores and synthetic services",
     )
     parser.add_argument(
+        "--research-briefs",
+        action="store_true",
+        help="measure W10 research briefs and current-evidence answers: synthetic sources, "
+        "scratch projects and a scripted model through the full request path; no network",
+    )
+    parser.add_argument(
         "--documents",
         action="store_true",
         help="measure W09 document and data acceptance: synthetic spreadsheets, CSVs and "
@@ -521,6 +527,57 @@ def _attention(args: argparse.Namespace) -> int:
         for row in report["cases"]:
             if not row["passed"]:
                 print(f"  failed: {row['id']} ({row.get('error', 'evidence mismatch')})")
+    return 0 if report["passed"] == report["total"] and report["source_stable"] else 1
+
+
+def _research_briefs(args: argparse.Namespace) -> int:
+    """W10 acceptance (eval/research_briefs.py), as --documents measures W09's."""
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core import paths, power
+    from vesper.eval import research_briefs, workflows
+
+    allowed = {"command", "handler", "research_briefs", "json", "embedder", "live"}
+    conflicts = [n for n, v in vars(args).items() if n not in allowed and v]
+    if getattr(args, "embedder", "bge-small") != "bge-small":
+        conflicts.append("embedder")
+    if conflicts:
+        print("--research-briefs cannot combine with " + ", ".join(sorted(conflicts)),
+              file=sys.stderr)  # fmt: skip
+        return 2
+    if getattr(args, "live", False):  # the real free ladder on the same synthetic evidence
+        found = research_briefs.live(_live_runtime())
+        if getattr(args, "json", False):
+            print(json.dumps(found, indent=2))
+        else:
+            print(
+                f"research briefs live: {found['held']}/{found['runs']} held by their evidence, "
+                f"{found['findings_kept']} findings kept, {found['dropped_claims']} dropped; "
+                f"disagreement found {found['disagreement_found']}/{found['disagreement_possible']}"
+                f", project item used {found['project_item_used']}/{found['project_runs']}; "
+                f"p50 {found['ms_p50']} ms, slowest {found['ms_max']} ms, ${found['cost_usd']:.2f}"
+            )
+        return 0
+    source = paths.home() / "src" / "vesper"
+    before = workflows.source_hash(source)
+    report = research_briefs.score(embedder_factory())
+    state = power.read()
+    report.update(
+        source_sha256=before,
+        source_stable=before == workflows.source_hash(source),
+        on_battery=state.on_battery if state else None,
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(report, indent=2))
+    else:
+        print(
+            f"research briefs v{report['fixture_version']}: {report['passed']}/"
+            f"{report['total']} passed, untraced {report['untraced']}, scripted model calls "
+            f"{report['scripted_model_calls']}; request p50/p95 {report['request_ms_p50']}/"
+            f"{report['request_ms_p95']} ms"
+        )
+        for row in report["cases"]:
+            if not row["passed"]:
+                print(f"  failed: {row['id']}" + (f" ({row['error']})" if row.get("error") else ""))
     return 0 if report["passed"] == report["total"] and report["source_stable"] else 1
 
 
@@ -1068,6 +1125,8 @@ def _run(args: argparse.Namespace) -> int:
         return _communications(args)
     if getattr(args, "attention", False):
         return _attention(args)
+    if getattr(args, "research_briefs", False):
+        return _research_briefs(args)
     if getattr(args, "documents", False):
         return _documents(args)
     if getattr(args, "commitments", False):
