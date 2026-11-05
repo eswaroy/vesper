@@ -115,6 +115,8 @@ class References:
     on: tuple[str, ...]
     within_s: float = WITHIN_S
     clients: dict | None = None
+    # W10 (core/freshness.py): the current-evidence sources, by name; None is the real ones
+    fresh_sources: dict | None = None
 
 
 def for_session() -> "References | None":

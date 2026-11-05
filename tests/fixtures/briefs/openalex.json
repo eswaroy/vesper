@@ -1,0 +1,381 @@
+{
+ "meta": {
+  "count": 3
+ },
+ "results": [
+  {
+   "id": "https://openalex.org/W9001",
+   "doi": null,
+   "display_name": "Draft-and-Verify Speculative Decoding for Low-Latency Serving",
+   "publication_date": "2025-11-04",
+   "updated_date": "2026-01-10",
+   "type": "article",
+   "is_retracted": false,
+   "authorships": [
+    {
+     "author": {
+      "display_name": "Ada Example"
+     }
+    },
+    {
+     "author": {
+      "display_name": "Grace Sample"
+     }
+    }
+   ],
+   "abstract_inverted_index": {
+    "We": [
+     0
+    ],
+    "study": [
+     1
+    ],
+    "speculative": [
+     2,
+     17
+    ],
+    "decoding": [
+     3,
+     18
+    ],
+    "with": [
+     4,
+     24
+    ],
+    "a": [
+     5,
+     13
+    ],
+    "small": [
+     6
+    ],
+    "draft": [
+     7,
+     40
+    ],
+    "model": [
+     8,
+     41
+    ],
+    "for": [
+     9
+    ],
+    "low-latency": [
+     10
+    ],
+    "serving.": [
+     11
+    ],
+    "On": [
+     12
+    ],
+    "7B": [
+     14
+    ],
+    "target": [
+     15
+    ],
+    "model,": [
+     16
+    ],
+    "reduces": [
+     19
+    ],
+    "median": [
+     20
+    ],
+    "latency": [
+     21
+    ],
+    "by": [
+     22
+    ],
+    "2.1x": [
+     23
+    ],
+    "identical": [
+     25
+    ],
+    "outputs,": [
+     26
+    ],
+    "but": [
+     27
+    ],
+    "the": [
+     28,
+     34
+    ],
+    "speedup": [
+     29
+    ],
+    "falls": [
+     30
+    ],
+    "to": [
+     31
+    ],
+    "1.2x": [
+     32
+    ],
+    "when": [
+     33
+    ],
+    "batch": [
+     35
+    ],
+    "size": [
+     36
+    ],
+    "exceeds": [
+     37
+    ],
+    "16.": [
+     38
+    ],
+    "The": [
+     39
+    ],
+    "adds": [
+     42
+    ],
+    "9%": [
+     43
+    ],
+    "GPU": [
+     44
+    ],
+    "memory.": [
+     45
+    ]
+   },
+   "primary_location": {
+    "landing_page_url": "https://arxiv.org/abs/2511.01234",
+    "source": {
+     "id": "https://openalex.org/S4306400194",
+     "display_name": "arXiv",
+     "type": "repository"
+    }
+   },
+   "locations": [
+    {
+     "landing_page_url": "https://arxiv.org/abs/2511.01234",
+     "source": {
+      "id": "https://openalex.org/S4306400194",
+      "display_name": "arXiv",
+      "type": "repository"
+     }
+    }
+   ]
+  },
+  {
+   "id": "https://openalex.org/W9002",
+   "doi": "https://doi.org/10.1145/0000001.0000002",
+   "display_name": "Speculative Decoding Under Memory Constraints",
+   "publication_date": "2026-03-01",
+   "updated_date": "2026-03-01",
+   "type": "article",
+   "is_retracted": false,
+   "authorships": [
+    {
+     "author": {
+      "display_name": "Ada Example"
+     }
+    },
+    {
+     "author": {
+      "display_name": "Grace Sample"
+     }
+    }
+   ],
+   "abstract_inverted_index": {
+    "We": [
+     0
+    ],
+    "evaluate": [
+     1
+    ],
+    "speculative": [
+     2,
+     19,
+     41
+    ],
+    "decoding": [
+     3,
+     20,
+     42
+    ],
+    "on": [
+     4,
+     25,
+     30
+    ],
+    "GPUs": [
+     5,
+     33
+    ],
+    "with": [
+     6
+    ],
+    "2": [
+     7,
+     31
+    ],
+    "GB": [
+     8,
+     11,
+     27,
+     32
+    ],
+    "to": [
+     9
+    ],
+    "8": [
+     10
+    ],
+    "of": [
+     12,
+     48
+    ],
+    "memory.": [
+     13
+    ],
+    "With": [
+     14
+    ],
+    "a": [
+     15
+    ],
+    "quantized": [
+     16
+    ],
+    "draft": [
+     17,
+     35
+    ],
+    "model,": [
+     18
+    ],
+    "reduces": [
+     21
+    ],
+    "latency": [
+     22,
+     44
+    ],
+    "by": [
+     23,
+     45
+    ],
+    "1.6x": [
+     24
+    ],
+    "4": [
+     26
+    ],
+    "GPUs,": [
+     28
+    ],
+    "while": [
+     29
+    ],
+    "the": [
+     34
+    ],
+    "model": [
+     36
+    ],
+    "does": [
+     37
+    ],
+    "not": [
+     38
+    ],
+    "fit": [
+     39
+    ],
+    "and": [
+     40
+    ],
+    "increases": [
+     43
+    ],
+    "12%": [
+     46
+    ],
+    "because": [
+     47
+    ],
+    "offloading.": [
+     49
+    ]
+   },
+   "primary_location": {
+    "landing_page_url": "https://doi.org/10.1145/0000001.0000002",
+    "source": {
+     "id": "https://openalex.org/S2",
+     "display_name": "Proceedings of MLSys 2026",
+     "type": "conference"
+    }
+   },
+   "locations": [
+    {
+     "landing_page_url": "https://arxiv.org/abs/2510.05555",
+     "source": {
+      "id": "https://openalex.org/S4306400194",
+      "display_name": "arXiv",
+      "type": "repository"
+     }
+    },
+    {
+     "landing_page_url": "https://doi.org/10.1145/0000001.0000002",
+     "source": {
+      "id": "https://openalex.org/S2",
+      "display_name": "Proceedings of MLSys 2026",
+      "type": "conference"
+     }
+    }
+   ]
+  },
+  {
+   "id": "https://openalex.org/W9006",
+   "doi": null,
+   "display_name": "Speculative Decoding in Practice: A Workshop Report",
+   "publication_date": "2026-02-01",
+   "updated_date": "2026-02-01",
+   "type": "article",
+   "is_retracted": false,
+   "authorships": [
+    {
+     "author": {
+      "display_name": "Ada Example"
+     }
+    },
+    {
+     "author": {
+      "display_name": "Grace Sample"
+     }
+    }
+   ],
+   "abstract_inverted_index": null,
+   "primary_location": {
+    "landing_page_url": null,
+    "source": {
+     "id": "https://openalex.org/S6",
+     "display_name": "Workshop on Efficient Inference",
+     "type": "conference"
+    }
+   },
+   "locations": [
+    {
+     "landing_page_url": null,
+     "source": {
+      "id": "https://openalex.org/S6",
+      "display_name": "Workshop on Efficient Inference",
+      "type": "conference"
+     }
+    }
+   ]
+  }
+ ]
+}
