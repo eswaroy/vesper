@@ -168,11 +168,23 @@ def test_a_picked_model_that_fails_has_no_fallback(world, caps):
 def test_a_picked_specialist_answers_on_this_machine(world, caps, monkeypatch):
     local = FakeLocal()
     monkeypatch.setattr(local_llm, "shared", lambda: local)
-    calls = Recorder({"127.0.0.1": ok("144"), GEMINI_HOST: ok("x")})
-    outcome, row = ask(world, caps, "what is 12 times 12", calls, model="local-olmo2-1b")
+    calls = Recorder({"127.0.0.1": ok("Two odd numbers are 2a+1 and 2b+1."), GEMINI_HOST: ok("x")})
+    question = "explain why the sum of two odd numbers is even"
+    outcome, row = ask(world, caps, question, calls, model="local-olmo2-1b")
     assert outcome.status == "answered" and calls.hosts() == ["127.0.0.1"]
     assert local.models == ["olmo-2-0425-1b-instruct"]
     assert row["executed"] == "local-olmo2-1b/olmo-2-0425-1b-instruct"
+
+
+def test_arithmetic_is_computed_exactly_whatever_model_is_picked(world, caps, monkeypatch):
+    """W09: a calculation the rules read is calc.evaluate's; a picked model answers only what a
+    model would have answered, and never substitutes a number."""
+    local = FakeLocal()
+    monkeypatch.setattr(local_llm, "shared", lambda: local)
+    calls = Recorder({"127.0.0.1": ok("143"), GEMINI_HOST: ok("x")})
+    outcome, row = ask(world, caps, "what is 12 times 12", calls, model="local-olmo2-1b")
+    assert outcome.status == "executed" and calls.requests == [] and local.models == []
+    assert outcome.execution.result["result"] == "144"
 
 
 def test_a_hosted_pick_never_takes_a_personal_request_off_the_machine(world, caps):

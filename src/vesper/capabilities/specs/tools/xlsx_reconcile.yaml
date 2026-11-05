@@ -1,0 +1,94 @@
+# xlsx.reconcile — two spreadsheets or CSVs (two versions of one, or two sources) matched row by
+# row on a key column (W09, documents/document-workflows.md): columns added and removed, rows
+# only in one, every changed value named by its key and column, duplicated keys named and not
+# matched, and each shared numeric column's total in both with the difference. With no key
+# said, a column unique in both is taken when it is the only one, or the only one headed like
+# an identity ("Invoice", "Order ID"); otherwise the key is a question. Read-only: both
+# sources' SHA-256 before and after are in the result; the findings are written as a new
+# workbook in the run folder.
+id: xlsx.reconcile
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Reconcile two spreadsheets or CSVs row by row, or say what changed between two versions of one
+  needs: [key]
+  examples:
+    - what changed between january.xlsx and february.xlsx
+    - reconcile ledger.csv with bank.csv by invoice
+    - compare stock-old.xlsx and stock-new.xlsx by sku
+    - what are the differences between orders-v1.csv and orders-v2.csv
+  anti_examples:
+    - merge these spreadsheets into one sheet
+    - compare plan-v1.docx and plan-v2.docx
+    - what is the total of amount in sales.xlsx
+    - convert sales.xlsx to csv
+  triggers:
+    - regex: '\.(?:xlsx|csv)\b.*\.(?:xlsx|csv)\b'
+      when: reconcile_asked_in_request
+
+input_schema:
+  type: object
+  required: [left, right]
+  properties:
+    left: {type: string, format: file-path, must_exist: true, only: file, source: existing_path_in_request}
+    right: {type: string, format: file-path, must_exist: true, only: file, source: existing_path_in_request}
+    key: {type: string, default: "", source: figures_in_request}  # "" means: find it, or ask
+    sheet: {type: string, default: "", source: figures_in_request}
+
+output_schema:
+  type: object
+  required: [said, key, matched, changes, sources]
+  properties:
+    said: {type: string, display: paragraph}
+    changes: {type: array, display: grid}
+    totals: {type: array, display: grid}
+    problems: {type: array, display: statements}
+    key: {type: string, display: hidden}
+    matched: {type: integer, display: hidden}
+    only_left: {type: array, display: hidden}
+    only_right: {type: array, display: hidden}
+    only_left_count: {type: integer, display: hidden}
+    only_right_count: {type: integer, display: hidden}
+    changes_count: {type: integer, display: hidden}
+    columns_added: {type: array, display: hidden}
+    columns_removed: {type: array, display: hidden}
+    complete: {type: boolean, display: hidden}
+    sources: {type: array, display: hidden}
+    report: {type: file}
+
+preconditions:
+  - file_exists: '{left}'
+  - file_exists: '{right}'
+
+side_effects: FILESYSTEM_WRITE  # only its findings workbook, inside vesper's run folder
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL
+
+# Measured 2026-11-05 on AC power through the Executor (sandboxed), handler and checks, 20 runs
+# after 3 warm-up, two 2,000-row versions with 40 changed values
+# (documents/document-workflows.md section 6).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1114
+  latency_ms_p95: 1163
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - file_exists
+  - reconciliation_holds
+
+smoke_test:
+  fixture: tests/fixtures/sheet.csv
+  params: {left: "{fixture}", right: "{scratch}", key: region}
+  expect: {matched: 2}
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.sheets:reconcile
+  sandbox: true
+  timeout_s: 120
