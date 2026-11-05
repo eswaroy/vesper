@@ -48,6 +48,7 @@ class Fired:
     trace_id: str | None
     status: str  # the request's outcome: executed, dry_run, failed, declined, queued, ...
     summary: str  # one line for the notification, no file contents
+    notify: bool = True  # a source may already have queued its specific notices
 
 
 Fire = Callable[[TriggerSpec, Event, Autonomy, int], Fired]
@@ -138,6 +139,8 @@ class TriggerBus:
         failed = fired.status in ("failed", "blocked")
         if failed:
             outcome = "failed"
+        elif not fired.notify:
+            outcome = "observed"  # source checked; the attention queue decides actual delivery
         elif spec.action.ui:
             outcome = "opened"  # a window for the person at the keyboard: nothing to announce
         elif level is Autonomy.NOTIFY_ONLY:
@@ -150,9 +153,11 @@ class TriggerBus:
             spec.id, outcome, event=_event_json(event), trace_id=fired.trace_id, depth=depth,
             autonomy=str(level), detail={"status": fired.status},
         )  # fmt: skip
-        if failed:
-            if spec.on_failure is OnFailure.DISABLE_TRIGGER:
-                self.store.set_state(spec.id, enabled=False)
+        if failed and spec.on_failure is OnFailure.DISABLE_TRIGGER:
+            self.store.set_state(spec.id, enabled=False)
+        if not fired.notify:
+            pass
+        elif failed:
             if spec.on_failure is not OnFailure.SILENT:
                 self._notify(f"vesper: {spec.id} failed", fired.summary)
         elif outcome == "opened":
