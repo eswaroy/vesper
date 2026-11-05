@@ -80,14 +80,37 @@ def with_recorded_http(
 
     body = Path(smoke_http).read_bytes()
     content_type = smoke_content_type or _CONTENT_TYPES.get(Path(smoke_http).suffix, "")
+    routes = _routes(Path(smoke_http))
 
     def answer(request: httpx.Request) -> httpx.Response:
+        if routes is not None:  # one recorded answer per host (W10: two sources at once)
+            route = routes.get(request.url.host)
+            if route is None:
+                return httpx.Response(404, content=b"not recorded")
+            return httpx.Response(route[0], content=route[1], headers={"content-type": route[2]})
         return httpx.Response(200, content=body, headers={"content-type": content_type})
 
     module_name, function_name = smoke_entrypoint.split(":", 1)
     function = getattr(importlib.import_module(module_name), function_name)
     with httpx.Client(transport=httpx.MockTransport(answer), follow_redirects=False) as client:
         return function(**params, client=client, resolve=lambda host, port: [PUBLIC_ADDRESS])
+
+
+def _routes(path: Path) -> dict[str, tuple[int, bytes, str]] | None:
+    """A ``*.routes.json`` recording: host -> (status, body, content type), each body a file
+    beside it (``{"host": {"file": "...", "status": 200, "type": "..."}}``). None for any other
+    recording, which answers every request alike."""
+    import json
+
+    if not path.name.endswith(".routes.json"):
+        return None
+    routes = {}
+    for host, route in json.loads(path.read_text(encoding="utf-8")).items():
+        file = route.get("file")
+        body = (path.parent / file).read_bytes() if file else route.get("body", "").encode()
+        kind = route.get("type") or _CONTENT_TYPES.get(Path(file or "").suffix, "text/plain")
+        routes[host] = (int(route.get("status", 200)), body, kind)
+    return routes
 
 
 def _recorded_spec(spec: Any) -> Any:

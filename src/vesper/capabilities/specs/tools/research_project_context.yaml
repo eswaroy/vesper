@@ -1,0 +1,63 @@
+# research.project_context — the selected project's own constraints (W05 facts kept for it) and
+# decisions (project.log_decision) that bear on a brief's topic, labelled C1.., D1.. (W10,
+# documents/research-briefs.md). The second step of research.brief only. Read on this machine;
+# never part of a search. An item rated above NORMAL, or kept local_only, is withheld and
+# counted. When nothing kept shares a word with the topic there is no match, and nothing is
+# given: the brief says so instead of forcing a comparison. Handler: capabilities/tools/briefs.py.
+id: research.project_context
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Read the selected project's constraints and decisions that bear on a research topic
+  step_only: true
+  examples:
+    - read the atlas project's constraints about speculative decoding
+    - which of my project's decisions bear on kv cache compression
+    - gather my project's constraints on low-rank adaptation
+
+input_schema:
+  type: object
+  required: [topic]
+  properties:
+    topic: {type: string}
+    project: {type: string, default: ""}  # "" is the active project
+    compare: {type: boolean, default: true}
+
+output_schema:
+  type: object
+  required: [context, said]
+  properties:
+    said: {type: string, display: paragraph}
+    context: {type: object, display: hidden}
+    project: {type: string, display: hidden}
+    match: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ  # vesper's own project and fact stores
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL  # reads private stores on this machine; withholds what is not NORMAL
+
+# Measured 2026-11-05 on AC power through the Executor and its check, scratch stores holding one
+# project, 6 constraints and 12 decisions, 20 runs after 3 warm-up: p50 5.5 ms, p95 7.1 ms
+# (documents/research-briefs.md section 6).
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 6
+  latency_ms_p95: 8
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - project_context_holds
+
+smoke_test:
+  skip: it reads the owner's own project and fact stores; tests and the acceptance harness use scratch stores through the module's seams
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.briefs:project_context
+  sandbox: false  # opens vesper's own stores with the trace store's key
+  timeout_s: 30
