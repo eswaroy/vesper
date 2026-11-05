@@ -1061,7 +1061,10 @@ no package below is claimed implemented as part of this roadmap.
   Golden v68 775/812, zero wrong dispatches; 0 of 466 replayed decisions differ from `main`.
   **6,730 tests passed, 5 opt-in skips.** Contract, limits and activation in
   [commitments.md](commitments.md).
-- [ ] W08: proactive help and attention controls.
+- [x] W08: implementation complete and verified; 29/29 visible synthetic attention cases pass
+  (0 unwanted interruptions, 0 privacy breaches, 0 untraced); golden v68 775/812, zero wrong,
+  unchanged from W07. **6,783 passed, 5 opt-in skips, 0 failed.** Policy, presentation, sources and activation in
+  [proactive-attention.md](proactive-attention.md).
 - [ ] W09: documents, spreadsheets and numerical checking.
 - [ ] W10: fresh evidence-backed research and decisions.
 - [ ] W11: reproducible experiments and validated coding delegation.

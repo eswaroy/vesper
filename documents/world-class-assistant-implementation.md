@@ -6,6 +6,30 @@ Continuation prompt: [claude-code-roadmap-continuation-prompt.md](claude-code-ro
 
 ## Current checkpoint
 
+**2026-11-05, W08:** W07 [PR #80](https://github.com/eswaroy/vesper/pull/80) is merged; branch
+`roadmap-w08-attention` starts from `main` at `12de284`. Codex built the shared notification queue
+and policy, owner controls and three disabled sources; Claude Code reviewed and completed it.
+Every proactive notice now passes one policy:
+- the trigger kill switch and the owner's pause;
+- DST-correct quiet hours, focus, and fresh calendar focus;
+- owner-typed urgency for three kinds only;
+- shared caps, digest, snooze, and useful/too-frequent feedback;
+- one notice per repeated signal;
+- durable intents before display and receipts after.
+
+Each notice shows what its source's rules already allowed, gate-checked again, wiped once
+settled, never traced. Private channels show generic text only, and every notice ends with why
+now, the next command and its age. Fixed on completion: the morning briefing was never given,
+every notice had lost its words, voice was gone, two hubs raced in one process, stale notices
+(a restored dataset, a reminder done or snoozed) were still delivered, and a snoozed reminder
+could be swallowed by dedup.
+
+Evidence: `vesper eval --attention` v2 **29/29**, 0 unwanted interruptions, 0 privacy breaches,
+0 untraced, and each of 4 mutations fails its guard. Golden v68 **775/812**, 0 wrong, identical
+to W07. Full suite **6,783 passed, 5 opt-in skips, 0 failed**. Contract, evidence, limits, activation and rollback:
+[proactive-attention.md](proactive-attention.md). W09 is next. W00/W02 owner field gates remain
+open.
+
 **2026-11-03, W07:** W06 [PR #79](https://github.com/eswaroy/vesper/pull/79) is merged; branch
 `roadmap-w07-commitments` starts from `main` at `ed8d671`. W07 is implemented and verified:
 commitments with deadline, effort, priority, project, prerequisites (derived blocking, cycles
