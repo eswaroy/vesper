@@ -76,7 +76,17 @@ CONDITIONS = frozenset({
 })  # fmt: skip
 # Things that are never a finished file: a download in progress, an Office lock, a temp file.
 ALWAYS_IGNORED = ("*.crdownload", "*.part", "*.partial", "*.tmp", "*.download", "~$*", ".~lock*")
-MAINTENANCE = frozenset({"retention_preview", "budget", "health", "nightly"})
+MAINTENANCE = frozenset(
+    {
+        "retention_preview",
+        "budget",
+        "health",
+        "nightly",
+        "attention_meetings",
+        "attention_replies",
+        "attention_datasets",
+    }
+)
 # Windows the front door opens for a person who is there (Phase 4, deliverable 8). A ui action
 # changes nothing by itself: whatever the person then asks for passes the gate with them.
 UI_ACTIONS = frozenset({"prompt_overlay"})
