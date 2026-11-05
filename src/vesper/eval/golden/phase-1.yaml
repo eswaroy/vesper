@@ -364,7 +364,16 @@
 # commitment with its reminders; its old job, "a repeat is never one reminder", is kept by
 # neg-336 ("the weekly report" is one reminder, never a repeat) and neg-334 (a question about
 # recurring reminders is a model's). Not like-for-like with 67.
-version: 68
+# Version 69 (2026-11-05, W09, documents/document-workflows.md): exact arithmetic, a column's
+# aggregation, two tables reconciled, two documents compared and a report's figures checked, all
+# read by core/docwords' rules. clc/xan/xrc/dcm/dcr dispatch entries and neg-341..347 written
+# before the run, fresh wording, none a spec's example. neg-257 flipped (the roadmap's W09
+# deterministic arithmetic, approved with the roadmap; the owner's delegation): "evaluate 15
+# divided by 3" is now computed exactly by calc.evaluate, never a model's number; its old job,
+# "arithmetic is never an eval run", still holds (calc.evaluate is not evals.results), and
+# neg-346 keeps an evaluation that is neither arithmetic nor an eval run with a model. Not
+# like-for-like with 68.
+version: 69
 capabilities_at_time_of_writing:
   - doc.convert
   - pdf.extract_text
@@ -497,6 +506,11 @@ capabilities_at_time_of_writing:
   - commitments.capture  # added in version 68
   - commitments.decide  # added in version 68
   - reminders.snooze  # added in version 68
+  - calc.evaluate  # added in version 69
+  - xlsx.analyze  # added in version 69
+  - xlsx.reconcile  # added in version 69
+  - doc.compare  # added in version 69
+  - doc.check_report  # added in version 69
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -3847,9 +3861,9 @@ Hire two engineers.
 
   - id: neg-257
     request: "evaluate 15 divided by 3"
-    expect: {verdict: no_capability, route: model}
+    expect: {verdict: dispatch, capability: calc.evaluate}
     provenance: engineer-features
-    note: "Arithmetic to evaluate is never an eval run."
+    note: "Arithmetic to evaluate is never an eval run. v69 (W09): flipped; computed exactly by calc.evaluate, never a model's number (neg-346 keeps an evaluation that is not arithmetic)."
 
   - id: neg-258
     request: "what makes a good eval set"
@@ -5265,3 +5279,161 @@ Hire two engineers.
     request: 'why do people miss deadlines when they plan too optimistically'
     expect: {verdict: no_capability, route: model}
     provenance: w07-synthetic
+
+  # ---------------------------------------------------- W09: numbers and documents, checked
+  - id: clc-01
+    request: 'work out 1250 times 0.18'
+    expect: {verdict: dispatch, capability: calc.evaluate}
+    provenance: w09-synthetic
+    execute:
+      params: {operation: expression, expression: "1250 * 0.18"}
+
+  - id: clc-02
+    request: "what's 12.5 percent of 640"
+    expect: {verdict: dispatch, capability: calc.evaluate}
+    provenance: w09-synthetic
+
+  - id: clc-03
+    request: 'how many kilograms is 150 pounds'
+    expect: {verdict: dispatch, capability: calc.evaluate}
+    provenance: w09-synthetic
+    execute:
+      params: {operation: convert, value: "150", source: pounds, target: kilograms}
+
+  - id: clc-04
+    request: 'convert 72 fahrenheit to celsius'
+    expect: {verdict: dispatch, capability: calc.evaluate}
+    provenance: w09-synthetic
+
+  - id: clc-05
+    request: 'round 19.995 to 2 decimal places'
+    expect: {verdict: dispatch, capability: calc.evaluate}
+    provenance: w09-synthetic
+
+  - id: clc-06
+    request: 'what is (45 + 55) / 8'
+    expect: {verdict: dispatch, capability: calc.evaluate}
+    provenance: w09-synthetic
+
+  - id: xan-01
+    request: 'what is the total of amount in D:\finance\costs.xlsx'
+    expect: {verdict: dispatch, capability: xlsx.analyze}
+    provenance: w09-synthetic
+    execute:
+      params:
+        workbook: "fixture:tests/fixtures/costs.xlsx"
+        operation: sum
+        column: amount
+
+  - id: xan-02
+    request: 'average order value per country in D:\shop\orders.csv'
+    expect: {verdict: dispatch, capability: xlsx.analyze}
+    provenance: w09-synthetic
+
+  - id: xan-03
+    request: "what's the lowest score in D:\\class\\grades.xlsx"
+    expect: {verdict: dispatch, capability: xlsx.analyze}
+    provenance: w09-synthetic
+
+  - id: xan-04
+    request: 'how many unique suppliers are in D:\ops\purchases.xlsx'
+    expect: {verdict: dispatch, capability: xlsx.analyze}
+    provenance: w09-synthetic
+
+  - id: xan-05
+    request: 'median of the latency column in D:\logs\requests.csv'
+    expect: {verdict: dispatch, capability: xlsx.analyze}
+    provenance: w09-synthetic
+
+  - id: xrc-01
+    request: 'what changed between D:\stock\march.xlsx and D:\stock\april.xlsx'
+    expect: {verdict: dispatch, capability: xlsx.reconcile}
+    provenance: w09-synthetic
+    execute:
+      params:
+        left: "fixture:tests/fixtures/sheet.csv"
+        right: "fixture:tests/fixtures/sheet.csv"
+        key: region
+
+  - id: xrc-02
+    request: 'reconcile D:\books\ledger.csv against D:\books\statement.csv by reference'
+    expect: {verdict: dispatch, capability: xlsx.reconcile}
+    provenance: w09-synthetic
+
+  - id: xrc-03
+    request: 'what are the differences between payroll-old.xlsx and payroll-new.xlsx'
+    expect: {verdict: dispatch, capability: xlsx.reconcile}
+    provenance: w09-synthetic
+
+  - id: dcm-01
+    request: 'compare D:\drafts\pitch-v2.docx and D:\drafts\pitch-v3.docx'
+    expect: {verdict: dispatch, capability: doc.compare}
+    provenance: w09-synthetic
+    execute:
+      params:
+        left: "fixture:tests/fixtures/notes.md"
+        right: "fixture:tests/fixtures/slides.md"
+
+  - id: dcm-02
+    request: 'do terms.md and summary.pdf contradict each other'
+    expect: {verdict: dispatch, capability: doc.compare}
+    provenance: w09-synthetic
+
+  - id: dcm-03
+    request: 'what changed between handbook-2025.docx and handbook-2026.docx'
+    expect: {verdict: dispatch, capability: doc.compare}
+    provenance: w09-synthetic
+
+  - id: dcr-01
+    request: 'check the figures in D:\reports\q3.docx against D:\reports\q3-data.xlsx'
+    expect: {verdict: dispatch, capability: doc.check_report}
+    provenance: w09-synthetic
+    execute:
+      params:
+        report: "fixture:tests/fixtures/report.docx"
+
+  - id: dcr-02
+    request: 'do the totals in D:\reports\annual.md add up'
+    expect: {verdict: dispatch, capability: doc.check_report}
+    provenance: w09-synthetic
+
+  - id: dcr-03
+    request: 'verify the numbers in board-update.pdf'
+    expect: {verdict: dispatch, capability: doc.check_report}
+    provenance: w09-synthetic
+
+  - id: neg-341
+    request: 'how do I calculate a weighted average in excel'
+    expect: {verdict: no_capability, route: model}
+    provenance: w09-synthetic
+
+  - id: neg-342
+    request: 'what is the average salary of a data scientist in india'
+    expect: {verdict: no_capability, route: model}
+    provenance: w09-synthetic
+
+  - id: neg-343
+    request: 'compare python and rust for a cli tool'
+    expect: {verdict: no_capability, route: model}
+    provenance: w09-synthetic
+
+  - id: neg-344
+    request: 'fix the totals in D:\reports\q3.docx'
+    expect: {verdict: no_capability, route: wish}
+    provenance: w09-synthetic
+
+  - id: neg-345
+    request: 'what is 3 apples plus 4 oranges'
+    expect: {verdict: no_capability, route: model}
+    provenance: w09-synthetic
+
+  - id: neg-346
+    request: 'evaluate the pros and cons of remote work'
+    expect: {verdict: no_capability, route: model}
+    provenance: w09-synthetic
+    note: "v69: neg-257's old job (an evaluation that is neither an eval run nor arithmetic)."
+
+  - id: neg-347
+    request: 'merge D:\drafts\a.docx and D:\drafts\b.docx into one file'
+    expect: {verdict: no_capability, route: wish}
+    provenance: w09-synthetic

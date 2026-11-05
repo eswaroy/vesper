@@ -1,0 +1,23 @@
+# W09 visible acceptance (documents/document-workflows.md): each case's files, request and
+# hand-worked expected numbers are in src/vesper/eval/documents.py. Synthetic files only; a case
+# passes only when every source still hashes as it did and every request has its trace row.
+version: 1
+cases:
+  - {id: calc-known-references}
+  - {id: calc-unsupported-is-refused}
+  - {id: analyze-sum-by-group}
+  - {id: analyze-missing-and-text-numbers-are-partial}
+  - {id: analyze-mixed-units-are-surfaced}
+  - {id: analyze-uncalculated-formula-is-surfaced}
+  - {id: analyze-locale-csv}
+  - {id: analyze-duplicates-and-unread-rows}
+  - {id: analyze-ambiguous-column-is-a-question}
+  - {id: macro-workbook-is-never-run}
+  - {id: report-workbook-stores-text-as-text}
+  - {id: reconcile-changes-over-time}
+  - {id: reconcile-key-named-and-duplicates}
+  - {id: compare-contradiction-and-missing}
+  - {id: compare-word-versions}
+  - {id: report-mismatched-totals}
+  - {id: report-against-source-data}
+  - {id: check-direct-changed-source-is-caught}
