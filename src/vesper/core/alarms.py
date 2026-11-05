@@ -189,6 +189,7 @@ def start_reminder_alarm(
     page: Callable[[dict[str, Any]], Any] | None = None,
     toast: Callable[[str, str], Any] | None = None,
     settings: dict[str, bool] | None = None,
+    attention: Any = None,
 ) -> ReminderAlarm | None:
     """The alarm ``vesper ui``, ``vesper tray`` and ``vesper voice`` run; None when the owner
     turned alerts off. ``writer`` is the front door's own trace writer (one per process; its
@@ -212,6 +213,13 @@ def start_reminder_alarm(
 
     # The voice last: it blocks while it speaks, and the notice and the page should not wait.
     channels: list[Callable[[Alert], Any]] = [notification]
+    if attention is not None:  # W08: one policy decides when and where it is said
+
+        def offered(alert: Alert) -> None:
+            _offered(attention, "reminder", alert.title(), alert.sentence(),
+                     voice=settings["voice"], facts={"reminder_id": alert.reminder_id})  # fmt: skip
+
+        channels, page, say = [offered], None, None
     if page is not None:
 
         def page_notice(alert: Alert) -> None:
@@ -420,6 +428,7 @@ def start_morning_alarm(
     say: Callable[[str], Any] | None = None,
     page: Callable[[dict[str, Any]], Any] | None = None,
     toast: Callable[[str, str], Any] | None = None,
+    attention: Any = None,
 ) -> MorningAlarm:
     """The morning briefing's alarm for ``vesper ui``, ``vesper tray`` and ``vesper voice``.
     It runs while they are open and gives nothing until the owner switches it on."""
@@ -433,9 +442,13 @@ def start_morning_alarm(
         channels: list[tuple[str, Callable[[], Any]]] = [  # a notification holds the counts
             ("notification", lambda: show("Good morning", morning.summary(day)))
         ]
-        if page is not None:
+        if attention is not None:  # W08: one policy; the briefing itself is spoken and shown
+            channels = [("attention", lambda: _offered(attention, "morning", "Good morning",
+                                                       morning.summary(day), spoken=text,
+                                                       page_text=text, voice=True))]  # fmt: skip
+        elif page is not None:
             channels.append(("page", lambda: page({"type": "briefing", "text": text})))
-        if say is not None:  # the voice last: it blocks while it speaks
+        if say is not None and attention is None:  # the voice last: it blocks while it speaks
             channels.append(("voice", lambda: say(text)))
         for name, channel in channels:
             try:
@@ -588,9 +601,10 @@ class CalendarAlarm:
         monotonic: Callable[[], float] = time.monotonic,
         offline: Callable[[], bool] | None = None,
         look_s: float = CALENDAR_LOOK_S, fetch_s: float = CALENDAR_FETCH_S,
-        retry_s: float = CALENDAR_RETRY_S,
+        retry_s: float = CALENDAR_RETRY_S, attention: Any = None,
     ) -> None:  # fmt: skip
         self.show, self.page, self.say, self.trace = show, page, say, trace
+        self.attention = attention  # W08: the one policy, when a front door runs it
         self.fetch = fetch
         self.settings = settings
         self.claims = claims
@@ -639,6 +653,13 @@ class CalendarAlarm:
         return alerts
 
     def _tell(self, alert: EventAlert, *, voice: bool) -> list[str]:
+        if self.attention is not None:
+            try:
+                _offered(self.attention, "calendar", "Calendar", alert.body(),
+                         spoken=alert.sentence(), voice=voice)  # fmt: skip
+            except Exception as error:  # noqa: BLE001 - recorded, as a failing channel is
+                return [f"attention: {type(error).__name__}"]
+            return []
         channels: list[tuple[str, Callable[[], Any]]] = [
             ("notification", lambda: self.show("Calendar", alert.body()))
         ]
@@ -739,6 +760,7 @@ def start_calendar_alarm(
     say: Callable[[str], Any] | None = None,
     page: Callable[[dict[str, Any]], Any] | None = None,
     toast: Callable[[str, str], Any] | None = None,
+    attention: Any = None,
 ) -> CalendarAlarm:
     """Calendar alerts for ``vesper ui``, ``vesper tray`` and ``vesper voice``. It runs while
     they are open, reads the switch at every look, and reads nothing until it is on."""
@@ -747,7 +769,9 @@ def start_calendar_alarm(
     def trace(record: Any) -> None:
         writer.submit(record)
 
-    return CalendarAlarm(show=toast or notify.toast, page=page, say=say, trace=trace).start()
+    return CalendarAlarm(
+        show=toast or notify.toast, page=page, say=say, trace=trace, attention=attention
+    ).start()
 
 
 def calendar_alert_record(alert: EventAlert | None, failed: list[str], *,
@@ -796,17 +820,31 @@ def start_alarms(
     (found 2026-10-16: a locked trace store key had stopped ``vesper voice`` as a whole)."""
     import sys
 
+    from vesper.core.attention import shared
+
+    try:  # one hub for the process; its policy is read now, so a locked store is said
+        attention = shared(writer, say=say, page=page)
+    except Exception as error:  # noqa: BLE001 - fail closed: no raw-channel fallback
+        return [], [f"notification policy could not start: {type(error).__name__}"]
+
     module = sys.modules[__name__]
-    running, problems = [], []
+    running, problems = [attention], []
     for why, name in ALARMS:
         try:
-            alarm = getattr(module, name)(writer, say=say, page=page)
+            alarm = getattr(module, name)(writer, say=None, page=None, attention=attention)
         except Exception as error:  # noqa: BLE001 - said by the front door, which runs on
             problems.append(f"{why}: {type(error).__name__}")
             continue
         if alarm is not None:
             running.append(alarm)
     return running, problems
+
+
+def _offered(hub: Any, source: str, title: str, body: str, **extra: Any) -> None:
+    """Offer one alarm's notice to the W08 hub (``core/attention.py``); raises when it was
+    refused (untraced, or the queue full), so the alarm records a failed channel."""
+    if hub.legacy(source, title, body, **extra) is None:
+        raise RuntimeError("the notice was not accepted")
 
 
 # ------------------------------------------------------------------ Kaggle runs
@@ -891,9 +929,10 @@ class KaggleRunAlarm:
         open_store: Callable[[], Any] | None = None,
         session: Callable[[], Any] | None = None,
         clock: Callable[[], float] = time.time,
-        poll_s: float = KAGGLE_POLL_S, log_s: float = KAGGLE_LOG_S,
+        poll_s: float = KAGGLE_POLL_S, log_s: float = KAGGLE_LOG_S, attention: Any = None,
     ) -> None:  # fmt: skip
         self.show, self.page, self.say, self.trace = show, page, say, trace
+        self.attention = attention  # W08: the one policy, when a front door runs it
         self.settings = settings
         self.open_store = open_store
         self.session = session
@@ -997,6 +1036,10 @@ class KaggleRunAlarm:
         channels: list[tuple[str, Callable[[], Any]]] = [
             ("notification", lambda: self.show(title, sentence[:240]))
         ]
+        if self.attention is not None:  # W08: one policy decides when and where it is said
+            hub = self.attention
+            channels = [("attention", lambda: _offered(hub, "training", title, sentence[:240],
+                                                       spoken=sentence, voice=voice))]  # fmt: skip
         if self.page is not None:
             page = self.page
             channels.append(("page", lambda: page({"type": "alert", "title": title,
@@ -1037,6 +1080,7 @@ def start_kaggle_alarm(
     say: Callable[[str], Any] | None = None,
     page: Callable[[dict[str, Any]], Any] | None = None,
     toast: Callable[[str, str], Any] | None = None,
+    attention: Any = None,
 ) -> KaggleRunAlarm:
     """The run alarm for ``vesper ui``, ``vesper tray`` and ``vesper voice``."""
     from vesper.core import notify
@@ -1044,7 +1088,9 @@ def start_kaggle_alarm(
     def trace(record: Any) -> None:
         writer.submit(record)
 
-    return KaggleRunAlarm(show=toast or notify.toast, page=page, say=say, trace=trace).start()
+    return KaggleRunAlarm(
+        show=toast or notify.toast, page=page, say=say, trace=trace, attention=attention
+    ).start()
 
 
 def kaggle_alert_record(kind: str, reading: Any, failed: list[str]) -> Any:
@@ -1133,9 +1179,10 @@ class GitHubCiAlarm:
         open_store: Callable[[], Any] | None = None,
         session: Callable[[], Any] | None = None,
         clock: Callable[[], float] = time.time,
-        poll_s: float = GITHUB_POLL_S,
+        poll_s: float = GITHUB_POLL_S, attention: Any = None,
     ) -> None:  # fmt: skip
         self.show, self.page, self.say, self.trace = show, page, say, trace
+        self.attention = attention  # W08: the one policy, when a front door runs it
         self.settings = settings
         self.open_store = open_store
         self.session = session
@@ -1233,6 +1280,10 @@ class GitHubCiAlarm:
         channels: list[tuple[str, Callable[[], Any]]] = [
             ("notification", lambda: self.show(title, sentence[:240]))
         ]
+        if self.attention is not None:  # W08: one policy decides when and where it is said
+            hub = self.attention
+            channels = [("attention", lambda: _offered(hub, "ci", title, sentence[:240],
+                                                       spoken=sentence, voice=voice))]  # fmt: skip
         if self.page is not None:
             page = self.page
             channels.append(("page", lambda: page({"type": "alert", "title": title,
@@ -1273,6 +1324,7 @@ def start_github_alarm(
     say: Callable[[str], Any] | None = None,
     page: Callable[[dict[str, Any]], Any] | None = None,
     toast: Callable[[str, str], Any] | None = None,
+    attention: Any = None,
 ) -> GitHubCiAlarm:
     """The CI alarm for ``vesper ui``, ``vesper tray`` and ``vesper voice``."""
     from vesper.core import notify
@@ -1280,7 +1332,9 @@ def start_github_alarm(
     def trace(record: Any) -> None:
         writer.submit(record)
 
-    return GitHubCiAlarm(show=toast or notify.toast, page=page, say=say, trace=trace).start()
+    return GitHubCiAlarm(
+        show=toast or notify.toast, page=page, say=say, trace=trace, attention=attention
+    ).start()
 
 
 def github_alert_record(kind: str, failed_jobs: int, failed: list[str]) -> Any:
@@ -1484,6 +1538,7 @@ def start_commitment_alarm(
     page: Callable[[dict[str, Any]], Any] | None = None,
     toast: Callable[[str, str], Any] | None = None,
     settings: dict[str, bool] | None = None,
+    attention: Any = None,
 ) -> CommitmentRiskAlarm | None:
     """The risk alarm the front doors run; None until the owner switches it on."""
     from vesper.core import notify
@@ -1503,6 +1558,19 @@ def start_commitment_alarm(
         show("Commitment at risk", alert.sentence())
 
     channels: list[Callable[[RiskAlert], Any]] = [notification]
+    if attention is not None:  # W08: one policy decides when and where it is said
+
+        def offered(alert: RiskAlert) -> None:
+            _offered(
+                attention,
+                "commitment",
+                "Commitment at risk",
+                alert.sentence(),
+                voice=settings["voice"],
+                facts={"commitment_id": alert.commitment_id},
+            )
+
+        channels, page, say = [offered], None, None
     if page is not None:
 
         def page_notice(alert: RiskAlert) -> None:
