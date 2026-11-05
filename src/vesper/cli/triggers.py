@@ -266,6 +266,7 @@ class _Context:
     store_key: Any
     embedder: Any
     vector_cache: Any
+    writer: Any = None
 
 
 def make_fire(session: Any, *, journal_dir: Path | None = None, ui: Any = None) -> Any:
@@ -332,7 +333,7 @@ def make_fire(session: Any, *, journal_dir: Path | None = None, ui: Any = None) 
 
         started = time.perf_counter()
         path = session.writer.db_path
-        context = _Context(path, store_key(path), session.embedder, None)
+        context = _Context(path, store_key(path), session.embedder, None, session.writer)
         record = TraceRecord(
             entry_point=f"trigger:{spec.id}", raw_text=text, sensitivity="NORMAL",
             retention_class="NORMAL", resolution_path=ResolutionPath.TRIGGER, propensity=1.0,
@@ -341,16 +342,24 @@ def make_fire(session: Any, *, journal_dir: Path | None = None, ui: Any = None) 
             decision_detail={"route_reason": f"trigger {spec.id}: vesper's own report",
                              "trigger": detail},
         )  # fmt: skip
+        attention_source = spec.action.maintenance.startswith("attention_")
+        if attention_source:
+            record.sensitivity = record.retention_class = "HIGH"
+            record.side_effect_level = (
+                SideEffectLevel.FILESYSTEM_READ
+                if spec.action.maintenance == "attention_datasets"
+                else SideEffectLevel.NETWORK
+            )
         try:
             line, facts = maintenance.run(spec.action.maintenance, context)
             record.outcome, record.output_text, record.params_json = Outcome.EXECUTED, line, facts
             status = "executed"
         except Exception as error:
-            line = f"{type(error).__name__}: {error}"
+            line = type(error).__name__ if attention_source else f"{type(error).__name__}: {error}"
             record.outcome, record.error, status = Outcome.FAILED, line, "failed"
         record.latency_ms_total = round((time.perf_counter() - started) * 1000)
         session.writer.submit(record)
-        return Fired(record.id, status, line)
+        return Fired(record.id, status, line, notify=not attention_source or status == "failed")
 
     return fire
 
@@ -364,8 +373,11 @@ class Ambient:
     scheduler: Any
     webhook: Any
     skipped: list[str]
+    attention: Any = None
 
     def stop(self) -> None:
+        if self.attention is not None:
+            self.attention.stop()
         for watcher in self.watchers:
             watcher.stop(timeout=2.0)
         if self.scheduler is not None:
@@ -388,6 +400,7 @@ def start_triggers(
     ``hotkeys`` (``triggers/hotkeys.HotkeyListener``) registers the enabled HOTKEY triggers;
     only the tray passes one, with ``ui`` for what a hotkey opens.
     """
+    from vesper.core.attention import shared
     from vesper.core.notify import toast
     from vesper.triggers.bus import Event, TriggerBus
     from vesper.triggers.scheduler import Scheduler
@@ -400,8 +413,19 @@ def start_triggers(
     if problems:
         return None
     store = TriggerStore()
+    # One hub per process: the tray runs its alarms on the same one (core/attention.shared).
+    # Every front door's session has a writer; a bare one (a test's) keeps the bus's own notify.
+    writer = getattr(session, "writer", None)
+    attention = shared(writer, toast=notify or toast) if writer is not None else None
+
+    def attention_notice(title, body):
+        if attention is None:
+            (notify or toast)(title, body)
+        else:  # a refusal is the hub's own trace (queue_full); the bus thread never stops
+            attention.legacy("trigger", title, body)
+
     bus = TriggerBus(
-        specs, store, make_fire(session, ui=ui), notify=notify or toast,
+        specs, store, make_fire(session, ui=ui), notify=attention_notice,
         self_write=journal_writer(session.journal.directory / "journal.sqlite"),
         registry=session.registry,
     )  # fmt: skip
@@ -459,7 +483,7 @@ def start_triggers(
         )).start()  # fmt: skip
     if webhook_ids:
         webhook = _start_webhook(session, bus, webhook_ids, ports, skipped)
-    return Ambient(bus, watchers, scheduler, webhook, skipped)
+    return Ambient(bus, watchers, scheduler, webhook, skipped, attention)
 
 
 def _start_webhook(session: Any, bus: Any, ids: set[str], ports: set[int], skipped: list) -> Any:

@@ -1,0 +1,15 @@
+# W08: owner enables this source; read-only evidence, delivery through the shared policy.
+# Worst case: at most 12 bounded polls/hour, 288/day; zero executable external effects.
+id: attention.meetings
+description: check selected meetings for a useful contextual notice
+source: SCHEDULE
+enabled: false
+config:
+  at: every 5m
+action:
+  maintenance: attention_meetings
+  request: check selected meetings for notification evidence
+autonomy: NOTIFY_ONLY
+rate_limit: {max_per_hour: 12, max_per_day: 288}
+loop_guard: {max_depth: 0, ignore_self_writes: true}
+on_failure: NOTIFY

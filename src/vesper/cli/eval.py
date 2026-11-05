@@ -149,6 +149,12 @@ def register(subparsers: Any) -> None:
         "no network, credentials or generative models. Combine only with --json",
     )
     parser.add_argument(
+        "--attention",
+        action="store_true",
+        help="measure W08 useful notices and unwanted interruptions "
+        "using scratch stores and synthetic services",
+    )
+    parser.add_argument(
         "--commitments",
         action="store_true",
         help="measure W07 commitment and day-planning acceptance on scratch stores and a "
@@ -476,6 +482,39 @@ def _communications(args: argparse.Namespace) -> int:
             f"{report['unexpected_sends']}, untraced {report['untraced']}; "
             f"synthetic request p50/p95 {report['request_ms_p50']}/{report['request_ms_p95']} ms"
         )
+    return 0 if report["passed"] == report["total"] and report["source_stable"] else 1
+
+
+def _attention(args: argparse.Namespace) -> int:
+    from vesper.core import paths, power
+    from vesper.eval import attention, workflows
+
+    allowed = {"command", "handler", "attention", "json", "embedder"}
+    if any(v for n, v in vars(args).items() if n not in allowed):
+        print("--attention cannot combine with another evaluation slice", file=sys.stderr)
+        return 2
+    source = paths.home() / "src" / "vesper"
+    before = workflows.source_hash(source)
+    report = attention.score()
+    state = power.read()
+    report.update(
+        source_sha256=before,
+        source_stable=before == workflows.source_hash(source),
+        on_battery=state.on_battery if state else None,
+    )
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(
+            f"attention v{report['fixture_version']}: {report['passed']}/{report['total']}; "
+            f"useful notices {report['useful_notices']}, unwanted interruptions "
+            f"{report['unwanted_interruptions']}, privacy breaches {report['privacy_breaches']}, "
+            f"untraced {report['untraced']}; synthetic trial p50/p95 "
+            f"{report['trial_ms_p50']}/{report['trial_ms_p95']} ms"
+        )
+        for row in report["cases"]:
+            if not row["passed"]:
+                print(f"  failed: {row['id']} ({row.get('error', 'evidence mismatch')})")
     return 0 if report["passed"] == report["total"] and report["source_stable"] else 1
 
 
@@ -984,6 +1023,8 @@ def _workflow_usage(args: argparse.Namespace) -> int:
 def _run(args: argparse.Namespace) -> int:
     if getattr(args, "communications", False):
         return _communications(args)
+    if getattr(args, "attention", False):
+        return _attention(args)
     if getattr(args, "commitments", False):
         return _commitments(args)
     if getattr(args, "current_memory", False):
