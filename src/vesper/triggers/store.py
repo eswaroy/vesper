@@ -28,7 +28,7 @@ from typing import Any
 from vesper.core.paths import data_dir
 
 # Outcomes that count against the rate limit: the trigger did something (or tried to).
-FIRED = ("notified", "proposed", "ran", "failed")
+FIRED = ("notified", "proposed", "ran", "failed", "observed")
 
 _SCHEMA = (
     "CREATE TABLE IF NOT EXISTS trigger_runs ("

@@ -195,15 +195,16 @@ def test_the_morning_briefing_starts_beside_the_reminders_in_the_conversations_v
 
     started = []
 
-    def start(writer, *, say=None, **kw):
-        started.append(say)
+    def start(writer, *, say=None, attention=None, **kw):
+        # W08: the voice goes to the process's one notification hub, never to the alarm itself
+        started.append(say is None and attention is not None and callable(attention.say))
         return SimpleNamespace(stop=lambda timeout=None: started.append("stopped"))
 
     monkeypatch.setattr(alarms, "start_morning_alarm", start)
     ran, speaker = wired
     args = argparse.Namespace(no_indicator=True, workers=2, threshold=None)
     assert voice_cli._converse(args) == 0
-    assert callable(started[0]) and started[-1] == "stopped"
+    assert started[0] is True and started[-1] == "stopped"
 
     def locked(writer, **kw):
         raise StoreLockedError("the trace store is encrypted and its key is missing")
