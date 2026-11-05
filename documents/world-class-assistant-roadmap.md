@@ -1070,7 +1070,12 @@ no package below is claimed implemented as part of this roadmap.
   neg-257 flipped to exact arithmetic; 0 of 472 replayed decisions move to or from a W09
   capability. **6,924 passed, 5 opt-in skips, 0 failed.** Contract, checks and limits in
   [document-workflows.md](document-workflows.md).
-- [ ] W10: fresh evidence-backed research and decisions.
+- [x] W10: implementation complete and verified; 17/17 visible synthetic research cases pass
+  (stale, contradictory, unsupported, duplicate, unavailable, irrelevant project; current
+  evidence only for changing facts), and 5/6 live briefs are held by their evidence on the free
+  ladder; golden v70 812/851, zero wrong; 0 of 472 replayed decisions move. **6,981 passed, 5
+  opt-in skips, 0 failed.** Contract, live numbers and limits in
+  [research-briefs.md](research-briefs.md).
 - [ ] W11: reproducible experiments and validated coding delegation.
 - [ ] W12: correctable multilingual voice and latency work.
 - [ ] W13: phone capture, notifications and continuity.
