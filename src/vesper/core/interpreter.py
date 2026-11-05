@@ -171,7 +171,11 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("arxiv.", "paper.", "notes."), "research papers"),
     # 2026-10-17 (engineer features): 15 offerable capabilities were in no category again
     # (the browser, Kaggle, the radar, MCP, the key scan, the emails I write); tested now.
-    (("research.",), "following new papers and releases"),
+    (
+        ("research.",),
+        "following new papers and releases, and source-backed research briefs "
+        "with a next experiment",
+    ),
     (("project.",), "your projects: their decisions, standups and write-ups"),
     (("gh.", "hf.", "web."), "GitHub, Hugging Face and the web"),
     # 2026-10-24: the trusted sources (core/sources.py), looked up by name or answering facts

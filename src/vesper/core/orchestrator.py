@@ -2120,6 +2120,26 @@ def run_request(
         route.route is Route.MODEL
         and answering is not None
         and trusted_sources is not None
+        and not follow_up
+        and sensitivity.level.value == "NORMAL"
+        and _fresh(
+            text,
+            record,
+            trusted_sources,
+            answering,
+            egress_gate,
+            store,
+            entry_point,
+            extra_rows,
+            remembered,
+            offline,
+        )  # fmt: skip
+    ):
+        status = "answered"  # what changes, from current evidence only, or said it is not found
+    elif (
+        route.route is Route.MODEL
+        and answering is not None
+        and trusted_sources is not None
         and not offline
         and not follow_up
         and sensitivity.level.value == "NORMAL"
@@ -2658,6 +2678,82 @@ def _refer(
     cited = [found.given[n - 1]["url"] for n in found.cited]
     record.plan_json = {"reference": {"cited": cited, "given": len(found.given)}}
     return found
+
+
+def _fresh(
+    text: str, record: TraceRecord, references: Any, answerer: ModelAnswerer, gate: EgressGate,
+    store: TraceStore, entry_point: str, rows: list[TraceRecord], remembered: Sequence[str],
+    offline: bool,
+) -> bool:  # fmt: skip
+    """On the model route (W10): a question whose answer changes is answered only from current,
+    dated evidence (``core/freshness.py``), or a rule says none was found and lists what was;
+    never from a model's older knowledge. False for every other question (the stable-fact path
+    and the ordinary answer go on as before)."""
+    from vesper.core import freshness
+    from vesper.core.model_registry import ladder
+
+    fresh = freshness.asked(text)
+    if fresh is None:
+        return False
+    detail: dict[str, Any] = fresh.as_trace_detail()
+    record.decision_detail["freshness"] = detail
+    gathered = None
+    if not offline:
+        try:
+            gathered = freshness.gather(fresh, sources=references.fresh_sources)
+        except Exception as error:  # noqa: BLE001 - the sources failing is said, never fatal
+            detail["error"] = type(error).__name__
+        else:
+            record.add_stage_latency("7_fresh", gathered.duration_ms)
+            detail["evidence"] = gathered.as_trace_detail()
+    kept: list[dict] = []
+    withheld = 0
+    if gathered is not None and gathered.current:
+        kept, withheld = _admissible_fresh(gathered.current, gate)
+        detail["withheld"] = withheld
+    if kept:
+        found = freshness.answer(
+            text, kept, providers=answerer.providers or ladder(),
+            runtime_for=lambda rungs: _model_runtime(answerer, gate, store, rungs),
+            preamble=_with_remembered(PERSONA, remembered),
+            spoken=SPOKEN_ANSWER if _spoken(entry_point) else None,
+        )  # fmt: skip
+        record.add_stage_latency("13_fresh", found.duration_ms)
+        detail["answer"] = found.as_trace_detail()
+        if found.call is not None:
+            rows.extend(model_call_records(
+                record, executed=f"fresh@{freshness.PROMPT_VERSION}", call=found.call,
+                duration_ms=found.duration_ms,
+                params={"excerpts": len(found.given), "status": found.status},
+            ))  # fmt: skip
+        if found.status == "answered":
+            shown = freshness.render(found, gathered)
+            answerer.on_text(shown + "\n")
+            config = found.call.result.config
+            record.executed, record.tier = config.executed_id, config.tier
+            record.output_text = record.output_preview = shown
+            record.output_hash = hashlib.sha256(shown.encode("utf-8")).hexdigest()
+            cited = [found.given[n - 1]["url"] for n in found.cited]
+            record.plan_json = {"fresh": {"cited": cited, "given": len(found.given),
+                                          "retrieved": gathered.retrieved}}  # fmt: skip
+            return True
+    why = "The current sources found do not answer it." if kept else ""
+    reply = freshness.without_evidence(fresh, gathered, offline=offline, why=why)
+    answerer.on_text(reply + "\n")
+    record.executed = "fresh.no_evidence"
+    record.decision_detail["route_reason"] = "it changes, and no current evidence answered it"
+    record.plan_json = {"fresh": {"cited": [], "given": len(kept)}}  # never served by the cache
+    record.output_text = record.output_preview = reply
+    record.output_hash = hashlib.sha256(reply.encode("utf-8")).hexdigest()
+    return True
+
+
+def _admissible_fresh(items: Sequence[dict], gate: EgressGate) -> tuple[list[dict], int]:
+    """The current excerpts the egress gate rates NORMAL (a page can carry an address)."""
+    from vesper.core import factual
+
+    shaped = [{"title": i["title"], "text": i["text"], **i} for i in items]
+    return factual.admissible(shaped, gate)
 
 
 def _asks_about_this_session(text: str) -> bool:

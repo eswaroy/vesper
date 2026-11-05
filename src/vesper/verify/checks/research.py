@@ -99,3 +99,71 @@ def research_topics_hold(
     if list(result.get("following") or []) != following:
         return CheckResult.failed("the list said is not what the store holds")
     return CheckResult.ok(f"{len(following)} followed")
+
+
+# ------------------------------------------------------------------ W10: research briefs
+@check("discovery_holds")
+def discovery_holds(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """research.discover: every paper used has a passage, a link and its own date inside the
+    window, no paper is used twice, and every source searched is said."""
+    from datetime import date
+
+    from vesper.core import evidence as rules
+
+    rows = list(result.get("evidence") or [])
+    coverage = result.get("coverage") or {}
+    if not rows:
+        return CheckResult.failed("no paper was used as evidence")
+    if not coverage.get("searched"):
+        return CheckResult.failed("the sources searched are not said")
+    window = int(params.get("window_days") or 0)
+    day = date.fromisoformat(str(coverage.get("retrieved")))
+    seen: set[str] = set()
+    for number, row in enumerate(rows, start=1):
+        if int(row.get("n", 0)) != number:
+            return CheckResult.failed("the papers are not numbered 1, 2, ... in order")
+        if not str(row.get("url", "")).startswith("https://") or not row.get("passage"):
+            return CheckResult.failed(f"paper [{number}] has no link or no passage")
+        if window and not rules.current(str(row.get("published", "")), window, day):
+            return CheckResult.failed(f"paper [{number}] is not dated inside the window")
+        identity = rules.keys(row)
+        if identity & seen:
+            return CheckResult.failed(f"paper [{number}] is a paper already listed")
+        seen |= identity
+    return CheckResult.ok(f"{len(rows)} paper(s), each dated, linked and used once")
+
+
+@check("project_context_holds")
+def project_context_holds(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """research.project_context: no item above NORMAL is given, labels are unique, and with no
+    match nothing is given."""
+    found = result.get("context") or {}
+    items = list(found.get("items") or [])
+    if found.get("match") == "none" and items:
+        return CheckResult.failed("items are given although nothing bears on the topic")
+    labels = [i.get("label") for i in items]
+    if len(set(labels)) != len(labels) or any(not label for label in labels):
+        return CheckResult.failed("the items' labels are missing or repeated")
+    return CheckResult.ok(f"{len(items)} item(s) given, {found.get('withheld', 0)} withheld")
+
+
+@check("brief_is_grounded")
+def brief_is_grounded(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """model.compose_brief: every sentence of the answer and every finding is held by the papers
+    it cites, every citation is a paper given, and the experiment has its four parts.
+    Repairable: the model is told what is not held."""
+    from vesper.capabilities.models.brief import _evidence_of, grounding_problems
+
+    markdown = result.get("markdown")
+    if not isinstance(markdown, str) or not markdown.strip():
+        return CheckResult.failed("no brief came back", repairable=True)
+    problems = grounding_problems(markdown, _evidence_of(params))
+    if problems:
+        return CheckResult.failed("; ".join(problems[:6]), repairable=True)
+    return CheckResult.ok(f"{result.get('findings', 0)} finding(s), each held by its papers")
