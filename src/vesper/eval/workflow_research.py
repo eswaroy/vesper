@@ -5,11 +5,13 @@ feed. ``arxiv.search`` runs its real handler in its own sandbox child with every
 answered from that feed (``TrialExecutor.recorded``, the smoke runner's recorded-HTTP entry):
 nothing leaves the machine, and the dates the owner is shown come from the real parser.
 
-The owner searches and then asks for a source-backed brief. No capability composes a brief
-without a model, so with generative models off the brief step cannot run, and the four checks
-about the brief (an answer, supported claims, stated uncertainty, a bounded next step) fail by
-construction. ``dates_checked`` is the one this configuration can earn: every paper shown with
-its own publication date.
+The owner searches and then asks for a source-backed brief. Since W10 ``research.brief`` composes
+it, but its writing step is a model's, so with generative models off (as every trial runs) the
+brief step stops there, nothing claimed, and the four checks about the brief (an answer,
+supported claims, stated uncertainty, a bounded next step) fail by construction. The brief
+itself is measured by ``vesper eval --research-briefs`` (a scripted model, every adverse case)
+and ``--research-briefs --live`` (the free ladder). ``dates_checked`` is the one this
+configuration can earn: every paper shown with its own publication date.
 """
 
 import re
