@@ -6,7 +6,7 @@
 # patch is the owner's to apply), never files Windows runs, never .git.
 # Handler: capabilities/actions/codeagent.py.
 id: code.apply_agent_changes
-version: 1.0.0
+version: 2.0.0  # W11: a current passed sandbox acceptance receipt is mandatory
 class: ACTION
 status: ACTIVE
 
@@ -50,7 +50,7 @@ preconditions: []
 
 side_effects: FILESYSTEM_WRITE
 reversible: true  # every write is journalled: vesper undo puts it back
-confirmation: CONFIRM
+confirmation: ALWAYS_CONFIRM  # W11: review each generated patch; no remembered approval
 requires_network: false
 requires_secrets: []
 
