@@ -1,0 +1,62 @@
+class: TOOL
+confirmation: AUTO
+cost_model:
+  latency_ms_p50: 100
+  latency_ms_p95: 500
+  money_usd: 0.0
+  runs_local: true
+handler:
+  entrypoint: vesper.capabilities.tools.experiments:write_recipe
+  sandbox: true
+  timeout_s: 120
+  type: python
+id: experiments.write_recipe
+input_schema:
+  type: object
+  required:
+  - recipe
+  properties:
+    recipe:
+      type: object
+intent:
+  description: Write the pinned reproduction packet into a confined artifact
+  step_only: true
+  examples:
+  - write a reproduction recipe artifact
+  - export pinned experiment inputs as json
+  - serialize the selected reproduction packet
+max_sensitivity: HIGH
+output_schema:
+  properties:
+    _sensitivity:
+      const: HIGH
+      display: hidden
+      type: string
+    experiment_id:
+      type: integer
+    experiment_sources:
+      display: hidden
+      type: array
+    summary:
+      display: paragraph
+      type: string
+    artifact:
+      type: file
+  required:
+  - summary
+  - experiment_id
+  - artifact
+  type: object
+requires_network: false
+requires_secrets: []
+reversible: true
+side_effects: FILESYSTEM_WRITE
+smoke_test:
+  skip: Requires owner-selected immutable inputs or an existing run; scratch acceptance
+    trials cover it without owner data or compute.
+status: ACTIVE
+verifier:
+- output_matches_schema
+- file_exists
+- experiment_recipe_written
+version: 1.0.0

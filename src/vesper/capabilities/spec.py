@@ -90,6 +90,7 @@ SCHEMA_SOURCES = frozenset(
         "commitment_in_request",  # W07: core/commitmentwords.parse, one capability and its values
         "figures_in_request",  # W09: core/docwords.parse, one capability and its values
         "brief_in_request",  # W10: core/briefwords.asked, a research brief's topic and window
+        "experiment_in_request",  # W11: explicit ids and owner paths
         "working_directory",
         "path_in_request",
         "format_in_request",
@@ -288,6 +289,12 @@ INTENT_MOODS = frozenset({"any", "instruction", "not_question"})
 TRIGGER_GATES = frozenset(
     {
         "app_opened_in_request",
+        "experiment_register_in_request",
+        "experiment_start_in_request",
+        "experiment_observe_in_request",
+        "experiment_compare_in_request",
+        "experiment_recipe_in_request",
+        "experiment_validate_agent_changes_in_request",
         # W07: each fires only when core/commitmentwords.parse names that very capability
         "commitment_create_in_request",
         "commitment_update_in_request",
@@ -311,6 +318,7 @@ TRIGGER_GATES = frozenset(
 # so the resolver can ask them within its budget.
 NEEDS_SOURCES = frozenset(
     {
+        "experiment_in_request",
         "communication_in_request",
         "commitment_in_request",  # W07: only the narrow commitment forms
         "figures_in_request",  # W09: a calculation, or a file's figures asked about by rule

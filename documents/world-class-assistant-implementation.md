@@ -6,6 +6,30 @@ Continuation prompt: [claude-code-roadmap-continuation-prompt.md](claude-code-ro
 
 ## Current checkpoint
 
+**2026-11-06, W11 (implemented and verified):** W10
+[PR #83](https://github.com/eswaroy/vesper/pull/83) is merged at `114dde0`. The active branch is
+`roadmap-w11-experiments`. Read [reproducible-experiments.md](reproducible-experiments.md) before
+continuing: it records manifest/receipt/checkpoint and coding acceptance formats, commands,
+limits, privacy, migration and rollback. New code captures immutable experiment inputs, approved
+Kaggle submissions and observed evidence separately; resumes compatible cooperative scripts;
+compares matched repeats conservatively; writes pinned reproduction recipes; and requires
+current sandboxed owner-test acceptance plus fresh confirmation before applying coding-agent
+changes. No new model/provider or dependency was added.
+
+The final frozen full suite passed **7,053 tests**, with **5 opt-in skips**.
+Full-path synthetic acceptance passed **20/20**, with zero untraced requests, unapproved
+compute or changed owner-source fixtures. Source/test hashes match the checked-in acceptance
+report. Golden v71 measured **822/861** versus W10 v70 **812/851**, both with zero false
+dispatches; the ten new cases pass, with no retained-slice regression. Final golden exited 0
+and verified **23/23** executions. Numeric record comparisons cannot fall back to invented
+model evidence; ordinary experiment advice remains text. Do not
+equate synthetic transports with a live training result or a real agent's scientific/code
+quality. Docker Desktop was stopped at the availability probe, and the validator refuses host
+fallback. No training, sign-in, activation, paid agent, publication or merge was performed.
+W00/W02 owner field gates remain open. W12 is the next separately requested package.
+
+### Previous checkpoint: W10
+
 **2026-11-05, W10:** W09 [PR #82](https://github.com/eswaroy/vesper/pull/82) is merged; branch
 `roadmap-w10-research` starts from `main` at `910c22e`. W10 is implemented and verified by
 Claude Code. Two paths:

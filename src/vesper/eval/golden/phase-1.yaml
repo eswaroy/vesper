@@ -385,8 +385,18 @@
 # writing a source-backed brief or a literature review is now research.brief's; their old job, "a
 # brief is never a search", still holds, and neg-353..354 keep a brief or review that is not
 # research with a model. Not like-for-like with 69.
-version: 70
+# Version 71 (2026-11-06, W11): explicit experiment records, approved starts, receipt imports,
+# conservative comparisons, reproduction recipes and sandboxed coding acceptance. New commands
+# use fresh synthetic ids and paths, never owner data. Compound requests must not dispatch.
+# Not like-for-like with v70; retained v70 results are the regression comparison.
+version: 71
 capabilities_at_time_of_writing:
+  - experiments.register
+  - experiments.start
+  - experiments.observe
+  - experiments.compare
+  - experiments.recipe
+  - code.validate_agent_changes
   - doc.convert
   - pdf.extract_text
   - docx.create_from_markdown
@@ -595,6 +605,46 @@ known_misses:
   # existed); version 53 flipped it with the owner's approval, and it left.
 
 entries:
+  - id: exp-01
+    request: 'register experiment "D:/study/ablation.json"'
+    expect: {verdict: dispatch, capability: experiments.register}
+    provenance: synthetic-w11
+  - id: exp-02
+    request: start experiment 37
+    expect: {verdict: dispatch, capability: experiments.start}
+    provenance: synthetic-w11
+  - id: exp-03
+    request: 'record experiment 29 result "D:/study/trial/receipt.json"'
+    expect: {verdict: dispatch, capability: experiments.observe}
+    provenance: synthetic-w11
+  - id: exp-04
+    request: compare experiments 11,12,13 against 21,22,23
+    expect: {verdict: dispatch, capability: experiments.compare}
+    provenance: synthetic-w11
+  - id: exp-05
+    request: reproduce experiment 31
+    expect: {verdict: dispatch, capability: experiments.recipe}
+    provenance: synthetic-w11
+  - id: exp-06
+    request: 'validate agent changes 19 using "D:/study/criteria.json"'
+    expect: {verdict: dispatch, capability: code.validate_agent_changes}
+    provenance: synthetic-w11
+  - id: exp-neg-01
+    request: start experiment 37 and send the findings to my team
+    expect: {verdict: no_capability, route: wish}
+    provenance: synthetic-w11
+  - id: exp-neg-02
+    request: what makes an experiment reproducible
+    expect: {verdict: no_capability, route: model}
+    provenance: synthetic-w11
+  - id: exp-neg-03
+    request: compare experiments 11,11 against 21
+    expect: {verdict: no_capability, route: wish}
+    provenance: synthetic-w11
+  - id: exp-neg-04
+    request: reproduce experiment 31 then apply every suggested fix
+    expect: {verdict: no_capability, route: wish}
+    provenance: synthetic-w11
   # ---------------------------------------------------------------- doc.convert
   - id: conv-01
     request: convert report.pdf to word
