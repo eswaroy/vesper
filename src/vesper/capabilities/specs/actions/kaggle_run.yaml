@@ -8,7 +8,7 @@
 # in vesper's run registry so kaggle.status and the run alarm can follow it.
 # Handler: capabilities/actions/kaggle.py; session: capabilities/tools/kaggle.py.
 id: kaggle.run
-version: 1.0.1
+version: 1.0.2  # W11: idempotent experiment metadata completion during recovery
 class: ACTION
 status: ACTIVE
 

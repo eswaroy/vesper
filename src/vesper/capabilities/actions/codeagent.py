@@ -99,22 +99,27 @@ class DelegatePlan:
     uncommitted: int
     findings: list[str] = field(default_factory=list)  # where keys seem to be (never the values)
     changes: list[AgentChange] = field(default_factory=list)
+    acceptance: dict[str, Any] = field(default_factory=dict)
 
     def as_trace_detail(self) -> dict[str, Any]:
         """For ``plan_json``: which commit and how many findings; never the task or the code."""
         task_sha256 = hashlib.sha256(self.task.encode()).hexdigest()
         found = len(self.findings)
         return {"agent": {"base": self.base, "uncommitted": self.uncommitted,
-                          "key_findings": found, "task_sha256": task_sha256}}  # fmt: skip
+                          "key_findings": found, "task_sha256": task_sha256,
+                          "acceptance_sha256": hashlib.sha256(json.dumps(
+                              self.acceptance, sort_keys=True).encode()).hexdigest()}}  # fmt: skip
 
     def as_job(self) -> dict[str, Any]:
         return {"repo": str(self.repo), "base": self.base, "task": self.task,
-                "uncommitted": self.uncommitted, "findings": self.findings}  # fmt: skip
+                "uncommitted": self.uncommitted, "findings": self.findings,
+                "acceptance": self.acceptance}  # fmt: skip
 
     @classmethod
     def from_job(cls, data: dict[str, Any]) -> "DelegatePlan":
         plan = cls(Path(data["repo"]), str(data["base"]), str(data["task"]),
                    int(data["uncommitted"]), list(data.get("findings") or []))  # fmt: skip
+        plan.acceptance = dict(data.get("acceptance") or {})
         plan.changes = [_change(plan)]
         return plan
 
@@ -138,6 +143,12 @@ def _change(plan: DelegatePlan) -> AgentChange:
             "and edit files in that copy only: no commands, no web, no other tools; up to "
             f"{AGENT_TIMEOUT_S // 60} minutes")  # fmt: skip
     asks = ""
+    if plan.acceptance:
+        text += (
+            f"; acceptance: {len(plan.acceptance['tests'])} committed test file(s), "
+            f"at least {plan.acceptance['min_passed']} passing tests in the offline "
+            f"container; allowed paths: {', '.join(plan.acceptance['allowed_paths'])}"
+        )
     outside = [f for f in plan.findings if "(a test or example file)" not in f]
     if outside:
         listed = "; ".join(outside[:5]) + (f"; and {len(outside) - 5} more" if len(outside) > 5
@@ -147,7 +158,9 @@ def _change(plan: DelegatePlan) -> AgentChange:
     return AgentChange("delegate", text, always_ask=asks)
 
 
-def plan_delegate(task: str = "", folder: str = "", asked: str = "") -> DelegatePlan:
+def plan_delegate(
+    task: str = "", folder: str = "", asked: str = "", acceptance: str = ""
+) -> DelegatePlan:
     from vesper.core import reposcan
     from vesper.core.binaries import BinaryUnavailableError, resolve_binary
 
@@ -183,6 +196,11 @@ def plan_delegate(task: str = "", folder: str = "", asked: str = "") -> Delegate
     plan = DelegatePlan(top, base, task, len([s for s in status.splitlines() if s.strip()]),
                         [f.describe() for f in found.findings])  # fmt: skip
     plan.changes = [_change(plan)]
+    if acceptance:
+        from vesper.core.code_acceptance import contract
+
+        plan.acceptance = contract(acceptance, plan.repo, plan.base)
+        plan.changes = [_change(plan)]
     return plan
 
 
@@ -272,15 +290,20 @@ def settings_for(gitdir: Path | None) -> dict[str, Any]:
     return {"disableAllHooks": True, "permissions": {"deny": deny}}
 
 
-def command_for(task: str, gitdir: Path | None = None) -> list[str]:
+def command_for(task: str, gitdir: Path | None = None, acceptance: dict | None = None) -> list[str]:
     """Claude Code's exact command line: headless, reading and editing files only."""
     from vesper.core.binaries import resolve_binary
 
+    rules = RULES
+    if acceptance:
+        rules += "\nOwner acceptance contract (additional constraints): " + json.dumps(
+            {k: v for k, v in acceptance.items() if k != "snapshots"}, allow_nan=False
+        )
     return [str(resolve_binary("claude_code")), "-p", task, "--output-format", "json",
             "--permission-mode", "acceptEdits", "--tools", AGENT_TOOLS, "--strict-mcp-config",
             "--setting-sources", "user", "--settings", json.dumps(settings_for(gitdir)),
             "--disable-slash-commands", "--no-session-persistence",
-            "--append-system-prompt", RULES]  # fmt: skip
+            "--append-system-prompt", rules]  # fmt: skip
 
 
 def _kill_tree(process: subprocess.Popen) -> None:
@@ -406,10 +429,13 @@ class DelegateAction:
             run_id = runs.add(repo=str(plan.repo), base=plan.base, task=plan.task,
                               copy=str(copy), trace_id=trace_id)  # fmt: skip
         digest = _control_digest(gitdir)
+        with agentruns.AgentStore(key=agentruns.store_key()) as runs:
+            runs.set_acceptance(run_id, {"plan": plan.acceptance, "git_control": digest})
         state, summary, cost, turns, files = "failed", "", None, None, []
         try:
             runner = launch or _run_claude
-            code, stdout, stderr = runner(command_for(plan.task, gitdir), copy, should_stop,
+            command = command_for(plan.task, gitdir, plan.acceptance)
+            code, stdout, stderr = runner(command, copy, should_stop,
                                           AGENT_TIMEOUT_S)  # fmt: skip
             answer = _answer(stdout)
             summary = str(answer.get("result") or "")[:20_000]
@@ -431,7 +457,7 @@ class DelegateAction:
                              "--no-renames", "--binary")  # fmt: skip
                 if len(patch.encode()) <= MAX_PATCH_BYTES:
                     patch_file.parent.mkdir(parents=True, exist_ok=True)
-                    patch_file.write_text(patch, encoding="utf-8")
+                    patch_file.write_bytes(patch.encode("utf-8"))
                 state = "done"
         except Exception as error:  # noqa: BLE001 - recorded with the run, then raised for the job
             with agentruns.AgentStore(key=agentruns.store_key()) as runs:
@@ -450,6 +476,7 @@ class DelegateAction:
             "agent_run_id": run_id, "summary": summary, "files": files,
             "patch": str(patch_file) if state == "done" and patch_file.is_file() else "",
             "cost_usd": cost, "turns": turns,
+            "acceptance": "pending",
         }  # fmt: skip
         return result
 
@@ -507,6 +534,7 @@ class ApplyPlan:
     repo: Path
     changes: list[FileChange] = field(default_factory=list)
     left_alone: list[dict[str, str]] = field(default_factory=list)
+    acceptance_bindings: dict[str, Any] = field(default_factory=dict)
 
     def as_trace_detail(self) -> dict[str, Any]:
         return {"changes": [c.as_dict() for c in self.changes], "left_alone": self.left_alone,
@@ -551,10 +579,17 @@ def plan_apply(asked: str = "", run: int = 0) -> ApplyPlan:
         chosen = store.get(run) if run else store.latest(states=("done",))
     if chosen is None or chosen.state != "done":
         raise PlanError("no coding agent's finished work is waiting to be applied")
+    from vesper.core.code_acceptance import require_passed
+
+    try:
+        require_passed(chosen)
+    except ValueError as error:
+        raise PlanError(str(error)) from None
     repo, copy = Path(chosen.repo), Path(chosen.copy)
     if not copy.is_dir():
         raise PlanError(f"the agent's copy is gone ({copy}); its changes cannot be read")
     plan = ApplyPlan(chosen.id, repo)
+    plan.acceptance_bindings = dict(chosen.validation["bindings"])
     resolved: dict[Path, Path] = {}
     made: set[Path] = set()
     for entry in chosen.files:
@@ -607,6 +642,7 @@ def plan_apply(asked: str = "", run: int = 0) -> ApplyPlan:
         plan.changes.append(FileChange("edit", target, content, before, note))
     if not plan.changes:
         raise PlanError("the agent's work changes nothing that can be applied here")
+    require_passed(chosen)
     return plan
 
 
@@ -620,8 +656,17 @@ class ApplyAction:
         return plan_apply(**params)
 
     def apply(self, plan: ApplyPlan, *, journal: Any, trace_id: str) -> dict[str, Any]:
+        from vesper.core.code_acceptance import require_passed
         from vesper.memory import agentruns
         from vesper.safety.undo import UndoError
+
+        with agentruns.AgentStore(key=agentruns.store_key()) as runs:
+            chosen = runs.get(plan.run_id)
+        if chosen is None or chosen.state != "done":
+            raise PlanError("the coding handoff is no longer waiting for application")
+        require_passed(chosen)
+        if chosen.validation["bindings"] != plan.acceptance_bindings:
+            raise PlanError("the acceptance contract changed after review; review a fresh plan")
 
         applied, skipped = [], []
         for change in plan.changes:

@@ -1,0 +1,101 @@
+# W11: documents/reproducible-experiments.md; conservative latency estimates pending acceptance measurement.
+id: code.validate_agent_changes
+version: 1.0.0
+status: ACTIVE
+class: TOOL
+intent:
+  description: Validate the exact coding-agent patch with owner tests in the offline
+    container
+  needs: &id001
+  - run
+  examples:
+  - validate agent changes 2
+  - validate agent changes 2 using "C:/runs/acceptance.json"
+  - please validate agent changes 2
+  - can you validate agent changes 2
+  triggers:
+  - regex: (?i)^validate agent changes\b
+    when: experiment_validate_agent_changes_in_request
+  anti_examples:
+  - explain reproducibility
+  - start training automatically without asking
+input_schema:
+  type: object
+  required: *id001
+  properties:
+    run:
+      type: integer
+      source: experiment_in_request
+    acceptance:
+      type: string
+      default: ''
+      source: experiment_in_request
+output_schema:
+  type: object
+  required:
+  - summary
+  - state
+  properties:
+    summary:
+      type: string
+      display: paragraph
+    state:
+      type: string
+    bindings:
+      type: object
+      display: hidden
+    agent_run_id:
+      type: integer
+      display: hidden
+    counts:
+      type: object
+      display: hidden
+    backend:
+      type: string
+      display: hidden
+    isolation:
+      type: string
+      display: hidden
+    enforced:
+      type: object
+      display: hidden
+    sandbox_run_id:
+      type: string
+      display: hidden
+    reason:
+      type: string
+      display: hidden
+    agent_sources:
+      type: array
+      display: hidden
+    source_trace_id:
+      type: string
+      display: hidden
+    _sensitivity:
+      type: string
+      const: HIGH
+      display: hidden
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+max_sensitivity: HIGH
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 100
+  latency_ms_p95: 500
+  runs_local: true
+verifier:
+- output_matches_schema
+- agent_acceptance_holds
+goal_checks:
+- coding_acceptance_passed
+smoke_test:
+  skip: Requires owner-selected immutable inputs or an existing run; scratch acceptance
+    trials cover it without owner data or compute.
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.experiments:validate_code
+  sandbox: false
+  timeout_s: 330

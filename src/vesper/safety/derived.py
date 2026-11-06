@@ -46,6 +46,12 @@ def stores() -> list[DerivedStore]:
             by_ids=_remove_tasks,
         ),
         DerivedStore("Kaggle runs it started", _kaggle_path, _remove_kaggle_runs),
+        DerivedStore(
+            "experiment records and evidence",
+            _experiments_path,
+            _remove_nothing,
+            by_ids=_remove_experiments,
+        ),
         DerivedStore("coding work it handed over", _agents_path, _remove_agent_runs),
         DerivedStore("research topics it followed", _research_path, _remove_research_follows),
         DerivedStore("CI runs it watched", _ciwatch_path, _remove_ci_watches),
@@ -69,6 +75,21 @@ def stores() -> list[DerivedStore]:
 
 def _remove_nothing(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:
     return 0
+
+
+def _experiments_path():
+    from vesper.memory.experiments import default_path
+
+    return default_path()
+
+
+def _remove_experiments(path, trace_ids, key, trash=None):
+    from vesper.memory.experiments import ExperimentStore
+
+    if not path.is_file():
+        return 0
+    with ExperimentStore(path, key=_key_for(path, key)) as store:
+        return store.forget(trace_ids)
 
 
 def _attention_path() -> Path:
