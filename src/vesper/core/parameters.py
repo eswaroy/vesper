@@ -182,6 +182,11 @@ def named_in_request(
     focus = (context or {}).get("draft_in_focus")
     prop = spec.input_schema.get("properties", {}).get(name, {})
     source = prop.get("source") or _infer_source(prop)
+    if source == "experiment_in_request":
+        from vesper.core.experimentwords import parse
+
+        found = parse(text)
+        return found is not None and found[0] == spec.id and name in found[1]
     if source == "communication_in_request":
         from vesper.core.communicationwords import parse
 
@@ -314,6 +319,13 @@ def _value_for(
 ) -> tuple[Any, str, str]:  # fmt: skip
     if source == "request_text":
         return text, f"{name}: the request itself", ""
+
+    if source == "experiment_in_request":
+        from vesper.core.experimentwords import parse
+
+        found = parse(text)
+        value = found[1].get(name) if found else None
+        return value, (f"{name}: explicitly selected" if value is not None else ""), ""
 
     if source == "communication_in_request":
         from vesper.core.communicationwords import parse
@@ -1615,6 +1627,11 @@ COMMITMENT_GATES = {
 def found_by(source: str, text: str) -> bool:
     """Whether the reader ``source`` finds what it reads in the words: a trigger's ``when``
     (``capabilities.spec.TRIGGER_GATES``)."""
+    from vesper.core.experimentwords import GATES, parse
+
+    if source in GATES:
+        found = parse(courteous(text))
+        return found is not None and found[0] == GATES[source]
     if source == "app_opened_in_request":
         return _app_opened(courteous(text)) is not None
     if source == "brief_asked_in_request":  # W10: core/briefwords reads a brief

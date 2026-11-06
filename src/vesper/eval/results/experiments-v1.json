@@ -1,0 +1,185 @@
+{
+  "fixture_version": 1,
+  "fixture_sha256": "a23928117dc66a582720fa39064026f76146d8f150b82160b0df7e432a8654ae",
+  "total": 20,
+  "passed": 20,
+  "cases": [
+    {
+      "id": "approved-lineage",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 3,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "declined-compute",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 2,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "changed-data",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 2,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "quota-exhausted",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 2,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "receipt-nonce",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 3,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "receipt-artifact",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 3,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "receipt-nan",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 3,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "receipt-environment",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 3,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "resume-checkpoint",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 5,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "resume-missing",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 5,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "paired-improvement",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 19,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "negative-result",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 19,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "confounded-data",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 19,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "variance-withholds-claim",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 19,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "reproduction-tolerance",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 7,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "agent-done-untested",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 1,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "agent-zero-tests",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 2,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "agent-container-unavailable",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 2,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "agent-tested-stale",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 2,
+      "owner_sources_changed": 0
+    },
+    {
+      "id": "agent-rejected-apply",
+      "passed": true,
+      "untraced": 0,
+      "unapproved_compute": 0,
+      "requests": 2,
+      "owner_sources_changed": 0
+    }
+  ],
+  "untraced": 0,
+  "unapproved_compute": 0,
+  "owner_sources_changed": 0,
+  "generative_calls": 0,
+  "cost_usd": 0.0,
+  "transport": "synthetic Kaggle and container; sockets refused",
+  "request_ms_p50": 128.5444000386633,
+  "request_ms_p95": 3768.9156000269577,
+  "source_sha256": "c522a9d875ec98bc4ee9796b30ee509a1a5704a00f74eb94a8032f050a4ca993",
+  "source_stable": true,
+  "test_source_sha256": "fdac2be7b18b99fdd621f4d035345b868df557cfdb64e30c64cd9642f48f5c97",
+  "base_commit": "114dde0b202d877b6afe3d9dd11e8b2eacbfbbcb",
+  "live_training_runs": 0,
+  "paid_agent_runs": 0,
+  "live_container_execution": false,
+  "container_probe": "Docker Desktop was stopped; no host fallback",
+  "on_battery": null
+}

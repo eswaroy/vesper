@@ -181,7 +181,11 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     # 2026-10-24: the trusted sources (core/sources.py), looked up by name or answering facts
     (("reference.",), "looking facts up in trusted sources (Wikipedia, NIST, PubChem and more)"),
     (("browser.",), "your web browser (opening a page asks first; summaries stay here)"),
-    (("kaggle.",), "training runs on Kaggle (starting one asks first)"),
+    (
+        ("kaggle.", "experiments."),
+        "training runs, reproducible experiments and bounded "
+        "comparisons (starting compute asks first)",
+    ),  # fmt: skip
     (("mcp.",), "the MCP servers you register (a call always asks first)"),
     (("evals.",), "how your own LLM apps' evals went (run them with vesper evals)"),
     (("data.",), "your dataset files: inspect, split and convert them"),

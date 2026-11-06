@@ -1,0 +1,79 @@
+id: experiments.recipe
+version: 1.0.0
+status: ACTIVE
+class: COMPOSITE
+intent:
+  description: Create a pinned reproduction recipe without running compute
+  needs: &id001
+  - experiment_id
+  examples:
+  - reproduce experiment 4
+  - please reproduce experiment 4
+  - can you reproduce experiment 4
+  triggers:
+  - regex: (?i)^reproduce experiment\b
+    when: experiment_recipe_in_request
+  anti_examples:
+  - explain reproducibility
+  - start training automatically without asking
+input_schema:
+  type: object
+  required: *id001
+  properties:
+    experiment_id:
+      type: integer
+      source: experiment_in_request
+output_schema:
+  type: object
+  required:
+  - summary
+  - experiment_id
+  properties:
+    summary:
+      type: string
+      display: paragraph
+    experiment_id:
+      type: integer
+    artifact:
+      type: file
+      display: hidden
+    _sensitivity:
+      type: string
+      const: HIGH
+      display: hidden
+    experiment_sources:
+      type: array
+      display: hidden
+side_effects: FILESYSTEM_WRITE
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+max_sensitivity: HIGH
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 100
+  latency_ms_p95: 500
+  runs_local: true
+verifier:
+- output_matches_schema
+- experiment_recipe_holds
+smoke_test:
+  skip: Requires owner-selected immutable inputs or an existing run; scratch acceptance
+    trials cover it without owner data or compute.
+steps:
+- id: read
+  capability: experiments.recipe_packet
+  params:
+    experiment_id: $experiment_id
+  produces:
+  - recipe
+  - experiment_sources
+- id: write
+  capability: experiments.write_recipe
+  params:
+    recipe: $recipe
+  produces:
+  - artifact
+  - summary
+  - _sensitivity

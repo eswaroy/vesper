@@ -1,0 +1,62 @@
+id: experiments.recipe_packet
+version: 1.0.0
+status: ACTIVE
+class: TOOL
+intent:
+  description: Read the immutable packet for a pinned reproduction recipe
+  step_only: true
+  examples:
+  - read pinned experiment recipe inputs
+  - gather experiment reproduction pins
+  - read the approved run provenance
+input_schema:
+  type: object
+  required:
+  - experiment_id
+  properties:
+    experiment_id:
+      type: integer
+      source: experiment_in_request
+output_schema:
+  type: object
+  required:
+  - summary
+  - experiment_id
+  properties:
+    summary:
+      type: string
+      display: paragraph
+    experiment_id:
+      type: integer
+    _sensitivity:
+      type: string
+      const: HIGH
+      display: hidden
+    experiment_sources:
+      type: array
+      display: hidden
+    recipe:
+      type: object
+      display: hidden
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+max_sensitivity: HIGH
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 100
+  latency_ms_p95: 500
+  runs_local: true
+verifier:
+- output_matches_schema
+- experiment_recipe_packet_holds
+smoke_test:
+  skip: Requires owner-selected immutable inputs or an existing run; scratch acceptance
+    trials cover it without owner data or compute.
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.experiments:recipe_packet
+  sandbox: false
+  timeout_s: 120

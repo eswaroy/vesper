@@ -5,7 +5,7 @@
 # with pyarrow. Read on this machine; nothing leaves it and no model reads the rows. Handler:
 # capabilities/tools/datasets.py.
 id: data.inspect
-version: 1.2.0  # 1.1.0 (2026-10-25): a full path in a deep folder still triggers; 1.2.0 (W09):
+version: 1.2.1  # W11: an agent acceptance contract is not a dataset profile.
   # an aggregation of a column is xlsx.analyze's
 class: TOOL
 status: ACTIVE
@@ -26,13 +26,14 @@ intent:
     - what is a jsonl file
     - open D:\data\train.csv in excel
   anti_triggers:
+    - regex: '(?i)^\s*(?:please\s+)?validate\s+agent\s+changes\b'
     # 1.2.0 (W09): a column's total, average, median, minimum or maximum, or one per group
     - regex: '(?i)(?<!sheet\s)(?<!tab\s)(?<!called\s)(?<!named\s)\b(?:totals?(?!\s+(?:number|count)\s+of)|sum|average|mean|median|minimum|maximum|highest|lowest|grouped\s+by|per\s+(?!cent\b)[a-z]+)\b(?!\s+(?:sheet|tab)\b)'
   triggers:
     # a verb that inspects and a dataset file ("profile the dataset ... .csv" was at 0.758)
     # 1.1.0 (2026-10-25): the span before the extension may be as long as a Windows path, with a
     # dot only inside a name, never a sentence's end (a deep folder had stopped it at 60 characters)
-    - regex: '(?i)^\s*(?:please\s+)?(?:inspect|profile|describe|summari[sz]e|analy[sz]e|examine|explore|validate|audit)\b(?:[^.\n]|\.(?=[^\s.])){0,300}?\.(?:csv|tsv|jsonl|ndjson|json|parquet)\b'
+    - regex: '(?i)^\s*(?:please\s+)?(?!validate\s+agent\s+changes\b)(?:inspect|profile|describe|summari[sz]e|analy[sz]e|examine|explore|validate|audit)\b(?:[^.\n]|\.(?=[^\s.])){0,300}?\.(?:csv|tsv|jsonl|ndjson|json|parquet)\b'
     # a question about a dataset file's rows, columns, duplicates, tokens or personal data, the
     # file either side ("what fields does reviews.json have" went to a model at 0.724)
     - regex: '(?i)^(?=.*\.(?:csv|tsv|jsonl|ndjson|json|parquet)\b)(?=.*\b(?:how\s+many\s+(?:rows|records|examples|samples|lines|tokens|columns|fields|duplicates)|(?:what|which)\s+(?:columns|fields)\s+(?:does|do|did|are|is|were|in|has)|what\s+are\s+(?:the\s+)?(?:columns|fields)|(?:any|are\s+there|has|have)\s+(?:any\s+)?(?:duplicates|duplicate\s+rows|personal\s+data|pii|emails?|phone\s+numbers)|token\s+count|count\s+(?:the\s+)?tokens)\b)'
