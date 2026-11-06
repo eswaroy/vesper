@@ -23,6 +23,7 @@ from typing import Any
 # What each needs source reads, as the person would supply it. Every source in
 # capabilities/spec.NEEDS_SOURCES has a line (tests/test_missing.py holds them together).
 HINTS: dict[str, str] = {
+    "experiment_in_request": "an explicit experiment command with ids or a quoted manifest path",
     "repo_id_in_request": "its exact owner and name, like pallets/flask",
     "url_in_request": "the full web address, starting with https://",
     "paper_in_request": "the paper's arXiv number (like 1706.03762) or its PDF's address",
@@ -206,6 +207,7 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         r"|dictionar(?:y|ies)|medline\s?plus|world\s?bank|reference\s+sources?)\b",  # fmt: skip
         "browser": r"\b(?:browsers?|chrome|firefox|web\s*pages?|websites?|youtube)\b",
         "kaggle": r"\b(?:kaggle|training\s+runs?|gpu\s+(?:quota|time|hours))\b",
+        "experiments": r"\bexperiments?\b",  # W11: ask for the explicit id or manifest
         "code": r"\b(?:coding\s+agents?|claude\s+code|codex)\b",
         "mcp": r"\bmcp\b",  # an MCP server's tool (2026-10-17): the word itself, nothing looser
         # the owner's evals (2026-10-17): the field's word, never "evaluation" alone
