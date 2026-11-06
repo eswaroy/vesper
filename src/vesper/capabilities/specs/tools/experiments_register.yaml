@@ -1,0 +1,72 @@
+# W11: documents/reproducible-experiments.md; conservative latency estimates pending acceptance measurement.
+id: experiments.register
+version: 1.0.0
+status: ACTIVE
+class: TOOL
+intent:
+  description: Record immutable experiment inputs without submitting compute
+  needs: &id001
+  - source_path
+  examples:
+  - register experiment "C:/runs/run.json"
+  - please register experiment "C:/runs/run.json"
+  - can you register experiment "C:/runs/run.json"
+  triggers:
+  - regex: (?i)^register experiment\b
+    when: experiment_register_in_request
+  anti_examples:
+  - explain reproducibility
+  - start training automatically without asking
+input_schema:
+  type: object
+  required: *id001
+  properties:
+    source_path:
+      type: string
+      source: experiment_in_request
+output_schema:
+  type: object
+  required:
+  - summary
+  - experiment_id
+  properties:
+    summary:
+      type: string
+      display: paragraph
+    experiment_id:
+      type: integer
+    identity:
+      type: string
+      display: hidden
+    state:
+      type: string
+      display: hidden
+    _sensitivity:
+      type: string
+      const: HIGH
+      display: hidden
+    experiment_sources:
+      type: array
+      display: hidden
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+requires_secrets: []
+max_sensitivity: HIGH
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 100
+  latency_ms_p95: 500
+  runs_local: true
+verifier:
+- output_matches_schema
+- experiment_record_holds
+smoke_test:
+  skip: Requires owner-selected immutable inputs or an existing run; scratch acceptance
+    trials cover it without owner data or compute.
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.experiments:register
+  sandbox: false
+  timeout_s: 120

@@ -1076,7 +1076,7 @@ no package below is claimed implemented as part of this roadmap.
   ladder; golden v70 812/851, zero wrong; 0 of 472 replayed decisions move. **6,981 passed, 5
   opt-in skips, 0 failed.** Contract, live numbers and limits in
   [research-briefs.md](research-briefs.md).
-- [ ] W11: reproducible experiments and validated coding delegation.
+- [x] W11: reproducible experiments and validated coding delegation ([implementation and evidence](reproducible-experiments.md); live field limits recorded).
 - [ ] W12: correctable multilingual voice and latency work.
 - [ ] W13: phone capture, notifications and continuity.
 - [ ] W14: meeting preparation, capture and cited proposals.

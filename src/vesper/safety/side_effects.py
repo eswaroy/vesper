@@ -538,7 +538,9 @@ _ACT_VERBS = (
     r"|fetch|scrape|crawl|revert|restore|roll ?back|undo|reset|stop|set|change|edit|update"
     r"|append|modify|insert"
 )
-_ACT_LEAD = re.compile(rf"^(?:{_ACT_VERBS})\b", re.IGNORECASE)
+# W11: numeric experiment ids refer to stored evidence, not text a model can invent.
+# Keep malformed/duplicate-id requests as instructions; advice still matches questions/text.
+_ACT_LEAD = re.compile(rf"^(?:{_ACT_VERBS}|compare\s+experiments?\s+(?=[0-9]))\b", re.IGNORECASE)
 _CLAUSE = re.compile(
     rf"(?:,|;|\band\b|\bthen\b|\balso\b|\bafter that\b)\s+"
     rf"(?=(?:then |also |please |just )*(?:{_ACT_VERBS})\b)"
