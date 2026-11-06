@@ -3,7 +3,7 @@
 # summary and where its patch is, from vesper's own registry. Handler:
 # capabilities/tools/codeagent.py.
 id: code.agent_result
-version: 1.0.0
+version: 1.1.0  # W11: distinguish agent completion from acceptance
 class: TOOL
 status: ACTIVE
 
@@ -42,12 +42,17 @@ output_schema:
     patch: {type: string}
     cost_usd: {type: number}
     said: {type: string, display: hidden}
+    acceptance: {type: string}
+    validation: {type: object, display: hidden}
+    agent_sources: {type: array, display: hidden}
+    _sensitivity: {type: string, const: HIGH, display: hidden}
 
 side_effects: FILESYSTEM_READ  # reads vesper's own registry only
 reversible: true
 confirmation: AUTO
 requires_network: false
 requires_secrets: []
+max_sensitivity: HIGH  # private repository paths and validation provenance stay local
 
 # Measured 2026-10-17 on AC (documents/engineer-features.md 3.4): 30 reads of a scratch registry,
 # p50 1.9 ms, p95 2.1 ms.

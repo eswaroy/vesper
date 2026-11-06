@@ -8,7 +8,7 @@
 # touched (code.apply_agent_changes takes them, journalled). Nothing it wrote is run.
 # Handler: capabilities/actions/codeagent.py.
 id: code.delegate
-version: 1.1.0  # 1.1.0 (2026-10-17): "use claude code to ..."
+version: 1.2.0  # W11: optional owner acceptance contract, isolated validation required for apply
 class: ACTION
 status: ACTIVE
 
@@ -52,6 +52,9 @@ input_schema:
     asked:
       type: string
       default: ""
+    acceptance:
+      type: string
+      default: ""
 
 output_schema:
   type: object
@@ -65,8 +68,10 @@ output_schema:
     patch: {type: string}
     cost_usd: {type: number}
     turns: {type: integer, display: hidden}
+    acceptance: {type: string}
 
 preconditions: []  # the plan checks the folder, the repository, Claude Code and the task
+goal_checks: [coding_acceptance_passed]
 
 side_effects: FILESYSTEM_WRITE  # a copy in vesper's own folder; the owner's repository is untouched
 reversible: true  # nothing of the owner's changes; the copy is vesper's
