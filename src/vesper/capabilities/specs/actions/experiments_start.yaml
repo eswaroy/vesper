@@ -1,0 +1,80 @@
+# W11: documents/reproducible-experiments.md; conservative latency estimates pending acceptance measurement.
+id: experiments.start
+version: 1.0.0
+status: ACTIVE
+class: ACTION
+intent:
+  description: Start one approved pinned experiment on Kaggle with a hard worker budget
+  needs: &id001
+  - experiment_id
+  examples:
+  - start experiment 4
+  - please start experiment 4
+  - can you start experiment 4
+  triggers:
+  - regex: (?i)^start experiment\b
+    when: experiment_start_in_request
+  anti_examples:
+  - explain reproducibility
+  - start training automatically without asking
+input_schema:
+  type: object
+  required: *id001
+  properties:
+    experiment_id:
+      type: integer
+      source: experiment_in_request
+output_schema:
+  type: object
+  required:
+  - experiment_id
+  - started
+  - skipped
+  properties:
+    summary:
+      type: string
+      display: paragraph
+    experiment_id:
+      type: integer
+    _sensitivity:
+      type: string
+      const: HIGH
+      display: hidden
+    experiment_sources:
+      type: array
+      display: hidden
+    started:
+      type: array
+      display: opened
+    skipped:
+      type: array
+      display: skipped
+    planned:
+      type: integer
+side_effects: FILESYSTEM_WRITE
+reversible: false
+confirmation: CONFIRM
+requires_network: true
+requires_secrets:
+- kaggle_username
+- kaggle_key
+max_sensitivity: HIGH
+egress: vesper.capabilities.actions.experiments:egress
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 100
+  latency_ms_p95: 500
+  runs_local: true
+verifier:
+- output_matches_schema
+- every_planned_change_applied
+- kaggle_run_started
+- experiment_record_holds
+smoke_test:
+  skip: Requires owner-selected immutable inputs or an existing run; scratch acceptance
+    trials cover it without owner data or compute.
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.experiments:start
+  sandbox: false
+  timeout_s: 120

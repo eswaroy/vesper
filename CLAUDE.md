@@ -5,6 +5,21 @@
 Not a chatbot, not an LLM wrapper, not a model router. Models are one of three execution backends. The system's job is resource allocation, execution, verification, and self-extension.
 
 **Full plan:** `documents/personal-ai-layer-complete-plan.md`
+**W11 checkpoint (2026-11-06, implemented and verified):** from merged W10 `114dde0`, branch
+`roadmap-w11-experiments`, [PR #84](https://github.com/eswaroy/vesper/pull/84) open for owner review.
+Read `documents/reproducible-experiments.md` and the current section
+of `documents/world-class-assistant-implementation.md`. Experiment intent/submission/observation
+are distinct; a durable claim prevents duplicate compute; receipts and artifact hashes are
+checked; cooperative checkpoint resume requires identical code/data/config/seed/environment;
+comparisons require compatible matched repeats. Coding-agent completion is pending acceptance:
+the exact patch must pass owner-selected committed tests in the pinned offline container,
+and every application requires fresh owner confirmation. No host fallback, automatic next
+experiment, promotion or merge. The new store and JSON columns are additive; do not downgrade
+the acceptance guard when rolling back. Evidence: 7,053 tests passed, 5 opt-in skips;
+20/20 synthetic acceptance; golden v71 822/861, zero false dispatches, 23/23 verified
+executions. No live training, paid agent or real container execution was tested; Docker
+Desktop was stopped. W00/W02 owner field gates remain open. The older checkpoints below
+are chronological history.
 **Roadmap checkpoint (2026-11-03):** W04 PRs #74-#77 and W05 PR #78 are merged (`main`
 `dc73a4b`). W06 is built on `roadmap-w06-communications`: local contacts plus optional owner-
 granted read-only Google Contacts, names bound before generation, exact attachment review,

@@ -20,7 +20,7 @@ import json
 import os
 import time
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -66,6 +66,8 @@ class AgentRun:
     started_at: float
     ended_at: float | None
     trace_id: str
+    acceptance: dict[str, Any] = field(default_factory=dict)
+    validation: dict[str, Any] = field(default_factory=dict)
 
     def as_item(self) -> dict[str, Any]:
         return {"id": self.id, "repo": self.repo, "task": self.task, "state": self.state,
@@ -87,6 +89,12 @@ class AgentStore:
                 " cost_usd REAL, started_at REAL NOT NULL, ended_at REAL,"
                 " trace_id TEXT NOT NULL DEFAULT '')"
             )
+            columns = {r["name"] for r in self.conn.execute("PRAGMA table_info(agent_runs)")}
+            for name in ("acceptance", "validation"):
+                if name not in columns:
+                    self.conn.execute(
+                        f"ALTER TABLE agent_runs ADD COLUMN {name} TEXT NOT NULL DEFAULT '{{}}'"
+                    )
 
     def close(self) -> None:
         self.conn.close()
@@ -121,6 +129,20 @@ class AgentStore:
     def mark_applied(self, run_id: int) -> None:
         with db.transaction(self.conn):
             self.conn.execute("UPDATE agent_runs SET state = 'applied' WHERE id = ?", (run_id,))
+
+    def set_acceptance(self, run_id: int, value: dict[str, Any]) -> None:
+        with db.transaction(self.conn):
+            self.conn.execute(
+                "UPDATE agent_runs SET acceptance = ?, validation = '{}' WHERE id = ?",
+                (json.dumps(value, allow_nan=False), run_id),
+            )
+
+    def set_validation(self, run_id: int, value: dict[str, Any]) -> None:
+        with db.transaction(self.conn):
+            self.conn.execute(
+                "UPDATE agent_runs SET validation = ? WHERE id = ?",
+                (json.dumps(value, allow_nan=False), run_id),
+            )
 
     def get(self, run_id: int) -> AgentRun | None:
         row = self.conn.execute("SELECT * FROM agent_runs WHERE id = ?", (run_id,)).fetchone()
@@ -180,7 +202,8 @@ def _run(row: Any) -> AgentRun:
         files = []
     return AgentRun(row["id"], row["repo"], row["base"], row["task"], row["copy"], row["state"],
                     row["summary"], files if isinstance(files, list) else [], row["cost_usd"],
-                    row["started_at"], row["ended_at"], row["trace_id"])  # fmt: skip
+                    row["started_at"], row["ended_at"], row["trace_id"],
+                    json.loads(row["acceptance"]), json.loads(row["validation"]))  # fmt: skip
 
 
 def store_key() -> Any:

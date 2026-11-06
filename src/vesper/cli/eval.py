@@ -29,6 +29,11 @@ def register(subparsers: Any) -> None:
         "for clarification is reported but does not fail the command.",
     )
     parser.add_argument(
+        "--experiments",
+        action="store_true",
+        help="W11 offline experiment and coding acceptance through the request path",
+    )
+    parser.add_argument(
         "--golden",
         type=Path,
         default=None,
@@ -1121,6 +1126,28 @@ def _workflow_usage(args: argparse.Namespace) -> int:
 
 
 def _run(args: argparse.Namespace) -> int:
+    if getattr(args, "experiments", False):
+        from vesper.cli.capabilities import embedder_factory
+        from vesper.core import paths
+        from vesper.eval import experiments, workflows
+
+        before = workflows.source_hash(paths.home() / "src" / "vesper")
+        report = experiments.score(embedder_factory())
+        report.update(
+            source_sha256=before,
+            source_stable=before == workflows.source_hash(paths.home() / "src" / "vesper"),
+        )
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            print(
+                f"W11 acceptance: {report['passed']}/{report['total']}, "
+                f"untraced {report['untraced']}, unapproved compute {report['unapproved_compute']}"
+            )
+            for row in report["cases"]:
+                if not row["passed"]:
+                    print(f"  failed: {row['id']} ({row.get('error', 'check')})")
+        return 0 if report["passed"] == report["total"] and report["source_stable"] else 1
     if getattr(args, "communications", False):
         return _communications(args)
     if getattr(args, "attention", False):
