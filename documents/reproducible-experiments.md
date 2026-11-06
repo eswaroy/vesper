@@ -2,6 +2,7 @@
 
 Started 2026-11-06 from merged W10 (`origin/main` `114dde0`, PR #83).
 Branch `roadmap-w11-experiments`. Status: implemented and verified; owner review remains.
+Review: [PR #84](https://github.com/eswaroy/vesper/pull/84). The owner merges.
 
 ## Contract and implementation order
 

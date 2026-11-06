@@ -27,6 +27,7 @@ equate synthetic transports with a live training result or a real agent's scient
 quality. Docker Desktop was stopped at the availability probe, and the validator refuses host
 fallback. No training, sign-in, activation, paid agent, publication or merge was performed.
 W00/W02 owner field gates remain open. W12 is the next separately requested package.
+W11 is open as [PR #84](https://github.com/eswaroy/vesper/pull/84); the owner merges.
 
 ### Previous checkpoint: W10
 
