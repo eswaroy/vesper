@@ -68,10 +68,12 @@ class RunPlan:
     source: str = ""
     accelerator: str = "gpu"
     params: dict[str, Any] = field(default_factory=dict)
+    experiment: dict[str, Any] = field(default_factory=dict, repr=False)
 
     def as_trace_detail(self) -> dict[str, Any]:
         """For ``plan_json``: where it runs and how big; never the notebook's code."""
-        return {"kaggle": {"ref": f"{self.owner}/{self.slug}", "accelerator": self.accelerator,
+        return {"experiment": self.experiment or None,
+                "kaggle": {"ref": f"{self.owner}/{self.slug}", "accelerator": self.accelerator,
                            "characters": len(self.body.get("text", "")),
                            "kernel_type": self.body.get("kernelType")}}  # fmt: skip
 
@@ -240,7 +242,8 @@ class RunAction:
                     "version": version if isinstance(version, int) else None,
                     "url": str(answer.get("url") or kaggle.page(plan.owner, plan.slug)),
                     "title": plan.title, "source": plan.source, "accelerator": plan.accelerator,
-                    "invalid_sources": invalid}  # fmt: skip
+                    "invalid_sources": invalid,
+                    **({"experiment": plan.experiment} if plan.experiment else {})}  # fmt: skip
 
         try:
             # "create": a new version of the notebook, made and run on Kaggle
@@ -274,13 +277,21 @@ def record_run(after: dict[str, Any], trace_id: str) -> int:
 
     with kaggleruns.RunStore(key=kaggleruns.store_key()) as runs:
         existing = runs.by_trace(trace_id)
-        if existing is not None:
-            return existing.id
-        return runs.add(owner=str(after["owner"]), slug=str(after["slug"]),
+        number = existing.id if existing is not None else runs.add(
+                        owner=str(after["owner"]), slug=str(after["slug"]),
                         version=after.get("version"), title=str(after.get("title") or ""),
                         source=str(after.get("source") or ""),
                         accelerator=str(after.get("accelerator") or ""), url=str(after["url"]),
                         trace_id=trace_id)  # fmt: skip
+    if after.get("experiment"):
+        from vesper.memory.experiments import ExperimentStore, store_key
+
+        info = after["experiment"]
+        with ExperimentStore(key=store_key()) as store:
+            store.submitted(
+                info["id"], nonce=info["nonce"], run_id=number, version=after.get("version")
+            )
+    return number
 
 
 def record_recovered(entry: Any, trace_id: str) -> bool:
@@ -289,10 +300,9 @@ def record_recovered(entry: Any, trace_id: str) -> bool:
     from vesper.memory import kaggleruns
 
     with kaggleruns.RunStore(key=kaggleruns.store_key()) as runs:
-        if runs.by_trace(trace_id) is not None:
-            return False
+        existing = runs.by_trace(trace_id) is not None
     record_run(entry.after_state or {}, trace_id)
-    return True
+    return not existing
 
 
 def run_egress(source: str = "", accelerator: str = "gpu", **_: object) -> list[tuple[str, str]]:
