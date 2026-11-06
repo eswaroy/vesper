@@ -6,7 +6,8 @@ Not a chatbot, not an LLM wrapper, not a model router. Models are one of three e
 
 **Full plan:** `documents/personal-ai-layer-complete-plan.md`
 **W11 checkpoint (2026-11-06, implemented and verified):** from merged W10 `114dde0`, branch
-`roadmap-w11-experiments`. Read `documents/reproducible-experiments.md` and the current section
+`roadmap-w11-experiments`, [PR #84](https://github.com/eswaroy/vesper/pull/84) open for owner review.
+Read `documents/reproducible-experiments.md` and the current section
 of `documents/world-class-assistant-implementation.md`. Experiment intent/submission/observation
 are distinct; a durable claim prevents duplicate compute; receipts and artifact hashes are
 checked; cooperative checkpoint resume requires identical code/data/config/seed/environment;
