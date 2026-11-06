@@ -192,9 +192,55 @@ def test_without_claude_code_installed_it_says_so(repo, monkeypatch, tmp_path):
 
 # ------------------------------------------------------------------ the agent's run
 def run(repo, monkeypatch, agent, task="add a sub function", trace="t1"):
+    from vesper.core import code_acceptance
+    from vesper.safety.sandbox.contract import Enforcement, Isolation, Outcome, SandboxResult
+
+    checks = repo / "checks"
+    if not checks.exists():
+        checks.mkdir()
+        (checks / "test_owner.py").write_text(
+            "from src.app import add\ndef test_add():\n    assert add(2, 3) == 5\n"
+        )
+        git(repo, "add", "checks/test_owner.py")
+        git(repo, "commit", "--quiet", "-m", "owner acceptance")
+    acceptance = repo.parent / "acceptance.json"
+    acceptance.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "allowed_paths": ["*"],
+                "tests": ["checks/test_owner.py"],
+                "min_passed": 1,
+                "timeout_s": 60,
+                "constraints": ["Preserve addition"],
+            }
+        )
+    )
     monkeypatch.setattr(codeagent, "launch", agent)
-    plan = codeagent.delegate.plan(task=task, folder=str(repo))
-    return codeagent.delegate.apply(plan, journal=None, trace_id=trace), plan
+    plan = codeagent.delegate.plan(task=task, folder=str(repo), acceptance=str(acceptance))
+    result = codeagent.delegate.apply(plan, journal=None, trace_id=trace)
+    if result.get("worked"):
+
+        class Container:
+            def run(self, request):
+                return SandboxResult(
+                    request.run_id,
+                    Outcome.OK,
+                    {"exit_code": 0, "passed": 1, "failed": 0, "collected": 1},
+                    None,
+                    None,
+                    "",
+                    "",
+                    0,
+                    1,
+                    "docker",
+                    Isolation.CONTAINER,
+                    Enforcement(True, True, True, True, True),
+                )
+
+        monkeypatch.setattr(code_acceptance, "backend_factory", Container)
+        code_acceptance.validate(result["agent_run_id"], output=repo.parent / f"validation-{trace}")
+    return result, plan
 
 
 def test_the_agent_works_in_vesper_s_copy_with_files_tools_only(repo, claude, monkeypatch):
@@ -330,7 +376,8 @@ def test_what_the_agent_did(repo, claude, monkeypatch):
     found = result_tool.result()
     assert found["state"] == "done" and found["task"] == "add a sub function"
     assert found["said"] == ('Claude Code finished on "add a sub function": 3 file(s) changed, '
-                             "+5 -1 lines.")  # fmt: skip
+                             "+5 -1 lines. Acceptance: passed; agent completion alone "
+                             "does not mean tested.")  # fmt: skip
     assert "src/app.py (modified, +4 -0)" in found["files"]
 
 

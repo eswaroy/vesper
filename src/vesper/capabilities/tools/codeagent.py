@@ -39,8 +39,15 @@ def result(asked: str = "", run: int = 0) -> dict[str, Any]:
     else:
         said += "."
     patch = agentruns.patch_path(chosen.trace_id) if chosen.trace_id else None
+    acceptance = chosen.validation.get("state", "pending")
+    said += f" Acceptance: {acceptance}; agent completion alone does not mean tested."
     return {"run": chosen.id, "task": chosen.task, "state": chosen.state, "repo": chosen.repo,
             "summary": chosen.summary or "(no summary)", "files": listed,
             "patch": str(patch) if patch is not None and patch.is_file() else "",
             "cost_usd": chosen.cost_usd,
+            "acceptance": acceptance,
+            "validation": chosen.validation,
+            "agent_sources": [v for v in (chosen.trace_id,
+                               chosen.validation.get("source_trace_id")) if v],
+            "_sensitivity": "HIGH",
             "said": said}  # fmt: skip
