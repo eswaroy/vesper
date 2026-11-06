@@ -293,6 +293,18 @@ def never_the_owners_kaggle(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_experiments(monkeypatch, tmp_path):
+    from vesper.core import experiments
+    from vesper.memory import experiments as store
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.sensitivity import EgressGate
+
+    monkeypatch.setattr(store, "default_path", lambda: tmp_path / "experiments.sqlite")
+    monkeypatch.setattr(store, "store_key", lambda: None)
+    monkeypatch.setattr(experiments, "gate_factory", lambda: EgressGate(Redactor()))
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_research(monkeypatch, tmp_path):
     """The topics the owner follows and what the radar showed them (data/research/) are theirs:
     a test's store is scratch, and no test reaches arXiv, Hugging Face or GitHub (a test sets
