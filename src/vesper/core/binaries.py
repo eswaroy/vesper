@@ -103,6 +103,14 @@ def _docker() -> Path:
     return root / "Docker" / "Docker" / "resources" / "bin" / "docker.exe"
 
 
+def _powercfg() -> Path:
+    # Windows' own power settings program (W13, `vesper remote stay`): read to say what the lid
+    # does, and changed only by that command, typed by the owner.
+    import os
+
+    return Path(os.environ.get("SYSTEMROOT", "C:/Windows")) / "System32" / "powercfg.exe"
+
+
 def _tailscale() -> Path:
     # Tailscale's own command line, where its installer puts it. A written exception to
     # "project-local", like docker: the owner installs Tailscale to reach the page from their
@@ -129,6 +137,7 @@ KNOWN_BINARIES: dict[str, Callable[[], Path]] = {
     "claude_code": _claude_code,
     "docker": _docker,
     "tailscale": _tailscale,
+    "powercfg": _powercfg,
 }
 
 

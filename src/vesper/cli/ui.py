@@ -55,6 +55,9 @@ def register(subparsers: Any) -> None:
     parser.add_argument("--no-pill", action="store_true",
                         help="no corner pill (it stays over other windows, says what vesper is "
                         "doing and opens a quick box when clicked)")  # fmt: skip
+    parser.add_argument("--background", action="store_true",
+                        help="nothing on screen, for starting at sign-in (vesper remote startup): "
+                        "no browser and no pill; press Enter is not read")  # fmt: skip
     parser.set_defaults(handler=_run)
 
 
@@ -63,10 +66,16 @@ def _run(args: argparse.Namespace) -> int:
     if args.port is not None and not 0 <= args.port <= 65535:
         print("error: --port must be between 0 and 65535", file=sys.stderr)
         return EXIT_FAILED
-    return run_ui(open_browser=not args.no_browser, port=args.port, pill=not args.no_pill)
+    return run_ui(
+        open_browser=not args.no_browser and not args.background,
+        port=args.port,
+        pill=not args.no_pill and not args.background,
+        background=args.background,
+    )
 
 
-def run_ui(*, open_browser: bool = True, port: int | None = None, pill: bool = True) -> int:
+def run_ui(*, open_browser: bool = True, port: int | None = None, pill: bool = True,
+           background: bool = False) -> int:  # fmt: skip
     from vesper.api.access import HOST, Keys
     from vesper.api.events import EventHub
     from vesper.api.runner import SessionThread
@@ -90,36 +99,66 @@ def run_ui(*, open_browser: bool = True, port: int | None = None, pill: bool = T
     runner.ready.wait(LOAD_TIMEOUT_S)
     if runner.error or runner.session is None:
         print(f"error: {runner.error or 'vesper did not load'}", file=sys.stderr)
+        if background:
+            note_background(f"it did not load: {runner.error or 'no session'}")
+        _stop(runner)  # a thread left running would keep a failed start alive, unseen
         return EXIT_FAILED
     keys = Keys()
-    app = App(hub=hub, keys=keys, runner=runner, cwd=Path.cwd(), output=output)
+    # At sign-in Windows starts it in System32, which is nobody's idea of "this folder".
+    folder = Path.home() if background else Path.cwd()
+    app = App(hub=hub, keys=keys, runner=runner, cwd=folder, output=output)
     app.info = runner.call(describe)
     try:
         server = _serve(PageServer, app, port)
     except OSError as error:
         print(f"error: the page could not be served on {HOST}:{port}: {error}", file=sys.stderr)
+        if background:
+            note_background(f"the page could not be served: {error}")
         _stop(runner)
         return EXIT_FAILED
     address = f"http://{HOST}:{server.port}/"
     print(f"vesper ui is ready at {address} (this machine only; loaded in "
           f"{time.perf_counter() - started:.1f} s). Files named without a folder are looked "
           f"for in {app.cwd}.")  # fmt: skip
-    _open(address, keys, open_browser)
-    print("Press Enter here for another window; Ctrl+C stops vesper ui.", flush=True)
+    if background:
+        note_background("")
+    else:
+        _open(address, keys, open_browser)
+        print("Press Enter here for another window; Ctrl+C stops vesper ui.", flush=True)
     again = functools.partial(_open, address, keys, open_browser)  # another page, on its own code
     alarms = _alarms(runner, app, hub)
+    from vesper.core.reachable import StayAwake
+
+    # Reads the owner's switch every 30 s; holds nothing and reads no temperature while it is off.
+    stay = StayAwake(said=lambda title, body: hub.publish(
+        {"type": "notice", "title": title, "body": body})).start()  # fmt: skip
+    app.stay = stay
     try:
-        if not (pill and _run_pill(app, again)):
+        if background:
+            app.stopping.wait()  # until Windows ends the process: nothing here reads a console
+        elif not (pill and _run_pill(app, again)):
             _wait_for_enter(again)
     except KeyboardInterrupt:
         pass
     finally:
+        stay.stop()
         server.stop()
         for alarm in alarms:
             alarm.stop()
         _stop(runner)
         print("vesper ui stopped.")
     return 0
+
+
+def note_background(why: str) -> None:
+    """With no console, a failed start would be seen by nobody (found 2026-11-07: pythonw has no
+    stderr). One line beside the remote settings, said by ``vesper remote stay``; "" is a clean
+    start. Why it failed, never a request's words: nothing has been asked yet."""
+    from vesper.api.remote import default_dir
+
+    folder = default_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "background.txt").write_text(why[:300], encoding="utf-8", newline="\n")
 
 
 def _alarms(runner: Any, app: Any, hub: Any) -> list[Any]:
