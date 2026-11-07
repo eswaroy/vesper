@@ -425,15 +425,15 @@ def hf_model_info(model: str, client=None, resolve=None) -> dict[str, Any]:
     return {
         "id": name,
         "url": f"https://huggingface.co/{name}",
-        "task": data.get("pipeline_tag"),
-        "library": data.get("library_name"),
-        "license": licence,
+        "task": data.get("pipeline_tag") or "",  # a Hub record may hold none of these (W12: the
+        "library": data.get("library_name") or "",  # check failed on null, a real model refused)
+        "license": licence or "",
         "licence_class": kind,
         "licence_note": note,
         "downloads": int(data.get("downloads") or 0),
         "likes": int(data.get("likes") or 0),
         "updated": (data.get("lastModified") or "")[:10],
-        "revision": data.get("sha"),
+        "revision": data.get("sha") or "",
         "gated": bool(data.get("gated")),
         "weight_formats": formats,
         "safetensors": "safetensors" in formats,
