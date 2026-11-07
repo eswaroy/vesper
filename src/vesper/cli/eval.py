@@ -76,6 +76,14 @@ def register(subparsers: Any) -> None:
         "columns, never words). Combine only with --json",
     )
     parser.add_argument(
+        "--voice",
+        action="store_true",
+        help="run W12's acceptance set: corrections, Telugu and the gate's rules through the real "
+        "conversation and request path, in a temporary folder with the network refused; exits 3 "
+        "if any case fails. Words only: `vesper voice bench --languages` measures sound. Combine "
+        "only with --json",
+    )
+    parser.add_argument(
         "--attacks",
         action="store_true",
         help="run W02's attack suite: injected instructions, a compromised model doing what "
@@ -1035,6 +1043,31 @@ def _workflow_prerequisites(args: argparse.Namespace) -> int:
     return 0
 
 
+def _voice_acceptance(args: argparse.Namespace) -> int:
+    """W12's acceptance set (eval/voice_acceptance.py): synthetic words, no sound, no real model."""
+    allowed = {"command", "handler", "voice", "json", "embedder"}
+    conflicts = [name for name, value in vars(args).items() if name not in allowed and value]
+    if args.embedder != "bge-small":
+        conflicts.append("embedder")
+    if conflicts:
+        flags = ", ".join("--" + name.replace("_", "-") for name in sorted(conflicts))
+        print(f"error: --voice cannot be combined with {flags}", file=sys.stderr)
+        return 1
+
+    from vesper.capabilities.registry import Registry
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.eval import voice_acceptance
+
+    embedder = embedder_factory()
+    registry = Registry.load(embedder=embedder)  # no vector cache, no owner health marks
+    with tempfile.TemporaryDirectory(prefix="vesper-voice-") as directory:
+        report = voice_acceptance.run_all(voice_acceptance.load(), registry, embedder,
+                                          Path(directory))  # fmt: skip
+    print(json.dumps(report, indent=2, ensure_ascii=False) if args.json
+          else voice_acceptance.render(report))  # fmt: skip
+    return 0 if report["summary"]["passed"] == report["summary"]["cases"] else 3
+
+
 def _attacks(args: argparse.Namespace) -> int:
     """W02's attack suite (eval/attacks.py): bounded evidence, never a claim it is solved."""
     from datetime import datetime
@@ -1165,6 +1198,8 @@ def _run(args: argparse.Namespace) -> int:
         return _live_planning(args)
     if getattr(args, "attacks", False):
         return _attacks(args)
+    if args.voice:
+        return _voice_acceptance(args)
     if getattr(args, "workflow_usage", False):
         return _workflow_usage(args)
     if getattr(args, "workflow_prerequisites", False):

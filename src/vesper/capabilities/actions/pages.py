@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 
 from vesper.capabilities.actions.filesystem import PlanError
 from vesper.capabilities.actions.ui import UiChange, publishing
-from vesper.core import browserbridge
+from vesper.core import browserbridge, pagewords
 
 connect: Any = None  # tests replace it: (prefer) -> a bridge with ask() and close()
 
@@ -300,6 +300,13 @@ def _plan_tab(bridge: Any, tabs: Any, target: str, params: dict[str, Any]) -> Pa
 
     pages = _web_tabs(tabs)
     want = _fold(target)
+    if want == pagewords.OTHER_TAB:
+        # "The other tab" means one thing only when two are open: the one the person is not on.
+        if len(pages) != 2:
+            raise PlanError(f"{len(pages)} tabs are open; say which one by its name")
+        current = _page_tab(tabs, "")
+        found = [t for t in pages if t.get("tab") != current.get("tab")]
+        return _switch_to(bridge, found[0], params)
     named = sites._BY_NAME.get(want) or []
     found = [t for t in pages
              if want and (re.search(rf"(?:^| ){re.escape(want)}(?: |$)", _fold(t.get("title", "")))
@@ -309,7 +316,10 @@ def _plan_tab(bridge: Any, tabs: Any, target: str, params: dict[str, Any]) -> Pa
     if len(found) > 1:
         titles = ", ".join(f"'{_clip(t.get('title'), 50)}'" for t in found[:3])
         raise PlanError(f"{len(found)} tabs fit '{target}': {titles}; say more of its name")
-    chosen = found[0]
+    return _switch_to(bridge, found[0], params)
+
+
+def _switch_to(bridge: Any, chosen: dict[str, Any], params: dict[str, Any]) -> PagePlan:
     plan = PagePlan(params=params, browser=params["browser"], tab=int(chosen["tab"]))
     plan.command, plan.args = "activate", {"tab": plan.tab}
     plan.expect = {"tab": plan.tab}

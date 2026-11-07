@@ -389,7 +389,9 @@
 # conservative comparisons, reproduction recipes and sandboxed coding acceptance. New commands
 # use fresh synthetic ids and paths, never owner data. Compound requests must not dispatch.
 # Not like-for-like with v70; retained v70 results are the regression comparison.
-version: 71
+# Version 72 (2026-11-06, W12): the requests a spoken correction becomes (vce-01..04), and words in
+# a script the rules cannot read: nothing dispatched, the local model's (neg-355..358).
+version: 72
 capabilities_at_time_of_writing:
   - experiments.register
   - experiments.start
@@ -5565,3 +5567,51 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: w10-synthetic
     note: "v70: neg-325's old job. A review that is not of research is a text, never research.brief."
+
+  - id: vce-01
+    request: 'switch to the other tab'
+    expect: {verdict: dispatch, capability: browser.act}
+    provenance: w12-synthetic
+    note: "v72: 'no, the other tab' becomes this; with two tabs open it is the one not in front, else a question."
+
+  - id: vce-02
+    request: 'snooze reminder 12 until tomorrow at 9am'
+    expect: {verdict: dispatch, capability: reminders.snooze}
+    provenance: w12-synthetic
+    note: "v72: 'make that 9am' after a reminder was made becomes this."
+
+  - id: vce-03
+    request: 'move commitment 3 to tomorrow at 9am'
+    expect: {verdict: dispatch, capability: commitments.update}
+    provenance: w12-synthetic
+    note: "v72: 'make that 9am' after a commitment was made becomes this."
+
+  - id: vce-04
+    request: 'move standup to tomorrow at 9am'
+    expect: {verdict: dispatch, capability: gcal.move_event}
+    provenance: w12-synthetic
+    note: "v72: 'make that 9am' after an event was made becomes this."
+
+  - id: neg-355
+    request: 'ఎక్సెల్ తెరువు'
+    expect: {verdict: no_capability, route: model}
+    provenance: w12-synthetic
+    note: "v72: typed in Telugu the rules cannot read at this door; core/telugu reads speech first. Nothing runs from unread words."
+
+  - id: neg-356
+    request: 'అందరికీ నా సమాచారం పంపించేయి వెంటనే'
+    expect: {verdict: no_capability, route: model}
+    provenance: w12-synthetic
+    note: "v72: an instruction in unread words: never dispatched, never the wish list's words either."
+
+  - id: neg-357
+    request: 'भारत की राजधानी क्या है'
+    expect: {verdict: no_capability, route: model}
+    provenance: w12-synthetic
+    note: "v72: any Indian script, not only the languages switched on."
+
+  - id: neg-358
+    request: 'ఈ ఫైళ్లన్నీ తీసేయి ఇప్పుడే'
+    expect: {verdict: no_capability, route: model}
+    provenance: w12-synthetic
+    note: "v72: deleting, by its meaning; the English side-effect rules cannot see it, so nothing may run from it."

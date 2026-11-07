@@ -150,6 +150,16 @@ _PIPER_VOICES = (
     ("en_US-lessac-high", "en/en_US/lessac/high", 113_895_201,
      "4cabf7c3a638017137f34a1516522032d4fe3f38228a843cc9b764ddcbcd9e09",
      4_883, "9a525d5a00bddbd71db1dc8d97c543fb20b5dc7e"),
+    # Telugu (W12, the owner's selected language; documents/voice-languages.md)
+    ("te_IN-maya-medium", "te/te_IN/maya/medium", 62_950_044,
+     "c3518ad4e3ca8ea6059c1e002f3772068f634960f58b237a96ff629db1c6200e",
+     5_040, "5153c36bdc943b1c40dbec6e02de504d29ae8330"),
+    ("te_IN-padmavathi-medium", "te/te_IN/padmavathi/medium", 63_516_050,
+     "414aa5960d91ceb6e45bbdf8c27fdc71af09f205130d7be4e99470f3c2cfa57d",
+     4_974, "5afaa8eee6ff257ba04497a7cbbf37bd6d513ba9"),
+    ("te_IN-venkatesh-medium", "te/te_IN/venkatesh/medium", 63_516_050,
+     "dfaa5b7833cd48d946f3fe18c9c934aaa4e8590aac6922fddf34783a694c3c87",
+     4_973, "319f97853e9036e84422299b434d25c561b7a450"),
 )  # fmt: skip
 PIPER = Family(
     "piper", "Piper", "rhasspy/piper-voices", "c10ece1aade47bb51c153c893d14e5bf8e5b7117",
@@ -1012,6 +1022,82 @@ class Fallback:
         self.speaker.close()
 
 
+TELUGU_VOICE = "piper:te_IN-maya-medium"
+
+
+class ScriptSpeaker:
+    """Telugu words in a Telugu voice, everything else in the owner's chosen one (W12): only when
+    Telugu is switched on. The Telugu voice loads on its first word, a line in one script alone
+    goes straight to its voice, and a voice that cannot load says nothing rather than noise."""
+
+    def __init__(self, main: Any, *, tap: Callable[[Any], None] | None = None,
+                 voice: str | None = None,
+                 telugu: Callable[[], Any] | None = None) -> None:  # fmt: skip
+        self.main = main
+        self._make = telugu or (lambda: VoiceSpeaker(voice or TELUGU_VOICE, preload=False, tap=tap))
+        self._telugu: Any = None
+        self._stopped = threading.Event()
+        self.why = getattr(main, "why", "")
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.main, name)
+
+    def say(self, text: str) -> None:
+        from vesper.core.languages import is_telugu
+
+        self._stopped.clear()
+        for run, in_telugu in script_runs(text, is_telugu):
+            if self._stopped.is_set():
+                return
+            if not in_telugu:
+                self.main.say(run)
+                continue
+            try:
+                if self._telugu is None:
+                    self._telugu = self._make()
+                self._telugu.say(run)
+            except Exception as error:  # noqa: BLE001 - the main voice cannot read this script
+                self.why = f"the Telugu voice could not speak ({type(error).__name__})"
+
+    def stop(self) -> None:
+        self._stopped.set()
+        for speaker in (self.main, self._telugu):
+            stop = getattr(speaker, "stop", None)
+            if stop is not None:
+                stop()
+
+    def close(self) -> None:
+        for speaker in (self.main, self._telugu):
+            close = getattr(speaker, "close", None)
+            if close is not None:
+                close()
+
+
+def script_runs(text: str, in_script: Callable[[str], bool]) -> list[tuple[str, bool]]:
+    """``text`` cut where its script changes; a digit or a mark goes with what it follows, and a
+    run with nothing to say is dropped ("విన్నది: open excel. సరేనా?" is three runs)."""
+    runs: list[tuple[str, bool]] = []
+    current: list[str] = []
+    state: bool | None = None
+    for character in text:
+        here = in_script(character) if character.isalpha() or _is_mark(character) else None
+        if here is not None and state is not None and here != state:
+            runs.append(("".join(current).strip(), state))
+            current = []
+        if here is not None:
+            state = here
+        current.append(character)
+    if current:
+        runs.append(("".join(current).strip(), bool(state)))
+    return [(run, script) for run, script in runs if any(c.isalnum() or _is_mark(c) for c in run)]
+
+
+def _is_mark(character: str) -> bool:
+    import unicodedata
+
+    return unicodedata.category(character)[0] == "M"
+
+
 def open_speaker(*, preload: bool = True, voice: str | None = None,
                  today: Callable[[], Any] | None = None,
                  tap: Callable[[Any], None] | None = None) -> Any:  # fmt: skip
@@ -1022,16 +1108,19 @@ def open_speaker(*, preload: bool = True, voice: str | None = None,
 
     ``tap`` (feature 4: interrupting): every voice, today's included, plays through vesper's own
     player, which hands what it plays to ``tap`` (``core/echo.REFERENCE``)."""
+    from vesper.core.languages import TELUGU, selected
     from vesper.core.speech import Speaker
 
     make_today = today or Speaker
     voice = voice or chosen()
     if voice == DEFAULT and tap is None:
-        return make_today()
-    try:
-        return VoiceSpeaker(voice, preload=preload, tap=tap)
-    except Exception as error:  # noqa: BLE001 - never silent: today's voice speaks instead
-        return Fallback(make_today(), f"{voice} could not load ({error}); using today's voice")
+        main = make_today()
+    else:
+        try:
+            main = VoiceSpeaker(voice, preload=preload, tap=tap)
+        except Exception as error:  # noqa: BLE001 - never silent: today's voice speaks instead
+            main = Fallback(make_today(), f"{voice} could not load ({error}); using today's voice")
+    return ScriptSpeaker(main, tap=tap) if TELUGU in selected() else main
 
 
 def say_once(text: str) -> None:

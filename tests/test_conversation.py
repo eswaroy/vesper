@@ -228,7 +228,8 @@ def test_an_acknowledgement_or_a_correction_is_never_a_rating():
     chat.handle("great")  # an acknowledgement: nothing at all
     chat.handle("that was wrong, the meeting is at five")  # a correction: a task, as before
     assert runner.wait_idle(WAIT)
-    assert rated == [] and steps.ran == [(1, "that was wrong, the meeting is at five")]
+    # W12: the spoken "five" is written as the time readers take it
+    assert rated == [] and steps.ran == [(1, "that was wrong, the meeting is at 5")]
 
 
 def test_a_rating_waits_until_nothing_is_running():
