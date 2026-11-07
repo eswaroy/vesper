@@ -139,3 +139,9 @@ NORMAL.
   sessions yet on the request path.
 - The personal-matters **latency tail** above 50 ms (1 question) is the Phase 0 rules' own
   tail, recorded rather than restructured.
+- **A line mostly in an Indian script is HIGH** (W12, kind `unread_script`): these rules read English,
+  so a Telugu sentence about the owner's health would otherwise rate NORMAL and could leave. It is
+  over-classified on purpose: a Telugu post or web search is refused rather than sent. 0 of the
+  owner's 5,525 requests were in such a script when it landed. `personal.RULES_VERSION` is
+  unchanged: the personal rules themselves were not touched. Record:
+  [voice-languages.md](voice-languages.md), section 5.
