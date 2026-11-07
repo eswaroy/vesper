@@ -47,6 +47,7 @@ sent; a spoken yes never confirms what always asks (IRREVERSIBLE, ALWAYS_CONFIRM
 action is read back and asked about.
 """
 
+import collections
 import contextlib
 import itertools
 import queue
@@ -58,7 +59,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from typing import Any
 
-from vesper.core import feedback
+from vesper.core import corrections, feedback, languages, spokenwords, voiceturns
 from vesper.core.speech import clean_for_speech
 from vesper.core.voice import (
     END_SILENCE_MS,
@@ -100,6 +101,14 @@ SPOT_MAX_MS = 3500  # a phrase this short is checked by speech-to-text for "vesp
 HEAD_MS = 2000
 # Step outcomes after which the task goes on to its next step.
 # recovered (W03): the step's change was made before an interruption, and is in place
+ON_IT = "On it."
+ON_IT_MORE = "On it, alongside the rest."
+ACKNOWLEDGING = frozenset(
+    (ON_IT, ON_IT_MORE, languages.phrase("on_it", "te", ON_IT),
+     languages.phrase("on_it_more", "te", ON_IT_MORE))
+)  # fmt: skip
+CORRECT_WITHIN_S = 120.0  # "make that nine" this long after a task ended still means that task
+MAX_CORRECTIONS = 3  # one step, however many times it is corrected
 GOES_ON = frozenset({"executed", "answered", "queued", "nothing_to_do", "dry_run", "recovered"})
 
 _TRIM = re.compile(r"[^a-z' ]+")
@@ -167,6 +176,7 @@ class SpeechQueue:
         self._speaking = threading.Event()
         self._quiet_since = 0.0
         self.said: list[str] = []
+        self._awaiting: collections.deque[voiceturns.Turn] = collections.deque()
         self._background = background
         self._thread: threading.Thread | None = None
         if background:
@@ -199,8 +209,19 @@ class SpeechQueue:
             or not self._lines.empty()
         )
 
+    def awaits(self, turn: voiceturns.Turn) -> None:
+        """The next line said after an acknowledgement is this turn's first useful audio."""
+        self._awaiting.append(turn)
+
     def _speak(self, line: str, show: bool = True) -> None:
         self._speaking.set()
+        started = time.monotonic()
+        turn = None
+        if self._awaiting:
+            if line in ACKNOWLEDGING:
+                self._awaiting[-1].acknowledged(started)
+            else:
+                turn = self._awaiting.popleft()
         try:
             self.said.append(line)
             speak = self.speaker.say if show else getattr(self.speaker, "speak", self.speaker.say)
@@ -208,6 +229,10 @@ class SpeechQueue:
         finally:
             self._quiet_since = time.monotonic()
             self._speaking.clear()
+            if turn is not None:  # the chosen voice says how long its first sound took
+                last = getattr(self.speaker, "last", None)
+                extra = last.get("first_audio_ms", 0.0) if isinstance(last, dict) else 0.0
+                turn.sounded(started, extra)
 
     def _run(self) -> None:
         while (item := self._lines.get()) is not None:
@@ -243,6 +268,8 @@ class SpeechQueue:
         is not held through all of them once something clears the backlog.
         """
         dropped = 0
+        while self._awaiting:  # what will now never be said: its turn is written as it stands
+            self._awaiting.popleft().flush()
         while True:
             try:
                 item = self._lines.get_nowait()
@@ -370,9 +397,23 @@ class QuestionBox:
     def waiting(self) -> bool:
         return self._pending is not None
 
-    def ask(self, question: str, timeout: float = ANSWER_TIMEOUT_S) -> str | None:
+    @property
+    def asked_by(self) -> int | None:
+        """The thread whose question is waiting: a correction belongs to its task and no other."""
+        slot = self._pending
+        return slot["asker"] if slot is not None else None
+
+    @property
+    def choosing(self) -> bool:
+        """The waiting question offers a list: "make that 2" picks from it, and changes nothing."""
+        slot = self._pending
+        return slot is not None and slot["choice"]
+
+    def ask(self, question: str, timeout: float = ANSWER_TIMEOUT_S, *,
+            choice: bool = False) -> str | None:  # fmt: skip
         with self._one:  # another task's question waits its turn
-            slot: dict[str, Any] = {"answered": threading.Event(), "text": None}
+            slot: dict[str, Any] = {"answered": threading.Event(), "text": None, "choice": choice,
+                                    "asker": threading.get_ident()}  # fmt: skip
             with self._guard:
                 self._pending = slot
             try:
@@ -454,7 +495,7 @@ class ConversationChooser:
     def choose(self, text: str, candidates: Any) -> Any:
         shortlist = list(candidates[:3])
         options = "; ".join(f"{i}, {spoken_id(m.spec.id)}" for i, m in enumerate(shortlist, 1))
-        heard = self.box.ask(f"For '{text}', which one: {options}?")
+        heard = self.box.ask(f"For '{text}', which one: {options}?", choice=True)
         if heard is None or yes_or_no(heard) is False:
             return None
         picked = number(heard, len(shortlist))
@@ -476,6 +517,13 @@ class Task:
     cancelled: bool = False
     # The step's answer was said as it streamed (``SpokenStream``): not said again after it.
     streamed: bool = False
+    language: str = "en"  # the language it was said in (W12)
+    revised: str = ""  # the words a correction made of the step being asked about
+    corrected: int = 0
+    outcome: Any = None  # the last step's: what a later correction can change
+    last_step: str = ""
+    finished_at: float = 0.0
+    turn: voiceturns.Turn | None = None
 
     def __post_init__(self) -> None:
         self.go.set()
@@ -483,6 +531,10 @@ class Task:
     @property
     def finished(self) -> bool:
         return self.state in ("done", "stopped", "cancelled")
+
+    def current(self) -> str:
+        """The words of what is being done or asked about now."""
+        return self.steps[self.index] if self.steps else self.words
 
     def describe(self) -> str:
         if len(self.steps) > 1 and self.state in ("running", "paused"):
@@ -503,6 +555,9 @@ def step_reply(step: str, outcome: Any) -> str:
     if status in ("answered", "needs_input", "ambiguous", "queued", "blocked"):
         return spoken_reply(outcome)
     if status == "declined":
+        if getattr(getattr(outcome, "gate", None), "always", False):
+            # Not a no the person gave: it waits for a typed yes, and they must be told (W12).
+            return f"I did not do '{step}': {spoken_reply(outcome)}"
         return f"Skipped: {step}."
     if status in ("no_capability", "unavailable"):
         return f"I can't do '{step}' yet; it's on the wish list."
@@ -534,6 +589,7 @@ class TaskRunner:
         self._on_change = on_change
         self._on_ready = on_ready
         self._queue: queue.Queue[Task | None] = queue.Queue()
+        self._running_on: dict[int, Task] = {}  # the worker thread each running task is on
         self._ids = itertools.count(1)
         self._lock = threading.Lock()
         self._opening = threading.Lock()
@@ -552,9 +608,9 @@ class TaskRunner:
         return self
 
     # -- the listener's side
-    def submit(self, words: str, *, unsure: bool = False,
-               heard: dict[str, Any] | None = None) -> Task:  # fmt: skip
-        task = Task(next(self._ids), words, unsure, heard)
+    def submit(self, words: str, *, unsure: bool = False, heard: dict[str, Any] | None = None,
+               language: str = "en", turn: voiceturns.Turn | None = None) -> Task:  # fmt: skip
+        task = Task(next(self._ids), words, unsure, heard, language=language, turn=turn)
         with self._lock:
             self.tasks.append(task)
         self._queue.put(task)
@@ -564,6 +620,37 @@ class TaskRunner:
     def active(self) -> list[Task]:
         with self._lock:
             return [t for t in self.tasks if not t.finished]
+
+    def task_on(self, thread: int | None) -> Task | None:
+        with self._lock:
+            return self._running_on.get(thread) if thread is not None else None
+
+    def revise_waiting(self, correct: Callable[[str], Any]) -> tuple[Task | None, Any]:
+        """Correct the one task that has not started its step: queued, or held before a step.
+
+        Atomic with the worker taking it up (``_start``), so a task that began a moment ago is
+        never altered. (None, None) unless there is exactly one active task and it is waiting."""
+        with self._lock:
+            active = [t for t in self.tasks if not t.finished]
+            if len(active) != 1 or active[0].state not in ("queued", "paused"):
+                return None, None
+            task = active[0]
+            fixed = correct(task.current())
+            if fixed.words:
+                if task.steps:
+                    task.steps[task.index] = fixed.words
+                else:
+                    task.words = fixed.words
+                task.corrected += 1
+            return task, fixed
+
+    def last_finished(self, within_s: float) -> Task | None:
+        """The newest task, when it finished this recently and nothing has started since."""
+        with self._lock:
+            if not self.tasks or not self.tasks[-1].finished:
+                return None
+            last = self.tasks[-1]
+        return last if time.monotonic() - last.finished_at <= within_s else None
 
     def pause(self, every: bool = False) -> list[Task]:
         chosen = self._targets(every, ("running", "queued"))
@@ -640,18 +727,30 @@ class TaskRunner:
             self.ready.set()
 
     def _run(self, session: Any, task: Task) -> None:
+        with self._lock:
+            if not task.cancelled:
+                task.state = "running"  # from here on a correction no longer rewrites it
+                self._running_on[threading.get_ident()] = task
         if task.cancelled:
             task.state = "cancelled"
+            task.finished_at = time.monotonic()
             self._changed()
+            if task.turn is not None:
+                task.turn.finish("cancelled")
             return
-        task.state = "running"
         self._changed()
         try:
             unsure = task.unsure and self._ask is not None
-            if unsure and not self._ask(f"I heard: {task.words}. Is that right?"):
-                self._say("Okay, I won't do that.")
-                task.state = "cancelled"
-                return
+            if unsure and not self._ask(languages.phrase(
+                    "read_back", task.language, "I heard: {words}. Is that right?",
+                    words=task.words)):  # fmt: skip
+                if not task.revised:
+                    self._say("Okay, I won't do that.")
+                    task.state = "cancelled"
+                    return
+                task.words, task.revised = task.revised, ""  # still asked at the gate, as ever
+                task.corrected += 1
+                self._say(f"Changing that to: {task.words}.")
             task.steps = list(self._split(session, task.words)) or [task.words]
             if len(task.steps) > 1:
                 self._say(f"{len(task.steps)} steps: " + ", then ".join(task.steps) + ".")
@@ -663,15 +762,17 @@ class TaskRunner:
                     self._changed()
                     self._say(f"Holding before: {step}.")
                     task.go.wait()
-                    task.state = "running"
+                    with self._lock:
+                        task.state = "running"
+                        step = task.steps[index]  # a correction may have changed it while held
                     self._changed()
                 if task.cancelled:
                     task.state = "cancelled"
                     left = len(task.steps) - index
                     self._say(f"Cancelled{f'; {left} step(s) not done' if left else ''}.")
                     return
-                task.streamed = False
-                outcome = self._run_step(session, step, task)
+                outcome = self._step(session, step, index, task)
+                step = task.steps[index]
                 status = getattr(outcome, "status", None)
                 if not (task.streamed and status == "answered"):
                     self._say(step_reply(step, outcome))  # an answer said as it came: said
@@ -688,7 +789,36 @@ class TaskRunner:
             task.note = f"{type(error).__name__}: {error}"
             self._say("Something went wrong with that; the reason is on screen.")
         finally:
+            with self._lock:
+                self._running_on.pop(threading.get_ident(), None)
+            task.finished_at = time.monotonic()
             self._changed()
+            if task.turn is not None:
+                task.turn.corrected = task.corrected
+                task.turn.finish(task.state)
+
+    def _step(self, session: Any, step: str, index: int, task: Task) -> Any:
+        """One step, and again with the corrected words each time the person, asked about it,
+        said what they meant: a new request through its own gate. The "no" that came with the
+        correction ended the last one before it ran; if it ran anyway, nothing is run twice."""
+        while True:
+            task.streamed = False
+            task.revised = ""
+            outcome = self._run_step(session, step, task)
+            task.outcome, task.last_step = outcome, step
+            if task.turn is not None:
+                task.turn.answered()
+            revised = task.revised
+            if not revised or task.corrected >= MAX_CORRECTIONS:
+                return outcome
+            task.revised = ""
+            if getattr(outcome, "status", None) in GOES_ON:
+                self._say("That had already run, so I did not change it.")
+                return outcome
+            task.corrected += 1
+            task.steps[index] = step = revised
+            task.heard = {**(task.heard or {}), "corrected": task.corrected}
+            self._say(f"Changing that to: {step}.")
 
     def _changed(self) -> None:
         if self._on_change is not None:
@@ -954,6 +1084,8 @@ class Conversation:
         self.awake = False
         self.last_heard = 0.0
         self.handled = 0
+        # The wake word alone, then nothing said: the nearest a room can tell of a false wake.
+        self._handled_at_wake: int | None = None
 
     def run(self, should_stop: Callable[[], bool] = lambda: False) -> int:
         """Listen until the frames end or ``should_stop()``; returns the requests handled."""
@@ -972,6 +1104,9 @@ class Conversation:
                               end_silence_ms=self.end_silence_ms)  # fmt: skip
             if audio is None:
                 if self.clock() - self.last_heard >= self.idle_s and not self.box.waiting:
+                    if self._handled_at_wake == self.handled:
+                        voiceturns.event("empty_wake")
+                    self._handled_at_wake = None
                     self.sleep("I'll go quiet. Say hey vesper when you need me.")
                 continue
             heard = self.transcriber.transcribe(audio)
@@ -983,7 +1118,7 @@ class Conversation:
             self.last_heard = self.clock()
             if self.on_heard is not None:
                 self.on_heard(text, heard.confidence)
-            self.handle(text, heard.confidence, cut)
+            self.handle(text, heard.confidence, cut, spoken=heard)
         return self.handled
 
     def _hold(self, audio: Any, heard: Any, words: Callable[[Any], str]) -> tuple[Any, Any, Any]:
@@ -1092,7 +1227,9 @@ class Conversation:
         else:
             heard = self.transcriber.transcribe(audio)  # with the vocabulary: the request's words
             rest = after_wake_word(heard.text)
-            if rest is None:
+            if rest is None and getattr(heard, "language", "en") != "en":
+                rest = ""  # the check's English head cannot read what came after: "Yes?", say it
+            elif rest is None:
                 # The check heard the wake word; the request is what came after it, if anything.
                 rest = checked[0]
         self.wake.reset()
@@ -1101,7 +1238,7 @@ class Conversation:
             audio, heard, cut = self._hold(audio, heard, lambda h: after_wake_word(h.text) or "")
             rest = after_wake_word(heard.text) or rest
         del audio  # held only until transcribed
-        self._woken(rest or "", heard.confidence, cut)
+        self._woken(rest or "", heard.confidence, cut, heard)
 
     def _opens_with_wake_word(self, burst: list[Any]) -> tuple[str | None, Any]:
         """The first ``HEAD_MS`` of a phrase heard without vesper's vocabulary: (what follows the
@@ -1125,6 +1262,7 @@ class Conversation:
             verdict = self.owner.wake(samples)
             if not verdict.accepted:
                 self._refused_voice = True
+                voiceturns.event("voice_refused")
                 if self.on_not_owner is not None:
                     self.on_not_owner(verdict)
                 return None, heard  # another voice said it: not for vesper, dropped here
@@ -1133,6 +1271,7 @@ class Conversation:
 
     def _missed(self, peak: float) -> None:
         """The wake-word model fired and the words did not open with the wake word."""
+        voiceturns.event("wake_miss")
         if self.on_wake_miss is not None:
             self.on_wake_miss(peak)
 
@@ -1141,11 +1280,13 @@ class Conversation:
         drops what it still had to say, and listens for what they say next."""
         self.speech.stop_now()
         self.interruptions += 1
+        voiceturns.event("interrupted")
         self.awake = True
         self.last_heard = self.clock()
         self.show("listening", "")
 
-    def _woken(self, request: str, confidence: float, cut: Any = None) -> None:
+    def _woken(self, request: str, confidence: float, cut: Any = None, spoken: Any = None) -> None:
+        voiceturns.event("wake")
         if not request:
             self.wake_up()
             return
@@ -1154,9 +1295,10 @@ class Conversation:
         self.show("listening", "")
         if self.on_heard is not None:
             self.on_heard(request, confidence)
-        self.handle(request, confidence, cut)
+        self.handle(request, confidence, cut, spoken=spoken)
 
     def wake_up(self) -> None:
+        self._handled_at_wake = self.handled
         self.awake = True
         self.last_heard = self.clock()
         self.show("listening", "")
@@ -1170,10 +1312,17 @@ class Conversation:
         if said:
             self.speech.say(said)
 
-    def handle(self, text: str, confidence: float = 1.0, cut: Any = None) -> None:
+    def handle(self, text: str, confidence: float = 1.0, cut: Any = None, *,
+               spoken: Any = None) -> None:  # fmt: skip
         """One thing the person said while vesper was awake. ``cut`` (``voice.Endpoint``) is
-        how its words were cut from the sound; a task carries it into its trace."""
+        how its words were cut from the sound; a task carries it into its trace. ``spoken``
+        (``speech.Heard``): what the language path made of it, and how long hearing took."""
         self.handled += 1
+        language = getattr(spoken, "language", "en")
+        if not self.box.choosing:
+            correction = corrections.read(text)
+            if correction is not None and self._correct(correction, language):
+                return  # it changed one request, or said why it could not
         if self.box.waiting and self.box.answer(text):
             return  # it answered a task's question
         if acknowledgement(text):
@@ -1215,8 +1364,73 @@ class Conversation:
             if self._owner_verdict is not None:  # the wake that began this: whose voice, numbers
                 heard = {**(heard or {}), "owner": self._owner_verdict.as_detail()}
                 self._owner_verdict = None
-            runner.submit(text, unsure=confidence < READ_BACK_BELOW, heard=heard)
-            self.speech.say("On it, alongside the rest." if busy else "On it.")
+            if language != "en":  # which path heard it, and whether the rules read it: no words
+                heard = {**(heard or {}), "language": language,
+                         "read": getattr(spoken, "read", "")}  # fmt: skip
+            words = spokenwords.normalise(text)
+            # Nothing can run from words the rules could not read, so they are not read back; what
+            # the Telugu rules made of a request always is, in the English it will run as.
+            unread = languages.unread_script(words)
+            unsure = not unread and (confidence < READ_BACK_BELOW or language != "en")
+            turn = voiceturns.Turn(
+                language=language,
+                endpoint_ms=self.end_silence_ms + (self.hold_ms if getattr(cut, "held", 0) else 0),
+                stt_ms=float(getattr(spoken, "elapsed_ms", 0.0) or 0.0),
+            )  # fmt: skip
+            self.speech.awaits(turn)
+            runner.submit(words, unsure=unsure, heard=heard, language=language, turn=turn)
+            self.speech.say(languages.phrase("on_it_more", language, ON_IT_MORE) if busy
+                            else languages.phrase("on_it", language, ON_IT))  # fmt: skip
+
+    def _correct(self, correction: corrections.Correction, language: str) -> bool:
+        """Fit a correction to the one request it can belong to; False when there is none and the
+        words go on as an ordinary request. Never another task: what cannot be tied to one thing
+        changes nothing and is said (W12, the roadmap's "ambiguity cannot alter a different
+        running task")."""
+        runner, say = self.runner, self.speech.say
+        if self.box.waiting:
+            task = runner.task_on(self.box.asked_by)
+            if task is None:
+                return False  # a question from outside a task: its own words answer it
+            fixed = corrections.apply(task.current(), correction)
+            if fixed.words:
+                task.revised = fixed.words
+            else:
+                say(f"I can't change that: {fixed.why}. I won't go ahead with it.")
+            self.box.answer("no")  # this plan ends unrun; the worker asks again with the new words
+            return True
+        if runner.active():
+            task, fixed = runner.revise_waiting(lambda words: corrections.apply(words, correction))
+            if task is None:
+                running = runner.active()
+                say(f"'{running[0].current()}' is already running, so I won't change it. "
+                    "Say cancel to stop it." if len(running) == 1 else
+                    f"{len(running)} tasks are going and I can't tell which you mean, so I changed "
+                    "nothing. Say cancel to stop one.")  # fmt: skip
+            elif fixed.words:
+                say(f"Changed it to: {task.current()}.")
+            else:
+                say(f"I can't change that: {fixed.why}.")
+            return True
+        last = runner.last_finished(CORRECT_WITHIN_S)
+        status = getattr(last.outcome, "status", None) if last is not None else None
+        if last is None or status is None or status == "answered":
+            return False  # nothing it could change: "make it shorter"-like words carry on
+        step = last.last_step or last.words
+        if status in GOES_ON:
+            fixed = corrections.after_done(step, last.outcome, correction)
+            if not fixed.words:
+                say(f"I can't change that by voice: {fixed.why}. "
+                    "If it should not stand, vesper undo takes back what it can.")  # fmt: skip
+                return True
+        else:  # nothing ran: declined, or it asked for more
+            fixed = corrections.apply(step, correction)
+            if not fixed.words:
+                say(f"I can't change that: {fixed.why}.")
+                return True
+        say(f"Okay: {fixed.words}.")
+        runner.submit(fixed.words, heard={"corrected": 1}, language=language)
+        return True
 
     @staticmethod
     def _names(tasks: list[Task]) -> str:

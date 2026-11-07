@@ -5,8 +5,20 @@
 Not a chatbot, not an LLM wrapper, not a model router. Models are one of three execution backends. The system's job is resource allocation, execution, verification, and self-extension.
 
 **Full plan:** `documents/personal-ai-layer-complete-plan.md`
+**W12 checkpoint (2026-11-07, implemented; synthetic evidence only):** from merged W11 `2579a9b`,
+branch `roadmap-w12-voice`, [PR #85](https://github.com/eswaroy/vesper/pull/85) open for owner review; read `documents/voice-languages.md`. English and Telugu (owner's answer),
+Telugu **off until `vesper voice language on te`**. A correction (`core/corrections.py`) binds to the
+one request it can belong to (the asker's thread, or one unstarted task) or changes nothing; it
+confirms nothing, and the new words pass the gate again. Telugu is read by rules (`core/telugu.py`,
+yes exact, no may be fuzzy), read back in English, same gate. **Words mostly in an Indian script are
+HIGH (`sensitivity.unread_script`), never dispatched, and no model answers them**: Qwen wrote fluent,
+wrong Telugu (2 of 8), Whisper's translate invents content, so never use either to read or answer
+Telugu. The wake check (`prompt=False`) stays English alone with no names offered.
+`core/voiceturns.py` keeps numbers only (`vesper voice report`); `vesper voice trial` is the owner's.
+`vesper eval --voice` 32/32; bench 0 wrong yes in every room; competing speech is the weak spot
+(English exact 2 of 20). Golden v72 830/869, 0 wrong; replay 0 of 420 change.
 **W11 checkpoint (2026-11-06, implemented and verified):** from merged W10 `114dde0`, branch
-`roadmap-w11-experiments`, [PR #84](https://github.com/eswaroy/vesper/pull/84) open for owner review.
+`roadmap-w11-experiments`, [PR #84](https://github.com/eswaroy/vesper/pull/84), merged at `2579a9b`.
 Read `documents/reproducible-experiments.md` and the current section
 of `documents/world-class-assistant-implementation.md`. Experiment intent/submission/observation
 are distinct; a durable claim prevents duplicate compute; receipts and artifact hashes are

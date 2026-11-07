@@ -6,6 +6,21 @@ Continuation prompt: [claude-code-roadmap-continuation-prompt.md](claude-code-ro
 
 ## Current checkpoint
 
+**2026-11-07, W12 (implemented; synthetic evidence only):** W11
+[PR #84](https://github.com/eswaroy/vesper/pull/84) is merged at `2579a9b`. Branch
+`roadmap-w12-voice`, open as [PR #85](https://github.com/eswaroy/vesper/pull/85); the owner merges. Read
+[voice-languages.md](voice-languages.md) first. A spoken correction binds
+to the one request it can belong to or changes nothing, and goes back through the gate. English and
+Telugu (the owner's answer), Telugu off until `vesper voice language on te`: rules read it into
+English, read back before anything runs; a word the rules cannot read means a fixed reply, **no model
+and no egress** (the local model wrote fluent, wrong Telugu, 2 of 8 right). Technical vocabulary and
+the owner's names improve hearing; `vesper voice report` measures the whole wait, `vesper voice
+trial` the owner's own voice, keeping numbers only. Evidence and the competing-voice weakness:
+that document's section 7. Interpreter skip and provider order were measured and left unchanged.
+**Nothing was measured on the owner's voice or room**: that gate is theirs, beside W00/W02's.
+
+### Previous checkpoint: W11
+
 **2026-11-06, W11 (implemented and verified):** W10
 [PR #83](https://github.com/eswaroy/vesper/pull/83) is merged at `114dde0`. The active branch is
 `roadmap-w11-experiments`. Read [reproducible-experiments.md](reproducible-experiments.md) before

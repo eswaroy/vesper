@@ -229,7 +229,7 @@ class PhoneTalk:
                 return
             self.app.hub.publish({"type": "heard", "text": text, "from": "phone",
                                   "confidence": round(heard.confidence, 2)})  # fmt: skip
-            self._conversation().handle(text, heard.confidence, cut)
+            self._conversation().handle(text, heard.confidence, cut, spoken=heard)
         except Exception as error:  # noqa: BLE001 - said on the page; the server lives on
             detail = f"{type(error).__name__}: {error}"
         finally:

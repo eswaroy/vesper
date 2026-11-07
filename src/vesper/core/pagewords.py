@@ -66,6 +66,7 @@ _RESULT = re.compile(
     r"|(?:search\s+)?(?:result|link)\s+(?:number\s+|no\.?\s*|#\s*)?(?P<number>\d{1,2}))$",
     re.IGNORECASE,
 )
+OTHER_TAB = "other"  # W12: "no, the other tab"; settled against the tabs that are open
 _TAB = re.compile(
     r"^(?:switch|go|change|move|jump|flip)\s+(?:back\s+|over\s+)?to\s+(?:the\s+|my\s+)?"
     r"(?P<name>.+?)\s+tab$",
@@ -129,7 +130,8 @@ def _step(words: str, *, paged: bool, site: str, browser: str, submit: bool,
     found = _TAB.match(words)
     if found:  # "go to the insert tab" is Word's ribbon: the browser's only when a site is named
         name = _plain(found["name"])
-        return PageStep("tab", target=name, **where) if paged or _site_named(name) else None
+        known = paged or _site_named(name) or name.lower() == OTHER_TAB
+        return PageStep("tab", target=name, **where) if known else None
     found = _BACK.match(words)
     if found and (paged or found["page"]):
         return PageStep(found["way"].lower(), **where)

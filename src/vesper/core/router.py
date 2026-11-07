@@ -59,6 +59,9 @@ RECALL_REASON = "about our conversations: answered from them by rule"
 FOLLOW_UP_REASON = "a follow-up to the answer just given: a model answers, with the conversation"
 
 
+UNREAD_REASON = "words in a script the rules cannot read: said so by a rule, no model"
+
+
 def decide_route(
     resolution: Any, words: Any, text: str | None = None, *, answer_in_focus: bool = False
 ) -> RouteDecision:
@@ -78,6 +81,12 @@ def decide_route(
         return RouteDecision(_CLASS_ROUTES[klass], f"dispatched to {resolution.capability.id}")
     if text is not None and verdict is not Verdict.UNAVAILABLE:
         from vesper.core.past import recall_request
+        from vesper.safety.sensitivity import unread_script
+
+        if unread_script(text):
+            # The mood reader reads English: unread words are never an instruction for the wish
+            # list. The orchestrator answers them by rule; the gate has them at HIGH besides.
+            return RouteDecision(Route.MODEL, UNREAD_REASON)
 
         if recall_request(text):
             # Never a capability's clarification, the wish list, or a model's guess about the
