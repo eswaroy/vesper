@@ -215,6 +215,26 @@ def test_hf_model_info_reports_licence_and_weight_formats(registry):
     ).passed
 
 
+def test_a_record_with_no_task_library_or_licence_still_verifies(registry):
+    """W12: the Hub gives null for these on real models, and the check refused the whole answer."""
+    import json
+
+    record = {
+        "id": "example-org/bare",
+        "sha": None,
+        "pipeline_tag": None,
+        "library_name": None,
+        "cardData": {},
+        "tags": [],
+        "siblings": [{"rfilename": "model.safetensors"}],
+    }
+    site = httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, text=json.dumps(record),
+                                       headers={"content-type": "application/json"})))  # fmt: skip
+    result = hf_model_info(model="example-org/bare", client=site, resolve=public)
+    assert verify(registry.get("hf.model_info"), result, {"model": "example-org/bare"}).passed
+
+
 def test_a_record_for_another_id_fails_its_check(registry):
     site = serve("hf_model.json", "application/json")
     result = run(hf_model_info, site, model="example-org/embed-small")
