@@ -17,6 +17,7 @@ and errors carry kinds and positions, never the matched text.
 """
 
 import re
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import parse_qsl, unquote_plus, urlsplit
@@ -234,6 +235,10 @@ class EgressGate:
             Finding(f"personal:{match.category}", Sensitivity.HIGH, match.start, match.end)
             for match in personal.find(text)
         )
+        if not text.isascii() and holds_unread_script(text):
+            # The rules above read English: words in an Indian script could say anything, so they
+            # are over-classified and stay on this machine (W12, 0 of the owner's 5,525 requests).
+            findings.append(Finding(UNREAD_SCRIPT, Sensitivity.HIGH, 0, len(text)))
         return _result(findings)
 
     def check(self, text: str, *, destination: str, ceiling: Sensitivity) -> SensitivityResult:
@@ -277,6 +282,27 @@ class EgressGate:
 
 
 URL_PARAMETER = "credential:url_parameter"
+UNREAD_SCRIPT = "unread_script"
+_INDIC_FIRST, _INDIC_LAST = 0x0900, 0x0D7F  # Devanagari to Malayalam, Telugu among them
+_UNREAD_SHARE = 0.3  # of the letters: a name in Telugu inside an English sentence is not this
+
+
+def unread_script(text: str) -> bool:
+    """Whether ``text`` is mostly in a script the English rules cannot read (W12)."""
+    if text.isascii():
+        return False
+    letters = indic = 0
+    for character in text:
+        if unicodedata.category(character)[0] in ("L", "M"):
+            letters += 1
+            if _INDIC_FIRST <= ord(character) <= _INDIC_LAST:
+                indic += 1
+    return letters > 0 and indic / letters >= _UNREAD_SHARE
+
+
+def holds_unread_script(text: str) -> bool:
+    """Whether any line is: a paragraph of Telugu pasted under English words still counts."""
+    return any(unread_script(line) for line in text.splitlines())
 
 
 def address_refusal(result: SensitivityResult, which: str = "the address") -> str:

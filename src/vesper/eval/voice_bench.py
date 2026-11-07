@@ -23,10 +23,12 @@ import time
 import wave
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 
+from vesper.core.spokenwords import normalise as written_form
 from vesper.core.voice import FRAME_SAMPLES, WAKE_THRESHOLD
 
 VOICES = ("Microsoft David Desktop", "Microsoft Zira Desktop", "Microsoft Hazel Desktop")
@@ -137,8 +139,11 @@ def bench(golden: Any, registry: Any, embedder: Any, transcriber: Any, wake: Any
             heard.append(result)
             report.transcribe_ms.append(result.elapsed_ms)
             report.real_time.append(result.elapsed_ms / 1000 / max(len(samples) / 16000, 0.1))
-        vectors = embedder.embed([h.text or "-" for h in heard])
-        for entry, said, vector, expected in zip(entries, heard, vectors, typed, strict=True):
+        # W12: the conversation writes spoken forms before a request runs, so the bench does too
+        written = [SimpleNamespace(text=written_form(h.text), confidence=h.confidence)
+                   for h in heard]  # fmt: skip
+        vectors = embedder.embed([h.text or "-" for h in written])
+        for entry, said, vector, expected in zip(entries, written, vectors, typed, strict=True):
             edits, words = word_errors(entry.request, said.text)
             report.edits += edits
             report.words += words

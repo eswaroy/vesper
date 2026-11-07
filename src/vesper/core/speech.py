@@ -71,6 +71,46 @@ PINNED: tuple[Pinned, ...] = (
     Pinned(f"{_STT}/vocabulary.txt", 422_309, "ee695b8d3e3c10d488304e04468efec4ca27554a",
            f"{_HUB}/vocabulary.txt", git_blob=True),
 )  # fmt: skip
+# The multilingual model (W12, documents/voice-languages.md): only for the owner's selected
+# languages, fetched only when one is switched on (``vesper voice language on te``), never part
+# of what the English path checks or loads.
+MULTI_REPO = "Systran/faster-whisper-base"
+MULTI_COMMIT = "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"
+_MULTI_HUB = f"https://huggingface.co/{MULTI_REPO}/resolve/{MULTI_COMMIT}"
+_MULTI = f"stt/faster-whisper-base/{MULTI_COMMIT}"
+MULTILINGUAL: tuple[Pinned, ...] = (
+    Pinned(f"{_MULTI}/model.bin", 145_217_532,
+           "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9",
+           f"{_MULTI_HUB}/model.bin"),
+    Pinned(f"{_MULTI}/config.json", 2_309, "867cf1a0fece1394e01d55e287ba2f09a577c046",
+           f"{_MULTI_HUB}/config.json", git_blob=True),
+    Pinned(f"{_MULTI}/tokenizer.json", 2_203_239, "7818adb6de9fa3064d3ff81226fdd675be1f6344",
+           f"{_MULTI_HUB}/tokenizer.json", git_blob=True),
+    Pinned(f"{_MULTI}/vocabulary.txt", 459_861, "c9074644d9d1205686f16d411564729461324b75",
+           f"{_MULTI_HUB}/vocabulary.txt", git_blob=True),
+)  # fmt: skip
+# Telugu words themselves (W12): Whisper base heard Telugu in the wrong script, 0.071 similar to the
+# truth; this one 0.932 (synthetic, documents/voice-languages.md section 2). An int8 CTranslate2
+# conversion by ukta-app of vasista22/whisper-telugu-small (IIT Madras), Apache-2.0. The originals
+# hold pickle weights, which vesper refuses; a CT2 model.bin holds no code.
+TELUGU_REPO = "ukta-app/whisper-telugu-ct2"
+TELUGU_COMMIT = "bbe04dab5f753b0fb572b2ce783ea07d8fd93cb0"
+_TELUGU_HUB = f"https://huggingface.co/{TELUGU_REPO}/resolve/{TELUGU_COMMIT}"
+_TELUGU = f"stt/whisper-telugu-ct2/{TELUGU_COMMIT}"
+TELUGU_FILES: tuple[Pinned, ...] = (
+    Pinned(f"{_TELUGU}/model.bin", 248_203_797,
+           "ace03c0b68402d015b8381ad66f4f712839c8549afffb66263415a8111e83b1f",
+           f"{_TELUGU_HUB}/model.bin"),
+    Pinned(f"{_TELUGU}/config.json", 2_614, "ef6b3e1551f788970f4a90bb19306ed42ea8723d",
+           f"{_TELUGU_HUB}/config.json", git_blob=True),
+    Pinned(f"{_TELUGU}/tokenizer.json", 3_653_236, "c96157aeec24bfb6b61cac4b7b2afc37980d8429",
+           f"{_TELUGU_HUB}/tokenizer.json", git_blob=True),
+    Pinned(f"{_TELUGU}/vocabulary.json", 1_119_969, "9a9f944b0840bfd8d6f4b07ffb00e936eb798b11",
+           f"{_TELUGU_HUB}/vocabulary.json", git_blob=True),
+    Pinned(f"{_TELUGU}/preprocessor_config.json", 184_990,
+           "c2048dfa9fd94a052e62e908d2c4dfb18534b4d2",
+           f"{_TELUGU_HUB}/preprocessor_config.json", git_blob=True),
+)  # fmt: skip
 WAKE_WORDS = {"vesper": "wakeword/vesper.onnx",
               "hey vesper": "wakeword/Hey_Vesper_20260523_210700.onnx"}  # fmt: skip
 FEATURE_MODELS = ("wakeword/melspectrogram.onnx", "wakeword/embedding_model.onnx")
@@ -88,10 +128,19 @@ def stt_dir() -> Path:
     return models_dir() / _STT
 
 
-def verify_models(names: tuple[str, ...] | None = None) -> list[str]:
+def multilingual_dir() -> Path:
+    return models_dir() / _MULTI
+
+
+def telugu_dir() -> Path:
+    return models_dir() / _TELUGU
+
+
+def verify_models(names: tuple[str, ...] | None = None,
+                  pins: tuple[Pinned, ...] | None = None) -> list[str]:  # fmt: skip
     """Problems with the pinned files (all, or those whose path contains one of ``names``)."""
     problems = []
-    for pin in PINNED:
+    for pin in PINNED if pins is None else pins:
         if names and not any(name in pin.relative for name in names):
             continue
         path = models_dir() / pin.relative
@@ -103,7 +152,8 @@ def verify_models(names: tuple[str, ...] | None = None) -> list[str]:
     return problems
 
 
-def setup_models(client: Any = None, resolve: Any = None) -> list[str]:
+def setup_models(client: Any = None, resolve: Any = None,
+                 pins: tuple[Pinned, ...] | None = None) -> list[str]:  # fmt: skip
     """Fetch the pinned files that are missing and have an address, then check every file.
 
     Returns what was fetched. Every fetch goes through ``web.download`` (the gate on every hop,
@@ -115,8 +165,9 @@ def setup_models(client: Any = None, resolve: Any = None) -> list[str]:
     owned = client is None
     client = client or web.open_client("*/*")
     fetched: list[str] = []
+    pins = PINNED if pins is None else pins
     try:
-        for pin in PINNED:
+        for pin in pins:
             path = models_dir() / pin.relative
             if path.is_file() or pin.url is None:
                 continue
@@ -131,7 +182,7 @@ def setup_models(client: Any = None, resolve: Any = None) -> list[str]:
     finally:
         if owned:
             client.close()
-    problems = verify_models()
+    problems = verify_models(pins=pins)
     if problems:
         raise SpeechModelError("; ".join(problems))
     return fetched
@@ -144,12 +195,21 @@ class Heard:
     confidence: float  # the mean token probability, 0-1
     duration_s: float  # of the speech
     elapsed_ms: float  # transcription time
+    language: str = "en"  # W12: "te" when the Telugu path heard it
+    native: str = ""  # the words in their own script (never kept when the rules read them)
+    # What core/telugu made of them: its kind, "request?" when a word had to be written out in
+    # Latin letters, "" when it could not read them.
+    read: str = ""
 
 
 # Words a request to vesper is likely to hold that a general English model rarely expects:
 # given to the decoder as its prompt, so "vesper" is not heard as "the best for".
+# W12: the technical names added took the technical phrases from 33 to 37 of 56 exact (WER 0.122 to
+# 0.087) and left plain English where it was (35 of 40; four synthetic voices, two Indian English).
 VOCABULARY = ("Hey Vesper. Vesper, open Excel and select a blank workbook. Open Word, "
-              "PowerPoint, Chrome, Notepad. Search arXiv, GitHub and Hugging Face.")  # fmt: skip
+              "PowerPoint, Chrome, Notepad. Search arXiv, GitHub and Hugging Face. PyTorch, "
+              "TensorFlow, Kaggle, GPU, CPU, LLM, PDF, CSV, JSON, docx, 5 GB.")  # fmt: skip
+MAX_NAMES = 30
 # What Whisper says for silence or noise (its training data's subtitles), dropped when unsure.
 HALLUCINATIONS = frozenset({"thank you", "thanks for watching", "thank you for watching", "you",
                             "bye", "thank you so much"})  # fmt: skip
@@ -172,6 +232,8 @@ class Transcriber:
         self._model = WhisperModel(
             str(stt_dir()), device="cpu", compute_type="int8", cpu_threads=threads
         )
+        # The owner's own names (``personal_words``), for a request's words only (W12).
+        self.names: str | None = None
 
     def transcribe(self, audio: Any, *, prompt: bool = True) -> Heard:
         """``audio``: float32 mono samples at 16 kHz, in memory. Nothing is written.
@@ -195,6 +257,7 @@ class Transcriber:
         segments, info = self._model.transcribe(
             audio, language="en", beam_size=5, vad_filter=False,
             condition_on_previous_text=False, initial_prompt=VOCABULARY if prompt else None,
+            hotwords=self.names if prompt else None,  # the wake check hears no name of the owner's
         )  # fmt: skip
         # Whisper invents words for near-silence ("Thank you."): a segment the model itself
         # rates as probably no speech, and unsure, is dropped.
@@ -204,6 +267,127 @@ class Transcriber:
         text = without_hallucination(text, probability)
         return Heard(text, round(probability, 3), float(info.duration),
                      (time.perf_counter() - started) * 1000)  # fmt: skip
+
+
+# Below this share for English a sound is taken as Telugu (W12, documents/voice-languages.md,
+# synthetic, the multilingual model's own language detection): English min 0.85 (60 clips), Telugu
+# under it 67 of 72 (the rest are mostly "థాంక్స్", an English word); noise, silence and coughs never
+# below it (min 0.20, 60 clips), and noise is what the Telugu model hallucinates on, at a confidence
+# no threshold separates from speech (no_speech 0.00, 0.64-0.78). Which Indian language the detector
+# names cannot be used: for this voice it said Portuguese more often than Telugu.
+TELUGU_BELOW = 0.2
+
+
+class LanguageTranscriber:
+    """English as before, and Telugu when the owner has switched it on (W12).
+
+    The English model and the language detector run side by side (689 ms p50 against 545 alone and
+    1,068 one after the other, AC), so English pays least. ``prompt=False``, the check that a phrase
+    opens with the wake word, is always English alone: the wake word is never weakened. Whisper's
+    own translation is never used: it invented "Let it cook for about 5 minutes on low flame" for
+    "remind me tomorrow morning at nine" (synthetic). What the Telugu rules read becomes the English
+    words they mean; what they cannot stays in Telugu, and nothing runs or answers from it."""
+
+    def __init__(self, english: Any, *, threads: int = 4, detector: Any = None,
+                 telugu: Any = None) -> None:  # fmt: skip
+        import concurrent.futures
+
+        self.english = english
+        if detector is None or telugu is None:
+            problems = verify_models(pins=MULTILINGUAL + TELUGU_FILES)
+            if problems:
+                raise SpeechModelError("; ".join(problems))
+            from faster_whisper import WhisperModel
+
+            def load(folder: Path) -> Any:
+                return WhisperModel(str(folder), device="cpu", compute_type="int8",
+                                    cpu_threads=threads)  # fmt: skip
+
+            detector = detector or load(multilingual_dir())
+            telugu = telugu or load(telugu_dir())
+        self._detector, self._telugu = detector, telugu
+        self._pool = concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix="vesper-english")
+
+    def transcribe(self, audio: Any, *, prompt: bool = True) -> Heard:
+        if not prompt:
+            return self.english.transcribe(audio, prompt=False)
+        import time
+
+        started = time.perf_counter()
+        said_in_english = self._pool.submit(self.english.transcribe, audio)
+        _, _, shares = self._detector.detect_language(audio)
+        if dict(shares).get("en", 0.0) >= TELUGU_BELOW:
+            return said_in_english.result()
+        heard = self._heard_in_telugu(audio, started)
+        return heard if heard is not None else said_in_english.result()
+
+    def _heard_in_telugu(self, audio: Any, started: float) -> Heard | None:
+        import time
+
+        from vesper.core import telugu
+        from vesper.core.languages import has_telugu
+
+        segments, info = self._telugu.transcribe(
+            audio, language="te", task="transcribe", beam_size=5, vad_filter=False,
+            condition_on_previous_text=False,
+        )  # fmt: skip
+        parts = list(segments)
+        native = " ".join(s.text.strip() for s in parts).strip()
+        if not has_telugu(native):
+            return None  # not Telugu after all: the English hearing stands
+        probability = sum(math.exp(s.avg_logprob) for s in parts) / len(parts)
+        wake, rest = telugu.after_wake_word(native)
+        reading = telugu.read(rest) if rest else None
+        text = reading.english if reading is not None else rest
+        text = f"vesper {text}".strip() if wake else text
+        return Heard(text, round(probability, 3), float(info.duration),
+                     (time.perf_counter() - started) * 1000, "te", native,
+                     _read_as(reading))  # fmt: skip
+
+
+def _read_as(reading: Any) -> str:
+    """What the rules made of it: its kind, marked when a word had to be written out."""
+    if reading is None:
+        return ""
+    return reading.kind if reading.sure else f"{reading.kind}?"
+
+
+def personal_words() -> str | None:
+    """The names of the owner's contacts and projects, for Whisper to expect (W12). Read once when
+    listening starts, on this machine, and given only to the local model. Synthetic: named phrases
+    went from 11 to 20 of 20 exact with 30 names offered; no name was heard that was not said, and
+    technical and plain speech lost nothing (documents/voice-languages.md section 4). A store that
+    cannot be read means no names, and nothing else changes."""
+    from vesper.memory import contacts, projects
+
+    names: list[str] = []
+    for module, opened in ((contacts, contacts.ContactStore), (projects, projects.ProjectStore)):
+        try:
+            if not module.default_path().is_file():
+                continue
+            with opened(key=module.store_key()) as store:
+                names.extend(item.name for item in store.all())
+        except Exception:  # noqa: BLE001, S112 - a hint to a hearing model, never worth stopping for
+            continue
+    kept = list(dict.fromkeys(n.strip() for n in names if n.strip()))[:MAX_NAMES]
+    return ", ".join(kept) or None
+
+
+def open_transcriber(say: Any = None) -> Any:
+    """What a front door hears with: English, plus the languages the owner switched on. One that
+    cannot load is said and left out (English still works); it never stops vesper listening."""
+    from vesper.core.languages import TELUGU, selected
+
+    english = Transcriber()
+    english.names = personal_words()
+    if TELUGU not in selected():
+        return english
+    try:
+        return LanguageTranscriber(english)
+    except Exception as error:  # noqa: BLE001 - said; English goes on
+        if say is not None:
+            say(f"Telugu could not load ({error}); listening in English only.")
+        return english
 
 
 # ------------------------------------------------------------------ text to speech

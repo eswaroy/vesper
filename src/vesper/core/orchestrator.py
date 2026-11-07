@@ -45,6 +45,7 @@ from vesper.core.enums import (
     Tier,
 )
 from vesper.core.governor import CostCheck, Governor, by_model_detail, costs_by_model
+from vesper.core.languages import unread_reply
 from vesper.core.model_registry import next_rung
 from vesper.core.persona import PERSONA
 from vesper.core.policy import DETERMINISTIC, ModelPolicy
@@ -67,7 +68,7 @@ from vesper.safety.confirm import (
 from vesper.safety.confirm import decide as decide_gate
 from vesper.safety.confirm import settle as settle_gate
 from vesper.safety.secrets import SecretsVault
-from vesper.safety.sensitivity import EgressGate, SensitivityResult, exceeds
+from vesper.safety.sensitivity import EgressGate, SensitivityResult, exceeds, unread_script
 from vesper.safety.side_effects import classify as classify_side_effects
 from vesper.safety.side_effects import combine as combine_side_effects
 
@@ -820,6 +821,20 @@ def _what_it_can_do(
     return Understood(resolution, route, detail, {}, found.reply, answered=True, calls=[])
 
 
+def _unread_words(resolution: Any) -> Understood:
+    """Words in a script no rule could read: said so, in a fixed sentence. Never a model."""
+    from vesper.core import interpreter as reading
+    from vesper.core.router import UNREAD_REASON, RouteDecision
+
+    found = reading.Interpretation("chat", reply=unread_reply(), notes=("rule: unread_script",))
+    detail = {
+        "interpreter": found.as_trace_detail()
+        | {"rules_verdict": str(resolution.verdict), "rules_reason": resolution.reason}
+    }
+    return Understood(resolution, RouteDecision(Route.MODEL, UNREAD_REASON), detail, {},
+                      found.reply, answered=True, calls=[])  # fmt: skip
+
+
 def _factory_taught(text: str, resolution: Any) -> Understood | None:
     """ "Teach yourself to ...", by its rule (``interpreter.factory_reply``, 2026-10-18): how the
     capability factory works, never a model and never a task run now (the resolver offered
@@ -1450,6 +1465,11 @@ def run_request(
         understood = _what_it_can_do(resolution, registry, store=store, jobs=jobs,
                                      executor=executor, offline=bool(offline))  # fmt: skip
         record.add_stage_latency("7_understanding", (time.perf_counter() - stage) * 1000)
+        route = understood.route
+    elif unread_script(text) and preset is None and not dry_run:
+        # W12: no rule read these words and no model answers from them (documents/voice-languages.md
+        # section 5): the local model wrote fluent, wrong Telugu, and they may not leave.
+        understood = _unread_words(resolution)
         route = understood.route
     elif logged is not None:
         understood = logged

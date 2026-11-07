@@ -8,7 +8,7 @@
 # IRREVERSIBLE (ui.publishing): always asked. Typed words pass the egress gate at NORMAL.
 # Handler: capabilities/actions/pages.py.
 id: browser.act
-version: 1.1.0  # 1.1.0 (2026-10-27, W02): the step carries the element as the gate showed it (role, name, a link's address) and the page script refuses one changed since, in the same moment as it would act; 1.0.1 (2026-10-25): a page no extension may read (an extensions gallery) is said as one
+version: 1.2.0  # 1.2.0 (W12): "the other tab" with two open; 1.1.0 (2026-10-27, W02): the step carries the element as the gate showed it (role, name, a link's address) and the page script refuses one changed since, in the same moment as it would act; 1.0.1 (2026-10-25): a page no extension may read (an extensions gallery) is said as one
 class: ACTION
 status: ACTIVE
 
@@ -30,7 +30,7 @@ intent:
     - go back a page
   triggers:
     - regex: '(?i)^(?:open|click(?:\s+on)?|go\s+to|visit|follow|select|choose|pick)\s+(?:the\s+)?(?:(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|top|\d{1,2}(?:st|nd|rd|th))\s+(?:search\s+)?(?:result|link|hit)|(?:search\s+)?(?:result|link)\s+(?:number\s+)?\d{1,2})(?:\s+in\s+a\s+new\s+tab)?\s*[.!?]?\s*$'
-    - regex: '(?i)^(?:switch|go|change|move|jump|flip)\s+(?:back\s+|over\s+)?to\s+(?:the\s+|my\s+)?(?:gmail|youtube|github|linkedin|reddit|chatgpt|claude|perplexity|notion|figma|amazon|flipkart|netflix|wikipedia|kaggle|colab|arxiv)\s+tab\s*[.!?]?\s*$'
+    - regex: '(?i)^(?:switch|go|change|move|jump|flip)\s+(?:back\s+|over\s+)?to\s+(?:the\s+|my\s+)?(?:gmail|youtube|github|linkedin|reddit|chatgpt|claude|perplexity|notion|figma|amazon|flipkart|netflix|wikipedia|kaggle|colab|arxiv|other)\s+tab\s*[.!?]?\s*$'
     - regex: '(?i)^(?:click|press|tap)\s+(?:on\s+)?(?:the\s+)?\S.{0,60}?\s+(?:(?:on|in)\s+(?:the|this)\s+(?:page|web\s*page|site|website|browser)|in\s+(?:google\s+)?(?:chrome|edge|comet|brave))\s*[.!?]?\s*$'
     - regex: '(?i)^(?:click|press|tap)\s+(?:on\s+)?(?:the\s+)?\S.{0,60}?\s+link\s*[.!?]?\s*$'
     # "... on youtube": a site named. Broad on purpose: needs (core/pagewords.py) offers browser.act
