@@ -8,7 +8,8 @@ Continuation prompt: [claude-code-roadmap-continuation-prompt.md](claude-code-ro
 
 **2026-11-07, W12 (implemented; synthetic evidence only):** W11
 [PR #84](https://github.com/eswaroy/vesper/pull/84) is merged at `2579a9b`. Branch
-`roadmap-w12-voice`. Read [voice-languages.md](voice-languages.md) first. A spoken correction binds
+`roadmap-w12-voice`, open as [PR #85](https://github.com/eswaroy/vesper/pull/85); the owner merges. Read
+[voice-languages.md](voice-languages.md) first. A spoken correction binds
 to the one request it can belong to or changes nothing, and goes back through the gate. English and
 Telugu (the owner's answer), Telugu off until `vesper voice language on te`: rules read it into
 English, read back before anything runs; a word the rules cannot read means a fixed reply, **no model

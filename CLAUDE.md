@@ -6,7 +6,7 @@ Not a chatbot, not an LLM wrapper, not a model router. Models are one of three e
 
 **Full plan:** `documents/personal-ai-layer-complete-plan.md`
 **W12 checkpoint (2026-11-07, implemented; synthetic evidence only):** from merged W11 `2579a9b`,
-branch `roadmap-w12-voice`; read `documents/voice-languages.md`. English and Telugu (owner's answer),
+branch `roadmap-w12-voice`, [PR #85](https://github.com/eswaroy/vesper/pull/85) open for owner review; read `documents/voice-languages.md`. English and Telugu (owner's answer),
 Telugu **off until `vesper voice language on te`**. A correction (`core/corrections.py`) binds to the
 one request it can belong to (the asker's thread, or one unstarted task) or changes nothing; it
 confirms nothing, and the new words pass the gate again. Telugu is read by rules (`core/telugu.py`,
