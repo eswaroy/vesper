@@ -60,7 +60,7 @@ def test_pins_name_every_file_a_voice_loads_at_one_commit():
 def test_catalogue_lists_every_choosable_voice_once():
     every = list(voices.catalogue())
     assert every[0] == voices.DEFAULT
-    assert len(every) == len(set(every)) == 1 + 10 + 15 + 6 + 8
+    assert len(every) == len(set(every)) == 1 + 10 + 15 + 9 + 8
     for voice in every[1:]:
         voices.parse(voice)
 

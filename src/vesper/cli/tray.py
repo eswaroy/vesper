@@ -200,7 +200,7 @@ class VoiceHost:
 
         speaker = speaking = tasks = None
         try:
-            wake, transcriber = voice.WakeWord(), speech.Transcriber()
+            wake, transcriber = voice.WakeWord(), speech.open_transcriber()
             owner, _ = speaker_id.load_check(voice=voices.chosen())  # None: not enrolled or off
             barge, canceller = _interruption(owner, wake, transcriber)  # off unless switched on
             tap = _reference_push() if barge is not None else None

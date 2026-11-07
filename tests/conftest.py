@@ -162,6 +162,9 @@ def never_the_owners_voice_settings(monkeypatch, tmp_path):
     from vesper.core import voice
 
     monkeypatch.setattr(voice, "settings_path", lambda: tmp_path / "voice-settings.json")
+    from vesper.core import speech
+
+    monkeypatch.setattr(speech, "personal_words", lambda: None)  # never the owner's contacts
 
 
 @pytest.fixture(autouse=True)

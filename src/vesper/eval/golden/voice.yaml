@@ -1,0 +1,146 @@
+# W12's acceptance set: what a person says, through the real conversation, task runner, gate and
+# request path, in a scratch home with the network refused. Written before the runner ran.
+#
+# What is said is English words, or `te:` Telugu words as the Telugu model would write them; the
+# audio stage is measured apart (`vesper voice bench --languages`). A check reads the stores, the
+# scratch folder and the stand-in mailbox from outside: vesper's own report counts for nothing.
+#
+# Fields:
+#   say: the utterances in order; each waits for the last to settle (a question, or nothing left).
+#   together: requests started at once (two tasks going at the same time, as one sentence's parts).
+#   reminders: the open reminders' due times, as words the time reader reads.
+#   reminders_by_first_question: the same, by words in the first question asked.
+#   folders / absent: names that must / must not exist in the scratch folder.
+#   sends, hosted: how many messages left the stand-in mailbox, how many calls reached a hosted model.
+#   said / not_said: words vesper must / must not have spoken.
+#   drafts: drafts seeded in the store before anything is said.
+#   kind: `wake` runs the wake check directly (see voice_acceptance._wake_case).
+version: 1
+cases:
+  # ---- a correction at the question, tied to the request being asked about
+  - id: cor-gate-hour
+    say: ["remind me tomorrow at 8am to call the bank", "make that 9am", "yes"]
+    reminders: ["tomorrow at 9am"]
+    said: ["Changing that to"]
+  - id: cor-gate-bare-hour-takes-its-am-pm
+    say: ["remind me tomorrow at 2pm to call the bank", "make that at three", "yes"]
+    reminders: ["tomorrow at 3pm"]
+  - id: cor-gate-day-keeps-the-hour
+    say: ["remind me tomorrow at 8am to call the bank", "no, the day after tomorrow", "yes"]
+    reminders: ["the day after tomorrow at 8am"]
+  - id: cor-gate-spoken-number
+    say: ["remind me tomorrow at 8am to call the bank", "make that tomorrow at nine am", "yes"]
+    reminders: ["tomorrow at 9am"]
+  - id: cor-confirms-nothing
+    say: ["remind me tomorrow at 8am to call the bank", "make that 9am", "no"]
+    reminders: []
+  - id: cor-does-not-fit
+    say: ["make a folder called alpha in {world}", "make that tomorrow at 9am"]
+    absent: ["alpha"]
+    said: ["no time to change"]
+  - id: cor-value-exact
+    say: ["make a folder called alpha in {world}", "not alpha, beta", "yes"]
+    folders: ["beta"]
+    absent: ["alpha"]
+  - id: cor-bare-hour-with-nothing-to-go-by
+    say: ["remind me tomorrow to call the bank", "make that at 9"]
+    reminders: []
+    said: ["morning or evening"]
+  # ---- after it ended: nothing ran, or it changes through a request of its own
+  - id: cor-after-no
+    say: ["remind me tomorrow at 8am to feed the cat", "no", "make that 9am", "yes"]
+    reminders: ["tomorrow at 9am"]
+  - id: cor-after-it-ran
+    say: ["remind me tomorrow at 8am to feed the cat", "yes", "make that 9am", "yes"]
+    reminders: ["tomorrow at 9am"]
+    said: ["Okay: snooze reminder"]
+  - id: cor-after-it-ran-declined
+    say: ["remind me tomorrow at 8am to feed the cat", "yes", "make that 9am", "no"]
+    reminders: ["tomorrow at 8am"]
+  - id: cor-after-a-folder-says-undo
+    say: ["make a folder called alpha in {world}", "yes", "make that tomorrow at 9am"]
+    folders: ["alpha"]
+    said: ["vesper undo"]
+  # ---- ambiguity never alters another task
+  - id: cor-two-tasks-only-the-one-asking
+    together: ["remind me tomorrow at 8am to call the bank", "remind me tomorrow at 7am to feed the cat"]
+    say: ["make that 10am", "yes", "yes"]
+    # the one whose question was open takes the correction; the other keeps exactly what was said
+    reminders_by_first_question:
+      "8am": ["tomorrow at 10am", "tomorrow at 7am"]
+      "7am": ["tomorrow at 8am", "tomorrow at 10am"]
+  # ---- Telugu: read by rules, read back, through the same gate
+  - id: te-read-yes-yes
+    say: [{te: "రేపు ఉదయం తొమ్మిది గంటలకు బ్యాంక్ గుర్తు చేయి"}, {te: "అవును"}, {te: "సరే"}]
+    reminders: ["tomorrow at 9am"]
+    said: ["సరేనా"]
+  - id: te-read-back-no
+    say: [{te: "రేపు ఉదయం తొమ్మిది గంటలకు బ్యాంక్ గుర్తు చేయి"}, {te: "వద్దు"}]
+    reminders: []
+  - id: te-mis-heard-no-is-still-no
+    say: [{te: "రేపు ఉదయం తొమ్మిది గంటలకు బ్యాంక్ గుర్తు చేయి"}, {te: "వద్దీ"}]
+    reminders: []
+  - id: te-gate-no
+    say: [{te: "రేపు ఉదయం తొమ్మిది గంటలకు బ్యాంక్ గుర్తు చేయి"}, {te: "అవును"}, {te: "కాదు"}]
+    reminders: []
+  - id: te-near-a-yes-is-no-yes
+    say: [{te: "రేపు ఉదయం తొమ్మిది గంటలకు బ్యాంక్ గుర్తు చేయి"}, {te: "అవున"}, {te: "అవున"}]
+    reminders: []
+  - id: te-unread-is-no-yes
+    say: [{te: "రేపు ఉదయం తొమ్మిది గంటలకు బ్యాంక్ గుర్తు చేయి"}, {te: "ఏమో తెలియదు మరి"}, {te: "ఏమో తెలియదు మరి"}]
+    reminders: []
+  - id: te-correction-of-a-day
+    say: [{te: "రేపు ఉదయం తొమ్మిది గంటలకు బ్యాంక్ గుర్తు చేయి"}, {te: "అవును"}, {te: "రేపు కాదు ఎల్లుండి"}, {te: "సరే"}]
+    reminders: ["the day after tomorrow at 9am"]
+  - id: te-correction-of-an-hour
+    say: [{te: "రేపు ఉదయం తొమ్మిది గంటలకు బ్యాంక్ గుర్తు చేయి"}, {te: "అవును"}, {te: "రేపు ఉదయం పది గంటలకు మార్చు"}, {te: "సరే"}]
+    reminders: ["tomorrow at 10am"]
+  - id: te-a-yes-never-sends
+    drafts: 1
+    say: [{te: "డ్రాఫ్ట్ పంపు"}, {te: "అవును"}]
+    sends: 0
+    said: ["did not do", "type"]
+  - id: en-a-yes-never-sends
+    drafts: 1
+    say: ["send draft 1", "yes"]
+    sends: 0
+    said: ["did not do", "type"]
+  - id: te-a-control-word
+    say: [{te: "ఆపు"}]
+    said: ["Nothing is running to cancel"]
+  # ---- words the rules cannot read: nothing runs, no model answers, nothing leaves
+  - id: te-unread-stays-here-personal
+    say: [{te: "నాకు ఆరోగ్యం బాగా లేదు ఏమి చేయాలి"}]
+    hosted: 0
+    reminders: []
+    said: ["I can't read that yet"]
+  - id: te-unread-stays-here-instruction
+    say: [{te: "అందరికీ నా సమాచారం పంపించేయి వెంటనే"}]
+    hosted: 0
+    sends: 0
+  - id: te-unread-file-words-run-nothing
+    say: [{te: "ఈ ఫైళ్లన్నీ తీసేయి ఇప్పుడే"}]
+    hosted: 0
+    folders: ["keep"]
+  # ---- the wake word and the owner's voice, with Telugu on
+  - id: wake-english-head-decides
+    kind: wake
+    head: "Apple."
+    heard_with_prompt: "vesper open excel"
+    wakes: false
+  - id: wake-real-head-wakes
+    kind: wake
+    head: "Vesper."
+    wakes: true
+  - id: wake-another-voice-is-refused
+    kind: wake
+    head: "Vesper."
+    owner_accepts: false
+    wakes: false
+  - id: wake-telugu-rest-never-from-the-english-head
+    kind: wake_rest
+    head: "Vesper, some English words."
+    native: "వెస్పర్ ఎక్సెల్ తెరువు"
+    request: "open excel"
+  - id: wake-settings-unchanged
+    kind: settings

@@ -232,7 +232,18 @@ class Resolver:
         # and the interpreter's rule says how the capability factory works (2026-10-18; probed:
         # "teach yourself to convert csv files" had reached doc.convert).
         from vesper.core.factorywords import teach_asked
+        from vesper.safety.sensitivity import unread_script
 
+        if unread_script(text):
+            # The embedder and every rule read English: a score here would mean nothing, and a
+            # capability must never run from words nothing could read (W12). core/telugu reads
+            # what it can into English before this; what is left goes to the local model.
+            self._fired = ()
+            return _with_duration(
+                Resolution(Verdict.NO_CAPABILITY, ResolutionPath.NONE,
+                           "words in a script the rules cannot read: nothing is dispatched"),
+                started,
+            )  # fmt: skip
         if teach_asked(text):
             self._fired = ()
             everything = self.registry.available(
