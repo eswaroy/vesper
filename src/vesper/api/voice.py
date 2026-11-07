@@ -437,7 +437,7 @@ class PageVoice:
             if self._transcriber is None:
                 factory = self._transcriber_factory
                 if factory is None:
-                    from vesper.core.speech import Transcriber as factory
+                    from vesper.core.speech import open_transcriber as factory
                 self._transcriber = factory()
             return self._transcriber
 

@@ -396,6 +396,18 @@ def _try_provider(
     return _ProviderOutcome(completion=completion, attempt=attempt(None, None, completion.ttft_ms))
 
 
+def _one_system_message(messages: Sequence[Message]) -> list[Message]:
+    """Every instruction as one system message, first. Qwen's chat template refuses a second
+    ("System message must be at the beginning"), which a hosted model takes without comment: a
+    spoken request (the persona, then the spoken rule) answered locally failed with HTTP 500
+    (found in W12)."""
+    instructions = [m["content"] for m in messages if m["role"] == "system"]
+    others = [m for m in messages if m["role"] != "system"]
+    if len(instructions) < 2:
+        return list(messages)
+    return [{"role": "system", "content": "\n\n".join(instructions)}, *others]
+
+
 def _try_local(
     config: ProviderConfig,
     messages: Sequence[Message],
@@ -421,8 +433,8 @@ def _try_local(
             local = replace(config, base_url=served.base_url)
             try:
                 completion = stream_chat(
-                    local, messages, api_key=SecretValue("local"), gate=gate, client=client,
-                    on_text=on_text, extra=extra,
+                    local, _one_system_message(messages), api_key=SecretValue("local"), gate=gate,
+                    client=client, on_text=on_text, extra=extra,
                 )  # fmt: skip
             except EgressBlockedError as exc:  # its ceiling is CRITICAL: kept for completeness
                 return _ProviderOutcome(blocked=exc, error=str(exc))

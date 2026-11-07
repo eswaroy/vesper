@@ -56,8 +56,20 @@ def register(subparsers: Any) -> None:
     )
     parser.add_argument("action", nargs="?",
                         choices=("setup", "check", "bench", "tune", "speaker", "enroll",
-                                 "owner", "interrupt"))  # fmt: skip
+                                 "owner", "interrupt", "language", "report", "trial"))  # fmt: skip
     parser.add_argument("name", nargs="?", help="speaker: the voice to speak with")
+    parser.add_argument("value", nargs="?", help="language on|off: which one (te)")
+    parser.add_argument("--languages", action="store_true",
+                        help="bench: Telugu and English, by room (synthetic voices)")  # fmt: skip
+    parser.add_argument("--language", default="en", choices=("en", "te"),
+                        help="trial: which language you will speak")  # fmt: skip
+    parser.add_argument(
+        "--room",
+        default="quiet",
+        choices=("quiet", "noisy", "people"),
+        help="trial: the room as it is now, recorded beside the numbers",
+    )
+    parser.add_argument("--days", type=int, default=30, help="report: how far back")
     parser.add_argument("--no-test", action="store_true",
                         help="speaker: choose the voice without saying a test line")  # fmt: skip
     parser.add_argument("--forget", action="store_true",
@@ -86,7 +98,15 @@ def _run(args: argparse.Namespace) -> int:
         return _setup()
     if args.action == "check":
         return _check()
+    if args.action == "language":
+        return _language(args.name, args.value)
+    if args.action == "report":
+        return _report(args.days)
+    if args.action == "trial":
+        return _trial(args.language, args.room)
     if args.action == "bench":
+        if args.languages:
+            return _bench_languages()
         if args.wake:
             return _bench_wake(args.threshold)
         if args.interrupt:
@@ -105,6 +125,163 @@ def _run(args: argparse.Namespace) -> int:
     if args.single:
         return _listen(args.threshold)
     return _converse(args)
+
+
+def _language(state: str | None, code: str | None) -> int:
+    """``vesper voice language [on|off] te``: Telugu is off until the owner switches it on; only
+    then are its files fetched (pinned, hash-checked, through the egress gate)."""
+    from vesper.core import languages, speech, voices
+
+    if state not in ("on", "off"):
+        on = languages.selected()
+        names = ", ".join(languages.KNOWN[c] for c in on) or "none"
+        print(f"English always; also on: {names}. `vesper voice language on te` adds Telugu.")
+        return 0
+    if code not in languages.KNOWN:
+        print("error: say which: `vesper voice language on te`", file=sys.stderr)
+        return EXIT_FAILED
+    if state == "on":
+        pins = speech.MULTILINGUAL + speech.TELUGU_FILES
+        try:
+            print("Fetching what is missing: the language detector (Systran/faster-whisper-base, "
+                  "145 MB), the Telugu model (ukta-app/whisper-telugu-ct2, a conversion of "
+                  "vasista22/whisper-telugu-small, 248 MB) and a Telugu voice (Piper, 60 MB); each "
+                  "pinned and checked against its hash...")  # fmt: skip
+            speech.setup_models(pins=pins)
+            voices.fetch(voices.TELUGU_VOICE)
+        except Exception as error:  # noqa: BLE001 - nothing is switched on
+            print(f"error: {error}", file=sys.stderr)
+            return EXIT_FAILED
+    languages.set_selected(code, state == "on")
+    if state == "on":
+        print("Telugu is on, next time vesper listens. The wake word stays \"vesper\". What the "
+              "rules read is read back in English before it runs; a yes always goes through the "
+              "same gate, and what always asks still needs typing. What the rules cannot read "
+              "stays on this machine, for the local model only. Measured on synthetic voices, "
+              "never yours: `vesper voice trial --language te` measures yours.")  # fmt: skip
+    else:
+        print("Telugu is off: vesper listens in English only.")
+    return 0
+
+
+def _report(days: int) -> int:
+    """``vesper voice report``: the wait from the end of speech, numbers only."""
+    import time
+
+    from vesper.core import voiceturns
+
+    print(voiceturns.render(voiceturns.summary(time.time() - days * 86400)))
+    print(_stages(days))
+    return 0
+
+
+def _stages(days: int) -> str:
+    """What the trace store knows of spoken requests: each provider's first word, and the reading
+    stage. Stored columns only; the provider order is compared here, and never changed by this."""
+    import json
+
+    from vesper.cli.store import store_key
+    from vesper.memory import sqlite as db
+    from vesper.memory.traces import default_db_path
+
+    by_model: dict[str, list[float]] = {}
+    reading: list[float] = []
+    path = default_db_path()
+    if not path.is_file():
+        return "(no trace store yet)"
+    try:
+        conn = db.connect(path, store_key(path), read_only=True)
+        try:
+            rows = conn.execute(
+                "SELECT latency_by_stage, executed FROM traces_live WHERE parent_id IS NULL "
+                "AND entry_point IN ('voice', 'ui_voice') AND ts >= ?",
+                (time.time() - days * 86400,),
+            ).fetchall()
+        finally:
+            conn.close()
+    except Exception as error:  # noqa: BLE001 - the report's other half stands alone
+        return f"(the trace store could not be read: {type(error).__name__})"
+    for stages, model in rows:
+        held = json.loads(stages or "{}")
+        if "7_understanding" in held:
+            reading.append(float(held["7_understanding"]))
+        if model and "13_first_word" in held:
+            by_model.setdefault(model, []).append(float(held["13_first_word"]))
+    lines = [f"Spoken requests in the trace store, last {days} days: {len(rows)}"]
+    if reading:
+        reading.sort()
+        lines.append(f"  a model reading the request: p50 {reading[len(reading) // 2]:.0f} ms "
+                     f"({len(reading)})")  # fmt: skip
+    for model, values in sorted(by_model.items()):
+        values.sort()
+        lines.append(
+            f"  first word, {model}: p50 {values[len(values) // 2]:.0f} ms ({len(values)})"
+        )
+    return "\n".join(lines)
+
+
+def _bench_languages() -> int:
+    from vesper.core import speech, voices
+    from vesper.eval import language_bench
+
+    problems = speech.verify_models(pins=speech.MULTILINGUAL + speech.TELUGU_FILES)
+    if problems:
+        print("error: run `vesper voice language on te` first", file=sys.stderr)
+        return EXIT_FAILED
+    # Indian English when Windows has it: the owner's own accent's nearest stand-in
+    indian = tuple(f"windows:{v}" for v in voices.windows_voices() if v in ("ravi", "heera"))
+    both = speech.LanguageTranscriber(speech.Transcriber())
+    from vesper.eval import voice_bench
+
+    report = language_bench.bench(both, english_voices=(*voice_bench.VOICES[:2], *indian))
+    print(language_bench.render(report))
+    return 0
+
+
+def _trial(language: str, room: str) -> int:
+    """``vesper voice trial``: the owner's own voice, by their own choice; only numbers are kept."""
+    import json
+
+    from vesper.core import speech, voice
+    from vesper.core.conversation import LISTEN_WINDOW_MS
+    from vesper.eval import language_bench
+
+    if not sys.stdin.isatty():
+        print("error: the trial is yours to run, at a terminal", file=sys.stderr)
+        return EXIT_FAILED
+    if language == "te":
+        problems = speech.verify_models(pins=speech.MULTILINGUAL + speech.TELUGU_FILES)
+        if problems:
+            print("error: run `vesper voice language on te` first", file=sys.stderr)
+            return EXIT_FAILED
+        hearing: Any = speech.LanguageTranscriber(speech.Transcriber())
+    else:
+        hearing = speech.open_transcriber(say=print)
+    print(
+        "Say each phrase when it appears, as you naturally would. Sound stays in memory until it "
+        "is heard; only the counts are kept (data/voice/trials.jsonl). Ctrl+C stops."
+    )
+    silence, floor = voice.tuned_silence(), voice.NoiseFloor()
+    with Microphone() as microphone:
+
+        def listen() -> Any:
+            return voice.utterance(microphone, no_speech_ms=LISTEN_WINDOW_MS * 2,
+                                   silence_rms=silence, floor=floor)  # fmt: skip
+
+        try:
+            result = language_bench.trial(listen, hearing, language=language, room=room, show=print)
+        except KeyboardInterrupt:
+            print("\nStopped; nothing was kept.")
+            return 0
+    path = voice.settings_path().with_name("trials.jsonl")
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(result) + "\n")
+    print(
+        f"{result['right']} of {result['n']} read right, {result['missed']} missed, "
+        f"{result['wrong']} read as something else, {result['wrong_yes']} wrongly a yes; "
+        f"down the {language} path {result['routed']}. p50 {result['p50_ms']} ms. Kept: {path}"
+    )
+    return 0
 
 
 def _setup() -> int:
@@ -130,6 +307,14 @@ def _check() -> int:
         print(f"  - {problem}")
     if not problems:
         print(f"All {len(speech.PINNED)} pinned voice files are in place and match their hashes.")
+    from vesper.core.languages import TELUGU, selected
+
+    if TELUGU in selected():
+        telugu = speech.verify_models(pins=speech.MULTILINGUAL + speech.TELUGU_FILES)
+        for problem in telugu:
+            print(f"  - Telugu: {problem}")
+        if not telugu:
+            print("Telugu is on, and its files are in place and match their hashes.")
     microphones = _input_devices()
     print(f"Microphones: {microphones}" if microphones is not None
           else "Microphones: sounddevice is not installed")  # fmt: skip
@@ -604,7 +789,9 @@ def _interruption(owner: Any, wake: Any, transcriber: Any) -> tuple[Any, Any]:
         return None, None
     reference = echo.REFERENCE
     reference.clear()
-    return (talk.BargeIn(wake, transcriber, owner, threshold=wake.threshold),
+    # English alone hears an interruption: it is the wake word or the owner's voice, never words
+    return (talk.BargeIn(wake, getattr(transcriber, "english", transcriber), owner,
+                         threshold=wake.threshold),
             echo.EchoCanceller(reference))  # fmt: skip
 
 
@@ -736,7 +923,7 @@ def _converse(args: argparse.Namespace) -> int:
     owner = _owner_check()
     try:
         wake = voice.WakeWord(threshold=args.threshold)
-        transcriber = speech.Transcriber()
+        transcriber = speech.open_transcriber(say=print)
         barge, canceller = _interruption(owner, wake, transcriber)
         speaker = _speaker(tap=_reference_push() if barge is not None else None)
     except speech.SpeechModelError as error:
