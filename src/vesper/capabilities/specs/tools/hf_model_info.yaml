@@ -6,7 +6,7 @@
 # (capabilities/tools/licences.py), and the weights' safety said; a dataset is never looked up as
 # a model (hf.dataset_info's).
 id: hf.model_info
-version: 1.1.0
+version: 1.1.1  # 1.1.1 (W12): a record with no task, library or licence verifies
 class: TOOL
 status: ACTIVE
 
