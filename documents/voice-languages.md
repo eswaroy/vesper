@@ -2,7 +2,7 @@
 
 Started 2026-11-06 from W11. Branch `roadmap-w12-voice`, now based on merged W11 (`main`
 `2579a9b`, PR #84). Status: implemented and verified on synthetic evidence; the owner's own voice,
-in their own room, is theirs to measure (`vesper voice trial`). The owner merges.
+in their own room, is theirs to measure (`vesper voice trial`). Review: [PR #85](https://github.com/eswaroy/vesper/pull/85). The owner merges.
 
 **The owner's answers (2026-11-06):** the languages are English and Telugu; the multilingual model
 and Telugu voices may be downloaded and measured. **Telugu is off until the owner runs
