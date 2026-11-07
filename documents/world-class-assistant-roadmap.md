@@ -1077,7 +1077,7 @@ no package below is claimed implemented as part of this roadmap.
   opt-in skips, 0 failed.** Contract, live numbers and limits in
   [research-briefs.md](research-briefs.md).
 - [x] W11: reproducible experiments and validated coding delegation ([implementation and evidence](reproducible-experiments.md); live field limits recorded).
-- [ ] W12: correctable multilingual voice and latency work.
+- [x] W12: correctable multilingual voice and latency work ([implementation and evidence](voice-languages.md); synthetic audio only, the owner's own trial remains).
 - [ ] W13: phone capture, notifications and continuity.
 - [ ] W14: meeting preparation, capture and cited proposals.
 - [ ] W15: personal administration.
