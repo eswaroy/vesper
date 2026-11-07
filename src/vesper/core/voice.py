@@ -79,6 +79,7 @@ MAX_UTTERANCE_MS = 15_000
 # 0 of 241 typed live requests end on one, 55 of 4,191 imported questions (1.3%); 10 of 200
 # spoken ones did, and none of those 10 did anything useful. Left out on purpose because
 # requests do end on them: "it", "this", "that", "you", "her", "do", "is", "please", "so".
+UNFINISHED_TELUGU = frozenset(("మరియు", "కానీ", "లేదా", "కోసం", "గురించి", "అయితే", "ఎందుకంటే", "నా", "ఈ", "ఆ"))
 UNFINISHED_WORDS = frozenset((
     "a", "an", "the",  # articles
     "and", "or", "but", "nor",  # conjunctions
@@ -371,6 +372,8 @@ def unfinished(text: str) -> bool:
     downloads folder and...")."""
     stripped = text.strip()
     if stripped.endswith(("...", "…", ",", "-", "—")):
+        return True
+    if not stripped.isascii() and stripped.rsplit(None, 1)[-1] in UNFINISHED_TELUGU:
         return True
     words = _TOKEN.findall(stripped.lower())
     return bool(words) and words[-1].strip("'") in UNFINISHED_WORDS

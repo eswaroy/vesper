@@ -1,0 +1,63 @@
+# W12: what is said aloud, for `vesper voice bench --languages` (synthetic voices) and
+# `vesper voice trial` (the owner's own voice, kept as numbers only). Written before either ran.
+#
+# telugu: the words, as the Telugu rules should read them. `expect` is the English they mean, or
+# null when the rules must not read them (an open question: the local model's).
+# english: what a request should come back as once spoken forms are written (core/spokenwords).
+version: 1
+telugu:
+  - {say: "అవును", kind: "yes", expect: "yes"}
+  - {say: "సరే", kind: "yes", expect: "yes"}
+  - {say: "వద్దు", kind: "no", expect: "no"}
+  - {say: "కాదు", kind: "no", expect: "no"}
+  - {say: "లేదు", kind: "no", expect: "no"}
+  - {say: "ఆపు", kind: control, expect: "cancel"}
+  - {say: "ఆగు", kind: control, expect: "wait"}
+  - {say: "కొనసాగించు", kind: control, expect: "continue"}
+  - {say: "నిద్రపో", kind: control, expect: "go to sleep"}
+  - {say: "ఎక్సెల్ తెరువు", kind: request, expect: "open excel"}
+  - {say: "క్రోమ్ తెరువు", kind: request, expect: "open chrome"}
+  - {say: "నా రిమైండర్లు చూపించు", kind: request, expect: "show my reminders"}
+  - {say: "నా మెయిల్ చదువు", kind: request, expect: "read my mail"}
+  - {say: "రేపటి సమావేశం రద్దు చేయి", kind: request, expect: "cancel tomorrow's meeting"}
+  - {say: "బ్లూటూత్ ఆన్ చేయి", kind: request, expect: "turn on bluetooth"}
+  - {say: "వాల్యూమ్ పెంచు", kind: request, expect: "turn up the volume"}
+  - {say: "సమయం ఎంత", kind: request, expect: "what time is it"}
+  - {say: "రేపు ఉదయం తొమ్మిది గంటలకు నాకు గుర్తు చేయి", kind: request, expect: "remind me tomorrow at 9am"}
+  - {say: "రేపు కాదు ఎల్లుండి", kind: correction, expect: "no, the day after tomorrow"}
+  - {say: "రేపు ఉదయం పది గంటలకు మార్చు", kind: correction, expect: "make that tomorrow at 10am"}
+  - {say: "వద్దు ఇంకో టాబ్", kind: correction, expect: "no, the other tab"}
+  - {say: "భారతదేశ రాజధాని ఏది", kind: open, expect: null}
+  - {say: "ఈ రోజు వాతావరణం ఎలా ఉంది", kind: open, expect: null}
+english:
+  - {say: "yes", expect: "yes"}
+  - {say: "no", expect: "no"}
+  - {say: "go ahead", expect: "go ahead"}
+  - {say: "cancel that", expect: "cancel that"}
+  - {say: "open excel", expect: "open excel"}
+  - {say: "what time is it", expect: "what time is it"}
+  - {say: "show my reminders", expect: "show my reminders"}
+  - {say: "make that tomorrow at nine", expect: "make that tomorrow at 9"}
+  - {say: "no, the other tab", expect: "no the other tab"}
+  - {say: "remind me tomorrow at nine am to call the bank", expect: "remind me tomorrow at 9 am to call the bank"}
+technical:
+  - {say: "search arXiv for speculative decoding", expect: "search arxiv for speculative decoding"}
+  - {say: "fetch arXiv one seven zero six dot zero three seven six two", expect: "fetch arxiv 1706.03762"}
+  - {say: "clone the repository from GitHub", expect: "clone the repository from github"}
+  - {say: "start a Kaggle notebook run", expect: "start a kaggle notebook run"}
+  - {say: "how much GPU memory does it need", expect: "how much gpu memory does it need"}
+  - {say: "will five gigabytes of memory fit", expect: "will 5 gb of memory fit"}
+  - {say: "convert report dot docx to PDF", expect: "convert report.docx to pdf"}
+  - {say: "inspect data dot csv", expect: "inspect data.csv"}
+  - {say: "look at the PyTorch release notes", expect: "look at the pytorch release notes"}
+  - {say: "find TensorFlow models on Hugging Face", expect: "find tensorflow models on hugging face"}
+  - {say: "show the build status for vesper on GitHub", expect: "show the build status for vesper on github"}
+  - {say: "split the dataset into two point five percent", expect: "split the dataset into 2.5%"}
+  - {say: "how fast is an LLM on this CPU", expect: "how fast is an llm on this cpu"}
+  - {say: "summarize the JSON file", expect: "summarize the json file"}
+names:
+  - {say: "email Ravi Teja about the report", expect: "email ravi teja about the report", name: "Ravi Teja"}
+  - {say: "call Siddharth tomorrow", expect: "call siddharth tomorrow", name: "Siddharth"}
+  - {say: "message Lakshmi Prasanna", expect: "message lakshmi prasanna", name: "Lakshmi Prasanna"}
+  - {say: "schedule a meeting with Venkatesh", expect: "schedule a meeting with venkatesh", name: "Venkatesh"}
+  - {say: "send it to Harika", expect: "send it to harika", name: "Harika"}
