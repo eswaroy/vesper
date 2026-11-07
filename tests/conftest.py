@@ -499,6 +499,24 @@ def never_the_owners_remote_access(monkeypatch, tmp_path):
     from vesper.core import binaries
 
     monkeypatch.setattr(remote, "default_dir", lambda: tmp_path / "remote")
+    from vesper.capabilities.actions import signin
+
+    class InMemory:  # the sign-in entry is the owner's: no test reads or writes their registry
+        value = None
+
+        def get(self):
+            return self.value
+
+        def set(self, command):
+            self.value = command
+
+        def delete(self):
+            self.value = None
+
+    monkeypatch.setattr(signin, "registry", InMemory())
+    monkeypatch.setitem(
+        binaries.KNOWN_BINARIES, "powercfg", lambda: tmp_path / "no-powercfg" / "powercfg.exe"
+    )
     monkeypatch.setitem(
         binaries.KNOWN_BINARIES, "tailscale", lambda: tmp_path / "no-tailscale" / "tailscale.exe"
     )

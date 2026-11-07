@@ -65,6 +65,12 @@ OWN_COMMANDS = frozenset(
         "remote.pair",
         "remote.voice_on",
         "remote.voice_off",
+        "remote.stay",
+        "remote.startup",
+        "remote.revoke",
+        "remote.push",
+        "remote.passkey",
+        "inbox.capture",
         "recover.settle",  # W03: the owner settled an interrupted operation
     }
 )
