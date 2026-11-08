@@ -8,7 +8,7 @@ Continuation prompt: [claude-code-roadmap-continuation-prompt.md](claude-code-ro
 
 **2026-11-08, W16 (implemented; synthetic evidence and two live checks):** W13
 [PR #86](https://github.com/eswaroy/vesper/pull/86) is merged at `a31ed6d`. The owner asked for W16
-next; W14 and W15 stay next in order. Branch `roadmap-w16-learning`; the owner merges. Read
+next; W14 and W15 stay next in order. Branch `roadmap-w16-learning`, open as [PR #87](https://github.com/eswaroy/vesper/pull/87); the owner merges. Read
 [learning.md](learning.md) first. Learning goals, practice, answers, progress, corrections,
 proposed changes, plans, schedules (W07 repeating commitments) and explanations, for the owner's
 four tracks (math for ML, Python/DSA, ML/LLM concepts, Telugu) and both kinds of material (their
