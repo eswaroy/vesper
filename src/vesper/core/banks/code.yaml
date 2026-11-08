@@ -1,0 +1,380 @@
+# W16 Python / DSA exercises (core/practice.py). Written and reviewed by hand; every reference
+# solution passes its own tests (tests/test_learning_practice.py). The first two tests of each
+# are shown as examples; the rest stay hidden. The owner's answer runs only in the Docker
+# sandbox, never in vesper's process. `unordered`: the answer is a list whose order is free.
+version: 1
+exercises:
+  # ---------------------------------------------------------------- beginner
+  - key: second_largest
+    level: beginner
+    skill: lists
+    function: second_largest
+    signature: "second_largest(nums: list[int]) -> int | None"
+    prompt: Return the second largest distinct value in nums, or None when there is none.
+    solution: |
+      def second_largest(nums):
+          distinct = sorted(set(nums), reverse=True)
+          return distinct[1] if len(distinct) > 1 else None
+    tests:
+      - {args: [[3, 1, 4, 1, 5]], expected: 4}
+      - {args: [[7, 7, 7]], expected: null}
+      - {args: [[-2, -5, -1]], expected: -2}
+      - {args: [[10]], expected: null}
+      - {args: [[2, 9, 9, 3]], expected: 3}
+      - {args: [[]], expected: null}
+  - key: running_sum
+    level: beginner
+    skill: lists
+    function: running_sum
+    signature: "running_sum(nums: list[int]) -> list[int]"
+    prompt: Return a list whose i-th value is the sum of nums[0] through nums[i].
+    solution: |
+      def running_sum(nums):
+          total, out = 0, []
+          for n in nums:
+              total += n
+              out.append(total)
+          return out
+    tests:
+      - {args: [[1, 2, 3, 4]], expected: [1, 3, 6, 10]}
+      - {args: [[]], expected: []}
+      - {args: [[5]], expected: [5]}
+      - {args: [[3, -3, 3]], expected: [3, 0, 3]}
+      - {args: [[0, 0, 7]], expected: [0, 0, 7]}
+  - key: is_palindrome
+    level: beginner
+    skill: strings
+    function: is_palindrome
+    signature: "is_palindrome(s: str) -> bool"
+    prompt: Return True when s reads the same backwards, ignoring case and anything that is not a letter or digit.
+    solution: |
+      def is_palindrome(s):
+          kept = [c.lower() for c in s if c.isalnum()]
+          return kept == kept[::-1]
+    tests:
+      - {args: ["Racecar"], expected: true}
+      - {args: ["hello"], expected: false}
+      - {args: ["A man, a plan, a canal: Panama"], expected: true}
+      - {args: [""], expected: true}
+      - {args: ["ab"], expected: false}
+      - {args: ["No 'x' in Nixon"], expected: true}
+  - key: count_vowels
+    level: beginner
+    skill: strings
+    function: count_vowels
+    signature: "count_vowels(s: str) -> int"
+    prompt: Return how many of the letters in s are vowels (a, e, i, o, u), in either case.
+    solution: |
+      def count_vowels(s):
+          return sum(1 for c in s.lower() if c in "aeiou")
+    tests:
+      - {args: ["hello"], expected: 2}
+      - {args: ["rhythm"], expected: 0}
+      - {args: ["AEIOU"], expected: 5}
+      - {args: [""], expected: 0}
+      - {args: ["Programming in Python"], expected: 5}
+  - key: two_sum
+    level: beginner
+    skill: dictionaries
+    function: two_sum
+    signature: "two_sum(nums: list[int], target: int) -> list[int]"
+    prompt: Return the indices [i, j], with i < j, of the two numbers in nums that add up to target. Exactly one pair does.
+    solution: |
+      def two_sum(nums, target):
+          seen = {}
+          for j, n in enumerate(nums):
+              if target - n in seen:
+                  return [seen[target - n], j]
+              seen[n] = j
+          return []
+    tests:
+      - {args: [[2, 7, 11, 15], 9], expected: [0, 1]}
+      - {args: [[3, 2, 4], 6], expected: [1, 2]}
+      - {args: [[3, 3], 6], expected: [0, 1]}
+      - {args: [[-1, -2, -3, -4, -5], -8], expected: [2, 4]}
+      - {args: [[1, 5, 9, 14], 23], expected: [2, 3]}
+  - key: first_unique
+    level: beginner
+    skill: dictionaries
+    function: first_unique
+    signature: "first_unique(s: str) -> int"
+    prompt: Return the index of the first character of s that appears exactly once, or -1 when none does.
+    solution: |
+      def first_unique(s):
+          counts = {}
+          for c in s:
+              counts[c] = counts.get(c, 0) + 1
+          for i, c in enumerate(s):
+              if counts[c] == 1:
+                  return i
+          return -1
+    tests:
+      - {args: ["leetcode"], expected: 0}
+      - {args: ["aabb"], expected: -1}
+      - {args: ["loveleetcode"], expected: 2}
+      - {args: [""], expected: -1}
+      - {args: ["z"], expected: 0}
+  # ---------------------------------------------------------------- intermediate
+  - key: merge_sorted
+    level: intermediate
+    skill: two pointers
+    function: merge_sorted
+    signature: "merge_sorted(a: list[int], b: list[int]) -> list[int]"
+    prompt: Merge two lists that are each sorted ascending into one sorted list, without calling sort.
+    solution: |
+      def merge_sorted(a, b):
+          i = j = 0
+          out = []
+          while i < len(a) and j < len(b):
+              if a[i] <= b[j]:
+                  out.append(a[i]); i += 1
+              else:
+                  out.append(b[j]); j += 1
+          return out + a[i:] + b[j:]
+    tests:
+      - {args: [[1, 3, 5], [2, 4, 6]], expected: [1, 2, 3, 4, 5, 6]}
+      - {args: [[], [1]], expected: [1]}
+      - {args: [[1, 1], [1]], expected: [1, 1, 1]}
+      - {args: [[-3, 0], [-5, 10]], expected: [-5, -3, 0, 10]}
+      - {args: [[], []], expected: []}
+  - key: pair_with_sum_sorted
+    level: intermediate
+    skill: two pointers
+    function: has_pair_with_sum
+    signature: "has_pair_with_sum(nums: list[int], target: int) -> bool"
+    prompt: nums is sorted ascending. Return True when two different positions hold values adding up to target, using two pointers rather than a nested loop.
+    solution: |
+      def has_pair_with_sum(nums, target):
+          i, j = 0, len(nums) - 1
+          while i < j:
+              total = nums[i] + nums[j]
+              if total == target:
+                  return True
+              if total < target:
+                  i += 1
+              else:
+                  j -= 1
+          return False
+    tests:
+      - {args: [[1, 2, 4, 7, 11], 15], expected: true}
+      - {args: [[1, 2, 3], 7], expected: false}
+      - {args: [[5], 10], expected: false}
+      - {args: [[-4, -1, 3, 6], 2], expected: true}
+      - {args: [[2, 2], 4], expected: true}
+      - {args: [[], 0], expected: false}
+  - key: valid_brackets
+    level: intermediate
+    skill: stacks
+    function: valid_brackets
+    signature: "valid_brackets(s: str) -> bool"
+    prompt: s holds only the characters ()[]{}. Return True when every bracket is closed by the same kind, in the right order.
+    solution: |
+      def valid_brackets(s):
+          pairs = {")": "(", "]": "[", "}": "{"}
+          stack = []
+          for c in s:
+              if c in pairs:
+                  if not stack or stack.pop() != pairs[c]:
+                      return False
+              else:
+                  stack.append(c)
+          return not stack
+    tests:
+      - {args: ["()[]{}"], expected: true}
+      - {args: ["(]"], expected: false}
+      - {args: ["([{}])"], expected: true}
+      - {args: ["(("], expected: false}
+      - {args: ["}"], expected: false}
+      - {args: [""], expected: true}
+  - key: binary_search
+    level: intermediate
+    skill: binary search
+    function: binary_search
+    signature: "binary_search(nums: list[int], target: int) -> int"
+    prompt: nums is sorted ascending with no repeats. Return the index of target, or -1 when it is absent, in O(log n) steps.
+    solution: |
+      def binary_search(nums, target):
+          lo, hi = 0, len(nums) - 1
+          while lo <= hi:
+              mid = (lo + hi) // 2
+              if nums[mid] == target:
+                  return mid
+              if nums[mid] < target:
+                  lo = mid + 1
+              else:
+                  hi = mid - 1
+          return -1
+    tests:
+      - {args: [[-1, 0, 3, 5, 9, 12], 9], expected: 4}
+      - {args: [[-1, 0, 3, 5, 9, 12], 2], expected: -1}
+      - {args: [[], 1], expected: -1}
+      - {args: [[4], 4], expected: 0}
+      - {args: [[1, 3, 5, 7, 9, 11, 13], 1], expected: 0}
+      - {args: [[1, 3, 5, 7, 9, 11, 13], 13], expected: 6}
+  - key: merge_intervals
+    level: intermediate
+    skill: sorting
+    function: merge_intervals
+    signature: "merge_intervals(intervals: list[list[int]]) -> list[list[int]]"
+    prompt: Merge every overlapping pair of [start, end] intervals (touching ends overlap) and return the result sorted by start.
+    solution: |
+      def merge_intervals(intervals):
+          out = []
+          for start, end in sorted(intervals):
+              if out and start <= out[-1][1]:
+                  out[-1][1] = max(out[-1][1], end)
+              else:
+                  out.append([start, end])
+          return out
+    tests:
+      - {args: [[[1, 3], [2, 6], [8, 10], [15, 18]]], expected: [[1, 6], [8, 10], [15, 18]]}
+      - {args: [[[1, 4], [4, 5]]], expected: [[1, 5]]}
+      - {args: [[]], expected: []}
+      - {args: [[[5, 7], [1, 2]]], expected: [[1, 2], [5, 7]]}
+      - {args: [[[1, 10], [2, 3], [4, 5]]], expected: [[1, 10]]}
+  # ---------------------------------------------------------------- advanced
+  - key: permutations
+    level: advanced
+    skill: recursion
+    function: permutations
+    signature: "permutations(nums: list[int]) -> list[list[int]]"
+    prompt: Return every ordering of the distinct values in nums, in any order, without itertools.
+    unordered: true
+    solution: |
+      def permutations(nums):
+          if len(nums) <= 1:
+              return [list(nums)]
+          out = []
+          for i, n in enumerate(nums):
+              for rest in permutations(nums[:i] + nums[i + 1:]):
+                  out.append([n] + rest)
+          return out
+    tests:
+      - {args: [[1, 2]], expected: [[1, 2], [2, 1]]}
+      - {args: [[1]], expected: [[1]]}
+      - {args: [[1, 2, 3]], expected: [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]}
+      - {args: [[]], expected: [[]]}
+  - key: flatten
+    level: advanced
+    skill: recursion
+    function: flatten
+    signature: "flatten(nested: list) -> list[int]"
+    prompt: nested holds integers and lists nested to any depth. Return all the integers in order, in one flat list.
+    solution: |
+      def flatten(nested):
+          out = []
+          for x in nested:
+              if isinstance(x, list):
+                  out.extend(flatten(x))
+              else:
+                  out.append(x)
+          return out
+    tests:
+      - {args: [[1, [2, [3, 4]], 5]], expected: [1, 2, 3, 4, 5]}
+      - {args: [[]], expected: []}
+      - {args: [[[[[]]]]], expected: []}
+      - {args: [[[1], [2], [[3]]]], expected: [1, 2, 3]}
+      - {args: [[0, [-1, [-2]]]], expected: [0, -1, -2]}
+  - key: coin_change
+    level: advanced
+    skill: dynamic programming
+    function: coin_change
+    signature: "coin_change(coins: list[int], amount: int) -> int"
+    prompt: Return the fewest coins (any number of each value in coins) that add up to amount, or -1 when it cannot be made.
+    solution: |
+      def coin_change(coins, amount):
+          best = [0] + [amount + 1] * amount
+          for total in range(1, amount + 1):
+              for c in coins:
+                  if c <= total:
+                      best[total] = min(best[total], best[total - c] + 1)
+          return best[amount] if best[amount] <= amount else -1
+    tests:
+      - {args: [[1, 2, 5], 11], expected: 3}
+      - {args: [[2], 3], expected: -1}
+      - {args: [[1], 0], expected: 0}
+      - {args: [[1, 3, 4], 6], expected: 2}
+      - {args: [[5, 10], 1], expected: -1}
+      - {args: [[2, 5, 10, 1], 27], expected: 4}
+  - key: longest_common_subsequence
+    level: advanced
+    skill: dynamic programming
+    function: lcs_length
+    signature: "lcs_length(a: str, b: str) -> int"
+    prompt: Return the length of the longest sequence of characters that appears, in order but not necessarily together, in both a and b.
+    solution: |
+      def lcs_length(a, b):
+          prev = [0] * (len(b) + 1)
+          for x in a:
+              row = [0]
+              for j, y in enumerate(b, start=1):
+                  row.append(prev[j - 1] + 1 if x == y else max(prev[j], row[j - 1]))
+              prev = row
+          return prev[-1]
+    tests:
+      - {args: ["abcde", "ace"], expected: 3}
+      - {args: ["abc", "def"], expected: 0}
+      - {args: ["", "abc"], expected: 0}
+      - {args: ["abc", "abc"], expected: 3}
+      - {args: ["AGGTAB", "GXTXAYB"], expected: 4}
+  - key: count_islands
+    level: advanced
+    skill: graphs
+    function: count_islands
+    signature: "count_islands(grid: list[list[int]]) -> int"
+    prompt: grid holds 1 for land and 0 for water. Return how many islands there are, an island being land joined up, down, left or right.
+    solution: |
+      def count_islands(grid):
+          seen = set()
+          count = 0
+          for r in range(len(grid)):
+              for c in range(len(grid[r])):
+                  if grid[r][c] == 1 and (r, c) not in seen:
+                      count += 1
+                      stack = [(r, c)]
+                      seen.add((r, c))
+                      while stack:
+                          y, x = stack.pop()
+                          for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                              ny, nx = y + dy, x + dx
+                              if (0 <= ny < len(grid) and 0 <= nx < len(grid[ny])
+                                      and grid[ny][nx] == 1 and (ny, nx) not in seen):
+                                  seen.add((ny, nx))
+                                  stack.append((ny, nx))
+          return count
+    tests:
+      - {args: [[[1, 1, 0], [0, 1, 0], [0, 0, 1]]], expected: 2}
+      - {args: [[[0, 0], [0, 0]]], expected: 0}
+      - {args: [[]], expected: 0}
+      - {args: [[[1, 0, 1, 0, 1]]], expected: 3}
+      - {args: [[[1, 1, 1], [1, 0, 1], [1, 1, 1]]], expected: 1}
+  - key: shortest_path
+    level: advanced
+    skill: graphs
+    function: shortest_path_length
+    signature: "shortest_path_length(n: int, edges: list[list[int]], start: int, end: int) -> int"
+    prompt: An undirected graph has nodes 0..n-1 and the given edges. Return the fewest edges on a path from start to end, or -1 when there is none.
+    solution: |
+      def shortest_path_length(n, edges, start, end):
+          links = {i: [] for i in range(n)}
+          for a, b in edges:
+              links[a].append(b)
+              links[b].append(a)
+          frontier, seen, steps = [start], {start}, 0
+          while frontier:
+              if end in frontier:
+                  return steps
+              nxt = []
+              for node in frontier:
+                  for other in links[node]:
+                      if other not in seen:
+                          seen.add(other)
+                          nxt.append(other)
+              frontier, steps = nxt, steps + 1
+          return -1
+    tests:
+      - {args: [4, [[0, 1], [1, 2], [2, 3]], 0, 3], expected: 3}
+      - {args: [3, [[0, 1]], 0, 2], expected: -1}
+      - {args: [1, [], 0, 0], expected: 0}
+      - {args: [5, [[0, 1], [0, 2], [1, 3], [2, 3], [3, 4]], 0, 4], expected: 3}
+      - {args: [4, [[0, 3], [0, 1], [1, 2], [2, 3]], 0, 3], expected: 1}

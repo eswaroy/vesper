@@ -6,9 +6,25 @@ Continuation prompt: [claude-code-roadmap-continuation-prompt.md](claude-code-ro
 
 ## Current checkpoint
 
+**2026-11-08, W16 (implemented; synthetic evidence and two live checks):** W13
+[PR #86](https://github.com/eswaroy/vesper/pull/86) is merged at `a31ed6d`. The owner asked for W16
+next; W14 and W15 stay next in order. Branch `roadmap-w16-learning`, open as [PR #87](https://github.com/eswaroy/vesper/pull/87); the owner merges. Read
+[learning.md](learning.md) first. Learning goals, practice, answers, progress, corrections,
+proposed changes, plans, schedules (W07 repeating commitments) and explanations, for the owner's
+four tracks (math for ML, Python/DSA, ML/LLM concepts, Telugu) and both kinds of material (their
+own, cited; generated, said so). **No model makes or marks practice**: math generated and checked
+exactly (`core/numbers`, recomputed by a second path), code run only in the Docker sandbox
+(unchecked without it), concepts by a calibrated rubric (v3 fresh: 50/54 agree, 1 false credit,
+reported; the marker not changed after it), Telugu from a bank the owner should review. Progress
+rests on checked answers only; a recent wrong answer is "mixed", never mastery. The one model
+step, an explanation, never carries an answer, a mark or progress (tested on its real request).
+Acceptance 22/22; golden v74 872/911, 0 wrong; replay 0 of 420 change.
+
+### Previous checkpoint: W13
+
 **2026-11-08, W13 (implemented; synthetic and stand-in evidence only):** W12
 [PR #85](https://github.com/eswaroy/vesper/pull/85) is merged at `ef17502`. Branch
-`roadmap-w13-phone`, open as [PR #86](https://github.com/eswaroy/vesper/pull/86); the owner merges. Read [phone-continuity.md](phone-continuity.md) first. The
+`roadmap-w13-phone`, [PR #86](https://github.com/eswaroy/vesper/pull/86), merged at `a31ed6d`. Read [phone-continuity.md](phone-continuity.md) first. The
 owner's idea, a task given from the phone while the laptop is away: a plugged-in laptop stays
 reachable with its lid closed (`vesper remote stay on`, one Windows setting, restored exactly; held
 awake only plugged in; slept if hot) and may start at sign-in (`vesper remote startup on`), both off

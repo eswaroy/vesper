@@ -38,6 +38,7 @@ from vesper.cli import importer as import_cli
 from vesper.cli import inbox as inbox_cli
 from vesper.cli import jobs as jobs_cli
 from vesper.cli import kaggle as kaggle_cli
+from vesper.cli import learn as learn_cli
 from vesper.cli import lifecycle as lifecycle_cli
 from vesper.cli import mcp as mcp_cli
 from vesper.cli import memory as memory_cli
@@ -87,6 +88,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask_cli.register(subparsers)
     attention_cli.register(subparsers)
     inbox_cli.register(subparsers)
+    learn_cli.register(subparsers)
     briefing_cli.register(subparsers)
     cache_cli.register(subparsers)
     calendar_cli.register(subparsers)
