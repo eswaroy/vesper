@@ -6,6 +6,25 @@ Continuation prompt: [claude-code-roadmap-continuation-prompt.md](claude-code-ro
 
 ## Current checkpoint
 
+**2026-11-08, W13 (implemented; synthetic and stand-in evidence only):** W12
+[PR #85](https://github.com/eswaroy/vesper/pull/85) is merged at `ef17502`. Branch
+`roadmap-w13-phone`; the owner merges. Read [phone-continuity.md](phone-continuity.md) first. The
+owner's idea, a task given from the phone while the laptop is away: a plugged-in laptop stays
+reachable with its lid closed (`vesper remote stay on`, one Windows setting, restored exactly; held
+awake only plugged in; slept if hot) and may start at sign-in (`vesper remote startup on`), both off
+until typed. A phone stays **known** across restarts (a token hash, 30 days) and may then only hand
+things in; **full** access is this run's only, by a pairing code or the phone's fingerprint (WebAuthn,
+no library). With a fingerprint enrolled, a yes from the phone needs one for that question; what
+always asks is still never from the phone. The capture inbox (encrypted, CRITICAL masked, shared
+text kept as pasted, files sealed, voice transcribed and dropped) **runs nothing until Run**, then
+the normal gate; Run claims once, a resent capture is one row. The phone's offline queue is sealed
+by a non-extractable key and bounded. Notifications carry **no payload** through Google, through
+W08's one policy. The event stream catches a phone up. Golden v73 844/883, 0 wrong; replay 0 of 420
+change. **Not tried for real**: the owner's Tailscale on the phone, a closed lid, push delivery,
+WebAuthn on Android, a real voice note: that gate is theirs.
+
+### Previous checkpoint: W12
+
 **2026-11-07, W12 (implemented; synthetic evidence only):** W11
 [PR #84](https://github.com/eswaroy/vesper/pull/84) is merged at `2579a9b`. Branch
 `roadmap-w12-voice`, open as [PR #85](https://github.com/eswaroy/vesper/pull/85); the owner merges. Read
