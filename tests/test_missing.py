@@ -75,7 +75,7 @@ def test_a_models_denial_of_a_held_back_capability_is_replaced(registry, request
     answer = f'{{"kind": "wish", "reply": "{denial}"}}'
     found = interpreter.interpret(request_words, resolution, registry, model_says(answer))
     assert found.kind == "chat" and found.call is not None
-    assert found.reply == missing.reply(registry.get(expected))
+    assert found.reply == missing.reply(registry.get(expected), registry)
     assert "cannot" not in found.reply.lower().replace("only a typed request can confirm", "")
     assert found.notes == (f"rule: missing {expected} (a model's denial replaced)",)
 
