@@ -13,6 +13,9 @@ Treat every claim here as a lead: check it against git, the code and a fresh tes
   S7 and S10 are done. **Shortfall, plainly:** the `knowledge` slice and the `humanize` slice need
   source downloads the owner has not yet approved, and S2, S3, S4, S5, S8, S9 need those downloads
   or that slice. S6 is runnable and not yet run.
+- **P1** (branch `kmlh-p1-self-knowledge`, stacked on P0): vesper answers questions about itself
+  from this machine's state by rule, no model (`core/selfmodel.py`, `core/selfwords.py`).
+
 - **The W roadmap is paused** (the owner, 2026-11-08): W14, W15, W17-W21. W00 and W02 field gates
   stay open and remain the owner's. B0-B9 of the master plan come after P12 (the owner's decision);
   only its section 12, the intake protocol, applies now.
@@ -35,6 +38,24 @@ every turn 39/40 (one or more 40/40), temporal 32/50, update 20/40 (the newest s
 first), abstention and intrusion 0/30 wrongly found. **Read this as an upper bound and a hard
 ceiling on what looks easy**: the slice's questions share words with the turns they refer to; the
 gaps it shows are dates and "the newest value", which is what P6 targets.
+
+## P1 evidence
+
+`vesper eval --self-knowledge`, synthetic machines, bge-small, battery. **Measure: fresh v3**, written
+before its first run: of 26 stated questions **0 false "I can" and 0 false "I can't"**, 31 of 37
+cases right; 4 got no answer (said as not knowing, never a claim); 2 words not about vesper were
+answered ("can you use my phone number", "can you set a timer or reminders"). Latency with the
+machine given: p50 0.22 ms, p95 18.3 ms; `read_machine` p50 60.8 ms, slowest 71.3 ms, first call
+1.9 s (imports), battery. Together about 80 ms p95 after the first call, inside the 150 ms target.
+v1 (187/200) set the floors and aliases and is spent; v2 (70/76, 1 false "I can": a phone call read
+as the phone feature) found that bug, was fixed, and is spent. A request the resolver dispatches
+never reaches this rule, so golden v74 is unchanged at 872/911, 0 wrong, 0.0% false dispatch, and
+`vesper replay --last 30d` is byte-identical on `main` and on this branch.
+
+**Plan items deliberately left:** item 7 (models given only names and states) stays as
+`selfmodel.compact`, unwired until P7's broker; item 8 (vesper's own documents as a library source)
+waits for P2. `--check` (asking a service now) is not built: abilities that depend on the world
+are as last read, and `vesper google status --check` already asks.
 
 ## Decisions made under the owner's delegation
 
