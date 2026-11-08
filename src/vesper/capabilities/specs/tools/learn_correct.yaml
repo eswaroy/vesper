@@ -1,0 +1,70 @@
+# learn.correct — the owner's own verdict on an answer, kept beside the checker's with their
+# reason (W16): a checker's mistake, or a Telugu form the bank does not list. Progress then reads
+# the owner's verdict, and says it was corrected by them.
+id: learn.correct
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Correct how one of my practice answers was marked
+  needs: [attempt]
+  examples:
+    - attempt 5 was right because 0.5 is 1/2
+    - mark attempt 9 as wrong
+    - attempt 3 was partly right
+  anti_examples:
+    - that was wrong
+    - mark the email as read
+    - the attempt to call failed
+  triggers:
+    - regex: '(?i)\battempt\s+\d'
+      when: learn_correct_in_request
+
+input_schema:
+  type: object
+  required: [attempt, verdict]
+  properties:
+    attempt: {type: integer, source: learning_in_request}
+    verdict:
+      type: string
+      enum: [correct, partial, incorrect]
+      source: learning_in_request
+    why: {type: string, default: "", source: learning_in_request}
+
+output_schema:
+  type: object
+  required: [said, attempt_id]
+  properties:
+    said: {type: string, display: paragraph}
+    attempt_id: {type: integer, display: hidden}
+    attempt_ids: {type: array, items: {type: integer}, display: hidden}
+    corrected: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ
+reversible: true  # correct it again
+confirmation: AUTO
+undo_note: "correct it again (attempt N was wrong); the checker's verdict is always kept beside yours"
+requires_network: false
+max_sensitivity: HIGH
+
+# Measured 2026-11-08 on battery through the Executor (handler and checks), 30 runs,
+# a scratch store (on AC the same code ran 16-50 ms p50): documents/learning.md.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 42
+  latency_ms_p95: 48
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - learning_correction_is_kept
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.learning:correct
+  sandbox: false
+  timeout_s: 30
+
+smoke_test:
+  skip: it writes the owner's own learning history; learning_correction_is_kept reads it back after every run

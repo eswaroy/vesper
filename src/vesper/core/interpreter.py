@@ -207,6 +207,12 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("memory.",), "remembering what you tell me to"),
     # W13 (2026-11-08): what the phone hands in, kept until Run
     (("inbox.",), "ideas kept for later, from here or your phone (nothing runs until you say)"),
+    # W16 (2026-11-08): learning goals, practice checked exactly, progress from answers
+    (
+        ("learn.",),
+        "learning: goals, practice in math, Python, ML ideas and Telugu, checked exactly, and "
+        "progress from your answers",
+    ),
     (("image.",), "questions about a picture"),
     (
         ("system.",),
