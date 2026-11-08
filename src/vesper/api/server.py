@@ -29,6 +29,22 @@ owner runs ``vesper remote on``; the socket stays on 127.0.0.1)::
     POST /api/remote/code   the laptop's page (``:phone``): a pairing code for one phone
     GET  /api/remote/status the laptop's page: on or off, the tailnet name, phones paired
     POST /api/remote/forget the laptop's page: unpair every phone
+    POST /api/remote/revoke {id}: the laptop's page: one phone, at once
+    GET  /api/remote/devices the laptop's page: the phones paired
+
+What the phone does beyond the page (W13, ``api/phone.py``)::
+
+    POST /api/inbox/add     {client_id, kind, words, shared, wait_for, captured_at}: kept, once
+    POST /api/inbox/file    a shared file, sealed       POST /api/inbox/voice  a voice note, heard
+    GET  /api/inbox         what was handed in
+    GET  /api/tasks         all of it at once, as the phone opens
+    POST /api/inbox/run     {id, words}: the owner's press: a new request through the gate, once
+    POST /api/inbox/preview {id}: a dry run             POST /api/inbox/dismiss {id, again}
+    GET  /api/away?since=   what ended since then
+    POST /api/remote/passkey/begin, /finish  {purpose}: enroll, unlock, or answer one question
+    GET  /api/remote/level  where this phone stands
+    GET  /api/remote/push/key  POST /api/remote/push/subscribe, /unsubscribe: being told
+    GET  /api/agent-runs    GET /api/agent-run?id=N: a coding agent's work, to read on the phone
 
 The prompt's colon commands (``api/views.py``, each the terminal's own code)::
 
@@ -72,9 +88,11 @@ types ``vesper remote voice on``; the phone's own calls, the laptop refused all 
     POST /api/talk/control  {action, every}: pause, resume or cancel the phone's spoken tasks
 """
 
+import contextlib
 import json
 import queue
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -84,7 +102,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from vesper.api import remote
 from vesper.api.access import HOST, TOKEN_HEADER, Keys, refusal
-from vesper.api.events import EventHub
+from vesper.api.events import EventHub, Numbered
+from vesper.api.phone import MAX_FILE, MAX_VOICE, Phone
 from vesper.api.present import present
 from vesper.api.runner import PageChooser, PageConfirm
 from vesper.api.talk import PhoneTalk
@@ -100,6 +119,7 @@ SECURITY_HEADERS = {
     "Content-Security-Policy": (
         "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
         "connect-src 'self'; font-src 'self'; media-src 'self'; worker-src 'self'; "
+        "manifest-src 'self'; "
         "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     ),
     "X-Content-Type-Options": "nosniff",
@@ -112,6 +132,7 @@ SECURITY_HEADERS = {
 }
 # ui_remote: typed on the paired phone; ui_remote_voice: its push-to-talk (api/talk.py)
 ENTRY_POINTS = frozenset({"ui", "ui_voice", "ui_remote", "ui_remote_voice"})
+REMEMBERED_RETRIES = 500  # a phone's requests, kept in memory to run each once
 AUTOMATIC = "automatic"  # the picker's first choice: no pick, vesper's own order of models
 
 
@@ -138,6 +159,7 @@ CONTENT_TYPES = {
     ".svg": "image/svg+xml",
     ".png": "image/png",
     ".ico": "image/x-icon",
+    ".webmanifest": "application/manifest+json",
 }
 
 
@@ -151,6 +173,12 @@ def load_static(root: Path = STATIC) -> dict[str, tuple[bytes, str]]:
             files["/static/" + path.relative_to(root).as_posix()] = (path.read_bytes(), kind)
     if "/static/index.html" in files:
         files["/"] = files["/static/index.html"]
+    # At the top, because that is what they answer for: a service worker controls only what is
+    # below its own address, and the installed page starts at the capture box (W13).
+    for address, name in (("/sw.js", "sw.js"), ("/capture", "capture.html"),
+                          ("/manifest.webmanifest", "manifest.webmanifest")):  # fmt: skip
+        if f"/static/{name}" in files:
+            files[address] = files[f"/static/{name}"]
     return files
 
 
@@ -183,7 +211,16 @@ class App:
         # W04 item 7: a stop per running request, asked between a composite's steps.
         self.stops: dict[str, threading.Event] = {}
         self.heard_model: str | None = None  # the picker's choice for spoken requests
-        self.pairing = remote.Pairing()  # the phones paired in this run (api/remote.py)
+        self.pairing = remote.Pairing()  # the phones known here (api/remote.py)
+        self.phone = Phone(self)  # what a phone does beyond the page (api/phone.py)
+        self.stay: Any = None  # core/reachable.StayAwake, once running
+        self.attention: Any = None  # core/attention's hub, once running: how a phone is told
+        self.running: dict[str, dict[str, Any]] = {}  # a request queued or going, by its id
+        self._retried: dict[str, str] = {}  # a phone's request id -> what it became: run once
+        self._lock = threading.Lock()
+        self.phone_streams = 0  # phones with the page open right now
+        self.local_streams = 0  # this machine's pages open right now: the owner is at the desk
+        hub.on_question = self._question_out
         self._run = run  # run_in_session; replaced in the tests
 
     # ------------------------------------------------------------ calls
@@ -218,10 +255,15 @@ class App:
                                       "time; try again when its press ends"}  # fmt: skip
             return begin()
 
-    def answer(self, body: dict[str, Any], *, phone: bool = False) -> tuple[int, dict[str, Any]]:
+    def answer(self, body: dict[str, Any], *, phone: bool = False,
+               token: str = "") -> tuple[int, dict[str, Any]]:  # fmt: skip
         question_id, value = str(body.get("id") or ""), body.get("value")
         if phone and value is True and (self.hub.question(question_id) or {}).get("always"):
             return 403, {"error": "this one always asks, and only the laptop may say go ahead"}
+        if phone and value is True:
+            settings = remote.current()
+            if settings is None or not self.pairing.may_approve(token, question_id, settings.since):
+                return 403, {"error": "your fingerprint first", "stepup": True}
         if self.hub.answer(question_id, value):
             return 200, {"ok": True}
         return 409, {"error": "that question is no longer waiting"}
@@ -259,6 +301,56 @@ class App:
     def forget_phones(self) -> tuple[int, dict[str, Any]]:
         return 200, {"forgotten": self.pairing.forget()}
 
+    def devices(self) -> tuple[int, dict[str, Any]]:
+        return 200, {"devices": self.pairing.listing()}
+
+    def revoke_device(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """A lost phone, from the laptop: refused from its next call, and told nothing more."""
+        from vesper.core import webpush
+
+        device = str(body.get("id") or "")
+        if not self.pairing.revoke(device):
+            return 404, {"error": "no such phone"}
+        webpush.unsubscribe(device)
+        return 200, {"revoked": True}
+
+    # ------------------------------------------------------------ telling the phone
+    def running_now(self) -> list[dict[str, Any]]:
+        now = time.time()
+        with self._lock:
+            return [
+                {
+                    "rid": rid,
+                    "text": held["text"][:200],
+                    "entry": held["entry"],
+                    "age_s": round(now - held["since"]),
+                }
+                for rid, held in self.running.items()
+            ]
+
+    def _from_phone(self, request_id: Any) -> bool:
+        with self._lock:
+            held = self.running.get(str(request_id))
+        return held is not None and held["entry"].startswith("ui_remote")
+
+    def _question_out(self, event: dict[str, Any]) -> None:
+        """A request from the phone is asking, and no phone has the page open: say something waits.
+        Never the question: a notification goes through Google, and says nothing."""
+        if self.phone_streams == 0 and self._from_phone(event.get("rid")):
+            self.tell_phone("task.question", str(event.get("id")), 600.0)
+
+    def tell_phone(self, kind: str, key: str, lifetime_s: float) -> None:
+        """A notice through the one policy (W08), so quiet hours and pauses hold for a phone too."""
+        hub = self.attention
+        if hub is None:
+            return
+        from vesper.core.attention import Notice
+
+        now = time.time()
+        with contextlib.suppress(Exception):  # being told must never stop the work
+            hub.offer(Notice(key=f"phone:{kind}:{key}", kind=kind, observed=now,
+                             expires=now + lifetime_s))  # fmt: skip
+
     def _trace_pairing(self, paired: bool) -> None:
         """One content-free row per try (invariant 1): never the code or the token."""
         from vesper.core.enums import Outcome, ResolutionPath
@@ -276,9 +368,18 @@ class App:
         ))  # fmt: skip
 
     def submit(
-        self, body: dict[str, Any], *, entry_point: str = "ui", heard: str | None = None
-    ) -> tuple[int, dict[str, Any]]:
-        """Queue a request on the session thread; its events and result stream to the page."""
+        self, body: dict[str, Any], *, entry_point: str = "ui", heard: str | None = None,
+        on_done: Callable[[Any], None] | None = None,
+    ) -> tuple[int, dict[str, Any]]:  # fmt: skip
+        """Queue a request on the session thread; its events and result stream to the page.
+        ``client_id``: a phone's own name for this request. It may send twice when its connection
+        is bad; the second answers with the first's id and nothing runs again (W13)."""
+        client_id = str(body.get("client_id") or "")
+        if client_id:
+            with self._lock:
+                earlier = self._retried.get(client_id)
+            if earlier is not None:
+                return 202, {"rid": earlier, "again": True}
         if entry_point not in ENTRY_POINTS:
             raise ValueError(
                 f"the page's requests are {', '.join(sorted(ENTRY_POINTS))}, not {entry_point}"
@@ -304,10 +405,18 @@ class App:
             "pasted": pasted,
         }
         request_id = "r" + uuid.uuid4().hex[:12]
+        with self._lock:
+            self.running[request_id] = {"text": text, "entry": entry_point, "since": time.time()}
+            if client_id:
+                self._retried[client_id] = request_id
+                while len(self._retried) > REMEMBERED_RETRIES:
+                    self._retried.pop(next(iter(self._retried)))
         self.hub.publish({"type": "request", "rid": request_id, "text": text,
                           "entry": entry_point, "options": _shown(options)})  # fmt: skip
         self.runner.submit_call(
-            lambda session: self.run_one(session, request_id, text, options, entry_point, heard),
+            lambda session: self.run_one(
+                session, request_id, text, options, entry_point, heard, on_done=on_done
+            ),
             sink=lambda printed: self.hub.publish(
                 {"type": "console", "rid": request_id, "text": printed}
             ),
@@ -360,7 +469,7 @@ class App:
     def run_one(
         self, session: Any, request_id: str, text: str, options: dict[str, Any],
         entry_point: str, heard: str | None, cut: dict[str, Any] | None = None,
-        on_text: Any = None,
+        on_text: Any = None, on_done: Callable[[Any], None] | None = None,
     ) -> Any:  # fmt: skip
         from vesper.cli.session import model_answerer
 
@@ -386,7 +495,9 @@ class App:
 
         try:
             outcome = run(
-                session, text, confirm=PageConfirm(self.hub, request_id, heard=heard),
+                session, text,
+                confirm=PageConfirm(self.hub, request_id, heard=heard,
+                                    patient=entry_point.startswith("ui_remote")),
                 disambiguator=PageChooser(self.hub, request_id), answerer=answerer,
                 entry_point=entry_point, progress=progressed, should_stop=stop.is_set,
                 **options, **({"heard": cut} if cut else {}),
@@ -396,11 +507,23 @@ class App:
             self.hub.publish({"type": "result", "rid": request_id, "status": "error",
                               "kind": "failed",
                               "headline": f"error: {type(error).__name__}: {error}"})  # fmt: skip
+            self._ended(request_id, entry_point, None, on_done)
             return None
         self.stops.pop(request_id, None)
         self.hub.publish({"type": "result", "rid": request_id, **present(outcome, heard=heard),
                           "undoable": undoable(session, outcome)})  # fmt: skip
+        self._ended(request_id, entry_point, outcome, on_done)
         return outcome
+
+    def _ended(self, request_id: str, entry_point: str, outcome: Any,
+               on_done: Callable[[Any], None] | None) -> None:  # fmt: skip
+        with self._lock:
+            self.running.pop(request_id, None)
+        if on_done is not None:
+            with contextlib.suppress(Exception):  # a capture's state must not stop the session
+                on_done(outcome)
+        if entry_point.startswith("ui_remote") and self.phone_streams == 0:
+            self.tell_phone("task.finished", request_id, 6 * 3600.0)
 
 
 def undoable(session: Any, outcome: Any) -> bool:
@@ -499,8 +622,14 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 else refusal(path, headers, app.keys, app.port)
             )
             if refused is not None:
-                self._json(refused[0], {"error": refused[1]})
+                reply = {"error": refused[1]}
+                if refused[0] == 423:  # known, not unlocked: the page shows how to unlock
+                    reply["locked"] = True
+                self._json(refused[0], reply)
             return refused is not None
+
+        def _token(self) -> str:
+            return self._lowered().get(TOKEN_HEADER, "") if self.phone else ""
 
         def do_GET(self) -> None:  # noqa: N802 - the name http.server calls
             address = urlsplit(self.path)
@@ -518,6 +647,23 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(200, app.state(phone=self.phone))
             elif path == "/api/remote/status":  # the laptop's :phone (the phone is refused)
                 self._json(*app.remote_status())
+            elif path == "/api/remote/devices":
+                self._json(*app.devices())
+            elif path == "/api/remote/level":
+                self._json(*app.phone.level(token=self._token()))
+            elif path == "/api/remote/push/key":
+                self._json(*app.phone.push_key())
+            elif path == "/api/tasks":
+                self._json(*app.phone.tasks(phone=self.phone))
+            elif path == "/api/inbox":
+                every = parse_qs(address.query).get("all", [""])[0] == "1"
+                self._json(*app.phone.items(everything=every))
+            elif path == "/api/away":
+                self._json(*app.phone.away(parse_qs(address.query).get("since", [""])[0]))
+            elif path == "/api/agent-runs":
+                self._json(*app.phone.agent_runs())
+            elif path == "/api/agent-run":
+                self._json(*app.phone.agent_run(parse_qs(address.query).get("id", [""])[0]))
             elif path == "/api/why":
                 self._json(*views.why(parse_qs(address.query).get("trace", [""])[0]))
             elif path == "/api/receipt":
@@ -543,8 +689,16 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(404, {"error": "not found"})
 
         def do_POST(self) -> None:  # noqa: N802 - the name http.server calls
-            path = urlsplit(self.path).path
+            address = urlsplit(self.path)
+            path = address.path
             if self._refused(path):
+                return
+            if path in ("/api/inbox/file", "/api/inbox/voice"):  # a body that is not JSON
+                limit = MAX_FILE if path.endswith("file") else MAX_VOICE
+                raw = self._raw(limit)
+                if raw is not None:
+                    keep = app.phone.add_file if path.endswith("file") else app.phone.add_voice
+                    self._json(*keep(raw, parse_qs(address.query), token=self._token()))
                 return
             if path == "/api/voice/audio":  # raw 16-bit samples, not JSON; never kept
                 audio = self._raw()
@@ -565,6 +719,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 return
             views, voice, phone = app.views, app.voice, self.phone
             entry = "ui_remote" if phone else "ui"
+            token = self._token()
             if phone and path == "/api/triggers/pause" and body.get("paused") is not True:
                 self._json(403, {"error": "turning triggers back on is done on the laptop"})
                 return
@@ -573,7 +728,19 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 return
             route = {"/api/launch": app.launch,
                      "/api/request": lambda b: app.submit(b, entry_point=entry),
-                     "/api/answer": lambda b: app.answer(b, phone=phone),
+                     "/api/answer": lambda b: app.answer(b, phone=phone, token=token),
+                     "/api/inbox/add": lambda b: app.phone.add(b, token=token),
+                     "/api/inbox/run": lambda b: app.phone.run(b, phone=phone),
+                     "/api/inbox/preview": lambda b: app.phone.run(b, phone=phone, preview=True),
+                     "/api/inbox/dismiss": app.phone.dismiss,
+                     "/api/remote/passkey/begin": lambda b: app.phone.passkey_begin(b, token=token),
+                     "/api/remote/passkey/finish":
+                         lambda b: app.phone.passkey_finish(b, token=token),
+                     "/api/remote/push/subscribe":
+                         lambda b: app.phone.push_subscribe(b, token=token),
+                     "/api/remote/push/unsubscribe":
+                         lambda _: app.phone.push_unsubscribe(token=token),
+                     "/api/remote/revoke": app.revoke_device,
                      "/api/rate": views.rate,
                      "/api/undo": lambda b: views.undo(b, entry_point=entry),
                      "/api/jobs/cancel": views.cancel_job,
@@ -600,15 +767,15 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 return
             self._json(*route(body))
 
-        def _raw(self) -> bytes | None:
-            """A post's bytes as they came (the page's audio), at most VOICE_CHUNK."""
+        def _raw(self, limit: int = VOICE_CHUNK) -> bytes | None:
+            """A post's bytes as they came (the page's audio, a shared file), at most ``limit``."""
             try:
                 length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 length = -1
-            if length < 0 or length > VOICE_CHUNK:
+            if length < 0 or length > limit:
                 self.close_connection = True
-                self._json(413, {"error": f"at most {VOICE_CHUNK:,} bytes of audio in one post"})
+                self._json(413, {"error": f"at most {limit:,} bytes in one post"})
                 return None
             return self.rfile.read(length)
 
@@ -632,7 +799,13 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             return data
 
         def _stream(self) -> None:
-            page = app.hub.subscribe()
+            after = None
+            with contextlib.suppress(TypeError, ValueError):
+                after = int(parse_qs(urlsplit(self.path).query).get("after", [""])[0])
+            page = app.hub.subscribe(after)
+            attr = "phone_streams" if self.phone else "local_streams"
+            with app._lock:  # noqa: SLF001 - the server's own count, under its own lock
+                setattr(app, attr, getattr(app, attr) + 1)
             # A phone's stream ends as soon as it is no longer paired (switched off, unpaired,
             # idle): checked at every event and ping, never counted as the phone's own use.
             phone_token = self._lowered().get(TOKEN_HEADER, "") if self.phone else None
@@ -644,7 +817,8 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
                 self.send_header("Connection", "close")
                 self.end_headers()
-                self._line({"type": "hello", **app.state(phone=self.phone)})
+                self._line({"type": "hello", "place": app.hub.place(),
+                            **app.state(phone=self.phone)})  # fmt: skip
                 while not app.stopping.is_set():
                     try:
                         event = page.get(timeout=PING_S)
@@ -657,8 +831,12 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 pass
             finally:
                 app.hub.unsubscribe(page)
+                with app._lock:  # noqa: SLF001
+                    setattr(app, attr, getattr(app, attr) - 1)
 
         def _line(self, event: dict[str, Any]) -> None:
+            if isinstance(event, Numbered):  # its place: a page that reconnects says where it was
+                event = {**event, "seq": event.seq}
             self.wfile.write(json.dumps(event, default=str).encode("utf-8") + b"\n")
             self.wfile.flush()
 

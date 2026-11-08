@@ -23,6 +23,9 @@ KINDS = frozenset(
         "meeting.prepare",
         "reply.arrived",
         "dataset.changed",
+        "task.question",
+        "task.finished",
+        "inbox.ready",
     }
 )
 URGENT = frozenset({"training.nan", "calendar.starting", "reminder.due"})
@@ -86,8 +89,8 @@ def validate(policy: dict) -> None:
     if type(policy["paused"]) is not bool or policy["mode"] not in {"immediate", "digest"}:
         raise ValueError("invalid attention pause or digest setting")
     for name, allowed in (
-        ("channels", {"toast", "page", "voice"}),
-        ("private", {"toast", "page", "voice"}),
+        ("channels", {"toast", "page", "voice", "phone"}),
+        ("private", {"toast", "page", "voice", "phone"}),
         ("urgent", URGENT),
     ):
         values = policy[name]

@@ -213,6 +213,8 @@ SCHEMA_SOURCES = frozenset(
         "project_name_in_request",  # project.switch: the project named with the word "project"
         "decision_in_request",  # project.log_decision: only "log a decision: ...", "decision: ..."
         "decision_project_in_request",  # "record a decision for atlas: ..."; else the active one
+        "inbox_capture_in_request",  # inbox.add: "keep this idea: ...", never "add a task"
+        "inbox_asked_in_request",  # inbox.list: says ideas or captures; "my inbox" is Gmail's
         "project_decisions_in_request",  # project.decisions: the decisions kept asked for
         "standup_in_request",  # project.standup: a standup asked for
         "project_current_in_request",  # project.current: which project, the projects kept
@@ -385,6 +387,8 @@ NEEDS_SOURCES = frozenset(
         "mcp_server_in_request",  # mcp.call: never "call mom on whatsapp"
         "project_name_in_request",  # project.switch: never "switch to excel"
         "decision_in_request",  # project.log_decision: never "we decided to take the day off"
+        "inbox_capture_in_request",  # inbox.add: never "what is a good idea for dinner"
+        "inbox_asked_in_request",  # inbox.list: never "show my inbox", which is Gmail's
         "project_decisions_in_request",  # project.decisions: never "what decisions should I make"
         "standup_in_request",  # project.standup: never "what is a standup meeting"
         "project_current_in_request",  # project.current: never "my github projects"

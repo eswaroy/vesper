@@ -1,0 +1,67 @@
+# inbox.list: what was kept, from the phone or in words (W13). "My inbox" alone stays Gmail's: the
+# words must say ideas or captures. Handler: capabilities/tools/inbox.py.
+id: inbox.list
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Show the ideas and notes I kept in my capture inbox
+  needs: [asked]
+  examples:
+    - show my saved ideas
+    - list my captures
+    - what did I capture on my phone
+    - what ideas do I have saved
+    - what is in my capture inbox
+  anti_examples:
+    - show my inbox
+    - what is in my inbox
+    - give me some ideas for dinner
+    - list my reminders
+    - "keep this idea: cache the embeddings"
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:show|list|read|open)\s+(?:me\s+)?(?:my\s+|the\s+)?(?:saved\s+|kept\s+)?(?:ideas|captures|capture\s+inbox|idea\s+inbox|notes\s+for\s+later)\s*[?.!]?\s*$'
+    - regex: '(?i)^\s*what(?:''s|\s+is)\s+in\s+my\s+(?:capture|idea)\s+inbox\s*[?.!]?\s*$'
+    - regex: '(?i)^\s*what\s+(?:ideas\s+)?(?:did|have)\s+i\s+(?:capture|captured|kept|keep|save|saved)(?:\s+(?:on|from)\s+my\s+phone)?\s*[?.!]?\s*$'
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    asked: {type: string, source: inbox_asked_in_request}
+
+output_schema:
+  type: object
+  required: [captures, count]
+  properties:
+    said: {type: string, display: hidden}
+    captures: {type: array, display: statements}
+    count: {type: integer}
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL  # nothing leaves the machine
+
+# Measured 2026-11-08 on battery through the Executor (handler and checks), 30 runs,
+# a scratch store of 30 ideas, unencrypted
+# (SQLCipher adds ~0.4 ms an open): documents/phone-continuity.md.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 19
+  latency_ms_p95: 22
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  skip: it reads only the owner's own inbox, which differs on every machine; tests/test_phone.py runs it on a scratch store
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.inbox:listing
+  sandbox: false  # opens vesper's own store with the trace store's key
+  timeout_s: 30

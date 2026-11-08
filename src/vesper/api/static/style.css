@@ -722,3 +722,18 @@ button.link[aria-pressed="true"] { color: var(--ink); text-decoration: underline
   .sheet .buttons button { min-height: 52px; font-size: 16px; }
   .sheet .buttons .safe { order: 99; }
 }
+
+/* W13: the phone's Now, Inbox and Coding work. */
+.card { border-top: 1px solid var(--line); padding: 10px 0; }
+.card p { margin: 3px 0; }
+.row-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 6px 0; }
+.row-line .what { flex: 1 1 60%; overflow-wrap: anywhere; }
+.drawer h3 { font-size: 13px; font-weight: 600; margin: 16px 0 6px; }
+.inline-words { width: 100%; margin: 6px 0; padding: 9px 10px; background: var(--glass-strong); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 10px; font: inherit; }
+pre.patch { font: 12px/1.45 var(--mono); overflow-x: auto; padding: 8px; background: var(--glass-strong); border-radius: 10px; max-height: 60vh; }
+pre.patch .add { color: var(--good); }
+pre.patch .del { color: var(--bad); }
+.drawer a.button { display: inline-block; margin-top: 10px; padding: 7px 12px; border: 1px solid var(--line);
+  border-radius: 10px; color: var(--ink); text-decoration: none; }
+#unlock { margin: 10px 0; }
