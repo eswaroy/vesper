@@ -259,7 +259,9 @@ def test_no_pill_is_a_switch(monkeypatch):
     monkeypatch.setattr(ui_cli, "run_ui", lambda **kwargs: seen.update(kwargs) or 0)
     args = parser.parse_args(["ui", "--no-pill", "--no-browser"])
     assert args.handler(args) == 0
-    assert seen == {"open_browser": False, "port": None, "pill": False}
+    assert seen == {"open_browser": False, "port": None, "pill": False, "background": False}
+    args = parser.parse_args(["ui", "--background"])  # W13: started at sign-in, nothing shown
+    assert args.handler(args) == 0 and seen["background"] is True
     args = parser.parse_args(["ui"])
     args.handler(args)
     assert seen["pill"] is True
