@@ -17,6 +17,7 @@ Trace layout for one request:
 Request-level metrics must therefore filter ``parent_id IS NULL``.
 """
 
+import contextlib
 import hashlib
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -810,9 +811,12 @@ def _what_it_can_do(
 
     present = getattr(executor, "secrets_present", None)  # None: unknown, so no claim is made
     state = reading.state_now(store=store, jobs=jobs, secrets_present=present, offline=offline)
-    found = reading.Interpretation(
-        "chat", reply=reading.capability_summary(registry, state), notes=("rule: what_can_you_do",)
-    )
+    reply = reading.capability_summary(registry, state)
+    with contextlib.suppress(Exception):  # the counts are a courtesy: the summary stands alone
+        from vesper.core import selfmodel
+
+        reply += selfmodel.setup_clause(selfmodel.read_machine(), registry)
+    found = reading.Interpretation("chat", reply=reply, notes=("rule: what_can_you_do",))
     detail = {
         "interpreter": found.as_trace_detail()
         | {"rules_verdict": str(resolution.verdict), "rules_reason": resolution.reason}
@@ -852,6 +856,33 @@ def _factory_taught(text: str, resolution: Any) -> Understood | None:
     }
     route = RouteDecision(Route.MODEL, "read by a rule: chat")
     return Understood(resolution, route, detail, {}, found.reply, answered=True, calls=[])
+
+
+def _about_itself(text: str, resolution: Any, registry: Any, embedder: Any) -> Understood | None:
+    """A question about vesper itself, answered from this machine's state by rule (P1,
+    ``core/selfmodel.py``). None when the words ask something else or no ability is named:
+    the request then goes on as before. Never a model, and the words are read first, so the
+    machine is looked at only for a question about it."""
+    from vesper.core import selfmodel, selfwords
+    from vesper.core.router import RouteDecision
+
+    question = selfwords.parse(text)
+    if question is None:
+        return None
+    try:
+        answer = selfmodel.answer(question, selfmodel.read_machine(), registry, embedder)
+    except Exception:  # noqa: BLE001 - this cannot fail a request: it goes on as before
+        return None
+    if answer is None:
+        return None
+    if question.kind == "new":
+        selfmodel.note_seen(registry)
+    not_built = answer.state == selfmodel.NOT_BUILT
+    detail = {"self_knowledge": {"kind": answer.kind, "state": answer.state,
+                                 "abilities": list(answer.abilities[:10])}}  # fmt: skip
+    why = "read by a rule: what vesper can do here"
+    route = RouteDecision(Route.WISH if not_built else Route.MODEL, why)
+    return Understood(resolution, route, detail, {}, answer.text, answered=not not_built, calls=[])
 
 
 def _decided_from_the_log(text: str, resolution: Any) -> Understood | None:
@@ -1446,7 +1477,11 @@ def run_request(
         and resolution.verdict in (Verdict.NO_CAPABILITY, Verdict.CLARIFY, Verdict.MULTI_STEP)
     ):
         stage = time.perf_counter()
-        logged = _decided_from_the_log(text, resolution) or _factory_taught(text, resolution)
+        logged = (
+            _decided_from_the_log(text, resolution)
+            or _factory_taught(text, resolution)
+            or _about_itself(text, resolution, registry, embedder)
+        )
         if logged is not None:
             record.add_stage_latency("7_understanding", (time.perf_counter() - stage) * 1000)
     if (

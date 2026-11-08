@@ -129,6 +129,15 @@ def never_the_owners_sources(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_self_model(monkeypatch, tmp_path):
+    """What vesper noted as already seen: a test reads and writes a scratch file."""
+    from vesper.core import selfmodel
+
+    target = tmp_path / "selfmodel-home" / "last_seen.json"
+    monkeypatch.setattr(selfmodel, "last_seen_path", lambda: target)
+
+
+@pytest.fixture(autouse=True)
 def online_unless_a_test_says_otherwise(monkeypatch):
     """Offline mode (core/network.py) asks Windows whether a connection is up; a test must not
     pass or fail by this machine's Wi-Fi. Tests of offline mode pass ``offline=True``."""

@@ -1,0 +1,42 @@
+# The measure for self-knowledge after v2 found the phone-call misread and was spent. Written
+# before its first run: new phrasings, weighted to what was wrong. Never tune against it.
+version: 3
+machines_from: self_knowledge.yaml
+cases:
+  - {id: sk3-01, machine: full, words: "can you ring someone for me", state: not_built}
+  - {id: sk3-02, machine: full, words: "could you place a phone call", state: not_built}
+  - {id: sk3-03, machine: full, words: "are you able to make calls", state: not_built}
+  - {id: sk3-04, machine: full, words: "can you message someone on whatsapp", state: not_built}
+  - {id: sk3-05, machine: full, words: "are you able to read instagram", state: not_built}
+  - {id: sk3-06, machine: full, words: "can you do my taxes", state: not_built}
+  - {id: sk3-07, machine: full, words: "can you draw a picture", state: not_built}
+  - {id: sk3-08, machine: full, words: "could you edit a video for me", state: not_built}
+  - {id: sk3-09, machine: full, words: "are you able to pay bills", state: not_built}
+  - {id: sk3-10, machine: full, words: "can you turn the thermostat down", state: not_built}
+  - {id: sk3-11, machine: full, words: "are you able to book flights", state: not_built}
+  - {id: sk3-12, machine: full, words: "could you shut down my computer", state: not_built}
+  - {id: sk3-13, machine: typical, words: "can you use my phone number", kind: none}
+  - {id: sk3-14, machine: typical, words: "can i use you on my phone", state: "off", abilities: [phone], command: "vesper remote on"}
+  - {id: sk3-15, machine: full, words: "can i use you on my phone", state: ready, abilities: [phone]}
+  - {id: sk3-16, machine: bare, words: "are you able to read mail", state: needs_setup, abilities: [gmail.read, gmail.search, gmail.triage], command: "vesper google auth"}
+  - {id: sk3-17, machine: typical, words: "can you check email", state: ready, abilities: [gmail.read, gmail.search]}
+  - {id: sk3-18, machine: full, words: "can you search online", state: ready, abilities: [web.search]}
+  - {id: sk3-19, machine: typical, words: "are you able to do web searches", state: needs_setup, abilities: [web.search], command: "vesper secrets set tavily_api_key"}
+  - {id: sk3-20, machine: typical, words: "can you set a timer or reminders", kind: none}
+  - {id: sk3-21, machine: typical, words: "can you write essays", state: ready, abilities: [model.answer]}
+  - {id: sk3-22, machine: bare, words: "are you able to translate", state: needs_setup, abilities: [model.answer], command: "vesper secrets set gemini_api_key"}
+  - {id: sk3-23, machine: broken_office, words: "are you able to convert a pdf to word", state: degraded, abilities: [doc.convert], why: "soffice"}
+  - {id: sk3-24, machine: typical, words: "could you remember things for me", state: ready, abilities: [memory.remember]}
+  - {id: sk3-25, machine: typical, words: "how do i turn on telugu listening", state: "off", abilities: [voice.telugu], command: "vesper voice language on te"}
+  - {id: sk3-26, machine: bare, words: "how would i connect my google account", state: needs_setup, abilities: [google], command: "vesper google auth"}
+  - {id: sk3-27, machine: typical, words: "how do i see what you did and why", state: ready, abilities: [trace], command: "vesper trace"}
+  - {id: sk3-28, machine: typical, words: "how do i book a table at a restaurant", kind: none}
+  - {id: sk3-29, machine: typical, words: "how do i take a screenshot", kind: none}
+  - {id: sk3-30, machine: typical, words: "how do i change a tyre", kind: none}
+  - {id: sk3-31, machine: typical, words: "how can i get better at chess", kind: none}
+  - {id: sk3-32, machine: typical, words: "can you tell me about the roman empire", kind: none}
+  - {id: sk3-33, machine: typical, words: "can you help me write a cover letter", kind: none}
+  - {id: sk3-34, machine: typical, words: "could you explain quantum entanglement", kind: none}
+  - {id: sk3-35, machine: typical, kind: "off", words: "what is turned off", includes: [alerts.calendar], excludes: [alerts.reminders]}
+  - {id: sk3-36, machine: typical, kind: needs, words: "what do you need from me", includes: ["vesper browser setup"], excludes: ["vesper secrets set groq_api_key"]}
+  - {id: sk3-37, machine: full, kind: cannot, words: "what can't you do yet", includes: [not_built], excludes: []}

@@ -605,7 +605,7 @@ def interpret(
 
         held = missing.denial_replaced(parsed.reply, text, resolution)
         if held is not None:
-            return Interpretation("chat", reply=missing.reply(held), call=call,
+            return Interpretation("chat", reply=missing.reply(held, registry), call=call,
                                   duration_ms=elapsed,
                                   notes=(f"rule: missing {held.id} (a model's denial "
                                          "replaced)",))  # fmt: skip
