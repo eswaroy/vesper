@@ -322,11 +322,17 @@ def _knowledge_ingest(args: argparse.Namespace) -> int:
 
 def _personal_memory(args: argparse.Namespace) -> int:
     from vesper.cli.capabilities import embedder_factory
-    from vesper.eval.personal_memory import format_results, score
+    from vesper.eval.personal_memory import FRESH, format_results, score
     from vesper.safety.redaction import Redactor
     from vesper.safety.sensitivity import EgressGate
 
-    print(format_results(score(embedder_factory(), EgressGate(Redactor()))))
+    embedder, gate = embedder_factory(), EgressGate(Redactor())
+    print("before P6 (spent v1, the retriever alone):")
+    print(format_results(score(embedder, gate)))
+    print("the measure (fresh v2), the retriever alone:")
+    print(format_results(score(embedder, gate, path=FRESH)))
+    print("the measure (fresh v2), with memory/recall.py:")
+    print(format_results(score(embedder, gate, path=FRESH, with_recall=True)))
     return 0
 
 

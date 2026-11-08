@@ -22,6 +22,9 @@ Treat every claim here as a lead: check it against git, the code and a fresh tes
   `.venv/`; run python there with `PYTHONPATH=<worktree>/src` (and `VESPER_HOME` at the main folder
   for a replay, so it reads the owner's store read-only). Never run two pytests at once.
 
+- **P6, in part** (branch `kmlh-p6-conversations`, stacked on P2): dates in recall and the newest
+  value first (`memory/recall.py`), through `core/past.recall`. See P6 evidence.
+
 - **The W roadmap is paused** (the owner, 2026-11-08): W14, W15, W17-W21. W00 and W02 field gates
   stay open and remain the owner's. B0-B9 of the master plan come after P12 (the owner's decision);
   only its section 12, the intake protocol, applies now.
@@ -78,6 +81,25 @@ lines name the new capabilities among those held back).
 **Not yet done in P2:** the inbox folder and W13 phone-share routes (item 8), and P1 item 8
 (vesper's own documents as a source) wait for the rest of the store's use in P3-P5.
 `tests/test_knowledge_ingest.py` is written and **not yet run by pytest** (see below).
+
+## P6 evidence, and what of P6 is not built
+
+`vesper eval --personal-memory`, synthetic, retrieval only, bge-small, battery. On the slice v2
+(`golden/personal_memory_v2.yaml`, 270 questions), against the retriever alone: temporal 32/50 to
+**42/50 (84%; the target 85% is missed by a point)**, update 25/60 to **59/60**, extraction 60/60
+and multi-session 40/40 unchanged, nothing surfaced wrongly (0/30 abstention, 0/30 intrusion).
+
+**Read these two caveats:** v2 is not a clean measure. Its first run found a bug in the slice
+itself ("last wednesday" asked 8-12 days later is the wrong week, corrected, the slice
+regenerated) and a bug in the code (the newest-first reorder pushed thread turns out of the top 5,
+fixed), so v2 is now spent as development data, and a fresh v3 is the proper measure. The question
+wording overlaps the turns' wording, so this is an upper bound (P0's caveat).
+
+Built: `memory/recall.py` (a date window read by rule; newest first among near ties for a
+present-tense question), wired into `core/past.recall` with `ts_of` from the trace store.
+**Not built (P6 items 1, 2, 3, 5, 6, 8):** session digests, word search in the automatic recall,
+fact-augmented keys, open loops ("where were we"), digests-first related search, and the
+real-messages-first second layer. `tests/test_recall_dates.py` is written and not yet run by pytest.
 
 ## Decisions made under the owner's delegation
 
