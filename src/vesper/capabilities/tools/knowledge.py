@@ -80,30 +80,62 @@ def _report(cards: list[pipeline.Card]) -> dict[str, Any]:
     return {"said": said, "status": "ready", "cards": [c.as_dict() for c in cards]}
 
 
-def add_paper(paper: str, _request_id: str | None = None, **_: object) -> dict:
-    """An arXiv paper or a PDF's address: fetched through the egress-gated client, then ingested."""
+def add_paper(
+    paper: str, _request_id: str | None = None, client: Any = None, resolve: Any = None, **_: object
+) -> dict:
+    """An arXiv paper or a PDF's address: fetched through the egress-gated client, then ingested.
+    ``client`` and ``resolve`` exist for tests, as in ``paper.fetch``."""
     from vesper.capabilities.tools import paper as paper_tool
     from vesper.capabilities.tools import web
     from vesper.memory.knowledge.store import default_dir
 
     reference = paper_tool.reference(paper)
+    url = (f"{paper_tool.ARXIV}/pdf/{reference.value}" if reference.kind == "arxiv"
+           else reference.value)  # fmt: skip
+    owned = client is None
+    client = client or web.open_client("application/pdf,application/gzip,*/*")
     target = default_dir() / "files"
     target.mkdir(parents=True, exist_ok=True)
-    with web.open_client() as client:
-        fetched = web.get(reference.pdf_url, client=client, max_bytes=paper_tool.MAX_PDF_BYTES)
-    name = re.sub(r"[^\w.-]+", "_", paper)[:60] + ".pdf"
-    saved = target / name
-    saved.write_bytes(fetched.content)
+    stem = re.sub(r"[^\w.-]+", "_", reference.value)[:60]
+    try:
+        tex = _eprint(client, reference, resolve) if reference.kind == "arxiv" else None
+        if tex is not None:  # the source first: a formula stays a formula (P3)
+            saved = target / f"{stem}.tex"
+            saved.write_text(tex, encoding="utf-8")
+        else:
+            fetched = web.get(client, url, check_type=paper_tool._pdf_only, resolve=resolve,
+                              max_bytes=paper_tool.MAX_PDF_BYTES, what="PDF")  # fmt: skip
+            saved = target / f"{stem}.pdf"
+            saved.write_bytes(fetched.body)
+    finally:
+        if owned:
+            client.close()
     with _store() as store:
         card = pipeline.ingest_file(store, saved, gate=_gate(), embedder=_embedder(),
                                     licence_class="personal", kind="paper",
-                                    trace_id=_request_id or "")  # fmt: skip
+                                    trace_id=_request_id or "", own_file=True)  # fmt: skip
     return {
         "said": card.said(),
         "status": card.status,
         "source_id": card.source_id,
         "cards": [card.as_dict()],
     }
+
+
+def _eprint(client: Any, reference: Any, resolve: Any) -> str | None:
+    """An arXiv paper's TeX source, or None (withdrawn, PDF-only, or it could not be read)."""
+    from vesper.capabilities.errors import CapabilityError as Failed
+    from vesper.capabilities.tools import paper as paper_tool
+    from vesper.capabilities.tools import web
+    from vesper.memory.knowledge import parsers
+
+    try:
+        got = web.get(client, f"{paper_tool.ARXIV}/e-print/{reference.value}",
+                      check_type=lambda *_: None, resolve=resolve,
+                      max_bytes=paper_tool.MAX_PDF_BYTES, what="e-print")  # fmt: skip
+    except Failed:
+        return None
+    return parsers.read_eprint(got.body)
 
 
 def status(asked: str = "", **_: object) -> dict:
