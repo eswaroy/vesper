@@ -196,6 +196,11 @@ def named_in_request(
         from vesper.core.briefwords import asked as brief
 
         return brief(text) is not None
+    if source == "knowledge_in_request":  # P2: a library request, one capability each
+        from vesper.core.knowledgewords import parse as knowledge
+
+        found = knowledge(courteous(text))
+        return found is not None and found[0] == spec.id and name in found[1]
     if source == "learning_in_request":  # W16: a learning request, one capability each
         from vesper.core.learnwords import parse as learning
 
@@ -345,6 +350,13 @@ def _value_for(
         found = brief(courteous(text))
         value = found.params().get(name) if found else None
         return value, (f"{name}: {value!r}" if value not in (None, "", 0, False) else ""), ""
+
+    if source == "knowledge_in_request":  # P2: read by core/knowledgewords' rules
+        from vesper.core.knowledgewords import parse as knowledge
+
+        found = knowledge(courteous(text))
+        value = found[1].get(name) if found else None
+        return value, (f"{name}: {value!r}" if value not in (None, "") else ""), ""
 
     if source == "learning_in_request":  # W16: read by core/learnwords' rules
         from vesper.core.learnwords import parse as learning
@@ -1653,6 +1665,13 @@ LEARNING_GATES = {  # W16 (core/learnwords.py)
     "learn_material_in_request": "learn.add_material",
     "learn_paper_in_request": "learn.add_paper",
 }
+KNOWLEDGE_GATES = {
+    "knowledge_add_in_request": "knowledge.add",
+    "knowledge_paper_in_request": "knowledge.add_paper",
+    "knowledge_status_in_request": "knowledge.status",
+    "knowledge_list_in_request": "knowledge.list",
+    "knowledge_remove_in_request": "knowledge.remove",
+}
 COMMITMENT_GATES = {
     "commitment_create_in_request": "commitments.create",
     "commitment_update_in_request": "commitments.update",
@@ -1687,6 +1706,10 @@ def found_by(source: str, text: str) -> bool:
         from vesper.core.learnwords import capability as learning
 
         return learning(courteous(text)) == LEARNING_GATES[source]
+    if source in KNOWLEDGE_GATES:  # P2: the grammar names this very capability
+        from vesper.core.knowledgewords import capability as knowledge
+
+        return knowledge(courteous(text)) == KNOWLEDGE_GATES[source]
     if source in COMMITMENT_GATES:  # W07: the grammar names this very capability
         from vesper.core.commitmentwords import capability
 
