@@ -5,8 +5,13 @@
 Not a chatbot, not an LLM wrapper, not a model router. Models are one of three execution backends. The system's job is resource allocation, execution, verification, and self-extension.
 
 **Full plan:** `documents/personal-ai-layer-complete-plan.md`
+**Knowledge, memory, loops, humanizer (2026-11-08, the owner's program; P0-P12; running handover
+`documents/knowledge-memory-implementation.md`, read it first; the W roadmap is paused):** P0 on
+branch `kmlh-p0-instruments`: slices `self_knowledge`, `personal_memory`, `loop_bench` committed,
+spikes S7 and S10 done (`documents/knowledge-spikes.md`); the knowledge and humanize slices wait
+for the owner's approval of a download batch listed in the handover.
 **W16 checkpoint (2026-11-08, implemented; synthetic, two live checks):** from merged W13 `a31ed6d`
-(the owner asked for W16 before W14/W15), branch `roadmap-w16-learning`, [PR #87](https://github.com/eswaroy/vesper/pull/87) open; read `documents/learning.md`.
+(the owner asked for W16 before W14/W15), branch `roadmap-w16-learning`, [PR #87](https://github.com/eswaroy/vesper/pull/87), merged at `2c46cd5`; read `documents/learning.md`.
 Four tracks (math, Python/DSA, ML concepts, Telugu), materials both (the owner's cited; generated
 said so). `core/learnwords.parse` is one grammar (source `learning_in_request`, a trigger gate per
 `learn.*` capability). **No model makes or marks practice**: `core/practice.py` (math exact and
