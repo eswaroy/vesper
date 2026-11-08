@@ -1081,7 +1081,7 @@ no package below is claimed implemented as part of this roadmap.
 - [x] W13: phone capture, notifications and continuity ([implementation and evidence](phone-continuity.md); stand-ins only, the owner's phone and closed lid remain).
 - [ ] W14: meeting preparation, capture and cited proposals.
 - [ ] W15: personal administration.
-- [ ] W16: learning and practice.
+- [x] W16: learning and practice ([implementation and evidence](learning.md); synthetic answers, the owner's own practice and the Telugu bank's review remain).
 - [ ] W17: weather/travel/preparation.
 - [ ] W18: selected Home Assistant integration.
 - [ ] W19: measured factory and routine refinement.
