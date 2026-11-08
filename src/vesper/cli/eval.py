@@ -222,6 +222,11 @@ def register(subparsers: Any) -> None:
         help="score finding past conversations (golden/conversations.yaml, synthetic), and stop",
     )
     parser.add_argument(
+        "--self-knowledge",
+        action="store_true",
+        help="score what vesper says it can do on stated machines (golden/self_knowledge.yaml)",
+    )
+    parser.add_argument(
         "--personal-memory",
         action="store_true",
         help="score what vesper finds of one synthetic owner's six months of conversations "
@@ -283,6 +288,20 @@ def _conversations(args: argparse.Namespace) -> int:
     found = score(embedder_factory(), EgressGate(Redactor()))
     print(format_results(found, cue_counts(), FOUND_DISTANCE))
     return 0
+
+
+def _self_knowledge(args: argparse.Namespace) -> int:
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.eval import self_knowledge
+
+    embedder = embedder_factory()
+    spent = self_knowledge.score(embedder)
+    found = self_knowledge.score(embedder, self_knowledge.FRESH)
+    print("spent (used to set the floors and aliases, never the measure):")
+    print(self_knowledge.format_results(spent, self_knowledge.baseline(embedder)))
+    print("the measure:")
+    print(self_knowledge.format_results(found))
+    return 0 if not (found["false_can"] or found["bad_commands"]) else 1
 
 
 def _personal_memory(args: argparse.Namespace) -> int:
@@ -1304,6 +1323,8 @@ def _run(args: argparse.Namespace) -> int:
         return _memory(args)
     if getattr(args, "conversations", False):
         return _conversations(args)
+    if getattr(args, "self_knowledge", False):
+        return _self_knowledge(args)
     if getattr(args, "personal_memory", False):
         return _personal_memory(args)
     if getattr(args, "local_models", False):

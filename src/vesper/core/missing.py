@@ -283,8 +283,9 @@ def what_is_missing(spec: Any) -> str:
     return "; ".join(dict.fromkeys(h for h in hints if h)) or "a little more detail"
 
 
-def reply(spec: Any) -> str:
-    """One answer, in vesper's voice: what it can do, what it needs, how to say it."""
+def reply(spec: Any, registry: Any = None) -> str:
+    """One answer, in vesper's voice: what it can do, what it needs, how to say it. With the
+    registry, what this machine still lacks is said too, from the self-model (P1)."""
     can = spec.intent.description[0].lower() + spec.intent.description[1:]
     example = spec.intent.examples[0] if spec.intent.examples else ""
     text = f"I can {can.rstrip('.')}. I need {what_is_missing(spec)}."
@@ -292,7 +293,20 @@ def reply(spec: Any) -> str:
         text += f' Say it like: "{example}".'
     if str(getattr(spec.confirmation, "value", spec.confirmation)) == "ALWAYS_CONFIRM":
         text += " It always asks first, and only a typed request can confirm it."
+    if registry is not None:
+        text += _not_ready_here(spec, registry)
     return text
+
+
+def _not_ready_here(spec: Any, registry: Any) -> str:
+    """The setup still needed on this machine, or nothing (never a guess: an error says nothing)."""
+    try:
+        from vesper.core import selfmodel
+
+        found = selfmodel.state_of(spec.id, selfmodel.read_machine(), registry)
+    except Exception:  # noqa: BLE001 - the capability's own failure says the rest when it runs
+        return ""
+    return "" if found.state == selfmodel.READY else f" First: {found.why}. {found.command}."
 
 
 def denies(text: str) -> bool:
