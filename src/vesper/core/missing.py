@@ -150,6 +150,8 @@ HINTS: dict[str, str] = {
     ),
     "decision_in_request": 'the decision after "log a decision:", like "log a decision: we use '
     'bge-small"',
+    "inbox_capture_in_request": 'what to keep, like "keep this idea: cache the embeddings"',
+    "inbox_asked_in_request": 'that you mean what you kept: "show my saved ideas"',
     "project_decisions_in_request": "that you mean the decisions logged: \"list the project's "
     'decisions"',
     "standup_in_request": 'that you want a standup: "give me a standup for the atlas project"',
@@ -219,6 +221,7 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         ),
         # the owner's projects (2026-10-17): the words they would use, nothing looser ("your
         # decisions" is a life's, "status" an order's)
+        "inbox": r"\b(?:ideas?|captures?|notes?\s+for\s+later)\b",
         "project": r"\b(?:(?:current|active|switch(?:ing)?\s+)projects?|stand-?ups?|(?:logged|"
         r"project)\s+decisions|decision\s+log|log(?:ging)?\s+(?:a\s+)?decisions?)\b",  # fmt: skip
         "repo": r"\b(?:(?:leaked|committed|hard-?coded)\s+(?:keys|secrets|passwords|tokens)"

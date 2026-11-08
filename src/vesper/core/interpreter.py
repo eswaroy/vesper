@@ -205,6 +205,8 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
         "(booking a block asks first)",
     ),
     (("memory.",), "remembering what you tell me to"),
+    # W13 (2026-11-08): what the phone hands in, kept until Run
+    (("inbox.",), "ideas kept for later, from here or your phone (nothing runs until you say)"),
     (("image.",), "questions about a picture"),
     (
         ("system.",),

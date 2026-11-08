@@ -514,6 +514,9 @@ def never_the_owners_remote_access(monkeypatch, tmp_path):
             self.value = None
 
     monkeypatch.setattr(signin, "registry", InMemory())
+    from vesper.memory import inbox
+
+    monkeypatch.setattr(inbox, "default_dir", lambda: tmp_path / "inbox")
     monkeypatch.setitem(
         binaries.KNOWN_BINARIES, "powercfg", lambda: tmp_path / "no-powercfg" / "powercfg.exe"
     )

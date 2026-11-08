@@ -76,6 +76,11 @@ def register(subparsers: Any) -> None:
         help="on (typed at a terminal, asked first) or off; nothing: which",
     )
     startup.set_defaults(handler=_startup)
+    devices = sub.add_parser("devices", help="the phones paired with this laptop")
+    devices.set_defaults(handler=_devices)
+    revoke = sub.add_parser("revoke", help="a lost phone: refused from its next call")
+    revoke.add_argument("device", help="its id, from vesper remote devices")
+    revoke.set_defaults(handler=_revoke)
     parser.set_defaults(handler=_status)
 
 
@@ -279,6 +284,35 @@ def _startup(args: argparse.Namespace) -> int:
         return EXIT_FAILED
     print("vesper starts when you sign in, from your next sign-in on.")
     _trace("remote.startup", "start vesper at sign-in", started)
+    return 0
+
+
+def _devices(args: argparse.Namespace) -> int:
+    from vesper.api.remote import Pairing
+
+    phones = Pairing().listing()
+    if not phones:
+        print("No phone is paired with this laptop.")
+        return 0
+    for phone in phones:
+        print(f"  {phone['id']}  paired {_when(phone['paired'])}, last used {_when(phone['used'])}"
+              f"{', fingerprint set' if phone['fingerprint'] else ''}")  # fmt: skip
+    print("A lost phone: vesper remote revoke ID. Remove it from your tailnet as well.")
+    return 0
+
+
+def _revoke(args: argparse.Namespace) -> int:
+    from vesper.api.remote import Pairing
+    from vesper.core import webpush
+
+    started = time.perf_counter()
+    if not Pairing().revoke(args.device):
+        print(f"error: no phone {args.device}: vesper remote devices lists them", file=sys.stderr)
+        return EXIT_FAILED
+    webpush.unsubscribe(args.device)
+    print("That phone is refused from its next call, and is no longer told anything. Remove it "
+          "from your tailnet too: Tailscale's admin page, Machines.")  # fmt: skip
+    _trace("remote.revoke", "revoke a phone", started)
     return 0
 
 

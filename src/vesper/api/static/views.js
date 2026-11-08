@@ -5,6 +5,9 @@
 
 const VIEWS = {
   undo: { title: "Undo", open: showUndo },
+  now: { title: "Now", open: () => showNow() }, // phoneviews.js, W13: loaded after this file
+  inbox: { title: "Inbox", open: () => showInbox() },
+  agents: { title: "Coding work", open: () => showAgents() },
   jobs: { title: "Jobs", open: showJobs },
   triggers: { title: "Triggers", open: showTriggers },
   briefing: { title: "Briefing", open: () => showText("/api/briefing", "Briefing") },
