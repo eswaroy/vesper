@@ -1,0 +1,72 @@
+# learn.practice — practice questions for a learning goal, at its level, made by rules (W16):
+# math generated with exact answers, Python exercises from a reviewed bank, ML concepts from a
+# cited bank and the owner's own materials, Telugu from a word bank. Each question says where it
+# came from. No model makes practice. Handler: capabilities/tools/learning.py.
+id: learn.practice
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Give me practice questions or exercises for a topic I am learning
+  needs: [count]
+  examples:
+    - quiz me on linear algebra
+    - give me 3 python exercises
+    - give me a practice question on probability
+    - next question
+    - practice telugu
+    - test me on transformers
+  anti_examples:
+    - practice makes perfect
+    - quiz show tonight on tv
+    - give me some questions to ask in the interview
+    - what are good practice habits
+    - write a quiz for my students about the solar system
+  triggers:
+    - regex: '(?i)\b(?:quiz|test|drill|practi[cs]e|exercises?|questions?|problems?)\b'
+      when: learn_practice_in_request
+
+input_schema:
+  type: object
+  required: [count]
+  properties:
+    topic: {type: string, default: "", source: learning_in_request}
+    count: {type: integer, default: 1, source: learning_in_request}
+
+output_schema:
+  type: object
+  required: [said, item_ids]
+  properties:
+    said: {type: string, display: paragraph}
+    questions: {type: array, display: hidden}
+    item_ids: {type: array, items: {type: integer}, display: hidden}
+    goal_id: {type: integer, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own learning store (the questions asked)
+reversible: true
+confirmation: AUTO
+undo_note: "nothing to undo: unanswered questions count for nothing; vesper forget removes them"
+requires_network: false
+max_sensitivity: HIGH
+
+# Measured 2026-11-08 on battery through the Executor (handler and checks), 30 runs,
+# a scratch store (on AC the same code ran 16-50 ms p50): documents/learning.md.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 48
+  latency_ms_p95: 53
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - practice_matches_the_goal
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.learning:practice
+  sandbox: false  # opens vesper's own store with the trace store's key
+  timeout_s: 30
+
+smoke_test:
+  skip: it writes the owner's own learning store; practice_matches_the_goal reads the questions back after every run, and tests use scratch stores

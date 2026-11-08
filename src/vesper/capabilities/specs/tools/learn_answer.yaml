@@ -1,0 +1,77 @@
+# learn.answer — mark the owner's answer to a practice question (W16): numbers exactly by
+# core/numbers, Python code against hidden tests in the Docker sandbox only (unchecked without
+# it, never guessed), words against the bank, open answers against a cited rubric. Feedback says
+# the right answer and the mistake when the rules know it. No model marks an answer.
+id: learn.answer
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Check my answer to the practice question and tell me what was wrong
+  needs: [given]
+  examples:
+    - "answer: 3/4"
+    - "answer 12: [1, 2, 3]"
+    - my answer is 0.75
+    - my answer to question 4 is నీళ్ళు
+    - check attempt 7 again
+  anti_examples:
+    - the answer is no
+    - answer the email from priya
+    - my answer to the email is in the draft
+    - what is the answer to life
+    - answer my phone
+  triggers:
+    - regex: '(?i)^\s*(?:answer|my\s+answer)\b'
+      when: learn_answer_in_request
+    - regex: '(?i)^\s*(?:check|mark|recheck)\s+attempt\s+\d'
+      when: learn_answer_in_request
+
+input_schema:
+  type: object
+  required: []
+  properties:
+    given: {type: string, default: "", source: learning_in_request}  # empty: a re-check
+    item: {type: integer, default: 0, source: learning_in_request}
+    attempt: {type: integer, default: 0, source: learning_in_request}
+
+output_schema:
+  type: object
+  required: [said, verdict, attempt_id]
+  properties:
+    said: {type: string, display: paragraph}
+    verdict: {type: string, display: hidden}
+    attempt_id: {type: integer, display: hidden}
+    attempt_ids: {type: array, items: {type: integer}, display: hidden}  # forget reads them
+    item_id: {type: integer, display: hidden}
+    checker: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own learning store; code runs only in the
+                               # Docker sandbox (no network, read-only, capped), never here
+reversible: true               # attempt N was right/wrong; vesper forget of this request
+confirmation: AUTO
+undo_note: "correct it (attempt N was right because ...), or vesper forget this request"
+requires_network: false
+max_sensitivity: HIGH
+
+# Measured 2026-11-08 on battery through the Executor (handler and checks), a math answer; a code answer adds the Docker sandbox's own time,
+# a scratch store (on AC the same code ran 16-50 ms p50): documents/learning.md.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 46
+  latency_ms_p95: 49
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - answer_marked_as_kept
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.learning:answer
+  sandbox: false  # its own store with the trace key; the owner's code goes to Docker, never here
+  timeout_s: 90
+
+smoke_test:
+  skip: it writes the owner's own learning history; answer_marked_as_kept re-reads and re-marks every answer, and tests use scratch stores

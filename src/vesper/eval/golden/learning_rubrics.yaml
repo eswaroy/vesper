@@ -1,0 +1,62 @@
+# W16 rubric calibration, v3 (eval/learning.rubric_report; documents/learning.md). Fresh
+# learner-style answers, written and labelled by hand after the two-part and negation rules
+# went in (v2 found them) and BEFORE the marker was run on them: correct (makes at least the
+# bank's `need` points), partial (makes some, or half of a two-part point), incorrect (makes
+# none, or says the opposite). Synthetic: written by the assistant, not the owner. Never tune
+# the marker against this file; a change to the marker needs a v4 written first.
+version: 3
+answers:
+  - {concept: overfitting, label: correct, answer: "It fits the noise and small details of the training data rather than the general pattern, so it performs well on training data but badly on new unseen data."}
+  - {concept: overfitting, label: partial, answer: "The model fits the noise in its training data instead of the general pattern."}
+  - {concept: overfitting, label: incorrect, answer: "It happens when the model never fits the training data at all."}
+  - {concept: validation_set, label: correct, answer: "To estimate how the model performs on data it was not trained on, and to decide when to stop training or choose hyperparameters without touching the test set."}
+  - {concept: validation_set, label: partial, answer: "It helps you stop training at the right time without touching the test set."}
+  - {concept: validation_set, label: incorrect, answer: "Because the training data alone is too small to fit in memory."}
+  - {concept: learning_rate, label: correct, answer: "It is the size of the step the parameters take along the negative gradient; if it is too large the loss oscillates, and if it is too small training is very slow."}
+  - {concept: learning_rate, label: partial, answer: "It controls the size of each step the parameters take along the negative gradient."}
+  - {concept: learning_rate, label: incorrect, answer: "It is how many epochs the model trains for."}
+  - {concept: activation, label: correct, answer: "Because without a non-linearity the stacked linear layers collapse into one linear function, and the network could not represent complex functions."}
+  - {concept: activation, label: partial, answer: "Without them stacked linear layers just collapse into one linear function."}
+  - {concept: activation, label: incorrect, answer: "They make the outputs add up to one."}
+  - {concept: cross_entropy, label: correct, answer: "The negative log probability the model assigns to the correct class."}
+  - {concept: cross_entropy, label: partial, answer: "It is high when the model is confident and wrong."}
+  - {concept: cross_entropy, label: incorrect, answer: "It is the number of classes the model can predict."}
+  - {concept: dropout, label: correct, answer: "It randomly drops units during training, which stops them relying on each other, so the network overfits less."}
+  - {concept: dropout, label: partial, answer: "It stops units from relying on each other, so there is less overfitting."}
+  - {concept: dropout, label: incorrect, answer: "It drops the worst training examples from the dataset."}
+  - {concept: batch_norm, label: correct, answer: "It normalizes each feature over the mini-batch to zero mean and unit variance and then applies a learned scale and shift."}
+  - {concept: batch_norm, label: partial, answer: "After normalizing it applies a learned scale and shift."}
+  - {concept: batch_norm, label: incorrect, answer: "It shuffles the mini-batch before every step."}
+  - {concept: adam, label: correct, answer: "It keeps a moving average of the past gradients like momentum, plus a moving average of the squared gradients that scales each parameter's step."}
+  - {concept: adam, label: partial, answer: "It keeps a moving average of squared gradients to scale the step of each parameter."}
+  - {concept: adam, label: incorrect, answer: "It uses the same fixed step for every parameter and keeps no averages."}
+  - {concept: gradient_clipping, label: correct, answer: "It rescales any gradient whose norm exceeds a threshold, which prevents exploding gradients from making huge unstable updates."}
+  - {concept: gradient_clipping, label: partial, answer: "It rescales gradients when their norm exceeds a threshold."}
+  - {concept: gradient_clipping, label: incorrect, answer: "It sets every gradient below a threshold to zero to save memory."}
+  - {concept: attention_scaling, label: correct, answer: "Dot products grow large when the key dimension is large, and such large scores push the softmax into regions with very small gradients."}
+  - {concept: attention_scaling, label: partial, answer: "When the key dimension is large the dot products grow large too."}
+  - {concept: attention_scaling, label: incorrect, answer: "So that the attention can look at future tokens."}
+  - {concept: positional_encoding, label: correct, answer: "Attention by itself ignores the order of the tokens, so positional encodings add information about each token's position in the sequence."}
+  - {concept: positional_encoding, label: partial, answer: "They add information about where each token sits in the sequence."}
+  - {concept: positional_encoding, label: incorrect, answer: "Attention already knows the order of the tokens, so they are only for speed."}
+  - {concept: residual, label: correct, answer: "Each block adds its input to its output so it learns a residual change, and gradients flow through the identity path so very deep networks train."}
+  - {concept: residual, label: partial, answer: "Each block adds its input to its output and learns only a residual change."}
+  - {concept: residual, label: incorrect, answer: "They remove the activation functions between layers."}
+  - {concept: lora, label: correct, answer: "It freezes the pretrained weights and trains a small pair of low-rank matrices whose product is added to the weights, so far fewer parameters are trained per task."}
+  - {concept: lora, label: partial, answer: "It trains a pair of small low-rank matrices whose product is added to the weights."}
+  - {concept: lora, label: incorrect, answer: "It compresses the dataset into a smaller one before training."}
+  - {concept: kv_cache, label: correct, answer: "It stores the keys and values of the earlier tokens, so each new token attends to them without recomputing the whole prefix."}
+  - {concept: kv_cache, label: partial, answer: "Each new token attends to the earlier ones without recomputing the whole prefix."}
+  - {concept: kv_cache, label: incorrect, answer: "It stores the model's weights on the CPU between requests."}
+  - {concept: bpe, label: correct, answer: "It starts from single characters or bytes and repeatedly merges the most frequent adjacent pair into a new token."}
+  - {concept: bpe, label: partial, answer: "Rare words end up split into known subword pieces."}
+  - {concept: bpe, label: incorrect, answer: "It gives every whole word its own token and never merges anything."}
+  - {concept: temperature, label: correct, answer: "The logits are divided by the temperature before the softmax, and a low temperature makes the distribution sharper and the output more deterministic."}
+  - {concept: temperature, label: partial, answer: "A low temperature makes the distribution sharper and the output more deterministic."}
+  - {concept: temperature, label: incorrect, answer: "Temperature does not change the distribution; it only changes the speed."}
+  - {concept: rlhf, label: correct, answer: "Supervised fine-tuning on demonstrations written by people, then a reward model trained on human rankings of model outputs, then policy optimization against that reward model with reinforcement learning such as PPO."}
+  - {concept: rlhf, label: partial, answer: "It starts with supervised fine-tuning on demonstrations written by people."}
+  - {concept: rlhf, label: incorrect, answer: "The model grades its own answers with no people involved."}
+  - {concept: mixture_of_experts, label: correct, answer: "A gating network routes each token to a few experts, and only the chosen experts run, so compute per token stays small while total parameters grow."}
+  - {concept: mixture_of_experts, label: partial, answer: "A gating network routes each token to a few experts."}
+  - {concept: mixture_of_experts, label: incorrect, answer: "Every expert runs on every token and the outputs are averaged."}
