@@ -191,3 +191,24 @@ def test_the_card_says_what_was_added(store, tmp_path):
     card = ingest.ingest_file(store, _pdf(tmp_path / "book.pdf"), gate=GATE, embedder=Stub())
     assert "Added" in card.said() and card.title in card.said()
     assert json.loads(ingest.quality_report(card))["words"] > 0
+
+
+def test_add_paper_fetches_through_the_guarded_client_and_ingests(tmp_path, monkeypatch):
+    import httpx
+
+    from vesper.capabilities.tools import knowledge
+
+    body = _pdf(tmp_path / "paper.pdf").read_bytes()
+    seen = []
+
+    def answer(request):
+        seen.append(str(request.url))
+        return httpx.Response(200, content=body, headers={"content-type": "application/pdf"})
+
+    monkeypatch.setattr(knowledge, "_embedder", lambda: Stub())
+    client = httpx.Client(transport=httpx.MockTransport(answer))
+    done = knowledge.add_paper(
+        "2005.11401", _request_id="t-1", client=client, resolve=lambda host, port: ["93.184.216.34"]
+    )
+    assert done["status"] == "ready" and "2005.11401" in seen[0]
+    assert knowledge.status()["ready"] == 1

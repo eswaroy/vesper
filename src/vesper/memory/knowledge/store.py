@@ -247,10 +247,12 @@ class KnowledgeStore:
     def store_chunks(self, source_id: int, chunks: Iterable[dict[str, Any]]) -> int:
         """All of a source's passages, in one transaction: a kill leaves none or all."""
         count = 0
+        chunks = list(chunks)
+        numbers: list[int] = []
         with self.conn:
             self.conn.execute("DELETE FROM kb_chunks WHERE source_id = ?", (source_id,))
             for chunk in chunks:
-                self.conn.execute(
+                cursor = self.conn.execute(
                     "INSERT INTO kb_chunks(source_id, section_id, type, text, header, page_from, "
                     "page_to, locator, tokens, sensitivity, may_leave) "
                     "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
@@ -259,7 +261,19 @@ class KnowledgeStore:
                      json.dumps(chunk.get("locator", {})), chunk.get("tokens", 0),
                      chunk["sensitivity"], 1 if chunk.get("may_leave") else 0),
                 )  # fmt: skip
+                numbers.append(int(cursor.lastrowid))
                 count += 1
+            for number, chunk in zip(numbers, chunks, strict=True):
+                pair = chunk.get("pair_index")
+                if pair is not None:
+                    self.conn.execute("UPDATE kb_chunks SET pair_of = ? WHERE chunk_no = ?",
+                                      (numbers[pair], number))  # fmt: skip
+                for term, kind in chunk.get("terms", ()):
+                    self.conn.execute("INSERT OR IGNORE INTO kb_terms(term, chunk_no, kind) "
+                                      "VALUES (?,?,?)", (term.lower(), number, kind))  # fmt: skip
+                if chunk.get("math"):
+                    self.conn.execute("INSERT INTO kb_math_fts(tokens, chunk_no) VALUES (?,?)",
+                                      (chunk["math"], number))  # fmt: skip
         return count
 
     def chunks_of(self, source_id: int) -> list[Any]:
