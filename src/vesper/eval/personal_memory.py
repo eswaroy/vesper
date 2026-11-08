@@ -24,19 +24,21 @@ from typing import Any
 import yaml
 
 SLICE = Path(__file__).parent / "golden" / "personal_memory.yaml"
+FRESH = Path(__file__).parent / "golden" / "personal_memory_v2.yaml"
 K = 5
 CATEGORIES = ("extraction", "multi_session", "temporal", "update", "abstention", "intrusion")
 
 
-def load_slice() -> dict[str, Any]:
-    return yaml.safe_load(SLICE.read_text(encoding="utf-8"))
+def load_slice(path: Path = SLICE) -> dict[str, Any]:
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
-def _fill_store(data: dict[str, Any], traces: Path) -> dict[str, str]:
-    """Writes every turn as a past request; returns the tag of a turn -> its trace id."""
+def _fill_store(data: dict[str, Any], traces: Path) -> tuple[dict[str, str], dict[str, float]]:
+    """Writes every turn as a past request; returns tag -> trace id, and trace id -> its time."""
     from vesper.memory.traces import TraceRecord, TraceWriter
 
     ids: dict[str, str] = {}
+    times: dict[str, float] = {}
     with TraceWriter(traces) as writer:
         for session in data["sessions"]:
             for turn in session["turns"]:
@@ -47,8 +49,9 @@ def _fill_store(data: dict[str, Any], traces: Path) -> dict[str, str]:
                 )  # fmt: skip
                 if "tag" in turn:
                     ids[turn["tag"]] = record.id
+                times[record.id] = record.ts
                 writer.submit(record)
-    return ids
+    return ids, times
 
 
 def score_one(
@@ -70,29 +73,41 @@ def score_one(
     return {"category": category, "hit": hit, "any": bool(in_top)}
 
 
-def score(embedder: Any, gate: Any) -> dict[str, Any]:
-    """The baseline: today's hybrid retriever (the same one ``core/past.py`` uses)."""
+def score(
+    embedder: Any, gate: Any, *, path: Path = SLICE, with_recall: bool = False
+) -> dict[str, Any]:
+    """The hybrid retriever (the same one ``core/past.py`` uses); with ``memory/recall.py`` (P6)
+    when asked, each question answered as of its own ``asked_at``."""
     from vesper.core.past import FOUND_DISTANCE
     from vesper.memory import conversation_memory as context
+    from vesper.memory import recall
     from vesper.memory import sqlite as db
     from vesper.memory.corpus import conversations
     from vesper.memory.corpus.retrieve import Retriever
     from vesper.memory.corpus.store import CorpusStore
 
-    data = load_slice()
+    data = load_slice(path)
     surfaced_at = 1 - context.RELATED
     rows: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(prefix="vesper-personal-memory-") as folder:
         traces = Path(folder) / "traces.sqlite"
-        ids = _fill_store(data, traces)
+        ids, times = _fill_store(data, traces)
         conn = db.connect(traces, read_only=True)
         try:
             with CorpusStore(Path(folder) / "conversations.sqlite") as store:
                 report = conversations.sync(store, conn, embedder, gate)
                 retriever = Retriever(store, embedder)
                 paths_of = {tag: conversations.path_of(trace) for tag, trace in ids.items()}
+
+                def ts_of(source_path: str) -> float | None:
+                    return times.get(conversations.trace_of(source_path) or "")
+
                 for question in data["questions"]:
-                    found = retriever.search(question["words"], k=K)
+                    if with_recall:
+                        now = datetime.fromisoformat(question["asked_at"])
+                        found = recall.search(retriever, question["words"], now, ts_of, k=K)
+                    else:
+                        found = retriever.search(question["words"], k=K)
                     paths = [hit.source_path for hit in found.hits]
                     row = score_one(question, paths, paths_of)
                     best = min(
