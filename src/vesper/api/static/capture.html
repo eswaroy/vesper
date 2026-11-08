@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#04070d">
+  <title>vesper: capture</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/capture.css">
+  <script src="/static/queue.js" defer></script>
+  <script src="/static/capture.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="dot" id="dot"></span>vesper</div>
+    <a id="open" class="open" href="/" hidden>Open vesper</a>
+  </header>
+  <main>
+    <p class="state" id="state" role="status">Checking for your laptop…</p>
+    <p class="said" id="said" role="status" hidden></p>
+
+    <form id="box">
+      <label class="label" for="words">What do you want vesper to remember or do?</label>
+      <textarea id="words" rows="5" placeholder="An idea, a note, or something to do when you can…"></textarea>
+      <fieldset class="kinds" aria-label="What this is">
+        <label><input type="radio" name="kind" value="idea" checked><span>Idea</span></label>
+        <label><input type="radio" name="kind" value="note"><span>Note</span></label>
+        <label><input type="radio" name="kind" value="request"><span>To do</span></label>
+      </fieldset>
+      <label class="label" for="wait">Tell me when</label>
+      <select id="wait">
+        <option value="">Any time</option>
+        <option value="plugged_in">The laptop is plugged in</option>
+        <option value="at_desk">I'm back at my desk</option>
+      </select>
+      <div class="actions">
+        <button type="submit" class="primary">Keep it</button>
+        <button type="button" class="secondary" id="record" aria-pressed="false">Record a voice note</button>
+      </div>
+    </form>
+    <p class="hint">Nothing here runs by itself. You press Run later, and it asks you as usual.</p>
+
+    <h2 id="held-title" hidden>Waiting for your laptop</h2>
+    <ul class="held" id="held"></ul>
+
+    <section id="unpaired" hidden>
+      <h2>Pair this phone first</h2>
+      <p>Open vesper with your laptop nearby. Your laptop's page shows the code (<code>:phone</code>).</p>
+      <a class="primary link" href="/">Open vesper</a>
+    </section>
+  </main>
+</body>
+</html>

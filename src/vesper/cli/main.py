@@ -35,6 +35,7 @@ from vesper.cli import google as google_cli
 from vesper.cli import health as health_cli
 from vesper.cli import holdout as holdout_cli
 from vesper.cli import importer as import_cli
+from vesper.cli import inbox as inbox_cli
 from vesper.cli import jobs as jobs_cli
 from vesper.cli import kaggle as kaggle_cli
 from vesper.cli import lifecycle as lifecycle_cli
@@ -85,6 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
     analyze_cli.register(subparsers)
     ask_cli.register(subparsers)
     attention_cli.register(subparsers)
+    inbox_cli.register(subparsers)
     briefing_cli.register(subparsers)
     cache_cli.register(subparsers)
     calendar_cli.register(subparsers)

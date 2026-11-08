@@ -84,6 +84,8 @@ OWN_COMMANDS = (
     "vesper.undo", "corpus.index", "conversations.index", "google.auth", "evals.run",
     "factory.propose", "factory.approve", "factory.rollback", "remote.on", "remote.off",
     "remote.pair", "remote.voice_on", "remote.voice_off", "recover.settle",
+    "remote.stay", "remote.startup", "remote.revoke", "remote.push", "remote.passkey",
+    "inbox.capture",
 )  # fmt: skip
 
 # One conversation per kind of front door. The page's typed and spoken requests are one

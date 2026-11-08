@@ -8,8 +8,10 @@
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/spiral.js" defer></script>
+  <script src="/static/queue.js" defer></script>
   <script src="/static/app.js" defer></script>
   <script src="/static/views.js" defer></script>
+  <script src="/static/phoneviews.js" defer></script>
   <script src="/static/menu.js" defer></script>
   <script src="/static/voice.js" defer></script>
   <script src="/static/talk.js" defer></script>
@@ -108,6 +110,7 @@
     <h1>vesper</h1>
     <p id="locked-why"></p>
     <p class="small" id="locked-laptop">This page only works from the address <code>vesper ui</code> opens or prints, on this machine. Press Enter in its terminal for a new one.</p>
+    <button type="button" id="unlock" class="primary" hidden>Unlock with your fingerprint</button>
     <form id="pair" class="pair" hidden autocomplete="off">
       <label for="pair-code">The code the laptop's page shows (type <code>:phone</code> there, then Pair a phone)</label>
       <input type="text" id="pair-code" maxlength="12" spellcheck="false" autocapitalize="characters" inputmode="text" placeholder="ABCD-EFGH">

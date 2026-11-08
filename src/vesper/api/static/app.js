@@ -24,10 +24,14 @@ function add(parent, ...children) {
 }
 
 function stored(get, value) {
+  // A phone keeps its token across restarts, because capture must work with the page closed
+  // (W13: queue.js reads its copy). The laptop's still lapses with the tab, as it always did.
+  const kept = onPhone() ? localStorage : sessionStorage;
   try {
-    if (get) return sessionStorage.getItem(TOKEN_KEY);
-    if (value === null) sessionStorage.removeItem(TOKEN_KEY);
-    else sessionStorage.setItem(TOKEN_KEY, value);
+    if (get) return kept.getItem(TOKEN_KEY);
+    if (value === null) kept.removeItem(TOKEN_KEY);
+    else kept.setItem(TOKEN_KEY, value);
+    if (onPhone()) VQ.setToken(value).catch(() => {});
   } catch (_) { /* storage blocked: the token lives in memory only */ }
   return null;
 }
@@ -79,6 +83,7 @@ async function call(path, body) {
     const reply = await fetch(path, { method: "POST", headers, body: JSON.stringify(body || {}) });
     const data = await reply.json().catch(() => ({}));
     if (reply.status === 401) lock(data.error);
+    if (reply.status === 423) lockedUntilUnlocked(data.error);
     return { ok: reply.ok, status: reply.status, body: data };
   } catch (error) {
     return { ok: false, status: 0, body: { error: "vesper ui is not answering: is it still running?" } };
@@ -90,6 +95,7 @@ async function get(path) {
     const reply = await fetch(path, { headers: { "X-Vesper-Token": state.token } });
     const data = await reply.json().catch(() => ({}));
     if (reply.status === 401) lock(data.error);
+    if (reply.status === 423) lockedUntilUnlocked(data.error);
     return { ok: reply.ok, status: reply.status, body: data };
   } catch (error) {
     return { ok: false, status: 0, body: { error: String(error) } };
@@ -155,6 +161,7 @@ function begin() {
   wirePrompt();
   wireModels();
   wireMenu(); // menu.js: the menu, the Ctrl+K palette, Settings
+  wirePhoneApp(); // phoneviews.js: the installed app and its queue, on the phone only
   listen();
 }
 
@@ -175,6 +182,7 @@ function wirePairing() {
     $("pair-code").value = "";
     state.token = reply.body.token;
     stored(false, state.token);
+    state.lockedShown = false;
     $("locked").hidden = true;
     $("prompt").hidden = false;
     begin();
@@ -196,6 +204,33 @@ function lock(why) {
   if (phone) $("pair-code").focus();
 }
 
+// Known but not unlocked (W13): after eight idle hours or a restart. The token stays, because the
+// phone can still hand things in; the rest waits for a fingerprint, or a code from the laptop.
+async function lockedUntilUnlocked(why) {
+  if (state.lockedShown) return;
+  state.lockedShown = true;
+  $("locked-why").textContent = why || "Unlock this phone.";
+  $("locked-laptop").hidden = true;
+  $("pair").hidden = false;
+  $("locked").hidden = false;
+  $("prompt").hidden = true;
+  connected(false);
+  const unlock = $("unlock");
+  unlock.hidden = true;
+  const level = await get("/api/remote/level");
+  if (level.ok && level.body.fingerprint) {
+    unlock.hidden = false;
+    unlock.onclick = async () => {
+      const proved = await fingerprint("unlock");
+      if (!proved.ok) { $("locked-why").textContent = proved.why || "That did not unlock it."; return; }
+      state.lockedShown = false;
+      $("locked").hidden = true;
+      $("prompt").hidden = false;
+      begin();
+    };
+  }
+}
+
 function connected(yes, words) {
   const dot = $("link-dot");
   dot.classList.toggle("on", yes);
@@ -206,8 +241,11 @@ function connected(yes, words) {
 async function listen() {
   while (state.token) {
     try {
-      const reply = await fetch("/api/events", { headers: { "X-Vesper-Token": state.token } });
+      // Where this page got to: the server replays what a sleeping phone missed (W13).
+      const after = state.place === undefined ? "" : `?after=${state.place}`;
+      const reply = await fetch(`/api/events${after}`, { headers: { "X-Vesper-Token": state.token } });
       if (reply.status === 401) return lock((await reply.json().catch(() => ({}))).error);
+      if (reply.status === 423) return lockedUntilUnlocked((await reply.json().catch(() => ({}))).error);
       if (!reply.ok || !reply.body) throw new Error(`status ${reply.status}`);
       const reader = reply.body.getReader();
       const decoder = new TextDecoder();
@@ -235,6 +273,7 @@ async function listen() {
 // ------------------------------------------------------------------ events
 const HANDLERS = {
   hello: (e) => {
+    if (state.place === undefined) state.place = e.place;
     state.info = e;
     state.remote = Boolean(e.remote); // the paired phone: the laptop's own calls refused
     showInfo();
@@ -256,6 +295,7 @@ const HANDLERS = {
   result: (e) => showResult(turnFor(e.rid), e),
   question: (e) => ask(e),
   question_closed: (e) => closeQuestion(e.id),
+  inbox: (e) => { if (e.ready) toast("Inbox", "Something you captured can run now: the menu's Inbox."); },
   notice: (e) => toast(e.title, e.body),
   reminder: (e) => reminderNotice(e), // core/alarms.py: a reminder fell due
   briefing: (e) => stickyNotice("Good morning", e.text), // core/alarms.py: the briefing's time
@@ -264,6 +304,7 @@ const HANDLERS = {
 };
 
 function dispatch(event) {
+  if (event.seq) state.place = event.seq;
   const handle = HANDLERS[event.type];
   if (handle) handle(event);
   if (window.vesperOrb) window.vesperOrb.seen(event); // orb.js: what vesper is doing, on the orb
@@ -593,10 +634,20 @@ function button(text, cls, onClick, title) {
   return b;
 }
 
+// With a fingerprint enrolled, a phone's go-ahead needs it, for exactly this question (W13).
+async function answered(question, value) {
+  const first = await call("/api/answer", { id: question.id, value });
+  if (first.status !== 403 || !first.body.stepup) return first;
+  const proved = await fingerprint("answer", question.id);
+  if (!proved.ok) return { ok: false, status: 403, body: { error: proved.why || "Your fingerprint did not check out." } };
+  return call("/api/answer", { id: question.id, value });
+}
+
 async function answer(question, value) {
   if (!state.showing || state.showing.id !== question.id) return;
   state.showing = null;
-  await call("/api/answer", { id: question.id, value });
+  const sent = await answered(question, value);
+  if (!sent.ok && sent.body.error) toast("Not sent", sent.body.error);
   nextQuestion();
 }
 
@@ -682,9 +733,14 @@ function wirePrompt() {
       offline: $("opt-offline").checked,
       out: $("opt-out").value.trim() || null,
       model: state.model || "automatic", // stays until changed: it is always in view
+      client_id: onPhone() ? crypto.randomUUID() : undefined, // a retry here runs once (W13)
       pasted,
     };
-    const reply = await call("/api/request", body);
+    let reply = await call("/api/request", body);
+    if (reply.status === 0 && onPhone()) { // the phone's connection blinked: once more, same name
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      reply = await call("/api/request", body);
+    }
     if (!reply.ok) {
       toast("Not sent", reply.body.error || `status ${reply.status}`);
       return;

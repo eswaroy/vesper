@@ -354,6 +354,16 @@ def _answer(response: Any, url: str, max_bytes: int, what: str, shape: type = di
     return answer
 
 
+def post_nothing(client, url: str, *, headers: dict, resolve=None) -> int:
+    """A POST with no body, for a phone's notification (``core/webpush.py``, W13): a public host,
+    no redirect followed, and the status back. The written exception to the egress gate's reading
+    of the address: a push address is an opaque id Google issued, the kind of string the gate
+    rightly suspects, and nothing of the person's is in it or sent with it."""
+    _check_address(url, resolve or _addresses)
+    response = client.post(url, content=b"", headers=headers, follow_redirects=False)
+    return response.status_code
+
+
 def post_form(
     client, url: str, form: dict, *, resolve=None, max_bytes: int = 65_536, what: str = "service"
 ) -> dict:

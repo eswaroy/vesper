@@ -53,6 +53,34 @@ def register(subparsers: Any) -> None:
         help="on (typed at a terminal, asked first) or off; nothing: whether it is on",
     )  # fmt: skip
     voice.set_defaults(handler=_voice)
+    stay = sub.add_parser(
+        "stay", help="stay reachable with the lid closed, while plugged in (off until you say)",
+        description="Closed laptops sleep, and a sleeping laptop runs nothing. This changes what "
+        "the lid does while plugged in (on battery it stays as it is), keeps the system awake "
+        "while plugged in, and puts it to sleep if it runs hot. Nothing: what is ready.",
+    )  # fmt: skip
+    stay.add_argument(
+        "state",
+        nargs="?",
+        choices=("on", "off"),
+        help="on (typed at a terminal, asked first) or off; nothing: a check",
+    )
+    stay.set_defaults(handler=_stay)
+    startup = sub.add_parser(
+        "startup", help="start vesper when you sign in, with nothing on screen (off until you say)",
+    )  # fmt: skip
+    startup.add_argument(
+        "state",
+        nargs="?",
+        choices=("on", "off"),
+        help="on (typed at a terminal, asked first) or off; nothing: which",
+    )
+    startup.set_defaults(handler=_startup)
+    devices = sub.add_parser("devices", help="the phones paired with this laptop")
+    devices.set_defaults(handler=_devices)
+    revoke = sub.add_parser("revoke", help="a lost phone: refused from its next call")
+    revoke.add_argument("device", help="its id, from vesper remote devices")
+    revoke.set_defaults(handler=_revoke)
     parser.set_defaults(handler=_status)
 
 
@@ -166,6 +194,125 @@ def _voice(args: argparse.Namespace) -> int:
     _trace("remote.voice_on", "vesper remote voice on", started)
     print("Push-to-talk from the phone is on. It turns off when remote access is switched off "
           "or on again; vesper remote voice off stops it now.")  # fmt: skip
+    return 0
+
+
+def _stay(args: argparse.Namespace) -> int:
+    """``vesper remote stay [on|off]`` (W13): a closed laptop that stays up, while plugged in."""
+    from vesper.cli.ui import DEFAULT_PORT
+    from vesper.core import reachable
+
+    started = time.perf_counter()
+    if args.state is None:
+        print("Stay-reachable is " + ("on." if reachable.is_on() else "off."))
+        for what, fine, fix in reachable.check(port=DEFAULT_PORT):
+            print(f"  {'ok ' if fine else 'NO '} {what}" + ("" if fine else f": {fix}"))
+        return 0
+    if args.state == "off":
+        try:
+            restored = reachable.turn_off()
+        except (OSError, reachable.ReachableError) as error:
+            print(f"error: {error}", file=sys.stderr)
+            return EXIT_FAILED
+        if restored is None:
+            print("Stay-reachable was already off.")
+            return 0
+        print(f"Stay-reachable is off: closing the lid while plugged in will "
+              f"{reachable.LID_ACTIONS[restored]} again.")  # fmt: skip
+        _trace("remote.stay", "stop staying reachable", started)
+        return 0
+    if not sys.stdin.isatty():
+        print("error: this changes a Windows setting, so it is typed at a terminal, by you",
+              file=sys.stderr)  # fmt: skip
+        return EXIT_FAILED
+    lid = reachable.read_lid()
+    if lid is None:
+        print("error: Windows did not say what closing the lid does here", file=sys.stderr)
+        return EXIT_FAILED
+    print(
+        f"This changes one Windows setting. While plugged in, closing the lid goes from "
+        f"'{lid.said(lid.plugged_in)}' to 'do nothing'. On battery it stays "
+        f"'{lid.said(lid.on_battery)}'. While vesper ui runs and the laptop is plugged in, it "
+        "stays awake; if it runs hot, vesper puts it to sleep. Do not leave it plugged in and "
+        "running inside a closed bag. `vesper remote stay off` puts the setting back."
+    )
+    if input("Go ahead? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Nothing changed.")
+        return 0
+    try:
+        reachable.turn_on()
+    except (OSError, reachable.ReachableError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print("Stay-reachable is on. Close the lid while plugged in and check the page from your "
+          "phone: that test is the one that counts.")  # fmt: skip
+    _trace("remote.stay", "stay reachable with the lid closed", started)
+    return 0
+
+
+def _startup(args: argparse.Namespace) -> int:
+    """``vesper remote startup [on|off]`` (W13, the owner's yes): vesper ui at sign-in."""
+    from vesper.capabilities.actions import signin
+
+    started = time.perf_counter()
+    if args.state is None:
+        held = signin.registered()
+        print(
+            "vesper starts when you sign in."
+            if held
+            else "vesper does not start by itself: vesper remote startup on changes that."
+        )
+        return 0
+    if args.state == "off":
+        print("vesper will not start by itself." if signin.unregister() else
+              "It was already off.")  # fmt: skip
+        _trace("remote.startup", "stop starting vesper at sign-in", started)
+        return 0
+    if not sys.stdin.isatty():
+        print("error: starting at sign-in is typed at a terminal, by you", file=sys.stderr)
+        return EXIT_FAILED
+    print("This adds one entry to your own Windows sign-in list (per user, no admin): vesper ui "
+          "with nothing on screen, answering this machine, and your phone only while remote "
+          "access is on. `vesper remote startup off` removes it.")  # fmt: skip
+    if input("Go ahead? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Nothing changed.")
+        return 0
+    try:
+        signin.register()
+    except OSError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print("vesper starts when you sign in, from your next sign-in on.")
+    _trace("remote.startup", "start vesper at sign-in", started)
+    return 0
+
+
+def _devices(args: argparse.Namespace) -> int:
+    from vesper.api.remote import Pairing
+
+    phones = Pairing().listing()
+    if not phones:
+        print("No phone is paired with this laptop.")
+        return 0
+    for phone in phones:
+        print(f"  {phone['id']}  paired {_when(phone['paired'])}, last used {_when(phone['used'])}"
+              f"{', fingerprint set' if phone['fingerprint'] else ''}")  # fmt: skip
+    print("A lost phone: vesper remote revoke ID. Remove it from your tailnet as well.")
+    return 0
+
+
+def _revoke(args: argparse.Namespace) -> int:
+    from vesper.api.remote import Pairing
+    from vesper.core import webpush
+
+    started = time.perf_counter()
+    if not Pairing().revoke(args.device):
+        print(f"error: no phone {args.device}: vesper remote devices lists them", file=sys.stderr)
+        return EXIT_FAILED
+    webpush.unsubscribe(args.device)
+    print("That phone is refused from its next call, and is no longer told anything. Remove it "
+          "from your tailnet too: Tailscale's admin page, Machines.")  # fmt: skip
+    _trace("remote.revoke", "revoke a phone", started)
     return 0
 
 
