@@ -116,19 +116,23 @@ real-messages-first second layer. `tests/test_recall_dates.py` is written and no
 
 - Nothing yet.
 
-## Open verification
+## Verification so far
 
-**The full pytest run is not complete.** A full suite on `kmlh-p1-self-knowledge` was started on a
-frozen tree on 2026-11-08 at about 18:00 and was at about 16% when last read, on battery at 36%.
-It takes hours on battery and could not be stopped from this session (the stop was refused by the
-permission system), so it may simply run until the battery does. Until a run finishes on a frozen
-tree on AC, the suite gate for P1 and P2 is **unmet** and is said in each PR. P1's tests touched
-files passed on their own, 64 passed; P2's file has not run under pytest.
+**Full suite on the landing branch `kmlh-p2-knowledge` (P1, P2, part of P6):** 7,670 passed, 5 opt-in
+skips, 13 m 39 s, on AC, the source and test hash the same before and after (`dd09669b0468789e`). An
+earlier run of the same branch found 4 real regressions (the dated recall failed every past
+question; the golden set's list and the "what can you do" categories did not name `knowledge.*`;
+four golden entries copied a spec's words), all fixed. A test that depended on the machine's free
+memory hid an empty-library crash, also fixed.
+
+**How the stack landed:** PRs #89, #90 and #91 merged into their parent branches because they were
+never retargeted, so only P0 reached `main` that way. #92 lands the rest. Stacked PRs from here
+must be retargeted to `main` as their parent merges.
 
 ## What is needed from the owner
 
-**One batch to approve (each licence read at the source before fetching; hashes pinned at
-download; nothing fetched until you say yes):**
+**The batch below was approved by the owner on 2026-11-08** (each licence read at the source;
+hashes pinned; recorded in `third-party-intake.md`):
 
 | # | Item | Size (approx.) | Licence | Needed for |
 |---|---|---|---|---|
