@@ -1,7 +1,7 @@
 # W16: personal learning and practice
 
-Started 2026-11-08 from merged W13 (`main` `a31ed6d`, PR #86). Branch `roadmap-w16-learning`. The
-owner asked for W16 directly after W13; its dependencies (W05, W07, W09, W10) are merged, so W14
+Started 2026-11-08 from merged W13 (`main` `a31ed6d`, PR #86). Branch `roadmap-w16-learning`, open as
+[PR #87](https://github.com/eswaroy/vesper/pull/87). The owner asked for W16 directly after W13; its dependencies (W05, W07, W09, W10) are merged, so W14
 and W15 stay next in the roadmap's order. Status: implemented and verified on synthetic evidence
 and two live checks (the Docker sandbox, the free models). The owner merges.
 
