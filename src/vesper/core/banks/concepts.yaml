@@ -1,0 +1,199 @@
+# W16 ML / LLM concept questions (core/practice.py), written by hand. Each cites the public
+# source its points come from. `points` are what an answer must say, `need` how many of them
+# make it right; fewer than `need` is partly right, none is wrong. Marked by rules on this
+# machine (core/practice.check_rubric), never by a model: an answer is learning history.
+version: 1
+concepts:
+  # ---------------------------------------------------------------- beginner
+  - key: overfitting
+    level: beginner
+    skill: learning basics
+    question: What is overfitting, and how do you notice it?
+    points:
+      - the model fits noise or details of the training data instead of the general pattern
+      - it performs well on training data but badly on new unseen data
+      - validation error rises while training error keeps falling
+    need: 2
+    model_answer: Overfitting is when a model fits noise and details of the training data instead of the general pattern, so it performs well on training data but badly on new unseen data. You notice it when validation error rises while training error keeps falling.
+    source: Goodfellow, Bengio and Courville, Deep Learning (2016), section 5.2
+  - key: validation_set
+    level: beginner
+    skill: learning basics
+    question: Why keep a validation set apart from the training data?
+    points:
+      - to estimate how the model performs on data it was not trained on
+      - to choose hyperparameters or stop training without touching the test set
+    need: 2
+    model_answer: A validation set estimates how the model performs on data it was not trained on, so you can choose hyperparameters or stop training early without touching the test set.
+    source: Goodfellow, Bengio and Courville, Deep Learning (2016), section 5.3
+  - key: learning_rate
+    level: beginner
+    skill: learning basics
+    question: What does the learning rate control in gradient descent, and what goes wrong when it is too large or too small?
+    points:
+      - the size of each step the parameters take along the negative gradient
+      - too large a rate makes the loss oscillate or diverge
+      - too small a rate makes training very slow
+    need: 2
+    model_answer: The learning rate sets the size of each step the parameters take along the negative gradient. Too large a rate makes the loss oscillate or diverge; too small a rate makes training very slow.
+    source: Goodfellow, Bengio and Courville, Deep Learning (2016), section 4.3
+  - key: activation
+    level: beginner
+    skill: neural networks
+    question: Why do neural networks need non-linear activation functions?
+    points:
+      - without them stacked linear layers collapse into one linear function
+      - non-linearity lets the network represent complex functions
+    need: 2
+    model_answer: Without non-linear activations, stacked linear layers collapse into one linear function, however deep the network. Non-linearity lets the network represent complex functions.
+    source: Goodfellow, Bengio and Courville, Deep Learning (2016), section 6.1
+  - key: cross_entropy
+    level: beginner
+    skill: neural networks
+    question: What does cross-entropy loss measure for a classifier?
+    points:
+      - the negative log probability the model assigns to the correct class
+      - it is low when the model is confident and right and high when it is confident and wrong
+    need: 1
+    model_answer: Cross-entropy loss is the negative log probability the model assigns to the correct class, so it is low when the model is confident and right and high when it is confident and wrong.
+    source: Goodfellow, Bengio and Courville, Deep Learning (2016), section 6.2.1
+  # ---------------------------------------------------------------- intermediate
+  - key: dropout
+    level: intermediate
+    skill: training
+    question: What does dropout do during training, and why does it help?
+    points:
+      - it randomly drops units of the network during training
+      - it stops units from relying on each other so the network overfits less
+      - at test time every unit is used with its output scaled
+    need: 2
+    model_answer: Dropout randomly drops units of the network during training. It stops units from relying on each other, so the network overfits less. At test time every unit is used with its output scaled.
+    source: Srivastava et al., Dropout (JMLR 2014); Hinton et al., arXiv:1207.0580
+  - key: batch_norm
+    level: intermediate
+    skill: training
+    question: What does batch normalization do to a layer's inputs?
+    points:
+      - it normalizes each feature over the mini-batch to zero mean and unit variance
+      - it then applies a learned scale and shift
+      - it lets training use higher learning rates and converge faster
+    need: 2
+    model_answer: Batch normalization normalizes each feature over the mini-batch to zero mean and unit variance, then applies a learned scale and shift. It lets training use higher learning rates and converge faster.
+    source: Ioffe and Szegedy, Batch Normalization, arXiv:1502.03167
+  - key: adam
+    level: intermediate
+    skill: training
+    question: How does the Adam optimizer choose each parameter's step?
+    points:
+      - it keeps a moving average of past gradients like momentum
+      - it keeps a moving average of squared gradients to scale each parameter's step
+      - it corrects the bias of both averages early in training
+    need: 2
+    model_answer: Adam keeps a moving average of past gradients, like momentum, and a moving average of squared gradients that scales each parameter's step. It corrects the bias of both averages early in training.
+    source: Kingma and Ba, Adam, arXiv:1412.6980
+  - key: gradient_clipping
+    level: intermediate
+    skill: training
+    question: What is gradient clipping for?
+    points:
+      - it rescales gradients whose norm exceeds a threshold
+      - it prevents exploding gradients from making huge unstable updates
+    need: 2
+    model_answer: Gradient clipping rescales gradients whose norm exceeds a threshold, which prevents exploding gradients from making huge unstable updates.
+    source: Pascanu, Mikolov and Bengio, On the difficulty of training recurrent neural networks, arXiv:1211.5063
+  - key: attention_scaling
+    level: intermediate
+    skill: transformers
+    question: In scaled dot-product attention, why are the scores divided by the square root of the key dimension?
+    points:
+      - dot products grow large when the key dimension is large
+      - large scores push the softmax into regions with very small gradients
+    need: 2
+    model_answer: Dot products grow large when the key dimension is large, and large scores push the softmax into regions with very small gradients; dividing by the square root of the dimension keeps them in a useful range.
+    source: Vaswani et al., Attention Is All You Need, arXiv:1706.03762, section 3.2.1
+  - key: positional_encoding
+    level: intermediate
+    skill: transformers
+    question: Why does a Transformer need positional encodings?
+    points:
+      - attention by itself ignores the order of the tokens
+      - positional encodings add information about each token's position in the sequence
+    need: 2
+    model_answer: Attention by itself ignores the order of the tokens, so positional encodings add information about each token's position in the sequence.
+    source: Vaswani et al., Attention Is All You Need, arXiv:1706.03762, section 3.5
+  - key: residual
+    level: intermediate
+    skill: transformers
+    question: What do residual connections do for a deep network?
+    points:
+      - each block adds its input to its output so it learns a residual change
+      - gradients flow through the identity path so very deep networks train
+    need: 2
+    model_answer: With residual connections each block adds its input to its output, so it learns a residual change, and gradients flow through the identity path, so very deep networks train.
+    source: He et al., Deep Residual Learning for Image Recognition, arXiv:1512.03385
+  # ---------------------------------------------------------------- advanced
+  - key: lora
+    level: advanced
+    skill: llm techniques
+    question: What does LoRA train instead of the full weight matrices?
+    points:
+      - the pretrained weights are frozen
+      - it trains a pair of small low-rank matrices whose product is added to the weights
+      - far fewer parameters are trained and stored per task
+    need: 2
+    model_answer: LoRA freezes the pretrained weights and trains a pair of small low-rank matrices whose product is added to the weights, so far fewer parameters are trained and stored per task.
+    source: Hu et al., LoRA, arXiv:2106.09685, section 4.1
+  - key: kv_cache
+    level: advanced
+    skill: llm techniques
+    question: What does a KV cache save during text generation?
+    points:
+      - it stores the keys and values of earlier tokens
+      - each new token then attends to them without recomputing the whole prefix
+      - it trades memory for speed and grows with the sequence length
+    need: 2
+    model_answer: A KV cache stores the keys and values of earlier tokens, so each new token attends to them without recomputing the whole prefix. It trades memory for speed and grows with the sequence length.
+    source: Pope et al., Efficiently Scaling Transformer Inference, arXiv:2211.05102
+  - key: bpe
+    level: advanced
+    skill: llm techniques
+    question: How does byte-pair encoding build a tokenizer's vocabulary?
+    points:
+      - it starts from single characters or bytes
+      - it repeatedly merges the most frequent adjacent pair into a new token
+      - rare words are then split into known subword pieces
+    need: 2
+    model_answer: Byte-pair encoding starts from single characters or bytes and repeatedly merges the most frequent adjacent pair into a new token, so rare words are split into known subword pieces.
+    source: Sennrich, Haddow and Birch, Neural Machine Translation of Rare Words with Subword Units, arXiv:1508.07909
+  - key: temperature
+    level: advanced
+    skill: llm techniques
+    question: What does the sampling temperature do to a language model's output?
+    points:
+      - the logits are divided by the temperature before the softmax
+      - a low temperature makes the distribution sharper and output more deterministic
+      - a high temperature flattens the distribution and output more random
+    need: 2
+    model_answer: The logits are divided by the temperature before the softmax. A low temperature makes the distribution sharper and output more deterministic; a high temperature flattens the distribution and makes output more random.
+    source: Hinton, Vinyals and Dean, Distilling the Knowledge in a Neural Network, arXiv:1503.02531, section 2
+  - key: rlhf
+    level: advanced
+    skill: llm techniques
+    question: What are the stages of reinforcement learning from human feedback as InstructGPT used it?
+    points:
+      - supervised fine-tuning on demonstrations written by people
+      - a reward model trained on human rankings of model outputs
+      - the policy is optimized against the reward model with reinforcement learning such as PPO
+    need: 2
+    model_answer: First supervised fine-tuning on demonstrations written by people, then a reward model trained on human rankings of model outputs, then the policy is optimized against the reward model with reinforcement learning such as PPO.
+    source: Ouyang et al., Training language models to follow instructions with human feedback, arXiv:2203.02155
+  - key: mixture_of_experts
+    level: advanced
+    skill: llm techniques
+    question: How does a mixture-of-experts layer keep compute low while adding parameters?
+    points:
+      - a gating network routes each token to a few experts
+      - only the chosen experts run so compute per token stays small while total parameters grow
+    need: 2
+    model_answer: A gating network routes each token to a few experts, and only the chosen experts run, so compute per token stays small while total parameters grow.
+    source: Shazeer et al., Outrageously Large Neural Networks, arXiv:1701.06538

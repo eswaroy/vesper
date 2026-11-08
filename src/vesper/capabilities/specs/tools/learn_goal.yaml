@@ -1,0 +1,79 @@
+# learn.goal — keep a learning goal: a topic, its track (math, code, ML concepts, a language),
+# the level, the time a week and how often to check in (W16, documents/learning.md). Read by
+# core/learnwords' rules; written to vesper's own learning store, encrypted with the trace key.
+id: learn.goal
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Set a learning goal for a topic I want to study, at a level, with time a week
+  needs: [topic]
+  examples:
+    - I want to learn linear algebra
+    - start learning python at intermediate level, 3 hours a week
+    - "set a learning goal: telugu, 30 minutes a day"
+    - help me learn transformers as a beginner
+    - I'd like to study probability, check in every 3 weeks
+  anti_examples:
+    - what is machine learning
+    - I want to learn more about this error
+    - what did I learn yesterday
+    - what is the fastest way to memorise things
+    - remember that I am learning guitar
+  triggers:
+    # every form the grammar reads: learn, learning goal, study, studying, get better at
+    - regex: '(?i)\b(?:learn\w*|stud(?:y|ying|ies)|get\s+better\s+at)\b'
+      when: learn_goal_in_request
+
+input_schema:
+  type: object
+  required: [topic]
+  properties:
+    topic: {type: string, source: learning_in_request}
+    level:
+      type: string
+      enum: [beginner, intermediate, advanced]
+      default: beginner
+      source: learning_in_request
+    minutes_week: {type: integer, default: 120, source: learning_in_request}
+    checkpoint_weeks: {type: integer, default: 2, source: learning_in_request}
+
+output_schema:
+  type: object
+  required: [said, goal_id]
+  properties:
+    said: {type: string, display: paragraph}
+    goal_id: {type: integer, display: hidden}
+    goal_ids: {type: array, items: {type: integer}, display: hidden}  # forget reads them
+    made: {type: boolean, display: hidden}
+    track: {type: string, display: hidden}
+    level: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own learning store
+reversible: true               # vesper learn delete N; vesper forget of this request
+confirmation: AUTO             # what is kept is said at once, as a reminder is
+undo_note: "vesper learn delete N removes the goal and its history, or vesper forget this request"
+requires_network: false
+max_sensitivity: HIGH          # CRITICAL is refused by the handler; HIGH stays on this machine
+
+# Measured 2026-11-08 on battery through the Executor (handler and checks), 30 runs,
+# a scratch store (on AC the same code ran 16-50 ms p50): documents/learning.md.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 43
+  latency_ms_p95: 46
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - learning_goal_is_kept
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.learning:goal
+  sandbox: false  # opens vesper's own store with the trace store's key, as reminders.create does
+  timeout_s: 30
+
+smoke_test:
+  skip: it writes the owner's own learning store; learning_goal_is_kept reads the store back after every run, and tests use scratch stores

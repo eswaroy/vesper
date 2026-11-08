@@ -517,6 +517,10 @@ def never_the_owners_remote_access(monkeypatch, tmp_path):
     from vesper.memory import inbox
 
     monkeypatch.setattr(inbox, "default_dir", lambda: tmp_path / "inbox")
+    from vesper.memory import learning
+
+    # W16: the owner's goals, answers and corrections are theirs; a test's are scratch
+    monkeypatch.setattr(learning, "default_dir", lambda: tmp_path / "learning")
     monkeypatch.setitem(
         binaries.KNOWN_BINARIES, "powercfg", lambda: tmp_path / "no-powercfg" / "powercfg.exe"
     )

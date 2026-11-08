@@ -1,0 +1,72 @@
+# learn.explain — explain an idea for a learning goal, from the owner's own materials when they
+# have some, cited; otherwise generated and marked so (W16, the owner's answer "both").
+# learn.excerpts (rules, this machine: only excerpts that may leave go on) ->
+# model.explain_concept (prompt learn-1; each sentence held by its excerpt, else dropped). What
+# leaves: the question and those excerpts; never an answer, a mark or progress.
+id: learn.explain
+version: 1.0.0
+class: COMPOSITE
+status: ACTIVE
+
+intent:
+  description: Explain an idea for a topic I am learning, from my own materials when I have some
+  needs: [question]
+  examples:
+    - explain eigenvalues from my learning materials
+    - explain attention from my notes for transformers
+    - teach me backpropagation for my machine learning study
+    - help me understand recursion using my notes
+  anti_examples:
+    - explain overfitting
+    - explain this error
+    - teach me how to cook rice
+    - make study notes from arXiv 1706.03762
+  triggers:
+    - regex: '(?i)^\s*(?:explain|teach\s+me|help\s+me\s+understand)\b'
+      when: learn_explain_in_request
+
+input_schema:
+  type: object
+  required: [question]
+  properties:
+    question: {type: string, source: learning_in_request}
+    topic: {type: string, default: "", source: learning_in_request}
+
+output_schema:
+  type: object
+  properties:
+    answer: {type: string, display: paragraph}
+    sources: {type: array, display: hidden}
+    dropped: {type: integer, display: hidden}
+    mode: {type: string, display: hidden}
+
+steps:
+  - id: find
+    capability: learn.excerpts
+    params: {question: $question, topic: $topic}
+    produces: [excerpts, withheld, mode, level]
+  - id: explain
+    capability: model.explain_concept
+    params: {question: $question, excerpts: $excerpts, withheld: $withheld, mode: $mode, level: $level}
+    produces: [answer, sources, dropped]
+
+side_effects: NETWORK
+reversible: true
+confirmation: AUTO  # nothing of the person's changes; what leaves is shown
+requires_network: true
+max_sensitivity: NORMAL
+
+# Measured 2026-11-08 live on battery, 5 explanations through the request path and the free
+# models on synthetic notes (startup subtracted): 0.7-11.5 s, two at once and three near 11 s
+# (a repair or the next rung): documents/learning.md.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 10750
+  latency_ms_p95: 11650
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  skip: a composite follows its steps; it is set aside whenever one of them is

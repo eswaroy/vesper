@@ -1,0 +1,66 @@
+# learn.add_paper — a research paper as material for a learning goal (W16): paper.fetch (the
+# arXiv id or a PDF's address, through web.get and the egress gate) -> learn.keep_paper (its
+# sections kept as excerpts; public, so they may leave for explanations).
+id: learn.add_paper
+version: 1.0.0
+class: COMPOSITE
+status: ACTIVE
+
+intent:
+  description: Add a research paper as material for a topic I am learning
+  needs: [topic, paper]
+  examples:
+    - add arXiv 1706.03762 to my transformers learning
+    - use arxiv.org/abs/2106.09685 for my fine-tuning study
+    - include arXiv 2203.02155 in my llm course materials
+  anti_examples:
+    - make study notes from arXiv 1706.03762
+    - download arXiv 1706.03762 to D:\papers
+    - search arxiv for attention
+  triggers:
+    - regex: '(?i)^\s*(?:add|use|include)\b.+\bmy\s+.+\s+(?:learning|study|studies|course)\b'
+      when: learn_paper_in_request
+
+input_schema:
+  type: object
+  required: [topic, paper]
+  properties:
+    topic: {type: string, source: learning_in_request}
+    paper: {type: string, source: paper_in_request}
+
+output_schema:
+  type: object
+  properties:
+    said: {type: string, display: paragraph}
+    material_id: {type: integer, display: hidden}
+    excerpts: {type: integer, display: hidden}
+
+steps:
+  - id: fetch
+    capability: paper.fetch
+    params: {paper: $paper}
+    produces: [paper_text=artifact, title]
+  - id: keep
+    capability: learn.keep_paper
+    params: {topic: $topic, paper: $paper_text, title: $title}
+    produces: [said, material_id, excerpts]
+
+side_effects: FILESYSTEM_WRITE  # the fetched paper, inside vesper's run folder
+reversible: true
+confirmation: AUTO  # as notes.compose: the reference leaves, a public paper comes back
+requires_network: true
+max_sensitivity: NORMAL
+
+# Estimated 2026-11-08 as the sum of its measured steps: paper.fetch 1,102/1,974 ms (its own
+# measurement) and learn.keep_paper 47/51 ms (battery): documents/learning.md.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1150
+  latency_ms_p95: 2030
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  skip: a composite follows its steps; it is set aside whenever one of them is
