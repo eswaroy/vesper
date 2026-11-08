@@ -1,0 +1,72 @@
+# inbox.add: keep an idea or a note for later (W13, documents/phone-continuity.md). The same store as
+# the phone's capture box. Only kept: it runs nothing, and pressing Run on the page later is a new
+# request through the gate. Writes only vesper's own store, reversed by dismissing it. Handler:
+# capabilities/tools/inbox.py.
+id: inbox.add
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Keep an idea or a note for later, in my capture inbox
+  needs: [words]
+  examples:
+    - "keep this idea: cache the embeddings per file"
+    - "save a thought: try the smaller model"
+    - "note for later: compare the two datasets"
+    - "capture: a tool that reads my receipts"
+    - put better logging in my idea inbox
+  anti_examples:
+    - remember that I like window seats
+    - add a task to finish the report
+    - "log a decision: we use bge-small"
+    - save this file as report.docx
+    - what ideas do I have saved
+    - what is a good idea for dinner
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:keep|save|note|capture|jot\s+down|write\s+down)\s+(?:this\s+|an?\s+|my\s+)?(?:idea|thought|note\s+for\s+later)\s*:'
+    - regex: '(?i)^\s*(?:please\s+)?(?:idea|note\s+for\s+later|capture)\s*:\s*\S'
+    - regex: '(?i)^\s*(?:please\s+)?(?:add|put)\s+\S.*\s+(?:to|in|into)\s+my\s+(?:idea\s+inbox|ideas|captures?|capture\s+inbox)\s*[.!]?\s*$'
+
+input_schema:
+  type: object
+  required: [words]
+  properties:
+    words: {type: string, source: inbox_capture_in_request}
+
+output_schema:
+  type: object
+  required: [capture_id, words]
+  properties:
+    said: {type: string, display: hidden}
+    capture_id: {type: integer, display: hidden}
+    words: {type: string, display: paragraph}
+    project: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own store, as the reminders and decisions do
+undo_note: "it is kept in vesper's own inbox, and running it later is a separate request"
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: HIGH  # nothing leaves the machine; a card number or a key is refused
+
+# Measured 2026-11-08 on battery through the Executor (handler and checks), 30 runs,
+# an empty scratch store growing to 30 ideas, unencrypted
+# (SQLCipher adds ~0.4 ms an open): documents/phone-continuity.md.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 23
+  latency_ms_p95: 27
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  skip: it writes to the owner's own inbox; tests/test_phone.py runs it on a scratch store
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.inbox:add
+  sandbox: false  # opens vesper's own store with the trace store's key
+  timeout_s: 30

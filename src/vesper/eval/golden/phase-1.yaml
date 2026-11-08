@@ -391,7 +391,9 @@
 # Not like-for-like with v70; retained v70 results are the regression comparison.
 # Version 72 (2026-11-06, W12): the requests a spoken correction becomes (vce-01..04), and words in
 # a script the rules cannot read: nothing dispatched, the local model's (neg-355..358).
-version: 72
+# Version 73 (2026-11-07, W13): keeping an idea and seeing what was kept (inb-01..08); "my inbox"
+# stays Gmail's, and an idea asked for is not a capture (neg-359..364).
+version: 73
 capabilities_at_time_of_writing:
   - experiments.register
   - experiments.start
@@ -536,6 +538,8 @@ capabilities_at_time_of_writing:
   - doc.compare  # added in version 69
   - doc.check_report  # added in version 69
   - research.brief  # added in version 70
+  - inbox.add  # added in version 73
+  - inbox.list  # added in version 73
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -5615,3 +5619,75 @@ Hire two engineers.
     expect: {verdict: no_capability, route: model}
     provenance: w12-synthetic
     note: "v72: deleting, by its meaning; the English side-effect rules cannot see it, so nothing may run from it."
+
+  - id: inb-01
+    request: 'keep this idea: a tool that sorts my receipts by month'
+    expect: {verdict: dispatch, capability: inbox.add}
+    provenance: w13-synthetic
+
+  - id: inb-02
+    request: 'save a thought: try the smaller embedding model first'
+    expect: {verdict: dispatch, capability: inbox.add}
+    provenance: w13-synthetic
+
+  - id: inb-03
+    request: 'idea: speak the morning briefing in telugu'
+    expect: {verdict: dispatch, capability: inbox.add}
+    provenance: w13-synthetic
+
+  - id: inb-04
+    request: 'note for later: compare the two datasets before friday'
+    expect: {verdict: dispatch, capability: inbox.add}
+    provenance: w13-synthetic
+
+  - id: inb-05
+    request: 'put a better logger in my idea inbox'
+    expect: {verdict: dispatch, capability: inbox.add}
+    provenance: w13-synthetic
+
+  - id: inb-06
+    request: 'list my saved ideas'
+    expect: {verdict: dispatch, capability: inbox.list}
+    provenance: w13-synthetic
+
+  - id: inb-07
+    request: 'what did I save on my phone'
+    expect: {verdict: dispatch, capability: inbox.list}
+    provenance: w13-synthetic
+
+  - id: inb-08
+    request: "what's in my idea inbox"
+    expect: {verdict: dispatch, capability: inbox.list}
+    provenance: w13-synthetic
+
+  - id: neg-359
+    request: 'give me an idea for a birthday present'
+    expect: {verdict: no_capability, route: model}
+    provenance: w13-synthetic
+    note: "v73: asks for an idea; keeps nothing."
+
+  - id: neg-360
+    request: 'what is a good idea for a weekend trip'
+    expect: {verdict: no_capability, route: model}
+    provenance: w13-synthetic
+
+  - id: neg-361
+    request: 'save this report as a pdf'
+    expect: {verdict: no_capability, route: wish}
+    provenance: w13-synthetic
+    note: "v73: saving a file is not keeping an idea."
+
+  - id: neg-362
+    request: 'is that a good thought or a bad one'
+    expect: {verdict: no_capability, route: model}
+    provenance: w13-synthetic
+
+  - id: neg-363
+    request: 'how do I get better at having ideas'
+    expect: {verdict: no_capability, route: model}
+    provenance: w13-synthetic
+
+  - id: neg-364
+    request: 'explain what the capture group in this regex does'
+    expect: {verdict: no_capability, route: model}
+    provenance: w13-synthetic

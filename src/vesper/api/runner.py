@@ -83,17 +83,20 @@ class PageConfirm:
     spoken into the page, shown above the plan so a mis-hearing is caught before anything runs.
     """
 
-    def __init__(self, hub: EventHub, request_id: str, *, heard: str | None = None) -> None:
+    def __init__(self, hub: EventHub, request_id: str, *, heard: str | None = None,
+                 patient: bool = False) -> None:  # fmt: skip
         self.hub = hub
         self.request_id = request_id
         self.heard = heard
+        self.patient = patient  # the phone's own request: its page may be asleep in a pocket
 
     def __call__(self, gate: Any) -> bool | None:
         # `always`: what always asks (IRREVERSIBLE, ALWAYS_CONFIRM) is confirmed on the laptop
         # only; the paired phone may say no to it, never go ahead (api/remote.py, 2026-10-18).
         always = bool(getattr(gate, "always", False))
         answer = self.hub.ask("confirm", {"rid": self.request_id, "gate": gate_view(gate),
-                                          "heard": self.heard, "always": always})  # fmt: skip
+                                          "heard": self.heard, "always": always},
+                              patient=self.patient)  # fmt: skip
         if answer is None:
             return None
         return answer is True
