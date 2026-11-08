@@ -196,6 +196,11 @@ def named_in_request(
         from vesper.core.briefwords import asked as brief
 
         return brief(text) is not None
+    if source == "learning_in_request":  # W16: a learning request, one capability each
+        from vesper.core.learnwords import parse as learning
+
+        found = learning(text)
+        return found is not None and found[0] == spec.id and name in found[1]
     if source == "figures_in_request":  # W09: a calculation, or a file's figures, by rule
         from vesper.core.docwords import parse as figures
 
@@ -340,6 +345,14 @@ def _value_for(
         found = brief(courteous(text))
         value = found.params().get(name) if found else None
         return value, (f"{name}: {value!r}" if value not in (None, "", 0, False) else ""), ""
+
+    if source == "learning_in_request":  # W16: read by core/learnwords' rules
+        from vesper.core.learnwords import parse as learning
+
+        # code after "answer:" keeps its lines: courteous() would join them
+        found = learning(courteous(text) if "\n" not in text else text.strip())
+        value = found[1].get(name) if found else None
+        return value, (f"{name}: {value!r}" if value not in (None, "", [], 0, False) else ""), ""
 
     if source == "figures_in_request":  # W09: read by core/docwords' rules
         from vesper.core.docwords import parse as figures
@@ -1626,6 +1639,20 @@ FIGURES_GATES = {  # W09 (core/docwords.py)
     "doc_compare_asked_in_request": "doc.compare",
     "report_check_asked_in_request": "doc.check_report",
 }
+LEARNING_GATES = {  # W16 (core/learnwords.py)
+    "learn_goal_in_request": "learn.goal",
+    "learn_practice_in_request": "learn.practice",
+    "learn_answer_in_request": "learn.answer",
+    "learn_progress_in_request": "learn.progress",
+    "learn_history_in_request": "learn.history",
+    "learn_correct_in_request": "learn.correct",
+    "learn_adjust_in_request": "learn.adjust",
+    "learn_plan_in_request": "learn.plan",
+    "learn_schedule_in_request": "learn.schedule",
+    "learn_explain_in_request": "learn.explain",
+    "learn_material_in_request": "learn.add_material",
+    "learn_paper_in_request": "learn.add_paper",
+}
 COMMITMENT_GATES = {
     "commitment_create_in_request": "commitments.create",
     "commitment_update_in_request": "commitments.update",
@@ -1656,6 +1683,10 @@ def found_by(source: str, text: str) -> bool:
         from vesper.core.docwords import capability as figures
 
         return figures(courteous(text)) == FIGURES_GATES[source]
+    if source in LEARNING_GATES:  # W16: the grammar names this very capability
+        from vesper.core.learnwords import capability as learning
+
+        return learning(courteous(text)) == LEARNING_GATES[source]
     if source in COMMITMENT_GATES:  # W07: the grammar names this very capability
         from vesper.core.commitmentwords import capability
 

@@ -1,0 +1,59 @@
+# learn.excerpts — the excerpts of a learning goal's materials nearest a question, by shared
+# content words (W16, a step of learn.explain). Step-only, rules, this machine. Only excerpts that
+# may leave are given on to the model step; the rest are counted. Never an answer or a mark.
+id: learn.excerpts
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Find the excerpts of my learning materials nearest a question
+  step_only: true
+  examples:
+    - find the learning excerpts about this question
+    - which of my learning materials cover this
+    - the parts of my study notes nearest this question
+
+input_schema:
+  type: object
+  required: [question]
+  properties:
+    question: {type: string}
+    topic: {type: string, default: ""}
+
+output_schema:
+  type: object
+  required: [excerpts, withheld, mode, level]
+  properties:
+    excerpts: {type: array, display: hidden}
+    withheld: {type: integer, display: hidden}
+    mode: {type: string, display: hidden}
+    level: {type: string, display: hidden}
+    goal: {type: string, display: hidden}
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: HIGH
+
+# Measured 2026-11-08 on battery through the Executor (handler and checks), 30 runs,
+# a scratch store (on AC the same code ran 16-50 ms p50): documents/learning.md.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 80
+  latency_ms_p95: 85
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - learning_excerpts_may_leave
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.learning:excerpts
+  sandbox: false
+  timeout_s: 30
+
+smoke_test:
+  skip: a step of learn.explain; it reads the owner's learning store
