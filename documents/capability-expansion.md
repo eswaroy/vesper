@@ -769,3 +769,11 @@ remain the way. A typed undo request lands on the wish list, so demand would sho
 probe also found `triggers.pause`/`.resume` dispatching "pause everything" and "turn everything
 back on" without the word "trigger". Both now need it (1.1.0), and golden v38 holds those
 phrasings (neg-209..214).
+
+## The knowledge, memory, loops and humanizer plan (2026-11-08)
+
+**The owner approved `documents/knowledge-memory-loops-humanizer-plan.md` (P0-P12) and asked for
+all of it to be built.** That plan is the written decision for the capabilities it names
+(`knowledge.*`, `humanize.*`, `build.*`, and the self-knowledge answers); section 9 of it maps each
+to the rule it lives under. Every other rule stands: each new capability still ships with its spec,
+handler, check, tests, golden entries and a measurement, and nothing in it relaxes an invariant.

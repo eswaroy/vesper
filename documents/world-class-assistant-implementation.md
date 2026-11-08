@@ -6,6 +6,15 @@ Continuation prompt: [claude-code-roadmap-continuation-prompt.md](claude-code-ro
 
 ## Current checkpoint
 
+**2026-11-08, this roadmap is paused by the owner.** W00-W13 and W16 are merged (`main` `2c46cd5`).
+W14, W15, W17, W18, W19, W20 and W21 are paused; their sections of the roadmap stay as written, and
+the W00 and W02 field gates stay open and remain the owner's to run. The work moved to
+[knowledge-memory-loops-humanizer-plan.md](knowledge-memory-loops-humanizer-plan.md); its running
+handover is [knowledge-memory-implementation.md](knowledge-memory-implementation.md). The owner
+decides what resumes at P12.
+
+### W16
+
 **2026-11-08, W16 (implemented; synthetic evidence and two live checks):** W13
 [PR #86](https://github.com/eswaroy/vesper/pull/86) is merged at `a31ed6d`. The owner asked for W16
 next; W14 and W15 stay next in order. Branch `roadmap-w16-learning`, open as [PR #87](https://github.com/eswaroy/vesper/pull/87); the owner merges. Read
