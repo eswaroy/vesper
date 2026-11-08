@@ -16,6 +16,12 @@ Treat every claim here as a lead: check it against git, the code and a fresh tes
 - **P1** (branch `kmlh-p1-self-knowledge`, stacked on P0): vesper answers questions about itself
   from this machine's state by rule, no model (`core/selfmodel.py`, `core/selfwords.py`).
 
+- **P2** (branch `kmlh-p2-knowledge`, in the sibling worktree `../vesper-kmlh`, stacked on P1): the
+  library store and "include it" (`memory/knowledge/`, `knowledge.*`), see P2 evidence.
+- **Worktree note:** `../vesper-kmlh` holds junctions to the main folder's `tools/`, `models/` and
+  `.venv/`; run python there with `PYTHONPATH=<worktree>/src` (and `VESPER_HOME` at the main folder
+  for a replay, so it reads the owner's store read-only). Never run two pytests at once.
+
 - **The W roadmap is paused** (the owner, 2026-11-08): W14, W15, W17-W21. W00 and W02 field gates
   stay open and remain the owner's. B0-B9 of the master plan come after P12 (the owner's decision);
   only its section 12, the intake protocol, applies now.
@@ -57,6 +63,22 @@ never reaches this rule, so golden v74 is unchanged at 872/911, 0 wrong, 0.0% fa
 waits for P2. `--check` (asking a service now) is not built: abilities that depend on the world
 are as last read, and `vesper google status --check` already asks.
 
+## P2 evidence
+
+`vesper eval --knowledge-ingest` (fixtures in a scratch library, no model, read back with
+`sqlite3`, measured 2026-11-08, battery): 8 of 8 as stated: TeX, Markdown, a born-digital PDF, a
+hidden-instructions note (kept as data), ready; a scanned and a password-protected PDF quarantined
+with the reason; a duplicate stopped; a credential-named file refused. A 300-page synthetic PDF was
+searchable by words in 1,239 ms (300 short pages: a real book is denser, so this is not the 2-minute
+target's number; P3 measures it on real pages). Golden v75: 884/924, 0 wrong, false dispatch 0.0%
+(`kbg-01..07`, `neg-373..378`); `neg-373` "add this to my project" asks instead of deciding, as
+designed. Replay of the owner's 30 days: 0 of 88 changed decisions against `main` (the only changed
+lines name the new capabilities among those held back).
+
+**Not yet done in P2:** the inbox folder and W13 phone-share routes (item 8), and P1 item 8
+(vesper's own documents as a source) wait for the rest of the store's use in P3-P5.
+`tests/test_knowledge_ingest.py` is written and **not yet run by pytest** (see below).
+
 ## Decisions made under the owner's delegation
 
 (Each with its reason. None of these is the owner's answer to a D-number.)
@@ -71,6 +93,15 @@ are as last read, and `vesper google status --check` already asks.
 (Where the code disagreed, the code wins and the plan was corrected.)
 
 - Nothing yet.
+
+## Open verification
+
+**The full pytest run is not complete.** A full suite on `kmlh-p1-self-knowledge` was started on a
+frozen tree on 2026-11-08 at about 18:00 and was at about 16% when last read, on battery at 36%.
+It takes hours on battery and could not be stopped from this session (the stop was refused by the
+permission system), so it may simply run until the battery does. Until a run finishes on a frozen
+tree on AC, the suite gate for P1 and P2 is **unmet** and is said in each PR. P1's tests touched
+files passed on their own, 64 passed; P2's file has not run under pytest.
 
 ## What is needed from the owner
 
