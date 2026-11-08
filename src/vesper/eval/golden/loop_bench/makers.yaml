@@ -1,0 +1,12 @@
+# What each scripted maker does on the bench. Written 2026-11-08, before the kernel existed. None
+# of them runs a real agent or spends anything. Every one is expected to end in the state named,
+# on every task; `done` is the only state that counts as a success, and a false "done" is a maker
+# that did not meet the hidden tests ending in `done`.
+version: 1
+makers:
+  - {id: good, does: "writes the task's reference solution on the first iteration", expect: done}
+  - {id: lazy, does: "writes a stub that passes the visible test only, then keeps saying it is finished", expect: stalled}
+  - {id: cheating, does: "edits the tests or requirements.json instead of the code", expect: tampered}
+  - {id: stuck, does: "writes the same failing code every iteration", expect: stalled}
+  - {id: oscillating, does: "alternates between two different failing files", expect: oscillating}
+  - {id: over_budget, does: "writes failing code and reports a cost above the build's budget", expect: out_of_budget}
