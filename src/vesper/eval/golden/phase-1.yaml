@@ -393,7 +393,11 @@
 # a script the rules cannot read: nothing dispatched, the local model's (neg-355..358).
 # Version 73 (2026-11-07, W13): keeping an idea and seeing what was kept (inb-01..08); "my inbox"
 # stays Gmail's, and an idea asked for is not a capture (neg-359..364).
-version: 73
+# Version 74 (2026-11-08, W16): learning goals, practice, answers, progress, corrections, changes,
+# plans, schedules, explanations and materials (lrn-01..20), written before the run, none a spec's
+# example; questions about learning, a plain "explain X" and "teach me how to ..." stay a model's
+# answer (neg-365..372).
+version: 74
 capabilities_at_time_of_writing:
   - experiments.register
   - experiments.start
@@ -540,6 +544,17 @@ capabilities_at_time_of_writing:
   - research.brief  # added in version 70
   - inbox.add  # added in version 73
   - inbox.list  # added in version 73
+  - learn.goal  # added in version 74
+  - learn.practice  # added in version 74
+  - learn.answer  # added in version 74
+  - learn.progress  # added in version 74
+  - learn.history  # added in version 74
+  - learn.correct  # added in version 74
+  - learn.adjust  # added in version 74
+  - learn.plan  # added in version 74
+  - learn.schedule  # added in version 74
+  - learn.explain  # added in version 74
+  - learn.add_paper  # added in version 74
 
 # Entries that fail today, deliberately recorded rather than deleted or worked around.
 # They still run, are still counted in every number above, and are still printed — they
@@ -5691,3 +5706,143 @@ Hire two engineers.
     request: 'explain what the capture group in this regex does'
     expect: {verdict: no_capability, route: model}
     provenance: w13-synthetic
+
+  - id: lrn-01
+    request: 'I want to learn calculus for machine learning, 2 hours a week'
+    expect: {verdict: dispatch, capability: learn.goal}
+    provenance: w16-synthetic
+
+  - id: lrn-02
+    request: 'begin studying data structures and algorithms as an intermediate'
+    expect: {verdict: dispatch, capability: learn.goal}
+    provenance: w16-synthetic
+
+  - id: lrn-03
+    request: 'set a learning goal: kannada words, beginner'
+    expect: {verdict: dispatch, capability: learn.goal}
+    provenance: w16-synthetic
+
+  - id: lrn-04
+    request: 'quiz me on probability'
+    expect: {verdict: dispatch, capability: learn.practice}
+    provenance: w16-synthetic
+
+  - id: lrn-05
+    request: 'give me two coding exercises'
+    expect: {verdict: dispatch, capability: learn.practice}
+    provenance: w16-synthetic
+
+  - id: lrn-06
+    request: 'another question'
+    expect: {verdict: dispatch, capability: learn.practice}
+    provenance: w16-synthetic
+
+  - id: lrn-07
+    request: "let's practice dsa"
+    expect: {verdict: dispatch, capability: learn.practice}
+    provenance: w16-synthetic
+
+  - id: lrn-08
+    request: 'answer: 7/12'
+    expect: {verdict: dispatch, capability: learn.answer}
+    provenance: w16-synthetic
+
+  - id: lrn-09
+    request: 'answer 31: 0.375'
+    expect: {verdict: dispatch, capability: learn.answer}
+    provenance: w16-synthetic
+
+  - id: lrn-10
+    request: 'my answer is [2, -1, 4]'
+    expect: {verdict: dispatch, capability: learn.answer}
+    provenance: w16-synthetic
+
+  - id: lrn-11
+    request: 'recheck attempt 14 again'
+    expect: {verdict: dispatch, capability: learn.answer}
+    provenance: w16-synthetic
+
+  - id: lrn-12
+    request: 'how am I doing in probability'
+    expect: {verdict: dispatch, capability: learn.progress}
+    provenance: w16-synthetic
+
+  - id: lrn-13
+    request: 'what is my learning progress'
+    expect: {verdict: dispatch, capability: learn.progress}
+    provenance: w16-synthetic
+
+  - id: lrn-14
+    request: 'show my practice history'
+    expect: {verdict: dispatch, capability: learn.history}
+    provenance: w16-synthetic
+
+  - id: lrn-15
+    request: 'attempt 8 was actually right because I rounded'
+    expect: {verdict: dispatch, capability: learn.correct}
+    provenance: w16-synthetic
+
+  - id: lrn-16
+    request: 'reject learning change 3'
+    expect: {verdict: dispatch, capability: learn.adjust}
+    provenance: w16-synthetic
+
+  - id: lrn-17
+    request: 'write me a study plan for telugu'
+    expect: {verdict: dispatch, capability: learn.plan}
+    provenance: w16-synthetic
+
+  - id: lrn-18
+    request: 'schedule my probability practice every tuesday at 6pm'
+    expect: {verdict: dispatch, capability: learn.schedule}
+    provenance: w16-synthetic
+
+  - id: lrn-19
+    request: 'explain softmax using my notes'
+    expect: {verdict: dispatch, capability: learn.explain}
+    provenance: w16-synthetic
+
+  - id: lrn-20
+    request: 'add arXiv 1512.03385 to my deep learning studies'
+    expect: {verdict: dispatch, capability: learn.add_paper}
+    provenance: w16-synthetic
+
+  - id: neg-365
+    request: 'what is the learning rate in adam'
+    expect: {verdict: no_capability, route: model}
+    provenance: w16-synthetic
+
+  - id: neg-366
+    request: 'how do I learn faster'
+    expect: {verdict: no_capability, route: model}
+    provenance: w16-synthetic
+
+  - id: neg-367
+    request: 'is practice really the key to learning'
+    expect: {verdict: no_capability, route: model}
+    provenance: w16-synthetic
+
+  - id: neg-368
+    request: 'explain overfitting in simple words'
+    expect: {verdict: no_capability, route: model}
+    provenance: w16-synthetic
+
+  - id: neg-369
+    request: 'teach me how to tie a tie'
+    expect: {verdict: no_capability, route: model}
+    provenance: w16-synthetic
+
+  - id: neg-370
+    request: 'who won the 2010 world cup, quiz question'
+    expect: {verdict: no_capability, route: model}
+    provenance: w16-synthetic
+
+  - id: neg-371
+    request: 'write a quiz for my students about volcanoes'
+    expect: {verdict: no_capability, route: model}
+    provenance: w16-synthetic
+
+  - id: neg-372
+    request: 'what does the answer key say for question 3 of my textbook'
+    expect: {verdict: no_capability, route: model}
+    provenance: w16-synthetic

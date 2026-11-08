@@ -1,0 +1,36 @@
+# W16 acceptance (vesper eval --learning; eval/learning.py; documents/learning.md). Written
+# before the eval ran. Each case types real requests through run_request in a scratch home with
+# every socket refused, and is judged from outside vesper: the learning store is read with the
+# standard library's sqlite3, expected answers are recomputed here, and the scripted model's
+# requests are read back. One line per roadmap acceptance criterion it shows.
+version: 1
+cases:
+  # practice matches the chosen goal and level
+  - {id: practice-matches-math, criterion: practice matches the goal and level}
+  - {id: practice-matches-code, criterion: practice matches the goal and level}
+  - {id: practice-matches-concepts, criterion: practice matches the goal and level}
+  - {id: practice-matches-language, criterion: practice matches the goal and level}
+  # incorrect answers receive accurate feedback
+  - {id: math-wrong-answer-gets-the-right-one, criterion: accurate feedback}
+  - {id: math-known-mistake-is-named, criterion: accurate feedback}
+  - {id: code-failing-test-is-shown, criterion: accurate feedback}
+  - {id: code-without-the-sandbox-is-unchecked, criterion: accurate feedback}
+  - {id: telugu-wrong-word-gets-the-right-one, criterion: accurate feedback}
+  - {id: concept-restated-question-earns-nothing, criterion: accurate feedback}
+  # progress is explainable
+  - {id: progress-names-the-attempts-it-rests-on, criterion: progress is explainable}
+  - {id: unanswered-practice-is-not-progress, criterion: progress is explainable}
+  # conflicting evidence does not produce a false mastery claim
+  - {id: a-recent-wrong-answer-is-mixed, criterion: no false mastery}
+  - {id: the-owners-correction-is-said, criterion: no false mastery}
+  # personal learning history does not leak into hosted context
+  - {id: answers-never-reach-the-model, criterion: no history in hosted context}
+  - {id: private-material-never-reaches-the-model, criterion: no history in hosted context}
+  - {id: generated-explanation-says-so, criterion: generated never passed off as grounded}
+  - {id: grounded-explanation-cites-the-material, criterion: generated never passed off as grounded}
+  # reviewed adjustments linked to the task and calendar systems
+  - {id: a-change-waits-for-the-owner, criterion: reviewed adjustments}
+  - {id: schedule-is-a-repeating-commitment, criterion: linked to tasks and calendar}
+  # inspection, correction, retention and deletion
+  - {id: forget-removes-the-history, criterion: deletion reaches everything}
+  - {id: a-card-number-answer-is-kept-masked, criterion: retention}

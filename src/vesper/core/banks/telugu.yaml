@@ -1,0 +1,61 @@
+# W16 Telugu practice (core/practice.py): common words and phrases, Telugu script with the usual
+# romanisations. Written by the assistant from standard usage and NOT yet reviewed by a native
+# speaker: the owner reviews it, and `vesper learn correct` records any correction on the spot.
+# `english`: the glosses an answer may give (articles and "to" ignored). `keywords`, for a
+# sentence: the words a near answer must hold to be partly right.
+version: 1
+language: Telugu
+entries:
+  # ---------------------------------------------------------------- beginner
+  - {key: water, level: beginner, skill: everyday words, english: [water], telugu: [నీళ్ళు, నీరు], roman: [neellu, niilu, neeru, niru]}
+  - {key: rice, level: beginner, skill: everyday words, english: [rice, cooked rice, food], telugu: [అన్నం], roman: [annam]}
+  - {key: house, level: beginner, skill: everyday words, english: [house, home], telugu: [ఇల్లు], roman: [illu]}
+  - {key: mother, level: beginner, skill: everyday words, english: [mother, mom, mum], telugu: [అమ్మ], roman: [amma]}
+  - {key: father, level: beginner, skill: everyday words, english: [father, dad], telugu: [నాన్న], roman: [naanna, nanna]}
+  - {key: book, level: beginner, skill: everyday words, english: [book], telugu: [పుస్తకం], roman: [pustakam]}
+  - {key: milk, level: beginner, skill: everyday words, english: [milk], telugu: [పాలు], roman: [paalu, palu]}
+  - {key: good, level: beginner, skill: everyday words, english: [good, nice], telugu: [మంచి], roman: [manchi]}
+  - {key: big, level: beginner, skill: everyday words, english: [big, large, elder], telugu: [పెద్ద], roman: [pedda]}
+  - {key: small, level: beginner, skill: everyday words, english: [small, little, younger], telugu: [చిన్న], roman: [chinna]}
+  - {key: one, level: beginner, skill: numbers, english: [one, "1"], telugu: [ఒకటి], roman: [okati, okadi]}
+  - {key: two, level: beginner, skill: numbers, english: [two, "2"], telugu: [రెండు], roman: [rendu]}
+  - {key: three, level: beginner, skill: numbers, english: [three, "3"], telugu: [మూడు], roman: [moodu, mudu]}
+  - {key: four, level: beginner, skill: numbers, english: [four, "4"], telugu: [నాలుగు], roman: [naalugu, nalugu]}
+  - {key: five, level: beginner, skill: numbers, english: [five, "5"], telugu: [ఐదు, అయిదు], roman: [aidu, ayidu]}
+  - {key: six, level: beginner, skill: numbers, english: [six, "6"], telugu: [ఆరు], roman: [aaru, aru]}
+  - {key: seven, level: beginner, skill: numbers, english: [seven, "7"], telugu: [ఏడు], roman: [edu, eedu]}
+  - {key: eight, level: beginner, skill: numbers, english: [eight, "8"], telugu: [ఎనిమిది], roman: [enimidi]}
+  - {key: nine, level: beginner, skill: numbers, english: [nine, "9"], telugu: [తొమ్మిది], roman: [tommidi]}
+  - {key: ten, level: beginner, skill: numbers, english: [ten, "10"], telugu: [పది], roman: [padi]}
+  - {key: hello, level: beginner, skill: greetings, english: [hello, greetings, namaste], telugu: [నమస్కారం, నమస్తే], roman: [namaskaram, namaskaaram, namaste]}
+  - {key: thanks, level: beginner, skill: greetings, english: [thank you, thanks], telugu: [ధన్యవాదాలు], roman: [dhanyavaadaalu, dhanyavadalu]}
+  - {key: yes, level: beginner, skill: greetings, english: [yes], telugu: [అవును], roman: [avunu]}
+  - {key: no, level: beginner, skill: greetings, english: [no, "it is not"], telugu: [కాదు], roman: [kaadu, kadu]}
+  - {key: good_morning, level: beginner, skill: greetings, english: [good morning], telugu: [శుభోదయం], roman: [shubhodayam, subhodayam]}
+  # ---------------------------------------------------------------- intermediate
+  - {key: where, level: intermediate, skill: questions, english: [where], telugu: [ఎక్కడ], roman: [ekkada]}
+  - {key: when, level: intermediate, skill: questions, english: [when], telugu: [ఎప్పుడు], roman: [eppudu]}
+  - {key: what, level: intermediate, skill: questions, english: [what], telugu: [ఏమిటి, ఏంటి], roman: [emiti, enti]}
+  - {key: why, level: intermediate, skill: questions, english: [why], telugu: [ఎందుకు], roman: [enduku]}
+  - {key: who, level: intermediate, skill: questions, english: [who], telugu: [ఎవరు], roman: [evaru]}
+  - {key: how_much, level: intermediate, skill: questions, english: [how much], telugu: [ఎంత], roman: [enta, entha]}
+  - {key: monday, level: intermediate, skill: days and time, english: [monday], telugu: [సోమవారం], roman: [somavaaram, somavaram]}
+  - {key: tuesday, level: intermediate, skill: days and time, english: [tuesday], telugu: [మంగళవారం], roman: [mangalavaaram, mangalavaram]}
+  - {key: wednesday, level: intermediate, skill: days and time, english: [wednesday], telugu: [బుధవారం], roman: [budhavaaram, budhavaram]}
+  - {key: thursday, level: intermediate, skill: days and time, english: [thursday], telugu: [గురువారం], roman: [guruvaaram, guruvaram]}
+  - {key: friday, level: intermediate, skill: days and time, english: [friday], telugu: [శుక్రవారం], roman: [shukravaaram, sukravaram]}
+  - {key: saturday, level: intermediate, skill: days and time, english: [saturday], telugu: [శనివారం], roman: [shanivaaram, sanivaram]}
+  - {key: sunday, level: intermediate, skill: days and time, english: [sunday], telugu: [ఆదివారం], roman: [aadivaaram, adivaram]}
+  - {key: today, level: intermediate, skill: days and time, english: [today], telugu: [ఈరోజు, ఇవాళ], roman: [eeroju, iroju, ivaala]}
+  - {key: tomorrow, level: intermediate, skill: days and time, english: [tomorrow], telugu: [రేపు], roman: [repu, reepu]}
+  - {key: yesterday, level: intermediate, skill: days and time, english: [yesterday], telugu: [నిన్న], roman: [ninna]}
+  - {key: night, level: intermediate, skill: days and time, english: [night], telugu: [రాత్రి], roman: [raatri, ratri]}
+  # ---------------------------------------------------------------- advanced
+  - {key: how_are_you, level: advanced, skill: sentences, english: [how are you], telugu: [ఎలా ఉన్నారు, మీరు ఎలా ఉన్నారు], roman: [ela unnaru, ela unnaaru, meeru ela unnaru], keywords: [ఎలా, ఉన్నారు]}
+  - {key: i_am_fine, level: advanced, skill: sentences, english: [i am fine, i am well, i'm fine], telugu: [నేను బాగున్నాను, బాగున్నాను], roman: [nenu baagunnaanu, nenu bagunnanu, bagunnanu, baagunnaanu], keywords: [బాగున్నాను]}
+  - {key: your_name, level: advanced, skill: sentences, english: [what is your name], telugu: [మీ పేరు ఏమిటి, మీ పేరు ఏంటి], roman: [mee peru emiti, mi peru emiti, mee peru enti], keywords: [పేరు]}
+  - {key: going_home, level: advanced, skill: sentences, english: [i am going home], telugu: [నేను ఇంటికి వెళ్తున్నాను, నేను ఇంటికి వెళుతున్నాను], roman: [nenu intiki veltunnanu, nenu intiki velutunnanu, nenu intiki veltunnaanu], keywords: [ఇంటికి, నేను]}
+  - {key: hungry, level: advanced, skill: sentences, english: [i am hungry, i'm hungry], telugu: [నాకు ఆకలిగా ఉంది, నాకు ఆకలి వేస్తోంది], roman: [naaku aakaliga undi, naku akaliga undi], keywords: [ఆకలి]}
+  - {key: want_water, level: advanced, skill: sentences, english: [i want water, i need water], telugu: [నాకు నీళ్ళు కావాలి, నీళ్ళు కావాలి], roman: [naaku neellu kaavaali, naku neellu kavali, neellu kaavaali], keywords: [నీళ్ళు, కావాలి]}
+  - {key: how_much_is_this, level: advanced, skill: sentences, english: [how much is this, what does this cost], telugu: [ఇది ఎంత], roman: [idi enta, idi entha], keywords: [ఎంత]}
+  - {key: little_telugu, level: advanced, skill: sentences, english: [i know a little telugu, i speak a little telugu], telugu: [నాకు తెలుగు కొంచెం వచ్చు, నాకు కొంచెం తెలుగు వచ్చు], roman: [naaku telugu konchem vachu, naku konchem telugu vachu], keywords: [తెలుగు, వచ్చు]}

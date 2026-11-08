@@ -50,6 +50,12 @@ def stores() -> list[DerivedStore]:
             "things captured on the phone", _inbox_path, _remove_kept_ideas, by_ids=_remove_captures
         ),
         DerivedStore(
+            "learning goals, questions and answers",
+            _learning_path,
+            _remove_nothing,
+            by_ids=_remove_learning,
+        ),
+        DerivedStore(
             "experiment records and evidence",
             _experiments_path,
             _remove_nothing,
@@ -257,6 +263,23 @@ def _projects_path() -> Path:
     from vesper.memory.projects import default_path
 
     return default_path()
+
+
+def _learning_path() -> Path:
+    from vesper.memory import learning
+
+    return learning.default_path()
+
+
+def _remove_learning(path: Path, trace_ids: list[str], key: Any, trash: Any = None) -> int:
+    """W16: what the forgotten requests made, by the trace id on every row: a goal with its
+    whole history, else the questions, answers and materials those requests made."""
+    from vesper.memory import learning
+
+    if not path.is_file():
+        return 0
+    with learning.LearningStore(path, key=_key_for(path, key)) as store:
+        return store.forget_traces(trace_ids)
 
 
 def _inbox_path() -> Path:

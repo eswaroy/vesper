@@ -69,6 +69,10 @@ HINTS: dict[str, str] = {
         'decoding", "find recent work on X, compare it with my approach and suggest one '
         'experiment"'
     ),
+    "learning_in_request": (
+        'what to learn or practise: "I want to learn linear algebra", "quiz me on python", '
+        '"answer: 3/4", "how am I doing in telugu"'
+    ),
     "figures_in_request": (
         'the numbers or the file: "what is 17.5% of 2,400", "the total of amount in '
         'sales.xlsx by region", "compare v1.docx and v2.docx", "check the totals in report.docx"'
@@ -222,6 +226,7 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         # the owner's projects (2026-10-17): the words they would use, nothing looser ("your
         # decisions" is a life's, "status" an order's)
         "inbox": r"\b(?:ideas?|captures?|notes?\s+for\s+later)\b",
+        "learn": r"\b(?:learn\w*|stud(?:y|ies|ying)|practi[cs]\w*|quiz\w*|exercises?)\b",
         "project": r"\b(?:(?:current|active|switch(?:ing)?\s+)projects?|stand-?ups?|(?:logged|"
         r"project)\s+decisions|decision\s+log|log(?:ging)?\s+(?:a\s+)?decisions?)\b",  # fmt: skip
         "repo": r"\b(?:(?:leaked|committed|hard-?coded)\s+(?:keys|secrets|passwords|tokens)"

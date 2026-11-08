@@ -174,6 +174,13 @@ def register(subparsers: Any) -> None:
         "scratch projects and a scripted model through the full request path; no network",
     )
     parser.add_argument(
+        "--learning",
+        action="store_true",
+        help="measure W16 learning acceptance (practice, exact feedback, progress, privacy) "
+        "through the full request path, and the rubric's calibration; no network, one scripted "
+        "model step. With --json",
+    )
+    parser.add_argument(
         "--documents",
         action="store_true",
         help="measure W09 document and data acceptance: synthetic spreadsheets, CSVs and "
@@ -592,6 +599,54 @@ def _research_briefs(args: argparse.Namespace) -> int:
             if not row["passed"]:
                 print(f"  failed: {row['id']}" + (f" ({row['error']})" if row.get("error") else ""))
     return 0 if report["passed"] == report["total"] and report["source_stable"] else 1
+
+
+def _learning(args: argparse.Namespace) -> int:
+    """W16 acceptance (eval/learning.py), as --documents measures W09's."""
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core import paths, power
+    from vesper.eval import learning, workflows
+
+    allowed = {"command", "handler", "learning", "json", "embedder"}
+    conflicts = [n for n, v in vars(args).items() if n not in allowed and v]
+    if getattr(args, "embedder", "bge-small") != "bge-small":
+        conflicts.append("embedder")
+    if conflicts:
+        print("--learning cannot combine with " + ", ".join(sorted(conflicts)), file=sys.stderr)
+        return 2
+    source = paths.home() / "src" / "vesper"
+    before = workflows.source_hash(source)
+    report = learning.score(embedder_factory())
+    state = power.read()
+    report.update(
+        source_sha256=before,
+        source_stable=before == workflows.source_hash(source),
+        on_battery=state.on_battery if state else None,
+    )
+    if getattr(args, "json", False):
+        print(json.dumps(report, indent=2))
+    else:
+        rubric = report["rubric"]
+        print(
+            f"learning v{report['fixture_version']}: {report['passed']}/{report['total']} passed, "
+            f"untraced {report['untraced']}, scripted model requests {report['model_requests']}; "
+            f"synthetic request p50/p95 {report['request_ms_p50']}/{report['request_ms_p95']} ms"
+        )
+        print(
+            f"rubric v{rubric['fixture_version']}: {rubric['agree']}/{rubric['total']} agree "
+            f"({rubric['agreement']:.1%}), false credit {rubric['false_credit']}, missed credit "
+            f"{rubric['missed_credit']}, partly right marked wrong {rubric['partial_as_wrong']}"
+        )
+        for seen in report["rubric_seen"]:
+            print(
+                f"  (rubric v{seen['fixture_version']}, seen while fixing the marker: "
+                f"{seen['agree']}/{seen['total']} agree, false credit {seen['false_credit']})"
+            )
+        for row in report["cases"]:
+            if not row["passed"]:
+                print(f"  failed: {row['id']}" + (f" ({row['error']})" if row.get("error") else ""))
+    good = report["passed"] == report["total"] and report["rubric"]["false_credit"] == 0
+    return 0 if good and report["source_stable"] else 1
 
 
 def _documents(args: argparse.Namespace) -> int:
@@ -1189,6 +1244,8 @@ def _run(args: argparse.Namespace) -> int:
         return _research_briefs(args)
     if getattr(args, "documents", False):
         return _documents(args)
+    if getattr(args, "learning", False):
+        return _learning(args)
     if getattr(args, "commitments", False):
         return _commitments(args)
     if getattr(args, "current_memory", False):

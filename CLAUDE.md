@@ -5,8 +5,21 @@
 Not a chatbot, not an LLM wrapper, not a model router. Models are one of three execution backends. The system's job is resource allocation, execution, verification, and self-extension.
 
 **Full plan:** `documents/personal-ai-layer-complete-plan.md`
+**W16 checkpoint (2026-11-08, implemented; synthetic, two live checks):** from merged W13 `a31ed6d`
+(the owner asked for W16 before W14/W15), branch `roadmap-w16-learning`, [PR #87](https://github.com/eswaroy/vesper/pull/87) open; read `documents/learning.md`.
+Four tracks (math, Python/DSA, ML concepts, Telugu), materials both (the owner's cited; generated
+said so). `core/learnwords.parse` is one grammar (source `learning_in_request`, a trigger gate per
+`learn.*` capability). **No model makes or marks practice**: `core/practice.py` (math exact and
+recomputed, code in the Docker sandbox only via `core/practicerun.py`, a rubric for concepts,
+Telugu bank `core/banks/telugu.yaml` not yet reviewed by a native speaker); `core/progress.py`
+counts checked answers only (3 right in a row on 2 questions; a recent wrong answer is mixed);
+changes are proposals until `learn.adjust`. `memory/learning.py` is encrypted, reached by forget.
+The only model step, `model.explain_concept` (`learn-1`), gets the question, a level word and
+excerpts that may leave, **never an answer, a mark or progress**. Rubric v3 (fresh): 50/54, 1 false
+credit, reported, not tuned; never tune against `learning_rubrics*.yaml`. Golden v74 872/911, 0
+wrong; replay 0 of 420 change.
 **W13 checkpoint (2026-11-08, implemented; stand-ins only):** from merged W12 `ef17502`, branch
-`roadmap-w13-phone`, [PR #86](https://github.com/eswaroy/vesper/pull/86) open; read `documents/phone-continuity.md`. Android; push carries **no payload** (the
+`roadmap-w13-phone`, [PR #86](https://github.com/eswaroy/vesper/pull/86), merged at `a31ed6d`; read `documents/phone-continuity.md`. Android; push carries **no payload** (the
 owner's condition), through W08's policy as channel `phone`; sign-in start and lid-closed staying
 (`vesper remote stay|startup on`, AC lid only, the found value restored) off until typed; offline
 voice notes may wait **on the phone only**. Pairing has two levels: **known** (token hash in

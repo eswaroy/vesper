@@ -1,0 +1,65 @@
+# model.explain_concept — an explanation for a learner (W16, a step of learn.explain; prompt
+# learn-1, in the handler). Given the question, a level word and the excerpts that may leave;
+# never an answer, a mark or progress. With excerpts, each sentence cites one and says what it
+# says, else it is dropped and counted; with none, it is marked as generated.
+id: model.explain_concept
+version: 1.0.0
+class: MODEL
+status: ACTIVE
+
+intent:
+  description: Explain one idea to a learner from the given excerpts, citing them
+  step_only: true
+  examples:
+    - explain this idea from the excerpts given
+    - teach this concept citing the excerpts
+    - write a short explanation for a learner from these excerpts
+
+input_schema:
+  type: object
+  required: [question, mode]
+  properties:
+    question: {type: string}
+    excerpts: {type: array, default: []}
+    withheld: {type: integer, default: 0}
+    mode: {type: string}
+    level: {type: string, default: beginner}
+    goal: {type: string, default: ""}
+
+output_schema:
+  type: object
+  properties:
+    answer: {type: string, display: paragraph}
+    sources: {type: array, display: hidden}
+    dropped: {type: integer, display: hidden}
+    mode: {type: string, display: hidden}
+
+side_effects: NETWORK  # the question and excerpts go to a hosted model; nothing is written
+reversible: true
+confirmation: AUTO
+requires_network: true
+egress: vesper.capabilities.models.explain:egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-11-08 live on battery, 5 explanations through the request path and the free
+# models on synthetic notes (startup subtracted): 0.7-11.5 s, two at once and three near 11 s
+# (a repair or the next rung): documents/learning.md.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 10700
+  latency_ms_p95: 11600
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+  - explanation_cites_its_excerpts
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.models.explain:explain_concept
+  sandbox: false
+  timeout_s: 90
+
+smoke_test:
+  skip: a model's answer cannot be checked without calling a model; every live answer is checked by this spec's verifier in the cascade
