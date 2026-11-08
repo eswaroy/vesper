@@ -6,7 +6,7 @@ Not a chatbot, not an LLM wrapper, not a model router. Models are one of three e
 
 **Full plan:** `documents/personal-ai-layer-complete-plan.md`
 **W13 checkpoint (2026-11-08, implemented; stand-ins only):** from merged W12 `ef17502`, branch
-`roadmap-w13-phone`; read `documents/phone-continuity.md`. Android; push carries **no payload** (the
+`roadmap-w13-phone`, [PR #86](https://github.com/eswaroy/vesper/pull/86) open; read `documents/phone-continuity.md`. Android; push carries **no payload** (the
 owner's condition), through W08's policy as channel `phone`; sign-in start and lid-closed staying
 (`vesper remote stay|startup on`, AC lid only, the found value restored) off until typed; offline
 voice notes may wait **on the phone only**. Pairing has two levels: **known** (token hash in
