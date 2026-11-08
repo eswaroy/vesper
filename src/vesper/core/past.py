@@ -311,8 +311,12 @@ def recall(
     runtime_for: Callable[[Sequence[Any]], Any],
     preamble: str | None = None,
     spoken: str | None = None,
+    ts_of: Callable[[str], float | None] | None = None,
+    now: Any = None,
 ) -> PastAnswer:
-    """The answer to a question about the past, from the past only."""
+    """The answer to a question about the past, from the past only. With ``ts_of`` (a turn's time,
+    from the trace store) the question's date words become a window, and the newest of several
+    near-identical statements comes first (``memory/recall.py``, P6)."""
     from vesper.core import grounded
 
     started = time.perf_counter()
@@ -320,6 +324,14 @@ def recall(
         return PastAnswer("not_indexed", "I can't search our past conversations yet: "
                           "`vesper conversations index` makes them searchable.")  # fmt: skip
     retrieval = conversations.search(text, vector)
+    if ts_of is not None:
+        from datetime import datetime
+
+        from vesper.memory import recall as dated
+
+        found_dated = dated.search(conversations.retriever, text, now or datetime.now(), ts_of,
+                                   vector=vector)  # fmt: skip
+        retrieval.hits[:] = found_dated.hits
     distances = [h.dense_distance for h in retrieval.hits if h.dense_distance is not None]
     best = min(distances, default=None)
     if best is None or best > FOUND_DISTANCE:

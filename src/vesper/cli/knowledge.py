@@ -1,0 +1,68 @@
+"""``vesper knowledge``: the library from a terminal (P2).
+
+vesper knowledge                 what is there, and what was held back
+vesper knowledge add PATH        include a file or a folder (add --all for a large folder)
+vesper knowledge remove N        take a source out of every table
+vesper knowledge gaps            what the library could not answer (filled in by P5)
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+
+def register(subparsers: argparse._SubParsersAction) -> None:
+    parser = subparsers.add_parser(
+        "knowledge", help="the library of books and papers: add, list, remove"
+    )
+    sub = parser.add_subparsers(dest="action")
+    parser.set_defaults(handler=_list)
+    add = sub.add_parser("add", help="include a file or a folder")
+    add.add_argument("path")
+    add.add_argument("--all", action="store_true", help="take a folder over 20 files or 1 GB")
+    add.set_defaults(handler=_add)
+    remove = sub.add_parser("remove", help="remove a source by its number")
+    remove.add_argument("source")
+    remove.set_defaults(handler=_remove)
+    gaps = sub.add_parser("gaps", help="questions the library could not answer")
+    gaps.set_defaults(handler=_gaps)
+
+
+def _list(args: argparse.Namespace) -> int:
+    from vesper.capabilities.tools import knowledge
+
+    print(knowledge.listing()["said"])
+    print(knowledge.status()["said"])
+    return 0
+
+
+def _add(args: argparse.Namespace) -> int:
+    from vesper.capabilities.tools import knowledge
+
+    root = Path(args.path)
+    if not root.is_absolute():
+        print("error: give the full path; vesper never guesses where a file is", file=sys.stderr)
+        return 2
+    print(knowledge.add(str(root), all=args.all)["said"])
+    return 0
+
+
+def _remove(args: argparse.Namespace) -> int:
+    from vesper.capabilities.errors import CapabilityError
+    from vesper.capabilities.tools import knowledge
+
+    try:
+        print(knowledge.remove(args.source)["said"])
+    except CapabilityError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def _gaps(args: argparse.Namespace) -> int:
+    from vesper.memory.knowledge import store as library
+
+    with library.KnowledgeStore(key=library.store_key()) as store:
+        rows = store.gaps()
+    print(f"{len(rows)} gaps recorded." if rows else "No gaps recorded yet.")
+    return 0

@@ -89,7 +89,8 @@ SCHEMA_SOURCES = frozenset(
         "communication_in_request",
         "commitment_in_request",  # W07: core/commitmentwords.parse, one capability and its values
         "figures_in_request",  # W09: core/docwords.parse, one capability and its values
-        "learning_in_request",  # W16: core/learnwords.parse, one capability and its values
+        "learning_in_request",  # W16: core/learnwords.parse, one capability and its value
+        "knowledge_in_request",  # P2: core/knowledgewords.parse, one capability and its valuess
         "brief_in_request",  # W10: core/briefwords.asked, a research brief's topic and window
         "experiment_in_request",  # W11: explicit ids and owner paths
         "working_directory",
@@ -326,6 +327,12 @@ TRIGGER_GATES = frozenset(
         "learn_explain_in_request",
         "learn_material_in_request",
         "learn_paper_in_request",
+        # P2: each fires only when core/knowledgewords.parse names that very capability
+        "knowledge_add_in_request",
+        "knowledge_paper_in_request",
+        "knowledge_status_in_request",
+        "knowledge_list_in_request",
+        "knowledge_remove_in_request",
         # W10: research.brief fires only when core/briefwords reads a brief
         "brief_asked_in_request",
     }
@@ -339,6 +346,7 @@ NEEDS_SOURCES = frozenset(
         "commitment_in_request",  # W07: only the narrow commitment forms
         "figures_in_request",  # W09: a calculation, or a file's figures asked about by rule
         "learning_in_request",  # W16: only the learning forms, never "machine learning"
+        "knowledge_in_request",  # P2: the library named in so many words
         "brief_in_request",  # W10: research.brief: never "find papers on X" alone
         "repo_id_in_request",
         "url_in_request",
