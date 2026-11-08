@@ -10,6 +10,10 @@ Not a chatbot, not an LLM wrapper, not a model router. Models are one of three e
 branch `kmlh-p0-instruments`: slices `self_knowledge`, `personal_memory`, `loop_bench` committed,
 spikes S7 and S10 done (`documents/knowledge-spikes.md`); the knowledge and humanize slices wait
 for the owner's approval of a download batch listed in the handover.
+**P2 knowledge store (branch `kmlh-p2-knowledge`):** `memory/knowledge/` (encrypted, apart from the
+corpus; one trigger deletes a passage from every table), `knowledge.add`/`.add_paper`/`.status`/
+`.list`/`.remove` through `core/knowledgewords.parse`, `vesper knowledge`. Golden v75 884/924, 0 wrong;
+8/8 ingest fixtures. Maths-aware parsing and the seed library are P3 and need the owner's batch.
 **P1 self-knowledge (branch `kmlh-p1-self-knowledge`, stacked on P0):** `core/selfmodel.py` derives
 each ability's state from the running system (never a list); `core/selfwords.py` reads the questions;
 it runs only when the resolver did not dispatch, so golden and replay are unchanged. Fresh v3: 0 false
