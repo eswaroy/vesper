@@ -1,0 +1,74 @@
+# knowledge.add: "include D:\papers\rag.pdf in my knowledge base", or "it" (the session's newest
+# file; two candidates are a question, never a guess). P2 of the knowledge plan
+# (documents/knowledge-memory-implementation.md). Every step recorded so a killed job resumes.
+id: knowledge.add
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Include a file or a folder in my knowledge library
+  needs: [asked]
+  examples:
+    - include D:\papers\rag.pdf in my knowledge base
+    - add it to my library
+    - put D:\books\linear_algebra.pdf into my knowledge base
+    - add all of D:\papers to my library
+  anti_examples:
+    - add this to my project
+    - add a python library
+    - add it to the document
+    - index my documents folder
+  triggers:
+    - regex: '(?i)\b(?:knowledge\s+base|knowledge\s+library|my\s+library|your\s+library|\bkb\b)'
+      when: knowledge_add_in_request
+
+input_schema:
+  type: object
+  required: [asked, path]
+  properties:
+    asked: {type: string, source: knowledge_in_request}
+    all: {type: boolean, source: knowledge_in_request, default: false}
+    path:
+      type: string
+      format: file-path  # a file or a folder; the handler says which
+      source: existing_path_in_request
+
+output_schema:
+  type: object
+  required: [said]
+  properties:
+    said: {type: string, display: paragraph}
+    status: {type: string, display: hidden}
+    source_id: {type: integer, display: hidden}
+    files: {type: integer, display: hidden}
+    waiting_for_yes: {type: boolean, display: hidden}
+    cards: {type: array, display: hidden}
+
+side_effects: FILESYSTEM_READ  # reads the file named; writes only vesper's own library
+reversible: true
+confirmation: AUTO
+undo_note: "vesper forget this request removes it from the library; your file is untouched"
+requires_network: false
+max_sensitivity: HIGH
+async_threshold_ms: 0  # always a job when NORMAL: resumable, cancellable (above NORMAL: foreground)
+
+# Estimated until P2's measurement replaces it.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 3000
+  latency_ms_p95: 60000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - knowledge_source_held
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.knowledge:add
+  sandbox: false  # the trace key and the embedder, in vesper's process, as corpus.reindex
+  timeout_s: 3600
+
+smoke_test:
+  skip: it reads the owner's files into their library; knowledge_source_held checks the store afterwards

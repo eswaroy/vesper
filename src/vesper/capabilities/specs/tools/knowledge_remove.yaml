@@ -1,0 +1,58 @@
+# knowledge.remove: a source out of every table and out of RAM (the store's generation). P2.
+id: knowledge.remove
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Remove a book or paper from my knowledge library
+  needs: [source]
+  examples:
+    - remove source 3 from my knowledge base
+    - delete deep learning from my library
+    - take source 7 out of my knowledge base
+  anti_examples:
+    - remove this file
+    - delete the file from my downloads
+  triggers:
+    - regex: '(?i)\b(?:from|out\s+of)\s+(?:my|your|the)\s+(?:knowledge\s+base|knowledge\s+library|library)\b'
+      when: knowledge_remove_in_request
+
+input_schema:
+  type: object
+  required: [source]
+  properties:
+    source: {type: string, source: knowledge_in_request}
+
+output_schema:
+  type: object
+  required: [said, removed]
+  properties:
+    said: {type: string, display: paragraph}
+    removed: {type: integer, display: hidden}
+    source_id: {type: integer, display: hidden}
+
+side_effects: FILESYSTEM_READ
+reversible: false  # added back by "include it" again; the file itself is untouched
+confirmation: CONFIRM
+undo_note: "add the file again with \"include it in my knowledge base\"; your file is untouched"
+requires_network: false
+max_sensitivity: HIGH
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 20
+  latency_ms_p95: 200
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.knowledge:remove
+  sandbox: false
+  timeout_s: 60
+
+smoke_test:
+  skip: it changes the owner's library
