@@ -138,6 +138,17 @@ def never_the_owners_self_model(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_knowledge(monkeypatch, tmp_path):
+    """The knowledge library: a test reads and writes a scratch store."""
+    from vesper.memory.knowledge import store
+
+    folder = tmp_path / "knowledge-home"
+    monkeypatch.setattr(store, "default_dir", lambda: folder)
+    monkeypatch.setattr(store, "default_path", lambda: folder / "knowledge.sqlite")
+    monkeypatch.setattr(store, "store_key", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def online_unless_a_test_says_otherwise(monkeypatch):
     """Offline mode (core/network.py) asks Windows whether a connection is up; a test must not
     pass or fail by this machine's Wi-Fi. Tests of offline mode pass ``offline=True``."""
