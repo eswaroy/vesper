@@ -105,6 +105,7 @@ class Found:
     hits: list[Any]
     window: tuple[float, float] | None
     reordered: bool
+    retrieval: Any = None  # the search it came from
 
 
 def search(retriever: Any, text: str, now: datetime, ts_of: Callable[[str], float | None], *,
@@ -122,7 +123,7 @@ def search(retriever: Any, text: str, now: datetime, ts_of: Callable[[str], floa
     kept = hits[:k]
     if span is None and asks_for_the_current_value(text) and len(kept) > 1:
         kept, reordered = _newest_first(kept, ts_of)
-    return Found(kept, span, reordered)
+    return Found(kept, span, reordered, retrieval)
 
 
 def _newest_first(hits: list[Any], ts_of: Callable[[str], float | None]) -> tuple[list[Any], bool]:
