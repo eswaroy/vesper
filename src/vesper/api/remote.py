@@ -16,8 +16,9 @@ terminal), and only when every one of these holds (``refusal``):
    device, which carries none either;
 3. **a token this pairing gave the phone**: a short code shown on the laptop's page (``:phone``),
    typed on the phone within ``CODE_S`` (two minutes), at most ``TRIES`` wrong tries. The token
-   lapses after ``IDLE_S`` (eight hours) unused, when ``vesper ui`` stops, when the owner unpairs
-   phones on the laptop, and when remote access is turned off (or on again: ``since``).
+   gives full access for ``IDLE_S`` (eight hours) unused and until ``vesper ui`` stops, then only
+   lets the phone hand things in until it unlocks (``Pairing``, W13). It ends when the owner unpairs
+   or revokes it, and when remote access is turned off (or on again: ``since``).
 
 **What a phone may do** is what the laptop's page does, through the same calls and the same
 gate, with these differences: what always asks (IRREVERSIBLE, ALWAYS_CONFIRM: a sent mail, a
@@ -25,8 +26,8 @@ public post, an MCP tool, a promoted trigger) is never confirmed from it (``safe
 its own requests are declined without asking, and a laptop request's question of that kind is
 refused when answered from the phone); the laptop's microphone and wake word stay the laptop's;
 turning triggers back on after the kill switch, launch codes and pairing are the laptop's. Its
-requests are ``ui_remote`` in the trace. Nothing here is logged; the codes and tokens live in
-this process's memory only.
+requests are ``ui_remote`` in the trace. Nothing here is logged; a token is kept only as its hash
+(``devices.json``), and the pairing code in this process's memory only.
 
 **Push-to-talk from the phone** (2026-10-19, decision 13 of documents/ui-frontend-decision.md,
 the owner's yes): off until the owner types ``vesper remote voice on`` (``turn_voice``), kept
@@ -35,6 +36,7 @@ again, so a phone never regains a microphone silently. The phone's own calls are
 ``api/talk.py``'s; ``/api/voice/`` stays the laptop's.
 """
 
+import hashlib
 import hmac
 import json
 import re
@@ -47,7 +49,10 @@ from typing import Any
 
 CODE_S = 120.0  # a pairing code is typed within two minutes of being shown
 TRIES = 5  # wrong codes before the code shown is void
-IDLE_S = 8 * 3600.0  # a phone unused this long pairs again
+IDLE_S = 8 * 3600.0  # a phone unused this long, or a restart: only hands things in until unlocked
+CAPTURE_IDLE_S = 30 * 86400.0  # a phone unused this long pairs again
+TOUCH_EVERY_S = 60.0  # how often a phone's use reaches the file
+STEP_UP_S = 90.0  # a fingerprint for one question answers it within this
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789"  # no 0/O, 1/I/L, U: read off a screen, typed
 CODE_LENGTH = 8
 _HOST = re.compile(r"^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+ts\.net$")
@@ -55,8 +60,13 @@ _LOGIN = re.compile(r"^[^\s@]{1,128}@[^\s@]{1,253}$")
 # Calls a phone may never make: the laptop's microphone, its launch codes, pairing more phones.
 # (The phone's own push-to-talk is ``/api/talk/``: api/talk.py.)
 LAPTOP_ONLY = ("/api/launch", "/api/voice/", "/api/remote/code", "/api/remote/status",
+               "/api/remote/revoke", "/api/remote/devices",
                "/api/remote/forget")  # fmt: skip
 PAIR_PATH = "/api/remote/pair"
+# What a known phone may do with no unlocking: hand things in, and prove who it is.
+CAPTURE_PATHS = ("/api/inbox/add", "/api/inbox/file", "/api/inbox/voice",
+                 "/api/remote/passkey/begin",
+                 "/api/remote/passkey/finish", "/api/remote/level")  # fmt: skip
 
 
 def default_dir() -> Path:
@@ -229,9 +239,16 @@ def refusal(
         return None
     from vesper.api.access import TOKEN_HEADER
 
-    if not pairing.valid(headers.get(TOKEN_HEADER, ""), settings.since, now=now):
+    sent = headers.get(TOKEN_HEADER, "")
+    if path in CAPTURE_PATHS:
+        if pairing.known(sent, settings.since, now=now):
+            return None
         return 401, "pair this phone again: a code from the laptop's page (:phone)"
-    return None
+    if pairing.valid(sent, settings.since, now=now):
+        return None
+    if pairing.known(sent, settings.since, now=now):
+        return 423, "unlock this phone first: what you send is kept, the rest waits for you"
+    return 401, "pair this phone again: a code from the laptop's page (:phone)"
 
 
 def opened_from_a_link(path: str, headers: dict[str, str]) -> bool:
@@ -250,7 +267,21 @@ def opened_from_a_link(path: str, headers: dict[str, str]) -> bool:
 
 # ------------------------------------------------------------------ pairing
 class Pairing:
-    """The pairing code on show and the phones' tokens: in memory only, for this run."""
+    """The pairing code on show and the phones paired.
+
+    Since W13 a phone stays known across a restart: the owner's idea is a task sent while the
+    laptop is away, and a laptop that rebooted must not lock their phone out. So there are two
+    levels, and the old rule survives as the higher one:
+
+    - **known**: a token this laptop gave, unused for less than ``CAPTURE_IDLE_S``. Only its hash
+      is kept on disk (``devices.json``). A known phone may hand things in (``CAPTURE_PATHS``) and
+      nothing else: no reading, no running, no answering.
+    - **full**: known, and paired or unlocked **in this run**, used within ``IDLE_S``. In memory
+      only, so a restart or eight idle hours drop back to known. Unlocked by a fresh pairing code,
+      or by the phone's fingerprint once it has enrolled one (``api/passkey.py``).
+
+    Revoking (``vesper remote revoke N``, the laptop's page) takes effect from the phone's next
+    call: the file is re-read when it changes, so a terminal reaches a running ``vesper ui``."""
 
     def __init__(self, *, clock: Any = time.time) -> None:
         self._clock = clock
@@ -258,8 +289,78 @@ class Pairing:
         self._code: str | None = None
         self._code_until = 0.0
         self._tries = 0
-        self._tokens: dict[str, tuple[float, float]] = {}  # token -> (paired at, last used)
+        self._devices: dict[str, dict[str, Any]] = {}  # id -> its record, the token only hashed
+        self._full: dict[str, float] = {}  # id -> last used, this run only
+        self._stepped: dict[str, tuple[str, float]] = {}  # id -> (purpose proved, until)
+        self._stamp: tuple[int, int] | None = None
+        # resolved once: finding vesper's folder costs ~1 ms (resolve and the sync check),
+        # and the phone's every call reads the file's stamp
+        self._path = default_dir() / "devices.json"
+        self._load()
 
+    # -------------------------------------------------------- the file
+    def _file(self) -> Path:
+        return self._path
+
+    def _load(self) -> None:
+        path = self._file()
+        try:
+            stat = path.stat()
+        except OSError:
+            self._devices, self._stamp = {}, None
+            return
+        stamp = (stat.st_mtime_ns, stat.st_size)
+        if stamp == self._stamp:
+            return
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        held = data.get("devices") if isinstance(data, dict) else None
+        self._devices = {d["id"]: d for d in held or [] if isinstance(d, dict) and "id" in d
+                         and "hash" in d}  # fmt: skip
+        self._full = {k: v for k, v in self._full.items() if k in self._devices}
+        self._stamp = stamp
+
+    def _save(self) -> None:
+        folder = self._path.parent
+        folder.mkdir(parents=True, exist_ok=True)
+        temporary = folder / "devices.json.tmp"
+        temporary.write_text(json.dumps({"devices": list(self._devices.values())}, indent=1) + "\n",
+                             encoding="utf-8", newline="\n")  # fmt: skip
+        temporary.replace(self._file())
+        stat = self._file().stat()
+        self._stamp = (stat.st_mtime_ns, stat.st_size)
+
+    @staticmethod
+    def _hashed(token: str) -> str:
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    def _find(self, sent: str, since: float, now: float) -> dict[str, Any] | None:
+        """The device this token belongs to, still good; a lapsed one is removed for good."""
+        self._load()
+        changed = False
+        for key, device in list(self._devices.items()):
+            if device["paired"] < since or now - device["used"] > CAPTURE_IDLE_S:
+                del self._devices[key]
+                self._full.pop(key, None)
+                changed = True
+        if changed:
+            self._save()
+        if not sent:
+            return None
+        wanted = self._hashed(sent)
+        for device in self._devices.values():
+            if hmac.compare_digest(wanted, device["hash"]):
+                return device
+        return None
+
+    def _touch(self, device: dict[str, Any], now: float) -> None:
+        if now - device["used"] >= TOUCH_EVERY_S:  # not one disk write per call
+            device["used"] = now
+            self._save()
+
+    # -------------------------------------------------------- pairing with a code
     def new_code(self) -> tuple[str, float]:
         """A code for one phone, and how many seconds it lasts. A new one voids the last."""
         code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
@@ -282,46 +383,133 @@ class Pairing:
                     self._code = None
                 return None
             self._code = None
+            self._load()
             token = secrets.token_urlsafe(32)
-            self._tokens[token] = (max(now, since), now)
+            key = secrets.token_hex(4)
+            self._devices[key] = {"id": key, "hash": self._hashed(token),
+                                  "paired": max(now, since), "used": now}  # fmt: skip
+            self._full[key] = now
+            self._save()
             return token
 
-    def valid(self, sent: str, since: float, *, now: float | None = None) -> bool:
-        """A paired phone's token, paired since remote access was last switched on, and used
-        within ``IDLE_S``; using it keeps it alive."""
-        if not sent:
-            return False
+    # -------------------------------------------------------- the two levels
+    def known(self, sent: str, since: float, *, now: float | None = None) -> bool:
+        """May this phone hand something in? Using it keeps it known."""
         with self._lock:
-            now = self._clock() if now is None else now
-            for token, (paired, used) in list(self._tokens.items()):
-                if paired < since or now - used > IDLE_S:
-                    del self._tokens[token]  # void for good: pairing again is the way back
-            for token, (paired, _) in self._tokens.items():
-                if hmac.compare_digest(sent.encode(), token.encode()):
-                    self._tokens[token] = (paired, now)
-                    return True
-        return False
+            moment = self._clock() if now is None else now
+            device = self._find(sent, since, moment)
+            if device is None:
+                return False
+            self._touch(device, moment)
+            return True
+
+    def valid(self, sent: str, since: float, *, now: float | None = None) -> bool:
+        """A phone with full access: paired or unlocked this run, used within ``IDLE_S``. Using
+        it keeps it so."""
+        with self._lock:
+            moment = self._clock() if now is None else now
+            device = self._find(sent, since, moment)
+            if device is None:
+                return False
+            used = self._full.get(device["id"])
+            if used is None or moment - used > IDLE_S:
+                self._full.pop(device["id"], None)
+                return False
+            self._full[device["id"]] = moment
+            self._touch(device, moment)
+            return True
 
     def alive(self, sent: str, since: float, *, now: float | None = None) -> bool:
         """``valid`` without counting as use: an open event stream asks at every event and
         ping, so switching off, unpairing or ``IDLE_S`` without a call ends it too."""
         with self._lock:
-            now = self._clock() if now is None else now
-            for token, (paired, used) in self._tokens.items():
-                if hmac.compare_digest(sent.encode(), token.encode()):
-                    return paired >= since and now - used <= IDLE_S
-        return False
+            moment = self._clock() if now is None else now
+            device = self._find(sent, since, moment)
+            if device is None:
+                return False
+            used = self._full.get(device["id"])
+            return used is not None and moment - used <= IDLE_S
 
+    def device_id(self, sent: str, since: float) -> str | None:
+        with self._lock:
+            device = self._find(sent, since, self._clock())
+            return device["id"] if device is not None else None
+
+    # -------------------------------------------------------- the fingerprint
+    def passkey(self, device_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            self._load()
+            device = self._devices.get(device_id)
+            return dict(device["passkey"]) if device and device.get("passkey") else None
+
+    def enroll(self, device_id: str, credential: dict[str, Any]) -> None:
+        with self._lock:
+            self._load()
+            self._devices[device_id]["passkey"] = credential
+            self._save()
+
+    def proved(self, device_id: str, purpose: str, count: int) -> None:
+        """A verified fingerprint: its counter kept, and what it proved. ``unlock`` gives full
+        access; ``answer:<question>`` lets this phone answer that one question, briefly."""
+        with self._lock:
+            self._load()
+            device = self._devices.get(device_id)
+            if device is None or not device.get("passkey"):
+                return
+            device["passkey"]["count"] = count
+            self._save()
+            now = self._clock()
+            self._full[device_id] = now  # any fresh fingerprint is the owner, here, now
+            self._stepped[device_id] = (purpose, now + STEP_UP_S)
+
+    def may_approve(self, sent: str, question_id: str, since: float) -> bool:
+        """May this phone say go ahead to this question? With a fingerprint enrolled, only just
+        after proving it for exactly this question, and only once. Without one, as before W13."""
+        with self._lock:
+            device = self._find(sent, since, self._clock())
+            if device is None:
+                return False
+            if not device.get("passkey"):
+                return True
+            purpose, until = self._stepped.pop(device["id"], ("", 0.0))
+            return purpose == f"answer:{question_id}" and self._clock() <= until
+
+    # -------------------------------------------------------- the list
     def forget(self) -> int:
         """Unpair every phone (the laptop's "Unpair phones"); how many were paired."""
         with self._lock:
-            count = len(self._tokens)
-            self._tokens.clear()
+            self._load()
+            count = len(self._devices)
+            self._devices.clear()
+            self._full.clear()
+            self._stepped.clear()
             self._code = None
+            self._save()
         return count
+
+    def revoke(self, device_id: str) -> bool:
+        """One phone, at once: a lost phone is refused from its next call."""
+        with self._lock:
+            self._load()
+            if self._devices.pop(device_id, None) is None:
+                return False
+            self._full.pop(device_id, None)
+            self._stepped.pop(device_id, None)
+            self._save()
+            return True
+
+    def listing(self) -> list[dict[str, Any]]:
+        """Each phone, for the owner: ids and times, never a hash."""
+        with self._lock:
+            self._load()
+            return [{"id": d["id"], "paired": d["paired"], "used": d["used"],
+                     "fingerprint": bool(d.get("passkey")),
+                     "full": d["id"] in self._full}
+                    for d in sorted(self._devices.values(), key=lambda d: d["paired"])]  # fmt: skip
 
     @property
     def phones(self) -> int:
         with self._lock:
+            self._load()
             now = self._clock()
-            return sum(1 for _, used in self._tokens.values() if now - used <= IDLE_S)
+            return sum(1 for used in self._full.values() if now - used <= IDLE_S)

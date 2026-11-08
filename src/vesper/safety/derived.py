@@ -47,6 +47,9 @@ def stores() -> list[DerivedStore]:
         ),
         DerivedStore("Kaggle runs it started", _kaggle_path, _remove_kaggle_runs),
         DerivedStore(
+            "things captured on the phone", _inbox_path, _remove_kept_ideas, by_ids=_remove_captures
+        ),
+        DerivedStore(
             "experiment records and evidence",
             _experiments_path,
             _remove_nothing,
@@ -254,6 +257,28 @@ def _projects_path() -> Path:
     from vesper.memory.projects import default_path
 
     return default_path()
+
+
+def _inbox_path() -> Path:
+    from vesper.memory import inbox
+
+    return inbox.default_path()
+
+
+def _remove_kept_ideas(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:
+    """What ``inbox.add`` kept: the request's own result names it."""
+    from vesper.memory import inbox
+    from vesper.memory.projects import ids_in
+
+    with inbox.InboxStore(path, key=key) as store:
+        return store.forget_ids(ids_in(outputs, "capture_id"))
+
+
+def _remove_captures(path: Path, trace_ids: list[str], key: Any, trash: Any = None) -> int:
+    from vesper.memory import inbox
+
+    with inbox.InboxStore(path, key=key) as store:
+        return store.forget_traces(trace_ids)
 
 
 def _remove_projects(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:

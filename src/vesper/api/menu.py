@@ -26,6 +26,7 @@ def lines(app: Any, *, phone: bool = False) -> dict[str, Line]:
     came from the paired phone, which is not shown the laptop's pairing state."""
     readers: dict[str, Callable[[Any], Line | None]] = {
         "briefing": _briefing, "reminders": _reminders, "jobs": _jobs, "undo": _undo,
+        "inbox": _inbox, "now": _now,
         "triggers": _triggers, "google": _google, "models": _models,
     }  # fmt: skip
     if not phone:
@@ -156,6 +157,20 @@ def _models(app: Any) -> Line:
     ready = sum(1 for choice in choices if choice["available"])
     text = f"{ready} of {len(choices)} can answer" + (" · offline" if offline else "")
     return _line(text, "warn" if ready == 0 else "")
+
+
+def _inbox(app: Any) -> Line | None:
+    _, kept = app.phone.items()
+    waiting = kept["counts"]["new"]
+    return _line(f"{waiting} waiting", "warn") if waiting else None
+
+
+def _now(app: Any) -> Line | None:
+    questions = len(app.hub.open_events())
+    going = len(app.running_now())
+    if questions:
+        return _line(f"{questions} waiting for you", "warn")
+    return _line(f"{going} going", "good") if going else None
 
 
 def _phone(app: Any) -> Line:
@@ -299,6 +314,22 @@ def _phone_voice() -> Row:
     return "off", False, "vesper remote voice on"
 
 
+def _stay_reachable() -> Row:
+    from vesper.core import reachable
+
+    if reachable.is_on():
+        return "on: the lid does nothing while plugged in", True, "vesper remote stay off"
+    return "off: a closed lid sleeps the laptop", False, "vesper remote stay on"
+
+
+def _sign_in() -> Row:
+    from vesper.capabilities.actions import signin
+
+    if signin.registered():
+        return "on: vesper starts when you sign in", True, "vesper remote startup off"
+    return "off", False, "vesper remote startup on"
+
+
 SETTINGS: tuple[tuple[str, Callable[[], Row]], ...] = (
     ("Speaking voice", _voice),
     ("Only your voice wakes vesper", _owner),
@@ -312,4 +343,6 @@ SETTINGS: tuple[tuple[str, Callable[[], Row]], ...] = (
     ("Reading the screen when no control is named (OCR)", _ocr),
     ("Your phone (remote access)", _remote),
     ("Push-to-talk from your phone", _phone_voice),
+    ("Staying reachable with the lid closed", _stay_reachable),
+    ("Starting vesper when you sign in", _sign_in),
 )

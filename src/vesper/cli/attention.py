@@ -22,7 +22,7 @@ def register(subparsers):
     focus.add_argument("minutes", type=int)
     focus.set_defaults(handler=_run)
     channels = sub.add_parser("channels", help="choose toast, page and/or generic voice")
-    channels.add_argument("channels", nargs="*", choices=("toast", "page", "voice"))
+    channels.add_argument("channels", nargs="*", choices=("toast", "page", "voice", "phone"))
     channels.set_defaults(handler=_run)
     private = sub.add_parser(
         "private",

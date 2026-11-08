@@ -11,15 +11,15 @@
 // the keyboard back to where it was. A question always has the stage: one arriving closes both.
 
 const MENU_GROUPS = [
-  ["Today", ["briefing", "reminders"]],
-  ["Activity", ["jobs", "undo", "gaps"]],
+  ["Today", ["now", "inbox", "briefing", "reminders"]],
+  ["Activity", ["jobs", "agents", "undo", "gaps"]],
   ["Automation", ["triggers"]],
   ["Accounts & devices", ["google", "phone", "models"]],
   ["Insight", ["reports"]],
   ["", ["settings", "help"]],
 ];
 const MENU_ICONS = {
-  briefing: "sunrise", reminders: "bell", jobs: "stack", undo: "undo", gaps: "star", triggers: "bolt",
+  now: "dot", inbox: "stack", agents: "chip", briefing: "sunrise", reminders: "bell", jobs: "stack", undo: "undo", gaps: "star", triggers: "bolt",
   google: "key", phone: "phone", models: "chip", reports: "chart", settings: "gear", help: "help",
 };
 // Views that read nothing for the menu say what they are instead.
