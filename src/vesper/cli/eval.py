@@ -222,6 +222,12 @@ def register(subparsers: Any) -> None:
         help="score finding past conversations (golden/conversations.yaml, synthetic), and stop",
     )
     parser.add_argument(
+        "--personal-memory",
+        action="store_true",
+        help="score what vesper finds of one synthetic owner's six months of conversations "
+        "(golden/personal_memory.yaml), and stop",
+    )
+    parser.add_argument(
         "--local-models",
         action="store_true",
         help="ask the local specialists and the local model their slice "
@@ -276,6 +282,16 @@ def _conversations(args: argparse.Namespace) -> int:
 
     found = score(embedder_factory(), EgressGate(Redactor()))
     print(format_results(found, cue_counts(), FOUND_DISTANCE))
+    return 0
+
+
+def _personal_memory(args: argparse.Namespace) -> int:
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.eval.personal_memory import format_results, score
+    from vesper.safety.redaction import Redactor
+    from vesper.safety.sensitivity import EgressGate
+
+    print(format_results(score(embedder_factory(), EgressGate(Redactor()))))
     return 0
 
 
@@ -1288,6 +1304,8 @@ def _run(args: argparse.Namespace) -> int:
         return _memory(args)
     if getattr(args, "conversations", False):
         return _conversations(args)
+    if getattr(args, "personal_memory", False):
+        return _personal_memory(args)
     if getattr(args, "local_models", False):
         return _local_models(args)
     if getattr(args, "mail_triage", False):

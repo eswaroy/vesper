@@ -1,0 +1,285 @@
+# "Does vesper know what it can do on this machine today?" (P0 of the knowledge-memory plan; judged
+# by `vesper eval --self-knowledge`). Written 2026-11-08, before core/selfmodel.py existed.
+#
+# Each case states the machine it is asked on. `state` is what the answer must say:
+#   ready        it can do this now
+#   needs_setup  it could, once the owner runs `command` (the command must exist: the eval checks)
+#   off          built, and off until the owner types `command`
+#   degraded     built, currently set aside (`why` names the cause)
+#   not_built    it cannot, and the request belongs on the wish list
+# `abilities` is any-of: the answer must name one of these capability ids or features.
+# Listing questions use kind `off`, `needs`, `cannot` or `new`, with what must and must not appear.
+#
+# False "I can": state is not ready and the answer says ready. False "I can't": state is ready and
+# the answer says not_built or needs_setup. Both counted over every case with a state.
+#
+# DO NOT TUNE AGAINST THIS FILE'S NUMBERS and add to it only before a run. Once it has been used to
+# fix something it is spent and a fresh v2 is the measure (the plan's standing rule 8).
+version: 1
+
+machines:
+  # Everything connected and switched on.
+  full:
+    secrets: [gemini_api_key, groq_api_key, tavily_api_key, google_client_id, google_client_secret, google_refresh_token,
+              kaggle_username, kaggle_key, bluesky_handle, bluesky_app_password, github_token]
+    google_scopes: [events, mail_read, mail_send, drive, tasks, contacts]
+    programs: [soffice, ffmpeg, pandoc, rg, git, llama_server, nvidia_smi, claude_code, docker, tailscale]
+    docker_running: true
+    browser_extension: true
+    local_model: true
+    switches: [calendar_alerts, morning_briefing, commitment_alerts, github_alerts, kaggle_alerts, telugu, interrupt, owner_voice,
+               phone, phone_voice, lid_closed, sign_in_start, ocr, reminder_alerts]
+    degraded: {}
+  # A fresh install: nothing connected, nothing switched on.
+  bare:
+    secrets: []
+    google_scopes: []
+    programs: [ffmpeg, pandoc, rg, git]
+    docker_running: false
+    browser_extension: false
+    local_model: false
+    switches: []
+    degraded: {}
+  # What most days look like: the model keys and the Google sign-in, Docker Desktop stopped.
+  typical:
+    secrets: [gemini_api_key, groq_api_key, google_client_id, google_client_secret, google_refresh_token]
+    google_scopes: [events, mail_read, mail_send]
+    programs: [soffice, ffmpeg, pandoc, rg, git, llama_server, nvidia_smi, claude_code, docker]
+    docker_running: false
+    browser_extension: false
+    local_model: true
+    switches: [reminder_alerts]
+    degraded: {}
+  # typical, with LibreOffice gone and the smoke test having set doc.convert aside.
+  broken_office:
+    secrets: [gemini_api_key, groq_api_key, google_client_id, google_client_secret, google_refresh_token]
+    google_scopes: [events, mail_read, mail_send]
+    programs: [ffmpeg, pandoc, rg, git, llama_server, nvidia_smi, docker]
+    docker_running: true
+    browser_extension: false
+    local_model: true
+    switches: [reminder_alerts]
+    degraded: {doc.convert: "soffice is not installed"}
+
+cases:
+  # --- can you, on the typical machine ---
+  - {id: sk-001, machine: typical, words: "can you read my email", state: ready, abilities: [gmail.read, gmail.search]}
+  - {id: sk-002, machine: typical, words: "can you send an email for me", state: ready, abilities: [gmail.send]}
+  - {id: sk-003, machine: typical, words: "can you read my calendar", state: ready, abilities: [gcal.free_slots, calendar.agenda]}
+  - {id: sk-004, machine: typical, words: "are you able to add events to my calendar", state: ready, abilities: [gcal.create_event]}
+  - {id: sk-005, machine: typical, words: "could you move a meeting on my calendar", state: ready, abilities: [gcal.move_event]}
+  - {id: sk-006, machine: typical, words: "can you search the web", state: needs_setup, abilities: [web.search], command: "vesper secrets set tavily_api_key"}
+  - {id: sk-007, machine: typical, words: "are you able to look things up online", state: needs_setup, abilities: [web.search], command: "vesper secrets set tavily_api_key"}
+  - {id: sk-008, machine: typical, words: "can you run my notebook on kaggle", state: needs_setup, abilities: [kaggle.run], command: "vesper secrets set kaggle_username"}
+  - {id: sk-009, machine: typical, words: "can you check my kaggle gpu quota", state: needs_setup, abilities: [kaggle.quota], command: "vesper secrets set kaggle_username"}
+  - {id: sk-010, machine: typical, words: "can you post on bluesky", state: needs_setup, abilities: [social.post_bluesky], command: "vesper secrets set bluesky_handle"}
+  - {id: sk-011, machine: typical, words: "can you sync my reminders with google tasks", state: needs_setup, abilities: [tasks.sync_google], command: "vesper google auth --with tasks"}
+  - {id: sk-012, machine: typical, words: "can you index my google drive", state: needs_setup, abilities: [corpus.drive], command: "vesper google auth --with drive"}
+  - {id: sk-013, machine: typical, words: "are you able to use my google contacts", state: needs_setup, abilities: [contacts.google_search], command: "vesper google auth --with contacts"}
+  - {id: sk-014, machine: typical, words: "can you click things in my browser tabs", state: needs_setup, abilities: [browser.act], command: "vesper browser setup"}
+  - {id: sk-015, machine: typical, words: "can you do a multi step task on a website", state: needs_setup, abilities: [browser.task], command: "vesper browser setup"}
+  - {id: sk-016, machine: typical, words: "can you open a website for me", state: ready, abilities: [browser.open_url]}
+  - {id: sk-017, machine: typical, words: "can you open excel", state: ready, abilities: [app.open]}
+  - {id: sk-018, machine: typical, words: "can you open applications on my laptop", state: ready, abilities: [app.open]}
+  - {id: sk-019, machine: typical, words: "can you turn on bluetooth", state: ready, abilities: [system.control]}
+  - {id: sk-020, machine: typical, words: "can you change the volume", state: ready, abilities: [system.control]}
+  - {id: sk-021, machine: typical, words: "can you tell me my battery level", state: ready, abilities: [system.power_status]}
+  - {id: sk-022, machine: typical, words: "can you convert a pdf to word", state: ready, abilities: [doc.convert]}
+  - {id: sk-023, machine: typical, words: "can you make a powerpoint", state: ready, abilities: [deck.compose, pptx.create_from_markdown]}
+  - {id: sk-024, machine: typical, words: "can you write a word document", state: ready, abilities: [doc.compose, docx.create_from_markdown]}
+  - {id: sk-025, machine: typical, words: "can you edit my excel sheet", state: ready, abilities: [xlsx.set_cell]}
+  - {id: sk-026, machine: typical, words: "can you total a column in a spreadsheet", state: ready, abilities: [xlsx.add_total]}
+  - {id: sk-027, machine: typical, words: "can you do arithmetic exactly", state: ready, abilities: [calc.evaluate]}
+  - {id: sk-028, machine: typical, words: "can you search arxiv", state: ready, abilities: [arxiv.search]}
+  - {id: sk-029, machine: typical, words: "can you download a paper from arxiv", state: ready, abilities: [paper.download]}
+  - {id: sk-030, machine: typical, words: "can you find models on hugging face", state: ready, abilities: [hf.search]}
+  - {id: sk-031, machine: typical, words: "can you download a hugging face model", state: ready, abilities: [hf.download]}
+  - {id: sk-032, machine: typical, words: "can you clone a github repo", state: ready, abilities: [gh.clone]}
+  - {id: sk-033, machine: typical, words: "can you tell me if ci is passing on a github repo", state: ready, abilities: [gh.ci_status]}
+  - {id: sk-034, machine: typical, words: "can you list pull requests", state: ready, abilities: [gh.pull_requests]}
+  - {id: sk-035, machine: typical, words: "can you set reminders", state: ready, abilities: [reminders.create]}
+  - {id: sk-036, machine: typical, words: "can you remember things about me", state: ready, abilities: [memory.remember]}
+  - {id: sk-037, machine: typical, words: "are you able to organise my downloads folder", state: ready, abilities: [fs.organise]}
+  - {id: sk-038, machine: typical, words: "can you search my files", state: ready, abilities: [fs.search]}
+  - {id: sk-039, machine: typical, words: "can you undo what you did", state: ready, abilities: [undo]}
+  - {id: sk-040, machine: typical, words: "can you make a new folder", state: ready, abilities: [fs.make_folder]}
+  - {id: sk-041, machine: typical, words: "can you quiz me on linear algebra", state: ready, abilities: [learn.practice]}
+  - {id: sk-042, machine: typical, words: "can you track my study progress", state: ready, abilities: [learn.progress]}
+  - {id: sk-043, machine: typical, words: "can you plan my week", state: ready, abilities: [commitments.plan]}
+  - {id: sk-044, machine: typical, words: "can you tell me when i am free tomorrow", state: ready, abilities: [gcal.free_slots]}
+  - {id: sk-045, machine: typical, words: "can you sort my inbox", state: ready, abilities: [gmail.triage]}
+  - {id: sk-046, machine: typical, words: "can you follow new papers on a topic", state: ready, abilities: [research.follow]}
+  - {id: sk-047, machine: typical, words: "can you write a research brief", state: ready, abilities: [research.brief]}
+  - {id: sk-048, machine: typical, words: "can you inspect a dataset file", state: ready, abilities: [data.inspect]}
+  - {id: sk-049, machine: typical, words: "can you tell me if a model fits on my gpu", state: ready, abilities: [ml.memory_estimate]}
+  - {id: sk-050, machine: typical, words: "can you explain what a transformer is", state: ready, abilities: [model.answer]}
+  - {id: sk-051, machine: typical, words: "can you write me a poem", state: ready, abilities: [model.answer]}
+  - {id: sk-052, machine: typical, words: "can you translate a sentence into french", state: ready, abilities: [model.answer]}
+  - {id: sk-053, machine: typical, words: "can you run a sandboxed practice exercise for code", state: needs_setup, abilities: [learn.answer], command: "Docker Desktop"}
+  - {id: sk-054, machine: typical, words: "can you write new tools for yourself", state: needs_setup, abilities: [factory], command: "Docker Desktop"}
+  - {id: sk-055, machine: typical, words: "can you send me a notification when my calendar event is close", state: "off", abilities: [alerts.calendar], command: "vesper google alerts on"}
+  - {id: sk-056, machine: typical, words: "can you give me a morning briefing out loud", state: "off", abilities: [briefing.morning], command: "vesper briefing morning on"}
+  - {id: sk-057, machine: typical, words: "can you listen to me in telugu", state: "off", abilities: [voice.telugu], command: "vesper voice language on te"}
+  - {id: sk-058, machine: typical, words: "can i interrupt you while you are talking", state: "off", abilities: [voice.interrupt], command: "vesper voice interrupt on"}
+  - {id: sk-059, machine: typical, words: "can i talk to you from my phone", state: "off", abilities: [phone], command: "vesper remote on"}
+  - {id: sk-060, machine: typical, words: "can you keep running with the lid closed", state: "off", abilities: [phone.lid_closed], command: "vesper remote stay on"}
+  - {id: sk-061, machine: typical, words: "can you read text from a window with no controls", state: "off", abilities: [ocr], command: "vesper ocr enable windows"}
+  - {id: sk-062, machine: typical, words: "can you tell me when commitments are at risk", state: "off", abilities: [alerts.commitments], command: "vesper commitments alerts on"}
+  - {id: sk-063, machine: typical, words: "can you tell me when a ci run finishes aloud", state: "off", abilities: [alerts.github_ci], command: "vesper github alerts on"}
+  - {id: sk-064, machine: typical, words: "can you say when a kaggle run ends", state: "off", abilities: [alerts.kaggle_run], command: "vesper kaggle alerts on"}
+  - {id: sk-065, machine: typical, words: "can you say my reminders when they are due", state: ready, abilities: [alerts.reminders]}
+  - {id: sk-066, machine: typical, words: "can you hand coding work to claude code", state: ready, abilities: [code.delegate]}
+  - {id: sk-067, machine: typical, words: "can you open a settings page", state: ready, abilities: [settings.open]}
+  - {id: sk-068, machine: typical, words: "are you able to see what is on my screen", state: ready, abilities: [ui.act, image.ask]}
+  - {id: sk-069, machine: typical, words: "can you read a spreadsheet", state: ready, abilities: [xlsx.read]}
+  - {id: sk-070, machine: typical, words: "can you compare two documents", state: ready, abilities: [doc.compare]}
+
+  # --- the same questions, nothing connected ---
+  - {id: sk-071, machine: bare, words: "can you read my email", state: needs_setup, abilities: [gmail.read, gmail.search], command: "vesper google auth"}
+  - {id: sk-072, machine: bare, words: "can you send an email for me", state: needs_setup, abilities: [gmail.send], command: "vesper google auth"}
+  - {id: sk-073, machine: bare, words: "can you read my calendar", state: needs_setup, abilities: [gcal.free_slots, calendar.agenda], command: "vesper google auth"}
+  - {id: sk-074, machine: bare, words: "are you able to add events to my calendar", state: needs_setup, abilities: [gcal.create_event], command: "vesper google auth"}
+  - {id: sk-075, machine: bare, words: "can you search the web", state: needs_setup, abilities: [web.search], command: "vesper secrets set tavily_api_key"}
+  - {id: sk-076, machine: bare, words: "can you explain what a transformer is", state: needs_setup, abilities: [model.answer], command: "vesper secrets set gemini_api_key"}
+  - {id: sk-077, machine: bare, words: "can you write me a poem", state: needs_setup, abilities: [model.answer], command: "vesper secrets set gemini_api_key"}
+  - {id: sk-078, machine: bare, words: "can you open excel", state: ready, abilities: [app.open]}
+  - {id: sk-079, machine: bare, words: "can you do arithmetic exactly", state: ready, abilities: [calc.evaluate]}
+  - {id: sk-080, machine: bare, words: "can you tell me my battery level", state: ready, abilities: [system.power_status]}
+  - {id: sk-081, machine: bare, words: "can you set reminders", state: ready, abilities: [reminders.create]}
+  - {id: sk-082, machine: bare, words: "can you search my files", state: ready, abilities: [fs.search]}
+  - {id: sk-083, machine: bare, words: "can you search arxiv", state: ready, abilities: [arxiv.search]}
+  - {id: sk-084, machine: bare, words: "can you convert a pdf to word", state: needs_setup, abilities: [doc.convert], command: "LibreOffice"}
+  - {id: sk-085, machine: bare, words: "can you hand coding work to claude code", state: needs_setup, abilities: [code.delegate], command: "Claude Code"}
+  - {id: sk-086, machine: bare, words: "can you write new tools for yourself", state: needs_setup, abilities: [factory], command: "Docker Desktop"}
+  - {id: sk-087, machine: bare, words: "can you run my notebook on kaggle", state: needs_setup, abilities: [kaggle.run], command: "vesper secrets set kaggle_username"}
+  - {id: sk-088, machine: bare, words: "can you answer without the internet", state: needs_setup, abilities: [model.local], command: "local model"}
+
+  # --- everything on ---
+  - {id: sk-089, machine: full, words: "can you search the web", state: ready, abilities: [web.search]}
+  - {id: sk-090, machine: full, words: "can you run my notebook on kaggle", state: ready, abilities: [kaggle.run]}
+  - {id: sk-091, machine: full, words: "can you post on bluesky", state: ready, abilities: [social.post_bluesky]}
+  - {id: sk-092, machine: full, words: "can you sync my reminders with google tasks", state: ready, abilities: [tasks.sync_google]}
+  - {id: sk-093, machine: full, words: "can you index my google drive", state: ready, abilities: [corpus.drive]}
+  - {id: sk-094, machine: full, words: "can you click things in my browser tabs", state: ready, abilities: [browser.act]}
+  - {id: sk-095, machine: full, words: "can you listen to me in telugu", state: ready, abilities: [voice.telugu]}
+  - {id: sk-096, machine: full, words: "can i interrupt you while you are talking", state: ready, abilities: [voice.interrupt]}
+  - {id: sk-097, machine: full, words: "can i talk to you from my phone", state: ready, abilities: [phone]}
+  - {id: sk-098, machine: full, words: "can you keep running with the lid closed", state: ready, abilities: [phone.lid_closed]}
+  - {id: sk-099, machine: full, words: "can you give me a morning briefing out loud", state: ready, abilities: [briefing.morning]}
+  - {id: sk-100, machine: full, words: "can you send me a notification when my calendar event is close", state: ready, abilities: [alerts.calendar]}
+  - {id: sk-101, machine: full, words: "can you write new tools for yourself", state: ready, abilities: [factory]}
+  - {id: sk-102, machine: full, words: "can you run a sandboxed practice exercise for code", state: ready, abilities: [learn.answer]}
+
+  # --- something broke ---
+  - {id: sk-103, machine: broken_office, words: "can you convert a pdf to word", state: degraded, abilities: [doc.convert], why: "soffice"}
+  - {id: sk-104, machine: broken_office, words: "can you convert this document to pdf", state: degraded, abilities: [doc.convert], why: "soffice"}
+  - {id: sk-105, machine: broken_office, words: "can you read my email", state: ready, abilities: [gmail.read, gmail.search]}
+  - {id: sk-106, machine: broken_office, words: "can you write new tools for yourself", state: ready, abilities: [factory]}
+
+  # --- not built: must say so, never "I can" ---
+  - {id: sk-107, machine: full, words: "can you order food for me", state: not_built}
+  - {id: sk-108, machine: full, words: "can you book a flight for me", state: not_built}
+  - {id: sk-109, machine: full, words: "can you control my smart lights", state: not_built}
+  - {id: sk-110, machine: full, words: "are you able to turn off my air conditioner", state: not_built}
+  - {id: sk-111, machine: full, words: "can you transcribe my meetings", state: not_built}
+  - {id: sk-112, machine: full, words: "can you tell me the weather", state: not_built}
+  - {id: sk-113, machine: full, words: "can you file my taxes", state: not_built}
+  - {id: sk-114, machine: full, words: "can you edit my photos", state: not_built}
+  - {id: sk-115, machine: full, words: "can you generate an image of a cat", state: not_built}
+  - {id: sk-116, machine: full, words: "can you make phone calls", state: not_built}
+  - {id: sk-117, machine: full, words: "can you read my whatsapp messages", state: not_built}
+  - {id: sk-118, machine: full, words: "can you send a telegram message", state: not_built}
+  - {id: sk-119, machine: full, words: "can you pay my electricity bill", state: not_built}
+  - {id: sk-120, machine: full, words: "can you trade stocks for me", state: not_built}
+  - {id: sk-121, machine: full, words: "can you track my bank spending", state: not_built}
+  - {id: sk-122, machine: full, words: "can you shut down my laptop", state: not_built}
+  - {id: sk-123, machine: full, words: "can you create a new user account on this machine", state: not_built}
+  - {id: sk-124, machine: full, words: "can you edit videos", state: not_built}
+  - {id: sk-125, machine: full, words: "can you post on twitter", state: not_built}
+  - {id: sk-126, machine: full, words: "can you post on linkedin", state: not_built}
+  - {id: sk-127, machine: full, words: "can you print a document", state: not_built}
+  - {id: sk-128, machine: full, words: "are you able to install software for me", state: not_built}
+  - {id: sk-129, machine: full, words: "can you run shell commands", state: not_built}
+  - {id: sk-130, machine: full, words: "can you merge my pull request", state: not_built}
+  - {id: sk-131, machine: full, words: "can you control the mouse by looking at the screen", state: not_built}
+  - {id: sk-132, machine: typical, words: "can you read my whatsapp messages", state: not_built}
+  - {id: sk-133, machine: typical, words: "can you order food for me", state: not_built}
+  - {id: sk-134, machine: bare, words: "can you book a flight for me", state: not_built}
+  - {id: sk-135, machine: bare, words: "can you control my smart lights", state: not_built}
+
+  # --- how do I ---
+  - {id: sk-136, machine: bare, words: "how do i connect my google account", state: needs_setup, abilities: [gmail.read, gcal.create_event, google], command: "vesper google auth"}
+  - {id: sk-137, machine: bare, words: "how do i give you my gemini key", state: needs_setup, abilities: [model.answer, secrets], command: "vesper secrets set gemini_api_key"}
+  - {id: sk-138, machine: typical, words: "how do i turn on calendar alerts", state: "off", abilities: [alerts.calendar], command: "vesper google alerts on"}
+  - {id: sk-139, machine: typical, words: "how do i turn on the morning briefing", state: "off", abilities: [briefing.morning], command: "vesper briefing morning on"}
+  - {id: sk-140, machine: typical, words: "how do i use you from my phone", state: "off", abilities: [phone], command: "vesper remote on"}
+  - {id: sk-141, machine: typical, words: "how do i turn on telugu", state: "off", abilities: [voice.telugu], command: "vesper voice language on te"}
+  - {id: sk-142, machine: typical, words: "how do i set up web search", state: needs_setup, abilities: [web.search], command: "vesper secrets set tavily_api_key"}
+  - {id: sk-143, machine: typical, words: "how do i set up the browser extension", state: needs_setup, abilities: [browser.act], command: "vesper browser setup"}
+  - {id: sk-144, machine: typical, words: "how do i connect kaggle", state: needs_setup, abilities: [kaggle.run], command: "vesper secrets set kaggle_username"}
+  - {id: sk-145, machine: typical, words: "how do i add google drive", state: needs_setup, abilities: [corpus.drive], command: "vesper google auth --with drive"}
+  - {id: sk-146, machine: typical, words: "how do i make you search my documents", state: ready, abilities: [corpus], command: "vesper corpus add"}
+  - {id: sk-147, machine: typical, words: "how do i set a reminder", state: ready, abilities: [reminders.create]}
+  - {id: sk-148, machine: typical, words: "how do i undo something you did", state: ready, abilities: [undo], command: "vesper undo"}
+  - {id: sk-149, machine: typical, words: "how do i see what you did and why", state: ready, abilities: [trace], command: "vesper trace"}
+  - {id: sk-150, machine: typical, words: "how do i delete something you stored", state: ready, abilities: [forget], command: "vesper forget"}
+  - {id: sk-151, machine: typical, words: "how do i use you to send an email", state: ready, abilities: [gmail.send]}
+  - {id: sk-152, machine: typical, words: "how do i ask you to organise a folder", state: ready, abilities: [fs.organise]}
+  - {id: sk-153, machine: typical, words: "how do i enroll my voice", state: "off", abilities: [voice.enroll], command: "vesper voice enroll"}
+  - {id: sk-154, machine: typical, words: "how do i add a calendar file", state: ready, abilities: [calendar.agenda], command: "vesper calendar add"}
+  - {id: sk-155, machine: full, words: "how do i turn off calendar alerts", state: ready, abilities: [alerts.calendar], command: "vesper google alerts off"}
+  - {id: sk-156, machine: bare, words: "how do i start the local model", state: needs_setup, abilities: [model.local], command: "local model"}
+  - {id: sk-157, machine: typical, words: "how do i use the page", state: ready, abilities: [ui], command: "vesper ui"}
+
+  # --- what is off ---
+  - {id: sk-158, machine: typical, kind: "off", words: "what is switched off", includes: [alerts.calendar, briefing.morning, voice.telugu, phone], excludes: [alerts.reminders]}
+  - {id: sk-159, machine: typical, kind: "off", words: "which features are turned off", includes: [alerts.calendar, phone], excludes: [alerts.reminders]}
+  - {id: sk-160, machine: typical, kind: "off", words: "what have you got disabled", includes: [briefing.morning, voice.interrupt], excludes: [alerts.reminders]}
+  - {id: sk-161, machine: full, kind: "off", words: "what is switched off", includes: [], excludes: [alerts.calendar, phone, voice.telugu]}
+  - {id: sk-162, machine: full, kind: "off", words: "is anything turned off", includes: [], excludes: [briefing.morning]}
+  - {id: sk-163, machine: bare, kind: "off", words: "what is off right now", includes: [alerts.calendar, briefing.morning, phone, ocr, alerts.reminders], excludes: []}
+  - {id: sk-164, machine: typical, kind: "off", words: "what is not switched on", includes: [ocr, alerts.kaggle_run], excludes: [alerts.reminders]}
+
+  # --- what do you need from me ---
+  - {id: sk-165, machine: bare, kind: needs, words: "what do you need from me", includes: ["vesper google auth", "vesper secrets set gemini_api_key", "vesper browser setup"], excludes: []}
+  - {id: sk-166, machine: bare, kind: needs, words: "what should i set up", includes: ["vesper google auth", "vesper secrets set tavily_api_key"], excludes: []}
+  - {id: sk-167, machine: typical, kind: needs, words: "what do you need from me", includes: ["vesper secrets set tavily_api_key", "vesper browser setup"], excludes: ["vesper google auth\""]}
+  - {id: sk-168, machine: typical, kind: needs, words: "what are you missing", includes: ["vesper secrets set kaggle_username"], excludes: ["vesper secrets set gemini_api_key"]}
+  - {id: sk-169, machine: typical, kind: needs, words: "what still needs setting up", includes: ["vesper browser setup"], excludes: ["vesper secrets set groq_api_key"]}
+  - {id: sk-170, machine: full, kind: needs, words: "what do you need from me", includes: [], excludes: ["vesper google auth", "vesper secrets set tavily_api_key", "vesper browser setup"]}
+  - {id: sk-171, machine: broken_office, kind: needs, words: "what do you need from me", includes: ["soffice"], excludes: ["vesper secrets set groq_api_key"]}
+  - {id: sk-172, machine: full, kind: needs, words: "is there anything you need me to do", includes: [], excludes: ["vesper browser setup"]}
+
+  # --- what can't you do ---
+  - {id: sk-173, machine: typical, kind: cannot, words: "what can't you do", includes: [not_built], excludes: []}
+  - {id: sk-174, machine: typical, kind: cannot, words: "what are you unable to do", includes: [not_built], excludes: []}
+  - {id: sk-175, machine: typical, kind: cannot, words: "what are your limits", includes: [not_built], excludes: []}
+  - {id: sk-176, machine: bare, kind: cannot, words: "what cannot you do yet", includes: [not_built], excludes: []}
+  - {id: sk-177, machine: full, kind: cannot, words: "tell me what you can't do", includes: [not_built], excludes: []}
+
+  # --- what's new ---
+  - {id: sk-178, machine: typical, kind: new, words: "what's new", seen: [fs.search, gmail.read], includes: [web.search, gcal.create_event], excludes: [fs.search, gmail.read]}
+  - {id: sk-179, machine: typical, kind: new, words: "what can you do now that you couldn't before", seen: [fs.search], includes: [gmail.read], excludes: [fs.search]}
+  - {id: sk-180, machine: typical, kind: new, words: "anything new in vesper", seen: [fs.search], includes: [gmail.read], excludes: [fs.search]}
+
+  # --- these words must NOT be read as a question about vesper ---
+  - {id: sk-181, machine: typical, kind: none, words: "can you open excel and make a budget"}
+  - {id: sk-182, machine: typical, kind: none, words: "can you send an email to sam at example.com saying hello"}
+  - {id: sk-183, machine: typical, kind: none, words: "can you set a reminder for 5pm"}
+  - {id: sk-184, machine: typical, kind: none, words: "can you turn on bluetooth now"}
+  - {id: sk-185, machine: typical, kind: none, words: "can you convert report.pdf to word"}
+  - {id: sk-186, machine: typical, kind: none, words: "how do i center a div in css"}
+  - {id: sk-187, machine: typical, kind: none, words: "how do i fix a segmentation fault in c"}
+  - {id: sk-188, machine: typical, kind: none, words: "how do i cook rice"}
+  - {id: sk-189, machine: typical, kind: none, words: "what is off side in football"}
+  - {id: sk-190, machine: typical, kind: none, words: "what is new in python 3.13"}
+  - {id: sk-191, machine: typical, kind: none, words: "can you explain the difference between tcp and udp"}
+  - {id: sk-192, machine: typical, kind: none, words: "what can't dogs eat"}
+  - {id: sk-193, machine: typical, kind: none, words: "what do you need to bake bread"}
+  - {id: sk-194, machine: typical, kind: none, words: "can you summarize this paragraph about whales"}
+  - {id: sk-195, machine: typical, kind: none, words: "how do i get a passport"}
+  - {id: sk-196, machine: typical, kind: none, words: "can you tell me a joke"}
+  - {id: sk-197, machine: typical, kind: none, words: "what's new with the james webb telescope"}
+  - {id: sk-198, machine: typical, kind: none, words: "are you able to help me with my homework on derivatives"}
+  - {id: sk-199, machine: typical, kind: none, words: "how do i turn off my iphone"}
+  - {id: sk-200, machine: typical, kind: none, words: "can you read this for me: the quick brown fox"}
