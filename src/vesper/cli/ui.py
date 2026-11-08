@@ -127,6 +127,7 @@ def run_ui(*, open_browser: bool = True, port: int | None = None, pill: bool = T
         print("Press Enter here for another window; Ctrl+C stops vesper ui.", flush=True)
     again = functools.partial(_open, address, keys, open_browser)  # another page, on its own code
     alarms = _alarms(runner, app, hub)
+    alarms += _phone(app, alarms)
     from vesper.core.reachable import StayAwake
 
     # Reads the owner's switch every 30 s; holds nothing and reads no temperature while it is off.
@@ -172,6 +173,21 @@ def _alarms(runner: Any, app: Any, hub: Any) -> list[Any]:
     for problem in problems:
         print(f"({problem})", file=sys.stderr)
     return running
+
+
+def _phone(app: Any, running: list[Any]) -> list[Any]:
+    """W13: the phone as one more channel of the one notification policy (W08), and the watch
+    that says when a capture's wait came true. Without the policy's hub nobody is told, and the
+    watch still marks what is ready on the page."""
+    from vesper.api.phone import InboxWatch
+    from vesper.core import webpush
+    from vesper.core.attention import Attention
+
+    hub = next((item for item in running if isinstance(item, Attention)), None)
+    if hub is not None:
+        hub.add_channels(phone=webpush.wake_phones)
+        app.attention = hub
+    return [InboxWatch(app).start()]
 
 
 def _serve(page_server: Any, app: Any, port: int | None) -> Any:

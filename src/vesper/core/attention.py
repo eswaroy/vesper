@@ -90,6 +90,21 @@ REASONS = {
         "a later reply matched an explicitly watched thread",
         "vesper drafts",
     ),
+    "task.question": (
+        "Vesper is waiting for you",
+        "something you asked for from your phone needs an answer",
+        "open vesper on your phone",
+    ),
+    "task.finished": (
+        "Vesper finished something",
+        "something you asked for from your phone has ended",
+        "open vesper on your phone",
+    ),
+    "inbox.ready": (
+        "Something you captured can run now",
+        "what you asked it to wait for has happened",
+        "open vesper on your phone",
+    ),
     "dataset.changed": (
         "A selected dataset changed",
         "its bytes differ from the experiment's selected baseline",
@@ -180,10 +195,12 @@ class Attention:
         toast=None,
         page=None,
         say=None,
+        phone=None,
         clock=time.time,
         paused=paused,
         entry_point="schedule",
     ):
+        self.phone = phone
         self.open_store, self.writer = open_store, writer
         self.toast, self.page, self.say = toast, page, say
         self.clock, self.paused = clock, paused
@@ -395,11 +412,7 @@ class Attention:
                 rows.append(dict(row))
             rows.sort(key=lambda r: (r["kind"] not in policy["urgent"], r["observed"]))
             rows = rows[:20]
-            channels = [
-                c
-                for c in policy["channels"]
-                if {"toast": self.toast, "page": self.page, "voice": self.say}[c] is not None
-            ]
+            channels = [c for c in policy["channels"] if self._channel(c) is not None]
             if not rows or not channels:
                 return []
             batch = uuid.uuid4().hex
@@ -437,7 +450,7 @@ class Attention:
                     continue
                 private = channel in current["private"]
             try:
-                callback = {"toast": self.toast, "page": self.page, "voice": self.say}[channel]
+                callback = self._channel(channel)
                 arguments = _rendered(channel, rows, private=private, now=now)
                 if arguments is None:
                     continue  # nothing in this batch may be said aloud
@@ -470,12 +483,17 @@ class Attention:
         return ids if succeeded else []
 
     # ------------------------------------------------------------ one hub per process
-    def add_channels(self, *, toast=None, page=None, say=None) -> None:
+    def _channel(self, name: str):
+        return {"toast": self.toast, "page": self.page, "voice": self.say,
+                "phone": self.phone}[name]  # fmt: skip
+
+    def add_channels(self, *, toast=None, page=None, say=None, phone=None) -> None:
         """A second front-door part of the same process adds the channels it has; one already
         given is kept (the first part's voice mutes its own microphone, for instance)."""
         self.toast = self.toast or toast
         self.page = self.page or page
         self.say = self.say or say
+        self.phone = self.phone or phone
 
     def start(self):
         if self._thread is None:
@@ -529,6 +547,8 @@ def _rendered(channel: str, rows: list[dict], *, private: bool, now: float) -> t
     else:
         title = f"Vesper: {len(rows)} updates"
         body = "; ".join(lines) + f". {tail}"
+    if channel == "phone":
+        return ()  # W13: a push carries nothing at all; the page says it, once opened
     if channel == "toast":
         return (title, body)
     if channel == "voice":

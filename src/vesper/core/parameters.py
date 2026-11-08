@@ -1363,7 +1363,21 @@ def _browser_value(source: str, name: str, text: str) -> tuple[Any, str, str]:
 
 
 # A view's words-only source -> its reader: the span that asks for it, or None.
+def _inbox_capture(text: str) -> str | None:
+    from vesper.core.inboxwords import capture
+
+    return capture(text)
+
+
+def _inbox_asked(text: str) -> str | None:
+    from vesper.core.inboxwords import asked
+
+    return asked(text)
+
+
 _ASKED_READERS = {
+    "inbox_capture_in_request": _inbox_capture,  # inbox.add: the words to keep (W13)
+    "inbox_asked_in_request": _inbox_asked,  # inbox.list: what was kept, never Gmail's inbox
     "own_models_in_request": _own_models,  # models.list: vesper's own models, not a model to pick
     "briefing_in_request": _briefing_asked,  # briefing.give: what happened while away
     "wishes_in_request": _wishes_asked,  # gaps.list: the wish list, not the person's own lists

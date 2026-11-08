@@ -390,7 +390,9 @@ def test_the_galaxy_rolls_with_the_conversation_and_back():
 def test_only_the_pages_own_files_are_served():
     files = load_static()
     assert set(files) >= {"/", "/static/index.html", "/static/app.js", "/static/style.css"}
-    assert all(key == "/" or key.startswith("/static/") for key in files)
+    # W13: the phone's service worker, capture box and manifest answer at the top, as they must
+    top = {"/", "/sw.js", "/capture", "/manifest.webmanifest"}
+    assert all(key in top or key.startswith("/static/") for key in files)
     assert files["/static/app.js"][1].startswith("text/javascript")
 
 
@@ -517,7 +519,7 @@ def test_the_box_keeps_what_was_pasted_and_sends_what_is_still_there():
     assert "clipboard.read" not in page  # the Copy button only writes: the page never reads it
     assert "const pasted = state.pasted.filter((span) => text.includes(span.trim()));" in page
     assert "      pasted,\n    };" in page
-    sent = page[page.index('const reply = await call("/api/request", body);') :]
+    sent = page[page.index('let reply = await call("/api/request", body);') :]
     assert sent.index("state.pasted = []") > sent.index("if (!reply.ok)")
 
 
