@@ -10,6 +10,9 @@ Not a chatbot, not an LLM wrapper, not a model router. Models are one of three e
 branch `kmlh-p0-instruments`: slices `self_knowledge`, `personal_memory`, `loop_bench` committed,
 spikes S7 and S10 done (`documents/knowledge-spikes.md`); the knowledge and humanize slices wait
 for the owner's approval of a download batch listed in the handover.
+**P6 in part (branch `kmlh-p6-conversations`):** `memory/recall.py`: date words as a window and the
+newest value first, through `core/past.recall`; on the (spent) slice v2 temporal 42/50 and update
+59/60. Digests and open loops are not built.
 **P2 knowledge store (branch `kmlh-p2-knowledge`):** `memory/knowledge/` (encrypted, apart from the
 corpus; one trigger deletes a passage from every table), `knowledge.add`/`.add_paper`/`.status`/
 `.list`/`.remove` through `core/knowledgewords.parse`, `vesper knowledge`. Golden v75 884/924, 0 wrong;

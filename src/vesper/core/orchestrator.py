@@ -2840,6 +2840,18 @@ def _memory_reply(record: TraceRecord, conversations: Any) -> str:
     return reply
 
 
+def _turn_time(store: TraceStore) -> Any:
+    """A past turn's time, for the date words in a question about the past (P6)."""
+    from vesper.memory.corpus.conversations import trace_of
+
+    def ts_of(path: str) -> float | None:
+        trace = trace_of(path)
+        row = store.get(trace) if trace else None
+        return float(row["ts"]) if row and row.get("ts") is not None else None
+
+    return ts_of
+
+
 def _session_recall(text: str, record: TraceRecord, writer: Any, store: TraceStore) -> str:
     """Answer "what was my first question?" from this session's own rows, by a rule."""
     from vesper.core.past import session_answer
@@ -2883,6 +2895,7 @@ def _recall_past(
             text, vector, conversations, providers=providers,
             runtime_for=lambda rungs: _model_runtime(answerer, gate, store, rungs),
             preamble=PERSONA, spoken=SPOKEN_ANSWER if _spoken(entry_point) else None,
+            ts_of=_turn_time(store),
         )  # fmt: skip
     except Exception as error:  # noqa: BLE001 - said plainly, never a guess about the past
         record.decision_detail["past"] = {"error": type(error).__name__}
