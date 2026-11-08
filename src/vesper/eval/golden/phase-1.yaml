@@ -397,7 +397,7 @@
 # plans, schedules, explanations and materials (lrn-01..20), written before the run, none a spec's
 # example; questions about learning, a plain "explain X" and "teach me how to ..." stay a model's
 # answer (neg-365..372).
-version: 74
+version: 75
 capabilities_at_time_of_writing:
   - experiments.register
   - experiments.start
@@ -5846,3 +5846,69 @@ Hire two engineers.
     request: 'what does the answer key say for question 3 of my textbook'
     expect: {verdict: no_capability, route: model}
     provenance: w16-synthetic
+
+  # P2 (2026-11-08): the knowledge library, by name; written before the grammar was run on them.
+  - id: kbg-01
+    request: 'include D:\papers\rag.pdf in my knowledge base'
+    expect: {verdict: dispatch, capability: knowledge.add}
+    provenance: kmlh-p2-synthetic
+
+  - id: kbg-02
+    request: 'put D:\books\linear_algebra.pdf into my library'
+    expect: {verdict: dispatch, capability: knowledge.add}
+    provenance: kmlh-p2-synthetic
+
+  - id: kbg-03
+    request: 'add it to my knowledge base'
+    expect: {verdict: dispatch, capability: knowledge.add}
+    provenance: kmlh-p2-synthetic
+
+  - id: kbg-04
+    request: 'include arXiv 2005.11401 in my library'
+    expect: {verdict: dispatch, capability: knowledge.add_paper}
+    provenance: kmlh-p2-synthetic
+
+  - id: kbg-05
+    request: 'what is in my knowledge base'
+    expect: {verdict: dispatch, capability: knowledge.list}
+    provenance: kmlh-p2-synthetic
+
+  - id: kbg-06
+    request: 'knowledge base status'
+    expect: {verdict: dispatch, capability: knowledge.status}
+    provenance: kmlh-p2-synthetic
+
+  - id: kbg-07
+    request: 'remove source 12 from my knowledge base'
+    expect: {verdict: dispatch, capability: knowledge.remove}
+    provenance: kmlh-p2-synthetic
+
+  - id: neg-373
+    request: 'add this to my project'
+    expect: {verdict: no_capability, route: wish}
+    provenance: kmlh-p2-synthetic
+
+  - id: neg-374
+    request: 'what python library should i use for parsing dates'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p2-synthetic
+
+  - id: neg-375
+    request: 'where can i borrow books from a public library'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p2-synthetic
+
+  - id: neg-376
+    request: 'what is knowledge distillation'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p2-synthetic
+
+  - id: neg-377
+    request: 'put the dishes away after dinner'
+    expect: {verdict: no_capability, route: wish}
+    provenance: kmlh-p2-synthetic
+
+  - id: neg-378
+    request: 'list the libraries in this requirements file'
+    expect: {verdict: no_capability, route: wish}
+    provenance: kmlh-p2-synthetic
