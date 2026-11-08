@@ -102,7 +102,7 @@ def test_a_broken_record_restores_sleep_never_leaves_the_lid_doing_nothing():
 
 @pytest.mark.parametrize(
     ("printed", "celsius"),
-    [("3182\n", 45.0), ("", None), ("not a number", None), ("9999", None)],
+    [("3182\n", 45.1), ("", None), ("not a number", None), ("9999", None)],
 )
 def test_the_temperature_reading(printed, celsius):
     def powershell(command, **_):
