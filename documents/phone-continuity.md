@@ -1,6 +1,7 @@
 # W13: phone capture, notifications and continuity
 
-Started 2026-11-07 from merged W12 (`main` `ef17502`, PR #85). Branch `roadmap-w13-phone`.
+Started 2026-11-07 from merged W12 (`main` `ef17502`, PR #85). Branch `roadmap-w13-phone`, open as
+[PR #86](https://github.com/eswaroy/vesper/pull/86).
 Status: implemented and verified on synthetic evidence and a headless-browser check through a
 stand-in for `tailscale serve`; the owner's own phone, tailnet and closed lid are theirs to try
 (section 8). The owner merges.

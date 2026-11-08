@@ -8,7 +8,7 @@ Continuation prompt: [claude-code-roadmap-continuation-prompt.md](claude-code-ro
 
 **2026-11-08, W13 (implemented; synthetic and stand-in evidence only):** W12
 [PR #85](https://github.com/eswaroy/vesper/pull/85) is merged at `ef17502`. Branch
-`roadmap-w13-phone`; the owner merges. Read [phone-continuity.md](phone-continuity.md) first. The
+`roadmap-w13-phone`, open as [PR #86](https://github.com/eswaroy/vesper/pull/86); the owner merges. Read [phone-continuity.md](phone-continuity.md) first. The
 owner's idea, a task given from the phone while the laptop is away: a plugged-in laptop stays
 reachable with its lid closed (`vesper remote stay on`, one Windows setting, restored exactly; held
 awake only plugged in; slept if hot) and may start at sign-in (`vesper remote startup on`), both off
