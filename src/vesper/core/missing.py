@@ -69,6 +69,10 @@ HINTS: dict[str, str] = {
         'decoding", "find recent work on X, compare it with my approach and suggest one '
         'experiment"'
     ),
+    "knowledge_in_request": (
+        'that you mean the library: "include D:\\books\\linear_algebra.pdf in my knowledge base", '
+        '"what is in my library"'
+    ),
     "learning_in_request": (
         'what to learn or practise: "I want to learn linear algebra", "quiz me on python", '
         '"answer: 3/4", "how am I doing in telugu"'
@@ -226,6 +230,7 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         # the owner's projects (2026-10-17): the words they would use, nothing looser ("your
         # decisions" is a life's, "status" an order's)
         "inbox": r"\b(?:ideas?|captures?|notes?\s+for\s+later)\b",
+        "knowledge": r"\b(?:knowledge\s+base|knowledge\s+library|my\s+library)\b",
         "learn": r"\b(?:learn\w*|stud(?:y|ies|ying)|practi[cs]\w*|quiz\w*|exercises?)\b",
         "project": r"\b(?:(?:current|active|switch(?:ing)?\s+)projects?|stand-?ups?|(?:logged|"
         r"project)\s+decisions|decision\s+log|log(?:ging)?\s+(?:a\s+)?decisions?)\b",  # fmt: skip
@@ -283,8 +288,9 @@ def what_is_missing(spec: Any) -> str:
     return "; ".join(dict.fromkeys(h for h in hints if h)) or "a little more detail"
 
 
-def reply(spec: Any) -> str:
-    """One answer, in vesper's voice: what it can do, what it needs, how to say it."""
+def reply(spec: Any, registry: Any = None) -> str:
+    """One answer, in vesper's voice: what it can do, what it needs, how to say it. With the
+    registry, what this machine still lacks is said too, from the self-model (P1)."""
     can = spec.intent.description[0].lower() + spec.intent.description[1:]
     example = spec.intent.examples[0] if spec.intent.examples else ""
     text = f"I can {can.rstrip('.')}. I need {what_is_missing(spec)}."
@@ -292,7 +298,20 @@ def reply(spec: Any) -> str:
         text += f' Say it like: "{example}".'
     if str(getattr(spec.confirmation, "value", spec.confirmation)) == "ALWAYS_CONFIRM":
         text += " It always asks first, and only a typed request can confirm it."
+    if registry is not None:
+        text += _not_ready_here(spec, registry)
     return text
+
+
+def _not_ready_here(spec: Any, registry: Any) -> str:
+    """The setup still needed on this machine, or nothing (never a guess: an error says nothing)."""
+    try:
+        from vesper.core import selfmodel
+
+        found = selfmodel.state_of(spec.id, selfmodel.read_machine(), registry)
+    except Exception:  # noqa: BLE001 - the capability's own failure says the rest when it runs
+        return ""
+    return "" if found.state == selfmodel.READY else f" First: {found.why}. {found.command}."
 
 
 def denies(text: str) -> bool:
