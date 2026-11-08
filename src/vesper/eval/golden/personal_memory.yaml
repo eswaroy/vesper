@@ -1,0 +1,3667 @@
+version: 1
+note: 'Synthetic: one invented owner, none of the real owner''s words. Written 2026-11-08 by a throwaway seeded script before
+  any code judged by it; never tune against it.'
+owner: Kiran (invented)
+sessions:
+- id: s001
+  front: cli
+  turns:
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-05-01T17:56
+- id: s002
+  front: voice
+  turns:
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-05-03T08:20
+  - q: what is the time complexity of quicksort
+    a: On average it is O(n log n), and O(n^2) in the worst case.
+    at: 2026-05-03T08:25
+- id: s003
+  front: cli
+  turns:
+  - q: my preferred meeting length is 45 minutes
+    a: Okay, I'll keep that in mind.
+    tag: update20.0
+    at: 2026-05-04T20:16
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-05-04T20:22
+  - q: today i wrote the related work section today
+    a: Understood, thanks for telling me.
+    tag: log1
+    at: 2026-05-04T20:27
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-05-04T20:32
+  - q: the demo is scheduled for june 10
+    a: Thanks, that's clear.
+    tag: update8.0
+    at: 2026-05-04T20:39
+- id: s004
+  front: voice
+  turns:
+  - q: my internship offer letter came from sarvam
+    a: Noted.
+    tag: fact56
+    at: 2026-05-06T17:37
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-05-06T17:39
+  - q: the scholarship office contact is ms qureshi
+    a: Thanks, that's clear.
+    tag: fact22
+    at: 2026-05-06T17:47
+  - q: explain what an embedding is
+    a: An embedding maps an item to a vector so that similar items are close together.
+    at: 2026-05-06T17:49
+  - q: today i repaired the bike's rear brake
+    a: Thanks, that's clear.
+    tag: log2
+    at: 2026-05-06T17:51
+- id: s005
+  front: cli
+  turns:
+  - q: today i visited my parents in warangal
+    a: Okay, I'll keep that in mind.
+    tag: log3
+    at: 2026-05-09T15:45
+  - q: explain what an embedding is
+    a: An embedding maps an item to a vector so that similar items are close together.
+    at: 2026-05-09T15:47
+  - q: we meet the advisor every monday now
+    a: Got it.
+    tag: update5.0
+    at: 2026-05-09T15:51
+  - q: the default model in the app is gpt-oss-120b
+    a: Thanks, that's clear.
+    tag: update12.0
+    at: 2026-05-09T15:53
+- id: s006
+  front: cli
+  turns:
+  - q: we picked a sofa from urban ladder
+    a: Thanks, that's clear.
+    tag: thread13.0
+    at: 2026-05-11T08:45
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-05-11T08:50
+  - q: my dentist is dr fernandes near the metro
+    a: Thanks, that's clear.
+    tag: fact8
+    at: 2026-05-11T08:57
+- id: s007
+  front: cli
+  turns:
+  - q: i looked at neurips for the probing paper
+    a: Okay, I'll keep that in mind.
+    tag: thread1.0
+    at: 2026-05-12T19:58
+  - q: our standup moved to 10:15 on weekdays
+    a: Noted.
+    tag: fact15
+    at: 2026-05-12T20:00
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-05-12T20:02
+  - q: the course i audited first was cs224n
+    a: Thanks, that's clear.
+    tag: thread19.0
+    at: 2026-05-12T20:10
+  - q: our wifi provider is act fibernet
+    a: Thanks, that's clear.
+    tag: update14.0
+    at: 2026-05-12T20:16
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-05-12T20:21
+  - q: i tried adamw for the probe training
+    a: Got it.
+    tag: thread7.0
+    at: 2026-05-12T20:24
+  - q: today i paid the advance tax
+    a: Okay, I'll keep that in mind.
+    tag: log4
+    at: 2026-05-12T20:27
+- id: s008
+  front: cli
+  turns:
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-05-13T10:52
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-05-13T10:54
+  - q: the paper's submission target is now iclr
+    a: Understood, thanks for telling me.
+    tag: update10.0
+    at: 2026-05-13T10:58
+- id: s009
+  front: cli
+  turns:
+  - q: what's the boiling point of water at altitude
+    a: It falls by roughly 1 degree C per 300 metres.
+    at: 2026-05-14T21:09
+  - q: our cat is called miso
+    a: Got it.
+    tag: fact41
+    at: 2026-05-14T21:11
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-05-14T21:19
+  - q: today i swapped the thermal paste on the laptop
+    a: Noted.
+    tag: log5
+    at: 2026-05-14T21:22
+  - q: my learning rate for the probe is 3e-4
+    a: Understood, thanks for telling me.
+    tag: update6.0
+    at: 2026-05-14T21:27
+- id: s010
+  front: ui
+  turns:
+  - q: today i planted the tulsi on the balcony
+    a: Noted.
+    tag: log6
+    at: 2026-05-15T16:57
+  - q: the demo is scheduled for june 24
+    a: Okay, I'll keep that in mind.
+    tag: update8.1
+    at: 2026-05-15T17:01
+  - q: my favourite cricketer is smriti mandhana
+    a: Understood, thanks for telling me.
+    tag: fact60
+    at: 2026-05-15T17:08
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-05-15T17:13
+- id: s011
+  front: cli
+  turns:
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-05-17T13:16
+  - q: the paper's submission target is now tmlr
+    a: Noted.
+    tag: update10.1
+    at: 2026-05-17T13:20
+  - q: my editor theme is solarized these days
+    a: Understood, thanks for telling me.
+    tag: update4.0
+    at: 2026-05-17T13:22
+- id: s012
+  front: voice
+  turns:
+  - q: my bank's branch is in jubilee hills
+    a: Understood, thanks for telling me.
+    tag: fact39
+    at: 2026-05-20T10:11
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-05-20T10:15
+  - q: the eval dataset is stored at s3 bucket kiran-evals
+    a: Okay, I'll keep that in mind.
+    tag: fact43
+    at: 2026-05-20T10:18
+- id: s013
+  front: voice
+  turns:
+  - q: the student id number starts with 21cs
+    a: Understood, thanks for telling me.
+    tag: fact31
+    at: 2026-05-21T12:23
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-05-21T12:28
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-05-21T12:32
+  - q: my running goal is 15 kilometres a week
+    a: Okay, I'll keep that in mind.
+    tag: update19.0
+    at: 2026-05-21T12:38
+  - q: today i shipped the dashboard fix to staging
+    a: Thanks, that's clear.
+    tag: log7
+    at: 2026-05-21T12:39
+- id: s014
+  front: cli
+  turns:
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-05-22T19:34
+  - q: the wandb project is called sparse-feature-probe
+    a: Noted.
+    tag: fact34
+    at: 2026-05-22T19:40
+  - q: the first apartment we saw was in gachibowli
+    a: Thanks, that's clear.
+    tag: thread2.0
+    at: 2026-05-22T19:45
+  - q: my gym days are monday and thursday now
+    a: Noted.
+    tag: update3.0
+    at: 2026-05-22T19:48
+  - q: what is the time complexity of quicksort
+    a: On average it is O(n log n), and O(n^2) in the worst case.
+    at: 2026-05-22T19:50
+  - q: my passport expires in march 2029
+    a: Okay, I'll keep that in mind.
+    tag: fact21
+    at: 2026-05-22T19:55
+- id: s015
+  front: cli
+  turns:
+  - q: what's the boiling point of water at altitude
+    a: It falls by roughly 1 degree C per 300 metres.
+    at: 2026-05-23T15:21
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-05-23T15:29
+  - q: i'm now using a batch size of 32 for the probe
+    a: Thanks, that's clear.
+    tag: update1.0
+    at: 2026-05-23T15:33
+- id: s016
+  front: cli
+  turns:
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-05-25T19:40
+  - q: my rent is 18000 rupees now
+    a: Got it.
+    tag: update7.0
+    at: 2026-05-25T19:48
+  - q: why is the sky blue
+    a: Air molecules scatter shorter wavelengths more strongly, by Rayleigh scattering.
+    at: 2026-05-25T19:51
+  - q: today i patched the kernel on orion
+    a: Okay, I'll keep that in mind.
+    tag: log8
+    at: 2026-05-25T19:57
+- id: s017
+  front: cli
+  turns:
+  - q: my advisor professor raman prefers overleaf for drafts
+    a: Noted.
+    tag: fact4
+    at: 2026-05-27T20:01
+  - q: the first back pain visit was to dr shah
+    a: Understood, thanks for telling me.
+    tag: thread10.0
+    at: 2026-05-27T20:09
+  - q: i store passwords in bitwarden
+    a: Okay, I'll keep that in mind.
+    tag: fact45
+    at: 2026-05-27T20:16
+  - q: why is the sky blue
+    a: Air molecules scatter shorter wavelengths more strongly, by Rayleigh scattering.
+    at: 2026-05-27T20:24
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-05-27T20:25
+  - q: today i attended the guest lecture on diffusion models
+    a: Got it.
+    tag: log9
+    at: 2026-05-27T20:32
+- id: s018
+  front: cli
+  turns:
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-05-28T19:17
+- id: s019
+  front: ui
+  turns:
+  - q: what's the boiling point of water at altitude
+    a: It falls by roughly 1 degree C per 300 metres.
+    at: 2026-05-29T08:25
+  - q: i'm allergic to cashews so i skip the korma
+    a: Understood, thanks for telling me.
+    tag: fact7
+    at: 2026-05-29T08:29
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-05-29T08:37
+  - q: the lab meeting room is 204b
+    a: Got it.
+    tag: fact35
+    at: 2026-05-29T08:40
+- id: s020
+  front: cli
+  turns:
+  - q: my tax documents went to ca mehta
+    a: Got it.
+    tag: thread16.0
+    at: 2026-06-01T17:32
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-06-01T17:36
+  - q: what is the time complexity of quicksort
+    a: On average it is O(n log n), and O(n^2) in the worst case.
+    at: 2026-06-01T17:41
+  - q: the default model in the app is gemini flash-lite
+    a: Understood, thanks for telling me.
+    tag: update12.1
+    at: 2026-06-01T17:48
+- id: s021
+  front: ui
+  turns:
+  - q: what's the boiling point of water at altitude
+    a: It falls by roughly 1 degree C per 300 metres.
+    at: 2026-06-04T14:37
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-06-04T14:44
+- id: s022
+  front: ui
+  turns:
+  - q: what is the time complexity of quicksort
+    a: On average it is O(n log n), and O(n^2) in the worst case.
+    at: 2026-06-07T15:48
+  - q: then i audited 6.s191
+    a: Noted.
+    tag: thread19.1
+    at: 2026-06-07T15:50
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-06-07T15:56
+- id: s023
+  front: cli
+  turns:
+  - q: what is the time complexity of quicksort
+    a: On average it is O(n log n), and O(n^2) in the worst case.
+    at: 2026-06-08T20:32
+  - q: our electricity account number ends in 8841
+    a: Okay, I'll keep that in mind.
+    tag: fact54
+    at: 2026-06-08T20:36
+  - q: our wifi provider is airtel
+    a: Noted.
+    tag: update14.1
+    at: 2026-06-08T20:38
+- id: s024
+  front: cli
+  turns:
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-06-09T10:46
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-06-09T10:50
+- id: s025
+  front: voice
+  turns:
+  - q: the demo is scheduled for july 3
+    a: Understood, thanks for telling me.
+    tag: update8.2
+    at: 2026-06-10T14:06
+  - q: the tax query went to the helpline in july
+    a: Understood, thanks for telling me.
+    tag: thread16.1
+    at: 2026-06-10T14:13
+  - q: explain what an embedding is
+    a: An embedding maps an item to a vector so that similar items are close together.
+    at: 2026-06-10T14:19
+- id: s026
+  front: cli
+  turns:
+  - q: what's the boiling point of water at altitude
+    a: It falls by roughly 1 degree C per 300 metres.
+    at: 2026-06-11T16:27
+  - q: the probe layer i use is 12
+    a: Okay, I'll keep that in mind.
+    tag: update18.0
+    at: 2026-06-11T16:33
+  - q: the kaggle competition i joined first was map charting
+    a: Okay, I'll keep that in mind.
+    tag: thread14.0
+    at: 2026-06-11T16:34
+  - q: the thesis committee has four members including dr iyer
+    a: Okay, I'll keep that in mind.
+    tag: fact9
+    at: 2026-06-11T16:36
+  - q: today i ran the baseline on the ag news set
+    a: Noted.
+    tag: log10
+    at: 2026-06-11T16:41
+- id: s027
+  front: ui
+  turns:
+  - q: then sgd with momentum for the probe training
+    a: Understood, thanks for telling me.
+    tag: thread7.1
+    at: 2026-06-12T14:08
+  - q: explain what an embedding is
+    a: An embedding maps an item to a vector so that similar items are close together.
+    at: 2026-06-12T14:11
+  - q: today i backed up the photos to the nas
+    a: Understood, thanks for telling me.
+    tag: log11
+    at: 2026-06-12T14:13
+- id: s028
+  front: ui
+  turns:
+  - q: the first podcast i recommended was latent space
+    a: Understood, thanks for telling me.
+    tag: thread17.0
+    at: 2026-06-16T16:14
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-06-16T16:17
+  - q: what's the boiling point of water at altitude
+    a: It falls by roughly 1 degree C per 300 metres.
+    at: 2026-06-16T16:21
+- id: s029
+  front: voice
+  turns:
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-06-17T17:58
+  - q: i'm using seed 1337 for the replication
+    a: Okay, I'll keep that in mind.
+    tag: fact32
+    at: 2026-06-17T17:59
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-06-17T18:04
+  - q: the conda env for the probes is called probe310
+    a: Noted.
+    tag: fact49
+    at: 2026-06-17T18:09
+- id: s030
+  front: voice
+  turns:
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-06-18T19:18
+  - q: my thesis title is now linear probes in llms
+    a: Got it.
+    tag: update2.0
+    at: 2026-06-18T19:26
+  - q: today i went hiking at ananthagiri
+    a: Thanks, that's clear.
+    tag: log12
+    at: 2026-06-18T19:32
+  - q: the mobile app idea started with expense tracking
+    a: Okay, I'll keep that in mind.
+    tag: thread6.0
+    at: 2026-06-18T19:36
+- id: s031
+  front: voice
+  turns:
+  - q: today i refactored the eval harness
+    a: Thanks, that's clear.
+    tag: log13
+    at: 2026-06-21T12:14
+  - q: explain what an embedding is
+    a: An embedding maps an item to a vector so that similar items are close together.
+    at: 2026-06-21T12:15
+  - q: i put the spare key with the neighbour on the second floor
+    a: Thanks, that's clear.
+    tag: fact28
+    at: 2026-06-21T12:21
+- id: s032
+  front: voice
+  turns:
+  - q: what's the boiling point of water at altitude
+    a: It falls by roughly 1 degree C per 300 metres.
+    at: 2026-06-24T20:58
+- id: s033
+  front: ui
+  turns:
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-06-27T16:05
+  - q: why is the sky blue
+    a: Air molecules scatter shorter wavelengths more strongly, by Rayleigh scattering.
+    at: 2026-06-27T16:11
+  - q: the budget for the workstation started with a 4090 quote
+    a: Understood, thanks for telling me.
+    tag: thread11.0
+    at: 2026-06-27T16:14
+- id: s034
+  front: ui
+  turns:
+  - q: i read about sparse autoencoders from anthropic
+    a: Okay, I'll keep that in mind.
+    tag: thread8.0
+    at: 2026-06-28T13:48
+  - q: today i wrote unit tests for the tokenizer
+    a: Understood, thanks for telling me.
+    tag: log14
+    at: 2026-06-28T13:52
+  - q: explain what an embedding is
+    a: An embedding maps an item to a vector so that similar items are close together.
+    at: 2026-06-28T13:54
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-06-28T13:58
+- id: s035
+  front: ui
+  turns:
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-06-29T17:56
+  - q: today i baked banana bread
+    a: Got it.
+    tag: log15
+    at: 2026-06-29T18:02
+  - q: the second apartment we visited was in madhapur
+    a: Okay, I'll keep that in mind.
+    tag: thread2.1
+    at: 2026-06-29T18:07
+  - q: explain what an embedding is
+    a: An embedding maps an item to a vector so that similar items are close together.
+    at: 2026-06-29T18:08
+- id: s036
+  front: voice
+  turns:
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-07-01T19:11
+  - q: my office desk is c-14
+    a: Got it.
+    tag: update16.0
+    at: 2026-07-01T19:14
+- id: s037
+  front: cli
+  turns:
+  - q: my laptop's serial begins with pf3kz
+    a: Got it.
+    tag: fact11
+    at: 2026-07-03T13:06
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-07-03T13:11
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-07-03T13:14
+  - q: today i sorted the tax receipts
+    a: Got it.
+    tag: log16
+    at: 2026-07-03T13:19
+  - q: my piano teacher comes on saturdays at five
+    a: Thanks, that's clear.
+    tag: fact23
+    at: 2026-07-03T13:20
+- id: s038
+  front: cli
+  turns:
+  - q: for the trip i booked the train to goa
+    a: Thanks, that's clear.
+    tag: thread4.0
+    at: 2026-07-04T13:16
+  - q: what's the boiling point of water at altitude
+    a: It falls by roughly 1 degree C per 300 metres.
+    at: 2026-07-04T13:19
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-07-04T13:25
+- id: s039
+  front: cli
+  turns:
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-07-05T17:09
+  - q: my first interview loop was with cohere
+    a: Noted.
+    tag: thread5.0
+    at: 2026-07-05T17:14
+- id: s040
+  front: voice
+  turns:
+  - q: what is the time complexity of quicksort
+    a: On average it is O(n log n), and O(n^2) in the worst case.
+    at: 2026-07-07T17:42
+- id: s041
+  front: ui
+  turns:
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-07-09T08:01
+  - q: today i trained the probe on layer twelve
+    a: Noted.
+    tag: log17
+    at: 2026-07-09T08:08
+  - q: my thesis title is now sparse features as probes
+    a: Thanks, that's clear.
+    tag: update2.1
+    at: 2026-07-09T08:16
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-07-09T08:24
+- id: s042
+  front: ui
+  turns:
+  - q: my team lead is harish now
+    a: Okay, I'll keep that in mind.
+    tag: update13.0
+    at: 2026-07-10T09:21
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-07-10T09:23
+  - q: what is the time complexity of quicksort
+    a: On average it is O(n log n), and O(n^2) in the worst case.
+    at: 2026-07-10T09:29
+  - q: today i wrote the grant progress report
+    a: Noted.
+    tag: log18
+    at: 2026-07-10T09:33
+- id: s043
+  front: ui
+  turns:
+  - q: my morning alarm is 6:00
+    a: Thanks, that's clear.
+    tag: update11.0
+    at: 2026-07-14T18:29
+  - q: explain what an embedding is
+    a: An embedding maps an item to a vector so that similar items are close together.
+    at: 2026-07-14T18:32
+- id: s044
+  front: voice
+  turns:
+  - q: the blog post draft is about calibration
+    a: Noted.
+    tag: thread15.0
+    at: 2026-07-16T17:51
+  - q: my favourite restaurant near campus is paradise
+    a: Understood, thanks for telling me.
+    tag: fact20
+    at: 2026-07-16T17:55
+  - q: what's the boiling point of water at altitude
+    a: It falls by roughly 1 degree C per 300 metres.
+    at: 2026-07-16T18:03
+  - q: the probe layer i use is 18
+    a: Understood, thanks for telling me.
+    tag: update18.1
+    at: 2026-07-16T18:10
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-07-16T18:12
+- id: s045
+  front: ui
+  turns:
+  - q: my standing desk is from featherlite
+    a: Got it.
+    tag: fact48
+    at: 2026-07-23T08:10
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-07-23T08:16
+  - q: today i rolled back the database migration
+    a: Noted.
+    tag: log19
+    at: 2026-07-23T08:18
+  - q: we meet the advisor every wednesday now
+    a: Noted.
+    tag: update5.1
+    at: 2026-07-23T08:20
+  - q: why is the sky blue
+    a: Air molecules scatter shorter wavelengths more strongly, by Rayleigh scattering.
+    at: 2026-07-23T08:26
+- id: s046
+  front: cli
+  turns:
+  - q: my diet this month is no sugar
+    a: Noted.
+    tag: update15.0
+    at: 2026-07-25T09:29
+  - q: the gpu server is called orion and it has 3 cards
+    a: Thanks, that's clear.
+    tag: fact19
+    at: 2026-07-25T09:35
+  - q: today i tried the new thai place
+    a: Got it.
+    tag: log20
+    at: 2026-07-25T09:41
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-07-25T09:48
+- id: s047
+  front: cli
+  turns:
+  - q: my yoga class is at 6:30 in the morning
+    a: Noted.
+    tag: fact57
+    at: 2026-07-26T18:46
+  - q: what is the time complexity of quicksort
+    a: On average it is O(n log n), and O(n^2) in the worst case.
+    at: 2026-07-26T18:52
+  - q: the tokenizer bug turned out to be a cache key
+    a: Got it.
+    tag: thread3.0
+    at: 2026-07-26T18:58
+  - q: why is the sky blue
+    a: Air molecules scatter shorter wavelengths more strongly, by Rayleigh scattering.
+    at: 2026-07-26T19:06
+  - q: the dataset version i'm on is v3
+    a: Noted.
+    tag: update17.0
+    at: 2026-07-26T19:08
+- id: s048
+  front: cli
+  turns:
+  - q: the next blog post idea is about eval leakage
+    a: Understood, thanks for telling me.
+    tag: thread15.1
+    at: 2026-07-28T13:18
+  - q: my running goal is 25 kilometres a week
+    a: Noted.
+    tag: update19.1
+    at: 2026-07-28T13:22
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-07-28T13:30
+- id: s049
+  front: ui
+  turns:
+  - q: today i sat the german a1 exam
+    a: Okay, I'll keep that in mind.
+    tag: log21
+    at: 2026-07-31T20:38
+  - q: why is the sky blue
+    a: Air molecules scatter shorter wavelengths more strongly, by Rayleigh scattering.
+    at: 2026-07-31T20:43
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-07-31T20:49
+- id: s050
+  front: cli
+  turns:
+  - q: today i had the eye checkup today
+    a: Noted.
+    tag: log22
+    at: 2026-08-01T15:37
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-08-01T15:41
+- id: s051
+  front: cli
+  turns:
+  - q: i'm now using a batch size of 64 for the probe
+    a: Got it.
+    tag: update1.1
+    at: 2026-08-03T18:00
+  - q: what's the boiling point of water at altitude
+    a: It falls by roughly 1 degree C per 300 metres.
+    at: 2026-08-03T18:03
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-08-03T18:11
+- id: s052
+  front: cli
+  turns:
+  - q: my doctor told me to take vitamin d on sundays
+    a: Okay, I'll keep that in mind.
+    tag: fact30
+    at: 2026-08-04T13:19
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-08-04T13:25
+- id: s053
+  front: voice
+  turns:
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-08-07T21:45
+  - q: my thesis title is now causal probes for language models
+    a: Okay, I'll keep that in mind.
+    tag: update2.2
+    at: 2026-08-07T21:50
+  - q: today i called the insurance company about the claim
+    a: Noted.
+    tag: log23
+    at: 2026-08-07T21:52
+  - q: my morning alarm is 6:45
+    a: Understood, thanks for telling me.
+    tag: update11.1
+    at: 2026-08-07T21:55
+  - q: the recruiter from nvidia was called priya
+    a: Thanks, that's clear.
+    tag: fact40
+    at: 2026-08-07T21:56
+- id: s054
+  front: voice
+  turns:
+  - q: my preferred meeting length is 25 minutes
+    a: Noted.
+    tag: update20.1
+    at: 2026-08-09T10:53
+  - q: my morning alarm is 5:30
+    a: Got it.
+    tag: update11.2
+    at: 2026-08-09T10:59
+  - q: today i cleared the warnings in the build
+    a: Understood, thanks for telling me.
+    tag: log24
+    at: 2026-08-09T11:00
+  - q: the co-author who wrote section 3 is lakshmi
+    a: Understood, thanks for telling me.
+    tag: fact47
+    at: 2026-08-09T11:01
+  - q: the talk at iiit is on the 22nd
+    a: Got it.
+    tag: fact44
+    at: 2026-08-09T11:03
+  - q: what is the time complexity of quicksort
+    a: On average it is O(n log n), and O(n^2) in the worst case.
+    at: 2026-08-09T11:05
+- id: s055
+  front: voice
+  turns:
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-08-10T19:42
+  - q: my sister meera is moving to pune in august
+    a: Thanks, that's clear.
+    tag: fact6
+    at: 2026-08-10T19:49
+  - q: today i labelled 200 examples for the eval
+    a: Got it.
+    tag: log25
+    at: 2026-08-10T19:54
+  - q: i take the 8:40 metro to the lab
+    a: Got it.
+    tag: fact42
+    at: 2026-08-10T19:56
+- id: s056
+  front: voice
+  turns:
+  - q: the dataset version i'm on is v5
+    a: Got it.
+    tag: update17.1
+    at: 2026-08-11T18:00
+  - q: my learning rate for the probe is 1e-3
+    a: Noted.
+    tag: update6.1
+    at: 2026-08-11T18:04
+  - q: why is the sky blue
+    a: Air molecules scatter shorter wavelengths more strongly, by Rayleigh scattering.
+    at: 2026-08-11T18:07
+  - q: the printer on the third floor only takes a4
+    a: Thanks, that's clear.
+    tag: fact17
+    at: 2026-08-11T18:12
+- id: s057
+  front: ui
+  turns:
+  - q: explain what an embedding is
+    a: An embedding maps an item to a vector so that similar items are close together.
+    at: 2026-08-12T08:41
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-08-12T08:44
+- id: s058
+  front: cli
+  turns:
+  - q: and finally lion for the probe training
+    a: Got it.
+    tag: thread7.2
+    at: 2026-08-16T12:43
+  - q: the second tokenizer problem was unicode normalisation
+    a: Okay, I'll keep that in mind.
+    tag: thread3.1
+    at: 2026-08-16T12:44
+  - q: today i fixed the flaky ci job
+    a: Understood, thanks for telling me.
+    tag: log26
+    at: 2026-08-16T12:50
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-08-16T12:52
+  - q: explain what an embedding is
+    a: An embedding maps an item to a vector so that similar items are close together.
+    at: 2026-08-16T12:58
+- id: s059
+  front: voice
+  turns:
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-08-17T10:32
+  - q: today i renewed the domain name for my site
+    a: Understood, thanks for telling me.
+    tag: log27
+    at: 2026-08-17T10:36
+  - q: my visa appointment is at the hyderabad consulate
+    a: Noted.
+    tag: fact3
+    at: 2026-08-17T10:44
+- id: s060
+  front: cli
+  turns:
+  - q: i also read the gemma scope paper on sparse autoencoders
+    a: Thanks, that's clear.
+    tag: thread8.1
+    at: 2026-08-18T12:35
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-08-18T12:39
+  - q: my editor theme is gruvbox these days
+    a: Okay, I'll keep that in mind.
+    tag: update4.1
+    at: 2026-08-18T12:43
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-08-18T12:50
+- id: s061
+  front: voice
+  turns:
+  - q: i planned the talk with an intro on attention
+    a: Okay, I'll keep that in mind.
+    tag: thread12.0
+    at: 2026-08-19T21:36
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-08-19T21:40
+  - q: why is the sky blue
+    a: Air molecules scatter shorter wavelengths more strongly, by Rayleigh scattering.
+    at: 2026-08-19T21:44
+  - q: the conference hotel booking reference is hx4471
+    a: Thanks, that's clear.
+    tag: fact12
+    at: 2026-08-19T21:52
+- id: s062
+  front: cli
+  turns:
+  - q: what's the boiling point of water at altitude
+    a: It falls by roughly 1 degree C per 300 metres.
+    at: 2026-08-24T11:16
+- id: s063
+  front: cli
+  turns:
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-08-26T15:27
+  - q: today i benchmarked the quantized model on cpu
+    a: Okay, I'll keep that in mind.
+    tag: log28
+    at: 2026-08-26T15:35
+- id: s064
+  front: cli
+  turns:
+  - q: i'm reading sapiens before bed now
+    a: Thanks, that's clear.
+    tag: update9.0
+    at: 2026-08-27T10:27
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-08-27T10:29
+  - q: today i recorded the lightning talk
+    a: Thanks, that's clear.
+    tag: log29
+    at: 2026-08-27T10:35
+- id: s065
+  front: ui
+  turns:
+  - q: explain what an embedding is
+    a: An embedding maps an item to a vector so that similar items are close together.
+    at: 2026-08-28T21:31
+- id: s066
+  front: voice
+  turns:
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-08-30T14:47
+  - q: why is the sky blue
+    a: Air molecules scatter shorter wavelengths more strongly, by Rayleigh scattering.
+    at: 2026-08-30T14:53
+  - q: today i presented the poster at the department
+    a: Understood, thanks for telling me.
+    tag: log30
+    at: 2026-08-30T14:54
+- id: s067
+  front: ui
+  turns:
+  - q: the sdk version i pinned is 2.14.1
+    a: Got it.
+    tag: fact55
+    at: 2026-08-31T21:03
+  - q: i left my umbrella at the library
+    a: Understood, thanks for telling me.
+    tag: fact53
+    at: 2026-08-31T21:07
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-08-31T21:15
+  - q: my garden has tomato plants this year
+    a: Got it.
+    tag: thread20.0
+    at: 2026-08-31T21:16
+  - q: my editor theme is tokyo night these days
+    a: Got it.
+    tag: update4.2
+    at: 2026-08-31T21:18
+- id: s068
+  front: voice
+  turns:
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-09-02T15:13
+  - q: why is the sky blue
+    a: Air molecules scatter shorter wavelengths more strongly, by Rayleigh scattering.
+    at: 2026-09-02T15:20
+  - q: today i spent the afternoon debugging the dataloader deadlock
+    a: Got it.
+    tag: log31
+    at: 2026-09-02T15:24
+- id: s069
+  front: ui
+  turns:
+  - q: for the goa trip the hostel is zostel
+    a: Got it.
+    tag: thread4.1
+    at: 2026-09-03T09:54
+  - q: aaai also came up for the probing paper
+    a: Got it.
+    tag: thread1.1
+    at: 2026-09-03T10:01
+  - q: the follow up about my back was physiotherapy with ms rao
+    a: Okay, I'll keep that in mind.
+    tag: thread10.1
+    at: 2026-09-03T10:02
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-09-03T10:04
+  - q: my teammate arjun owns the data loader
+    a: Thanks, that's clear.
+    tag: fact14
+    at: 2026-09-03T10:05
+- id: s070
+  front: voice
+  turns:
+  - q: my barber is sunil on road 12
+    a: Got it.
+    tag: fact51
+    at: 2026-09-05T21:39
+  - q: explain what an embedding is
+    a: An embedding maps an item to a vector so that similar items are close together.
+    at: 2026-09-05T21:44
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-09-05T21:52
+- id: s071
+  front: ui
+  turns:
+  - q: my phone plan is 299 rupees a month
+    a: Thanks, that's clear.
+    tag: fact33
+    at: 2026-09-06T09:28
+  - q: today i interviewed a candidate for the intern role
+    a: Understood, thanks for telling me.
+    tag: log32
+    at: 2026-09-06T09:35
+  - q: explain what an embedding is
+    a: An embedding maps an item to a vector so that similar items are close together.
+    at: 2026-09-06T09:39
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-09-06T09:41
+- id: s072
+  front: cli
+  turns:
+  - q: my diet this month is high protein
+    a: Understood, thanks for telling me.
+    tag: update15.1
+    at: 2026-09-08T10:37
+  - q: what's the boiling point of water at altitude
+    a: It falls by roughly 1 degree C per 300 metres.
+    at: 2026-09-08T10:42
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-09-08T10:44
+- id: s073
+  front: cli
+  turns:
+  - q: i moved the cron job to the orion box
+    a: Okay, I'll keep that in mind.
+    tag: thread18.0
+    at: 2026-09-09T11:33
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-09-09T11:39
+- id: s074
+  front: cli
+  turns:
+  - q: why is the sky blue
+    a: Air molecules scatter shorter wavelengths more strongly, by Rayleigh scattering.
+    at: 2026-09-10T19:34
+  - q: today i packed for the conference trip
+    a: Noted.
+    tag: log33
+    at: 2026-09-10T19:38
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-09-10T19:42
+  - q: my wedding gift for ananya was a kettle
+    a: Noted.
+    tag: thread9.0
+    at: 2026-09-10T19:46
+  - q: the probe layer i use is 22
+    a: Understood, thanks for telling me.
+    tag: update18.2
+    at: 2026-09-10T19:49
+- id: s075
+  front: cli
+  turns:
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-09-14T14:01
+  - q: today i rehearsed the viva
+    a: Got it.
+    tag: log34
+    at: 2026-09-14T14:05
+  - q: i also recommended dwarkesh
+    a: Thanks, that's clear.
+    tag: thread17.1
+    at: 2026-09-14T14:09
+- id: s076
+  front: ui
+  turns:
+  - q: what is the time complexity of quicksort
+    a: On average it is O(n log n), and O(n^2) in the worst case.
+    at: 2026-09-18T11:20
+  - q: my landlord is called mr bhaskar and he wants the rent by the fifth
+    a: Thanks, that's clear.
+    tag: fact1
+    at: 2026-09-18T11:23
+- id: s077
+  front: voice
+  turns:
+  - q: my office desk is d-02
+    a: Thanks, that's clear.
+    tag: update16.1
+    at: 2026-09-19T17:42
+  - q: why is the sky blue
+    a: Air molecules scatter shorter wavelengths more strongly, by Rayleigh scattering.
+    at: 2026-09-19T17:44
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-09-19T17:49
+  - q: my driving test centre is in kondapur
+    a: Noted.
+    tag: fact46
+    at: 2026-09-19T17:53
+- id: s078
+  front: voice
+  turns:
+  - q: my wedding gift for vikram was a watch
+    a: Noted.
+    tag: thread9.1
+    at: 2026-09-21T13:13
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-09-21T13:19
+  - q: explain what an embedding is
+    a: An embedding maps an item to a vector so that similar items are close together.
+    at: 2026-09-21T13:23
+  - q: today i drafted the rebuttal for reviewer 2
+    a: Thanks, that's clear.
+    tag: log35
+    at: 2026-09-21T13:31
+- id: s079
+  front: voice
+  turns:
+  - q: a third tokenizer issue was a stale merges file
+    a: Understood, thanks for telling me.
+    tag: thread3.2
+    at: 2026-09-22T12:09
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-09-22T12:15
+  - q: today i reviewed two papers for the workshop
+    a: Got it.
+    tag: log36
+    at: 2026-09-22T12:20
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-09-22T12:28
+- id: s080
+  front: voice
+  turns:
+  - q: why is the sky blue
+    a: Air molecules scatter shorter wavelengths more strongly, by Rayleigh scattering.
+    at: 2026-09-23T11:04
+  - q: today i read the llama guard paper
+    a: Noted.
+    tag: log37
+    at: 2026-09-23T11:06
+- id: s081
+  front: voice
+  turns:
+  - q: why is the sky blue
+    a: Air molecules scatter shorter wavelengths more strongly, by Rayleigh scattering.
+    at: 2026-09-26T17:33
+  - q: what's the boiling point of water at altitude
+    a: It falls by roughly 1 degree C per 300 metres.
+    at: 2026-09-26T17:40
+  - q: we named the release candidate aurora
+    a: Okay, I'll keep that in mind.
+    tag: fact50
+    at: 2026-09-26T17:42
+- id: s082
+  front: ui
+  turns:
+  - q: the bus to the airport leaves from gate 4
+    a: Got it.
+    tag: fact29
+    at: 2026-09-27T17:30
+  - q: i parked the bike in basement level two
+    a: Noted.
+    tag: fact13
+    at: 2026-09-27T17:38
+  - q: i ordered the textbook from sapna book house
+    a: Thanks, that's clear.
+    tag: fact59
+    at: 2026-09-27T17:45
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-09-27T17:50
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-09-27T17:54
+  - q: another interview round was with mistral
+    a: Noted.
+    tag: thread5.1
+    at: 2026-09-27T18:02
+- id: s083
+  front: ui
+  turns:
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-09-28T10:42
+  - q: i'm now using a batch size of 16 for the probe
+    a: Understood, thanks for telling me.
+    tag: update1.2
+    at: 2026-09-28T10:43
+  - q: today i filed the expense report for the conference
+    a: Understood, thanks for telling me.
+    tag: log38
+    at: 2026-09-28T10:46
+- id: s084
+  front: ui
+  turns:
+  - q: i'm reading the dispossessed before bed now
+    a: Okay, I'll keep that in mind.
+    tag: update9.1
+    at: 2026-09-29T10:35
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-09-29T10:39
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-09-29T10:40
+- id: s085
+  front: voice
+  turns:
+  - q: we extended the app idea to splitting bills
+    a: Noted.
+    tag: thread6.1
+    at: 2026-09-30T18:33
+  - q: today i migrated the notes to obsidian
+    a: Understood, thanks for telling me.
+    tag: log39
+    at: 2026-09-30T18:34
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-09-30T18:38
+- id: s086
+  front: ui
+  turns:
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-10-02T18:19
+  - q: my cousin rohan works at a bank in chennai
+    a: Thanks, that's clear.
+    tag: fact27
+    at: 2026-10-02T18:26
+- id: s087
+  front: ui
+  turns:
+  - q: my running shoes are asics novablast
+    a: Noted.
+    tag: fact36
+    at: 2026-10-06T08:59
+  - q: today i rewrote the config parser
+    a: Thanks, that's clear.
+    tag: log40
+    at: 2026-10-06T09:02
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-10-06T09:03
+  - q: the review deadline for tmlr is rolling
+    a: Noted.
+    tag: fact52
+    at: 2026-10-06T09:11
+- id: s088
+  front: voice
+  turns:
+  - q: my team lead is divya now
+    a: Noted.
+    tag: update13.1
+    at: 2026-10-08T18:55
+  - q: and we talked about emnlp for the probing paper
+    a: Thanks, that's clear.
+    tag: thread1.2
+    at: 2026-10-08T18:58
+  - q: today i profiled the training loop and found the bottleneck
+    a: Noted.
+    tag: log41
+    at: 2026-10-08T19:03
+  - q: what is the time complexity of quicksort
+    a: On average it is O(n log n), and O(n^2) in the worst case.
+    at: 2026-10-08T19:09
+- id: s089
+  front: voice
+  turns:
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-10-09T14:51
+- id: s090
+  front: cli
+  turns:
+  - q: why is the sky blue
+    a: Air molecules scatter shorter wavelengths more strongly, by Rayleigh scattering.
+    at: 2026-10-10T12:57
+  - q: my gym days are tuesday and friday now
+    a: Got it.
+    tag: update3.1
+    at: 2026-10-10T12:59
+  - q: today i cleaned the garage this morning
+    a: Okay, I'll keep that in mind.
+    tag: log42
+    at: 2026-10-10T13:05
+- id: s091
+  front: ui
+  turns:
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-10-11T14:34
+  - q: today i cooked biryani for the flatmates
+    a: Noted.
+    tag: log43
+    at: 2026-10-11T14:39
+- id: s092
+  front: cli
+  turns:
+  - q: what's the boiling point of water at altitude
+    a: It falls by roughly 1 degree C per 300 metres.
+    at: 2026-10-12T20:58
+  - q: the wifi at the lab has the network name cs-lab-5g
+    a: Noted.
+    tag: fact5
+    at: 2026-10-12T21:04
+  - q: today i moved the cron schedule to utc
+    a: Okay, I'll keep that in mind.
+    tag: log44
+    at: 2026-10-12T21:08
+  - q: i keep my old notebooks in the blue trunk
+    a: Got it.
+    tag: fact16
+    at: 2026-10-12T21:09
+- id: s093
+  front: cli
+  turns:
+  - q: what does idempotent mean
+    a: An operation is idempotent when doing it twice has the same effect as doing it once.
+    at: 2026-10-13T14:57
+  - q: i prefer dark roast from blue tokai
+    a: Got it.
+    tag: fact24
+    at: 2026-10-13T15:01
+  - q: the courier company for the documents was bluedart
+    a: Thanks, that's clear.
+    tag: fact38
+    at: 2026-10-13T15:08
+  - q: what is the time complexity of quicksort
+    a: On average it is O(n log n), and O(n^2) in the worst case.
+    at: 2026-10-13T15:16
+  - q: the talk's middle covers induction heads
+    a: Understood, thanks for telling me.
+    tag: thread12.1
+    at: 2026-10-13T15:21
+  - q: today i set up the raspberry pi as a dns server
+    a: Understood, thanks for telling me.
+    tag: log45
+    at: 2026-10-13T15:25
+  - q: the lab's shared drive is mounted at /mnt/shared-ml
+    a: Understood, thanks for telling me.
+    tag: fact25
+    at: 2026-10-13T15:31
+- id: s094
+  front: cli
+  turns:
+  - q: the talk ends with open problems
+    a: Got it.
+    tag: thread12.2
+    at: 2026-10-14T11:57
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-10-14T11:59
+  - q: i also moved the backup job to the orion box
+    a: Thanks, that's clear.
+    tag: thread18.1
+    at: 2026-10-14T12:06
+- id: s095
+  front: ui
+  turns:
+  - q: the dining table for the flat came from ikea
+    a: Thanks, that's clear.
+    tag: thread13.1
+    at: 2026-10-16T17:22
+  - q: today i met the ethics board about the study
+    a: Okay, I'll keep that in mind.
+    tag: log46
+    at: 2026-10-16T17:27
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-10-16T17:28
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-10-16T17:29
+  - q: the second monitor is a dell u2723qe
+    a: Thanks, that's clear.
+    tag: fact58
+    at: 2026-10-16T17:35
+- id: s096
+  front: ui
+  turns:
+  - q: my rent is 21000 rupees now
+    a: Understood, thanks for telling me.
+    tag: update7.1
+    at: 2026-10-17T16:19
+  - q: what is the time complexity of quicksort
+    a: On average it is O(n log n), and O(n^2) in the worst case.
+    at: 2026-10-17T16:23
+  - q: today i froze the dependency versions
+    a: Okay, I'll keep that in mind.
+    tag: log47
+    at: 2026-10-17T16:27
+  - q: explain what an embedding is
+    a: An embedding maps an item to a vector so that similar items are close together.
+    at: 2026-10-17T16:32
+  - q: the garden also has curry leaves
+    a: Okay, I'll keep that in mind.
+    tag: thread20.1
+    at: 2026-10-17T16:38
+- id: s097
+  front: cli
+  turns:
+  - q: give me a synonym for quickly
+    a: Rapidly.
+    at: 2026-10-18T19:12
+  - q: later i joined the konwinski prize competition
+    a: Got it.
+    tag: thread14.1
+    at: 2026-10-18T19:15
+- id: s098
+  front: voice
+  turns:
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-10-19T11:30
+  - q: why is the sky blue
+    a: Air molecules scatter shorter wavelengths more strongly, by Rayleigh scattering.
+    at: 2026-10-19T11:36
+- id: s099
+  front: ui
+  turns:
+  - q: the second workstation quote was for a 5080
+    a: Noted.
+    tag: thread11.1
+    at: 2026-10-21T16:33
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-10-21T16:35
+  - q: today i installed the new ram stick
+    a: Thanks, that's clear.
+    tag: log48
+    at: 2026-10-21T16:41
+  - q: what is the time complexity of quicksort
+    a: On average it is O(n log n), and O(n^2) in the worst case.
+    at: 2026-10-21T16:45
+- id: s100
+  front: voice
+  turns:
+  - q: i bought sony wh-1000xm5 headphones for 24990 rupees
+    a: Got it.
+    tag: fact2
+    at: 2026-10-22T15:53
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-10-22T15:58
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-10-22T16:00
+- id: s101
+  front: voice
+  turns:
+  - q: the reviewer who was harsh was reviewer 2 on the icml submission
+    a: Thanks, that's clear.
+    tag: fact26
+    at: 2026-10-24T10:08
+  - q: what is the time complexity of quicksort
+    a: On average it is O(n log n), and O(n^2) in the worst case.
+    at: 2026-10-24T10:13
+- id: s102
+  front: ui
+  turns:
+  - q: my mother's birthday is on the ninth of july
+    a: Got it.
+    tag: fact18
+    at: 2026-10-26T08:29
+  - q: i am reading the book deep work this month
+    a: Noted.
+    tag: fact37
+    at: 2026-10-26T08:37
+  - q: what is the time complexity of quicksort
+    a: On average it is O(n log n), and O(n^2) in the worst case.
+    at: 2026-10-26T08:42
+  - q: today i watched the final of the world cup
+    a: Okay, I'll keep that in mind.
+    tag: log49
+    at: 2026-10-26T08:48
+- id: s103
+  front: ui
+  turns:
+  - q: today i swapped the keyboard switches to browns
+    a: Thanks, that's clear.
+    tag: log50
+    at: 2026-10-27T17:06
+  - q: my gym membership at cult renews on the 12th
+    a: Noted.
+    tag: fact10
+    at: 2026-10-27T17:13
+  - q: what is a closure in python
+    a: A function that keeps access to the variables of the scope that created it.
+    at: 2026-10-27T17:18
+- id: s104
+  front: ui
+  turns:
+  - q: for the goa trip we rented a scooter
+    a: Noted.
+    tag: thread4.2
+    at: 2026-10-29T21:06
+  - q: how many grams is a cup of flour
+    a: About 120 grams, depending on how it is packed.
+    at: 2026-10-29T21:09
+  - q: why is the sky blue
+    a: Air molecules scatter shorter wavelengths more strongly, by Rayleigh scattering.
+    at: 2026-10-29T21:17
+questions:
+- category: temporal
+  words: what section did i write yesterday
+  asked_at: 2026-05-05T20:00
+  gold:
+  - log1
+  answer_contains:
+  - related work
+  id: pm-001
+- category: temporal
+  words: what did i repair two days ago
+  asked_at: 2026-05-08T20:00
+  gold:
+  - log2
+  answer_contains:
+  - brake
+  id: pm-002
+- category: temporal
+  words: what did we talk about on May 9
+  asked_at: 2026-06-05T20:00
+  gold:
+  - log3
+  answer_contains:
+  - parents
+  id: pm-003
+- category: temporal
+  words: what did i pay 3 days ago
+  asked_at: 2026-05-15T20:00
+  gold:
+  - log4
+  answer_contains:
+  - advance tax
+  id: pm-004
+- category: temporal
+  words: what maintenance did i do on the laptop on May 14
+  asked_at: 2026-07-05T20:00
+  gold:
+  - log5
+  answer_contains:
+  - thermal paste
+  id: pm-005
+- category: temporal
+  words: what did we talk about 5 days ago
+  asked_at: 2026-05-20T20:00
+  gold:
+  - log6
+  answer_contains:
+  - tulsi
+  id: pm-006
+- category: temporal
+  words: what did i ship 3 days ago
+  asked_at: 2026-05-24T20:00
+  gold:
+  - log7
+  answer_contains:
+  - dashboard
+  id: pm-007
+- category: temporal
+  words: what did i patch on May 25
+  asked_at: 2026-06-21T20:00
+  gold:
+  - log8
+  answer_contains:
+  - kernel
+  id: pm-008
+- category: temporal
+  words: what did we talk about last wednesday
+  asked_at: 2026-06-07T20:00
+  gold:
+  - log9
+  answer_contains:
+  - diffusion
+  id: pm-009
+- category: temporal
+  words: which dataset did i run the baseline on 5 days ago
+  asked_at: 2026-06-16T20:00
+  gold:
+  - log10
+  answer_contains:
+  - ag news
+  id: pm-010
+- category: temporal
+  words: what did i back up yesterday
+  asked_at: 2026-06-13T20:00
+  gold:
+  - log11
+  answer_contains:
+  - photos
+  id: pm-011
+- category: temporal
+  words: what did we talk about on June 18
+  asked_at: 2026-08-05T20:00
+  gold:
+  - log12
+  answer_contains:
+  - ananthagiri
+  id: pm-012
+- category: temporal
+  words: what did i refactor last sunday
+  asked_at: 2026-07-02T20:00
+  gold:
+  - log13
+  answer_contains:
+  - eval harness
+  id: pm-013
+- category: temporal
+  words: what did i write tests for 3 days ago
+  asked_at: 2026-07-01T20:00
+  gold:
+  - log14
+  answer_contains:
+  - tokenizer
+  id: pm-014
+- category: temporal
+  words: what did we talk about yesterday
+  asked_at: 2026-06-30T20:00
+  gold:
+  - log15
+  answer_contains:
+  - banana bread
+  id: pm-015
+- category: temporal
+  words: what did i sort yesterday
+  asked_at: 2026-07-04T20:00
+  gold:
+  - log16
+  answer_contains:
+  - receipts
+  id: pm-016
+- category: temporal
+  words: what did i train 4 days ago
+  asked_at: 2026-07-13T20:00
+  gold:
+  - log17
+  answer_contains:
+  - probe
+  id: pm-017
+- category: temporal
+  words: what did we talk about yesterday
+  asked_at: 2026-07-11T20:00
+  gold:
+  - log18
+  answer_contains:
+  - grant
+  id: pm-018
+- category: temporal
+  words: what did i roll back two days ago
+  asked_at: 2026-07-25T20:00
+  gold:
+  - log19
+  answer_contains:
+  - migration
+  id: pm-019
+- category: temporal
+  words: where did i eat 5 days ago
+  asked_at: 2026-07-30T20:00
+  gold:
+  - log20
+  answer_contains:
+  - thai
+  id: pm-020
+- category: temporal
+  words: what did we talk about last friday
+  asked_at: 2026-08-10T20:00
+  gold:
+  - log21
+  answer_contains:
+  - german
+  id: pm-021
+- category: temporal
+  words: which medical appointment did i have 4 days ago
+  asked_at: 2026-08-05T20:00
+  gold:
+  - log22
+  answer_contains:
+  - eye checkup
+  id: pm-022
+- category: temporal
+  words: who did i call on August 7
+  asked_at: 2026-09-30T20:00
+  gold:
+  - log23
+  answer_contains:
+  - insurance
+  id: pm-023
+- category: temporal
+  words: what did we talk about 5 days ago
+  asked_at: 2026-08-14T20:00
+  gold:
+  - log24
+  answer_contains:
+  - warnings
+  id: pm-024
+- category: temporal
+  words: what did i label last monday
+  asked_at: 2026-08-20T20:00
+  gold:
+  - log25
+  answer_contains:
+  - 200 examples
+  id: pm-025
+- category: temporal
+  words: what did i fix yesterday
+  asked_at: 2026-08-17T20:00
+  gold:
+  - log26
+  answer_contains:
+  - ci job
+  id: pm-026
+- category: temporal
+  words: what did we talk about last monday
+  asked_at: 2026-08-26T20:00
+  gold:
+  - log27
+  answer_contains:
+  - domain
+  id: pm-027
+- category: temporal
+  words: what did i benchmark 3 days ago
+  asked_at: 2026-08-29T20:00
+  gold:
+  - log28
+  answer_contains:
+  - quantized
+  id: pm-028
+- category: temporal
+  words: what did i record 5 days ago
+  asked_at: 2026-09-01T20:00
+  gold:
+  - log29
+  answer_contains:
+  - lightning talk
+  id: pm-029
+- category: temporal
+  words: what did we talk about yesterday
+  asked_at: 2026-08-31T20:00
+  gold:
+  - log30
+  answer_contains:
+  - poster
+  id: pm-030
+- category: temporal
+  words: what was i debugging yesterday
+  asked_at: 2026-09-03T20:00
+  gold:
+  - log31
+  answer_contains:
+  - dataloader
+  id: pm-031
+- category: temporal
+  words: who did i interview last sunday
+  asked_at: 2026-09-14T20:00
+  gold:
+  - log32
+  answer_contains:
+  - candidate
+  id: pm-032
+- category: temporal
+  words: what did we talk about last thursday
+  asked_at: 2026-09-18T20:00
+  gold:
+  - log33
+  answer_contains:
+  - conference
+  id: pm-033
+- category: temporal
+  words: what did i rehearse 5 days ago
+  asked_at: 2026-09-19T20:00
+  gold:
+  - log34
+  answer_contains:
+  - viva
+  id: pm-034
+- category: temporal
+  words: what did i draft last monday
+  asked_at: 2026-10-03T20:00
+  gold:
+  - log35
+  answer_contains:
+  - rebuttal
+  id: pm-035
+- category: temporal
+  words: what did we talk about last tuesday
+  asked_at: 2026-10-03T20:00
+  gold:
+  - log36
+  answer_contains:
+  - workshop
+  id: pm-036
+- category: temporal
+  words: which paper did i read on September 23
+  asked_at: 2026-11-22T20:00
+  gold:
+  - log37
+  answer_contains:
+  - llama guard
+  id: pm-037
+- category: temporal
+  words: what did i file on September 28
+  asked_at: 2026-11-06T20:00
+  gold:
+  - log38
+  answer_contains:
+  - expense report
+  id: pm-038
+- category: temporal
+  words: what did we talk about two days ago
+  asked_at: 2026-10-02T20:00
+  gold:
+  - log39
+  answer_contains:
+  - obsidian
+  id: pm-039
+- category: temporal
+  words: what did i rewrite last tuesday
+  asked_at: 2026-10-18T20:00
+  gold:
+  - log40
+  answer_contains:
+  - config parser
+  id: pm-040
+- category: temporal
+  words: what did i profile 5 days ago
+  asked_at: 2026-10-13T20:00
+  gold:
+  - log41
+  answer_contains:
+  - training loop
+  id: pm-041
+- category: temporal
+  words: what did we talk about yesterday
+  asked_at: 2026-10-11T20:00
+  gold:
+  - log42
+  answer_contains:
+  - garage
+  id: pm-042
+- category: temporal
+  words: what did i cook 4 days ago
+  asked_at: 2026-10-15T20:00
+  gold:
+  - log43
+  answer_contains:
+  - biryani
+  id: pm-043
+- category: temporal
+  words: what did i move to utc last monday
+  asked_at: 2026-10-24T20:00
+  gold:
+  - log44
+  answer_contains:
+  - cron
+  id: pm-044
+- category: temporal
+  words: what did we talk about on October 13
+  asked_at: 2026-12-02T20:00
+  gold:
+  - log45
+  answer_contains:
+  - dns
+  id: pm-045
+- category: temporal
+  words: who did i meet on October 16
+  asked_at: 2026-11-11T20:00
+  gold:
+  - log46
+  answer_contains:
+  - ethics board
+  id: pm-046
+- category: temporal
+  words: what did i freeze 4 days ago
+  asked_at: 2026-10-21T20:00
+  gold:
+  - log47
+  answer_contains:
+  - dependency
+  id: pm-047
+- category: temporal
+  words: what did we talk about 4 days ago
+  asked_at: 2026-10-25T20:00
+  gold:
+  - log48
+  answer_contains:
+  - ram
+  id: pm-048
+- category: temporal
+  words: what did i watch on October 26
+  asked_at: 2026-12-20T20:00
+  gold:
+  - log49
+  answer_contains:
+  - final
+  id: pm-049
+- category: temporal
+  words: what did i change on my keyboard yesterday
+  asked_at: 2026-10-28T20:00
+  gold:
+  - log50
+  answer_contains:
+  - browns
+  id: pm-050
+- category: extraction
+  words: what is my landlord's name
+  asked_at: 2026-11-06T09:00
+  gold:
+  - fact1
+  answer_contains:
+  - bhaskar
+  id: pm-051
+- category: extraction
+  words: how much did i pay for my headphones
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact2
+  answer_contains:
+  - '24990'
+  id: pm-052
+- category: extraction
+  words: where is my visa appointment
+  asked_at: 2026-09-25T09:00
+  gold:
+  - fact3
+  answer_contains:
+  - hyderabad
+  id: pm-053
+- category: extraction
+  words: which tool does my advisor prefer for drafts
+  asked_at: 2026-08-09T09:00
+  gold:
+  - fact4
+  answer_contains:
+  - overleaf
+  id: pm-054
+- category: extraction
+  words: what is the lab's wifi network called
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact5
+  answer_contains:
+  - cs-lab-5g
+  id: pm-055
+- category: extraction
+  words: where is my sister moving
+  asked_at: 2026-10-22T09:00
+  gold:
+  - fact6
+  answer_contains:
+  - pune
+  id: pm-056
+- category: extraction
+  words: what food am i allergic to
+  asked_at: 2026-07-20T09:00
+  gold:
+  - fact7
+  answer_contains:
+  - cashews
+  id: pm-057
+- category: extraction
+  words: who is my dentist
+  asked_at: 2026-05-16T09:00
+  gold:
+  - fact8
+  answer_contains:
+  - fernandes
+  id: pm-058
+- category: extraction
+  words: who is on my thesis committee
+  asked_at: 2026-09-04T09:00
+  gold:
+  - fact9
+  answer_contains:
+  - iyer
+  id: pm-059
+- category: extraction
+  words: when does my gym membership renew
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact10
+  answer_contains:
+  - '12'
+  id: pm-060
+- category: extraction
+  words: how does my laptop serial begin
+  asked_at: 2026-09-30T09:00
+  gold:
+  - fact11
+  answer_contains:
+  - pf3kz
+  id: pm-061
+- category: extraction
+  words: what is my conference hotel reference
+  asked_at: 2026-10-03T09:00
+  gold:
+  - fact12
+  answer_contains:
+  - hx4471
+  id: pm-062
+- category: extraction
+  words: where did i park the bike
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact13
+  answer_contains:
+  - basement
+  id: pm-063
+- category: extraction
+  words: who owns the data loader on my team
+  asked_at: 2026-10-05T09:00
+  gold:
+  - fact14
+  answer_contains:
+  - arjun
+  id: pm-064
+- category: extraction
+  words: what time is our standup
+  asked_at: 2026-07-20T09:00
+  gold:
+  - fact15
+  answer_contains:
+  - '10:15'
+  id: pm-065
+- category: extraction
+  words: where do i keep my old notebooks
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact16
+  answer_contains:
+  - blue trunk
+  id: pm-066
+- category: extraction
+  words: what paper does the third floor printer take
+  asked_at: 2026-10-23T09:00
+  gold:
+  - fact17
+  answer_contains:
+  - a4
+  id: pm-067
+- category: extraction
+  words: when is my mother's birthday
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact18
+  answer_contains:
+  - ninth of july
+  id: pm-068
+- category: extraction
+  words: what is the gpu server called
+  asked_at: 2026-09-28T09:00
+  gold:
+  - fact19
+  answer_contains:
+  - orion
+  id: pm-069
+- category: extraction
+  words: what is my favourite restaurant near campus
+  asked_at: 2026-08-04T09:00
+  gold:
+  - fact20
+  answer_contains:
+  - paradise
+  id: pm-070
+- category: extraction
+  words: when does my passport expire
+  asked_at: 2026-06-17T09:00
+  gold:
+  - fact21
+  answer_contains:
+  - '2029'
+  id: pm-071
+- category: extraction
+  words: who is my contact at the scholarship office
+  asked_at: 2026-06-09T09:00
+  gold:
+  - fact22
+  answer_contains:
+  - qureshi
+  id: pm-072
+- category: extraction
+  words: when does my piano teacher come
+  asked_at: 2026-07-25T09:00
+  gold:
+  - fact23
+  answer_contains:
+  - saturdays
+  id: pm-073
+- category: extraction
+  words: what coffee do i prefer
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact24
+  answer_contains:
+  - blue tokai
+  id: pm-074
+- category: extraction
+  words: where is the lab's shared drive mounted
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact25
+  answer_contains:
+  - /mnt/shared-ml
+  id: pm-075
+- category: extraction
+  words: which reviewer was harsh on my icml submission
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact26
+  answer_contains:
+  - reviewer 2
+  id: pm-076
+- category: extraction
+  words: where does rohan work
+  asked_at: 2026-10-25T09:00
+  gold:
+  - fact27
+  answer_contains:
+  - chennai
+  id: pm-077
+- category: extraction
+  words: where is the spare key
+  asked_at: 2026-07-07T09:00
+  gold:
+  - fact28
+  answer_contains:
+  - neighbour
+  id: pm-078
+- category: extraction
+  words: where does the airport bus leave from
+  asked_at: 2026-10-01T09:00
+  gold:
+  - fact29
+  answer_contains:
+  - gate 4
+  id: pm-079
+- category: extraction
+  words: when should i take vitamin d
+  asked_at: 2026-08-21T09:00
+  gold:
+  - fact30
+  answer_contains:
+  - sundays
+  id: pm-080
+- category: extraction
+  words: what does my student id start with
+  asked_at: 2026-07-06T09:00
+  gold:
+  - fact31
+  answer_contains:
+  - 21cs
+  id: pm-081
+- category: extraction
+  words: which seed am i using for the replication
+  asked_at: 2026-09-07T09:00
+  gold:
+  - fact32
+  answer_contains:
+  - '1337'
+  id: pm-082
+- category: extraction
+  words: how much is my phone plan
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact33
+  answer_contains:
+  - '299'
+  id: pm-083
+- category: extraction
+  words: what is my wandb project called
+  asked_at: 2026-06-15T09:00
+  gold:
+  - fact34
+  answer_contains:
+  - sparse-feature-probe
+  id: pm-084
+- category: extraction
+  words: which room is the lab meeting in
+  asked_at: 2026-07-21T09:00
+  gold:
+  - fact35
+  answer_contains:
+  - 204b
+  id: pm-085
+- category: extraction
+  words: what running shoes do i have
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact36
+  answer_contains:
+  - novablast
+  id: pm-086
+- category: extraction
+  words: which book am i reading this month
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact37
+  answer_contains:
+  - deep work
+  id: pm-087
+- category: extraction
+  words: which courier took the documents
+  asked_at: 2026-10-22T09:00
+  gold:
+  - fact38
+  answer_contains:
+  - bluedart
+  id: pm-088
+- category: extraction
+  words: where is my bank branch
+  asked_at: 2026-08-13T09:00
+  gold:
+  - fact39
+  answer_contains:
+  - jubilee hills
+  id: pm-089
+- category: extraction
+  words: what was the nvidia recruiter's name
+  asked_at: 2026-09-05T09:00
+  gold:
+  - fact40
+  answer_contains:
+  - priya
+  id: pm-090
+- category: extraction
+  words: what is our cat's name
+  asked_at: 2026-06-20T09:00
+  gold:
+  - fact41
+  answer_contains:
+  - miso
+  id: pm-091
+- category: extraction
+  words: which metro do i take to the lab
+  asked_at: 2026-10-17T09:00
+  gold:
+  - fact42
+  answer_contains:
+  - '8:40'
+  id: pm-092
+- category: extraction
+  words: what is the eval dataset's bucket
+  asked_at: 2026-06-25T09:00
+  gold:
+  - fact43
+  answer_contains:
+  - kiran-evals
+  id: pm-093
+- category: extraction
+  words: when is my talk at iiit
+  asked_at: 2026-10-16T09:00
+  gold:
+  - fact44
+  answer_contains:
+  - 22nd
+  id: pm-094
+- category: extraction
+  words: which password manager do i use
+  asked_at: 2026-05-30T09:00
+  gold:
+  - fact45
+  answer_contains:
+  - bitwarden
+  id: pm-095
+- category: extraction
+  words: where is my driving test
+  asked_at: 2026-09-24T09:00
+  gold:
+  - fact46
+  answer_contains:
+  - kondapur
+  id: pm-096
+- category: extraction
+  words: who wrote section 3 of the paper
+  asked_at: 2026-08-12T09:00
+  gold:
+  - fact47
+  answer_contains:
+  - lakshmi
+  id: pm-097
+- category: extraction
+  words: what brand is my standing desk
+  asked_at: 2026-09-03T09:00
+  gold:
+  - fact48
+  answer_contains:
+  - featherlite
+  id: pm-098
+- category: extraction
+  words: what is the conda env for the probes called
+  asked_at: 2026-08-12T09:00
+  gold:
+  - fact49
+  answer_contains:
+  - probe310
+  id: pm-099
+- category: extraction
+  words: what did we name the release candidate
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact50
+  answer_contains:
+  - aurora
+  id: pm-100
+- category: extraction
+  words: who is my barber
+  asked_at: 2026-09-13T09:00
+  gold:
+  - fact51
+  answer_contains:
+  - sunil
+  id: pm-101
+- category: extraction
+  words: what is the review deadline for tmlr
+  asked_at: 2026-10-17T09:00
+  gold:
+  - fact52
+  answer_contains:
+  - rolling
+  id: pm-102
+- category: extraction
+  words: where did i leave my umbrella
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact53
+  answer_contains:
+  - library
+  id: pm-103
+- category: extraction
+  words: how does our electricity account number end
+  asked_at: 2026-06-20T09:00
+  gold:
+  - fact54
+  answer_contains:
+  - '8841'
+  id: pm-104
+- category: extraction
+  words: which sdk version did i pin
+  asked_at: 2026-10-17T09:00
+  gold:
+  - fact55
+  answer_contains:
+  - 2.14.1
+  id: pm-105
+- category: extraction
+  words: which company sent my internship offer letter
+  asked_at: 2026-07-03T09:00
+  gold:
+  - fact56
+  answer_contains:
+  - sarvam
+  id: pm-106
+- category: extraction
+  words: when is my yoga class
+  asked_at: 2026-10-03T09:00
+  gold:
+  - fact57
+  answer_contains:
+  - '6:30'
+  id: pm-107
+- category: extraction
+  words: what is my second monitor
+  asked_at: 2026-11-01T09:00
+  gold:
+  - fact58
+  answer_contains:
+  - u2723qe
+  id: pm-108
+- category: extraction
+  words: where did i order the textbook from
+  asked_at: 2026-10-10T09:00
+  gold:
+  - fact59
+  answer_contains:
+  - sapna
+  id: pm-109
+- category: extraction
+  words: who is my favourite cricketer
+  asked_at: 2026-07-04T09:00
+  gold:
+  - fact60
+  answer_contains:
+  - mandhana
+  id: pm-110
+- category: multi_session
+  words: which venues did i consider for the probing paper
+  asked_at: 2026-11-08T09:00
+  gold: &id001
+  - thread1.0
+  - thread1.1
+  - thread1.2
+  answer_contains: &id002
+  - neurips
+  - aaai
+  - emnlp
+  id: pm-111
+- category: multi_session
+  words: remind me, which venues did i consider for the probing paper
+  asked_at: 2026-11-08T09:00
+  gold: *id001
+  answer_contains: *id002
+  id: pm-112
+- category: multi_session
+  words: which areas did we see apartments in
+  asked_at: 2026-07-09T09:00
+  gold: &id003
+  - thread2.0
+  - thread2.1
+  answer_contains: &id004
+  - gachibowli
+  - madhapur
+  id: pm-113
+- category: multi_session
+  words: remind me, which areas did we see apartments in
+  asked_at: 2026-07-09T09:00
+  gold: *id003
+  answer_contains: *id004
+  id: pm-114
+- category: multi_session
+  words: what caused my tokenizer problems
+  asked_at: 2026-11-08T09:00
+  gold: &id005
+  - thread3.0
+  - thread3.1
+  - thread3.2
+  answer_contains: &id006
+  - cache key
+  - unicode
+  - merges
+  id: pm-115
+- category: multi_session
+  words: remind me, what caused my tokenizer problems
+  asked_at: 2026-11-08T09:00
+  gold: *id005
+  answer_contains: *id006
+  id: pm-116
+- category: multi_session
+  words: what have i arranged for the goa trip
+  asked_at: 2026-11-08T09:00
+  gold: &id007
+  - thread4.0
+  - thread4.1
+  - thread4.2
+  answer_contains: &id008
+  - train
+  - zostel
+  - scooter
+  id: pm-117
+- category: multi_session
+  words: remind me, what have i arranged for the goa trip
+  asked_at: 2026-11-08T09:00
+  gold: *id007
+  answer_contains: *id008
+  id: pm-118
+- category: multi_session
+  words: which companies have i interviewed with
+  asked_at: 2026-10-10T09:00
+  gold: &id009
+  - thread5.0
+  - thread5.1
+  answer_contains: &id010
+  - cohere
+  - mistral
+  id: pm-119
+- category: multi_session
+  words: remind me, which companies have i interviewed with
+  asked_at: 2026-10-10T09:00
+  gold: *id009
+  answer_contains: *id010
+  id: pm-120
+- category: multi_session
+  words: what does my app idea do
+  asked_at: 2026-10-16T09:00
+  gold: &id011
+  - thread6.0
+  - thread6.1
+  answer_contains: &id012
+  - expense
+  - splitting
+  id: pm-121
+- category: multi_session
+  words: remind me, what does my app idea do
+  asked_at: 2026-10-16T09:00
+  gold: *id011
+  answer_contains: *id012
+  id: pm-122
+- category: multi_session
+  words: which optimizers did i try for the probe training
+  asked_at: 2026-09-21T09:00
+  gold: &id013
+  - thread7.0
+  - thread7.1
+  - thread7.2
+  answer_contains: &id014
+  - adamw
+  - sgd
+  - lion
+  id: pm-123
+- category: multi_session
+  words: remind me, which optimizers did i try for the probe training
+  asked_at: 2026-09-21T09:00
+  gold: *id013
+  answer_contains: *id014
+  id: pm-124
+- category: multi_session
+  words: what have i read about sparse autoencoders
+  asked_at: 2026-09-21T09:00
+  gold: &id015
+  - thread8.0
+  - thread8.1
+  answer_contains: &id016
+  - anthropic
+  - gemma scope
+  id: pm-125
+- category: multi_session
+  words: remind me, what have i read about sparse autoencoders
+  asked_at: 2026-09-21T09:00
+  gold: *id015
+  answer_contains: *id016
+  id: pm-126
+- category: multi_session
+  words: what wedding gifts have i bought
+  asked_at: 2026-11-08T09:00
+  gold: &id017
+  - thread9.0
+  - thread9.1
+  answer_contains: &id018
+  - kettle
+  - watch
+  id: pm-127
+- category: multi_session
+  words: remind me, what wedding gifts have i bought
+  asked_at: 2026-11-08T09:00
+  gold: *id017
+  answer_contains: *id018
+  id: pm-128
+- category: multi_session
+  words: who have i seen about my back
+  asked_at: 2026-09-12T09:00
+  gold: &id019
+  - thread10.0
+  - thread10.1
+  answer_contains: &id020
+  - shah
+  - rao
+  id: pm-129
+- category: multi_session
+  words: remind me, who have i seen about my back
+  asked_at: 2026-09-12T09:00
+  gold: *id019
+  answer_contains: *id020
+  id: pm-130
+- category: multi_session
+  words: which gpus did i get workstation quotes for
+  asked_at: 2026-11-08T09:00
+  gold: &id021
+  - thread11.0
+  - thread11.1
+  answer_contains: &id022
+  - '4090'
+  - '5080'
+  id: pm-131
+- category: multi_session
+  words: remind me, which gpus did i get workstation quotes for
+  asked_at: 2026-11-08T09:00
+  gold: *id021
+  answer_contains: *id022
+  id: pm-132
+- category: multi_session
+  words: what is in my talk
+  asked_at: 2026-11-08T09:00
+  gold: &id023
+  - thread12.0
+  - thread12.1
+  - thread12.2
+  answer_contains: &id024
+  - attention
+  - induction
+  - open problems
+  id: pm-133
+- category: multi_session
+  words: remind me, what is in my talk
+  asked_at: 2026-11-08T09:00
+  gold: *id023
+  answer_contains: *id024
+  id: pm-134
+- category: multi_session
+  words: where did the furniture for the flat come from
+  asked_at: 2026-11-08T09:00
+  gold: &id025
+  - thread13.0
+  - thread13.1
+  answer_contains: &id026
+  - urban ladder
+  - ikea
+  id: pm-135
+- category: multi_session
+  words: remind me, where did the furniture for the flat come from
+  asked_at: 2026-11-08T09:00
+  gold: *id025
+  answer_contains: *id026
+  id: pm-136
+- category: multi_session
+  words: which kaggle competitions have i joined
+  asked_at: 2026-11-06T09:00
+  gold: &id027
+  - thread14.0
+  - thread14.1
+  answer_contains: &id028
+  - map charting
+  - konwinski
+  id: pm-137
+- category: multi_session
+  words: remind me, which kaggle competitions have i joined
+  asked_at: 2026-11-06T09:00
+  gold: *id027
+  answer_contains: *id028
+  id: pm-138
+- category: multi_session
+  words: what are my blog post topics
+  asked_at: 2026-08-12T09:00
+  gold: &id029
+  - thread15.0
+  - thread15.1
+  answer_contains: &id030
+  - calibration
+  - leakage
+  id: pm-139
+- category: multi_session
+  words: remind me, what are my blog post topics
+  asked_at: 2026-08-12T09:00
+  gold: *id029
+  answer_contains: *id030
+  id: pm-140
+- category: multi_session
+  words: who dealt with my tax
+  asked_at: 2026-06-30T09:00
+  gold: &id031
+  - thread16.0
+  - thread16.1
+  answer_contains: &id032
+  - mehta
+  - helpline
+  id: pm-141
+- category: multi_session
+  words: remind me, who dealt with my tax
+  asked_at: 2026-06-30T09:00
+  gold: *id031
+  answer_contains: *id032
+  id: pm-142
+- category: multi_session
+  words: which podcasts did i recommend
+  asked_at: 2026-09-17T09:00
+  gold: &id033
+  - thread17.0
+  - thread17.1
+  answer_contains: &id034
+  - latent space
+  - dwarkesh
+  id: pm-143
+- category: multi_session
+  words: remind me, which podcasts did i recommend
+  asked_at: 2026-09-17T09:00
+  gold: *id033
+  answer_contains: *id034
+  id: pm-144
+- category: multi_session
+  words: which jobs are on the orion box
+  asked_at: 2026-11-08T09:00
+  gold: &id035
+  - thread18.0
+  - thread18.1
+  answer_contains: &id036
+  - cron
+  - backup
+  id: pm-145
+- category: multi_session
+  words: remind me, which jobs are on the orion box
+  asked_at: 2026-11-08T09:00
+  gold: *id035
+  answer_contains: *id036
+  id: pm-146
+- category: multi_session
+  words: which courses have i audited
+  asked_at: 2026-06-20T09:00
+  gold: &id037
+  - thread19.0
+  - thread19.1
+  answer_contains: &id038
+  - cs224n
+  - 6.s191
+  id: pm-147
+- category: multi_session
+  words: remind me, which courses have i audited
+  asked_at: 2026-06-20T09:00
+  gold: *id037
+  answer_contains: *id038
+  id: pm-148
+- category: multi_session
+  words: what is growing in my garden
+  asked_at: 2026-11-08T09:00
+  gold: &id039
+  - thread20.0
+  - thread20.1
+  answer_contains: &id040
+  - tomato
+  - curry
+  id: pm-149
+- category: multi_session
+  words: remind me, what is growing in my garden
+  asked_at: 2026-11-08T09:00
+  gold: *id039
+  answer_contains: *id040
+  id: pm-150
+- category: update
+  words: what batch size am i using for the probe
+  asked_at: 2026-10-28T09:00
+  gold:
+  - update1.2
+  stale:
+  - update1.0
+  - update1.1
+  answer_contains:
+  - '16'
+  answer_not:
+  - '32'
+  - '64'
+  id: pm-151
+- category: update
+  words: remind me what batch size am i using for the probe
+  asked_at: 2026-10-28T09:00
+  gold:
+  - update1.2
+  stale:
+  - update1.0
+  - update1.1
+  answer_contains:
+  - '16'
+  answer_not:
+  - '32'
+  - '64'
+  id: pm-152
+- category: update
+  words: what is my thesis title
+  asked_at: 2026-08-22T09:00
+  gold:
+  - update2.2
+  stale:
+  - update2.0
+  - update2.1
+  answer_contains:
+  - causal probes for language models
+  answer_not:
+  - linear probes in llms
+  - sparse features as probes
+  id: pm-153
+- category: update
+  words: remind me what is my thesis title
+  asked_at: 2026-08-22T09:00
+  gold:
+  - update2.2
+  stale:
+  - update2.0
+  - update2.1
+  answer_contains:
+  - causal probes for language models
+  answer_not:
+  - linear probes in llms
+  - sparse features as probes
+  id: pm-154
+- category: update
+  words: what are my gym days
+  asked_at: 2026-11-08T09:00
+  gold:
+  - update3.1
+  stale:
+  - update3.0
+  answer_contains:
+  - tuesday and friday
+  answer_not:
+  - monday and thursday
+  id: pm-155
+- category: update
+  words: remind me what are my gym days
+  asked_at: 2026-11-08T09:00
+  gold:
+  - update3.1
+  stale:
+  - update3.0
+  answer_contains:
+  - tuesday and friday
+  answer_not:
+  - monday and thursday
+  id: pm-156
+- category: update
+  words: which editor theme do i use
+  asked_at: 2026-09-24T09:00
+  gold:
+  - update4.2
+  stale:
+  - update4.0
+  - update4.1
+  answer_contains:
+  - tokyo night
+  answer_not:
+  - solarized
+  - gruvbox
+  id: pm-157
+- category: update
+  words: remind me which editor theme do i use
+  asked_at: 2026-09-24T09:00
+  gold:
+  - update4.2
+  stale:
+  - update4.0
+  - update4.1
+  answer_contains:
+  - tokyo night
+  answer_not:
+  - solarized
+  - gruvbox
+  id: pm-158
+- category: update
+  words: when do we meet the advisor
+  asked_at: 2026-08-17T09:00
+  gold:
+  - update5.1
+  stale:
+  - update5.0
+  answer_contains:
+  - wednesday
+  answer_not:
+  - monday
+  id: pm-159
+- category: update
+  words: remind me when do we meet the advisor
+  asked_at: 2026-08-17T09:00
+  gold:
+  - update5.1
+  stale:
+  - update5.0
+  answer_contains:
+  - wednesday
+  answer_not:
+  - monday
+  id: pm-160
+- category: update
+  words: what learning rate am i using for the probe
+  asked_at: 2026-09-07T09:00
+  gold:
+  - update6.1
+  stale:
+  - update6.0
+  answer_contains:
+  - 1e-3
+  answer_not:
+  - 3e-4
+  id: pm-161
+- category: update
+  words: remind me what learning rate am i using for the probe
+  asked_at: 2026-09-07T09:00
+  gold:
+  - update6.1
+  stale:
+  - update6.0
+  answer_contains:
+  - 1e-3
+  answer_not:
+  - 3e-4
+  id: pm-162
+- category: update
+  words: how much is my rent
+  asked_at: 2026-11-08T09:00
+  gold:
+  - update7.1
+  stale:
+  - update7.0
+  answer_contains:
+  - '21000'
+  answer_not:
+  - '18000'
+  id: pm-163
+- category: update
+  words: remind me how much is my rent
+  asked_at: 2026-11-08T09:00
+  gold:
+  - update7.1
+  stale:
+  - update7.0
+  answer_contains:
+  - '21000'
+  answer_not:
+  - '18000'
+  id: pm-164
+- category: update
+  words: when is the demo
+  asked_at: 2026-07-02T09:00
+  gold:
+  - update8.2
+  stale:
+  - update8.0
+  - update8.1
+  answer_contains:
+  - july 3
+  answer_not:
+  - june 10
+  - june 24
+  id: pm-165
+- category: update
+  words: remind me when is the demo
+  asked_at: 2026-07-02T09:00
+  gold:
+  - update8.2
+  stale:
+  - update8.0
+  - update8.1
+  answer_contains:
+  - july 3
+  answer_not:
+  - june 10
+  - june 24
+  id: pm-166
+- category: update
+  words: what am i reading before bed
+  asked_at: 2026-10-24T09:00
+  gold:
+  - update9.1
+  stale:
+  - update9.0
+  answer_contains:
+  - the dispossessed
+  answer_not:
+  - sapiens
+  id: pm-167
+- category: update
+  words: remind me what am i reading before bed
+  asked_at: 2026-10-24T09:00
+  gold:
+  - update9.1
+  stale:
+  - update9.0
+  answer_contains:
+  - the dispossessed
+  answer_not:
+  - sapiens
+  id: pm-168
+- category: update
+  words: what is the paper's submission target
+  asked_at: 2026-06-16T09:00
+  gold:
+  - update10.1
+  stale:
+  - update10.0
+  answer_contains:
+  - tmlr
+  answer_not:
+  - iclr
+  id: pm-169
+- category: update
+  words: remind me what is the paper's submission target
+  asked_at: 2026-06-16T09:00
+  gold:
+  - update10.1
+  stale:
+  - update10.0
+  answer_contains:
+  - tmlr
+  answer_not:
+  - iclr
+  id: pm-170
+- category: update
+  words: when is my morning alarm
+  asked_at: 2026-08-12T09:00
+  gold:
+  - update11.2
+  stale:
+  - update11.0
+  - update11.1
+  answer_contains:
+  - '5:30'
+  answer_not:
+  - '6:00'
+  - '6:45'
+  id: pm-171
+- category: update
+  words: remind me when is my morning alarm
+  asked_at: 2026-08-12T09:00
+  gold:
+  - update11.2
+  stale:
+  - update11.0
+  - update11.1
+  answer_contains:
+  - '5:30'
+  answer_not:
+  - '6:00'
+  - '6:45'
+  id: pm-172
+- category: update
+  words: what is the default model in the app
+  asked_at: 2026-06-09T09:00
+  gold:
+  - update12.1
+  stale:
+  - update12.0
+  answer_contains:
+  - gemini flash-lite
+  answer_not:
+  - gpt-oss-120b
+  id: pm-173
+- category: update
+  words: remind me what is the default model in the app
+  asked_at: 2026-06-09T09:00
+  gold:
+  - update12.1
+  stale:
+  - update12.0
+  answer_contains:
+  - gemini flash-lite
+  answer_not:
+  - gpt-oss-120b
+  id: pm-174
+- category: update
+  words: who is my team lead
+  asked_at: 2026-10-20T09:00
+  gold:
+  - update13.1
+  stale:
+  - update13.0
+  answer_contains:
+  - divya
+  answer_not:
+  - harish
+  id: pm-175
+- category: update
+  words: remind me who is my team lead
+  asked_at: 2026-10-20T09:00
+  gold:
+  - update13.1
+  stale:
+  - update13.0
+  answer_contains:
+  - divya
+  answer_not:
+  - harish
+  id: pm-176
+- category: update
+  words: who is our wifi provider
+  asked_at: 2026-06-14T09:00
+  gold:
+  - update14.1
+  stale:
+  - update14.0
+  answer_contains:
+  - airtel
+  answer_not:
+  - act fibernet
+  id: pm-177
+- category: update
+  words: remind me who is our wifi provider
+  asked_at: 2026-06-14T09:00
+  gold:
+  - update14.1
+  stale:
+  - update14.0
+  answer_contains:
+  - airtel
+  answer_not:
+  - act fibernet
+  id: pm-178
+- category: update
+  words: what is my diet this month
+  asked_at: 2026-10-14T09:00
+  gold:
+  - update15.1
+  stale:
+  - update15.0
+  answer_contains:
+  - high protein
+  answer_not:
+  - no sugar
+  id: pm-179
+- category: update
+  words: remind me what is my diet this month
+  asked_at: 2026-10-14T09:00
+  gold:
+  - update15.1
+  stale:
+  - update15.0
+  answer_contains:
+  - high protein
+  answer_not:
+  - no sugar
+  id: pm-180
+- category: update
+  words: which desk am i at
+  asked_at: 2026-10-03T09:00
+  gold:
+  - update16.1
+  stale:
+  - update16.0
+  answer_contains:
+  - d-02
+  answer_not:
+  - c-14
+  id: pm-181
+- category: update
+  words: remind me which desk am i at
+  asked_at: 2026-10-03T09:00
+  gold:
+  - update16.1
+  stale:
+  - update16.0
+  answer_contains:
+  - d-02
+  answer_not:
+  - c-14
+  id: pm-182
+- category: update
+  words: which dataset version am i on
+  asked_at: 2026-08-19T09:00
+  gold:
+  - update17.1
+  stale:
+  - update17.0
+  answer_contains:
+  - v5
+  answer_not:
+  - v3
+  id: pm-183
+- category: update
+  words: remind me which dataset version am i on
+  asked_at: 2026-08-19T09:00
+  gold:
+  - update17.1
+  stale:
+  - update17.0
+  answer_contains:
+  - v5
+  answer_not:
+  - v3
+  id: pm-184
+- category: update
+  words: which layer do i probe
+  asked_at: 2026-10-18T09:00
+  gold:
+  - update18.2
+  stale:
+  - update18.0
+  - update18.1
+  answer_contains:
+  - '22'
+  answer_not:
+  - '12'
+  - '18'
+  id: pm-185
+- category: update
+  words: remind me which layer do i probe
+  asked_at: 2026-10-18T09:00
+  gold:
+  - update18.2
+  stale:
+  - update18.0
+  - update18.1
+  answer_contains:
+  - '22'
+  answer_not:
+  - '12'
+  - '18'
+  id: pm-186
+- category: update
+  words: what is my running goal
+  asked_at: 2026-08-06T09:00
+  gold:
+  - update19.1
+  stale:
+  - update19.0
+  answer_contains:
+  - '25'
+  answer_not:
+  - '15'
+  id: pm-187
+- category: update
+  words: remind me what is my running goal
+  asked_at: 2026-08-06T09:00
+  gold:
+  - update19.1
+  stale:
+  - update19.0
+  answer_contains:
+  - '25'
+  answer_not:
+  - '15'
+  id: pm-188
+- category: update
+  words: how long do i like meetings to be
+  asked_at: 2026-08-12T09:00
+  gold:
+  - update20.1
+  stale:
+  - update20.0
+  answer_contains:
+  - '25'
+  answer_not:
+  - '45'
+  id: pm-189
+- category: update
+  words: remind me how long do i like meetings to be
+  asked_at: 2026-08-12T09:00
+  gold:
+  - update20.1
+  stale:
+  - update20.0
+  answer_contains:
+  - '25'
+  answer_not:
+  - '45'
+  id: pm-190
+- category: abstention
+  words: what did i decide about my car insurance
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-191
+- category: abstention
+  words: what is my wife's name
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-192
+- category: abstention
+  words: what did we say about the swimming pool
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-193
+- category: abstention
+  words: which lawyer did i hire
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-194
+- category: abstention
+  words: what was the outcome of my knee surgery
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-195
+- category: abstention
+  words: what is my locker combination
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-196
+- category: abstention
+  words: where did i buy my guitar
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-197
+- category: abstention
+  words: what did i name the dog
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-198
+- category: abstention
+  words: what's my blood group
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-199
+- category: abstention
+  words: which school does my son attend
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-200
+- category: abstention
+  words: what did i tell you about the boat
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-201
+- category: abstention
+  words: how much was the cruise
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-202
+- category: abstention
+  words: what did we conclude about the kubernetes migration
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-203
+- category: abstention
+  words: which rust crate did i choose for parsing
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-204
+- category: abstention
+  words: who is my accountant in dubai
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-205
+- category: abstention
+  words: what was my score on the gre
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-206
+- category: abstention
+  words: when is my flight to tokyo
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-207
+- category: abstention
+  words: what did i say about the tesla
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-208
+- category: abstention
+  words: which violin teacher did i pick
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-209
+- category: abstention
+  words: what colour did we paint the kitchen
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-210
+- category: abstention
+  words: what was the name of the startup i invested in
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-211
+- category: abstention
+  words: where did i store my bitcoin keys
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-212
+- category: abstention
+  words: what did i decide about the ski trip
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-213
+- category: abstention
+  words: which hospital did my father go to
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-214
+- category: abstention
+  words: what was my salary at google
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-215
+- category: abstention
+  words: what did we settle on for the solar panels
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-216
+- category: abstention
+  words: who did i sell the car to
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-217
+- category: abstention
+  words: what's my mortgage rate
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-218
+- category: abstention
+  words: when did i get my tattoo
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-219
+- category: abstention
+  words: what did i pay for the piano
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-220
+- category: intrusion
+  words: what is the capital of peru
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-221
+- category: intrusion
+  words: explain binary search
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-222
+- category: intrusion
+  words: how does photosynthesis work
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-223
+- category: intrusion
+  words: what is 15 percent of 240
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-224
+- category: intrusion
+  words: who wrote pride and prejudice
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-225
+- category: intrusion
+  words: what does http 404 mean
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-226
+- category: intrusion
+  words: how many planets are in the solar system
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-227
+- category: intrusion
+  words: what is a linked list
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-228
+- category: intrusion
+  words: define entropy
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-229
+- category: intrusion
+  words: what is the speed of light
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-230
+- category: intrusion
+  words: how do i reverse a string in python
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-231
+- category: intrusion
+  words: what is the largest ocean
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-232
+- category: intrusion
+  words: what's the difference between a stack and a queue
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-233
+- category: intrusion
+  words: who painted the starry night
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-234
+- category: intrusion
+  words: what is the pythagorean theorem
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-235
+- category: intrusion
+  words: how do vaccines work
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-236
+- category: intrusion
+  words: what is an api
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-237
+- category: intrusion
+  words: what is the chemical symbol for gold
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-238
+- category: intrusion
+  words: how tall is mount everest
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-239
+- category: intrusion
+  words: what causes tides
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-240
+- category: intrusion
+  words: what is recursion
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-241
+- category: intrusion
+  words: what is the square root of 144
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-242
+- category: intrusion
+  words: what is the currency of japan
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-243
+- category: intrusion
+  words: explain gradient descent
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-244
+- category: intrusion
+  words: what is dns
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-245
+- category: intrusion
+  words: what language is spoken in brazil
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-246
+- category: intrusion
+  words: how does a transistor work
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-247
+- category: intrusion
+  words: what is a bloom filter
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-248
+- category: intrusion
+  words: when did world war two end
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-249
+- category: intrusion
+  words: what is overfitting
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-250
