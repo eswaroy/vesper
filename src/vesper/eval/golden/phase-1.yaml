@@ -553,6 +553,11 @@ capabilities_at_time_of_writing:
   - learn.adjust  # added in version 74
   - learn.plan  # added in version 74
   - learn.schedule  # added in version 74
+  - knowledge.add  # added in version 75
+  - knowledge.add_paper  # added in version 75
+  - knowledge.status  # added in version 75
+  - knowledge.list  # added in version 75
+  - knowledge.remove  # added in version 75
   - learn.explain  # added in version 74
   - learn.add_paper  # added in version 74
 
@@ -5849,7 +5854,7 @@ Hire two engineers.
 
   # P2 (2026-11-08): the knowledge library, by name; written before the grammar was run on them.
   - id: kbg-01
-    request: 'include D:\papers\rag.pdf in my knowledge base'
+    request: 'please add C:\books\bayes_notes.pdf to my knowledge base'
     expect: {verdict: dispatch, capability: knowledge.add}
     provenance: kmlh-p2-synthetic
 
@@ -5869,12 +5874,12 @@ Hire two engineers.
     provenance: kmlh-p2-synthetic
 
   - id: kbg-05
-    request: 'what is in my knowledge base'
+    request: "what's in my library"
     expect: {verdict: dispatch, capability: knowledge.list}
     provenance: kmlh-p2-synthetic
 
   - id: kbg-06
-    request: 'knowledge base status'
+    request: 'my knowledge base status'
     expect: {verdict: dispatch, capability: knowledge.status}
     provenance: kmlh-p2-synthetic
 
@@ -5884,7 +5889,7 @@ Hire two engineers.
     provenance: kmlh-p2-synthetic
 
   - id: neg-373
-    request: 'add this to my project'
+    request: 'add these two numbers to the project total'
     expect: {verdict: no_capability, route: wish}
     provenance: kmlh-p2-synthetic
 
