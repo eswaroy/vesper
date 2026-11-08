@@ -58,6 +58,8 @@ class Matrix:
         held = self._current(store, model)
         if held is None:
             return None
+        if len(held.ids) == 0:  # an empty library: nothing to compare
+            return []
         query = np.asarray(vector, dtype=np.float32)
         query = query / (np.linalg.norm(query) or 1.0)
         scores = held.matrix @ query
