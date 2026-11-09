@@ -138,6 +138,14 @@ def never_the_owners_self_model(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_profile(monkeypatch, tmp_path):
+    """Profile candidates: a test reads and writes a scratch store."""
+    from vesper.memory import profile
+
+    monkeypatch.setattr(profile, "default_path", lambda: tmp_path / "profile-home" / "p.sqlite")
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_voice(monkeypatch, tmp_path):
     """The humanizer's voice profile: a test reads and writes a scratch file."""
     from vesper.core.humanize import voice

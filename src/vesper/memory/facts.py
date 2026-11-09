@@ -40,6 +40,7 @@ MAX_CHARS = 500  # one fact, not a document
 # question gets one; 0.60 surfaced 6 wrong pairings, 0.80 surfaced nothing. Fitted on that
 # synthetic slice, with no held-out set: re-measure on live rows (decision_detail.facts).
 RELEVANT = 0.65
+ORIGINS = ("owner_explicit", "owner_reviewed")  # said to keep it, or accepted it in review (P7)
 MAX_SURFACED = 3
 UNCHANGED = object()
 _KEY = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
@@ -155,6 +156,7 @@ class FactStore:
         local_only: bool = False,
         explicit: bool = True,
         now: float | None = None,
+        origin: str = "owner_explicit",
     ) -> int:
         if explicit is not True:
             raise FactError("only an explicit owner statement can be kept")
@@ -170,6 +172,7 @@ class FactStore:
                 expires_at=expires_at,
                 local_only=local_only,
                 now=time.time() if now is None else now,
+                origin=origin,
             )
 
     def correct(
@@ -185,6 +188,7 @@ class FactStore:
         local_only: bool = False,
         fact_key: str | None = None,
         now: float | None = None,
+        origin: str = "owner_explicit",
     ) -> int:
         if sensitivity not in ("NORMAL", "HIGH"):
             raise FactError("CRITICAL or unknown sensitivity cannot be kept")
@@ -210,6 +214,7 @@ class FactStore:
                 replaces=old.id,
                 root_id=old.root_id,
                 now=time.time() if now is None else now,
+                origin=origin,
             )
 
     def _insert(
@@ -227,8 +232,12 @@ class FactStore:
         now: float,
         replaces: int | None = None,
         root_id: int | None = None,
+        origin: str = "owner_explicit",
     ) -> int:
         from sqlite_vec import serialize_float32
+
+        if origin not in ORIGINS:
+            raise FactError(f"unknown origin {origin!r}")
 
         text = " ".join(text.split())
         fact_key = fact_key.strip().casefold()
@@ -282,7 +291,7 @@ class FactStore:
         self.conn.execute(
             "INSERT INTO facts(id, text, created_at, sensitivity, model, vector, source_trace_id, "
             "project_id, fact_key, expires_at, local_only, replaces, root_id, origin) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'owner_explicit')",
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 number,
                 text,
@@ -297,6 +306,7 @@ class FactStore:
                 int(local_only),
                 replaces,
                 root_id or number,
+                origin,
             ),
         )
         return number

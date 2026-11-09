@@ -61,6 +61,7 @@ OWN_COMMANDS = frozenset(
     {
         "vesper.undo",
         "humanize.review",
+        "profile.learn",
         "corpus.index",
         "conversations.index",
         "google.auth",

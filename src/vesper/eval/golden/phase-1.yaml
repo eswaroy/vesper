@@ -397,7 +397,7 @@
 # plans, schedules, explanations and materials (lrn-01..20), written before the run, none a spec's
 # example; questions about learning, a plain "explain X" and "teach me how to ..." stay a model's
 # answer (neg-365..372).
-version: 79
+version: 80
 capabilities_at_time_of_writing:
   - experiments.register
   - experiments.start
@@ -6055,3 +6055,28 @@ Hire two engineers.
     request: 'how do i make a robot look more human'
     expect: {verdict: no_capability, route: model}
     provenance: kmlh-p8-synthetic
+
+  - id: int-01
+    request: 'what am i into lately'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p7-synthetic
+
+  - id: int-02
+    request: 'what have i been interested in lately?'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p7-synthetic
+
+  - id: int-03
+    request: 'what are my interests'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p7-synthetic
+
+  - id: neg-389
+    request: 'what are you into these days'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p7-synthetic
+
+  - id: neg-390
+    request: 'what are interest rates doing lately'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p7-synthetic
