@@ -7,7 +7,10 @@ Treat every claim here as a lead: check it against git, the code and a fresh tes
 
 ## Where things stand
 
-- **Merged:** none of P0-P12 yet. The owner merges.
+- **Checkpoint 2026-11-09:** `main` has P0, P1, P2 and part of P6 through PR #92 (`95fb088`), but
+  **not four later fix commits**: those are PR #93 (`kmlh-p2-knowledge`, open, the owner merges).
+  P3 is `kmlh-p3-parsing` and P4 `kmlh-p4-retrieval` (stacked), in the worktree `../vesper-kmlh3`,
+  which has the same junctions. See P3 and P4 evidence below.
 - **P0** (branch `kmlh-p0-instruments`): the plan's pause is recorded; three of the five slices are
   committed (`self_knowledge`, `personal_memory`, `loop_bench`) with baselines where they exist;
   S7 and S10 are done. **Shortfall, plainly:** the `knowledge` slice and the `humanize` slice need
@@ -114,15 +117,43 @@ real-messages-first second layer. `tests/test_recall_dates.py` is written and no
 
 (Where the code disagreed, the code wins and the plan was corrected.)
 
-- Nothing yet.
+- Recall's date reader is new (`memory/recall.py`): the reminders' readers only look forward.
+- Papers enter through their own capability, `knowledge.add_paper`, not `knowledge.add`.
+- The mini-library is 4 books and 51 papers (the plan guessed about 10 and 100) and the knowledge
+  slices 120 + 120 (the plan guessed about 300): what open licences and the session's own checks
+  allowed. OpenStax University Physics' bundle is CC BY-NC-SA, so it stays out.
+- P4's answerability gate is a rule at cosine 0.74, the plan's stated fallback: 24 negatives cannot
+  calibrate a trained head.
+- Type boost, term hits, maths tokens and both rerankers are off (dev ablation, the spikes record).
+- The GPU lease is not built: nothing runs in batch on the card yet (bge-small is CPU ONNX). It
+  belongs with the first GPU batch job (S3's parser or S6's embedder).
+
+## P3 evidence (open)
+
+Built: the parsing ladder for TeX, Markdown and notebooks, CNXML (`memory/knowledge/parsers.py`),
+typed passages with proof and solution links, self-describing headers, `kb_terms`, maths tokens,
+`vesper knowledge build` (plugged in only, stops and resumes). 45+ tests. Mini-library, measured:
+393 sources, 11,084 passages, 0 quarantined, words 13 s, bge-small 1,754 s.
+**Not done:** 100 hand-labelled pages (no labelled set exists), S3 and the PDF route (MinerU and
+Docling not installed), S6, S8, S9 (overnight CPU rebuilds, the owner's to start), the GPU lease,
+`seed plan|fetch|build` and the choice of papers by citations.
+
+## P4 evidence
+
+On the fresh slice, once: recall@1 92.7%, recall@5 96.9%, p95 40 ms, AC; unanswerable let through 3
+of 24 (12.5%, **target 10% missed**, not tuned); gate ECE not applicable. Numbers are an upper bound:
+the slice was written by the session from the same books. `knowledge.search` shows passages word
+for word with no model; `context.compress` kept the answer phrase in 92 of 93 at a 900-token budget
+on dev. Spikes S2, S4, S5 are in `knowledge-spikes.md`.
 
 ## Verification so far
 
 **Full suite on the landing branch `kmlh-p2-knowledge` (P1, P2, part of P6):** 7,670 passed, 5 opt-in
 skips, 13 m 39 s, on AC, the source and test hash the same before and after (`dd09669b0468789e`). An
-earlier run of the same branch found 4 real regressions (the dated recall failed every past
-question; the golden set's list and the "what can you do" categories did not name `knowledge.*`;
-four golden entries copied a spec's words), all fixed. A test that depended on the machine's free
+earlier run of the same branch found 4 real regressions (the dated recall failed with the test's
+fake searcher, which is not how the real `Conversations` is shaped, so it did **not** fail every
+past question as the commit message claimed; the golden set's list and the "what can you do"
+categories did not name `knowledge.*`; four golden entries copied a spec's words), all fixed. A test that depended on the machine's free
 memory hid an empty-library crash, also fixed.
 
 **How the stack landed:** PRs #89, #90 and #91 merged into their parent branches because they were
