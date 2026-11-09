@@ -28,6 +28,8 @@ input_schema:
     goal: {type: string, source: build_in_request}
     maker: {type: string, default: claude, source: build_in_request}
     folder: {type: string, default: "", source: build_in_request}
+    template: {type: string, default: "", source: build_in_request}
+    library: {type: boolean, default: false, source: build_in_request}
     asked: {type: string, source: build_in_request}
 
 output_schema:

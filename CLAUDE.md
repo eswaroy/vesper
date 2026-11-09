@@ -15,6 +15,10 @@ vesper's own repository. Stand-ins only: no real agent, no Docker, nothing spent
 **P11 (branch `kmlh-p11-documents`; `jobs/build/documents.py`, `templates/`, `build.apply`):** a build's
 documents are written by rule from its evidence and verified (paths, commands, numbers, W09 totals);
 `RESULTS.md` numbers carry evidence ids; applying goes through the undo journal and never commits.
+**P12 (branch `kmlh-p12-integration`):** the library cited in a design only when asked, written beside
+the agent's copy and never sent; `learn.add_library`; `vesper knowledge questions` is the owner's
+held-out slice: **never read `data/eval/real-questions/`, never label it, never tune to it.** Every
+phase's code is built; the definition of done is the owner's (handover, "P12 evidence").
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

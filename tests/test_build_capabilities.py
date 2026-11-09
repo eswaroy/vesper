@@ -390,3 +390,60 @@ def test_only_a_program_written_in_full_can_be_registered(tmp_path):
 
 def test_an_unregistered_agent_is_refused():
     assert "no agent called nope" in actions.maker_problem("acp:nope")
+
+
+class Develops:
+    """Stands in for the rest of a build, recording that it was asked to go on."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, store, build, parts, **kwargs):
+        self.calls.append(build)
+        store.set_build(build, stage="AWAIT_APPLY", stop="done")
+        return pipeline.Stage.AWAIT_APPLY
+
+
+def test_a_job_restarted_mid_develop_goes_on_rather_than_ending(ready, monkeypatch):
+    built = _awaiting_design(monkeypatch)
+    plan = actions.approve.plan(build=built)
+    with store_module.BuildStore() as store:
+        pipeline.approve_design(store, built)  # the first worker got this far, and died
+    going = Develops()
+    monkeypatch.setattr(pipeline, "develop", going)
+    result = actions.approve.apply(plan, journal=None, trace_id="t2", models=object())
+    assert going.calls == [built]
+    assert result["stage"] == "AWAIT_APPLY"
+
+
+def test_a_job_restarted_after_the_build_ended_does_nothing(ready, monkeypatch):
+    built = _awaiting_design(monkeypatch)
+    plan = actions.approve.plan(build=built)
+    with store_module.BuildStore() as store:
+        store.set_build(built, stage="AWAIT_APPLY", stop="done")
+    going = Develops()
+    monkeypatch.setattr(pipeline, "develop", going)
+    actions.approve.apply(plan, journal=None, trace_id="t2", models=object())
+    assert going.calls == []
+
+
+def test_a_job_restarted_while_drafting_the_design_finishes_it(ready, monkeypatch):
+    parts = scripted(monkeypatch)
+    start = actions.start.plan(goal="a csv cleaning library")
+    built = actions.start.apply(start, journal=None, trace_id="t1", models=object())["build_id"]
+    plan = actions.approve.plan(build=built)
+    with store_module.BuildStore() as store:
+        store.set_build(built, stage="DESIGN")  # the first worker died drafting it
+    done = actions.approve.apply(plan, journal=None, trace_id="t2", models=object())
+    assert done["stage"] == "AWAIT_DESIGN"
+    assert parts is not None
+
+
+def test_a_job_restarted_while_drafting_the_plan_finishes_it(ready, monkeypatch):
+    scripted(monkeypatch)
+    plan = actions.start.plan(goal="a csv cleaning library")
+    with store_module.BuildStore() as store:
+        built = pipeline.new_build(store, plan.goal, trace_id="t7")  # died before the draft
+    result = actions.start.apply(plan, journal=None, trace_id="t7", models=object())
+    assert result["build_id"] == built
+    assert result["stage"] == "AWAIT_PLAN"
