@@ -7,10 +7,12 @@ Treat every claim here as a lead: check it against git, the code and a fresh tes
 
 ## Where things stand
 
-- **Checkpoint 2026-11-09:** `main` (`927fc44`) has P0-P5, part of P6 and the new README (#92-#97).
-  The rest of P6 is branch `kmlh-p6-recall`, in the worktree `../vesper-kmlh5` (junctions to
-  `tools/`, `models/`, `.venv/`). The next phase is P7. The README says all rights are reserved:
-  the owner's answer, 2026-11-09.
+- **Checkpoint 2026-11-09:** `main` (`49875bf`) has P0-P6 and the README (#92-#98). P8 is branch
+  `kmlh-p8-humanizer` in `../vesper-kmlh5`, P9 `kmlh-p9-kernel` in `../vesper-kmlh3` (both with
+  junctions to `tools/`, `models/`, `.venv/`). The owner asked for P8 and P9 before P7.
+- **The owner's answers (2026-11-09):** D5 yes (the local model may read the imported history to
+  propose profile lines, local only, after a preview); D6 yes (inferred lines always reviewed before
+  use). P7 can start after P9. The repository stays "all rights reserved".
 - **P0** (branch `kmlh-p0-instruments`): the plan's pause is recorded; three of the five slices are
   committed (`self_knowledge`, `personal_memory`, `loop_bench`) with baselines where they exist;
   S7 and S10 are done. **Shortfall, plainly:** the `knowledge` slice and the `humanize` slice need
@@ -146,6 +148,10 @@ searched, so there is nothing yet for it to save), and a local-model digest (onl
 (Where the code disagreed, the code wins and the plan was corrected.)
 
 - Recall's date reader is new (`memory/recall.py`): the reminders' readers only look forward.
+- The humanizer uses the standard library (`ast`, `tokenize`, regular expressions), not `pylatexenc`
+  and `libcst`: 18 of 18 fixture spans held, so no new dependency earned its place.
+- `humanize.apply` rewrites inside its read-only plan, so the gate shows the exact edit. Handlers
+  opt in with `plans_with_models`; `Executor.plan_action` takes the runtime only for those.
 - Papers enter through their own capability, `knowledge.add_paper`, not `knowledge.add`.
 - The mini-library is 4 books and 51 papers (the plan guessed about 10 and 100) and the knowledge
   slices 120 + 120 (the plan guessed about 300): what open licences and the session's own checks
@@ -206,10 +212,40 @@ citation at its page (10), the hosted switch (11: left unbuilt, so nothing can l
 case for library text (a request-path test covers a planted instruction instead), the template per
 question type (4), and the deep budget (3).
 
+## P8 evidence
+
+Built: `core/humanize/` (`spans`, `tells`, `checks`, `pipeline`, `voice`), `core/banks/tells.yaml`,
+`core/humanizewords.py`, `humanize.lint` (TOOL), `humanize.apply` (ACTION, CONFIRM), `vesper humanize
+check|review|voice`, `vesper eval --humanize`. A policy line says it is an editor and makes no claim
+about detectors; a `.tex` file also gets a reminder to check the venue's rules.
+
+Measured once on the fresh half, on battery (`golden/humanize/`: 26 arXiv abstracts from 2015-2020
+and 21 model passages):
+
+| | Result | Target |
+|---|---|---|
+| Protected spans kept | 18 of 18 | 100% |
+| Deliberate breaks caught | 8 of 8 | 100% |
+| Tells per 1,000 words, rules and the local model | 7.13 to 2.0, a 72% fall | 70% or more |
+| The same, rules alone (`vesper eval --humanize`) | 7.13 to 2.57, a 64% fall | **70%: missed** |
+| False alarms on human abstracts | 0.44 per 1,000 words | under 1 |
+| Human abstracts changed by the rules | 3 of 26 | |
+| Local model edits on fresh | 2 applied, 4 refused by the checks | |
+
+The fall is read by the same catalogue the rules fix, so it is an upper bound on writing quality. The
+catalogue was extended on the dev half. Only 42 of 52 machine passages exist: the free model failed
+on 10. On dev the local model's edits were all refused (7), mostly by the strict two-way meaning
+check, whose word-overlap rule cannot accept a good paraphrase. It stays strict. The rules alone
+reach 64%; the two edits the local model got through on fresh are what reach 72%. **The blind A/B is the real measure and is the owner's.**
+
+**Not built:** refactor mode for Python (7), review by hunk on the page or of model edits (the
+terminal's `vesper humanize review` covers the rules' edits), the MiKTeX compile check, a hosted
+route, and a tool for the blind A/B. The voice profile keeps numbers and common words and no example
+sentences, so nothing private sits beside the encrypted stores in plaintext.
+
 ## Next
 
-P7-P12. P7 needs D5 and D6, P10 needs D7 and D9: the owner's. P8 (the humanizer) and P9 (the build
-loop's kernel) do not wait on them. **Full suite on P6's tested tree:** 7,783 passed, 5 opt-in skips,
+P9, then P7, then P10-P12. P10 needs D7 and D9: the owner's. **Full suite on P6's tested tree:** 7,783 passed, 5 opt-in skips,
 12 m 57 s, one pytest alive; the only change after it was one docstring. Golden v78: 905/944, 0
 wrong, 0.0% false dispatch. Replay of the owner's 30 days: identical to `main` (counts only).
 

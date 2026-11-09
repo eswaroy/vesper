@@ -397,7 +397,7 @@
 # plans, schedules, explanations and materials (lrn-01..20), written before the run, none a spec's
 # example; questions about learning, a plain "explain X" and "teach me how to ..." stay a model's
 # answer (neg-365..372).
-version: 78
+version: 79
 capabilities_at_time_of_writing:
   - experiments.register
   - experiments.start
@@ -557,6 +557,8 @@ capabilities_at_time_of_writing:
   - knowledge.add_paper  # added in version 75
   - knowledge.status  # added in version 75
   - knowledge.search  # added in version 76
+  - humanize.lint  # added in version 79
+  - humanize.apply  # added in version 79
   - knowledge.list  # added in version 75
   - knowledge.remove  # added in version 75
   - learn.explain  # added in version 74
@@ -6018,3 +6020,38 @@ Hire two engineers.
     request: 'what is open on sundays near the station'
     expect: {verdict: no_capability, route: model}
     provenance: kmlh-p6-synthetic
+
+  - id: hum-01
+    request: 'scan chapter3.md for signs of AI'
+    expect: {verdict: dispatch, capability: humanize.lint}
+    provenance: kmlh-p8-synthetic
+
+  - id: hum-02
+    request: 'look through thesis.tex for ai writing'
+    expect: {verdict: dispatch, capability: humanize.lint}
+    provenance: kmlh-p8-synthetic
+
+  - id: hum-03
+    request: 'please check notes.txt for AI tells'
+    expect: {verdict: dispatch, capability: humanize.lint}
+    provenance: kmlh-p8-synthetic
+
+  - id: hum-04
+    request: 'humanize chapter3.md'
+    expect: {verdict: dispatch, capability: humanize.apply}
+    provenance: kmlh-p8-synthetic
+
+  - id: hum-05
+    request: 'make notes.txt sound like me'
+    expect: {verdict: dispatch, capability: humanize.apply}
+    provenance: kmlh-p8-synthetic
+
+  - id: neg-387
+    request: 'what is humanism in renaissance art'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p8-synthetic
+
+  - id: neg-388
+    request: 'how do i make a robot look more human'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p8-synthetic

@@ -1,0 +1,68 @@
+# Signs that a passage may read as machine-written (P8). A voice and clarity catalogue: these are
+# "only potential signs of a problem, not the problem itself", and nothing here aims at AI detectors.
+# Drawn from two sources, reworded and reduced to rules: Wikipedia's "Signs of AI writing" and
+# blader/humanizer (MIT).
+#
+# weak: true means the word is common in good human prose, so it counts only beside another weak
+# tell in the same sentence. fix: a mechanical replacement ("" deletes). No fix: only a model edits it.
+version: 1
+tells:
+  # chatbot residue
+  - {id: residue-opener, group: residue, pattern: '^(?:certainly|sure|of course|absolutely|great question)[!,.]\s+', fix: ''}
+  - {id: residue-hope, group: residue, pattern: '\bi hope this helps\b[^.!?]*[.!?]?', fix: ''}
+  - {id: residue-let-me-know, group: residue, pattern: '\blet me know if you[^.!?]*[.!?]?', fix: ''}
+  - {id: residue-as-an-ai, group: residue, pattern: '\bas an ai\b[^.!?,]*'}
+  - {id: residue-here-is, group: residue, pattern: '^here(?:''s| is) (?:a|an|the) (?:comprehensive |detailed |brief )?(?:overview|summary|breakdown|explanation)\b[^.!?:]*[.!?:]\s*', fix: ''}
+  - {id: placeholder, group: placeholder, pattern: '\[(?:your|insert|add|placeholder)\b[^\]]*\]'}
+  # throat-clearing
+  - {id: note-that, group: filler, pattern: '\bit(?: is|''s) (?:important|worth|crucial|essential) (?:to note|noting|to remember|to mention) that\s+', fix: ''}
+  - {id: notably, group: filler, pattern: '^(?:notably|importantly|interestingly|ultimately),\s+', fix: '', weak: true}
+  - {id: rapidly-evolving, group: filler, pattern: '\bin today''s (?:rapidly |ever-|fast-)?(?:evolving|changing|paced|digital)[^,]*,\s*', fix: ''}
+  - {id: ever-evolving, group: filler, pattern: '\b(?:ever-evolving|rapidly evolving|fast-paced) (?:landscape|world|field|realm)\b'}
+  # inflated significance
+  - {id: testament, group: inflation, pattern: '\b(?:a|an) (?:\w+ )?testament to\b'}
+  - {id: pivotal-role, group: inflation, pattern: '\bplays? an? (?:\w+ )?(?:pivotal|crucial|vital|key|significant) role in\b', fix: 'matters for'}
+  - {id: underscores, group: inflation, pattern: '\bunderscor(?:es|ing) the (?:\w+ )?(?:importance|significance|role|need)\b'}
+  - {id: landscape, group: inflation, pattern: '\b(?:the|this) (?:\w+ )?landscape\b', weak: true}
+  - {id: groundbreaking, group: inflation, pattern: '\b(?:groundbreaking|game-changing|revolutionary|transformative|cutting-edge)\s+', fix: ''}
+  - {id: enduring, group: inflation, pattern: '\b(?:indelible mark|enduring (?:power|legacy|impact)|setting the stage for|key turning point)\b'}
+  # AI vocabulary
+  - {id: delve, group: vocabulary, pattern: '\bdelv(?:e|es|ing) into\b', fix: 'look at'}
+  - {id: tapestry, group: vocabulary, pattern: '\b(?:rich |intricate |complex )?tapestry\b'}
+  - {id: seamless, group: vocabulary, pattern: '\bseamlessly\s+', fix: ''}
+  - {id: comprehensive, group: vocabulary, pattern: '\bcomprehensive\s+', fix: '', weak: true}
+  - {id: robust, group: vocabulary, pattern: '\brobust\b', weak: true}
+  - {id: crucial, group: vocabulary, pattern: '\bcrucial\b', weak: true}
+  - {id: pivotal, group: vocabulary, pattern: '\bpivotal\b', weak: true}
+  - {id: leverage, group: vocabulary, pattern: '\bleverage\b', fix: 'use', weak: true}
+  - {id: leverages, group: vocabulary, pattern: '\bleverages\b', fix: 'uses', weak: true}
+  - {id: leveraging, group: vocabulary, pattern: '\bleveraging\b', fix: 'using', weak: true}
+  - {id: utilize, group: vocabulary, pattern: '\butili[sz]e\b', fix: 'use', weak: true}
+  - {id: utilizes, group: vocabulary, pattern: '\butili[sz]es\b', fix: 'uses', weak: true}
+  - {id: utilizing, group: vocabulary, pattern: '\butili[sz]ing\b', fix: 'using', weak: true}
+  - {id: novel, group: vocabulary, pattern: '\bnovel\b', weak: true}
+  - {id: rigorous, group: vocabulary, pattern: '\brigorous(?:ly)?\b', weak: true}
+  - {id: intricate, group: vocabulary, pattern: '\bintricate\b', weak: true}
+  - {id: multifaceted, group: vocabulary, pattern: '\bmultifaceted\b'}
+  - {id: paradigm-shift, group: inflation, pattern: '\bparadigm shift\b', fix: 'change'}
+  - {id: represents-a, group: copula, pattern: '\brepresents an? (?:\w+ ){0,3}(?:shift|leap|advance|breakthrough|step)\b'}
+  - {id: bridge-gap, group: inflation, pattern: '^to bridge (?:this|the) gap,\s+', fix: ''}
+  - {id: foster, group: vocabulary, pattern: '\bfoster(?:s|ing)?\b', weak: true}
+  - {id: additive-opener, group: vocabulary, pattern: '^(?:furthermore|moreover|additionally),\s+', fix: 'Also, ', weak: true}
+  # avoiding "is"
+  - {id: serves-as, group: copula, pattern: '\b(?:serves|stands) as (?=a |an |the )', fix: 'is '}
+  - {id: boasts, group: copula, pattern: '\bboasts?\b(?= a | an | over | more )', weak: true}
+  # shallow -ing riders
+  - {id: empty-rider, group: rider, pattern: ',\s+(?:highlighting|underscoring|emphasi[sz]ing|showcasing) (?:its|their|the) (?:\w+ )?(?:importance|significance|role|value|potential|versatility|relevance)\b[^.!?]*', fix: ''}
+  - {id: ing-rider, group: rider, pattern: ',\s+(?:highlighting|underscoring|emphasi[sz]ing|showcasing|reflecting|fostering|ensuring|paving)\b[^.!?]*'}
+  # vague attribution
+  - {id: vague-who, group: attribution, pattern: '\b(?:experts|observers|critics|industry reports|studies) (?:argue|say|have (?:cited|noted)|show|suggest)\b', weak: true}
+  # negative parallelism
+  - {id: not-only, group: parallel, pattern: '\bnot only\b[^.!?]*?,?\s+but also\b', weak: true}
+  - {id: not-just, group: parallel, pattern: '\b(?:it''s|it is) not (?:just )?[^.!?,]{1,60}[,;] (?:it''s|it is)\b'}
+  # rule of three
+  - {id: triplet, group: triad, pattern: '\b\w+ly \w+, \w+ly \w+,? and \w+ly \w+\b'}
+  # Markdown habits in prose
+  - {id: bold-in-prose, group: markdown, pattern: '\*\*([^*\n]{1,60})\*\*', fix: '\1'}
+  # em dashes, counted in clusters
+  - {id: em-dash, group: dash, pattern: '\s*—\s*', fix: ', ', weak: true}

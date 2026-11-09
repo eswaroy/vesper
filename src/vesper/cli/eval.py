@@ -227,6 +227,11 @@ def register(subparsers: Any) -> None:
         help="score what vesper says it can do on stated machines (golden/self_knowledge.yaml)",
     )
     parser.add_argument(
+        "--humanize",
+        action="store_true",
+        help="the humanizer's locks, tells removed and false alarms, rules only, and stop",
+    )
+    parser.add_argument(
         "--digests",
         action="store_true",
         help="decisions and open loops found by rule (golden/digests_*.yaml), and stop",
@@ -317,6 +322,15 @@ def _self_knowledge(args: argparse.Namespace) -> int:
     print("the measure:")
     print(self_knowledge.format_results(found))
     return 0 if not (found["false_can"] or found["bad_commands"]) else 1
+
+
+def _humanize(args: argparse.Namespace) -> int:
+    from vesper.eval import humanize
+
+    print("locks", humanize.locks())
+    for split in ("dev", "fresh"):
+        print(humanize.density(split))
+    return 0
 
 
 def _digests(args: argparse.Namespace) -> int:
@@ -1381,6 +1395,8 @@ def _run(args: argparse.Namespace) -> int:
         return _conversations(args)
     if getattr(args, "self_knowledge", False):
         return _self_knowledge(args)
+    if getattr(args, "humanize", False):
+        return _humanize(args)
     if getattr(args, "digests", False):
         return _digests(args)
     if getattr(args, "knowledge", None):

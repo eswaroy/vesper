@@ -53,6 +53,7 @@ MODEL_TIERS = ("local", "hosted", "specialist", "frontier")
 OWN_COMMANDS = frozenset(
     {
         "vesper.undo",
+        "humanize.review",
         "corpus.index",
         "conversations.index",
         "google.auth",

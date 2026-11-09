@@ -285,6 +285,14 @@ def _action_handler(spec: CapabilitySpec) -> Any:
     return handler
 
 
+def plans_with_models(spec: CapabilitySpec) -> bool:
+    """Whether this ACTION's read-only plan needs a model; a handler that cannot load says no."""
+    try:
+        return bool(getattr(_action_handler(spec), "plans_with_models", False))
+    except Exception:  # noqa: BLE001 - plan_action reports it properly, with its reason
+        return False
+
+
 @dataclass(slots=True)
 class Executor:
     """Runs TOOL capabilities. One instance per process is enough; it holds no request state."""
@@ -604,7 +612,9 @@ class Executor:
         )  # fmt: skip
 
     # ------------------------------------------------------------------ actions
-    def plan_action(self, spec: CapabilitySpec, params: Mapping[str, Any]) -> "ActionPlan":
+    def plan_action(
+        self, spec: CapabilitySpec, params: Mapping[str, Any], *, models: Any = None
+    ) -> "ActionPlan":
         """An ACTION's read-only phase: the exact changes it would make. Changes nothing."""
         if spec.capability_class is not CapabilityClass.ACTION:
             return ActionPlan(ExecutionStatus.REFUSED, f"{spec.id} is not an ACTION", None, {})
@@ -635,7 +645,10 @@ class Executor:
             )
         try:
             handler = _action_handler(spec)
-            plan = handler.plan(**clean)
+            if getattr(handler, "plans_with_models", False):  # humanize.apply: read-only, local
+                plan = handler.plan(**clean, models=models or self.models)
+            else:
+                plan = handler.plan(**clean)
         except SpecError as error:
             return ActionPlan(ExecutionStatus.FAILED, "; ".join(error.problems), None, clean)
         except Exception as error:  # noqa: BLE001  a handler's refusal or bug, reported as such
