@@ -343,6 +343,7 @@ TRIGGER_GATES = frozenset(
         "build_show_in_request",
         "build_answer_in_request",
         "build_stop_in_request",
+        "build_apply_in_request",
         "humanize_lint_in_request",  # P8: core/humanizewords.parse names this very capability
         "humanize_apply_in_request",
         # W10: research.brief fires only when core/briefwords reads a brief

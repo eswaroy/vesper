@@ -22,7 +22,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from vesper.jobs.build import gates, plans
+from vesper.jobs.build import gates, plans, templates
 from vesper.jobs.build.kernel import REQUIREMENTS, Budget, Kernel, Stop, Task
 from vesper.jobs.build.sensors import VISIBLE, TamperedTests, hash_of
 
@@ -116,7 +116,8 @@ def _copy_source(folder: Path, plant: Path) -> dict[str, str]:
 
 
 def new_build(store: Any, goal: str, *, folder: Path | None = None, maker: str = "claude",
-              budget: Budget = DEFAULT_BUDGET, trace_id: str = "") -> int:  # fmt: skip
+              budget: Budget = DEFAULT_BUDGET, trace_id: str = "",
+              template: str = "") -> int:  # fmt: skip
     """The record and the workspace; nothing is drafted or spent yet."""
     if folder is not None and (problem := source_problem(folder)):
         raise BuildRefused(problem)
@@ -124,7 +125,8 @@ def new_build(store: Any, goal: str, *, folder: Path | None = None, maker: str =
     workspace = work_root() / str(build_id)
     plant = workspace / "plant"
     plant.mkdir(parents=True)
-    approvals: dict[str, Any] = {"source": str(folder) if folder else "", "files": {}}
+    approvals: dict[str, Any] = {"source": str(folder) if folder else "", "files": {},
+                                 "template": template}  # fmt: skip
     if folder is not None:
         approvals["files"] = _copy_source(folder, plant)
     store.set_build(build_id, goal=goal, stage=Stage.PLAN.value, workspace=str(workspace),
@@ -159,10 +161,12 @@ def draft_plan(store: Any, build_id: int, parts: Parts) -> Stage:
     """A plan the rules accept, written where the maker can read it; then the owner's turn."""
     build = store.build(build_id)
     goal, problems, plan = build["goal"], [], {}
+    template = _json(build, "approvals").get("template", "")
     for _ in range(_DRAFTS):
-        asked = goal if not problems else f"{goal}\n\nFix these problems: {'; '.join(problems)}"
+        said = templates.goal_with(goal, template)
+        asked = said if not problems else f"{said}\n\nFix these problems: {'; '.join(problems)}"
         plan = parts.planner.plan(asked)
-        problems = plans.plan_problems(plan)
+        problems = plans.plan_problems(plan) + templates.uncovered(plan, template)
         if not problems:
             break
     if problems:
@@ -422,7 +426,7 @@ def develop(store: Any, build_id: int, parts: Parts, *,
             return _stop(store, build_id, Stop.TAMPERED.value, str(error))
         _remaining(store, build_id, clock)
         if outcome.passed:
-            return _after_validate(store, build_id, parts)
+            return _after_validate(store, build_id, parts, sensors)
         if not outcome.retry or round_ + 1 >= MAX_ROUNDS:
             return _stop(store, build_id, "validation_failed", "; ".join(outcome.reasons))
         store.set_build(build_id, round=round_ + 1)
@@ -431,10 +435,10 @@ def develop(store: Any, build_id: int, parts: Parts, *,
         units = [u for u in ordered if failing & set(u.get("requirements", ()))] or ordered
 
 
-def _after_validate(store: Any, build_id: int, parts: Parts) -> Stage:
+def _after_validate(store: Any, build_id: int, parts: Parts, sensors: Any) -> Stage:
     if parts.documenter is not None:
         store.set_build(build_id, stage=Stage.DOCUMENT.value)
-        problems = parts.documenter(store, build_id)
+        problems = parts.documenter(store, build_id, sensors)
         if problems:
             return _stop(store, build_id, "documents_refused", "; ".join(problems))
     store.set_build(build_id, stage=Stage.AWAIT_APPLY.value, stop=Stop.DONE.value,

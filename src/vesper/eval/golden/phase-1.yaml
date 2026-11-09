@@ -397,7 +397,7 @@
 # plans, schedules, explanations and materials (lrn-01..20), written before the run, none a spec's
 # example; questions about learning, a plain "explain X" and "teach me how to ..." stay a model's
 # answer (neg-365..372).
-version: 81
+version: 82
 capabilities_at_time_of_writing:
   - experiments.register
   - experiments.start
@@ -567,6 +567,7 @@ capabilities_at_time_of_writing:
   - build.show  # added in version 81
   - build.answer  # added in version 81
   - build.stop  # added in version 81
+  - build.apply  # added in version 82
   - learn.explain  # added in version 74
   - learn.add_paper  # added in version 74
 
@@ -6166,3 +6167,33 @@ Hire two engineers.
     request: 'how do I build a birdhouse'
     expect: {verdict: no_capability, route: model}
     provenance: kmlh-p10-synthetic
+
+  - id: bap-01
+    request: 'apply build 8 to D:\projects\tool'
+    expect: {verdict: dispatch, capability: build.apply}
+    provenance: kmlh-p11-synthetic
+
+  - id: bap-02
+    request: 'please apply build 21 to C:\work\lib'
+    expect: {verdict: dispatch, capability: build.apply}
+    provenance: kmlh-p11-synthetic
+
+  - id: bld-11
+    request: 'start a build of a date parser from the library template'
+    expect: {verdict: dispatch, capability: build.start}
+    provenance: kmlh-p11-synthetic
+
+  - id: bld-12
+    request: 'start a build of a churn model from the ml experiment template'
+    expect: {verdict: dispatch, capability: build.start}
+    provenance: kmlh-p11-synthetic
+
+  - id: neg-397
+    request: 'apply for the build permit'
+    expect: {verdict: no_capability, route: wish}
+    provenance: kmlh-p11-synthetic
+
+  - id: neg-398
+    request: 'how do I apply a build to production'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p11-synthetic

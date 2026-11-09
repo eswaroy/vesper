@@ -1,0 +1,20 @@
+# Tests started failing on a project: a proposed build arrives in the inbox (P11). Off, and
+# NOTIFY_ONLY. Nothing starts from it: the owner asks, and every stage is theirs to approve. The
+# owner's own CI or test hook posts the project's folder to 127.0.0.1 with the webhook token.
+id: build.tests_failing
+description: tests started failing on a project, so a build could be proposed
+source: WEBHOOK
+enabled: false
+config:
+  port: 8766
+conditions: []
+action:
+  capability: build.propose
+  params:
+    folder: '{event.path}'
+    asked: propose
+  request: propose a build to fix the failing tests
+autonomy: NOTIFY_ONLY
+rate_limit: {max_per_hour: 2, max_per_day: 6}
+loop_guard: {max_depth: 0, ignore_self_writes: true}
+on_failure: NOTIFY

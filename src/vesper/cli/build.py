@@ -6,6 +6,7 @@ vesper build deps N FILE           a build's dependencies from a hash-pinned loc
                                    step with the network on; asks first
 vesper build agent add NAME PROG   register an Agent Client Protocol agent (a full path)
 vesper build agent list            the agents registered
+vesper build proposals             proposed builds waiting in the inbox (nothing starts from one)
 
 Builds start in words, each stage through the gate: "start a build of ...", "approve build 3".
 """
@@ -33,6 +34,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     add.add_argument("args", nargs="*")
     add.set_defaults(handler=_agent_add)
     verbs.add_parser("list").set_defaults(handler=_agent_list)
+    sub.add_parser("proposals", help="proposed builds in the inbox").set_defaults(
+        handler=_proposals
+    )
 
 
 def _open() -> object:
@@ -88,6 +92,16 @@ def _deps(args: argparse.Namespace) -> int:
     for problem in made["licence_problems"]:
         print(problem)
     print(f"Build {args.id} now runs in {made['image']}, with the network off.")
+    return 0
+
+
+def _proposals(args: argparse.Namespace) -> int:
+    with _open() as store:
+        rows = store.proposals()
+    if not rows:
+        print("No proposed builds.")
+    for row in rows:
+        print(f"{row['id']:>4}  {row['goal']}")
     return 0
 
 
