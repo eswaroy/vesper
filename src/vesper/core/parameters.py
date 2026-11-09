@@ -1671,6 +1671,7 @@ KNOWLEDGE_GATES = {
     "knowledge_status_in_request": "knowledge.status",
     "knowledge_list_in_request": "knowledge.list",
     "knowledge_remove_in_request": "knowledge.remove",
+    "knowledge_search_in_request": "knowledge.search",
 }
 COMMITMENT_GATES = {
     "commitment_create_in_request": "commitments.create",

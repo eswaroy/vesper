@@ -37,6 +37,14 @@ _REMOVE = re.compile(
     re.IGNORECASE,
 )
 _NUMBER = re.compile(r"^(?:source\s+)?(?:number\s+)?#?(\d{1,6})$", re.I)
+_SEARCH = (
+    re.compile(
+        rf"^what\s+(?:does\s+{_LIBRARY}|do\s+my\s+books)\s+say\s+(?:about|on)\s+(?P<q>.+?)\s*[?.!]?$",
+        re.IGNORECASE,
+    ),
+    re.compile(rf"^(?:search|check)\s+{_LIBRARY}\s+(?:for|about)\s+(?P<q>.+?)\s*[?.!]?$", re.I),
+    re.compile(rf"^(?:look\s+up|find)\s+(?P<q>.+?)\s+in\s+{_LIBRARY}\s*[?.!]?$", re.I),
+)
 
 
 def _paper(what: str) -> str | None:
@@ -55,6 +63,10 @@ def parse(text: str) -> tuple[str, dict[str, Any]] | None:
         return ("knowledge.list", {"asked": "list"})
     if _STATUS.match(words):
         return ("knowledge.status", {"asked": "status"})
+    for pattern in _SEARCH:
+        found = pattern.match(words)
+        if found:
+            return ("knowledge.search", {"query": found.group("q").strip()})
     found = _REMOVE.match(words)
     if found:
         what = found.group("what").strip().strip("'\"")

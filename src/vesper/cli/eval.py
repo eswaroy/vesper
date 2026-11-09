@@ -227,6 +227,11 @@ def register(subparsers: Any) -> None:
         help="score what vesper says it can do on stated machines (golden/self_knowledge.yaml)",
     )
     parser.add_argument(
+        "--knowledge",
+        metavar="STORE",
+        help="retrieval on the pinned mini-library held in STORE (an unencrypted scratch library)",
+    )
+    parser.add_argument(
         "--knowledge-ingest",
         action="store_true",
         help="fixtures through the knowledge library's pipeline (a scratch library), and stop",
@@ -307,6 +312,22 @@ def _self_knowledge(args: argparse.Namespace) -> int:
     print("the measure:")
     print(self_knowledge.format_results(found))
     return 0 if not (found["false_can"] or found["bad_commands"]) else 1
+
+
+def _knowledge(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.eval import knowledge
+    from vesper.memory.knowledge.retrieve import Retriever
+    from vesper.memory.knowledge.store import KnowledgeStore
+
+    with KnowledgeStore(Path(args.knowledge)) as store:
+        retriever = Retriever(store, embedder_factory())
+        for name, path in (("dev", knowledge.DEV), ("fresh", knowledge.FRESH)):
+            print(name, knowledge.score(retriever, path, ways=("bm25", "dense"), rerank=False))
+            print(name, "gate", knowledge.gate(retriever, path))
+    return 0
 
 
 def _knowledge_ingest(args: argparse.Namespace) -> int:
@@ -1347,6 +1368,8 @@ def _run(args: argparse.Namespace) -> int:
         return _conversations(args)
     if getattr(args, "self_knowledge", False):
         return _self_knowledge(args)
+    if getattr(args, "knowledge", None):
+        return _knowledge(args)
     if getattr(args, "knowledge_ingest", False):
         return _knowledge_ingest(args)
     if getattr(args, "personal_memory", False):
