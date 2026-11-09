@@ -646,6 +646,41 @@ def plan_apply(asked: str = "", run: int = 0) -> ApplyPlan:
     return plan
 
 
+def write_changes(changes: list[FileChange], journal: Any, trace_id: str
+                  ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:  # fmt: skip
+    """Each change through the undo journal, re-checking at the last moment: (applied, skipped)."""
+    from vesper.safety.undo import UndoError
+
+    applied, skipped = [], []
+    for change in changes:
+        try:
+            if change.operation == "mkdir":
+                entry = journal.make_dir(trace_id, change.target)
+            elif change.operation == "create":
+                data = change.content or b""
+                entry = journal.create_file(trace_id, change.target,
+                                            lambda handle, d=data: handle.write(d))  # fmt: skip
+            else:
+                if not change.target.is_file():
+                    raise UndoError(f"{change.target} is gone since it was planned")
+                now = hashlib.sha256(change.target.read_bytes()).hexdigest()
+                if now != change.before_sha256:
+                    raise UndoError(f"{change.target.name} was changed since it was planned; "
+                                    "nothing was overwritten")  # fmt: skip
+                if change.operation == "trash":
+                    entry = journal.trash(trace_id, change.target)
+                else:
+                    data = change.content or b""
+                    entry = journal.overwrite(
+                        trace_id, change.target, lambda handle, d=data: handle.write(d)
+                    )
+        except (UndoError, OSError) as error:
+            skipped.append({**change.as_dict(), "reason": str(error)})
+            continue
+        applied.append({**change.as_dict(), "undo_id": entry.id})
+    return applied, skipped
+
+
 class ApplyAction:
     """``code.apply_agent_changes``: calling it plans; ``apply`` writes through the journal."""
 
@@ -658,7 +693,6 @@ class ApplyAction:
     def apply(self, plan: ApplyPlan, *, journal: Any, trace_id: str) -> dict[str, Any]:
         from vesper.core.code_acceptance import require_passed
         from vesper.memory import agentruns
-        from vesper.safety.undo import UndoError
 
         with agentruns.AgentStore(key=agentruns.store_key()) as runs:
             chosen = runs.get(plan.run_id)
@@ -668,33 +702,7 @@ class ApplyAction:
         if chosen.validation["bindings"] != plan.acceptance_bindings:
             raise PlanError("the acceptance contract changed after review; review a fresh plan")
 
-        applied, skipped = [], []
-        for change in plan.changes:
-            try:
-                if change.operation == "mkdir":
-                    entry = journal.make_dir(trace_id, change.target)
-                elif change.operation == "create":
-                    data = change.content or b""
-                    entry = journal.create_file(trace_id, change.target,
-                                                lambda handle, d=data: handle.write(d))  # fmt: skip
-                else:
-                    if not change.target.is_file():
-                        raise UndoError(f"{change.target} is gone since it was planned")
-                    now = hashlib.sha256(change.target.read_bytes()).hexdigest()
-                    if now != change.before_sha256:
-                        raise UndoError(f"{change.target.name} was changed since it was planned; "
-                                        "nothing was overwritten")  # fmt: skip
-                    if change.operation == "trash":
-                        entry = journal.trash(trace_id, change.target)
-                    else:
-                        data = change.content or b""
-                        entry = journal.overwrite(
-                            trace_id, change.target, lambda handle, d=data: handle.write(d)
-                        )
-            except (UndoError, OSError) as error:
-                skipped.append({**change.as_dict(), "reason": str(error)})
-                continue
-            applied.append({**change.as_dict(), "undo_id": entry.id})
+        applied, skipped = write_changes(plan.changes, journal, trace_id)
         if applied and not skipped:
             with agentruns.AgentStore(key=agentruns.store_key()) as runs:
                 runs.mark_applied(plan.run_id)

@@ -56,7 +56,8 @@ class ContainerSensors:
     expected_hash: str
     backend: Any = None
 
-    def _layout(self, code: Path, plant: Path, mutants: Sequence[tuple[str, str]]) -> None:
+    def _layout(self, code: Path, plant: Path, mutants: Sequence[tuple[str, str]],
+                hidden: bool = True) -> None:  # fmt: skip
         from vesper.factory import runner as runner_module
         from vesper.factory.validate import RUNNER_MODULE
 
@@ -64,13 +65,15 @@ class ContainerSensors:
             raise TamperedTests("the acceptance tests changed since they were approved")
         shutil.copyfile(Path(runner_module.__file__), code / f"{RUNNER_MODULE}.py")
         _copy_project(plant, code / "proposal")
-        (code / "proposal" / HIDDEN).write_text(self.hidden, encoding="utf-8")
+        if hidden:
+            (code / "proposal" / HIDDEN).write_text(self.hidden, encoding="utf-8")
         for number, (name, source) in enumerate(mutants):
             folder = code / "mutants" / f"m{number:02d}"
             _copy_project(code / "proposal", folder)
             (folder / name).write_text(source, encoding="utf-8")
 
-    def _run(self, plant: Path, mutants: Sequence[tuple[str, str]]) -> dict[str, Any]:
+    def _run(self, plant: Path, mutants: Sequence[tuple[str, str]],
+             commands: Sequence[str] = ()) -> dict[str, Any]:  # fmt: skip
         from vesper.factory.validate import RUNNER_MODULE
         from vesper.safety.sandbox import (
             CodeTrust,
@@ -83,13 +86,13 @@ class ContainerSensors:
         backend = self.backend if self.backend is not None else DockerBackend()
         with tempfile.TemporaryDirectory(prefix="vesper-build-") as scratch:
             code = Path(scratch)
-            self._layout(code, plant, mutants)
+            self._layout(code, plant, mutants, hidden=not commands)
             request = SandboxRequest(
                 entrypoint=f"{RUNNER_MODULE}:validate",
                 params={"proposal": "/code/proposal",
                         "mutants": [f"/code/mutants/m{n:02d}" for n in range(len(mutants))],
                         "cases": [], "test_timeout_s": TEST_TIMEOUT_S,
-                        "mutant_timeout_s": MUTANT_TIMEOUT_S},
+                        "mutant_timeout_s": MUTANT_TIMEOUT_S, "commands": list(commands)},
                 trust=CodeTrust.UNTRUSTED, code_dir=code,
                 limits=ResourceLimits(timeout_s=LIMIT_S),
             )  # fmt: skip
@@ -100,6 +103,12 @@ class ContainerSensors:
 
     def run(self, plant: Path) -> Sensed:
         return sensed_from(self._run(plant, ()))
+
+    def commands(self, plant: Path, commands: Sequence[str]) -> list[tuple[str, int]]:
+        """Each documented command's exit code, run on what is delivered (no hidden tests)."""
+        found = self._run(plant, (), commands).get("commands") or []
+        got = {row["command"]: int(row["exit"]) for row in found}
+        return [(command, got.get(command, 127)) for command in commands]
 
     def mutation(self, plant: Path, mutants: Sequence[tuple[str, str]]) -> tuple[int, int]:
         """(caught, tried) over these mutated files."""

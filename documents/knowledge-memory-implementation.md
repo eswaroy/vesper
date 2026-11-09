@@ -8,8 +8,8 @@ Treat every claim here as a lead: check it against git, the code and a fresh tes
 ## Where things stand
 
 - **Checkpoint 2026-11-09 (later):** `main` (`d69a894`) has P0-P9 and the README (#92-#101). P10 is
-  branch `kmlh-p10-build` in `../vesper-kmlh5` (junctions to `tools/`, `models/`, `.venv/`). The
-  owner asked for P10, P11 and P12 next, in order.
+  open as #102 (`kmlh-p10-build`); P11 is `kmlh-p11-documents`, stacked on it, in `../vesper-kmlh5`
+  (junctions to `tools/`, `models/`, `.venv/`). The owner asked for P10, P11 and P12, in order.
 - **D7 and D9 (decided 2026-11-09, delegated by the owner):** D7: each build has hard caps of 20
   agent runs, 2 hours and about $10 estimated, shown at the gate; nothing starts without the owner's
   typed yes, a yes is never remembered, and the caps may be set lower or higher for that build. D9:
@@ -361,9 +361,34 @@ boundary.
 
 Slices: `golden/build_bench/tasks.yaml` (fresh, five two-unit builds), `defects.yaml` (20 cases).
 
+## P11 evidence
+
+Synthetic, from stand-ins, and an upper bound. Built: `jobs/build/documents.py` (`README.md`,
+as-built `ARCHITECTURE.md` read from the code, decision records, `RESULTS.md` with an evidence id
+beside every number from `EVIDENCE.json`, `CHANGELOG.md`, `LIMITS.md`, `WALKTHROUGH.md` under 700
+words), all by rule; `build.apply`; `jobs/build/templates/` (library, AI agent, ML experiment,
+research report, as data, each listing what a plan must cover); `build.propose` and the disabled,
+NOTIFY_ONLY trigger `build.tests_failing`.
+
+| Measure (bench, stand-ins, AC) | Target | Measured |
+|---|---|---|
+| Named paths exist, listed commands run, numbers trace to evidence, W09's totals agree (every build that reached the owner) | 100% | 10 of 10 builds clean |
+| Deliberately wrong documents caught (a path gone, a number changed, an id that is not there, a claim with no evidence, a command that fails) | all | 6 of 6, and a wrong total caught by W09's check (unit test) |
+
+The commands ran here in a child process on the bench's fixtures; a real build runs them in the sealed
+container on what is delivered, with the hidden tests left out. That path was exercised with a
+stand-in for Docker only. Applying goes through the undo journal (tested: undo takes it back), never
+over a file that changed since the build began, never into vesper's repository; it never commits.
+`vesper build proposals` lists the inbox; a proposal starts nothing.
+
+**Not done.** "You can answer five questions from the walkthrough" is the owner's check on the first
+real build. The ML experiment template asks for what W11's runs need, but no build has been passed to
+W11. Humanizer lint is counted for the owner; P12 applies its rules.
+
 ## Next
 
-P11, then P12. **Full suite on P10:** 8,032 passed, 5 opt-in skips, 23 m 45 s, AC, one pytest alive.
+P12. **Full suite on P11:** 8,071 passed, 2 failed (a pinned trigger count and a golden list naming a capability no words reach; fixed, those files re-run 73 passed), 5 opt-in skips, 27 m 29 s, AC, one pytest alive. Golden v82: 939/978, 0 wrong, 0.0% false
+dispatch. **Full suite on P10:** 8,032 passed, 5 opt-in skips, 23 m 45 s, AC, one pytest alive.
 Golden v81: 933/972, 0 wrong, 0.0% false dispatch. Replay of the owner's 30 days: every decision
 identical to `main` (the only differing text is the list of held-back names, which now includes
 `build.*`; counts only). **Full suite on P7:** 7,884 passed, 5 opt-in skips, 21 m 05 s, AC, one pytest alive, the tree

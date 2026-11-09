@@ -1,0 +1,11 @@
+# An AI agent: a loop that calls a model and acts through tools.
+id: agent
+words: [agent, ai agent]
+instructions: >
+  An AI agent. The model must sit behind one small interface so tests use a scripted stand-in and
+  no test makes a real model call. Give the loop a hard limit on steps, and list every tool it can
+  use and what each may change.
+must_cover:
+  - {name: a limit on the agent's steps, any_of: [limit, at most, maximum, stops after, budget]}
+  - {name: the tools it may use, any_of: [tool, action, may call, allowed]}
+  - {name: a stand-in for the model in tests, any_of: [stand-in, scripted, fake, stub, mock, without a real model]}
