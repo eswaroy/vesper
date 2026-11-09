@@ -226,7 +226,8 @@ and 21 model passages):
 |---|---|---|
 | Protected spans kept | 18 of 18 | 100% |
 | Deliberate breaks caught | 8 of 8 | 100% |
-| Tells per 1,000 words on machine passages | 7.13 to 2.0, a 72% fall | 70% or more |
+| Tells per 1,000 words, rules and the local model | 7.13 to 2.0, a 72% fall | 70% or more |
+| The same, rules alone (`vesper eval --humanize`) | 7.13 to 2.57, a 64% fall | **70%: missed** |
 | False alarms on human abstracts | 0.44 per 1,000 words | under 1 |
 | Human abstracts changed by the rules | 3 of 26 | |
 | Local model edits on fresh | 2 applied, 4 refused by the checks | |
@@ -234,8 +235,8 @@ and 21 model passages):
 The fall is read by the same catalogue the rules fix, so it is an upper bound on writing quality. The
 catalogue was extended on the dev half. Only 42 of 52 machine passages exist: the free model failed
 on 10. On dev the local model's edits were all refused (7), mostly by the strict two-way meaning
-check, whose word-overlap rule cannot accept a good paraphrase. It stays strict: the rules carry the
-load, as the plan's risk section expected. **The blind A/B is the real measure and is the owner's.**
+check, whose word-overlap rule cannot accept a good paraphrase. It stays strict. The rules alone
+reach 64%; the two edits the local model got through on fresh are what reach 72%. **The blind A/B is the real measure and is the owner's.**
 
 **Not built:** refactor mode for Python (7), review by hunk on the page or of model edits (the
 terminal's `vesper humanize review` covers the rules' edits), the MiKTeX compile check, a hosted
