@@ -6,7 +6,14 @@ Not a chatbot, not an LLM wrapper, not a model router. Models are one of three e
 
 **Full plan:** `documents/personal-ai-layer-complete-plan.md`
 **Knowledge, memory, loops, humanizer (2026-11-08, the owner's program; P0-P12; running handover
-`documents/knowledge-memory-implementation.md`, read it first; the W roadmap is paused):** P0 on
+`documents/knowledge-memory-implementation.md`, read it first; the W roadmap is paused):**
+**Checkpoint 2026-11-09:** P0-P2 and part of P6 are merged (#92, #93); P3, P4, P5 are open PRs,
+meant to merge in that order. `core/knowledge_answer.py`: the library's passages are shown word for
+word and are the answer; a local model's sentence is shown only when it cites a passage that
+supports it by `evidence.supports`. Measured on the fresh slice: retrieval recall@5 96.9%, p95 40 ms
+AC; precision of shown sentences 83-90% by reading (target 95% **missed**); unanswerables explained
+12.5% (target 5% **missed**). Asked of the library only in so many words; `vesper knowledge implicit
+on` is the owner's. Never offer the library to a hosted rung. Earlier note: P0 on
 branch `kmlh-p0-instruments`: slices `self_knowledge`, `personal_memory`, `loop_bench` committed,
 spikes S7 and S10 done (`documents/knowledge-spikes.md`); the knowledge and humanize slices wait
 for the owner's approval of a download batch listed in the handover.

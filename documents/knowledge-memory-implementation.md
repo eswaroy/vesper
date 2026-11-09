@@ -153,12 +153,35 @@ skips, 13 m 39 s, on AC, the source and test hash the same before and after (`dd
 earlier run of the same branch found 4 real regressions (the dated recall failed with the test's
 fake searcher, which is not how the real `Conversations` is shaped, so it did **not** fail every
 past question as the commit message claimed; the golden set's list and the "what can you do"
-categories did not name `knowledge.*`; four golden entries copied a spec's words), all fixed. A test that depended on the machine's free
+categories did not name `knowledge.*`; four golden entries copied a spec's words), all fixed. A test
+that depended on the machine's free
 memory hid an empty-library crash, also fixed.
 
+**Full suite on the P5 tip `7ba1927` (P3, P4, P5 together):** 7,753 passed, 5 opt-in skips,
+15 m 22 s, AC, one pytest alive, the commit and an empty status the same before and after. An
+earlier run of the P4 tip (7,715 passed) overlapped with small pytest runs in another worktree,
+against the owner's rule, and is not cited as evidence.
+
 **How the stack landed:** PRs #89, #90 and #91 merged into their parent branches because they were
-never retargeted, so only P0 reached `main` that way. #92 lands the rest. Stacked PRs from here
-must be retargeted to `main` as their parent merges.
+never retargeted, so only P0 reached `main` that way. #92 and #93 landed the rest. From P3 on, every
+PR targets `main` directly and merges in phase order, so nothing needs retargeting.
+
+## P5 evidence
+
+Built: `core/knowledge_answer.py` (the `Library`, rule verification sentence by sentence, the
+extractive fallback), the words that ask the library, `vesper knowledge implicit` (off),
+`vesper knowledge gaps` (forget reaches them), never cached, traced. The measure, the hand-read
+sample and what it means are in `knowledge-spikes.md`. **Targets missed:** citation precision
+(83-90% by reading, 95% wanted) and unanswerables explained (12.5%, 5% wanted).
+**Not built:** SymPy computing (plan item 6), follow-ups over the same passages (8), opening a
+citation at its page (10), the hosted switch (11: left unbuilt, so nothing can leave), the catalogue
+case for library text (a request-path test covers a planted instruction instead), the template per
+question type (4), and the deep budget (3).
+
+## Next
+
+P6's rest (digests, hybrid automatic recall, open loops, real messages first, a fresh v3 slice,
+LongMemEval retrieval), then P7-P12. P7 needs D5 and D6, P10 needs D7 and D9: the owner's.
 
 ## What is needed from the owner
 
