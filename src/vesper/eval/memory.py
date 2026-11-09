@@ -7,6 +7,7 @@ from typing import Any
 import yaml
 
 SLICE = Path(__file__).parent / "golden" / "memory.yaml"
+FRESH = Path(__file__).parent / "golden" / "memory_v2.yaml"
 THRESHOLDS = (0.70, 0.75, 0.78, 0.80, 0.82, 0.85, 0.88)
 
 

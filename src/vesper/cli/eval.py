@@ -227,6 +227,11 @@ def register(subparsers: Any) -> None:
         help="score what vesper says it can do on stated machines (golden/self_knowledge.yaml)",
     )
     parser.add_argument(
+        "--digests",
+        action="store_true",
+        help="decisions and open loops found by rule (golden/digests_*.yaml), and stop",
+    )
+    parser.add_argument(
         "--knowledge",
         metavar="STORE",
         help="retrieval on the pinned mini-library held in STORE (an unencrypted scratch library)",
@@ -312,6 +317,14 @@ def _self_knowledge(args: argparse.Namespace) -> int:
     print("the measure:")
     print(self_knowledge.format_results(found))
     return 0 if not (found["false_can"] or found["bad_commands"]) else 1
+
+
+def _digests(args: argparse.Namespace) -> int:
+    from vesper.eval import digests
+
+    for name, path in (("dev", digests.DEV), ("fresh", digests.FRESH)):
+        print(name, digests.score(path))
+    return 0
 
 
 def _knowledge(args: argparse.Namespace) -> int:
@@ -1368,6 +1381,8 @@ def _run(args: argparse.Namespace) -> int:
         return _conversations(args)
     if getattr(args, "self_knowledge", False):
         return _self_knowledge(args)
+    if getattr(args, "digests", False):
+        return _digests(args)
     if getattr(args, "knowledge", None):
         return _knowledge(args)
     if getattr(args, "knowledge_ingest", False):

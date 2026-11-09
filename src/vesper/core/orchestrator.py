@@ -2138,6 +2138,9 @@ def run_request(
     elif route.route is Route.MODEL and asks_the_past and _asks_about_memory(text):
         status = "answered"  # what vesper keeps, said truthfully by a rule: no model
         recall_reply = _memory_reply(record, conversations)
+    elif route.route is Route.MODEL and asks_the_past and _asks_where_we_were(text):
+        status = "answered"  # the last conversation and what is open, by a rule: no model
+        recall_reply = _where_were_we(record, writer, store, entry_point)
     elif route.route is Route.MODEL and asks_the_past and _asks_about_this_session(text):
         status = "answered"  # this conversation's own earlier questions, by a rule: no model
         recall_reply = _session_recall(text, record, writer, store)
@@ -2929,6 +2932,52 @@ def _turn_time(store: TraceStore) -> Any:
     return ts_of
 
 
+def _asks_where_we_were(text: str) -> bool:
+    from vesper.memory.digests import asks_where_we_were
+
+    return asks_where_we_were(text)
+
+
+def _where_were_we(record: TraceRecord, writer: Any, store: TraceStore, entry_point: str) -> str:
+    """The last conversation and what is still open, from the trace rows alone."""
+    from vesper.memory import conversation_memory, digests
+
+    if writer is not None:
+        writer.flush()  # the turns just before this one may still be queued for writing
+    found = conversation_memory.read(
+        store._conn(),
+        entry_point,
+        time.time(),
+        exclude=record.id,  # noqa: SLF001 - a read
+    )
+    groups = 0 if found is None else len(found.earlier) + bool(found.current)
+    reply = (
+        digests.where_were_we(found)
+        if found is not None
+        else "This front door keeps no conversations, so there is nothing to pick up."
+    )
+    record.executed = "past.where_were_we"
+    record.decision_detail["past"] = {"conversations": groups, "rule": "where were we"}
+    record.decision_detail["route_reason"] = "where we left off: the trace rows, by a rule"
+    record.plan_json = {"past": {"conversations": groups}}  # never served by the cache
+    record.output_text = record.output_preview = reply
+    record.output_hash = hashlib.sha256(reply.encode("utf-8")).hexdigest()
+    return reply
+
+
+def _recalled_digest(store: TraceStore) -> Callable[[Any], str]:
+    """The second layer of a recalled message: one line on the conversation it came from."""
+    from vesper.memory import digests
+    from vesper.memory.corpus.conversations import trace_of
+
+    def line(hit: Any) -> str:
+        trace = trace_of(hit.source_path)
+        conn = store._conn()  # noqa: SLF001 - a read
+        return digests.second_layer(digests.around(conn, trace)) if trace else ""
+
+    return line
+
+
 def _session_recall(text: str, record: TraceRecord, writer: Any, store: TraceStore) -> str:
     """Answer "what was my first question?" from this session's own rows, by a rule."""
     from vesper.core.past import session_answer
@@ -2972,7 +3021,7 @@ def _recall_past(
             text, vector, conversations, providers=providers,
             runtime_for=lambda rungs: _model_runtime(answerer, gate, store, rungs),
             preamble=PERSONA, spoken=SPOKEN_ANSWER if _spoken(entry_point) else None,
-            ts_of=_turn_time(store),
+            ts_of=_turn_time(store), digest_of=_recalled_digest(store),
         )  # fmt: skip
     except Exception as error:  # noqa: BLE001 - said plainly, never a guess about the past
         record.decision_detail["past"] = {"error": type(error).__name__}
