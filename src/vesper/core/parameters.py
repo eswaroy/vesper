@@ -196,6 +196,11 @@ def named_in_request(
         from vesper.core.briefwords import asked as brief
 
         return brief(text) is not None
+    if source == "humanize_in_request":  # P8: a humanizer request, one capability each
+        from vesper.core.humanizewords import parse as humanize
+
+        found = humanize(courteous(text))
+        return found is not None and found[0] == spec.id and name in found[1]
     if source == "knowledge_in_request":  # P2: a library request, one capability each
         from vesper.core.knowledgewords import parse as knowledge
 
@@ -350,6 +355,13 @@ def _value_for(
         found = brief(courteous(text))
         value = found.params().get(name) if found else None
         return value, (f"{name}: {value!r}" if value not in (None, "", 0, False) else ""), ""
+
+    if source == "humanize_in_request":  # P8: read by core/humanizewords' rules
+        from vesper.core.humanizewords import parse as humanize
+
+        found = humanize(courteous(text))
+        value = found[1].get(name) if found else None
+        return value, (f"{name}: {value!r}" if value not in (None, "") else ""), ""
 
     if source == "knowledge_in_request":  # P2: read by core/knowledgewords' rules
         from vesper.core.knowledgewords import parse as knowledge
@@ -1673,6 +1685,10 @@ KNOWLEDGE_GATES = {
     "knowledge_remove_in_request": "knowledge.remove",
     "knowledge_search_in_request": "knowledge.search",
 }
+HUMANIZE_GATES = {
+    "humanize_lint_in_request": "humanize.lint",
+    "humanize_apply_in_request": "humanize.apply",
+}
 COMMITMENT_GATES = {
     "commitment_create_in_request": "commitments.create",
     "commitment_update_in_request": "commitments.update",
@@ -1707,6 +1723,10 @@ def found_by(source: str, text: str) -> bool:
         from vesper.core.learnwords import capability as learning
 
         return learning(courteous(text)) == LEARNING_GATES[source]
+    if source in HUMANIZE_GATES:  # P8: the grammar names this very capability
+        from vesper.core.humanizewords import capability as humanize
+
+        return humanize(courteous(text)) == HUMANIZE_GATES[source]
     if source in KNOWLEDGE_GATES:  # P2: the grammar names this very capability
         from vesper.core.knowledgewords import capability as knowledge
 
