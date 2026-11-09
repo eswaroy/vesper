@@ -8,8 +8,10 @@ Treat every claim here as a lead: check it against git, the code and a fresh tes
 ## Where things stand
 
 - **Checkpoint 2026-11-09 (later):** `main` (`d69a894`) has P0-P9 and the README (#92-#101). P10 is
-  open as #102 (`kmlh-p10-build`); P11 is `kmlh-p11-documents`, stacked on it, in `../vesper-kmlh5`
-  (junctions to `tools/`, `models/`, `.venv/`). The owner asked for P10, P11 and P12, in order.
+  open as #102 (`kmlh-p10-build`), P11 as #103 (`kmlh-p11-documents`, on P10), P12 is
+  `kmlh-p12-integration` (on P11), all in `../vesper-kmlh5` (junctions to `tools/`, `models/`,
+  `.venv/`). **The code of every phase of the plan is built.** What remains is the owner's: section
+  "What the program still needs from the owner", under P12 evidence.
 - **D7 and D9 (decided 2026-11-09, delegated by the owner):** D7: each build has hard caps of 20
   agent runs, 2 hours and about $10 estimated, shown at the gate; nothing starts without the owner's
   typed yes, a yes is never remembered, and the caps may be set lower or higher for that build. D9:
@@ -385,9 +387,59 @@ over a file that changed since the build began, never into vesper's repository; 
 real build. The ML experiment template asks for what W11's runs need, but no build has been passed to
 W11. Humanizer lint is counted for the owner; P12 applies its rules.
 
+## P12 evidence
+
+Synthetic, scratch stores, an upper bound. **The definition of done needs the owner**, and nothing
+here claims it.
+
+Built: a design cites the library **only when asked** ("start a build of X, citing my library"), found
+by word search on this machine after the design is drafted, and written beside the agent's copy as
+`REFERENCES.md`: tests prove it reaches no model, no prompt, no file in the copy and no handoff. The
+documenter runs the humanizer's rules over `README.md`, `LIMITS.md` and `WALKTHROUGH.md` (no model; the
+same verification runs afterwards). `learn.add_library` ("use my library for my X learning") brings
+passages in as local-only material: W16's rules make questions from them and the hosted explanation
+step never receives them. `research.digest` 1.1.0 proposes additions in the words that make them, and
+`vesper knowledge gaps` proposes what to add. `vesper knowledge questions [status|label|score]` is the
+real-question slice: drawn by seed, labelled only at the owner's terminal, ids and passage numbers with
+no words, scored in aggregate, guarded in conftest.
+
+| Measure | Result |
+|---|---|
+| Build bench again, documents now humanized (stand-ins, AC) | 0 of 35 false done, 0 overruns, 10 of 10 builds' documents clean, 6 of 6 wrong documents caught, 8 of 8 kills (run just before a one-line revert in the kernel's start time) |
+| Library text in any prompt, handoff or file in the copy | none (tested) |
+| `vesper eval --self-knowledge` ("what can you do", v1) | 187/200, 0 false "I can", 0 false "I can't", identical to `main` |
+| Golden v83 | 943/982, 0 wrong, 0.0% false dispatch |
+| Replay of the owner's 30 days | every decision identical to `main` (counts only) |
+
+Found by reviewing P10 before this ran: a queued job restarted after vesper died ended instead of
+going on mid-develop or mid-draft; and hours waiting for the owner's answer counted against the
+build's time budget, which would have ended it. Both fixed with tests (`resume`, the restart paths).
+
+**D11, the optional LoRA: not built.** `documents/fine-tuning-blockers.md` is not cleared (exact prompts
+are not stored, few ratings, provider terms), and no slice has shown a weakness a LoRA would fix: the
+missed targets (P5's precision, P6's temporal questions, P8's tells) are not yet measured on the
+owner's real questions. Decide after the real-question slice.
+
+**Not done, by P12's own text.** The explanation step does not read library passages, by the rule that
+the library never goes to a hosted rung; "what does my library say about X" shows them word for word.
+W16's practice uses them only where a passage defines a term.
+
+### What the program still needs from the owner
+
+1. Merge #102, #103 and the P12 PR, in that order.
+2. Start Docker Desktop and run `vesper factory setup`; a real build's tests need the sealed container.
+3. Say yes and set a budget for one real build (plan, design, then the yes that spends). Only that can
+   measure hidden-test success against single-shot, and cost per success.
+4. `vesper memory learn` and `vesper memory review` (P7), and `vesper knowledge implicit on` if wanted.
+5. After real use: `vesper knowledge questions label`, then `... score`.
+6. A blind A/B of the humanizer against your own writing.
+7. Read the first walkthrough and say what it missed.
+8. Open Interpreter needs your yes to install, if you want the free-model worker in the container.
+
 ## Next
 
-P12. **Full suite on P11:** 8,071 passed, 2 failed (a pinned trigger count and a golden list naming a capability no words reach; fixed, those files re-run 73 passed), 5 opt-in skips, 27 m 29 s, AC, one pytest alive. Golden v82: 939/978, 0 wrong, 0.0% false
+The owner's list above, then what to resume from the W roadmap. **Full suite on P12:** 8,100 passed, 5 opt-in skips, 0 failed, 20 m 45 s, AC, one
+pytest alive. Golden v83: 943/982, 0 wrong, 0.0% false dispatch. **Full suite on P11:** 8,071 passed, 2 failed (a pinned trigger count and a golden list naming a capability no words reach; fixed, those files re-run 73 passed), 5 opt-in skips, 27 m 29 s, AC, one pytest alive. Golden v82: 939/978, 0 wrong, 0.0% false
 dispatch. **Full suite on P10:** 8,032 passed, 5 opt-in skips, 23 m 45 s, AC, one pytest alive.
 Golden v81: 933/972, 0 wrong, 0.0% false dispatch. Replay of the owner's 30 days: every decision
 identical to `main` (the only differing text is the list of held-back names, which now includes
