@@ -75,6 +75,11 @@ _DROP_ARG = re.compile(r"\\(?:title|author|date|thanks|label|bibliography|biblio
                        r"|maketitle|tableofcontents|index"
                        r"|vspace|hspace|footnotemark|noindent|centering|clearpage|newpage)\*?"
                        r"(?:\{[^{}]*\})?")  # fmt: skip
+_LAYOUT = re.compile(
+    r"\\(?:begingroup|endgroup|renewcommand|setlength|setcounter|small|footnotesize|normalsize"
+    r"|hline|toprule|midrule|bottomrule|smallskip|medskip|bigskip)\b\*?(?:\{[^{}]*\})*(?:\[[^\]]*\])?"
+    r"(?:\{[^{}]*\})*"
+)
 _CITE = re.compile(r"~?\\(?:cite|citep|citet|citealp|parencite|autocite|ref|eqref|cref|Cref"
                    r"|autoref)"
                    r"\*?(?:\[[^\]]*\])*\{[^{}]*\}")  # fmt: skip
@@ -108,7 +113,7 @@ def expand_inputs(main: str, files: dict[str, str]) -> str:
 
 
 def _clean_tex(text: str) -> str:
-    text = _CITE.sub("", _DROP_ARG.sub("", text))
+    text = _LAYOUT.sub("", _CITE.sub("", _DROP_ARG.sub("", text)))
     for _ in range(3):
         text = _STYLE.sub(r"\1", text)
     return re.sub(r"[ \t]+", " ", text).strip()
@@ -411,6 +416,31 @@ def parse_cnxml(text: str) -> Parsed:
 _PAIRS = {"proof": "theorem", "solution": "exercise"}
 
 
+_OPENING = (
+    (re.compile(r"^(?:definition|def\.)\b", re.I), "definition"),
+    (re.compile(r"^(?:theorem|lemma|proposition|corollary)\b", re.I), "theorem"),
+    (re.compile(r"^proof\b[.:]?", re.I), "proof"),
+    (re.compile(r"^example\b", re.I), "example"),
+    (re.compile(r"^exercise\b", re.I), "exercise"),
+    (re.compile(r"^solution\b[.:]?", re.I), "solution"),
+)
+_DEFINES = re.compile(
+    r"\b(?:is|are)\s+(?:defined\s+as|called|known\s+as|referred\s+to\s+as)\b|\bwe\s+define\b"
+    r"|\brefers\s+to\b",
+    re.IGNORECASE,
+)
+
+
+def _typed(block: Block) -> str:
+    """A block's kind: its environment's, else what its opening words or a defining verb say."""
+    if block.kind != "prose":
+        return block.kind
+    for pattern, kind in _OPENING:
+        if pattern.match(block.text):
+            return kind
+    return "definition" if _DEFINES.search(block.text[:400]) else "prose"
+
+
 def _tokens(text: str) -> int:
     return int(len(text.split()) * 1.3)
 
@@ -435,6 +465,7 @@ def chunk_blocks(
     run: list[Block] = []
     size = 0
     for block in blocks:
+        block.kind = _typed(block)
         kind = "prose" if block.kind == "equation" else block.kind
         current = "prose" if not run else ("prose" if run[0].kind == "equation" else run[0].kind)
         same = run and run[0].where == block.where and (kind == current or block.kind == "equation")
