@@ -36,3 +36,25 @@ def knowledge_source_held(
         if status == "quarantined" and not source.reason:
             return CheckResult.failed(f"source {number} is held back with no reason")
     return CheckResult.ok(f"source {number}: {status}")
+
+
+@check("knowledge_passages_are_the_librarys")
+def knowledge_passages_are_the_librarys(
+    result: Mapping[str, Any], params: Mapping[str, Any], context: CheckContext
+) -> CheckResult:
+    """Every passage shown is that passage in the store, word for word, from a ready source."""
+    chunks, shown = list(result.get("chunks", ())), list(result.get("results", ()))
+    if len(chunks) != len(shown):
+        return CheckResult.failed(f"{len(shown)} passages shown for {len(chunks)} ids")
+    with _open() as store:
+        for number, item in zip(chunks, shown, strict=True):
+            row = store.conn.execute(
+                "SELECT c.text, s.status FROM kb_chunks c JOIN kb_sources s ON s.id = c.source_id "
+                "WHERE c.chunk_no = ?",
+                (int(number),),
+            ).fetchone()
+            if row is None or row["status"] != "ready":
+                return CheckResult.failed(f"passage {number} is not in a ready source")
+            if row["text"] != item.get("detail"):
+                return CheckResult.failed(f"passage {number} differs from the library")
+    return CheckResult.ok(f"{len(chunks)} passages read back")

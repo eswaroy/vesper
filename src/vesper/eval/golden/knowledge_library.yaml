@@ -1,6 +1,6 @@
 # The pinned mini-library the knowledge slices are asked of. Open-licensed only; the files stay on
 # this laptop in data/eval/knowledge/mini/ (gitignored) and are never redistributed. Licences were
-# read at the source on 2026-11-08 (documents/third-party-intake.md). Patterns are relative to that
+# read at the source on 2026-11-08 (papers re-read on 2026-11-09) (documents/third-party-intake.md). Patterns are relative to that
 # folder. Papers are listed by id once fetched, each with arXiv's own licence field.
 version: 1
 books:
@@ -24,4 +24,216 @@ books:
     licence: CC BY 4.0
     licence_class: open
     files: ["books/foundations-of-llms.tex"]
-papers: []
+papers:
+- id: '2005.12872'
+  title: End-to-End Object Detection with Transformers
+  licence: CC0 1.0
+  licence_class: open
+- id: '2010.14810'
+  title: Cycle-Contrast for Self-Supervised Video Representation Learning
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2103.14030'
+  title: 'Swin Transformer: Hierarchical Vision Transformer using Shifted Windows'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2103.15808'
+  title: 'CvT: Introducing Convolutions to Vision Transformers'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2104.01778'
+  title: 'AST: Audio Spectrogram Transformer'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2202.03278'
+  title: Crafting Better Contrastive Views for Siamese Representation Learning
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2203.02664'
+  title: 'Learning Affinity from Attention: End-to-End Weakly-Supervised Semantic Segmentation with
+    Transformers'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2206.08743'
+  title: Learning Fair Representation via Distributional Contrastive Disentanglement
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2303.17189'
+  title: 'LayoutDiffusion: Controllable Diffusion Model for Layout-to-image Generation'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2304.07506'
+  title: Hierarchical and Contrastive Representation Learning for Knowledge-aware Recommendation
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2305.17126'
+  title: Large Language Models as Tool Makers
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2306.05301'
+  title: 'ToolAlpaca: Generalized Tool Learning for Language Models with 3000 Simulated Cases'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2307.11833'
+  title: 'PINNsFormer: A Transformer-Based Framework For Physics-Informed Neural Networks'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2308.11432'
+  title: A Survey on Large Language Model based Autonomous Agents
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2309.05922'
+  title: A Survey of Hallucination in Large Foundation Models
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2309.07870'
+  title: 'Agents: An Open-source Framework for Autonomous Language Agents'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2309.08760'
+  title: 'Biased Attention: Do Vision Transformers Amplify Gender Bias More than Convolutional Neural
+    Networks?'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2309.10895'
+  title: Large Language Models as Agents in the Clinic
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2310.06500'
+  title: 'MetaAgents: Large Language Model Based Agents for Decision-Making on Teaming'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2310.06918'
+  title: Improving Contrastive Learning of Sentence Embeddings with Focal-InfoNCE
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2401.01855'
+  title: Transformer Neural Autoregressive Flows
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2401.05827'
+  title: Hallucination Benchmark in Medical Visual Question Answering
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2401.07324'
+  title: 'Small LLMs Are Weak Tool Learners: A Multi-LLM Agent'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2401.11391'
+  title: Interactive AI with Retrieval-Augmented Generation for Next Generation Networking
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2401.15635'
+  title: 'RecDCL: Dual Contrastive Learning for Recommendation'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2402.14744'
+  title: 'Large Language Models as Urban Residents: An LLM Agent Framework for Personal Mobility Generation'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2402.15721'
+  title: 'Hal-Eval: A Universal and Fine-grained Hallucination Evaluation Framework for Large Vision
+    Language Models'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2403.10067'
+  title: Hybrid Convolutional and Attention Network for Hyperspectral Image Denoising
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2403.15852'
+  title: 'SOEN-101: Code Generation by Emulating Software Process Models Using Large Language Model
+    Agents'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2404.13781'
+  title: Evaluating Retrieval Quality in Retrieval-Augmented Generation
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2405.16506'
+  title: 'GRAG: Graph Retrieval-Augmented Generation'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2405.20441'
+  title: 'SECURE: Benchmarking Large Language Models for Cybersecurity'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2406.15627'
+  title: Benchmarking Uncertainty Quantification Methods for Large Language Models with LM-Polygraph
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2407.01219'
+  title: Searching for Best Practices in Retrieval-Augmented Generation
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2407.01603'
+  title: A Review of Large Language Models and Autonomous Agents in Chemistry
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2407.06192'
+  title: Multi-Object Hallucination in Vision-Language Models
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2407.11005'
+  title: 'RAGBench: Explainable Benchmark for Retrieval-Augmented Generation Systems'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2407.15425'
+  title: Empirical Capacity Model for Self-Attention Neural Networks
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2407.18645'
+  title: Contrastive Learning of Asset Embeddings from Financial Time Series
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2408.10343'
+  title: 'LegalBench-RAG: A Benchmark for Retrieval-Augmented Generation in the Legal Domain'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2410.00312'
+  title: Contrastive Representation Learning for Predicting Solar Flares from Extremely Imbalanced Multivariate
+    Time Series Data
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2410.02401'
+  title: 'SynCo: Synthetic Hard Negatives for Contrastive Visual Representation Learning'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2410.22257'
+  title: 'FactBench: A Dynamic Benchmark for In-the-Wild Language Model Factuality Evaluation'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2411.14258'
+  title: 'Knowledge Graphs, Large Language Models, and Hallucinations: An NLP Perspective'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2412.15246'
+  title: Accelerating Retrieval-Augmented Generation
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2412.20790'
+  title: 'Frequency-Masked Embedding Inference: A Non-Contrastive Approach for Time Series Representation
+    Learning'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2501.02189'
+  title: 'A Survey of State of the Art Large Vision Language Models: Alignment, Benchmark, Evaluations
+    and Challenges'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2501.12975'
+  title: 'OnionEval: An Unified Evaluation of Fact-conflicting Hallucination for Small-Large Language
+    Models'
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2501.13958'
+  title: A Survey of Graph Retrieval-Augmented Generation for Customized Large Language Models
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2501.14342'
+  title: Chain-of-Retrieval Augmented Generation
+  licence: CC BY 4.0
+  licence_class: open
+- id: '2502.06864'
+  title: Knowledge Graph-Guided Retrieval Augmented Generation
+  licence: CC BY 4.0
+  licence_class: open
