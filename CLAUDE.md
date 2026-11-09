@@ -8,7 +8,7 @@ Not a chatbot, not an LLM wrapper, not a model router. Models are one of three e
 **Knowledge, memory, loops, humanizer (2026-11-08, the owner's program; P0-P12; running handover
 `documents/knowledge-memory-implementation.md`, read it first; the W roadmap is paused):**
 **Checkpoint 2026-11-09:** P0-P6 are merged (#92-#98); P8 (`core/humanize/`, a voice and clarity
-editor, facts locked, never aimed at detectors) is on `kmlh-p8-humanizer` and P9 on
+editor, facts locked, never aimed at detectors) is on `kmlh-p8-humanizer`; P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) on
 `kmlh-p9-kernel`; D5 and D6 are yes. `memory/digests.py` computes digests and open loops from the trace rows (no store;
 "where were we?" by rule; word search in automatic recall measured and not shipped).
 `core/knowledge_answer.py`: the library's passages are shown word for

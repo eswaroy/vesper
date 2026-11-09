@@ -243,9 +243,41 @@ terminal's `vesper humanize review` covers the rules' edits), the MiKTeX compile
 route, and a tool for the blind A/B. The voice profile keeps numbers and common words and no example
 sentences, so nothing private sits beside the encrypted stores in plaintext.
 
+## P9 evidence
+
+Built: `jobs/build/kernel.py` (the DEVELOP and VALIDATE loop, every stop condition, the ratchet, the
+strategy ladder, durable stages), `memory/builds.py` (the flight recorder), `vesper build [show N]`,
+`vesper eval --loop-bench`, `golden/loop_bench/tasks_v2.yaml`. No real agent ran and nothing was spent.
+
+`vesper eval --loop-bench`, measured on the six new tasks of v2 (v1 is spent: it found two bugs):
+
+| | Result | Target |
+|---|---|---|
+| Good, lazy, cheating, stuck, oscillating and over-budget makers ending as expected | 36 of 36 | 100% |
+| False "done" | 0 | |
+| A kill at each of 8 checkpoints, two makers, resumed correctly | 16 of 16 | every state |
+| Runs paid for twice | 0 | 0 |
+
+Switching parts off: without the tamper check a cheating maker is misread as stalled, without the
+stall check a stuck maker runs until the ladder asks, without the oscillation check an alternating
+maker is misread as stalled. A maker that ignores its per-run allowance is stopped straight after the
+run that overspent, and no further run starts; the real guard against an overspend is the agent's own
+limit, which P10 passes on.
+
+Found by the bench and fixed: a kill right after a verdict skipped the stop check and paid again (the
+verdict and its effects are now one transaction); alternating trees with one signature were called
+stalled.
+
+**Not built here (P10's):** PLAN, DESIGN, DOCUMENT and APPLY, the Docker sensors, lint, scan and
+mutation sensors, a real maker, and forget and purge for the build store (no front door starts a real
+build yet). The bench's sensors run the committed fixtures with pytest in a child process.
+
 ## Next
 
-P9, then P7, then P10-P12. P10 needs D7 and D9: the owner's. **Full suite on P6's tested tree:** 7,783 passed, 5 opt-in skips,
+P7, then P10-P12. P10 needs D7 and D9: the owner's. **Full suite on the P9 tip `c8966bb`, which holds
+P8 and P9:** 7,845 passed, 5 opt-in skips, 13 m 30 s, one pytest alive, the tree unchanged before and
+after. Golden v79: 912/951, 0 wrong, 0.0% false dispatch. Replay of the owner's 30 days: identical to
+`main` (counts only). **Full suite on P6's tested tree:** 7,783 passed, 5 opt-in skips,
 12 m 57 s, one pytest alive; the only change after it was one docstring. Golden v78: 905/944, 0
 wrong, 0.0% false dispatch. Replay of the owner's 30 days: identical to `main` (counts only).
 
