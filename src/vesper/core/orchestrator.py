@@ -1848,7 +1848,10 @@ def run_request(
                 raise ValueError(f"{spec.id} is an ACTION: it runs only with the undo journal")
             # Stage 10: the ACTION's read-only plan, the exact changes the gate will show.
             stage = time.perf_counter()
-            action_plan = executor.plan_action(spec, extraction.params)
+            action_plan = executor.plan_action(
+                spec, extraction.params,
+                models=None if dry_run else _model_runtime(answerer, egress_gate, store),
+            )  # fmt: skip
             record.add_stage_latency("10_plan", (time.perf_counter() - stage) * 1000)
             describe = getattr(action_plan.plan, "as_trace_detail", None)
             if action_plan.planned and callable(describe):

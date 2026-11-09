@@ -1,0 +1,927 @@
+version: 1
+note: arXiv abstracts submitted 2015-2020; arXiv's metadata is CC0 1.0 (API terms, read 2026-11-08).
+passages:
+- field: cs.LG
+  title: 'xERTE: Explainable Reasoning on Temporal Knowledge Graphs for Forecasting Future Links'
+  text: Modeling time-evolving knowledge graphs (KGs) has recently gained increasing interest. Here,
+    graph representation learning has become the dominant paradigm for link prediction on temporal KGs.
+    However, the embedding-based approaches largely operate in a black-box fashion, lacking the ability
+    to interpret their predictions. This paper provides a link forecasting framework that reasons over
+    query-relevant subgraphs of temporal KGs and jointly models the structural dependencies and the
+    temporal dynamics. Especially, we propose a temporal relational attention mechanism and a novel
+    reverse representation update scheme to guide the extraction of an enclosing subgraph around the
+    query. The subgraph is expanded by an iterative sampling of temporal neighbors and by attention
+    propagation. Our approach provides human-understandable evidence explaining the forecast. We evaluate
+    our model on four benchmark temporal knowledge graphs for the link forecasting task. While being
+    more explainable, our model obtains a relative improvement of up to 20% on Hits@1 compared to the
+    previous best KG forecasting method. We also conduct a survey with 53 respondents, and the results
+    show that the evidence extracted by the model for link forecasting is aligned with human understanding.
+  source: 2012.15537v5
+  id: h01
+  split: dev
+- field: cs.LG
+  title: Automatic Historical Feature Generation through Tree-based Method in Ads Prediction
+  text: Historical features are important in ads click-through rate (CTR) prediction, because they account
+    for past engagements between users and ads. In this paper, we study how to efficiently construct
+    historical features through counting features. The key challenge of such problem lies in how to
+    automatically identify counting keys. We propose a tree-based method for counting key selection.
+    The intuition is that a decision tree naturally provides various combinations of features, which
+    could be used as counting key candidate. In order to select personalized counting features, we train
+    one decision tree model per user, and the counting keys are selected across different users with
+    a frequency-based importance measure. To validate the effectiveness of proposed solution, we conduct
+    large scale experiments on Twitter video advertising data. In both online learning and offline training
+    settings, the automatically identified counting features outperform the manually curated counting
+    features.
+  source: 2012.15522v1
+  id: h02
+  split: fresh
+- field: cs.LG
+  title: Towards Zero-Shot Knowledge Distillation for Natural Language Processing
+  text: Knowledge Distillation (KD) is a common knowledge transfer algorithm used for model compression
+    across a variety of deep learning based natural language processing (NLP) solutions. In its regular
+    manifestations, KD requires access to the teacher's training data for knowledge transfer to the
+    student network. However, privacy concerns, data regulations and proprietary reasons may prevent
+    access to such data. We present, to the best of our knowledge, the first work on Zero-Shot Knowledge
+    Distillation for NLP, where the student learns from the much larger teacher without any task specific
+    data. Our solution combines out of domain data and adversarial training to learn the teacher's output
+    distribution. We investigate six tasks from the GLUE benchmark and demonstrate that we can achieve
+    between 75% and 92% of the teacher's classification score (accuracy or F1) while compressing the
+    model 30 times.
+  source: 2012.15495v1
+  id: h03
+  split: dev
+- field: cs.LG
+  title: 'Super-k: A Piecewise Linear Classifier Based on Voronoi Tessellations'
+  text: Voronoi tessellations are used to partition the Euclidean space into polyhedral regions, which
+    are called Voronoi cells. Labeling the Voronoi cells with the class information, we can map any
+    classification problem into a Voronoi tessellation. In this way, the classification problem changes
+    into a query of just finding the enclosing Voronoi cell. In order to accomplish this task, we have
+    developed a new algorithm which generates a labeled Voronoi tessellation that partitions the training
+    data into polyhedral regions and obtains interclass boundaries as an indirect result. It is called
+    Supervised k-Voxels or in short Super-k. We are introducing Super-k as a foundational new algorithm
+    and opening the possibility of a new family of algorithms. In this paper, it is shown via comparisons
+    on certain datasets that the Super-k algorithm has the potential of providing comparable performance
+    of the well-known SVM family of algorithms with less complexity.
+  source: 2012.15492v3
+  id: h04
+  split: fresh
+- field: cs.LG
+  title: Bayesian Federated Learning over Wireless Networks
+  text: Federated learning is a privacy-preserving and distributed training method using heterogeneous
+    data sets stored at local devices. Federated learning over wireless networks requires aggregating
+    locally computed gradients at a server where the mobile devices send statistically distinct gradient
+    information over heterogenous communication links. This paper proposes a Bayesian federated learning
+    (BFL) algorithm to aggregate the heterogeneous quantized gradient information optimally in the sense
+    of minimizing the mean-squared error (MSE). The idea of BFL is to aggregate the one-bit quantized
+    local gradients at the server by jointly exploiting i) the prior distributions of the local gradients,
+    ii) the gradient quantizer function, and iii) channel distributions. Implementing BFL requires high
+    communication and computational costs as the number of mobile devices increases. To address this
+    challenge, we also present an efficient modified BFL algorithm called scalable-BFL (SBFL). In SBFL,
+    we assume a simplified distribution on the local gradient. Each mobile device sends its one-bit
+    quantized local gradient together with two scalar parameters representing this distribution. The
+    server then aggregates the noisy and faded quantized gradients to minimize the MSE. We provide a
+    convergence analysis of SBFL for a class of non-convex loss functions. Our analysis elucidates how
+    the parameters of communication channels and the gradient priors affect convergence. From simulations,
+    we demonstrate that SBFL considerably outperforms the conventional sign stochastic gradient descent
+    algorithm when training and testing neural networks using MNIST data sets over heterogeneous wireless
+    networks.
+  source: 2012.15486v1
+  id: h05
+  split: dev
+- field: cs.LG
+  title: Seeing is Knowing! Fact-based Visual Question Answering using Knowledge Graph Embeddings
+  text: 'Fact-based Visual Question Answering (FVQA), a challenging variant of VQA, requires a QA-system
+    to include facts from a diverse knowledge graph (KG) in its reasoning process to produce an answer.
+    Large KGs, especially common-sense KGs, are known to be incomplete, i.e., not all non-existent facts
+    are always incorrect. Therefore, being able to reason over incomplete KGs for QA is a critical requirement
+    in real-world applications that has not been addressed extensively in the literature. We develop
+    a novel QA architecture that allows us to reason over incomplete KGs, something current FVQA state-of-the-art
+    (SOTA) approaches lack due to their critical reliance on fact retrieval. We use KG Embeddings, a
+    technique widely used for KG completion, for the downstream task of FVQA. We also employ a new image
+    representation technique we call ''Image-as-Knowledge'' to enable this capability, alongside a simple
+    one-step CoAttention mechanism to attend to text and image during QA. Our FVQA architecture is faster
+    during inference time, being O(m), as opposed to existing FVQA SOTA methods which are O(N log N),
+    where m = number of vertices, N = number of edges = O(m^2). KG embeddings are shown to hold complementary
+    information to word embeddings: a combination of both metrics permits performance comparable to
+    SOTA methods in the standard answer retrieval task, and significantly better (26% absolute) in the
+    proposed missing-edge reasoning task.'
+  source: 2012.15484v2
+  id: h06
+  split: fresh
+- field: stat.ML
+  title: Meta Learning Backpropagation And Improving It
+  text: Many concepts have been proposed for meta learning with neural networks (NNs), e.g., NNs that
+    learn to reprogram fast weights, Hebbian plasticity, learned learning rules, and meta recurrent
+    NNs. Our Variable Shared Meta Learning (VSML) unifies the above and demonstrates that simple weight-sharing
+    and sparsity in an NN is sufficient to express powerful learning algorithms (LAs) in a reusable
+    fashion. A simple implementation of VSML where the weights of a neural network are replaced by tiny
+    LSTMs allows for implementing the backpropagation LA solely by running in forward-mode. It can even
+    meta learn new LAs that differ from online backpropagation and generalize to datasets outside of
+    the meta training distribution without explicit gradient calculation. Introspection reveals that
+    our meta learned LAs learn through fast association in a way that is qualitatively different from
+    gradient descent.
+  source: 2012.14905v4
+  id: h07
+  split: dev
+- field: stat.ML
+  title: Growing Deep Forests Efficiently with Soft Routing and Learned Connectivity
+  text: 'Despite the latest prevailing success of deep neural networks (DNNs), several concerns have
+    been raised against their usage, including the lack of intepretability the gap between DNNs and
+    other well-established machine learning models, and the growingly expensive computational costs.
+    A number of recent works [1], [2], [3] explored the alternative to sequentially stacking decision
+    tree/random forest building blocks in a purely feed-forward way, with no need of back propagation.
+    Since decision trees enjoy inherent reasoning transparency, such deep forest models can also facilitate
+    the understanding of the internaldecision making process. This paper further extends the deep forest
+    idea in several important aspects. Firstly, we employ a probabilistic tree whose nodes make probabilistic
+    routing decisions, a.k.a., soft routing, rather than hard binary decisions.Besides enhancing the
+    flexibility, it also enables non-greedy optimization for each tree. Second, we propose an innovative
+    topology learning strategy: every node in the ree now maintains a new learnable hyperparameter indicating
+    the probability that it will be a leaf node. In that way, the tree will jointly optimize both its
+    parameters and the tree topology during training. Experiments on the MNIST dataset demonstrate that
+    our empowered deep forests can achieve better or comparable performance than [1],[3] , with dramatically
+    reduced model complexity. For example,our model with only 1 layer of 15 trees can perform comparably
+    with the model in [3] with 2 layers of 2000 trees each.'
+  source: 2012.14878v1
+  id: h08
+  split: fresh
+- field: stat.ML
+  title: Twin Neural Network Regression
+  text: We introduce twin neural network (TNN) regression. This method predicts differences between
+    the target values of two different data points rather than the targets themselves. The solution
+    of a traditional regression problem is then obtained by averaging over an ensemble of all predicted
+    differences between the targets of an unseen data point and all training data points. Whereas ensembles
+    are normally costly to produce, TNN regression intrinsically creates an ensemble of predictions
+    of twice the size of the training set while only training a single neural network. Since ensembles
+    have been shown to be more accurate than single models this property naturally transfers to TNN
+    regression. We show that TNNs are able to compete or yield more accurate predictions for different
+    data sets, compared to other state-of-the-art methods. Furthermore, TNN regression is constrained
+    by self-consistency conditions. We find that the violation of these conditions provides an estimate
+    for the prediction uncertainty.
+  source: 2012.14873v1
+  id: h09
+  split: dev
+- field: stat.ML
+  title: Minimum Excess Risk in Bayesian Learning
+  text: 'We analyze the best achievable performance of Bayesian learning under generative models by
+    defining and upper-bounding the minimum excess risk (MER): the gap between the minimum expected
+    loss attainable by learning from data and the minimum expected loss that could be achieved if the
+    model realization were known. The definition of MER provides a principled way to define different
+    notions of uncertainties in Bayesian learning, including the aleatoric uncertainty and the minimum
+    epistemic uncertainty. Two methods for deriving upper bounds for the MER are presented. The first
+    method, generally suitable for Bayesian learning with a parametric generative model, upper-bounds
+    the MER by the conditional mutual information between the model parameters and the quantity being
+    predicted given the observed data. It allows us to quantify the rate at which the MER decays to
+    zero as more data becomes available. Under realizable models, this method also relates the MER to
+    the richness of the generative function class, notably the VC dimension in binary classification.
+    The second method, particularly suitable for Bayesian learning with a parametric predictive model,
+    relates the MER to the minimum estimation error of the model parameters from data. It explicitly
+    shows how the uncertainty in model parameter estimation translates to the MER and to the final prediction
+    uncertainty. We also extend the definition and analysis of MER to the setting with multiple model
+    families and the setting with nonparametric models. Along the discussions we draw some comparisons
+    between the MER in Bayesian learning and the excess risk in frequentist learning.'
+  source: 2012.14868v2
+  id: h10
+  split: fresh
+- field: stat.ML
+  title: Inference for Low-rank Tensors -- No Need to Debias
+  text: In this paper, we consider the statistical inference for several low-rank tensor models. Specifically,
+    in the Tucker low-rank tensor PCA or regression model, provided with any estimates achieving some
+    attainable error rate, we develop the data-driven confidence regions for the singular subspace of
+    the parameter tensor based on the asymptotic distribution of an updated estimate by two-iteration
+    alternating minimization. The asymptotic distributions are established under some essential conditions
+    on the signal-to-noise ratio (in PCA model) or sample size (in regression model). If the parameter
+    tensor is further orthogonally decomposable, we develop the methods and non-asymptotic theory for
+    inference on each individual singular vector. For the rank-one tensor PCA model, we establish the
+    asymptotic distribution for general linear forms of principal components and confidence interval
+    for each entry of the parameter tensor. Finally, numerical simulations are presented to corroborate
+    our theoretical discoveries. In all these models, we observe that different from many matrix/vector
+    settings in existing work, debiasing is not required to establish the asymptotic distribution of
+    estimates or to make statistical inference on low-rank tensors. In fact, due to the widely observed
+    statistical-computational-gap for low-rank tensor estimation, one usually requires stronger conditions
+    than the statistical (or information-theoretic) limit to ensure the computationally feasible estimation
+    is achievable. Surprisingly, such conditions ``incidentally" render a feasible low-rank tensor inference
+    without debiasing.
+  source: 2012.14844v2
+  id: h11
+  split: dev
+- field: stat.ML
+  title: Data driven Dirichlet sampling on manifolds
+  text: This article presents a novel method to sampling on manifolds based on the Dirichlet distribution.
+    The proposed strategy allows to completely respect the underlying manifold around which data is
+    observed, and to do massive samplings with low computational effort. This can be very helpful, for
+    instance, in neural networks training process, as well as in uncertainty analysis and stochastic
+    optimization. Due to its simplicity and efficiency, we believe that the new method has great potential.
+    Three manifolds (two dimensional ring, Mobius strip and spider geometry) are considered to test
+    the proposed methodology, and then it is employed to an engineering application, related to gas
+    seal coefficients.
+  source: 2101.00947v1
+  id: h12
+  split: fresh
+- field: cs.CL
+  title: 'HopRetriever: Retrieve Hops over Wikipedia to Answer Complex Questions'
+  text: Collecting supporting evidence from large corpora of text (e.g., Wikipedia) is of great challenge
+    for open-domain Question Answering (QA). Especially, for multi-hop open-domain QA, scattered evidence
+    pieces are required to be gathered together to support the answer extraction. In this paper, we
+    propose a new retrieval target, hop, to collect the hidden reasoning evidence from Wikipedia for
+    complex question answering. Specifically, the hop in this paper is defined as the combination of
+    a hyperlink and the corresponding outbound link document. The hyperlink is encoded as the mention
+    embedding which models the structured knowledge of how the outbound link entity is mentioned in
+    the textual context, and the corresponding outbound link document is encoded as the document embedding
+    representing the unstructured knowledge within it. Accordingly, we build HopRetriever which retrieves
+    hops over Wikipedia to answer complex questions. Experiments on the HotpotQA dataset demonstrate
+    that HopRetriever outperforms previously published evidence retrieval methods by large margins.
+    Moreover, our approach also yields quantifiable interpretations of the evidence collection process.
+  source: 2012.15534v1
+  id: h13
+  split: dev
+- field: cs.CL
+  title: 'BANG: Bridging Autoregressive and Non-autoregressive Generation with Large Scale Pretraining'
+  text: In this paper, we propose BANG, a new pretraining model to Bridge the gap between Autoregressive
+    (AR) and Non-autoregressive (NAR) Generation. AR and NAR generation can be uniformly regarded as
+    to what extent previous tokens can be attended, and BANG bridges AR and NAR generation by designing
+    a novel model structure for large-scale pretraining. The pretrained BANG model can simultaneously
+    support AR, NAR and semi-NAR generation to meet different requirements. Experiments on question
+    generation (SQuAD 1.1), summarization (XSum) and dialogue generation (PersonaChat) show that BANG
+    improves NAR and semi-NAR performance significantly as well as attaining comparable performance
+    with strong AR pretrained models. Compared with the semi-NAR strong baselines, BANG achieves absolute
+    improvements of 14.01 and 5.24 in the overall scores of SQuAD 1.1 and XSum, respectively. In addition,
+    BANG achieves absolute improvements of 10.73, 6.39 and 5.90 in the overall scores of SQuAD, XSUM
+    and PersonaChat respectively compared with the strong NAR baselines.
+  source: 2012.15525v3
+  id: h14
+  split: fresh
+- field: cs.CL
+  title: Fast WordPiece Tokenization
+  text: Tokenization is a fundamental preprocessing step for almost all NLP tasks. In this paper, we
+    propose efficient algorithms for the WordPiece tokenization used in BERT, from single-word tokenization
+    to general text (e.g., sentence) tokenization. When tokenizing a single word, WordPiece uses a longest-match-first
+    strategy, known as maximum matching. The best known algorithms so far are O(n^2) (where n is the
+    input length) or O(nm) (where m is the maximum vocabulary token length). We propose a novel algorithm
+    whose tokenization complexity is strictly O(n). Our method is inspired by the Aho-Corasick algorithm.
+    We introduce additional linkages on top of the trie built from the vocabulary, allowing smart transitions
+    when the trie matching cannot continue. For general text, we further propose an algorithm that combines
+    pre-tokenization (splitting the text into words) and our linear-time WordPiece method into a single
+    pass. Experimental results show that our method is 8.2x faster than HuggingFace Tokenizers and 5.1x
+    faster than TensorFlow Text on average for general text tokenization.
+  source: 2012.15524v3
+  id: h15
+  split: dev
+- field: cs.CL
+  title: 'AraGPT2: Pre-Trained Transformer for Arabic Language Generation'
+  text: Recently, pre-trained transformer-based architectures have proven to be very efficient at language
+    modeling and understanding, given that they are trained on a large enough corpus. Applications in
+    language generation for Arabic are still lagging in comparison to other NLP advances primarily due
+    to the lack of advanced Arabic language generation models. In this paper, we develop the first advanced
+    Arabic language generation model, AraGPT2, trained from scratch on a large Arabic corpus of internet
+    text and news articles. Our largest model, AraGPT2-mega, has 1.46 billion parameters, which makes
+    it the largest Arabic language model available. The Mega model was evaluated and showed success
+    on different tasks including synthetic news generation, and zero-shot question answering. For text
+    generation, our best model achieves a perplexity of 29.8 on held-out Wikipedia articles. A study
+    conducted with human evaluators showed the significant success of AraGPT2-mega in generating news
+    articles that are difficult to distinguish from articles written by humans. We thus develop and
+    release an automatic discriminator model with a 98% percent accuracy in detecting model-generated
+    text. The models are also publicly available, hoping to encourage new research directions and applications
+    for Arabic NLP.
+  source: 2012.15520v2
+  id: h16
+  split: fresh
+- field: cs.CL
+  title: 'AraELECTRA: Pre-Training Text Discriminators for Arabic Language Understanding'
+  text: Advances in English language representation enabled a more sample-efficient pre-training task
+    by Efficiently Learning an Encoder that Classifies Token Replacements Accurately (ELECTRA). Which,
+    instead of training a model to recover masked tokens, it trains a discriminator model to distinguish
+    true input tokens from corrupted tokens that were replaced by a generator network. On the other
+    hand, current Arabic language representation approaches rely only on pretraining via masked language
+    modeling. In this paper, we develop an Arabic language representation model, which we name AraELECTRA.
+    Our model is pretrained using the replaced token detection objective on large Arabic text corpora.
+    We evaluate our model on multiple Arabic NLP tasks, including reading comprehension, sentiment analysis,
+    and named-entity recognition and we show that AraELECTRA outperforms current state-of-the-art Arabic
+    language representation models, given the same pretraining data and with even a smaller model size.
+  source: 2012.15516v2
+  id: h17
+  split: dev
+- field: cs.CL
+  title: 'Neural Machine Translation: A Review of Methods, Resources, and Tools'
+  text: Machine translation (MT) is an important sub-field of natural language processing that aims
+    to translate natural languages using computers. In recent years, end-to-end neural machine translation
+    (NMT) has achieved great success and has become the new mainstream method in practical MT systems.
+    In this article, we first provide a broad review of the methods for NMT and focus on methods relating
+    to architectures, decoding, and data augmentation. Then we summarize the resources and tools that
+    are useful for researchers. Finally, we conclude with a discussion of possible future research directions.
+  source: 2012.15515v1
+  id: h18
+  split: fresh
+- field: physics.optics
+  title: Simple three-stage frequency-stabilized diode laser system using injection-locking and tapered
+    amplifier
+  text: 'We developed a simple three-stage amplifying tunable cw diode laser system that comprises:
+    a Littrow configuration master laser, frequency stabilized with a dichroic atomic vapor laser lock
+    (DAVLL), an acousto-optic frequency shifter (AOM), an injection-locked slave laser and a tapered
+    amplifier (TA). Slave amplifies the frequency-shifted beam and suppresses (within 0.5%) the strong
+    dependence of its intensity on the AOM carrier frequency, thus acting as an efficient optical limiter.
+    The beam is further amplified in TA. System operates at 780 nm, with an output power above 700 mW,
+    a time-averaged linewidth of 0.6 MHz, and a frequency drift below 2 MHz/h. The mode-hop-free tuning
+    range of the master amounts 2 GHz, DAVLL allows a lock point tunability in the range of 400 MHz.
+    The fine (with some tens of kHz precision) tuning range spans 70 MHz, determined by the AOM model
+    applied. A detailed description of the system was given and its performance was tested. The basic
+    components were designed and manufactured in our lab.'
+  source: 2012.13737v1
+  id: h19
+  split: dev
+- field: physics.optics
+  title: Reprogrammable plasmonic topological insulators with ultrafast control
+  text: Topological photonics has revolutionized our understanding of light propagation, but most of
+    current studies are focused on designing a static photonic structure. Developing a dynamic photonic
+    topological platform to switch multiple topological functionalities at ultrafast speed is still
+    a great challenge. Here we demonstrate an ultrafast reprogrammable plasmonic topological insulator,
+    where the topological propagation route can be dynamically steered at nanosecond-level switching
+    time, namely more than 10^7 times faster than the current state-of-the-art. This orders-of-magnitude
+    improvement is achieved by using ultrafast electronic switches in an innovative way to implement
+    the programmability. Due to the flexible programmability, many existing photonic topological functionalities
+    can be integrated into this agile topological platform. Our work brings the current studies of photonic
+    topological insulators to a digital and intelligent era, which could boost the development of intelligent
+    and ultrafast photoelectric devices with built-in topological protection.
+  source: 2012.15747v1
+  id: h20
+  split: fresh
+- field: physics.optics
+  title: Influence of Asymmetric Gain Suppression on Relative Intensity Noise Properties of Multimode
+    Semiconductor Lasers
+  text: We introduce modeling and simulation of the noise properties associated with types of modal
+    oscillations induced by scaling the asymmetric gain suppression (AGS) in multimode semiconductor
+    lasers. The study is based on numerical integration of a system of rate equations of 21-oscillating
+    modes taking account of the self- and cross-modal gain suppression mechanisms. AGS is varied in
+    terms of a pre-defined parameter, which is controlled by the linewidth enhancement factor and differential
+    gain. Basing on intensive simulation of the mode dynamics, we present a mapping (AGS versus current)
+    diagram of the possible types of modal oscillations. When the laser oscillation is hopping multimode
+    oscillation (HMMO), the spectra of relative intensity noise (RIN) of the total output and hopping
+    modes are characterized by a sharp peak around the relaxation oscillation (RO) frequency and a broad
+    peak around the hopping frequency. The levels of RIN in the regimes of single-mode oscillation (SMO)
+    are much lower than those under HMMO, and the mode-partition noise is two order of magnitudes lower.
+  source: 2012.13678v1
+  id: h21
+  split: dev
+- field: physics.optics
+  title: Giant synthetic gauge field for spinless microcavity polaritons in crossed electric and magnetic
+    fields
+  text: The artificial gauge field for electrically neutral exciton polaritons devoid from the polarization
+    degree of freedom can be synthesized by means of applying crossed electric and magnetic fields.
+    The appearance of the gauge potential can be ascribed to the motional (magneto-electric) Stark effect
+    which is responsible for the presence of a linear-in-momentum contribution to the exciton kinetic
+    energy. We study the interplay of this phenomenon with the competing effect which arises from the
+    Rabi-splitting renormalization due the reduction of the electron-hole overlap for a moving exciton.
+    Accounting for this mechanism is crucial in the structures with the high ratio of Rabi splitting
+    and the exciton binding energy. Besides, we propose an approach which boosts the gauge field in
+    the considered system. It takes advantage of the crossover from the hydrogen-like exciton to the
+    strongly dipole-polarized exciton state at a specific choice of electric and magnetic fields. The
+    strong sensitivity of the exciton energy to the momentum in this regime leads to the large values
+    of the gauge field. We consider the specific example of a GaAs ring-shape polariton Berry phase
+    interferometer and show that the flux of the effective magnetic field may approach the flux quantum
+    value in the considered crossover regime.
+  source: 2012.13631v1
+  id: h22
+  split: fresh
+- field: physics.optics
+  title: Three-dimensional Electromagnetic Void Space
+  text: We report a realization of three-dimensional (3D) electromagnetic void space. Despite occupying
+    a finite volume of space, such a medium is optically equivalent to an infinitesimal point where
+    electromagnetic waves experience no phase accumulation. The 3D void space is realized by constructing
+    all-dielectric 3D photonic crystals such that the effective permittivity and permeability vanish
+    simultaneously, forming a six-fold Dirac-like point with Dirac-like linear dispersions at the center
+    of the Brillouin Zone. We demonstrate, both theoretically and experimentally, that such a 3D void
+    space exhibits unique properties and rich functionalities absent in any other electromagnetic media,
+    such as boundary-control transmission switching and 3D perfect wave-steering mechanisms. Especially,
+    contrary to the photonic "doping" effect in its two-dimensional counterpart, the 3D void space exhibits
+    an amazing property of "impurity-immunity". Our work paves a road towards the realization of 3D
+    void space where electromagnetic waves can be manipulated in unprecedented ways.
+  source: 2012.13547v2
+  id: h23
+  split: dev
+- field: physics.optics
+  title: Toward Monoatomic-Layer Field Confinement Limit via Acoustic Graphene Plasmons
+  text: 'Vertical plasmonic coupling in double-layer graphene leads to two hybridized plasmonic modes:
+    optical and acoustic plasmons with symmetric and anti-symmetric charge distributions across the
+    interlayer gap, respectively. However, in most experiments based on far-field excitation, only the
+    optical plasmons are dominantly excited in the double-layer graphene systems. Here, we propose strategies
+    to selectively and efficiently excite acoustic plasmons with a single or multiple nano-emitters.
+    The analytical model developed here elucidates the role of the position and arrangement of the emitters
+    on the symmetry of the resulting graphene plasmons. We present an optimal device structure to enable
+    experimental observation of acoustic plasmons in double-layer graphene toward the ultimate level
+    of plasmonic confinement defined by a monoatomic spacer, which is inaccesible with a graphene-on-a-mirror
+    architecture.'
+  source: 2012.13519v1
+  id: h24
+  split: fresh
+- field: math.PR
+  title: Adaptive schemes for piecewise deterministic Monte Carlo algorithms
+  text: The Bouncy Particle sampler (BPS) and the Zig-Zag sampler (ZZS) are continuous time, non-reversible
+    Monte Carlo methods based on piecewise deterministic Markov processes. Experiments show that the
+    speed of convergence of these samplers can be affected by the shape of the target distribution,
+    as for instance in the case of anisotropic targets. We propose an adaptive scheme that iteratively
+    learns all or part of the covariance matrix of the target and takes advantage of the obtained information
+    to modify the underlying process with the aim of increasing the speed of convergence. Moreover,
+    we define an adaptive scheme that automatically tunes the refreshment rate of the BPS or ZZS. We
+    prove ergodicity and a law of large numbers for all the proposed adaptive algorithms. Finally, we
+    show the benefits of the adaptive samplers with several numerical simulations.
+  source: 2012.13924v2
+  id: h25
+  split: dev
+- field: q-bio.NC
+  title: Phase-Amplitude Coupling in Neuronal Oscillator Networks
+  text: Phase-amplitude coupling (PAC) describes the phenomenon where the power of a high-frequency
+    oscillation evolves with the phase of a low-frequency one. We propose a model that explains the
+    emergence of PAC in two commonly-accepted architectures in the brain, namely, a high-frequency neural
+    oscillation driven by an external low-frequency input and two interacting local oscillations with
+    distinct, locally-generated frequencies. We further propose an interconnection structure for brain
+    regions and demonstrate that low-frequency phase synchrony can integrate high-frequency activities
+    regulated by local PAC and control the direction of information flow across distant regions.
+  source: 2012.04217v1
+  id: h26
+  split: fresh
+- field: q-bio.NC
+  title: A Number Sense as an Emergent Property of the Manipulating Brain
+  text: The ability to understand and manipulate numbers and quantities emerges during childhood, but
+    the mechanism through which humans acquire and develop this ability is still poorly understood.
+    We explore this question through a model, assuming that the learner is able to pick up and place
+    small objects from, and to, locations of its choosing, and will spontaneously engage in such undirected
+    manipulation. We further assume that the learner's visual system will monitor the changing arrangements
+    of objects in the scene and will learn to predict the effects of each action by comparing perception
+    with a supervisory signal from the motor system. We model perception using standard deep networks
+    for feature extraction and classification, and gradient descent learning. Our main finding is that,
+    from learning the task of action prediction, an unexpected image representation emerges exhibiting
+    regularities that foreshadow the perception and representation of numbers and quantity. These include
+    distinct categories for zero and the first few natural numbers, a strict ordering of the numbers,
+    and a one-dimensional signal that correlates with numerical quantity. As a result, our model acquires
+    the ability to estimate numerosity, i.e. the number of objects in the scene, as well as subitization,
+    i.e. the ability to recognize at a glance the exact number of objects in small scenes. Remarkably,
+    subitization and numerosity estimation extrapolate to scenes containing many objects, far beyond
+    the three objects used during training. We conclude that important aspects of a facility with numbers
+    and quantities may be learned with supervision from a simple pre-training task. Our observations
+    suggest that cross-modal learning is a powerful learning mechanism that may be harnessed in artificial
+    intelligence.
+  source: 2012.04132v4
+  id: h27
+  split: dev
+- field: q-bio.NC
+  title: 'Brain Co-Processors: Using AI to Restore and Augment Brain Function'
+  text: Brain-computer interfaces (BCIs) use decoding algorithms to control prosthetic devices based
+    on brain signals for restoration of lost function. Computer-brain interfaces (CBIs), on the other
+    hand, use encoding algorithms to transform external sensory signals into neural stimulation patterns
+    for restoring sensation or providing sensory feedback for closed-loop prosthetic control. In this
+    article, we introduce brain co-processors, devices that combine decoding and encoding in a unified
+    framework using artificial intelligence (AI) to supplement or augment brain function. Brain co-processors
+    can be used for a range of applications, from inducing Hebbian plasticity for rehabilitation after
+    brain injury to reanimating paralyzed limbs and enhancing memory. A key challenge is simultaneous
+    multi-channel neural decoding and encoding for optimization of external behavioral or task-related
+    goals. We describe a new framework for developing brain co-processors based on artificial neural
+    networks, deep learning and reinforcement learning. These "neural co-processors" allow joint optimization
+    of cost functions with the nervous system to achieve desired behaviors. By coupling artificial neural
+    networks with their biological counterparts, neural co-processors offer a new way of restoring and
+    augmenting the brain, as well as a new scientific tool for brain research. We conclude by discussing
+    the potential applications and ethical implications of brain co-processors.
+  source: 2012.03378v1
+  id: h28
+  split: fresh
+- field: q-bio.NC
+  title: A Tridomain Model for Potassium Clearance in Optic Nerve of Necturus
+  text: 'The accumulation of potassium in the narrow space outside nerve cells is a classical subject
+    of biophysics that has received much attention recently. It may be involved in potassium accumulation
+    \textcolor{black}{including} spreading depression, perhaps migraine and some kinds of epilepsy,
+    even (speculatively) learning. Quantitative analysis is likely to help evaluate the role of potassium
+    clearance from the extracellular space after a train of action potentials. Clearance involves three
+    structures that extend down the length of the nerve: glia, extracellular space, and axon and so
+    need to be described as systems distributed in space in the tradition used for electrical potential
+    in the `cable equations'' of nerve since the work of Hodgkin in 1937. A three-compartment model
+    is proposed here for the optic nerve and is used to study the accumulation of potassium and its
+    clearance. The model allows the convection, diffusion, and electrical migration of water and ions.
+    We depend on the data of Orkand et al to ensure the relevance of our model and align its parameters
+    with the anatomy and properties of membranes, channels, and transporters: our model fits their experimental
+    data quite well. The aligned model shows that glia has an important role in buffering potassium,
+    as expected. The model shows that potassium is cleared mostly by convective flow through the syncytia
+    of glia driven by osmotic pressure differences. A simplified model might be possible, but it must
+    involve flow down the length of the optic nerve. It is easy for compartment models to neglect this
+    flow. Our model can be used for structures quite different from the optic nerve that might have
+    different distributions of channels and transporters in its three compartments. It can be generalized
+    to include a fourth (distributed) compartment representing blood vessels to deal with the glymphatic
+    flow into the circulatory system.'
+  source: 2012.03303v3
+  id: h29
+  split: dev
+- field: q-bio.NC
+  title: 'Neuroscience and Literacy: An Integrative View'
+  text: 'Significant challenges exist globally regarding literacy teaching and learning. To address
+    these challenges, key features of how the brain works should be taken into account. First, perception
+    is an active process based in detection of errors in hierarchical predictions of sensory data and
+    action outcomes. Reading is a particular case of this non-linear predictive process. Second, emotions
+    play a key role in underlying cognitive functioning, including oral and written language. Negative
+    emotions undermine motivation to learn. Third, there is not the fundamental difference between listening/speaking
+    and reading/writing often alleged on the basis of evolutionary arguments. Both are socio-cultural
+    practices that are driven through the communication imperative of the social brain. Fourth, both
+    listening and reading are contextually occurring pyscho-social practices of understanding, shaped
+    by current knowledge and cutlural contexts and practices. Fifth, the natural operation of the brain
+    is not rule-based, as is supposed in the standard view of linguistics: it is prediction, based on
+    statistical pattern recognition. This all calls into question narrow interpretations of the widely
+    quoted "Simple View of Reading", which argues that explict decoding is the necessary route to comprehension.
+    One of the two neural routes to reading does not involve such explicit decoding processes, and can
+    be activated from the earliest years. An integrated view of brain function reflecting the non-linear
+    contextual nature of the reading process implies that an ongoing focus on personal meaning and understanding
+    from the very beginning provides positive conditions for learning all aspects of reading and writing.'
+  source: 2012.03240v4
+  id: h30
+  split: fresh
+- field: q-bio.NC
+  title: On the contrast-dependence of crowding
+  text: 'Visual clutter affects our ability to see: objects that would be identifiable on their own,
+    may become unrecognizable when presented close together ("crowding") -- but the psychophysical characteristics
+    of crowding have resisted simplification. Image properties initially thought to produce crowding
+    have paradoxically yielded unexpected results, e.g., adding flanking objects can ameliorate crowding
+    (Manassi, Sayim et al., 2012; Herzog, Sayim et al., 2015; Pachai, Doerig et al., 2016). The resulting
+    theory revisions have been sufficiently complex and specialized as to make it difficult to discern
+    what principles may underlie the observed phenomena. A generalized formulation of simple visual
+    contrast energy is presented, arising from straightforward analyses of center and surround neurons
+    in the early visual stream. Extant contrast measures, such as RMS contrast, are easily shown to
+    fall out as reduced special cases. The new generalized contrast energy metric surprisingly predicts
+    the principal findings of a broad range of crowding studies. These early crowding phenomena may
+    thus be said to arise predominantly from contrast, or are, at least, severely confounded by contrast
+    effects. (These findings may be distinct from accounts of other, likely downstream, "configural"
+    or "semantic" instances of crowding, suggesting at least two separate forms of crowding that may
+    resist unification.) The new fundamental contrast energy formulation provides a candidate explanatory
+    framework that addresses multiple psychophysical phenomena beyond crowding.'
+  source: 2012.02867v1
+  id: h31
+  split: dev
+- field: astro-ph.GA
+  title: Measuring the topology of reionization with Betti numbers
+  text: The distribution of ionised hydrogen during the epoch of reionization (EoR) has a complex morphology.
+    We propose to measure the three-dimensional topology of ionised regions using the Betti numbers.
+    These quantify the topology using the number of components, tunnels and cavities in any given field.
+    Based on the results for a set of reionization simulations we find that the Betti numbers of the
+    ionisation field show a characteristic evolution during reionization, with peaks in the different
+    Betti numbers characterising different stages of the process. The shapes of their evolutionary curves
+    can be fitted with simple analytical functions. We also observe that the evolution of the Betti
+    numbers shows a clear connection with the percolation of the ionized and neutral regions and differs
+    between different reionization scenarios. Through these properties, the Betti numbers provide a
+    more useful description of the topology than the widely studied Euler characteristic or genus. The
+    morphology of the ionisation field will be imprinted on the redshifted 21-cm signal from the EoR.
+    We construct mock image cubes using the properties of the low-frequency element of the future Square
+    Kilometre Array and show that we can extract the Betti numbers from such datasets if an observation
+    time of 1000 h is used. Even for a much shorter observation time of 100 h, some topological information
+    can be extracted for the middle and later stages of reionization. We also find that the topological
+    information extracted from the mock 21-cm observations can put constraints on reionization models.
+  source: 2012.12908v2
+  id: h32
+  split: fresh
+- field: astro-ph.GA
+  title: Filamentary collapse flow in molecular clouds
+  text: We present idealized numerical simulations of prestellar gravitational collapse of a moderate
+    initial filamentary perturbation with an additional central ellipsoidal enhancement (a core) considering
+    a uniform, and a stratified background, the latter representing flattened clouds. Both simulations
+    maintain the filamentary structure during the collapse, developing a hierarchical accretion flow
+    from the cloud to the plane; from there to the filament, and from the filament to the core. The
+    flow changes direction smoothly at every step of the hierarchy, with no density divergence nor a
+    shock developing at the filament's axis during the studied prestellar evolution. The flow drives
+    accretion onto the central core and drains material from the filament, slowing down the growth of
+    the latter. As a consequence, the ratio of the central density of the core to the filament density
+    increases in time, diverging at the time of singularity formation in the core. The stratified simulation
+    produces the best match for observed Plummer-like radial column density profiles of filaments, while
+    the uniform simulation does not produce a flat central density profile. This result supports recent
+    suggestions that MCs may be preferentially flattened structures. We examine the possibility that
+    the filamentary flow might approach a quasi-stationary regime in which the radial accretion onto
+    the filament is balanced by the longitudinal accretion onto the core. A simple argument suggests
+    that such a stationary state may be an attractor for the system. Our simulations, do not attain
+    this stationary stage, but appear to be approaching it during the prestellar stage.
+  source: 2012.12819v2
+  id: h33
+  split: dev
+- field: astro-ph.GA
+  title: Two types of distribution of the gas velocity dispersion of MaNGA galaxies
+  text: 'The distribution of the gas velocity dispersion sigma across the images of 1146 MaNGA galaxies
+    is analyzed. We find that there are two types of distribution of the gas velocity dispersion across
+    the images of galaxies: (i) the distributions of 909 galaxies show a radial symmetry with or without
+    the sigma enhancement at the center (R distribution) and (ii) distributions with a band of enhanced
+    sigma along the minor axis in the images of 159 galaxies with or without the sigma enhancement at
+    the center (B distribution) The sigma distribution across the images of 78 galaxies cannot be reliable
+    classified. We select 806 galaxies with the best defined characteristics (this sample includes 687
+    galaxies with R distribution and 119 galaxies with B distribution) and compare the properties of
+    galaxies with R and B distributions. We find that the median value of the gas velocity dispersion
+    sigma_m in galaxies with B distribution is higher by around 5 km/s, on average, than that of galaxies
+    with R distribution. The optical radius R_25 of galaxies with B distribution is lower by around
+    0.1 dex, on average, than that of galaxies with similar masses with R distribution. Thus the properties
+    of a galaxy are related to the type of distribution of the gas velocity dispersion across its image.
+    This suggests that the presence of the band of the enhanced gas velocity dispersion can be an indicator
+    of a specific evolution (or a specific stage in the evolution) of a galaxy.'
+  source: 2012.12787v1
+  id: h34
+  split: fresh
+- field: cond-mat.mtrl-sci
+  title: Landau quantization in tilted Weyl semimetals with broken symmetry
+  text: Broken symmetry and tilting effects are ubiquitous in Weyl semimetals (WSMs). Therefore, it
+    is crucial to understand their impacts on the materials' electronic and optical properties. Here,
+    using a realistic four-band model for WSMs that incorporates both the symmetry breaking and tilting
+    effects, we study its Landau quantization and the associated magneto-absorption spectrum. We show
+    that the Landau levels in tilted Weyl bands can be obtained by considering a non-tilt Hamiltonian
+    through Lorentz boost. However, broken symmetry effects can generate an additional term in the Hamiltonian,
+    which equivalently leads to band reconstruction. Our work provides a more realistic view of the
+    magnetic field response of WSMs that shall be taken into account in relevant future device applications.
+  source: 2012.14846v2
+  id: h35
+  split: dev
+- field: cond-mat.mtrl-sci
+  title: Magnetotransport signatures of chiral magnetic anomaly in the half-Heusler phase ScPtBi
+  text: 'Study of magnetotransport properties of ScPtBi revealed simultaneously: a negative contribution
+    to the longitudinal magnetoresistance, the planar Hall effect, and distinct angular narrowing of
+    the longitudinal magnetoresistance { three hallmarks of chiral magnetic anomaly (pumping of axial
+    charge between Weyl nodes), a distinct property of topological semimetals. Electronic structure
+    calculations show that structural defects, such as antisites and vacancies, bring substantial density
+    of states at the Fermi level of ScPtBi, indicating that it is a semimetal, not a zero-gap semiconductor,
+    as predicted earlier. This is in accord with electrical resistivity in ScPtBi, showing no characteristics
+    of semiconductor. Moreover, below 0.7K we observed an onset of a superconducting transition, with
+    the resistivity disappearing completely below 0.23 K.'
+  source: 2012.14819v2
+  id: h36
+  split: fresh
+- field: cond-mat.mtrl-sci
+  title: 'Data-mining of dislocation microstructures: concepts for coarse-graining of internal energies'
+  text: Continuum models of dislocation plasticity require constitutive closure assumptions, e.g., by
+    relating details of the dislocation microstructure to energy densities. Currently, there is no systematic
+    way for deriving or extracting such information from reference simulations, such as discrete dislocation
+    dynamics or molecular dynamics. Here, a novel data-mining approach is proposed through which energy
+    density data from systems of discrete dislocations can be extracted. Our approach relies on a systematic
+    and controlled coarse-graining process and thereby is consistent with the length scale of interest.
+    For data-mining, a range of different dislocation microstructures that were generated from 2D and
+    3D discrete dislocation dynamics simulations, are used. The analyses of the data sets result in
+    energy density formulations as function of various dislocation density fields. The proposed approach
+    solves the long-standing problem of voxel-size dependent energy calculation during coarse graining
+    of dislocation microstructures. Thus, it is crucial for any continuum dislocation dynamics simulation.
+  source: 2012.14815v1
+  id: h37
+  split: dev
+- field: cond-mat.mtrl-sci
+  title: Observation of spin-momentum-layer locking in centrosymmetric BiOI
+  text: Spin polarization effects in nonmagnetic materials are generally believed as an outcome of spin-orbit
+    coupling provided that the global inversion symmetry is lacking, also known as 'spin-momentum locking'.
+    The recently discovered hidden spin polarization indicates that specific atomic site asymmetry could
+    also induce measurable spin polarization, leading to a paradigm shift to centrosymmetric crystals
+    for potential spintronic applications. Here, combining spin- and angle-resolved photoemission spectroscopy
+    and theoretical calculations, we report distinct spin-layer locking phenomena surrounding different
+    high-symmetry momenta in a centrosymmetric, layered material BiOI. The measured spin is highly polarized
+    along the Brillouin zone boundary, while is almost vanishing around the zone center due to its nonsymmorphic
+    crystal structure. Our work not only demonstrates the existence of hidden spin polarization, but
+    also uncovers the microscopic mechanism of the way spin, momentum and layer locking to each other,
+    shedding lights on the design metrics for future spintronic devices.
+  source: 2012.14807v1
+  id: h38
+  split: fresh
+- field: cond-mat.mtrl-sci
+  title: Exceptional piezoelectricity, high thermal conductivity and stiffness and promising photocatalysis
+    in two-dimensional MoSi2N4 family confirmed by first-principles
+  text: Chemical vapor deposition has been most recently employed to fabricate centimeter-scale high-quality
+    single-layer MoSi2N4 (Science; 2020;369; 670). Motivated by this exciting experimental advance,
+    herein we conduct extensive first-principles based simulations to explore the stability, mechanical
+    properties, lattice thermal conductivity, piezoelectric and flexoelectric response, and photocatalytic
+    and electronic features of MA2Z4 (M = Cr, Mo, W; A = Si, Ge; Z = N, P) monolayers. The considered
+    nanosheets are found to exhibit dynamical stability and remarkably high mechanical properties. Moreover,
+    they show diverse electronic properties from antiferromagnetic metal to half metal and to semiconductors
+    with band gaps ranging from 0.31 to 2.57 eV. Among the studied nanosheets, the MoSi2N4 and WSi2N4
+    monolayers yield appropriate band edge positions, high electron and hole mobilities, and strong
+    visible light absorption, highly promising for applications in optoelectronics and photocatalytic
+    water splitting. The MoSi2N4 and WSi2N4 monolayers are also predicted to show outstandingly high
+    lattice thermal conductivity of 440 and 500 W/mK, respectively. For the first time we show that
+    machine learning interatomic potentials trained over small supercells can be employed to examine
+    the flexoelectric and piezoelectric properties of complex structures. As the most exciting finding,
+    WSi2N4, CrSi2N4 and MoSi2N4 are found to exhibit the highest piezoelectric coefficients, outperforming
+    all other-known 2D materials. Our results highlight that MA2Z4 nanosheets not only undoubtedly outperform
+    the transition metal dichalcogenides family but also can compete with graphene for applications
+    in nanoelectronics, optoelectronic, energy storage/conversion and thermal management systems.
+  source: 2012.14706v1
+  id: h39
+  split: dev
+- field: cond-mat.mtrl-sci
+  title: Giant anisotropic magnetoresistance with dual-four-fold symmetry in CaMnO3/CaIrO3 heterostructures
+  text: The realization of four-fold anisotropic magnetoresistance (AMR) in novel 3d-5d heterostructures
+    has boosted major efforts in antiferromagnetic spintronics. However, despite the potential of incorporating
+    strong spin-orbit coupling, only small AMR signals have been detected thus far, prompting a search
+    for new mechanisms to enhance the signal. In this study on CaMnO3/CaIrO3 heterostructures, we report
+    a unique dual-four-fold symmetric 70% AMR; a signal two orders of magnitude larger than previously
+    observed in similar systems. We find that one order is enhanced by tuning a large biaxial anisotropy
+    through octahedral tilts of similar sense in the constituent layers, while the second order is triggered
+    by a spin-flop transition in a nearly Mott-type phase. Dynamics between these two phenomena as evidenced
+    by the step-like AMR and a superimposed biaxial-anisotropy-induced AMR capture a subtle interplay
+    of pseudospin coupling with the lattice and external magnetic field. Our study shows that a combination
+    of charge-transfer, interlayer coupling, and a spin-flop transition can yield a giant AMR relevant
+    for sensing and antiferromagnetic memory applications.
+  source: 2012.14651v1
+  id: h40
+  split: fresh
+- field: cs.SE
+  title: Understanding Feasibility Study Approach for Packaged Software Implementation by SMEs
+  text: Software engineering often no longer involves building systems from scratch, but rather integrating
+    functionality from existing software and components or implementing packaged software. Conventional
+    software engineering comprises a set of influential approaches that are often considered good practice,
+    including structured programming, and collecting a complete set of test cases. However, these approaches
+    do not apply well for packaged software (PS) implementation; hence this phenomenon requires independent
+    consideration. To explore PS implementation, we conducted ethnographic studies in packaged software
+    development companies, in particular, to understand aspects of the feasibility study approach for
+    PS implementation. From an analysis of these cases, we conclude that firstly; the analyst has more
+    of a hybrid analyst-sales-marketing role than the analyst in traditional RE feasibility study. Secondly;
+    the use of a live scenario software demonstration in order to convince the client to buy into the
+    PS may lead to increased perceived feasibility and reduced resistance to PS implementation. Thirdly;
+    the assessment criteria that are used to estimate the effort and time needed for PS implementation
+    are new features, level of customization, software 'output', and technical needs. Fourthly; the
+    feasibility study for PS implementation differs strongly from traditional RE as the analyst mainly
+    considers how to deal with requests for modifications to existing functions.
+  source: 2012.10854v1
+  id: h41
+  split: dev
+- field: cs.SE
+  title: 'Topics and Treatments in Global Software Engineering Research: A Systematic Snapshot'
+  text: This study presents an analysis of the most recent literature addressing global software engineering
+    (GSE). We examine the current state of GSE research using a new Systematic Snapshot Mapping (SSM)
+    technique. We analysed 275 papers published between January 2011 and June 2012 in peer-reviewed
+    conferences, journals and workshops. Our results provide a coarse-grained overview of the very recent
+    literature addressing GSE, by classifying studies into predefined categories. We also follow and
+    extend several prior classifications to support our synthesis of the data. Our results reveal that
+    currently GSE studies are focused on Management and Infrastructure related factors. Most of the
+    studies are conducted at the organizational level using methods such as interviews, surveys, field
+    studies and case studies. We use inter-country network analysis to confirm that the USA and India
+    are major players in GSE, with USA-India collaborations being the most frequently studied, followed
+    by USA-China. Specific groups of countries have dominated the reported GSE project locations. In
+    contrast, regions including Central Asia, South Asia (except India), Africa and South East Asia
+    have not been covered in these studies. While a considerable number of GSE-related studies have
+    been published they are currently quite narrowly focused on exploratory research and explanatory
+    theories. The critical research paradigm has been untouched, perhaps due to a lack of criteria and
+    principles for carrying out such research in GSE. An absence of formulative research, experimentation
+    and simulation, and a comparative focus on evaluative approaches, all suggest that existing tools,
+    methods and approaches from related fields are being tested in the GSE context. However, these solutions
+    may not scale to cover GSE-related issues or may overlook factors/facets specific to GSE.
+  source: 2012.10839v1
+  id: h42
+  split: fresh
+- field: cs.SE
+  title: 'Experience: Quality Benchmarking of Datasets Used in Software Effort Estimation'
+  text: 'Data is a cornerstone of empirical software engineering (ESE) research and practice. Data underpin
+    numerous process and project management activities, including the estimation of development effort
+    and the prediction of the likely location and severity of defects in code. Serious questions have
+    been raised, however, over the quality of the data used in ESE. Data quality problems caused by
+    noise, outliers, and incompleteness have been noted as being especially prevalent. Other quality
+    issues, although also potentially important, have received less attention. In this study, we assess
+    the quality of 13 datasets that have been used extensively in research on software effort estimation.
+    The quality issues considered in this article draw on a taxonomy that we published previously based
+    on a systematic mapping of data quality issues in ESE. Our contributions are as follows: (1) an
+    evaluation of the "fitness for purpose" of these commonly used datasets and (2) an assessment of
+    the utility of the taxonomy in terms of dataset benchmarking. We also propose a template that could
+    be used to both improve the ESE data collection/submission process and to evaluate other such datasets,
+    contributing to enhanced awareness of data quality issues in the ESE community and, in time, the
+    availability and use of higher-quality datasets.'
+  source: 2012.10836v1
+  id: h43
+  split: dev
+- field: cs.SE
+  title: A Systematic Mapping on the use of Visual Data Mining to Support the Conduct of Systematic
+    Literature Reviews
+  text: A systematic literature review (SLR) is a methodology used to find and aggregate all relevant
+    existing evidence about a specific research question of interest. Important decisions need to be
+    made at several points in the review process, relating to search of the literature, selection of
+    relevant primary studies and use of methods of synthesis. Visualization can support tasks that involve
+    large collections of data, such as the studies collected, evaluated and summarized in an SLR. The
+    objective of this paper is to present the results of a systematic mapping study (SM) conducted to
+    collect and evaluate evidence on the use of a specific visualization technique, visual data mining
+    (VDM), to support the SLR process. We reviewed 20 papers and our results indicate a scarcity of
+    research on the use of VDM to help with conducting SLRs in the software engineering domain. However,
+    most of the studies (16 of the 20 studies included in our mapping) have been conducted in the field
+    of medicine and they revealed that the activities of data extraction and data synthesis, related
+    to conducting the review phase of an SLR process, have more VDM support than other activities. In
+    contrast, according to our SM, previous studies using VDM techniques with SLRs have not employed
+    such techniques during the SLR's planning and reporting phases.
+  source: 2012.10833v1
+  id: h44
+  split: fresh
+- field: cs.SE
+  title: A Declarative Metamorphic Testing Framework for Autonomous Driving
+  text: Autonomous driving has gained much attention from both industry and academia. Currently, Deep
+    Neural Networks (DNNs) are widely used for perception and control in autonomous driving. However,
+    several fatal accidents caused by autonomous vehicles have raised serious safety concerns about
+    autonomous driving models. Some recent studies have successfully used the metamorphic testing technique
+    to detect thousands of potential issues in some popularly used autonomous driving models. However,
+    prior study is limited to a small set of metamorphic relations, which do not reflect rich, real-world
+    traffic scenarios and are also not customizable. This paper presents a novel declarative rule-based
+    metamorphic testing framework called RMT. RMT provides a rule template with natural language syntax,
+    allowing users to flexibly specify an enriched set of testing scenarios based on real-world traffic
+    rules and domain knowledge. RMT automatically parses human-written rules to metamorphic relations
+    using an NLP-based rule parser referring to an ontology list and generates test cases with a variety
+    of image transformation engines. We evaluated RMT on three autonomous driving models. With an enriched
+    set of metamorphic relations, RMT detected a significant number of abnormal model predictions that
+    were not detected by prior work. Through a large-scale human study on Amazon Mechanical Turk, we
+    further confirmed the authenticity of test cases generated by RMT and the validity of detected abnormal
+    model predictions.
+  source: 2012.10672v4
+  id: h45
+  split: dev
+- field: cs.SE
+  title: 'Configuring Test Generators using Bug Reports: A Case Study of GCC Compiler and Csmith'
+  text: The correctness of compilers is instrumental in the safety and reliability of other software
+    systems, as bugs in compilers can produce executables that do not reflect the intent of programmers.
+    Such errors are difficult to identify and debug. Random test program generators are commonly used
+    in testing compilers, and they have been effective in uncovering bugs. However, the problem of guiding
+    these test generators to produce test programs that are more likely to find bugs remains challenging.
+    In this paper, we use the code snippets in the bug reports to guide the test generation. The main
+    idea of this work is to extract insights from the bug reports about the language features that are
+    more prone to inadequate implementation and using the insights to guide the test generators. We
+    use the GCC C compiler to evaluate the effectiveness of this approach. In particular, we first cluster
+    the test programs in the GCC bugs reports based on their features. We then use the centroids of
+    the clusters to compute configurations for Csmith, a popular test generator for C compilers. We
+    evaluated this approach on eight versions of GCC and found that our approach provides higher coverage
+    and triggers more miscompilation failures than the state-of-the-art test generation techniques for
+    GCC.
+  source: 2012.10662v2
+  id: h46
+  split: fresh
+- field: econ.EM
+  title: 'Forecasting: theory and practice'
+  text: Forecasting has always been at the forefront of decision making and planning. The uncertainty
+    that surrounds the future is both exciting and challenging, with individuals and organisations seeking
+    to minimise risks and maximise utilities. The large number of forecasting applications calls for
+    a diverse set of forecasting methods to tackle real-life challenges. This article provides a non-systematic
+    review of the theory and the practice of forecasting. We provide an overview of a wide range of
+    theoretical, state-of-the-art models, methods, principles, and approaches to prepare, produce, organise,
+    and evaluate forecasts. We then demonstrate how such theoretical concepts are applied in a variety
+    of real-life contexts. We do not claim that this review is an exhaustive list of methods and applications.
+    However, we wish that our encyclopedic presentation will offer a point of reference for the rich
+    work that has been undertaken over the last decades, with some key insights for the future of forecasting
+    theory and practice. Given its encyclopedic nature, the intended mode of reading is non-linear.
+    We offer cross-references to allow the readers to navigate through the various topics. We complement
+    the theoretical concepts and applications covered by large lists of free or open-source software
+    implementations and publicly-available databases.
+  source: 2012.03854v4
+  id: h47
+  split: dev
+- field: econ.EM
+  title: A Multivariate Realized GARCH Model
+  text: We propose a novel class of multivariate GARCH models that incorporate realized measures of
+    volatility and correlations. The key innovation is an unconstrained vector parametrization of the
+    conditional correlation matrix, which enables the use of factor models for correlations. This approach
+    elegantly addresses the main challenge faced by multivariate GARCH models in high-dimensional settings.
+    As an illustration, we explore block correlation matrices that naturally simplify to linear factor
+    models for the conditional correlations. The model is applied to the returns of nine assets, and
+    its in-sample and out-of-sample performance compares favorably against several popular benchmarks.
+  source: 2012.02708v3
+  id: h48
+  split: fresh
+- field: econ.EM
+  title: A Canonical Representation of Block Matrices with Applications to Covariance and Correlation
+    Matrices
+  text: We obtain a canonical representation for block matrices. The representation facilitates simple
+    computation of the determinant, the matrix inverse, and other powers of a block matrix, as well
+    as the matrix logarithm and the matrix exponential. These results are particularly useful for block
+    covariance and block correlation matrices, where evaluation of the Gaussian log-likelihood and estimation
+    are greatly simplified. We illustrate this with an empirical application using a large panel of
+    daily asset returns. Moreover, the representation paves new ways to regularizing large covariance/correlation
+    matrices, test block structures in matrices, and estimate regressions with many variables.
+  source: 2012.02698v2
+  id: h49
+  split: dev
+- field: econ.EM
+  title: 'Asymmetric uncertainty : Nowcasting using skewness in real-time data'
+  text: 'This paper presents a new way to account for downside and upside risks when producing density
+    nowcasts of GDP growth. The approach relies on modelling location, scale and shape common factors
+    in real-time macroeconomic data. While movements in the location generate shifts in the central
+    part of the predictive density, the scale controls its dispersion (akin to general uncertainty)
+    and the shape its asymmetry, or skewness (akin to downside and upside risks). The empirical application
+    is centred on US GDP growth and the real-time data come from Fred-MD. The results show that there
+    is more to real-time data than their levels or means: their dispersion and asymmetry provide valuable
+    information for nowcasting economic activity. Scale and shape common factors (i) yield more reliable
+    measures of uncertainty and (ii) improve precision when macroeconomic uncertainty is at its peak.'
+  source: 2012.02601v4
+  id: h50
+  split: fresh
+- field: econ.EM
+  title: Sharp Bounds in the Latent Index Selection Model
+  text: 'A fundamental question underlying the literature on partial identification is: what can we
+    learn about parameters that are relevant for policy but not necessarily point-identified by the
+    exogenous variation we observe? This paper provides an answer in terms of sharp, analytic characterizations
+    and bounds for an important class of policy-relevant treatment effects, consisting of marginal treatment
+    effects and linear functionals thereof, in the latent index selection model as formalized in Vytlacil
+    (2002). The sharp bounds use the full content of identified marginal distributions, and analytic
+    derivations rely on the theory of stochastic orders. The proposed methods also make it possible
+    to sharply incorporate new auxiliary assumptions on distributions into the latent index selection
+    framework. Empirically, I apply the methods to study the effects of Medicaid on emergency room utilization
+    in the Oregon Health Insurance Experiment, showing that the predictions from extrapolations based
+    on a distribution assumption (rank similarity) differ substantively and consistently from existing
+    extrapolations based on a parametric mean assumption (linearity). This underscores the value of
+    utilizing the model''s full empirical content in combination with auxiliary assumptions.'
+  source: 2012.02390v2
+  id: h51
+  split: dev
+- field: econ.EM
+  title: Inference in mixed causal and noncausal models with generalized Student's t-distributions
+  text: 'The properties of Maximum Likelihood estimator in mixed causal and noncausal models with a
+    generalized Student''s t error process are reviewed. Several known existing methods are typically
+    not applicable in the heavy-tailed framework. To this end, a new approach to make inference on causal
+    and noncausal parameters in finite sample sizes is proposed. It exploits the empirical variance
+    of the generalized Student''s-t, without the existence of population variance. Monte Carlo simulations
+    show a good performance of the new variance construction for fat tail series. Finally, different
+    existing approaches are compared using three empirical applications: the variation of daily COVID-19
+    deaths in Belgium, the monthly wheat prices, and the monthly inflation rate in Brazil.'
+  source: 2012.01888v2
+  id: h52
+  split: fresh

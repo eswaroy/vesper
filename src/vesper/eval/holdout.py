@@ -60,6 +60,7 @@ _SOURCES = {"cli": "typed", "shell": "typed", "hotkey": "typed", "voice": "spoke
 OWN_COMMANDS = frozenset(
     {
         "vesper.undo",
+        "humanize.review",
         "corpus.index",
         "conversations.index",
         "google.auth",
