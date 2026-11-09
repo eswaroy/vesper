@@ -56,6 +56,7 @@ class RouteDecision:
 
 
 RECALL_REASON = "about our conversations: answered from them by rule"
+LIBRARY_REASON = "asked of the knowledge library in so many words"
 FOLLOW_UP_REASON = "a follow-up to the answer just given: a model answers, with the conversation"
 
 
@@ -92,6 +93,10 @@ def decide_route(
             # Never a capability's clarification, the wish list, or a model's guess about the
             # past: "remind me what you said about X" reads as an instruction otherwise.
             return RouteDecision(Route.MODEL, RECALL_REASON)
+        from vesper.core.knowledge_answer import explicit as asks_the_library
+
+        if asks_the_library(text):
+            return RouteDecision(Route.MODEL, LIBRARY_REASON)
         if answer_in_focus and words.level in _MODEL_CEILING:
             from vesper.memory.conversation_memory import follows_up
 

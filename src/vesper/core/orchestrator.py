@@ -51,7 +51,7 @@ from vesper.core.model_registry import next_rung
 from vesper.core.persona import PERSONA
 from vesper.core.policy import DETERMINISTIC, ModelPolicy
 from vesper.core.provider_config import ProviderConfig
-from vesper.core.router import FOLLOW_UP_REASON, RECALL_REASON, decide_route
+from vesper.core.router import FOLLOW_UP_REASON, LIBRARY_REASON, RECALL_REASON, decide_route
 from vesper.core.shadow import ShadowRunner
 from vesper.jobs.queue import queueable, runs_as_job
 from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter, request_hash
@@ -1204,6 +1204,7 @@ def run_request(
     app_reader: Callable[[], str] | None = None,
     screen_reader: Callable[[], Any] | None = None,
     corpus: Any = None,
+    library: Any = None,
     offline: bool | None = None,
     facts: Any = None,
     conversations: Any = None,
@@ -1459,6 +1460,8 @@ def run_request(
         route = RouteDecision(Route.CLARIFY, "asked to repeat, and it cannot be done as asked: "
                               "one question back, never a guess")  # fmt: skip
     asks_the_past = route.reason == RECALL_REASON
+    asks_the_library = route.reason == LIBRARY_REASON
+    answered_by_its_own = asks_the_past or asks_the_library  # no model reads such a request
     follow_up = route.reason == FOLLOW_UP_REASON
     # Stage 7: the rules did not dispatch, so a model reads the request (core/interpreter.py).
     understood: Understood | None = None
@@ -1472,7 +1475,7 @@ def run_request(
         not dry_run
         and preset is None
         and repeat is None
-        and not asks_the_past
+        and not answered_by_its_own
         and not follow_up
         and resolution.verdict in (Verdict.NO_CAPABILITY, Verdict.CLARIFY, Verdict.MULTI_STEP)
     ):
@@ -1489,7 +1492,7 @@ def run_request(
         and not dry_run
         and preset is None
         and repeat is None
-        and not asks_the_past
+        and not answered_by_its_own
         and resolution.verdict in (Verdict.NO_CAPABILITY, Verdict.CLARIFY, Verdict.MULTI_STEP)
         and _asks_what_it_can_do(text)
     ):
@@ -1516,7 +1519,7 @@ def run_request(
         and not dry_run
         and preset is None
         and repeat is None
-        and not asks_the_past
+        and not answered_by_its_own
         and not follow_up  # the reader cannot see the conversation: the answer's model can
         and (sensitivity.level.value == "NORMAL" or _reads_locally(answerer))
         and resolution.verdict in (Verdict.NO_CAPABILITY, Verdict.CLARIFY, Verdict.MULTI_STEP)
@@ -1581,7 +1584,7 @@ def run_request(
         and not dry_run
         and preset is None
         and repeat is None
-        and not asks_the_past
+        and not answered_by_its_own
         and not follow_up
         and sensitivity.level is Sensitivity.NORMAL
         and resolution.verdict is Verdict.DISPATCH
@@ -2154,6 +2157,7 @@ def run_request(
     elif (
         route.route is Route.MODEL
         and answering is not None
+        and not asks_the_library
         and (
             grounded_answer := _ground(
                 text,
@@ -2171,6 +2175,18 @@ def run_request(
         is not None
     ):
         status = "answered"  # from the owner's files: never cached, never served from cache
+    elif (
+        route.route is Route.MODEL
+        and answering is not None
+        and not follow_up
+        and (library is not None or asks_the_library)
+        and _from_library(
+            text, vector, record, library, answering, egress_gate, store, entry_point, extra_rows,
+            sensitivity.level.value,
+        )
+        is not None
+    ):  # fmt: skip
+        status = "answered"  # from the library: never cached, the passages shown word for word
     elif (
         route.route is Route.MODEL
         and answering is not None
@@ -2675,6 +2691,67 @@ def _ground(
     record.output_hash = hashlib.sha256(shown.encode("utf-8")).hexdigest()
     record.plan_json = {"corpus": {"sources": [hit.chunk_id for hit in found.sources]}}
     return found
+
+
+def _from_library(
+    text: str, vector: Any, record: TraceRecord, library: Any, answerer: ModelAnswerer,
+    gate: EgressGate, store: TraceStore, entry_point: str, rows: list[TraceRecord], level: str,
+) -> Any:  # fmt: skip
+    """After the owner's files: what the library holds (P5, ``core/knowledge_answer.py``). Asked
+    of it in so many words it always answers; otherwise only with the owner's switch on and a
+    passage near enough. Returns the KnowledgeAnswer shown, or None for the ordinary answer."""
+    from vesper.core import knowledge_answer as ka
+    from vesper.core.model_registry import ladder
+
+    asked = ka.explicit(text)
+    if asked is None and not ka.implicit_on():
+        return None
+    question = asked or text
+    if library is None:
+        done = ka.KnowledgeAnswer("empty")
+    else:
+        stage = time.perf_counter()
+        try:
+            found = library.find(question, None if asked else vector)
+        except Exception as error:  # noqa: BLE001 - the library is a help, never a reason to fail
+            record.decision_detail["knowledge"] = {"error": type(error).__name__}
+            return None
+        find_ms = (time.perf_counter() - stage) * 1000
+        record.add_stage_latency("7_knowledge", find_ms)
+        if asked is None and found.answerable is not True:
+            cosine = None if found.best_cosine is None else round(found.best_cosine, 3)
+            record.decision_detail["knowledge"] = {"use": False, "best_cosine": cosine}
+            return None
+        if found.answerable is False or not found.passages:
+            library.note_gap(question, record.trace_id, level)
+            done = ka.KnowledgeAnswer("nothing_close", best_cosine=found.best_cosine)
+        else:
+            done = ka.answer(
+                question, found, providers=answerer.providers or ladder(),
+                runtime_for=lambda rungs: _model_runtime(answerer, gate, store, rungs),
+                spoken=_spoken(entry_point),
+            )  # fmt: skip
+            done.find_ms = find_ms
+            record.add_stage_latency("13_knowledge", done.duration_ms)
+    record.decision_detail["knowledge"] = done.as_trace_detail() | {"asked": asked is not None}
+    if done.call is not None:
+        rows.extend(model_call_records(
+            record, executed=f"knowledge@{ka.PROMPT_VERSION}", call=done.call,
+            duration_ms=done.duration_ms,
+            params={"passages": len(done.passages), "status": done.status, "kept": len(done.kept),
+                    "dropped": done.dropped},
+        ))  # fmt: skip
+    shown = ka.render(done, spoken=_spoken(entry_point))
+    answerer.on_text(shown + "\n")
+    answered = done.call.result if done.call is not None else None
+    if answered is not None and answered.succeeded:
+        record.executed, record.tier = answered.config.executed_id, answered.config.tier
+    else:
+        record.executed = "knowledge.passages"
+    record.output_text = record.output_preview = shown
+    record.output_hash = hashlib.sha256(shown.encode("utf-8")).hexdigest()
+    record.plan_json = {"knowledge": {"sources": [p.chunk_no for p in done.passages]}}
+    return done
 
 
 def _refer(

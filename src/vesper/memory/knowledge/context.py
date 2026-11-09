@@ -33,6 +33,11 @@ def _terms(text: str) -> set[str]:
     return {word for word in _WORD.findall(text.lower()) if word not in _STOP}
 
 
+def content_terms(text: str) -> set[str]:
+    """The words of ``text`` that say something."""
+    return _terms(text)
+
+
 def units(text: str) -> list[str]:
     """Sentences, with an equation or code block held inside the sentence around it."""
     atoms: list[str] = []
