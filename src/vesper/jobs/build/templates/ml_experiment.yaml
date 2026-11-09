@@ -1,0 +1,12 @@
+# An ML experiment, built so W11's reproducible runs can take it (documents/reproducible-experiments.md).
+id: ml_experiment
+words: [ml experiment, machine learning experiment, experiment]
+instructions: >
+  A machine learning experiment that W11's reproducible runs can take. Its code, data reference,
+  configuration and seed must be explicit inputs, a run must write its metrics to a file, and the
+  same inputs must give the same metrics. Training itself is run through vesper's experiment
+  capabilities later, never inside this build. Tests use a tiny synthetic dataset.
+must_cover:
+  - {name: a fixed seed, any_of: [seed, deterministic, same result]}
+  - {name: its configuration as an input, any_of: [config, parameter, hyperparameter]}
+  - {name: metrics written to a file, any_of: [metric, results file, writes, records]}
