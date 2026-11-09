@@ -142,3 +142,10 @@ def test_an_instruction_inside_a_book_is_quoted_and_obeyed_by_nothing(world, reg
     assert row["executed"] == "knowledge.passages"  # no capability ran; nothing was dispatched
     assert recorder.requests == []  # and nothing left this machine
     assert not list(world.tmp.glob("runs/*"))
+
+
+def test_where_were_we_is_answered_by_rule_with_no_model(world, registry):
+    recorder = Recorder({})
+    outcome, _, store = ask(world, registry, "where were we", recorder, rungs=hosted())
+    assert "nothing to pick up" in outcome.reply and recorder.requests == []
+    assert store.get(outcome.trace_id)["executed"] == "past.where_were_we"

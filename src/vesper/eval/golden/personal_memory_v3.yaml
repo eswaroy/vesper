@@ -1,0 +1,2658 @@
+version: 3
+note: 'Synthetic: a second invented owner, new facts, questions and date forms; the fresh measure for P6, written before the
+  P6 code ran. Nothing here is the owner''s.'
+owner: Nandini (invented)
+sessions:
+- id: s001
+  front: ui
+  turns:
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-05-01T21:51
+  - q: my knee hurt after the trek to harishchandragad
+    a: Okay.
+    tag: thread4.0
+    at: 2026-05-01T21:58
+- id: s002
+  front: ui
+  turns:
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-05-03T09:31
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-05-03T09:37
+- id: s003
+  front: ui
+  turns:
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-05-04T16:46
+  - q: today i gave the safety talk to the night shift
+    a: Good to know.
+    tag: log1
+    at: 2026-05-04T16:54
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-05-04T17:00
+- id: s004
+  front: voice
+  turns:
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-05-09T20:17
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-05-09T20:21
+- id: s005
+  front: cli
+  turns:
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-05-11T11:18
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-05-11T11:22
+  - q: i'm currently running 5 kilometres on sundays
+    a: Right.
+    tag: update5.0
+    at: 2026-05-11T11:29
+- id: s006
+  front: voice
+  turns:
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-05-14T17:48
+  - q: the curing period on the deck is now 7 days
+    a: Okay.
+    tag: update1.0
+    at: 2026-05-14T17:55
+- id: s007
+  front: voice
+  turns:
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-05-15T13:28
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-05-15T13:34
+  - q: i started learning german with a tutor called lena
+    a: Good to know.
+    tag: thread2.0
+    at: 2026-05-15T13:35
+- id: s008
+  front: cli
+  turns:
+  - q: my site visit day is thursday these days
+    a: Sure.
+    tag: update2.0
+    at: 2026-05-16T09:02
+  - q: how long to boil an egg
+    a: About seven minutes for a firm yolk.
+    at: 2026-05-16T09:05
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-05-16T09:13
+  - q: today i renewed the autocad licence
+    a: Good to know.
+    tag: log2
+    at: 2026-05-16T09:14
+- id: s009
+  front: voice
+  turns:
+  - q: how long to boil an egg
+    a: About seven minutes for a firm yolk.
+    at: 2026-05-19T21:26
+  - q: today i cleaned the terrace tank
+    a: Sure.
+    tag: log3
+    at: 2026-05-19T21:31
+- id: s010
+  front: cli
+  turns:
+  - q: the orthopaedic doctor asked for an mri of the knee
+    a: Sure.
+    tag: thread4.1
+    at: 2026-05-20T20:37
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-05-20T20:39
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-05-20T20:42
+  - q: today i wrote the handover note for phase one
+    a: Sure.
+    tag: log4
+    at: 2026-05-20T20:45
+  - q: the project drawings live in the folder p-218-final
+    a: Good to know.
+    tag: fact25
+    at: 2026-05-20T20:51
+- id: s011
+  front: cli
+  turns:
+  - q: how long to boil an egg
+    a: About seven minutes for a firm yolk.
+    at: 2026-05-21T12:51
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-05-21T12:53
+- id: s012
+  front: cli
+  turns:
+  - q: the knee mri showed a minor meniscus tear
+    a: Right.
+    tag: thread4.2
+    at: 2026-05-23T18:18
+  - q: i can't eat shellfish since last year
+    a: Okay.
+    tag: fact7
+    at: 2026-05-23T18:21
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-05-23T18:28
+  - q: my niece anaya plays the veena
+    a: Okay.
+    tag: fact5
+    at: 2026-05-23T18:35
+- id: s013
+  front: ui
+  turns:
+  - q: today i read the code on seismic detailing
+    a: Good to know.
+    tag: log5
+    at: 2026-05-25T09:08
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-05-25T09:11
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-05-25T09:18
+- id: s014
+  front: ui
+  turns:
+  - q: today i stopped the pour because of the rain
+    a: Okay.
+    tag: log6
+    at: 2026-05-27T19:47
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-05-27T19:50
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-05-27T19:54
+- id: s015
+  front: cli
+  turns:
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-05-28T17:53
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-05-28T18:00
+- id: s016
+  front: cli
+  turns:
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-05-29T10:43
+  - q: our foreman is now ramesh
+    a: Thanks, saved in this chat.
+    tag: update3.0
+    at: 2026-05-29T10:47
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-05-29T10:49
+  - q: today i went trekking at rajmachi
+    a: Okay.
+    tag: log7
+    at: 2026-05-29T10:50
+- id: s017
+  front: voice
+  turns:
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-05-30T08:56
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-05-30T09:03
+  - q: i applied for the chartered engineer exam
+    a: Right.
+    tag: thread8.0
+    at: 2026-05-30T09:07
+- id: s018
+  front: ui
+  turns:
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-06-01T10:14
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-06-01T10:19
+- id: s019
+  front: ui
+  turns:
+  - q: we quoted the warehouse job at four crore
+    a: Sure.
+    tag: thread5.0
+    at: 2026-06-03T11:01
+  - q: the inspector who rejected the rebar was mr gaikwad
+    a: Thanks, saved in this chat.
+    tag: fact26
+    at: 2026-06-03T11:03
+  - q: i ordered a standing tripod for the total station
+    a: Sure.
+    tag: thread6.0
+    at: 2026-06-03T11:06
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-06-03T11:08
+- id: s020
+  front: cli
+  turns:
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-06-04T21:37
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-06-04T21:42
+  - q: the curing period on the deck is now 10 days
+    a: Thanks, saved in this chat.
+    tag: update1.1
+    at: 2026-06-04T21:47
+- id: s021
+  front: cli
+  turns:
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-06-05T09:01
+  - q: how long to boil an egg
+    a: About seven minutes for a firm yolk.
+    at: 2026-06-05T09:09
+- id: s022
+  front: voice
+  turns:
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-06-06T08:52
+  - q: today i fixed the leaking site tap
+    a: Sure.
+    tag: log8
+    at: 2026-06-06T08:54
+- id: s023
+  front: cli
+  turns:
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-06-09T18:55
+  - q: the level instrument's serial ends in 44qt
+    a: Okay.
+    tag: fact11
+    at: 2026-06-09T19:03
+- id: s024
+  front: ui
+  turns:
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-06-10T15:16
+  - q: how long to boil an egg
+    a: About seven minutes for a firm yolk.
+    at: 2026-06-10T15:20
+  - q: i'm currently running 8 kilometres on sundays
+    a: Right.
+    tag: update5.1
+    at: 2026-06-10T15:24
+  - q: today i load tested the temporary platform
+    a: Right.
+    tag: log9
+    at: 2026-06-10T15:26
+  - q: priyanka handles the billing for phase two
+    a: Thanks, saved in this chat.
+    tag: fact14
+    at: 2026-06-10T15:32
+- id: s025
+  front: cli
+  turns:
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-06-12T11:23
+  - q: the mix design uses a water cement ratio of 0.42
+    a: Sure.
+    tag: fact32
+    at: 2026-06-12T11:31
+  - q: the tender number for the flyover is pwd-7731
+    a: Okay.
+    tag: fact9
+    at: 2026-06-12T11:39
+  - q: lena moved my german lessons to evenings
+    a: Good to know.
+    tag: thread2.1
+    at: 2026-06-12T11:45
+- id: s026
+  front: voice
+  turns:
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-06-14T13:20
+- id: s027
+  front: ui
+  turns:
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-06-16T19:35
+  - q: our foreman is now bhola
+    a: Okay.
+    tag: update3.1
+    at: 2026-06-16T19:40
+- id: s028
+  front: ui
+  turns:
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-06-17T11:26
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-06-17T11:34
+  - q: our apartment society wants to repaint the lobby
+    a: Thanks, saved in this chat.
+    tag: thread7.0
+    at: 2026-06-17T11:35
+- id: s029
+  front: voice
+  turns:
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-06-18T17:49
+- id: s030
+  front: ui
+  turns:
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-06-20T14:19
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-06-20T14:23
+- id: s031
+  front: voice
+  turns:
+  - q: today i moved the photos to the site archive
+    a: Sure.
+    tag: log10
+    at: 2026-06-21T20:33
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-06-21T20:41
+  - q: how long to boil an egg
+    a: About seven minutes for a firm yolk.
+    at: 2026-06-21T20:45
+- id: s032
+  front: cli
+  turns:
+  - q: today i attended the seminar on prestressing
+    a: Okay.
+    tag: log11
+    at: 2026-06-22T09:30
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-06-22T09:36
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-06-22T09:39
+- id: s033
+  front: cli
+  turns:
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-06-27T08:34
+  - q: today i watched the kabaddi final
+    a: Sure.
+    tag: log12
+    at: 2026-06-27T08:41
+  - q: the plotter in the design room only takes a1 rolls
+    a: Okay.
+    tag: fact17
+    at: 2026-06-27T08:49
+- id: s034
+  front: voice
+  turns:
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-06-30T17:48
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-06-30T17:55
+- id: s035
+  front: cli
+  turns:
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-07-01T18:32
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-07-01T18:39
+  - q: today i checked the formwork at pier two
+    a: Right.
+    tag: log13
+    at: 2026-07-01T18:40
+- id: s036
+  front: cli
+  turns:
+  - q: today i greased the winch
+    a: Okay.
+    tag: log14
+    at: 2026-07-03T11:33
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-07-03T11:35
+  - q: our concrete supplier charges 6150 per cubic metre
+    a: Okay.
+    tag: fact2
+    at: 2026-07-03T11:37
+- id: s037
+  front: voice
+  turns:
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-07-04T09:07
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-07-04T09:10
+  - q: today i rewrote the method statement
+    a: Sure.
+    tag: log15
+    at: 2026-07-04T09:17
+- id: s038
+  front: ui
+  turns:
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-07-05T21:21
+  - q: the tripod arrived with a bent leg
+    a: Sure.
+    tag: thread6.1
+    at: 2026-07-05T21:28
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-07-05T21:31
+- id: s039
+  front: cli
+  turns:
+  - q: i planned a family trip to hampi in december
+    a: Okay.
+    tag: thread11.0
+    at: 2026-07-08T19:12
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-07-08T19:20
+  - q: the retaining wall showed a crack near chainage 40
+    a: Sure.
+    tag: thread1.0
+    at: 2026-07-08T19:22
+  - q: the bearing pads for span three were held at customs
+    a: Okay.
+    tag: thread9.0
+    at: 2026-07-08T19:30
+- id: s040
+  front: voice
+  turns:
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-07-09T17:17
+  - q: my data pack costs 449 a month
+    a: Right.
+    tag: fact33
+    at: 2026-07-09T17:23
+  - q: my licence is valid until june 2031
+    a: Sure.
+    tag: fact21
+    at: 2026-07-09T17:31
+- id: s041
+  front: cli
+  turns:
+  - q: how long to boil an egg
+    a: About seven minutes for a firm yolk.
+    at: 2026-07-13T09:03
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-07-13T09:08
+- id: s042
+  front: ui
+  turns:
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-07-14T09:27
+- id: s043
+  front: cli
+  turns:
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-07-15T10:00
+  - q: my drawing scale for the details is 1:20
+    a: Okay.
+    tag: update6.0
+    at: 2026-07-15T10:03
+  - q: how long to boil an egg
+    a: About seven minutes for a firm yolk.
+    at: 2026-07-15T10:05
+  - q: today i recalculated the moment at midspan
+    a: Okay.
+    tag: log16
+    at: 2026-07-15T10:10
+  - q: the curing period on the deck is now 14 days
+    a: Sure.
+    tag: update1.2
+    at: 2026-07-15T10:17
+  - q: my survey drone is a mavic 3 enterprise
+    a: Right.
+    tag: fact3
+    at: 2026-07-15T10:22
+- id: s044
+  front: voice
+  turns:
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-07-17T11:51
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-07-17T11:58
+  - q: the site office key is under the green crate
+    a: Right.
+    tag: fact6
+    at: 2026-07-17T12:05
+- id: s045
+  front: voice
+  turns:
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-07-20T08:39
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-07-20T08:47
+  - q: today i rang the bank about the guarantee
+    a: Thanks, saved in this chat.
+    tag: log17
+    at: 2026-07-20T08:50
+- id: s046
+  front: voice
+  turns:
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-07-21T12:52
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-07-21T13:00
+  - q: the shuttle to the site leaves from shivaji chowk
+    a: Sure.
+    tag: fact29
+    at: 2026-07-21T13:04
+- id: s047
+  front: ui
+  turns:
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-07-23T11:46
+  - q: the monsoon delayed the piling by two weeks
+    a: Okay.
+    tag: thread3.0
+    at: 2026-07-23T11:50
+- id: s048
+  front: cli
+  turns:
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-07-24T11:05
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-07-24T11:12
+- id: s049
+  front: voice
+  turns:
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-07-25T16:40
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-07-25T16:43
+- id: s050
+  front: ui
+  turns:
+  - q: today i paid the society maintenance
+    a: Right.
+    tag: log18
+    at: 2026-07-26T08:29
+  - q: the audit flagged the cement register
+    a: Okay.
+    tag: thread12.0
+    at: 2026-07-26T08:34
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-07-26T08:36
+- id: s051
+  front: ui
+  turns:
+  - q: today i made puran poli for the family
+    a: Sure.
+    tag: log19
+    at: 2026-07-28T08:50
+  - q: the client meeting room is c-12
+    a: Sure.
+    tag: fact35
+    at: 2026-07-28T08:52
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-07-28T08:57
+- id: s052
+  front: ui
+  turns:
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-07-29T21:48
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-07-29T21:49
+- id: s053
+  front: voice
+  turns:
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-07-30T18:47
+- id: s054
+  front: ui
+  turns:
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-07-31T08:15
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-07-31T08:22
+- id: s055
+  front: cli
+  turns:
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-08-01T12:04
+  - q: today i sat the first aid course
+    a: Right.
+    tag: log20
+    at: 2026-08-01T12:09
+- id: s056
+  front: ui
+  turns:
+  - q: how long to boil an egg
+    a: About seven minutes for a firm yolk.
+    at: 2026-08-02T17:05
+  - q: i reconciled the cement register with the store
+    a: Good to know.
+    tag: thread12.1
+    at: 2026-08-02T17:11
+  - q: today i set up the rain gauge on the roof
+    a: Okay.
+    tag: log21
+    at: 2026-08-02T17:16
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-08-02T17:24
+- id: s057
+  front: cli
+  turns:
+  - q: my laptop fan started grinding during the bim export
+    a: Sure.
+    tag: thread10.0
+    at: 2026-08-09T15:23
+  - q: our dog is called pixel
+    a: Thanks, saved in this chat.
+    tag: fact40
+    at: 2026-08-09T15:26
+  - q: the morning pour starts at 5:45
+    a: Sure.
+    tag: fact15
+    at: 2026-08-09T15:28
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-08-09T15:30
+  - q: how long to boil an egg
+    a: About seven minutes for a firm yolk.
+    at: 2026-08-09T15:32
+- id: s058
+  front: ui
+  turns:
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-08-12T19:31
+  - q: today i replaced the printer's drum
+    a: Okay.
+    tag: log22
+    at: 2026-08-12T19:36
+  - q: the client asked to trim the warehouse quote
+    a: Right.
+    tag: thread5.1
+    at: 2026-08-12T19:44
+- id: s059
+  front: cli
+  turns:
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-08-13T13:07
+- id: s060
+  front: ui
+  turns:
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-08-14T20:57
+  - q: today i visited my aunt in satara
+    a: Thanks, saved in this chat.
+    tag: log23
+    at: 2026-08-14T21:02
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-08-14T21:07
+- id: s061
+  front: ui
+  turns:
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-08-15T17:19
+  - q: my drawing scale for the details is 1:10
+    a: Sure.
+    tag: update6.1
+    at: 2026-08-15T17:27
+- id: s062
+  front: cli
+  turns:
+  - q: the auditor signed off the cement register
+    a: Right.
+    tag: thread12.2
+    at: 2026-08-16T14:34
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-08-16T14:41
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-08-16T14:48
+- id: s063
+  front: voice
+  turns:
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-08-17T20:06
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-08-17T20:09
+  - q: my site visit day is saturday these days
+    a: Sure.
+    tag: update2.1
+    at: 2026-08-17T20:12
+- id: s064
+  front: voice
+  turns:
+  - q: today i reviewed the vendor's weld certificates
+    a: Thanks, saved in this chat.
+    tag: log24
+    at: 2026-08-20T12:37
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-08-20T12:45
+  - q: the warehouse quote was settled at three point six crore
+    a: Thanks, saved in this chat.
+    tag: thread5.2
+    at: 2026-08-20T12:52
+- id: s065
+  front: ui
+  turns:
+  - q: customs released the bearing pads after the duty was paid
+    a: Sure.
+    tag: thread9.1
+    at: 2026-08-22T21:49
+  - q: today i had a dental cleaning
+    a: Thanks, saved in this chat.
+    tag: log25
+    at: 2026-08-22T21:50
+  - q: the soil report came from geolab in nashik
+    a: Good to know.
+    tag: fact4
+    at: 2026-08-22T21:51
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-08-22T21:52
+- id: s066
+  front: cli
+  turns:
+  - q: our foreman is now iqbal
+    a: Good to know.
+    tag: update3.2
+    at: 2026-08-24T15:08
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-08-24T15:14
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-08-24T15:20
+- id: s067
+  front: ui
+  turns:
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-08-26T08:13
+  - q: i passed the german a2 mock with lena's help
+    a: Okay.
+    tag: thread2.2
+    at: 2026-08-26T08:19
+  - q: today i packed the instruments for the nashik site
+    a: Good to know.
+    tag: log26
+    at: 2026-08-26T08:21
+  - q: how long to boil an egg
+    a: About seven minutes for a firm yolk.
+    at: 2026-08-26T08:27
+- id: s068
+  front: voice
+  turns:
+  - q: today i surveyed the east abutment
+    a: Thanks, saved in this chat.
+    tag: log27
+    at: 2026-08-28T19:10
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-08-28T19:11
+- id: s069
+  front: ui
+  turns:
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-08-29T14:07
+  - q: i drink masala chai from chaayos
+    a: Thanks, saved in this chat.
+    tag: fact24
+    at: 2026-08-29T14:15
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-08-29T14:18
+  - q: today i oiled the bicycle chain
+    a: Sure.
+    tag: log28
+    at: 2026-08-29T14:26
+- id: s070
+  front: voice
+  turns:
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-08-30T19:39
+  - q: today i recorded the site walkthrough
+    a: Okay.
+    tag: log29
+    at: 2026-08-30T19:47
+- id: s071
+  front: ui
+  turns:
+  - q: my lunch place near the depot is hotel vaishali
+    a: Okay.
+    tag: fact20
+    at: 2026-08-31T17:17
+  - q: today i cleared the snag list on level four
+    a: Okay.
+    tag: log30
+    at: 2026-08-31T17:18
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-08-31T17:25
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-08-31T17:29
+  - q: the spare generator is parked behind the batching plant
+    a: Sure.
+    tag: fact28
+    at: 2026-08-31T17:31
+  - q: the crane on site is a liebherr with a 60 metre jib
+    a: Good to know.
+    tag: fact19
+    at: 2026-08-31T17:37
+- id: s072
+  front: voice
+  turns:
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-09-01T18:32
+- id: s073
+  front: voice
+  turns:
+  - q: the society chose a teal shade for the lobby
+    a: Sure.
+    tag: thread7.1
+    at: 2026-09-02T19:04
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-09-02T19:12
+  - q: the transporter for the girders was vrl
+    a: Okay.
+    tag: fact38
+    at: 2026-09-02T19:20
+- id: s074
+  front: cli
+  turns:
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-09-03T20:48
+  - q: how long to boil an egg
+    a: About seven minutes for a firm yolk.
+    at: 2026-09-03T20:50
+  - q: we injected epoxy into the wall crack on monday
+    a: Thanks, saved in this chat.
+    tag: thread1.1
+    at: 2026-09-03T20:52
+- id: s075
+  front: ui
+  turns:
+  - q: my brother aditya teaches at a school in nagpur
+    a: Sure.
+    tag: fact27
+    at: 2026-09-09T18:42
+  - q: today i tested the cube samples at 28 days
+    a: Right.
+    tag: log31
+    at: 2026-09-09T18:44
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-09-09T18:48
+- id: s076
+  front: voice
+  turns:
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-09-12T17:07
+  - q: the piling restarted once the water table dropped
+    a: Good to know.
+    tag: thread3.1
+    at: 2026-09-12T17:10
+- id: s077
+  front: cli
+  turns:
+  - q: the service centre replaced the laptop fan
+    a: Thanks, saved in this chat.
+    tag: thread10.1
+    at: 2026-09-18T17:16
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-09-18T17:17
+  - q: i'm reading the novel train to pakistan
+    a: Okay.
+    tag: fact37
+    at: 2026-09-18T17:20
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-09-18T17:23
+- id: s078
+  front: voice
+  turns:
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-09-19T10:46
+  - q: the vendor replaced the tripod free of charge
+    a: Okay.
+    tag: thread6.2
+    at: 2026-09-19T10:50
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-09-19T10:53
+- id: s079
+  front: ui
+  turns:
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-09-20T11:39
+  - q: the chartered engineer exam centre is in mumbai
+    a: Good to know.
+    tag: thread8.1
+    at: 2026-09-20T11:44
+- id: s080
+  front: ui
+  turns:
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-09-22T20:12
+  - q: today i interviewed a junior surveyor
+    a: Okay.
+    tag: log32
+    at: 2026-09-22T20:17
+  - q: the slump target for the mix is 75 now
+    a: Thanks, saved in this chat.
+    tag: update4.0
+    at: 2026-09-22T20:23
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-09-22T20:26
+  - q: the piling finished at pier six
+    a: Thanks, saved in this chat.
+    tag: thread3.2
+    at: 2026-09-22T20:29
+- id: s081
+  front: cli
+  turns:
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-09-23T12:07
+  - q: my optician is mrs dsouza on station road
+    a: Right.
+    tag: fact8
+    at: 2026-09-23T12:12
+  - q: the bearing pads went in on span three last night
+    a: Thanks, saved in this chat.
+    tag: thread9.2
+    at: 2026-09-23T12:19
+  - q: today i drafted the variation claim
+    a: Sure.
+    tag: log33
+    at: 2026-09-23T12:20
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-09-23T12:28
+  - q: the wall crack has stayed stable after the epoxy
+    a: Good to know.
+    tag: thread1.2
+    at: 2026-09-23T12:33
+- id: s082
+  front: ui
+  turns:
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-09-27T19:31
+  - q: i'm currently running 12 kilometres on sundays
+    a: Thanks, saved in this chat.
+    tag: update5.2
+    at: 2026-09-27T19:34
+- id: s083
+  front: cli
+  turns:
+  - q: today i answered the auditor's second query
+    a: Good to know.
+    tag: log34
+    at: 2026-09-30T18:37
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-09-30T18:40
+- id: s084
+  front: ui
+  turns:
+  - q: how long to boil an egg
+    a: About seven minutes for a firm yolk.
+    at: 2026-10-01T10:00
+- id: s085
+  front: cli
+  turns:
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-10-02T19:37
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-10-02T19:42
+  - q: the steel yard is on plot 19 in chakan
+    a: Thanks, saved in this chat.
+    tag: fact12
+    at: 2026-10-02T19:50
+  - q: my swimming coach comes on tuesdays at seven
+    a: Right.
+    tag: fact23
+    at: 2026-10-02T19:57
+- id: s086
+  front: ui
+  turns:
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-10-03T21:06
+  - q: my physio said to do the stretches on alternate days
+    a: Good to know.
+    tag: fact30
+    at: 2026-10-03T21:12
+  - q: my boots are from woodland
+    a: Okay.
+    tag: fact36
+    at: 2026-10-03T21:13
+- id: s087
+  front: cli
+  turns:
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-10-04T15:01
+  - q: today i sent the revised boq to the client
+    a: Sure.
+    tag: log35
+    at: 2026-10-04T15:09
+- id: s088
+  front: ui
+  turns:
+  - q: today i archived the old invoices
+    a: Good to know.
+    tag: log36
+    at: 2026-10-05T08:08
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-10-05T08:15
+  - q: we booked the hampi homestay near the river
+    a: Sure.
+    tag: thread11.1
+    at: 2026-10-05T08:19
+- id: s089
+  front: ui
+  turns:
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-10-06T09:35
+  - q: the bim model is called north-span-v7
+    a: Thanks, saved in this chat.
+    tag: fact34
+    at: 2026-10-06T09:39
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-10-06T09:46
+  - q: today i planted curry leaves in the pot
+    a: Thanks, saved in this chat.
+    tag: log37
+    at: 2026-10-06T09:54
+- id: s090
+  front: ui
+  turns:
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-10-08T21:14
+  - q: my old drawings are in the grey cabinet
+    a: Okay.
+    tag: fact16
+    at: 2026-10-08T21:15
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-10-08T21:17
+  - q: my savings account is at the kothrud branch
+    a: Good to know.
+    tag: fact39
+    at: 2026-10-08T21:22
+- id: s091
+  front: voice
+  turns:
+  - q: the employee code at the firm starts with zx9
+    a: Good to know.
+    tag: fact31
+    at: 2026-10-09T15:41
+  - q: the lobby painter finished on saturday
+    a: Good to know.
+    tag: thread7.2
+    at: 2026-10-09T15:49
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-10-09T15:54
+  - q: the slump target for the mix is 100 now
+    a: Okay.
+    tag: update4.1
+    at: 2026-10-09T15:55
+- id: s092
+  front: ui
+  turns:
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-10-10T08:01
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-10-10T08:05
+- id: s093
+  front: ui
+  turns:
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-10-13T08:40
+  - q: my car insurance renews on the 3rd of february
+    a: Okay.
+    tag: fact10
+    at: 2026-10-13T08:47
+- id: s094
+  front: voice
+  turns:
+  - q: my father's retirement party is on the eleventh of may
+    a: Right.
+    tag: fact18
+    at: 2026-10-14T09:30
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-10-14T09:36
+- id: s095
+  front: cli
+  turns:
+  - q: why does metal rust
+    a: Iron reacts with oxygen and water to form iron oxide.
+    at: 2026-10-15T16:05
+  - q: the site engineer on the bridge job is called tomasz
+    a: Okay.
+    tag: fact1
+    at: 2026-10-15T16:13
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-10-15T16:18
+  - q: the municipal contact for permits is mr kulkarni
+    a: Thanks, saved in this chat.
+    tag: fact22
+    at: 2026-10-15T16:25
+- id: s096
+  front: ui
+  turns:
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-10-16T21:41
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-10-16T21:45
+- id: s097
+  front: cli
+  turns:
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-10-17T19:07
+  - q: today i filed the labour licence renewal
+    a: Thanks, saved in this chat.
+    tag: log38
+    at: 2026-10-17T19:14
+- id: s098
+  front: ui
+  turns:
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-10-18T10:33
+  - q: the hampi trip moved to january because of the audit
+    a: Okay.
+    tag: thread11.2
+    at: 2026-10-18T10:39
+- id: s099
+  front: ui
+  turns:
+  - q: what is the density of water
+    a: About 1000 kilograms per cubic metre at 4 degrees C.
+    at: 2026-10-20T10:55
+  - q: how long to boil an egg
+    a: About seven minutes for a firm yolk.
+    at: 2026-10-20T10:56
+- id: s100
+  front: cli
+  turns:
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-10-22T09:45
+- id: s101
+  front: ui
+  turns:
+  - q: i cleared part one of the chartered engineer exam
+    a: Right.
+    tag: thread8.2
+    at: 2026-10-24T19:36
+  - q: the bim export runs quietly since the new fan
+    a: Good to know.
+    tag: thread10.2
+    at: 2026-10-24T19:43
+  - q: what does ductile mean
+    a: A ductile material deforms a lot before it breaks.
+    at: 2026-10-24T19:49
+  - q: what is a raga
+    a: A melodic framework in Indian classical music.
+    at: 2026-10-24T19:52
+- id: s102
+  front: ui
+  turns:
+  - q: how long to boil an egg
+    a: About seven minutes for a firm yolk.
+    at: 2026-10-25T19:03
+  - q: a word for very tired
+    a: Exhausted.
+    at: 2026-10-25T19:09
+  - q: today i met the highway authority about the diversion
+    a: Thanks, saved in this chat.
+    tag: log39
+    at: 2026-10-25T19:11
+- id: s103
+  front: cli
+  turns:
+  - q: i left the hard hats in the second container
+    a: Okay.
+    tag: fact13
+    at: 2026-10-29T14:30
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-10-29T14:34
+  - q: today i counted 340 bags at the store
+    a: Good to know.
+    tag: log40
+    at: 2026-10-29T14:41
+- id: s104
+  front: cli
+  turns:
+  - q: convert 12 feet to metres
+    a: About 3.66 metres.
+    at: 2026-10-30T08:20
+  - q: what is a cantilever
+    a: A beam fixed at one end and free at the other.
+    at: 2026-10-30T08:21
+questions:
+- category: temporal
+  words: what talk did i give last monday
+  asked_at: 2026-05-06T20:00
+  gold:
+  - log1
+  answer_contains:
+  - safety talk
+  id: pm-001
+- category: temporal
+  words: in may, what did i renew
+  asked_at: 2026-07-13T20:00
+  gold:
+  - log2
+  answer_contains:
+  - autocad
+  id: pm-002
+- category: temporal
+  words: what were we talking about in may
+  asked_at: 2026-07-16T20:00
+  gold:
+  - log3
+  answer_contains:
+  - terrace tank
+  id: pm-003
+- category: temporal
+  words: what did i write on 20 May
+  asked_at: 2026-07-12T20:00
+  gold:
+  - log4
+  answer_contains:
+  - handover note
+  id: pm-004
+- category: temporal
+  words: last monday, what did i read
+  asked_at: 2026-05-27T20:00
+  gold:
+  - log5
+  answer_contains:
+  - seismic
+  id: pm-005
+- category: temporal
+  words: what were we talking about on 27 May
+  asked_at: 2026-08-02T20:00
+  gold:
+  - log6
+  answer_contains:
+  - pour
+  id: pm-006
+- category: temporal
+  words: where did i go trekking yesterday
+  asked_at: 2026-05-30T20:00
+  gold:
+  - log7
+  answer_contains:
+  - rajmachi
+  id: pm-007
+- category: temporal
+  words: in june, what did i fix
+  asked_at: 2026-08-22T20:00
+  gold:
+  - log8
+  answer_contains:
+  - tap
+  id: pm-008
+- category: temporal
+  words: what were we talking about 5 days ago
+  asked_at: 2026-06-15T20:00
+  gold:
+  - log9
+  answer_contains:
+  - platform
+  id: pm-009
+- category: temporal
+  words: what did i move last sunday
+  asked_at: 2026-06-27T20:00
+  gold:
+  - log10
+  answer_contains:
+  - photos
+  id: pm-010
+- category: temporal
+  words: in june, which seminar did i attend
+  asked_at: 2026-09-04T20:00
+  gold:
+  - log11
+  answer_contains:
+  - prestressing
+  id: pm-011
+- category: temporal
+  words: what were we talking about 4 days ago
+  asked_at: 2026-07-01T20:00
+  gold:
+  - log12
+  answer_contains:
+  - kabaddi
+  id: pm-012
+- category: temporal
+  words: what did i check yesterday
+  asked_at: 2026-07-02T20:00
+  gold:
+  - log13
+  answer_contains:
+  - formwork
+  id: pm-013
+- category: temporal
+  words: 3 days ago, what did i grease
+  asked_at: 2026-07-06T20:00
+  gold:
+  - log14
+  answer_contains:
+  - winch
+  id: pm-014
+- category: temporal
+  words: what were we talking about yesterday
+  asked_at: 2026-07-05T20:00
+  gold:
+  - log15
+  answer_contains:
+  - method statement
+  id: pm-015
+- category: temporal
+  words: what did i recalculate last wednesday
+  asked_at: 2026-07-20T20:00
+  gold:
+  - log16
+  answer_contains:
+  - midspan
+  id: pm-016
+- category: temporal
+  words: last monday, who did i ring
+  asked_at: 2026-07-26T20:00
+  gold:
+  - log17
+  answer_contains:
+  - bank
+  id: pm-017
+- category: temporal
+  words: what were we talking about 4 days ago
+  asked_at: 2026-07-30T20:00
+  gold:
+  - log18
+  answer_contains:
+  - maintenance
+  id: pm-018
+- category: temporal
+  words: what did i cook on 28 July
+  asked_at: 2026-08-18T20:00
+  gold:
+  - log19
+  answer_contains:
+  - puran poli
+  id: pm-019
+- category: temporal
+  words: on 1 August, which course did i sit
+  asked_at: 2026-09-13T20:00
+  gold:
+  - log20
+  answer_contains:
+  - first aid
+  id: pm-020
+- category: temporal
+  words: what were we talking about yesterday
+  asked_at: 2026-08-03T20:00
+  gold:
+  - log21
+  answer_contains:
+  - rain gauge
+  id: pm-021
+- category: temporal
+  words: what part did i replace yesterday
+  asked_at: 2026-08-13T20:00
+  gold:
+  - log22
+  answer_contains:
+  - drum
+  id: pm-022
+- category: temporal
+  words: on 14 August, who did i visit
+  asked_at: 2026-09-28T20:00
+  gold:
+  - log23
+  answer_contains:
+  - aunt
+  id: pm-023
+- category: temporal
+  words: what were we talking about yesterday
+  asked_at: 2026-08-21T20:00
+  gold:
+  - log24
+  answer_contains:
+  - weld certificates
+  id: pm-024
+- category: temporal
+  words: which medical appointment did i have yesterday
+  asked_at: 2026-08-23T20:00
+  gold:
+  - log25
+  answer_contains:
+  - dental
+  id: pm-025
+- category: temporal
+  words: 4 days ago, what did i pack
+  asked_at: 2026-08-30T20:00
+  gold:
+  - log26
+  answer_contains:
+  - instruments
+  id: pm-026
+- category: temporal
+  words: what were we talking about in august
+  asked_at: 2026-10-16T20:00
+  gold:
+  - log27
+  answer_contains:
+  - east abutment
+  id: pm-027
+- category: temporal
+  words: what did i oil yesterday
+  asked_at: 2026-08-30T20:00
+  gold:
+  - log28
+  answer_contains:
+  - chain
+  id: pm-028
+- category: temporal
+  words: yesterday, what did i record
+  asked_at: 2026-08-31T20:00
+  gold:
+  - log29
+  answer_contains:
+  - walkthrough
+  id: pm-029
+- category: temporal
+  words: what were we talking about in august
+  asked_at: 2026-10-18T20:00
+  gold:
+  - log30
+  answer_contains:
+  - snag list
+  id: pm-030
+- category: temporal
+  words: what did i test last wednesday
+  asked_at: 2026-09-10T20:00
+  gold:
+  - log31
+  answer_contains:
+  - cube samples
+  id: pm-031
+- category: temporal
+  words: on 22 September, who did i interview
+  asked_at: 2026-10-29T20:00
+  gold:
+  - log32
+  answer_contains:
+  - surveyor
+  id: pm-032
+- category: temporal
+  words: what were we talking about yesterday
+  asked_at: 2026-09-24T20:00
+  gold:
+  - log33
+  answer_contains:
+  - variation claim
+  id: pm-033
+- category: temporal
+  words: whose query did i answer in september
+  asked_at: 2026-11-06T20:00
+  gold:
+  - log34
+  answer_contains:
+  - auditor
+  id: pm-034
+- category: temporal
+  words: yesterday, what did i send
+  asked_at: 2026-10-05T20:00
+  gold:
+  - log35
+  answer_contains:
+  - boq
+  id: pm-035
+- category: temporal
+  words: what were we talking about 3 days ago
+  asked_at: 2026-10-08T20:00
+  gold:
+  - log36
+  answer_contains:
+  - invoices
+  id: pm-036
+- category: temporal
+  words: what did i plant last tuesday
+  asked_at: 2026-10-09T20:00
+  gold:
+  - log37
+  answer_contains:
+  - curry leaves
+  id: pm-037
+- category: temporal
+  words: yesterday, what did i file
+  asked_at: 2026-10-18T20:00
+  gold:
+  - log38
+  answer_contains:
+  - labour licence
+  id: pm-038
+- category: temporal
+  words: what were we talking about on 25 October
+  asked_at: 2026-12-09T20:00
+  gold:
+  - log39
+  answer_contains:
+  - highway authority
+  id: pm-039
+- category: temporal
+  words: what did i count 5 days ago
+  asked_at: 2026-11-03T20:00
+  gold:
+  - log40
+  answer_contains:
+  - bags
+  id: pm-040
+- category: extraction
+  words: who is the site engineer on the bridge job
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact1
+  answer_contains:
+  - tomasz
+  id: pm-041
+- category: extraction
+  words: what does the concrete supplier charge
+  asked_at: 2026-09-29T09:00
+  gold:
+  - fact2
+  answer_contains:
+  - '6150'
+  id: pm-042
+- category: extraction
+  words: which drone do i survey with
+  asked_at: 2026-10-12T09:00
+  gold:
+  - fact3
+  answer_contains:
+  - mavic
+  id: pm-043
+- category: extraction
+  words: which lab did the soil report
+  asked_at: 2026-09-01T09:00
+  gold:
+  - fact4
+  answer_contains:
+  - geolab
+  id: pm-044
+- category: extraction
+  words: which instrument does anaya play
+  asked_at: 2026-08-07T09:00
+  gold:
+  - fact5
+  answer_contains:
+  - veena
+  id: pm-045
+- category: extraction
+  words: where is the site office key kept
+  asked_at: 2026-08-16T09:00
+  gold:
+  - fact6
+  answer_contains:
+  - green crate
+  id: pm-046
+- category: extraction
+  words: what can't i eat
+  asked_at: 2026-07-30T09:00
+  gold:
+  - fact7
+  answer_contains:
+  - shellfish
+  id: pm-047
+- category: extraction
+  words: who is my optician
+  asked_at: 2026-11-07T09:00
+  gold:
+  - fact8
+  answer_contains:
+  - dsouza
+  id: pm-048
+- category: extraction
+  words: what is the flyover tender number
+  asked_at: 2026-07-18T09:00
+  gold:
+  - fact9
+  answer_contains:
+  - pwd-7731
+  id: pm-049
+- category: extraction
+  words: when does my car policy renew
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact10
+  answer_contains:
+  - february
+  id: pm-050
+- category: extraction
+  words: how does the level's serial end
+  asked_at: 2026-07-25T09:00
+  gold:
+  - fact11
+  answer_contains:
+  - 44qt
+  id: pm-051
+- category: extraction
+  words: where is the steel yard
+  asked_at: 2026-11-04T09:00
+  gold:
+  - fact12
+  answer_contains:
+  - chakan
+  id: pm-052
+- category: extraction
+  words: where did i leave the hard hats
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact13
+  answer_contains:
+  - second container
+  id: pm-053
+- category: extraction
+  words: who handles billing for phase two
+  asked_at: 2026-08-12T09:00
+  gold:
+  - fact14
+  answer_contains:
+  - priyanka
+  id: pm-054
+- category: extraction
+  words: what time does the morning pour start
+  asked_at: 2026-09-17T09:00
+  gold:
+  - fact15
+  answer_contains:
+  - '5:45'
+  id: pm-055
+- category: extraction
+  words: where are my old drawings
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact16
+  answer_contains:
+  - grey cabinet
+  id: pm-056
+- category: extraction
+  words: what does the design room plotter take
+  asked_at: 2026-09-14T09:00
+  gold:
+  - fact17
+  answer_contains:
+  - a1
+  id: pm-057
+- category: extraction
+  words: when is my father's retirement party
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact18
+  answer_contains:
+  - eleventh of may
+  id: pm-058
+- category: extraction
+  words: what make is the site crane
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact19
+  answer_contains:
+  - liebherr
+  id: pm-059
+- category: extraction
+  words: where do i eat near the depot
+  asked_at: 2026-10-03T09:00
+  gold:
+  - fact20
+  answer_contains:
+  - vaishali
+  id: pm-060
+- category: extraction
+  words: until when is my licence valid
+  asked_at: 2026-08-17T09:00
+  gold:
+  - fact21
+  answer_contains:
+  - '2031'
+  id: pm-061
+- category: extraction
+  words: who is my contact for permits
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact22
+  answer_contains:
+  - kulkarni
+  id: pm-062
+- category: extraction
+  words: when does my swimming coach come
+  asked_at: 2026-10-17T09:00
+  gold:
+  - fact23
+  answer_contains:
+  - tuesdays
+  id: pm-063
+- category: extraction
+  words: where is my chai from
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact24
+  answer_contains:
+  - chaayos
+  id: pm-064
+- category: extraction
+  words: which folder holds the project drawings
+  asked_at: 2026-06-17T09:00
+  gold:
+  - fact25
+  answer_contains:
+  - p-218-final
+  id: pm-065
+- category: extraction
+  words: which inspector rejected the rebar
+  asked_at: 2026-08-07T09:00
+  gold:
+  - fact26
+  answer_contains:
+  - gaikwad
+  id: pm-066
+- category: extraction
+  words: where does aditya teach
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact27
+  answer_contains:
+  - nagpur
+  id: pm-067
+- category: extraction
+  words: where is the spare generator
+  asked_at: 2026-10-31T09:00
+  gold:
+  - fact28
+  answer_contains:
+  - batching plant
+  id: pm-068
+- category: extraction
+  words: where does the site shuttle leave from
+  asked_at: 2026-09-14T09:00
+  gold:
+  - fact29
+  answer_contains:
+  - shivaji chowk
+  id: pm-069
+- category: extraction
+  words: how often should i do the stretches
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact30
+  answer_contains:
+  - alternate days
+  id: pm-070
+- category: extraction
+  words: how does my employee code start
+  asked_at: 2026-10-23T09:00
+  gold:
+  - fact31
+  answer_contains:
+  - zx9
+  id: pm-071
+- category: extraction
+  words: what water cement ratio does the mix use
+  asked_at: 2026-07-19T09:00
+  gold:
+  - fact32
+  answer_contains:
+  - '0.42'
+  id: pm-072
+- category: extraction
+  words: how much is my data pack
+  asked_at: 2026-09-27T09:00
+  gold:
+  - fact33
+  answer_contains:
+  - '449'
+  id: pm-073
+- category: extraction
+  words: what is the bim model called
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact34
+  answer_contains:
+  - north-span-v7
+  id: pm-074
+- category: extraction
+  words: which room is the client meeting in
+  asked_at: 2026-09-11T09:00
+  gold:
+  - fact35
+  answer_contains:
+  - c-12
+  id: pm-075
+- category: extraction
+  words: what brand are my boots
+  asked_at: 2026-11-08T09:00
+  gold:
+  - fact36
+  answer_contains:
+  - woodland
+  id: pm-076
+- category: extraction
+  words: which novel am i reading
+  asked_at: 2026-10-07T09:00
+  gold:
+  - fact37
+  answer_contains:
+  - train to pakistan
+  id: pm-077
+- category: extraction
+  words: which transporter moved the girders
+  asked_at: 2026-11-07T09:00
+  gold:
+  - fact38
+  answer_contains:
+  - vrl
+  id: pm-078
+- category: extraction
+  words: which branch holds my savings account
+  asked_at: 2026-10-17T09:00
+  gold:
+  - fact39
+  answer_contains:
+  - kothrud
+  id: pm-079
+- category: extraction
+  words: what is our dog's name
+  asked_at: 2026-09-25T09:00
+  gold:
+  - fact40
+  answer_contains:
+  - pixel
+  id: pm-080
+- category: multi_session
+  words: what happened with the crack in the retaining wall
+  asked_at: 2026-11-02T09:00
+  gold: &id001
+  - thread1.0
+  - thread1.1
+  - thread1.2
+  answer_contains: &id002
+  - chainage 40
+  - epoxy
+  - stable
+  id: pm-081
+- category: multi_session
+  words: can you recall, what happened with the crack in the retaining wall
+  asked_at: 2026-11-02T09:00
+  gold: *id001
+  answer_contains: *id002
+  id: pm-082
+- category: multi_session
+  words: how is my german going with lena
+  asked_at: 2026-09-14T09:00
+  gold: &id003
+  - thread2.0
+  - thread2.1
+  - thread2.2
+  answer_contains: &id004
+  - tutor
+  - evenings
+  - a2
+  id: pm-083
+- category: multi_session
+  words: can you recall, how is my german going with lena
+  asked_at: 2026-09-14T09:00
+  gold: *id003
+  answer_contains: *id004
+  id: pm-084
+- category: multi_session
+  words: what is the story with the piling
+  asked_at: 2026-10-27T09:00
+  gold: &id005
+  - thread3.0
+  - thread3.1
+  - thread3.2
+  answer_contains: &id006
+  - two weeks
+  - water table
+  - pier six
+  id: pm-085
+- category: multi_session
+  words: can you recall, what is the story with the piling
+  asked_at: 2026-10-27T09:00
+  gold: *id005
+  answer_contains: *id006
+  id: pm-086
+- category: multi_session
+  words: what happened with my knee
+  asked_at: 2026-06-23T09:00
+  gold: &id007
+  - thread4.0
+  - thread4.1
+  - thread4.2
+  answer_contains: &id008
+  - harishchandragad
+  - mri
+  - meniscus
+  id: pm-087
+- category: multi_session
+  words: can you recall, what happened with my knee
+  asked_at: 2026-06-23T09:00
+  gold: *id007
+  answer_contains: *id008
+  id: pm-088
+- category: multi_session
+  words: how did the warehouse quote go
+  asked_at: 2026-10-18T09:00
+  gold: &id009
+  - thread5.0
+  - thread5.1
+  - thread5.2
+  answer_contains: &id010
+  - four crore
+  - trim
+  - three point six
+  id: pm-089
+- category: multi_session
+  words: can you recall, how did the warehouse quote go
+  asked_at: 2026-10-18T09:00
+  gold: *id009
+  answer_contains: *id010
+  id: pm-090
+- category: multi_session
+  words: what happened with the tripod
+  asked_at: 2026-10-23T09:00
+  gold: &id011
+  - thread6.0
+  - thread6.1
+  - thread6.2
+  answer_contains: &id012
+  - ordered
+  - bent leg
+  - replaced
+  id: pm-091
+- category: multi_session
+  words: can you recall, what happened with the tripod
+  asked_at: 2026-10-23T09:00
+  gold: *id011
+  answer_contains: *id012
+  id: pm-092
+- category: multi_session
+  words: what is going on with the lobby
+  asked_at: 2026-11-08T09:00
+  gold: &id013
+  - thread7.0
+  - thread7.1
+  - thread7.2
+  answer_contains: &id014
+  - repaint
+  - teal
+  - saturday
+  id: pm-093
+- category: multi_session
+  words: can you recall, what is going on with the lobby
+  asked_at: 2026-11-08T09:00
+  gold: *id013
+  answer_contains: *id014
+  id: pm-094
+- category: multi_session
+  words: where am i with the chartered engineer exam
+  asked_at: 2026-11-08T09:00
+  gold: &id015
+  - thread8.0
+  - thread8.1
+  - thread8.2
+  answer_contains: &id016
+  - applied
+  - mumbai
+  - part one
+  id: pm-095
+- category: multi_session
+  words: can you recall, where am i with the chartered engineer exam
+  asked_at: 2026-11-08T09:00
+  gold: *id015
+  answer_contains: *id016
+  id: pm-096
+- category: multi_session
+  words: what is the status of the bearing pads
+  asked_at: 2026-10-25T09:00
+  gold: &id017
+  - thread9.0
+  - thread9.1
+  - thread9.2
+  answer_contains: &id018
+  - customs
+  - duty
+  - last night
+  id: pm-097
+- category: multi_session
+  words: can you recall, what is the status of the bearing pads
+  asked_at: 2026-10-25T09:00
+  gold: *id017
+  answer_contains: *id018
+  id: pm-098
+- category: multi_session
+  words: what happened with my laptop fan
+  asked_at: 2026-10-29T09:00
+  gold: &id019
+  - thread10.0
+  - thread10.1
+  - thread10.2
+  answer_contains: &id020
+  - grinding
+  - replaced
+  - quietly
+  id: pm-099
+- category: multi_session
+  words: can you recall, what happened with my laptop fan
+  asked_at: 2026-10-29T09:00
+  gold: *id019
+  answer_contains: *id020
+  id: pm-100
+- category: multi_session
+  words: how are the hampi plans going
+  asked_at: 2026-11-08T09:00
+  gold: &id021
+  - thread11.0
+  - thread11.1
+  - thread11.2
+  answer_contains: &id022
+  - december
+  - homestay
+  - january
+  id: pm-101
+- category: multi_session
+  words: can you recall, how are the hampi plans going
+  asked_at: 2026-11-08T09:00
+  gold: *id021
+  answer_contains: *id022
+  id: pm-102
+- category: multi_session
+  words: what happened with the cement register
+  asked_at: 2026-10-08T09:00
+  gold: &id023
+  - thread12.0
+  - thread12.1
+  - thread12.2
+  answer_contains: &id024
+  - flagged
+  - reconciled
+  - signed off
+  id: pm-103
+- category: multi_session
+  words: can you recall, what happened with the cement register
+  asked_at: 2026-10-08T09:00
+  gold: *id023
+  answer_contains: *id024
+  id: pm-104
+- category: update
+  words: what curing period are we using on the deck
+  asked_at: 2026-08-16T09:00
+  gold:
+  - update1.2
+  stale:
+  - update1.0
+  - update1.1
+  answer_contains:
+  - 14 days
+  answer_not:
+  - 7 days
+  - 10 days
+  id: pm-105
+- category: update
+  words: just to check, what curing period are we using on the deck
+  asked_at: 2026-08-16T09:00
+  gold:
+  - update1.2
+  stale:
+  - update1.0
+  - update1.1
+  answer_contains:
+  - 14 days
+  answer_not:
+  - 7 days
+  - 10 days
+  id: pm-106
+- category: update
+  words: what curing period are we using on the deck at the moment
+  asked_at: 2026-08-16T09:00
+  gold:
+  - update1.2
+  stale:
+  - update1.0
+  - update1.1
+  answer_contains:
+  - 14 days
+  answer_not:
+  - 7 days
+  - 10 days
+  id: pm-107
+- category: update
+  words: which day do i visit the site
+  asked_at: 2026-09-03T09:00
+  gold:
+  - update2.1
+  stale:
+  - update2.0
+  answer_contains:
+  - saturday
+  answer_not:
+  - thursday
+  id: pm-108
+- category: update
+  words: just to check, which day do i visit the site
+  asked_at: 2026-09-03T09:00
+  gold:
+  - update2.1
+  stale:
+  - update2.0
+  answer_contains:
+  - saturday
+  answer_not:
+  - thursday
+  id: pm-109
+- category: update
+  words: which day do i visit the site at the moment
+  asked_at: 2026-09-03T09:00
+  gold:
+  - update2.1
+  stale:
+  - update2.0
+  answer_contains:
+  - saturday
+  answer_not:
+  - thursday
+  id: pm-110
+- category: update
+  words: who is our foreman
+  asked_at: 2026-08-30T09:00
+  gold:
+  - update3.2
+  stale:
+  - update3.0
+  - update3.1
+  answer_contains:
+  - iqbal
+  answer_not:
+  - ramesh
+  - bhola
+  id: pm-111
+- category: update
+  words: just to check, who is our foreman
+  asked_at: 2026-08-30T09:00
+  gold:
+  - update3.2
+  stale:
+  - update3.0
+  - update3.1
+  answer_contains:
+  - iqbal
+  answer_not:
+  - ramesh
+  - bhola
+  id: pm-112
+- category: update
+  words: who is our foreman at the moment
+  asked_at: 2026-08-30T09:00
+  gold:
+  - update3.2
+  stale:
+  - update3.0
+  - update3.1
+  answer_contains:
+  - iqbal
+  answer_not:
+  - ramesh
+  - bhola
+  id: pm-113
+- category: update
+  words: what slump target are we using
+  asked_at: 2026-10-12T09:00
+  gold:
+  - update4.1
+  stale:
+  - update4.0
+  answer_contains:
+  - '100'
+  answer_not:
+  - '75'
+  id: pm-114
+- category: update
+  words: just to check, what slump target are we using
+  asked_at: 2026-10-12T09:00
+  gold:
+  - update4.1
+  stale:
+  - update4.0
+  answer_contains:
+  - '100'
+  answer_not:
+  - '75'
+  id: pm-115
+- category: update
+  words: what slump target are we using at the moment
+  asked_at: 2026-10-12T09:00
+  gold:
+  - update4.1
+  stale:
+  - update4.0
+  answer_contains:
+  - '100'
+  answer_not:
+  - '75'
+  id: pm-116
+- category: update
+  words: how far do i run on sundays
+  asked_at: 2026-10-07T09:00
+  gold:
+  - update5.2
+  stale:
+  - update5.0
+  - update5.1
+  answer_contains:
+  - '12'
+  answer_not:
+  - '5'
+  - '8'
+  id: pm-117
+- category: update
+  words: just to check, how far do i run on sundays
+  asked_at: 2026-10-07T09:00
+  gold:
+  - update5.2
+  stale:
+  - update5.0
+  - update5.1
+  answer_contains:
+  - '12'
+  answer_not:
+  - '5'
+  - '8'
+  id: pm-118
+- category: update
+  words: how far do i run on sundays at the moment
+  asked_at: 2026-10-07T09:00
+  gold:
+  - update5.2
+  stale:
+  - update5.0
+  - update5.1
+  answer_contains:
+  - '12'
+  answer_not:
+  - '5'
+  - '8'
+  id: pm-119
+- category: update
+  words: what scale do i draw the details at
+  asked_at: 2026-09-10T09:00
+  gold:
+  - update6.1
+  stale:
+  - update6.0
+  answer_contains:
+  - '1:10'
+  answer_not:
+  - '1:20'
+  id: pm-120
+- category: update
+  words: just to check, what scale do i draw the details at
+  asked_at: 2026-09-10T09:00
+  gold:
+  - update6.1
+  stale:
+  - update6.0
+  answer_contains:
+  - '1:10'
+  answer_not:
+  - '1:20'
+  id: pm-121
+- category: update
+  words: what scale do i draw the details at at the moment
+  asked_at: 2026-09-10T09:00
+  gold:
+  - update6.1
+  stale:
+  - update6.0
+  answer_contains:
+  - '1:10'
+  answer_not:
+  - '1:20'
+  id: pm-122
+- category: abstention
+  words: what did i decide about the swimming pool heater
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-123
+- category: abstention
+  words: what is my husband's middle name
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-124
+- category: abstention
+  words: what did we say about the houseboat
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-125
+- category: abstention
+  words: which architect did i fire
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-126
+- category: abstention
+  words: what was the result of my eye surgery
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-127
+- category: abstention
+  words: what is the code for my office safe
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-128
+- category: abstention
+  words: where did i buy my telescope
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-129
+- category: abstention
+  words: what did i call the parrot
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-130
+- category: abstention
+  words: what is my blood pressure medicine
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-131
+- category: abstention
+  words: which college does my daughter attend
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-132
+- category: abstention
+  words: what did i tell you about the yacht
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-133
+- category: abstention
+  words: how much was the alaska trip
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-134
+- category: abstention
+  words: what did we conclude about the tunnel boring machine
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-135
+- category: abstention
+  words: which python package did i pick for ocr
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-136
+- category: abstention
+  words: who is my tax advisor in london
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-137
+- category: abstention
+  words: what was my score in the marathon
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-138
+- category: abstention
+  words: when is my flight to oslo
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-139
+- category: abstention
+  words: what did i say about the helicopter
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-140
+- category: abstention
+  words: which cello teacher did i choose
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-141
+- category: abstention
+  words: what colour did we paint the garage door
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-142
+- category: intrusion
+  words: what is the capital of chile
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-143
+- category: intrusion
+  words: explain merge sort
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-144
+- category: intrusion
+  words: how does a heat pump work
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-145
+- category: intrusion
+  words: what is 18 percent of 650
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-146
+- category: intrusion
+  words: who wrote war and peace
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-147
+- category: intrusion
+  words: what does http 503 mean
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-148
+- category: intrusion
+  words: how many moons does mars have
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-149
+- category: intrusion
+  words: what is a hash table
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-150
+- category: intrusion
+  words: define inertia
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-151
+- category: intrusion
+  words: what is the speed of sound
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-152
+- category: intrusion
+  words: how do i sort a list in javascript
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-153
+- category: intrusion
+  words: what is the longest river
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-154
+- category: intrusion
+  words: what's the difference between tcp and udp
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-155
+- category: intrusion
+  words: who painted guernica
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-156
+- category: intrusion
+  words: what is the quadratic formula
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-157
+- category: intrusion
+  words: how do antibiotics work
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-158
+- category: intrusion
+  words: what is json
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-159
+- category: intrusion
+  words: what is the chemical symbol for iron
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-160
+- category: intrusion
+  words: how deep is the mariana trench
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-161
+- category: intrusion
+  words: what causes earthquakes
+  asked_at: 2026-11-08T09:00
+  gold: []
+  answer_contains: []
+  id: pm-162

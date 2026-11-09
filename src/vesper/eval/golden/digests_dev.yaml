@@ -1,0 +1,75 @@
+# Digests and open loops, the slice to develop on (P6). Written before memory/digests.py. Synthetic.
+# A case is a list of conversations, oldest first. Each expected string must appear in one line.
+version: 1
+cases:
+  - id: dv01
+    sessions:
+      - - {q: "we decided to use sqlite for the cache", a: "Okay."}
+        - {q: "what is wal mode", a: "A journaling mode."}
+    decisions: ["sqlite for the cache"]
+  - id: dv02
+    sessions:
+      - - {q: "let's go with the blue theme for the dashboard", a: "Fine."}
+    decisions: ["blue theme"]
+  - id: dv03
+    sessions:
+      - - {q: "did i decide on a database yet", a: "I don't know."}
+        - {q: "should we use postgres or mysql", a: "It depends."}
+    decisions: []
+  - id: dv04
+    sessions:
+      - - {q: "i still need to rerun the baseline on the new split", a: "Noted."}
+    open: ["rerun the baseline"]
+  - id: dv05
+    sessions:
+      - - {q: "i still need to rerun the baseline", a: "Noted."}
+      - - {q: "the baseline rerun is done", a: "Good."}
+    open: []
+  - id: dv06
+    sessions:
+      - - {q: "i haven't decided which laptop to buy", a: "Okay."}
+    open: ["which laptop"]
+  - id: dv07
+    sessions:
+      - - {q: "what is 2 plus 2", a: "4"}
+        - {q: "i need to convert report.pdf to word", a: "Done."}
+    open: []
+  - id: dv08
+    sessions:
+      - - {q: "convert the budget file", a: "", outcome: needs_input}
+    open: ["convert the budget file"]
+  - id: dv09
+    sessions:
+      - - {q: "convert the budget file", a: "", outcome: needs_input}
+        - {q: "it is budget.xlsx on my desktop", a: "Done.", outcome: executed}
+    open: []
+  - id: dv10
+    sessions:
+      - - {q: "let's come back to the rebuttal tomorrow", a: "Sure."}
+    open: ["rebuttal"]
+  - id: dv11
+    sessions:
+      - - {q: "todo: email the reviewer about the deadline", a: "Noted."}
+    open: ["email the reviewer"]
+  - id: dv12
+    sessions:
+      - - {q: "my salary negotiation is still pending", a: "Okay.", sensitivity: HIGH}
+    open: []
+    private: 1
+  - id: dv13
+    sessions:
+      - - {q: "we chose adam over sgd for the probe", a: "Okay."}
+      - - {q: "we still need to tune the learning rate", a: "Okay."}
+    decisions: ["adam over sgd"]
+    open: ["tune the learning rate"]
+  - id: dv14
+    sessions:
+      - - {q: "i'm not sure yet whether to submit to acl", a: "Okay."}
+      - - {q: "decided: submit to acl", a: "Good."}
+    decisions: ["submit to acl"]
+    open: []
+  - id: dv15
+    sessions:
+      - - {q: "summarize this article about rivers", a: "It says rivers flow."}
+        - {q: "open report.pdf in C:\\docs", a: "Opened.", outcome: executed}
+    files: ["report.pdf"]

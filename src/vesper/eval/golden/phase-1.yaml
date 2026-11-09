@@ -397,7 +397,7 @@
 # plans, schedules, explanations and materials (lrn-01..20), written before the run, none a spec's
 # example; questions about learning, a plain "explain X" and "teach me how to ..." stay a model's
 # answer (neg-365..372).
-version: 77
+version: 78
 capabilities_at_time_of_writing:
   - experiments.register
   - experiments.start
@@ -5993,3 +5993,28 @@ Hire two engineers.
     request: 'how many books did the library lend last year'
     expect: {verdict: no_capability, route: model}
     provenance: kmlh-p5-synthetic
+
+  - id: wwe-01
+    request: 'where were we'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p6-synthetic
+
+  - id: wwe-02
+    request: 'where did we leave off?'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p6-synthetic
+
+  - id: wwe-03
+    request: 'what is still open from last time'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p6-synthetic
+
+  - id: neg-385
+    request: 'where were we supposed to meet the contractor'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p6-synthetic
+
+  - id: neg-386
+    request: 'what is open on sundays near the station'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p6-synthetic

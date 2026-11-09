@@ -7,10 +7,10 @@ Treat every claim here as a lead: check it against git, the code and a fresh tes
 
 ## Where things stand
 
-- **Checkpoint 2026-11-09:** `main` has P0, P1, P2 and part of P6 through PR #92 (`95fb088`), but
-  **not four later fix commits**: those are PR #93 (`kmlh-p2-knowledge`, open, the owner merges).
-  P3 is `kmlh-p3-parsing` and P4 `kmlh-p4-retrieval` (stacked), in the worktree `../vesper-kmlh3`,
-  which has the same junctions. See P3 and P4 evidence below.
+- **Checkpoint 2026-11-09:** `main` (`927fc44`) has P0-P5, part of P6 and the new README (#92-#97).
+  The rest of P6 is branch `kmlh-p6-recall`, in the worktree `../vesper-kmlh5` (junctions to
+  `tools/`, `models/`, `.venv/`). The next phase is P7. The README says all rights are reserved:
+  the owner's answer, 2026-11-09.
 - **P0** (branch `kmlh-p0-instruments`): the plan's pause is recorded; three of the five slices are
   committed (`self_knowledge`, `personal_memory`, `loop_bench`) with baselines where they exist;
   S7 and S10 are done. **Shortfall, plainly:** the `knowledge` slice and the `humanize` slice need
@@ -100,9 +100,37 @@ wording overlaps the turns' wording, so this is an upper bound (P0's caveat).
 
 Built: `memory/recall.py` (a date window read by rule; newest first among near ties for a
 present-tense question), wired into `core/past.recall` with `ts_of` from the trace store.
-**Not built (P6 items 1, 2, 3, 5, 6, 8):** session digests, word search in the automatic recall,
-fact-augmented keys, open loops ("where were we"), digests-first related search, and the
-real-messages-first second layer. `tests/test_recall_dates.py` is written and not yet run by pytest.
+
+**The rest of P6 (branch `kmlh-p6-recall`).** Built: `memory/digests.py` (no store of its own, so
+forget and purge need nothing), "where were we?" by rule, an open-loop count in the briefing, past
+recall showing the real messages first with a digest line and then the local model's note.
+
+Measured once on slices written before the code, AC, synthetic, retrieval only:
+
+| `personal_memory_v3` (a new invented owner and facts; v2 reused v1's) | Retriever alone | With recall | Target |
+|---|---|---|---|
+| Multi-session, every turn in the top 5 | 24/24 | 24/24 | 85% |
+| Temporal | 29/40 | **34/40 (85.0%)** | 85% |
+| Update, newest statement first | 13/18 | 18/18 | |
+| Extraction | 40/40 | 40/40 | |
+| Abstention wrongly found | 0/20 | 0/20 | 90% or better correct |
+| Intrusion wrongly found | 0/20 | 0/20 | |
+
+`digests_fresh` (20 cases): decisions 4/4, open loops 7/7, files 1/1, 0 false, private words never
+quoted 1/1. The session wrote both the rules and this small slice, so it is an upper bound.
+Automatic recall on the new `memory_v2`, unchanged code: 19 of 20 related, 1 of 20 misleading.
+
+LongMemEval cleaned, retrieval only, a seeded sample of non-abstention questions: 29 answered
+before the 30-minute cap, a gold session in the top 5 for 28 of 29, every gold session for 17 of 29.
+The date reader changed neither count on this sample (28 with and without). The published scores
+are of answers and are not comparable. **n is small.**
+
+**Measured and not shipped:** word search in the automatic recall (item 2). On dev, at every setting
+down to one shared rare word, related pairs stayed 16 of 20 and some settings added a misleading
+one: the four misses share no rare word with their earlier question.
+**Not built:** fact-augmented keys (3: idle local-model work, kept only for a 3-point gain, so it
+waits for a measurement slot), digests-first related search (6: only five conversations are
+searched, so there is nothing yet for it to save), and a local-model digest (only if it shows a gain).
 
 ## Decisions made under the owner's delegation
 
@@ -180,8 +208,10 @@ question type (4), and the deep budget (3).
 
 ## Next
 
-P6's rest (digests, hybrid automatic recall, open loops, real messages first, a fresh v3 slice,
-LongMemEval retrieval), then P7-P12. P7 needs D5 and D6, P10 needs D7 and D9: the owner's.
+P7-P12. P7 needs D5 and D6, P10 needs D7 and D9: the owner's. P8 (the humanizer) and P9 (the build
+loop's kernel) do not wait on them. **Full suite on P6's tested tree:** 7,783 passed, 5 opt-in skips,
+12 m 57 s, one pytest alive; the only change after it was one docstring. Golden v78: 905/944, 0
+wrong, 0.0% false dispatch. Replay of the owner's 30 days: identical to `main` (counts only).
 
 ## What is needed from the owner
 
