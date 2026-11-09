@@ -1,0 +1,27 @@
+# The pinned mini-library the knowledge slices are asked of. Open-licensed only; the files stay on
+# this laptop in data/eval/knowledge/mini/ (gitignored) and are never redistributed. Licences were
+# read at the source on 2026-11-08 (documents/third-party-intake.md). Patterns are relative to that
+# folder. Papers are listed by id once fetched, each with arXiv's own licence field.
+version: 1
+books:
+  - title: Dive into Deep Learning
+    commit: 23d7a5aecceee57d1292c56e90cce307f183bb0a
+    licence: CC BY-SA 4.0
+    licence_class: open
+    files: ["books/d2l-en/chapter_*/*.md"]
+  - title: Physics (OpenStax)
+    commit: 56e71824e73e371c0d20eb68a77611aa438b5f89
+    licence: CC BY 4.0
+    licence_class: open
+    files: ["books/osbooks-physics/modules/*/index.cnxml"]
+  - title: Statistics (OpenStax)
+    commit: 7dea80ae2800386d470b11f6528962f9c4992d15
+    licence: CC BY 4.0
+    licence_class: open
+    files: ["books/osbooks-statistics/modules/*/index.cnxml"]
+  - title: Foundations of Large Language Models
+    commit: arXiv 2501.09223
+    licence: CC BY 4.0
+    licence_class: open
+    files: ["books/foundations-of-llms.tex"]
+papers: []
