@@ -127,7 +127,15 @@ def _private_temp(work: Path) -> dict:
 
 
 def _junit(path: Path) -> dict:
-    counts = {"total": 0, "passed": 0, "failed": 0, "errors": 0, "skipped": 0, "failures": []}
+    counts = {
+        "total": 0,
+        "passed": 0,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0,
+        "failures": [],
+        "names": [],
+    }
     try:
         # pytest's own report, read inside the container: a hostile one meets its limits only
         root = ElementTree.parse(path).getroot()  # noqa: S314 - see the line above
@@ -139,7 +147,10 @@ def _junit(path: Path) -> dict:
         counts["errors"] += int(suite.get("errors", 0))
         counts["skipped"] += int(suite.get("skipped", 0))
     for case in root.iter("testcase"):
-        for problem in list(case.findall("failure")) + list(case.findall("error")):
+        problems = list(case.findall("failure")) + list(case.findall("error"))
+        if not problems and case.find("skipped") is None:  # P10: which ones, not just how many
+            counts["names"].append(case.get("name", "?"))
+        for problem in problems:
             counts["failures"].append({
                 "test": case.get("name", "?"),
                 "message": (problem.get("message") or problem.text or "")[:300],

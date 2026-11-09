@@ -3333,10 +3333,16 @@ def run_job(
         if spec.capability_class is CapabilityClass.ACTION:
             # Exactly the plan the person confirmed when it was queued, rebuilt from the job row
             # and applied once through this worker's own journal, under the request's trace id.
+            from dataclasses import replace as _replace
+
             from vesper.capabilities.loader import resolve_entrypoint
 
-            confirmed = resolve_entrypoint(spec).from_job(plan["action_plan"])
-            execution = executor.execute(
+            handler = resolve_entrypoint(spec)
+            confirmed = handler.from_job(plan["action_plan"])
+            working = executor
+            if getattr(handler, "uses_models", False):  # build.start: the job's own model runtime
+                working = _replace(executor, models=models)
+            execution = working.execute(
                 spec, job.params, journal=journal, trace_id=record.id, plan=confirmed,
                 should_stop=should_stop, entry_point=record.entry_point,
             )  # fmt: skip
