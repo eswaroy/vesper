@@ -1,0 +1,70 @@
+# The humanizer's protected-span fixtures (P0 slice, written before P8's code). Each must come
+# back with every protected span identical. `meaning` lists facts that must still hold after any
+# edit. Deliberate breaks (`breaks`) must be caught by the checker, 100% of them.
+version: 1
+tex:
+  - id: tex-01
+    source: |
+      \section{Results}
+      It is important to note that our method, which leverages a novel architecture, achieves an
+      accuracy of $94.2\%$ on the held-out set~\cite{smith2021}, as shown in Table~\ref{tab:main}.
+      The loss is defined by \begin{equation}\label{eq:loss} L = \sum_i (y_i - \hat{y}_i)^2 \end{equation}
+      Furthermore, this groundbreaking result underscores the pivotal role of regularisation.
+    protected: ["$94.2\\%$", "\\cite{smith2021}", "\\ref{tab:main}", "\\begin{equation}\\label{eq:loss} L = \\sum_i (y_i - \\hat{y}_i)^2 \\end{equation}"]
+    meaning: ["94.2", "held-out"]
+    breaks:
+      - {change: "$94.2\\%$", to: "$95\\%$", caught_by: maths}
+      - {change: "\\cite{smith2021}", to: "\\cite{jones2020}", caught_by: citation}
+  - id: tex-02
+    source: |
+      \begin{theorem}\label{thm:bound}
+      Let $f$ be convex. Then $f(\mathbb{E}[X]) \leq \mathbb{E}[f(X)]$.
+      \end{theorem}
+      In today's rapidly evolving landscape, Jensen's inequality serves as a testament to the
+      enduring power of convexity, highlighting its crucial importance across countless domains.
+    protected: ["\\label{thm:bound}", "$f(\\mathbb{E}[X]) \\leq \\mathbb{E}[f(X)]$", "$f$"]
+    meaning: ["convex"]
+    breaks:
+      - {change: "\\leq", to: "\\geq", caught_by: maths}
+  - id: tex-03
+    source: |
+      We trained for 50 epochs with a batch size of 32 \cite{kingma2014}, reaching 0.87 AUC.
+      Notably, the model not only performs well, but also generalises robustly.
+    protected: ["50", "32", "\\cite{kingma2014}", "0.87"]
+    meaning: ["50 epochs", "0.87"]
+    breaks:
+      - {change: "0.87", to: "0.91", caught_by: number}
+python:
+  - id: py-01
+    source: |
+      def total(items):
+          # This function serves as a robust and comprehensive solution for summing items.
+          """Delve into the provided items and seamlessly return their sum."""
+          return sum(items)
+    code_must_equal: "return sum(items)"
+    comment_targets: ["robust and comprehensive", "Delve into", "seamlessly"]
+    breaks:
+      - {change: "return sum(items)", to: "return sum(items) + 1", caught_by: ast}
+  - id: py-02
+    source: |
+      class Cache:
+          """A pivotal component that plays a crucial role in the caching landscape."""
+
+          def get(self, key):
+              # Importantly, we return None if the key is absent.
+              return self.items.get(key)
+    code_must_equal: "return self.items.get(key)"
+    comment_targets: ["pivotal", "crucial role", "landscape", "Importantly"]
+    breaks:
+      - {change: "def get(self, key):", to: "def fetch(self, key):", caught_by: ast}
+text:
+  - id: txt-01
+    source: |
+      Certainly! Here is a comprehensive overview. The revenue grew by 14% to $3.2 million in 2021,
+      according to [the filing](https://example.com/filing). `calculate_total()` handles rounding.
+      "We are thrilled," said Dr. Rao.
+    protected: ["14%", "$3.2 million", "2021", "https://example.com/filing", "`calculate_total()`", "\"We are thrilled,\"", "Dr. Rao"]
+    meaning: ["14%", "3.2 million"]
+    breaks:
+      - {change: "14%", to: "41%", caught_by: number}
+      - {change: "Dr. Rao", to: "Dr. Roy", caught_by: name}
