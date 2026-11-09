@@ -15,7 +15,7 @@ import hashlib
 import json
 import random
 import re
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -23,6 +23,7 @@ from typing import Any
 import numpy as np
 
 from vesper.memory.corpus import chunkers, sources
+from vesper.memory.knowledge import parsers
 from vesper.memory.knowledge.store import KnowledgeStore, normal_title
 
 MAX_FILE_BYTES = 300 * 1024 * 1024
@@ -31,8 +32,14 @@ ASK_ABOVE_FILES = 20
 ASK_ABOVE_BYTES = 1024**3
 MIN_TEXT_PAGE_SHARE = 0.5
 MIN_WORD_RATE = 0.6
+MIN_WORDS_JUDGED = 30  # a note of a few words proves nothing about a parse
 MAX_DAMAGE_RATE = 0.01
-EXTRA_SUPPORTED = {".tex": "tex"}
+EXTRA_SUPPORTED = {".tex": "tex", ".cnxml": "cnxml"}
+STRUCTURED = ("tex", "markdown", "cnxml")
+_MATH = re.compile(
+    r"\$\$.*?\$\$|\$[^$\n]+\$|\\begin\{(?:equation|align|gather)\*?\}.*?\\end\{(?:equation|align|gather)\*?\}",
+    re.DOTALL,
+)
 PROBES = 5
 
 
@@ -90,32 +97,24 @@ def file_kind(path: Path) -> str | None:
     return EXTRA_SUPPORTED.get(path.suffix.lower()) or sources.file_type(path)
 
 
-_TEX_SECTION = re.compile(r"\\(?:section|chapter|subsection)\*?\{([^}]*)\}")
-_TEX_TITLE = re.compile(r"\\title\{([^}]*)\}")
-_TEX_AUTHOR = re.compile(r"\\author\{([^}]*)\}")
-_TEX_MATH = re.compile(r"\$[^$]+\$|\\begin\{(?:equation|align)\*?\}")
-_MD_TITLE = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
+def _read(path: Path, kind: str) -> tuple[list[chunkers.Piece], Any]:
+    """The file as passages for the quality check, and its structure when it has one (P3)."""
+    if kind in STRUCTURED:
+        text = chunkers.read_text(path)
+        reader = {"tex": parsers.parse_tex, "markdown": parsers.parse_markdown,
+                  "cnxml": parsers.parse_cnxml}[kind]  # fmt: skip
+        try:
+            parsed = reader(text)
+        except Exception as error:  # noqa: BLE001 - a malformed file is held back, said plainly
+            raise chunkers.ChunkError(
+                f"could not read its structure ({type(error).__name__})"
+            ) from None
+        if parsed.blocks:
+            return [chunkers.Piece(b.where, b.text, b.kind, {}) for b in parsed.blocks], parsed
+    return chunkers.chunk_file(path, kind), None
 
 
-def _tex_pieces(path: Path) -> Iterator[chunkers.Piece]:
-    text = chunkers.read_text(path)
-    marks = list(_TEX_SECTION.finditer(text))
-    if not marks:
-        for part in chunkers.pack([p for p in re.split(r"\n\s*\n", text) if p.strip()]):
-            yield chunkers.Piece((), part, "tex", {})
-        return
-    for index, mark in enumerate(marks):
-        end = marks[index + 1].start() if index + 1 < len(marks) else len(text)
-        body = text[mark.end() : end]
-        for part in chunkers.pack([p for p in re.split(r"\n\s*\n", body) if p.strip()]):
-            yield chunkers.Piece((mark.group(1),), part, "tex", {"section": mark.group(1)})
-
-
-def _read(path: Path, kind: str) -> list[chunkers.Piece]:
-    return list(_tex_pieces(path)) if kind == "tex" else chunkers.chunk_file(path, kind)
-
-
-def _identify(path: Path, kind: str, pieces: Iterable[chunkers.Piece]) -> dict[str, Any]:
+def _identify(path: Path, kind: str, parsed: Any = None) -> dict[str, Any]:
     """Title and the rest, from the file's own metadata or its first words; never a guess."""
     title, authors = "", ""
     if kind == "pdf":
@@ -124,15 +123,8 @@ def _identify(path: Path, kind: str, pieces: Iterable[chunkers.Piece]) -> dict[s
         with pymupdf.open(path) as document:
             meta = document.metadata or {}
             title, authors = (meta.get("title") or "").strip(), (meta.get("author") or "").strip()
-    elif kind == "tex":
-        text = chunkers.read_text(path)
-        found = _TEX_TITLE.search(text)
-        author = _TEX_AUTHOR.search(text)
-        title = found.group(1).strip() if found else ""
-        authors = author.group(1).strip() if author else ""
-    elif kind == "markdown":
-        found = _MD_TITLE.search(chunkers.read_text(path))
-        title = found.group(1).strip() if found else ""
+    elif parsed is not None:
+        title, authors = parsed.title, parsed.authors
     placeholder = normal_title(title) in ("", "untitled", "microsoft word", "unknown")
     if placeholder:
         title = path.stem.replace("_", " ").replace("-", " ").strip()
@@ -141,7 +133,9 @@ def _identify(path: Path, kind: str, pieces: Iterable[chunkers.Piece]) -> dict[s
 
 def _quality(path: Path, kind: str, pieces: list[chunkers.Piece]) -> dict[str, Any]:
     """Share of pages with text, the rate of real words, damaged glyphs, the heading count."""
-    words = re.findall(r"\S+", " ".join(p.text for p in pieces))
+    # a formula or a code cell is not a broken word: only the prose is judged
+    prose = _MATH.sub(" ", " ".join(p.text for p in pieces if p.chunk_type != "code"))
+    words = re.findall(r"\S+", prose)
     plain = sum(bool(re.fullmatch(r"[^\W\d_]{2,}|\d+", w.strip(".,;:()[]\"'"))) for w in words)
     joined = "".join(p.text for p in pieces)
     damage = sum(ch == "�" or 0xE000 <= ord(ch) <= 0xF8FF for ch in joined)
@@ -150,7 +144,7 @@ def _quality(path: Path, kind: str, pieces: list[chunkers.Piece]) -> dict[str, A
         "word_rate": round(plain / len(words), 3) if words else 0.0,
         "damage_rate": round(damage / max(1, len(joined)), 4),
         "headings": len({p.where for p in pieces if p.where}),
-        "equations": len(_TEX_MATH.findall(joined)) if kind == "tex" else 0,
+        "equations": len(_MATH.findall(joined)),
     }
     if kind == "pdf":
         import pymupdf
@@ -167,7 +161,7 @@ def _quarantine_reason(quality: dict[str, Any], kind: str) -> str:
     if kind == "pdf" and quality.get("text_page_share", 1.0) < MIN_TEXT_PAGE_SHARE:
         return (f"only {quality['text_page_share']:.0%} of its pages have text (a scan, probably): "
                 "it needs OCR")  # fmt: skip
-    if quality["word_rate"] < MIN_WORD_RATE:
+    if quality["words"] >= MIN_WORDS_JUDGED and quality["word_rate"] < MIN_WORD_RATE:
         return f"its text does not read as words ({quality['word_rate']:.0%} are): a damaged parse"
     if quality["damage_rate"] > MAX_DAMAGE_RATE:
         return f"too many damaged characters ({quality['damage_rate']:.1%})"
@@ -190,6 +184,28 @@ def _chunk_rows(
             "text": text, "header": header, "type": "prose", "page_from": page, "page_to": page,
             "locator": dict(piece.locator), "tokens": int(len(text.split()) * 1.3),
             "sensitivity": level, "may_leave": licence_class == "open" and level == "NORMAL",
+        })  # fmt: skip
+    return rows
+
+
+def _typed_rows(parsed: Any, title: str, gate: Any, licence_class: str) -> list[dict[str, Any]]:
+    """Typed passages from a structured source, classified and masked like any other."""
+    redactor = gate.redactor
+    rows = []
+    for chunk in parsers.chunk_blocks(parsed.blocks, title):
+        found = gate.classify(chunk["text"])
+        text = redactor.redact(found.mask_critical(chunk["text"]))
+        level = str(found.level)
+        terms = [(t, "used") for t in chunk["terms"]]
+        if chunk["term"]:
+            terms.append((chunk["term"], "defined"))
+        if chunk["type"] == "definition":
+            terms.extend((t, "defined") for t in chunk["terms"])
+        math = " ".join(token for m in _MATH.findall(text) for token in parsers.math_tokens(m))
+        rows.append({
+            **chunk, "text": text, "header": redactor.redact(chunk["header"]), "sensitivity": level,
+            "may_leave": licence_class == "open" and level == "NORMAL",
+            "terms": terms, "math": math,
         })  # fmt: skip
     return rows
 
@@ -227,7 +243,7 @@ def _probe(store: KnowledgeStore, source_id: int, title: str) -> dict[str, int]:
 def ingest_file(
     store: KnowledgeStore, path: Path, *, gate: Any, embedder: Any = None,
     licence_class: str = "owner_copy", trace_id: str = "", kind: str | None = None,
-    stop_after: str | None = None,
+    stop_after: str | None = None, own_file: bool = False, book: str | None = None,
 ) -> Card:  # fmt: skip
     """One file through every step. ``stop_after`` is a test's kill: a real one leaves the same."""
 
@@ -239,10 +255,11 @@ def ingest_file(
     # guard, by name and place, before reading a byte of it
     if sources.credential_like(path.name):
         return Card("refused", title=path.name, reason="its name says it holds credentials")
-    try:
-        sources.check_source(path, kind="add")
-    except sources.SourceError as error:
-        return Card("refused", title=path.name, reason=str(error))
+    if not own_file:  # a paper vesper fetched itself lives in its own folder, on purpose
+        try:
+            sources.check_source(path, kind="add")
+        except sources.SourceError as error:
+            return Card("refused", title=path.name, reason=str(error))
     file_type = file_kind(path)
     if file_type is None:
         return Card(
@@ -256,19 +273,8 @@ def ingest_file(
     existing = store.by_hash(digest)
     if existing is not None and existing.status == "ready":
         return _duplicate(existing)
-    return _run(
-        store,
-        path,
-        file_type,
-        digest,
-        existing,
-        gate,
-        embedder,
-        licence_class,
-        trace_id,
-        kind,
-        stop,
-    )
+    return _run(store, path, file_type, digest, existing, gate, embedder, licence_class, trace_id,
+                kind, stop, book)  # fmt: skip
 
 
 def _duplicate(existing: Any) -> Card:
@@ -283,16 +289,18 @@ def _duplicate(existing: Any) -> Card:
 def _run(
     store: KnowledgeStore, path: Path, file_type: str, digest: str, existing: Any, gate: Any,
     embedder: Any, licence_class: str, trace_id: str, kind: str | None, stop: Callable[[str], None],
+    book: str | None = None,
 ) -> Card:  # fmt: skip
     try:
-        pieces = _read(path, file_type)
+        pieces, parsed = _read(path, file_type)
     except chunkers.ChunkError as error:
         return _quarantined(
             store, existing, path, digest, str(error), kind, file_type, licence_class, trace_id
         )
-    identity = _identify(path, file_type, pieces)
+    identity = _identify(path, file_type, parsed)
     if existing is None:
-        earlier = store.same_title(identity["title"])
+        # chapters of a book legitimately share titles ("Exercises"); only whole works have editions
+        earlier = store.same_title(identity["title"]) if book is None else []
         source_id = store.add_source(
             kind=kind or file_type, title=identity["title"], sha256=digest, origin=str(path),
             licence_class=licence_class, authors=identity["authors"],
@@ -303,9 +311,7 @@ def _run(
     store.mark(source_id, "identified")
     store.mark(source_id, "guarded")
     stop("identified")
-    store.set_status(
-        source_id, "parsed", parser="pymupdf-text" if file_type == "pdf" else file_type
-    )
+    store.set_status(source_id, "parsed", parser=parsed.parser if parsed else "pymupdf-text")
     store.mark(source_id, "parsed")
     stop("parsed")
     source = store.source(source_id)
@@ -317,7 +323,13 @@ def _run(
         return Card("quarantined", title=source.title, source_id=source_id, kind=source.kind,
                     quality=quality, reason=reason, licence_class=source.licence_class)  # fmt: skip
     if "stored" not in store.done(source_id):
-        rows = _chunk_rows(pieces, source.title, gate, source.licence_class)
+        heading = source.title
+        if book:
+            named = normal_title(source.title) != normal_title(path.stem.replace("_", " "))
+            heading = f"{book}{parsers.SEPARATOR}{source.title}" if named else book
+        rows = (_typed_rows(parsed, heading, gate, source.licence_class)
+                if parsed is not None else _chunk_rows(pieces, heading, gate,
+                                                       source.licence_class))  # fmt: skip
         store.store_chunks(source_id, rows)
         store.mark(source_id, "stored")
     store.set_status(source_id, "stored", quality=quality)
