@@ -80,3 +80,10 @@ def test_checking_for_tells_asks_nothing_and_changes_nothing(world, registry):
     outcome, asked = ask(world, registry, f"check {file} for AI tells", yes=False)
     assert world.traces.get(outcome.trace_id)["outcome"] == "executed" and not asked
     assert file.read_text(encoding="utf-8") == TEXT
+
+
+def test_only_a_handler_that_plans_with_a_model_is_given_one(registry):
+    from vesper.core.executor import plans_with_models
+
+    assert plans_with_models(registry.get("humanize.apply"))
+    assert not plans_with_models(registry.get("fs.organise"))

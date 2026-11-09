@@ -285,6 +285,14 @@ def _action_handler(spec: CapabilitySpec) -> Any:
     return handler
 
 
+def plans_with_models(spec: CapabilitySpec) -> bool:
+    """Whether this ACTION's read-only plan needs a model; a handler that cannot load says no."""
+    try:
+        return bool(getattr(_action_handler(spec), "plans_with_models", False))
+    except Exception:  # noqa: BLE001 - plan_action reports it properly, with its reason
+        return False
+
+
 @dataclass(slots=True)
 class Executor:
     """Runs TOOL capabilities. One instance per process is enough; it holds no request state."""
