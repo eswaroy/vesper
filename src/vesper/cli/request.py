@@ -413,6 +413,7 @@ def run_in_session(
         jobs=getattr(session, "jobs", None),
         understand=UNDERSTAND,
         corpus=getattr(session, "corpus", None),
+        library=getattr(session, "library", None),
         offline=offline,
         facts=getattr(session, "facts", None),
         memory_error=getattr(session, "memory_error", None),
