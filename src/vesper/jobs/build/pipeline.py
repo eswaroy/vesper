@@ -22,7 +22,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from vesper.jobs.build import gates, plans, templates
+from vesper.jobs.build import gates, plans, references, templates
 from vesper.jobs.build.kernel import REQUIREMENTS, Budget, Kernel, Stop, Task
 from vesper.jobs.build.sensors import VISIBLE, TamperedTests, hash_of
 
@@ -59,6 +59,7 @@ class Parts:
     sensors: Callable[[dict[str, Any]], Any] | None = None  # (the stored tests) -> sensors
     evaluator: Any = None
     documenter: Any = None  # P11
+    library: Callable[[str], Any] | None = None  # P12: word search on this machine, when asked
 
 
 def work_root() -> Path:
@@ -117,7 +118,7 @@ def _copy_source(folder: Path, plant: Path) -> dict[str, str]:
 
 def new_build(store: Any, goal: str, *, folder: Path | None = None, maker: str = "claude",
               budget: Budget = DEFAULT_BUDGET, trace_id: str = "",
-              template: str = "") -> int:  # fmt: skip
+              template: str = "", library: bool = False) -> int:  # fmt: skip
     """The record and the workspace; nothing is drafted or spent yet."""
     if folder is not None and (problem := source_problem(folder)):
         raise BuildRefused(problem)
@@ -126,7 +127,7 @@ def new_build(store: Any, goal: str, *, folder: Path | None = None, maker: str =
     plant = workspace / "plant"
     plant.mkdir(parents=True)
     approvals: dict[str, Any] = {"source": str(folder) if folder else "", "files": {},
-                                 "template": template}  # fmt: skip
+                                 "template": template, "library": library}  # fmt: skip
     if folder is not None:
         approvals["files"] = _copy_source(folder, plant)
     store.set_build(build_id, goal=goal, stage=Stage.PLAN.value, workspace=str(workspace),
@@ -214,6 +215,10 @@ def draft_design(store: Any, build_id: int, parts: Parts) -> Stage:
         return _stop(store, build_id, "vacuous_tests", note)
     (plant / DESIGN_FILE).write_text(plans.render_design(design, tests), encoding="utf-8")
     (plant / VISIBLE).write_text(tests["visible"], encoding="utf-8")
+    if parts.library is not None and _json(build, "approvals").get("library"):
+        rows = references.gather(plan, design, parts.library)  # beside the copy, never in it
+        references.write(Path(build["workspace"]), rows)
+        _approve_record(store, build_id, references=len(rows))
     store.set_build(build_id, design=json.dumps(design), tests=json.dumps(tests),
                     stage=Stage.AWAIT_DESIGN.value)  # fmt: skip
     return Stage.AWAIT_DESIGN
@@ -259,6 +264,19 @@ def answer_question(store: Any, build_id: int, text: str) -> str:
                 store.set_build(build_id, stop="answered", note="")
                 return str(row["question"])
     raise BuildRefused(f"build {build_id} has no question waiting")
+
+
+def resume(store: Any, build_id: int, *, now: float | None = None) -> None:
+    """Going on after a question: the time spent waiting for the owner is not work time."""
+    moment = time.time() if now is None else now
+    build = store.build(build_id)
+    waited = max(0.0, moment - float(build["ended_at"] or moment))
+    approvals = _json(build, "approvals")
+    approvals["develop_at"] = float(approvals.get("develop_at", moment)) + waited
+    store.set_build(build_id, stop="", ended_at=None, approvals=json.dumps(approvals))
+    for child in store.children(build_id):
+        if not child["stop"]:
+            store.set_build(child["id"], started_at=float(child["started_at"]) + waited)
 
 
 def _remaining(store: Any, build_id: int, clock: Callable[[], float]) -> Budget | None:
