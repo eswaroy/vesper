@@ -71,6 +71,7 @@ class Briefing:
     trigger_firings: int = 0
     triggers_fired: tuple[str, ...] = ()
     wish_list: int = 0
+    open_loops: int = 0  # things said to be unfinished: a count, never their words
     reminders_due: int = 0  # open reminders due today or overdue (2026-10-09; a count only)
     # the capability factory (2026-10-18): groups ready for a tool, proposed tools to review
     tools_ready: int = 0
@@ -97,6 +98,7 @@ class Briefing:
             "trigger_firings": self.trigger_firings,
             "triggers_fired": list(self.triggers_fired),
             "wish_list": self.wish_list,
+            "open_loops": self.open_loops,
             "reminders_due": self.reminders_due,
             "tools_ready": self.tools_ready,
             "tools_waiting": self.tools_waiting,
@@ -159,6 +161,8 @@ def render(briefing: Briefing, *, spoken: bool = False) -> str:
         parts.append(f"{briefing.trigger_firings} trigger firing(s) ({names})")
     if briefing.wish_list:
         parts.append(f"{briefing.wish_list} new thing(s) on the wish list")
+    if briefing.open_loops:
+        parts.append(f'{briefing.open_loops} thing(s) left open (say "where were we")')
     if briefing.reminders_due:
         parts.append(f"{briefing.reminders_due} reminder(s) due today or overdue"
                      + ("" if spoken else " (vesper reminders)"))  # fmt: skip
@@ -204,6 +208,24 @@ def mark_given(now: float | None = None, path: Path | None = None) -> None:
 
 
 # ------------------------------------------------------------------ the real stores
+def _open_loops(conn: Any) -> int:
+    """How many things were left open, per kind of front door; a count, never a word."""
+    import time
+
+    from vesper.memory import conversation_memory, digests
+
+    count = 0
+    try:
+        for entry_point in ("ui", "cli", "voice"):
+            found = conversation_memory.read(conn, entry_point, time.time())
+            if found is not None:
+                groups = [g for g in (found.current, *found.earlier) if g]
+                count += len(digests.open_loops(groups))
+    except Exception:  # noqa: BLE001 - the briefing is said without this count
+        return 0
+    return count
+
+
 def gather(
     since: float, *, db_path: Path | None = None, jobs_dir: Path | None = None,
     triggers_dir: Path | None = None,
@@ -252,10 +274,11 @@ def gather(
                 "AND outcome IN ('no_capability', 'unavailable')",
                 (since,),
             ).fetchone()[0]
+            open_loops = _open_loops(conn)
         finally:
             conn.close()
     else:
-        wish_list = 0
+        wish_list = open_loops = 0
 
     jobs = JobStore(jobs_dir or default_jobs_dir()).recent(limit=200)
     triggers = TriggerStore(triggers_dir or default_triggers_dir()).runs(since=since, limit=200)
@@ -264,6 +287,7 @@ def gather(
         budget=BUDGET,
     )  # fmt: skip
     report.wish_list = wish_list
+    report.open_loops = open_loops
     report.reminders_due = _reminders_due(path)
     report.tools_ready, report.tools_waiting = _factory_counts(path)
     return report

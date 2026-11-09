@@ -1,0 +1,89 @@
+# Digests and open loops, the measure (P6). Written before memory/digests.py and never used to fix it.
+version: 1
+cases:
+  - id: fr01
+    sessions:
+      - - {q: "i picked the steel frame option for the shed", a: "Okay."}
+    decisions: ["steel frame"]
+  - id: fr02
+    sessions:
+      - - {q: "we agreed on friday for the site handover", a: "Okay."}
+    decisions: ["friday for the site handover"]
+  - id: fr03
+    sessions:
+      - - {q: "i'll go with the second quote from the roofer", a: "Fine."}
+    decisions: ["second quote"]
+  - id: fr04
+    sessions:
+      - - {q: "which option did we settle on", a: "I don't know."}
+    decisions: []
+  - id: fr05
+    sessions:
+      - - {q: "how do people usually decide on a mortgage", a: "They compare rates."}
+    decisions: []
+  - id: fr06
+    sessions:
+      - - {q: "we still have to book the crane for monday", a: "Okay."}
+    open: ["book the crane"]
+  - id: fr07
+    sessions:
+      - - {q: "still need to call the plumber", a: "Okay."}
+      - - {q: "called the plumber, sorted", a: "Good."}
+    open: []
+  - id: fr08
+    sessions:
+      - - {q: "to do: renew the site insurance", a: "Noted."}
+    open: ["renew the site insurance"]
+  - id: fr09
+    sessions:
+      - - {q: "not decided yet on the tile colour", a: "Okay."}
+    open: ["tile colour"]
+  - id: fr10
+    sessions:
+      - - {q: "let's finish the estimate later", a: "Sure."}
+    open: ["estimate"]
+  - id: fr11
+    sessions:
+      - - {q: "what is the boiling point of ethanol", a: "78 C."}
+    open: []
+  - id: fr12
+    sessions:
+      - - {q: "i need to know how to bend rebar", a: "Use a bender."}
+    open: []
+  - id: fr13
+    sessions:
+      - - {q: "rename the drawing", a: "", outcome: ambiguous}
+    open: ["rename the drawing"]
+  - id: fr14
+    sessions:
+      - - {q: "send the invoice", a: "", outcome: failed}
+    open: ["send the invoice"]
+  - id: fr15
+    sessions:
+      - - {q: "rename the drawing", a: "", outcome: ambiguous}
+        - {q: "the one called plan.dwg", a: "Renamed.", outcome: executed}
+    open: []
+  - id: fr16
+    sessions:
+      - - {q: "my divorce papers still need to be signed", a: "Okay.", sensitivity: HIGH}
+    open: []
+    private: 1
+  - id: fr17
+    sessions:
+      - - {q: "we'll come back to the drainage layout next week", a: "Sure."}
+      - - {q: "the drainage layout is finished now", a: "Good."}
+    open: []
+  - id: fr18
+    sessions:
+      - - {q: "attach notes.docx to the report", a: "Done.", outcome: executed}
+    files: ["notes.docx"]
+  - id: fr19
+    sessions:
+      - - {q: "we went with plywood for the shuttering", a: "Okay."}
+      - - {q: "i haven't decided on the curing compound", a: "Okay."}
+    decisions: ["plywood"]
+    open: ["curing compound"]
+  - id: fr20
+    sessions:
+      - - {q: "please remind me how a lever works", a: "A bar on a pivot."}
+    open: []
