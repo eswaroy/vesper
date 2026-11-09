@@ -7,9 +7,11 @@ Not a chatbot, not an LLM wrapper, not a model router. Models are one of three e
 **Full plan:** `documents/personal-ai-layer-complete-plan.md`
 **Knowledge, memory, loops, humanizer (2026-11-08, the owner's program; P0-P12; running handover
 `documents/knowledge-memory-implementation.md`, read it first; the W roadmap is paused):**
-**Checkpoint 2026-11-09:** P0-P6 are merged (#92-#98); P8 (`core/humanize/`, a voice and clarity
-editor, facts locked, never aimed at detectors) is on `kmlh-p8-humanizer`; P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) on
-`kmlh-p9-kernel`; D5 and D6 are yes. `memory/digests.py` computes digests and open loops from the trace rows (no store;
+**Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
+never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
+merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
+the owner typed, `memory/profile.py` holds them away from every prompt until `vesper memory review`.
+D5, D6, D7 and D9 are answered (handover). `memory/digests.py` computes digests and open loops from the trace rows (no store;
 "where were we?" by rule; word search in automatic recall measured and not shipped).
 `core/knowledge_answer.py`: the library's passages are shown word for
 word and are the answer; a local model's sentence is shown only when it cites a passage that

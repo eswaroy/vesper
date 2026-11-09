@@ -88,6 +88,7 @@ def write(
     fact_key: str | None = None,
     expires: Any = UNCHANGED,
     local_only: bool = False,
+    origin: str = "owner_explicit",
 ) -> dict:
     from vesper.capabilities.tools import memory
     from vesper.core.enums import Sensitivity
@@ -141,6 +142,7 @@ def write(
                         "vector": vector,
                         "source_trace_id": source.id,
                         "local_only": local_only,
+                        "origin": origin,
                     }
                     if number is None:
                         identity = store.add(

@@ -170,6 +170,7 @@ def ask(
 
     answerer = ModelAnswerer(providers, vault, client, on_text, policy, shadow, governor, breaker)
     remembered: list[str] = []
+    card = ""
     context = None
     if memory_error is not None:
         record.decision_detail["facts"] = {"error": memory_error, "version": "facts-2"}
@@ -184,6 +185,7 @@ def ask(
                 if not exceeds(sensitivity.level, p.max_sensitivity)
             )
             remembered = _remembered(facts, vector, embedder, record, local=local)
+            card = _core_card(facts, record, local=local)
             sensitivity = SensitivityResult(record.sensitivity, sensitivity.findings)
             context = _conversation_context(
                 record,
@@ -201,7 +203,15 @@ def ask(
             record.decision_detail["facts"] = {"error": type(error).__name__}
     sensitivity = SensitivityResult(record.sensitivity, sensitivity.findings)
     answer = _answer_with_model(
-        record, text, sensitivity, answerer, store, gate, remembered=remembered, context=context
+        record,
+        text,
+        sensitivity,
+        answerer,
+        store,
+        gate,
+        remembered=remembered,
+        context=context,
+        card=card,
     )
     record.latency_ms_total = round((time.perf_counter() - started) * 1000)
     _submit_answer(record, answer, writer)
@@ -231,6 +241,7 @@ def _answer_with_model(
     spoken: bool = False,
     remembered: Sequence[str] = (),
     context: Any = None,
+    card: str = "",
 ) -> ModelAnswer:
     """Stages 11 (cost), 13 (the cascade) and 16 (outcome) of a model answer, into ``record``.
 
@@ -272,6 +283,8 @@ def _answer_with_model(
     # Persona first, so the cascade's "stable instructions first" prompt-caching order
     # (governor module docstring) still holds; spoken's brevity rule layers on top of it.
     instructions: list[dict[str, str]] = [{"role": "system", "content": PERSONA}]
+    if card:  # P7: stable, frozen for the session; style and level only, never a permission
+        instructions.append({"role": "system", "content": card})
     if (record.decision_detail or {}).get("facts", {}).get("error"):
         instructions.append(
             {
@@ -1709,6 +1722,7 @@ def run_request(
     extra_rows: list[TraceRecord] = []  # child rows of helper model calls (a grounded answer)
     recall_reply: str | None = None  # "what do you remember": the facts, by a rule
     remembered: list[str] = []  # facts near this question, added to a model's context
+    card = ""  # P7: the owner's accepted lines, frozen for the session
     if (
         facts is not None
         and memory_error is None
@@ -1722,6 +1736,7 @@ def run_request(
             if not exceeds(sensitivity.level, p.max_sensitivity)
         )
         remembered = _remembered(facts, vector, embedder, record, local=local_facts)
+        card = _core_card(facts, record, local=local_facts)
         sensitivity = SensitivityResult(record.sensitivity, sensitivity.findings)
     if isinstance(repeat, str):
         status, question = "needs_input", repeat
@@ -2143,6 +2158,9 @@ def run_request(
     elif route.route is Route.MODEL and asks_the_past and _asks_about_memory(text):
         status = "answered"  # what vesper keeps, said truthfully by a rule: no model
         recall_reply = _memory_reply(record, conversations)
+    elif route.route is Route.MODEL and asks_the_past and _asks_interests(text):
+        status = "answered"  # counted from what was asked, shown with its numbers: no model
+        recall_reply = _interests_reply(record, writer, store)
     elif route.route is Route.MODEL and asks_the_past and _asks_where_we_were(text):
         status = "answered"  # the last conversation and what is open, by a rule: no model
         recall_reply = _where_were_we(record, writer, store, entry_point)
@@ -2257,7 +2275,7 @@ def run_request(
         # conversation is still served, as before (the memory never offers the same question as
         # context: memory/conversation_memory.SAME).
         memory_detail = record.decision_detail.get("facts", {})
-        uncached = remembered or picked is not None or memory_detail.get("error")
+        uncached = remembered or card or picked is not None or memory_detail.get("error")
         in_conversation = said_before is not None and bool(said_before.pairs)
         if cache is not None and sensitivity.level.value == "NORMAL" and not uncached:
             bypass = (
@@ -2287,6 +2305,7 @@ def run_request(
             model_answer = _answer_with_model(
                 record, text, sensitivity, answering, store, egress_gate,
                 spoken=_spoken(entry_point), remembered=remembered, context=said_before,
+                card=card,
             )  # fmt: skip
             status = model_answer.status
             if status == "blocked" and picked is not None and record.outcome_reason:
@@ -2641,6 +2660,20 @@ def _remembered(
     return [fact.text for fact in shared]
 
 
+def _core_card(facts: Any, record: TraceRecord, *, local: bool) -> str:
+    """The owner's accepted lines this model may see, frozen for the session (P7)."""
+    from vesper.core.context_broker import for_request
+
+    try:
+        text, fields = for_request(facts, record.session_id or record.id, local=local)
+    except Exception as error:  # noqa: BLE001 - a memory problem never stops an answer
+        record.decision_detail["card"] = {"error": type(error).__name__}
+        return ""
+    if fields:
+        record.decision_detail["card"] = {"fields": fields, "local": local}
+    return text
+
+
 def _memory_privacy(record: TraceRecord, shared: Sequence[Any]) -> None:
     """Derived answers inherit private memory's retention and future context restrictions."""
     private = [f.id for f in shared if f.sensitivity != "NORMAL" or f.local_only]
@@ -2935,6 +2968,29 @@ def _turn_time(store: TraceStore) -> Any:
         return float(row["ts"]) if row and row.get("ts") is not None else None
 
     return ts_of
+
+
+def _asks_interests(text: str) -> bool:
+    from vesper.core.interests import asks
+
+    return asks(text)
+
+
+def _interests_reply(record: TraceRecord, writer: Any, store: TraceStore) -> str:
+    """ "What am I into lately?": a stated formula, with its counts. Rules only."""
+    from vesper.core import interests
+
+    if writer is not None:
+        writer.flush()
+    found = interests.read(store._conn(), time.time())  # noqa: SLF001 - a read
+    reply = interests.answer(found)
+    record.executed = "past.interests"
+    record.decision_detail["past"] = {"topics": len(found), "rule": "interests"}
+    record.decision_detail["route_reason"] = "what the owner is into: counted, by a rule"
+    record.plan_json = {"past": {"topics": len(found)}}  # never served by the cache
+    record.output_text = record.output_preview = reply
+    record.output_hash = hashlib.sha256(reply.encode("utf-8")).hexdigest()
+    return reply
 
 
 def _asks_where_we_were(text: str) -> bool:

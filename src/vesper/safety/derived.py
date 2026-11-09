@@ -65,6 +65,9 @@ def stores() -> list[DerivedStore]:
             "books and papers it added", _knowledge_path, _remove_nothing, by_ids=_remove_knowledge
         ),
         DerivedStore("coding work it handed over", _agents_path, _remove_agent_runs),
+        DerivedStore(
+            "lines proposed about the owner", _profile_path, _remove_nothing, by_ids=_remove_profile
+        ),
         DerivedStore("research topics it followed", _research_path, _remove_research_follows),
         DerivedStore("CI runs it watched", _ciwatch_path, _remove_ci_watches),
         DerivedStore("projects and decisions it made", _projects_path, _remove_projects),
@@ -295,6 +298,19 @@ def _knowledge_path() -> Path:
     from vesper.memory.knowledge import store
 
     return store.default_path()
+
+
+def _profile_path() -> Path:
+    from vesper.memory.profile import default_path
+
+    return default_path()
+
+
+def _remove_profile(path: Path, trace_ids: list[str], key: Any, trash: Any = None) -> int:
+    from vesper.memory.profile import ProfileStore
+
+    with ProfileStore(path, key=key) as store:
+        return store.remove_traces(trace_ids)
 
 
 def _remove_knowledge(path: Path, trace_ids: list[str], key: Any, trash: Any = None) -> int:

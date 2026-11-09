@@ -18,6 +18,7 @@ go to them again; "start a new conversation" begins afresh; ``vesper forget`` re
 import argparse
 import sys
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 
@@ -60,6 +61,18 @@ def register(subparsers: Any) -> None:
     forget.add_argument("number", type=int)
     forget.add_argument("--yes", action="store_true", help="do not ask first")
     forget.set_defaults(handler=_forget)
+    learn = sub.add_parser("learn", help="propose lines about you from your own words (rules only)")
+    learn.set_defaults(handler=_learn)
+    review = sub.add_parser("review", help="accept, edit or reject what was proposed")
+    review.set_defaults(handler=_review)
+    why = sub.add_parser("why", help="what a request's answer was given, and where it came from")
+    why.add_argument("trace", nargs="?", help="a request id; the latest when left out")
+    why.set_defaults(handler=_why)
+    export = sub.add_parser("export", help="a readable copy of what is kept")
+    export.add_argument("--markdown", required=True, metavar="PATH", help="a new file, full path")
+    export.set_defaults(handler=_export)
+    interests = sub.add_parser("interests", help="what you have been into lately, with the counts")
+    interests.set_defaults(handler=_interests)
     context = sub.add_parser(
         "context",
         help="the conversation memory: show it, or turn it on or off and size it",
@@ -106,6 +119,166 @@ def _list(args: argparse.Namespace) -> int:
         print(f"  {fact.id:>3}. {fact.text}  [{when}; {scope}{private}]{kept}")
     state = "on" if read_settings().enabled else "off"
     print(f"Conversation memory is {state}: `vesper memory context` says what it gives a model.")
+    return 0
+
+
+def _profile_store() -> Any:
+    from vesper.memory.facts import store_key
+    from vesper.memory.profile import ProfileStore
+
+    return ProfileStore(key=store_key())
+
+
+def _history() -> Any:
+    """The trace store, read-only; None when nothing has been asked here yet."""
+    from vesper.cli.trace import open_read_only
+    from vesper.memory.traces import default_db_path
+
+    path = default_db_path()
+    return open_read_only(path) if Path(path).is_file() else None
+
+
+def _ask(prompt: str) -> str:
+    try:
+        return input(prompt).strip()
+    except (EOFError, KeyboardInterrupt):
+        return ""
+
+
+def _learn(args: argparse.Namespace) -> int:
+    """D5: the owner sees what would be read before anything is proposed."""
+    import sys
+
+    from vesper.capabilities.tools import memory as tool
+    from vesper.memory import profile
+    from vesper.memory.traces import TraceRecord, TraceWriter
+
+    if not sys.stdin.isatty():
+        print("error: this needs a terminal, so you can see the preview first", file=sys.stderr)
+        return 2
+    gate = tool._gate()  # noqa: SLF001 - the same content gate
+    conn = _history()
+    if conn is None:
+        print("There is no history to read yet.")
+        return 0
+    try:
+        with _profile_store() as store:
+            preview = profile.scan(conn, store, gate, propose=False)
+            print(f"Your own words only: {preview['turns_read']} turns would be read on this "
+                  f"machine, by rules, with no model. {preview['candidates']} lines would be "
+                  f"proposed: {preview['by_category']}.")  # fmt: skip
+            if _ask("Propose them for your review? [y/N] ").lower() not in ("y", "yes"):
+                print("Nothing was proposed.")
+                return 0
+            done = profile.scan(conn, store, gate)
+            waiting = store.waiting_count()
+    finally:
+        conn.close()
+    with TraceWriter() as writer:
+        writer.submit(TraceRecord(entry_point="cli", raw_text="vesper memory learn",
+                                  executed="profile.learn", outcome="executed",
+                                  decision_detail={"read": done["turns_read"],
+                                                   "found": done["candidates"]}))  # fmt: skip
+    print(f"{waiting} lines are waiting: `vesper memory review`.")
+    return 0
+
+
+def _review(args: argparse.Namespace) -> int:
+    import sys
+
+    from vesper.memory import profile
+    from vesper.memory.facts import FactError
+
+    if not sys.stdin.isatty():
+        print("error: review needs a terminal to ask you", file=sys.stderr)
+        return 2
+    with _profile_store() as store:
+        batch = store.pending()
+        if not batch:
+            print("Nothing is waiting for review.")
+            return 0
+        for line in batch:
+            tag = " (stays on this machine)" if line.local_only else ""
+            print(f"\n[{line.category}]{tag} {line.statement}\n  from: {line.evidence}")
+            choice = _ask("(a)ccept, (e)dit, (r)eject, (s)kip? ").lower()
+            try:
+                if choice in ("a", "accept"):
+                    profile.accept(store, line.id)
+                elif choice in ("e", "edit"):
+                    profile.accept(store, line.id, text=_ask("Your wording: "))
+                elif choice in ("r", "reject"):
+                    store.reject(line.id)
+            except FactError as error:
+                print(f"Not kept: {error}")
+        left = store.waiting_count()
+    print(f"\nDone. {left} still waiting.")
+    return 0
+
+
+def _why(args: argparse.Namespace) -> int:
+    import json
+
+    conn = _history()
+    if conn is None:
+        print("There is no history yet.")
+        return 0
+    try:
+        query = "SELECT id, decision_detail, executed FROM traces WHERE parent_id IS NULL "
+        row = (
+            conn.execute(query + "AND id LIKE ? ORDER BY ts DESC", (f"{args.trace}%",)).fetchone()
+            if args.trace
+            else conn.execute(query + "AND route = 'model' ORDER BY ts DESC").fetchone()
+        )
+    finally:
+        conn.close()
+    if row is None:
+        print("No such request.")
+        return 2
+    detail = json.loads(row["decision_detail"] or "{}")
+    print(f"Request {row['id']}, answered by {row['executed']}:")
+    for name in ("card", "facts", "conversation", "knowledge", "corpus", "reference"):
+        if name in detail:
+            print(f"  {name}: {json.dumps(detail[name], default=str)[:300]}")
+    return 0
+
+
+def _export(args: argparse.Namespace) -> int:
+    import sys
+    from pathlib import Path
+    from uuid import uuid4
+
+    from vesper.safety.undo import UndoJournal
+
+    target = Path(args.markdown)
+    if not target.is_absolute() or target.exists():
+        print("error: give the full path of a file that does not exist yet", file=sys.stderr)
+        return 2
+    store = open_facts()
+    lines = ["# What vesper keeps about you", ""]
+    if store is not None:
+        with store:
+            for fact in store.current():
+                lines.append(f"- {fact.text} (fact {fact.id}, {fact.origin})")
+    body = ("\n".join(lines) + "\n").encode("utf-8")
+    with UndoJournal() as journal:
+        journal.create_file(uuid4().hex, target, lambda out: out.write(body))
+    print(f"Written to {target}. It is readable by anything that can read that folder.")
+    return 0
+
+
+def _interests(args: argparse.Namespace) -> int:
+    import time
+
+    from vesper.core import interests
+
+    conn = _history()
+    if conn is None:
+        print(interests.answer([]))
+        return 0
+    try:
+        print(interests.answer(interests.read(conn, time.time())))
+    finally:
+        conn.close()
     return 0
 
 
