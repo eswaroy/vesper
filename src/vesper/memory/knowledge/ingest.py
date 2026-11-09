@@ -133,7 +133,8 @@ def _identify(path: Path, kind: str, parsed: Any = None) -> dict[str, Any]:
 
 def _quality(path: Path, kind: str, pieces: list[chunkers.Piece]) -> dict[str, Any]:
     """Share of pages with text, the rate of real words, damaged glyphs, the heading count."""
-    prose = _MATH.sub(" ", " ".join(p.text for p in pieces))  # a formula is not a broken word
+    # a formula or a code cell is not a broken word: only the prose is judged
+    prose = _MATH.sub(" ", " ".join(p.text for p in pieces if p.chunk_type != "code"))
     words = re.findall(r"\S+", prose)
     plain = sum(bool(re.fullmatch(r"[^\W\d_]{2,}|\d+", w.strip(".,;:()[]\"'"))) for w in words)
     joined = "".join(p.text for p in pieces)
@@ -322,7 +323,10 @@ def _run(
         return Card("quarantined", title=source.title, source_id=source_id, kind=source.kind,
                     quality=quality, reason=reason, licence_class=source.licence_class)  # fmt: skip
     if "stored" not in store.done(source_id):
-        heading = f"{book}{parsers.SEPARATOR}{source.title}" if book else source.title
+        heading = source.title
+        if book:
+            named = normal_title(source.title) != normal_title(path.stem.replace("_", " "))
+            heading = f"{book}{parsers.SEPARATOR}{source.title}" if named else book
         rows = (_typed_rows(parsed, heading, gate, source.licence_class)
                 if parsed is not None else _chunk_rows(pieces, heading, gate,
                                                        source.licence_class))  # fmt: skip
