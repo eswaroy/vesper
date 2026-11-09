@@ -150,6 +150,7 @@ _TRUSTED = (
     # and must not outlive a fact forgotten later; the in-session rule alone did not stop the
     # next session from serving it.
     "AND json_extract(plan_json, '$.corpus') IS NULL "
+    "AND json_extract(plan_json, '$.knowledge') IS NULL "
     "AND json_extract(plan_json, '$.past') IS NULL "
     # Nor one from the trusted sources (2026-10-24, core/factual.py): it is answered from what
     # they say when asked, and a fact a source corrects must not outlive the correction.

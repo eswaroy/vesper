@@ -397,7 +397,7 @@
 # plans, schedules, explanations and materials (lrn-01..20), written before the run, none a spec's
 # example; questions about learning, a plain "explain X" and "teach me how to ..." stay a model's
 # answer (neg-365..372).
-version: 76
+version: 77
 capabilities_at_time_of_writing:
   - experiments.register
   - experiments.start
@@ -5963,3 +5963,33 @@ Hire two engineers.
     request: 'what is the best python library for parsing dates'
     expect: {verdict: no_capability, route: model}
     provenance: kmlh-p4-synthetic
+
+  - id: kba-01
+    request: 'from my library, what is the chain rule of probability'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p5-synthetic
+
+  - id: kba-02
+    request: 'what is dropout according to my books'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p5-synthetic
+
+  - id: kba-03
+    request: 'explain gradient descent using my knowledge base'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p5-synthetic
+
+  - id: kba-04
+    request: 'according to my library: how does beam search work'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p5-synthetic
+
+  - id: neg-383
+    request: 'what is the most popular plotting library in python'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p5-synthetic
+
+  - id: neg-384
+    request: 'how many books did the library lend last year'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p5-synthetic
