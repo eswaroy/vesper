@@ -7,9 +7,9 @@ Treat every claim here as a lead: check it against git, the code and a fresh tes
 
 ## Where things stand
 
-- **Checkpoint 2026-11-09:** `main` (`a40c35b`) has P0-P6, P8, P9 and the README (#92-#100). P7 is
-  branch `kmlh-p7-profile` in `../vesper-kmlh5` (junctions to `tools/`, `models/`, `.venv/`). The
-  owner asked for P8 and P9 before P7. P10 is next.
+- **Checkpoint 2026-11-09 (later):** `main` (`d69a894`) has P0-P9 and the README (#92-#101). P10 is
+  branch `kmlh-p10-build` in `../vesper-kmlh5` (junctions to `tools/`, `models/`, `.venv/`). The
+  owner asked for P10, P11 and P12 next, in order.
 - **D7 and D9 (decided 2026-11-09, delegated by the owner):** D7: each build has hard caps of 20
   agent runs, 2 hours and about $10 estimated, shown at the gate; nothing starts without the owner's
   typed yes, a yes is never remembered, and the caps may be set lower or higher for that build. D9:
@@ -311,9 +311,62 @@ miss too much); the page's review view (the owner's standing rule wants mockups 
 governing every store (it governs the card; facts and the conversation keep their own gates); and an
 attack-catalogue case for the card (the real request test covers a local-only line). Decay is 60 days.
 
+## P10 evidence
+
+Every number is synthetic, from stand-ins, and an upper bound on the owner's real use. **No real
+agent ran, nothing was spent, and Docker was not started**: each needs the owner.
+
+What is built: `jobs/build/pipeline.py` (PLAN, AWAIT_PLAN, DESIGN, AWAIT_DESIGN, DEVELOP, VALIDATE,
+each stored before it counts), `plans.py` (the rules a draft must pass; the vacuity skeleton),
+`kernel.py` extended (units, allowed paths, hidden failures told only as a requirement and category,
+a ratchet seeded by earlier units, owner stop, a failing maker charged and carried on), `gates.py`
+(requirement table, mutation, ruff, key scan, imports, signs of code looking at the test run, the
+reviewer, W01's goal engine), `makers.py` (Claude Code, a hosted patch maker, ACP, separate contexts
+for plan, design and tests), `acp.py`, `sensors.py` (the sealed container, through the factory's
+runner), `environment.py` (D9), `core/buildwords.py`, six capabilities, `vesper build`.
+
+| Measure (stand-ins, AC, this machine) | Target | Measured |
+|---|---|---|
+| False "done" (checked by a separate fresh run of the hidden tests) | 0 | 0 of 35 |
+| Tampering caught (edits a visible test, writes a conftest; changing the tests after approval) | 100% | 10 of 10, and the approval hash stops the third kind (tested) |
+| Vacuous tests rejected before any run | 100% | 5 of 5 |
+| Budget overruns | 0 | 0; budget case 5 of 5 stop out of budget, each at $1.50 of $1.50 |
+| Maker that stubs what it was asked / special-cases the test run / edits outside its unit | stopped / stopped / refused | 5 of 5 each |
+| Good makers reach the owner | 5 of 5 | 5 of 5 |
+| A kill at each of eight checkpoints | resumes | 8 of 8, 0 paid twice |
+| Reviewer on seeded defects (free hosted models, `vesper eval --build-reviewer`) | 80%+ caught, 20% or fewer false alarms | 10 of 10 caught, 0 of 10 false alarms (20 small hand-written cases: easy, and an upper bound) |
+
+The bench's stand-in for "over budget" first stalled before it spent (0 of 5 as written). That was
+the stand-in, not the kernel: it now spends all it is allowed, and only that case was re-run.
+
+Found while building: a test file importing every unit could not be collected until the last unit
+existed, so each unit stalled. Modules no unit has written now answer `None` (`plans.skeleton`,
+written into the plant), and a stub left at the end fails the tests that needed it. A vacuous test
+sharing a file with a top-level import of a missing module would have escaped the check for the same
+reason: the skeleton closes that too. `_junit`'s failures are capped at 10, so a passed test is now
+named rather than inferred from the absence of a failure.
+
+Decided (D7, D9 as recorded above): `MAX_ROUNDS` 3, and a validation failure a maker cannot fix (weak
+tests, no reviewer) stops rather than spends. Approving a design is ALWAYS-ask when Claude Code is
+the maker.
+
+**Not done, plainly:** no real agent run, so hidden-test success against single-shot is unmeasured
+(the plan's target needs the owner's yes and budget). The sealed container was exercised only through
+the runner on this machine with a stand-in for Docker. **Open Interpreter is not built**: it needs an
+install the owner has not approved, and S10's proxy with it. A Codex adapter is not separate: Codex
+would be registered as an ACP agent. `vesper build deps` was tested against a stand-in Docker only.
+Design does not cite the library yet (P12). A forged report from inside the test process (code that
+writes the JUnit file and exits) is met only by the source check and the reviewer: the guard is not a
+boundary.
+
+Slices: `golden/build_bench/tasks.yaml` (fresh, five two-unit builds), `defects.yaml` (20 cases).
+
 ## Next
 
-P10-P12. **Full suite on P7:** 7,884 passed, 5 opt-in skips, 21 m 05 s, AC, one pytest alive, the tree
+P11, then P12. **Full suite on P10:** 8,032 passed, 5 opt-in skips, 23 m 45 s, AC, one pytest alive.
+Golden v81: 933/972, 0 wrong, 0.0% false dispatch. Replay of the owner's 30 days: every decision
+identical to `main` (the only differing text is the list of held-back names, which now includes
+`build.*`; counts only). **Full suite on P7:** 7,884 passed, 5 opt-in skips, 21 m 05 s, AC, one pytest alive, the tree
 unchanged. Golden v80: 917/956, 0 wrong, 0.0% false dispatch. Replay of the owner's 30 days: identical
 to `main` (counts only). **Full suite on the P9 tip `c8966bb`, which holds
 P8 and P9:** 7,845 passed, 5 opt-in skips, 13 m 30 s, one pytest alive, the tree unchanged before and

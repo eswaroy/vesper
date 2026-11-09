@@ -497,6 +497,16 @@ def never_the_owners_claude_code(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_builds(monkeypatch, tmp_path):
+    """No test reads the owner's record of builds or makes a workspace where theirs are."""
+    from vesper.jobs.build import pipeline
+    from vesper.memory import builds
+
+    monkeypatch.setattr(builds, "default_path", lambda: tmp_path / "builds" / "builds.sqlite")
+    monkeypatch.setattr(pipeline, "work_root", lambda: tmp_path / "build-workspaces")
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_triggers(monkeypatch, tmp_path):
     """The owner's trigger state and kill switch (data/triggers/) are never read or written by a
     test (2026-10-10: requests in words can now change them); a default store is a scratch one."""

@@ -4,8 +4,9 @@ Each agent run is written here **before** it starts, because it spends money; af
 kernel reads this back instead of assuming anything, so nothing is paid for twice. Encrypted with
 the trace store's key whenever the trace store is.
 
-P9 has no front door that starts a real build: only the bench writes here, and always to a scratch
-store. P10 adds the owner's builds, and registers this store with forget and purge at that point.
+One row per build; each work unit (P10) is a row of its own under it, so one kernel runs each.
+``vesper forget`` of the request that started a build removes it and sends its workspace to the
+Recycle Bin; ``vesper purge`` prunes workspaces after 90 days, as run folders.
 """
 
 import json
@@ -36,6 +37,27 @@ _SCHEMA = (
     """CREATE TABLE IF NOT EXISTS decisions(
         id INTEGER PRIMARY KEY, build_id INTEGER NOT NULL, iteration INTEGER NOT NULL,
         question TEXT NOT NULL, answer TEXT NOT NULL, reviewed INTEGER NOT NULL DEFAULT 0)""",
+)
+
+
+# P10: added to a store P9 made, one ALTER each, read back through PRAGMA.
+_ADDED = (
+    ("parent_id", "INTEGER NOT NULL DEFAULT 0"),
+    ("goal", "TEXT NOT NULL DEFAULT ''"),
+    ("stage", "TEXT NOT NULL DEFAULT ''"),
+    ("workspace", "TEXT NOT NULL DEFAULT ''"),
+    ("plan", "TEXT NOT NULL DEFAULT '{}'"),
+    ("design", "TEXT NOT NULL DEFAULT '{}'"),
+    ("tests", "TEXT NOT NULL DEFAULT '{}'"),
+    ("approvals", "TEXT NOT NULL DEFAULT '{}'"),
+    ("maker", "TEXT NOT NULL DEFAULT ''"),
+    ("trace_id", "TEXT NOT NULL DEFAULT ''"),
+    ("round", "INTEGER NOT NULL DEFAULT 0"),
+    ("stop_asked", "INTEGER NOT NULL DEFAULT 0"),
+    ("lockfile", "TEXT NOT NULL DEFAULT ''"),
+    ("image", "TEXT NOT NULL DEFAULT ''"),
+    ("validation", "TEXT NOT NULL DEFAULT '{}'"),
+    ("note", "TEXT NOT NULL DEFAULT ''"),
 )
 
 
@@ -73,6 +95,10 @@ class BuildStore:
         with db.transaction(self.conn):
             for statement in _SCHEMA:
                 self.conn.execute(statement)
+            have = {row[1] for row in self.conn.execute("PRAGMA table_info(builds)")}
+            for name, declared in _ADDED:
+                if name not in have:
+                    self.conn.execute(f"ALTER TABLE builds ADD COLUMN {name} {declared}")
 
     def close(self) -> None:
         self.conn.close()
@@ -83,12 +109,15 @@ class BuildStore:
     def __exit__(self, *_: object) -> None:
         self.close()
 
-    def add(self, title: str, *, locks: dict[str, str], budget: dict[str, float]) -> int:
+    def add(self, title: str, *, locks: dict[str, str], budget: dict[str, float],
+            parent_id: int = 0, goal: str = "") -> int:  # fmt: skip
         with db.transaction(self.conn):
             cursor = self.conn.execute(
-                "INSERT INTO builds(title, state, locks, budget, started_at) VALUES (?,?,?,?,?)",
-                (title, "DEVELOP", json.dumps(locks), json.dumps(budget), time.time()),
-            )
+                "INSERT INTO builds(title, state, locks, budget, started_at, parent_id, goal) "
+                "VALUES (?,?,?,?,?,?,?)",
+                (title, "DEVELOP", json.dumps(locks), json.dumps(budget), time.time(), parent_id,
+                 goal),
+            )  # fmt: skip
         return int(cursor.lastrowid)
 
     def build(self, build_id: int) -> Any:
@@ -96,8 +125,25 @@ class BuildStore:
 
     def builds(self, limit: int = 50) -> list[Any]:
         return self.conn.execute(
-            "SELECT * FROM builds ORDER BY id DESC LIMIT ?", (limit,)
+            "SELECT * FROM builds WHERE parent_id = 0 ORDER BY id DESC LIMIT ?", (limit,)
         ).fetchall()
+
+    def children(self, build_id: int) -> list[Any]:
+        return self.conn.execute(
+            "SELECT * FROM builds WHERE parent_id = ? ORDER BY id", (build_id,)
+        ).fetchall()
+
+    def remove(self, build_id: int) -> None:
+        """A build, its units, their iterations and decisions, in one transaction."""
+        ids = [build_id, *(row["id"] for row in self.children(build_id))]
+        marks = ",".join("?" * len(ids))
+        with db.transaction(self.conn):
+            for table, column in (("iterations", "build_id"), ("decisions", "build_id"),
+                                  ("builds", "id")):  # fmt: skip
+                self.conn.execute(
+                    f"DELETE FROM {table} WHERE {column} IN ({marks})",  # noqa: S608 - our own names
+                    ids,
+                )
 
     def set_build(self, build_id: int, **fields: Any) -> None:
         names = ", ".join(f"{name} = ?" for name in fields)
@@ -150,6 +196,17 @@ class BuildStore:
                 "INSERT INTO decisions(build_id, iteration, question, answer) VALUES (?,?,?,?)",
                 (build_id, iteration, question, answer),
             )
+
+    def answer(self, decision_id: int, text: str) -> None:
+        with db.transaction(self.conn):
+            self.conn.execute("UPDATE decisions SET answer = ? WHERE id = ?", (text, decision_id))
+
+    def by_trace(self, trace_ids: list[str]) -> list[Any]:
+        marks = ",".join("?" * len(trace_ids))
+        return self.conn.execute(
+            f"SELECT * FROM builds WHERE trace_id IN ({marks})",  # noqa: S608 - marks only
+            trace_ids,
+        ).fetchall()
 
     def decisions(self, build_id: int) -> list[Any]:
         return self.conn.execute(

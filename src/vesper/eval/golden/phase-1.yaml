@@ -397,7 +397,7 @@
 # plans, schedules, explanations and materials (lrn-01..20), written before the run, none a spec's
 # example; questions about learning, a plain "explain X" and "teach me how to ..." stay a model's
 # answer (neg-365..372).
-version: 80
+version: 81
 capabilities_at_time_of_writing:
   - experiments.register
   - experiments.start
@@ -561,6 +561,12 @@ capabilities_at_time_of_writing:
   - humanize.apply  # added in version 79
   - knowledge.list  # added in version 75
   - knowledge.remove  # added in version 75
+  - build.start  # added in version 81
+  - build.approve  # added in version 81
+  - build.status  # added in version 81
+  - build.show  # added in version 81
+  - build.answer  # added in version 81
+  - build.stop  # added in version 81
   - learn.explain  # added in version 74
   - learn.add_paper  # added in version 74
 
@@ -6080,3 +6086,83 @@ Hire two engineers.
     request: 'what are interest rates doing lately'
     expect: {verdict: no_capability, route: model}
     provenance: kmlh-p7-synthetic
+
+  - id: bld-01
+    request: 'start a build of a tool that dedupes my photo archive'
+    expect: {verdict: dispatch, capability: build.start}
+    provenance: kmlh-p10-synthetic
+
+  - id: bld-02
+    request: 'begin a build for a small json schema validator'
+    expect: {verdict: dispatch, capability: build.start}
+    provenance: kmlh-p10-synthetic
+
+  - id: bld-03
+    request: 'could you start a build to add caching to the client in D:\code\app'
+    expect: {verdict: dispatch, capability: build.start}
+    provenance: kmlh-p10-synthetic
+
+  - id: bld-04
+    request: 'approve build 8'
+    expect: {verdict: dispatch, capability: build.approve}
+    provenance: kmlh-p10-synthetic
+
+  - id: bld-05
+    request: 'approve the design for build 21'
+    expect: {verdict: dispatch, capability: build.approve}
+    provenance: kmlh-p10-synthetic
+
+  - id: bld-06
+    request: 'what is the status of build 8'
+    expect: {verdict: dispatch, capability: build.status}
+    provenance: kmlh-p10-synthetic
+
+  - id: bld-07
+    request: 'how are my builds going'
+    expect: {verdict: dispatch, capability: build.status}
+    provenance: kmlh-p10-synthetic
+
+  - id: bld-08
+    request: 'show me build 8'
+    expect: {verdict: dispatch, capability: build.show}
+    provenance: kmlh-p10-synthetic
+
+  - id: bld-09
+    request: 'answer build 8: keep the old date format'
+    expect: {verdict: dispatch, capability: build.answer}
+    provenance: kmlh-p10-synthetic
+
+  - id: bld-10
+    request: 'halt build 8'
+    expect: {verdict: dispatch, capability: build.stop}
+    provenance: kmlh-p10-synthetic
+
+  - id: neg-391
+    request: 'how do I start a build of a docker image'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p10-synthetic
+
+  - id: neg-392
+    request: 'approve the budget for next quarter'
+    expect: {verdict: no_capability, route: wish}
+    provenance: kmlh-p10-synthetic
+
+  - id: neg-393
+    request: 'why does my build keep failing'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p10-synthetic
+
+  - id: neg-394
+    request: 'what should I build next'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p10-synthetic
+
+  - id: neg-395
+    request: 'stop building the wall'
+    expect: {verdict: no_capability, route: wish}
+    provenance: kmlh-p10-synthetic
+
+  - id: neg-396
+    request: 'how do I build a birdhouse'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p10-synthetic
