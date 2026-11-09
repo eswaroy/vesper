@@ -216,6 +216,7 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     # P2 (2026-11-08): books and papers the owner added
     (("knowledge.",), "a library of books and papers you add, searchable"),
     (("humanize.",), "editing your writing for voice, with its facts locked"),
+    (("build.",), "building software through approved plan, design, code and validation stages"),
     (("image.",), "questions about a picture"),
     (
         ("system.",),

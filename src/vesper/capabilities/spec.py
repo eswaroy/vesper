@@ -91,6 +91,7 @@ SCHEMA_SOURCES = frozenset(
         "figures_in_request",  # W09: core/docwords.parse, one capability and its values
         "learning_in_request",  # W16: core/learnwords.parse, one capability and its value
         "humanize_in_request",  # P8: core/humanizewords.parse, one capability
+        "build_in_request",  # P10: core/buildwords.parse, one capability and its values
         "knowledge_in_request",  # P2: core/knowledgewords.parse, one capability and its valuess
         "brief_in_request",  # W10: core/briefwords.asked, a research brief's topic and window
         "experiment_in_request",  # W11: explicit ids and owner paths
@@ -335,6 +336,13 @@ TRIGGER_GATES = frozenset(
         "knowledge_list_in_request",
         "knowledge_remove_in_request",
         "knowledge_search_in_request",
+        # P10: each fires only when core/buildwords.parse names that very capability
+        "build_start_in_request",
+        "build_approve_in_request",
+        "build_status_in_request",
+        "build_show_in_request",
+        "build_answer_in_request",
+        "build_stop_in_request",
         "humanize_lint_in_request",  # P8: core/humanizewords.parse names this very capability
         "humanize_apply_in_request",
         # W10: research.brief fires only when core/briefwords reads a brief
@@ -352,6 +360,7 @@ NEEDS_SOURCES = frozenset(
         "learning_in_request",  # W16: only the learning forms, never "machine learning"
         "knowledge_in_request",  # P2: the library named in so many words
         "humanize_in_request",  # P8: only the humanizer's own forms, with a file to work on
+        "build_in_request",  # P10: a build named in so many words, by number
         "brief_in_request",  # W10: research.brief: never "find papers on X" alone
         "repo_id_in_request",
         "url_in_request",

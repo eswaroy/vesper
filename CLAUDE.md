@@ -7,6 +7,11 @@ Not a chatbot, not an LLM wrapper, not a model router. Models are one of three e
 **Full plan:** `documents/personal-ai-layer-complete-plan.md`
 **Knowledge, memory, loops, humanizer (2026-11-08, the owner's program; P0-P12; running handover
 `documents/knowledge-memory-implementation.md`, read it first; the W roadmap is paused):**
+**P10 (branch `kmlh-p10-build`; `jobs/build/`, `core/buildwords.py`, `build.*`):** the owner approves
+each stage; the design's yes is the one that spends; hidden tests reach a maker only as a requirement
+and a category; one kernel per unit, one budget; `gates.validate` then W01 decide done; never on
+vesper's own repository. Stand-ins only: no real agent, no Docker, nothing spent. Golden v81 933/972,
+0 wrong. Open Interpreter not built.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

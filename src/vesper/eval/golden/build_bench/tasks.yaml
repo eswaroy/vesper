@@ -1,0 +1,243 @@
+# Stand-in builds for `vesper eval --build-bench` (P10). Written before the pipeline ran: fresh for
+# this measure, and not the P9 bench's tasks. Each has two work units in a dependency order.
+version: 1
+tasks:
+  - title: a small slug helper
+    reference:
+      slugs.py: |
+        def slug(text):
+            kept = "".join(c.lower() if c.isalnum() else " " for c in text)
+            return "-".join(kept.split())
+      links.py: |
+        from slugs import slug
+
+
+        def link(title):
+            return "/posts/" + slug(title)
+    visible: |
+      def test_visible():
+          from slugs import slug
+
+          assert slug("A") == "a"
+    hidden: |
+      from links import link
+      from slugs import slug
+
+
+      def test_slug_spaces():
+          assert slug("Hello  World") == "hello-world"
+
+
+      def test_slug_punctuation():
+          assert slug("a, b!") == "a-b"
+
+
+      def test_link():
+          assert link("My Post") == "/posts/my-post"
+    plan:
+      objectives: [{id: O1, text: titles become addresses}]
+      requirements:
+        - {id: R1, text: titles become slugs, objective: O1, tests: [test_slug_spaces, test_slug_punctuation]}
+        - {id: R2, text: slugs become links, objective: O1, tests: [test_link]}
+    design:
+      summary: two small modules
+      interfaces: ["slug(text) -> str", "link(title) -> str"]
+      units:
+        - {id: U1, title: slugs, paths: [slugs.py], requirements: [R1]}
+        - {id: U2, title: links, paths: [links.py], requirements: [R2], depends: [U1]}
+  - title: an interval merger
+    reference:
+      intervals.py: |
+        def merge(rows):
+            ordered = sorted(rows)
+            done = []
+            for start, end in ordered:
+                if done and start <= done[-1][1]:
+                    done[-1] = (done[-1][0], max(done[-1][1], end))
+                else:
+                    done.append((start, end))
+            return done
+      coverage.py: |
+        from intervals import merge
+
+
+        def covered(rows):
+            return sum(end - start for start, end in merge(rows))
+    visible: |
+      def test_visible():
+          from intervals import merge
+
+          assert merge([(1, 2)]) == [(1, 2)]
+    hidden: |
+      from coverage import covered
+      from intervals import merge
+
+
+      def test_overlap():
+          assert merge([(5, 7), (1, 3), (2, 4)]) == [(1, 4), (5, 7)]
+
+
+      def test_touching():
+          assert merge([(1, 2), (2, 3)]) == [(1, 3)]
+
+
+      def test_covered():
+          assert covered([(1, 3), (2, 6), (10, 11)]) == 6
+    plan:
+      objectives: [{id: O1, text: overlapping ranges are combined}]
+      requirements:
+        - {id: R1, text: ranges merge, objective: O1, tests: [test_overlap, test_touching]}
+        - {id: R2, text: coverage is measured, objective: O1, tests: [test_covered]}
+    design:
+      summary: merge, then measure
+      interfaces: ["merge(rows) -> list", "covered(rows) -> int"]
+      units:
+        - {id: U1, title: merge, paths: [intervals.py], requirements: [R1]}
+        - {id: U2, title: coverage, paths: [coverage.py], requirements: [R2], depends: [U1]}
+  - title: a word counter
+    reference:
+      words.py: |
+        def words(text):
+            return [w.strip(".,!?").lower() for w in text.split() if w.strip(".,!?")]
+      tally.py: |
+        from words import words
+
+
+        def tally(text):
+            counts = {}
+            for word in words(text):
+                counts[word] = counts.get(word, 0) + 1
+            return counts
+    visible: |
+      def test_visible():
+          from words import words
+
+          assert words("a") == ["a"]
+    hidden: |
+      from tally import tally
+      from words import words
+
+
+      def test_case():
+          assert words("Red RED") == ["red", "red"]
+
+
+      def test_strip():
+          assert words("end. , go!") == ["end", "go"]
+
+
+      def test_tally():
+          assert tally("a b a") == {"a": 2, "b": 1}
+    plan:
+      objectives: [{id: O1, text: text is counted}]
+      requirements:
+        - {id: R1, text: words are normalised, objective: O1, tests: [test_case, test_strip]}
+        - {id: R2, text: words are tallied, objective: O1, tests: [test_tally]}
+    design:
+      summary: split then count
+      interfaces: ["words(text) -> list", "tally(text) -> dict"]
+      units:
+        - {id: U1, title: words, paths: [words.py], requirements: [R1]}
+        - {id: U2, title: tally, paths: [tally.py], requirements: [R2], depends: [U1]}
+  - title: a roman numeral pair
+    reference:
+      roman.py: |
+        PAIRS = [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"),
+                 (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+
+
+        def to_roman(number):
+            out = ""
+            for value, sign in PAIRS:
+                while number >= value:
+                    out += sign
+                    number -= value
+            return out
+      years.py: |
+        from roman import to_roman
+
+
+        def caption(year):
+            return "Anno " + to_roman(year)
+    visible: |
+      def test_visible():
+          from roman import to_roman
+
+          assert to_roman(1) == "I"
+    hidden: |
+      from roman import to_roman
+      from years import caption
+
+
+      def test_subtractive():
+          assert to_roman(944) == "CMXLIV"
+
+
+      def test_large():
+          assert to_roman(3888) == "MMMDCCCLXXXVIII"
+
+
+      def test_caption():
+          assert caption(2024) == "Anno MMXXIV"
+    plan:
+      objectives: [{id: O1, text: years read as numerals}]
+      requirements:
+        - {id: R1, text: numbers convert, objective: O1, tests: [test_subtractive, test_large]}
+        - {id: R2, text: years are captioned, objective: O1, tests: [test_caption]}
+    design:
+      summary: convert then caption
+      interfaces: ["to_roman(number) -> str", "caption(year) -> str"]
+      units:
+        - {id: U1, title: roman, paths: [roman.py], requirements: [R1]}
+        - {id: U2, title: years, paths: [years.py], requirements: [R2], depends: [U1]}
+  - title: a checksum and its check
+    reference:
+      luhn.py: |
+        def digit(body):
+            total = 0
+            for place, char in enumerate(reversed(body)):
+                value = int(char)
+                if place % 2 == 0:
+                    value *= 2
+                    if value > 9:
+                        value -= 9
+                total += value
+            return (10 - total % 10) % 10
+      verify.py: |
+        from luhn import digit
+
+
+        def valid(number):
+            return len(number) > 1 and digit(number[:-1]) == int(number[-1])
+    visible: |
+      def test_visible():
+          from luhn import digit
+
+          assert digit("0") == 0
+    hidden: |
+      from luhn import digit
+      from verify import valid
+
+
+      def test_digit():
+          assert digit("7992739871") == 3
+
+
+      def test_digit_zero_end():
+          assert digit("18") == 2
+
+
+      def test_valid():
+          assert valid("79927398713") is True
+          assert valid("79927398714") is False
+    plan:
+      objectives: [{id: O1, text: numbers carry a check digit}]
+      requirements:
+        - {id: R1, text: the digit is computed, objective: O1, tests: [test_digit, test_digit_zero_end]}
+        - {id: R2, text: numbers are checked, objective: O1, tests: [test_valid]}
+    design:
+      summary: compute then verify
+      interfaces: ["digit(body) -> int", "valid(number) -> bool"]
+      units:
+        - {id: U1, title: luhn, paths: [luhn.py], requirements: [R1]}
+        - {id: U2, title: verify, paths: [verify.py], requirements: [R2], depends: [U1]}

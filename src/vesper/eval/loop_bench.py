@@ -96,28 +96,34 @@ class PytestSensors:
                 if path.is_file():
                     (root / path.name).write_bytes(path.read_bytes())
             (root / HIDDEN).write_text(self.hidden, encoding="utf-8")
-            report = root / "report.xml"
-            try:
-                subprocess.run(  # noqa: S603 - this interpreter, on the bench's committed fixtures
-                    [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
-                     f"--junitxml={report}", "--rootdir", str(root), str(root)],
-                    cwd=root, capture_output=True, timeout=60, check=False,
-                )  # fmt: skip
-            except subprocess.TimeoutExpired:
-                return k.Sensed(frozenset(), {"*": "the tests did not end"}, ran=False)
-            if not report.is_file():
-                return k.Sensed(frozenset(), {"*": "no report"}, ran=False)
-            passed, failed = set(), {}
-            for case in ET.parse(report).getroot().iter("testcase"):  # noqa: S314 - our own report
-                name = case.get("name", "")
-                bad = next((c for c in case if c.tag in ("failure", "error")), None)
-                if bad is None and case.find("skipped") is None:
-                    passed.add(name)
-                elif bad is not None:
-                    failed[name] = (bad.get("message") or "").split("\n")[0][:120]
-            if not passed and not failed:
-                failed["*"] = "nothing was collected"
-            return k.Sensed(frozenset(passed), failed)
+            return self.collect(root)
+
+    def collect(self, root: Path) -> k.Sensed:
+        """pytest over ``root`` in a child process, read back from its own report."""
+        report = root / "report.xml"
+        try:
+            subprocess.run(  # noqa: S603 - this interpreter, on the bench's committed fixtures
+                [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                 f"--junitxml={report}", "--rootdir", str(root), str(root)],
+                cwd=root, capture_output=True, timeout=60, check=False,
+            )  # fmt: skip
+        except subprocess.TimeoutExpired:
+            return k.Sensed(frozenset(), {"*": "the tests did not end"}, ran=False)
+        if not report.is_file():
+            return k.Sensed(frozenset(), {"*": "no report"}, ran=False)
+        passed, failed = set(), {}
+        for case in ET.parse(report).getroot().iter("testcase"):  # noqa: S314 - our own report
+            name = case.get("name", "")
+            bad = next((c for c in case if c.tag in ("failure", "error")), None)
+            if bad is None and case.find("skipped") is None:
+                passed.add(name)
+            elif bad is not None:
+                # a file that could not be collected is reported under the file's own name
+                key = "*" if name in ("test_hidden", "test_visible") else name
+                failed[key] = (bad.get("message") or "").split("\n")[0][:120]
+        if not passed and not failed:
+            failed["*"] = "nothing was collected"
+        return k.Sensed(frozenset(passed), failed)
 
 
 def prepare(task: dict[str, Any], plant: Path) -> k.Task:
