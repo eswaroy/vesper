@@ -16,10 +16,25 @@ def status(build: int = 0, asked: str = "") -> dict[str, Any]:
         if build:
             return {"said": pipeline.describe(store, int(build)), "builds": 1}
         rows = store.builds(limit=10)
+        waiting = len(store.proposals())
+        inbox = (
+            f" {waiting} proposed build(s) wait in the inbox: vesper build proposals."
+            if waiting
+            else ""
+        )
         if not rows:
-            return {"said": "There are no builds yet.", "builds": 0}
-        return {"said": " ".join(pipeline.describe(store, int(r["id"])) for r in rows),
+            return {"said": f"There are no builds yet.{inbox}", "builds": 0}
+        return {"said": " ".join(pipeline.describe(store, int(r["id"])) for r in rows) + inbox,
                 "builds": len(rows)}  # fmt: skip
+
+
+def propose(folder: str = "", asked: str = "") -> dict[str, Any]:
+    """Only a note in the inbox. Nothing starts from a proposal: the owner asks in words."""
+    goal = f"fix the failing tests in {folder}" if folder else "fix the failing tests"
+    with _store() as store:
+        number = store.propose(goal, source="tests failing")
+    return {"said": f"Proposed, and waiting in the inbox: {goal}. Nothing has started.",
+            "proposal": number}  # fmt: skip
 
 
 def show(build: int = 0, asked: str = "") -> dict[str, Any]:

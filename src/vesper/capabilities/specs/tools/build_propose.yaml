@@ -1,0 +1,56 @@
+# build.propose: a note in the build inbox that tests have started failing. P11. Only ever reached
+# by a trigger the owner has switched on, and it starts nothing: the owner asks in their own words.
+id: build.propose
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Note a proposed build in the inbox
+  needs: [asked]  # core/buildwords never reads this one from words: a trigger's Preset only
+  examples:
+    - propose a build to fix the failing tests
+    - put a proposed build in the inbox
+    - note that the tests are failing as a proposed build
+  anti_examples:
+    - start a build of a parser
+    - what is in my inbox
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    folder: {type: string, default: ""}
+    asked: {type: string, source: build_in_request}
+
+output_schema:
+  type: object
+  required: [said]
+  properties:
+    said: {type: string, display: paragraph}
+    proposal: {type: integer, display: hidden}
+
+side_effects: FILESYSTEM_READ  # writes only vesper's own inbox
+reversible: true
+confirmation: AUTO
+undo_note: "a proposal starts nothing; it is overwritten as newer ones arrive"
+requires_network: false
+max_sensitivity: HIGH
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 30
+  latency_ms_p95: 60
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  skip: it writes the owner's own inbox; tests use scratch stores
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.builds:propose
+  sandbox: false
+  timeout_s: 30

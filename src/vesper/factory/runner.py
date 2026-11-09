@@ -70,7 +70,7 @@ with open(answer, "w", encoding="utf-8") as handle:
 
 def validate(proposal: str, mutants: list[str], cases: list[dict], test_timeout_s: float = 90,
              mutant_timeout_s: float = 20, case_timeout_s: float = 20, *, child: str = CHILD,
-             deps: str = DEPS, tmp: str = "") -> dict:  # fmt: skip
+             deps: str = DEPS, tmp: str = "", commands: tuple = ()) -> dict:  # fmt: skip
     """The whole validation, in one container: the tests, the mutants, the logged requests.
     ``child``, ``deps`` and ``tmp`` are the container's own places; a test passes this
     machine's (vesper's sandbox folder, its .venv, a scratch folder) to run the same code."""
@@ -82,6 +82,8 @@ def validate(proposal: str, mutants: list[str], cases: list[dict], test_timeout_
     case_boot = scripts / "case_boot.py"
     case_boot.write_text(_CASE.format(child=child), encoding="utf-8")
 
+    if commands:  # P11: what a build's documents say to run, on what is delivered
+        return {"commands": [_command(c, proposal, deps, base, test_timeout_s) for c in commands]}
     tests = _pytest(pytest_boot, proposal, "tests", test_timeout_s, first=False, base=base)
     report: dict = {"tests": tests, "mutants": [], "cases": []}
     if tests["exit"] == 0 and tests["passed"] > 0:
@@ -114,6 +116,28 @@ def _pytest(boot: Path, folder: str, name: str, timeout_s: float, *, first: bool
     if found["total"] == 0:
         found["output"] = output  # nothing collected: what pytest said is the only clue
     return found
+
+
+def _command(command: str, proposal: str, deps: str, base: Path, timeout_s: float) -> dict:
+    """One documented command, in a writable copy. Only ``python``: never a shell."""
+    import os
+    import shlex
+    import shutil
+
+    words = shlex.split(command)
+    if not words or words[0] != "python":
+        return {"command": command, "exit": 126}
+    work = base / "commands" / f"c{abs(hash(command)) % 1_000_000}"
+    shutil.copytree(proposal, work, dirs_exist_ok=True)
+    environment = {**_private_temp(work), "PYTHONPATH": os.pathsep.join([deps, str(work)])}
+    try:
+        done = subprocess.run(
+            [sys.executable, *words[1:]], cwd=work, capture_output=True, text=True,
+            timeout=timeout_s, check=False, env=environment,
+        )  # fmt: skip
+    except subprocess.TimeoutExpired:
+        return {"command": command, "exit": 124}
+    return {"command": command, "exit": done.returncode}
 
 
 def _private_temp(work: Path) -> dict:

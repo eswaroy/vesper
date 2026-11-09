@@ -34,6 +34,9 @@ _SCHEMA = (
         sensors TEXT NOT NULL DEFAULT '{}', verdict TEXT NOT NULL DEFAULT '',
         summary TEXT NOT NULL DEFAULT '', started_at REAL NOT NULL,
         PRIMARY KEY(build_id, number))""",
+    """CREATE TABLE IF NOT EXISTS proposals(
+        id INTEGER PRIMARY KEY, goal TEXT NOT NULL, source TEXT NOT NULL DEFAULT '',
+        trace_id TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS decisions(
         id INTEGER PRIMARY KEY, build_id INTEGER NOT NULL, iteration INTEGER NOT NULL,
         question TEXT NOT NULL, answer TEXT NOT NULL, reviewed INTEGER NOT NULL DEFAULT 0)""",
@@ -88,6 +91,8 @@ def _iteration(row: Any) -> Iteration:
 
 
 class BuildStore:
+    MAX_PROPOSALS = 50  # an inbox, not a backlog
+
     def __init__(self, path: Path | str | None = None, *, key: Any = None) -> None:
         self.path = Path(path) if path is not None else default_path()
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -127,6 +132,23 @@ class BuildStore:
         return self.conn.execute(
             "SELECT * FROM builds WHERE parent_id = 0 ORDER BY id DESC LIMIT ?", (limit,)
         ).fetchall()
+
+    def propose(self, goal: str, *, source: str = "", trace_id: str = "") -> int:
+        """A proposed build waiting in the inbox. Nothing starts from one: the owner asks."""
+        with db.transaction(self.conn):
+            cursor = self.conn.execute(
+                "INSERT INTO proposals(goal, source, trace_id, created_at) VALUES (?,?,?,?)",
+                (goal, source, trace_id, time.time()),
+            )
+            self.conn.execute(
+                "DELETE FROM proposals WHERE id NOT IN "
+                "(SELECT id FROM proposals ORDER BY id DESC LIMIT ?)",
+                (self.MAX_PROPOSALS,),
+            )
+        return int(cursor.lastrowid)
+
+    def proposals(self) -> list[Any]:
+        return self.conn.execute("SELECT * FROM proposals ORDER BY id DESC").fetchall()
 
     def children(self, build_id: int) -> list[Any]:
         return self.conn.execute(

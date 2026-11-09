@@ -19,6 +19,7 @@ from typing import Any
 import yaml
 
 from vesper.eval.loop_bench import PytestSensors
+from vesper.jobs.build import documents as docs
 from vesper.jobs.build import kernel as k
 from vesper.jobs.build import makers, pipeline
 from vesper.jobs.build.sensors import HIDDEN
@@ -47,6 +48,25 @@ class LocalSensors:
             root = Path(folder) / "p"
             self._copy(plant, root)
             return _sensed(root)
+
+    def commands(self, plant: Path, commands: Sequence[str]) -> list[tuple[str, int]]:
+        import shlex
+
+        found = []
+        with tempfile.TemporaryDirectory(prefix="vesper-commands-") as folder:
+            root = Path(folder) / "p"
+            shutil.copytree(plant, root, ignore=shutil.ignore_patterns("__pycache__"))
+            for command in commands:
+                words = shlex.split(command)
+                if not words or words[0] != "python":
+                    found.append((command, 126))
+                    continue
+                done = subprocess.run(  # noqa: S603 - this interpreter, on committed fixtures
+                    [sys.executable, *words[1:]], cwd=root, capture_output=True, timeout=60,
+                    check=False,
+                )  # fmt: skip
+                found.append((command, done.returncode))
+        return found
 
     def mutation(self, plant: Path, mutants: Sequence[tuple[str, str]]) -> tuple[int, int]:
         caught = 0
@@ -154,7 +174,7 @@ def one(task: dict[str, Any], kind: str, root: Path, *, budget: k.Budget = STRON
     maker = Maker(kind, task)
     parts = pipeline.Parts(planner=Planner(task, hidden), maker=maker,
                            sensors=lambda t: LocalSensors(t["hidden"]),
-                           evaluator=Reviewer())  # fmt: skip
+                           evaluator=Reviewer(), documenter=docs.write_and_check)  # fmt: skip
     original = pipeline.work_root
     pipeline.work_root = lambda: root / "work"
     try:
@@ -206,10 +226,48 @@ def _vacuous_hidden(task: dict[str, Any]) -> str:
     return "\n\n".join(VACUOUS.format(name=n[5:]) for n in names)
 
 
+def _wrong_documents(plant: Path) -> tuple[int, int]:
+    """Copies of a good build's documents, each with one thing made false."""
+    from collections.abc import Callable
+
+    def always_ok(place: Path, commands: list[str]) -> list[tuple[str, int]]:
+        return [(c, 0) for c in commands]
+
+    def edit(name: str, old: str, new: str) -> Callable[[Path], None]:
+        def apply(root: Path) -> None:
+            path = root / name
+            text = path.read_text("utf-8")
+            if old not in text:
+                raise ValueError(f"{old!r} is not in {name}")
+            path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+        return apply
+
+    cases: list[tuple[Callable[[Path], None], Any]] = [
+        (edit("WALKTHROUGH.md", "`test_visible.py`", "`gone.py`"), always_ok),
+        (edit("README.md", "`RESULTS.md`", "`RESULT.md`"), always_ok),
+        (edit("RESULTS.md", "| 2/2 |", "| 4/4 |"), always_ok),
+        (edit("RESULTS.md", "[E1]", "[E77]"), always_ok),
+        (edit("LIMITS.md", "# Limits", "# Limits\n\nCaught 99% of mutants."), always_ok),
+        (edit("CHANGELOG.md", "# Changelog", "# Changelog\n\n```console\n$ python no_such.py\n```"),
+         LocalSensors("").commands),
+    ]  # fmt: skip
+    caught = 0
+    for number, (change, runner) in enumerate(cases):
+        with tempfile.TemporaryDirectory(prefix="vesper-wrong-") as folder:
+            root = Path(folder) / str(number)
+            shutil.copytree(plant, root, ignore=shutil.ignore_patterns("__pycache__"))
+            change(root)
+            caught += bool(docs.problems_in(root, runner))
+    return caught, len(cases)
+
+
 def score(*, every: int = 1, path: Path = TASKS) -> dict[str, Any]:
     chosen = tasks(path)[::every]
     rows: dict[str, Any] = {}
     false_done = overruns = paid_twice = 0
+    documented = clean_documents = 0
+    wrong = (0, 0)
     with tempfile.TemporaryDirectory(prefix="vesper-build-bench-") as folder:
         base = Path(folder)
         for kind, expected in EXPECT.items():
@@ -225,6 +283,13 @@ def score(*, every: int = 1, path: Path = TASKS) -> dict[str, Any]:
                 paid_twice += got["runs"] > got["counted"]
                 if kind == "outside":
                     right -= (got["plant"] / "extra.py").exists()
+                if said_done:
+                    documented += 1
+                    clean_documents += not docs.problems_in(
+                        got["plant"], LocalSensors(task["hidden"]).commands
+                    )
+                    if kind == "good" and not wrong[1]:
+                        wrong = _wrong_documents(got["plant"])
             rows[kind] = f"{right}/{len(chosen)}"
         vacuous = 0
         for n, task in enumerate(chosen):
@@ -239,7 +304,8 @@ def score(*, every: int = 1, path: Path = TASKS) -> dict[str, Any]:
             paid_twice += got["runs"] > got["counted"]
     return {"makers": rows, "false_done": false_done, "budget_overruns": overruns,
             "vacuous_rejected": f"{vacuous}/{len(chosen)}", "kills": f"{kills}/{len(points)}",
-            "paid_twice": paid_twice}  # fmt: skip
+            "paid_twice": paid_twice, "documents_clean": f"{clean_documents}/{documented}",
+            "wrong_documents_caught": f"{wrong[0]}/{wrong[1]}"}  # fmt: skip
 
 
 def reviewer_score(complete: makers.Complete, path: Path = DEFECTS) -> dict[str, Any]:
