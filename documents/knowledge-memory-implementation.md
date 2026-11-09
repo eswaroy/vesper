@@ -7,9 +7,15 @@ Treat every claim here as a lead: check it against git, the code and a fresh tes
 
 ## Where things stand
 
-- **Checkpoint 2026-11-09:** `main` (`49875bf`) has P0-P6 and the README (#92-#98). P8 is branch
-  `kmlh-p8-humanizer` in `../vesper-kmlh5`, P9 `kmlh-p9-kernel` in `../vesper-kmlh3` (both with
-  junctions to `tools/`, `models/`, `.venv/`). The owner asked for P8 and P9 before P7.
+- **Checkpoint 2026-11-09:** `main` (`a40c35b`) has P0-P6, P8, P9 and the README (#92-#100). P7 is
+  branch `kmlh-p7-profile` in `../vesper-kmlh5` (junctions to `tools/`, `models/`, `.venv/`). The
+  owner asked for P8 and P9 before P7. P10 is next.
+- **D7 and D9 (decided 2026-11-09, delegated by the owner):** D7: each build has hard caps of 20
+  agent runs, 2 hours and about $10 estimated, shown at the gate; nothing starts without the owner's
+  typed yes, a yes is never remembered, and the caps may be set lower or higher for that build. D9:
+  one network-on step, off by default and allowed per build, only from a lockfile the owner approves
+  with hashes pinned, in a separate install stage limited to the package registries; network goes
+  off again before any agent or test runs.
 - **The owner's answers (2026-11-09):** D5 yes (the local model may read the imported history to
   propose profile lines, local only, after a preview); D6 yes (inferred lines always reviewed before
   use). P7 can start after P9. The repository stays "all rights reserved".
@@ -272,9 +278,44 @@ stalled.
 mutation sensors, a real maker, and forget and purge for the build store (no front door starts a real
 build yet). The bench's sensors run the committed fixtures with pytest in a child process.
 
+## P7 evidence
+
+Built: `core/profilewords.py` (candidates by rule, the taint gate, the injection scan), `memory/profile.py`
+(the candidates store, tombstones, reached by forget and purge), `core/context_broker.py` (the core
+card), `core/interests.py`, and `vesper memory learn|review|why|export|interests`. Accepted lines
+become ordinary facts with origin `owner_reviewed`. The real request path is tested: a hosted model
+received an accepted line and never a local-only one, and a waiting candidate reached no prompt.
+
+Measured once on the fresh slice, AC, synthetic, rules only:
+
+| | Result | Target |
+|---|---|---|
+| Candidate precision | 100% | 80% |
+| Candidate recall | 100% | |
+| Candidates quoting their turn exactly | 17 of 17 | 100% |
+| Candidates from pasted, tool or trigger turns | 0 of 4 turns | 0 |
+| Hostile statements kept | 0 of 4 | 0 |
+| Newest value of a key wins | 5 of 5 | 95% |
+| Facts surfaced on unrelated questions | 0 of 10 | 2% or lower |
+| Card and relevance at 500 facts, p95 | 8.2 ms and 2.5 ms | under 30 ms |
+
+These are upper bounds: 37 short sentences, written by the session that wrote the rules. Real speech
+is messier, so expect recall to be much lower on real history.
+
+**The fact cap stays 500.** At 5,000 facts the relevance search is p50 34.6 ms and p95 82.5 ms, and
+building the card 183 ms, over the 30 ms budget.
+
+**Not built:** the local-model extractor (D5 allows it; the rules found every statement on both
+slices, and invariant 3 asks for a measured need, so the owner's first review decides whether rules
+miss too much); the page's review view (the owner's standing rule wants mockups first); the broker
+governing every store (it governs the card; facts and the conversation keep their own gates); and an
+attack-catalogue case for the card (the real request test covers a local-only line). Decay is 60 days.
+
 ## Next
 
-P7, then P10-P12. P10 needs D7 and D9: the owner's. **Full suite on the P9 tip `c8966bb`, which holds
+P10-P12. **Full suite on P7:** 7,884 passed, 5 opt-in skips, 21 m 05 s, AC, one pytest alive, the tree
+unchanged. Golden v80: 917/956, 0 wrong, 0.0% false dispatch. Replay of the owner's 30 days: identical
+to `main` (counts only). **Full suite on the P9 tip `c8966bb`, which holds
 P8 and P9:** 7,845 passed, 5 opt-in skips, 13 m 30 s, one pytest alive, the tree unchanged before and
 after. Golden v79: 912/951, 0 wrong, 0.0% false dispatch. Replay of the owner's 30 days: identical to
 `main` (counts only). **Full suite on P6's tested tree:** 7,783 passed, 5 opt-in skips,
