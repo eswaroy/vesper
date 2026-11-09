@@ -914,6 +914,10 @@ Two additions (open-source review):
   egress gate and the governor, and the key never enters the container. Only NORMAL work goes to free
   models. No published benchmark backs its claim, so the loop bench decides whether it stays.
 
+*As built (2026-11-09): Open Interpreter is not built, it needs an approved install; Codex would be
+registered as an ACP agent. `build.approve` is the second ACTION, and its yes at the design is what
+spends. See the handover.*
+
 **Capabilities** (`core/buildwords.py`): `build.start` (ACTION, CONFIRM, a job, showing budget and
 folder), `build.status`, `build.approve`, `build.answer`, `build.stop`, `build.show`.
 

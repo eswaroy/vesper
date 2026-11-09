@@ -24,6 +24,7 @@ _START = re.compile(
     _LEAD + r"(?:start|begin|kick\s+off)\s+(?:a\s+new\s+|a\s+|another\s+)?build\s+"
     r"(?:of|for|to|that)\s+(?P<goal>.{8,400}?)"
     rf"(?:\s+from\s+the\s+(?P<template>{_TEMPLATES})\s+template)?"
+    r"(?P<library>\s*,?\s+citing\s+my\s+library)?"
     rf"(?:\s+(?:using|with)\s+(?P<maker>{_MAKERS}))?"
     rf"(?:\s+(?:in|on|from)\s+(?P<folder>{_FOLDER}))?"
     rf"(?:\s+(?:using|with)\s+(?P<after>{_MAKERS}))?\s*\.?$",
@@ -71,6 +72,7 @@ def parse(text: str) -> tuple[str, dict[str, Any]] | None:
                 "maker": maker,
                 "folder": (match["folder"] or "").strip(),
                 "asked": "start",
+                "library": bool(match["library"]),
                 "template": _TEMPLATE_IDS.get(
                     " ".join((match["template"] or "").lower().split()), ""
                 ),

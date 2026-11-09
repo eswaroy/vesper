@@ -397,7 +397,7 @@
 # plans, schedules, explanations and materials (lrn-01..20), written before the run, none a spec's
 # example; questions about learning, a plain "explain X" and "teach me how to ..." stay a model's
 # answer (neg-365..372).
-version: 82
+version: 83
 capabilities_at_time_of_writing:
   - experiments.register
   - experiments.start
@@ -568,6 +568,7 @@ capabilities_at_time_of_writing:
   - build.answer  # added in version 81
   - build.stop  # added in version 81
   - build.apply  # added in version 82
+  - learn.add_library  # added in version 83
   - learn.explain  # added in version 74
   - learn.add_paper  # added in version 74
 
@@ -6197,3 +6198,23 @@ Hire two engineers.
     request: 'how do I apply a build to production'
     expect: {verdict: no_capability, route: model}
     provenance: kmlh-p11-synthetic
+
+  - id: lib-01
+    request: 'use my library for my calculus learning'
+    expect: {verdict: dispatch, capability: learn.add_library}
+    provenance: kmlh-p12-synthetic
+
+  - id: lib-02
+    request: 'include my library in my physics studies'
+    expect: {verdict: dispatch, capability: learn.add_library}
+    provenance: kmlh-p12-synthetic
+
+  - id: bld-13
+    request: 'start a build of a solver, citing my library'
+    expect: {verdict: dispatch, capability: build.start}
+    provenance: kmlh-p12-synthetic
+
+  - id: neg-399
+    request: 'use my library card at the counter'
+    expect: {verdict: no_capability, route: wish}
+    provenance: kmlh-p12-synthetic

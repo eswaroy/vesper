@@ -582,6 +582,37 @@ def add_material(topic: str, path: str, _request_id: str | None = None) -> dict[
             "staying": staying, "goal_id": kept.id}  # fmt: skip
 
 
+MAX_LIBRARY = 12
+
+
+def _library_rows(topic: str) -> list[tuple[str, str, str, bool]]:
+    """The owner's library on a topic, by word search. Local only: never to a hosted model."""
+    from vesper.memory.knowledge import store as library
+    from vesper.memory.knowledge.retrieve import Retriever
+
+    if not Path(library.default_path()).is_file():
+        raise PreconditionError("there is no library yet: add a book with vesper knowledge add")
+    with library.KnowledgeStore(key=library.store_key()) as store:
+        found = Retriever(store).search(topic, k=MAX_LIBRARY, ways=("bm25",), rerank=False)
+    return [(p.title, p.text, p.sensitivity, True) for p in found.passages]
+
+
+def add_library(topic: str, _request_id: str | None = None) -> dict[str, Any]:
+    """Passages of the owner's library become material for a goal: practice is made by rule."""
+    with _store() as store:
+        kept = _resolve(store, topic)
+        rows = _library_rows(kept.topic)
+        if not rows:
+            raise PreconditionError(f"your library has nothing on {kept.topic}")
+        material = store.add_material(kept.id, "library", f"library:{kept.topic}",
+                                      f"your library on {kept.topic}", rows,
+                                      source_trace=_request_id or "")  # fmt: skip
+    said = (f"Added {len(rows)} passages from your library to your {kept.topic} materials; "
+            'questions can now come from them. To read one word for word, ask "what does my '
+            f'library say about {kept.topic}". They stay on this machine.')  # fmt: skip
+    return {"said": said, "material_id": material.id, "excerpts": len(rows), "goal_id": kept.id}
+
+
 def keep_paper(topic: str, paper: str, title: str = "",
                _request_id: str | None = None) -> dict[str, Any]:  # fmt: skip
     """A paper fetched by ``paper.fetch`` (public), split into its sections as excerpts."""

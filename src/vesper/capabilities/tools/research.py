@@ -396,7 +396,24 @@ def digest(asked: str = "") -> dict[str, Any]:
             "count": len(shown_papers) + len(shown_releases), "more": max(0, len(papers)
             - len(shown_papers)) + max(0, len(releases) - len(shown_releases)),
             "topics": topics, "repos": repos, "problems": problems, "note": note,
-            "said": _said(shown_papers, shown_releases, since)}  # fmt: skip
+            "proposals": (proposals := _library_proposals(shown_papers)),
+            "said": _said(shown_papers, shown_releases, since)
+            + (f" To keep one: {proposals[0]}." if proposals else "")}  # fmt: skip
+
+
+def _library_proposals(papers: list[dict[str, Any]]) -> list[str]:
+    """What to add to the library, as the words that add it. P12. It adds nothing itself."""
+    from pathlib import Path as _Path
+
+    from vesper.memory.knowledge import store as library
+
+    if not _Path(library.default_path()).is_file():
+        return []
+    found = (_ARXIV_ID.search(str(item.get("url", ""))) for item in papers)
+    return [f"add arXiv {match[1]} to my library" for match in found if match][:3]
+
+
+_ARXIV_ID = re.compile(r"arxiv\.org/abs/(\d{4}\.\d{4,5})")
 
 
 def _note(papers: int, releases: int, since: str, topics: list[str], repos: list[str],
