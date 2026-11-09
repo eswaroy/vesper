@@ -333,6 +333,7 @@ TRIGGER_GATES = frozenset(
         "knowledge_status_in_request",
         "knowledge_list_in_request",
         "knowledge_remove_in_request",
+        "knowledge_search_in_request",
         # W10: research.brief fires only when core/briefwords reads a brief
         "brief_asked_in_request",
     }

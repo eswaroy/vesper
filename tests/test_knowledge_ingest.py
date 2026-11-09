@@ -221,3 +221,25 @@ def test_add_paper_fetches_through_the_guarded_client_and_ingests(tmp_path, monk
     )
     assert done["status"] == "ready" and "2005.11401" in seen[0]
     assert knowledge.status()["ready"] == 1
+
+
+def test_the_build_finishes_what_is_waiting_and_can_stop_and_resume(store, tmp_path):
+    book = _pdf(tmp_path / "book.pdf", pages=40)
+    ingest.ingest_file(store, book, gate=GATE)
+    assert store.counts()["vectors"] == 0
+    answers = iter(["", "the laptop is not plugged in"])
+    first = ingest.embed_missing(store, Stub(), stop=lambda: next(answers))
+    assert first["stopped"] == "the laptop is not plugged in"
+    assert first["made"] == store.counts()["vectors"]
+    rest = ingest.embed_missing(store, Stub())
+    assert rest["stopped"] == "" and store.counts()["vectors"] == store.counts()["passages"]
+    assert ingest.embed_missing(store, Stub())["made"] == 0
+
+
+def test_the_build_command_will_not_start_on_battery(monkeypatch, capsys):
+    from vesper.cli import knowledge as command
+    from vesper.core import power
+
+    monkeypatch.setattr(power, "read", lambda: power.PowerStatus(True, 60))
+    assert command._build(None) == 2
+    assert "not plugged in" in capsys.readouterr().err

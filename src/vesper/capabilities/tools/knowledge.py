@@ -138,6 +138,32 @@ def _eprint(client: Any, reference: Any, resolve: Any) -> str | None:
     return parsers.read_eprint(got.body)
 
 
+def _citation(passage: Any) -> str:
+    page = f", p. {passage.page}" if passage.page else ""
+    return f"{passage.header}{page}"
+
+
+def search(query: str, **_: object) -> dict:
+    """The passages, word for word; no model reads the question or the answer."""
+    from vesper.memory.knowledge.retrieve import Retriever
+
+    with _store() as store:
+        if not store.counts()["ready"]:
+            return {"said": "Your library has nothing in it yet.", "count": 0, "results": []}
+        found = Retriever(store, _embedder()).search(query, k=5)
+    if found.answerable is False:
+        said = "Nothing in your library is close to that."
+        return {"said": said, "count": 0, "results": [], "chunks": [], "answerable": False,
+                "notes": found.notes}  # fmt: skip
+    results = [{"title": _citation(p), "detail": p.text} for p in found.passages]
+    said = f"{len(results)} passages from your library, best first."
+    if found.notes:
+        said += " " + " ".join(note[0].upper() + note[1:] + "." for note in found.notes)
+    return {"said": said, "count": len(results), "results": results, "notes": found.notes,
+            "chunks": [p.chunk_no for p in found.passages],
+            "answerable": bool(found.answerable)}  # fmt: skip
+
+
 def status(asked: str = "", **_: object) -> dict:
     with _store() as store:
         counts = store.counts()
