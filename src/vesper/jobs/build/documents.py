@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
+from vesper.core.humanize import pipeline as humanizer
 from vesper.jobs.build import gates, plans
 
 EVIDENCE = "EVIDENCE.json"
@@ -21,6 +22,7 @@ RESULTS, README, ARCHITECTURE = "RESULTS.md", "README.md", "ARCHITECTURE.md"
 CHANGELOG, LIMITS, WALKTHROUGH = "CHANGELOG.md", "LIMITS.md", "WALKTHROUGH.md"
 DECISIONS = "docs/decisions"
 PROSE = (README, ARCHITECTURE, CHANGELOG, LIMITS, WALKTHROUGH)
+HUMANIZED = (README, LIMITS, WALKTHROUGH)
 MAX_WALKTHROUGH_WORDS = 700
 _NAMED = re.compile(r"`([^`\n]+)`")
 _FILE = re.compile(r"^[\w.-]+(?:/[\w.-]+)*(?:/|\.(?:py|md|json|yaml|yml|toml|txt|csv))$")
@@ -201,7 +203,7 @@ def decision_records(plant: Path, design: dict[str, Any], answers: Iterable[str]
     return written
 
 
-def write(store: Any, build_id: int) -> list[dict[str, str]]:
+def write(store: Any, build_id: int) -> tuple[list[dict[str, str]], int]:
     build = store.build(build_id)
     plant = Path(build["workspace"]) / "plant"
     goal, plan, design = build["goal"], json.loads(build["plan"]), json.loads(build["design"])
@@ -218,9 +220,13 @@ def write(store: Any, build_id: int) -> list[dict[str, str]]:
         LIMITS: limits_md(plan),
         WALKTHROUGH: walkthrough_md(goal, plan, design, plant),
     }
+    edits = 0
+    for name in HUMANIZED:  # rules only: facts locked, and no model writes a build's documents
+        done = humanizer.humanize(texts[name], "text")
+        texts[name], edits = done.text, edits + len(done.edits)
     for name, text in texts.items():
         (plant / name).write_text(text, encoding="utf-8")
-    return evidence
+    return evidence, edits
 
 
 # ------------------------------------------------------------------ the checks
@@ -301,16 +307,16 @@ def tells(plant: Path) -> dict[str, int]:
     """The humanizer's lint over the prose: counted for the owner, and it never changes a fact."""
     from vesper.core.humanize.pipeline import lint_document
 
-    return {name: len(lint_document((plant / name).read_text(encoding="utf-8"), "markdown"))
+    return {name: len(lint_document((plant / name).read_text(encoding="utf-8"), "text"))
             for name in PROSE if (plant / name).is_file()}  # fmt: skip
 
 
 def write_and_check(store: Any, build_id: int, sensors: Any) -> list[str]:
     """The DOCUMENT stage: the problems that stop a build reaching the owner."""
-    write(store, build_id)
+    _, edits = write(store, build_id)
     build = store.build(build_id)
     plant = Path(build["workspace"]) / "plant"
     problems = problems_in(plant, sensors.commands)
-    validation = {**json.loads(build["validation"]), "tells": tells(plant)}
+    validation = {**json.loads(build["validation"]), "tells": tells(plant), "humanized": edits}
     store.set_build(build_id, validation=json.dumps(validation))
     return problems

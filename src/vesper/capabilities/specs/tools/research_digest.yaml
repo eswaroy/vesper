@@ -7,7 +7,7 @@
 # golden/research.yaml); only what was not shown before. A topic named in the request ("the
 # latest papers on X") is arxiv.search's. Handler: capabilities/tools/research.py.
 id: research.digest
-version: 1.0.0
+version: 1.1.0  # P12: proposes additions to the library, in the words that make them
 class: TOOL
 status: ACTIVE
 
@@ -52,6 +52,7 @@ output_schema:
     repos: {type: array, display: hidden}
     problems: {type: array, display: hidden}
     said: {type: string, display: hidden}
+    proposals: {type: array, display: hidden}
 
 side_effects: NETWORK  # reads public listings; writes only vesper's own record of what it listed
 reversible: true  # nothing anywhere changes; what is marked seen is vesper's own

@@ -15,6 +15,7 @@
 - ``learn.plan`` / ``learn.schedule``: "make a study plan for python", "schedule my python
   practice every monday and thursday at 7pm";
 - ``learn.explain``: "explain X from my learning materials", "teach me X for my Y study";
+- ``learn.add_library``: "use my library for my linear algebra learning" (P12);
 - ``learn.add_material`` / ``learn.add_paper``: "use <folder> for my X learning", "add arXiv
   1706.03762 to my transformers learning".
 
@@ -237,6 +238,8 @@ def parse(text: str) -> tuple[str, dict[str, Any]] | None:
     if found:
         what = found.group("what").strip().strip("\"'")
         topic = _topic(found.group("topic"))
+        if what.lower() in ("my library", "the library"):
+            return "learn.add_library", {"topic": topic}
         if _PAPER.search(what):
             return "learn.add_paper", {"topic": topic}
         if _PATH.match(what):

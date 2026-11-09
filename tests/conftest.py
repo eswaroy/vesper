@@ -232,6 +232,14 @@ def never_the_owners_conversations(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_real_questions(monkeypatch, tmp_path):
+    """The owner's real-question slice (eval/realquestions.py) is theirs: no test reads it."""
+    from vesper.eval import realquestions
+
+    monkeypatch.setattr(realquestions, "default_path", lambda: tmp_path / "rq" / "real.json")
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_held_out_slice(monkeypatch, tmp_path):
     """The held-out golden slice (eval/holdout.py) is labelled by the owner and seen by no one:
     no test may read it, and `vesper eval` in a test scores no slice unless the test builds one."""
