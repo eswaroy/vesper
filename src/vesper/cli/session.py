@@ -37,6 +37,7 @@ class Session:
     cache: Any = None  # one answer cache (memory/cache.py): its semantic index loads once
     triage: Any = None  # the installed triage heads (triage/heads.py), or None: none trained
     jobs: Any = None  # the job queue (jobs/queue.JobStore): long work waits there (Phase 4)
+    library: Any = None  # the owner's books and papers (core/knowledge_answer.Library)
     corpus: Any = None  # the owner's indexed files (core/grounded.Corpus), or None (Phase 5)
     facts: Any = None  # what the owner said to remember (memory/facts.FactStore) (Phase 5)
     conversations: Any = None  # the owner's past conversations (core/past.Conversations)
@@ -141,6 +142,7 @@ def open_session(entry_point: str = "cli") -> Iterator[Session]:
             session.jobs = JobStore()
             session.recovered = _recover(journal, writer, store, session.jobs)
             session.corpus = _open_corpus(embedder)
+            session.library = _open_library(embedder)
             try:
                 session.facts = _open_facts()
             except Exception as error:  # noqa: BLE001 - continue without stale memory, trace type only
@@ -152,6 +154,8 @@ def open_session(entry_point: str = "cli") -> Iterator[Session]:
                 session.close_models()
                 if session.corpus is not None:
                     session.corpus.close()
+                if session.library is not None:
+                    session.library.close()
                 if session.facts is not None:
                     session.facts.close()
                 if session.conversations is not None:
@@ -183,6 +187,17 @@ def _open_corpus(embedder: Any) -> Any:
     try:
         return Corpus.open(embedder, key=store_key(default_db_path()))
     except Exception:  # noqa: BLE001 - answers without the files are still answers
+        return None
+
+
+def _open_library(embedder: Any) -> Any:
+    """The knowledge library; None when nothing has been added or it cannot be opened."""
+    from vesper.core.knowledge_answer import Library
+    from vesper.memory.knowledge import store as knowledge
+
+    try:
+        return Library.open(embedder, key=knowledge.store_key())
+    except Exception:  # noqa: BLE001 - answers without the library are still answers
         return None
 
 
