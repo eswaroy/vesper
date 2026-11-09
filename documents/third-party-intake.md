@@ -29,5 +29,13 @@ alone. Hashes are SHA-256 at the commit named; a file that differs is not used.
 | arXiv descriptive metadata, abstracts included | read 2026-11-08 | CC0 1.0, arXiv's API terms | P8 human passages; choosing papers |
 | AutoGPT `classic/benchmark` | to pin when fetched | The root `LICENSE` reads: everything outside `autogpt_platform` is MIT | P9, P10 |
 
+## Ideas reworded under vesper's rules (P8)
+
+| Source | Licence | Used for |
+|---|---|---|
+| Wikipedia, "Signs of AI writing" | CC BY-SA, page text not copied | The categories in `core/banks/tells.yaml`, rewritten as rules, and the caution that these are only potential signs |
+| `blader/humanizer` | MIT, read on GitHub 2026-11-09 | The pattern list, reworded; no code taken |
+| arXiv abstracts, 2015-2020 | CC0 1.0 (arXiv metadata) | `golden/humanize/human.yaml`, 52 passages |
+
 **Not fetched from:** shadow libraries, or any site that refuses automated clients. arXiv is read
 through `export.arxiv.org`, at least 3 s apart.

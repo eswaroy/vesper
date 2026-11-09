@@ -1,0 +1,66 @@
+# humanize.lint: where a document may read as machine-written, with line numbers. P8. An editing
+# aid, never a detector. Changes nothing and calls no model.
+id: humanize.lint
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Check a document for signs that its writing reads as machine-generated, with line numbers
+  needs: [asked]
+  examples:
+    - check essay.md for AI tells
+    - scan report.txt for signs of AI
+    - look through this draft for AI writing
+  anti_examples:
+    - check essay.md for spelling mistakes
+    - is this text written by a person
+    - check my repository for keys
+  triggers:
+    - regex: '(?i)\b(?:check|scan|lint|look)\b.*\bfor\b.*\b(?:ai|tells)\b'
+      when: humanize_lint_in_request
+
+input_schema:
+  type: object
+  required: [document, asked]
+  properties:
+    document:
+      type: string
+      format: file-path
+      must_exist: true
+      only: file
+      source: existing_path_in_request
+    asked: {type: string, source: humanize_in_request}
+
+output_schema:
+  type: object
+  required: [said, count]
+  properties:
+    said: {type: string, display: paragraph}
+    count: {type: integer, display: hidden}
+    per_1000: {type: number, display: hidden}
+    tells: {type: array, display: lines}
+
+side_effects: FILESYSTEM_READ
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: CRITICAL
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 20
+  latency_ms_p95: 200
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.humanize:lint
+  sandbox: false
+  timeout_s: 30
+
+smoke_test:
+  skip: it needs a document of the owner's naming

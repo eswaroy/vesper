@@ -1848,7 +1848,12 @@ def run_request(
                 raise ValueError(f"{spec.id} is an ACTION: it runs only with the undo journal")
             # Stage 10: the ACTION's read-only plan, the exact changes the gate will show.
             stage = time.perf_counter()
-            action_plan = executor.plan_action(spec, extraction.params)
+            planning = {}  # only a handler that plans with a model is given one (humanize.apply)
+            from vesper.core.executor import plans_with_models
+
+            if not dry_run and plans_with_models(spec):
+                planning["models"] = _model_runtime(answerer, egress_gate, store)
+            action_plan = executor.plan_action(spec, extraction.params, **planning)
             record.add_stage_latency("10_plan", (time.perf_counter() - stage) * 1000)
             describe = getattr(action_plan.plan, "as_trace_detail", None)
             if action_plan.planned and callable(describe):
