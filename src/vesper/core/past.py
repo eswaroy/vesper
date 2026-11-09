@@ -185,6 +185,10 @@ def recall_request(text: str) -> bool:
 
     if asks_about_this_session(text) or asks_about_memory(text) or asks_where_we_were(text):
         return True
+    from vesper.core.interests import asks as asks_interests
+
+    if asks_interests(text):
+        return True
     if starts_new_conversation(text):  # "start a new conversation": a rule (2026-10-16)
         return True
     if LIST_OF_FACTS.match(text):  # "what do you remember": the facts' own list, as before

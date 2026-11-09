@@ -232,6 +232,11 @@ def register(subparsers: Any) -> None:
         help="the build loop's kernel against six scripted makers (nothing is spent), and stop",
     )
     parser.add_argument(
+        "--profile",
+        action="store_true",
+        help="what may be learnt about the owner, synthetic and rules only, and stop",
+    )
+    parser.add_argument(
         "--humanize",
         action="store_true",
         help="the humanizer's locks, tells removed and false alarms, rules only, and stop",
@@ -339,6 +344,16 @@ def _loop_bench(args: argparse.Namespace) -> int:
             print(f"  {name:<12} {row}")
         print("  kills", found["kills"], "paid twice", found["kill_paid_twice"])
         print("  ablation", found["ablation"])
+    return 0
+
+
+def _profile(args: argparse.Namespace) -> int:
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.eval import profile
+
+    embedder = embedder_factory()
+    print("dev", profile.score(profile.DEV, embedder))
+    print("fresh", profile.score(profile.FRESH, embedder))
     return 0
 
 
@@ -1415,6 +1430,8 @@ def _run(args: argparse.Namespace) -> int:
         return _self_knowledge(args)
     if getattr(args, "loop_bench", False):
         return _loop_bench(args)
+    if getattr(args, "profile", False):
+        return _profile(args)
     if getattr(args, "humanize", False):
         return _humanize(args)
     if getattr(args, "digests", False):
