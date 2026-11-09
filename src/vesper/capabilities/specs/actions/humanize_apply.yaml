@@ -44,8 +44,10 @@ output_schema:
     tells_before: {type: integer, display: hidden}
     tells_after: {type: integer, display: hidden}
     refused: {type: integer, display: hidden}
+    planned: {type: integer, display: hidden}
     applied: {type: array, display: changes}
     skipped: {type: array, display: skipped}
+    journal: {type: string, display: hidden}
 
 side_effects: FILESYSTEM_WRITE
 reversible: true

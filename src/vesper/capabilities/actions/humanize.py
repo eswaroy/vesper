@@ -10,7 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from vesper.capabilities.actions.filesystem import FilePlan, PlanError, apply
+from vesper.capabilities.actions.filesystem import FilePlan, PlanError, apply, result_of
 from vesper.core.enums import Tier
 
 MAX_BYTES = 400_000
@@ -125,10 +125,10 @@ class Apply:
             said += f" {note[0].upper()}{note[1:]}."
         if plan.humanize_kind == "tex":
             said += f" {VENUE_NOTE}"
-        result: dict[str, Any] = {
+        result: dict[str, Any] = dict(result_of(plan, applied, skipped, journal))
+        result |= {
             "said": said, "edits": len(made.edits), "tells_before": made.tells_before,
-            "tells_after": made.tells_after, "refused": made.rejected, "applied": applied,
-            "skipped": skipped,
+            "tells_after": made.tells_after, "refused": made.rejected,
         }  # fmt: skip
         record = taskloop.model_record(plan.humanize_calls)
         if record is not None:
