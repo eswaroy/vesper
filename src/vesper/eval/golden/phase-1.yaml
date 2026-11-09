@@ -397,7 +397,7 @@
 # plans, schedules, explanations and materials (lrn-01..20), written before the run, none a spec's
 # example; questions about learning, a plain "explain X" and "teach me how to ..." stay a model's
 # answer (neg-365..372).
-version: 75
+version: 76
 capabilities_at_time_of_writing:
   - experiments.register
   - experiments.start
@@ -556,6 +556,7 @@ capabilities_at_time_of_writing:
   - knowledge.add  # added in version 75
   - knowledge.add_paper  # added in version 75
   - knowledge.status  # added in version 75
+  - knowledge.search  # added in version 76
   - knowledge.list  # added in version 75
   - knowledge.remove  # added in version 75
   - learn.explain  # added in version 74
@@ -5917,3 +5918,48 @@ Hire two engineers.
     request: 'list the libraries in this requirements file'
     expect: {verdict: no_capability, route: wish}
     provenance: kmlh-p2-synthetic
+
+  - id: kbs-01
+    request: 'what does my knowledge base say about the chain rule of probability'
+    expect: {verdict: dispatch, capability: knowledge.search}
+    provenance: kmlh-p4-synthetic
+
+  - id: kbs-02
+    request: 'search my library for maximum likelihood estimation'
+    expect: {verdict: dispatch, capability: knowledge.search}
+    provenance: kmlh-p4-synthetic
+
+  - id: kbs-03
+    request: 'look up conservation of momentum in my knowledge base'
+    expect: {verdict: dispatch, capability: knowledge.search}
+    provenance: kmlh-p4-synthetic
+
+  - id: kbs-04
+    request: 'what do my books say about transformers'
+    expect: {verdict: dispatch, capability: knowledge.search}
+    provenance: kmlh-p4-synthetic
+
+  - id: kbs-05
+    request: 'can you check my library for dropout'
+    expect: {verdict: dispatch, capability: knowledge.search}
+    provenance: kmlh-p4-synthetic
+
+  - id: neg-379
+    request: 'what does the library near my house say about opening hours'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p4-synthetic
+
+  - id: neg-380
+    request: 'what does my boss say about the launch date'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p4-synthetic
+
+  - id: neg-381
+    request: 'what is the chain rule of probability'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p4-synthetic
+
+  - id: neg-382
+    request: 'what is the best python library for parsing dates'
+    expect: {verdict: no_capability, route: model}
+    provenance: kmlh-p4-synthetic
