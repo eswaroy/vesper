@@ -57,6 +57,15 @@ def _scan(path: Path) -> Path:
     return path
 
 
+def test_code_is_not_judged_as_broken_prose(tmp_path):
+    from vesper.memory.corpus.chunkers import Piece
+
+    code = " ".join(["x_1=np.zeros((3,3));"] * 200)
+    prose = " ".join(["the gradient points uphill along the surface"] * 10)
+    pieces = [Piece(("a",), prose, "text"), Piece(("b",), code, "code")]
+    assert ingest._quality(tmp_path / "x.md", "markdown", pieces)["word_rate"] == 1.0
+
+
 def test_a_born_digital_pdf_becomes_searchable(store, tmp_path):
     card = ingest.ingest_file(store, _pdf(tmp_path / "book.pdf"), gate=GATE, embedder=Stub())
     assert card.status == "ready" and card.passages >= 3 and card.meaning_ready
@@ -191,3 +200,24 @@ def test_the_card_says_what_was_added(store, tmp_path):
     card = ingest.ingest_file(store, _pdf(tmp_path / "book.pdf"), gate=GATE, embedder=Stub())
     assert "Added" in card.said() and card.title in card.said()
     assert json.loads(ingest.quality_report(card))["words"] > 0
+
+
+def test_add_paper_fetches_through_the_guarded_client_and_ingests(tmp_path, monkeypatch):
+    import httpx
+
+    from vesper.capabilities.tools import knowledge
+
+    body = _pdf(tmp_path / "paper.pdf").read_bytes()
+    seen = []
+
+    def answer(request):
+        seen.append(str(request.url))
+        return httpx.Response(200, content=body, headers={"content-type": "application/pdf"})
+
+    monkeypatch.setattr(knowledge, "_embedder", lambda: Stub())
+    client = httpx.Client(transport=httpx.MockTransport(answer))
+    done = knowledge.add_paper(
+        "2005.11401", _request_id="t-1", client=client, resolve=lambda host, port: ["93.184.216.34"]
+    )
+    assert done["status"] == "ready" and "2005.11401" in seen[0]
+    assert knowledge.status()["ready"] == 1

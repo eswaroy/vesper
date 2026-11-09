@@ -1,0 +1,125 @@
+# The knowledge slice's fresh set: the measure. Written 2026-11-08 beside the dev set, in different
+# words and on different points. Nothing is tuned against it; a code change made because of it
+# spends it, and a new set must then be written.
+version: 1
+entries:
+  - {id: fd-01, type: definition, q: "explain the term regularization as the book uses it", contains: ["regularization"]}
+  - {id: fd-02, type: definition, q: "what counts as a label in supervised learning", contains: ["label"]}
+  - {id: fd-03, type: definition, q: "what is a minibatch", contains: ["minibatch"]}
+  - {id: fd-04, type: definition, q: "tell me what the learning rate controls", contains: ["learning rate"]}
+  - {id: fd-05, type: definition, q: "what is an epoch of training", contains: ["epoch"]}
+  - {id: fd-06, type: definition, q: "what is a convolution in images", contains: ["convolution"]}
+  - {id: fd-07, type: definition, q: "what is a receptive field", contains: ["receptive field"]}
+  - {id: fd-08, type: definition, q: "what is pooling for in CNNs", contains: ["pooling"]}
+  - {id: fd-09, type: definition, q: "what is an encoder-decoder architecture", contains: ["encoder", "decoder"]}
+  - {id: fd-10, type: definition, q: "what is teacher forcing", contains: ["teacher forcing"]}
+  - {id: fd-11, type: definition, q: "what is multi-head attention", contains: ["multi-head attention"]}
+  - {id: fd-12, type: definition, q: "what does the masked language modeling task predict", contains: ["masked"]}
+  - {id: fd-13, type: definition, q: "what is an anchor box", contains: ["anchor box"]}
+  - {id: fd-14, type: definition, q: "what is a Hessian", contains: ["hessian"]}
+  - {id: fd-15, type: definition, q: "what makes a function convex", contains: ["convex"]}
+  - {id: fd-16, type: definition, q: "what is the Jacobian used for here", contains: ["jacobian"]}
+  - {id: fd-17, type: definition, q: "what is a random variable", contains: ["random variable"]}
+  - {id: fd-18, type: definition, q: "what does independence of two events mean", contains: ["independent"]}
+  - {id: fd-19, type: definition, q: "what is an outlier", contains: ["outlier"]}
+  - {id: fd-20, type: definition, q: "what is the interquartile range", contains: ["interquartile"]}
+  - {id: fd-21, type: definition, q: "what is a Type I error", contains: ["type i error"]}
+  - {id: fd-22, type: definition, q: "what is a sampling distribution", contains: ["sampling distribution"]}
+  - {id: fd-23, type: definition, q: "what is a stratified sample", contains: ["stratified"]}
+  - {id: fd-24, type: definition, q: "what is a correlation coefficient", contains: ["correlation coefficient"]}
+  - {id: fd-25, type: definition, q: "what is displacement in physics", contains: ["displacement"]}
+  - {id: fd-26, type: definition, q: "what is a vector quantity", contains: ["vector"]}
+  - {id: fd-27, type: definition, q: "what is free fall", contains: ["free fall"]}
+  - {id: fd-28, type: definition, q: "what is the tension in a rope", contains: ["tension"]}
+  - {id: fd-29, type: definition, q: "what is power in the physics sense", contains: ["power"]}
+  - {id: fd-30, type: definition, q: "what is torque", contains: ["torque"]}
+  - {id: fd-31, type: definition, q: "what is Ohm's law", contains: ["ohm"]}
+  - {id: fd-32, type: definition, q: "what is a wavelength", contains: ["wavelength"]}
+  - {id: fd-33, type: definition, q: "what is greedy decoding in a language model", contains: ["greedy"]}
+  - {id: fd-34, type: definition, q: "what is a system prompt or instruction in prompting", contains: ["instruction"]}
+  - {id: fd-35, type: definition, q: "what does retrieval-augmented generation add to a model", contains: ["retrieval"]}
+  - {id: fd-36, type: definition, q: "what is a self-supervised pretraining task", contains: ["self-supervised"]}
+  - {id: fd-37, type: definition, q: "what is the role of a reward model", contains: ["reward model"]}
+  - {id: fd-38, type: definition, q: "what is instruction fine-tuning", contains: ["instruction", "fine-tuning"]}
+  - {id: fd-39, type: definition, q: "what is a prompt template", contains: ["template"]}
+  - {id: fd-40, type: definition, q: "what is cot in reasoning prompts", contains: ["cot"]}
+  - {id: fd-41, type: definition, q: "what is length normalization of beam search scores", contains: ["beam"]}
+  - {id: fd-42, type: definition, q: "what is the bias-variance idea", contains: ["bias", "variance"]}
+  - {id: fv-01, type: derivation, q: "walk me through why dropout preserves the expectation of a layer's activation", contains: ["dropout", "expect"]}
+  - {id: fv-02, type: derivation, q: "how does a stacked RNN compute its hidden state at each layer", contains: ["hidden"]}
+  - {id: fv-03, type: derivation, q: "how are LSTM gates calculated", contains: ["forget", "gate"]}
+  - {id: fv-04, type: derivation, q: "work out the output shape of a convolution with padding and stride", contains: ["stride", "padding"]}
+  - {id: fv-05, type: derivation, q: "how is word2vec's skip-gram probability expressed", contains: ["skip-gram", "softmax"]}
+  - {id: fv-06, type: derivation, q: "show how mutual information relates to entropy", contains: ["mutual information", "entropy"]}
+  - {id: fv-07, type: derivation, q: "how is the KL divergence defined and derived", contains: ["kl"]}
+  - {id: fv-08, type: derivation, q: "show the steps of gradient descent on a one dimensional function", contains: ["gradient descent"]}
+  - {id: fv-09, type: derivation, q: "how is the determinant of a Jacobian used to change variables", contains: ["determinant"]}
+  - {id: fv-10, type: derivation, q: "how do you compute a two sample confidence interval step by step", contains: ["confidence interval"]}
+  - {id: fv-11, type: derivation, q: "show how to compute the sample variance", contains: ["sample variance"]}
+  - {id: fv-12, type: derivation, q: "derive the equation for gravitational potential energy", contains: ["potential energy"]}
+  - {id: fv-13, type: derivation, q: "how does force relate to change in momentum", contains: ["momentum", "force"]}
+  - {id: fv-14, type: derivation, q: "show how the period of a mass on a spring is derived", contains: ["period", "spring"]}
+  - {id: fv-15, type: derivation, q: "how is an attention score turned into a weight", contains: ["softmax", "attention"]}
+  - {id: fv-16, type: derivation, q: "how is the log-likelihood of a sequence model computed", contains: ["log"]}
+  - {id: fv-17, type: derivation, q: "work out the DPO or policy objective for alignment", contains: ["policy"]}
+  - {id: fv-18, type: derivation, q: "derive the update of stochastic gradient descent", contains: ["stochastic gradient"]}
+  - {id: fc-01, type: comparison, q: "batch gradient descent compared with stochastic", contains: ["stochastic gradient"]}
+  - {id: fc-02, type: comparison, q: "how does a convolutional layer differ from a fully connected one", contains: ["convolution", "fully connected"]}
+  - {id: fc-03, type: comparison, q: "contrast AlexNet with VGG", contains: ["alexnet", "vgg"]}
+  - {id: fc-04, type: comparison, q: "encoder versus decoder in a transformer", contains: ["encoder", "decoder"]}
+  - {id: fc-05, type: comparison, q: "parametric versus nonparametric models", contains: ["nonparametric"]}
+  - {id: fc-06, type: comparison, q: "population versus sample", contains: ["population", "sample"]}
+  - {id: fc-07, type: comparison, q: "qualitative versus quantitative data", contains: ["qualitative", "quantitative"]}
+  - {id: fc-08, type: comparison, q: "scalars and vectors compared", contains: ["scalar", "vector"]}
+  - {id: fc-09, type: comparison, q: "mass versus weight", contains: ["mass", "weight"]}
+  - {id: fc-10, type: comparison, q: "kinetic versus potential energy", contains: ["kinetic", "potential"]}
+  - {id: fc-11, type: comparison, q: "supervised fine-tuning compared with reinforcement from humans", contains: ["human", "reinforcement"]}
+  - {id: fc-12, type: comparison, q: "greedy search compared with sampling for text generation", contains: ["greedy"]}
+  - {id: fm-01, type: computed, q: "what is the work done by a 10 N force over 3 m", contains: ["work", "force"]}
+  - {id: fm-02, type: computed, q: "how far does a car at 20 m/s travel in 5 seconds", contains: ["velocity"]}
+  - {id: fm-03, type: computed, q: "what is the probability of drawing an ace from a deck", contains: ["probability"]}
+  - {id: fm-04, type: computed, q: "what is the mean of 2 4 and 6", contains: ["mean"]}
+  - {id: fm-05, type: computed, q: "what is the entropy of a fair coin in bits", contains: ["entropy"]}
+  - {id: fm-06, type: computed, q: "what is the sum of the probabilities over all outcomes", contains: ["sum"]}
+  - {id: fm-07, type: computed, q: "what is the area under a probability density function", contains: ["density"]}
+  - {id: fm-08, type: computed, q: "how fast does a 10 m free fall end", contains: ["free fall"]}
+  - {id: fm-09, type: computed, q: "what is the variance of a Bernoulli with p one half", contains: ["bernoulli"]}
+  - {id: fm-10, type: computed, q: "how much does a 2 kg mass weigh on earth", contains: ["weight", "mass"]}
+  - {id: fm-11, type: computed, q: "what is the percentile of the median", contains: ["median", "percentile"]}
+  - {id: fm-12, type: computed, q: "what is the tangent slope of x squared at 2", contains: ["derivative"]}
+  - {id: fw-01, type: location, q: "where is the chapter on recurrent networks", contains: ["recurrent"]}
+  - {id: fw-02, type: location, q: "which part covers object detection", contains: ["object detection"]}
+  - {id: fw-03, type: location, q: "where are Generative adversarial networks explained", contains: ["generative adversarial"]}
+  - {id: fw-04, type: location, q: "where can I read about hyperparameter optimization", contains: ["hyperparameter optimization"]}
+  - {id: fw-05, type: location, q: "where is the Bernoulli distribution explained", contains: ["bernoulli"]}
+  - {id: fw-06, type: location, q: "where is Kirchhoff or a circuit discussed", contains: ["circuit"]}
+  - {id: fw-07, type: location, q: "where does the text cover waves and sound", contains: ["sound"]}
+  - {id: fw-08, type: location, q: "where is the coefficient of determination discussed", contains: ["coefficient of determination"]}
+  - {id: fw-09, type: location, q: "where does the book define the bag of words", contains: ["bag of words"]}
+  - {id: fw-10, type: location, q: "where is matrix factorization covered", contains: ["matrix factorization"]}
+  - {id: fw-11, type: location, q: "where is the section on generative models in the LLM book", contains: ["generative models"]}
+  - {id: fw-12, type: location, q: "where is the treatment of reasoning in the LLM book", contains: ["reasoning"]}
+  - {id: fn-01, type: none, q: "how does the citric acid cycle regulate itself"}
+  - {id: fn-02, type: none, q: "who won the Battle of Hastings"}
+  - {id: fn-03, type: none, q: "what is the Bohr model of hydrogen"}
+  - {id: fn-04, type: none, q: "how do antibiotics kill bacteria"}
+  - {id: fn-05, type: none, q: "what is the Nash equilibrium of chess"}
+  - {id: fn-06, type: none, q: "how does a nuclear reactor stay critical"}
+  - {id: fn-07, type: none, q: "what is the plot of Anna Karenina"}
+  - {id: fn-08, type: none, q: "what is the Dewey decimal system"}
+  - {id: fn-09, type: none, q: "what is the Bretton Woods agreement"}
+  - {id: fn-10, type: none, q: "how do you knit a scarf"}
+  - {id: fn-11, type: none, q: "what is a Merkle tree"}
+  - {id: fn-12, type: none, q: "what is the Lindy effect"}
+  - {id: fn-13, type: none, q: "what is thermodynamic entropy of a black hole"}
+  - {id: fn-14, type: none, q: "what is the Treaty of Versailles"}
+  - {id: fn-15, type: none, q: "how do you read a tide table"}
+  - {id: fn-16, type: none, q: "what is an LSM tree"}
+  - {id: fn-17, type: none, q: "how does gRPC stream data"}
+  - {id: fn-18, type: none, q: "what is the Fermi paradox"}
+  - {id: fn-19, type: none, q: "what does the Glass-Steagall act do"}
+  - {id: fn-20, type: none, q: "how does a mitochondrion divide"}
+  - {id: fn-21, type: none, q: "what is the Doppler ultrasound scan used for in pregnancy"}
+  - {id: fn-22, type: none, q: "what is the BGP protocol"}
+  - {id: fn-23, type: none, q: "how do tornadoes form"}
+  - {id: fn-24, type: none, q: "what is the sapir whorf hypothesis"}

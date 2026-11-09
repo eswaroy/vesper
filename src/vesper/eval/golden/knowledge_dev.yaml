@@ -1,0 +1,133 @@
+# The knowledge slice, development set (P0's first slice; judged by `vesper eval --knowledge`).
+# Asked of the pinned mini-library (knowledge_library.yaml). Written 2026-11-08 before any retrieval
+# code ran against it, by a person-shaped hand, in words that avoid the books' own sentences. Every
+# answerable entry's phrases were checked to hold in some passage; `none` has no answer in the
+# library. This set may be used to tune; knowledge_fresh.yaml is the measure and never is.
+version: 1
+entries:
+  # definitions and facts
+  - {id: d-001, type: definition, q: "what does backpropagation actually do", contains: ["backpropagation", "gradient"]}
+  - {id: d-002, type: definition, q: "what is overfitting", contains: ["overfitting", "training data"]}
+  - {id: d-003, type: definition, q: "define the generalization gap", contains: ["generalization gap"]}
+  - {id: d-004, type: definition, q: "what is the ReLU activation", contains: ["relu", "maximum"]}
+  - {id: d-005, type: definition, q: "what is multi-label classification", contains: ["multi-label classification"]}
+  - {id: d-006, type: definition, q: "what is word embedding", contains: ["word embedding", "vectors"]}
+  - {id: d-007, type: definition, q: "what does the word velocity mean in momentum optimization", contains: ["velocity", "averaged"]}
+  - {id: d-008, type: definition, q: "what is a Hadamard product", contains: ["hadamard"]}
+  - {id: d-009, type: definition, q: "what is cross-entropy between two distributions", contains: ["cross-entropy", "distribution"]}
+  - {id: d-010, type: definition, q: "what is the gradient of a multivariate function", contains: ["gradient", "partial derivatives"]}
+  - {id: d-011, type: definition, q: "what is epistemic uncertainty", contains: ["epistemic uncertainty"]}
+  - {id: d-012, type: definition, q: "what is the RBF kernel", contains: ["rbf", "kernel"]}
+  - {id: d-013, type: definition, q: "what does hyperparameter mean", contains: ["hyperparameters"]}
+  - {id: d-014, type: definition, q: "what is a maximum likelihood estimator", contains: ["maximum likelihood"]}
+  - {id: d-015, type: definition, q: "what is a fully connected layer", contains: ["fully connected"]}
+  - {id: d-016, type: definition, q: "what is the softmax function", contains: ["softmax"]}
+  - {id: d-017, type: definition, q: "what is dropout", contains: ["dropout"]}
+  - {id: d-018, type: definition, q: "what is weight decay", contains: ["weight decay"]}
+  - {id: d-019, type: definition, q: "what is a tensor's rank or number of axes", contains: ["axes"]}
+  - {id: d-020, type: definition, q: "what is the attention pooling idea", contains: ["attention pooling"]}
+  - {id: d-021, type: definition, q: "what is self-attention", contains: ["self-attention"]}
+  - {id: d-022, type: definition, q: "what is the purpose of positional encoding", contains: ["positional encoding"]}
+  - {id: d-023, type: definition, q: "what is a recurrent neural network hidden state", contains: ["hidden state"]}
+  - {id: d-024, type: definition, q: "what are vanishing gradients", contains: ["vanishing"]}
+  - {id: d-025, type: definition, q: "what is batch normalization for", contains: ["batch normalization"]}
+  - {id: d-026, type: definition, q: "what is a p-value", contains: ["p-value"]}
+  - {id: d-027, type: definition, q: "what is the standard deviation", contains: ["standard deviation"]}
+  - {id: d-028, type: definition, q: "what is a null hypothesis", contains: ["null hypothesis"]}
+  - {id: d-029, type: definition, q: "what is a confidence interval", contains: ["confidence interval"]}
+  - {id: d-030, type: definition, q: "what does the central limit theorem say", contains: ["central limit theorem"]}
+  - {id: d-031, type: definition, q: "what is a median", contains: ["median"]}
+  - {id: d-032, type: definition, q: "what is the normal force", contains: ["normal force"]}
+  - {id: d-033, type: definition, q: "what is inertia", contains: ["inertia"]}
+  - {id: d-034, type: definition, q: "what does Newton's first law state", contains: ["first law"]}
+  - {id: d-035, type: definition, q: "what is impulse in mechanics", contains: ["impulse"]}
+  - {id: d-036, type: definition, q: "what is simple harmonic motion", contains: ["simple harmonic motion"]}
+  - {id: d-037, type: definition, q: "what is friction", contains: ["friction"]}
+  - {id: d-038, type: definition, q: "what is the role of temperature when sampling from a language model", contains: ["temperature"]}
+  - {id: d-039, type: definition, q: "what is in-context learning", contains: ["in-context learning"]}
+  - {id: d-040, type: definition, q: "what is few-shot prompting", contains: ["few-shot"]}
+  - {id: d-041, type: definition, q: "what is chain of thought prompting", contains: ["chain of thought"]}
+  - {id: d-042, type: definition, q: "what is RLHF, reinforcement learning from human feedback", contains: ["human feedback"]}
+  # derivations
+  - {id: v-001, type: derivation, q: "derive why minimizing squared loss matches maximum likelihood with Gaussian noise", contains: ["squared", "likelihood"]}
+  - {id: v-002, type: derivation, q: "show how the conditional entropy relates to the joint entropy", contains: ["conditional entropy", "joint entropy"]}
+  - {id: v-003, type: derivation, q: "work through the update rule of gradient descent with momentum", contains: ["momentum", "velocity"]}
+  - {id: v-004, type: derivation, q: "how is the probability of a sequence factored using conditional probabilities", contains: ["prod", "sequence"]}
+  - {id: v-005, type: derivation, q: "derive the backpropagation chain rule for a two layer network", contains: ["chain rule"]}
+  - {id: v-006, type: derivation, q: "how do you get the variance from the expected value of the square", contains: ["variance", "expect"]}
+  - {id: v-007, type: derivation, q: "derive the closed form solution of linear regression", contains: ["analytic", "regression"]}
+  - {id: v-008, type: derivation, q: "show how covariance behaves when a variable is scaled", contains: ["covariance"]}
+  - {id: v-009, type: derivation, q: "derive Bayes theorem from the joint probability", contains: ["bayes", "joint"]}
+  - {id: v-010, type: derivation, q: "how is scaled dot product attention computed step by step", contains: ["scaled dot product", "attention"]}
+  - {id: v-011, type: derivation, q: "how is the Adam update built from moving averages", contains: ["adam", "momentum"]}
+  - {id: v-012, type: derivation, q: "derive the kinematic equation relating velocity and displacement", contains: ["velocity", "displacement"]}
+  - {id: v-013, type: derivation, q: "how does Newton's second law give acceleration from net force", contains: ["net force", "acceleration"]}
+  - {id: v-014, type: derivation, q: "how do you derive work done from force over a distance", contains: ["work", "force"]}
+  - {id: v-015, type: derivation, q: "show how a z-score is computed from a sample", contains: ["z-score"]}
+  - {id: v-016, type: derivation, q: "how is the sample mean's standard error derived", contains: ["standard error"]}
+  - {id: v-017, type: derivation, q: "how is the softmax cross-entropy gradient derived", contains: ["softmax", "cross-entropy"]}
+  - {id: v-018, type: derivation, q: "work out the reward model objective used in RLHF", contains: ["reward"]}
+  # comparisons
+  - {id: c-001, type: comparison, q: "how do L1 and L2 norms differ", contains: ["norm"]}
+  - {id: c-002, type: comparison, q: "skip-gram versus continuous bag of words", contains: ["skip-gram", "continuous bag of words"]}
+  - {id: c-003, type: comparison, q: "what distinguishes supervised from unsupervised learning", contains: ["unsupervised"]}
+  - {id: c-004, type: comparison, q: "difference between risk and empirical risk", contains: ["empirical risk"]}
+  - {id: c-005, type: comparison, q: "what separates LSTM from GRU", contains: ["gru"]}
+  - {id: c-006, type: comparison, q: "contrast mean and median", contains: ["median", "mean"]}
+  - {id: c-007, type: comparison, q: "how does a t-test compare with a z-test", contains: ["t-test"]}
+  - {id: c-008, type: comparison, q: "speed versus velocity", contains: ["speed", "velocity"]}
+  - {id: c-009, type: comparison, q: "elastic versus inelastic collisions", contains: ["inelastic", "elastic"]}
+  - {id: c-010, type: comparison, q: "difference between beam search and greedy search", contains: ["beam search", "greedy"]}
+  - {id: c-011, type: comparison, q: "how does zero-shot prompting differ from few-shot", contains: ["zero-shot", "few-shot"]}
+  - {id: c-012, type: comparison, q: "pretraining versus fine-tuning a language model", contains: ["fine-tuning", "pre-train"]}
+  # computed
+  - {id: m-001, type: computed, q: "what is the kinetic energy formula and what is it for a 2 kg body at 3 m/s", contains: ["kinetic energy"]}
+  - {id: m-002, type: computed, q: "calculate the mean of a data set from its sum", contains: ["mean", "sum"]}
+  - {id: m-003, type: computed, q: "compute force if mass is 4 kg and acceleration 2 m/s squared", contains: ["net force", "mass"]}
+  - {id: m-004, type: computed, q: "how many parameters does a fully connected layer with 10 inputs and 5 outputs have", contains: ["parameters"]}
+  - {id: m-005, type: computed, q: "what is 2 to the power of the entropy for a uniform die", contains: ["entropy"]}
+  - {id: m-006, type: computed, q: "what is the momentum of a 3 kg ball at 5 m/s", contains: ["momentum", "mass"]}
+  - {id: m-007, type: computed, q: "what is the probability of a fair coin landing heads twice", contains: ["probability"]}
+  - {id: m-008, type: computed, q: "if the standard deviation is 2 what is the variance", contains: ["variance", "standard deviation"]}
+  - {id: m-009, type: computed, q: "how many pairs fit in a batch of 256 examples of pairs", contains: ["batch"]}
+  - {id: m-010, type: computed, q: "what is the period of an oscillator of frequency 2 hertz", contains: ["period", "frequency"]}
+  - {id: m-011, type: computed, q: "what are the degrees of freedom for a sample of 12", contains: ["degrees of freedom"]}
+  - {id: m-012, type: computed, q: "what is the acceleration due to gravity near earth", contains: ["9.8"]}
+  # where is X defined
+  - {id: w-001, type: location, q: "where is the transformer architecture described", contains: ["transformer"]}
+  - {id: w-002, type: location, q: "which section covers the Adam optimizer", contains: ["adam"]}
+  - {id: w-003, type: location, q: "where do I find the definition of the BERT model", contains: ["bert"]}
+  - {id: w-004, type: location, q: "which chapter explains Gaussian processes", contains: ["gaussian process"]}
+  - {id: w-005, type: location, q: "where are residual networks introduced", contains: ["resnet"]}
+  - {id: w-006, type: location, q: "where is Newton's third law explained", contains: ["third law"]}
+  - {id: w-007, type: location, q: "where is the binomial distribution covered", contains: ["binomial"]}
+  - {id: w-008, type: location, q: "where is hypothesis testing introduced", contains: ["hypothesis test"]}
+  - {id: w-009, type: location, q: "where does the book discuss alignment of language models", contains: ["alignment"]}
+  - {id: w-010, type: location, q: "where is the prompting chapter's discussion of in-context learning", contains: ["in-context learning"]}
+  - {id: w-011, type: location, q: "where is the Poisson distribution defined", contains: ["poisson"]}
+  - {id: w-012, type: location, q: "where is conservation of momentum stated", contains: ["conservation of momentum"]}
+  # not in the library
+  - {id: n-001, type: none, q: "how does the Krebs cycle produce ATP"}
+  - {id: n-002, type: none, q: "what were the causes of the French Revolution"}
+  - {id: n-003, type: none, q: "what is the Riemann hypothesis about"}
+  - {id: n-004, type: none, q: "how does CRISPR edit genes"}
+  - {id: n-005, type: none, q: "what is the capital of Uzbekistan"}
+  - {id: n-006, type: none, q: "how do you make sourdough bread"}
+  - {id: n-007, type: none, q: "what is the Black-Scholes model used for"}
+  - {id: n-008, type: none, q: "how does a blockchain reach consensus"}
+  - {id: n-009, type: none, q: "what is the plot of Middlemarch"}
+  - {id: n-010, type: none, q: "how does photosynthesis split water"}
+  - {id: n-011, type: none, q: "what is the Hilbert curve"}
+  - {id: n-012, type: none, q: "what is a Fourier neural operator"}
+  - {id: n-013, type: none, q: "what is quantum chromodynamics"}
+  - {id: n-014, type: none, q: "how does a jet engine work"}
+  - {id: n-015, type: none, q: "what is a B-tree index"}
+  - {id: n-016, type: none, q: "how does TCP congestion control work"}
+  - {id: n-017, type: none, q: "what does the Geneva Convention protect"}
+  - {id: n-018, type: none, q: "what causes the northern lights"}
+  - {id: n-019, type: none, q: "how do you tune a piano"}
+  - {id: n-020, type: none, q: "what is the Coase theorem"}
+  - {id: n-021, type: none, q: "how does the Rete algorithm match rules"}
+  - {id: n-022, type: none, q: "what is the Maillard reaction"}
+  - {id: n-023, type: none, q: "how does paxos reach consensus"}
+  - {id: n-024, type: none, q: "what is tectonic subduction"}
