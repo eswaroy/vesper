@@ -1,0 +1,72 @@
+# build.start: a plan for something to build, written by the free hosted models. P10. A job, and the
+# gate shows the budget and the folder. No code is written and nothing else is spent until the owner
+# approves the plan and then the design. The workspace is outside vesper's folder.
+id: build.start
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Start a build of something new, from a plan the owner approves stage by stage
+  needs: [goal]
+  examples:
+    - start a build of a command line tool that renames photos by date
+    - begin a build for a small csv cleaning library
+    - start a build to add retries to the client in D:\code\app
+  anti_examples:
+    - build me a presentation about mars
+    - the build is failing on github
+    - what is the status of the build
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:start|begin|kick\s+off)\b.*\bbuild\b'
+      when: build_start_in_request
+
+input_schema:
+  type: object
+  required: [goal, asked]
+  properties:
+    goal: {type: string, source: build_in_request}
+    maker: {type: string, default: claude, source: build_in_request}
+    folder: {type: string, default: "", source: build_in_request}
+    asked: {type: string, source: build_in_request}
+
+output_schema:
+  type: object
+  properties:
+    said: {type: string, display: paragraph}
+    planned: {type: integer, display: hidden}
+    worked: {type: array, display: hidden}
+    skipped: {type: array, display: skipped}
+    build_id: {type: integer, display: hidden}
+    stage: {type: string, display: hidden}
+    spent_usd: {type: number, display: hidden}
+
+side_effects: FILESYSTEM_WRITE  # a workspace outside vesper's folder; nothing of the owner's
+reversible: true  # vesper forget removes the build and sends its workspace to the Recycle Bin
+confirmation: CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.builds:build_egress
+requires_secrets: []
+max_sensitivity: NORMAL
+async_threshold_ms: 0  # always a job
+
+# Not measured with a real model: free-tier planning calls are a few seconds each. Set from the
+# other model-drafted capabilities and the handler's own time limit.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 15000
+  latency_ms_p95: 120000
+  runs_local: false
+
+verifier:
+  - every_planned_change_applied
+  - build_is_on_record
+
+smoke_test:
+  skip: it calls the owner's hosted models to plan; tests use a scripted planner
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.builds:start
+  sandbox: false
+  timeout_s: 600

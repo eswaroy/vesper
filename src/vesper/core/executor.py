@@ -726,17 +726,15 @@ class Executor:
             # W02: the plan applied is the plan the gate showed, and its changes are all this
             # task may touch: anything else through the journal is refused before it is made.
             journal = ScopedJournal(journal, TaskScope.of(plan, trace_id))
+            extra: dict[str, Any] = {}
             if getattr(handler, "cancellable", False):  # a long ACTION run as a job (gh.clone)
-                value = handler.apply(
-                    plan, journal=journal, trace_id=trace_id, should_stop=should_stop
-                )
-            elif getattr(handler, "uses_models", False):  # browser.task plans each step
+                extra["should_stop"] = should_stop
+            if getattr(handler, "uses_models", False):  # browser.task plans each step
                 if self.models is None:
                     return attempt(ExecutionStatus.REFUSED, f"{spec.id} plans its steps with a "
                                    "model, and no model runtime is open")  # fmt: skip
-                value = handler.apply(plan, journal=journal, trace_id=trace_id, models=self.models)
-            else:
-                value = handler.apply(plan, journal=journal, trace_id=trace_id)
+                extra["models"] = self.models
+            value = handler.apply(plan, journal=journal, trace_id=trace_id, **extra)
         except RemoteEffectUnclear as error:
             return attempt(ExecutionStatus.EFFECT_UNCLEAR, str(error))
         except SpecError as error:

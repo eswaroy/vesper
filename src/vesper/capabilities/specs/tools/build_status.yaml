@@ -1,0 +1,59 @@
+# build.status: where a build stands, from vesper's own record (P10). Reads only.
+id: build.status
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Say how a build of mine is going, or list my builds
+  needs: [asked]
+  examples:
+    - "what is the status of build 3"
+    - "how is build 7 going"
+    - "list my builds"
+  anti_examples:
+    - "what is the status of the build"
+    - "how is the deploy going"
+    - "list my repositories"
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:what|how|list|show|status)\b.*\bbuilds?\b'
+      when: build_status_in_request
+
+input_schema:
+  type: object
+  required: [asked]
+  properties:
+    build: {type: integer, default: 0, source: build_in_request}
+    asked: {type: string, source: build_in_request}
+
+output_schema:
+  type: object
+  required: [said]
+  properties:
+    said: {type: string, display: paragraph}
+    builds: {type: integer, display: hidden}
+
+side_effects: FILESYSTEM_READ  # at most vesper's own record of builds
+reversible: true
+confirmation: AUTO
+requires_network: false
+max_sensitivity: HIGH
+
+# Measured with scratch stores; opening the store is most of it.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 30
+  latency_ms_p95: 60
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  skip: it reads the owner's own record of builds; tests use scratch stores
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.builds:status
+  sandbox: false
+  timeout_s: 30

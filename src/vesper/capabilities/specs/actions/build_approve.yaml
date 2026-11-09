@@ -1,0 +1,71 @@
+# build.approve: the owner's yes at a stage of a build. P10. Approving a plan drafts the design and
+# the tests. Approving a design is the yes that spends: the gate shows the budget, the units and what
+# the tests assert, always asks (a Claude plan is spent), and that yes is for this build alone.
+id: build.approve
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Approve the plan or design of a build by its number, so it goes on to the next stage
+  needs: [build]
+  examples:
+    - approve build 3
+    - approve the plan for build 12
+    - approve the design of build 4
+  anti_examples:
+    - approve this pull request
+    - approve the budget
+    - approve the build on github
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:approve|accept)\b.*\bbuild\b'
+      when: build_approve_in_request
+
+input_schema:
+  type: object
+  required: [build, asked]
+  properties:
+    build: {type: integer, source: build_in_request}
+    what: {type: string, default: "", source: build_in_request}
+    asked: {type: string, source: build_in_request}
+
+output_schema:
+  type: object
+  properties:
+    said: {type: string, display: paragraph}
+    planned: {type: integer, display: hidden}
+    worked: {type: array, display: hidden}
+    skipped: {type: array, display: skipped}
+    build_id: {type: integer, display: hidden}
+    stage: {type: string, display: hidden}
+    spent_usd: {type: number, display: hidden}
+
+side_effects: FILESYSTEM_WRITE  # vesper's own workspace; nothing of the owner's
+reversible: true  # what it writes is vesper's; apply is the separate step that touches their files
+confirmation: CONFIRM
+requires_network: true
+egress: vesper.capabilities.actions.builds:build_egress
+requires_secrets: []
+max_sensitivity: NORMAL
+async_threshold_ms: 0  # always a job: a build runs for up to its budget
+
+# With a real agent this is up to the budget (D7: 2 hours), never measured from a session because it
+# spends the owner's plan. The stand-in bench's whole develop-and-validate is in documents/.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 60000
+  latency_ms_p95: 7200000
+  runs_local: false
+
+verifier:
+  - every_planned_change_applied
+  - build_is_on_record
+
+smoke_test:
+  skip: it can spend the owner's Claude plan; tests use a scripted planner, maker and reviewer
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.builds:approve
+  sandbox: false
+  timeout_s: 7800
