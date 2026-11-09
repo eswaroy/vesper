@@ -214,16 +214,34 @@ def _embed(store: KnowledgeStore, source_id: int, embedder: Any) -> int:
     pending = store.chunks_without_vector(source_id, embedder.model_name)
     made = 0
     for start in range(0, len(pending), BATCH):
-        batch = pending[start : start + BATCH]
-        vectors = embedder.embed([f"{row['header']}\n{row['text']}" for row in batch])
-        rows = []
-        for row, vector in zip(batch, vectors, strict=True):
-            array = np.asarray(vector, dtype=np.float32)
-            array = array / (np.linalg.norm(array) or 1.0)
-            rows.append((row["chunk_no"], embedder.model_name, int(array.size), array.tobytes()))
-        store.add_vectors(rows)
-        made += len(rows)
+        made += _embed_batch(store, pending[start : start + BATCH], embedder)
     return made
+
+
+def _embed_batch(store: KnowledgeStore, batch: list[Any], embedder: Any) -> int:
+    vectors = embedder.embed([f"{row['header']}\n{row['text']}" for row in batch])
+    rows = []
+    for row, vector in zip(batch, vectors, strict=True):
+        array = np.asarray(vector, dtype=np.float32)
+        array = array / (np.linalg.norm(array) or 1.0)
+        rows.append((row["chunk_no"], embedder.model_name, int(array.size), array.tobytes()))
+    store.add_vectors(rows)
+    return len(rows)
+
+
+def embed_missing(
+    store: KnowledgeStore, embedder: Any, *, stop: Callable[[], str | None] = lambda: None
+) -> dict[str, Any]:
+    """Meaning search for every ready passage without it; ``stop`` is asked between batches."""
+    made = 0
+    for source in store.sources("ready"):
+        pending = store.chunks_without_vector(source.id, embedder.model_name)
+        for start in range(0, len(pending), BATCH):
+            why = stop()
+            if why:
+                return {"made": made, "stopped": why}
+            made += _embed_batch(store, pending[start : start + BATCH], embedder)
+    return {"made": made, "stopped": ""}
 
 
 def _probe(store: KnowledgeStore, source_id: int, title: str) -> dict[str, int]:
