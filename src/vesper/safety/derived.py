@@ -65,6 +65,7 @@ def stores() -> list[DerivedStore]:
             "books and papers it added", _knowledge_path, _remove_nothing, by_ids=_remove_knowledge
         ),
         DerivedStore("coding work it handed over", _agents_path, _remove_agent_runs),
+        DerivedStore("builds it started", _builds_path, _remove_nothing, by_ids=_remove_builds),
         DerivedStore(
             "lines proposed about the owner", _profile_path, _remove_nothing, by_ids=_remove_profile
         ),
@@ -176,6 +177,27 @@ def _remove_kaggle_runs(path: Path, outputs: list[Any], key: Any, trash: Any = N
         return 0
     with RunStore(path, key=_key_for(path, key)) as store:
         return store.remove(ids)
+
+
+def _builds_path() -> Path:
+    from vesper.memory.builds import default_path
+
+    return default_path()
+
+
+def _remove_builds(path: Path, trace_ids: list[str], key: Any, trash: Any = None) -> int:
+    """Each build a deleted request started, its units, and its workspace to the Recycle Bin."""
+    from vesper.memory.builds import BuildStore
+
+    if not trace_ids or not path.is_file():
+        return 0
+    with BuildStore(path, key=_key_for(path, key)) as store:
+        rows = store.by_trace(trace_ids)
+        for row in rows:
+            store.remove(int(row["id"]))
+            if trash is not None and row["workspace"] and Path(row["workspace"]).exists():
+                trash(row["workspace"])
+    return len(rows)
 
 
 def _agents_path() -> Path:

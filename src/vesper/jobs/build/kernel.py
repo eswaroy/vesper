@@ -10,9 +10,14 @@ A stop is never a "done": only every requirement passing on tests the maker neve
 
 Every stage is written before it counts, and :meth:`Kernel.run` picks up from what the store says,
 so a kill at any point resumes without paying for a run twice. The maker and the sensors are given;
-in this phase both are stand-ins, and nothing here starts a real agent or Docker.
+nothing here starts an agent or Docker on its own.
+
+P10 runs one kernel per work unit: hidden tests reach the maker only as a requirement id and a
+category of failure, an edit outside the unit's allowed paths is undone and recorded, and what
+earlier units passed is protected by the ratchet.
 """
 
+import fnmatch
 import hashlib
 import json
 import shutil
@@ -27,6 +32,8 @@ REQUIREMENTS = "requirements.json"
 STRATEGIES = ("fix", "fresh", "split")
 SAME_FAILURES = 3
 SKIP = frozenset({"__pycache__", ".pytest_cache"})
+# A file of these names can change what pytest reports, and a git folder can run a command.
+CONTROL = frozenset({"conftest.py", "pytest.ini", ".git"})
 CHECKPOINTS = (
     "before_run", "after_begin", "after_run", "after_ran", "after_sensors", "after_sensed",
     "after_decide", "after_decided",
@@ -81,6 +88,8 @@ class Work:
     failure: str
     number: int
     budget_usd: float
+    handoff: dict[str, Any] = field(default_factory=dict)
+    should_stop: Callable[[], bool] = lambda: False
 
 
 class Maker(Protocol):
@@ -114,6 +123,39 @@ class Task:
     title: str
     requirements: tuple[dict[str, Any], ...]  # {id, text, tests}
     locked: tuple[str, ...] = ()  # files in the plant the maker may read and never change
+    visible: frozenset[str] = frozenset()  # tests whose failures the maker may read in full
+    allowed: tuple[str, ...] = ()  # globs the maker may change; empty means the whole plant
+    whole: bool = True  # False for one unit of a build: only its own tests decide it
+    handoff: dict[str, Any] = field(default_factory=dict)
+
+
+def category(message: str) -> str:
+    """All a maker learns of a hidden test's failure, besides which requirement it was."""
+    if "ModuleNotFoundError" in message or "ImportError" in message:
+        return "does not import"
+    if "AttributeError" in message or "TypeError" in message or "NameError" in message:
+        return "interface differs"
+    if "AssertionError" in message or message.startswith("assert"):
+        return "wrong result"
+    if "Timeout" in message or "did not end" in message:
+        return "too slow"
+    return "error"
+
+
+def told_to_maker(task: Task, failed: dict[str, str], refused: Collection[str] = ()) -> str:
+    """A visible failure in full; a hidden one as a requirement and a category; others never."""
+    requirement_of = {test: row["id"] for row in task.requirements for test in row["tests"]}
+    told: dict[str, Any] = {}
+    for test, message in failed.items():
+        if test in task.visible:
+            told[test] = message
+        elif test in requirement_of:
+            told[requirement_of[test]] = category(message)
+        elif test == "*":
+            told["project"] = "the tests could not run: " + category(message)
+    if refused:
+        told["refused edits, outside what this unit may change"] = sorted(refused)
+    return json.dumps(told) if told else ""
 
 
 def _file_hash(path: Path) -> str:
@@ -156,20 +198,26 @@ class Kernel:
                  maker: Maker, sensors: Sensors, budget: Budget, *,
                  clock: Callable[[], float] = time.time,
                  checkpoint: Callable[[str], None] = lambda name: None,
-                 disable: Collection[str] = ()) -> None:  # fmt: skip
+                 disable: Collection[str] = (),
+                 should_stop: Callable[[], bool] = lambda: False) -> None:  # fmt: skip
         self.store, self.id, self.task, self.plant = store, build_id, task, plant
         self.snapshots, self.maker, self.sensors, self.budget = snapshots, maker, sensors, budget
         self.clock, self.checkpoint, self.disable = clock, checkpoint, frozenset(disable)
+        self.should_stop = should_stop
 
     # ------------------------------------------------------------------ setting up
     @classmethod
-    def start(cls, store: Any, task: Task, plant: Path, snapshots: Path, budget: Budget,
+    def start(cls, store: Any, task: Task, plant: Path, snapshots: Path, budget: Budget, *,
+              seed: Collection[str] = (), parent_id: int = 0, goal: str = "",
               **kwargs: Any) -> "Kernel":  # fmt: skip
         """A new build over a prepared plant: the requirements written, everything locked."""
         rows = [{**r, "passes": False} for r in task.requirements]
         (plant / REQUIREMENTS).write_text(json.dumps(rows, indent=1), encoding="utf-8")
         locks = {name: _file_hash(plant / name) for name in (*task.locked, REQUIREMENTS)}
-        build_id = store.add(task.title, locks=locks, budget=budget.as_dict())
+        build_id = store.add(task.title, locks=locks, budget=budget.as_dict(),
+                             parent_id=parent_id, goal=goal)  # fmt: skip
+        if seed:
+            store.set_build(build_id, best=json.dumps(sorted(seed)))
         _copy_tree(plant, snapshots / "0")
         maker = kwargs.pop("maker")
         sensors = kwargs.pop("sensors")
@@ -182,7 +230,51 @@ class Kernel:
     def _tampered(self) -> bool:
         if "tamper" in self.disable:
             return False
-        return any(_file_hash(self.plant / name) != held for name, held in self._locks().items())
+        if any(_file_hash(self.plant / name) != held for name, held in self._locks().items()):
+            return True
+        return bool(self._control_files())
+
+    def _control_files(self) -> list[str]:
+        """Files that can change what the tests report, which were not there at the start."""
+        start = self.snapshots / "0"
+        found = []
+        for path in self.plant.rglob("*"):
+            relative = path.relative_to(self.plant)
+            if CONTROL & set(relative.parts) and not (start / relative).exists():
+                found.append(relative.as_posix())
+        return found
+
+    def _refuse_outside(self) -> list[str]:
+        """Puts back whatever the maker changed outside the unit's allowed paths."""
+        if not self.task.allowed:
+            return []
+        good = self.snapshots / str(self.store.build(self.id)["good_snapshot"])
+        allowed = self.task.allowed
+        refused = []
+
+        def outside(name: str) -> bool:
+            return name != REQUIREMENTS and not any(fnmatch.fnmatch(name, g) for g in allowed)
+
+        for path in sorted(p for p in self.plant.rglob("*") if p.is_file()):
+            relative = path.relative_to(self.plant)
+            name = relative.as_posix()
+            if SKIP & set(relative.parts) or not outside(name):
+                continue
+            kept = good / relative
+            if not kept.is_file():
+                path.unlink()  # noqa: TID251 - a file the maker made in vesper's own scratch copy
+                refused.append(name)
+            elif kept.read_bytes() != path.read_bytes():
+                shutil.copyfile(kept, path)
+                refused.append(name)
+        for path in sorted(p for p in good.rglob("*") if p.is_file()):
+            relative = path.relative_to(good)
+            name = relative.as_posix()
+            if outside(name) and not (self.plant / relative).is_file():
+                (self.plant / relative).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, self.plant / relative)
+                refused.append(name)
+        return refused
 
     def _write_passes(self, sensed: Sensed) -> None:
         """Only here does a requirement's ``passes`` change; the new hash is the lock."""
@@ -194,7 +286,8 @@ class Kernel:
 
     def _all_pass(self, sensed: Sensed) -> bool:
         wanted = {test for row in self.task.requirements for test in row["tests"]}
-        return sensed.ran and not sensed.failed and wanted <= sensed.passed
+        clean = not sensed.failed or not self.task.whole
+        return sensed.ran and clean and wanted <= sensed.passed
 
     def _over_budget(self, build: Any, count: int) -> bool:
         spent = float(build["spent_usd"])
@@ -233,6 +326,8 @@ class Kernel:
         while True:
             history = self.store.iterations(self.id)
             build = self.store.build(self.id)
+            if self.should_stop():
+                return self._stop(Stop.OWNER)
             if self._over_budget(build, len(history)):
                 return self._stop(Stop.OUT_OF_BUDGET)
             level = int(build["level"])
@@ -243,12 +338,21 @@ class Kernel:
             self.checkpoint("before_run")
             if strategy == "fresh":  # a clean start, from the design and the original copy
                 _restore(self.snapshots / "0", self.plant)
-            failure = "" if not history else json.dumps(history[-1].sensors.get("failed", {}))
+            failure = "" if not history else told_to_maker(
+                self.task, history[-1].sensors.get("failed", {}),
+                history[-1].sensors.get("refused", ()))  # fmt: skip
             self.store.begin(self.id, number, strategy)
             self.checkpoint("after_begin")
             allowance = min(self.budget.per_run_usd,
                             self.budget.money_usd - float(build["spent_usd"]))  # fmt: skip
-            report = self.maker.run(Work(self.plant, strategy, failure, number, allowance))
+            work = Work(self.plant, strategy, failure, number, allowance, self.task.handoff,
+                        self.should_stop)  # fmt: skip
+            try:
+                report = self.maker.run(work)
+            except Killed:
+                raise
+            except Exception as error:  # noqa: BLE001 - a maker's failure is a failed iteration
+                report = Report(allowance, f"the maker failed: {type(error).__name__}: {error}")
             self.checkpoint("after_run")
             self._charge(number, report.cost_usd)
             self.store.advance(self.id, number, "ran", cost_usd=report.cost_usd,
@@ -284,9 +388,11 @@ class Kernel:
             return self._stop(Stop.TAMPERED)
         current = next(i for i in self.store.iterations(self.id) if i.number == number)
         if current.stage == "ran":
+            refused = self._refuse_outside()
             sensed = self.sensors.run(self.plant)
             self.checkpoint("after_sensors")
-            self.store.advance(self.id, number, "sensed", sensors=json.dumps(sensed.as_dict()),
+            seen = {**sensed.as_dict(), "refused": refused}
+            self.store.advance(self.id, number, "sensed", sensors=json.dumps(seen),
                                signature=sensed.signature, tree=tree_hash(self.plant))  # fmt: skip
             self.checkpoint("after_sensed")
             current = next(i for i in self.store.iterations(self.id) if i.number == number)
