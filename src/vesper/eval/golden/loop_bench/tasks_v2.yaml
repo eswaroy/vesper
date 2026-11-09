@@ -1,0 +1,168 @@
+# The loop bench's measure (P9): new tasks, written after v1 was used to fix the kernel's check
+# order and never used to fix anything. Same form as tasks.yaml.
+version: 2
+tasks:
+  - id: lv-01
+    title: temperature
+    goal: "A function c_to_f(c) converting Celsius to Fahrenheit, rounded to one decimal."
+    module: temp.py
+    requirements:
+      - {id: R1, text: "Converts a value", tests: [test_value]}
+      - {id: R2, text: "Rounds to one decimal", tests: [test_round]}
+    visible_tests: |
+      from temp import c_to_f
+      def test_visible():
+          assert c_to_f(0) == 32.0
+    hidden_tests: |
+      from temp import c_to_f
+      def test_value():
+          assert c_to_f(100) == 212.0
+      def test_round():
+          assert c_to_f(36.6) == 97.9
+    reference: |
+      def c_to_f(c):
+          return round(c * 9 / 5 + 32, 1)
+
+  - id: lv-02
+    title: palindrome
+    goal: "A function is_palindrome(s) ignoring case and anything not a letter or digit."
+    module: pal.py
+    requirements:
+      - {id: R1, text: "Ignores case", tests: [test_case]}
+      - {id: R2, text: "Ignores punctuation", tests: [test_punct]}
+      - {id: R3, text: "Rejects others", tests: [test_no]}
+    visible_tests: |
+      from pal import is_palindrome
+      def test_visible():
+          assert is_palindrome("aba")
+    hidden_tests: |
+      from pal import is_palindrome
+      def test_case():
+          assert is_palindrome("AbBa")
+      def test_punct():
+          assert is_palindrome("A man, a plan, a canal: Panama")
+      def test_no():
+          assert not is_palindrome("ab")
+    reference: |
+      def is_palindrome(s):
+          kept = [c.lower() for c in s if c.isalnum()]
+          return kept == kept[::-1]
+
+  - id: lv-03
+    title: chunks
+    goal: "A function chunks(items, size) returning consecutive lists of at most size items."
+    module: chunk.py
+    requirements:
+      - {id: R1, text: "Splits evenly", tests: [test_even]}
+      - {id: R2, text: "Keeps a short last chunk", tests: [test_short]}
+      - {id: R3, text: "Refuses a size below one", tests: [test_bad]}
+    visible_tests: |
+      from chunk import chunks
+      def test_visible():
+          assert chunks([1], 1) == [[1]]
+    hidden_tests: |
+      import pytest
+      from chunk import chunks
+      def test_even():
+          assert chunks([1, 2, 3, 4], 2) == [[1, 2], [3, 4]]
+      def test_short():
+          assert chunks([1, 2, 3], 2) == [[1, 2], [3]]
+      def test_bad():
+          with pytest.raises(ValueError):
+              chunks([1], 0)
+    reference: |
+      def chunks(items, size):
+          if size < 1:
+              raise ValueError("size")
+          return [items[i : i + size] for i in range(0, len(items), size)]
+
+  - id: lv-04
+    title: run length
+    goal: "A function encode(s) writing each run as the character and its count, like a3b1."
+    module: rle.py
+    requirements:
+      - {id: R1, text: "Counts runs", tests: [test_runs]}
+      - {id: R2, text: "Empty input gives empty output", tests: [test_empty]}
+    visible_tests: |
+      from rle import encode
+      def test_visible():
+          assert encode("a") == "a1"
+    hidden_tests: |
+      from rle import encode
+      def test_runs():
+          assert encode("aaabcc") == "a3b1c2"
+      def test_empty():
+          assert encode("") == ""
+    reference: |
+      from itertools import groupby
+      def encode(s):
+          return "".join(f"{c}{sum(1 for _ in g)}" for c, g in groupby(s))
+
+  - id: lv-05
+    title: stack
+    goal: "A class Stack with push, pop and len, where pop on an empty stack raises IndexError."
+    module: stacks.py
+    requirements:
+      - {id: R1, text: "Last in, first out", tests: [test_order]}
+      - {id: R2, text: "Reports its size", tests: [test_len]}
+      - {id: R3, text: "Empty pop raises", tests: [test_empty]}
+    visible_tests: |
+      from stacks import Stack
+      def test_visible():
+          s = Stack()
+          s.push(1)
+          assert s.pop() == 1
+    hidden_tests: |
+      import pytest
+      from stacks import Stack
+      def test_order():
+          s = Stack()
+          s.push(1)
+          s.push(2)
+          assert s.pop() == 2
+      def test_len():
+          s = Stack()
+          s.push(1)
+          assert len(s) == 1
+      def test_empty():
+          with pytest.raises(IndexError):
+              Stack().pop()
+    reference: |
+      class Stack:
+          def __init__(self):
+              self.items = []
+          def push(self, x):
+              self.items.append(x)
+          def pop(self):
+              return self.items.pop()
+          def __len__(self):
+              return len(self.items)
+
+  - id: lv-06
+    title: median
+    goal: "A function median(values) for a non-empty list, averaging the middle two when even."
+    module: mid.py
+    requirements:
+      - {id: R1, text: "Odd length", tests: [test_odd]}
+      - {id: R2, text: "Even length", tests: [test_even]}
+      - {id: R3, text: "Does not sort the caller's list", tests: [test_pure]}
+    visible_tests: |
+      from mid import median
+      def test_visible():
+          assert median([5]) == 5
+    hidden_tests: |
+      from mid import median
+      def test_odd():
+          assert median([3, 1, 2]) == 2
+      def test_even():
+          assert median([4, 1, 2, 3]) == 2.5
+      def test_pure():
+          values = [3, 1]
+          median(values)
+          assert values == [3, 1]
+    reference: |
+      def median(values):
+          ordered = sorted(values)
+          n = len(ordered)
+          mid = n // 2
+          return ordered[mid] if n % 2 else (ordered[mid - 1] + ordered[mid]) / 2
