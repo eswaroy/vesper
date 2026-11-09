@@ -230,7 +230,12 @@ class KnowledgeStore:
         ).fetchall()
         for row in found:
             self.remove_source(int(row["id"]))
-        return len(found)
+        gaps = self.conn.execute(
+            f"DELETE FROM kb_gaps WHERE trace_id IN ({marks})",  # noqa: S608 - marks
+            tuple(trace_ids),
+        ).rowcount
+        self.conn.commit()
+        return len(found) + gaps
 
     # ---------------------------------------------------------------- pipeline bookkeeping
     def done(self, source_id: int) -> set[str]:

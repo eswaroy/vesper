@@ -125,3 +125,29 @@ questions. Written by the session from the same books, so an upper bound and nev
 The gate is a rule over the nearest passage's cosine, as `core/grounded.needed` is, because 24
 negatives cannot calibrate the plan's trained head (the plan's own stated fallback). Its ECE is
 not defined. The miss stands, not tuned: 0.74 was fitted on dev only.
+
+## P5 measure on the fresh slice (2026-11-09, once, nothing changed after reading it)
+
+The real Qwen3.5-2B on the GPU, AC, model warm after the first call, the same library and slice.
+
+| | Result | Target |
+|---|---|---|
+| Answerable questions with an explanation shown | 56 of 96 | |
+| Answerable, passages alone (too little held) | 28 of 96 | |
+| Answerable, stopped by the gate | 12 of 96 | |
+| Explanation holds every answer phrase | 49 of 96 | |
+| Model sentences that passed the rule | 189 of 327 (58%) | |
+| Citation precision of what is shown, by reading | **25 of 30 confirmed (83%); 90% at best** | **95%: missed** |
+| Unanswerable that got an explanation | **3 of 24 (12.5%)** | **5%: missed** |
+| Finding the passages, p95 | 40 ms (P4) | evidence under 2.5 s |
+| Whole answer p50 / p95 | 6.0 s / 10.9 s | 15 s / 35 s |
+
+**How precision was judged.** A kept sentence passes the rule by construction, so the rule cannot
+grade itself. The session read a seeded sample of 30 kept sentences beside the passages they cite:
+25 hold; 1 is wrong (minibatch stated as batch gradient descent); 2 invent a reason the passage does
+not give; 2 could not be confirmed from the text read. Not independent, and a small sample.
+
+**What this means.** The passages, shown word for word, are the dependable answer. The explanation
+is a checked extra: a word-overlap rule cannot see a swapped term or an invented cause, so it can
+still be wrong, and it should be read beside the passages. Several kept sentences are true and do
+not answer the question.
