@@ -213,6 +213,8 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
         "learning: goals, practice in math, Python, ML ideas and Telugu, checked exactly, and "
         "progress from your answers",
     ),
+    # P2 (2026-11-08): books and papers the owner added
+    (("knowledge.",), "a library of books and papers you add, searchable"),
     (("image.",), "questions about a picture"),
     (
         ("system.",),
