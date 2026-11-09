@@ -108,11 +108,12 @@ def live_parts(models: Any, build: Any) -> tuple[Any, list[Any]]:
         maker = makers.AcpMaker(
             lambda folder: acp.StdioTransport(agent["program"], agent["args"], folder)
         )
-    from vesper.jobs.build import documents
+    from vesper.jobs.build import documents, references
 
     parts = pipeline.Parts(planner=makers.ModelPlanner(complete), maker=maker, sensors=sensors,
                            evaluator=makers.Evaluator(complete),
-                           documenter=documents.write_and_check)  # fmt: skip
+                           documenter=documents.write_and_check,
+                           library=references.finder())  # fmt: skip
     return parts, calls
 
 
@@ -137,6 +138,7 @@ class StartPlan:
     maker: str
     budget: dict[str, float]
     template: str = ""
+    library: bool = False
     changes: list[AgentChange] = field(default_factory=list)
 
     def as_trace_detail(self) -> dict[str, Any]:
@@ -145,12 +147,13 @@ class StartPlan:
 
     def as_job(self) -> dict[str, Any]:
         return {"goal": self.goal, "folder": self.folder, "maker": self.maker,
-                "budget": self.budget, "template": self.template}  # fmt: skip
+                "budget": self.budget, "template": self.template,
+                "library": self.library}  # fmt: skip
 
     @classmethod
     def from_job(cls, data: dict[str, Any]) -> "StartPlan":
         plan = cls(data["goal"], data["folder"], data["maker"], dict(data["budget"]),
-                   str(data.get("template") or ""))  # fmt: skip
+                   str(data.get("template") or ""), bool(data.get("library")))  # fmt: skip
         plan.changes = [_start_change(plan)]
         return plan
 
@@ -181,7 +184,7 @@ class StartAction:
         return self.plan(**params)
 
     def plan(self, goal: str = "", folder: str = "", maker: str = "claude", template: str = "",
-             asked: str = "") -> StartPlan:  # fmt: skip
+             library: bool = False, asked: str = "") -> StartPlan:  # fmt: skip
         from vesper.jobs.build import pipeline
 
         goal = " ".join(str(goal or "").split())
@@ -196,7 +199,7 @@ class StartAction:
                 raise PlanError(problem)
         if problem := maker_problem(maker):
             raise PlanError(problem)
-        plan = StartPlan(goal, folder, maker, pipeline.DEFAULT_BUDGET.as_dict(), template)
+        plan = StartPlan(goal, folder, maker, pipeline.DEFAULT_BUDGET.as_dict(), template, library)
         plan.changes = [_start_change(plan)]
         return plan
 
@@ -209,15 +212,21 @@ class StartAction:
         from vesper.jobs.build.kernel import Budget
 
         with _store() as store:
-            for earlier in store.by_trace([trace_id]):
-                return _result(store, int(earlier["id"]), plan.changes[0], [])  # a retried job
+            for earlier in store.by_trace([trace_id]):  # a job started again after vesper stopped
+                built = int(earlier["id"])
+                if earlier["stage"] != pipeline.Stage.PLAN.value:
+                    return _result(store, built, plan.changes[0], [])
+                parts, calls = live_parts(models, earlier)
+                pipeline.draft_plan(store, built, parts)
+                return _result(store, built, plan.changes[0], calls)
             folder = Path(plan.folder) if plan.folder else None
             budget = Budget(**{k: plan.budget[k] for k in ("attempts", "wall_s", "money_usd",
                                                            "per_run_usd")})  # fmt: skip
             try:
                 build_id = pipeline.new_build(store, plan.goal, folder=folder, maker=plan.maker,
                                               budget=budget, trace_id=trace_id,
-                                              template=plan.template)  # fmt: skip
+                                              template=plan.template,
+                                              library=plan.library)  # fmt: skip
             except pipeline.BuildRefused as error:
                 return {
                     "planned": 1,
@@ -337,16 +346,23 @@ class ApproveAction:
 
         with _store() as store:
             row = store.build(plan.build)
-            if row["stage"] != plan.stage:  # the job was retried after this already ran
+            stage = pipeline.Stage(row["stage"])
+            going = stage in (pipeline.Stage.DESIGN, pipeline.Stage.DEVELOP,
+                              pipeline.Stage.VALIDATE, pipeline.Stage.DOCUMENT)  # fmt: skip
+            if stage.value != plan.stage and not going:  # already finished by an earlier attempt
                 return _result(store, plan.build, plan.changes[0], [])
             parts, calls = live_parts(models, row)
             stopper = should_stop or (lambda: False)
             try:
-                if plan.stage == pipeline.Stage.AWAIT_PLAN.value:
+                if stage is pipeline.Stage.AWAIT_PLAN:
                     pipeline.approve_plan(store, plan.build, parts)
+                elif stage is pipeline.Stage.DESIGN:  # a job started again while drafting it
+                    pipeline.draft_design(store, plan.build, parts)
                 else:
-                    if plan.stage == pipeline.Stage.AWAIT_DESIGN.value:
+                    if stage is pipeline.Stage.AWAIT_DESIGN:
                         pipeline.approve_design(store, plan.build)
+                    elif stage is pipeline.Stage.STOPPED:  # an answered question
+                        pipeline.resume(store, plan.build)
                     pipeline.develop(store, plan.build, parts, should_stop=stopper)
             except pipeline.BuildRefused as error:
                 return {

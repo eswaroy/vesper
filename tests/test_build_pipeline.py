@@ -459,3 +459,60 @@ def test_a_bad_lockfile_starts_no_docker():
     with pytest.raises(RuntimeError):
         environment.build_image("numpy\n", backend=docker)
     assert docker.asked == []
+
+
+def test_waiting_for_the_owners_answer_does_not_use_up_the_time_budget(store, monkeypatch):
+    import time
+
+    from vesper.jobs.build.kernel import Question
+
+    class Asks(Maker):
+        def run(self, work):
+            if not work.handoff["answers"]:
+                return Report(cost_usd=0.1, question=Question("sqlite or postgres?"))
+            return super().run(work)
+
+    offset = [0.0]
+    real = time.time
+    monkeypatch.setattr(time, "time", lambda: real() + offset[0])
+    clock = lambda: time.time()  # noqa: E731, PLW0108 - the patched clock, read when called
+    made = parts(maker=Asks())
+    budget = Budget(attempts=9, wall_s=600, money_usd=5, per_run_usd=1)
+    build = to_design(store, made, budget=budget)
+    pipeline.approve_design(store, build)
+    assert pipeline.develop(store, build, made, clock=clock) is pipeline.Stage.STOPPED
+    offset[0] = 100_000.0  # the owner answers a day later
+    pipeline.answer_question(store, build, "sqlite")
+    pipeline.resume(store, build, now=clock())
+    assert pipeline.develop(store, build, made, clock=clock) is pipeline.Stage.AWAIT_APPLY
+
+
+def test_work_time_already_used_still_counts_after_an_answer(store, monkeypatch):
+    import time
+
+    from vesper.jobs.build.kernel import Question
+
+    class Asks(Maker):
+        def run(self, work):
+            return Report(cost_usd=0.1, question=Question("which?"))
+
+    offset = [0.0]
+    real = time.time
+    monkeypatch.setattr(time, "time", lambda: real() + offset[0])
+    clock = lambda: time.time()  # noqa: E731, PLW0108 - the patched clock, read when called
+    made = parts(maker=Asks())
+    build = to_design(
+        store, made, budget=Budget(attempts=9, wall_s=600, money_usd=5, per_run_usd=1)
+    )
+    pipeline.approve_design(store, build)
+    pipeline.develop(store, build, made, clock=clock)
+    row = store.build(build)
+    approvals = json.loads(row["approvals"])
+    store.set_build(
+        build, approvals=json.dumps({**approvals, "develop_at": approvals["develop_at"] - 700})
+    )
+    offset[0] = 50.0
+    pipeline.answer_question(store, build, "this one")
+    pipeline.resume(store, build, now=clock())
+    assert pipeline.develop(store, build, made, clock=clock) is pipeline.Stage.STOPPED
+    assert store.build(build)["stop"] == "out_of_budget"

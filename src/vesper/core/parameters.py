@@ -1688,6 +1688,7 @@ LEARNING_GATES = {  # W16 (core/learnwords.py)
     "learn_explain_in_request": "learn.explain",
     "learn_material_in_request": "learn.add_material",
     "learn_paper_in_request": "learn.add_paper",
+    "learn_library_in_request": "learn.add_library",
 }
 KNOWLEDGE_GATES = {
     "knowledge_add_in_request": "knowledge.add",
