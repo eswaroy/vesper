@@ -57,6 +57,15 @@ def _scan(path: Path) -> Path:
     return path
 
 
+def test_code_is_not_judged_as_broken_prose(tmp_path):
+    from vesper.memory.corpus.chunkers import Piece
+
+    code = " ".join(["x_1=np.zeros((3,3));"] * 200)
+    prose = " ".join(["the gradient points uphill along the surface"] * 10)
+    pieces = [Piece(("a",), prose, "text"), Piece(("b",), code, "code")]
+    assert ingest._quality(tmp_path / "x.md", "markdown", pieces)["word_rate"] == 1.0
+
+
 def test_a_born_digital_pdf_becomes_searchable(store, tmp_path):
     card = ingest.ingest_file(store, _pdf(tmp_path / "book.pdf"), gate=GATE, embedder=Stub())
     assert card.status == "ready" and card.passages >= 3 and card.meaning_ready

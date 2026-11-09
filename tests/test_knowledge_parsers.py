@@ -150,5 +150,24 @@ def test_a_chunk_says_where_it_is():
     assert chunks[0]["header"].startswith("Book > ")
 
 
+def test_layout_commands_leave_no_trace():
+    tex = r"\section{Intro}\begingroup\small The prior is a distribution.\endgroup"
+    joined = " ".join(b.text for b in parsers.parse_tex(tex).blocks)
+    assert "The prior is a distribution." in joined
+    assert "begingroup" not in joined and r"\small" not in joined
+
+
+def test_a_passage_is_typed_by_its_opening_words_or_a_defining_verb():
+    blocks = [
+        parsers.Block("prose", "Theorem 3.1. Every bounded sequence has a limit point.", ("A",)),
+        parsers.Block("prose", "Proof. Take a nested family of intervals.", ("B",)),
+        parsers.Block("prose", "An eigenvector is defined as a vector kept on its line.", ("C",)),
+        parsers.Block("prose", "The results were broadly similar across the runs.", ("D",)),
+    ]
+    assert [c["type"] for c in chunk_blocks(blocks, "Book")] == [
+        "theorem", "proof", "definition", "prose",
+    ]  # fmt: skip
+
+
 def test_math_tokens_normalise_latex():
     assert math_tokens(r"\frac{a}{b} + \alpha_i") == ["frac", "a", "b", "alpha", "i"]
