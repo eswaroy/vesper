@@ -7,8 +7,10 @@ Not a chatbot, not an LLM wrapper, not a model router. Models are one of three e
 **Full plan:** `documents/personal-ai-layer-complete-plan.md`
 **Knowledge, memory, loops, humanizer (2026-11-08, the owner's program; P0-P12; running handover
 `documents/knowledge-memory-implementation.md`, read it first; the W roadmap is paused):**
-**Checkpoint 2026-11-09:** P0-P2 and part of P6 are merged (#92, #93); P3, P4, P5 are open PRs,
-meant to merge in that order. `core/knowledge_answer.py`: the library's passages are shown word for
+**Checkpoint 2026-11-09:** P0-P5 and part of P6 are merged (#92-#97); the rest of P6 is on
+`kmlh-p6-recall`. `memory/digests.py` computes digests and open loops from the trace rows (no store;
+"where were we?" by rule; word search in automatic recall measured and not shipped).
+`core/knowledge_answer.py`: the library's passages are shown word for
 word and are the answer; a local model's sentence is shown only when it cites a passage that
 supports it by `evidence.supports`. Measured on the fresh slice: retrieval recall@5 96.9%, p95 40 ms
 AC; precision of shown sentences 83-90% by reading (target 95% **missed**); unanswerables explained
