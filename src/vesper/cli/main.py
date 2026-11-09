@@ -34,6 +34,7 @@ from vesper.cli import github as github_cli
 from vesper.cli import google as google_cli
 from vesper.cli import health as health_cli
 from vesper.cli import holdout as holdout_cli
+from vesper.cli import humanize as humanize_cli
 from vesper.cli import importer as import_cli
 from vesper.cli import inbox as inbox_cli
 from vesper.cli import jobs as jobs_cli
@@ -91,6 +92,7 @@ def build_parser() -> argparse.ArgumentParser:
     inbox_cli.register(subparsers)
     learn_cli.register(subparsers)
     knowledge_cli.register(subparsers)
+    humanize_cli.register(subparsers)
     briefing_cli.register(subparsers)
     cache_cli.register(subparsers)
     calendar_cli.register(subparsers)

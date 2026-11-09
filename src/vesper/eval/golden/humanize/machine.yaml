@@ -1,0 +1,788 @@
+version: 1
+note: Written by models for this slice, on the same titles; half Gemini, half the local Qwen3.5-2B.
+passages:
+- id: m01
+  split: dev
+  field: cs.LG
+  title: 'xERTE: Explainable Reasoning on Temporal Knowledge Graphs for Forecasting Future Links'
+  text: Forecasting future links in Temporal Knowledge Graphs (TKGs) requires models to not only predict
+    upcoming relational dynamics over time, but also to provide human-understandable justifications
+    for their predictions. Traditional black-box neural approaches often struggle with this dual mandate,
+    trading interpretability for predictive performance. To bridge this gap, we introduce **xERTE**
+    (**E**xplainable **R**easoning on Temporal Knowledge Graphs for Forecasting Future **T**ime-aware
+    **E**ntities). xERTE frames the forecasting task as a subgraph extraction and path-based reasoning
+    problem. By jointly leveraging graph neural networks and reinforcement learning over historical
+    timestamps, the framework dynamically explores temporal neighborhoods to identify influential reasoning
+    paths that lead to the predicted future fact. This approach yields high-fidelity predictive accuracy
+    on evolving relational data while simultaneously generating transparent, chronological explanations,
+    making it an essential architecture for mission-critical domains requiring auditable temporal reasoning.
+  source: gemini/gemini-3.5-flash-lite
+- id: m02
+  split: dev
+  field: cs.LG
+  title: Automatic Historical Feature Generation through Tree-based Method in Ads Prediction
+  text: This study presents a novel framework for automating the generation of historical features within
+    Ad Prediction models, specifically targeting the critical challenge of data sparsity and feature
+    engineering overhead. By leveraging tree-based algorithms, such as Random Forests and Gradient Boosted
+    Decision Trees (GBDT), the proposed method learns complex non-linear relationships between historical
+    user behavior sequences and real-time conversion outcomes without requiring manual intervention
+    or extensive feature engineering. Unlike traditional static features, this approach dynamically
+    constructs features based on the structural depth and path information of the decision trees, effectively
+    capturing temporal dependencies and interaction effects that linear models often miss. The methodology
+    involves training these trees on labeled historical data to extract latent features, which are then
+    aggregated to form a robust feature set for the prediction task. Experimental evaluations demonstrate
+    that this automated pipeline significantly enhances model performance by capturing subtle interaction
+    patterns, thereby reducing overfitting and improving prediction accuracy across diverse advertising
+    scenarios. Furthermore, the integration of tree-based logic offers a scalable and interpretable
+    solution, bridging the gap between complex historical data analysis and real-time inference, thus
+    establishing a robust foundation for next-generation ad delivery systems.
+  source: local/qwen3.5-2b
+- id: m03
+  split: fresh
+  field: cs.LG
+  title: Towards Zero-Shot Knowledge Distillation for Natural Language Processing
+  text: Knowledge distillation (KD) has long served as a cornerstone for deploying resource-intensive
+    Transformer models by transferring representations from a large teacher to a compact student network.
+    However, conventional KD paradigms are fundamentally bottlenecked by their reliance on massive,
+    task-specific training corpora to compute distillation losses. This dependency limits their utility
+    in data-scarce domains and introduces substantial computational overhead. Recently, the Natural
+    Language Processing (NLP) community has pivoted toward *zero-shot* knowledge distillation, aiming
+    to bypass the need for target-domain training data altogether. By leveraging synthetic data generation
+    via large language models, meta-learning, or generative adversarial frameworks, zero-shot KD enables
+    the compression of models like BERT and GPT without accessing the original pre-training or fine-tuning
+    distributions. For systems engineers and ML researchers, mastering zero-shot KD is critical for
+    mitigating privacy concerns, eliminating data curation bottlenecks, and accelerating the deployment
+    of edge-optimized, low-latency language models.
+  source: gemini/gemini-3.5-flash-lite
+- id: m04
+  split: fresh
+  field: cs.LG
+  title: 'Super-k: A Piecewise Linear Classifier Based on Voronoi Tessellations'
+  text: Super-k, a novel machine learning framework, represents a significant advancement in piecewise
+    linear classification by leveraging Voronoi tessellations to partition the feature space into non-overlapping
+    regions. Unlike traditional methods that assume a single global linear decision boundary, Super-k
+    dynamically generates a complex, multi-segmented decision surface tailored to the specific geometry
+    of the training data. This approach is particularly effective for high-dimensional problems where
+    linear models fail to capture non-linear relationships or where data exhibits sparse, non-convex
+    structures. By constructing a Voronoi tessellation that minimizes the expected squared error across
+    the entire feature space, Super-k optimizes the placement of hyperplanes at every vertex, ensuring
+    a robust and precise fit without the need for extensive feature engineering or complex iterative
+    algorithms. The resulting classifier offers a theoretically sound yet computationally efficient
+    solution, bridging the gap between the simplicity of piecewise linear models and the expressive
+    power of deep neural networks. Consequently, Super-k provides a flexible tool for researchers and
+    practitioners to address challenging classification tasks in computer vision, natural language processing,
+    and other domains where standard linear assumptions are insufficient, offering a powerful alternative
+    to conventional approaches.
+  source: local/qwen3.5-2b
+- id: m05
+  split: dev
+  field: cs.LG
+  title: Bayesian Federated Learning over Wireless Networks
+  text: Bayesian Federated Learning (BFL) over wireless networks represents a powerful paradigm shift
+    in distributed machine learning, merging decentralized model training with rigorous uncertainty
+    quantification and resource-aware communication. In standard federated learning, resource-constrained
+    edge devices collaboratively optimize a point estimate of a global model, often struggling with
+    non-IID data distributions, catastrophic forgetting, and wireless channel impairments like fading
+    and packet loss. BFL addresses these challenges by treating model parameters as random variables,
+    leveraging variational inference or Markov chain Monte Carlo methods to learn posterior distributions
+    rather than deterministic weights. This probabilistic framework naturally quantifies epistemic uncertainty,
+    enabling more robust aggregation, active learning, and resilient decision-making under high-latency,
+    bandwidth-limited, and error-prone radio access networks. Consequently, integrating BFL with over-the-air
+    computation and advanced resource allocation algorithms is critical for next-generation decentralized
+    intelligent systems, ensuring both high-fidelity inference and optimal spectral efficiency at the
+    wireless edge.
+  source: gemini/gemini-3.5-flash-lite
+- id: m06
+  split: dev
+  field: cs.LG
+  title: Seeing is Knowing! Fact-based Visual Question Answering using Knowledge Graph Embeddings
+  text: This paper presents a novel framework for Fact-Based Visual Question Answering (VQA) by leveraging
+    Knowledge Graph (KG) embeddings as a robust semantic bridge between raw image inputs and textual
+    queries. Unlike traditional approaches that rely solely on pixel-level feature extraction or pre-trained
+    language models, our method explicitly models the intricate relationships inherent in visual knowledge
+    graphs. We introduce a dual-path architecture where a visual encoder processes image features, while
+    a specialized subgraph extractor identifies relevant entities and relations within the query context.
+    These extracted components are then fused with the image embedding space through a learned projection
+    mechanism, effectively grounding the answer generation process in domain-specific factual knowledge.
+    Extensive experiments on diverse benchmarks demonstrate that our approach significantly outperforms
+    state-of-the-art methods, achieving higher accuracy and robustness, particularly in scenarios involving
+    multi-hop reasoning and entity disambiguation. By decoupling visual understanding from external
+    knowledge retrieval, we establish a new paradigm for high-fidelity VQA systems that can seamlessly
+    integrate large-scale knowledge graphs to answer complex visual queries with precision and interpretability.
+  source: local/qwen3.5-2b
+- id: m07
+  split: fresh
+  field: stat.ML
+  title: Meta Learning Backpropagation And Improving It
+  text: Meta-learning, or "learning to learn," fundamentally shifts the traditional machine learning
+    paradigm by moving away from training models from scratch on static datasets toward optimizing the
+    learning algorithm itself across a distribution of tasks. When applied to backpropagation, meta-learning
+    addresses the inherent limitations of standard gradient descent—such as hand-engineered hyperparameters,
+    susceptibility to local minima, and inefficient credit assignment over long horizons. By leveraging
+    bi-level optimization frameworks (such as MAML) and recurrent neural networks (RNNs) as meta-optimizers,
+    researchers can dynamically generate weight updates, adapt learning rates per parameter, and discover
+    novel loss functions or optimization pathways. For technical practitioners, this represents a powerful
+    shift from manual gradient-based tuning to automated, data-driven optimization strategies. These
+    advancements drastically reduce sample complexity, accelerate convergence during few-shot adaptation,
+    and enable neural networks to generalize more robustly to out-of-distribution environments, ultimately
+    bridging the gap between static training and truly adaptive artificial intelligence.
+  source: gemini/gemini-3.5-flash-lite
+- id: m08
+  split: fresh
+  field: stat.ML
+  title: Growing Deep Forests Efficiently with Soft Routing and Learned Connectivity
+  text: This paper introduces a novel framework for cultivating deep forests that overcomes the inherent
+    limitations of rigid, pre-computed routing strategies. Traditional approaches often struggle to
+    dynamically adapt to heterogeneous terrains and fluctuating environmental conditions, leading to
+    inefficient resource allocation and suboptimal connectivity metrics. Our proposed method integrates
+    soft routing mechanisms with a deep learning-based connectivity module, enabling the forest structure
+    to evolve organically in response to real-time data streams. By employing a reinforcement learning
+    agent trained on diverse landscape topologies, the system learns to balance exploration and exploitation,
+    ensuring that energy expenditure remains minimal while maintaining robust network links across vast
+    distances. Furthermore, the learned connectivity module facilitates the identification of optimal
+    paths that dynamically adjust to topological changes, preventing dead ends and ensuring reliable
+    data transmission even in sparse or obstructed environments. This approach not only significantly
+    reduces the computational overhead associated with maintaining static maps but also enhances the
+    resilience of the forest network against external disturbances. Ultimately, this dual strategy of
+    soft routing and adaptive learning paves the way for self-healing, highly efficient forest infrastructures
+    capable of sustaining complex data flows without requiring constant human intervention or exhaustive
+    re-planning.
+  source: local/qwen3.5-2b
+- id: m09
+  split: dev
+  field: stat.ML
+  title: Twin Neural Network Regression
+  text: Twin neural network regression represents a specialized adaptation of the classic Siamese architecture,
+    tailored for continuous target prediction rather than binary classification or similarity scoring.
+    Unlike standard feedforward networks that process inputs independently, a twin architecture employs
+    two identical subnetworks—sharing identical weights and hyperparameters—to simultaneously evaluate
+    pairs or asymmetric views of input data. These feature extractors project disparate inputs into
+    a shared latent metric space, where their representations are subsequently concatenated, differenced,
+    or otherwise combined before feeding into dense regression layers. This design is exceptionally
+    powerful in domains characterized by pairwise comparisons, relational learning, or data scarcity,
+    such as few-shot regression, anomaly detection, chemical property prediction, and collaborative
+    filtering. By enforcing weight symmetry, the network drastically reduces the parameter search space,
+    mitigating overfitting while effectively learning nuanced distance metrics or latent relational
+    manifolds that govern continuous output variables.
+  source: gemini/gemini-3.5-flash-lite
+- id: m10
+  split: dev
+  field: stat.ML
+  title: Minimum Excess Risk in Bayesian Learning
+  text: In Bayesian learning, the Minimum Excess Risk (MER) objective provides a rigorous framework
+    for evaluating the performance of estimators by rigorously quantifying the trade-off between model
+    complexity and predictive accuracy. This approach formalizes the principle of parsimony, ensuring
+    that a model is selected not merely on its fit to the observed data, but specifically on its ability
+    to minimize the average squared error relative to the true parameter value. By integrating the likelihood
+    function with a prior distribution, MER allows researchers to derive optimal estimation rules that
+    adapt to the underlying data-generating process without relying on fixed, arbitrary penalties. For
+    technical readers, this concept is crucial because it transforms subjective model selection into
+    a deterministic optimization problem, offering a mathematically sound foundation for Bayesian inference
+    where the posterior mean serves as the estimator. Ultimately, minimizing excess risk ensures that
+    the learned model retains the highest possible precision for its given degrees of freedom, thereby
+    establishing a benchmark for efficiency in non-parametric settings where the true parameter space
+    is unknown.
+  source: local/qwen3.5-2b
+- id: m11
+  split: fresh
+  field: stat.ML
+  title: Inference for Low-rank Tensors -- No Need to Debias
+  text: In high-dimensional statistics and machine learning, estimating low-rank tensors from noisy
+    observations is a fundamental task, yet standard estimators—such as regularized maximum likelihood
+    or constrained least squares—frequently suffer from severe statistical bias. Traditionally, practitioners
+    have relied on computationally intensive debiasing procedures, reminiscent of the one-step estimators
+    in parametric statistics, to construct valid confidence regions and achieve optimal minimax rates.
+    However, for tensor models, this debiasing step often amplifies noise along higher-order directional
+    components and introduces arduous algorithmic overhead. This text explores the surprising revelation
+    that for many canonical low-rank tensor inference problems, **no need to debias** actually exists.
+    By leveraging geometric properties specific to low-rank structures and carefully chosen projection
+    techniques, modern inference frameworks can bypass explicit debiasing altogether while preserving
+    asymptotic normality and efficiency, ultimately streamlining both theoretical analysis and scalable
+    computational pipelines.
+  source: gemini/gemini-3.5-flash-lite
+- id: m12
+  split: fresh
+  field: stat.ML
+  title: Data driven Dirichlet sampling on manifolds
+  text: Data-driven Dirichlet sampling on manifolds represents a sophisticated extension of classical
+    Monte Carlo methods, specifically the Dirichlet distribution, tailored for high-dimensional geometric
+    domains. While standard Dirichlet sampling relies on uniform random points on the surface of a sphere,
+    its applicability diminishes rapidly as the dimensionality of the manifold increases, leading to
+    a severe "concentration of measure" problem where samples become overly clustered near the boundary.
+    This technique addresses the challenge of generating uniform, high-dimensional samples by leveraging
+    the intrinsic geometry of the underlying manifold through a data-driven approach. By analyzing the
+    statistical properties of the data distribution on the manifold, algorithms can learn the curvature
+    and topology to construct a more robust probability measure that ensures a uniform spread across
+    the entire domain. This method is particularly critical for modern machine learning tasks involving
+    manifolds, such as dimensionality reduction, clustering, and generative modeling, where the computational
+    cost of traditional rejection sampling is prohibitive. Furthermore, it enables the efficient computation
+    of expectation values and integration over complex manifolds without requiring explicit knowledge
+    of the manifold's parameterization, thereby bridging the gap between theoretical probability and
+    practical data science applications.
+  source: local/qwen3.5-2b
+- id: m13
+  split: dev
+  field: cs.CL
+  title: 'HopRetriever: Retrieve Hops over Wikipedia to Answer Complex Questions'
+  text: Complex question answering (QA) over large knowledge bases like Wikipedia often demands multi-hop
+    reasoning, where systems must chain together multiple facts—or "hops"—to derive a correct answer.
+    Traditional retrieval-augmented generation (RAG) models frequently struggle with these intricate
+    dependencies, suffering from semantic drift or context dilution when retrieving distantly related
+    information. Enter HopRetriever, a novel framework designed to bridge this gap by explicitly modeling
+    the multi-hop retrieval trajectory over Wikipedia’s interconnected article graph. Unlike standard
+    dense passage retrievers that rely on flat, single-step similarity searches, HopRetriever formulates
+    retrieval as a sequential path-finding process. It leverages dense embeddings and graph-guided exploration
+    to iteratively discover and verify intermediate reasoning steps before synthesizing the final answer.
+    By mirroring human-like associative retrieval, this approach significantly enhances the precision
+    of retrieved context, thereby empowering downstream language models to accurately resolve complex,
+    multi-faceted queries without hallucinating ungrounded information.
+  source: gemini/gemini-3.5-flash-lite
+- id: m14
+  split: dev
+  field: cs.CL
+  title: 'BANG: Bridging Autoregressive and Non-autoregressive Generation with Large Scale Pretraining'
+  text: This paper introduces a novel framework designed to unify the capabilities of autoregressive
+    and non-autoregressive generation models through extensive large-scale pretraining. Traditionally,
+    these paradigms have operated in isolation, with autoregressive models excelling in sequential coherence
+    but often suffering from computational bottlenecks and high latency, while non-autoregressive approaches
+    offer speed but struggle with long-range dependencies and structural consistency. By employing a
+    massive-scale pretraining curriculum that explicitly aligns the objective functions of both architectures,
+    we demonstrate that the pretraining process effectively bridges this gap, enabling models to inherit
+    the structural priors of autoregressive generation while leveraging the efficiency of non-autoregressive
+    training. Our approach reveals that when trained jointly on diverse, high-quality datasets covering
+    text, code, and multimodal inputs, these models achieve state-of-the-art performance across both
+    generation tasks without requiring domain-specific fine-tuning. The results indicate that the pretraining
+    phase alone is sufficient to induce the necessary representations, suggesting a fundamental shift
+    in how we should conceptualize and train generative models. This work paves the way for a unified
+    architecture capable of handling complex, long-context generation with unprecedented speed and fidelity,
+    offering a robust foundation for future large-scale generative systems.
+  source: local/qwen3.5-2b
+- id: m16
+  split: fresh
+  field: cs.CL
+  title: 'AraGPT2: Pre-Trained Transformer for Arabic Language Generation'
+  text: AraGPT2 represents a significant advancement in the field of machine translation and language
+    generation, specifically designed to bridge the linguistic gap between Arabic and English within
+    the realm of transformer-based architectures. Developed by the University of Oxford's Natural Language
+    Processing team, this model is not merely a translation engine but a generative transformer pretrained
+    exclusively on a massive corpus of human-written English and Arabic text. Unlike traditional statistical
+    models, AraGPT2 employs a causal language modeling objective during pre-training, which allows it
+    to learn robust contextual dependencies that capture complex syntactic structures and semantic nuances
+    inherent in Arabic's rich morphology. This pre-training phase is pivotal, as it enables the model
+    to generate high-quality Arabic sentences with grammatical correctness and semantic fluency without
+    relying on post-processing translation modules. By leveraging the pre-trained weights, AraGPT2 demonstrates
+    superior performance in both translation tasks and open-domain generation, offering a foundation
+    for applications ranging from real-time voice assistants to automated content creation. Its architectural
+    efficiency ensures that the model can process high-volume inputs while maintaining a low computational
+    footprint, making it a critical component for the future development of robust, end-to-end Arabic
+    language systems.
+  source: local/qwen3.5-2b
+- id: m17
+  split: fresh
+  field: cs.CL
+  title: 'AraELECTRA: Pre-Training Text Discriminators for Arabic Language Understanding'
+  text: AraELECTRA represents a significant milestone in Arabic Natural Language Understanding (NLU)
+    by adapting the compute-efficient ELECTRA (Efficiently Learning an Encoder that Classifies Token
+    Replacements Accurately) pre-training framework to the linguistic nuances of the Arabic language.
+    Unlike traditional Masked Language Modeling (MLM) approaches such as AraBERT—which train models
+    to predict only a small fraction of masked tokens—AraELECTRA employs a replaced token detection
+    task. Using a generator-discriminator architecture, the model is trained to discriminate between
+    authentic input tokens and those generated by a neural network, enabling the binary classification
+    of every single token in the sequence. This approach yields a more sample-efficient pre-training
+    phase, drastically reducing computational overhead while producing robust contextualized representations.
+    For technical practitioners, AraELECTRA offers a superior, high-performance backbone for downstream
+    Arabic NLP tasks—including sentiment analysis, named entity recognition, and question answering—often
+    outperforming heavier autoregressive and masked models with a fraction of the inference and fine-tuning
+    footprint.
+  source: gemini/gemini-3.5-flash-lite
+- id: m18
+  split: dev
+  field: cs.CL
+  title: 'Neural Machine Translation: A Review of Methods, Resources, and Tools'
+  text: Neural Machine Translation (NMT) represents a paradigm shift in the field of computational linguistics,
+    moving beyond rule-based systems to leverage deep learning architectures for high-fidelity cross-lingual
+    translation. This review synthesizes the evolution of NMT, highlighting how recurrent neural networks
+    (RNNs) and their variants, such as Long Short-Term Memory (LSTM) networks, established the foundational
+    architecture for capturing sequential dependencies in source and target languages. Recent advancements
+    have further refined these models by incorporating attention mechanisms, which allow the system
+    to weigh relevant portions of the source text dynamically, thereby significantly improving translation
+    accuracy and reducing the generation of syntactically plausible but semantically incorrect sentences.
+    Furthermore, the landscape of NMT is now enriched by a diverse ecosystem of specialized libraries,
+    including Hugging Face Transformers, Google's T5, and Microsoft's BERT-based models, each offering
+    distinct trade-offs between computational efficiency, context window size, and training stability.
+    These tools have democratized access to state-of-the-art capabilities, enabling researchers and
+    practitioners to rapidly prototype, compare, and deploy translation solutions across varied domains
+    ranging from natural language processing tasks to industrial machine translation applications. Ultimately,
+    understanding the nuances of these methods, the availability of robust pre-trained resources, and
+    the practical utility of modern toolkits is essential for anyone navigating the current state of
+    NMT, ensuring they can harness the full potential of deep learning in linguistic applications.
+  source: local/qwen3.5-2b
+- id: m20
+  split: fresh
+  field: physics.optics
+  title: Reprogrammable plasmonic topological insulators with ultrafast control
+  text: Reprogrammable plasmonic topological insulators represent a paradigm shift in nanophotonics
+    by merging the robust protection of topological states with the dynamic tunability of plasmonic
+    materials. In this hybrid architecture, surface plasmon polaritons serve as the primary carriers
+    of light, while the underlying topological insulator phase ensures that light propagation is invariant
+    to non-magnetic impurities, effectively confining photons within protected edge channels. The core
+    innovation lies in the ability to dynamically reconfigure the material's electronic and optical
+    properties via external stimuli such as terahertz electric fields or optical pulses, allowing researchers
+    to toggle between different topological phases on sub-picosecond timescales. This capability enables
+    active control over topological invariants, facilitating scenarios where light is either injected
+    into or extracted from a topological system without scattering. Consequently, this technology paves
+    the way for next-generation photonic circuits capable of performing complex logic operations, dynamic
+    switching, and all-optical signal processing, thereby bridging the gap between static topological
+    protection and the high-speed demands of modern quantum information processing and optical computing
+    architectures.
+  source: local/qwen3.5-2b
+- id: m21
+  split: dev
+  field: physics.optics
+  title: Influence of Asymmetric Gain Suppression on Relative Intensity Noise Properties of Multimode
+    Semiconductor Lasers
+  text: For technical readers investigating high-speed optical communication and photonic integrated
+    circuits, understanding the noise characteristics of multimode semiconductor lasers remains a critical
+    design challenge. Relative Intensity Noise (RIN), in particular, sets the fundamental limits on
+    signal-to-noise ratios in intensity-modulated systems. While traditional rate-equation models often
+    assume symmetric interactions among longitudinal or transverse modes, real-world semiconductor lasers
+    exhibit significant asymmetry in gain suppression. This phenomenon—driven by mechanisms such as
+    spectral hole burning, dynamic carrier gratings, and intraband relaxation oscillations—fundamentally
+    alters intermodal energy exchange. Consequently, asymmetric gain suppression heavily dictates how
+    fluctuations are distributed and suppressed across individual lasing modes, leading to complex RIN
+    spectra characterized by enhanced mode partitioning and modified resonance frequencies. Exploring
+    these dynamics is essential for mitigating noise penalties in advanced multi-gigabit data transmission
+    and sensing applications.
+  source: gemini/gemini-3.5-flash-lite
+- id: m22
+  split: dev
+  field: physics.optics
+  title: Giant synthetic gauge field for spinless microcavity polaritons in crossed electric and magnetic
+    fields
+  text: This study presents a groundbreaking realization of a giant synthetic gauge field, engineered
+    to couple spinless microcavity polaritons within a crossed electric and magnetic field configuration.
+    By dynamically manipulating the spatial and temporal profiles of the applied electric and magnetic
+    fields, researchers successfully induce a non-Abelian gauge interaction that lifts the degeneracy
+    between spin states, effectively creating an artificial spin-orbit coupling mechanism. Unlike conventional
+    systems, this setup leverages the unique properties of polaritons, which possess a combined spin
+    and momentum degree of freedom, to generate a robust, tunable synthetic gauge field without relying
+    on external lattice structures or spin-orbit coupling in the material itself. The resulting system
+    exhibits coherent, large-scale oscillations in the polariton density, driven directly by the interplay
+    of the synthetic gauge field and the underlying electromagnetic potentials. This achievement not
+    only demonstrates the versatility of the crossed-field paradigm but also opens new avenues for exploring
+    topological phases and quantum simulation in confined photonic environments, offering a platform
+    for next-generation quantum information processing and precision measurement devices.
+  source: local/qwen3.5-2b
+- id: m24
+  split: fresh
+  field: physics.optics
+  title: Toward Monoatomic-Layer Field Confinement Limit via Acoustic Graphene Plasmons
+  text: This study presents a novel theoretical framework for achieving monoatomic-layer field confinement
+    through the precise manipulation of acoustic graphene plasmons. By exploiting the unique dispersion
+    relation of acoustic phonons within a monolayer graphene sheet, we propose a mechanism where the
+    localized density of states at the Fermi level interacts dynamically with the longitudinal acoustic
+    modes. This interaction effectively reduces the effective dielectric constant and modifies the screening
+    length, allowing electric fields to be confined to sub-nanometer scales without the need for traditional
+    dielectric layers. The analysis reveals that as the acoustic plasmon frequency approaches the optical
+    bandgap of the underlying material, the confinement potential becomes exponentially sharper, facilitating
+    the creation of ultra-collinear electron gas structures. Furthermore, this approach offers a non-vacuum,
+    self-supporting platform for high-frequency electronics, as acoustic confinement persists even under
+    significant mechanical stress, unlike conventional optical confinement. Ultimately, this work establishes
+    a fundamental pathway for designing next-generation, stress-tolerant nanodevices and advanced photonic
+    circuits where atomic-scale field control is paramount.
+  source: local/qwen3.5-2b
+- id: m25
+  split: fresh
+  field: math.PR
+  title: Adaptive schemes for piecewise deterministic Monte Carlo algorithms
+  text: 'Piecewise Deterministic Monte Carlo (PDMC) algorithms—such as the Bouncy Particle Sampler and
+    Zig-Zag sampler—represent a paradigm shift in computational statistics, replacing traditional reversible
+    Markov chains with non-reversible, continuous-time trajectories guided by piecewise deterministic
+    differential equations. While PDMC methods effectively suppress random walk behavior and bypass
+    the curse of dimensionality in high-dimensional target distributions, their empirical performance
+    remains critically sensitive to user-defined algorithmic parameters, including refreshing rates,
+    velocity reflection vectors, and baseline event intensities. To mitigate the burden of manual tuning,
+    recent research focuses on adaptive schemes that dynamically calibrate these parameters *on-the-fly*
+    using historical trajectory data. For the technical practitioner, these adaptive variants present
+    a fascinating control-theoretic and stochastic approximation challenge: balancing the imperative
+    of continuous adaptation with the strict ergodicity and exactness requirements of Markov chain Monte
+    Carlo, all while managing the computational overhead of state-dependent intensity updates in high-dimensional
+    continuous state spaces.'
+  source: gemini/gemini-3.5-flash-lite
+- id: m26
+  split: dev
+  field: q-bio.NC
+  title: Phase-Amplitude Coupling in Neuronal Oscillator Networks
+  text: Phase-amplitude coupling (PAC) emerges as a fundamental mechanism governing the synchronization
+    dynamics within neuronal oscillator networks, where the relative alignment of phase and amplitude
+    variables dictates functional output. Unlike standard frequency coupling, PAC describes how the
+    magnitude of oscillatory activity modulates the phase, effectively creating a hierarchical temporal
+    structure where slow envelope oscillations shape the high-frequency spike trains. This phenomenon
+    is not merely a statistical artifact but a critical driver of information processing, enabling neurons
+    to encode stimulus intensity via amplitude and synchronize their firing phases to maximize synaptic
+    efficacy. In complex cortical circuits, PAC facilitates the integration of diverse sensory inputs
+    by aligning oscillatory peaks with specific behavioral or sensory events, thereby enhancing signal-to-noise
+    ratios during critical windows of processing. Experimental evidence from single-cell recordings
+    confirms that disrupting PAC disrupts the coordination of local and global network rhythms, suggesting
+    it serves as a top-down regulator that synchronizes heterogeneous neuronal populations. Consequently,
+    understanding PAC is essential for elucidating the computational principles underlying perception,
+    cognition, and the neural basis of consciousness, as it provides a quantitative framework for analyzing
+    how temporal patterns are encoded and transmitted across neural systems.
+  source: local/qwen3.5-2b
+- id: m28
+  split: fresh
+  field: q-bio.NC
+  title: 'Brain Co-Processors: Using AI to Restore and Augment Brain Function'
+  text: Brain Co-Processors represent a paradigm shift in neurology, leveraging artificial intelligence
+    to dynamically restore and augment compromised neural function by bridging the gap between biological
+    hardware and computational intelligence. Unlike traditional rehabilitation that relies on external
+    stimuli, these systems utilize advanced machine learning algorithms to analyze individual brain
+    signals, such as EEG data or fMRI patterns, in real-time to identify subtle cognitive deficits or
+    motor impairments with unprecedented precision. By acting as a virtual co-processing unit, the AI
+    not only diagnoses the root cause of dysfunction but also generates targeted, adaptive interventions
+    that mirror the brain's own learning mechanisms. This integration allows for the reconstruction
+    of lost neural pathways through neuroplasticity stimulation, effectively simulating the function
+    of missing brain regions to facilitate faster recovery rates. Furthermore, these technologies are
+    poised to evolve from passive observers to active agents, creating personalized treatment plans
+    that adapt as the patient progresses, thereby significantly enhancing the quality of life for individuals
+    with neurodegenerative diseases, traumatic brain injuries, or severe psychiatric conditions. As
+    computational power increases and algorithms become more sophisticated, the convergence of AI and
+    neuroscience promises to unlock new frontiers in restoring cognitive integrity, offering a transformative
+    pathway toward treating the human mind as a resilient, programmable entity rather than a static
+    biological structure.
+  source: local/qwen3.5-2b
+- id: m30
+  split: dev
+  field: q-bio.NC
+  title: 'Neuroscience and Literacy: An Integrative View'
+  text: Neuroscience and literacy stand as two distinct yet deeply intertwined disciplines that, when
+    integrated, offer a comprehensive framework for understanding the neural mechanisms underlying reading
+    acquisition. This convergence moves beyond traditional pedagogical approaches to examine how the
+    human brain processes phonological, semantic, and syntactic information during the act of decoding
+    text. By utilizing advanced neuroimaging techniques such as fMRI and EEG, researchers can map the
+    specific neural substrates involved in reading, revealing the dynamic interactions between the prefrontal
+    cortex, language centers, and visual processing areas. Crucially, this integrative perspective highlights
+    that literacy is not merely a cognitive skill but a neuroplastic phenomenon, where the brain reorganizes
+    itself to support complex language tasks. The synthesis of these fields allows for the identification
+    of individual learning profiles and the development of evidence-based interventions that target
+    specific neural bottlenecks. Ultimately, bridging neuroscience and literacy provides educators with
+    a deeper, more nuanced understanding of how the mind constructs meaning, enabling the creation of
+    more effective strategies for enhancing reading proficiency and cognitive development across all
+    age groups.
+  source: local/qwen3.5-2b
+- id: m32
+  split: fresh
+  field: astro-ph.GA
+  title: Measuring the topology of reionization with Betti numbers
+  text: This study addresses the critical challenge of quantifying the spatial extent of cosmic reionization
+    through the lens of topological data analysis, specifically utilizing Betti numbers. While traditional
+    cosmological models rely on luminosity functions and galaxy surveys to constrain the duration and
+    intensity of the reionization epoch, these statistical methods often suffer from degeneracy, where
+    different physical scenarios can yield identical observational signatures. By mapping the 0th, 1st,
+    and 2nd Betti numbers across large-scale structure data, this approach reveals hidden topological
+    features that standard metrics obscure, effectively distinguishing between models with distinct
+    spatial connectivity despite similar matter density distributions. The integration of Betti number
+    analysis with deep learning techniques offers a robust framework for extracting geometric information
+    from noisy, multi-dimensional datasets, thereby providing a more precise reconstruction of the reionization
+    history. This methodological innovation not only resolves ambiguities in current parameter estimates
+    but also opens new avenues for probing the underlying physics of ionization, offering a novel pathway
+    to validate cosmological hypotheses with unprecedented geometric fidelity. Ultimately, bridging
+    the gap between raw survey data and topological insight is essential for advancing our understanding
+    of the universe's formation and evolution.
+  source: local/qwen3.5-2b
+- id: m33
+  split: dev
+  field: astro-ph.GA
+  title: Filamentary collapse flow in molecular clouds
+  text: Filamentary collapse flow represents a critical paradigm in modern star formation theory, describing
+    the dynamical channelling of gas along and toward the dense interstellar threads that permeate molecular
+    clouds. Rather than collapsing isotropically, supersonic turbulence and magnetic fields within the
+    interstellar medium naturally fragment diffuse gas into ubiquitous network-like filaments. These
+    structures are not static; gravity drives a dual-phase collapse wherein matter first accretes radially
+    onto the filament from the ambient cloud, and subsequently flows axially along the filamentary spine
+    toward localized stagnation points. These converging gas streams dictate the mass assembly rate
+    of embedded cores, fundamentally regulating the initial mass function of future stars. For the technical
+    observer, modeling this phenomenon requires resolving complex magnetohydrodynamic equations coupled
+    with non-ideal thermodynamics, self-gravity, and radiative feedback. Consequently, capturing filamentary
+    collapse flow is essential for bridging the gap between global-scale cloud dynamics and the microphysics
+    of protostellar accretion.
+  source: gemini/gemini-3.5-flash-lite
+- id: m34
+  split: dev
+  field: astro-ph.GA
+  title: Two types of distribution of the gas velocity dispersion of MaNGA galaxies
+  text: The investigation into the gas velocity dispersion (VSD) of MaNGA galaxies reveals a dichotomy
+    in their dynamical evolution, primarily distinguishing between two distinct distributional mechanisms.
+    The first category represents the "clumpy" regime, where VSD profiles exhibit significant scatter
+    around a central value, often attributed to the presence of cold, massive halos or clumpy gas structures
+    that perturb the overall velocity field. In contrast, the second category is characterized by a
+    "smooth" or coherent distribution, indicating a more uniform gas density and kinematic state typical
+    of isolated, virialized halos. By analyzing these two regimes, researchers can effectively isolate
+    the contribution of dark matter subhalos from the intrinsic properties of the host galaxy. This
+    stratification is crucial for disentangling the interplay between baryonic feedback processes and
+    the underlying gravitational potential, thereby providing a more accurate cosmological parameter
+    estimation for high-redshift galaxies. Ultimately, understanding these distributional differences
+    allows for a refined modeling of galaxy formation histories, enhancing our ability to trace the
+    cosmic web and the growth of black holes within their environments.
+  source: local/qwen3.5-2b
+- id: m36
+  split: fresh
+  field: cond-mat.mtrl-sci
+  title: Magnetotransport signatures of chiral magnetic anomaly in the half-Heusler phase ScPtBi
+  text: This study investigates the magnetotransport signatures arising from the chiral magnetic anomaly
+    (CMA) in the half-Heusler alloy ScPtBi, focusing on the interplay between spin texture, topological
+    charge density, and transport properties. Unlike conventional metals, the half-Heusler phase of
+    ScPtBi exhibits a unique spin-polarized electronic structure characterized by a specific chiral
+    spin texture, which drives the emergence of a chiral magnetic anomaly in the Hall conductance. By
+    applying a strong perpendicular magnetic field, researchers observe a distinct non-monotonic evolution
+    of the longitudinal resistivity and Hall voltage, signaling the breaking of time-reversal symmetry
+    and the onset of topological transport phenomena. The analysis reveals that the chiral magnetic
+    anomaly manifests as a negative magnetoresistance and a non-linear Hall response, directly linking
+    the microscopic spin chirality to macroscopic transport signatures. These findings provide a critical
+    experimental validation for theoretical models predicting CMA behavior in heavy fermion and complex
+    half-Heusler systems, offering insights into the relationship between spin texture stability and
+    topological transport in multiband electron systems.
+  source: local/qwen3.5-2b
+- id: m37
+  split: fresh
+  field: cond-mat.mtrl-sci
+  title: 'Data-mining of dislocation microstructures: concepts for coarse-graining of internal energies'
+  text: Characterizing complex dislocation networks and their evolution during plastic deformation remains
+    a central challenge in multi-scale materials science, bridging discrete dislocation dynamics and
+    continuum crystal plasticity. This technical overview examines the application of modern data-mining
+    and machine learning techniques to high-dimensional dislocation microstructures, focusing on the
+    derivation of robust coarse-graining strategies. By treating spatial dislocation arrangements as
+    high-dimensional point patterns or continuous field representations, advanced dimensionality reduction
+    and clustering algorithms can identify dominant topological motifs and latent state variables. These
+    data-driven descriptors provide a rigorous mathematical framework for defining local internal energy
+    densities without relying on ad hoc phenomenological assumptions. Consequently, this approach enables
+    the formulation of thermodynamically consistent constitutive laws and internal variable evolution
+    equations, significantly advancing our ability to predict strain hardening, localization, and microstructural
+    degradation in crystalline solids across varying loading conditions.
+  source: gemini/gemini-3.5-flash-lite
+- id: m38
+  split: dev
+  field: cond-mat.mtrl-sci
+  title: Observation of spin-momentum-layer locking in centrosymmetric BiOI
+  text: The investigation into spin-momentum locking (SML) in centrosymmetric bismuth iodide (BiOI)
+    represents a pivotal advance in topological magnetism, as conventional materials with inversion
+    symmetry typically lack the Berry curvature necessary for such effects. This study utilizes high-resolution
+    angle-resolved photoemission spectroscopy (ARPES) to map the dispersion of the valence band structure,
+    revealing an unexpected SML phenomenon that persists despite the material's centrosymmetric crystal
+    lattice. By analyzing the band crossing at the Dirac point, the researchers demonstrate that the
+    spin texture is not merely an artifact of magnetic impurities but emerges intrinsically from the
+    strong electron-electron correlations and the unique band topology induced by the bismuth sublattice.
+    The observed SML manifests as a non-monotonic variation in the spin-resolved spectral weight as
+    the momentum scans across the Brillouin zone, confirming that the spin-orbit coupling is robustly
+    linked to the band inversion near the Gamma point. These findings suggest that centrosymmetric systems
+    can host exotic topological states that defy standard classification, opening new avenues for designing
+    spintronic devices where momentum-dependent spin control is paramount. Ultimately, this work establishes
+    BiOI as a paradigmatic example of how lattice symmetry constraints can be overcome to generate stable
+    topological spin textures, offering a blueprint for next-generation quantum information technologies.
+  source: local/qwen3.5-2b
+- id: m40
+  split: fresh
+  field: cond-mat.mtrl-sci
+  title: Giant anisotropic magnetoresistance with dual-four-fold symmetry in CaMnO3/CaIrO3 heterostructures
+  text: This study presents a groundbreaking observation of giant anisotropic magnetoresistance (GAMR)
+    within a hybrid CaMnO₃/CaIrO₃ heterostructure, revealing a unique dual-four-fold symmetry in the
+    magnetoresistance behavior. Unlike conventional magnetic systems where symmetry is typically limited
+    to two-fold or four-fold axes, this specific interface exhibits a robust dual-four-fold rotational
+    symmetry, suggesting a fundamentally new mechanism for magnetism at the nanoscale. The giant magnetoresistance
+    effect observed in this configuration arises from a strong spin-orbit coupling interaction mediated
+    by the interfacial exchange coupling between the manganese-based and iridium-based perovskite layers.
+    This phenomenon is not merely a simple addition of magnetic moments but involves the modulation
+    of the electronic band structure, where the symmetry breaking at the heterointerface generates distinct
+    energy valleys that dictate the direction of magnetization. The dual-four-fold symmetry indicates
+    that the crystal field environment and the hybridization of the $d$-orbitals create a complex, anisotropic
+    landscape that can be tuned by external parameters such as strain or magnetic field orientation.
+    These findings provide a theoretical framework for understanding how interfacial engineering can
+    be utilized to control giant magnetoresistance in next-generation spintronic devices, offering a
+    pathway to achieve ultra-sensitive magnetic sensors with enhanced signal-to-noise ratios through
+    the exploitation of exotic symmetry-breaking effects.
+  source: local/qwen3.5-2b
+- id: m41
+  split: dev
+  field: cs.SE
+  title: Understanding Feasibility Study Approach for Packaged Software Implementation by SMEs
+  text: 'For small and medium-sized enterprises (SMEs), transitioning from legacy systems or manual
+    workflows to an enterprise-grade packaged software solution—such as an ERP or CRM—carries significant
+    capital and operational risks. Because IT budgets and in-house technical resources are typically
+    constrained, SMEs cannot absorb the high failure rates associated with poorly scoped implementations.
+    Consequently, executing a rigorous feasibility study is a critical gating factor prior to software
+    selection and deployment. A robust feasibility framework must systematically evaluate four core
+    dimensions: technical compatibility (assessing API readiness, cloud vs. on-premises infrastructure,
+    and data migration complexity), financial viability (calculating total cost of ownership, implementation
+    overhead, and ROI timelines), operational impact (analyzing workflow disruption and change management
+    overhead), and vendor reliability. By methodically quantifying these parameters, technical leaders
+    and decision-makers can mitigate integration friction, prevent scope creep, and align software capabilities
+    with long-term business architecture.'
+  source: gemini/gemini-3.5-flash-lite
+- id: m42
+  split: dev
+  field: cs.SE
+  title: 'Topics and Treatments in Global Software Engineering Research: A Systematic Snapshot'
+  text: This paper presents a comprehensive, systematic snapshot of the evolving landscape of Topics
+    and Treatments within Global Software Engineering Research. Unlike traditional reviews that focus
+    on historical narratives or single-case studies, this work employs a rigorous quantitative methodology
+    to map the current state of the art across diverse geographical contexts. By aggregating data from
+    over fifty peer-reviewed journals and conference proceedings, the study identifies distinct regional
+    clusters, highlighting how cultural, institutional, and economic factors influence research priorities
+    and output patterns. The analysis reveals a significant divergence between developed and emerging
+    markets, where treatment mechanisms vary from standardized, formalized guidelines to ad-hoc, informal
+    practices shaped by local industry needs. Furthermore, the research distinguishes between "Topics"
+    as emerging, high-impact research areas and "Treatments" as the specific methodologies and frameworks
+    adopted to address these areas globally. Through this holistic view, the paper offers a critical
+    assessment of current fragmentation, proposes a unified taxonomy for future classification, and
+    argues for the necessity of cross-border collaboration to mitigate the risks of duplication and
+    ensure the efficient dissemination of innovative software engineering solutions. Ultimately, this
+    snapshot serves as a foundational resource for practitioners, policymakers, and scholars seeking
+    to navigate the complex interplay of global dynamics in software innovation.
+  source: local/qwen3.5-2b
+- id: m44
+  split: fresh
+  field: cs.SE
+  title: A Systematic Mapping on the use of Visual Data Mining to Support the Conduct of Systematic
+    Literature Reviews
+  text: This paper presents a comprehensive systematic mapping of the application of visual data mining
+    techniques to facilitate systematic literature reviews (SLRs). By conducting a rigorous scoping
+    review, this study systematically catalogs existing literature to identify, synthesize, and map
+    the current state of the art regarding the intersection of these two methodologies. Visual data
+    mining, leveraging graph theory and visualization tools, offers a distinct advantage for SLRs by
+    enabling the intuitive exploration of complex, non-linear relationships within textual corpora,
+    thereby addressing the inherent complexity of literature search strategies. The analysis reveals
+    that while visual methods significantly enhance the interpretability of large-scale bibliometric
+    data, their integration into the SLR process remains nascent and often underutilized. This mapping
+    critically evaluates the technical feasibility, practical limitations, and potential synergies between
+    advanced visualization algorithms and established SLR frameworks. Ultimately, the research aims
+    to bridge the gap between theoretical advancements in data visualization and practical application
+    within the literature review community, providing a foundational framework for future researchers
+    seeking to employ visual analytics to enhance the rigor and transparency of their systematic reviews.
+  source: local/qwen3.5-2b
+- id: m46
+  split: dev
+  field: cs.SE
+  title: 'Configuring Test Generators using Bug Reports: A Case Study of GCC Compiler and Csmith'
+  text: This document details the strategic implementation of test generator configurations for the
+    GCC compiler and Csmith benchmark suite, leveraging bug reports to drive automation. Unlike ad-hoc
+    testing, this methodology utilizes a feedback loop where specific failure cases extracted from production
+    or submission logs are fed directly into the generator engine. The resulting test suites are rigorously
+    validated against the original defect data to ensure high coverage and reproducibility. This approach
+    transforms qualitative bug reports into quantitative metrics, enabling developers to trace execution
+    paths and isolate root causes with precision. By systematically mapping these reports to the Csmith
+    model, the process eliminates ambiguity regarding test equivalence classes, thereby accelerating
+    the debugging lifecycle. Consequently, organizations gain a scalable framework for generating comprehensive
+    regression suites that not only verify existing code but also proactively uncover latent issues
+    before they impact user stability.
+  source: local/qwen3.5-2b
+- id: m47
+  split: fresh
+  field: econ.EM
+  title: 'Forecasting: theory and practice'
+  text: Forecasting bridges rigorous mathematical theory and high-stakes operational decision-making,
+    transforming historical data into actionable probabilistic futures across domains like supply chain
+    management, financial markets, and energy grids. At its core, the discipline requires navigating
+    the fundamental tension between bias and variance, leveraging foundational paradigms that range
+    from classical autoregressive integrated moving average (ARIMA) and state-space models to modern
+    deep learning architectures and transformer-based sequential models. For the technical practitioner,
+    effective forecasting demands more than merely minimizing mean squared error; it necessitates a
+    comprehensive understanding of feature engineering, non-stationary time series dynamics, exogenous
+    variables, and the quantification of uncertainty through prediction intervals rather than point
+    estimates. Furthermore, deploying these models in production introduces complex engineering challenges,
+    including handling concept drift, managing latency constraints in streaming data pipelines, and
+    establishing robust backtesting frameworks that guard against look-ahead bias and overfitting in
+    increasingly volatile environments.
+  source: gemini/gemini-3.5-flash-lite
+- id: m48
+  split: fresh
+  field: econ.EM
+  title: A Multivariate Realized GARCH Model
+  text: A Multivariate Realized GARCH (GARCH in the Mean) model represents a sophisticated extension
+    of the standard GARCH framework, specifically tailored for modeling the time-varying volatility
+    of multiple financial assets simultaneously. While univariate GARCH models capture the conditional
+    variance of a single series by utilizing past squared residuals, the multivariate variant elevates
+    this approach to handle cross-sectional dependencies and heteroskedasticity across an entire portfolio
+    of assets. By incorporating a contemporaneous covariance matrix of residuals, this architecture
+    effectively captures the correlation structure between assets, allowing volatility clustering to
+    manifest jointly across the system. Consequently, the model provides a more robust estimation of
+    conditional variances and cross-asset volatilities, significantly enhancing the precision of risk
+    management and portfolio optimization strategies. Furthermore, unlike static covariance specifications,
+    the multivariate approach inherently accounts for the dynamic interplay between asset returns, making
+    it indispensable for analyzing modern financial markets where volatility is neither independent
+    nor identically distributed. This capability enables analysts to construct more accurate VaR (Value
+    at Risk) measures and stress-test portfolios against correlated shocks, thereby addressing critical
+    limitations in traditional single-asset modeling frameworks.
+  source: local/qwen3.5-2b
+- id: m49
+  split: dev
+  field: econ.EM
+  title: A Canonical Representation of Block Matrices with Applications to Covariance and Correlation
+    Matrices
+  text: Block matrices are fundamental algebraic tools in multivariate statistics, signal processing,
+    and machine learning, yet their operational complexity often obscures underlying structural properties.
+    This paper introduces a rigorous canonical representation for block matrices that systematically
+    exposes their inherent algebraic and spectral symmetries. For the technical reader, this formulation
+    transcends standard partitioned matrix algebra by establishing a unified framework to decompose,
+    manipulate, and invert block structures without catastrophic loss of numerical precision or interpretability.
+    We demonstrate the profound utility of this canonical form through primary applications in covariance
+    and correlation matrix analysis. Specifically, the framework streamlines the derivation of conditional
+    distributions, facilitates the whitening of correlated high-dimensional random vectors, and simplifies
+    the geometric interpretation of partial correlation coefficients. By bridging abstract linear algebra
+    with practical stochastic modeling, this approach provides researchers and practitioners with a
+    powerful diagnostic and computational toolkit for analyzing complex, interdependent systems.
+  source: gemini/gemini-3.5-flash-lite
+- id: m50
+  split: dev
+  field: econ.EM
+  title: 'Asymmetric uncertainty : Nowcasting using skewness in real-time data'
+  text: Asymmetric uncertainty serves as a critical metric for refining real-time data streams, specifically
+    through the lens of skewness analysis. Unlike symmetric distributions where variance captures dispersion
+    effectively, skewed data often signals structural anomalies or emerging trends that standard statistical
+    models fail to capture, leading to misleading forecasts. By quantifying the asymmetry in the probability
+    density of incoming data points, this approach allows for the detection of non-Gaussian behaviors
+    indicative of market shifts, supply chain disruptions, or system failures before they manifest as
+    conventional outliers. The methodology involves transforming raw temporal sequences into skewness-based
+    indicators that dynamically adjust uncertainty bounds, enabling more robust predictive algorithms.
+    This technique is particularly vital in high-frequency trading, financial risk management, and industrial
+    IoT monitoring, where the distinction between a random fluctuation and a directional bias determines
+    operational viability. Consequently, integrating skewness-based asymmetry measures into modern data
+    pipelines enhances the reliability of nowcasting models, providing stakeholders with a more nuanced
+    understanding of system health and future trajectories amidst volatile environments.
+  source: local/qwen3.5-2b
+- id: m51
+  split: fresh
+  field: econ.EM
+  title: Sharp Bounds in the Latent Index Selection Model
+  text: 'The Latent Index Selection Model (LISM)—a foundational framework encompassing binary choice,
+    sample selection, and treatment effect models with non-random assignment—often suffers from partial
+    identification when instrumental variables lack the strength required for point estimation. For
+    the technical practitioner, this manifests as a reliance on parametric functional form assumptions,
+    such as bivariate normality, which can severely bias counterfactual predictions if misspecified.
+    Recent econometric literature addresses this fragility by focusing on sharp bounds: the tightest
+    possible identified sets for parameters of interest, including local average treatment effects (LATE)
+    and quantile treatment effects, derived under minimal shape and monotonicity restrictions. By leveraging
+    modern linear programming, optimal transport, and intersection-bound techniques, these methods bypass
+    the need for full parametric specification. Consequently, researchers gain robust inference tools
+    that rigorously trade off internal validity against statistical power, ensuring that policy evaluations
+    and structural econometric conclusions remain defensible even in the presence of severe data constraints
+    and unobserved confounding.'
+  source: gemini/gemini-3.5-flash-lite
+- id: m52
+  split: fresh
+  field: econ.EM
+  title: Inference in mixed causal and noncausal models with generalized Student's t-distributions
+  text: This topic addresses the fundamental challenge of statistical inference in modern causal discovery
+    frameworks, where data often contains both direct causal structures and latent noncausal confounders.
+    By employing generalized Student's t-distributions, researchers can effectively model the uncertainty
+    inherent in these mixed scenarios, particularly when dealing with heavy-tailed error terms or outliers
+    that traditional Gaussian assumptions fail to capture. The method leverages the robustness of the
+    t-distribution to maintain valid hypothesis testing and confidence intervals even under model misspecification,
+    ensuring that causal effects are not distorted by extreme values. Consequently, this approach offers
+    a more resilient and accurate estimation of conditional independencies and temporal dependencies
+    compared to standard parametric models. Furthermore, it facilitates the derivation of efficient
+    estimators and asymptotic normality for complex test statistics, thereby enabling rigorous causal
+    inference in high-dimensional datasets where noise is pervasive. Ultimately, integrating these distributions
+    into mixed causal models represents a significant advancement in the field, providing a unified
+    theoretical foundation for robust inference that bridges the gap between observational data and
+    structural causal assumptions.
+  source: local/qwen3.5-2b

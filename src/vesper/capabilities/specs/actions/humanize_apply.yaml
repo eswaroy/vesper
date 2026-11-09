@@ -1,0 +1,75 @@
+# humanize.apply: a document edited for voice and clarity, with its facts locked. P8. Rules first,
+# then the model on this machine for flagged sentences only, both inside the plan, so the gate shows
+# the edit that will be written. Numbers, names, citations, maths and code never change: an edit that
+# fails a check is not made. The file is replaced through the undo journal; an audit is written
+# beside it. Never aimed at AI detectors.
+id: humanize.apply
+version: 1.0.0
+class: ACTION
+status: ACTIVE
+
+intent:
+  description: Edit a document so it reads as plainly written, keeping every fact, number and citation
+  mood: instruction
+  needs: [asked]
+  examples:
+    - humanize essay.md
+    - humanize this draft
+    - make report.txt sound like me
+  anti_examples:
+    - check essay.md for AI tells
+    - humanize the robot in my game
+    - make the report sound more formal
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:humani[sz]e|make)\b'
+      when: humanize_apply_in_request
+
+input_schema:
+  type: object
+  required: [document, asked]
+  properties:
+    document:
+      type: string
+      format: file-path
+      must_exist: true
+      only: file
+      source: existing_path_in_request
+    asked: {type: string, source: humanize_in_request}
+
+output_schema:
+  type: object
+  properties:
+    said: {type: string, display: paragraph}
+    edits: {type: integer, display: hidden}
+    tells_before: {type: integer, display: hidden}
+    tells_after: {type: integer, display: hidden}
+    refused: {type: integer, display: hidden}
+    applied: {type: array, display: changes}
+    skipped: {type: array, display: skipped}
+
+side_effects: FILESYSTEM_WRITE
+reversible: true
+confirmation: CONFIRM
+requires_network: false
+max_sensitivity: CRITICAL
+
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 8000
+  latency_ms_p95: 40000
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+  - changes_are_journalled
+  - changes_took_effect
+  - every_planned_change_applied
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.actions.humanize:apply_humanize
+  sandbox: false
+  timeout_s: 180
+
+smoke_test:
+  skip: it edits a document of the owner's naming, after their yes
