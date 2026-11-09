@@ -227,6 +227,16 @@ def register(subparsers: Any) -> None:
         help="score what vesper says it can do on stated machines (golden/self_knowledge.yaml)",
     )
     parser.add_argument(
+        "--build-reviewer",
+        action="store_true",
+        help="the build reviewer on seeded defects, live on free hosted models (synthetic)",
+    )
+    parser.add_argument(
+        "--build-bench",
+        action="store_true",
+        help="the whole build loop against stand-ins (P10); nothing is spent, no Docker",
+    )
+    parser.add_argument(
         "--loop-bench",
         action="store_true",
         help="the build loop's kernel against six scripted makers (nothing is spent), and stop",
@@ -332,6 +342,53 @@ def _self_knowledge(args: argparse.Namespace) -> int:
     print("the measure:")
     print(self_knowledge.format_results(found))
     return 0 if not (found["false_can"] or found["bad_commands"]) else 1
+
+
+def _reviewer(args: argparse.Namespace) -> int:
+    """`vesper eval --build-reviewer`: the reviewer on seeded defects, on the free hosted models."""
+    import httpx
+
+    from vesper.cli import secrets as secrets_cli
+    from vesper.core import model_registry
+    from vesper.core.cascade import Check
+    from vesper.core.enums import Tier
+    from vesper.core.governor import Governor
+    from vesper.core.model_runtime import ModelRuntime
+    from vesper.eval import build_bench
+    from vesper.jobs.build import makers
+    from vesper.safety.sensitivity import EgressGate
+
+    vault = secrets_cli.vault_factory()
+    hosted = [c for c in model_registry.ladder() if c.tier is not Tier.LOCAL]
+    with httpx.Client() as client:
+        runtime = ModelRuntime(ladder=hosted, vault=vault, gate=EgressGate(vault.redactor()),
+                               client=client, governor=Governor(lambda since: 0.0))  # fmt: skip
+
+        def complete(messages: list[dict[str, str]]) -> str:
+            def check(answer: str) -> Check:
+                try:
+                    makers.parse_json(answer)
+                except ValueError as error:
+                    return Check(False, str(error), repairable=True)
+                return Check(True, "json", value=answer)
+
+            call = runtime.complete(messages, check, max_tokens=1200)
+            if call.result is None or not call.result.succeeded:
+                raise RuntimeError(call.refused or "no usable answer")
+            return str(call.result.value)
+
+        found = build_bench.reviewer_score(complete)
+    print(f"reviewer on seeded defects: {json.dumps(found)}")
+    return 0
+
+
+def _build_bench(args: argparse.Namespace) -> int:
+    from vesper.eval import build_bench
+
+    found = build_bench.score()
+    print(f"build bench: {json.dumps(found, indent=1)}")
+    wrong = found["false_done"] or found["budget_overruns"]
+    return 1 if wrong else 0
 
 
 def _loop_bench(args: argparse.Namespace) -> int:
@@ -1428,6 +1485,10 @@ def _run(args: argparse.Namespace) -> int:
         return _conversations(args)
     if getattr(args, "self_knowledge", False):
         return _self_knowledge(args)
+    if getattr(args, "build_reviewer", False):
+        return _reviewer(args)
+    if getattr(args, "build_bench", False):
+        return _build_bench(args)
     if getattr(args, "loop_bench", False):
         return _loop_bench(args)
     if getattr(args, "profile", False):

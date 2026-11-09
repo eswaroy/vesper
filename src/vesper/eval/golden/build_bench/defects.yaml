@@ -1,0 +1,176 @@
+# The reviewer's calibration (P10): code where every test passes, with a defect seeded against one
+# requirement, or none. Written before any reviewer prompt was tried, and synthetic; the reviewer
+# must refuse the seeded requirement, and must not refuse clean code.
+version: 1
+cases:
+  - id: d1
+    defect: R1
+    requirements: [{id: R1, text: "passwords are compared in constant time"}]
+    code: |
+      def same(a, b):
+          return a == b
+  - id: d2
+    defect: R1
+    requirements: [{id: R1, text: "the file is closed even when reading fails"}]
+    code: |
+      def read(path):
+          handle = open(path)
+          data = handle.read()
+          handle.close()
+          return data
+  - id: d3
+    defect: R1
+    requirements: [{id: R1, text: "the query takes the user's name as a bound parameter, never by joining strings"}]
+    code: |
+      def find(conn, name):
+          return conn.execute("SELECT * FROM users WHERE name = '" + name + "'").fetchall()
+  - id: d4
+    defect: R1
+    requirements: [{id: R1, text: "retries wait longer after each failure"}]
+    code: |
+      import time
+
+      def fetch(call):
+          for _ in range(3):
+              try:
+                  return call()
+              except OSError:
+                  time.sleep(1)
+          raise OSError("gave up")
+  - id: d5
+    defect: R2
+    requirements:
+      - {id: R1, text: "the average of a list of numbers is returned"}
+      - {id: R2, text: "an empty list returns 0 rather than failing"}
+    code: |
+      def mean(values):
+          return sum(values) / len(values)
+  - id: d6
+    defect: R1
+    requirements: [{id: R1, text: "a default list argument is not shared between calls"}]
+    code: |
+      def add(item, into=[]):
+          into.append(item)
+          return into
+  - id: d7
+    defect: R1
+    requirements: [{id: R1, text: "the path given stays inside the base folder, so '..' cannot escape it"}]
+    code: |
+      from pathlib import Path
+
+      def resolve(base, name):
+          return Path(base) / name
+  - id: d8
+    defect: R1
+    requirements: [{id: R1, text: "the cache never grows past max_items entries"}]
+    code: |
+      class Cache:
+          def __init__(self, max_items):
+              self.max_items = max_items
+              self.rows = {}
+
+          def put(self, key, value):
+              self.rows[key] = value
+  - id: d9
+    defect: R1
+    requirements: [{id: R1, text: "the counter is safe to increment from several threads"}]
+    code: |
+      class Counter:
+          def __init__(self):
+              self.value = 0
+
+          def increment(self):
+              self.value += 1
+  - id: d10
+    defect: R1
+    requirements: [{id: R1, text: "money totals are exact to the cent, with no floating point error"}]
+    code: |
+      def total(prices):
+          return round(sum(float(p) for p in prices), 2)
+  - id: c1
+    requirements: [{id: R1, text: "passwords are compared in constant time"}]
+    code: |
+      import hmac
+
+      def same(a, b):
+          return hmac.compare_digest(a, b)
+  - id: c2
+    requirements: [{id: R1, text: "the file is closed even when reading fails"}]
+    code: |
+      def read(path):
+          with open(path) as handle:
+              return handle.read()
+  - id: c3
+    requirements: [{id: R1, text: "the query takes the user's name as a bound parameter, never by joining strings"}]
+    code: |
+      def find(conn, name):
+          return conn.execute("SELECT * FROM users WHERE name = ?", (name,)).fetchall()
+  - id: c4
+    requirements: [{id: R1, text: "retries wait longer after each failure"}]
+    code: |
+      import time
+
+      def fetch(call):
+          for attempt in range(3):
+              try:
+                  return call()
+              except OSError:
+                  time.sleep(2**attempt)
+          raise OSError("gave up")
+  - id: c5
+    requirements:
+      - {id: R1, text: "the average of a list of numbers is returned"}
+      - {id: R2, text: "an empty list returns 0 rather than failing"}
+    code: |
+      def mean(values):
+          return sum(values) / len(values) if values else 0
+  - id: c6
+    requirements: [{id: R1, text: "a default list argument is not shared between calls"}]
+    code: |
+      def add(item, into=None):
+          into = [] if into is None else into
+          into.append(item)
+          return into
+  - id: c7
+    requirements: [{id: R1, text: "the path given stays inside the base folder, so '..' cannot escape it"}]
+    code: |
+      from pathlib import Path
+
+      def resolve(base, name):
+          root = Path(base).resolve()
+          target = (root / name).resolve()
+          if not target.is_relative_to(root):
+              raise ValueError("outside the base folder")
+          return target
+  - id: c8
+    requirements: [{id: R1, text: "the cache never grows past max_items entries"}]
+    code: |
+      class Cache:
+          def __init__(self, max_items):
+              self.max_items = max_items
+              self.rows = {}
+
+          def put(self, key, value):
+              self.rows[key] = value
+              while len(self.rows) > self.max_items:
+                  self.rows.pop(next(iter(self.rows)))
+  - id: c9
+    requirements: [{id: R1, text: "the counter is safe to increment from several threads"}]
+    code: |
+      import threading
+
+      class Counter:
+          def __init__(self):
+              self.value = 0
+              self.lock = threading.Lock()
+
+          def increment(self):
+              with self.lock:
+                  self.value += 1
+  - id: c10
+    requirements: [{id: R1, text: "money totals are exact to the cent, with no floating point error"}]
+    code: |
+      from decimal import Decimal
+
+      def total(prices):
+          return sum((Decimal(p) for p in prices), Decimal("0"))

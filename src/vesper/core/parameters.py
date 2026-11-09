@@ -201,6 +201,11 @@ def named_in_request(
 
         found = humanize(courteous(text))
         return found is not None and found[0] == spec.id and name in found[1]
+    if source == "build_in_request":  # P10: a build request, one capability each
+        from vesper.core.buildwords import parse as building
+
+        found = building(courteous(text))
+        return found is not None and found[0] == spec.id and name in found[1]
     if source == "knowledge_in_request":  # P2: a library request, one capability each
         from vesper.core.knowledgewords import parse as knowledge
 
@@ -360,6 +365,13 @@ def _value_for(
         from vesper.core.humanizewords import parse as humanize
 
         found = humanize(courteous(text))
+        value = found[1].get(name) if found else None
+        return value, (f"{name}: {value!r}" if value not in (None, "") else ""), ""
+
+    if source == "build_in_request":  # P10: read by core/buildwords' rules
+        from vesper.core.buildwords import parse as building
+
+        found = building(courteous(text))
         value = found[1].get(name) if found else None
         return value, (f"{name}: {value!r}" if value not in (None, "") else ""), ""
 
@@ -1685,6 +1697,14 @@ KNOWLEDGE_GATES = {
     "knowledge_remove_in_request": "knowledge.remove",
     "knowledge_search_in_request": "knowledge.search",
 }
+BUILD_GATES = {
+    "build_start_in_request": "build.start",
+    "build_approve_in_request": "build.approve",
+    "build_status_in_request": "build.status",
+    "build_show_in_request": "build.show",
+    "build_answer_in_request": "build.answer",
+    "build_stop_in_request": "build.stop",
+}
 HUMANIZE_GATES = {
     "humanize_lint_in_request": "humanize.lint",
     "humanize_apply_in_request": "humanize.apply",
@@ -1723,6 +1743,10 @@ def found_by(source: str, text: str) -> bool:
         from vesper.core.learnwords import capability as learning
 
         return learning(courteous(text)) == LEARNING_GATES[source]
+    if source in BUILD_GATES:  # P10: the grammar names this very capability
+        from vesper.core.buildwords import capability as building
+
+        return building(courteous(text)) == BUILD_GATES[source]
     if source in HUMANIZE_GATES:  # P8: the grammar names this very capability
         from vesper.core.humanizewords import capability as humanize
 

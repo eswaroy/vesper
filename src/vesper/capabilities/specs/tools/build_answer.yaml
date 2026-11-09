@@ -1,0 +1,61 @@
+# build.answer: the owner's answer to a question a build stopped on (P10). Writes only vesper's record; going on again needs build.approve.
+id: build.answer
+version: 1.0.0
+class: TOOL
+status: ACTIVE
+
+intent:
+  description: Answer the question a build stopped on
+  needs: [asked]
+  examples:
+    - "answer build 3: use sqlite"
+    - "tell build 7 that it should keep the old format"
+    - "reply to build 2, yes"
+  anti_examples:
+    - "answer this email"
+    - "tell me about the build"
+    - "reply to the thread"
+  triggers:
+    - regex: '(?i)^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:answer|reply\s+to|tell)\s+build\b'
+      when: build_answer_in_request
+
+input_schema:
+  type: object
+  required: [build, text, asked]
+  properties:
+    build: {type: integer, source: build_in_request}
+    text: {type: string, source: build_in_request}
+    asked: {type: string, source: build_in_request}
+
+output_schema:
+  type: object
+  required: [said]
+  properties:
+    said: {type: string, display: paragraph}
+    answered: {type: boolean, display: hidden}
+
+side_effects: FILESYSTEM_READ  # at most vesper's own record of builds
+reversible: true
+confirmation: AUTO
+undo_note: "nothing runs on an answer; going on needs approve build N"
+requires_network: false
+max_sensitivity: HIGH
+
+# Measured with scratch stores; opening the store is most of it.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 30
+  latency_ms_p95: 60
+  runs_local: true
+
+verifier:
+  - output_matches_schema
+
+smoke_test:
+  skip: it reads the owner's own record of builds; tests use scratch stores
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.tools.builds:answer
+  sandbox: false
+  timeout_s: 30

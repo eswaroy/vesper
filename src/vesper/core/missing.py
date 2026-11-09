@@ -69,6 +69,9 @@ HINTS: dict[str, str] = {
         'decoding", "find recent work on X, compare it with my approach and suggest one '
         'experiment"'
     ),
+    "build_in_request": (
+        'the build in so many words: "start a build of a csv library", or "approve build 3"'
+    ),
     "humanize_in_request": (
         'the file to edit, in so many words: "humanize D:/drafts/essay.md" or "check essay.md '
         'for AI tells"'
@@ -236,6 +239,7 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         "inbox": r"\b(?:ideas?|captures?|notes?\s+for\s+later)\b",
         "knowledge": r"\b(?:knowledge\s+base|knowledge\s+library|my\s+library)\b",
         "humanize": r"\b(?:humani[sz]e|ai\s+tells|signs\s+of\s+ai)\b",
+        "build": r"\bbuild\s+(?:\d|of\b|for\b|to\b)",
         "learn": r"\b(?:learn\w*|stud(?:y|ies|ying)|practi[cs]\w*|quiz\w*|exercises?)\b",
         "project": r"\b(?:(?:current|active|switch(?:ing)?\s+)projects?|stand-?ups?|(?:logged|"
         r"project)\s+decisions|decision\s+log|log(?:ging)?\s+(?:a\s+)?decisions?)\b",  # fmt: skip
