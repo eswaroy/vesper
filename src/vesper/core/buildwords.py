@@ -11,9 +11,19 @@ _LEAD = r"^(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?"
 _N = r"(?:number\s+|no\.?\s*|#)?(\d{1,6})"
 _MAKERS = r"claude\s+code|the\s+free\s+models?|free\s+models?|a\s+free\s+model|the\s+[\w-]+\s+agent"
 _FOLDER = r"[A-Za-z]:[\\/][^\n]*"
+_TEMPLATES = r"library|package|ai\s+agent|agent|ml\s+experiment|experiment|research\s+report|report"
+_TEMPLATE_IDS = {
+    "library": "library", "package": "library", "ai agent": "agent", "agent": "agent",
+    "ml experiment": "ml_experiment", "experiment": "ml_experiment",
+    "research report": "research_report", "report": "research_report",
+}  # fmt: skip
+_APPLY = re.compile(
+    _LEAD + rf"apply\s+build\s+{_N}\s+to\s+(?P<folder>{_FOLDER})\s*$", re.IGNORECASE
+)
 _START = re.compile(
     _LEAD + r"(?:start|begin|kick\s+off)\s+(?:a\s+new\s+|a\s+|another\s+)?build\s+"
     r"(?:of|for|to|that)\s+(?P<goal>.{8,400}?)"
+    rf"(?:\s+from\s+the\s+(?P<template>{_TEMPLATES})\s+template)?"
     rf"(?:\s+(?:using|with)\s+(?P<maker>{_MAKERS}))?"
     rf"(?:\s+(?:in|on|from)\s+(?P<folder>{_FOLDER}))?"
     rf"(?:\s+(?:using|with)\s+(?P<after>{_MAKERS}))?\s*\.?$",
@@ -61,8 +71,14 @@ def parse(text: str) -> tuple[str, dict[str, Any]] | None:
                 "maker": maker,
                 "folder": (match["folder"] or "").strip(),
                 "asked": "start",
+                "template": _TEMPLATE_IDS.get(
+                    " ".join((match["template"] or "").lower().split()), ""
+                ),
             },
         )
+    if match := _APPLY.match(words):
+        return ("build.apply", {"build": int(match[1]), "folder": match["folder"].strip(),
+                                "asked": "apply"})  # fmt: skip
     if match := _APPROVE.match(words):
         return ("build.approve", {"build": int(match[2]), "what": (match["what"] or "").lower(),
                                   "asked": "approve"})  # fmt: skip

@@ -1,0 +1,9 @@
+# A program that assembles a research report from sources it is given.
+id: research_report
+words: [research report, report]
+instructions: >
+  A program that assembles a research report from sources it is given as files. Every claim in the
+  output must name its source; a claim with no source is left out and counted. It fetches nothing.
+must_cover:
+  - {name: a source for every claim, any_of: [source, cite, citation, reference]}
+  - {name: what happens to an unsupported claim, any_of: [unsupported, left out, dropped, without a source, no source]}

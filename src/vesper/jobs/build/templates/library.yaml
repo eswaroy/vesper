@@ -1,0 +1,9 @@
+# A Python library other code imports.
+id: library
+words: [library, package]
+instructions: >
+  A reusable library. Name its public interface in the requirements, say how bad input is handled,
+  and keep it to the standard library unless the goal needs more.
+must_cover:
+  - {name: a public interface, any_of: [public, interface, function, api, exposes, returns]}
+  - {name: what happens on bad input, any_of: [invalid, error, raises, bad input, malformed, empty]}

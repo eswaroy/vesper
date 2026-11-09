@@ -108,8 +108,11 @@ def live_parts(models: Any, build: Any) -> tuple[Any, list[Any]]:
         maker = makers.AcpMaker(
             lambda folder: acp.StdioTransport(agent["program"], agent["args"], folder)
         )
+    from vesper.jobs.build import documents
+
     parts = pipeline.Parts(planner=makers.ModelPlanner(complete), maker=maker, sensors=sensors,
-                           evaluator=makers.Evaluator(complete))  # fmt: skip
+                           evaluator=makers.Evaluator(complete),
+                           documenter=documents.write_and_check)  # fmt: skip
     return parts, calls
 
 
@@ -133,20 +136,21 @@ class StartPlan:
     folder: str
     maker: str
     budget: dict[str, float]
+    template: str = ""
     changes: list[AgentChange] = field(default_factory=list)
 
     def as_trace_detail(self) -> dict[str, Any]:
-        return {
-            "build": {"maker": self.maker, "budget": self.budget, "existing": bool(self.folder)}
-        }
+        return {"build": {"maker": self.maker, "budget": self.budget, "template": self.template,
+                          "existing": bool(self.folder)}}  # fmt: skip
 
     def as_job(self) -> dict[str, Any]:
         return {"goal": self.goal, "folder": self.folder, "maker": self.maker,
-                "budget": self.budget}  # fmt: skip
+                "budget": self.budget, "template": self.template}  # fmt: skip
 
     @classmethod
     def from_job(cls, data: dict[str, Any]) -> "StartPlan":
-        plan = cls(data["goal"], data["folder"], data["maker"], dict(data["budget"]))
+        plan = cls(data["goal"], data["folder"], data["maker"], dict(data["budget"]),
+                   str(data.get("template") or ""))  # fmt: skip
         plan.changes = [_start_change(plan)]
         return plan
 
@@ -176,7 +180,7 @@ class StartAction:
     def __call__(self, **params: Any) -> StartPlan:
         return self.plan(**params)
 
-    def plan(self, goal: str = "", folder: str = "", maker: str = "claude",
+    def plan(self, goal: str = "", folder: str = "", maker: str = "claude", template: str = "",
              asked: str = "") -> StartPlan:  # fmt: skip
         from vesper.jobs.build import pipeline
 
@@ -192,7 +196,7 @@ class StartAction:
                 raise PlanError(problem)
         if problem := maker_problem(maker):
             raise PlanError(problem)
-        plan = StartPlan(goal, folder, maker, pipeline.DEFAULT_BUDGET.as_dict())
+        plan = StartPlan(goal, folder, maker, pipeline.DEFAULT_BUDGET.as_dict(), template)
         plan.changes = [_start_change(plan)]
         return plan
 
@@ -212,7 +216,8 @@ class StartAction:
                                                            "per_run_usd")})  # fmt: skip
             try:
                 build_id = pipeline.new_build(store, plan.goal, folder=folder, maker=plan.maker,
-                                              budget=budget, trace_id=trace_id)  # fmt: skip
+                                              budget=budget, trace_id=trace_id,
+                                              template=plan.template)  # fmt: skip
             except pipeline.BuildRefused as error:
                 return {
                     "planned": 1,
@@ -360,5 +365,126 @@ def build_egress(**_: object) -> list[tuple[str, str]]:
     return [*sent, ("the task and the code Claude Code reads from the copy", "api.anthropic.com")]
 
 
+# ------------------------------------------------------------------ applying (P11)
+_LEFT_OUT = frozenset({"requirements.json", "__pycache__", ".pytest_cache"})
+
+
+@dataclass(slots=True)
+class ApplyBuildPlan:
+    build: int
+    folder: Path
+    changes: list[Any] = field(default_factory=list)
+    left_alone: list[dict[str, str]] = field(default_factory=list)
+
+    def as_trace_detail(self) -> dict[str, Any]:
+        return {"changes": [c.as_dict() for c in self.changes], "left_alone": self.left_alone,
+                "build": self.build}  # fmt: skip
+
+
+def _digest(data: bytes) -> str:
+    import hashlib
+
+    return hashlib.sha256(data).hexdigest()
+
+
+def plan_apply_build(build: int = 0, folder: str = "", asked: str = "") -> ApplyBuildPlan:
+    from vesper.capabilities.actions.codeagent import FileChange, _like_owner
+    from vesper.capabilities.actions.filesystem import EXECUTABLE_SUFFIXES, _checked
+    from vesper.jobs.build import pipeline, plans
+
+    target = Path(str(folder or ""))
+    if not target.is_absolute():
+        raise PlanError(f"{folder or 'that'} is not a full path; vesper never guesses a folder")
+    with _store() as store:
+        row = store.build(int(build))
+        if row is None or row["parent_id"]:
+            raise PlanError(f"there is no build {build}")
+        if row["stage"] != pipeline.Stage.AWAIT_APPLY.value:
+            raise PlanError(pipeline.describe(store, int(build)))
+        if not json.loads(row["validation"]).get("passed"):
+            raise PlanError(f"build {build} has not passed validation")
+    if problem := pipeline.source_problem(target):
+        raise PlanError(problem)
+    plant = Path(row["workspace"]) / "plant"
+    approvals = json.loads(row["approvals"])
+    same_place = approvals.get("source") and Path(approvals["source"]).resolve() == target.resolve()
+    origin: dict[str, str] = approvals.get("files", {}) if same_place else {}
+    plan = ApplyBuildPlan(int(build), target)
+    resolved: dict[Path, Path] = {}
+    made: set[Path] = set()
+    delivered = set()
+    for path in sorted(p for p in plant.rglob("*") if p.is_file()):
+        relative = path.relative_to(plant)
+        name = relative.as_posix()
+        if _LEFT_OUT & set(relative.parts):
+            continue
+        content = path.read_bytes()
+        if content.replace(b"\r\n", b"\n") == plans.STUB.encode():
+            plan.left_alone.append({"target": name, "reason": "no unit ever wrote it"})
+            continue
+        destination = target / relative
+        if destination.suffix.lower() in EXECUTABLE_SUFFIXES:
+            plan.left_alone.append({"target": name, "reason": "a file Windows runs: yours to copy"})
+            continue
+        delivered.add(name)
+        _checked(destination, resolved)
+        owner = destination.read_bytes() if destination.is_file() else None
+        if name in origin:
+            if _digest(content) == origin[name]:
+                continue  # the build did not change it
+            if owner is None or _digest(owner) != origin[name]:
+                raise PlanError(f"{name} changed in your folder since the build started: "
+                                "a conflict, nothing is written")  # fmt: skip
+            plan.changes.append(FileChange("edit", destination, _like_owner(content, owner),
+                                           _digest(owner), f"{len(content)} bytes"))  # fmt: skip
+            continue
+        if destination.exists():
+            raise PlanError(f"{name} already exists in {target}: a conflict, nothing is written")
+        missing, parent = [], destination.parent
+        while not parent.exists() and parent not in made and parent != target:
+            missing.append(parent)
+            parent = parent.parent
+        for place in reversed(missing):
+            plan.changes.append(FileChange("mkdir", place))
+            made.add(place)
+        plan.changes.append(
+            FileChange("create", destination, content, note=f"{len(content)} bytes")
+        )
+    for name, digest in origin.items():
+        if name not in delivered and (target / name).is_file():
+            if _digest((target / name).read_bytes()) != digest:
+                raise PlanError(f"{name} changed in your folder since the build started: "
+                                "a conflict, nothing is written")  # fmt: skip
+            plan.changes.append(FileChange("trash", target / name, before_sha256=digest))
+    if not plan.changes:
+        raise PlanError(f"build {build} changes nothing in {target}")
+    return plan
+
+
+class ApplyBuildAction:
+    """``build.apply``: through the undo journal, never over a changed file. Never commits."""
+
+    def __call__(self, **params: Any) -> ApplyBuildPlan:
+        return self.plan(**params)
+
+    def plan(self, **params: Any) -> ApplyBuildPlan:
+        return plan_apply_build(**params)
+
+    def apply(self, plan: ApplyBuildPlan, *, journal: Any, trace_id: str) -> dict[str, Any]:
+        from vesper.capabilities.actions.codeagent import write_changes
+        from vesper.jobs.build import pipeline
+
+        applied, skipped = write_changes(plan.changes, journal, trace_id)
+        if applied and not skipped:
+            with _store() as store:
+                store.set_build(plan.build, stage=pipeline.Stage.APPLIED.value)
+        said = (f"Build {plan.build} applied to {plan.folder}: {len(applied)} changes, and "
+                "vesper undo takes them back. Nothing was committed.")  # fmt: skip
+        return {"said": said, "planned": len(plan.changes), "applied": applied, "skipped": skipped,
+                "journal": str(journal.directory), "left_alone": plan.left_alone,
+                "build_id": plan.build}  # fmt: skip
+
+
 start = StartAction()
 approve = ApproveAction()
+apply_build = ApplyBuildAction()

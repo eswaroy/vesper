@@ -1704,6 +1704,7 @@ BUILD_GATES = {
     "build_show_in_request": "build.show",
     "build_answer_in_request": "build.answer",
     "build_stop_in_request": "build.stop",
+    "build_apply_in_request": "build.apply",
 }
 HUMANIZE_GATES = {
     "humanize_lint_in_request": "humanize.lint",
