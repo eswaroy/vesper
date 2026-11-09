@@ -4,6 +4,7 @@ vesper knowledge                 what is there, and what was held back
 vesper knowledge add PATH        include a file or a folder (add --all for a large folder)
 vesper knowledge remove N        take a source out of every table
 vesper knowledge gaps            what the library could not answer (filled in by P5)
+vesper knowledge build           finish meaning search for what is waiting (plugged in only)
 """
 
 import argparse
@@ -24,6 +25,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     remove = sub.add_parser("remove", help="remove a source by its number")
     remove.add_argument("source")
     remove.set_defaults(handler=_remove)
+    build = sub.add_parser("build", help="finish meaning search (plugged in only)")
+    build.set_defaults(handler=_build)
     gaps = sub.add_parser("gaps", help="questions the library could not answer")
     gaps.set_defaults(handler=_gaps)
 
@@ -56,6 +59,32 @@ def _remove(args: argparse.Namespace) -> int:
     except CapabilityError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
+    return 0
+
+
+def _build(args: argparse.Namespace) -> int:
+    """Typed by the owner, plugged in. Stops on battery or low memory and resumes when run again."""
+    from vesper.capabilities.tools import knowledge
+    from vesper.core import power
+    from vesper.memory.knowledge import ingest, vectors
+
+    def stop() -> str | None:
+        state = power.read()
+        if state is None or state.on_battery:
+            return "the laptop is not plugged in"
+        if vectors.free_gb() < vectors.MIN_FREE_GB:
+            return "too little memory is free"
+        return None
+
+    why = stop()
+    if why:
+        print(f"Not started: {why}.", file=sys.stderr)
+        return 2
+    with knowledge._store() as store:
+        done = ingest.embed_missing(store, knowledge._embedder(), stop=stop)
+    print(f"{done['made']} passages can now be found by meaning.")
+    if done["stopped"]:
+        print(f"Stopped: {done['stopped']}. Run it again to carry on.")
     return 0
 
 
