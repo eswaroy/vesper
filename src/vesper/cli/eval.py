@@ -227,6 +227,11 @@ def register(subparsers: Any) -> None:
         help="score what vesper says it can do on stated machines (golden/self_knowledge.yaml)",
     )
     parser.add_argument(
+        "--loop-bench",
+        action="store_true",
+        help="the build loop's kernel against six scripted makers (nothing is spent), and stop",
+    )
+    parser.add_argument(
         "--humanize",
         action="store_true",
         help="the humanizer's locks, tells removed and false alarms, rules only, and stop",
@@ -322,6 +327,19 @@ def _self_knowledge(args: argparse.Namespace) -> int:
     print("the measure:")
     print(self_knowledge.format_results(found))
     return 0 if not (found["false_can"] or found["bad_commands"]) else 1
+
+
+def _loop_bench(args: argparse.Namespace) -> int:
+    from vesper.eval import loop_bench
+
+    for label, path in (("v1 (spent)", loop_bench.TASKS), ("v2 (the measure)", loop_bench.FRESH)):
+        found = loop_bench.score(path=path)
+        print(label)
+        for name, row in found["makers"].items():
+            print(f"  {name:<12} {row}")
+        print("  kills", found["kills"], "paid twice", found["kill_paid_twice"])
+        print("  ablation", found["ablation"])
+    return 0
 
 
 def _humanize(args: argparse.Namespace) -> int:
@@ -1395,6 +1413,8 @@ def _run(args: argparse.Namespace) -> int:
         return _conversations(args)
     if getattr(args, "self_knowledge", False):
         return _self_knowledge(args)
+    if getattr(args, "loop_bench", False):
+        return _loop_bench(args)
     if getattr(args, "humanize", False):
         return _humanize(args)
     if getattr(args, "digests", False):

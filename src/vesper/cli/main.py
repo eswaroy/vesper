@@ -14,6 +14,7 @@ from vesper.cli import ask as ask_cli
 from vesper.cli import attention as attention_cli
 from vesper.cli import briefing as briefing_cli
 from vesper.cli import browser as browser_cli
+from vesper.cli import build as build_cli
 from vesper.cli import cache as cache_cli
 from vesper.cli import calendar as calendar_cli
 from vesper.cli import capabilities as capabilities_cli
@@ -93,6 +94,7 @@ def build_parser() -> argparse.ArgumentParser:
     learn_cli.register(subparsers)
     knowledge_cli.register(subparsers)
     humanize_cli.register(subparsers)
+    build_cli.register(subparsers)
     briefing_cli.register(subparsers)
     cache_cli.register(subparsers)
     calendar_cli.register(subparsers)
