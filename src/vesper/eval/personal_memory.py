@@ -24,7 +24,8 @@ from typing import Any
 import yaml
 
 SLICE = Path(__file__).parent / "golden" / "personal_memory.yaml"
-FRESH = Path(__file__).parent / "golden" / "personal_memory_v2.yaml"
+SPENT_V2 = Path(__file__).parent / "golden" / "personal_memory_v2.yaml"  # used to fix code in P6
+FRESH = Path(__file__).parent / "golden" / "personal_memory_v3.yaml"
 K = 5
 CATEGORIES = ("extraction", "multi_session", "temporal", "update", "abstention", "intrusion")
 

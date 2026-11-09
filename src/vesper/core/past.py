@@ -36,6 +36,7 @@ K = 5
 # past that did not happen is the worse error. Re-measure on live rows (decision_detail.past).
 FOUND_DISTANCE = 0.25
 NOT_FOUND = "I couldn't find that in our past conversations."
+MESSAGE_CHARS = 420
 
 # Words that ask about earlier conversations. Each alternative names the past AND talking:
 # "did I ask", "you told me", "our last conversation", never a topic word alone.
@@ -179,9 +180,10 @@ def recall_request(text: str) -> bool:
     """The words ask about our past conversations or this one: answered from them by the rules
     here, never routed to a capability's clarification, the wish list or a model's reading."""
     from vesper.memory.conversation_memory import starts_new_conversation
+    from vesper.memory.digests import asks_where_we_were
     from vesper.memory.facts import RECALL as LIST_OF_FACTS
 
-    if asks_about_this_session(text) or asks_about_memory(text):
+    if asks_about_this_session(text) or asks_about_memory(text) or asks_where_we_were(text):
         return True
     if starts_new_conversation(text):  # "start a new conversation": a rule (2026-10-16)
         return True
@@ -295,10 +297,14 @@ class PastAnswer:
 
 
 def listing(hits: Sequence[Any], limit: int = 3) -> str:
-    """The matching turns, as the person reads them: date, where, and how the question began."""
+    """The real messages that matched, word for word and cut only at the end: no model involved."""
+    from vesper.memory.conversation_memory import cut
+
     lines = ["From our past conversations:"]
     for number, hit in enumerate(hits[:limit], start=1):
-        lines.append(f"  [{number}] {hit.citation()}")
+        parts = hit.title.split(" > ")  # conversation > day (where) > how it began
+        lines.append(f"  [{number}] {parts[1] if len(parts) > 1 else parts[0]}")
+        lines.append(f"      {cut(' '.join(hit.text.split()), MESSAGE_CHARS)}")
     return "\n".join(lines)
 
 
@@ -323,6 +329,7 @@ def recall(
     spoken: str | None = None,
     ts_of: Callable[[str], float | None] | None = None,
     now: Any = None,
+    digest_of: Callable[[Any], str] | None = None,
 ) -> PastAnswer:
     """The answer to a question about the past, from the past only. With ``ts_of`` (a turn's time,
     from the trace store) the question's date words become a window, and the newest of several
@@ -359,16 +366,21 @@ def recall(
             "conversations", not_found=NOT_FOUND,
         )  # fmt: skip
     elapsed = (time.perf_counter() - started) * 1000
+    # The real messages first, then what is built from them (P6): a digest line, the model's note.
+    layer = digest_of(retrieval.hits[0]) if digest_of is not None and retrieval.hits else ""
     if found is not None and found.status == "answered":
+        if spoken:
+            return PastAnswer("answered", found.text, retrieval, found, best, elapsed)
         cited = [hit for hit in found.assembled.used if hit in found.sources]
-        lines = [found.text, "", "From our past conversations:"]
-        lines += [f"  [{found.assembled.used.index(hit) + 1}] {hit.citation()}" for hit in cited]
+        shown = listing(cited or found.assembled.used)
+        lines = [shown, *([layer] if layer else []), "", f"In short (local model): {found.text}"]
         return PastAnswer("answered", "\n".join(lines), retrieval, found, best, elapsed)
     if found is not None and found.status == "not_found":
         note = "the local model found no answer in them; these were the nearest"
     else:
         note = "answered without a model: these are the turns that matched"
-    return PastAnswer("listed", listing(retrieval.hits), retrieval, found, best, elapsed,
+    shown = listing(retrieval.hits) + (f"\n{layer}" if layer else "")
+    return PastAnswer("listed", shown, retrieval, found, best, elapsed,
                       notes=(note,) if note else ())  # fmt: skip
 
 

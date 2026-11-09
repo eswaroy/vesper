@@ -1,0 +1,44 @@
+# The conversation memory's fresh measure (P6): written before the word rule was tried on it.
+# Same form as memory.yaml; new invented questions. Never used to fix anything.
+version: 2
+pairs:
+  - {earlier: how do i stop a git rebase that went wrong, later: what was the command to abort that git rebase, kind: related}
+  - {earlier: why is my docker image so large, later: which docker layers were making my image big, kind: related}
+  - {earlier: explain the bias variance tradeoff, later: remind me how bias and variance trade off, kind: related}
+  - {earlier: how do i pivot a pandas dataframe, later: what was that pandas pivot call, kind: related}
+  - {earlier: what is a good chunk size for rag, later: which chunk size did you suggest for retrieval, kind: related}
+  - {earlier: how does the adam optimizer choose its step size, later: why does adam change its step size, kind: related}
+  - {earlier: how do i set up a python virtual environment on windows, later: what were the steps for a venv on windows, kind: related}
+  - {earlier: what does a p value actually mean, later: can you restate what a p value means, kind: related}
+  - {earlier: how do i write a recursive cte in postgres, later: show that recursive cte syntax for postgres again, kind: related}
+  - {earlier: why do transformers need positional encoding, later: what does positional encoding give a transformer, kind: related}
+  - {earlier: how should i structure a cover letter, later: what structure did we use for the cover letter, kind: related}
+  - {earlier: what is the difference between a mutex and a semaphore, later: mutex versus semaphore once more, kind: related}
+  - {earlier: how do i resize images in pillow keeping the aspect ratio, later: keeping aspect ratio in pillow how was that done, kind: related}
+  - {earlier: how long should i marinate paneer, later: how many hours for the paneer marinade, kind: related}
+  - {earlier: what is the time complexity of heapify, later: was heapify linear or n log n, kind: related}
+  - {earlier: how do i fix a merge conflict in a notebook, later: how did we resolve that notebook merge conflict, kind: related}
+  - {earlier: what stretches help a stiff lower back, later: which lower back stretches did you list, kind: related}
+  - {earlier: how do i quantize a model to gguf, later: what was the gguf quantization command, kind: related}
+  - {earlier: what makes sourdough rise slowly, later: why was my sourdough rising so slowly, kind: related}
+  - {earlier: how do i schedule a task with cron every weekday, later: what was the cron line for weekdays, kind: related}
+  - {earlier: how do i stop a git rebase that went wrong, later: how do i delete a remote git branch, kind: near}
+  - {earlier: why is my docker image so large, later: how do i expose a port in docker compose, kind: near}
+  - {earlier: explain the bias variance tradeoff, later: explain how a random forest splits a node, kind: near}
+  - {earlier: how do i pivot a pandas dataframe, later: how do i read a csv with polars, kind: near}
+  - {earlier: what is a good chunk size for rag, later: what is a good learning rate for sgd, kind: near}
+  - {earlier: how does the adam optimizer choose its step size, later: how does dropout prevent overfitting, kind: near}
+  - {earlier: how do i set up a python virtual environment on windows, later: how do i install wsl on windows, kind: near}
+  - {earlier: what does a p value actually mean, later: what does a confidence interval look like, kind: near}
+  - {earlier: how do i write a recursive cte in postgres, later: how do i add an index in postgres, kind: near}
+  - {earlier: why do transformers need positional encoding, later: why do cnns use pooling layers, kind: near}
+  - {earlier: how should i structure a cover letter, later: how should i negotiate a job offer, kind: near}
+  - {earlier: what is the difference between a mutex and a semaphore, later: what is the difference between a thread and a process, kind: near}
+  - {earlier: how do i resize images in pillow keeping the aspect ratio, later: how do i blur an image in opencv, kind: near}
+  - {earlier: how long should i marinate paneer, later: how long should i knead chapati dough, kind: near}
+  - {earlier: what is the time complexity of heapify, later: what is the time complexity of binary search, kind: near}
+  - {earlier: how do i fix a merge conflict in a notebook, later: what is the capital of norway, kind: unrelated}
+  - {earlier: what stretches help a stiff lower back, later: how do tides work, kind: unrelated}
+  - {earlier: how do i quantize a model to gguf, later: who wrote the odyssey, kind: unrelated}
+  - {earlier: what makes sourdough rise slowly, later: how do i compute a matrix inverse, kind: unrelated}
+  - {earlier: how do i schedule a task with cron every weekday, later: what is a good name for a cat, kind: unrelated}
