@@ -302,6 +302,16 @@ def listing(hits: Sequence[Any], limit: int = 3) -> str:
     return "\n".join(lines)
 
 
+@dataclass(frozen=True, slots=True)
+class _Searcher:
+    """``memory/recall.py``'s view of the conversations: their own search, wider when it asks."""
+
+    conversations: Any
+
+    def search(self, text: str, *, k: int, vector: Sequence[float] | None = None) -> Any:
+        return self.conversations.search(text, vector, k=k)
+
+
 def recall(
     text: str,
     vector: Sequence[float] | None,
@@ -323,14 +333,16 @@ def recall(
     if conversations is None:
         return PastAnswer("not_indexed", "I can't search our past conversations yet: "
                           "`vesper conversations index` makes them searchable.")  # fmt: skip
-    retrieval = conversations.search(text, vector)
-    if ts_of is not None:
+    if ts_of is None:
+        retrieval = conversations.search(text, vector)
+    else:
         from datetime import datetime
 
         from vesper.memory import recall as dated
 
-        found_dated = dated.search(conversations.retriever, text, now or datetime.now(), ts_of,
+        found_dated = dated.search(_Searcher(conversations), text, now or datetime.now(), ts_of,
                                    vector=vector)  # fmt: skip
+        retrieval = found_dated.retrieval
         retrieval.hits[:] = found_dated.hits
     distances = [h.dense_distance for h in retrieval.hits if h.dense_distance is not None]
     best = min(distances, default=None)

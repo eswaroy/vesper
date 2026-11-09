@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from vesper.core import knowledgewords
-from vesper.memory.knowledge import ingest
+from vesper.memory.knowledge import ingest, vectors
 from vesper.memory.knowledge.store import KnowledgeStore
 from vesper.memory.knowledge.vectors import Matrix
 from vesper.safety.redaction import Redactor
@@ -134,7 +134,16 @@ def test_same_title_different_hash_is_kept_as_an_edition(store, tmp_path):
     assert card.status == "ready" and card.edition_of is not None
 
 
-def test_a_deleted_source_leaves_every_table_and_the_matrix(store, tmp_path):
+def test_the_matrix_is_refused_when_it_would_leave_too_little_ram(store, tmp_path, monkeypatch):
+    ingest.ingest_file(store, _pdf(tmp_path / "book.pdf"), gate=GATE, embedder=Stub())
+    monkeypatch.setattr(vectors, "free_gb", lambda: vectors.MIN_FREE_GB - 0.1)
+    assert Matrix().search(store, [1.0, 0.0, 1.0], Stub.model_name) is None
+
+
+def test_a_deleted_source_leaves_every_table_and_the_matrix(store, tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        vectors, "free_gb", lambda: 8.0
+    )  # the machine's free memory is not the test
     card = ingest.ingest_file(store, _pdf(tmp_path / "book.pdf"), gate=GATE, embedder=Stub())
     matrix = Matrix()
     assert matrix.search(store, [1.0, 0.0, 1.0], Stub.model_name)
