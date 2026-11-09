@@ -69,6 +69,10 @@ HINTS: dict[str, str] = {
         'decoding", "find recent work on X, compare it with my approach and suggest one '
         'experiment"'
     ),
+    "humanize_in_request": (
+        'the file to edit, in so many words: "humanize D:/drafts/essay.md" or "check essay.md '
+        'for AI tells"'
+    ),
     "knowledge_in_request": (
         'that you mean the library: "include D:\\books\\linear_algebra.pdf in my knowledge base", '
         '"what is in my library"'
@@ -231,6 +235,7 @@ SUBJECTS: dict[str, re.Pattern[str]] = {
         # decisions" is a life's, "status" an order's)
         "inbox": r"\b(?:ideas?|captures?|notes?\s+for\s+later)\b",
         "knowledge": r"\b(?:knowledge\s+base|knowledge\s+library|my\s+library)\b",
+        "humanize": r"\b(?:humani[sz]e|ai\s+tells|signs\s+of\s+ai)\b",
         "learn": r"\b(?:learn\w*|stud(?:y|ies|ying)|practi[cs]\w*|quiz\w*|exercises?)\b",
         "project": r"\b(?:(?:current|active|switch(?:ing)?\s+)projects?|stand-?ups?|(?:logged|"
         r"project)\s+decisions|decision\s+log|log(?:ging)?\s+(?:a\s+)?decisions?)\b",  # fmt: skip
