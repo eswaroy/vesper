@@ -175,6 +175,51 @@ def test_only_the_tray_registers_the_enabled_hotkey(tmp_path, monkeypatch, regis
     assert runs[0]["outcome"] == "opened"
 
 
+def test_one_vesper_at_a_time_runs_the_schedules_and_watchers(tmp_path, monkeypatch, registry):
+    """The page, the tray and the prompt may all be open: each firing must happen once. The
+    first to start holds the triggers until it stops; a hotkey stays the tray's either way."""
+    from vesper.cli.triggers import start_triggers
+
+    monkeypatch.setenv("VESPER_HOME", str(tmp_path))
+    session = SimpleNamespace(registry=registry, journal=SimpleNamespace(directory=tmp_path / "u"))
+    store = TriggerStore()
+    store.set_state("health.weekly", enabled=True)
+    store.set_state("hotkey.clipboard_prompt", enabled=True)
+
+    first = start_triggers(session)
+    assert first.owner and first.scheduler is not None
+    listener = hotkeys.HotkeyListener(FakeBackend())
+    second = start_triggers(session, hotkeys=listener, ui={"prompt_overlay": lambda s, e: None})
+    try:
+        assert not second.owner and second.scheduler is None and second.watchers == []
+        assert "health.weekly: another vesper window already runs the triggers" in second.skipped
+        assert listener.bindings == ["ctrl+alt+space"]  # the tray's own, whoever holds the rest
+    finally:
+        second.stop()
+        first.stop()
+    third = start_triggers(session)  # the first has stopped: the next to start takes over
+    try:
+        assert third.owner and third.scheduler is not None
+    finally:
+        third.stop()
+
+
+def test_the_page_runs_the_enabled_triggers(tmp_path, monkeypatch, registry):
+    """Found 2026-11-14: five triggers enabled, none fired in 30 days, because `vesper ui`
+    started no trigger at all and the page was the only front door kept open."""
+    from vesper.cli import ui
+
+    monkeypatch.setenv("VESPER_HOME", str(tmp_path))
+    session = SimpleNamespace(registry=registry, journal=SimpleNamespace(directory=tmp_path / "u"))
+    TriggerStore().set_state("health.weekly", enabled=True)
+    notices = []
+    ambient = ui.start_page_triggers(session, notices.append)
+    try:
+        assert ambient.owner and list(ambient.scheduler.schedules) == ["health.weekly"]
+    finally:
+        ambient.stop()
+
+
 def test_a_ui_trigger_has_nothing_to_promote(tmp_path, monkeypatch, capsys):
     from vesper.cli.main import main
 
