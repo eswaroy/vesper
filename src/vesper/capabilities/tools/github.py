@@ -35,6 +35,7 @@ VAULT_NAME = "github_token"  # the vault entry's name, never a value
 ACCEPT = "application/vnd.github+json"
 API_VERSION = "2022-11-28"
 RUNS_SHOWN = 5
+RUNS_READ = 30  # read, so that agents' sessions newer than the CI runs cannot hide them
 JOBS_READ = 30
 PRS_SHOWN = 15
 NOTES_CHARS = 6000
@@ -209,13 +210,31 @@ def _ago(stamp: str, now: float) -> str:
     return f"{minutes // 1440} days ago"
 
 
-def latest_runs(gh: Session, repo: str, branch: str = "", count: int = RUNS_SHOWN) -> list[dict]:
-    params: dict[str, Any] = {"per_page": count}
+def _now() -> float:
+    return time.time()
+
+
+def agents_own(run: dict[str, Any]) -> bool:
+    """A run GitHub started for one of its own agents (a Copilot session, a Dependabot update,
+    default code scanning): listed beside the workflow runs, with no workflow file in the
+    repository. It is not the repository's CI, and its "success" says nothing about the code."""
+    return run.get("event") == "dynamic" or str(run.get("path") or "").startswith("dynamic/")
+
+
+def listed_runs(gh: Session, repo: str, branch: str = "", count: int = RUNS_SHOWN) -> list[dict]:
+    """The newest runs GitHub lists, agents' sessions included: ``RUNS_READ`` are read so that
+    a few newer sessions cannot hide the repository's own runs."""
+    params: dict[str, Any] = {"per_page": max(count, RUNS_READ)}
     if branch:
         params["branch"] = branch
     found = gh.get(f"/repos/{repo}/actions/runs", params)
     runs = found.get("workflow_runs")
     return [r for r in runs if isinstance(r, dict)] if isinstance(runs, list) else []
+
+
+def latest_runs(gh: Session, repo: str, branch: str = "", count: int = RUNS_SHOWN) -> list[dict]:
+    """The repository's own newest CI runs (never an agent's session: ``agents_own``)."""
+    return [r for r in listed_runs(gh, repo, branch, count) if not agents_own(r)][:count]
 
 
 def failures(gh: Session, repo: str, run_id: int) -> list[str]:
@@ -231,6 +250,18 @@ def failures(gh: Session, repo: str, run_id: int) -> list[str]:
         name = " ".join(str(job.get("name") or "a job").split())[:120]
         failed.append(f"{name}: the step {step!r} failed" if step else f"{name} failed")
     return failed
+
+
+def _days_old(run: dict[str, Any], now: float) -> int:
+    """Whole days since a finished run was last updated; 0 when under a day or unreadable."""
+    if run.get("status") != "completed":
+        return 0
+    stamp = str(run.get("updated_at") or run.get("run_started_at") or "")
+    try:
+        then = datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0
+    return max(0, int((now - then) // 86_400))
 
 
 def _run_row(run: dict[str, Any], now: float) -> dict[str, Any]:
@@ -251,12 +282,21 @@ def _run_row(run: dict[str, Any], now: float) -> dict[str, Any]:
 def ci_status(repo: str = "", folder: str = "", branch: str = "", asked: str = "") -> dict:
     """The latest GitHub Actions runs of a repository, and why the latest failed if it did."""
     target = repo_of(repo, folder)
-    now = time.time()
+    now = _now()
     with session() as gh:
-        runs = latest_runs(gh, target, branch)
+        listed = listed_runs(gh, target, branch)
+        runs = [r for r in listed if not agents_own(r)][:RUNS_SHOWN]
         if not runs:
             where = f" on the branch {branch}" if branch else ""
             note = f"{target} has no GitHub Actions runs{where}."
+            if listed:  # only agents' sessions: saying "passed" of one would be a false report
+                names = sorted({" ".join(str(r.get("name") or "an agent").split())[:60]
+                                for r in listed})  # fmt: skip
+                count = f"the {len(listed)} runs" if len(listed) > 1 else "the one run"
+                note = (f"{target} has no CI runs{where}: {count} GitHub lists "
+                        f"{'are' if len(listed) > 1 else 'is'} its own agents' "
+                        f"session{'s' if len(listed) > 1 else ''} ({', '.join(names[:3])}), not a "
+                        "workflow of the repository.")  # fmt: skip
             return {"repo": target, "runs": [], "failed": [], "note": note,
                     "said": f"{target} has no CI runs{where}."}  # fmt: skip
         latest = runs[0]
@@ -271,6 +311,9 @@ def ci_status(repo: str = "", folder: str = "", branch: str = "", asked: str = "
             f"{state}.")  # fmt: skip
     if failed:
         note += " " + "; ".join(failed[:5]) + "."
+    age = _days_old(latest, now)
+    if age:  # "passed" of a run weeks old is not "passing now"
+        note += f" That run ended {age} day{'' if age == 1 else 's'} ago."
     return {"repo": target, "runs": [_run_row(r, now) for r in runs], "failed": failed,
             "state": state, "note": note, "said": note}  # fmt: skip
 
@@ -280,7 +323,7 @@ def ci_watch(repo: str = "", folder: str = "", branch: str = "", asked: str = ""
     from vesper.memory import ciwatch
 
     target = repo_of(repo, folder)
-    now = time.time()
+    now = _now()
     with session() as gh:
         runs = latest_runs(gh, target, branch, count=10)
     going = [r for r in runs if r.get("status") != "completed" and isinstance(r.get("id"), int)]
