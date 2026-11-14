@@ -6,7 +6,7 @@
 # Handler: capabilities/tools/github.py.
 # 1.1.0 (2026-10-17, feature 7): when the words name no repository, the active project's.
 id: gh.ci_status
-version: 1.1.0
+version: 1.1.1
 class: TOOL
 status: ACTIVE
 
