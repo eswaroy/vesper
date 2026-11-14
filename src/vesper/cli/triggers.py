@@ -374,6 +374,12 @@ class Ambient:
     webhook: Any
     skipped: list[str]
     attention: Any = None
+    hold: Any = None  # triggers/owner.Hold: this process runs the schedules and watchers
+
+    @property
+    def owner(self) -> bool:
+        """Whether this process runs the schedules, watchers and webhooks (one vesper does)."""
+        return self.hold is not None
 
     def stop(self) -> None:
         if self.attention is not None:
@@ -384,6 +390,9 @@ class Ambient:
             self.scheduler.stop(timeout=2.0)
         if self.webhook is not None:
             self.webhook.stop()
+        if self.hold is not None:  # last: the next vesper to start may take the triggers
+            self.hold.release()
+            self.hold = None
 
 
 def start_triggers(
@@ -402,6 +411,7 @@ def start_triggers(
     """
     from vesper.core.attention import shared
     from vesper.core.notify import toast
+    from vesper.triggers import owner
     from vesper.triggers.bus import Event, TriggerBus
     from vesper.triggers.scheduler import Scheduler
     from vesper.triggers.spec import Source, check_against, load_triggers
@@ -432,8 +442,14 @@ def start_triggers(
     watchers, schedules, skipped, webhook = [], {}, [], None
     webhook_ids: set[str] = set()
     ports: set[int] = set()
+    # One vesper at a time runs what would otherwise fire twice (triggers/owner.py); a hotkey
+    # is Windows' to give to one process, so the tray registers its own either way.
+    hold = owner.take(store.directory)
     for spec in bus.specs.values():
         if not bus.enabled(spec):
+            continue
+        if hold is None and spec.source is not Source.HOTKEY:
+            skipped.append(f"{spec.id}: {owner.HELD_ELSEWHERE}")
             continue
         if spec.source is Source.FILE_WATCH:
             folder = _folder(spec, store)
@@ -483,7 +499,7 @@ def start_triggers(
         )).start()  # fmt: skip
     if webhook_ids:
         webhook = _start_webhook(session, bus, webhook_ids, ports, skipped)
-    return Ambient(bus, watchers, scheduler, webhook, skipped, attention)
+    return Ambient(bus, watchers, scheduler, webhook, skipped, attention, hold)
 
 
 def _start_webhook(session: Any, bus: Any, ids: set[str], ports: set[int], skipped: list) -> Any:
