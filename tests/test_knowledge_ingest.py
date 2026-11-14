@@ -243,3 +243,22 @@ def test_the_build_command_will_not_start_on_battery(monkeypatch, capsys):
     monkeypatch.setattr(power, "read", lambda: power.PowerStatus(True, 60))
     assert command._build(None) == 2
     assert "not plugged in" in capsys.readouterr().err
+
+
+def test_a_folder_that_cannot_be_a_source_is_said_not_crashed(monkeypatch, tmp_path, capsys):
+    """Found 2026-11-14: `vesper knowledge add` on one of vesper's own folders ended in a
+    traceback. The refusal is the answer, in a sentence."""
+    from types import SimpleNamespace
+
+    from vesper.capabilities.tools import knowledge
+    from vesper.cli import knowledge as command
+    from vesper.memory.corpus.sources import SourceError
+
+    def refused(path, all=False):
+        raise SourceError(f"{path} is one of vesper's own private folders")
+
+    monkeypatch.setattr(knowledge, "add", refused)
+    assert command._add(SimpleNamespace(path=str(tmp_path), all=True)) == 2
+    said = capsys.readouterr().err
+    assert said.startswith("error: ") and "vesper's own private folders" in said
+    assert "Traceback" not in said

@@ -330,16 +330,66 @@ def _sign_in() -> Row:
     return "off", False, "vesper remote startup on"
 
 
+def _telugu() -> Row:
+    from vesper.core import languages
+
+    if languages.TELUGU in languages.selected():
+        return "on: English and Telugu", True, "vesper voice language off te"
+    return "off: English only", False, "vesper voice language on te"
+
+
+def _commitment_alerts() -> Row:
+    from vesper.core import alarms
+
+    return _switched(alarms.read_commitment_alerts(), "vesper commitments alerts")
+
+
+def _library() -> Row:
+    from vesper.core import knowledge_answer
+
+    if knowledge_answer.implicit_on():
+        return ("on: an ordinary question is looked up in your library first, on this machine",
+                True, "vesper knowledge implicit off")  # fmt: skip
+    return ("off: only when you ask your library in so many words", False,
+            "vesper knowledge implicit on")  # fmt: skip
+
+
+def _sources() -> Row:
+    from vesper.core import sources
+
+    found = sources.read_settings()
+    if not found["grounding"]:
+        return "off", False, "vesper sources grounding on"
+    off = found["off"]
+    state = (
+        f"on: {len(off)} source{'' if len(off) == 1 else 's'} off" if off else "on: every source on"
+    )
+    return state, True, "vesper sources grounding off"
+
+
+def _bookmarks() -> Row:
+    from vesper.core import sites
+
+    if sites.read_settings()["bookmarks"]:
+        return "on", True, "vesper sites bookmarks off"
+    return "off", False, "vesper sites bookmarks on"
+
+
 SETTINGS: tuple[tuple[str, Callable[[], Row]], ...] = (
     ("Speaking voice", _voice),
     ("Only your voice wakes vesper", _owner),
     ("Interrupting vesper mid-sentence", _interrupt),
+    ("Telugu, spoken", _telugu),
     ("Morning briefing, spoken", _morning),
     ("Google Calendar alerts", _calendar_alerts),
     ("Reminder alerts", _reminder_alerts),
     ("Kaggle run alerts", _kaggle_alerts),
     ("GitHub CI alerts", _github_alerts),
+    ("Commitment alerts", _commitment_alerts),
     ("Conversation memory", _memory),
+    ("Answers from your library, without asking for it", _library),
+    ("Facts looked up in trusted sources", _sources),
+    ("Your browser's bookmarks, as sites vesper opens by name", _bookmarks),
     ("Reading the screen when no control is named (OCR)", _ocr),
     ("Your phone (remote access)", _remote),
     ("Push-to-talk from your phone", _phone_voice),

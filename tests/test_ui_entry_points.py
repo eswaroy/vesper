@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from test_request_path import RAISED, RealisticEmbedder, gated, parent_row
+from test_tool_doc_convert import needs_office
 from vesper.capabilities.registry import Registry
 from vesper.core import feedback
 from vesper.core.enums import FIXED_ENTRY_POINTS, Route
@@ -67,6 +68,7 @@ def _rows(text, entries, *, registry, traces, work, tmp_path, answer):
     return rows
 
 
+@needs_office
 def test_a_request_typed_into_the_page_runs_exactly_as_at_the_terminal(
     registry, traces, work, tmp_path
 ):
@@ -107,6 +109,7 @@ def test_a_request_spoken_into_the_page_asks_even_when_typed_it_would_not(
     assert gate["surface"] == "heard" and gate["answer"] == "rejected"
 
 
+@needs_office
 def test_a_spoken_page_request_runs_once_the_person_says_go_ahead(registry, traces, work, tmp_path):
     rows = _rows("convert report.pdf to word", ("ui_voice",), registry=registry, traces=traces,
                  work=work, tmp_path=tmp_path, answer=True)  # fmt: skip
