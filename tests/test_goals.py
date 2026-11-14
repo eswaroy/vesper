@@ -16,6 +16,7 @@ from types import SimpleNamespace
 import pytest
 
 from test_request_path import RealisticEmbedder
+from test_tool_doc_convert import needs_office
 from vesper.api.present import present
 from vesper.capabilities.registry import Registry
 from vesper.capabilities.spec import CapabilityClass
@@ -241,6 +242,7 @@ def asked(registry, tmp_path, monkeypatch):
         yield ask
 
 
+@needs_office
 def test_an_executed_request_records_its_goal_on_the_row_and_the_outcome(asked):
     outcome, row = asked("convert report.pdf to word")
     assert outcome.status == "executed"
@@ -273,6 +275,7 @@ def _terminal(outcome, monkeypatch):
     return out.getvalue() + err.getvalue()
 
 
+@needs_office
 def test_a_partial_goal_reads_as_partial_at_the_terminal_and_on_the_page(asked, monkeypatch):
     outcome, _ = asked("convert report.pdf to word")
     partly = _partly(outcome)
@@ -286,6 +289,7 @@ def test_a_partial_goal_reads_as_partial_at_the_terminal_and_on_the_page(asked, 
     assert view["footer"].endswith("verified | partly done")
 
 
+@needs_office
 def test_a_completed_goal_reads_exactly_as_before(asked, monkeypatch):
     outcome, _ = asked("convert report.pdf to word")
     printed = _terminal(outcome, monkeypatch)

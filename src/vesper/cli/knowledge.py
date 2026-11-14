@@ -50,13 +50,19 @@ def _list(args: argparse.Namespace) -> int:
 
 
 def _add(args: argparse.Namespace) -> int:
+    from vesper.capabilities.errors import CapabilityError
     from vesper.capabilities.tools import knowledge
+    from vesper.memory.corpus.sources import SourceError
 
     root = Path(args.path)
     if not root.is_absolute():
         print("error: give the full path; vesper never guesses where a file is", file=sys.stderr)
         return 2
-    print(knowledge.add(str(root), all=args.all)["said"])
+    try:
+        print(knowledge.add(str(root), all=args.all)["said"])
+    except (CapabilityError, SourceError) as error:  # a refusal is the answer, in a sentence
+        print(f"error: {error}", file=sys.stderr)
+        return 2
     return 0
 
 

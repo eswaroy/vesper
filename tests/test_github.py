@@ -292,6 +292,52 @@ def test_no_runs_is_said(gh):
     assert github.ci_status(repo="ada/tool")["note"] == "ada/tool has no GitHub Actions runs."
 
 
+def agent_run(run_id, status="completed"):
+    """A run GitHub starts for its own agents (Copilot's sessions, Dependabot's updates): listed
+    beside the workflow runs, with no workflow file in the repository."""
+    return {
+        **run(run_id, status=status, name="Copilot cloud agent"),
+        "event": "dynamic",
+        "path": "dynamic/copilot-swe-agent/copilot",
+    }
+
+
+def test_an_agent_s_session_is_not_ci(gh):
+    """Found on vesper's own repository (2026-11-14): it has no workflow, and a Copilot session
+    that ended well five weeks before was reported as "CI passed"."""
+    gh.runs = [agent_run(9), agent_run(8)]
+    found = github.ci_status(repo="ada/tool")
+    assert found["runs"] == [] and "state" not in found
+    assert found["note"] == (
+        "ada/tool has no CI runs: the 2 runs GitHub lists are its own agents' sessions "
+        "(Copilot cloud agent), not a workflow of the repository."
+    )
+    assert found["said"] == "ada/tool has no CI runs."
+
+
+def test_ci_is_read_past_an_agent_s_newer_session(gh):
+    gh.runs = [agent_run(9), run(3, conclusion="failure"), run(2)]
+    found = github.ci_status(repo="ada/tool")
+    assert found["state"] == "failed" and [r["run_id"] for r in found["runs"]] == [3, 2]
+    assert found["note"].startswith("The latest run on ada/tool (tests, on main) failed.")
+
+
+def test_an_old_latest_run_says_its_age(gh, monkeypatch):
+    at = 1_792_224_000.0  # 2026-10-17 08:00:00 UTC, when the recorded runs were updated
+    monkeypatch.setattr(github, "_now", lambda: at + 3 * 3600)
+    assert "ago" not in github.ci_status(repo="ada/tool")["note"]  # today's run: nothing added
+    monkeypatch.setattr(github, "_now", lambda: at + 34 * 86_400)
+    found = github.ci_status(repo="ada/tool")
+    assert found["note"].endswith("That run ended 34 days ago.") and found["said"] == found["note"]
+
+
+def test_an_agent_s_session_is_never_watched(gh):
+    gh.runs = [agent_run(9, status="in_progress"), run(4)]
+    nothing = github.ci_watch(repo="ada/tool")
+    assert nothing["watching"] == []
+    assert nothing["said"].startswith("No run is going on ada/tool now; the latest passed")
+
+
 # ------------------------------------------------------------------ watching a run
 def test_a_run_going_is_watched_once(gh):
     gh.runs = [run(5, status="in_progress"), run(4)]
