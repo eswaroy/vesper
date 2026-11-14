@@ -24,6 +24,7 @@ from types import SimpleNamespace
 import pytest
 
 from test_request_path import RAISED, RealisticEmbedder
+from test_tool_doc_convert import needs_office
 from vesper.api import access
 from vesper.api import server as server_module
 from vesper.api.access import Keys, refusal
@@ -273,6 +274,7 @@ def _terminal(outcome, monkeypatch):
     return out.getvalue() + err.getvalue()
 
 
+@needs_office
 def test_the_page_says_what_the_terminal_says_for_every_status(
     registry, tmp_path, work, monkeypatch
 ):
@@ -620,6 +622,7 @@ def _row(runner, trace):
     return runner.call(read)
 
 
+@needs_office
 def test_a_typed_page_request_runs_through_the_gate_into_the_trace(page):
     app, events, runner, _ = page
     status, body = app.submit({"text": "convert report.pdf to word"})
@@ -641,6 +644,7 @@ def test_the_page_is_asked_what_always_asks_and_its_no_runs_nothing(page):
     assert gate["surface"] == "window" and gate["answer"] == "rejected"
 
 
+@needs_office
 def test_a_spoken_page_request_shows_what_was_heard_and_never_runs_what_always_asks(page):
     app, events, runner, _ = page
     app.submit({"text": "convert report.pdf to word"}, entry_point="ui_voice",
