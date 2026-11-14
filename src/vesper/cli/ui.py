@@ -90,8 +90,9 @@ def run_ui(*, open_browser: bool = True, port: int | None = None, pill: bool = T
         from vesper.cli.jobs import start_pool
 
         # Long work runs here; its end is said on the page rather than as a Windows toast.
-        return start_pool(session, notify=lambda title, body: hub.publish(
+        pool = start_pool(session, notify=lambda title, body: hub.publish(
             {"type": "notice", "title": title, "body": body}))  # fmt: skip
+        return pool, start_page_triggers(session, hub.publish)
 
     runner = SessionThread(lambda: open_session("ui"), output=output, on_ready=on_ready)
     started = time.perf_counter()
@@ -277,8 +278,23 @@ def _wait_for_enter(again: Any) -> None:
         again()
 
 
+def start_page_triggers(session: Any, publish: Any) -> Any:
+    """The enabled schedules and folder watchers, run by the page when no other vesper window
+    already runs them (``triggers/owner.py``: one at a time, so nothing fires twice). Until
+    2026-11-14 the page started none, and an owner who kept only the page open had triggers
+    switched on that never fired. What a firing says is a notice on the page; a hotkey stays the
+    tray's, and webhooks ``vesper triggers run``'s. A set of specs that cannot be used starts
+    nothing (None), as everywhere."""
+    from vesper.cli.triggers import start_triggers
+
+    return start_triggers(session, notify=lambda title, body: publish(
+        {"type": "notice", "title": title, "body": body}))  # fmt: skip
+
+
 def _stop(runner: Any) -> None:
-    pool = runner.started
+    pool, ambient = runner.started or (None, None)
+    if ambient is not None:
+        ambient.stop()
     if pool is not None:
         pool.stop(timeout=1.0)
     runner.stop()
