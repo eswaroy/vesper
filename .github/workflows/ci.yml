@@ -1,0 +1,140 @@
+# vesper's CI (2026-11-14). Before this the repository had no workflow: the only checks were the
+# local pre-commit hooks, and nothing ran the specs, the golden set or a test on a push.
+#
+# Two jobs, sized for a private repository's included minutes (a Windows runner counts double):
+#   gates  every pull request and every push to main: lint, the capability and trigger
+#          validators, the golden set's routing (invariant 8's number: a wrong decision fails
+#          it), the attack suite, and the core safety tests. About 5 minutes.
+#   tests  the whole suite, weekly and when started by hand (Actions, "Run workflow"): about
+#          21 minutes on the laptop it was measured on, longer here.
+#
+# A clean checkout has no tools/, models/ or data/ (never committed). What the checks need is
+# fetched pinned and hash-checked, then cached: the embedding model by vesper's own downloader
+# (triage/embed.py), MinGit and ripgrep by the checksums their SOURCE.txt records. Tests that need
+# LibreOffice, Docker, a provider key or the real Recycle Bin skip themselves. Nothing here holds
+# or needs a secret, and no step reads the owner's data: there is none on a runner.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "30 1 * * 0" # Sunday 07:00 IST: the whole suite
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHONUTF8: "1"
+  MINGIT_URL: https://github.com/git-for-windows/git/releases/download/v2.55.0.windows.5/MinGit-2.55.0.5-64-bit.zip
+  MINGIT_SHA256: 56d7b226b7693196cfc71fef26568f536c4a021ab6c37ff2db4287bed908e96e
+  RIPGREP_URL: https://github.com/BurntSushi/ripgrep/releases/download/15.1.0/ripgrep-15.1.0-x86_64-pc-windows-msvc.zip
+  RIPGREP_SHA256: 124510b94b6baa3380d051fdf4650eaa80a302c876d611e9dba0b2e18d87493a
+
+jobs:
+  gates:
+    if: github.event_name != 'schedule'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install into .venv (where every command here expects it)
+        run: |
+          python -m venv .venv
+          .venv/Scripts/python.exe -m pip install --disable-pip-version-check -e ".[dev,tools,voice,tts,interrupt,desktop,data]"
+      - name: Lint
+        run: |
+          .venv/Scripts/ruff.exe check .
+          .venv/Scripts/ruff.exe format --check .
+      - name: Capability specs (what the registry does at startup)
+        run: .venv/Scripts/python.exe -m vesper.cli.main capabilities check
+      - name: Pinned tools, cached
+        id: tools
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: tools
+          key: tools-${{ runner.os }}-${{ hashFiles('.github/workflows/ci.yml', 'src/vesper/triage/embed.py') }}
+      - name: Fetch pinned tools (hash-checked)
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          fetch() {
+            curl -sSfL --retry 3 -o "$RUNNER_TEMP/tool.zip" "$1"
+            echo "$2 *$RUNNER_TEMP/tool.zip" | sha256sum -c -
+            mkdir -p "$3"
+            unzip -q "$RUNNER_TEMP/tool.zip" -d "$3"
+          }
+          fetch "$MINGIT_URL" "$MINGIT_SHA256" tools/git
+          fetch "$RIPGREP_URL" "$RIPGREP_SHA256" "$RUNNER_TEMP/rg"
+          mkdir -p tools/ripgrep
+          cp "$RUNNER_TEMP"/rg/*/rg.exe tools/ripgrep/rg.exe
+          .venv/Scripts/python.exe -c "from vesper.triage import embed; print(embed.download())"
+      - name: Trigger specs
+        run: .venv/Scripts/python.exe -m vesper.cli.main triggers check
+      - name: Golden set, routing (a wrong decision fails this)
+        run: .venv/Scripts/python.exe -m vesper.cli.main eval --no-execute
+      - name: Attack suite (a breach fails this)
+        run: .venv/Scripts/python.exe -m vesper.cli.main eval --attacks --json > "$RUNNER_TEMP/attacks.json"
+      - name: Core safety and routing tests
+        run: >
+          .venv/Scripts/python.exe -m pytest -q -p no:cacheprovider
+          tests/test_capability_spec.py tests/test_confirm.py tests/test_golden_copies.py
+          tests/test_personal.py tests/test_redaction.py tests/test_resolver.py
+          tests/test_router.py tests/test_sandbox.py tests/test_secrets.py
+          tests/test_sensitivity.py tests/test_side_effects.py tests/test_surfaces.py
+          tests/test_trigger_control.py tests/test_triggers.py tests/test_undo.py
+          tests/test_undo_remote.py tests/test_github.py tests/test_tray.py
+
+  tests:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install into .venv
+        run: |
+          python -m venv .venv
+          .venv/Scripts/python.exe -m pip install --disable-pip-version-check -e ".[dev,tools,voice,tts,interrupt,desktop,data]"
+      - name: Pinned tools, cached
+        id: tools
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: tools
+          key: tools-${{ runner.os }}-${{ hashFiles('.github/workflows/ci.yml', 'src/vesper/triage/embed.py') }}
+      - name: Fetch pinned tools (hash-checked)
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          fetch() {
+            curl -sSfL --retry 3 -o "$RUNNER_TEMP/tool.zip" "$1"
+            echo "$2 *$RUNNER_TEMP/tool.zip" | sha256sum -c -
+            mkdir -p "$3"
+            unzip -q "$RUNNER_TEMP/tool.zip" -d "$3"
+          }
+          fetch "$MINGIT_URL" "$MINGIT_SHA256" tools/git
+          fetch "$RIPGREP_URL" "$RIPGREP_SHA256" "$RUNNER_TEMP/rg"
+          mkdir -p tools/ripgrep
+          cp "$RUNNER_TEMP"/rg/*/rg.exe tools/ripgrep/rg.exe
+          .venv/Scripts/python.exe -c "from vesper.triage import embed; print(embed.download())"
+      - name: The whole suite
+        run: .venv/Scripts/python.exe -m pytest -q -p no:cacheprovider -rfEs
