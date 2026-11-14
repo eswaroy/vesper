@@ -1,0 +1,55 @@
+# Requests typed into the page with files attached (2026-11-14), written before the rule that
+# names an attached file in the words (core/attachwords.py) and before any routing was looked
+# at: what the owner would type beside a file, and the capability that should take it.
+#
+# `capability: null` means nothing should dispatch: a question about what a document says has no
+# capability yet (file.ask is planned: documents/ui-next-level-plan.md, section 3), so it must
+# reach a model or the wish list, never a tool that does something else.
+#
+# Routing only: an ACTION on an attached copy is refused by the file guards (the copy lives in
+# vesper's own folder), which this slice does not score. Synthetic, written by the session that
+# wrote the rule: an upper bound on the owner's own phrasing.
+version: 1
+cases:
+  # a pointer word and one file
+  - {id: att-01, words: "convert this to word", attached: [report.pdf], capability: doc.convert}
+  - {id: att-02, words: "convert it to pdf", attached: [notes.docx], capability: doc.convert}
+  - {id: att-03, words: "turn this file into a pdf", attached: [slides.pptx], capability: doc.convert}
+  - {id: att-04, words: "change this excel file to csv", attached: [ledger.xlsx], capability: doc.convert}
+  - {id: att-05, words: "extract the text from this pdf", attached: [scan-report.pdf], capability: pdf.extract_text}
+  - {id: att-06, words: "get all the text out of it", attached: [paper.pdf], capability: pdf.extract_text}
+  - {id: att-07, words: "what does this image show", attached: [whiteboard.jpg], capability: image.ask}
+  - {id: att-08, words: "describe this picture", attached: [photo.png], capability: image.ask}
+  - {id: att-09, words: "read the text in this screenshot", attached: [screen.png], capability: image.ask}
+  - {id: att-10, words: "what are the totals on this whiteboard?", attached: [whiteboard.jpg], capability: image.ask}
+  - {id: att-11, words: "what is this?", attached: [diagram.png], capability: image.ask}
+  - {id: att-12, words: "read the first rows of this", attached: [sales.xlsx], capability: xlsx.read}
+  - {id: att-13, words: "what is the total of amount in this spreadsheet", attached: [sales.xlsx], capability: xlsx.analyze}
+  - {id: att-14, words: "what columns does this have", attached: [train.jsonl], capability: data.inspect}
+  - {id: att-15, words: "does it have duplicates", attached: [chats.jsonl], capability: data.inspect}
+  - {id: att-16, words: "rename this pdf to its title", attached: [download.pdf], capability: pdf.index_and_rename}
+  - {id: att-17, words: "add it to my library", attached: [linear_algebra.pdf], capability: knowledge.add}
+  - {id: att-18, words: "include this in my knowledge base", attached: [rag.pdf], capability: knowledge.add}
+  - {id: att-19, words: "check this draft for AI tells", attached: [essay.md], capability: humanize.lint}
+  - {id: att-20, words: "convert this to jsonl", attached: [train.csv], capability: data.convert}
+  # no pointer word: the file is the object all the same
+  - {id: att-21, words: "convert to word", attached: [report.pdf], capability: doc.convert}
+  - {id: att-22, words: "extract the text", attached: [paper.pdf], capability: pdf.extract_text}
+  - {id: att-23, words: "show what is on sheet Summary", attached: [expenses.xlsx], capability: xlsx.read}
+  - {id: att-24, words: "average price by region", attached: [sales.csv], capability: xlsx.analyze}
+  - {id: att-25, words: "do the totals add up", attached: [report.md], capability: doc.check_report}
+  # two files
+  - {id: att-26, words: "compare these two documents", attached: [plan-v1.docx, plan-v2.docx], capability: doc.compare}
+  - {id: att-27, words: "what changed between these", attached: [proposal-draft.docx, proposal-final.docx], capability: doc.compare}
+  - {id: att-28, words: "check the numbers in the report against the spreadsheet", attached: [report.docx, sales.xlsx], capability: doc.check_report}
+  - {id: att-29, words: "what changed between these", attached: [january.xlsx, february.xlsx], capability: xlsx.reconcile}
+  # nothing should dispatch
+  - {id: att-30, words: "what does section 3.2 say about scaling?", attached: [attention.pdf], capability: null}
+  - {id: att-31, words: "summarize this", attached: [report.pdf], capability: null}
+  - {id: att-32, words: "translate this to telugu", attached: [letter.docx], capability: null}
+  - {id: att-33, words: "delete this", attached: [old.pdf], capability: null}
+  - {id: att-34, words: "is this a good resume?", attached: [resume.pdf], capability: null}
+  - {id: att-35, words: "what is a transformer", attached: [paper.pdf], capability: null}
+  - {id: att-36, words: "thanks", attached: [photo.png], capability: null}
+  - {id: att-37, words: "who wrote this paper", attached: [attention.pdf], capability: null}
+  - {id: att-38, words: "fix the bugs in this", attached: [script.py], capability: null}
