@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from test_tool_doc_convert import needs_office
 from vesper.capabilities.registry import Registry
 from vesper.core.executor import Executor
 from vesper.core.orchestrator import run_request
@@ -211,6 +212,7 @@ def deliver_request(
     )
 
 
+@needs_office
 def test_out_copies_through_the_journal_and_undo_takes_the_copy_back(
     registry, traces, work, tmp_path, journal
 ):
@@ -271,6 +273,7 @@ def gated(text, *, registry, traces, work, tmp_path, confirm=None, pre_approved=
 RAISED = "convert report.pdf to word and then delete report.pdf"
 
 
+@needs_office
 def test_a_plain_conversion_runs_without_asking(registry, traces, work, tmp_path):
     asked = []
     outcome = gated(
@@ -355,6 +358,7 @@ def test_a_refusal_at_the_gate_runs_nothing_and_is_recorded(registry, traces, wo
     assert parent_row(traces, outcome)["side_effect_detail"]["gate"]["answer"] == "rejected"
 
 
+@needs_office
 def test_an_approved_run_does_only_what_the_capability_does(registry, traces, work, tmp_path):
     outcome = gated(
         RAISED, registry=registry, traces=traces, work=work, tmp_path=tmp_path,
