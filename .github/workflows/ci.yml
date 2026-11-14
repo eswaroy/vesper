@@ -36,6 +36,9 @@ defaults:
 
 env:
   PYTHONUTF8: "1"
+  # The version the laptop's pre-commit hooks run (pyproject allows any ruff from 0.6): a newer
+  # one adds rules, and CI must not disagree with the hook that let the commit in.
+  RUFF_VERSION: "0.16.9"
   MINGIT_URL: https://github.com/git-for-windows/git/releases/download/v2.55.0.windows.5/MinGit-2.55.0.5-64-bit.zip
   MINGIT_SHA256: 56d7b226b7693196cfc71fef26568f536c4a021ab6c37ff2db4287bed908e96e
   RIPGREP_URL: https://github.com/BurntSushi/ripgrep/releases/download/15.1.0/ripgrep-15.1.0-x86_64-pc-windows-msvc.zip
@@ -56,7 +59,7 @@ jobs:
       - name: Install into .venv (where every command here expects it)
         run: |
           python -m venv .venv
-          .venv/Scripts/python.exe -m pip install --disable-pip-version-check -e ".[dev,tools,voice,tts,interrupt,desktop,data]"
+          .venv/Scripts/python.exe -m pip install --disable-pip-version-check -e ".[dev,tools,voice,tts,interrupt,desktop,data]" "ruff==$RUFF_VERSION"
       - name: Lint
         run: |
           .venv/Scripts/ruff.exe check .
@@ -114,7 +117,7 @@ jobs:
       - name: Install into .venv
         run: |
           python -m venv .venv
-          .venv/Scripts/python.exe -m pip install --disable-pip-version-check -e ".[dev,tools,voice,tts,interrupt,desktop,data]"
+          .venv/Scripts/python.exe -m pip install --disable-pip-version-check -e ".[dev,tools,voice,tts,interrupt,desktop,data]" "ruff==$RUFF_VERSION"
       - name: Pinned tools, cached
         id: tools
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
