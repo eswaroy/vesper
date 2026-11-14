@@ -657,6 +657,52 @@ def test_settings_says_each_state_and_the_command_that_changes_it():
     json.dumps(list(rows.values()))  # what /api/settings sends: plain data for the page
 
 
+def test_settings_lists_the_switches_built_since_the_menu_was():
+    """Found 2026-11-14: Telugu, library answers, trusted sources, bookmarks and commitment
+    alerts could be switched at a terminal and were invisible on the page."""
+    from vesper.api.menu import settings_rows
+    from vesper.core import alarms, knowledge_answer, languages, sites, sources
+
+    def rows():
+        return {row["name"]: (row["state"], row["on"], row["command"]) for row in settings_rows()}
+
+    off = rows()
+    assert off["Telugu, spoken"] == ("off: English only", False, "vesper voice language on te")
+    assert off["Commitment alerts"] == ("off", False, "vesper commitments alerts on")
+    assert off["Answers from your library, without asking for it"] == (
+        "off: only when you ask your library in so many words", False,
+        "vesper knowledge implicit on",
+    )  # fmt: skip
+    assert off["Facts looked up in trusted sources"] == (
+        "on: every source on",
+        True,
+        "vesper sources grounding off",
+    )
+    assert off["Your browser's bookmarks, as sites vesper opens by name"] == (
+        "on",
+        True,
+        "vesper sites bookmarks off",
+    )
+
+    languages.set_selected("te", True)
+    alarms.write_commitment_alerts({"enabled": True, "voice": False})
+    knowledge_answer.set_implicit(True)
+    sources.write_settings({"grounding": False, "off": ["pubchem"]})
+    sites.write_settings({"bookmarks": False})
+    on = rows()
+    assert on["Telugu, spoken"] == ("on: English and Telugu", True, "vesper voice language off te")
+    assert on["Commitment alerts"] == ("on, shown only", True, "vesper commitments alerts off")
+    assert on["Answers from your library, without asking for it"][1:] == (
+        True, "vesper knowledge implicit off"
+    )  # fmt: skip
+    assert on["Facts looked up in trusted sources"] == ("off", False, "vesper sources grounding on")
+    assert on["Your browser's bookmarks, as sites vesper opens by name"] == (
+        "off",
+        False,
+        "vesper sites bookmarks on",
+    )
+
+
 def test_a_setting_that_cannot_be_read_says_so_and_is_never_guessed(monkeypatch):
     from vesper.api import menu
 
