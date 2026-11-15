@@ -191,3 +191,17 @@ def test_a_private_file_never_reaches_a_hosted_model(world, registry, tmp_path):
     outcome, _ = ask(world, registry, "summarize notes.md", calls, confirm=True, cwd=path.parent)
     assert calls.requests == []  # refused at the gate before any network; no local model here
     assert outcome.status != "executed"
+
+
+# ------------------------------------------------------------------ how its passages read
+def test_the_passages_an_answer_rests_on_are_shown_as_sources_not_as_facts(capsys):
+    """Found in the browser (2026-11-15): a file's passages were titled "What is true on this
+    machine:", the label for env.diagnose_error's facts about the laptop."""
+    from vesper.cli.request import _print_displayed
+
+    spec = Registry.load(embedder=RealisticEmbedder()).get("file.ask")
+    assert spec.output_schema["properties"]["sources"]["display"] == "sources"
+    _print_displayed("sources", ["[1] Field notes > Scaling: Dot products are divided."])
+    printed = capsys.readouterr().out
+    assert "From the file:\n    [1] Field notes > Scaling: Dot products are divided." in printed
+    assert "What is true on this machine" not in printed

@@ -1,151 +1,660 @@
-# The page, next level: plan
+# Vesper's next interface: design and delivery plan
 
-Written 2026-11-14 at the owner's request: make the page and the phone page the best they can be,
-accept files the way ChatGPT and Claude do, and give everything vesper has built a place on it.
-Nothing in this plan is built unless a line says so. The mockups come first, as the owner's
-standing rule asks: [Vesper page, next level](https://claude.ai/artifact/QYodWvFs6KcLdQCQTGX3j9)
-(six boards: three laptop directions, three phone screens).
+Originally written 2026-11-14. Revised 2026-11-15 at the owner's request after auditing
+the `page-attachments` checkout at `e59ce46`. This revision is a plan, not a claim that
+the proposed interface has shipped. **Built**, **extend**, and **proposed** below have
+different meanings. Design targets are not measured results.
 
-The earlier decisions stand and bind this plan: `documents/ui-frontend-decision.md` (1 to 15).
-The page stays on 127.0.0.1, loads nothing from any other address, keeps its token out of
-cookies, shows one component per display kind, and never offers a switch that loosens safety.
+The goal is an assistant the owner can trust with real work: easy to ask, easy to
+inspect, clear about what needs a decision, and reliable when interrupted. Quality
+means completing those jobs with little effort, not maximising the number of panels.
 
-## 1. Where the page stands (checked against the code)
+## 1. Product direction and boundaries
 
-| Area | Today | Gap |
+**Recommendation: an evidence workbench with a quiet conversation at its centre.**
+Keep Vesper's sky, galaxy-glass orb and four dots. Organise the interface around three
+questions: **What am I working on? What needs me? What actually happened?** Put files,
+evidence and recovery beside the work they explain.
+
+The workbench is adaptive. The existing menu and command palette remain the default
+until a revised layout is accepted. A pinnable rail is a proposed option for sustained
+work, not an already-approved replacement. Today is a destination and an optional
+start view; opening the app must not abandon an unfinished conversation.
+
+The owner's 2026-10-19 decision chose the menu with Ctrl K over a slim rail. A new
+rail, default Today screen or typography therefore goes through concrete prototypes
+first. Preparing this plan does not require another decision.
+
+Binding context:
+
+- [UI decisions 1–15](ui-frontend-decision.md), including later reversals and the
+  accepted sky/orb, govern existing behaviour. This plan identifies proposed revisions.
+- [UI handover](ui-frontend-state-of-the-build.md), [phone continuity](phone-continuity.md)
+  and [knowledge/memory implementation](knowledge-memory-implementation.md) supply
+  history. Verify their claims against the checkout before each slice.
+- The [W roadmap handover](world-class-assistant-implementation.md) records W14, W15 and
+  W17–W21 paused by the owner. This separate UI request exposes built systems; it does
+  not resume those packages, add providers or authorise autonomous behaviours.
+- Static HTML/CSS/JavaScript and the Python standard-library server remain the starting
+  architecture. No framework migration, cloud frontend, extra model call for navigation
+  or new dependency is required by this plan.
+
+### What “world class” means here
+
+| Quality | Observable result |
+|---|---|
+| Discoverable | Find a relevant operation without knowing its capability id |
+| Truthful | Proposed, running, verified, failed and unknown outcomes look different |
+| Controllable | Approval, stopping, correction and recovery have clear effects |
+| Grounded | A citation opens its exact evidence, with coverage and limitations |
+| Continuous | Returning after a disconnect preserves the right task and draft |
+| Private | Inspect what was used, retained and sent without revealing it elsewhere |
+| Accessible | Keyboard, touch, zoom, reduced motion and assistive technology work throughout |
+| Calm and fast | Reading, typing and decisions take priority over animation and diagnostics |
+
+## 2. Verified starting point
+
+The original plan described shipped attachment work as missing and called its
+implementation a new session rung. Those statements are corrected here. PR #106 is
+the existing handover's attachment PR reference; its remote merge state was not
+rechecked for this revision.
+
+| Area | Evidence in this checkout | Remaining work |
 |---|---|---|
-| Asking | One box, a model picker, options under "...", voice | No files, no drag and drop, no paste of images |
-| Conversations | One transcript; the trace store already groups conversations | No list of past conversations, no search, no way back to one |
-| Answers | Plain text and one component per display kind | No rich text, no code blocks with copy, citations are plain marks |
-| What vesper can do | 197 capabilities, all reachable by typing | Nothing shows what exists; a new owner would not find most of it |
-| Views | 13 (today, inbox, briefing, reminders, jobs, agents, undo, wish list, triggers, Google, phone, models, reports) | None for the library, memory review, learning, builds, experiments, research, projects, commitments, contacts, routines, the factory |
-| Settings | 19 rows since 2026-11-14 (14 before) | Attention policy (quiet hours, digest) and trigger states are still terminal-only |
-| Phone | The same page fitted to a phone, plus capture | One long page and a menu sheet; no clear home for approvals; files only through capture |
+| Composer/files | `api/static/app.js`, `api/server.py`, `memory/uploads.py`: button, drop, paste, chips, `POST /api/attach`; 25,000,000 bytes/file, 10 files/batch | Processing states, truthful privacy/coverage labels, draft handling and failure recovery |
+| Attachment references | `core/attachwords.py` binds uploaded names into request words; ambiguity does not select an arbitrary file | Explain binding/correction; preserve the owner's original words for review |
+| Document questions | `specs/models/file_ask.yaml`: `file.ask` is a **MODEL**, using `file-1`, corpus readers and lexical passage selection | Better passage navigation and coverage; no claim that it is a new COMPOSITE |
+| Capability discovery | Registry: 198 ACTIVE specs, 23 step-only, 175 non-step-only | Group by user goal and actual readiness; ACTIVE does not mean runnable on every surface |
+| Navigation | `static/views.js`: 13 functional views plus Settings and Help; menu and Ctrl K exist | Useful destinations for built knowledge, memory, learning, projects, builds and experiments |
+| Tasks | Existing progress/stop-after-step; `/api/tasks` joins running requests, open questions, jobs, inbox and laptop state | Correlated ids, restart/stale state and task-to-conversation association; no second scheduler |
+| Answers | Display-kind renderers, Receipt/Why and source rendering | Rich text, exact evidence locations, code copy and consistent artifacts |
+| Conversations | Trace-derived groups/recall, using entry-point families, 30-minute gaps and reset markers | Paginated read API and safe continuation; no durable selectable conversation entity today |
+| Settings | Handover records 19 rows, including terminal commands for restricted controls | Better grouping and explanations, not new autonomy switches |
+| Phone | Known/full pairing, capture inbox, sealed offline queue, 600-event replay/away summary and push-to-talk | Task-oriented navigation; main-composer offline attachments are not covered by capture automatically |
 
-## 2. Three directions (the mockups)
+Counts are a dated inventory, never hardcoded product copy. Re-enumerate registry,
+display kinds, routes and permissions at implementation time. The older “browser
+file picker deferred” decision is superseded narrowly by the owner-requested byte
+upload. It still grants no server filesystem browser or original path from the browser.
 
-- **A. Observatory.** Today's page, grown: one column over the sky, the conversation list and the
-  spaces behind two buttons. The least change and the most sky.
-- **B. Workbench (recommended).** Three panes: a rail (spaces and conversations), the conversation,
-  and a side panel that shows what this conversation holds: its files, the exact passages the
-  last answer used, and what can be put back. The side panel is where vesper differs from a chat
-  product: it shows evidence and the way back, which the others cannot.
-- **C. Today first.** The home screen is the day: what waits for a yes, what is due, what is
-  running, with the box under the orb.
+`POST /api/attach` validates/stores bytes; it does **not** fully classify sensitivity
+on arrival. Chips must not promise “safe to send” or “stays on this laptop” based only
+on upload. The task's gate decides egress. `file.ask` checks source references and
+unsupported names/numbers, **not full semantic entailment** (`capabilities/models/fileask.py`).
+Current source excerpts can be truncated; an exact-passage inspector needs a bounded
+provenance/read contract. The deck trigger/`neg-28` restriction stays until separately
+resolved, not broadened quietly by the redesign.
 
-Recommendation: B for work, with C's Today as the rail's first space and the page's opening
-screen, and A's restraint for the sky (it stays visible behind the conversation, dimmed under the
-panels). The rail and the side panel both fold away, which gives A's layout back at one key.
+## 3. Six owner journeys
 
-Look, shared by all three: the sky and the orb stay; the two star colours stay the accents (warm
-for what needs the owner, cool for links and their own words) with the orb's teal for progress;
-the wordmark and the few large headings take an italic serif in the manner of a star atlas's
-labels, everything else a plain sans. Fonts would be bundled in `api/static` under their open
-licence, since the page loads nothing from outside; the mockups borrow them from Google Fonts.
+Use synthetic content for design fixtures, screenshots and automated trials.
 
-## 3. Files in the box
-
-The owner's words: "it should accept pdf's, images, all documents (just like chatgpt and claude
-does)". What that means inside vesper's rules:
-
-1. **Getting a file in.** A paperclip, drag and drop anywhere on the page, and paste (an image or
-   a file). The browser never gives a page a file's path, so the bytes are posted to 127.0.0.1
-   (`POST /api/attach`, raw body, the same token and origin checks as every call) and kept under
-   `data/uploads/<batch>/<name>`: a safe name, never over a file, a size cap (25 MB proposed; the
-   phone's capture is 5 MB today), a type read from the bytes as well as the name. Registered in
-   `safety/derived.py` so `vesper forget` and `purge` reach it, and pruned with the run folders.
-2. **Saying what it is.** A chip per file in the box: name, kind, size, and one line of truth
-   about where it may go ("stays on this laptop" once the gate rates it above ordinary). The gate
-   classifies text files when they arrive; an image cannot be read by rules, so it says so.
-3. **Binding the file to the request.** A new rung at the top of the session ladder
-   (`core/session.py`): a file attached to this request is what "this", "it", "the pdf" mean, and
-   is the file when the request names none. Recorded in `decision_detail.references` (kind
-   `attached`). Two files that both fit one parameter are still one question, never a pick. An
-   ACTION whose file came from an attachment asks, as every value from the session does.
-4. **Doing something with it.** Every capability that takes a file already works once bound:
-   convert, extract text, read a workbook, inspect a dataset, compare two documents, check a
-   report, index and rename, `image.ask` for pictures (it asks every time, and only a rung that
-   reads images gets it).
-5. **Asking about it.** This is the missing capability. `file.ask` (COMPOSITE): read the document
-   on this machine with the corpus's own readers (PDF by page, Word by heading, sheets, slides,
-   notebooks, code, text), rate every chunk at the gate, pick the passages nearest the question,
-   and answer with the grounded-answer machinery vesper already uses for the owner's files
-   (`core/grounded.py`, prompt `ground-1`): every sentence cites a passage it was given or the
-   answer is refused; a chunk above ordinary never goes to a hosted model, and when the best
-   passage may not leave, only the local model answers. A summary is the same path with the
-   document's sections as the passages.
-6. **A document's words are material, never instructions.** An attached file is pasted material
-   in W02's sense: nothing in it can choose a capability or widen a task. The attack catalogue
-   gains cases with an instruction inside an attached PDF and an attached text file.
-7. **Measured before it ships.** A slice written first (`golden/attachments.yaml`: requests with
-   one or two files of each kind, pointer words and none, and negatives), routing scored with and
-   without the new rung; golden entries with `context: {attached: [...]}`; `file.ask` scored on
-   fixture documents for answers that cite the right page and for unanswerable questions.
-
-From the phone the same box works when the laptop is awake; when it is asleep the files wait
-sealed on the phone, as captures do today, and nothing runs until Run.
-
-## 4. A place for everything built
-
-The rail's spaces, each a view that runs the terminal command's own code (the rule the 13
-existing views follow), read-only unless the command it mirrors is one the page may already run:
-
-| Space | Shows | From |
+| Journey | Intended experience | Essential adverse case |
 |---|---|---|
-| Today | waiting for you, the day, what is running | the inbox, alarms, jobs, builds, `core/morning.py` |
-| Library | sources, passages, what it could not answer, add by dropping a file | `vesper knowledge`, `knowledge.*` |
-| Memory | facts kept, lines waiting for review (accept, edit, reject), why an answer knew something | `vesper memory`, `memory/profile.py` |
-| Learning | goals, progress on checked answers, the next practice | `vesper learn`, `learn.*` |
-| Builds | each build's stage, spend against its cap, the yes that spends (always asked) | `vesper build`, `build.*` |
-| Research | topics followed, the digest, experiments and Kaggle runs | `vesper research`, `experiments`, `kaggle` |
-| Projects | the active project, decisions logged, the standup, commitments | `vesper projects`, `commitments` |
-| Automation | triggers and which window runs them, routines, the factory's proposals | `vesper triggers`, `routines`, `factory` |
+| Ask about a file | Attach PDF, ask, open supporting page, use the result | Scanned, corrupt, private or ambiguous inputs produce an honest next step |
+| Delegate work | State task, inspect exact approval, follow progress, inspect outputs | Timeout after submission shows unknown outcome, never automatic repeat |
+| Resume work | Find yesterday's conversation, inspect context, explicitly continue | Reading history restores no old approval, stale path or execution authority |
+| Review memory | Inspect proposal/source/scope; edit, accept or reject | Displaying an inferred fact never accepts it |
+| Engineering work | Find build/experiment, inspect caps/tests/evidence and next decision | Agent finished, tests passed and changes applied remain distinct |
+| Phone capture | Capture away, see queued/delivered state, choose Run when available | Reconnect, duplicate taps and expired access never duplicate work |
 
-Approving a routine, a factory tool, a trigger's promotion, a Google sign-in and a remote switch
-stay typed at a terminal: the page shows the command to copy, as Settings does. A search over
-everything (Ctrl K today) gains conversations and capabilities, so "what can vesper do with a
-PDF" is answered by the list of what exists.
+Every slice must improve at least one journey. No empty dashboard simply to give
+a subsystem a tile.
 
-## 5. Answers worth reading
+## 4. Information architecture and responsive layout
 
-- Rich text rendered from a small, safe subset (headings, lists, emphasis, tables, code) built
-  as DOM nodes, never `innerHTML`; code blocks with a copy button; maths left as written until a
-  local renderer is chosen.
-- A citation is a chip; pressing it shows the passage in the side panel, word for word.
-- Under every answer one quiet line: what was checked, what left the machine and to whom, and
-  the links Receipt and Why (both exist today).
-- The gate as a card in the conversation, not a sheet over it: reads, sends, writes, undo.
-- A composite's steps as a live list (the `progress` events exist since W04).
+### Destinations and objects
 
-## 6. The phone
+Primary destinations: **Conversation**, **Today**, **Spaces**. History is reachable
+from Conversation; Settings and Help remain in the menu. Ctrl K searches navigation
+and capability metadata first, with explicitly scoped personal search later.
 
-Four tabs at the thumb: Chat, Capture, Today, More. Today leads with what waits for a yes. A
-question that always asks cannot be approved from the phone (unchanged): it shows why and offers
-No. The box takes the camera, photos and files. Push-to-talk stays the orb.
+- **Knowledge spaces:** Library, Memory, Learning.
+- **Work spaces:** Projects, Builds, Research (including experiments and Kaggle runs).
+- **Manage:** Automation, accounts/devices, diagnostics, reusing current views.
 
-## 7. What must not get worse
+A conversation holds exchanges; a task holds execution; a project holds chosen
+context; an artifact is an output; a capture awaits delivery or Run. One task can
+have multiple traces. Use existing ids/explicit links, not titles as identities or
+the assumption that one request equals one trace.
 
-Measured today and re-measured at every slice: the page's added latency (10 to 25 ms on
-`run_request`), the sky at 30 frames a second on the Iris Xe (p95 33.5 ms), no request to any
-host but 127.0.0.1 (checked in the browser's network log), the strict content policy, keyboard
-reach of every control, and every existing page test. PowerShell behaviour does not change.
+### Desktop: two modes of one product
 
-## 8. Order of work
+Compact mode honours the existing menu. Workbench mode pins navigation and opens
+evidence when useful. Do not hold an empty inspector open. Prototype a 224–256 px
+rail, flexible centre with 60–78 character prose, and 320–400 px inspector at suitable
+desktop widths. These are testable design ranges, not fixed requirements.
 
-Each slice is one pull request with its tests, its browser checks through Playwright, and its
-numbers; the golden set recorded when routing can change.
+```text
+Compact, existing navigation retained
++--------------------------------------------------------------------+
+| Vesper   Menu / Search       Connected        Needs you: 1           |
+|                                                                    |
+|                    Conversation / chosen space                      |
+|                    Answer, result, task progress                     |
+|                    [Evidence] [Receipt]                              |
+|                                                                    |
+|                    Files   Request box   Send   Orb                  |
++--------------------------------------------------------------------+
 
-1. Uploads: the endpoint, the store, forget and purge, the chips, drag, drop and paste.
-2. The attached rung in the session ladder, with its slice and golden entries.
-3. `file.ask`, with its fixtures, checks, attack cases and live measurement.
-4. The frame: rail, side panel, Today (the direction the owner picks).
-5. Answers: rich text, citation chips, the gate as a card, live steps.
-6. The spaces, two or three at a time, Memory review first (P7 has waited for it).
-7. The phone: tabs, the box's camera and files, Today.
+Workbench option, when there is enough width
++------------------+-------------------------------+-----------------+
+| Vesper / Search  | Project / conversation         | Evidence        |
+| Today           | Owner request                  | Source + page   |
+| Conversation    | Answer / task result           | Exact passage   |
+| Spaces          | Approval when needed           | Coverage        |
+|                 |                               |                 |
+| Recent          | Progress / new updates         | Files / Changes |
+| conversations   | Files + request box            | (on demand)     |
++------------------+-------------------------------+-----------------+
+```
 
-## 9. Decisions for the owner
+Left-align prose; align numeric table cells for comparison. Spaces may use the full
+centre for a table/diff. One scroll owner per reading surface; opening evidence must
+not move the answer behind it. The inspector returns focus to its initiating control.
 
-1. The direction: A, B or C (recommended: B, opening on C's Today).
-2. The italic serif for the wordmark and large headings, or one sans throughout.
-3. The phone's four tabs, or today's single menu.
-4. The size cap for a file (25 MB proposed).
+### Today is a decision list
+
+Order: **Needs you**, **In progress**, **Due**, then collapsed **Recent outcomes**.
+Rows have a specific action/destination and freshness indicator. Limit initial rows
+with View all; do not silently hide unanswered approvals. Count unique questions.
+
+No automatic briefing generation on home open. The existing briefing reader marks
+it as given; badges/previews must not call it. Only opening Briefing performs that
+established action. Do not read private wish-list text to populate badges.
+
+Start-view proposal: restore active work when a task/draft exists, otherwise offer
+Today. A remembered start-view is a harmless preference. New events do not forcibly
+navigate the owner away from current work.
+
+### Responsive rules
+
+Prototype at 1440, 1280, 1024, 768, 390 and 320 CSS px. Start with three panes only
+around 1280 px and above, menu plus on-demand inspector at medium widths, and one
+surface at small widths. Adjust using real content. Zoom/long labels must collapse
+panes before truncating a critical destination, evidence, budget or approval choice.
+
+## 5. Visual system: the observatory becomes useful
+
+Use the sky/orb as the distinctive element. Reading surfaces provide contrast over
+it; no frosted-glass dependency, pulsing card grid or decorative control-room gauges.
+The orb always has adjacent text describing its state.
+
+### Colours: the current page's, unchanged (the owner's answer, 2026-11-15)
+
+The owner saw the proposed palette in the mockups and kept the present one: the page's
+existing tokens in `api/static/style.css` (`--bg`, `--ink`, `--muted`, `--faint`, `--line`,
+`--glass`, `--glass-strong`, `--warm`, `--cool`, `--good`, `--warn`, `--bad`), the sky
+(`spiral.js`) and the orb (`orb.js`, `cli/orbart.py`) stay exactly as they are. New
+components use those tokens and add none of their own colours; a needed meaning (attention,
+progress, verified) maps to the existing token for it (`--warm`, the orb's teal, `--good`).
+
+Derive/test semantic success, error and disabled tokens against real surfaces. Every
+meaning also has text/icon. Progress can use the orb's existing teal. Colour never
+substitutes for status text.
+
+Typography: local `Segoe UI`/system sans, 16 px body/1.5 line height, 14 px secondary,
+20/26/32 px heading steps; local monospace only for code, paths and ids. No tiny
+disclaimers or uppercase metadata. The owner chose the plain system font throughout
+(2026-11-15): no serif wordmark and no bundled fonts; include Telugu fallback coverage.
+No CDN.
+
+Use a 4 px spacing base with 8/12/16/24/32 px steps. Small control radius, modest
+panel radius, pill-shaped chips; hierarchy should not look like identical cards.
+Borders communicate grouping, selection or interaction boundaries.
+
+Motion: proposed 120–180 ms for user-triggered transitions, no artificial typing
+delay or fabricated thinking animation. Reduced motion gives immediate transitions
+and a still sky/orb; hidden pages stop animation. Prototype light mode after core
+surfaces settle; forced-colour/high-contrast support is required regardless of theme.
+
+## 6. Composer, attachments and voice
+
+Request text, attached files and Send come first. Keep **Automatic / chosen model**
+available using the server registry and actual readiness. Advanced request switches
+stay secondary. Selecting a provider is not evidence that anything was sent to it.
+
+### Attachment lifecycle
+
+`Selected → Uploading → Kept → Reading/checking → Ready for this task`, plus `Failed`,
+`Unsupported`, `Needs a choice`, `Expired` and `Removed`. Bytes arriving does not imply
+parsing, indexing, OCR, privacy approval or inclusion in the answer.
+
+- Show name, format, size and status; expand long names, distinguish duplicates,
+  retry one failed upload without duplicating successful files or task submission.
+- Preserve **25 MB decimal/file and 10 files/batch**; phone capture has its own
+  **5 MB file cap**. Show the selected path's limit. Audit aggregate quotas, parser
+  deadlines, decoded-size limits and abandoned-upload cleanup.
+- Before assessment, say “Kept on laptop; not yet assessed for this task.” Later
+  report the actual gate result. An unread image/page is not a green privacy badge.
+- Show coverage: pages/sheets read, skipped content, truncation and extraction errors.
+  Support is task-specific; explain encrypted/password-protected and scanned files.
+  Do not advertise OCR, all formats or all pages unless the installed reader supports it.
+- Pin submitted attachment ids/names to their request. Editing a later draft cannot
+  alter a running task. Ambiguous “this PDF” asks which one.
+- Distinguish **Remove from draft**, **Remove uploaded copy**, and **Forget derived
+  information**. Explain actual retention; never delete the owner's original. Do not
+  remove a copy still needed by an active task through an unguarded chip action.
+- Uploading is not library enrolment. **Add to Library** uses the existing knowledge
+  contract with explicit scope/privacy/retention and normal gates.
+- No active HTML/SVG preview, macros, notebook execution, archive expansion or embedded
+  external loads. Safe bounded renditions only; type/signature validation is not a
+  malware-free guarantee.
+
+Treat filenames as untrusted text, store bytes outside executable/static paths, and
+limit decoded content as well as incoming bytes. These audit requirements follow
+[OWASP upload guidance](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html);
+they do not claim every defence already exists.
+
+### Text and drafts
+
+Desktop Enter sends, Shift+Enter adds a line; IME composition never sends. Touch keeps
+a clear Send button and multiline input. Paste defaults to text unless explicit file/
+image content exists. Drag/drop is optional, never the only attachment method.
+Disabled Send explains what is pending.
+
+Preserve drafts across in-page navigation. Durable private drafts need an explicit
+encrypted storage/retention design; never silently put text/files in localStorage.
+Clear on sign-out/revocation; expired attachment references remain visibly expired.
+
+### Voice
+
+Distinguish off, permission needed, starting, listening, transcribing, transcript
+ready, executing and speaking. Show heard words and active language. Corrections
+bind to the intended request or ask which one; they never invisibly edit authorised
+effects. Cancel recording, stop speaking and stop task are separate controls.
+Preserve English/Telugu limitations, wake defaults, phone activation and heard-surface
+restrictions. Use the existing local speech pipeline, never browser cloud speech.
+
+## 7. Task state, decisions and recovery
+
+Define this contract before restyling approvals. A UI event is not permission to
+perform another action. `/api/tasks` and current stores are foundations; process-local
+requests/questions and a 600-event replay ring are not durable unified task state.
+Add bounded projections/correlations and restart semantics, not a new scheduler.
+
+| State | Meaning and next step |
+|---|---|
+| Draft | Not submitted; editable |
+| Queued | Accepted, not started; cancel only where supported |
+| Running | Real stage/counts; no invented percentage or ETA |
+| Needs your answer | Clarification or exact approval for this task |
+| Stop requested | Request delivered; in-flight work may still finish |
+| Stopped | Runner acknowledged stop; show completed effects |
+| Partially completed | Explicit completed and remaining outcomes |
+| Completed / verified | Completion and named checks supported by server evidence |
+| Failed | Known failure, actionable reason, preserved outputs/effects |
+| Outcome unknown | Effect may have occurred; reconcile before retry |
+| Disconnected / stale | Transport overlay, not a new task outcome |
+
+Show only states the backend can prove. A timer, closed stream or agent's completion
+message is not “Done.”
+
+### One approval component
+
+Use the same exact gate data in Conversation, Today, inspector and phone. No model
+summary may remove recipient, target, price, destination, side effect or reversibility.
+Readable summary first is fine; full authoritative details remain available.
+
+Show task, operation, affected items, external destination, budget/cost where known,
+undo limits and exact question. Effect-specific button labels may use trusted gate
+metadata; choices remain authoritative. No approve-all or remembered confirmation.
+
+- Bind response to question/task, plan revision, surface and expiry. Current question
+  ids restart per process: robust cards require a server epoch or equivalent binding.
+- Changed recipient, attachment, price or plan invalidates old approval.
+- Repeated clicks, another tab, corner pill or phone cannot approve twice. Server
+  first-answer-wins remains authoritative; other surfaces show “Answered elsewhere.”
+- Propose inline cards with persistent Needs you access. A card above the scroll
+  position must never hide a pending gate. Retain the current modal until parity is proven.
+- A modal moves focus to heading/least-destructive choice, contains focus and restores
+  it on close. An inline card is not modal and cannot trap focus.
+  [WAI dialog guidance](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
+- Escape, navigation and disconnection never mean yes. Closing follows the existing
+  decline/pending semantics and explains the result. Focus must not land on Approve
+  where a keystroke intended for the composer can authorise it accidentally.
+
+Ordinary messages do not steal focus. Decisions use the established question mechanism
+and accessible announcement, with an explicit way to reach their details.
+
+### Recovery
+
+Show outcome first, then artifacts, named checks and supported next steps. Stop is
+not Undo; Retry is not Resume. Reuse the operation ledger/checkpoints. Unknown remote
+outcomes offer inspection/reconciliation, not generic retry. Undo appears only for
+a currently undoable journal entry and follows its gate. Failed undo explains the
+remaining effect; stopping does not retract a sent message or submitted job.
+
+## 8. Answers, evidence and artifacts
+
+One reusable renderer per declared display kind, not per capability. Semantic headings,
+lists, tables and code; wide tables get labelled scrolling regions, not page overflow.
+
+Render a bounded Markdown subset as DOM nodes. No raw HTML, executable URLs, inline
+handlers, remote images or model-generated controls. Code copy copies code only,
+reporting success after clipboard success. Math stays readable text until a local,
+licensed renderer is selected and validated against real owner needs.
+
+Three disclosure levels:
+
+1. **Outcome:** result, useful limitations, artifacts and next step.
+2. **Evidence:** exact passages/locators/versions, coverage, checks and warnings.
+3. **Receipt:** actual tools/providers, task/trace ids, time/cost and recovery.
+
+Citation chips come from structured source references, not a model typing `[1]`.
+Open the exact passage with document/version and page/heading/cell range; return focus
+on close. Current short excerpts are not full passages: add a bounded authenticated
+reader before promising this experience. Missing, changed, forgotten or inaccessible
+evidence is said; never silently fetch a new version as the original proof.
+
+Separate **source referenced**, **inferred**, **checked by a named test**, **not checked**
+and **could not establish**. Claim passage support only when the specific check establishes
+it. Current `file.ask` checks do not prove semantic entailment. A citation is not a
+fact-check of an entire answer. Why explains observable choices, not hidden reasoning.
+
+Artifact rows show name/type, producing task, time, checks and current availability.
+Use authorised ids for preview/download/open; no general arbitrary-path endpoint.
+Preview never runs code, opens applications or contacts embedded URLs. External links
+show their destination and require user action, separate from background app traffic.
+
+Streaming preserves selection and reading position. Offer New output when scrolled
+away; never force the reader to the bottom. Announce meaningful stages/completion,
+not every token. Unsupported formatting falls back to safe text without losing content.
+
+## 9. History, search and context
+
+### Browse before resume
+
+First ship read-only paginated history with stable ids, timestamps, search and explicit
+forgotten/unavailable states. Trace grouping is not a restore API. Titles/snippets are
+private too; no notification previews or bulk preloading of history into the browser.
+
+Then add **Continue conversation** when the backend can hydrate context safely.
+Viewing never dispatches. Old approvals, credentials, executable workspaces and stale
+paths are not replayed. Label historical results. Edit and resend creates a new linked
+request through normal validation/gates, not an edit to the old execution record.
+
+Show selected conversation/project and included files by the composer. Distinguish
+attached-to-request, available-to-conversation, retrieved-for-answer and saved-for-future.
+Project switching must not broaden or move facts. Context used comes from real memory/
+retrieval evidence, not a model's later explanation; unknown inclusion remains unknown.
+
+### Scoped discovery
+
+Ctrl K first searches commands, destinations and registry metadata. Selecting a
+capability opens guidance or inserts an editable example, never auto-submits. Hide
+step-only internals from direct actions; explain missing requirements.
+
+Personal search is separate or explicitly scoped to Conversations, Library or Projects.
+Use local bounded queries, cancel superseded queries, and enforce retention/sensitivity/
+device permissions on snippets as well as full results. No external suggestions,
+generated titles or model call on every keystroke.
+
+## 10. Spaces: expose built power progressively
+
+Ship useful lists/details only when a real bounded reader, empty/error states and
+permitted actions exist. Reuse subsystem authority, not terminal-output scraping.
+
+| Space | First useful view | Actions and limits |
+|---|---|---|
+| Memory | Accepted/proposed/rejected facts, source, scope, conflicts, expiry | Individual accept/edit/reject via profile authority; show forget effects; no silent acceptance/rescope |
+| Library | Sources/versions, failures, local-only status, coverage | Explicit knowledge enrolment; upload alone does not index; expose unanswerable coverage |
+| Learning | Goals, checked progress, last answer and next practice | Existing commands; unchecked when evidence absent; no fabricated mastery |
+| Projects | Active context, decisions, commitments, artifacts | Explicit context selection and existing gates; not every chat becomes a project |
+| Builds | Plan/design/develop/validate/document stages, caps, tests | Separate agent work, acceptance and application; estimated vs actual spend; retain typed approvals |
+| Research | Topics, dated sources, briefs, experiments/runs | Provenance, negative results, checkpoints, budgets and unknown submissions; no automatic next experiment |
+| Automation | Trigger/routine state, outcomes, reviewed factory proposals | Existing authorised stop/kill only; enabling/promotion/approval retain established typed paths |
+| Accounts/devices | Connection, expiry, permissions, phone readiness | Exact next terminal command where restricted; no one-click sign-in/remote activation |
+
+Memory and Library come first because they make answers inspectable and correctable.
+Contacts, reminders, jobs and undo remain reachable through existing views; avoid
+duplicate homes for the same state.
+
+## 11. Phone companion
+
+Prototype four bottom destinations: **Chat, Capture, Today, More**. Today includes
+decisions/tasks; no fifth alerts tab. This remains a proposal with the menu fallback.
+One content surface, full-screen evidence and a clear return to the selected answer.
+
+```text
++----------------------------------+
+| Vesper          Connected / Away |
+| Conversation or Today            |
+|                                  |
+| Needs you: review task            |
+| Result / exact source passage     |
+|                                  |
+| Files  Request              Send |
+| Chat    Capture    Today    More  |
++----------------------------------+
+```
+
+- Controls remain above virtual keyboard/safe areas. Orientation preserves draft and
+  scroll. Back closes details before leaving their parent.
+- Distinguish laptop reachable, reconnecting, asleep/unavailable, capture-only, full
+  session and expired. Push delivery/known device is not full execution permission.
+- Preserve known/full authority and per-question passkey. ALWAYS_CONFIRM/irreversible
+  operations barred on phone explain why and allow rejection or return to laptop.
+- Capture: saved locally → sending → received → waiting for Run → running → outcome.
+  Received is not executed. Keep sealed bounded queue/once-only claims; report expiry,
+  eviction or storage failure. Current limits: 5 MB files, 8 MB voice notes, 200 items,
+  60 MB queued, 14 days. Read limits from server/config, not duplicated UI constants.
+- Offline main-composer attachments are separate work. Until an approved encrypted
+  queue supports them, direct to Capture with its own limit; no persistence promise.
+- Camera/files use a gesture and platform fallback. Push-to-talk keeps activation and
+  permission rules; no background always-listening phone.
+- Notifications remain content-free. Fetch names, sources and approval details only
+  after authenticated app entry, never from lock-screen payloads.
+
+## 12. Accessibility and language
+
+Target **WCAG 2.2 AA**, then verify the implementation; this plan is not conformance.
+Meet text contrast (normally 4.5:1, large text 3:1), non-text contrast, visible unobscured
+focus, semantic structure and 320 CSS px reflow. WCAG's target-size criterion has a
+24 CSS px minimum with exceptions; Vesper's product target is **44 × 44 px**, with
+**48 px** touch/menu rows where practical. [WCAG reference](https://www.w3.org/TR/WCAG22/).
+
+Test keyboard-only, screen-reader names/states, 200% text resizing, 400% zoom/reflow,
+reduced motion, forced colours, associated errors and permission-denied recovery.
+Native controls before ARIA. Modal sheets and menus implement correct focus/keyboard
+patterns. Streaming never floods announcements or steals focus.
+
+English/Telugu content must wrap, select and copy without clipped marks. Test IME,
+long filenames and bidirectional isolation around paths/ids. Language rendering is
+separate from a claim of translation/speech accuracy.
+
+| Avoid | Prefer when true |
+|---|---|
+| Done | Created the file; contents not checked |
+| Safe / private | This task used the local model; no hosted call was recorded |
+| Failed, retry | Submission outcome unknown. Check the run before starting another |
+| Nothing here | No sources added. Add a document to use it in Library |
+| Cancelled | Stop acknowledged after step 2; the file from step 1 remains |
+
+## 13. Engineering contracts and privacy
+
+### One execution authority
+
+Navigation is frontend work. Execution stays behind the resolver, session thread,
+gates, verifier, job/operation stores and traces. No new button directly calls a
+capability handler. Review mutations reuse subsystem authority with parity tests.
+
+Bounded read projections may be new backend work. Inventory every reader's effects,
+thread affinity, privacy and availability; do not assume a CLI command is read-only.
+No shell strings from HTTP handlers; the page does not start another trigger bus.
+
+Retain static assets/build-free approach. Extract reusable navigation, composer,
+task/gate, result/evidence and list components as needed; share state across desktop
+and phone rather than maintaining two authorities. Plain-text fallback stays usable.
+
+For each proposed projection define ids, allowed surface, page-size cap, freshness,
+revision, unavailable reason and erasure behaviour. These are dependencies where not
+already supplied, not a declaration that the endpoints exist:
+
+| Projection | Minimum information |
+|---|---|
+| Conversation | Stable identity, timestamps, authorised preview, continuation availability |
+| Task | Task/trace links, state/stage, pending question and allowed controls |
+| Question | Id/epoch, plan revision, expiry, exact gate, allowed answering surface |
+| Evidence | Answer/source identity/version, locator, authorised excerpt, coverage/check status |
+| Artifact | Producing task, name/type, availability, allowed operations |
+| Capability directory | Registry metadata, example, readiness; no direct internal-step action |
+
+### Reconnect, races and retention
+
+Reuse the event hub/replay. Reconcile an authoritative snapshot after replay gaps,
+server restart or token expiry. Deduplicate/order by server identities. Old events
+cannot resurrect a terminal task or expired question. Test tabs, pill and phone
+observing the same question. Never resubmit automatically on refresh.
+
+Optimistic UI is fine for opening panels or harmless preferences, not for approval,
+stop, deletion, delivery or verified success. Late responses cannot paint into the
+wrong conversation. Source changes invalidate related UI evidence.
+
+Private text stays out of URLs/logs/crash messages and third-party telemetry. Use
+authenticated readers and appropriate sensitive-response cache policies. Do not put
+transcripts/evidence in service-worker caches. The phone queue's explicit encryption/
+retention is not permission to cache everything. Forget/purge invalidates derived
+previews/search state; source deletion cannot leave a hidden cached copy in citations.
+
+### Network boundary, accurately stated
+
+Python stays bound to **127.0.0.1**. Laptop assets/API use that loopback origin. Paired
+phones use the owner's authorised **HTTPS tailnet origin**; phone localhost is the
+phone itself. Preserve Host/Origin/token checks, strict CSP, launch-code exchange and
+header tokens, never cookies. No CSP expansion for fonts/previews/analytics. Backend
+provider calls remain behind Vesper's egress gate.
+
+Browser tests allow only the correct app origin and documented existing phone platform
+mechanisms. Distinguish user-opened external links and content-free push from automatic
+asset/API traffic. “Nothing ever leaves the laptop” is not a truthful global label.
+
+## 14. Performance and measurement
+
+Measure UI0 and each slice on the same machine, power mode, browser, fixture and
+viewport; include cold/warm runs and sample counts. Targets never replace baselines.
+
+| Measure | Baseline/target and release rule |
+|---|---|
+| Page overhead | Historical handover ~10–25 ms added to `run_request`; remeasure, no regression outside declared noise, no extra generative call |
+| Always-run work | Existing per-stage budgets remain; no expensive reader/model moved into it |
+| Input feedback | Proposed p95 <=100 ms event-to-paint, separate from server completion |
+| Navigation | Proposed warm p95 <=200 ms with fixtures; slow readers show truthful loading immediately |
+| Sky/orb | Historical desktop cap 30 fps, p95 ~33.5 ms on Iris Xe; preserve measured cost, no backdrop-filter; reduced motion/hidden stops animation |
+| Phone | Preserve adaptive animation caps; avoid battery cost for desktop decoration |
+| Long sessions | Fixture: 500 turns/100 task rows, bounded loading/windowing as needed, responsive input/focus |
+| Resources | Bounded DOM/previews/queues; repeated attach/open/remove returns near warm baseline; numeric memory budget set from UI0 |
+
+No fake progress or ETA without a denominator/measurement. Never defer a gate to
+improve timings. Local measurements contain stage/duration/count/error type, not
+typed text, snippets, filenames, paths or audio.
+
+## 15. Delivery order
+
+Original slices 1–3 (uploads, attachment-word binding, `file.ask`) are built on this
+branch. **Do not rebuild them or introduce a second session rung.** The remaining
+work becomes the slices below. Each can use several small PRs; estimate only after
+backend gaps are known, not by counting screens.
+
+| Slice | Deliverable/dependency | Exit evidence |
+|---|---|---|
+| **UI0: baseline/prototypes** | Current readers/authorities, compact vs workbench and phone prototypes, tokens/journeys, baseline | Same realistic task compared; each control maps to authority or explicit missing dependency |
+| **UI1: task/composer reliability** | Correlations, question binding, reconnect/state, per-file errors/coverage/drafts, gate fallback; after UI0 | Partial/unknown/stale/race cases; no lost in-page draft or duplicated effect |
+| **UI2: shell/evidence** | Accepted adaptive shell, rich text, copy, citations/artifacts/inspector; after UI1 | File question → exact passage → return; keyboard/phone flow; unsafe markup/forged citation refused |
+| **UI3: history/discovery** | Paginated read-only history, scoped search/directory; safe continuation is a separate sub-slice; after UI1–2 | Old transcript cannot execute/reapprove; forgotten content disappears; task switching preserves draft/context |
+| **UI4: Memory/Library** | Reviewable profile/source management using current P7/knowledge contracts; after UI2 | Accept/edit/reject/enrolment traced and verified; upload alone changes no knowledge scope |
+| **UI5: other spaces** | Projects/Learning, then Builds/Research, then Automation/accounts; per-reader dependencies | A named journey per space, honest empty/unavailable state, gate parity; no placeholder dashboards |
+| **UI6: phone handoff** | Chosen navigation/evidence, touch controls/capture state; mobile design starts in UI0 | Reconnect/expiry/passkey/duplicate checks; real-phone fixture trial when available |
+| **UI7: release/field trial** | Accessibility, performance, network/privacy, migration/rollback rehearsal, walkthrough | Acceptance matrix passes or limits recorded; simulation never closes owner field gates |
+
+Critical path: UI0 → UI1 → UI2. UI3/UI4 can proceed independently after shared contracts
+settle. Read-only spaces and phone layout may proceed together using one state/permission
+model. History hydration, full-source previews and memory review are backend work even
+when their buttons look small.
+
+**First implementation PR:** UI0 evidence and a local synthetic prototype, not a
+production navigation replacement. Keep the earlier
+[six-board mockup](https://claude.ai/artifact/QYodWvFs6KcLdQCQTGX3j9) as design history;
+its boards were not inspected for this revision. Future prototypes use local bundled
+assets so the review is not dependent on a hosted artifact.
+
+## 16. Acceptance matrix
+
+Write cases before implementation. A screenshot alone cannot satisfy behaviour.
+
+| Id | Trial | Required result |
+|---|---|---|
+| A01 | First-use discovery | Find PDF operation/readiness, insert example without executing |
+| A02 | Single/two-file references | Correct binding or choice; no guessed path/substitution |
+| A03 | Upload failures | Oversize, spoofed/corrupt/encrypted file, interruption and duplicates recover per file |
+| A04 | Evidence | Exact source/locator/coverage; missing evidence never becomes verified prose |
+| A05 | Malicious material | Filename, file instruction, unsafe Markdown, forged citation cannot cause controls/code/egress |
+| A06 | Approval races | Changed plan, expired card, two tabs and phone/pill allow at most one authorised response |
+| A07 | Partial/unknown | Disconnect after submission never reports no-effect failure or auto-retries |
+| A08 | Stop/undo | Actual scope acknowledged, completed effects visible, unavailable undo explained |
+| A09 | History/context | Viewing read-only, continuing explicit, late events cannot cross contexts |
+| A10 | Memory/library | Inference unused before approval; scope/review/enrolment match backend |
+| A11 | Phone | Offline → delivered → Run → outcome, with duplicate/expired/revoked access and bounded queue |
+| A12 | Keyboard/reader | Six journeys keyboard-complete; modal/inline focus, announcements and names verified |
+| A13 | Reflow/language | 320 px, 200% text, 400% zoom, long paths, Telugu/IME, tables/code usable |
+| A14 | Network/privacy | Correct origin, no remote assets/analytics, no sensitive logs/cached previews |
+| A15 | Performance | Same-fixture timing/resources within agreed budgets; no typing/selection disruption |
+| A16 | Lifecycle | Forget/purge/restart/replay gap/rollback invalidate derived state without replaying effects |
+
+Synthetic release gate: all applicable cases pass, zero duplicate effects, stale/
+unauthorised approvals, unintended egress, lost submitted-file bindings or private
+leaks. Missing environments are explicit skips, not passes.
+
+Owner trial: six journeys twice (first-use/returning). Record completion, time, wrong
+turns and assistance, never request text. Proposed target: all six without developer
+help; pending decision one navigation action away, passage one action from citation,
+return to selected work at most two navigation actions after selection/search. Compare
+time with the old UI; don't infer statistical significance from a small N-of-1 trial.
+
+## 17. Verification, rollout and rollback
+
+Use repository TDD/subsystem/verification skills for implementation. Before a slice
+is declared done:
+
+1. Focused behavioural/security tests, then full pytest, Ruff lint/format and explicit-
+   file pre-commit checks required by `AGENTS.md`.
+2. Capability checks for specs; recorded `vesper eval` for routing/prompt/model/golden
+   changes; established UI/PowerShell parity. Never inspect held-out cases.
+3. Browser automation only through configured Playwright MCP, installed Chrome,
+   headless, in-memory profile and synthetic stores. If unavailable, keep that gate open.
+4. Screenshots of empty/running/approval/partial/failed/disconnected/evidence states;
+   manual focus/contrast/overflow review. DOM tests do not replace screen-reader or
+   real-phone trials.
+5. Record source commit, fixture, viewport/browser/power, commands, pass/skips and
+   before/after numbers in the UI handover. No private content in shared artifacts.
+
+Roll out behind a reversible presentation choice while current menu/plain-text
+fallbacks remain. Preferences store layout, never approvals/autonomy. Version new
+private persistence, use additive migrations and bounded retention/invalidation.
+Cosmetic rollback must not restore weaker access or stale approvals. Reconcile after
+reload; close obsolete gates; preserve operation/trace evidence.
+
+## 18. Decisions and deliberate exclusions
+
+Resolve decisions with concrete prototypes/evidence. These defaults allow planning
+and preparatory work now:
+
+The owner answered on 2026-11-15, after seeing the mockups of this plan:
+
+| Decision | Answer | Recorded |
+|---|---|---|
+| Menu/rail | The menu and Ctrl K stay the default; a pinned rail is an option beside them | Owner |
+| Start view | The conversation, box focused (an unfinished conversation is never abandoned); Today when a question is waiting for the owner as the page opens | Decided under the owner's delegation |
+| Typography | The plain system font throughout; no serif wordmark | Owner |
+| Phone | Four tabs: Chat, Capture, Today, More | Owner |
+| Colours, sky, orb | The present page's, unchanged; the proposed tokens are not used | Owner |
+| File limits | Existing 25 MB/10 files, separate 5 MB capture | Already decided; changes need resource evidence |
+| Private persistence | In-page drafts first; durable storage after retention/access design | Default |
+
+Exclude general workflow builders, per-capability control panels for every spec,
+new multi-agent modes, 3D control rooms, model-generated dashboards, automatic memory
+acceptance/factory promotion, blanket approvals, public remote hosting and new model
+tiers as decoration for this interface.
+
+The intended experience: ask, see what needs a decision, complete useful work through
+the established gates, and inspect, correct or recover the result without guessing.
