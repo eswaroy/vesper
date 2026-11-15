@@ -297,3 +297,87 @@ def test_the_levels_use_the_pages_own_colours():
     block = css[css.index("/* An answer's three levels") : css.index(".passage .sub")]
     assert not re.findall(r"#[0-9a-fA-F]{3,8}\b", block)  # tokens only, no new colour
     assert not re.findall(r"font:[^;]*\binherit\b\s*;", block.replace("font: inherit;", ""))
+
+
+# ------------------------------------------------------------------ History (UI3), read-only
+def _history_store(rows):
+    import sqlite3
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute(
+        "CREATE TABLE traces_live (id TEXT, ts REAL, raw_text TEXT, outcome TEXT, "
+        "sensitivity TEXT, entry_point TEXT, executed TEXT, matched_capability TEXT, "
+        "route TEXT, parent_id TEXT)"
+    )
+    conn.executemany("INSERT INTO traces_live VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
+    return conn
+
+
+def _row(n, words, *, entry="ui", sensitivity="NORMAL", executed=None, parent=None):
+    return (f"{n:032x}", 1000.0 + n, words, "executed", sensitivity, entry, executed,
+            None, "tool", parent)  # fmt: skip
+
+
+def test_history_pages_the_owners_requests_newest_first_without_repeats():
+    from vesper.api import history
+
+    rows = [_row(n, f"request {n}") for n in range(1, 66)]
+    rows += [
+        _row(100, "a step", parent=f"{1:032x}"),  # a child row is never a request of its own
+        _row(101, "nightly", entry="schedule"),  # a trigger's or a schedule's: not the owner's
+        _row(102, "reminder said", executed="maintenance.reminder_alert"),
+    ]
+    conn = _history_store(rows)
+    seen, before = [], ""
+    while True:
+        found = history.page(conn, before=before)
+        seen += [item["words"] for item in found["items"]]
+        before = found["next"]
+        if not before:
+            break
+    assert seen == [f"request {n}" for n in range(65, 0, -1)]  # every one once, newest first
+    assert len(history.page(conn)["items"]) == history.PAGE
+
+
+def test_history_search_is_literal_and_never_tells_a_private_request_on_the_phone():
+    import pytest
+
+    from vesper.api import history
+
+    conn = _history_store([
+        _row(1, "convert 100% of report.pdf"),
+        _row(2, "my blood test results are in", sensitivity="HIGH"),
+        _row(3, "what is a_b"),
+        _row(4, "what is ab"),
+    ])  # fmt: skip
+    assert [i["words"] for i in history.page(conn, words="100%")["items"]] == [
+        "convert 100% of report.pdf"
+    ]
+    assert [i["words"] for i in history.page(conn, words="a_b")["items"]] == ["what is a_b"]
+    laptop = history.page(conn, words="blood")["items"]
+    assert laptop and laptop[0]["words"] == "my blood test results are in"
+    assert history.page(conn, words="blood", phone=True)["items"] == []  # a match would tell
+    listed = {i["trace"]: i for i in history.page(conn, phone=True)["items"]}
+    private = listed[f"{2:032x}"]
+    assert private["words"] == "a private request" and private["private"] is True
+    with pytest.raises(ValueError):
+        history.page(conn, words="x" * (history.MAX_WORDS + 1))
+    with pytest.raises(ValueError):
+        history.page(conn, before="'; DROP TABLE traces_live; --")
+
+
+def test_history_is_read_only_and_offers_only_the_box():
+    script = _static("history.js")
+    reads = set(re.findall(r"`(/api/[a-z]+)", script))
+    assert reads == {"/api/history", "/api/receipt", "/api/why"}, reads
+    assert "call(" not in script and "/api/request" not in script  # nothing is sent from here
+    reuse = _between(script, "function reuseWords(words)", "\n}")
+    assert '$("words").value = words;' in reuse and "submit" not in reuse
+    assert "item.private ? null : button(" in script  # private words are never put back
+    assert 'history: { title: "History", open: () => showHistory() }' in _static("views.js")
+    page = _static("index.html")
+    assert (
+        page.index("/static/views.js")
+        < page.index("/static/history.js")
+        < page.index("/static/menu.js")
+    )

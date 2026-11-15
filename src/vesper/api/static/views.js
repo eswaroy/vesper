@@ -5,6 +5,7 @@
 
 const VIEWS = {
   today: { title: "Today", open: () => showToday() }, // today.js, 2026-11-15: loaded after this file
+  history: { title: "History", open: () => showHistory() }, // history.js, 2026-11-15
   undo: { title: "Undo", open: showUndo },
   now: { title: "Now", open: () => showNow() }, // phoneviews.js, W13: loaded after this file
   inbox: { title: "Inbox", open: () => showInbox() },

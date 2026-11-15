@@ -53,6 +53,8 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
     GET  /api/why?trace=ID  :why          GET  /api/briefing   :briefing
     GET  /api/receipt?trace=ID  :receipt (vesper trace ID --receipt: the way back, read from
                             the undo journal)
+    GET  /api/evidence?trace=ID&n=N  one passage an answer cited, read again (or said changed)
+    GET  /api/history?before=&q=  the owner's past requests, a page at a time, read-only
     GET  /api/models        :models       GET  /api/gaps       :gaps (only when opened)
     GET  /api/undo          :undo list    POST /api/undo       {number | trace}: asked first
     POST /api/rate          {trace, verdict}: :good / :bad, for that request
@@ -743,6 +745,10 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(*views.why(parse_qs(address.query).get("trace", [""])[0]))
             elif path == "/api/receipt":
                 self._json(*views.receipt(parse_qs(address.query).get("trace", [""])[0]))
+            elif path == "/api/history":  # past requests, read-only (api/history.py)
+                query = parse_qs(address.query)
+                self._json(*views.history(query.get("before", [""])[0],
+                                          query.get("q", [""])[0], phone=self.phone))  # fmt: skip
             elif path == "/api/evidence":  # one cited passage, read again (views.evidence)
                 query = parse_qs(address.query)
                 self._json(*views.evidence(query.get("trace", [""])[0], query.get("n", [""])[0]))

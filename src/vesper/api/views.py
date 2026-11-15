@@ -114,6 +114,24 @@ class Views:
             conn.close()
         return 200, {"text": text, "found": code == 0}
 
+    def history(
+        self, before: str, words: str, *, phone: bool = False
+    ) -> tuple[int, dict[str, Any]]:
+        """A page of the owner's past requests, read-only (api/history.py, the plan's UI3):
+        reading one runs nothing; the page offers only to put its words back in the box."""
+        from vesper.api import history
+        from vesper.cli.trace import open_read_only
+
+        session = self.session
+        session.writer.flush()  # the request just made must be on disk to be listed
+        conn = open_read_only(session.store.db_path)
+        try:
+            return 200, history.page(conn, before=before, words=words, phone=phone)
+        except ValueError as error:
+            return 400, {"error": str(error)}
+        finally:
+            conn.close()
+
     def evidence(self, trace: str, number: str) -> tuple[int, dict[str, Any]]:
         """One passage an answer cited, read again in full (2026-11-15, the page plan's
         section 8): a file.ask passage from the file as it is now, refused as changed if the file
