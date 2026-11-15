@@ -366,8 +366,12 @@ def run_in_session(
     pasted: tuple[str, ...] = (),
     progress: Any = None,
     should_stop: Any = None,
+    cwd: Path | None = None,
 ) -> Any:
     """Hand one request to the request path with a loaded session's parts.
+
+    ``cwd``: where a file named without a folder is looked for; the page gives the folder its
+    attached files were kept in (memory/uploads.py), every other caller the process's own.
 
     ``entry_point`` overrides the session's own: the tray serves the hotkey window and voice
     from one session. ``model`` is the web page's pick of the model that answers (an ``id`` from
@@ -398,7 +402,7 @@ def run_in_session(
         writer=session.writer,
         store=session.store,
         gate=session.gate,
-        cwd=Path.cwd(),
+        cwd=cwd or Path.cwd(),
         dry_run=dry_run,
         disambiguator=disambiguator or AskThePerson(),
         deliver_to=deliver_to,

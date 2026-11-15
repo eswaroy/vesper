@@ -34,6 +34,8 @@ owner runs ``vesper remote on``; the socket stays on 127.0.0.1)::
 
 What the phone does beyond the page (W13, ``api/phone.py``)::
 
+    POST /api/attach?batch=&name=  a file's bytes for the next request (memory/uploads.py): kept
+                            under a batch, named back; POST /api/attach/remove {batch, name}
     POST /api/inbox/add     {client_id, kind, words, shared, wait_for, captured_at}: kept, once
     POST /api/inbox/file    a shared file, sealed       POST /api/inbox/voice  a voice note, heard
     GET  /api/inbox         what was handed in
@@ -108,6 +110,7 @@ from vesper.api.present import present
 from vesper.api.runner import PageChooser, PageConfirm
 from vesper.api.talk import PhoneTalk
 from vesper.api.voice import MAX_CHUNK as VOICE_CHUNK
+from vesper.memory.uploads import MAX_BYTES as MAX_UPLOAD
 
 STATIC = Path(__file__).with_name("static")
 MAX_BODY = 262_144  # a JSON call; a long pasted traceback fits, a file does not
@@ -385,8 +388,17 @@ class App:
                 f"the page's requests are {', '.join(sorted(ENTRY_POINTS))}, not {entry_point}"
             )
         text = str(body.get("text") or "").strip()
-        if not text:
+        batch, names, wrong = attached_files(body.get("attached"))
+        if wrong:
+            return 400, {"error": wrong}
+        if not text and not names:
             return 400, {"error": "type what you want first"}
+        if names:
+            # A file in the box is named in the words, as a person names one at a terminal
+            # (core/attachwords.py), and read from the folder it was kept in.
+            from vesper.core.attachwords import name_files
+
+            text = name_files(text, names)
         if len(text) > MAX_TEXT:
             return 413, {"error": f"that is {len(text):,} characters; one request takes up to "
                          f"{MAX_TEXT:,}. Save it to a file and name the file"}  # fmt: skip
@@ -404,6 +416,20 @@ class App:
             "model": model,
             "pasted": pasted,
         }
+        if names:
+            from vesper.memory import uploads
+
+            options["cwd"] = uploads.batch_dir(batch)
+            earlier = on_done
+
+            def on_done(outcome: Any, earlier: Any = earlier) -> None:
+                # the batch names the request that used it: how forget and purge find it
+                trace = getattr(outcome, "trace_id", None)
+                if trace:
+                    uploads.link(batch, str(trace))
+                if earlier is not None:
+                    earlier(outcome)
+
         request_id = "r" + uuid.uuid4().hex[:12]
         with self._lock:
             self.running[request_id] = {"text": text, "entry": entry_point, "since": time.time()}
@@ -412,7 +438,8 @@ class App:
                 while len(self._retried) > REMEMBERED_RETRIES:
                     self._retried.pop(next(iter(self._retried)))
         self.hub.publish({"type": "request", "rid": request_id, "text": text,
-                          "entry": entry_point, "options": _shown(options)})  # fmt: skip
+                          "entry": entry_point, "options": _shown(options),
+                          "attached": list(names)})  # fmt: skip
         self.runner.submit_call(
             lambda session: self.run_one(
                 session, request_id, text, options, entry_point, heard, on_done=on_done
@@ -422,6 +449,30 @@ class App:
             ),
         )
         return 202, {"rid": request_id}
+
+    def attach(self, raw: bytes, query: dict[str, list[str]]) -> tuple[int, dict[str, Any]]:
+        """Keep one file the page was handed (memory/uploads.py). Its bytes come in the post: a
+        browser never gives a page a file's path. The first file of a request makes its batch;
+        the page names that batch for the rest. A refusal says why, in words for the page."""
+        from vesper.memory import uploads
+
+        name = (query.get("name") or [""])[0]
+        try:
+            batch = (query.get("batch") or [""])[0] or uploads.new_batch()
+            kept = uploads.add(batch, name, raw)
+        except uploads.UploadRefused as error:
+            return 400, {"error": str(error)}
+        return 200, kept.as_item()
+
+    def detach(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """A chip closed before sending: its file goes to the Recycle Bin."""
+        from vesper.memory import uploads
+
+        try:
+            uploads.remove(str(body.get("batch") or ""), str(body.get("name") or ""))
+        except uploads.UploadRefused as error:
+            return 400, {"error": str(error)}
+        return 200, {"removed": True}
 
     def pick_for_voice(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         """The picker's choice for what is said into the page (a typed request carries its own
@@ -556,9 +607,33 @@ def _still_paired(app: App, token: str) -> bool:
 
 
 def _shown(options: dict[str, Any]) -> dict[str, Any]:
-    """A request's switches as the page labels them (what was pasted is already in its words)."""
+    """A request's switches as the page labels them (what was pasted is already in its words,
+    and where its attached files were kept is vesper's own business)."""
     return {k: (str(v) if isinstance(v, Path) else v) for k, v in options.items()
-            if v and k != "pasted"}  # fmt: skip
+            if v and k not in ("pasted", "cwd")}  # fmt: skip
+
+
+def attached_files(value: Any) -> tuple[str, tuple[str, ...], str | None]:
+    """The files a request was sent with, as ``{"batch": ..., "names": [...]}``: the batch, the
+    names, and why not. Only files this page was handed, still kept, are named; anything else is
+    refused, never dropped silently."""
+    from vesper.memory import uploads
+
+    if value is None or value == {}:
+        return "", (), None
+    if not isinstance(value, dict) or not isinstance(value.get("names"), list):
+        return "", (), "attached files are sent as a batch and its names"
+    names = value["names"]
+    if not names:
+        return "", (), None
+    if len(names) > uploads.MAX_FILES:
+        return "", (), f"one request takes at most {uploads.MAX_FILES} files"
+    batch = str(value.get("batch") or "")
+    try:
+        uploads.paths(batch, names)
+    except uploads.UploadRefused as error:
+        return "", (), str(error)
+    return batch, tuple(names), None
 
 
 MAX_PASTES = 20  # spans the page reports for one request; more is refused, never cut
@@ -700,6 +775,11 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                     keep = app.phone.add_file if path.endswith("file") else app.phone.add_voice
                     self._json(*keep(raw, parse_qs(address.query), token=self._token()))
                 return
+            if path == "/api/attach":  # a file's bytes, not JSON (memory/uploads.py)
+                raw = self._raw(MAX_UPLOAD)
+                if raw is not None:
+                    self._json(*app.attach(raw, parse_qs(address.query)))
+                return
             if path == "/api/voice/audio":  # raw 16-bit samples, not JSON; never kept
                 audio = self._raw()
                 if audio is not None:
@@ -729,6 +809,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             route = {"/api/launch": app.launch,
                      "/api/request": lambda b: app.submit(b, entry_point=entry),
                      "/api/answer": lambda b: app.answer(b, phone=phone, token=token),
+                     "/api/attach/remove": app.detach,
                      "/api/inbox/add": lambda b: app.phone.add(b, token=token),
                      "/api/inbox/run": lambda b: app.phone.run(b, phone=phone),
                      "/api/inbox/preview": lambda b: app.phone.run(b, phone=phone, preview=True),
