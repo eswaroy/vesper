@@ -76,6 +76,39 @@ def gate_view(gate: Any) -> dict[str, Any]:
 def present(outcome: Any, *, heard: str | None = None) -> dict[str, Any]:
     """What the page shows for ``outcome``. ``heard``: the words, when the request was spoken
     into the page (a declined "always" request offers to put them in the text box)."""
+    view = _present(outcome, heard=heard)
+    found = evidence(outcome, view)
+    if found:
+        view["evidence"] = found
+    return view
+
+
+def evidence(outcome: Any, view: dict[str, Any]) -> dict[str, Any]:
+    """The page's Evidence level (2026-11-15, documents/ui-next-level-plan.md section 8): what the
+    outcome already holds, never recomputed and never a model's account of itself. The named
+    checks the verifier ran and how each ended; the request's goal verdict; and the passages an
+    answer rests on, numbered as it cites them. Empty when the outcome holds none of these."""
+    found: dict[str, Any] = {}
+    execution = getattr(outcome, "execution", None)
+    verification = getattr(execution, "verification", None)
+    if verification is not None and getattr(verification, "runs", ()):
+        found["checks"] = [
+            {"name": run.name, "outcome": str(run.outcome), "reason": run.reason}
+            for run in verification.runs
+        ]
+    goal = getattr(outcome, "goal", None)
+    if goal is not None:
+        found["goal"] = {"status": str(goal.status), "summary": goal.summary()}
+    sources = [
+        field["value"] for field in view.get("fields", ()) if field.get("display") == "sources"
+    ]
+    if sources and sources[0]:
+        found["sources"] = list(sources[0])
+        found["passages"] = True  # each may be read again in full (api/views.evidence)
+    return found
+
+
+def _present(outcome: Any, *, heard: str | None = None) -> dict[str, Any]:
     view: dict[str, Any] = {
         "status": outcome.status,
         "trace": outcome.trace_id,
@@ -185,8 +218,17 @@ def _model(outcome: Any) -> dict[str, Any]:
     found = getattr(outcome, "grounded", None)
     if outcome.status == "answered" and found is not None:  # from the owner's files
         where = "on this machine" if found.local else found.call.result.config.executed_id
-        return {"kind": "answer", "footer": f"from {len(found.sources)} excerpt(s) of your "
-                f"files, answered by {where}"}  # fmt: skip
+        # Which files, as the terminal lists them (core/grounded.render): numbered as the answer
+        # cites them. Until 2026-11-15 the page said only how many.
+        used = found.assembled.used if found.assembled else ()
+        cited = [f"[{number}] {hit.citation()}" for number, hit in enumerate(used, start=1)
+                 if hit in found.sources]  # fmt: skip
+        view: dict[str, Any] = {"kind": "answer", "footer": f"from {len(found.sources)} "
+                                f"excerpt(s) of your files, answered by {where}"}  # fmt: skip
+        if cited:
+            view["fields"] = [{"name": "sources", "display": "sources",
+                               "label": "From your files:", "value": cited}]  # fmt: skip
+        return view
     if outcome.status == "answered" and answer is None:  # served from the answer cache
         return {"kind": "answer", "footer": "an earlier answer, from the cache: rate it bad if it "
                 "no longer holds; ask again with Fresh to ask a model"}  # fmt: skip

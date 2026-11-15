@@ -394,7 +394,7 @@ body.railed #prompt { left: calc(var(--rail) + (100vw - var(--rail)) / 2); }
 /* A citation with a structured source behind it: one press shows the passage (rich.js). */
 .cite { display: inline-grid; place-items: center; min-width: 22px; height: 20px; margin: 0 2px; padding: 0 6px;
   border: 1px solid rgba(143, 184, 255, 0.55); border-radius: 999px; background: rgba(143, 184, 255, 0.12);
-  color: var(--cool); font: 600 12px/1 inherit; vertical-align: 1px; cursor: pointer; }
+  color: var(--cool); font-family: inherit; font-weight: 600; font-size: 12px; line-height: 1; vertical-align: 1px; cursor: pointer; }
 .cite:hover, .cite:focus-visible { background: rgba(143, 184, 255, 0.25); outline: none; box-shadow: 0 0 0 2px var(--cool); }
 .display-sources li.cited { animation: cited 1.6s ease-out; border-radius: 6px; }
 @keyframes cited { from { background: rgba(143, 184, 255, 0.28); } to { background: transparent; } }
@@ -403,6 +403,32 @@ body.railed #prompt { left: calc(var(--rail) + (100vw - var(--rail)) / 2); }
 .steps .state-running, .steps .state-waiting { color: inherit; }
 .steps .state-failed { color: var(--warn); }
 .console { white-space: pre-wrap; font: 12px/1.45 var(--mono); color: var(--muted); max-height: 200px; overflow: auto; }
+/* An answer's three levels (evidence.js): Outcome, Evidence, Receipt; the page's own tokens. */
+.levels { display: flex; gap: 4px; margin: 4px 0 8px; }
+.level { padding: 3px 10px; border: 1px solid transparent; border-radius: 999px; background: transparent;
+  color: var(--muted); font-family: inherit; font-size: 12.5px; line-height: 1.5; cursor: pointer; }
+.level:hover { color: var(--ink); }
+.level[aria-selected="true"] { border-color: var(--line); background: rgba(255, 255, 255, 0.06); color: var(--ink); }
+.level:focus-visible { outline: 2px solid var(--cool); outline-offset: 1px; }
+@media (pointer: coarse) { .level { min-height: 40px; padding: 6px 14px; } } /* a finger, not a cursor */
+.level-panel.evidence h3, .level-panel.receipt h3 { margin: 10px 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.level-panel.evidence > :first-child { margin-top: 0; }
+.level-panel.receipt pre { margin: 0; }
+.goal-completed { color: var(--good); }
+.goal-partial, .goal-unverifiable, .goal-handed_over { color: var(--warn); }
+.goal-contradicted, .goal-not_done { color: var(--bad); }
+.evidence li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.check { min-width: 7.5em; font-size: 12px; font-weight: 600; }
+.check-passed { color: var(--good); }
+.check-failed, .check-broken { color: var(--bad); }
+.check-skipped { color: var(--faint); }
+.evidence code { font: 12px var(--mono); }
+.passages { padding-left: 0; list-style: none; }
+.passages li { flex-direction: column; align-items: flex-start; margin: 0 0 8px; }
+.passage { width: 100%; margin: 4px 0 0; }
+.passage blockquote { margin: 4px 0 0; padding: 4px 0 4px 12px; border-left: 2px solid rgba(143, 184, 255, 0.55);
+  white-space: pre-wrap; max-height: 280px; overflow: auto; }
+.passage .sub { margin: 0; font-size: 12.5px; }
 
 .result p { margin: 6px 0; }
 .headline { font-weight: 600; }
