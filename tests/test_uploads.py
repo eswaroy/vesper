@@ -30,7 +30,7 @@ def test_never_over_a_file(root):
     assert uploads.add(batch, "notes.md", b"one", root=root).name == "notes.md"
     assert uploads.add(batch, "notes.md", b"two", root=root).name == "notes (2).md"
     assert (root / batch / "notes.md").read_bytes() == b"one"
-    assert uploads.names(batch, root=root) == ["notes.md", "notes (2).md"]
+    assert uploads.names(batch, root=root) == ["notes (2).md", "notes.md"]  # name order
 
 
 @pytest.mark.parametrize(
