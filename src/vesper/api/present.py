@@ -11,6 +11,7 @@ fields stay hidden; a file is a path. The tests hold each headline to the termin
 Nothing here runs anything or reads a store: it reads the outcome ``run_request`` returned.
 """
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -63,7 +64,9 @@ def gate_view(gate: Any) -> dict[str, Any]:
     return {
         "capability": gate.capability,
         "headline": gate_headline(gate),
-        "title": approval_title(gate),
+        "title": approval(gate)[0],
+        "yes": approval(gate)[1],
+        "no": approval(gate)[2],
         "summary": approval_rows(gate),
         "reasons": list(gate.reasons),
         "rows": rows,
@@ -74,37 +77,84 @@ def gate_view(gate: Any) -> dict[str, Any]:
     }
 
 
-def approval_title(gate: Any) -> str:
-    """The question the approval card asks (2026-11-15, the page plan's one approval
-    component): what will happen, in a few words, from the gate's own lists; never softer than
-    them. A change that cannot be taken back says so in the title."""
+KINDS = {".docx": "Word", ".xlsx": "Excel", ".pptx": "PowerPoint", ".pdf": "PDF",
+         ".md": "Markdown", ".txt": "text", ".csv": "CSV", ".json": "JSON", ".py": "Python",
+         ".html": "web page", ".png": "image", ".jpg": "image"}  # fmt: skip
+_CREATE = re.compile(r"^create file (?P<path>.+?) \(\d+ bytes\)$")
+_SENDING = {  # capabilities whose sending is the whole point: their own question and words
+    "gmail.send": ("Send the email?", "Send it", "Don't send"),
+    "social.post_bluesky": ("Post it publicly on Bluesky?", "Post it", "Don't post"),
+    "mcp.call": ("Call the tool on the other server?", "Call it", "Don't call"),
+}
+
+
+def approval(gate: Any) -> tuple[str, str, str]:
+    """The approval card's question and its two answers (2026-11-15, the mockups' approval
+    card: "Save one new Word file?", "Save the file", "Don't save"), from the gate's own lists
+    and never softer than them: a yes only ever does what the rows below it say."""
     writes, acts, opens, sends = (tuple(getattr(gate, name, ()) or ()) for name in
                                   ("writes", "acts", "opens", "sends"))  # fmt: skip
+    if gate.capability in _SENDING:
+        return _SENDING[gate.capability]
     if writes:
         n = len(writes)
-        what = f"Make {'this change' if n == 1 else f'these {n} changes'} to your files?"
-    elif acts:
-        what = f"Act in the app in front ({len(acts)} step{'s' if len(acts) != 1 else ''})?"
-    elif opens:
-        what = f"Open {opens[0]}?" if len(opens) == 1 else f"Open these {len(opens)}?"
-    elif sends:
-        what = "Send this off this machine?"
-    else:
-        what = f"Run {gate.capability}?"
-    if gate.always and not gate.reversible:
-        what = what[:-1] + ", which cannot be taken back?"
-    return what
+        created = [found for item in writes if (found := _CREATE.match(item))]
+        if len(created) == n:
+            kind = KINDS.get(Path(created[0]["path"]).suffix.lower(), "")
+            same = all(Path(c["path"]).suffix.lower() == Path(created[0]["path"]).suffix.lower()
+                       for c in created)  # fmt: skip
+            noun = f"{kind} file" if kind and same else "file"
+            if n == 1:
+                return f"Save one new {noun}?", "Save the file", "Don't save"
+            return f"Save {n} new {noun}s?", "Save the files", "Don't save"
+        if all(item.startswith("make folder ") for item in writes):
+            return (("Make one new folder?", "Make it", "Don't make it") if n == 1
+                    else (f"Make {n} new folders?", "Make them", "Don't make them"))  # fmt: skip
+        if all(item.startswith("send to the Recycle Bin ") for item in writes):
+            return (f"Send {'this' if n == 1 else f'these {n}'} to the Recycle Bin?",
+                    "Send to the Recycle Bin", "Keep them")  # fmt: skip
+        if all(item.startswith(("move ", "rename ")) for item in writes):
+            word = "Rename" if all(item.startswith("rename ") for item in writes) else "Move"
+            return (f"{word} {'one file' if n == 1 else f'{n} files'}?", f"{word} "
+                    f"{'it' if n == 1 else 'them'}", f"Don't {word.lower()}")  # fmt: skip
+        if n == 1 and writes[0].startswith("change "):
+            name = Path(writes[0][len("change ") :].split(": ", 1)[0]).name
+            return f"Change {name}?", "Change it", "Don't change it"
+        if n == 1:
+            return "Make this change to your files?", "Make the change", "Don't change it"
+        return f"Make these {n} changes to your files?", "Make the changes", "Don't change them"
+    if acts:
+        return (f"Do {'this' if len(acts) == 1 else f'these {len(acts)} steps'} in the app in "
+                "front?", "Do it", "Don't")  # fmt: skip
+    if opens:
+        what = opens[0] if len(opens) == 1 else f"these {len(opens)}"
+        return f"Open {what}?", "Open it", "Don't open"
+    if sends:
+        reads = tuple(getattr(gate, "reads", ()) or ())
+        if gate.capability == "file.ask" and reads:
+            return (f"Send passages of {Path(reads[0]).name} to a model?", "Send them",
+                    "Don't send")  # fmt: skip
+        return "Send this off this machine?", "Send it", "Don't send"
+    return f"Run {gate.capability}?", "Run it", "Don't run it"
+
+
+def approval_title(gate: Any) -> str:
+    return approval(gate)[0]
 
 
 def approval_rows(gate: Any) -> list[list[str]]:
     """The card's first rows: what runs, what it writes, sends, opens or does, and the way
     back. Everything else (why it asks, reads, the cost) is under "Show every detail"."""
     rows = [["Operation", gate.capability]]
-    for label, name in (("Writes", "writes"), ("Does", "acts"), ("Opens", "opens"),
-                        ("Sends", "sends")):  # fmt: skip
+    for item in getattr(gate, "writes", ()) or ():
+        made = _CREATE.match(item)
+        rows.append(["Writes", f"{made['path']} (new; never over a file)" if made else item])
+    for label, name in (("Does", "acts"), ("Opens", "opens"), ("Sends", "sends")):
         rows.extend([label, item] for item in (getattr(gate, name, ()) or ()))
     if not any(getattr(gate, name, ()) for name in ("writes", "acts", "opens", "sends")):
         rows.append(["Changes", "nothing outside vesper's own folders"])
+    elif not getattr(gate, "sends", ()):
+        rows.append(["Sends", "Nothing leaves this laptop"])
     rows.append(["Undo", gate.undo])
     return rows
 
@@ -171,6 +221,44 @@ GROUNDED_CHECKED = "Every citation names a passage it was given; names and numbe
 GROUNDED_NOT_CHECKED = "Whether each passage means what its sentence says: read it to judge"
 
 
+def _read_words(path: Path, chosen: Any) -> str:
+    """What of the file was read, by page for a PDF (the board: "all 12 pages read")."""
+    passages = f"all {chosen.total} passage{'s' if chosen.total != 1 else ''}"
+    if path.suffix.lower() != ".pdf":
+        return f"{chosen.name}: {passages}, on this machine"
+    try:
+        import pymupdf
+
+        with pymupdf.open(path) as document:
+            pages = document.page_count
+            empty = sum(1 for page in document if not page.get_text("text").strip())
+    except Exception:  # noqa: BLE001 - the pages cannot be counted: the passages are said
+        return f"{chosen.name}: {passages}, on this machine"
+    if not empty:
+        return f"{chosen.name}: all {pages} page{'s' if pages != 1 else ''}, on this machine"
+    return (f"{chosen.name}: {pages - empty} of {pages} pages; {empty} without text "
+            "(scans) could not be read")  # fmt: skip
+
+
+def _sent_words(passages: int, executed: str | None, private: bool) -> str:
+    """Where the passages went, from the call's own record of the model that answered."""
+    count = f"{passages} passage{'s' if passages != 1 else ''}"
+    if not executed:
+        return "nothing: no model was called"
+    provider = executed.split("/", 1)[0]
+    if provider == "local" or private:
+        return f"{count} to the model on this machine; nothing left it"
+    return f"{count} to {PROVIDER_WORDS.get(provider, provider)}"
+
+
+PROVIDER_WORDS = {"gemini": "Gemini", "groq": "Groq", "anthropic": "Claude", "openai": "OpenAI"}
+
+
+def _executed_of(found: Any) -> str | None:
+    config = getattr(getattr(getattr(found, "call", None), "result", None), "config", None)
+    return getattr(config, "executed_id", None)
+
+
 def coverage(outcome: Any) -> list[list[str]]:
     """What an answer drew on, as the plan's Evidence level states it: what was read, what the
     model was given, what was checked and what was not. Only for answers vesper can say it of:
@@ -188,15 +276,18 @@ def coverage(outcome: Any) -> list[list[str]]:
             return []
         given = sum(len(p.text) for p in chosen.passages)
         whole = len(chosen.passages) == chosen.total
+        executed = (getattr(getattr(outcome, "execution", None), "model", None) or {}).get(
+            "executed"
+        )
         return [
-            ["Read", f"{chosen.name}: all {chosen.total} passage{'s' if chosen.total != 1 else ''}"
-                     ", on this machine"],
+            ["Read", _read_words(Path(str(params["document"])), chosen)],
             ["Given to the model", ("the whole file" if whole else f"the {len(chosen.passages)} "
                                    "passages nearest your question") + f" ({given:,} characters)"
                                    + (", to the model on this machine only" if chosen.private
                                       else "")],
             ["Checked", GROUNDED_CHECKED],
             ["Not checked", GROUNDED_NOT_CHECKED],
+            ["Sent", _sent_words(len(chosen.passages), executed, chosen.private)],
         ]  # fmt: skip
     found = getattr(outcome, "grounded", None)
     if found is not None and getattr(found, "status", "") == "answered":
@@ -212,6 +303,7 @@ def coverage(outcome: Any) -> list[list[str]]:
                                    + (", on this machine" if found.local else "")],
             ["Checked", "Every [n] names an excerpt it was given"],
             ["Not checked", GROUNDED_NOT_CHECKED],
+            ["Sent", _sent_words(used, _executed_of(found), found.local)],
         ]  # fmt: skip
     return []
 

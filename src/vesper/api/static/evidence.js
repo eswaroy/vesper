@@ -32,7 +32,7 @@ function turnLevels(turn, view) {
   // The outcome is everything the answer showed: the streamed text, a sandbox's console, a
   // composite's steps and the result itself, moved as they are into one panel.
   const outcome = el("div", "level-panel outcome");
-  card.insertBefore(outcome, card.firstChild);
+  card.insertBefore(outcome, turn.cardHead.nextSibling); // under the levels and the state
   for (const part of [turn.answer, turn.console, turn.stepList, turn.result]) if (part) outcome.append(part);
   const levels = [["outcome", "Outcome", outcome]];
   if (hasEvidence(view.evidence)) levels.push(["evidence", "Evidence", evidencePanel(view)]);
@@ -64,11 +64,21 @@ function turnLevels(turn, view) {
     return tab;
   });
   nav.append(...tabs);
-  card.insertBefore(nav, outcome);
+  turn.cardHead.prepend(nav);
   const doc = view.evidence && view.evidence.document;
+  if (view.evidence && view.evidence.rows && view.evidence.sources) outcome.append(checkedLine(view.evidence, doc));
   if (doc) outcome.append(answerActions(doc));
   for (const [, , panel] of levels.slice(1)) card.insertBefore(panel, turn.meta);
   turn.levels = { tabs, levels };
+}
+
+// The compact board's line under a cited answer: what was checked of it and what was not, in
+// words (its Evidence holds the same, row by row).
+function checkedLine(ev, doc) {
+  const n = ev.sources.length;
+  const where = doc ? doc.name : "your files";
+  return el("p", "checked-line", `${n === 1 ? "The answer cites one passage" : `The answer cites ${n} passages`} of ${where}. `
+    + "Their names and numbers were checked against those passages; whether each passage means exactly what the sentence says was not checked.");
 }
 
 // A file answer's own next steps (the compact mockup): a follow-up is typed in the box, about
@@ -185,21 +195,40 @@ async function openInspector(trace, number, opener) {
   const found = reply.body;
   if (found.of) box.querySelector("h2").textContent = `Source ${number} of ${found.of}`;
   if (found.changed) return body.replaceChildren(el("p", "detail", found.said));
+  // The boards' passage: the file and its page as the title, the section under it, the quote,
+  // then which sentence it supports, what was checked, its version and what stands around it.
+  const parts = String(found.where || "").split(" > ");
+  const head = parts[0] && /^page \d+/.test(parts[0]) ? `${found.document}, ${parts.shift()}` : found.document;
   const facts = el("dl", "facts");
+  const supports = supportedSentence(trace, number);
+  if (supports) add(facts, el("dt", null, "Supports"), el("dd", null, `“${supports}”`));
+  add(facts, el("dt", null, "Checked"), el("dd", null, "Cited, and its names and numbers are in the passage; meaning not checked"));
   if (found.version) add(facts, el("dt", null, "Version"), el("dd", null, found.version));
   if (found.around) add(facts, el("dt", null, "Around it"), el("dd", null, found.around));
-  body.replaceChildren(
-    el("p", "sub", `${found.document}, ${found.where}`),
+  body.replaceChildren(...[
+    el("p", "source-count", `Source ${number}${found.of ? ` of ${found.of}` : ""}`),
+    el("h3", "source-title", head),
+    parts.length ? el("p", "sub", parts.join(", ")) : null,
     el("blockquote", "passage-text", found.text),
     facts,
     found.of > 1 ? inspectorSteps(trace, number, found.of) : null,
-  );
+  ].filter(Boolean)); // replaceChildren would print a null as the word "null"
+}
+
+// The answer's sentence that cites passage ``number`` (the text the page was sent, its marks
+// removed); "" when no sentence names it.
+function supportedSentence(trace, number) {
+  const said = state.answerText && state.answerText[trace];
+  if (!said) return "";
+  const mark = `[${number}]`;
+  const found = said.split(/(?<=[.!?])\s+/).find((s) => s.includes(mark));
+  return found ? found.replace(/\s*\[\d{1,3}\]/g, "").trim() : "";
 }
 
 function inspectorSteps(trace, number, of) {
   const row = el("div", "inspector-steps");
-  const back = button("‹ Previous", "link", () => openInspector(trace, number - 1, INSPECTOR.opener));
-  const next = button("Next ›", "link", () => openInspector(trace, number + 1, INSPECTOR.opener));
+  const back = button("Previous source", "secondary", () => openInspector(trace, number - 1, INSPECTOR.opener));
+  const next = button("Next source", "secondary", () => openInspector(trace, number + 1, INSPECTOR.opener));
   back.disabled = number <= 1;
   next.disabled = number >= of;
   add(row, back, next);

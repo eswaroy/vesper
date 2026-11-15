@@ -8,7 +8,7 @@
 // 4. A push says "vesper needs you", and nothing else: it carries no words at all, by design.
 importScripts("/static/queue.js");
 
-const CACHE = "vesper-capture-1";
+const CACHE = "vesper-capture-2"; // the Capture board's page (2026-11-15)
 const SHELL = ["/capture", "/static/capture.css", "/static/capture.js", "/static/queue.js", "/static/icon.svg",
                "/static/icon-192.png", "/static/icon-512.png", "/manifest.webmanifest"];
 const WAIT_MS = 4000;
