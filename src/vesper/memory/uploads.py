@@ -142,12 +142,12 @@ def add(batch: str, name: str, data: bytes, *, root: Path | None = None) -> Kept
 
 
 def names(batch: str, *, root: Path | None = None) -> list[str]:
-    """The files of a batch, oldest first."""
+    """The files of a batch, in name order: deterministic (two files written in the same instant
+    share a modification time, found by the suite), and a request names its own order anyway."""
     folder = batch_dir(batch, root)
     if not folder.is_dir():
         return []
-    found = [p for p in folder.iterdir() if p.is_file() and p.name != LINKS]
-    return [p.name for p in sorted(found, key=lambda p: (p.stat().st_mtime_ns, p.name))]
+    return sorted(p.name for p in folder.iterdir() if p.is_file() and p.name != LINKS)
 
 
 def paths(batch: str, wanted: list[str], *, root: Path | None = None) -> list[Path]:
