@@ -44,11 +44,15 @@ function drawer(title) {
   close.type = "button";
   close.title = "Close (Esc)";
   close.addEventListener("click", closeDrawer);
-  add(box, add(el("header"), back, el("h2", null, title), close));
+  // A page, as the Today and Memory boards draw one (shell.js): its title large at the top, the
+  // bar saying where it is; "‹ Menu" and × are a phone's way back (the bar's is the laptop's).
+  add(box, add(el("header", "page-head"), back, el("h1", null, title), close));
   const body = el("div", "drawer-body");
   box.append(body);
   box.hidden = false;
+  box.scrollTop = 0;
   state.drawer = title;
+  openPage(title); // shell.js: the destinations or the breadcrumb, and the page mode
   return body;
 }
 
@@ -57,6 +61,7 @@ function closeDrawer() {
   $("settings").hidden = true;
   state.drawer = null;
   clearTimeout(state.drawerTimer);
+  closePage(); // shell.js: back to the conversation
 }
 
 // On a phone a wide table becomes cards (style.css, 2026-10-19): each cell is labelled with its

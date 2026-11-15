@@ -166,5 +166,5 @@ const VQ = (() => {
     return said;
   }
 
-  return { keep, list, details, remove, flush, setToken, getToken, EXPIRES_MS };
+  return { keep, list, details, remove, flush, setToken, getToken, EXPIRES_MS, MAX_BYTES };
 })();

@@ -12,7 +12,7 @@
 
 const MENU_GROUPS = [ // the mockups' destinations (2026-11-15): Knowledge, Work, Manage
   ["Today", ["today", "now", "inbox", "briefing", "reminders"]],
-  ["Knowledge", ["memory", "library", "learning"]],
+  ["Knowledge", ["library", "memory", "learning"]],
   ["Work", ["projects", "builds", "research", "history"]],
   ["Activity", ["jobs", "agents", "undo", "gaps"]],
   ["Manage", ["automation", "triggers", "accounts", "google", "phone", "models"]],
@@ -376,40 +376,70 @@ function applyRail() {
   if (shown) renderRail();
 }
 
+// The rail, as the workbench board draws it: plain rows, each with its note on the right ("231
+// sources", "4 to review", "1 running"), only the board's destinations (Today and the
+// Conversation, then Knowledge, Work, Manage), then the recent conversations. Every other view
+// is a search away (Ctrl K), and the menu is one press on the pin.
+const RAIL_GROUPS = [["Knowledge", ["library", "memory", "learning"]], ["Work", ["projects", "builds", "research"]],
+  ["Manage", ["automation", "accounts"]]];
+const RAIL_TONES = { memory: "warm", builds: "cool" };
+
+function railRow(name, title, onClick) {
+  const row = button("", "rail-row", onClick);
+  row.dataset.view = name;
+  add(row, el("span", "rail-title", title), el("span", `rail-note ${RAIL_TONES[name] || ""}`));
+  return row;
+}
+
 function renderRail() {
   const rail = $("rail");
   rail.replaceChildren();
   const unpin = button("", "unpin", () => setRailPinned(false), "Unpin the rail (the menu stays)");
   unpin.setAttribute("aria-label", "Unpin the rail; the menu stays");
-  unpin.append(icon("x"));
-  add(rail, add(el("div", "rail-head"), el("span", "rail-brand", "vesper"), unpin));
+  unpin.append(icon("pin"));
+  add(rail, add(el("div", "rail-head"), button("vesper", "rail-brand", () => { closeDrawer(); $("words").focus(); }), unpin));
   const find = add(button("", "find", openPalette, "Ctrl+K from anywhere on the page"), icon("search"),
     el("span", null, "Search"), el("kbd", null, "Ctrl K"));
   rail.append(find);
-  // The two places a person lives in: what needs them, and the conversation itself.
   const top = el("div", "group top");
-  const today = itemRow({ kind: "view", name: "today" });
-  const waiting = needsCount();
-  if (waiting) today.append(el("span", "badge", `${waiting} need${waiting === 1 ? "s" : ""} you`));
-  const convo = add(button("", "row here", () => { closeDrawer(); $("words").focus(); }, "The conversation"),
-    add(el("span", "icon"), icon("chat")), add(el("span", "words"), el("span", "title", "Conversation"),
-      el("span", "line", "what you and vesper said here")));
-  convo.setAttribute("aria-current", "page");
+  const today = railRow("today", "Today", () => VIEWS.today.open());
+  const convo = railRow("conversation", "Conversation", () => { closeDrawer(); $("words").focus(); });
+  convo.classList.add("here");
   add(top, today, convo);
   rail.append(top);
-  for (const [label, names] of menuGroups()) {
-    const shown = names.filter((name) => name !== "today");
-    if (!shown.length) continue;
-    const group = el("div", label ? "group" : "group foot");
-    if (label) group.append(el("h3", null, label));
-    for (const name of shown) group.append(itemRow({ kind: "view", name }));
+  for (const [label, names] of RAIL_GROUPS) {
+    const group = el("div", "group");
+    group.append(el("h3", null, label));
+    for (const name of names.filter((n) => VIEWS[n])) group.append(railRow(name, VIEWS[name].title, () => VIEWS[name].open()));
     rail.append(group);
   }
   const recent = el("div", "group recent");
   add(recent, el("h3", null, "Recent conversations"), el("p", "sub", "Reading…"));
   rail.append(recent);
-  refreshLines();
+  markRail();
+  refreshRailNeeds();
+  refreshRailNotes();
   refreshRecent(recent);
+}
+
+// The notes beside the destinations (GET /api/rail: each read from its own store).
+async function refreshRailNotes() {
+  const reply = await get("/api/rail");
+  if (!reply.ok) return;
+  for (const [name, note] of Object.entries(reply.body.notes || {})) {
+    const cell = document.querySelector(`#rail [data-view="${name}"] .rail-note`);
+    if (cell) cell.textContent = note;
+  }
+}
+
+// Which row is where you are: the page open, else the conversation.
+function markRail() {
+  const here = PLACE.view || (document.body.classList.contains("paged") ? "" : "conversation");
+  for (const row of document.querySelectorAll("#rail .rail-row")) {
+    const on = row.dataset.view === here;
+    row.classList.toggle("here", on);
+    if (on) row.setAttribute("aria-current", "page"); else row.removeAttribute("aria-current");
+  }
 }
 
 // The newest conversations (GET /api/conversations), each opened read only with Continue.
@@ -421,11 +451,12 @@ async function refreshRecent(box) {
   if (!reply.ok) return box.append(el("p", "sub", "Could not be read."));
   const list = reply.body.conversations || [];
   if (!list.length) box.append(el("p", "sub", "None yet."));
-  for (const c of list) {
+  list.forEach((c, i) => {
     const row = button(c.title, "recent-row", () => showConversation(c.last, c.title),
       `${c.turns} turn${c.turns === 1 ? "" : "s"} · ${c.where} · ${new Date(c.at * 1000).toLocaleString()}`);
+    if (i === 0 && Date.now() / 1000 - c.at < 30 * 60) row.classList.add("here"); // still under way
     box.append(row);
-  }
+  });
 }
 
 // After a result, the rail's recent conversations are read again (at most every 5 seconds).
@@ -439,11 +470,11 @@ function refreshRailRecent() {
 
 // The rail's "N needs you", kept in step with the bar's count (today.js updateNeeds).
 function refreshRailNeeds() {
-  const today = document.querySelector('#rail .group.top [data-view="today"]');
-  if (!today) return;
-  today.querySelector(".badge")?.remove();
+  const cell = document.querySelector('#rail [data-view="today"] .rail-note');
+  if (!cell) return;
   const waiting = needsCount();
-  if (waiting) today.append(el("span", "badge", `${waiting} need${waiting === 1 ? "s" : ""} you`));
+  cell.textContent = waiting ? `${waiting} need${waiting === 1 ? "s" : ""} you` : "";
+  cell.classList.toggle("badge", Boolean(waiting));
 }
 
 // How many questions wait (today.js keeps the bar's count; the rail says the same number).

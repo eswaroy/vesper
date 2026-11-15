@@ -1,63 +1,130 @@
-// The capture box (W13): keep an idea, a note, something to do or a voice note, whether or not the
-// laptop can be reached. Everything goes through queue.js, which sends it when it can.
+// The capture page (W13; laid out as the phone's Capture board, 2026-11-15): keep a note, a photo
+// or a file, or a voice note, whether or not the laptop can be reached. Everything goes through
+// queue.js, which seals it on this phone and sends it when it can. What the laptop has received
+// is listed with its own state, and nothing runs until you press Run.
 "use strict";
 
 const $ = (id) => document.getElementById(id);
+const STATE = { reachable: null, lostAt: null, received: [], sending: false, limits: null };
 
 function say(words) {
   $("said").textContent = words;
   $("said").hidden = !words;
 }
 
-function ago(at) {
-  const minutes = Math.round((Date.now() - at) / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  return hours < 48 ? `${hours} h ago` : `${Math.round(hours / 24)} days ago`;
+function clockAt(ms) {
+  return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
-async function showHeld() {
-  const items = (await VQ.list()).sort((a, b) => b.at - a.at);
-  $("held-title").hidden = !items.length;
-  const shown = await Promise.all(items.map((item) => VQ.details(item).then((about) => about.shown)));
-  const rows = items.map((item, number) => {
-    const row = document.createElement("li");
-    const text = document.createElement("div");
-    const what = document.createElement("span");
-    what.className = "what";
-    what.textContent = item.kind === "voice" ? "A voice note" : shown[number];
-    const when = document.createElement("span");
-    when.className = "when";
-    when.textContent = ago(item.at);
-    text.append(what, when);
-    if (item.status !== "waiting") {
-      const bad = document.createElement("span");
-      bad.className = "bad";
-      bad.textContent = item.status === "expired"
-        ? "Too old to send now. Say it again if you still want it."
-        : item.why || "The laptop refused this.";
-      text.append(bad);
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined && text !== null) node.textContent = text;
+  return node;
+}
+
+function sizeWords(bytes) {
+  return bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`;
+}
+
+// One capture, as the board draws it: what it is and when, its state in words, what that means,
+// and Dismiss / Run only for one the laptop has received and that is waiting.
+function captureCard({ text, when, state, tone, detail, run }) {
+  const item = el("li", `capture tone-${tone}`);
+  const top = el("div", "capture-top");
+  top.append(el("span", "capture-what", text), el("span", "capture-when", when));
+  item.append(top, el("div", "capture-state", state), el("div", "capture-detail", detail));
+  if (run) {
+    const actions = el("div", "capture-actions");
+    const dismiss = el("button", "secondary", "Dismiss");
+    dismiss.type = "button";
+    dismiss.addEventListener("click", () => act("/api/inbox/dismiss", run));
+    const go = el("button", "primary", "Run");
+    go.type = "button";
+    go.addEventListener("click", () => act("/api/inbox/run", run));
+    actions.append(dismiss, go);
+    item.append(actions);
+  }
+  return item;
+}
+
+async function act(path, id) {
+  const token = await VQ.getToken();
+  try {
+    const reply = await fetch(path, { method: "POST", headers: { "X-Vesper-Token": token || "", "Content-Type": "application/json" },
+      body: JSON.stringify({ id, words: "" }) });
+    const data = await reply.json().catch(() => ({}));
+    say(reply.ok ? (path.endsWith("/run") ? "Started on the laptop: it asks you there, as usual." : "Dismissed.") : (data.error || "The laptop refused that."));
+  } catch (_) {
+    say("The laptop isn't reachable now.");
+  }
+  send();
+}
+
+async function showCaptures() {
+  const held = (await VQ.list()).sort((a, b) => b.at - a.at);
+  const about = await Promise.all(held.map((item) => VQ.details(item)));
+  const rows = held.map((item, i) => {
+    const shown = item.kind === "voice" ? "Voice note" : about[i].shown;
+    const name = about[i].name ? `${about[i].name}, ${sizeWords(item.size)}, sealed here.` : "Sealed here.";
+    if (item.status === "expired") {
+      return captureCard({ text: shown, when: clockAt(item.at), state: "Too old to send", tone: "bad",
+        detail: "Kept 14 days and never sent. Say it again if you still want it." });
     }
-    row.append(text);
-    const drop = document.createElement("button");
-    drop.type = "button";
-    drop.className = "secondary small";
-    drop.textContent = "Delete";
-    drop.addEventListener("click", async () => { await VQ.remove(item.client_id); showHeld(); });
-    row.append(drop);
-    return row;
+    if (item.status === "failed") {
+      return captureCard({ text: shown, when: clockAt(item.at), state: "Refused by the laptop", tone: "bad",
+        detail: item.why || "The laptop refused this." });
+    }
+    if (STATE.sending) {
+      return captureCard({ text: shown, when: clockAt(item.at), state: "Sending", tone: "cool",
+        detail: `Started at ${clockAt(Date.now())}; it stays here until the laptop has it.` });
+    }
+    return captureCard({ text: shown, when: clockAt(item.at), state: "Saved on this phone", tone: "muted",
+      detail: `Sends when the laptop wakes. ${name}` });
   });
-  $("held").replaceChildren(...rows);
+  for (const item of STATE.received) {
+    const when = clockAt(Date.now() - item.age_s * 1000);
+    const text = item.words || (item.file ? `File: ${item.file}` : item.kind === "voice" ? "Voice note" : "(shared)");
+    if (item.expired) {
+      rows.push(captureCard({ text, when, state: "Lapsed", tone: "bad", detail: "Kept 30 days on the laptop and never run." }));
+    } else if (item.state === "new") {
+      rows.push(captureCard({ text, when, state: "Received, waiting for Run", tone: "warm",
+        detail: `On the laptop since ${when}. Nothing has run.`, run: item.id }));
+    } else if (item.state === "running") {
+      rows.push(captureCard({ text, when, state: "Running", tone: "cool", detail: "You pressed Run; it goes through the gate as a request." }));
+    } else if (item.state === "done") {
+      rows.push(captureCard({ text, when, state: "Ran after your Run", tone: "good",
+        detail: item.run_trace ? `Its receipt is on the laptop: trace ${item.run_trace}.` : "Its receipt is on the laptop." }));
+    } else if (item.state === "dismissed") {
+      rows.push(captureCard({ text, when, state: "Dismissed", tone: "muted", detail: "Never run. Bring it back from the laptop's Inbox." }));
+    }
+  }
+  $("captures").replaceChildren(...rows);
+  const limits = STATE.limits;
+  $("limits").textContent = limits
+    ? `Up to ${limits.file / 1_000_000} MB a file and ${limits.voice / 1_000_000} MB a voice note, ${VQ.MAX_BYTES / 1_000_000} MB waiting in all; kept ${VQ.EXPIRES_MS / 86_400_000} days. Read from the laptop's settings.`
+    : `${VQ.MAX_BYTES / 1_000_000} MB waiting in all; kept ${VQ.EXPIRES_MS / 86_400_000} days on this phone.`;
 }
 
 // Is the laptop there? An answer of any kind from vesper counts; only a failed fetch does not.
-async function reachable() {
+async function reachable(token) {
   try {
-    await fetch("/api/remote/level", { headers: { "X-Vesper-Token": (await VQ.getToken()) || "" }, cache: "no-store" });
+    const reply = await fetch("/api/remote/level", { headers: { "X-Vesper-Token": token || "" }, cache: "no-store" });
+    const data = await reply.json().catch(() => ({}));
+    if (data.limits) STATE.limits = data.limits;
     return true;
   } catch (_) {
     return false;
+  }
+}
+
+async function received(token) {
+  try {
+    const reply = await fetch("/api/inbox?all=1", { headers: { "X-Vesper-Token": token || "" }, cache: "no-store" });
+    if (!reply.ok) return []; // a capture-only phone may hand in, not read back
+    return ((await reply.json()).items || []).slice(0, 20);
+  } catch (_) {
+    return [];
   }
 }
 
@@ -68,26 +135,38 @@ async function send() {
   try {
     const token = await VQ.getToken();
     $("unpaired").hidden = Boolean(token);
-    const there = await reachable();
+    const there = await reachable(token);
+    STATE.reachable = there;
     $("dot").classList.toggle("on", there);
-    $("open").hidden = !there;
-    const held = await VQ.list();
     if (there) {
+      STATE.lostAt = null;
+      STATE.sending = (await VQ.list()).length > 0;
+      if (STATE.sending) showCaptures();
       const said = await VQ.flush();
+      STATE.sending = false;
       if (said.sent) say(`Your laptop has ${said.sent === 1 ? "it" : `all ${said.sent}`}.`);
       if (said.why === "unpaired") $("unpaired").hidden = false;
       if (said.why === "full") say("The laptop's inbox is full: dismiss some there first.");
-      $("state").textContent = "Your laptop is reachable.";
+      $("state").textContent = "Laptop reachable";
+      STATE.received = await received(token);
     } else {
-      $("state").textContent = held.length
-        ? "Your laptop isn't reachable. What you keep stays here and goes when it's back."
-        : "Your laptop isn't reachable. You can still keep things here.";
+      STATE.lostAt = STATE.lostAt || Date.now();
+      $("state").textContent = `Laptop not reachable since ${clockAt(STATE.lostAt)}`;
     }
   } finally {
     sendingNow = false;
-    showHeld();
+    STATE.sending = false;
+    showCaptures();
   }
 }
+
+// ------------------------------------------------------------------ a note
+$("way-note").addEventListener("click", () => {
+  const box = $("box");
+  box.hidden = !box.hidden;
+  $("way-note").setAttribute("aria-expanded", String(!box.hidden));
+  if (!box.hidden) $("words").focus();
+});
 
 $("box").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -97,7 +176,27 @@ $("box").addEventListener("submit", async (event) => {
   try {
     await VQ.keep(kind, { words, wait_for: $("wait").value }, words.slice(0, 80));
     $("words").value = "";
+    $("box").hidden = true;
+    $("way-note").setAttribute("aria-expanded", "false");
     say("Kept.");
+    send();
+  } catch (error) {
+    say(error.message);
+  }
+});
+
+// ------------------------------------------------------------------ a photo or a file
+$("way-file").addEventListener("click", () => $("file-input").click());
+$("file-input").addEventListener("change", async () => {
+  const file = $("file-input").files[0];
+  $("file-input").value = "";
+  if (!file) return;
+  if (STATE.limits && file.size > STATE.limits.file) {
+    return say(`${file.name} is over ${STATE.limits.file / 1_000_000} MB: the laptop takes up to that.`);
+  }
+  try {
+    await VQ.keep("file", await file.arrayBuffer(), file.name, { name: file.name });
+    say(`Kept ${file.name}, sealed here until your laptop has it.`);
     send();
   } catch (error) {
     say(error.message);
@@ -110,7 +209,7 @@ let recorder = null;
 let stopAt = 0;
 
 function stopped() {
-  $("record").textContent = "Record a voice note";
+  $("record").textContent = "Voice note";
   $("record").setAttribute("aria-pressed", "false");
   recorder = null;
   clearTimeout(stopAt);

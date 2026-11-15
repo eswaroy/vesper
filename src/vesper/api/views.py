@@ -116,10 +116,36 @@ class Views:
 
     # ------------------------------------------------------------ Memory and Library (UI4)
     def memory_space(self, *, phone: bool = False) -> tuple[int, dict[str, Any]]:
-        """The facts kept and the lines about the owner waiting for review (api/spaces.py)."""
+        """The Memory page: lines to review, accepted and rejected (api/spaces.py), each with
+        when its words were typed, read from the trace store's own rows."""
+        from vesper.api import spaces
+        from vesper.cli.trace import open_read_only
+
+        session = self.session
+        session.writer.flush()
+        conn = open_read_only(session.store.db_path)
+
+        def typed(trace: str) -> float | None:
+            if not trace:
+                return None
+            row = conn.execute("SELECT ts FROM traces WHERE id = ?", (trace,)).fetchone()
+            return float(row[0]) if row else None
+
+        try:
+            return 200, spaces.memory(phone=phone, typed=typed)
+        finally:
+            conn.close()
+
+    def today_extra(self, *, phone: bool = False) -> tuple[int, dict[str, Any]]:
+        """What Today shows beyond the questions, requests and reminders (api/spaces.today)."""
         from vesper.api import spaces
 
-        return 200, spaces.memory(phone=phone)
+        return 200, spaces.today(phone=phone)
+
+    def rail_notes(self) -> tuple[int, dict[str, Any]]:
+        from vesper.api import spaces
+
+        return 200, {"notes": spaces.rail_notes()}
 
     def library_space(self, *, phone: bool = False) -> tuple[int, dict[str, Any]]:
         from vesper.api import spaces
