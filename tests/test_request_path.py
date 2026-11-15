@@ -836,3 +836,17 @@ def test_a_personal_matter_never_reaches_a_networked_capability(registry, traces
     detail = parent_row(traces, outcome)["sensitivity_detail"]
     assert detail["level"] == "HIGH" and detail["kinds"] == ["personal:health"]
     assert "personal_rules_version" in detail
+
+
+def test_a_result_with_no_address_prints_no_address_line(capsys):
+    """Found 2026-11-15: knowledge.search's passages have no address, and each printed "None"."""
+    from vesper.cli.request import _print_displayed
+
+    _print_displayed("results", [{"title": "Dropout", "detail": "keeps the expectation"},
+                                 {"title": "Paper", "url": "https://arxiv.org/abs/1"}])  # fmt: skip
+    printed = capsys.readouterr().out
+    assert "None" not in printed
+    assert (
+        "   1. Dropout\n      keeps the expectation\n   2. Paper\n      https://arxiv.org/abs/1"
+        in (printed)
+    )

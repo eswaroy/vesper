@@ -399,9 +399,9 @@
 # answer (neg-365..372).
 # Version 84 (2026-11-15, the page's attachments): questions about a document file the
 # request names (fa-01..08), fresh, none a spec's example; a question that names no file, a
-# subject to summarise are not file.ask's (neg-400..402, neg-404), and a conversion stays
-# doc.convert's (fa-09). neg-28 (a
-# deck's key points) is unchanged: file.ask leaves decks out until the owner flips it.
+# subject to summarise and a word count are not file.ask's (neg-400..402, neg-404..405), and a
+# conversion stays doc.convert's (fa-09). neg-28 (a deck's key points) is unchanged: file.ask
+# leaves decks out until the owner flips it.
 version: 84
 capabilities_at_time_of_writing:
   - experiments.register
@@ -6293,3 +6293,9 @@ Hire two engineers.
     request: "what should I name my thesis"
     expect: {verdict: no_capability, route: model}
     provenance: page-attachments-synthetic
+
+  - id: neg-405
+    request: "how many words are in essay-final.txt"
+    expect: {verdict: no_capability, route: model}
+    provenance: page-attachments-synthetic
+    note: "A count is a tool's to measure, never file.ask's: the suite found its trigger taking it."
