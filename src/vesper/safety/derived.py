@@ -81,12 +81,28 @@ def stores() -> list[DerivedStore]:
             by_ids=_remove_commitments,
         ),  # fmt: skip
         DerivedStore(
+            "files handed to the page", _uploads_path, _remove_nothing, by_ids=_remove_uploads
+        ),
+        DerivedStore(
             "wish-list groups and tools proposed from them",
             _factory_path,
             _remove_factory_proposals,
             by_ids=_remove_factory_groups,
         ),  # fmt: skip
     ]
+
+
+def _uploads_path() -> Path:
+    from vesper.memory import uploads
+
+    return uploads.default_dir()
+
+
+def _remove_uploads(path: Path, trace_ids: list[str], key: Any, trash: Any = None) -> int:
+    """The batches of files the deleted requests were handed (memory/uploads.py)."""
+    from vesper.memory import uploads
+
+    return uploads.forget(path, trace_ids, key, trash) if trash is not None else 0
 
 
 def _remove_nothing(path: Path, outputs: list[Any], key: Any, trash: Any = None) -> int:
