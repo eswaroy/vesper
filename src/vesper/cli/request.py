@@ -704,6 +704,11 @@ def _print_displayed(display: str, value: Any) -> None:
         for line in textwrap.wrap(str(value), width=88):
             print(f"  {line}")
         return
+    if display == "sources":  # file.ask: the passages cited, word for word, never facts
+        print("\n  From the file:")
+        for line in value:
+            print(f"    {line}")
+        return
     if display == "statements":
         print("\n  What is true on this machine:")
         for item in value:
@@ -827,7 +832,8 @@ def _print_displayed(display: str, value: Any) -> None:
             print(f"  {number:>2}. {item.get('title')}")
             if item.get("detail"):
                 print(f"      {item.get('detail')}")
-            print(f"      {item.get('url')}")
+            if item.get("url"):  # a library passage has none (found 2026-11-15: it said "None")
+                print(f"      {item.get('url')}")
         return
     if display == "skipped":
         print(f"\n  Not changed ({len(value)}):")

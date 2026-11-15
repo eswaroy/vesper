@@ -513,6 +513,7 @@ const DISPLAYS = {
     ? titled(`Found ${f.value.length}:`, list(f.value, (r) => [link(r.url, r.title), r.detail ? el("small", null, r.detail) : null]))
     : el("p", "sub", "Nothing found.")),
   paragraph: (f) => el("p", "paragraph", f.value),
+  sources: (f) => titled("From the file:", list(f.value, (line) => el("span", "source", line))),
   statements: (f) => titled("What is true on this machine:",
     list(f.value, (s) => el("span", null, typeof s === "object" && s ? s.statement : s))),
   commands: (f) => titled("What would fix it (nothing here has been run):",
