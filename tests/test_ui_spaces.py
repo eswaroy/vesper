@@ -117,3 +117,76 @@ def test_the_page_reviews_on_the_laptop_and_forgets_only_by_a_typed_command():
     assert "vesper memory forget N" in script and "vesper knowledge remove N" in script
     server = (Path(STATIC).parent / "server.py").read_text(encoding="utf-8")
     assert 'if phone and path == "/api/memory/review":' in server
+
+
+# ------------------------------------------------------------------ Projects, Learning, Research
+def test_spaces_without_stores_say_so_and_make_none(scratch_home):
+    from vesper.api import spaces
+
+    assert spaces.projects()["projects"] == []
+    assert spaces.learning() == {"goals": []}
+    assert spaces.research() == {"following": [], "last_digest": None}
+    assert not (scratch_home / "data").exists() or not any(
+        (scratch_home / "data").rglob("*.sqlite")
+    )
+
+
+def test_projects_show_the_active_ones_decisions_and_the_phone_never_a_private_one():
+    from vesper.api import spaces
+    from vesper.memory.projects import ProjectStore
+
+    with ProjectStore() as store:
+        atlas = store.create("atlas", "D:/code/atlas")
+        store.create("orbit", "D:/code/orbit")
+        store.set_active(atlas.id)
+        store.log(atlas.id, "use SQLite for the cache", "NORMAL")
+        store.log(atlas.id, "my salary pays for the server", "HIGH")
+    laptop = spaces.projects()
+    assert laptop["active"] == "atlas" and [p["name"] for p in laptop["projects"]] == [
+        "atlas", "orbit"
+    ]  # fmt: skip
+    assert {d["text"] for d in laptop["decisions"]} == {
+        "use SQLite for the cache", "my salary pays for the server"
+    }  # fmt: skip
+    phone = {d["text"] for d in spaces.projects(phone=True)["decisions"]}
+    assert phone == {"use SQLite for the cache", "a private decision"}
+
+
+def test_learning_reads_checked_progress_and_waiting_changes_without_writing_any():
+    from vesper.api import spaces
+    from vesper.core.progress import Proposal
+    from vesper.memory.learning import LearningStore
+
+    with LearningStore() as store:
+        goal, _ = store.add_goal("linear algebra", "math", "beginner", 120)
+        store.add_proposal(goal.id, Proposal("pace_down", "no practice for three weeks",
+                                             minutes_week=60))  # fmt: skip
+    first = spaces.learning()
+    (shown,) = first["goals"]
+    assert shown["topic"] == "linear algebra" and shown["skills"]
+    assert all(s["state"] == "not started" for s in shown["skills"])  # no answer, no progress
+    assert shown["waiting"] == [{"number": 1, "reason": "no practice for three weeks",
+                                 "change": "practise 60 minutes a week"}]  # fmt: skip
+    assert spaces.learning() == first  # reading twice proposes nothing new
+
+
+def test_research_lists_what_is_followed():
+    from vesper.api import spaces
+    from vesper.memory.research import ResearchStore
+
+    with ResearchStore() as store:
+        store.follow("topic", "speculative decoding")
+        store.follow("repo", "ggml-org/llama.cpp")
+    said = [f["said"] for f in spaces.research()["following"]]
+    assert said == ['papers on "speculative decoding"', "releases of ggml-org/llama.cpp"]
+
+
+def test_the_spaces_change_nothing_from_the_page_but_put_words_in_the_box():
+    from pathlib import Path
+
+    from vesper.api.server import STATIC
+
+    script = (Path(STATIC) / "spaces.js").read_text(encoding="utf-8")
+    projects = script[script.index("async function showProjects()") :]
+    assert "call(" not in projects  # Projects, Learning, Research only read and fill the box
+    assert "reuseWords(`accept learning change ${change.number}`)" in script
