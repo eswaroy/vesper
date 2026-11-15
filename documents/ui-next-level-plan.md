@@ -556,6 +556,18 @@ branch. **Do not rebuild them or introduce a second session rung.** The remainin
 work becomes the slices below. Each can use several small PRs; estimate only after
 backend gaps are known, not by counting screens.
 
+**Built on branch `ui-next` (2026-11-15), each a part of a slice, not the whole of it:**
+
+| Slice | Built | Not yet |
+|---|---|---|
+| UI1 | A question answered on another screen says so; after a reconnect the server's open questions are the truth; a file not added stays with its reason and is never sent; kept files are said to be kept, not checked; Send held while a file is adding | Server epochs and plan revisions on questions; per-file reading/coverage states; durable drafts |
+| UI2 | Answers drawn from a bounded Markdown subset as elements (`rich.js`); citation chips only with a structured source; Today with "Needs you"; the start view; the optional rail | The Outcome/Evidence/Receipt levels as one component; an evidence inspector with a bounded reader; the gate as an inline card |
+| UI6 | The phone's four tabs, views above them, stepping aside for a question | Capture-state rows inside Today; evidence full screen |
+
+Measured only by headless Chrome against a scratch home and the page's tests; the UI0
+baseline (input-to-paint, navigation p95, the sky's frame time on the owner's GPU) is
+not yet recorded, so no timing claim is made for these slices.
+
 | Slice | Deliverable/dependency | Exit evidence |
 |---|---|---|
 | **UI0: baseline/prototypes** | Current readers/authorities, compact vs workbench and phone prototypes, tokens/journeys, baseline | Same realistic task compared; each control maps to authority or explicit missing dependency |
