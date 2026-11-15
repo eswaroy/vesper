@@ -106,9 +106,11 @@ async function get(path) {
 // Clicking the name shows how smoothly the sky is being drawn, measured on this machine.
 function wireBrand() {
   const brand = document.querySelector(".brand");
-  brand.title = "vesper (click: how smoothly the sky is drawn here)";
+  brand.title = "vesper (on a page: back to the conversation; else how smoothly the sky is drawn)";
   brand.addEventListener("click", () => {
+    if (document.body.classList.contains("paged")) return closeDrawer();
     state.perf = !state.perf;
+    document.body.classList.toggle("perf", state.perf);
     if (state.perf) perfLoop();
     else showInfo();
   });
@@ -163,6 +165,8 @@ function begin() {
   restoreDraft(); // the box as it was before a reload (vesper ui's memory)
   wireInspector(); // evidence.js: the passage panel
   wireSide(); // workbench.js: the conversation's header and panel
+  wirePlaces(); // shell.js: Today, Conversation, Spaces
+  wireVoiceWord(); // shell.js: "Voice off" beside the orb
   wireModels();
   wireNeeds(); // today.js: the bar's "Needs you"
   wireMenu(); // menu.js: the menu, the Ctrl+K palette, Settings
@@ -240,8 +244,11 @@ function connected(yes, words) {
   const dot = $("link-dot");
   dot.classList.toggle("on", yes);
   dot.title = yes ? (state.remote ? "connected to vesper on your laptop" : "connected to vesper on this machine") : "not connected";
-  const said = $("link-state");
-  if (said) { said.textContent = yes ? "Connected" : "Not connected"; said.classList.toggle("on", yes); }
+  for (const said of [$("link-state"), $("convo-link")]) { // the bar's, and the workbench header's
+    if (said) { said.textContent = yes ? "Connected" : "Not connected"; said.classList.toggle("on", yes); }
+  }
+  phoneHeader(yes); // shell.js: the phone's own words for the laptop's state
+  streamState(yes); // shell.js: a task still going says "Disconnected", then gets its state back
   if (!yes && words) $("hint").textContent = words;
 }
 
@@ -287,6 +294,9 @@ const HANDLERS = {
     connected(true);
     if (!state.remote) wireVoice(); // voice.js: the microphone button, when voice can run here
     else wireTalk(); // talk.js: the phone's push-to-talk, while the owner allows it at the laptop
+    if (state.remote) get("/api/remote/level").then((r) => { // a yes here asks for the fingerprint
+      if (r.ok) { state.fingerprint = Boolean(r.body.fingerprint); phoneHeader(true); }
+    });
     if (!state.greeted) { state.greeted = true; openingView(); } // today.js: Today if a question waits
     else reconcileQuestions(); // after a reconnect: questions closed while away are put away
   },
@@ -327,7 +337,7 @@ function showInfo() {
   if (info.capabilities) parts.push(`${info.capabilities} capabilities`);
   parts.push(info.models ? "models ready" : "no model key: local work only");
   $("status").textContent = parts.join(" · ");
-  $("hint").textContent = info.cwd ? `A file named without its folder is looked for in ${info.cwd}` : "";
+  $("words").title = info.cwd ? `A file named without its folder is looked for in ${info.cwd}` : "";
 }
 
 // ------------------------------------------------------------------ turns
@@ -346,9 +356,12 @@ function turnFor(rid) {
     meta: el("footer", "meta"),
   };
   turn.console.hidden = true;
-  turn.card.hidden = true; // shown once there is something to show in it
   turn.card.setAttribute("aria-label", "vesper's answer");
-  add(turn.card, turn.answer, turn.console, turn.result, turn.meta);
+  turn.cardHead = el("div", "card-top");
+  turn.stateEl = el("span", "task-state");
+  turn.cardHead.append(turn.stateEl);
+  add(turn.card, turn.cardHead, turn.answer, turn.console, turn.result, turn.meta);
+  setTaskState(turn, "running"); // shell.js: until the server says how it ended
   add(node, turn.said, turn.card);
   state.turns.set(rid, turn);
   $("transcript").append(node);
@@ -361,17 +374,25 @@ function fillSaid(turn, text, entry, options, attached) {
   if (turn.said.childElementCount) return;
   // A request typed on the paired phone shows on the laptop's page as the phone's (api/remote.py),
   // and one said into it (api/talk.py) as said there.
-  const who = entry === "ui_voice" ? "you said"
-    : entry === "ui_remote_voice" ? (state.remote ? "you said" : "said on your phone")
-      : entry === "ui_remote" && !state.remote ? "your phone" : "you";
+  const who = entry === "ui_voice" ? "You said"
+    : entry === "ui_remote_voice" ? (state.remote ? "You said" : "Said on your phone")
+      : entry === "ui_remote" && !state.remote ? "Your phone" : "You";
   const when = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   add(turn.said, el("span", "who", `${who}, ${when}`), el("span", "words", text));
   for (const [name, value] of Object.entries(options || {})) {
     const label = { dry_run: "dry run", fresh: "fresh", offline: "offline", ask: "asked a model directly", deliver_to: `copy into ${value}`, model: `your pick: ${modelName(value)}` }[name];
     if (label) add(turn.said, el("span", "chip", label));
   }
-  for (const name of attached || []) add(turn.said, el("span", "chip file", name));
-  noteRequest(text, attached); // workbench.js: the conversation's title and files
+  const files = (attached || []).map((f) => (typeof f === "string" ? { name: f } : f));
+  if (files.length) {
+    const row = el("div", "said-files");
+    for (const f of files) {
+      add(row, add(el("span", "chip file"), el("span", "kind", (f.name.split(".").pop() || "").toUpperCase()),
+        el("span", null, f.name), f.pages ? el("span", "pages", `${f.pages} page${f.pages === 1 ? "" : "s"}`) : null));
+    }
+    turn.said.append(row);
+  }
+  noteRequest(text, files.map((f) => f.name)); // workbench.js: the conversation's title and files
 }
 
 // The sky (spiral.js) brightens and turns a little faster while vesper is working on something.
@@ -405,12 +426,14 @@ function showProgress(turn, e) {
   }
   item.textContent = e.line;
   item.className = `step state-${e.state}`;
+  if (turn.state === "running" || turn.state === "disconnected") setTaskState(turn, "running", e.line);
   scrollDown();
 }
 
 async function stopRequest(turn) {
   turn.stop.disabled = true;
   turn.stop.textContent = "stopping after this step";
+  setTaskState(turn, "stopping", "the step in flight may still finish");
   const r = await call("/api/request/stop", { rid: turn.node.dataset.rid });
   if (!r.ok) { toast("Not stopped", r.body.error); turn.stop.remove(); }
 }
@@ -420,9 +443,17 @@ function showResult(turn, view) {
   turn.node.classList.remove("busy");
   mood();
   turn.node.classList.add(`kind-${view.kind || "done"}`);
-  turn.card.hidden = false;
+  setTaskState(turn, stateOfView(view)); // shell.js: how it ended, as the server said
   if (view.trace) turn.node.dataset.trace = view.trace; // a citation chip opens its passage
+  if (view.trace) { // the answer's own words, for the passage panel's "Supports" (evidence.js)
+    const field = (view.fields || []).find((f) => f.name === "answer");
+    state.answerText = state.answerText || {};
+    state.answerText[view.trace] = view.text || (field && field.value) || turn.answer.textContent || "";
+  }
   if (view.evidence && view.evidence.passages) turn.node.dataset.passages = "1";
+  // An answer from cited passages: its Outcome is the answer alone (the compact board); the
+  // passages, the checks and how much was read are its Evidence.
+  if (view.evidence && view.evidence.rows && view.evidence.sources) turn.node.classList.add("cited");
   const render = KINDS[view.kind] || KINDS.done;
   add(turn.result, ...[].concat(render(view, turn)));
   // A model's streamed answer, now complete, is drawn with its formatting (rich.js); while it
@@ -514,7 +545,11 @@ function success(view) {
   for (const field of view.fields || []) {
     if (field.display) {
       const render = DISPLAYS[field.display];
-      if (render) parts.push(add(el("section", `field display-${field.display}`), ...[].concat(render(field))));
+      if (render) {
+        const section = add(el("section", `field display-${field.display}`), ...[].concat(render(field)));
+        section.dataset.field = field.name;
+        parts.push(section);
+      }
     } else {
       plain.push(field);
     }
@@ -619,6 +654,7 @@ function placeSheet(q) {
   const turn = q && q.rid ? state.turns.get(q.rid) : null;
   if (turn) {
     turn.node.insertBefore(sheet, turn.card);
+    setTaskState(turn, "asking");
     sheet.classList.add("inline");
     sheet.setAttribute("role", "region");
     sheet.removeAttribute("aria-modal");
@@ -666,13 +702,15 @@ function nextQuestion() {
   let safe;
   if (q.kind === "confirm") {
     const detail = approvalCard(sheet, q);
-    safe = button("No", "secondary", () => answer(q, false));
+    const yes = q.gate.yes || "Go ahead";
+    safe = button(q.gate.no || "No", "secondary", () => answer(q, false));
     if (state.remote && q.always) {
       // What always asks is confirmed on the laptop only (api/remote.py): no from here, or leave it.
-      add(sheet, el("p", "note", "This one always asks, and only the laptop may say go ahead."));
+      add(sheet, el("p", "note", "This can't be taken back, so only the laptop can say yes. From here you can say no, or leave it waiting."));
       add(buttons, safe, button("Leave it for the laptop", "secondary", () => leaveQuestion(q)));
     } else {
-      add(buttons, safe, button("Go ahead", "primary", () => answer(q, true)));
+      // On a phone with a fingerprint enrolled, the yes asks for it (answered(), W13): said.
+      add(buttons, safe, button(state.remote && state.fingerprint ? `${yes}, with fingerprint` : yes, "primary", () => answer(q, true)));
     }
     if (detail.hidden) {
       const more = button("Show every detail", "link", () => {
@@ -735,6 +773,8 @@ async function answered(question, value) {
 
 async function answer(question, value) {
   if (!state.showing || state.showing.id !== question.id) return;
+  const asked = question.rid ? state.turns.get(question.rid) : null;
+  if (asked && asked.state === "asking") setTaskState(asked, "running");
   state.answeredHere = question.id; // its closing is this page's own answer, not another screen's
   state.showing = null;
   const sent = await answered(question, value);
@@ -909,7 +949,7 @@ function showAttachments() {
   send.disabled = state.attach.pending > 0 || Boolean(reading);
   send.title = state.attach.pending ? "Waiting for a file to finish adding"
     : reading ? `Waiting for ${reading.name} to finish reading` : "Send (Enter)";
-  $("hint").textContent = reading ? `Send waits for ${reading.name}` : (state.info.cwd ? `A file named without its folder is looked for in ${state.info.cwd}` : "");
+  $("send-why").textContent = state.attach.pending ? "Send waits for a file being added" : reading ? `Send waits for ${reading.name}` : "";
   keepDraft();
 }
 
@@ -923,7 +963,7 @@ function readingWords(file) {
 function attachState(e) {
   const file = state.attach.files.find((f) => f.batch === e.batch && f.name === e.name);
   if (!file) return; // another screen's file, or one removed since
-  Object.assign(file, { state: e.state, page: e.page, of: e.of, detail: e.detail });
+  Object.assign(file, { state: e.state, page: e.page, of: e.of, detail: e.detail, pages: e.pages });
   showAttachments();
 }
 
@@ -1073,7 +1113,7 @@ function wirePrompt() {
     }
     fillSaid(turnFor(reply.body.rid), text, "ui", body.dry_run || body.fresh || body.offline || body.out
       ? { dry_run: body.dry_run, fresh: body.fresh, offline: body.offline, deliver_to: body.out } : {},
-    files.map((f) => f.name));
+    files.map((f) => ({ name: f.name, pages: f.pages })));
     words.value = "";
     state.pasted = []; // the next request's pastes are its own
     clearAttachments(); // sent: the files are the request's now, kept for it on this machine

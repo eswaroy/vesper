@@ -15,76 +15,101 @@ const CATEGORY_WORDS = { preference: "a preference", interest: "an interest", lo
   tool: "a tool you use", work: "your work" }; // core/profilewords.py's categories
 const LICENCE_WORDS = { owner_copy: "your copy", personal: "your own writing", open: "openly licensed" }; // memory/knowledge/store.py
 
-async function showMemory() {
-  const body = drawer("Memory");
+// The Memory board: lines about you, proposed only from words you typed; tabs To review,
+// Accepted, Rejected; each line with the words it came from (and when they were typed), where it
+// is used, how long it is kept, and, for a waiting line, the accepted line it would replace.
+// Accept, Edit then accept, Reject (POST /api/memory/review, the laptop's only); a rejected line
+// can be taken back. An accepted line is a fact: forgetting it cannot be undone, so it is typed.
+const MEMORY = { tab: "waiting" };
+
+async function showMemory(tab) {
+  if (tab) MEMORY.tab = tab;
+  const body = state.drawer === "Memory" ? $("drawer").querySelector(".drawer-body") : drawer("Memory");
   const reply = await get("/api/memory");
   if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
-  const { facts, waiting, waiting_count: count, review_here: here } = reply.body;
-  body.replaceChildren();
-  // Waiting first: it is the part that needs you.
-  if (count) {
-    add(body, el("h3", null, `Waiting for your review (${count})`),
-      el("p", "sub", "Proposed from your own words, by rules on this machine. None is used until you keep it."));
-    if (!here) body.append(el("p", "note", "Reviewed on the laptop's page, or with `vesper memory review`."));
-    for (const line of waiting) body.append(waitingLine(line));
-    if (here && count > waiting.length) body.append(el("p", "note", `${count - waiting.length} more after these.`));
+  const m = reply.body;
+  body.replaceChildren(el("p", "lead", "Lines about you, proposed only from words you typed. None is given to any model until you accept it, and seeing one here accepts nothing."));
+  const tabs = el("div", "memory-tabs");
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "Which lines");
+  for (const [key, label] of [["waiting", "To review"], ["accepted", "Accepted"], ["rejected", "Rejected"]]) {
+    const tabButton = button(`${label} (${m.counts[key] || 0})`, "memory-tab", () => showMemory(key));
+    tabButton.setAttribute("role", "tab");
+    tabButton.setAttribute("aria-selected", String(MEMORY.tab === key));
+    tabs.append(tabButton);
   }
-  body.append(el("h3", null, facts.length ? `Kept (${facts.length})` : "Kept"));
-  if (!facts.length) {
-    body.append(el("p", "sub", "Nothing is kept. Say “remember that …” to keep a fact or a preference."));
+  body.append(tabs);
+  if (MEMORY.tab === "waiting") {
+    if (!m.review_here && m.counts.waiting) body.append(el("p", "note", "Lines are reviewed on the laptop's page, or with `vesper memory review`."));
+    if (!m.waiting.length && m.review_here) body.append(el("p", "sub", "Nothing is waiting for your review. `vesper memory learn` proposes lines from your own words, after showing what it would read."));
+    for (const line of m.waiting) body.append(lineCard(line, "waiting"));
+  } else if (MEMORY.tab === "accepted") {
+    if (!m.accepted.length) body.append(el("p", "sub", "Nothing is kept. Say “remember that …” to keep a fact or a preference."));
+    for (const fact of m.accepted) body.append(lineCard(fact, "accepted"));
+    if (m.accepted.length) {
+      add(body, el("p", "note", "Forgetting a line takes all its versions and cannot be undone, so it is typed:"),
+        add(el("div", "copyline"), el("code", null, "vesper memory forget N"), copyButton("vesper memory forget N")));
+    }
   } else {
-    body.append(numbered(list(facts, factRow)));
-    add(body, el("p", "note", "Forgetting a fact takes all its versions and cannot be undone, so it is typed:"),
-      add(el("div", "copyline"), el("code", null, "vesper memory forget N"), copyButton("vesper memory forget N")));
+    if (!m.rejected.length) body.append(el("p", "sub", "Nothing has been rejected."));
+    for (const line of m.rejected) body.append(lineCard(line, "rejected"));
   }
 }
 
-function factRow(fact) {
-  const tags = [fact.scope];
-  if (fact.key) tags.push(`key ${fact.key}`);
-  if (fact.local_only) tags.push("stays on this machine");
-  if (fact.personal) tags.push("personal: never sent to a hosted model");
-  if (fact.expires_at) tags.push(`until ${new Date(fact.expires_at * 1000).toLocaleDateString()}`);
-  tags.push(fact.origin === "owner_reviewed" ? "kept after your review" : "you said to remember it");
-  if (fact.replaces) tags.push(`corrects fact ${fact.replaces}`);
-  return [el("span", "fact-number", `${fact.number}.`),
-    el("span", fact.withheld ? "fact-text private" : "fact-text", fact.text),
-    el("span", "sub fact-tags", `${new Date(fact.kept_at * 1000).toLocaleDateString()} · ${tags.join(" · ")}`)];
+function typedWhen(at) {
+  if (!at) return "";
+  const when = new Date(at * 1000);
+  return ` (typed ${when.toLocaleDateString([], { day: "numeric", month: "short" })}, ${when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`;
 }
 
-function waitingLine(line) {
-  const box = el("section", "waiting-line");
-  const tag = (CATEGORY_WORDS[line.category] || line.category) + (line.local_only ? " · stays on this machine" : "");
-  add(box, el("p", "sub", tag), el("p", "statement", line.statement), el("p", "evidence-line", `from: ${line.evidence}`));
-  const actions = el("div", "buttons");
-  const keep = button("Keep", "primary", () => decide(box, line, "accept"));
-  const edit = button("Keep in my words", "secondary", () => editLine(box, line));
-  const reject = button("Reject", "secondary", () => decide(box, line, "reject"));
-  add(actions, keep, edit, reject);
-  box.append(actions);
-  return box;
+function lineCard(line, kind) {
+  const card = el("article", `line-card line-${kind}`);
+  const text = line.statement || line.text;
+  const said = { waiting: "Waiting for you", accepted: "Accepted: used from now on", rejected: "Rejected: never used" }[kind];
+  add(card, add(el("div", "line-top"), el("p", line.withheld ? "line-text private" : "line-text", text),
+    el("span", `line-state state-${kind}`, said)));
+  const facts = el("dl", "facts line-facts");
+  if (line.quote) add(facts, el("dt", null, "From your words"), el("dd", null, `“${line.quote}”${typedWhen(line.typed_at)}`));
+  if (line.used_in) add(facts, el("dt", null, "Used in"), el("dd", null, line.used_in));
+  if (line.kept) add(facts, el("dt", null, "Kept"), el("dd", null, line.kept));
+  if (kind === "accepted") add(facts, el("dt", null, "Number"), el("dd", null, String(line.number)));
+  card.append(facts);
+  if (line.conflict) {
+    const at = new Date(line.conflict.accepted_at * 1000).toLocaleDateString([], { day: "numeric", month: "short" });
+    card.append(el("div", "line-conflict", `Differs from an accepted line: “${line.conflict.text}” (accepted ${at}). Accepting this replaces it; the old line stays in its history.`));
+  }
+  if (kind === "waiting") {
+    const actions = el("div", "buttons line-actions");
+    add(actions, button("Accept", "primary", () => decideLine(card, line, "accept")),
+      button("Edit, then accept", "secondary", () => editLine(card, line)),
+      button("Reject", "secondary", () => decideLine(card, line, "reject")));
+    card.append(actions);
+  } else if (kind === "rejected") {
+    card.append(button("Take back this answer", "link line-undo", () => decideLine(card, line, "reopen")));
+  }
+  return card;
 }
 
-function editLine(box, line) {
-  if (box.querySelector("textarea")) return;
+function editLine(card, line) {
+  if (card.querySelector("textarea")) return;
   const words = el("textarea", "edit-words");
   words.value = line.statement;
   words.rows = 2;
   words.setAttribute("aria-label", "Your wording of this line");
-  const save = button("Keep this wording", "primary", () => decide(box, line, "edit", words.value));
-  box.insertBefore(add(el("div", "edit-box"), words, save), box.lastElementChild);
+  const save = button("Accept this wording", "primary", () => decideLine(card, line, "edit", words.value));
+  card.insertBefore(add(el("div", "edit-box"), words, save), card.querySelector(".line-actions"));
   words.focus();
 }
 
-async function decide(box, line, decision, text) {
-  for (const b of box.querySelectorAll("button")) b.disabled = true;
+async function decideLine(card, line, decision, text) {
+  for (const b of card.querySelectorAll("button")) b.disabled = true;
   const r = await call("/api/memory/review", { number: line.number, decision, text: text || "" });
   if (!r.ok) {
-    for (const b of box.querySelectorAll("button")) b.disabled = false;
+    for (const b of card.querySelectorAll("button")) b.disabled = false;
     return toast("Not decided", r.body.error);
   }
-  box.replaceChildren(el("p", "sub", r.body.said));
-  box.classList.add("decided");
+  toast("Memory", r.body.said);
+  showMemory(); // the counts and the tabs, read again
 }
 
 async function showLibrary() {
