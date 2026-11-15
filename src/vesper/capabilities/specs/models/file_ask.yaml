@@ -41,8 +41,10 @@ intent:
     # files (a comparison or a check of one against the other), never a web address (a
     # paper's PDF is paper.fetch's and notes.compose's), and the verb is a word of its own
     # ("verify the figures in summary.pdf" names a file, it does not ask for a summary):
-    # the registry's collision check found all three.
-    - regex: '(?is)^(?!.*\.(?:pdf|docx?|md|markdown|txt|rst|pptx?|ipynb|xlsx?|csv|json|py)\b.+\.(?:pdf|docx?|md|markdown|txt|rst|pptx?|ipynb|xlsx?|csv|json|py)\b)(?!.*https?://).*?\b(?:summari[sz]e|explain|outline|what|who|when|where|why|which|is|are|does|how (?:many|much|long)|tell me|give me (?:a|an) (?:summary|overview|outline) of)\s+(?:[^.\n]|\.(?=[^\s.])){0,300}?\.(?:pdf|docx|md|markdown|txt|rst|ipynb)\b'
+    # the registry's collision check found all three. Never a question about a kind of file
+    # ("what is a text file called notes.txt in linux"), and never a count of words, lines,
+    # pages or the like, which is a tool's to measure, not a model's (the suite found both).
+    - regex: '(?is)^(?!.*\.(?:pdf|docx?|md|markdown|txt|rst|pptx?|ipynb|xlsx?|csv|json|py)\b.+\.(?:pdf|docx?|md|markdown|txt|rst|pptx?|ipynb|xlsx?|csv|json|py)\b)(?!.*https?://)(?!.*\bwhat(?:''s|\s+is)\s+an?\s+(?:\w+\s+){0,2}files?\b)(?!.*\b(?:how\s+(?:many|long)\s+(?:words|lines|characters|letters|tokens|pages|rows|columns|bytes)|word\s+count)\b).*?\b(?:summari[sz]e|explain|outline|what|who|when|where|why|which|is|are|does|how (?:many|much|long)|tell me|give me (?:a|an) (?:summary|overview|outline) of)\s+(?:[^.\n]|\.(?=[^\s.])){0,300}?\.(?:pdf|docx|md|markdown|txt|rst|ipynb)\b'
   anti_triggers:
     # Only ever a request that names a document file: a question without one is a model's.
     # Slide decks are left out until the owner says yes: the golden set's neg-28 records
@@ -57,6 +59,9 @@ intent:
     - regex: '(?i)(?<![\w.-])(?:convert|rename|extract|compare|diff|merge|verify|open|delete|remove|move|copy|print|email|send|attach|translate|index|organi[sz]e|replace|append|edit|rewrite|fix|humani[sz]e)(?![\w-]|\.\w)'
     - regex: '(?i)\b(?:add|include|put)\b.+\b(?:library|knowledge base)\b'
     - regex: '(?i)\b(?:totals?|figures|numbers)\b.*\b(?:add up|agree|match|correct)\b|\bAI (?:tells|writing)\b|\bsigns of AI\b'
+    # The same two by meaning: a question about a kind of file, and a count a tool measures.
+    - regex: '(?i)\bwhat(?:''s|\s+is)\s+an?\s+(?:\w+\s+){0,2}files?\b'
+    - regex: '(?i)\bhow\s+(?:many|long)\s+(?:words|lines|characters|letters|tokens|pages|rows|columns|bytes)\b|\bword\s+count\b'
     # A how-to is a question about doing something, not about what the file says.
     - regex: '(?i)^\s*how\s+(?:do|can|could|should|would)\s+(?:i|you|we)\b'
     # Notes, a deck or a new document made from a file are the composers' (notes.compose and
