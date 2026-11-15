@@ -247,6 +247,7 @@ def purge(
     derived: Iterable[Any] = (),
     agents_root: Path | None = None,
     tasks_root: Path | None = None,
+    uploads_root: Path | None = None,
     journal: Any = None,
     corpus_path: Path | None = None,
     library_root: Path | None = None,
@@ -307,6 +308,8 @@ def purge(
         _prune_runs(tasks_root, now, trash, report, tasks=True)
     if agents_root is not None:  # the coding agents' copies, after the same 90 days
         _prune_runs(agents_root, now, trash, report)
+    if uploads_root is not None:  # files the page was handed (memory/uploads.py), likewise
+        _prune_runs(uploads_root, now, trash, report)
     return report
 
 

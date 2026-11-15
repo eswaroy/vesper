@@ -218,6 +218,8 @@ _CATEGORIES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("humanize.",), "editing your writing for voice, with its facts locked"),
     (("build.",), "building software through approved plan, design, code and validation stages"),
     (("image.",), "questions about a picture"),
+    # 2026-11-15: a question about a document file, answered from its own passages
+    (("file.",), "questions about a document you name, answered from what it says"),
     (
         ("system.",),
         "the laptop's battery and its switches (Bluetooth, Wi-Fi, volume, brightness, "

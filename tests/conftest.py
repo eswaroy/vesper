@@ -138,6 +138,14 @@ def never_the_owners_self_model(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_uploads(monkeypatch, tmp_path):
+    """Files handed to the page (memory/uploads.py): a test keeps them in a scratch folder."""
+    from vesper.memory import uploads
+
+    monkeypatch.setattr(uploads, "default_dir", lambda: tmp_path / "uploads-home")
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_profile(monkeypatch, tmp_path):
     """Profile candidates: a test reads and writes a scratch store."""
     from vesper.memory import profile

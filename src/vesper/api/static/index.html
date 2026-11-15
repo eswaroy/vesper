@@ -37,6 +37,7 @@
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
     <symbol id="i-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.8 17a1.7 1.7 0 0 1-2.4-2.4l7.4-7.4"/></symbol>
   </svg>
   <template id="tpl-icon"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-dot"></use></svg></template>
 
@@ -64,7 +65,11 @@
     <div class="talk-state" id="talk-state" hidden aria-live="polite"></div>
     <!-- The orb, larger, while this page's microphone listens or vesper speaks (orb.js). -->
     <div class="orb-big" id="orb-big" hidden aria-hidden="true"></div>
+    <!-- Files for this request (2026-11-15): chosen, dropped anywhere on the page, or pasted. -->
+    <div class="attached" id="attached" hidden aria-label="Files for this request" aria-live="polite"></div>
     <div class="box">
+      <button type="button" class="icon attach" id="attach-button" title="Add files: or drop them anywhere on the page, or paste one" aria-label="Add files"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-clip"></use></svg></button>
+      <input type="file" id="attach-input" multiple hidden accept=".pdf,.docx,.xlsx,.pptx,.md,.markdown,.txt,.rst,.csv,.tsv,.json,.jsonl,.parquet,.ipynb,.png,.jpg,.jpeg,.webp,.py,.js,.ts,.java,.c,.cpp,.cs,.go,.rs,.rb,.php,.sql,.sh,.ps1,.yaml,.yml,.toml">
       <button type="button" class="icon" id="options-button" title="Options for this request" aria-expanded="false">&#8943;</button>
       <select id="model" class="model" aria-label="Which model answers"><option value="automatic">Automatic</option></select>
       <textarea id="words" rows="1" placeholder="Say what you want…" spellcheck="true" aria-label="Your request"></textarea>

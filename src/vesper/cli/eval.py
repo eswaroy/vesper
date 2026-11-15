@@ -222,6 +222,12 @@ def register(subparsers: Any) -> None:
         help="score finding past conversations (golden/conversations.yaml, synthetic), and stop",
     )
     parser.add_argument(
+        "--attachments",
+        action="store_true",
+        help="score requests typed beside attached files (golden/attachments.yaml): routing "
+        "only, the words as typed against the files named by rule; exits 3 on a wrong dispatch",
+    )
+    parser.add_argument(
         "--self-knowledge",
         action="store_true",
         help="score what vesper says it can do on stated machines (golden/self_knowledge.yaml)",
@@ -328,6 +334,22 @@ def _conversations(args: argparse.Namespace) -> int:
     found = score(embedder_factory(), EgressGate(Redactor()))
     print(format_results(found, cue_counts(), FOUND_DISTANCE))
     return 0
+
+
+def _attachments(args: argparse.Namespace) -> int:
+    """Requests typed beside attached files (eval/attachments.py): routing only, no model. The
+    words as typed are the baseline; a wrong dispatch with the naming rule fails the command."""
+    from vesper.capabilities.registry import Registry
+    from vesper.cli.capabilities import embedder_factory
+    from vesper.core.attachwords import name_files
+    from vesper.eval import attachments
+
+    embedder = embedder_factory()
+    registry = Registry.load(embedder=embedder)
+    print(attachments.format_results(attachments.score(registry, embedder), "words as typed"))
+    named = attachments.score(registry, embedder, name_files)
+    print(attachments.format_results(named, "files named by the rule"))
+    return 3 if attachments.counts(named)[attachments.WRONG] else 0
 
 
 def _self_knowledge(args: argparse.Namespace) -> int:
@@ -1485,6 +1507,8 @@ def _run(args: argparse.Namespace) -> int:
         return _conversations(args)
     if getattr(args, "self_knowledge", False):
         return _self_knowledge(args)
+    if getattr(args, "attachments", False):
+        return _attachments(args)
     if getattr(args, "build_reviewer", False):
         return _reviewer(args)
     if getattr(args, "build_bench", False):
