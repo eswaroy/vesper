@@ -58,7 +58,12 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
     GET  /api/memory        facts kept and lines waiting   POST /api/memory/review
                             {number, decision: accept|edit|reject, text}: the laptop's only
     GET  /api/library       the sources enrolled, their state, what it could not answer
-    GET  /api/projects, /api/learning, /api/research  each space's own store, read-only
+    GET  /api/projects, /api/learning, /api/research, /api/builds, /api/automation,
+         /api/accounts  each space's own store, read-only
+    GET  /api/conversations  the newest conversations   GET /api/conversation?trace=ID  one
+    POST /api/conversation/continue {trace}: its turns become the context of what is asked next
+    GET  /api/draft         POST /api/draft {words, batch, names}: the box's unsent draft, in
+                            this process's memory only (a reload finds it; a restart does not)
     GET  /api/models        :models       GET  /api/gaps       :gaps (only when opened)
     GET  /api/undo          :undo list    POST /api/undo       {number | trace}: asked first
     POST /api/rate          {trace, verdict}: :good / :bad, for that request
@@ -120,6 +125,7 @@ from vesper.memory.uploads import MAX_BYTES as MAX_UPLOAD
 
 STATIC = Path(__file__).with_name("static")
 MAX_BODY = 262_144  # a JSON call; a long pasted traceback fits, a file does not
+MAX_DRAFT_CHARS = 100_000  # the box's unsent words, kept in memory for a reload
 MAX_TEXT = 100_000  # characters in one request; more is refused, never cut
 PING_S = 15.0
 # Every response: the page runs only its own script, is never framed, sends no referrer, and
@@ -231,6 +237,13 @@ class App:
         self.local_streams = 0  # this machine's pages open right now: the owner is at the desk
         hub.on_question = self._question_out
         self._run = run  # run_in_session; replaced in the tests
+        from vesper.api.reading import Readings
+
+        # What each attached file holds, read as it arrives (api/reading.py): memory only.
+        self.readings = Readings(hub.publish)
+        # The box's unsent words, per screen (2026-11-15): kept in this process's memory only, so
+        # a reload finds them and nothing of them is ever written to a disk or the browser.
+        self.drafts: dict[str, dict[str, Any]] = {}
 
     # ------------------------------------------------------------ calls
     def launch(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
@@ -399,6 +412,9 @@ class App:
             return 400, {"error": wrong}
         if not text and not names:
             return 400, {"error": "type what you want first"}
+        # Sent: the box's kept draft is this request now (a reload must not offer it again).
+        if entry_point in ("ui", "ui_remote"):  # typed: a spoken request leaves the box alone
+            self.drafts.pop("phone" if entry_point == "ui_remote" else "laptop", None)
         if names:
             # A file in the box is named in the words, as a person names one at a terminal
             # (core/attachwords.py), and read from the folder it was kept in.
@@ -468,7 +484,9 @@ class App:
             kept = uploads.add(batch, name, raw)
         except uploads.UploadRefused as error:
             return 400, {"error": str(error)}
-        return 200, kept.as_item()
+        path = uploads.batch_dir(batch) / kept.name
+        self.readings.start(batch, kept.name, path, kept.kind)  # the page is told as it reads
+        return 200, kept.as_item() | {"state": "reading"}
 
     def detach(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         """A chip closed before sending: its file goes to the Recycle Bin."""
@@ -478,7 +496,49 @@ class App:
             uploads.remove(str(body.get("batch") or ""), str(body.get("name") or ""))
         except uploads.UploadRefused as error:
             return 400, {"error": str(error)}
+        self.readings.forget(str(body.get("batch") or ""), str(body.get("name") or ""))
         return 200, {"removed": True}
+
+    # ------------------------------------------------------------ the box's draft (2026-11-15)
+    def draft(self, *, phone: bool) -> tuple[int, dict[str, Any]]:
+        """What this screen had typed and attached but not sent, with each file's state."""
+        from vesper.memory import uploads
+
+        kept = self.drafts.get("phone" if phone else "laptop") or {}
+        files = []
+        batch = kept.get("batch") or ""
+        if batch:
+            try:
+                present = set(uploads.names(batch))
+            except uploads.UploadRefused:
+                present = set()
+            for name in kept.get("names") or []:
+                if name in present:  # a file sent to the Recycle Bin since is not shown
+                    files.append(
+                        {
+                            "name": name,
+                            "batch": batch,
+                            **(self.readings.state(batch, name) or {"state": "kept"}),
+                        }
+                    )
+        return 200, {"words": kept.get("words") or "", "batch": batch if files else "",
+                     "files": files}  # fmt: skip
+
+    def keep_draft(self, body: dict[str, Any], *, phone: bool) -> tuple[int, dict[str, Any]]:
+        words = body.get("words")
+        names = body.get("names") or []
+        batch = body.get("batch") or ""
+        if not isinstance(words, str) or len(words) > MAX_DRAFT_CHARS:
+            return 400, {"error": f"a draft is words, at most {MAX_DRAFT_CHARS:,} characters"}
+        if not isinstance(names, list) or not all(isinstance(n, str) for n in names) or (
+            len(names) > 10) or not isinstance(batch, str):  # fmt: skip
+            return 400, {"error": "a draft's files are a batch and at most 10 names"}
+        key = "phone" if phone else "laptop"
+        if not words.strip() and not names:
+            self.drafts.pop(key, None)
+        else:
+            self.drafts[key] = {"words": words, "batch": batch, "names": list(names)}
+        return 200, {"kept": key in self.drafts}
 
     def pick_for_voice(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         """The picker's choice for what is said into the page (a typed request carries its own
@@ -753,8 +813,22 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(*views.memory_space(phone=self.phone))
             elif path == "/api/library":  # the sources enrolled (api/spaces.py)
                 self._json(*views.library_space(phone=self.phone))
-            elif path in ("/api/projects", "/api/learning", "/api/research"):  # api/spaces.py
+            elif path in (
+                "/api/projects",
+                "/api/learning",
+                "/api/research",
+                "/api/builds",
+                "/api/automation",
+                "/api/accounts",
+            ):  # api/spaces.py, read-only
                 self._json(*views.space(path.rsplit("/", 1)[1], phone=self.phone))
+            elif path == "/api/draft":  # the box's unsent words, from memory
+                self._json(*app.draft(phone=self.phone))
+            elif path == "/api/conversations":  # the newest conversations (api/history.py)
+                self._json(*views.conversations(phone=self.phone))
+            elif path == "/api/conversation":  # one read back, read-only
+                trace = parse_qs(address.query).get("trace", [""])[0]
+                self._json(*views.conversation(trace, phone=self.phone))
             elif path == "/api/history":  # past requests, read-only (api/history.py)
                 query = parse_qs(address.query)
                 self._json(*views.history(query.get("before", [""])[0],
@@ -832,6 +906,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                      "/api/request": lambda b: app.submit(b, entry_point=entry),
                      "/api/answer": lambda b: app.answer(b, phone=phone, token=token),
                      "/api/attach/remove": app.detach,
+                     "/api/draft": lambda b: app.keep_draft(b, phone=phone),
                      "/api/inbox/add": lambda b: app.phone.add(b, token=token),
                      "/api/inbox/run": lambda b: app.phone.run(b, phone=phone),
                      "/api/inbox/preview": lambda b: app.phone.run(b, phone=phone, preview=True),
@@ -856,6 +931,8 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                      "/api/remote/forget": lambda _: app.forget_phones(),
                      "/api/reminders/status": views.reminder_status,
                      "/api/memory/review": views.memory_review,
+                     "/api/conversation/continue":
+                         lambda b: views.continue_conversation(b, entry_point=entry),
                      "/api/voice/start": lambda _: app.laptop_microphone(voice.start),
                      "/api/voice/wake": lambda b: app.laptop_microphone(lambda: voice.wake(b))
                      if b.get("on") is True else voice.wake(b),

@@ -100,3 +100,90 @@ def _escaped(words: str) -> str:
 
 
 __all__ = ["MAX_WORDS", "PAGE", "WHERE", "page"]
+
+
+# ------------------------------------------------------------------ conversations (2026-11-15)
+CONVERSATIONS_SHOWN = 8
+ROWS_READ = 600  # the newest owner rows grouped into conversations: bounds the cost
+TITLE_CHARS = 80
+TURN_CHARS = 2_000  # an answer read back is cut here; the receipt has the rest
+
+
+def conversations(conn: Any, *, phone: bool = False, limit: int = CONVERSATIONS_SHOWN
+                  ) -> list[dict[str, Any]]:  # fmt: skip
+    """The newest conversations, newest first: the owner's own live requests grouped as the
+    conversation memory groups them (a front-door family, no 30 quiet minutes, a "start a new
+    conversation" begins one), each titled by its first request's words (a private one on the
+    phone is "a private conversation"), with its last turn's id to read it back by."""
+    from vesper.memory.conversation_memory import FAMILIES, GAP_S, RESET, RESUME
+
+    marks = ",".join("?" * len(PERSON))
+    rows = conn.execute(
+        f"SELECT id, ts, raw_text, sensitivity, entry_point, executed FROM traces_live "  # noqa: S608
+        f"WHERE parent_id IS NULL AND entry_point IN ({marks}) "
+        "AND (executed IS NULL OR executed NOT LIKE 'maintenance.%') ORDER BY ts DESC LIMIT ?",
+        (*PERSON, ROWS_READ),
+    ).fetchall()
+    open_groups: dict[tuple[str, ...], dict[str, Any]] = {}
+    done: list[dict[str, Any]] = []
+    for trace, ts, text, sensitivity, entry, executed in rows:
+        family = FAMILIES.get(entry, (entry,))
+        group = open_groups.get(family)
+        if group is not None and (group["oldest"] - ts > GAP_S):
+            done.append(open_groups.pop(family))
+            group = None
+        if executed in (RESET, RESUME):  # begins the newer conversation: an older one is next
+            if group is not None:
+                done.append(open_groups.pop(family))
+            continue
+        if group is None:
+            group = {"last": trace, "at": ts, "oldest": ts, "turns": 0,
+                     "first": (text, sensitivity), "entry": entry}  # fmt: skip
+            open_groups[family] = group
+        group["oldest"] = ts
+        group["turns"] += 1
+        group["first"] = (text, sensitivity)
+    done.extend(open_groups.values())
+    done.sort(key=lambda g: g["at"], reverse=True)
+    shown = []
+    for group in done[:limit]:
+        text, sensitivity = group["first"]
+        private = phone and sensitivity != "NORMAL"
+        words = " ".join((text or "").split())
+        title = (
+            "a private conversation"
+            if private
+            else (words if len(words) <= TITLE_CHARS else words[: TITLE_CHARS - 1].rstrip() + "…")
+        )
+        shown.append({"last": group["last"], "at": group["at"], "began": group["oldest"],
+                      "turns": group["turns"], "title": title or "(no words)",
+                      "where": WHERE.get(group["entry"], group["entry"])})  # fmt: skip
+    return shown
+
+
+def conversation(conn: Any, trace: str, *, phone: bool = False) -> dict[str, Any]:
+    """One conversation read back, oldest first, up to and including ``trace``: each turn's
+    words and, when a model answered, its answer (cut at ``TURN_CHARS``). Read only: nothing in
+    it can be run or approved again from here."""
+    from vesper.memory.conversation_memory import conversation_until
+
+    if not re.fullmatch(r"[0-9a-f]{32}", trace or ""):
+        raise ValueError("give a request's full id")
+    turns = conversation_until(conn, trace)
+    if not turns:
+        raise LookupError("that conversation is no longer in the store: forgotten or purged")
+    shown = []
+    for turn in turns:
+        private = phone and turn.sensitivity != "NORMAL"
+        answer = turn.answer if turn.answered else ""
+        if len(answer) > TURN_CHARS:
+            answer = answer[: TURN_CHARS - 1].rstrip() + "…"
+        shown.append({
+            "trace": turn.trace_id, "at": turn.ts, "where": WHERE.get(turn.entry_point,
+                                                                       turn.entry_point),
+            "words": "a private request" if private else turn.question,
+            "answer": "" if private else answer, "private": private,
+            "outcome": turn.outcome or "",
+            "ran": (turn.executed or "") if not turn.answered else "",
+        })  # fmt: skip
+    return {"turns": shown, "last": trace}
