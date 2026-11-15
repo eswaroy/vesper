@@ -126,6 +126,17 @@ class Views:
 
         return 200, spaces.library(phone=phone)
 
+    def space(self, name: str, *, phone: bool = False) -> tuple[int, dict[str, Any]]:
+        """Projects, Learning or Research, each read from its own store (api/spaces.py)."""
+        from vesper.api import spaces
+
+        readers = {"projects": lambda: spaces.projects(phone=phone),
+                   "learning": lambda: spaces.learning(phone=phone),
+                   "research": spaces.research}  # fmt: skip
+        if name not in readers:
+            return 404, {"error": "not found"}
+        return 200, readers[name]()
+
     def memory_review(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         """One waiting line accepted, kept in the owner's wording, or rejected: on the session
         thread (a request may be writing the fact store), one content-free trace row each."""

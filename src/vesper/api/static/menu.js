@@ -13,6 +13,7 @@
 const MENU_GROUPS = [
   ["Today", ["today", "now", "inbox", "briefing", "reminders"]],
   ["Memory & knowledge", ["memory", "library"]],
+  ["Spaces", ["projects", "learning", "research"]],
   ["Activity", ["history", "jobs", "agents", "undo", "gaps"]],
   ["Automation", ["triggers"]],
   ["Accounts & devices", ["google", "phone", "models"]],
@@ -20,7 +21,7 @@ const MENU_GROUPS = [
   ["", ["settings", "help"]],
 ];
 const MENU_ICONS = {
-  today: "today", history: "history", memory: "memory", library: "library", now: "dot", inbox: "stack", agents: "chip", briefing: "sunrise", reminders: "bell", jobs: "stack", undo: "undo", gaps: "star", triggers: "bolt",
+  today: "today", history: "history", memory: "memory", library: "library", projects: "folder", learning: "learn", research: "flask", now: "dot", inbox: "stack", agents: "chip", briefing: "sunrise", reminders: "bell", jobs: "stack", undo: "undo", gaps: "star", triggers: "bolt",
   google: "key", phone: "phone", models: "chip", reports: "chart", settings: "gear", help: "help",
 };
 // Views that read nothing for the menu say what they are instead.
@@ -29,6 +30,9 @@ const MENU_WORDS = {
   history: "what you asked before, to read or search; nothing runs again",
   memory: "what is kept about you, and what waits for your review",
   library: "the books, papers and notes you added",
+  projects: "your projects, the active one, its decisions",
+  learning: "your goals, on checked answers only",
+  research: "the topics and repositories you follow",
   gaps: "read only when you open it: it shows your own words",
   reports: "spend · daily use · tool coverage",
   settings: "this page, and what is typed at a terminal",

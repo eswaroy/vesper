@@ -58,6 +58,7 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
     GET  /api/memory        facts kept and lines waiting   POST /api/memory/review
                             {number, decision: accept|edit|reject, text}: the laptop's only
     GET  /api/library       the sources enrolled, their state, what it could not answer
+    GET  /api/projects, /api/learning, /api/research  each space's own store, read-only
     GET  /api/models        :models       GET  /api/gaps       :gaps (only when opened)
     GET  /api/undo          :undo list    POST /api/undo       {number | trace}: asked first
     POST /api/rate          {trace, verdict}: :good / :bad, for that request
@@ -752,6 +753,8 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(*views.memory_space(phone=self.phone))
             elif path == "/api/library":  # the sources enrolled (api/spaces.py)
                 self._json(*views.library_space(phone=self.phone))
+            elif path in ("/api/projects", "/api/learning", "/api/research"):  # api/spaces.py
+                self._json(*views.space(path.rsplit("/", 1)[1], phone=self.phone))
             elif path == "/api/history":  # past requests, read-only (api/history.py)
                 query = parse_qs(address.query)
                 self._json(*views.history(query.get("before", [""])[0],

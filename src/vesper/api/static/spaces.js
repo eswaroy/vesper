@@ -119,3 +119,84 @@ function numbered(items) { // its rows carry their own numbers: no bullets besid
   items.classList.add("numbered");
   return items;
 }
+
+// ------------------------------------------------------------------ Projects, Learning, Research
+// Each reads its own store (GET /api/projects, /api/learning, /api/research); what changes
+// anything is a request in words, put in the box to send, asked about like any other.
+
+async function showProjects() {
+  const body = drawer("Projects");
+  const reply = await get("/api/projects");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const { projects, active, decisions, decision_count: count } = reply.body;
+  body.replaceChildren();
+  if (!projects.length) {
+    return add(body, el("p", "sub", "No project yet."),
+      sayIt("start a project called atlas in D:\code\atlas", "A project is a name and its folder:"));
+  }
+  body.append(numbered(list(projects, (p) => [
+    el("span", "fact-text", p.name + (p.active ? "  · active" : "")),
+    el("span", "sub fact-tags", `${p.folder} · ${p.decisions} decision${p.decisions === 1 ? "" : "s"} logged`),
+  ])));
+  if (active) {
+    body.append(el("h3", null, count ? `Decisions in ${active} (${count})` : `Decisions in ${active}`));
+    if (decisions.length) {
+      body.append(list(decisions, (d) => [el("span", "when", new Date(d.at * 1000).toLocaleDateString()),
+        el("span", d.withheld ? "fact-text private" : null, d.text)]));
+    } else body.append(el("p", "sub", "None logged yet."));
+    add(body, sayIt(`standup for ${active}`, "Since your last working day, from this machine:"),
+      sayIt("log a decision: ", "Log one in so many words:"));
+  } else {
+    body.append(sayIt(`switch to project ${projects[0].name}`, "No project is active. Make one active:"));
+  }
+}
+
+async function showLearning() {
+  const body = drawer("Learning");
+  const reply = await get("/api/learning");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const { goals } = reply.body;
+  body.replaceChildren();
+  if (!goals.length) {
+    return add(body, el("p", "sub", "No learning goal yet."), sayIt("I want to learn linear algebra", "Start one:"));
+  }
+  body.append(el("p", "note", "Only checked answers count: time spent and unchecked answers never do."));
+  for (const goal of goals) {
+    const box = el("section", "learning-goal");
+    add(box, el("h3", null, `${goal.topic} · ${goal.level} · ${goal.minutes_week} min a week`),
+      list(goal.skills, (s) => [el("span", `skill-state state-${s.state}`, s.state), el("span", null, s.skill), el("span", "sub", s.why)]),
+      el("p", "sub", goal.level_shown ? "Every skill of this level is shown." : `Next: ${goal.next}`));
+    for (const change of goal.waiting) {
+      add(box, el("p", "detail", `Change ${change.number} waits for you: ${change.change} (${change.reason}).`),
+        add(el("div", "buttons"),
+          button("Put “accept” in the box", "secondary", () => reuseWords(`accept learning change ${change.number}`)),
+          button("Put “decline” in the box", "secondary", () => reuseWords(`decline learning change ${change.number}`))));
+    }
+    box.append(sayIt(`quiz me on ${goal.topic}`, "Practise:"));
+    body.append(box);
+  }
+}
+
+async function showResearch() {
+  const body = drawer("Research");
+  const reply = await get("/api/research");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const { following, last_digest: last } = reply.body;
+  body.replaceChildren();
+  if (!following.length) {
+    return add(body, el("p", "sub", "You follow nothing yet."), sayIt("follow papers on speculative decoding", "Follow a topic or a repository's releases:"));
+  }
+  add(body, el("h3", null, `Following (${following.length})`),
+    numbered(list(following, (f) => [el("span", "fact-text", f.said),
+      el("span", "sub fact-tags", `since ${new Date(f.since * 1000).toLocaleDateString()}`)])),
+    el("p", "sub", last ? `Last digest: ${new Date(last * 1000).toLocaleString()}` : "No digest given yet."),
+    sayIt("what's new in my research topics", "The digest asks arXiv, Hugging Face and GitHub, at most every 6 hours:"),
+    sayIt("unfollow ", "Stop following one:"));
+}
+
+// The words that do it, to put in the box: sending them is a request like any other.
+function sayIt(words, lead) {
+  return add(el("div", "say-it"), el("p", "sub", lead),
+    add(el("div", "copyline"), el("code", null, words.trim() + (words.endsWith(" ") ? " …" : "")),
+      button("Put in the box", "link", () => reuseWords(words))));
+}
