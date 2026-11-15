@@ -71,7 +71,8 @@ def test_today_is_one_of_the_views_and_reads_only_what_the_server_already_serves
     assert 'today: { title: "Today", open: () => showToday() }' in views
     today = _static("today.js")
     reads = set(re.findall(r'get\(`?"?(/api/[a-z/]+)', today))
-    assert reads == {"/api/tasks", "/api/reminders", "/api/away"}, reads
+    assert reads == {"/api/tasks", "/api/reminders", "/api/away", "/api/today",
+                     "/api/conversations"}, reads  # fmt: skip
     # Opening Today never gives the briefing (reading it marks it as given) or the wish list.
     assert '"/api/briefing"' not in today and "/api/gaps" not in today
     assert "VIEWS.briefing.open()" in today  # only the owner's press opens it
@@ -139,7 +140,7 @@ def test_a_file_that_was_not_added_stays_in_view_and_is_never_sent():
 def test_the_rail_is_an_option_beside_the_menu_and_grants_nothing():
     menu = _static("menu.js")
     rail = _between(menu, "function renderRail()", "\n}")
-    assert "menuGroups()" in rail and "itemRow(" in rail  # the menu's own rows
+    assert "railRow(" in rail and "VIEWS[name].open()" in rail  # the views' own openers
     assert 'RAIL_KEY = "vesper-ui-rail"' in menu
     applied = _between(menu, "function applyRail()", "\n}")
     assert "!onPhone()" in applied and "RAIL_WIDE" in applied

@@ -30,45 +30,89 @@ GAPS_SHOWN = 8
 
 
 # ------------------------------------------------------------------ Memory
-def memory(*, phone: bool = False) -> dict[str, Any]:
+def memory(*, phone: bool = False, typed: Any = None) -> dict[str, Any]:
+    """The Memory page as the board draws it: lines To review, Accepted, Rejected, each with
+    the owner's own words it came from (and when they were typed), where it is used and how
+    long it is kept, and, for a waiting line, the accepted line it would replace. ``typed`` maps
+    a request's id to when it was asked (the trace store's own time); None leaves it unsaid."""
     from vesper.memory import facts as kept
     from vesper.memory import profile
 
+    when = typed or (lambda _trace: None)
+    projects = _project_names()
     now = time.time()
-    shown: list[dict[str, Any]] = []
+    current: list[Any] = []
     if kept.default_path().is_file():
         with kept.FactStore(key=kept.store_key()) as store:
-            for fact in store.current(now=now):
-                private = fact.sensitivity != "NORMAL"
-                shown.append({
-                    "number": fact.id,
-                    "text": "a personal fact" if (phone and private) else fact.text,
-                    "withheld": phone and private,
-                    "personal": private,
-                    "local_only": fact.local_only,
-                    "scope": "global" if fact.project_id is None else f"project #{fact.project_id}",
-                    "key": fact.fact_key,
-                    "kept_at": fact.created_at,
-                    "expires_at": fact.expires_at,
-                    "origin": fact.origin,
-                    "replaces": fact.replaces,
-                })  # fmt: skip
+            current = store.current(now=now)
+    by_key = {fact.fact_key: fact for fact in current if fact.fact_key}
     waiting: list[dict[str, Any]] = []
-    count = 0
+    rejected: list[dict[str, Any]] = []
+    from_lines: dict[int, tuple[str, float | None]] = {}  # fact id -> the words it came from
+    counts = {"waiting": 0, "accepted": len(current), "rejected": 0}
     if profile.default_path().is_file():
         with profile.ProfileStore(key=kept.store_key()) as store:
-            count = store.waiting_count()
+            counts["waiting"] = store.waiting_count()
+            counts["rejected"] = store.decided_count("rejected")
+            for line, fact_id, _added in store.decided("accepted", 500):
+                if fact_id is not None:
+                    from_lines[fact_id] = (line.evidence, when(line.trace_id))
             if not phone:  # the review is the laptop's
-                waiting = [
-                    {"number": line.id, "statement": line.statement, "category": line.category,
-                     "evidence": line.evidence, "local_only": line.local_only}
-                    for line in store.pending(WAITING_SHOWN)
-                ]  # fmt: skip
-    return {"facts": shown, "waiting": waiting, "waiting_count": count, "review_here": not phone}
+                for line in store.pending(WAITING_SHOWN):
+                    replaces = by_key.get(line.key) if line.key else None
+                    waiting.append({
+                        "number": line.id, "statement": line.statement,
+                        "category": line.category, "quote": line.evidence,
+                        "typed_at": when(line.trace_id),
+                        "used_in": _used_in(None, line.local_only, projects),
+                        "kept": "Until you change it",
+                        "conflict": None if replaces is None else {
+                            "text": replaces.text, "accepted_at": replaces.created_at},
+                    })  # fmt: skip
+                for line, _fact, _added in store.decided("rejected", WAITING_SHOWN):
+                    rejected.append({"number": line.id, "statement": line.statement,
+                                     "quote": line.evidence,
+                                     "typed_at": when(line.trace_id)})  # fmt: skip
+    accepted = []
+    for fact in current:
+        private = fact.sensitivity != "NORMAL"
+        quote, typed_at = from_lines.get(fact.id, (fact.text, fact.created_at))
+        accepted.append({
+            "number": fact.id,
+            "text": "a personal fact" if (phone and private) else fact.text,
+            "quote": "" if (phone and private) else quote,
+            "typed_at": typed_at,
+            "withheld": phone and private,
+            "personal": private,
+            "used_in": _used_in(fact.project_id, fact.local_only, projects),
+            "kept": ("Until " + time.strftime("%d %b %Y", time.localtime(fact.expires_at))
+                     if fact.expires_at else "Until you change it"),
+            "origin": fact.origin,
+            "replaces": fact.replaces,
+        })  # fmt: skip
+    return {"waiting": waiting, "accepted": accepted, "rejected": rejected, "counts": counts,
+            "review_here": not phone}  # fmt: skip
+
+
+def _project_names() -> dict[int, str]:
+    from vesper.memory.projects import open_if_any, store_key
+
+    store = open_if_any(key=store_key())
+    if store is None:
+        return {}
+    with store:
+        return {p.id: p.name for p in store.all()}
+
+
+def _used_in(project_id: int | None, local_only: bool, projects: dict[int, str]) -> str:
+    where = ("Every conversation" if project_id is None
+             else f"Project: {projects.get(project_id, f'#{project_id}')} only")  # fmt: skip
+    return where + ("; on this machine only, never sent to a hosted model" if local_only else "")
 
 
 def review(body: dict[str, Any], *, record: Any) -> tuple[int, dict[str, Any]]:
-    """One decision on one waiting line: accept, edit (accept in the owner's wording) or reject.
+    """One decision on one line: accept, edit (accept in the owner's wording) or reject a
+    waiting line, or reopen a rejected one ("Take back this answer").
 
     ``record(decision, line, fact)`` writes the content-free trace row once the store has it."""
     from vesper.memory import facts as kept
@@ -77,8 +121,8 @@ def review(body: dict[str, Any], *, record: Any) -> tuple[int, dict[str, Any]]:
     number, decision = body.get("number"), body.get("decision")
     if not isinstance(number, int) or isinstance(number, bool) or number < 1:
         return 400, {"error": "a line is given by its number"}
-    if decision not in ("accept", "edit", "reject"):
-        return 400, {"error": "a decision is accept, edit or reject"}
+    if decision not in ("accept", "edit", "reject", "reopen"):
+        return 400, {"error": "a decision is accept, edit, reject or reopen"}
     words = str(body.get("text") or "").strip()
     if decision == "edit" and not words:
         return 400, {"error": "an edit keeps your own wording: write it first"}
@@ -86,6 +130,12 @@ def review(body: dict[str, Any], *, record: Any) -> tuple[int, dict[str, Any]]:
         return 404, {"error": "nothing is waiting for review"}
     with profile.ProfileStore(key=kept.store_key()) as store:
         row = store.conn.execute("SELECT status FROM candidates WHERE id = ?", (number,)).fetchone()
+        if decision == "reopen":
+            if row is None or row["status"] != "rejected" or not store.reopen(number):
+                return 409, {"error": f"line {number} is not a rejected line"}
+            left = store.waiting_count()
+            record(decision, number, None)
+            return 200, {"said": "Waiting for you again.", "fact": None, "waiting_count": left}
         if row is None or row["status"] != "waiting":
             return 409, {"error": f"line {number} is no longer waiting: it was decided already"}
         fact = None
@@ -98,9 +148,58 @@ def review(body: dict[str, Any], *, record: Any) -> tuple[int, dict[str, Any]]:
             return 400, {"error": f"Not kept: {error}"}
         left = store.waiting_count()
     record(decision, number, fact)
-    said = ("Rejected; it will not be proposed again." if decision == "reject"
-            else f"Kept as fact {fact}.")  # fmt: skip
+    said = ("Rejected: never used." if decision == "reject"
+            else f"Accepted: used from now on (fact {fact}).")  # fmt: skip
     return 200, {"said": said, "fact": fact, "waiting_count": left}
+
+
+# ------------------------------------------------------------------ the rail's notes (2026-11-15)
+def rail_notes() -> dict[str, str]:
+    """The short notes the workbench board puts beside each destination ("231 sources", "4 to
+    review", "home move", "1 running", "6 followed", "5 on"), each read from its own store and
+    left out when there is nothing to say, or when it cannot be read (never guessed)."""
+    import contextlib
+
+    notes: dict[str, str] = {}
+    with contextlib.suppress(Exception):
+        from vesper.memory.knowledge import store as knowledge
+
+        if knowledge.default_path().is_file():
+            with knowledge.KnowledgeStore(key=knowledge.store_key()) as store:
+                count = store.counts()["sources"]
+            if count:
+                notes["library"] = f"{count} source{'s' if count != 1 else ''}"
+    with contextlib.suppress(Exception):
+        from vesper.memory import facts as kept
+        from vesper.memory import profile
+
+        if profile.default_path().is_file():
+            with profile.ProfileStore(key=kept.store_key()) as store:
+                waiting = store.waiting_count()
+            if waiting:
+                notes["memory"] = f"{waiting} to review"
+    with contextlib.suppress(Exception):
+        active = projects()["active"]
+        if active:
+            notes["projects"] = active
+    with contextlib.suppress(Exception):
+        running = [b for b in builds()["builds"] if not b["ended_at"]]
+        if running:
+            notes["builds"] = f"{len(running)} running"
+    with contextlib.suppress(Exception):
+        followed = len(research()["following"])
+        if followed:
+            notes["research"] = f"{followed} followed"
+    with contextlib.suppress(Exception):
+        from vesper.triggers.listing import rows as listed
+        from vesper.triggers.spec import load_triggers
+        from vesper.triggers.store import TriggerStore
+
+        specs, _problems = load_triggers()
+        on = sum(1 for row in listed(specs, TriggerStore()) if row["state"] == "enabled")
+        if on:
+            notes["automation"] = f"{on} on"
+    return notes
 
 
 # ------------------------------------------------------------------ Library
@@ -301,5 +400,122 @@ def accounts(registry: Any = None, *, vault_factory: Any = None) -> dict[str, An
     return {"connectors": [c.as_dict() for c in found]}
 
 
+# ------------------------------------------------------------------ Today (2026-11-15)
+CALENDAR_WAIT_S = 4.0  # the calendar is read from Google; a slow answer leaves it out, said
+
+
+def today(*, phone: bool = False, calendar: Any = None) -> dict[str, Any]:
+    """What the Today board shows beyond the questions, running requests and reminders the page
+    already reads: lines about the owner waiting for review, Kaggle runs and builds in progress,
+    the day's calendar (from Google, when signed in and online, never waited on for long), the
+    open commitments due within a week, and whether today's briefing was opened. Each part read
+    from its own store; one that cannot be read is said, never guessed. ``calendar`` replaces
+    the Google read in tests."""
+    import contextlib
+    from datetime import datetime
+
+    found: dict[str, Any] = {"memory": None, "runs": [], "builds": [], "events": [],
+                             "calendar": "", "commitments": [], "briefing": None}  # fmt: skip
+    with contextlib.suppress(Exception):
+        from vesper.memory import facts as kept
+        from vesper.memory import profile
+
+        if profile.default_path().is_file():
+            with profile.ProfileStore(key=kept.store_key()) as store:
+                waiting = store.pending(1)
+                count = store.waiting_count()
+                since = store.added_at(waiting[0].id) if waiting else None
+            if count:
+                found["memory"] = {"count": count, "since": since}
+    with contextlib.suppress(Exception):
+        from vesper.memory import kaggleruns
+
+        runs = kaggleruns.open_if_any(key=kaggleruns.store_key())
+        if runs is not None:
+            with runs:
+                found["runs"] = [
+                    {"title": r.title, "status": r.status or "starting",
+                     "updated_at": r.status_at or r.started_at, "url": r.url}
+                    for r in runs.active()
+                ]  # fmt: skip
+    with contextlib.suppress(Exception):
+        found["builds"] = [b for b in builds()["builds"] if not b["ended_at"]]
+    with contextlib.suppress(Exception):
+        from vesper.memory import commitments as kept_commitments
+
+        store = kept_commitments.open_if_any(key=kept_commitments.store_key())
+        if store is not None:
+            horizon = time.time() + 7 * 86400
+            with store:
+                for item in store.all():
+                    if not item.is_open or item.due_at is None or item.due_at > horizon:
+                        continue
+                    private = phone and item.sensitivity != "NORMAL"
+                    found["commitments"].append({
+                        "number": item.id, "due_at": item.due_at, "has_time": item.due_has_time,
+                        "text": "a private commitment" if private else item.text,
+                        "private": private,
+                    })  # fmt: skip
+            found["commitments"].sort(key=lambda c: c["due_at"])
+    with contextlib.suppress(Exception):
+        from vesper.cli.briefing import last_briefing
+
+        last = last_briefing()
+        midnight = datetime.combine(datetime.now().date(), datetime.min.time()).timestamp()
+        found["briefing"] = {"opened_today": bool(last and last >= midnight), "last": last}
+    found["events"], found["calendar"] = _calendar_today(calendar)
+    return found
+
+
+def _calendar_today(read: Any = None) -> tuple[list[dict[str, Any]], str]:
+    """Today's events from the owner's Google Calendar, through the morning briefing's own
+    reader; ([], why) when not signed in, offline, or slower than ``CALENDAR_WAIT_S``."""
+    import threading
+    from datetime import datetime
+
+    from vesper.capabilities.tools import google
+    from vesper.core import network
+
+    if read is None:
+        if google.read_grant() is None:
+            return [], "Google Calendar is not connected (vesper google auth, at a terminal)"
+        if network.offline_now():
+            return [], "offline: the calendar was not read"
+
+        def read() -> list[Any]:
+            from vesper.core import morning
+            from vesper.safety.redaction import Redactor
+            from vesper.safety.sensitivity import EgressGate
+
+            session = morning._google_session()  # noqa: SLF001 - the briefing's own sign-in
+            try:
+                return morning.calendar_today(session, datetime.now().date(),
+                                              EgressGate(Redactor()))  # fmt: skip
+            finally:
+                close = getattr(session, "close", None)
+                if close is not None:
+                    close()
+
+    box: dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            box["events"] = read()
+        except Exception as error:  # noqa: BLE001 - said in a sentence
+            box["error"] = str(error) or type(error).__name__
+
+    worker = threading.Thread(target=run, name="today-calendar", daemon=True)
+    worker.start()
+    worker.join(CALENDAR_WAIT_S)
+    if worker.is_alive():
+        return [], "the calendar did not answer in time"
+    if "error" in box:
+        return [], f"the calendar could not be read: {box['error'][:120]}"
+    events = [{"start": e.start.timestamp() if e.start else None,
+               "title": e.title or "a private event"} for e in box.get("events", [])]  # fmt: skip
+    return events, ""
+
+
 __all__ = ["GAPS_SHOWN", "WAITING_SHOWN", "accounts", "automation", "builds", "learning",
-           "library", "memory", "projects", "research", "review"]  # fmt: skip
+           "library", "memory", "projects", "rail_notes", "research", "review",
+           "today"]  # fmt: skip

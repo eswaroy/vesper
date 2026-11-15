@@ -21,11 +21,33 @@ function setConversationTitle(title) {
 function noteRequest(text, attached) {
   if (!WORKBENCH.title && text) setConversationTitle(text);
   for (const name of attached || []) WORKBENCH.files.push({ name, how: "attached" });
+  foldEarlier();
   renderSide();
 }
 
+// The workbench board's "Earlier, 14:02": with the rail pinned, every finished turn before the
+// newest request folds to one card of its answer's opening words; a press opens it again.
+function foldEarlier() {
+  const turns = [...state.turns.values()];
+  const newest = turns[turns.length - 1];
+  for (const turn of turns) {
+    if (turn === newest || turn.node.classList.contains("busy") || turn.fold) continue;
+    const said = (turn.node.dataset.trace && state.answerText && state.answerText[turn.node.dataset.trace])
+      || turn.result.textContent || "";
+    const at = turn.said.querySelector(".who") ? turn.said.querySelector(".who").textContent.split(", ").pop() : "";
+    const fold = button("", "fold-summary", () => turn.node.classList.toggle("folded"),
+      "Show this turn in full, or fold it again");
+    add(fold, el("span", "fold-when", `Earlier, ${at}`), el("span", "fold-words", said.length > 220 ? `${said.slice(0, 219)}…` : said));
+    turn.node.prepend(fold);
+    turn.fold = fold;
+    turn.node.classList.add("folded");
+  }
+}
+
 function noteResult(turn, view) {
-  if (view.evidence && hasEvidence(view.evidence)) WORKBENCH.evidence = { view, words: turnWords(turn) };
+  if (view.evidence && hasEvidence(view.evidence)) {
+    WORKBENCH.evidence = { view, words: turnWords(turn), at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
+  }
   for (const path of view.files || []) WORKBENCH.files.push({ name: path, how: "made" });
   if (view.undoable || (view.fields || []).some((f) => f.display === "changes")) {
     WORKBENCH.changes.push({ trace: view.trace, short: view.short, words: turnWords(turn), headline: view.headline || "" });
@@ -51,7 +73,7 @@ function renderSide() {
   if (WORKBENCH.tab === "evidence") {
     const kept = WORKBENCH.evidence;
     if (!kept) return body.append(el("p", "sub", "No answer in this conversation holds evidence yet: a question about a file, or one answered from your files, does."));
-    add(body, el("p", "sub", `For “${kept.words.slice(0, 80)}”`), evidencePanel(kept.view));
+    body.append(sideEvidence(kept));
   } else if (WORKBENCH.tab === "files") {
     if (!WORKBENCH.files.length) return body.append(el("p", "sub", "No file was attached to, or made by, this conversation's requests."));
     body.append(list(WORKBENCH.files, (f) => [el("span", "chip file", f.how), el("code", "path", f.name), f.how === "made" ? copyButton(f.name) : null]));
@@ -62,6 +84,34 @@ function renderSide() {
         button("Undo", "secondary", () => undo({ trace: c.trace }), "Shows what would be put back, and asks first")));
     }
   }
+}
+
+// The workbench board's Evidence: "Answer of 14:02: 2 sources, all 12 pages read", the passages
+// as quotes (each opens the evidence panel), then Checked, Not checked and Sent.
+function sideEvidence(kept) {
+  const ev = kept.view.evidence;
+  const rows = new Map(ev.rows || []);
+  const box = el("div", "side-evidence");
+  const n = (ev.sources || []).length;
+  const read = (rows.get("Read") || "").split(": ").slice(1).join(": ").replace(/, on this machine$/, "");
+  const readWords = !read ? "" : read.startsWith("all ") ? `, ${read} read` : `, ${read}`;
+  box.append(el("p", "sub", `Answer of ${kept.at || ""}: ${n} source${n === 1 ? "" : "s"}${readWords}`));
+  for (const line of ev.sources || []) {
+    const cited = /^\[(\d+)\]\s*(.*)$/s.exec(line);
+    if (!cited) continue;
+    const cut = cited[2].indexOf(": ");
+    const where = cut >= 0 ? cited[2].slice(0, cut) : cited[2];
+    const quote = cut >= 0 ? cited[2].slice(cut + 2) : "";
+    const doc = ev.document ? `${ev.document.name}, ` : "";
+    const open = button(`${cited[1]}. ${doc}${where}`, "link side-source", () => openInspector(kept.view.trace, Number(cited[1]), open));
+    add(box, open, quote ? el("blockquote", "passage-text", `“${quote}”`) : null);
+  }
+  const facts = el("dl", "facts side-facts");
+  for (const label of ["Checked", "Not checked", "Sent"]) {
+    if (rows.has(label)) add(facts, el("dt", null, label), el("dd", null, rows.get(label)));
+  }
+  box.append(facts);
+  return box;
 }
 
 function wireSide() {

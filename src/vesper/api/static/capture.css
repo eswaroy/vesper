@@ -53,3 +53,40 @@ h2 { font-size: 15px; font-weight: 600; margin: 26px 0 8px; }
 .held .when { color: var(--muted); font-size: 13px; display: block; }
 .held .bad { color: var(--warn); font-size: 13px; display: block; }
 code { font-family: ui-monospace, Consolas, monospace; }
+
+/* ---- the phone's Capture board (2026-11-15): status in words, three ways in, each capture's
+   state, Dismiss and Run, the limits, the four tabs. The page's own colours. */
+:root { --cool: #8fb8ff; --bad: #ff8a8a; --card: rgba(14, 16, 30, 0.92); }
+body { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+header .brand { font-size: 20px; }
+.laptop { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
+.laptop .dot { width: 8px; height: 8px; }
+h1 { margin: 4px 0 10px; font-size: 26px; font-weight: 600; }
+.lead { margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+.ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
+.ways button { height: 56px; min-height: 56px; border-radius: 12px; background: var(--card); color: var(--ink); padding: 0 6px; }
+.ways button[aria-pressed="true"], .ways button[aria-expanded="true"] { border-color: var(--warm); color: var(--warm); }
+.captures { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.capture { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--card);
+  border: 1px solid var(--line); }
+.capture.tone-warm { border-color: rgba(255, 194, 122, 0.55); }
+.capture.tone-cool { border-color: rgba(143, 184, 255, 0.45); }
+.capture.tone-good { border-color: rgba(143, 227, 176, 0.45); }
+.capture.tone-bad { border-color: rgba(255, 138, 138, 0.5); }
+.capture-top { display: flex; align-items: baseline; gap: 8px; }
+.capture-what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.capture-when { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.capture-state { font-size: 14px; font-weight: 600; color: var(--muted); }
+.tone-warm .capture-state { color: var(--warm); }
+.tone-cool .capture-state { color: var(--cool); }
+.tone-good .capture-state { color: var(--good); }
+.tone-bad .capture-state { color: var(--bad); }
+.capture-detail { font-size: 14px; color: var(--muted); }
+.capture-actions { display: flex; gap: 8px; }
+.capture-actions button { flex: 1; min-height: 44px; border-radius: 6px; }
+.capture-actions .primary { background: var(--cool); border-color: var(--cool); color: var(--bg); }
+.limits { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 4px 8px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: #0a0b17; }
+.tabs a { display: grid; place-items: center; height: 48px; color: var(--muted); text-decoration: none; }
+.tabs a[aria-current="page"] { color: var(--ink); font-weight: 600; box-shadow: inset 0 3px 0 var(--cool); }

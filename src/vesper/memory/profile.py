@@ -128,6 +128,41 @@ class ProfileStore:
     def accepted(self, number: int, fact_id: int) -> None:
         self._decide(number, "accepted", fact_id)
 
+    def decided(self, status: str, limit: int = BATCH) -> list[tuple[Waiting, int | None, float]]:
+        """Lines already decided (``accepted`` or ``rejected``), newest first: each with the fact
+        it became, if any, and when it was proposed. For the page's Memory tabs (2026-11-15)."""
+        rows = self.conn.execute(
+            "SELECT * FROM candidates WHERE status = ? ORDER BY id DESC LIMIT ?", (status, limit)
+        ).fetchall()
+        return [(_of(row), row["fact_id"], float(row["added_at"])) for row in rows]
+
+    def decided_count(self, status: str) -> int:
+        return int(self.conn.execute(
+            "SELECT count(*) FROM candidates WHERE status = ?", (status,)
+        ).fetchone()[0])  # fmt: skip
+
+    def added_at(self, number: int) -> float | None:
+        row = self.conn.execute(
+            "SELECT added_at FROM candidates WHERE id = ?", (number,)
+        ).fetchone()
+        return float(row["added_at"]) if row is not None else None
+
+    def reopen(self, number: int) -> bool:
+        """A rejected line taken back: waiting again, and its tombstone lifted so it is not
+        refused as decided. Only a rejection is taken back here; an accepted line is a fact, and
+        a fact is forgotten by `vesper memory forget N` (it cannot be undone)."""
+        row = self.conn.execute(
+            "SELECT hash, status FROM candidates WHERE id = ?", (number,)
+        ).fetchone()
+        if row is None or row["status"] != "rejected":
+            return False
+        with db.transaction(self.conn):
+            self.conn.execute(
+                "UPDATE candidates SET status = 'waiting', fact_id = NULL WHERE id = ?", (number,)
+            )
+            self.conn.execute("DELETE FROM tombstones WHERE hash = ?", (row["hash"],))
+        return True
+
     def remove_traces(self, trace_ids: Any) -> int:
         ids = list(trace_ids)
         if not ids:

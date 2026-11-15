@@ -53,7 +53,11 @@ def test_the_approval_card_sits_under_its_request_and_only_go_ahead_approves():
     card = _between(app, "function approvalCard(sheet, q)", "\n}")
     assert "gate.title || gate.headline" in card and "gate.summary" in card
     asking = _between(app, "function nextQuestion()", "\n}")
-    assert 'button("Go ahead", "primary", () => answer(q, true))' in asking
+    # The gate's own words for the two answers ("Save the file", "Don't save"): a yes still
+    # only ever approves; the phone's says when it asks for the fingerprint
+    assert 'const yes = q.gate.yes || "Go ahead";' in asking
+    assert 'button(q.gate.no || "No", "secondary", () => answer(q, false))' in asking
+    assert "() => answer(q, true))" in asking
     assert 'button("Show every detail"' in asking  # every line of the gate, one press away
     # Escape is still the safe answer for every kind of question
     assert 'answer(q, q.kind === "choose" ? null : q.kind === "compare" ? "" : false);' in app
@@ -67,8 +71,12 @@ def test_the_evidence_panel_reads_the_passage_again_and_fills_a_phone():
     rich = _static("rich.js")
     assert 'root.dataset.passages === "1"' in rich and "openInspector(" in rich  # chips open it
     css = _static("style.css")
-    phone = css[css.rindex("@media (max-width: 1100px), (pointer: coarse) {") :]
-    assert ".inspector { inset: 0;" in css and ".back-to-answer { display: block;" in phone
+    assert ".inspector { inset: 0;" in css and ".back-to-answer { display: block;" in css
+    assert "body.tabbed .inspector { bottom: var(--tabs); }" in css  # the phone keeps its tabs
+    # The boards' passage: Supports, Checked, Version, then Previous / Next source
+    assert '"Supports"' in opened and '"Checked"' in opened
+    steps = _between(evidence, "function inspectorSteps(", "\n}")
+    assert '"Previous source"' in steps and '"Next source"' in steps
     assert 'class="back-to-answer"' in _static("index.html")
 
 
@@ -93,8 +101,14 @@ def test_the_draft_is_kept_by_vesper_ui_in_memory_never_by_the_browser():
 def test_the_rail_leads_with_today_and_the_conversation_and_lists_recent_ones():
     menu = _static("menu.js")
     rail = _between(menu, "function renderRail()", "\n}")
-    assert 'itemRow({ kind: "view", name: "today" })' in rail and '"Conversation"' in rail
-    assert "refreshRecent(recent)" in rail
+    assert 'railRow("today", "Today"' in rail and 'railRow("conversation", "Conversation"' in rail
+    assert "refreshRecent(recent)" in rail and "refreshRailNotes()" in rail
+    # The workbench board's destinations, in its order, each with its note from /api/rail
+    board = _between(menu, "const RAIL_GROUPS = [", "];")
+    assert board.index('"library"') < board.index('"memory"') < board.index('"learning"')
+    assert '["Work", ["projects", "builds", "research"]]' in board
+    assert '["Manage", ["automation", "accounts"]]' in board
+    assert 'get("/api/rail")' in _between(menu, "async function refreshRailNotes()", "\n}")
     recent = _between(menu, "async function refreshRecent(box)", "\n}")
     assert 'get("/api/conversations")' in recent and "showConversation(c.last, c.title)" in recent
     groups = _between(menu, "const MENU_GROUPS", "];")
