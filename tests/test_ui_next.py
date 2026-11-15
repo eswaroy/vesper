@@ -154,3 +154,146 @@ def test_the_phone_has_four_tabs_that_never_cover_a_question():
     phone = _static("phoneviews.js")
     assert "if (onPhone()) wirePhoneTabs();" in phone  # never on the laptop's page
     assert "body.tabbed.asking .tabs { display: none; }" in _static("style.css")
+
+
+# ------------------------------------------------------------------ one answer, one question
+def test_a_question_id_is_never_reused_by_another_run_of_vesper():
+    """The plan's A06: an answer is bound to its question. Ids counted from q1 in every run, so a
+    page or pill holding an old run's q1 could have answered a new run's q1. Each run of the hub
+    now has its own prefix, and an id from another run answers nothing."""
+    import threading
+
+    from vesper.api.events import EventHub
+
+    def first_id(hub):
+        seen = []
+        page = hub.subscribe()
+        asking = threading.Thread(target=hub.ask, args=("confirm", {}), kwargs={"timeout": 2})
+        asking.start()
+        while not seen:
+            event = page.get(timeout=2)
+            if event["type"] == "question":
+                seen.append(event["id"])
+        return seen[0], asking
+
+    old, new = EventHub(), EventHub()
+    old_id, old_asking = first_id(old)
+    new_id, new_asking = first_id(new)
+    assert old_id != new_id
+    assert re.fullmatch(r"q[0-9a-f]{8}-1", new_id)
+    assert new.answer(old_id, True) is False  # another run's question: nothing is answered
+    assert new.answer(new_id, False) is True
+    old.answer(old_id, False)
+    old_asking.join(3)
+    new_asking.join(3)
+
+
+# ------------------------------------------------------------------ the Evidence level
+def test_a_result_carries_its_checks_goal_and_sources_as_evidence():
+    from types import SimpleNamespace
+
+    from vesper.api.present import evidence
+    from vesper.verify.contract import CheckOutcome
+
+    run = SimpleNamespace(name="file_answer_holds", outcome=CheckOutcome.PASSED, reason="ok")
+    goal = SimpleNamespace(status="completed", summary=lambda: "met")
+    outcome = SimpleNamespace(execution=SimpleNamespace(verification=SimpleNamespace(runs=(run,))),
+                              goal=goal)  # fmt: skip
+    view = {"fields": [{"display": "sources", "value": ["[1] Notes > Scaling: divided"]}]}
+    assert evidence(outcome, view) == {
+        "checks": [{"name": "file_answer_holds", "outcome": "passed", "reason": "ok"}],
+        "goal": {"status": "completed", "summary": "met"},
+        "sources": ["[1] Notes > Scaling: divided"],
+        "passages": True,
+    }
+    assert evidence(SimpleNamespace(), {}) == {}  # nothing held, nothing shown
+
+
+def _file_ask_row(path, question, ts):
+    return {"matched_capability": "file.ask", "ts": ts, "decision_detail": {},
+            "params_json": {"document": str(path), "question": question}}  # fmt: skip
+
+
+def test_a_cited_passage_is_read_again_in_full_or_said_to_have_changed(tmp_path):
+    import os
+    import time
+
+    from vesper.api.views import passage
+
+    path = tmp_path / "notes.md"
+    path.write_bytes(b"# Notes\n\n## Scaling\n\nDot products are divided by the square root of "
+                     b"64.\n\n## Heads\n\nThe model uses 8 heads.\n")  # fmt: skip
+    row = _file_ask_row(path, "why scale in notes.md", time.time() + 5)
+    found = passage(row, 1, corpus=None)
+    assert found["text"] == "Dot products are divided by the square root of 64."
+    assert found["where"] == "Notes > Scaling" and found["document"] == "notes.md"
+    assert found["number"] == 1 and found["of"] == 2
+    assert passage(row, 3, corpus=None)["error"].startswith("this answer cites 2 passages")
+    later = time.time() + 60
+    os.utime(path, (later, later))  # changed after the answer: the old proof is not shown as new
+    changed = passage(row, 1, corpus=None)
+    assert changed["changed"] is True and "text" not in changed
+    path.unlink()
+    assert "no longer there" in passage(row, 1, corpus=None)["error"]
+    other = {"matched_capability": "doc.convert", "ts": 0, "params_json": {}, "decision_detail": {}}
+    assert "no passages" in passage(other, 1, corpus=None)["error"]
+
+
+def test_an_answer_from_your_files_reads_its_excerpt_back_by_the_id_it_recorded():
+    from types import SimpleNamespace
+
+    from vesper.api.views import passage
+
+    chunks = {"c-1": {"text": "We chose SQLite.", "title": "decisions.md > Storage",
+                      "locator": {"line": 12}}}  # fmt: skip
+    corpus = SimpleNamespace(store=SimpleNamespace(chunk=chunks.get))
+    row = {"matched_capability": None, "ts": 0, "params_json": {},
+           "decision_detail": {"corpus": {"answer": {"used": ["c-1", "c-2"]}}}}  # fmt: skip
+    found = passage(row, 1, corpus=corpus)
+    assert (
+        found["text"] == "We chose SQLite." and found["where"] == "decisions.md > Storage (line 12)"
+    )
+    assert "no longer in the index" in passage(row, 2, corpus=corpus)["error"]
+    assert "not open here" in passage(row, 1, corpus=None)["error"]
+
+
+def test_the_three_levels_load_after_the_views_and_show_only_where_evidence_is():
+    page = _static("index.html")
+    assert (
+        page.index("/static/views.js")
+        < page.index("/static/evidence.js")
+        < page.index("/static/menu.js")
+    )
+    levels = _static("evidence.js")
+    for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "eval("):
+        assert banned not in levels, banned
+    assert "turnLevels(turn, view);" in _between(_static("app.js"), "function showResult(", "\n}")
+    opened = _between(levels, "function turnLevels(turn, view)", "\n}")
+    assert "!hasEvidence(view.evidence)" in opened  # a short reply keeps its one view
+    assert 'setAttribute("role", "tablist")' in opened and '"aria-selected"' in opened
+    # Evidence reads only what the outcome holds; the passage and the receipt are read again
+    reads = set(re.findall(r"get\(`(/api/[a-z]+)", levels))
+    assert reads == {"/api/evidence", "/api/receipt"}, reads
+    assert "/api/answer" not in levels and "call(" not in levels  # nothing is changed from here
+
+
+def test_a_passage_is_asked_for_by_the_number_the_answer_cites():
+    panel = _between(_static("evidence.js"), "function evidencePanel(view)", "\n}")
+    assert r"/^\[(\d+)\]/.exec(line)" in panel and "Number(cited[1])" in panel
+    assert "it is not a check that the whole answer is right" in panel  # a citation, not a proof
+    read = _between(_static("evidence.js"), "async function readPassage(", "\n}")
+    assert "reply.body.changed" in read and "reply.body.said" in read  # a changed file is said
+
+
+def test_an_answer_from_your_files_lists_them_under_their_own_label():
+    app = _static("app.js")
+    assert 'titled(f.label || "From the file:"' in app
+    answer = _between(app, "  answer: (v, turn) =>", "\n  unmet:")
+    assert "success(v)" in answer
+
+
+def test_the_levels_use_the_pages_own_colours():
+    css = _static("style.css")
+    block = css[css.index("/* An answer's three levels") : css.index(".passage .sub")]
+    assert not re.findall(r"#[0-9a-fA-F]{3,8}\b", block)  # tokens only, no new colour
+    assert not re.findall(r"font:[^;]*\binherit\b\s*;", block.replace("font: inherit;", ""))

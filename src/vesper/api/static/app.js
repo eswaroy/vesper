@@ -420,13 +420,16 @@ function showResult(turn, view) {
   if (view.short) meta.push(`trace ${view.short}`);
   turn.meta.textContent = meta.join(" · ");
   turnActions(turn, view); // views.js: why, good, bad, undo
+  turnLevels(turn, view); // evidence.js: Outcome, Evidence, Receipt
   scrollDown();
 }
 
 // One renderer per way a request can end, with the terminal's words (api/present.py).
 const KINDS = {
   reply: (v) => el("p", "reply", v.text),
-  answer: (v, turn) => (turn.answer.textContent ? null : add(el("div", "answer rich"), renderRich(v.text || ""))),
+  // A model's answer, and the files it rests on when it came from yours (api/present: "sources")
+  answer: (v, turn) => [turn.answer.textContent ? null : add(el("div", "answer rich"), renderRich(v.text || "")),
+    ...(v.fields ? success(v) : [])],
   unmet: (v) => [
     el("p", "headline", v.headline),
     el("p", "detail", v.detail),
@@ -523,7 +526,7 @@ const DISPLAYS = {
     ? titled(`Found ${f.value.length}:`, list(f.value, (r) => [link(r.url, r.title), r.detail ? el("small", null, r.detail) : null]))
     : el("p", "sub", "Nothing found.")),
   paragraph: (f) => add(el("div", "paragraph rich"), renderRich(f.value)),
-  sources: (f) => titled("From the file:", list(f.value, (line) => el("span", "source", line))),
+  sources: (f) => titled(f.label || "From the file:", list(f.value, (line) => el("span", "source", line))),
   statements: (f) => titled("What is true on this machine:",
     list(f.value, (s) => el("span", null, typeof s === "object" && s ? s.statement : s))),
   commands: (f) => titled("What would fix it (nothing here has been run):",
