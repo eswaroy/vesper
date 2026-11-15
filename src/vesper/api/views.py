@@ -132,7 +132,10 @@ class Views:
 
         readers = {"projects": lambda: spaces.projects(phone=phone),
                    "learning": lambda: spaces.learning(phone=phone),
-                   "research": spaces.research}  # fmt: skip
+                   "research": spaces.research,
+                   "builds": spaces.builds,
+                   "automation": spaces.automation,
+                   "accounts": lambda: spaces.accounts(self.session.registry)}  # fmt: skip
         if name not in readers:
             return 404, {"error": "not found"}
         return 200, readers[name]()
@@ -155,6 +158,68 @@ class Views:
 
         _, result = self._on_session(decide)
         return result
+
+    # ------------------------------------------------------------ conversations (2026-11-15)
+    def conversations(self, *, phone: bool = False) -> tuple[int, dict[str, Any]]:
+        """The newest conversations, for the rail and History (api/history.conversations)."""
+        from vesper.api import history
+        from vesper.cli.trace import open_read_only
+
+        session = self.session
+        session.writer.flush()
+        conn = open_read_only(session.store.db_path)
+        try:
+            return 200, {"conversations": history.conversations(conn, phone=phone)}
+        finally:
+            conn.close()
+
+    def conversation(self, trace: str, *, phone: bool = False) -> tuple[int, dict[str, Any]]:
+        """One past conversation read back, oldest first: read only."""
+        from vesper.api import history
+        from vesper.cli.trace import open_read_only
+
+        session = self.session
+        session.writer.flush()
+        conn = open_read_only(session.store.db_path)
+        try:
+            return 200, history.conversation(conn, trace.strip().lower(), phone=phone)
+        except ValueError as error:
+            return 400, {"error": str(error)}
+        except LookupError as error:
+            return 404, {"error": str(error)}
+        finally:
+            conn.close()
+
+    def continue_conversation(
+        self, body: dict[str, Any], *, entry_point: str
+    ) -> tuple[int, dict[str, Any]]:
+        """ "Continue this conversation": one content-free row names the old conversation's last
+        turn, and until this conversation lapses or a new one starts, the old one's turns are
+        its context, by the conversation memory's own rules. Nothing of it is run again."""
+        from vesper.api import history
+        from vesper.cli.trace import open_read_only
+        from vesper.memory.conversation_memory import resume_record
+
+        trace = str(body.get("trace") or "").strip().lower()
+        if not _FULL_TRACE.fullmatch(trace):
+            return 400, {"error": "give the conversation's last request, by its full id"}
+        session = self.session
+        session.writer.flush()
+        conn = open_read_only(session.store.db_path)
+        try:
+            found = history.conversation(conn, trace, phone=entry_point == "ui_remote")
+        except (ValueError, LookupError) as error:
+            return 404, {"error": str(error)}
+        finally:
+            conn.close()
+        self._on_session(lambda s: s.writer.submit(resume_record(trace, entry_point=entry_point)))
+        first = found["turns"][0]["words"]
+        said = (f"Continuing the conversation that began “{first[:80]}”: its {len(found['turns'])} "
+                "turns are the context of what you ask next, until 30 quiet minutes or a new "
+                "conversation. Nothing in it runs again.")  # fmt: skip
+        self.app.hub.publish({"type": "continuing", "title": first[:80],
+                              "turns": len(found["turns"]), "last": trace})  # fmt: skip
+        return 200, {"said": said, "turns": len(found["turns"]), "title": first[:80]}
 
     def history(
         self, before: str, words: str, *, phone: bool = False
@@ -631,8 +696,19 @@ def _file_passage(row: dict[str, Any], number: int) -> dict[str, Any]:
     if not 1 <= number <= len(found.passages):
         return {"error": f"this answer cites {len(found.passages)} passages; there is no {number}"}
     chosen = found.passages[number - 1]
+    try:  # what stands either side of it in the file: where to read on
+        pieces = fileask._pieces(path)  # noqa: SLF001 - the same readers, read once more
+    except (OSError, PreconditionError):
+        pieces = []
+    sides = []
+    for label, i in (("before it", chosen.position - 1), ("after it", chosen.position + 1)):
+        if 0 <= i < len(pieces) and pieces[i][0] != chosen.where:
+            sides.append(f"{label}: {pieces[i][0]}")
+    read_at = time.strftime("%H:%M", time.localtime(float(row.get("ts") or 0)))
     return {"document": found.name, "number": number, "of": len(found.passages),
-            "where": chosen.where, "text": chosen.text, "note": found.note}  # fmt: skip
+            "where": chosen.where, "text": chosen.text, "note": found.note,
+            "version": f"The copy read at {read_at}; unchanged since",
+            "around": "; ".join(sides)}  # fmt: skip
 
 
 def _corpus_passage(used: list[Any], number: int, corpus: Any) -> dict[str, Any]:
@@ -647,5 +723,6 @@ def _corpus_passage(used: list[Any], number: int, corpus: Any) -> dict[str, Any]
              if key in (chunk.get("locator") or {})]  # fmt: skip
     title = str(chunk.get("title") or "")
     return {"document": title.split(" > ")[0], "number": number, "of": len(used),
+            "version": "As your files' index holds it now",
             "where": title + (f" ({', '.join(where)})" if where else ""),
             "text": str(chunk.get("text") or "")}  # fmt: skip
