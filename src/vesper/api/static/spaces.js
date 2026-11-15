@@ -200,3 +200,99 @@ function sayIt(words, lead) {
     add(el("div", "copyline"), el("code", null, words.trim() + (words.endsWith(" ") ? " …" : "")),
       button("Put in the box", "link", () => reuseWords(words))));
 }
+
+// ------------------------------------------------------------------ Builds, Automation, Accounts
+// Read from their own stores (GET /api/builds, /api/automation, /api/accounts). A build's every
+// stage is approved in words through the gate; triggers, routines and the factory change only by
+// their typed commands, shown to copy; an account is connected only at the terminal.
+
+const BUILD_WORDS = { DEVELOP: "developing", PLAN: "planning", DESIGN: "designing", VALIDATE: "validating",
+  DOCUMENT: "writing its documents", DONE: "done", STOPPED: "stopped" };
+
+async function showBuilds() {
+  const body = drawer("Builds");
+  const reply = await get("/api/builds");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const { builds, proposals } = reply.body;
+  body.replaceChildren();
+  if (!builds.length && !proposals.length) {
+    return add(body, el("p", "sub", "No build on record."),
+      sayIt("start a build of a csv cleaner", "A build is planned, designed, developed, validated and documented, each stage approved by you:"));
+  }
+  if (builds.length) {
+    body.append(el("h3", null, `Builds (${builds.length})`));
+    body.append(numbered(list(builds, (b) => [
+      el("span", "fact-number", `${b.number}.`),
+      el("span", "fact-text", b.title),
+      el("span", "sub fact-tags", [BUILD_WORDS[b.state] || String(b.state).toLowerCase(),
+        b.stage ? `stage ${String(b.stage).toLowerCase()}` : null,
+        `${money(b.spent_usd)} spent${b.budget_usd ? ` of ${money(b.budget_usd)}` : ""}`,
+        `${b.iterations} iteration${b.iterations === 1 ? "" : "s"}`, b.units ? `${b.units} units` : null, b.note || null]
+        .filter(Boolean).join(" · ")),
+    ])));
+    add(body, el("p", "note", "Every stage is approved in words, through the gate: “approve build N”."),
+      add(el("div", "copyline"), el("code", null, "vesper build show N"), copyButton("vesper build show N")));
+  }
+  if (proposals.length) {
+    body.append(el("h3", null, `Proposed, waiting (${proposals.length})`));
+    body.append(list(proposals, (p) => [el("span", "fact-text", p.goal), el("span", "sub", new Date(p.at * 1000).toLocaleDateString())]));
+    body.append(el("p", "note", "Nothing starts from a proposal by itself."));
+  }
+}
+
+function money(value) {
+  return `$${Number(value || 0).toFixed(2)}`;
+}
+
+async function showAutomation() {
+  const body = drawer("Automation");
+  const [auto, trig] = await Promise.all([get("/api/automation"), get("/api/triggers")]);
+  body.replaceChildren();
+  if (trig.ok) {
+    const t = trig.body;
+    const on = t.triggers.filter((x) => x.state === "enabled").length;
+    add(body, el("h3", null, `Triggers (${on} on of ${t.triggers.length})`),
+      el("p", t.paused ? "detail" : "sub", t.paused ? "Paused: no trigger fires until resumed." : "Running: enabled triggers fire as their rules say."));
+    body.append(numbered(list(t.triggers, (x) => [el("span", "fact-text", x.id),
+      el("span", "sub fact-tags", [x.state, x.autonomy, x.source, x.last ? `last ${x.last}` : null].filter(Boolean).join(" · "))])));
+    body.append(button("Open Triggers (the kill switch)", "link", () => showTriggers()));
+  }
+  if (!auto.ok) return body.append(el("p", "detail", auto.body.error || "not available"));
+  const { routines, groups, proposals } = auto.body;
+  body.append(el("h3", null, routines.length ? `Routines (${routines.length})` : "Routines"));
+  if (!routines.length) body.append(el("p", "sub", "None kept. Say “watch me” before doing something in the browser, or keep a finished task."));
+  for (const r of routines) {
+    const row = add(el("div", "copyline"), el("span", "fact-text", `${r.number}. ${r.name}`),
+      el("span", "sub", `${r.steps} steps · ${r.approved ? `approved, run ${r.runs} time${r.runs === 1 ? "" : "s"}` : "waiting for your approval"}`));
+    if (r.command) add(row, el("code", null, r.command), copyButton(r.command));
+    body.append(row);
+  }
+  body.append(el("h3", null, "Tools vesper may write for itself"));
+  if (!groups.length && !proposals.length) body.append(el("p", "sub", "Nothing grouped from your wish list yet (vesper factory gaps)."));
+  if (groups.length) body.append(list(groups, (g) => [el("span", "fact-text", `group ${g.number}: ${g.suggested}`), el("span", "sub", `${g.requests} requests · ${g.status}`)]));
+  for (const p of proposals) {
+    body.append(add(el("div", "copyline"), el("span", null, `proposal ${p.number}${p.capability ? ` (${p.capability})` : ""}: ${p.status}`),
+      el("code", null, p.command), copyButton(p.command)));
+  }
+  body.append(el("p", "note", "Enabling a trigger, approving a routine or a tool are typed at a terminal: the page never does them."));
+}
+
+const VERDICT_TONE = { "least that works": "good", "not connected": "faint", "asked every time": "good" };
+
+async function showAccounts() {
+  const body = drawer("Accounts and devices");
+  const reply = await get("/api/accounts");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  body.replaceChildren(el("p", "note", "Read by name only: no key, token or value is shown or sent. Connecting one is typed at a terminal."));
+  for (const c of reply.body.connectors) {
+    const box = el("section", "account");
+    add(box, add(el("div", "card-head"), el("h3", null, c.name),
+      el("span", `verdict ${VERDICT_TONE[c.verdict] || ""}`, c.connected === null ? "vesper cannot see it" : c.verdict)));
+    if (c.allows && c.allows.length) add(box, el("p", "sub", `Allows: ${c.allows.join("; ")}`));
+    if (c.used_by && c.used_by.length) add(box, el("p", "sub", `Used by: ${c.used_by.slice(0, 8).join(", ")}${c.used_by.length > 8 ? ` and ${c.used_by.length - 8} more` : ""}`));
+    for (const f of c.findings || []) box.append(el("p", "detail", f));
+    body.append(box);
+  }
+  body.append(add(el("div", "buttons"), button("Google", "secondary", () => showGoogle()),
+    !state.remote ? button("Phone", "secondary", () => showPhone()) : null, button("Models", "secondary", () => VIEWS.models.open())));
+}

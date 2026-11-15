@@ -15,6 +15,7 @@
   <script src="/static/phoneviews.js" defer></script>
   <script src="/static/today.js" defer></script>
   <script src="/static/evidence.js" defer></script>
+  <script src="/static/workbench.js" defer></script>
   <script src="/static/history.js" defer></script>
   <script src="/static/spaces.js" defer></script>
   <script src="/static/menu.js" defer></script>
@@ -52,6 +53,7 @@
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></symbol>
     <symbol id="i-learn" viewBox="0 0 24 24"><path d="m2.5 9.5 9.5-4.5 9.5 4.5-9.5 4.5z"/><path d="M6.5 11.5v4.5c3 2 8 2 11 0v-4.5M21.5 9.5v5"/></symbol>
     <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9.5 3.5h5M10 3.5v6l-5 8.5A1.5 1.5 0 0 0 6.3 20.5h11.4A1.5 1.5 0 0 0 19 18l-5-8.5v-6"/><path d="M7.5 14.5h9"/></symbol>
+    <symbol id="i-build" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0 5 5L12 19a2.1 2.1 0 0 1-3-3l7.5-7.5"/><path d="M14.5 6.5 17 4l3 3-2.5 2.5"/><path d="M5 5l4 4"/></symbol>
     <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.8 17a1.7 1.7 0 0 1-2.4-2.4l7.4-7.4"/></symbol>
   </svg>
   <template id="tpl-icon"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-dot"></use></svg></template>
@@ -60,17 +62,39 @@
 
   <header class="bar">
     <div class="brand"><span class="dot" id="link-dot" title="not connected"></span>vesper</div>
+    <button type="button" class="menu-button" id="menu-button" aria-label="Menu" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu" title="Menu (Ctrl+K: search every view and command)"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-sliders"></use></svg><span class="label">Menu</span></button>
+    <!-- The mockups' search bar: the Ctrl K palette (menu.js), opened by a press as well. -->
+    <button type="button" class="search-bar" id="search-bar" aria-label="Search what vesper can do (Ctrl K)"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg><span class="label">Search what vesper can do</span><kbd>Ctrl K</kbd></button>
     <div class="status" id="status"></div>
+    <span class="link-state" id="link-state" aria-live="polite">Not connected</span>
     <span class="phone-live" id="phone-live" hidden>your phone is listening</span>
     <button type="button" class="needs-you" id="needs-you" hidden>Needs you: 0</button>
-    <button type="button" class="menu-button" id="menu-button" aria-label="Menu" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu" title="Menu (Ctrl+K: search every view and command)"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-sliders"></use></svg></button>
   </header>
 
   <!-- The menu pinned as a rail (2026-11-15, an option the owner keeps beside the menu): wide
        screens only, the same rows as the menu (menu.js renderRail). -->
   <nav id="rail" class="rail" hidden aria-label="vesper's views"></nav>
 
+  <!-- The workbench (workbench.js): the conversation's header and its panel, with the rail. -->
+  <div id="convo-head" class="convo-head" hidden><div id="convo-project" class="sub"></div><h1 id="convo-title">New conversation</h1></div>
+
   <main id="transcript" aria-live="polite"></main>
+
+  <aside id="side" class="side" hidden aria-label="This conversation">
+    <div class="side-tabs" role="tablist" aria-label="What this conversation holds">
+      <button type="button" role="tab" data-tab="evidence" aria-selected="true">Evidence</button>
+      <button type="button" role="tab" data-tab="files" aria-selected="false" tabindex="-1">Files</button>
+      <button type="button" role="tab" data-tab="changes" aria-selected="false" tabindex="-1">Changes</button>
+    </div>
+    <div class="side-body"></div>
+  </aside>
+
+  <!-- A passage an answer rests on, read again (evidence.js): beside the answer, or the whole
+       screen on a phone. -->
+  <aside id="inspector" class="inspector" hidden aria-label="Evidence">
+    <header><button type="button" class="back-to-answer">&lsaquo; Back to the answer</button><h2>Source</h2><button type="button" class="close" aria-label="Close the evidence and return to the answer" title="Back to the answer (Esc)">&times;</button></header>
+    <div class="inspector-body"></div>
+  </aside>
 
   <form id="prompt" autocomplete="off">
     <div class="tasks" id="tasks" hidden aria-label="what you asked by voice, still going"></div>
@@ -87,6 +111,8 @@
     <div class="orb-big" id="orb-big" hidden aria-hidden="true"></div>
     <!-- Files for this request (2026-11-15): chosen, dropped anywhere on the page, or pasted. -->
     <div class="attached" id="attached" hidden aria-label="Files for this request" aria-live="polite"></div>
+    <!-- An old conversation picked up (history.js): its turns are the context until it lapses. -->
+    <div class="continuing" id="continuing" hidden aria-live="polite"></div>
     <div class="box">
       <button type="button" class="icon attach" id="attach-button" title="Add files: or drop them anywhere on the page, or paste one" aria-label="Add files"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-clip"></use></svg></button>
       <input type="file" id="attach-input" multiple hidden accept=".pdf,.docx,.xlsx,.pptx,.md,.markdown,.txt,.rst,.csv,.tsv,.json,.jsonl,.parquet,.ipynb,.png,.jpg,.jpeg,.webp,.py,.js,.ts,.java,.c,.cpp,.cs,.go,.rs,.rb,.php,.sql,.sh,.ps1,.yaml,.yml,.toml">

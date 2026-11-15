@@ -160,6 +160,9 @@ function begin() {
   if (state.begun) return listen();
   state.begun = true;
   wirePrompt();
+  restoreDraft(); // the box as it was before a reload (vesper ui's memory)
+  wireInspector(); // evidence.js: the passage panel
+  wireSide(); // workbench.js: the conversation's header and panel
   wireModels();
   wireNeeds(); // today.js: the bar's "Needs you"
   wireMenu(); // menu.js: the menu, the Ctrl+K palette, Settings
@@ -237,6 +240,8 @@ function connected(yes, words) {
   const dot = $("link-dot");
   dot.classList.toggle("on", yes);
   dot.title = yes ? (state.remote ? "connected to vesper on your laptop" : "connected to vesper on this machine") : "not connected";
+  const said = $("link-state");
+  if (said) { said.textContent = yes ? "Connected" : "Not connected"; said.classList.toggle("on", yes); }
   if (!yes && words) $("hint").textContent = words;
 }
 
@@ -287,10 +292,11 @@ const HANDLERS = {
   },
   ping: () => {},
   request: (e) => { const turn = turnFor(e.rid); fillSaid(turn, e.text, e.entry, e.options, e.attached); },
-  text: (e) => { const turn = turnFor(e.rid); turn.answer.textContent += e.piece; scrollDown(); },
+  text: (e) => { const turn = turnFor(e.rid); turn.card.hidden = false; turn.answer.textContent += e.piece; scrollDown(); },
   console: (e) => {
     if (!e.rid) return; // a command's own output (undo): shown by its question and its notice
     const turn = turnFor(e.rid);
+    turn.card.hidden = false;
     turn.console.hidden = false;
     turn.console.textContent += e.text;
   },
@@ -298,6 +304,8 @@ const HANDLERS = {
   result: (e) => showResult(turnFor(e.rid), e),
   question: (e) => ask(e),
   question_closed: (e) => closeQuestion(e.id),
+  attach_state: (e) => attachState(e), // api/reading.py: what an attached file holds
+  continuing: (e) => showContinuing(e), // history.js: an old conversation picked up
   inbox: (e) => { if (e.ready) toast("Inbox", "Something you captured can run now: the menu's Inbox."); },
   notice: (e) => toast(e.title, e.body),
   reminder: (e) => reminderNotice(e), // core/alarms.py: a reminder fell due
@@ -331,13 +339,17 @@ function turnFor(rid) {
   turn = {
     node,
     said: el("div", "said"),
+    card: el("section", "answer-card"), // the mockup's card: levels, the outcome, its footer
     answer: el("div", "answer"),
     console: el("pre", "console"),
     result: el("div", "result"),
     meta: el("footer", "meta"),
   };
   turn.console.hidden = true;
-  add(node, turn.said, turn.answer, turn.console, turn.result, turn.meta);
+  turn.card.hidden = true; // shown once there is something to show in it
+  turn.card.setAttribute("aria-label", "vesper's answer");
+  add(turn.card, turn.answer, turn.console, turn.result, turn.meta);
+  add(node, turn.said, turn.card);
   state.turns.set(rid, turn);
   $("transcript").append(node);
   scrollDown();
@@ -352,12 +364,14 @@ function fillSaid(turn, text, entry, options, attached) {
   const who = entry === "ui_voice" ? "you said"
     : entry === "ui_remote_voice" ? (state.remote ? "you said" : "said on your phone")
       : entry === "ui_remote" && !state.remote ? "your phone" : "you";
-  add(turn.said, el("span", "who", who), el("span", "words", text));
+  const when = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  add(turn.said, el("span", "who", `${who}, ${when}`), el("span", "words", text));
   for (const [name, value] of Object.entries(options || {})) {
     const label = { dry_run: "dry run", fresh: "fresh", offline: "offline", ask: "asked a model directly", deliver_to: `copy into ${value}`, model: `your pick: ${modelName(value)}` }[name];
     if (label) add(turn.said, el("span", "chip", label));
   }
   for (const name of attached || []) add(turn.said, el("span", "chip file", name));
+  noteRequest(text, attached); // workbench.js: the conversation's title and files
 }
 
 // The sky (spiral.js) brightens and turns a little faster while vesper is working on something.
@@ -379,8 +393,9 @@ function showProgress(turn, e) {
     turn.steps = new Map();
     turn.stepList = el("ol", "steps");
     turn.stop = button("stop after this step", "link", () => stopRequest(turn));
-    turn.node.insertBefore(turn.stepList, turn.result);
-    turn.node.insertBefore(turn.stop, turn.result);
+    turn.card.hidden = false;
+    turn.result.parentNode.insertBefore(turn.stepList, turn.result);
+    turn.result.parentNode.insertBefore(turn.stop, turn.result);
   }
   let item = turn.steps.get(e.step);
   if (!item) {
@@ -405,6 +420,9 @@ function showResult(turn, view) {
   turn.node.classList.remove("busy");
   mood();
   turn.node.classList.add(`kind-${view.kind || "done"}`);
+  turn.card.hidden = false;
+  if (view.trace) turn.node.dataset.trace = view.trace; // a citation chip opens its passage
+  if (view.evidence && view.evidence.passages) turn.node.dataset.passages = "1";
   const render = KINDS[view.kind] || KINDS.done;
   add(turn.result, ...[].concat(render(view, turn)));
   // A model's streamed answer, now complete, is drawn with its formatting (rich.js); while it
@@ -421,6 +439,8 @@ function showResult(turn, view) {
   turn.meta.textContent = meta.join(" · ");
   turnActions(turn, view); // views.js: why, good, bad, undo
   turnLevels(turn, view); // evidence.js: Outcome, Evidence, Receipt
+  noteResult(turn, view); // workbench.js: Evidence, Files, Changes beside the conversation
+  refreshRailRecent(); // menu.js: the rail's recent conversations
   scrollDown();
 }
 
@@ -592,20 +612,60 @@ function ask(question) {
   updateNeeds(); // today.js: the bar's count
 }
 
+// The question's place (2026-11-15, the mockups' approval card): in the conversation, right under
+// the request it is about, when that request is on this page; else over the page, as before.
+function placeSheet(q) {
+  const sheet = $("sheet");
+  const turn = q && q.rid ? state.turns.get(q.rid) : null;
+  if (turn) {
+    turn.node.insertBefore(sheet, turn.card);
+    sheet.classList.add("inline");
+    sheet.setAttribute("role", "region");
+    sheet.removeAttribute("aria-modal");
+    sheet.setAttribute("aria-label", "vesper asks");
+  } else {
+    if (sheet.parentNode !== document.body) document.body.append(sheet);
+    sheet.classList.remove("inline");
+    sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-modal", "true");
+  }
+  document.body.classList.toggle("asking-inline", Boolean(turn));
+}
+
+// The approval card: one plain question (api/present.approval_title), the first rows (what runs,
+// what it writes, sends, opens or does, the way back), when it was asked; every other line of
+// the gate under "Show every detail". Only an explicit Go ahead approves.
+function approvalCard(sheet, q) {
+  const gate = q.gate;
+  const head = el("div", "card-head");
+  add(head, el("h2", null, gate.title || gate.headline), el("span", "needs", "Needs your answer"));
+  sheet.append(head);
+  if (q.heard) add(sheet, el("p", "heard", `I heard: “${q.heard}”`));
+  const rows = el("dl", "facts approval");
+  for (const [label, text] of gate.summary || []) add(rows, el("dt", null, label), el("dd", null, text));
+  const asked = new Date((q.at || Date.now() / 1000) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  add(rows, el("dt", null, "Asked"), el("dd", null, `${asked}; a changed plan ends this question and asks again`));
+  sheet.append(rows);
+  const detail = gateView(gate);
+  detail.hidden = Boolean(gate.summary);
+  sheet.append(detail);
+  if (gate.always) add(sheet, el("p", "always", "This always asks: nothing can pre-approve it."));
+  return detail;
+}
+
 function nextQuestion() {
   const sheet = $("sheet");
   sheet.replaceChildren();
   state.showing = state.asked.shift() || null;
   document.body.classList.toggle("asking", Boolean(state.showing));
   updateNeeds();
+  placeSheet(state.showing);
   if (!state.showing) { sheet.hidden = true; return; }
   const q = state.showing;
-  add(sheet, el("h2", null, "vesper asks"));
   const buttons = el("div", "buttons");
   let safe;
   if (q.kind === "confirm") {
-    if (q.heard) add(sheet, el("p", "heard", `I heard: “${q.heard}”`));
-    add(sheet, gateView(q.gate));
+    const detail = approvalCard(sheet, q);
     safe = button("No", "secondary", () => answer(q, false));
     if (state.remote && q.always) {
       // What always asks is confirmed on the laptop only (api/remote.py): no from here, or leave it.
@@ -614,12 +674,21 @@ function nextQuestion() {
     } else {
       add(buttons, safe, button("Go ahead", "primary", () => answer(q, true)));
     }
+    if (detail.hidden) {
+      const more = button("Show every detail", "link", () => {
+        detail.hidden = !detail.hidden;
+        more.textContent = detail.hidden ? "Show every detail" : "Hide the detail";
+      });
+      buttons.append(more);
+    }
   } else if (q.kind === "choose") {
+    add(sheet, el("h2", null, "vesper asks"));
     add(sheet, el("p", null, "That could mean more than one thing:"));
     q.candidates.forEach((c, i) => add(buttons, button(`${c.id}  (${c.score.toFixed(2)})`, "choice", () => answer(q, i), c.description)));
     safe = button("None of these", "secondary", () => answer(q, null));
     add(buttons, safe);
   } else if (q.kind === "compare") {
+    add(sheet, el("h2", null, "vesper asks"));
     // Blind, in random order, as `vesper compare` shows them: who said what comes after the pick.
     add(sheet, el("p", null, "Which answer is better? (Who said which is shown after you pick.)"),
       el("pre", "text", (q.answers || "").trim()));
@@ -628,16 +697,19 @@ function nextQuestion() {
     safe = button("Skip", "secondary", () => answer(q, ""));
     add(buttons, safe);
   } else if (q.kind === "undo") {
-    add(sheet, el("p", null, "Undo these changes?"), el("pre", "text", q.plan || ""));
+    add(sheet, add(el("div", "card-head"), el("h2", null, "Undo these changes?"), el("span", "needs", "Needs your answer")),
+      el("pre", "text", q.plan || ""));
     safe = button("No", "secondary", () => answer(q, false));
     add(buttons, safe, button("Undo these changes", "primary", () => answer(q, true)));
   } else {
+    add(sheet, el("h2", null, "vesper asks"));
     safe = button("No", "secondary", () => answer(q, false));
     add(sheet, el("p", null, q.text || ""), buttons);
     add(buttons, safe, button("Yes", "primary", () => answer(q, true)));
   }
   add(sheet, buttons);
   sheet.hidden = false;
+  if (sheet.classList.contains("inline")) sheet.scrollIntoView({ block: "nearest", behavior: "smooth" });
   if (safe) {
     safe.classList.add("safe"); // on a phone it goes last, nearest the thumb (style.css)
     safe.focus(); // the safe answer has the focus, as the terminal's [y/N] does
@@ -803,8 +875,12 @@ function showAttachments() {
     close.setAttribute("aria-label", `Remove ${file.name}`);
     close.title = "Remove this file";
     close.addEventListener("click", () => detach(file));
+    const reading = readingWords(file);
+    chip.classList.add(`state-${file.state || "kept"}`);
     add(chip, el("span", "kind", (file.name.split(".").pop() || "").toUpperCase()),
-      el("span", "name", file.name), el("span", "size", sizeWords(file.size)), close);
+      el("span", "name", file.name), file.size ? el("span", "size", sizeWords(file.size)) : null,
+      el("span", "reading", reading), close);
+    chip.title = reading;
     row.append(chip);
   }
   for (const failed of state.attach.failed) {
@@ -825,12 +901,62 @@ function showAttachments() {
   // What a kept file is, said once, truthfully: kept here, not yet read or checked (the gate decides
   // later what may leave this machine; an upload decides nothing).
   if (state.attach.files.length) {
-    row.append(el("p", "attached-note", "Kept on this laptop for your next request; each file is read and checked only when the request runs."));
+    row.append(el("p", "attached-note", "Kept on this laptop for your next request and read here to say what it holds; what may leave this machine is decided when the request runs."));
   }
   row.hidden = !row.childElementCount;
   const send = $("send");
-  send.disabled = state.attach.pending > 0;
-  send.title = state.attach.pending ? "Waiting for a file to finish adding" : "Send (Enter)";
+  const reading = state.attach.files.find((f) => f.state === "reading");
+  send.disabled = state.attach.pending > 0 || Boolean(reading);
+  send.title = state.attach.pending ? "Waiting for a file to finish adding"
+    : reading ? `Waiting for ${reading.name} to finish reading` : "Send (Enter)";
+  $("hint").textContent = reading ? `Send waits for ${reading.name}` : (state.info.cwd ? `A file named without its folder is looked for in ${state.info.cwd}` : "");
+  keepDraft();
+}
+
+// What a file's chip says of it (api/reading.py's states, told as "attach_state" events).
+function readingWords(file) {
+  if (file.state === "reading") return file.page ? `Reading: page ${file.page} of ${file.of}` : "Reading…";
+  if (file.state === "read" || file.state === "partial" || file.state === "unreadable") return file.detail || file.state;
+  return file.detail || "Kept on this laptop";
+}
+
+function attachState(e) {
+  const file = state.attach.files.find((f) => f.batch === e.batch && f.name === e.name);
+  if (!file) return; // another screen's file, or one removed since
+  Object.assign(file, { state: e.state, page: e.page, of: e.of, detail: e.detail });
+  showAttachments();
+}
+
+// ------------------------------------------------------------------ the box's draft
+// Kept by vesper ui in its own memory (GET/POST /api/draft): a reload finds the words and the
+// files again; nothing is written to the browser's storage or a disk, and a restart forgets it.
+let draftTimer = 0;
+function keepDraft() {
+  if (!state.draftRead) return; // not before the kept one is read back
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => {
+    call("/api/draft", { words: $("words").value, batch: state.attach.batch || "",
+      names: state.attach.files.map((f) => f.name) });
+  }, 400);
+}
+
+async function restoreDraft() {
+  const reply = await get("/api/draft");
+  state.draftRead = true;
+  if (!reply.ok) return;
+  const { words, batch, files } = reply.body;
+  if (words && !$("words").value) { $("words").value = words; autosize(); }
+  if (batch && files.length && !state.attach.files.length) {
+    state.attach.batch = batch;
+    state.attach.files = files.map((f) => ({ ...f, kind: kindOf(f.name) }));
+    showAttachments();
+  }
+  if (words || files.length) $("hint").textContent = "Your unsent words and files are back, as you left them.";
+}
+
+function kindOf(name) {
+  const ext = (name.split(".").pop() || "").toLowerCase();
+  return ["png", "jpg", "jpeg", "webp"].includes(ext) ? "image" : ["csv", "tsv", "json", "jsonl", "parquet", "xlsx"].includes(ext) ? "data" : "document";
 }
 
 function wireAttachments() {
@@ -870,6 +996,7 @@ function wireAttachments() {
 function wirePrompt() {
   const words = $("words");
   words.addEventListener("input", autosize);
+  words.addEventListener("input", keepDraft);
   // W02: what is pasted into the box is material, not the person's instruction. The page keeps
   // the pasted text (never reads the clipboard otherwise) and sends what is still in the words
   // with the request (core/provenance.py); the server drops anything no longer there.
@@ -950,6 +1077,7 @@ function wirePrompt() {
     words.value = "";
     state.pasted = []; // the next request's pastes are its own
     clearAttachments(); // sent: the files are the request's now, kept for it on this machine
+    keepDraft(); // the server dropped the draft as it took the request; this says so again
     $("opt-dry-run").checked = false; // one request's switches, as a command's flags are
     $("opt-fresh").checked = false;
     $("opt-out").value = "";

@@ -168,6 +168,7 @@ function bringQuestion(q) {
 
 // ---- the bar's "Needs you": every question waiting on this page, each counted once
 function updateNeeds() {
+  refreshRailNeeds(); // menu.js: the rail says the same number
   const pill = $("needs-you");
   if (!pill) return;
   const ids = new Set(state.asked.map((q) => q.id));
