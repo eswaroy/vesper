@@ -145,7 +145,26 @@ def evidence(outcome: Any, view: dict[str, Any]) -> dict[str, Any]:
     rows = coverage(outcome)
     if rows:
         found["rows"] = rows
+    document = _asked_document(outcome)
+    if document is not None:
+        found["document"] = document
     return found
+
+
+def _asked_document(outcome: Any) -> dict[str, Any] | None:
+    """The file a file.ask answer is about, for the answer's own actions (ask a follow-up, add
+    it to the library). A file handed to the page is kept in vesper's own folder, which the
+    library never reads: said, so the page offers the library only for a file on the disk."""
+    spec = getattr(getattr(outcome, "resolution", None), "capability", None)
+    params = getattr(getattr(outcome, "extraction", None), "params", None) or {}
+    if getattr(spec, "id", None) != "file.ask" or not params.get("document"):
+        return None
+    from vesper.memory import uploads
+
+    path = Path(str(params["document"]))
+    kept = uploads.default_dir()
+    return {"name": path.name, "path": str(path),
+            "uploaded": kept == path.parent.parent or kept in path.parents}  # fmt: skip
 
 
 GROUNDED_CHECKED = "Every citation names a passage it was given; names and numbers in each sentence"

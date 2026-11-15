@@ -60,9 +60,9 @@ def test_a_citation_is_a_chip_only_with_a_structured_source_behind_it():
 def test_a_streamed_answer_is_formatted_only_once_it_is_complete():
     shown = _between(_static("app.js"), "function showResult(", "\n}")
     assert "turn.answer.replaceChildren(renderRich(streamed));" in shown
-    assert "text: (e) => { const turn = turnFor(e.rid); turn.answer.textContent += e.piece;" in (
-        _static("app.js")
-    )  # while it streams it stays plain text, so a half-written table never jumps about
+    streaming = _between(_static("app.js"), "  text: (e) =>", "\n")
+    assert "turn.answer.textContent += e.piece;" in streaming
+    assert "renderRich" not in streaming  # while it streams it stays plain text, never re-laid
 
 
 # ------------------------------------------------------------------ Today and "Needs you"
@@ -131,7 +131,8 @@ def test_a_file_that_was_not_added_stays_in_view_and_is_never_sent():
     # Kept, never "safe" or "stays on this laptop": an upload decides nothing; the gate does
     assert "Kept on this laptop for your next request" in shown
     assert "stays on this laptop" not in app.lower() and "safe to send" not in app.lower()
-    assert "send.disabled = state.attach.pending > 0;" in shown
+    # Held while a file is adding, and while one is still being read (api/reading.py)
+    assert "send.disabled = state.attach.pending > 0 || Boolean(reading);" in shown
 
 
 # ------------------------------------------------------------------ the rail and the phone's tabs
@@ -269,7 +270,9 @@ def test_the_three_levels_load_after_the_views_and_show_only_where_evidence_is()
         assert banned not in levels, banned
     assert "turnLevels(turn, view);" in _between(_static("app.js"), "function showResult(", "\n}")
     opened = _between(levels, "function turnLevels(turn, view)", "\n}")
-    assert "!hasEvidence(view.evidence)" in opened  # a short reply keeps its one view
+    # Every answer with a trace has the levels; Evidence only where the outcome holds it
+    assert "if (!view.trace || turn.levels) return;" in opened
+    assert "if (hasEvidence(view.evidence)) levels.push(" in opened
     assert 'setAttribute("role", "tablist")' in opened and '"aria-selected"' in opened
     # Evidence reads only what the outcome holds; the passage and the receipt are read again
     reads = set(re.findall(r"get\(`(/api/[a-z]+)", levels))
@@ -279,10 +282,11 @@ def test_the_three_levels_load_after_the_views_and_show_only_where_evidence_is()
 
 def test_a_passage_is_asked_for_by_the_number_the_answer_cites():
     panel = _between(_static("evidence.js"), "function evidencePanel(view)", "\n}")
-    assert r"/^\[(\d+)\]/.exec(line)" in panel and "Number(cited[1])" in panel
+    assert r"/^\[(\d+)\]\s*(.*)$/s.exec(line)" in panel and "Number(cited[1])" in panel
     assert "it is not a check that the whole answer is right" in panel  # a citation, not a proof
-    read = _between(_static("evidence.js"), "async function readPassage(", "\n}")
-    assert "reply.body.changed" in read and "reply.body.said" in read  # a changed file is said
+    read = _between(_static("evidence.js"), "async function openInspector(", "\n}")
+    assert "found.changed" in read and "found.said" in read  # a changed file is said, not shown
+    assert "/api/evidence?trace=" in read and "INSPECTOR.number !== number" in read
 
 
 def test_an_answer_from_your_files_lists_them_under_their_own_label():
@@ -369,8 +373,12 @@ def test_history_search_is_literal_and_never_tells_a_private_request_on_the_phon
 def test_history_is_read_only_and_offers_only_the_box():
     script = _static("history.js")
     reads = set(re.findall(r"`(/api/[a-z]+)", script))
-    assert reads == {"/api/history", "/api/receipt", "/api/why"}, reads
-    assert "call(" not in script and "/api/request" not in script  # nothing is sent from here
+    assert reads == {"/api/history", "/api/receipt", "/api/why", "/api/conversation"}, reads
+    # Two presses send anything: Continue (context only), and starting a new conversation,
+    # whose fixed words go through the request path like any typed request.
+    sent = re.findall(r'call\("(/api/[a-z/]+)"', script)
+    assert sorted(sent) == ["/api/conversation/continue", "/api/request"], sent
+    assert 'call("/api/request", { text: "start a new conversation"' in script
     reuse = _between(script, "function reuseWords(words)", "\n}")
     assert '$("words").value = words;' in reuse and "submit" not in reuse
     assert "item.private ? null : button(" in script  # private words are never put back

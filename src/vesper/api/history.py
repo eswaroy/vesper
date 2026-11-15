@@ -115,14 +115,19 @@ def conversations(conn: Any, *, phone: bool = False, limit: int = CONVERSATIONS_
     conversation memory groups them (a front-door family, no 30 quiet minutes, a "start a new
     conversation" begins one), each titled by its first request's words (a private one on the
     phone is "a private conversation"), with its last turn's id to read it back by."""
-    from vesper.memory.conversation_memory import FAMILIES, GAP_S, RESET, RESUME
+    from vesper.memory.conversation_memory import FAMILIES, GAP_S, OWN_COMMANDS, RESET, RESUME
 
     marks = ",".join("?" * len(PERSON))
+    own = ",".join("?" * len(OWN_COMMANDS))
+    # The conversation memory's own filters (conversation_memory.read): vesper's own commands,
+    # its maintenance and `vesper compare` are not turns, so a conversation never ends on one.
     rows = conn.execute(
         f"SELECT id, ts, raw_text, sensitivity, entry_point, executed FROM traces_live "  # noqa: S608
         f"WHERE parent_id IS NULL AND entry_point IN ({marks}) "
-        "AND (executed IS NULL OR executed NOT LIKE 'maintenance.%') ORDER BY ts DESC LIMIT ?",
-        (*PERSON, ROWS_READ),
+        f"AND coalesce(executed, '') NOT IN ({own}) "
+        "AND coalesce(executed, '') NOT LIKE 'maintenance.%' "
+        "AND json_extract(implicit_signals, '$.compare') IS NULL ORDER BY ts DESC LIMIT ?",
+        (*PERSON, *OWN_COMMANDS, ROWS_READ),
     ).fetchall()
     open_groups: dict[tuple[str, ...], dict[str, Any]] = {}
     done: list[dict[str, Any]] = []
