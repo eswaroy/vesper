@@ -57,7 +57,16 @@ NOTES = {
 
 def headline(status: GoalStatus, purpose: str) -> str:
     """The first line the person reads: "Done: ...", or what stands in its place."""
-    return f"{HEADS[status]}: {purpose.lower()}"
+    return f"{HEADS[status]}: {_after_colon(purpose)}"
+
+
+def _after_colon(purpose: str) -> str:
+    """The description's first letter lowered, and nothing else: lowering it all wrote "a document
+    file i name", "word", "google calendar" and "arxiv" (seen on the page, 2026-11-15). An
+    opening acronym ("PDF", "CSV") keeps its capitals."""
+    if len(purpose) > 1 and purpose[1].isupper():
+        return purpose
+    return purpose[:1].lower() + purpose[1:]
 
 
 def footer_note(status: GoalStatus) -> str:

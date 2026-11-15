@@ -209,7 +209,7 @@ def test_the_words_for_each_verdict():
     assert goals.headline(GoalStatus.COMPLETED, "Convert a document") == (
         "Done: convert a document"
     )
-    assert goals.headline(GoalStatus.PARTIAL, "Search arXiv") == "Partly done: search arxiv"
+    assert goals.headline(GoalStatus.PARTIAL, "Search arXiv") == "Partly done: search arXiv"
     assert goals.footer_note(GoalStatus.COMPLETED) == ""
     assert goals.footer_note(GoalStatus.PARTIAL) == " | partly done"
 
@@ -320,3 +320,15 @@ def test_a_trial_counts_vesper_as_claiming_done_only_when_its_goal_says_so():
         ran = trial_runner.Ran([row(goal)], {"question_answered": False}, 0)
         made = trial_runner.trial_row(trial, ("question_answered",), ran)
         assert made["assessment"]["claimed_complete"] is claimed, goal
+
+
+def test_the_headline_keeps_the_descriptions_own_capitals():
+    """Seen on the page (2026-11-15): lowering the whole description wrote "a document file i
+    name". Only the first letter is lowered, and an opening acronym keeps its capitals."""
+    from vesper.core.goals import headline
+    from vesper.verify.goal import GoalStatus
+
+    said = headline(GoalStatus.COMPLETED, "Answer my question about a document file I name")
+    assert said == "Done: answer my question about a document file I name"
+    assert headline(GoalStatus.COMPLETED, "Open a Word document").endswith("open a Word document")
+    assert headline(GoalStatus.COMPLETED, "PDF to text").endswith(": PDF to text")

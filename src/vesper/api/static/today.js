@@ -68,6 +68,11 @@ async function showToday() {
       el("span", "today-title", `${t.inbox.new} captured on your phone, waiting for Run`),
       el("span", "sub", "Nothing runs until you press Run.")), button("Open inbox", "secondary small", () => showInbox())));
   }
+  if (t.inbox && t.inbox.expired) { // a capture is kept 30 days unrun, then said to have lapsed
+    needs.append(add(el("div", "today-row"), add(el("div", "today-what"),
+      el("span", "today-title", `${t.inbox.expired} capture${t.inbox.expired === 1 ? "" : "s"} lapsed without being run`),
+      el("span", "sub", "Kept 30 days, then never run. Capture it again to do it.")), button("Open inbox", "link", () => showInbox())));
+  }
   body.append(needs);
 
   // ---- in progress: what is running now, and longer work; each with what can be done to it
@@ -89,6 +94,12 @@ async function showToday() {
       el("span", "today-title", `${j.capability}: ${j.state}`),
       el("span", "sub", [j.note, typeof j.age_s === "number" ? `queued ${plainAge(j.age_s)}` : null].filter(Boolean).join("; ") || "Longer work, in the background")),
     cancel));
+  }
+  // A capture from the phone after Run (memory/inbox.py's states): running with the rest.
+  if (t.inbox && t.inbox.running) {
+    going.append(add(el("div", "today-row running"), add(el("div", "today-what"),
+      el("span", "today-title", `${t.inbox.running} capture${t.inbox.running === 1 ? "" : "s"} from your phone, running`),
+      el("span", "sub", "You pressed Run; each went through the gate as a request.")), button("Open inbox", "link", () => showInbox())));
   }
   if (!going.querySelector(".today-row")) add(going, el("p", "sub", "Nothing is running."));
   body.append(going);
