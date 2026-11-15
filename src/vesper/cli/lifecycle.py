@@ -141,6 +141,7 @@ def _purge(args: argparse.Namespace) -> int:
             private_dirs=[places["side_effects"], places["sensitivity"], places["held_out"]],
             derived_sources=sorted(places["side_effects"].glob("derived*_sources.json")),
             derived=derived_stores(), agents_root=_agents_root(), tasks_root=places["tasks"],
+            uploads_root=_uploads_root(),
         )  # fmt: skip
     print(f"Purged {report.requests} request(s), {report.rows} row(s).")
     if report.library:
@@ -177,6 +178,12 @@ def _agents_root():
     from vesper.memory.agentruns import work_root
 
     return work_root()
+
+
+def _uploads_root():
+    from vesper.memory import uploads
+
+    return uploads.default_dir()
 
 
 def derived_stores() -> list:

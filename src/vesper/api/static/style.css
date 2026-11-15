@@ -386,6 +386,34 @@ table.plan td { font-family: var(--mono); font-size: 13px; padding: 2px 0; overf
 
 .box:focus-within { border-color: rgba(255, 194, 122, 0.45); }
 
+/* Files for this request (2026-11-15): a chip each, above the box; the box glows while a file
+   is dragged over the page, which takes it anywhere it is let go. */
+.attached { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 0 4px 0 10px;
+  border-radius: 10px;
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+.attachment .kind { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: var(--warm); }
+.attachment.image .kind { color: var(--cool); }
+.attachment.data .kind, .attachment.code .kind { color: var(--good); }
+.attachment .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.attachment .size { color: var(--faint); white-space: nowrap; }
+.attachment .remove { width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 16px; cursor: pointer; }
+.attachment .remove:hover, .attachment .remove:focus-visible { color: var(--ink); background: rgba(255, 255, 255, 0.08); }
+.attachment.adding { padding-right: 10px; color: var(--muted); font-style: italic; }
+.chip.file { color: var(--cool); }
+body.dropping .box { border-color: var(--cool); box-shadow: 0 0 0 2px rgba(143, 184, 255, 0.5), 0 10px 40px rgba(0, 0, 0, 0.55); }
+.box .attach .i { width: 18px; height: 18px; }
+@media (max-width: 640px) { .attachment .size { display: none; } }
+
 #words {
   flex: 1;
   resize: none;
