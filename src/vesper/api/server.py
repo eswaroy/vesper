@@ -743,6 +743,9 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(*views.why(parse_qs(address.query).get("trace", [""])[0]))
             elif path == "/api/receipt":
                 self._json(*views.receipt(parse_qs(address.query).get("trace", [""])[0]))
+            elif path == "/api/evidence":  # one cited passage, read again (views.evidence)
+                query = parse_qs(address.query)
+                self._json(*views.evidence(query.get("trace", [""])[0], query.get("n", [""])[0]))
             elif path == "/api/report":
                 self._json(*views.report(parse_qs(address.query).get("name", [""])[0]))
             elif path == "/api/reminders":
