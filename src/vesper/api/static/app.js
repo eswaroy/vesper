@@ -9,7 +9,7 @@
 const $ = (id) => document.getElementById(id);
 const TOKEN_KEY = "vesper-ui-token";
 const state = { token: null, turns: new Map(), asked: [], showing: null, info: {}, retry: 1000,
-  attach: { batch: null, files: [], pending: 0 } };
+  attach: { batch: null, files: [], pending: 0, failed: [] } };
 
 // ------------------------------------------------------------------ small helpers
 function el(tag, cls, text) {
@@ -161,6 +161,7 @@ function begin() {
   state.begun = true;
   wirePrompt();
   wireModels();
+  wireNeeds(); // today.js: the bar's "Needs you"
   wireMenu(); // menu.js: the menu, the Ctrl+K palette, Settings
   wirePhoneApp(); // phoneviews.js: the installed app and its queue, on the phone only
   listen();
@@ -281,7 +282,8 @@ const HANDLERS = {
     connected(true);
     if (!state.remote) wireVoice(); // voice.js: the microphone button, when voice can run here
     else wireTalk(); // talk.js: the phone's push-to-talk, while the owner allows it at the laptop
-    if (!state.greeted) { state.greeted = true; openingBriefing(); } // views.js
+    if (!state.greeted) { state.greeted = true; openingView(); } // today.js: Today if a question waits
+    else reconcileQuestions(); // after a reconnect: questions closed while away are put away
   },
   ping: () => {},
   request: (e) => { const turn = turnFor(e.rid); fillSaid(turn, e.text, e.entry, e.options, e.attached); },
@@ -405,6 +407,14 @@ function showResult(turn, view) {
   turn.node.classList.add(`kind-${view.kind || "done"}`);
   const render = KINDS[view.kind] || KINDS.done;
   add(turn.result, ...[].concat(render(view, turn)));
+  // A model's streamed answer, now complete, is drawn with its formatting (rich.js); while it
+  // streamed it was plain text, so a half-written table or list never jumps about.
+  if (turn.answer.textContent && !turn.answer.classList.contains("rich")) {
+    const streamed = turn.answer.textContent;
+    turn.answer.replaceChildren(renderRich(streamed));
+    turn.answer.classList.add("rich");
+  }
+  linkCitations(turn.node);
   const meta = [];
   if (view.footer) meta.push(view.footer);
   if (view.short) meta.push(`trace ${view.short}`);
@@ -416,7 +426,7 @@ function showResult(turn, view) {
 // One renderer per way a request can end, with the terminal's words (api/present.py).
 const KINDS = {
   reply: (v) => el("p", "reply", v.text),
-  answer: (v, turn) => (turn.answer.textContent ? null : el("div", "answer", v.text || "")),
+  answer: (v, turn) => (turn.answer.textContent ? null : add(el("div", "answer rich"), renderRich(v.text || ""))),
   unmet: (v) => [
     el("p", "headline", v.headline),
     el("p", "detail", v.detail),
@@ -512,7 +522,7 @@ const DISPLAYS = {
   results: (f) => (f.value.length
     ? titled(`Found ${f.value.length}:`, list(f.value, (r) => [link(r.url, r.title), r.detail ? el("small", null, r.detail) : null]))
     : el("p", "sub", "Nothing found.")),
-  paragraph: (f) => el("p", "paragraph", f.value),
+  paragraph: (f) => add(el("div", "paragraph rich"), renderRich(f.value)),
   sources: (f) => titled("From the file:", list(f.value, (line) => el("span", "source", line))),
   statements: (f) => titled("What is true on this machine:",
     list(f.value, (s) => el("span", null, typeof s === "object" && s ? s.statement : s))),
@@ -576,6 +586,7 @@ function ask(question) {
   if (state.asked.some((q) => q.id === question.id) || (state.showing && state.showing.id === question.id)) return;
   state.asked.push(question);
   if (!state.showing) nextQuestion();
+  updateNeeds(); // today.js: the bar's count
 }
 
 function nextQuestion() {
@@ -583,6 +594,7 @@ function nextQuestion() {
   sheet.replaceChildren();
   state.showing = state.asked.shift() || null;
   document.body.classList.toggle("asking", Boolean(state.showing));
+  updateNeeds();
   if (!state.showing) { sheet.hidden = true; return; }
   const q = state.showing;
   add(sheet, el("h2", null, "vesper asks"));
@@ -648,6 +660,7 @@ async function answered(question, value) {
 
 async function answer(question, value) {
   if (!state.showing || state.showing.id !== question.id) return;
+  state.answeredHere = question.id; // its closing is this page's own answer, not another screen's
   state.showing = null;
   const sent = await answered(question, value);
   if (!sent.ok && sent.body.error) toast("Not sent", sent.body.error);
@@ -661,12 +674,33 @@ function leaveQuestion(question) {
   nextQuestion();
 }
 
+// After a reconnect (2026-11-15, the plan's section 13): the server's list of open questions is
+// the truth. A question this page still holds that the server has closed (answered elsewhere, or
+// ended while the stream was down and its closing fell out of the replay) is put away; one the
+// server still asks that this page never saw is shown. Nothing is answered for the owner.
+async function reconcileQuestions() {
+  const tasks = await get("/api/tasks");
+  if (!tasks.ok) return;
+  const open = new Map((tasks.body.questions || []).map((q) => [q.id, q]));
+  const held = [...state.asked.map((q) => q.id), ...(state.showing ? [state.showing.id] : [])];
+  for (const id of held) if (!open.has(id)) closeQuestion(id);
+  for (const [id, q] of open) if (!held.includes(id)) ask(q);
+}
+
+// The server closed a question: answered here, answered on another screen (the corner pill, the
+// paired phone, another tab: the first answer wins, api/events.py), or no longer asked. A
+// question this page was showing that it did not answer says so, rather than vanishing.
 function closeQuestion(id) {
+  const waiting = state.asked.some((q) => q.id === id);
   state.asked = state.asked.filter((q) => q.id !== id);
   if (state.showing && state.showing.id === id) {
     state.showing = null;
     nextQuestion();
+    if (state.answeredHere !== id) toast("Answered elsewhere", "That question was answered on another screen, or is no longer asked.");
+  } else if (waiting && state.answeredHere !== id) {
+    toast("Answered elsewhere", "A question waiting here was answered on another screen.");
   }
+  updateNeeds();
 }
 
 document.addEventListener("keydown", (event) => {
@@ -724,7 +758,8 @@ async function attachFiles(files) {
       return;
     }
     if (file.size > ATTACH_MAX) {
-      toast("Not added", `${file.name} is over ${ATTACH_MAX / 1_000_000} MB`);
+      state.attach.failed.push({ name: file.name, why: `over ${ATTACH_MAX / 1_000_000} MB` });
+      showAttachments();
       continue;
     }
     state.attach.pending += 1;
@@ -736,7 +771,8 @@ async function attachFiles(files) {
       state.attach.batch = reply.body.batch;
       state.attach.files.push(reply.body);
     } else {
-      toast("Not added", reply.body.error || `${file.name} could not be added`);
+      // Kept in view with its reason until removed, never sent (the plan's per-file failure)
+      state.attach.failed.push({ name: file.name, why: reply.body.error || "it could not be added" });
     }
     showAttachments();
   }
@@ -750,7 +786,7 @@ async function detach(file) {
 }
 
 function clearAttachments() {
-  state.attach = { batch: null, files: [], pending: 0 };
+  state.attach = { batch: null, files: [], pending: 0, failed: [] };
   showAttachments();
 }
 
@@ -768,10 +804,30 @@ function showAttachments() {
       el("span", "name", file.name), el("span", "size", sizeWords(file.size)), close);
     row.append(chip);
   }
+  for (const failed of state.attach.failed) {
+    const chip = el("span", "attachment failed");
+    const close = el("button", "remove", "×");
+    close.type = "button";
+    close.setAttribute("aria-label", `Remove the note about ${failed.name}`);
+    close.addEventListener("click", () => {
+      state.attach.failed = state.attach.failed.filter((f) => f !== failed);
+      showAttachments();
+    });
+    add(chip, el("span", "name", failed.name), el("span", "why", `not added: ${failed.why}`), close);
+    row.append(chip);
+  }
   if (state.attach.pending) {
     row.append(el("span", "attachment adding", state.attach.pending === 1 ? "adding a file…" : `adding ${state.attach.pending} files…`));
   }
+  // What a kept file is, said once, truthfully: kept here, not yet read or checked (the gate decides
+  // later what may leave this machine; an upload decides nothing).
+  if (state.attach.files.length) {
+    row.append(el("p", "attached-note", "Kept on this laptop for your next request; each file is read and checked only when the request runs."));
+  }
   row.hidden = !row.childElementCount;
+  const send = $("send");
+  send.disabled = state.attach.pending > 0;
+  send.title = state.attach.pending ? "Waiting for a file to finish adding" : "Send (Enter)";
 }
 
 function wireAttachments() {
@@ -854,7 +910,7 @@ function wirePrompt() {
     const files = state.attach.files;
     if (!text && !files.length) return;
     if (state.attach.pending) {
-      toast("Not sent yet", "a file is still being added: send once its chip shows");
+      $("hint").textContent = "Not sent yet: a file is still being added. Send once its chip shows.";
       return;
     }
     const pasted = state.pasted.filter((span) => text.includes(span.trim()));

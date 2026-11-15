@@ -9,9 +9,11 @@
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/spiral.js" defer></script>
   <script src="/static/queue.js" defer></script>
+  <script src="/static/rich.js" defer></script>
   <script src="/static/app.js" defer></script>
   <script src="/static/views.js" defer></script>
   <script src="/static/phoneviews.js" defer></script>
+  <script src="/static/today.js" defer></script>
   <script src="/static/menu.js" defer></script>
   <script src="/static/voice.js" defer></script>
   <script src="/static/talk.js" defer></script>
@@ -37,6 +39,10 @@
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
     <symbol id="i-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V16.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5z"/></symbol>
+    <symbol id="i-capture" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8.5v7M8.5 12h7"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></symbol>
+    <symbol id="i-today" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/><path d="m9.5 14.5 2 2 3.5-3.5"/></symbol>
     <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.8 17a1.7 1.7 0 0 1-2.4-2.4l7.4-7.4"/></symbol>
   </svg>
   <template id="tpl-icon"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-dot"></use></svg></template>
@@ -47,8 +53,13 @@
     <div class="brand"><span class="dot" id="link-dot" title="not connected"></span>vesper</div>
     <div class="status" id="status"></div>
     <span class="phone-live" id="phone-live" hidden>your phone is listening</span>
+    <button type="button" class="needs-you" id="needs-you" hidden>Needs you: 0</button>
     <button type="button" class="menu-button" id="menu-button" aria-label="Menu" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu" title="Menu (Ctrl+K: search every view and command)"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-sliders"></use></svg></button>
   </header>
+
+  <!-- The menu pinned as a rail (2026-11-15, an option the owner keeps beside the menu): wide
+       screens only, the same rows as the menu (menu.js renderRail). -->
+  <nav id="rail" class="rail" hidden aria-label="vesper's views"></nav>
 
   <main id="transcript" aria-live="polite"></main>
 
@@ -89,6 +100,7 @@
         <h3>This page, until you close it</h3>
         <label class="switch"><input type="checkbox" id="opt-speak-also"><span class="track" aria-hidden="true"></span> <span>Speak replies <small>when talking: vesper's lines said aloud by Windows' own voice, on this machine (the same switch as under &hellip; by the box)</small></span></label>
         <label class="switch" id="opt-wake-row" hidden><input type="checkbox" id="opt-wake"><span class="track" aria-hidden="true"></span> <span>Listen for &ldquo;vesper&rdquo; or &ldquo;hey vesper&rdquo; <small>the microphone stays on while this is ticked, heard only on this machine; off again whenever the page opens</small></span></label>
+        <label class="switch" id="opt-rail-row"><input type="checkbox" id="opt-rail"><span class="track" aria-hidden="true"></span> <span>Pin the menu as a rail <small>on a screen 1280 pixels wide or more: the same views, always in view; remembered on this browser</small></span></label>
         <p class="note" id="page-switches-why" hidden></p>
       </section>
       <section>
@@ -122,6 +134,14 @@
       <button type="submit" class="primary">Pair this phone</button>
     </form>
   </section>
+
+  <!-- The paired phone's four tabs (2026-11-15, the owner's answer): phoneviews.js wirePhoneTabs. -->
+  <nav id="tabs" class="tabs" hidden aria-label="Sections">
+    <button type="button" data-tab="chat"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-chat"></use></svg><span>Chat</span></button>
+    <a href="/capture" data-tab="capture"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-capture"></use></svg><span>Capture</span></a>
+    <button type="button" data-tab="today"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-today"></use></svg><span>Today</span></button>
+    <button type="button" data-tab="more"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-more"></use></svg><span>More</span></button>
+  </nav>
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
 </body>
