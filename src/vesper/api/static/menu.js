@@ -11,7 +11,7 @@
 // the keyboard back to where it was. A question always has the stage: one arriving closes both.
 
 const MENU_GROUPS = [
-  ["Today", ["now", "inbox", "briefing", "reminders"]],
+  ["Today", ["today", "now", "inbox", "briefing", "reminders"]],
   ["Activity", ["jobs", "agents", "undo", "gaps"]],
   ["Automation", ["triggers"]],
   ["Accounts & devices", ["google", "phone", "models"]],
@@ -19,11 +19,12 @@ const MENU_GROUPS = [
   ["", ["settings", "help"]],
 ];
 const MENU_ICONS = {
-  now: "dot", inbox: "stack", agents: "chip", briefing: "sunrise", reminders: "bell", jobs: "stack", undo: "undo", gaps: "star", triggers: "bolt",
+  today: "today", now: "dot", inbox: "stack", agents: "chip", briefing: "sunrise", reminders: "bell", jobs: "stack", undo: "undo", gaps: "star", triggers: "bolt",
   google: "key", phone: "phone", models: "chip", reports: "chart", settings: "gear", help: "help",
 };
 // Views that read nothing for the menu say what they are instead.
 const MENU_WORDS = {
+  today: "what needs you, what is going, what is due",
   gaps: "read only when you open it: it shows your own words",
   reports: "spend · daily use · tool coverage",
   settings: "this page, and what is typed at a terminal",
@@ -336,7 +337,66 @@ function paletteKeys(event) {
 }
 
 // ------------------------------------------------------------------ wiring
+// ------------------------------------------------------------------ the rail (2026-11-15)
+// The menu pinned to the left on a wide screen: an option the owner keeps beside the menu, never in
+// place of it (documents/ui-next-level-plan.md, section 18). The same groups, rows and live lines as
+// the menu, so the two can never disagree. A preference of this browser only: it grants nothing.
+const RAIL_KEY = "vesper-ui-rail";
+const RAIL_WIDE = "(min-width: 1280px) and (pointer: fine)";
+
+function railPinned() {
+  try { return localStorage.getItem(RAIL_KEY) === "pinned"; } catch (_) { return false; }
+}
+
+function setRailPinned(on) {
+  try { if (on) localStorage.setItem(RAIL_KEY, "pinned"); else localStorage.removeItem(RAIL_KEY); } catch (_) { /* kept for this page only */ }
+  MENU.railWanted = on;
+  applyRail();
+}
+
+function applyRail() {
+  const wanted = MENU.railWanted === undefined ? railPinned() : MENU.railWanted;
+  const shown = wanted && !onPhone() && matchMedia(RAIL_WIDE).matches;
+  const rail = $("rail");
+  document.body.classList.toggle("railed", shown);
+  rail.hidden = !shown;
+  const box = $("opt-rail");
+  if (box) box.checked = Boolean(wanted);
+  if (shown) renderRail();
+}
+
+function renderRail() {
+  const rail = $("rail");
+  rail.replaceChildren();
+  const unpin = button("", "unpin", () => setRailPinned(false), "Unpin the rail (the menu stays)");
+  unpin.setAttribute("aria-label", "Unpin the rail; the menu stays");
+  unpin.append(icon("x"));
+  const find = add(button("", "find", openPalette, "Ctrl+K from anywhere on the page"), icon("search"),
+    el("span", null, "Search"), el("kbd", null, "Ctrl K"));
+  add(rail, add(el("div", "rail-head"), find, unpin));
+  for (const [label, names] of menuGroups()) {
+    const group = el("div", label ? "group" : "group foot");
+    if (label) group.append(el("h3", null, label));
+    for (const name of names) group.append(itemRow({ kind: "view", name }));
+    rail.append(group);
+  }
+  refreshLines();
+}
+
+function wireRail() {
+  const box = $("opt-rail");
+  if (onPhone()) {
+    const row = $("opt-rail-row");
+    if (row) row.hidden = true; // a phone has its own tabs
+    return;
+  }
+  if (box) box.addEventListener("change", () => setRailPinned(box.checked));
+  matchMedia(RAIL_WIDE).addEventListener("change", applyRail);
+  applyRail();
+}
+
 function wireMenu() {
+  wireRail();
   $("menu-button").addEventListener("click", () => (MENU.open ? closeMenu(true) : openMenu()));
   $("menu-scrim").addEventListener("click", () => closeMenu(false));
   $("palette-scrim").addEventListener("click", () => closePalette(true));
