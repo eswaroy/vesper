@@ -78,6 +78,12 @@ RELATED = 0.78
 SAME = 0.95
 HOSTED_TIERS = frozenset({"hosted", "specialist", "frontier"})
 RESET = "conversation.new"  # what the row of "start a new conversation" executed (core/past.py)
+# What the row of the page's "Continue this conversation" executed (2026-11-15): its
+# decision_detail names the old conversation's last turn, whose conversation is this one's
+# context until it lapses (GAP_S quiet) or a new conversation starts. Only words: never an
+# approval, a path or a workspace.
+RESUME = "conversation.resume"
+RESUME_WORDS = "continue an earlier conversation"
 # vesper's own commands are not turns of a conversation (eval/metrics.OWN_COMMANDS; a test ties
 # the two lists), and neither are `vesper compare`'s answers (one question, several models).
 OWN_COMMANDS = (
@@ -258,6 +264,7 @@ class Conversations:
     current: tuple[Turn, ...]
     earlier: tuple[tuple[Turn, ...], ...]
     reset_at: str | None = None  # the "start a new conversation" row that began this one
+    resumed: str | None = None  # the old turn a "continue" row picked this conversation up from
 
 
 def read(
@@ -295,6 +302,8 @@ def read(
         invalid = invalid_context(conn, {r["id"] for r in rows}, valid_fact_ids)
     groups: list[list[Turn]] = [[]]  # [this conversation, the one before, ...], newest first
     reset_at: str | None = None
+    resumed: str | None = None
+    picked_up: tuple[Turn, ...] = ()  # the old conversation a "continue" row picked up
     newer = now  # the time of the turn read just before this one (it is newer)
     for row in rows:
         if row["id"] == exclude or row["id"] in invalid:
@@ -305,6 +314,18 @@ def read(
                 break
             groups.append([])
         newer = turn.ts
+        if turn.executed == RESUME:
+            # "Continue this conversation" (the page, 2026-11-15): within this conversation it
+            # puts the old one in front of what was said since; anywhere else it is a marker.
+            if len(groups) == 1 and resumed is None:
+                resumed = _resumes(conn, turn.trace_id)
+                picked_up = conversation_until(conn, resumed) if resumed else ()
+                if invalid:
+                    picked_up = tuple(t for t in picked_up if t.trace_id not in invalid)
+            if len(groups) > sessions:
+                break
+            groups.append([])
+            continue
         if turn.executed == RESET:
             # "Start a new conversation" opened the conversation being read; whatever came
             # before it is an earlier one.
@@ -315,9 +336,80 @@ def read(
             groups.append([])
             continue
         groups[-1].append(turn)
-    current = tuple(reversed(groups[0]))
-    earlier = tuple(tuple(reversed(group)) for group in groups[1 : sessions + 1] if group)
-    return Conversations(current, earlier, reset_at)
+    taken = {t.trace_id for t in picked_up}
+    current = picked_up + tuple(reversed(groups[0]))
+    earlier = tuple(
+        kept
+        for group in groups[1 : sessions + 1]
+        if (kept := tuple(t for t in reversed(group) if t.trace_id not in taken))
+    )
+    return Conversations(current, earlier, reset_at, resumed)
+
+
+def _resumes(conn: Any, row_id: str) -> str | None:
+    """The old turn a "continue" row names, when that turn is still in the store."""
+    found = conn.execute(
+        "SELECT json_extract(decision_detail, '$.resumes') FROM traces WHERE id = ?", (row_id,)
+    ).fetchone()
+    trace = found[0] if found else None
+    if not isinstance(trace, str):
+        return None
+    there = conn.execute(
+        "SELECT 1 FROM traces WHERE id = ? AND parent_id IS NULL", (trace,)
+    ).fetchone()
+    return trace if there else None  # forgotten or purged since: nothing is picked up
+
+
+def conversation_until(conn: Any, trace_id: str) -> tuple[Turn, ...]:
+    """The conversation ``trace_id`` belongs to, from its start up to and including that turn,
+    oldest first: the turn's own front-door family, back to a 30-minute gap, a "start a new
+    conversation" or an earlier "continue" row. Live, top-level rows only; () when the turn is
+    not in the store."""
+    row = conn.execute(
+        "SELECT ts, entry_point FROM traces WHERE id = ? AND parent_id IS NULL "
+        "AND is_bootstrap = 0 AND is_shadow = 0",
+        (trace_id,),
+    ).fetchone()
+    if row is None:
+        return ()
+    family = FAMILIES.get(row["entry_point"], (row["entry_point"],))
+    marks = ", ".join("?" for _ in family)
+    own = ", ".join("?" for _ in OWN_COMMANDS)
+    rows = conn.execute(
+        f"SELECT {_COLUMNS} FROM traces WHERE entry_point IN ({marks}) "  # noqa: S608 - constant columns, placeholders
+        "AND parent_id IS NULL AND is_bootstrap = 0 AND is_shadow = 0 AND ts >= ? AND ts <= ? "
+        f"AND coalesce(executed, '') NOT IN ({own}) "
+        "AND coalesce(executed, '') NOT LIKE 'maintenance.%' "
+        "AND json_extract(implicit_signals, '$.compare') IS NULL "
+        "ORDER BY ts DESC LIMIT ?",
+        [*family, float(row["ts"]) - LOOKBACK_S, float(row["ts"]), *OWN_COMMANDS, MAX_ROWS],
+    ).fetchall()
+    turns: list[Turn] = []
+    newer: float | None = None
+    for found in rows:
+        turn = _turn(found)
+        if not turns and turn.trace_id != trace_id:
+            continue  # rows of the same moment newer than the turn itself
+        if newer is not None and newer - turn.ts > GAP_S:
+            break
+        if turn.executed in (RESET, RESUME):
+            break
+        turns.append(turn)
+        newer = turn.ts
+    return tuple(reversed(turns))
+
+
+def resume_record(trace_id: str, *, entry_point: str, ts: float | None = None) -> Any:
+    """The content-free row of "Continue this conversation": the words are fixed, the old turn
+    is named by its id in decision_detail (forget reaches the old turn, never this row's words)."""
+    from vesper.memory.traces import TraceRecord
+
+    extra = {} if ts is None else {"ts": ts}
+    return TraceRecord(entry_point=entry_point, raw_text=RESUME_WORDS, executed=RESUME,
+                       outcome="executed", sensitivity="NORMAL",
+                       decision_detail={"resumes": trace_id,
+                                        "route_reason": "continue an earlier conversation"},
+                       **extra)  # fmt: skip
 
 
 # ------------------------------------------------------------------ the context
@@ -664,6 +756,12 @@ def newest_answer(
     newest = next((_turn(row) for row in rows if row["id"] != exclude), None)
     if newest is None or newest.executed == RESET:
         return None
+    if newest.executed == RESUME:  # just continued: the old conversation's last turn
+        resumed = _resumes(conn, newest.trace_id)
+        picked = conversation_until(conn, resumed) if resumed else ()
+        newest = picked[-1] if picked else None
+        if newest is None:
+            return None
     return newest if newest.route == "model" and newest.answered else None
 
 
@@ -693,7 +791,7 @@ def starts_new_conversation(text: str) -> bool:
 
 __all__ = [
     "FAMILIES", "FOLLOW_UP", "GAP_S", "NEW_CONVERSATION_REPLY", "PROMPT_VERSION", "RELATED",
-    "RESET", "Context", "Conversations", "Settings", "Turn", "assemble", "cut", "earlier_note",
-    "follows_up", "newest_answer", "read", "read_settings", "related", "starts_new_conversation",
-    "write_settings",
+    "RESET", "RESUME", "Context", "Conversations", "Settings", "Turn", "assemble",
+    "conversation_until", "cut", "earlier_note", "follows_up", "newest_answer", "read",
+    "read_settings", "related", "resume_record", "starts_new_conversation", "write_settings",
 ]  # fmt: skip
