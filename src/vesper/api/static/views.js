@@ -4,6 +4,7 @@
 // uses its helpers (el, add, list, call, get, toast, state, $).
 
 const VIEWS = {
+  today: { title: "Today", open: () => showToday() }, // today.js, 2026-11-15: loaded after this file
   undo: { title: "Undo", open: showUndo },
   now: { title: "Now", open: () => showNow() }, // phoneviews.js, W13: loaded after this file
   inbox: { title: "Inbox", open: () => showInbox() },

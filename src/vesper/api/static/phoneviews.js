@@ -248,7 +248,45 @@ async function sayWhileAway() {
 }
 
 // ------------------------------------------------------------------ installing on the phone
+// ------------------------------------------------------------------ the four tabs (2026-11-15)
+// The owner's answer for the phone: Chat, Capture, Today, More at the thumb. Chat is the
+// conversation; Capture is the capture box (/capture, which keeps what you hand in sealed on the
+// phone while the laptop is away); Today is today.js's list; More is the menu. A question always
+// has the screen: the tabs step aside while one is asked (style.css), so they never cover it.
+function wirePhoneTabs() {
+  const tabs = $("tabs");
+  tabs.hidden = false;
+  document.body.classList.add("tabbed");
+  const go = {
+    chat: () => { closeDrawer(); closeMenu(false); closePalette(false); $("words").focus(); },
+    today: () => { closeMenu(false); showToday(); },
+    more: () => { closeDrawer(); if (!MENU.open) openMenu(); },
+  };
+  for (const tab of tabs.querySelectorAll("button[data-tab]")) {
+    tab.addEventListener("click", () => { go[tab.dataset.tab](); markTab(); });
+  }
+  const mark = () => markTab();
+  for (const id of ["drawer", "settings", "menu"]) {
+    new MutationObserver(mark).observe($(id), { attributes: true, attributeFilter: ["hidden"] });
+  }
+  markTab();
+}
+
+// Which tab the screen is on, from what is open: Today's view, the menu or a view from it, or the
+// conversation.
+function markTab() {
+  const tabs = $("tabs");
+  if (!tabs || tabs.hidden) return;
+  const viewOpen = !$("drawer").hidden || !$("settings").hidden;
+  const current = state.drawer === "Today" && viewOpen ? "today" : (MENU.open || viewOpen) ? "more" : "chat";
+  for (const tab of tabs.querySelectorAll("[data-tab]")) {
+    if (tab.dataset.tab === current) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
+  }
+}
+
 function wirePhoneApp() {
+  if (onPhone()) wirePhoneTabs();
   if (!onPhone() || !("serviceWorker" in navigator)) return;
   if (!document.querySelector('link[rel="manifest"]')) {
     const link = document.createElement("link");
