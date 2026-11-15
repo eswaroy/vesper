@@ -1,0 +1,192 @@
+"""The page's Memory and Library (api/spaces.py, the page plan's UI4, 2026-11-15): read from
+each store's own code, a waiting line decided only by the owner on the laptop, a private fact or
+an unanswered question withheld on the phone, and nothing made by looking."""
+
+from types import SimpleNamespace
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def scratch_home(monkeypatch, tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("VESPER_HOME", str(home))
+    return home
+
+
+def _fact(text, *, sensitivity="NORMAL", **kept):
+    from vesper.memory.facts import FactStore
+
+    with FactStore() as store:
+        return store.add(text, sensitivity=sensitivity, model="test", vector=[0.0] * 4, **kept)
+
+
+def _waiting(statement, category="tool"):
+    from vesper.memory import profile
+
+    line = SimpleNamespace(statement=statement, category=category, evidence=statement.lower(),
+                           key="", local_only=False)  # fmt: skip
+    with profile.ProfileStore() as store:
+        return store.propose(line, "")
+
+
+def test_looking_makes_no_store(scratch_home):
+    from vesper.api import spaces
+
+    assert spaces.memory() == {"facts": [], "waiting": [], "waiting_count": 0, "review_here": True}
+    assert spaces.library()["empty"] is True
+    assert not (scratch_home / "data" / "memory").exists()  # nothing created by a read
+
+
+def test_memory_shows_facts_and_waiting_lines_and_the_phone_never_a_private_one():
+    from vesper.api import spaces
+
+    _fact("I prefer reports as markdown")
+    _fact("my blood pressure is high", sensitivity="HIGH", local_only=True)
+    _waiting("I use VS Code for Python")
+    laptop = spaces.memory()
+    assert [f["text"] for f in laptop["facts"]] == [
+        "I prefer reports as markdown", "my blood pressure is high"
+    ]  # fmt: skip
+    assert laptop["facts"][1]["personal"] and laptop["facts"][1]["local_only"]
+    assert [w["statement"] for w in laptop["waiting"]] == ["I use VS Code for Python"]
+    phone = spaces.memory(phone=True)
+    assert phone["facts"][1]["text"] == "a personal fact" and phone["facts"][1]["withheld"]
+    assert phone["waiting"] == [] and phone["waiting_count"] == 1 and not phone["review_here"]
+
+
+def test_a_waiting_line_is_kept_in_the_owners_words_rejected_once_and_traced(monkeypatch):
+    from vesper.api import spaces
+    from vesper.memory import maintenance
+
+    written = []
+
+    def write(words, **kept):  # the fact store's own writer, without loading an embedder
+        written.append((words, kept["origin"]))
+        return {"fact_id": 7}
+
+    monkeypatch.setattr(maintenance, "write", write)
+    one, two = _waiting("I use VS Code for Python"), _waiting("I work on vesper", "work")
+    rows = []
+
+    def record(*row):
+        rows.append(row)
+
+    body = {"number": one, "decision": "edit", "text": "I write Python in VS Code"}
+    assert spaces.review(body, record=record) == (
+        200, {"said": "Kept as fact 7.", "fact": 7, "waiting_count": 1}
+    )  # fmt: skip
+    assert written == [("I write Python in VS Code", "owner_reviewed")]
+    code, said = spaces.review({"number": two, "decision": "reject"}, record=record)
+    assert code == 200 and said["waiting_count"] == 0
+    assert rows == [("edit", one, 7), ("reject", two, None)]  # one content-free row each
+    again = spaces.review({"number": two, "decision": "accept"}, record=record)
+    assert again[0] == 409 and "decided already" in again[1]["error"]
+    assert spaces.review({"number": one, "decision": "edit", "text": " "}, record=record)[0] == 400
+    assert spaces.review({"number": True, "decision": "accept"}, record=record)[0] == 400
+    assert spaces.review({"number": one, "decision": "forget"}, record=record)[0] == 400
+    assert len(rows) == 2  # a refusal records nothing
+
+
+def test_the_library_lists_sources_and_withholds_the_owners_questions_on_the_phone():
+    from vesper.api import spaces
+    from vesper.memory.knowledge.store import KnowledgeStore
+
+    with KnowledgeStore() as store:
+        store.add_source(kind="book", title="Linear Algebra Done Right", sha256="a" * 64,
+                         origin="D:/books/ladr.pdf")  # fmt: skip
+        store.add_gap("what is a jordan block", "t1")
+        store.add_gap("a private question", "t2")
+    laptop = spaces.library()
+    assert [s["title"] for s in laptop["sources"]] == ["Linear Algebra Done Right"]
+    assert [g["question"] for g in laptop["gaps"]] == ["what is a jordan block"]
+    assert laptop["gap_count"] == 2
+    phone = spaces.library(phone=True)
+    assert phone["gaps"] == [] and phone["gap_count"] == 2
+
+
+def test_the_page_reviews_on_the_laptop_and_forgets_only_by_a_typed_command():
+    from pathlib import Path
+
+    from vesper.api.server import STATIC
+
+    script = (Path(STATIC) / "spaces.js").read_text(encoding="utf-8")
+    assert '"/api/memory/review"' in script
+    assert "/api/memory/forget" not in script and "/api/knowledge" not in script
+    assert "vesper memory forget N" in script and "vesper knowledge remove N" in script
+    server = (Path(STATIC).parent / "server.py").read_text(encoding="utf-8")
+    assert 'if phone and path == "/api/memory/review":' in server
+
+
+# ------------------------------------------------------------------ Projects, Learning, Research
+def test_spaces_without_stores_say_so_and_make_none(scratch_home):
+    from vesper.api import spaces
+
+    assert spaces.projects()["projects"] == []
+    assert spaces.learning() == {"goals": []}
+    assert spaces.research() == {"following": [], "last_digest": None}
+    assert not (scratch_home / "data").exists() or not any(
+        (scratch_home / "data").rglob("*.sqlite")
+    )
+
+
+def test_projects_show_the_active_ones_decisions_and_the_phone_never_a_private_one():
+    from vesper.api import spaces
+    from vesper.memory.projects import ProjectStore
+
+    with ProjectStore() as store:
+        atlas = store.create("atlas", "D:/code/atlas")
+        store.create("orbit", "D:/code/orbit")
+        store.set_active(atlas.id)
+        store.log(atlas.id, "use SQLite for the cache", "NORMAL")
+        store.log(atlas.id, "my salary pays for the server", "HIGH")
+    laptop = spaces.projects()
+    assert laptop["active"] == "atlas" and [p["name"] for p in laptop["projects"]] == [
+        "atlas", "orbit"
+    ]  # fmt: skip
+    assert {d["text"] for d in laptop["decisions"]} == {
+        "use SQLite for the cache", "my salary pays for the server"
+    }  # fmt: skip
+    phone = {d["text"] for d in spaces.projects(phone=True)["decisions"]}
+    assert phone == {"use SQLite for the cache", "a private decision"}
+
+
+def test_learning_reads_checked_progress_and_waiting_changes_without_writing_any():
+    from vesper.api import spaces
+    from vesper.core.progress import Proposal
+    from vesper.memory.learning import LearningStore
+
+    with LearningStore() as store:
+        goal, _ = store.add_goal("linear algebra", "math", "beginner", 120)
+        store.add_proposal(goal.id, Proposal("pace_down", "no practice for three weeks",
+                                             minutes_week=60))  # fmt: skip
+    first = spaces.learning()
+    (shown,) = first["goals"]
+    assert shown["topic"] == "linear algebra" and shown["skills"]
+    assert all(s["state"] == "not started" for s in shown["skills"])  # no answer, no progress
+    assert shown["waiting"] == [{"number": 1, "reason": "no practice for three weeks",
+                                 "change": "practise 60 minutes a week"}]  # fmt: skip
+    assert spaces.learning() == first  # reading twice proposes nothing new
+
+
+def test_research_lists_what_is_followed():
+    from vesper.api import spaces
+    from vesper.memory.research import ResearchStore
+
+    with ResearchStore() as store:
+        store.follow("topic", "speculative decoding")
+        store.follow("repo", "ggml-org/llama.cpp")
+    said = [f["said"] for f in spaces.research()["following"]]
+    assert said == ['papers on "speculative decoding"', "releases of ggml-org/llama.cpp"]
+
+
+def test_the_spaces_change_nothing_from_the_page_but_put_words_in_the_box():
+    from pathlib import Path
+
+    from vesper.api.server import STATIC
+
+    script = (Path(STATIC) / "spaces.js").read_text(encoding="utf-8")
+    projects = script[script.index("async function showProjects()") :]
+    assert "call(" not in projects  # Projects, Learning, Research only read and fill the box
+    assert "reuseWords(`accept learning change ${change.number}`)" in script

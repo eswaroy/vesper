@@ -26,6 +26,7 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 _TRACE = re.compile(r"[0-9a-f]{4,32}")
@@ -112,6 +113,92 @@ class Views:
         finally:
             conn.close()
         return 200, {"text": text, "found": code == 0}
+
+    # ------------------------------------------------------------ Memory and Library (UI4)
+    def memory_space(self, *, phone: bool = False) -> tuple[int, dict[str, Any]]:
+        """The facts kept and the lines about the owner waiting for review (api/spaces.py)."""
+        from vesper.api import spaces
+
+        return 200, spaces.memory(phone=phone)
+
+    def library_space(self, *, phone: bool = False) -> tuple[int, dict[str, Any]]:
+        from vesper.api import spaces
+
+        return 200, spaces.library(phone=phone)
+
+    def space(self, name: str, *, phone: bool = False) -> tuple[int, dict[str, Any]]:
+        """Projects, Learning or Research, each read from its own store (api/spaces.py)."""
+        from vesper.api import spaces
+
+        readers = {"projects": lambda: spaces.projects(phone=phone),
+                   "learning": lambda: spaces.learning(phone=phone),
+                   "research": spaces.research}  # fmt: skip
+        if name not in readers:
+            return 404, {"error": "not found"}
+        return 200, readers[name]()
+
+    def memory_review(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """One waiting line accepted, kept in the owner's wording, or rejected: on the session
+        thread (a request may be writing the fact store), one content-free trace row each."""
+        from vesper.api import spaces
+        from vesper.memory.traces import TraceRecord
+
+        def decide(session: Any) -> tuple[int, dict[str, Any]]:
+            def record(decision: str, line: int, fact: int | None) -> None:
+                session.writer.submit(TraceRecord(
+                    entry_point="ui", raw_text=f"memory review: {decision} line {line}",
+                    executed="profile.review", outcome="executed",
+                    decision_detail={"review": {"decision": decision, "line": line,
+                                                "fact": fact}}))  # fmt: skip
+
+            return spaces.review(body, record=record)
+
+        _, result = self._on_session(decide)
+        return result
+
+    def history(
+        self, before: str, words: str, *, phone: bool = False
+    ) -> tuple[int, dict[str, Any]]:
+        """A page of the owner's past requests, read-only (api/history.py, the plan's UI3):
+        reading one runs nothing; the page offers only to put its words back in the box."""
+        from vesper.api import history
+        from vesper.cli.trace import open_read_only
+
+        session = self.session
+        session.writer.flush()  # the request just made must be on disk to be listed
+        conn = open_read_only(session.store.db_path)
+        try:
+            return 200, history.page(conn, before=before, words=words, phone=phone)
+        except ValueError as error:
+            return 400, {"error": str(error)}
+        finally:
+            conn.close()
+
+    def evidence(self, trace: str, number: str) -> tuple[int, dict[str, Any]]:
+        """One passage an answer cited, read again in full (2026-11-15, the page plan's
+        section 8): a file.ask passage from the file as it is now, refused as changed if the file
+        changed after the answer; an answer from the owner's files, from the index by the chunk
+        id the request recorded. Read-only; nothing here asks a model or writes anything."""
+        trace = trace.strip().lower()
+        if not _TRACE.fullmatch(trace) or not number.isdigit() or not 1 <= int(number) <= 99:
+            return 400, {"error": "give a trace id and a passage number, 1 or more"}
+        from vesper.cli.trace import open_read_only
+        from vesper.memory import explorer
+        from vesper.memory.traces import AmbiguousTraceIdError
+
+        session = self.session
+        session.writer.flush()  # the request just made must be on disk to be read
+        conn = open_read_only(session.store.db_path)
+        try:
+            row = explorer.find(conn, trace)
+        except (ValueError, AmbiguousTraceIdError) as error:
+            return 400, {"error": str(error)}
+        finally:
+            conn.close()
+        if row is None:
+            return 404, {"error": f"no request starts with {trace}"}
+        found = passage(row, int(number), corpus=getattr(session, "corpus", None))
+        return (400 if "error" in found else 200), found
 
     # ------------------------------------------------------------ :good / :bad
     def rate(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
@@ -511,3 +598,54 @@ class Views:
         if found is None:
             return 404, {"error": f"there is no draft {number}"}
         return 200, {"draft": {**found.as_item(), "body": found.body}}
+
+
+def passage(row: dict[str, Any], number: int, *, corpus: Any) -> dict[str, Any]:
+    """Passage ``number`` (1 first, as the answer cites it) of the request ``row``, or why not."""
+    detail = row.get("decision_detail") or {}
+    used = ((detail.get("corpus") or {}).get("answer") or {}).get("used") or []
+    if row.get("matched_capability") == "file.ask":
+        return _file_passage(row, number)
+    if used:
+        return _corpus_passage(used, number, corpus)
+    return {"error": "this request has no passages vesper can show again"}
+
+
+def _file_passage(row: dict[str, Any], number: int) -> dict[str, Any]:
+    from vesper.capabilities.errors import PreconditionError
+    from vesper.capabilities.models import fileask
+
+    params = row.get("params_json") or {}
+    path = Path(str(params.get("document") or ""))
+    if not path.is_file():
+        return {"error": f"{path.name or 'the file'} is no longer there"}
+    # Never a new version shown as the old proof: a file changed after the answer is said to be.
+    if path.stat().st_mtime > float(row.get("ts") or 0):
+        return {"document": path.name, "number": number, "changed": True,
+                "said": f"{path.name} changed after this answer, so the passage it rested on "
+                        "cannot be shown as it was."}  # fmt: skip
+    try:
+        found = fileask.chosen(str(path), fileask.asked(params), fresh=True)
+    except (OSError, PreconditionError) as error:
+        return {"error": f"{path.name} could not be read again: {error}"}
+    if not 1 <= number <= len(found.passages):
+        return {"error": f"this answer cites {len(found.passages)} passages; there is no {number}"}
+    chosen = found.passages[number - 1]
+    return {"document": found.name, "number": number, "of": len(found.passages),
+            "where": chosen.where, "text": chosen.text, "note": found.note}  # fmt: skip
+
+
+def _corpus_passage(used: list[Any], number: int, corpus: Any) -> dict[str, Any]:
+    if not 1 <= number <= len(used):
+        return {"error": f"this answer cites {len(used)} excerpts; there is no {number}"}
+    if corpus is None:
+        return {"error": "your files' index is not open here, so the excerpt cannot be read"}
+    chunk = corpus.store.chunk(str(used[number - 1]))
+    if chunk is None:  # re-indexed or removed since: the excerpt it rested on is gone
+        return {"error": "that excerpt is no longer in the index (the file changed or was removed)"}
+    where = [f"{key} {chunk['locator'][key]}" for key in ("page", "line", "slide", "cell", "rows")
+             if key in (chunk.get("locator") or {})]  # fmt: skip
+    title = str(chunk.get("title") or "")
+    return {"document": title.split(" > ")[0], "number": number, "of": len(used),
+            "where": title + (f" ({', '.join(where)})" if where else ""),
+            "text": str(chunk.get("text") or "")}  # fmt: skip

@@ -394,7 +394,7 @@ body.railed #prompt { left: calc(var(--rail) + (100vw - var(--rail)) / 2); }
 /* A citation with a structured source behind it: one press shows the passage (rich.js). */
 .cite { display: inline-grid; place-items: center; min-width: 22px; height: 20px; margin: 0 2px; padding: 0 6px;
   border: 1px solid rgba(143, 184, 255, 0.55); border-radius: 999px; background: rgba(143, 184, 255, 0.12);
-  color: var(--cool); font: 600 12px/1 inherit; vertical-align: 1px; cursor: pointer; }
+  color: var(--cool); font-family: inherit; font-weight: 600; font-size: 12px; line-height: 1; vertical-align: 1px; cursor: pointer; }
 .cite:hover, .cite:focus-visible { background: rgba(143, 184, 255, 0.25); outline: none; box-shadow: 0 0 0 2px var(--cool); }
 .display-sources li.cited { animation: cited 1.6s ease-out; border-radius: 6px; }
 @keyframes cited { from { background: rgba(143, 184, 255, 0.28); } to { background: transparent; } }
@@ -403,6 +403,32 @@ body.railed #prompt { left: calc(var(--rail) + (100vw - var(--rail)) / 2); }
 .steps .state-running, .steps .state-waiting { color: inherit; }
 .steps .state-failed { color: var(--warn); }
 .console { white-space: pre-wrap; font: 12px/1.45 var(--mono); color: var(--muted); max-height: 200px; overflow: auto; }
+/* An answer's three levels (evidence.js): Outcome, Evidence, Receipt; the page's own tokens. */
+.levels { display: flex; gap: 4px; margin: 4px 0 8px; }
+.level { padding: 3px 10px; border: 1px solid transparent; border-radius: 999px; background: transparent;
+  color: var(--muted); font-family: inherit; font-size: 12.5px; line-height: 1.5; cursor: pointer; }
+.level:hover { color: var(--ink); }
+.level[aria-selected="true"] { border-color: var(--line); background: rgba(255, 255, 255, 0.06); color: var(--ink); }
+.level:focus-visible { outline: 2px solid var(--cool); outline-offset: 1px; }
+@media (pointer: coarse) { .level { min-height: 40px; padding: 6px 14px; } } /* a finger, not a cursor */
+.level-panel.evidence h3, .level-panel.receipt h3 { margin: 10px 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.level-panel.evidence > :first-child { margin-top: 0; }
+.level-panel.receipt pre { margin: 0; }
+.goal-completed { color: var(--good); }
+.goal-partial, .goal-unverifiable, .goal-handed_over { color: var(--warn); }
+.goal-contradicted, .goal-not_done { color: var(--bad); }
+.evidence li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.check { min-width: 7.5em; font-size: 12px; font-weight: 600; }
+.check-passed { color: var(--good); }
+.check-failed, .check-broken { color: var(--bad); }
+.check-skipped { color: var(--faint); }
+.evidence code { font: 12px var(--mono); }
+.passages { padding-left: 0; list-style: none; }
+.passages li { flex-direction: column; align-items: flex-start; margin: 0 0 8px; }
+.passage { width: 100%; margin: 4px 0 0; }
+.passage blockquote { margin: 4px 0 0; padding: 4px 0 4px 12px; border-left: 2px solid rgba(143, 184, 255, 0.55);
+  white-space: pre-wrap; max-height: 280px; overflow: auto; }
+.passage .sub { margin: 0; font-size: 12.5px; }
 
 .result p { margin: 6px 0; }
 .headline { font-weight: 600; }
@@ -866,3 +892,58 @@ pre.patch .del { color: var(--bad); }
 .drawer a.button { display: inline-block; margin-top: 10px; padding: 7px 12px; border: 1px solid var(--line);
   border-radius: 10px; color: var(--ink); text-decoration: none; }
 #unlock { margin: 10px 0; }
+
+/* History (2026-11-15, history.js): read-only rows, a day at a time; the page's own tokens. */
+.history-search { display: flex; gap: 8px; margin: 0 0 6px; }
+.history-search input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03); color: var(--ink); font: inherit; font-size: 14px; }
+.history-search input:focus-visible { outline: 2px solid var(--cool); outline-offset: 1px; }
+.history-day { margin: 16px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.history-row { margin: 0 0 6px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255, 255, 255, 0.02); }
+.history-row[open] { border-color: rgba(143, 184, 255, 0.35); }
+.history-row summary { display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; cursor: pointer; list-style: none; }
+.history-row summary::-webkit-details-marker { display: none; }
+.history-row summary:focus-visible { outline: 2px solid var(--cool); outline-offset: -2px; border-radius: 10px; }
+.history-when { flex: none; color: var(--faint); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.history-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-words.private { color: var(--muted); font-style: italic; }
+.history-ended { flex: none; font-size: 12px; color: var(--muted); }
+.outcome-failed .history-ended, .outcome-blocked .history-ended { color: var(--bad); }
+.outcome-executed .history-ended, .outcome-answered .history-ended { color: var(--good); }
+.history-row > :not(summary) { margin-left: 12px; margin-right: 12px; }
+.history-row[open] .history-words { white-space: pre-wrap; overflow-wrap: anywhere; }
+.history-actions { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 8px; }
+.history-shown pre { max-height: 320px; overflow: auto; margin: 0 0 10px; }
+.history-more { display: block; margin: 10px auto 0; }
+@media (pointer: coarse) { .history-row summary { min-height: 44px; align-items: center; } }
+
+/* Memory and Library (2026-11-15, spaces.js): the page's own tokens. */
+.drawer-body > h3 { margin: 16px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.drawer-body > h3:first-child { margin-top: 0; }
+.waiting-line { margin: 0 0 10px; padding: 10px 12px; border: 1px solid rgba(255, 194, 122, 0.45); border-radius: 10px;
+  box-shadow: inset 3px 0 0 var(--warm); background: rgba(255, 255, 255, 0.02); }
+.waiting-line.decided { border-color: var(--line); box-shadow: none; }
+.waiting-line p { margin: 0 0 4px; }
+.waiting-line .statement { font-size: 15px; }
+.waiting-line .evidence-line { color: var(--faint); font-size: 12.5px; overflow-wrap: anywhere; }
+.waiting-line .buttons { justify-content: flex-start; margin-top: 8px; }
+.edit-box { display: grid; gap: 8px; margin: 8px 0 0; }
+.edit-words { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255, 255, 255, 0.03);
+  color: var(--ink); font: inherit; resize: vertical; }
+.edit-box .primary { justify-self: start; padding: 7px 12px; border: 1px solid var(--warm); border-radius: 10px; background: var(--warm);
+  color: #08070d; font: inherit; font-weight: 600; cursor: pointer; }
+.fact-number { color: var(--faint); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.fact-text.private { color: var(--muted); font-style: italic; }
+.fact-tags { display: block; font-size: 12px; }
+.source-state { display: block; font-size: 12px; }
+.source-state.state-quarantined { color: var(--warn); }
+.copyline { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; }
+.numbered { list-style: none; padding-left: 0; }
+.numbered li { margin: 0 0 8px; }
+.learning-goal { margin: 0 0 14px; }
+.learning-goal li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.skill-state { min-width: 8.5em; font-size: 12px; font-weight: 600; color: var(--muted); }
+.skill-state.state-demonstrated { color: var(--good); }
+.skill-state.state-mixed { color: var(--warn); }
+.say-it { margin: 12px 0 0; }
+.say-it p { margin: 0 0 2px; }
