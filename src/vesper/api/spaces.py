@@ -133,4 +133,94 @@ def library(*, phone: bool = False) -> dict[str, Any]:
     }
 
 
-__all__ = ["GAPS_SHOWN", "WAITING_SHOWN", "library", "memory", "review"]
+# ------------------------------------------------------------------ Projects, Learning, Research
+DECISIONS_SHOWN = 10
+
+
+def projects(*, phone: bool = False) -> dict[str, Any]:
+    """Every project kept, which is active, and the active one's latest decisions
+    (``memory/projects.py``). A decision above NORMAL is withheld on the phone."""
+    from vesper.memory.projects import open_if_any, store_key
+
+    store = open_if_any(key=store_key())
+    if store is None:
+        return {"projects": [], "active": "", "decisions": [], "decision_count": 0}
+    with store:
+        active = store.active()
+        kept = [
+            {
+                "name": p.name,
+                "folder": p.root,
+                "decisions": len(store.decisions(p.id)),
+                "active": active is not None and p.id == active.id,
+            }
+            for p in store.all()
+        ]
+        found = store.decisions(active.id) if active is not None else []
+    shown = []
+    for decision in found[:DECISIONS_SHOWN]:
+        private = phone and decision.sensitivity != "NORMAL"
+        shown.append(
+            {
+                "at": decision.decided_at,
+                "withheld": private,
+                "text": "a private decision" if private else decision.text,
+            }
+        )
+    return {"projects": kept, "active": active.name if active is not None else "",
+            "decisions": shown, "decision_count": len(found)}  # fmt: skip
+
+
+def learning(*, phone: bool = False) -> dict[str, Any]:
+    """Each active learning goal, where every skill of its level stands on checked answers
+    only, and the changes waiting for the owner (``memory/learning.py``, ``core/progress.py``).
+    Read only: the tool's own progress() also stores the rules' new proposals, so this calls
+    the pure ``goal_report`` and lists only what is already proposed."""
+    from vesper.core import practice as rules
+    from vesper.core.progress import goal_report
+    from vesper.memory import learning as kept
+
+    if not kept.default_path().is_file():
+        return {"goals": []}
+    goals = []
+    with kept.LearningStore(key=kept.store_key()) as store:
+        for goal in store.goals():
+            ladder = rules.skills(goal.track, goal.level)
+            report = goal_report(ladder, store.evidence(goal.id))
+            waiting = [{"number": c.id, "reason": c.reason,
+                        "change": (f"move to {c.level}" if c.kind in ("level_up", "level_down")
+                                   else f"practise {c.minutes_week} minutes a week")}
+                       for c in store.proposals(goal.id)]  # fmt: skip
+            goals.append({
+                "topic": "a private goal" if (phone and goal.sensitivity != "NORMAL")
+                         else goal.topic,
+                "level": goal.level, "minutes_week": goal.minutes_week,
+                "skills": [{"skill": s, "state": state.name, "why": state.why}
+                           for s, state in report["skills"].items()],
+                "next": report["next"], "level_shown": report["checkpoint"],
+                "waiting": waiting,
+            })  # fmt: skip
+    return {"goals": goals}
+
+
+def research() -> dict[str, Any]:
+    """What is followed and when the last digest was given (``memory/research.py``)."""
+    from vesper.memory.research import open_if_any, store_key
+
+    store = open_if_any(key=store_key())
+    if store is None:
+        return {"following": [], "last_digest": None}
+    with store:
+        follows = store.follows()
+        last = store.state("last_digest_at")
+    return {
+        "following": [
+            {"kind": f.kind, "value": f.value, "said": f.said(), "since": f.added_at}
+            for f in follows
+        ],  # fmt: skip
+        "last_digest": last if isinstance(last, int | float) else None,
+    }
+
+
+__all__ = ["GAPS_SHOWN", "WAITING_SHOWN", "learning", "library", "memory", "projects",
+           "research", "review"]  # fmt: skip

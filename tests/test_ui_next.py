@@ -381,3 +381,11 @@ def test_history_is_read_only_and_offers_only_the_box():
         < page.index("/static/history.js")
         < page.index("/static/menu.js")
     )
+
+
+def test_today_shows_every_capture_state_the_inbox_counts():
+    """memory/inbox.counts: new (waiting for Run), running (Run pressed), expired (lapsed)."""
+    today = _static("today.js")
+    for state in ("t.inbox.new", "t.inbox.running", "t.inbox.expired"):
+        assert state in today, state
+    assert '"/api/inbox/run"' not in today  # Today never runs a capture: Run is the inbox's
