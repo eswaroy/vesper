@@ -114,6 +114,37 @@ class Views:
             conn.close()
         return 200, {"text": text, "found": code == 0}
 
+    # ------------------------------------------------------------ Memory and Library (UI4)
+    def memory_space(self, *, phone: bool = False) -> tuple[int, dict[str, Any]]:
+        """The facts kept and the lines about the owner waiting for review (api/spaces.py)."""
+        from vesper.api import spaces
+
+        return 200, spaces.memory(phone=phone)
+
+    def library_space(self, *, phone: bool = False) -> tuple[int, dict[str, Any]]:
+        from vesper.api import spaces
+
+        return 200, spaces.library(phone=phone)
+
+    def memory_review(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """One waiting line accepted, kept in the owner's wording, or rejected: on the session
+        thread (a request may be writing the fact store), one content-free trace row each."""
+        from vesper.api import spaces
+        from vesper.memory.traces import TraceRecord
+
+        def decide(session: Any) -> tuple[int, dict[str, Any]]:
+            def record(decision: str, line: int, fact: int | None) -> None:
+                session.writer.submit(TraceRecord(
+                    entry_point="ui", raw_text=f"memory review: {decision} line {line}",
+                    executed="profile.review", outcome="executed",
+                    decision_detail={"review": {"decision": decision, "line": line,
+                                                "fact": fact}}))  # fmt: skip
+
+            return spaces.review(body, record=record)
+
+        _, result = self._on_session(decide)
+        return result
+
     def history(
         self, before: str, words: str, *, phone: bool = False
     ) -> tuple[int, dict[str, Any]]:
