@@ -916,3 +916,27 @@ pre.patch .del { color: var(--bad); }
 .history-shown pre { max-height: 320px; overflow: auto; margin: 0 0 10px; }
 .history-more { display: block; margin: 10px auto 0; }
 @media (pointer: coarse) { .history-row summary { min-height: 44px; align-items: center; } }
+
+/* Memory and Library (2026-11-15, spaces.js): the page's own tokens. */
+.drawer-body > h3 { margin: 16px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.drawer-body > h3:first-child { margin-top: 0; }
+.waiting-line { margin: 0 0 10px; padding: 10px 12px; border: 1px solid rgba(255, 194, 122, 0.45); border-radius: 10px;
+  box-shadow: inset 3px 0 0 var(--warm); background: rgba(255, 255, 255, 0.02); }
+.waiting-line.decided { border-color: var(--line); box-shadow: none; }
+.waiting-line p { margin: 0 0 4px; }
+.waiting-line .statement { font-size: 15px; }
+.waiting-line .evidence-line { color: var(--faint); font-size: 12.5px; overflow-wrap: anywhere; }
+.waiting-line .buttons { justify-content: flex-start; margin-top: 8px; }
+.edit-box { display: grid; gap: 8px; margin: 8px 0 0; }
+.edit-words { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255, 255, 255, 0.03);
+  color: var(--ink); font: inherit; resize: vertical; }
+.edit-box .primary { justify-self: start; padding: 7px 12px; border: 1px solid var(--warm); border-radius: 10px; background: var(--warm);
+  color: #08070d; font: inherit; font-weight: 600; cursor: pointer; }
+.fact-number { color: var(--faint); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.fact-text.private { color: var(--muted); font-style: italic; }
+.fact-tags { display: block; font-size: 12px; }
+.source-state { display: block; font-size: 12px; }
+.source-state.state-quarantined { color: var(--warn); }
+.copyline { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; }
+.numbered { list-style: none; padding-left: 0; }
+.numbered li { margin: 0 0 8px; }

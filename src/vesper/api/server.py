@@ -55,6 +55,9 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
                             the undo journal)
     GET  /api/evidence?trace=ID&n=N  one passage an answer cited, read again (or said changed)
     GET  /api/history?before=&q=  the owner's past requests, a page at a time, read-only
+    GET  /api/memory        facts kept and lines waiting   POST /api/memory/review
+                            {number, decision: accept|edit|reject, text}: the laptop's only
+    GET  /api/library       the sources enrolled, their state, what it could not answer
     GET  /api/models        :models       GET  /api/gaps       :gaps (only when opened)
     GET  /api/undo          :undo list    POST /api/undo       {number | trace}: asked first
     POST /api/rate          {trace, verdict}: :good / :bad, for that request
@@ -745,6 +748,10 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(*views.why(parse_qs(address.query).get("trace", [""])[0]))
             elif path == "/api/receipt":
                 self._json(*views.receipt(parse_qs(address.query).get("trace", [""])[0]))
+            elif path == "/api/memory":  # facts kept, lines waiting (api/spaces.py)
+                self._json(*views.memory_space(phone=self.phone))
+            elif path == "/api/library":  # the sources enrolled (api/spaces.py)
+                self._json(*views.library_space(phone=self.phone))
             elif path == "/api/history":  # past requests, read-only (api/history.py)
                 query = parse_qs(address.query)
                 self._json(*views.history(query.get("before", [""])[0],
@@ -812,6 +819,9 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
             if phone and path == "/api/triggers/pause" and body.get("paused") is not True:
                 self._json(403, {"error": "turning triggers back on is done on the laptop"})
                 return
+            if phone and path == "/api/memory/review":  # D6: the owner reviews at the laptop
+                self._json(403, {"error": "a line about you is reviewed on the laptop"})
+                return
             if not phone and path == remote.PAIR_PATH:
                 self._json(400, {"error": "a phone pairs itself; this is the laptop's page"})
                 return
@@ -842,6 +852,7 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                      "/api/remote/code": lambda _: app.pairing_code(),
                      "/api/remote/forget": lambda _: app.forget_phones(),
                      "/api/reminders/status": views.reminder_status,
+                     "/api/memory/review": views.memory_review,
                      "/api/voice/start": lambda _: app.laptop_microphone(voice.start),
                      "/api/voice/wake": lambda b: app.laptop_microphone(lambda: voice.wake(b))
                      if b.get("on") is True else voice.wake(b),
