@@ -14,6 +14,7 @@ import collections
 import contextlib
 import itertools
 import queue
+import secrets
 import threading
 import time
 from collections.abc import Callable
@@ -45,6 +46,9 @@ class EventHub:
         self._pages: list[queue.Queue[dict[str, Any]]] = []
         self._open: dict[str, dict[str, Any]] = {}  # question id -> its event and answer slot
         self._ids = itertools.count(1)
+        # This run's own prefix (2026-11-15, the page plan's A06): ids counted from 1 in every
+        # run, so a pill or page holding an old run's q1 could have answered a new run's q1.
+        self._run = secrets.token_hex(4)
         self._clock = clock
 
     # ------------------------------------------------------------ pages
@@ -93,7 +97,7 @@ class EventHub:
         """Put a question to the page and wait for its answer; None when nobody answers.
         ``patient``: asked of a phone, whose page sleeps in a pocket. No page connected is not
         nobody there; it waits its whole time, and ``on_question`` says something waits."""
-        question_id = f"q{next(self._ids)}"
+        question_id = f"q{self._run}-{next(self._ids)}"
         event = {"type": "question", "id": question_id, "kind": kind, **payload}
         slot: dict[str, Any] = {"event": event, "answered": threading.Event(), "value": None}
         with self._lock:
