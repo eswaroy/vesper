@@ -34,26 +34,75 @@ def _waiting(statement, category="tool"):
 def test_looking_makes_no_store(scratch_home):
     from vesper.api import spaces
 
-    assert spaces.memory() == {"facts": [], "waiting": [], "waiting_count": 0, "review_here": True}
+    assert spaces.memory() == {"waiting": [], "accepted": [], "rejected": [], "review_here": True,
+                               "counts": {"waiting": 0, "accepted": 0, "rejected": 0}}  # fmt: skip
     assert spaces.library()["empty"] is True
     assert not (scratch_home / "data" / "memory").exists()  # nothing created by a read
 
 
 def test_memory_shows_facts_and_waiting_lines_and_the_phone_never_a_private_one():
+    """The Memory board: lines To review, Accepted, Rejected, each with the words it came from,
+    where it is used and how long it is kept."""
     from vesper.api import spaces
 
     _fact("I prefer reports as markdown")
     _fact("my blood pressure is high", sensitivity="HIGH", local_only=True)
     _waiting("I use VS Code for Python")
-    laptop = spaces.memory()
-    assert [f["text"] for f in laptop["facts"]] == [
+    laptop = spaces.memory(typed=lambda trace: 1_800_000_000.0)
+    assert [f["text"] for f in laptop["accepted"]] == [
         "I prefer reports as markdown", "my blood pressure is high"
     ]  # fmt: skip
-    assert laptop["facts"][1]["personal"] and laptop["facts"][1]["local_only"]
-    assert [w["statement"] for w in laptop["waiting"]] == ["I use VS Code for Python"]
+    private = laptop["accepted"][1]
+    assert private["personal"] and "on this machine only" in private["used_in"]
+    assert laptop["accepted"][0]["used_in"] == "Every conversation"
+    assert laptop["accepted"][0]["kept"] == "Until you change it"
+    (line,) = laptop["waiting"]
+    assert (
+        line["statement"] == "I use VS Code for Python"
+        and line["quote"] == "i use vs code for python"
+    )
+    assert line["typed_at"] == 1_800_000_000.0 and line["conflict"] is None
+    assert laptop["counts"] == {"waiting": 1, "accepted": 2, "rejected": 0}
     phone = spaces.memory(phone=True)
-    assert phone["facts"][1]["text"] == "a personal fact" and phone["facts"][1]["withheld"]
-    assert phone["waiting"] == [] and phone["waiting_count"] == 1 and not phone["review_here"]
+    assert phone["accepted"][1]["text"] == "a personal fact" and phone["accepted"][1]["withheld"]
+    assert phone["accepted"][1]["quote"] == ""
+    assert phone["waiting"] == [] and phone["counts"]["waiting"] == 1 and not phone["review_here"]
+
+
+def test_a_waiting_line_that_would_replace_an_accepted_one_says_so():
+    from vesper.api import spaces
+    from vesper.memory import profile
+
+    _fact("Your home city is Vijayawada", fact_key="home.city")
+    line = SimpleNamespace(statement="Your home city is Hyderabad", category="location",
+                           evidence="I live in Hyderabad", key="home.city",
+                           local_only=False)  # fmt: skip
+    with profile.ProfileStore() as store:
+        store.propose(line, "")
+    (waiting,) = spaces.memory()["waiting"]
+    assert waiting["conflict"]["text"] == "Your home city is Vijayawada"
+
+
+def test_a_rejected_line_can_be_taken_back_and_waits_again():
+    from vesper.api import spaces
+
+    number = _waiting("I work on vesper", "work")
+    rows = []
+    assert (
+        spaces.review({"number": number, "decision": "reject"}, record=lambda *r: rows.append(r))[0]
+        == 200
+    )
+    assert [r["statement"] for r in spaces.memory()["rejected"]] == ["I work on vesper"]
+    code, said = spaces.review(
+        {"number": number, "decision": "reopen"}, record=lambda *r: rows.append(r)
+    )
+    assert code == 200 and said["waiting_count"] == 1
+    assert [w["statement"] for w in spaces.memory()["waiting"]] == ["I work on vesper"]
+    assert rows == [("reject", number, None), ("reopen", number, None)]
+    again = spaces.review(
+        {"number": number, "decision": "reopen"}, record=lambda *r: rows.append(r)
+    )
+    assert again[0] == 409  # only a rejected line is taken back here
 
 
 def test_a_waiting_line_is_kept_in_the_owners_words_rejected_once_and_traced(monkeypatch):
@@ -75,7 +124,7 @@ def test_a_waiting_line_is_kept_in_the_owners_words_rejected_once_and_traced(mon
 
     body = {"number": one, "decision": "edit", "text": "I write Python in VS Code"}
     assert spaces.review(body, record=record) == (
-        200, {"said": "Kept as fact 7.", "fact": 7, "waiting_count": 1}
+        200, {"said": "Accepted: used from now on (fact 7).", "fact": 7, "waiting_count": 1}
     )  # fmt: skip
     assert written == [("I write Python in VS Code", "owner_reviewed")]
     code, said = spaces.review({"number": two, "decision": "reject"}, record=record)

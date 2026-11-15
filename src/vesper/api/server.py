@@ -58,6 +58,8 @@ The prompt's colon commands (``api/views.py``, each the terminal's own code)::
     GET  /api/memory        facts kept and lines waiting   POST /api/memory/review
                             {number, decision: accept|edit|reject, text}: the laptop's only
     GET  /api/library       the sources enrolled, their state, what it could not answer
+    GET  /api/today         Today's memory lines, runs, builds, calendar, commitments, briefing
+    GET  /api/rail          the short notes beside the rail's destinations
     GET  /api/projects, /api/learning, /api/research, /api/builds, /api/automation,
          /api/accounts  each space's own store, read-only
     GET  /api/conversations  the newest conversations   GET /api/conversation?trace=ID  one
@@ -811,6 +813,10 @@ def _handler(app: App) -> type[BaseHTTPRequestHandler]:
                 self._json(*views.receipt(parse_qs(address.query).get("trace", [""])[0]))
             elif path == "/api/memory":  # facts kept, lines waiting (api/spaces.py)
                 self._json(*views.memory_space(phone=self.phone))
+            elif path == "/api/today":  # what Today shows beyond the questions (spaces.py)
+                self._json(*views.today_extra(phone=self.phone))
+            elif path == "/api/rail":  # the notes beside the rail's destinations
+                self._json(*views.rail_notes())
             elif path == "/api/library":  # the sources enrolled (api/spaces.py)
                 self._json(*views.library_space(phone=self.phone))
             elif path in (
