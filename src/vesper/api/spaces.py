@@ -222,5 +222,84 @@ def research() -> dict[str, Any]:
     }
 
 
-__all__ = ["GAPS_SHOWN", "WAITING_SHOWN", "learning", "library", "memory", "projects",
-           "research", "review"]  # fmt: skip
+# ------------------------------------------------------------------ Builds, Automation, Accounts
+BUILDS_SHOWN = 20
+
+
+def builds() -> dict[str, Any]:
+    """The builds on record (P10's flight recorder, memory/builds.py): each build's stage,
+    state, estimated and actual spend, and the proposals waiting in the inbox. Read only: a
+    build's every stage is approved in words through the gate ("approve build 3")."""
+    import json
+
+    from vesper.cli.store import store_key
+    from vesper.memory import builds as kept
+    from vesper.memory.traces import default_db_path
+
+    if not kept.default_path().is_file():
+        return {"builds": [], "proposals": []}
+    with kept.BuildStore(key=store_key(default_db_path())) as store:
+        rows = store.builds(BUILDS_SHOWN)
+        listed = []
+        for row in rows:
+            budget = json.loads(row["budget"] or "{}")
+            listed.append({
+                "number": row["id"], "title": row["title"], "state": row["stop"] or row["state"],
+                "stage": row["stage"], "spent_usd": row["spent_usd"],
+                "budget_usd": budget.get("usd") or budget.get("dollars"),
+                "units": len(store.children(row["id"])),
+                "iterations": len(store.iterations(row["id"])),
+                "started_at": row["started_at"], "ended_at": row["ended_at"],
+                "note": row["note"],
+            })  # fmt: skip
+        proposals = [{"number": r["id"], "goal": r["goal"], "at": r["created_at"]}
+                     for r in store.proposals()]  # fmt: skip
+    return {"builds": listed, "proposals": proposals}
+
+
+def automation() -> dict[str, Any]:
+    """Triggers (the bus's own listing and kill switch), routines (memory/routines.py) and the
+    factory's groups and proposals (factory/store.py), each with the typed command that changes
+    it: the page never enables, promotes or approves (the established typed paths)."""
+    from vesper.memory import routines as kept_routines
+
+    routines: list[dict[str, Any]] = []
+    if kept_routines.default_path().is_file():
+        with kept_routines.RoutineStore(key=kept_routines.store_key()) as store:
+            routines = [
+                {"number": r.id, "name": r.name, "steps": len(r.steps), "approved": r.approved,
+                 "runs": r.runs, "source": r.source,
+                 "command": None if r.approved else f"vesper routines approve {r.id}"}
+                for r in store.all()
+            ]  # fmt: skip
+    from vesper.factory import store as factory
+
+    groups: list[dict[str, Any]] = []
+    proposals: list[dict[str, Any]] = []
+    kept = factory.open_if_any(key=factory.store_key())
+    if kept is not None:
+        with kept:
+            groups = [{"number": g.id, "suggested": g.suggested, "requests": g.requests,
+                       "status": g.status} for g in kept.groups()]  # fmt: skip
+            proposals = [{"number": p.id, "capability": p.capability_id or "", "status": p.status,
+                          "command": f"vesper factory show {p.id}"}
+                         for p in kept.proposals()]  # fmt: skip
+    return {"routines": routines, "groups": groups, "proposals": proposals}
+
+
+def accounts(registry: Any = None, *, vault_factory: Any = None) -> dict[str, Any]:
+    """Every connected account, by name only (core/connectors.py: the vault's names, Google's
+    grant record, MCP servers, the browser extension's manifest): whether it is there, what it
+    allows, who uses it, and the verdict. Nothing is activated or sent; signing in is typed."""
+    from vesper.core import connectors
+
+    if registry is None:
+        from vesper.capabilities.registry import Registry
+
+        registry = Registry.load()
+    found = connectors.review(connectors.read(vault_factory=vault_factory), registry)
+    return {"connectors": [c.as_dict() for c in found]}
+
+
+__all__ = ["GAPS_SHOWN", "WAITING_SHOWN", "accounts", "automation", "builds", "learning",
+           "library", "memory", "projects", "research", "review"]  # fmt: skip

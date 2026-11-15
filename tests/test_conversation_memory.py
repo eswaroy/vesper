@@ -283,7 +283,9 @@ def test_this_conversations_own_older_turns_can_come_back_by_meaning(store):
 def test_vespers_own_commands_are_the_ones_metrics_counts_apart():
     from vesper.eval.metrics import OWN_COMMANDS
 
-    assert set(memory.OWN_COMMANDS) == set(OWN_COMMANDS)
+    # The one difference: the page's Continue row is counted apart by metrics, but the
+    # conversation memory must read it to know which old conversation was picked up.
+    assert set(memory.OWN_COMMANDS) | {memory.RESUME} == set(OWN_COMMANDS)
 
 
 def test_every_front_door_a_person_uses_has_a_conversation():

@@ -98,7 +98,8 @@ class EventHub:
         ``patient``: asked of a phone, whose page sleeps in a pocket. No page connected is not
         nobody there; it waits its whole time, and ``on_question`` says something waits."""
         question_id = f"q{self._run}-{next(self._ids)}"
-        event = {"type": "question", "id": question_id, "kind": kind, **payload}
+        event = {"type": "question", "id": question_id, "kind": kind,
+                 "at": time.time(), **payload}  # fmt: skip
         slot: dict[str, Any] = {"event": event, "answered": threading.Event(), "value": None}
         with self._lock:
             self._open[question_id] = slot
