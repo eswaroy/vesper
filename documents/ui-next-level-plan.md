@@ -2,7 +2,15 @@
 
 Written 2026-11-14 at the owner's request: make the page and the phone page the best they can be,
 accept files the way ChatGPT and Claude do, and give everything vesper has built a place on it.
-Nothing in this plan is built unless a line says so. The mockups come first, as the owner's
+Nothing in this plan is built unless a line says so.
+
+**Where it stands (2026-11-15, branch `page-attachments`, PR #106):** slices 1 to 3 of section 8
+are built: uploads and the chips (`memory/uploads.py`, `POST /api/attach`), the attached files
+named in the words (`core/attachwords.py`; a rule over the words rather than a new session rung,
+because every capability's triggers and readers already read a file from the words), and
+`file.ask` with its slice, golden entries, attack case and a live measurement. Decks stay out of
+`file.ask`'s trigger until the owner flips golden `neg-28`. Slices 4 to 7 (the frame, answers,
+spaces, the phone's tabs) wait for the owner's pick of a direction in section 9. The mockups come first, as the owner's
 standing rule asks: [Vesper page, next level](https://claude.ai/artifact/QYodWvFs6KcLdQCQTGX3j9)
 (six boards: three laptop directions, three phone screens).
 
@@ -51,17 +59,21 @@ does)". What that means inside vesper's rules:
 1. **Getting a file in.** A paperclip, drag and drop anywhere on the page, and paste (an image or
    a file). The browser never gives a page a file's path, so the bytes are posted to 127.0.0.1
    (`POST /api/attach`, raw body, the same token and origin checks as every call) and kept under
-   `data/uploads/<batch>/<name>`: a safe name, never over a file, a size cap (25 MB proposed; the
-   phone's capture is 5 MB today), a type read from the bytes as well as the name. Registered in
-   `safety/derived.py` so `vesper forget` and `purge` reach it, and pruned with the run folders.
+   `data/uploads/<batch>/<name>`: a safe name, never over a file, a size cap (25 MB, decided under
+   the owner's delegation; the phone's capture is 5 MB), a type read from the bytes as well as the
+   name. Registered in `safety/derived.py` so `vesper forget` and `purge` reach it, and pruned
+   with the run folders. Built.
 2. **Saying what it is.** A chip per file in the box: name, kind, size, and one line of truth
    about where it may go ("stays on this laptop" once the gate rates it above ordinary). The gate
    classifies text files when they arrive; an image cannot be read by rules, so it says so.
-3. **Binding the file to the request.** A new rung at the top of the session ladder
-   (`core/session.py`): a file attached to this request is what "this", "it", "the pdf" mean, and
-   is the file when the request names none. Recorded in `decision_detail.references` (kind
-   `attached`). Two files that both fit one parameter are still one question, never a pick. An
-   ACTION whose file came from an attachment asks, as every value from the session does.
+3. **Binding the file to the request.** As built: the front door names the attached files in
+   the words (`core/attachwords.py`: "this pdf" is the one PDF attached, "these" the several,
+   a bare "this" or "it" the one left, else the names follow the words) and the request reads
+   them from their batch's folder. A session rung was the first idea; naming in the words was
+   chosen because every capability's triggers, needs and readers already read a file from the
+   words, so routing needs no new path. Two files that both fit one pointer are never a pick.
+   The file actions refuse a kept copy (it is in vesper's own folder), so "rename this" of a
+   dropped file is refused and said, never done to the copy.
 4. **Doing something with it.** Every capability that takes a file already works once bound:
    convert, extract text, read a workbook, inspect a dataset, compare two documents, check a
    report, index and rename, `image.ask` for pictures (it asks every time, and only a rung that
