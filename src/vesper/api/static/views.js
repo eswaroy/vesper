@@ -11,6 +11,9 @@ const VIEWS = {
   projects: { title: "Projects", open: () => showProjects() }, // spaces.js
   learning: { title: "Learning", open: () => showLearning() }, // spaces.js
   research: { title: "Research", open: () => showResearch() }, // spaces.js
+  builds: { title: "Builds", open: () => showBuilds() }, // spaces.js
+  automation: { title: "Automation", open: () => showAutomation() }, // spaces.js
+  accounts: { title: "Accounts and devices", open: () => showAccounts() }, // spaces.js
   undo: { title: "Undo", open: showUndo },
   now: { title: "Now", open: () => showNow() }, // phoneviews.js, W13: loaded after this file
   inbox: { title: "Inbox", open: () => showInbox() },

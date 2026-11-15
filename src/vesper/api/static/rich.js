@@ -217,6 +217,11 @@ function linkCitations(root) {
     chip.setAttribute("aria-label", `Source ${mark.dataset.n}: ${target.textContent.slice(4, 120)}`);
     chip.title = "Show the passage this rests on";
     chip.addEventListener("click", () => {
+      // The passage itself, read again, beside the answer (evidence.js), when it can be read.
+      if (root.dataset && root.dataset.trace && root.dataset.passages === "1" && typeof openInspector === "function") {
+        openInspector(root.dataset.trace, Number(mark.dataset.n), chip);
+        return;
+      }
       target.tabIndex = -1;
       target.scrollIntoView({ block: "nearest", behavior: "smooth" });
       target.classList.remove("cited");
