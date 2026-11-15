@@ -556,17 +556,29 @@ branch. **Do not rebuild them or introduce a second session rung.** The remainin
 work becomes the slices below. Each can use several small PRs; estimate only after
 backend gaps are known, not by counting screens.
 
-**Built on branch `ui-next` (2026-11-15), each a part of a slice, not the whole of it:**
+**Built on branches `ui-next` (PR #108, merged) and `ui-next-2` (2026-11-15), each a part
+of a slice, not the whole of it:**
 
 | Slice | Built | Not yet |
 |---|---|---|
-| UI1 | A question answered on another screen says so; after a reconnect the server's open questions are the truth; a file not added stays with its reason and is never sent; kept files are said to be kept, not checked; Send held while a file is adding | Server epochs and plan revisions on questions; per-file reading/coverage states; durable drafts |
-| UI2 | Answers drawn from a bounded Markdown subset as elements (`rich.js`); citation chips only with a structured source; Today with "Needs you"; the start view; the optional rail | The Outcome/Evidence/Receipt levels as one component; an evidence inspector with a bounded reader; the gate as an inline card |
-| UI6 | The phone's four tabs, views above them, stepping aside for a question | Capture-state rows inside Today; evidence full screen |
+| UI1 | A question answered on another screen says so; after a reconnect the server's open questions are the truth; a question id carries its run's prefix, so an old run's id answers nothing (A06); a file not added stays with its reason and is never sent; kept files are said to be kept, not checked; Send held while a file is adding | Plan revisions on questions; per-file reading/coverage states; durable drafts (deliberately not in the browser's storage: it would keep request text outside the encrypted store) |
+| UI2 | Answers drawn from a bounded Markdown subset as elements (`rich.js`); citation chips only with a structured source; Today with "Needs you"; the start view; the optional rail; **Outcome, Evidence and Receipt** as tabs on a turn that holds evidence (`evidence.js`: checks run, the goal verdict, the passages an answer rests on); **"Read the passage"** (`GET /api/evidence`) reads a cited passage again in full by the number the answer cites, and says when the file changed after the answer instead of showing its new text | The gate as an inline card; evidence full screen on the phone |
+| UI3 | **History** (`api/history.py`, `history.js`): the owner's own live requests, 30 a page with a time-and-id cursor, searched by their words (an escaped LIKE, no index, no model); opened in place with its receipt or explanation read from the store as it is now; the only way on is its words back in the box; on the phone a private request's words are withheld and never matched | Continue conversation (context hydration); a scoped Ctrl K personal search |
+| UI4 | **Memory** (`api/spaces.py`, `spaces.js`): facts kept with scope, key, expiry, origin and whether they leave the machine; the P7 lines waiting, kept, kept in the owner's words or rejected on the laptop (D6), one `profile.review` trace row each, refused on the phone; forgetting stays typed. **Library**: sources, state, why held back, counts, what it could not answer (questions on the laptop only); adding is a request, removing typed | Editing a kept fact from the page (`vesper memory correct` stays typed) |
+| UI5 | **Projects**, **Learning** (checked answers only, through the pure `goal_report`; waiting changes put in the box as words), **Research** (followed topics, last digest); each suggested phrase checked to route where it says | Builds, Automation, Accounts as spaces of their own (Triggers, Google and Phone views remain) |
+| UI6 | The phone's four tabs, views above them, stepping aside for a question; Today shows every capture state the inbox counts (new, running, lapsed) | Evidence full screen; a real-phone trial |
 
-Measured only by headless Chrome against a scratch home and the page's tests; the UI0
-baseline (input-to-paint, navigation p95, the sky's frame time on the owner's GPU) is
-not yet recorded, so no timing claim is made for these slices.
+**UI0 baseline (2026-11-15, the laptop on AC, headless Chrome through Playwright against a
+scratch home on 127.0.0.1; synthetic, the owner's GPU and store not used):** first paint
+140 ms, DOMContentLoaded 163 ms; a keystroke in the box to the second animation frame after it
+p50 33.3 / p95 33.5 ms (two frames at 60 Hz: the next paint is within one); a view opened until
+its body holds what it read, 10 opens each: p50 16.6-16.8 ms for Today, History, Memory,
+Library, Projects, Learning, Research, Jobs and Reminders (one frame), p95 at most 41.7 ms
+(Memory); the server's reads, 20 each: History 4.4 / 5.7 ms, Memory 9.3 / 10.1, Library
+5.2 / 6.3, Projects 5.8 / 6.6, Learning 6.3 / 8.3, Research 5.8 / 7.8, Tasks 5.5 / 6.6, the
+menu's live lines 63.3 / 76.1 ms (p50 / p95). `history.page` on a synthetic 50,000-row store:
+a page 0.1-0.2 ms, a search that matches nothing (a full scan) p50 15.8 / p95 20.1 ms. The sky's
+frame time on the owner's own GPU is still the owner's to take.
 
 | Slice | Deliverable/dependency | Exit evidence |
 |---|---|---|
