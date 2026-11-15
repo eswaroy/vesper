@@ -63,6 +63,8 @@ def gate_view(gate: Any) -> dict[str, Any]:
     return {
         "capability": gate.capability,
         "headline": gate_headline(gate),
+        "title": approval_title(gate),
+        "summary": approval_rows(gate),
         "reasons": list(gate.reasons),
         "rows": rows,
         "required": bool(gate.required),
@@ -70,6 +72,41 @@ def gate_view(gate: Any) -> dict[str, Any]:
         "reversible": bool(gate.reversible),
         "level": str(gate.level),
     }
+
+
+def approval_title(gate: Any) -> str:
+    """The question the approval card asks (2026-11-15, the page plan's one approval
+    component): what will happen, in a few words, from the gate's own lists; never softer than
+    them. A change that cannot be taken back says so in the title."""
+    writes, acts, opens, sends = (tuple(getattr(gate, name, ()) or ()) for name in
+                                  ("writes", "acts", "opens", "sends"))  # fmt: skip
+    if writes:
+        n = len(writes)
+        what = f"Make {'this change' if n == 1 else f'these {n} changes'} to your files?"
+    elif acts:
+        what = f"Act in the app in front ({len(acts)} step{'s' if len(acts) != 1 else ''})?"
+    elif opens:
+        what = f"Open {opens[0]}?" if len(opens) == 1 else f"Open these {len(opens)}?"
+    elif sends:
+        what = "Send this off this machine?"
+    else:
+        what = f"Run {gate.capability}?"
+    if gate.always and not gate.reversible:
+        what = what[:-1] + ", which cannot be taken back?"
+    return what
+
+
+def approval_rows(gate: Any) -> list[list[str]]:
+    """The card's first rows: what runs, what it writes, sends, opens or does, and the way
+    back. Everything else (why it asks, reads, the cost) is under "Show every detail"."""
+    rows = [["Operation", gate.capability]]
+    for label, name in (("Writes", "writes"), ("Does", "acts"), ("Opens", "opens"),
+                        ("Sends", "sends")):  # fmt: skip
+        rows.extend([label, item] for item in (getattr(gate, name, ()) or ()))
+    if not any(getattr(gate, name, ()) for name in ("writes", "acts", "opens", "sends")):
+        rows.append(["Changes", "nothing outside vesper's own folders"])
+    rows.append(["Undo", gate.undo])
+    return rows
 
 
 # ------------------------------------------------------------------ an outcome
@@ -105,7 +142,59 @@ def evidence(outcome: Any, view: dict[str, Any]) -> dict[str, Any]:
     if sources and sources[0]:
         found["sources"] = list(sources[0])
         found["passages"] = True  # each may be read again in full (api/views.evidence)
+    rows = coverage(outcome)
+    if rows:
+        found["rows"] = rows
     return found
+
+
+GROUNDED_CHECKED = "Every citation names a passage it was given; names and numbers in each sentence"
+GROUNDED_NOT_CHECKED = "Whether each passage means what its sentence says: read it to judge"
+
+
+def coverage(outcome: Any) -> list[list[str]]:
+    """What an answer drew on, as the plan's Evidence level states it: what was read, what the
+    model was given, what was checked and what was not. Only for answers vesper can say it of:
+    a question about a file (file.ask) and an answer from the owner's files. Read from the same
+    selection the answer was made from (fileask.chosen's cache), never a model's account."""
+    resolution = getattr(outcome, "resolution", None)
+    spec = getattr(resolution, "capability", None)
+    params = getattr(getattr(outcome, "extraction", None), "params", None) or {}
+    if getattr(spec, "id", None) == "file.ask" and params.get("document"):
+        from vesper.capabilities.models import fileask
+
+        try:
+            chosen = fileask.chosen(str(params["document"]), fileask.asked(params))
+        except Exception:  # noqa: BLE001 - the file changed or went: no coverage to state
+            return []
+        given = sum(len(p.text) for p in chosen.passages)
+        whole = len(chosen.passages) == chosen.total
+        return [
+            ["Read", f"{chosen.name}: all {chosen.total} passage{'s' if chosen.total != 1 else ''}"
+                     ", on this machine"],
+            ["Given to the model", ("the whole file" if whole else f"the {len(chosen.passages)} "
+                                   "passages nearest your question") + f" ({given:,} characters)"
+                                   + (", to the model on this machine only" if chosen.private
+                                      else "")],
+            ["Checked", GROUNDED_CHECKED],
+            ["Not checked", GROUNDED_NOT_CHECKED],
+        ]  # fmt: skip
+    found = getattr(outcome, "grounded", None)
+    if found is not None and getattr(found, "status", "") == "answered":
+        assembled = found.assembled
+        used = len(assembled.used) if assembled else 0
+        withheld = len(assembled.withheld) if assembled else 0
+        return [
+            ["Read", f"your files' index: {used} excerpt{'s' if used != 1 else ''} near the "
+                     "question"],
+            ["Given to the model", f"{used} excerpt{'s' if used != 1 else ''}"
+                                   + (f"; {withheld} withheld from hosted models (private)"
+                                      if withheld else "")
+                                   + (", on this machine" if found.local else "")],
+            ["Checked", "Every [n] names an excerpt it was given"],
+            ["Not checked", GROUNDED_NOT_CHECKED],
+        ]  # fmt: skip
+    return []
 
 
 def _present(outcome: Any, *, heard: str | None = None) -> dict[str, Any]:

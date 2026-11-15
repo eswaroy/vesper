@@ -63,6 +63,7 @@ OWN_COMMANDS = frozenset(
         "humanize.review",
         "profile.learn",
         "profile.review",
+        "conversation.resume",  # the page's Continue: a press, read as context only
         "corpus.index",
         "conversations.index",
         "google.auth",
