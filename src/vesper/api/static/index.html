@@ -17,6 +17,7 @@
   <script src="/static/evidence.js" defer></script>
   <script src="/static/workbench.js" defer></script>
   <script src="/static/history.js" defer></script>
+  <script src="/static/shell.js" defer></script>
   <script src="/static/spaces.js" defer></script>
   <script src="/static/menu.js" defer></script>
   <script src="/static/voice.js" defer></script>
@@ -54,6 +55,7 @@
     <symbol id="i-learn" viewBox="0 0 24 24"><path d="m2.5 9.5 9.5-4.5 9.5 4.5-9.5 4.5z"/><path d="M6.5 11.5v4.5c3 2 8 2 11 0v-4.5M21.5 9.5v5"/></symbol>
     <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9.5 3.5h5M10 3.5v6l-5 8.5A1.5 1.5 0 0 0 6.3 20.5h11.4A1.5 1.5 0 0 0 19 18l-5-8.5v-6"/><path d="M7.5 14.5h9"/></symbol>
     <symbol id="i-build" viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0 5 5L12 19a2.1 2.1 0 0 1-3-3l7.5-7.5"/><path d="M14.5 6.5 17 4l3 3-2.5 2.5"/><path d="M5 5l4 4"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16"/></symbol>
     <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.8 17a1.7 1.7 0 0 1-2.4-2.4l7.4-7.4"/></symbol>
   </svg>
   <template id="tpl-icon"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-dot"></use></svg></template>
@@ -61,8 +63,16 @@
   <canvas id="sky" aria-hidden="true"></canvas>
 
   <header class="bar">
-    <div class="brand"><span class="dot" id="link-dot" title="not connected"></span>vesper</div>
+    <button type="button" class="brand" id="brand" title="The conversation"><span class="dot" id="link-dot" title="not connected"></span>vesper</button>
     <button type="button" class="menu-button" id="menu-button" aria-label="Menu" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu" title="Menu (Ctrl+K: search every view and command)"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-sliders"></use></svg><span class="label">Menu</span></button>
+    <!-- The boards' destinations (Today, Conversation, Spaces); a page inside a space shows
+         where it is instead (shell.js). -->
+    <nav class="places" id="places" aria-label="Destinations">
+      <button type="button" data-place="today">Today</button>
+      <button type="button" data-place="conversation" aria-current="page">Conversation</button>
+      <button type="button" data-place="spaces">Spaces</button>
+    </nav>
+    <nav class="crumbs" id="crumbs" aria-label="Where you are" hidden></nav>
     <!-- The mockups' search bar: the Ctrl K palette (menu.js), opened by a press as well. -->
     <button type="button" class="search-bar" id="search-bar" aria-label="Search what vesper can do (Ctrl K)"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-search"></use></svg><span class="label">Search what vesper can do</span><kbd>Ctrl K</kbd></button>
     <div class="status" id="status"></div>
@@ -76,7 +86,7 @@
   <nav id="rail" class="rail" hidden aria-label="vesper's views"></nav>
 
   <!-- The workbench (workbench.js): the conversation's header and its panel, with the rail. -->
-  <div id="convo-head" class="convo-head" hidden><div id="convo-project" class="sub"></div><h1 id="convo-title">New conversation</h1></div>
+  <div id="convo-head" class="convo-head" hidden><div class="convo-words"><div id="convo-project" class="sub"></div><h1 id="convo-title">New conversation</h1></div><span class="link-state" id="convo-link">Connected</span></div>
 
   <main id="transcript" aria-live="polite"></main>
 
@@ -110,17 +120,21 @@
     <!-- The orb, larger, while this page's microphone listens or vesper speaks (orb.js). -->
     <div class="orb-big" id="orb-big" hidden aria-hidden="true"></div>
     <!-- Files for this request (2026-11-15): chosen, dropped anywhere on the page, or pasted. -->
-    <div class="attached" id="attached" hidden aria-label="Files for this request" aria-live="polite"></div>
     <!-- An old conversation picked up (history.js): its turns are the context until it lapses. -->
     <div class="continuing" id="continuing" hidden aria-live="polite"></div>
     <div class="box">
+      <div class="attached" id="attached" hidden aria-label="Files for this request" aria-live="polite"></div>
+      <textarea id="words" rows="1" placeholder="Ask, or say what to do" spellcheck="true" aria-label="Your request"></textarea>
+      <div class="box-row">
       <button type="button" class="icon attach" id="attach-button" title="Add files: or drop them anywhere on the page, or paste one" aria-label="Add files"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-clip"></use></svg></button>
       <input type="file" id="attach-input" multiple hidden accept=".pdf,.docx,.xlsx,.pptx,.md,.markdown,.txt,.rst,.csv,.tsv,.json,.jsonl,.parquet,.ipynb,.png,.jpg,.jpeg,.webp,.py,.js,.ts,.java,.c,.cpp,.cs,.go,.rs,.rb,.php,.sql,.sh,.ps1,.yaml,.yml,.toml">
       <button type="button" class="icon" id="options-button" title="Options for this request" aria-expanded="false">&#8943;</button>
       <select id="model" class="model" aria-label="Which model answers"><option value="automatic">Automatic</option></select>
-      <textarea id="words" rows="1" placeholder="Say what you want…" spellcheck="true" aria-label="Your request"></textarea>
       <button type="button" class="icon mic" id="mic" title="Voice" aria-label="Voice" aria-pressed="false" hidden></button>
-      <button type="submit" class="send" id="send" title="Send (Enter)">&#8593;</button>
+      <span class="voice-word" id="voice-word" hidden>Voice off</span>
+      <span class="send-why" id="send-why" aria-live="polite"></span>
+      <button type="submit" class="send" id="send" title="Send (Enter)" aria-label="Send">&#8593;</button>
+      </div>
     </div>
     <div class="hint" id="hint"></div>
   </form>
@@ -172,10 +186,10 @@
 
   <!-- The paired phone's four tabs (2026-11-15, the owner's answer): phoneviews.js wirePhoneTabs. -->
   <nav id="tabs" class="tabs" hidden aria-label="Sections">
-    <button type="button" data-tab="chat"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-chat"></use></svg><span>Chat</span></button>
-    <a href="/capture" data-tab="capture"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-capture"></use></svg><span>Capture</span></a>
-    <button type="button" data-tab="today"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-today"></use></svg><span>Today</span></button>
-    <button type="button" data-tab="more"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-more"></use></svg><span>More</span></button>
+    <button type="button" data-tab="chat"><span>Chat</span></button>
+    <a href="/capture" data-tab="capture"><span>Capture</span></a>
+    <button type="button" data-tab="today"><span>Today</span></button>
+    <button type="button" data-tab="more"><span>More</span></button>
   </nav>
 
   <div id="toasts" class="toasts" aria-live="polite"></div>

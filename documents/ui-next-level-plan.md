@@ -570,6 +570,28 @@ mockups in its own colours, sky, orb and font (the owner's answer):**
 | UI6 | The phone's four tabs; Today shows every capture state; the evidence panel full screen on the phone; the compact layout at phone width | A real-phone trial (the owner's) |
 | Workbench | With the rail pinned on a wide screen: the rail leads with Today (its "needs you" count) and the Conversation, then the grouped destinations and the recent conversations; the conversation's header (active project, title); **the panel beside it: Evidence, Files, Changes** (each change with its undo, asked first) | — |
 
+**Built on branch `ui-next-4` (2026-11-15): every board, part for part.** The owner compared the
+page with the boards and asked for them exactly; asked, they kept today's page colours (not the
+boards' navy), and the galaxy and the orb unchanged. Board by board:
+
+| Board | Now on the page |
+|---|---|
+| Compact | The bar: vesper, Menu, Today / Conversation / Spaces, "Search what vesper can do · Ctrl K", Connected, Needs you. The request "You, 14:02" with its file chip (kind, name, pages). The answer card: Outcome / Evidence / Receipt, the answer alone with its citation chips, the line on what was checked and what was not, Ask a follow-up and Add to Library. The composer: file chips, the words full width, then attach, model, the orb with "Voice off", "Send waits for …", send. |
+| Workbench | The rail: vesper and the pin, Search, Today ("N needs you"), Conversation, Knowledge (Library, Memory, Learning), Work (Projects, Builds, Research), Manage (Automation, Accounts and devices), each with its note ("1 source", "4 to review", "atlas", "1 running", "5 on", from `GET /api/rail`), Recent conversations. The header in place of the bar: the project, the conversation's title, Connected. Earlier turns folded to "Earlier, 14:02" cards. The approval card's own question and words ("Save one new Word file?", Operation, Writes "(new; never over a file)", Sends "Nothing leaves this laptop", Undo, Asked; "Don't save" / "Save the file" / Show every detail: `api/present.approval`). The panel: Evidence ("Answer of 14:02: N sources, all N pages read", the quotes, Checked / Not checked / Sent), Files, Changes. |
+| Today | A page: Today, the day and when it was read, the unfinished conversation; Needs you (questions as "Save one new Word file: D:\…", lines about you waiting, captures), In progress (requests, jobs, Kaggle runs, builds), Due (the day's Google Calendar, reminders, commitments within a week), Recent outcomes in one line with "Show all", the briefing's state (`GET /api/today`). |
+| States | Every answer card carries its task state, by mark and words: Queued, Running (with the real step), Needs your answer, Stop requested, Stopped, Partly done, Done and checked (only when the server said "verified"), Failed, Outcome unknown, Disconnected (while the stream is lost). |
+| Memory | A page under "Spaces / Knowledge / Memory": To review / Accepted / Rejected; each line with "From your words" (and when typed), "Used in", "Kept", the accepted line it would replace; Accept, Edit then accept, Reject; "Take back this answer" for a rejected line (`ProfileStore.reopen`, traced). |
+| Phone chat | The passage full screen: Back to the answer, "Source N of M", the file and page, the section, the quote, Supports / Checked / Version / Around it, Previous source / Next source, the tabs kept. |
+| Phone today | The header "Laptop reachable, full session"; question cards with their own two answers ("…, with fingerprint" when enrolled); what only the laptop may approve says so and offers only No or Read it in full. |
+| Phone capture | Note / Photo or file / Voice note; every capture with its state (Saved on this phone, Sending, Received waiting for Run with Dismiss / Run, Running, Ran after your Run, Dismissed, Lapsed); the limits read from the laptop; the four text tabs. |
+
+**Still different, said plainly:** colours are the page's own (the owner's choice); the composer
+keeps its "⋯" options button (dry run, fresh, offline, copy into) beside the attach button; the
+Done and checked state is shown on the conversation's cards, not only on a states sheet; the
+calendar rows have no "Open" link (the reader gives no event address); a capture that ran says
+"Ran after your Run" with its trace, not whether its checks passed (the inbox keeps only the run's
+trace id).
+
 **UI0 baseline (2026-11-15, the laptop on AC, headless Chrome through Playwright against a
 scratch home on 127.0.0.1; synthetic, the owner's GPU and store not used):** first paint
 140 ms, DOMContentLoaded 163 ms; a keystroke in the box to the second animation frame after it

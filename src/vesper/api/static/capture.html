@@ -13,17 +13,27 @@
   <script src="/static/capture.js" defer></script>
 </head>
 <body>
+  <!-- The phone's Capture board (2026-11-15): vesper and the laptop's state in words; what you
+       capture kept sealed here until the laptop has it; nothing runs until you press Run. -->
   <header>
-    <div class="brand"><span class="dot" id="dot"></span>vesper</div>
-    <a id="open" class="open" href="/" hidden>Open vesper</a>
+    <div class="brand">vesper</div>
+    <span class="laptop" role="status"><span class="dot" id="dot" aria-hidden="true"></span><span id="state">Checking for your laptop…</span></span>
   </header>
   <main>
-    <p class="state" id="state" role="status">Checking for your laptop…</p>
+    <h1>Capture</h1>
+    <p class="lead">Kept sealed on this phone until the laptop wakes. Received is not run: nothing starts until you press Run.</p>
     <p class="said" id="said" role="status" hidden></p>
 
-    <form id="box">
+    <div class="ways">
+      <button type="button" id="way-note" aria-expanded="false" aria-controls="box">Note</button>
+      <button type="button" id="way-file">Photo or file</button>
+      <button type="button" id="record" aria-pressed="false">Voice note</button>
+    </div>
+    <input type="file" id="file-input" hidden>
+
+    <form id="box" hidden>
       <label class="label" for="words">What do you want vesper to remember or do?</label>
-      <textarea id="words" rows="5" placeholder="An idea, a note, or something to do when you can…"></textarea>
+      <textarea id="words" rows="4" placeholder="An idea, a note, or something to do when you can…"></textarea>
       <fieldset class="kinds" aria-label="What this is">
         <label><input type="radio" name="kind" value="idea" checked><span>Idea</span></label>
         <label><input type="radio" name="kind" value="note"><span>Note</span></label>
@@ -37,13 +47,11 @@
       </select>
       <div class="actions">
         <button type="submit" class="primary">Keep it</button>
-        <button type="button" class="secondary" id="record" aria-pressed="false">Record a voice note</button>
       </div>
     </form>
-    <p class="hint">Nothing here runs by itself. You press Run later, and it asks you as usual.</p>
 
-    <h2 id="held-title" hidden>Waiting for your laptop</h2>
-    <ul class="held" id="held"></ul>
+    <ol class="captures" id="captures" aria-label="What you captured"></ol>
+    <p class="limits" id="limits"></p>
 
     <section id="unpaired" hidden>
       <h2>Pair this phone first</h2>
@@ -51,5 +59,12 @@
       <a class="primary link" href="/">Open vesper</a>
     </section>
   </main>
+
+  <nav class="tabs" aria-label="Sections">
+    <a href="/" data-tab="chat">Chat</a>
+    <a href="/capture" data-tab="capture" aria-current="page">Capture</a>
+    <a href="/#today" data-tab="today">Today</a>
+    <a href="/#more" data-tab="more">More</a>
+  </nav>
 </body>
 </html>

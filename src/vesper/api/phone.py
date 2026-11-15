@@ -460,7 +460,8 @@ class Phone:
         if settings is None or not device:
             return 401, {"error": "pair this phone"}
         return 200, {"unlocked": self.app.pairing.alive(token, settings.since),
-                     "fingerprint": self.app.pairing.passkey(device) is not None}  # fmt: skip
+                     "fingerprint": self.app.pairing.passkey(device) is not None,
+                     "limits": {"file": MAX_FILE, "voice": MAX_VOICE}}  # fmt: skip
 
     # -------------------------------------------------------- being told
     def push_key(self) -> tuple[int, dict[str, Any]]:

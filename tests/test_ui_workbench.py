@@ -120,16 +120,25 @@ def test_the_approval_card_asks_one_plain_question_from_the_gates_own_lists():
                 "undo": "vesper undo sends it to the Recycle Bin"}  # fmt: skip
         return SimpleNamespace(**(base | fields))
 
+    from vesper.api.present import approval
+
+    # The workbench board's card: "Save one new Word file?", "Save the file", "Don't save"
+    made = gate(writes=("create file D:/Home/lease-notes.docx (1200 bytes)",))
+    assert approval(made) == ("Save one new Word file?", "Save the file", "Don't save")
+    rows = approval_rows(made)
+    assert rows[0] == ["Operation", "docx.create_from_markdown"]
+    assert ["Writes", "D:/Home/lease-notes.docx (new; never over a file)"] in rows
+    assert ["Sends", "Nothing leaves this laptop"] in rows and rows[-1][0] == "Undo"
+    assert approval_title(gate(writes=("change D:/notes.md: add a line",))) == "Change notes.md?"
     assert approval_title(gate(writes=("create D:/Home/notes.docx",))) == (
         "Make this change to your files?")  # fmt: skip
-    assert approval_title(gate(sends=("the words to api.groq.com",))) == (
-        "Send this off this machine?")  # fmt: skip
-    assert approval_title(gate(sends=("a post",), always=True, reversible=False)) == (
-        "Send this off this machine, which cannot be taken back?")  # fmt: skip
+    assert approval(gate(sends=("the words to api.groq.com",))) == (
+        "Send this off this machine?", "Send it", "Don't send")  # fmt: skip
+    assert approval(gate(capability="gmail.send", sends=("mail",))) == (
+        "Send the email?", "Send it", "Don't send")  # fmt: skip
+    assert approval_title(gate(writes=("make folder D:/a", "make folder D:/b"))) == (
+        "Make 2 new folders?")  # fmt: skip
     assert approval_title(gate()) == "Run docx.create_from_markdown?"
-    rows = approval_rows(gate(writes=("create D:/Home/notes.docx",)))
-    assert rows[0] == ["Operation", "docx.create_from_markdown"]
-    assert ["Writes", "create D:/Home/notes.docx"] in rows and rows[-1][0] == "Undo"
 
 
 # ------------------------------------------------------------------ evidence: coverage, passages
