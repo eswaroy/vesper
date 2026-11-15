@@ -268,6 +268,7 @@ SCHEMA_DISPLAYS = frozenset(
         "results",  # search listings: title, link, one line of detail (Phase 3)
         "paragraph",
         "statements",
+        "sources",  # the passages of a file an answer rests on, numbered as cited (file.ask)
         "commands",
         "changes",
         "skipped",

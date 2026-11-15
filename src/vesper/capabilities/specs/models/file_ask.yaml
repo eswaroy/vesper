@@ -75,7 +75,7 @@ output_schema:
   required: [answer, document, sources, note]
   properties:
     answer: {type: string, display: paragraph}
-    sources: {type: array, display: statements}
+    sources: {type: array, display: sources}
     note: {type: string, display: paragraph}
     document: {type: string, display: hidden}
 
