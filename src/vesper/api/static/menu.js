@@ -10,18 +10,18 @@
 // plus the colon commands: type to filter, arrows to move, Enter to open, Escape to close and give
 // the keyboard back to where it was. A question always has the stage: one arriving closes both.
 
-const MENU_GROUPS = [
+const MENU_GROUPS = [ // the mockups' destinations (2026-11-15): Knowledge, Work, Manage
   ["Today", ["today", "now", "inbox", "briefing", "reminders"]],
-  ["Memory & knowledge", ["memory", "library"]],
-  ["Spaces", ["projects", "learning", "research"]],
-  ["Activity", ["history", "jobs", "agents", "undo", "gaps"]],
-  ["Automation", ["triggers"]],
-  ["Accounts & devices", ["google", "phone", "models"]],
+  ["Knowledge", ["memory", "library", "learning"]],
+  ["Work", ["projects", "builds", "research", "history"]],
+  ["Activity", ["jobs", "agents", "undo", "gaps"]],
+  ["Manage", ["automation", "triggers", "accounts", "google", "phone", "models"]],
   ["Insight", ["reports"]],
   ["", ["settings", "help"]],
 ];
 const MENU_ICONS = {
-  today: "today", history: "history", memory: "memory", library: "library", projects: "folder", learning: "learn", research: "flask", now: "dot", inbox: "stack", agents: "chip", briefing: "sunrise", reminders: "bell", jobs: "stack", undo: "undo", gaps: "star", triggers: "bolt",
+  today: "today", history: "history", memory: "memory", library: "library", projects: "folder", learning: "learn", research: "flask",
+  builds: "build", automation: "bolt", accounts: "key", now: "dot", inbox: "stack", agents: "chip", briefing: "sunrise", reminders: "bell", jobs: "stack", undo: "undo", gaps: "star", triggers: "bolt",
   google: "key", phone: "phone", models: "chip", reports: "chart", settings: "gear", help: "help",
 };
 // Views that read nothing for the menu say what they are instead.
@@ -33,6 +33,9 @@ const MENU_WORDS = {
   projects: "your projects, the active one, its decisions",
   learning: "your goals, on checked answers only",
   research: "the topics and repositories you follow",
+  builds: "the build loop: stages, spend, proposals",
+  automation: "triggers, routines and the factory, in one place",
+  accounts: "what each connected account lets vesper do",
   gaps: "read only when you open it: it shows your own words",
   reports: "spend · daily use · tool coverage",
   settings: "this page, and what is typed at a terminal",
@@ -379,16 +382,73 @@ function renderRail() {
   const unpin = button("", "unpin", () => setRailPinned(false), "Unpin the rail (the menu stays)");
   unpin.setAttribute("aria-label", "Unpin the rail; the menu stays");
   unpin.append(icon("x"));
+  add(rail, add(el("div", "rail-head"), el("span", "rail-brand", "vesper"), unpin));
   const find = add(button("", "find", openPalette, "Ctrl+K from anywhere on the page"), icon("search"),
     el("span", null, "Search"), el("kbd", null, "Ctrl K"));
-  add(rail, add(el("div", "rail-head"), find, unpin));
+  rail.append(find);
+  // The two places a person lives in: what needs them, and the conversation itself.
+  const top = el("div", "group top");
+  const today = itemRow({ kind: "view", name: "today" });
+  const waiting = needsCount();
+  if (waiting) today.append(el("span", "badge", `${waiting} need${waiting === 1 ? "s" : ""} you`));
+  const convo = add(button("", "row here", () => { closeDrawer(); $("words").focus(); }, "The conversation"),
+    add(el("span", "icon"), icon("chat")), add(el("span", "words"), el("span", "title", "Conversation"),
+      el("span", "line", "what you and vesper said here")));
+  convo.setAttribute("aria-current", "page");
+  add(top, today, convo);
+  rail.append(top);
   for (const [label, names] of menuGroups()) {
+    const shown = names.filter((name) => name !== "today");
+    if (!shown.length) continue;
     const group = el("div", label ? "group" : "group foot");
     if (label) group.append(el("h3", null, label));
-    for (const name of names) group.append(itemRow({ kind: "view", name }));
+    for (const name of shown) group.append(itemRow({ kind: "view", name }));
     rail.append(group);
   }
+  const recent = el("div", "group recent");
+  add(recent, el("h3", null, "Recent conversations"), el("p", "sub", "Reading…"));
+  rail.append(recent);
   refreshLines();
+  refreshRecent(recent);
+}
+
+// The newest conversations (GET /api/conversations), each opened read only with Continue.
+async function refreshRecent(box) {
+  const reply = await get("/api/conversations");
+  if (!box.isConnected) return;
+  box.querySelector("p")?.remove();
+  for (const old of box.querySelectorAll(".recent-row")) old.remove();
+  if (!reply.ok) return box.append(el("p", "sub", "Could not be read."));
+  const list = reply.body.conversations || [];
+  if (!list.length) box.append(el("p", "sub", "None yet."));
+  for (const c of list) {
+    const row = button(c.title, "recent-row", () => showConversation(c.last, c.title),
+      `${c.turns} turn${c.turns === 1 ? "" : "s"} · ${c.where} · ${new Date(c.at * 1000).toLocaleString()}`);
+    box.append(row);
+  }
+}
+
+// After a result, the rail's recent conversations are read again (at most every 5 seconds).
+let recentAt = 0;
+function refreshRailRecent() {
+  const box = document.querySelector("#rail .group.recent");
+  if (!box || Date.now() - recentAt < 5000) return;
+  recentAt = Date.now();
+  refreshRecent(box);
+}
+
+// The rail's "N needs you", kept in step with the bar's count (today.js updateNeeds).
+function refreshRailNeeds() {
+  const today = document.querySelector('#rail .group.top [data-view="today"]');
+  if (!today) return;
+  today.querySelector(".badge")?.remove();
+  const waiting = needsCount();
+  if (waiting) today.append(el("span", "badge", `${waiting} need${waiting === 1 ? "s" : ""} you`));
+}
+
+// How many questions wait (today.js keeps the bar's count; the rail says the same number).
+function needsCount() {
+  return new Set([...state.asked.map((q) => q.id), ...(state.showing ? [state.showing.id] : [])]).size;
 }
 
 function wireRail() {
@@ -406,6 +466,7 @@ function wireRail() {
 function wireMenu() {
   wireRail();
   $("menu-button").addEventListener("click", () => (MENU.open ? closeMenu(true) : openMenu()));
+  $("search-bar").addEventListener("click", openPalette); // the bar's search: the palette itself
   $("menu-scrim").addEventListener("click", () => closeMenu(false));
   $("palette-scrim").addEventListener("click", () => closePalette(true));
   $("menu").addEventListener("keydown", menuKeys);

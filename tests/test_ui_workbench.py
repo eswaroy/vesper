@@ -174,12 +174,24 @@ def test_recent_conversations_are_grouped_as_the_memory_groups_them(tmp_path):
     first = answered("what is a b-tree", "A tree.", ts=now - 3 * 86400)
     second = answered("and a heap?", "Priority.", ts=now - 3 * 86400 + 60)
     other = answered("my blood results", "Local.", ts=now - 86400, sensitivity="HIGH")
-    write(path, first, second, other, resume(second.id, ts=now - 30))
+    from vesper.memory.traces import TraceRecord
+
+    review = TraceRecord(
+        entry_point="ui",
+        raw_text="memory review: accept line 1",
+        executed="profile.review",
+        outcome="executed",
+        ts=now - 86400 + 60,
+    )
+    write(path, first, second, other, review, resume(second.id, ts=now - 30))
     conn = db.connect(path, read_only=True)
     try:
         listed = history.conversations(conn)
         assert [c["title"] for c in listed] == ["my blood results", "what is a b-tree"]
         assert listed[1]["last"] == second.id and listed[1]["turns"] == 2
+        assert listed[0]["turns"] == 1  # vesper's own command is never a turn
+        for found in listed:  # every conversation listed reads back
+            assert history.conversation(conn, found["last"])["turns"]
         assert history.conversations(conn, phone=True)[0]["title"] == "a private conversation"
         read = history.conversation(conn, second.id)
         assert [t["words"] for t in read["turns"]] == ["what is a b-tree", "and a heap?"]

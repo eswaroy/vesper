@@ -450,7 +450,8 @@ def test_the_menu_lists_every_view_in_views_js_with_an_icon():
             "google", "phone", "settings", "help"} <= keys  # fmt: skip
     groups = _between(menu, "const MENU_GROUPS", "];")
     grouped = set(re.findall(r'"(\w+)"', groups.split("[", 1)[1]))
-    assert grouped - {"Today", "Activity", "Automation", "Insight", "Spaces"} <= keys
+    labels = {"Today", "Activity", "Insight", "Knowledge", "Work", "Manage"}  # the groups' names
+    assert grouped - labels <= keys
     icons = _between(menu, "const MENU_ICONS", "};")
     assert keys <= set(re.findall(r'(\w+): "', icons))
     assert "filter((name) => !placed.has(name))" in menu  # a view no group names still appears

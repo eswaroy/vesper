@@ -86,6 +86,7 @@ function fillRow(row, item) {
   add(actions,
     button("Receipt", "link", () => readInto(shown, `/api/receipt?trace=${item.trace}`)),
     button("Why", "link", () => readInto(shown, `/api/why?trace=${item.trace}`)),
+    button("Open the conversation", "link", () => showConversation(item.trace)),
     item.private ? null : button("Put these words in the box", "link", () => reuseWords(item.words)));
   add(row, facts, actions, shown); // the words are the summary's, wrapped whole once opened
 }
@@ -119,4 +120,55 @@ function dayOf(seconds) {
 
 function clockOf(seconds) {
   return new Date(seconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+// ------------------------------------------------------------------ conversations (2026-11-15)
+// A past conversation read back, oldest first (GET /api/conversation): its words and answers,
+// labelled as history. "Continue this conversation" (POST /api/conversation/continue) makes its
+// turns the context of what you ask next, by the conversation memory's own rules, until 30 quiet
+// minutes or a new conversation; nothing in it runs or is approved again.
+async function showConversation(last, title) {
+  const body = drawer("Conversation");
+  body.append(el("p", "sub", "Reading it back…"));
+  const reply = await get(`/api/conversation?trace=${encodeURIComponent(last)}`);
+  if (!body.isConnected) return;
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "It could not be read."));
+  const { turns } = reply.body;
+  body.replaceChildren(
+    el("p", "note", "History: read only. Nothing here runs again; Continue only gives a model its words as context."),
+  );
+  for (const turn of turns) {
+    const box = el("section", "past-turn");
+    add(box, el("p", "sub", `${clockOf(turn.at)} · ${turn.where}`),
+      el("p", turn.private ? "past-words private" : "past-words", turn.words));
+    if (turn.answer) box.append(add(el("div", "past-answer rich"), renderRich(turn.answer)));
+    else box.append(el("p", "sub", `${ENDED[turn.outcome] || turn.outcome || "not finished"}${turn.ran ? ` · ${turn.ran.split("@")[0]}` : ""}`));
+    body.append(box);
+  }
+  const go = button("Continue this conversation", "primary", async () => {
+    go.disabled = true;
+    const r = await call("/api/conversation/continue", { trace: last });
+    if (!r.ok) { go.disabled = false; return toast("Not continued", r.body.error); }
+    closeDrawer();
+    $("words").focus();
+  });
+  add(body, add(el("div", "buttons"), go),
+    el("p", "note", "Only words a hosted model already had go to one again; the rest stay on this machine, as always."));
+  if (title) body.parentNode.querySelector("h2").textContent = title.length > 48 ? `${title.slice(0, 47)}…` : title;
+}
+
+// The banner by the box while an old conversation is the context (the "continuing" event, from
+// whichever screen pressed Continue). "Start a new one" is the words that start one, sent.
+function showContinuing(e) {
+  const banner = $("continuing");
+  banner.replaceChildren(
+    el("span", null, `Continuing “${e.title}” (${e.turns} earlier turn${e.turns === 1 ? "" : "s"} as context)`),
+    button("Start a new conversation", "link", async () => {
+      const r = await call("/api/request", { text: "start a new conversation", model: state.model || "automatic" });
+      if (r.ok) { fillSaid(turnFor(r.body.rid), "start a new conversation", "ui"); banner.hidden = true; }
+    }),
+    button("×", "close", () => { banner.hidden = true; }, "Hide this note (the conversation still continues)"),
+  );
+  banner.hidden = false;
+  setConversationTitle(e.title);
 }
