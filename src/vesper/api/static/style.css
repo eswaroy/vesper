@@ -83,6 +83,35 @@ body {
 }
 
 .dot.on { background: var(--good); box-shadow: 0 0 10px var(--good); }
+
+/* What needs the owner, in the bar (today.js): only while a question waits; it leads to it. */
+.needs-you { flex: none; height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255, 194, 122, 0.6);
+  background: rgba(255, 194, 122, 0.12); color: var(--warm); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.needs-you:hover { background: rgba(255, 194, 122, 0.2); }
+.needs-you:focus-visible { outline: 2px solid var(--cool); outline-offset: 2px; }
+
+/* Today (today.js): a list of decisions, in the drawer. */
+.today-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.today-head h3 { margin: 0; }
+.today-block { margin: 14px 0 0; }
+.today-block > h3 { margin: 0 0 8px; }
+.today-block > p.sub, .today-block > p.detail, .today-head .sub { margin: 0 0 4px; font-size: 13.5px; color: var(--muted); }
+.needs > h3 { color: var(--warm); }
+.today-row { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.02); }
+.today-row.attention { border-color: rgba(255, 194, 122, 0.55); box-shadow: inset 3px 0 0 var(--warm); }
+.today-row.running { border-color: rgba(143, 184, 255, 0.3); }
+.today-row.overdue { border-color: rgba(255, 178, 122, 0.55); }
+.today-what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.today-title { overflow-wrap: anywhere; }
+.today-row .sub { font-size: 12.5px; }
+.today-outcomes { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.today-outcomes li { display: flex; align-items: baseline; gap: 10px; font-size: 13.5px; }
+.today-outcomes .when { color: var(--faint); font-variant-numeric: tabular-nums; }
+.today-outcomes .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.today-outcomes .outcome { font-size: 12px; color: var(--muted); }
+.today-outcomes .outcome-failed, .today-outcomes .outcome-blocked { color: var(--bad); }
+.today-outcomes .outcome-executed, .today-outcomes .outcome-answered { color: var(--good); }
 .status { flex: 1; min-width: 0; }
 
 /* ---------------------------------------------------------------- icons (index.html's sprite) */
@@ -177,6 +206,44 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 0 5px; border: 1px sol
 .menu:not(.as-sheet) .group.foot .row { min-height: 40px; border: 1px solid var(--line); }
 .menu:not(.as-sheet) .group.foot .line { display: none; }
 .menu .empty, .palette .empty { margin: 0; padding: 12px 10px; color: var(--muted); font-size: 13px; }
+
+/* The menu pinned as a rail (menu.js renderRail): the menu's own rows, at the left of a wide
+   screen. The conversation, the box and the bar move over by its width; nothing else changes. */
+:root { --rail: 264px; }
+.rail { position: fixed; z-index: 3; top: 0; bottom: 0; left: 0; width: var(--rail); overflow: auto; padding: 12px 10px;
+  background: rgba(10, 11, 22, 0.82); border-right: 1px solid var(--line); }
+.rail .rail-head { display: flex; gap: 6px; margin: 0 0 6px; }
+.rail .find { flex: 1; display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02); color: var(--faint); font: inherit; font-size: 13.5px; text-align: left; cursor: text; }
+.rail .find span { flex: 1; }
+.rail .unpin { width: 40px; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--line);
+  background: transparent; color: var(--muted); cursor: pointer; }
+.rail .unpin:hover, .rail .find:hover { color: var(--ink); border-color: rgba(255, 255, 255, 0.24); }
+.rail .group + .group { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.rail h3 { margin: 6px 10px 2px; font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
+.rail .row { width: 100%; display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 44px;
+  padding: 4px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.rail .row:hover, .rail .row:focus-visible { background: rgba(143, 184, 255, 0.11); outline: none; }
+.rail button:focus-visible { outline: 2px solid var(--cool); outline-offset: 2px; }
+/* The paired phone's four tabs (phoneviews.js wirePhoneTabs). The box, the conversation and a
+   view sit above them; a question's sheet takes the screen, and the tabs step aside for it. */
+:root { --tabs: 0px; }
+body.tabbed { --tabs: calc(60px + env(safe-area-inset-bottom, 0px)); }
+.tabs { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  height: var(--tabs); padding: 0 6px env(safe-area-inset-bottom, 0px); background: #0a0b17; border-top: 1px solid var(--line); }
+.tabs button, .tabs a { display: grid; place-items: center; align-content: center; gap: 2px; min-height: 48px; border: 0;
+  background: transparent; color: var(--muted); font: inherit; font-size: 12px; text-decoration: none; cursor: pointer; }
+.tabs .i { width: 22px; height: 22px; }
+.tabs [aria-current="page"] { color: var(--ink); box-shadow: inset 0 2px 0 var(--cool); }
+.tabs button:focus-visible, .tabs a:focus-visible { outline: 2px solid var(--cool); outline-offset: -4px; border-radius: 10px; }
+body.tabbed #prompt { bottom: calc(var(--tabs) + 10px + var(--kb, 0px)); }
+body.tabbed #transcript { bottom: calc(var(--tabs) + 140px + var(--kb, 0px)); }
+body.tabbed .drawer, body.tabbed .settings { bottom: var(--tabs); }
+body.tabbed.asking .tabs { display: none; }
+body.railed { --column: min(820px, calc(100vw - var(--rail) - 48px)); }
+body.railed .bar { left: var(--rail); }
+body.railed #transcript { left: var(--rail); padding-left: calc((100vw - var(--rail) - var(--column)) / 2); padding-right: calc((100vw - var(--rail) - var(--column)) / 2); }
+body.railed #prompt { left: calc(var(--rail) + (100vw - var(--rail)) / 2); }
 
 .scrim { position: fixed; inset: 0; z-index: 6; background: rgba(2, 3, 8, 0.6); }
 #palette-scrim { z-index: 7; }
@@ -301,6 +368,36 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 0 5px; border: 1px sol
 
 .answer, .reply, .paragraph { white-space: pre-wrap; overflow-wrap: anywhere; }
 .answer:empty { display: none; }
+
+/* Answers worth reading (2026-11-15, rich.js): the page's own colours and type, nothing new. */
+.rich { white-space: normal; }
+.rich > :first-child { margin-top: 0; }
+.rich > :last-child { margin-bottom: 0; }
+.rich-p { margin: 0 0 10px; max-width: 78ch; }
+.rich .rich-h { margin: 16px 0 6px; font-size: 16px; font-weight: 600; color: var(--ink); }
+.rich h4.rich-h { font-size: 15px; color: var(--muted); }
+.rich-list { margin: 0 0 10px; padding-left: 22px; }
+.rich-list li { margin: 2px 0; }
+.rich-list li::marker { color: var(--muted); }
+.rich blockquote { margin: 0 0 10px; padding: 2px 0 2px 12px; border-left: 2px solid var(--line); color: var(--muted); }
+.rich hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
+.rich code { font: 0.92em var(--mono); padding: 1px 5px; border-radius: 6px; background: rgba(255, 255, 255, 0.07); }
+.rich-code { margin: 0 0 12px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: rgba(0, 0, 0, 0.28); }
+.rich-code-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.rich-code pre { margin: 0; padding: 10px 12px; overflow-x: auto; }
+.rich-code pre code { padding: 0; background: transparent; font: 13px/1.5 var(--mono); white-space: pre; }
+.rich-table-box { margin: 0 0 12px; overflow-x: auto; }
+.rich-table { border-collapse: collapse; font-size: 14px; }
+.rich-table th, .rich-table td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.rich-table th { color: var(--muted); font-weight: 600; }
+.rich-table td { font-variant-numeric: tabular-nums; }
+/* A citation with a structured source behind it: one press shows the passage (rich.js). */
+.cite { display: inline-grid; place-items: center; min-width: 22px; height: 20px; margin: 0 2px; padding: 0 6px;
+  border: 1px solid rgba(143, 184, 255, 0.55); border-radius: 999px; background: rgba(143, 184, 255, 0.12);
+  color: var(--cool); font: 600 12px/1 inherit; vertical-align: 1px; cursor: pointer; }
+.cite:hover, .cite:focus-visible { background: rgba(143, 184, 255, 0.25); outline: none; box-shadow: 0 0 0 2px var(--cool); }
+.display-sources li.cited { animation: cited 1.6s ease-out; border-radius: 6px; }
+@keyframes cited { from { background: rgba(143, 184, 255, 0.28); } to { background: transparent; } }
 /* W04: a plan's steps as they happen; the line is the terminal's own */
 .steps { margin: 6px 0 2px; padding-left: 0; list-style: none; font: 12px/1.6 var(--mono); color: var(--muted); }
 .steps .state-running, .steps .state-waiting { color: inherit; }
@@ -409,6 +506,10 @@ table.plan td { font-family: var(--mono); font-size: 13px; padding: 2px 0; overf
 .attachment .remove { width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 16px; cursor: pointer; }
 .attachment .remove:hover, .attachment .remove:focus-visible { color: var(--ink); background: rgba(255, 255, 255, 0.08); }
 .attachment.adding { padding-right: 10px; color: var(--muted); font-style: italic; }
+.attachment.failed { border-style: dashed; border-color: rgba(255, 138, 138, 0.6); }
+.attachment.failed .why { color: var(--bad); overflow-wrap: anywhere; }
+.attached-note { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--faint); }
+.box .send:disabled { opacity: 0.45; cursor: not-allowed; }
 .chip.file { color: var(--cool); }
 body.dropping .box { border-color: var(--cool); box-shadow: 0 0 0 2px rgba(143, 184, 255, 0.5), 0 10px 40px rgba(0, 0, 0, 0.55); }
 .box .attach .i { width: 18px; height: 18px; }
