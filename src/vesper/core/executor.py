@@ -498,7 +498,16 @@ class Executor:
                     clean=params,
                 )
             models = replace(models, ladder=here)
-        call = models.complete(handler.messages(params), check, max_tokens=handler.max_tokens)
+        from vesper.capabilities.errors import PreconditionError
+
+        try:
+            messages = handler.messages(params)
+        except (PreconditionError, ValueError) as error:
+            # What it was handed cannot be read (image.ask: not an image; file.ask: not a
+            # document, or no text in it): said as a refusal, before any model is asked. Until
+            # 2026-11-14 this ended the request in a traceback.
+            return finish(ExecutionStatus.REFUSED, f"{spec.id} was not run: {error}", clean=params)
+        call = models.complete(messages, check, max_tokens=handler.max_tokens)
         if call.result is None:
             return finish(
                 ExecutionStatus.REFUSED, f"{spec.id} was not run: {call.refused}", clean=params

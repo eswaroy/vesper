@@ -8,7 +8,8 @@
 
 const $ = (id) => document.getElementById(id);
 const TOKEN_KEY = "vesper-ui-token";
-const state = { token: null, turns: new Map(), asked: [], showing: null, info: {}, retry: 1000 };
+const state = { token: null, turns: new Map(), asked: [], showing: null, info: {}, retry: 1000,
+  attach: { batch: null, files: [], pending: 0 } };
 
 // ------------------------------------------------------------------ small helpers
 function el(tag, cls, text) {
@@ -283,7 +284,7 @@ const HANDLERS = {
     if (!state.greeted) { state.greeted = true; openingBriefing(); } // views.js
   },
   ping: () => {},
-  request: (e) => { const turn = turnFor(e.rid); fillSaid(turn, e.text, e.entry, e.options); },
+  request: (e) => { const turn = turnFor(e.rid); fillSaid(turn, e.text, e.entry, e.options, e.attached); },
   text: (e) => { const turn = turnFor(e.rid); turn.answer.textContent += e.piece; scrollDown(); },
   console: (e) => {
     if (!e.rid) return; // a command's own output (undo): shown by its question and its notice
@@ -342,7 +343,7 @@ function turnFor(rid) {
   return turn;
 }
 
-function fillSaid(turn, text, entry, options) {
+function fillSaid(turn, text, entry, options, attached) {
   if (turn.said.childElementCount) return;
   // A request typed on the paired phone shows on the laptop's page as the phone's (api/remote.py),
   // and one said into it (api/talk.py) as said there.
@@ -354,6 +355,7 @@ function fillSaid(turn, text, entry, options) {
     const label = { dry_run: "dry run", fresh: "fresh", offline: "offline", ask: "asked a model directly", deliver_to: `copy into ${value}`, model: `your pick: ${modelName(value)}` }[name];
     if (label) add(turn.said, el("span", "chip", label));
   }
+  for (const name of attached || []) add(turn.said, el("span", "chip file", name));
 }
 
 // The sky (spiral.js) brightens and turns a little faster while vesper is working on something.
@@ -682,6 +684,129 @@ function autosize() {
   words.style.height = `${Math.min(words.scrollHeight, 240)}px`;
 }
 
+// ------------------------------------------------------------------ files for a request
+// (2026-11-15, documents/ui-next-level-plan.md section 3.) A browser gives a page a file's bytes,
+// never its path, so each file is posted to 127.0.0.1 and kept there for the next request
+// (memory/uploads.py), which names it in its words (core/attachwords.py). Nothing here reads a
+// file the person did not choose, drop or paste, and nothing is sent anywhere but this machine.
+const ATTACH_MAX = 25_000_000;
+const ATTACH_FILES = 10;
+
+function sizeWords(bytes) {
+  if (bytes < 1000) return `${bytes} B`;
+  if (bytes < 1_000_000) return `${Math.round(bytes / 1000)} KB`;
+  return `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
+
+async function postFile(file) {
+  const query = new URLSearchParams({ name: file.name });
+  if (state.attach.batch) query.set("batch", state.attach.batch);
+  try {
+    const reply = await fetch(`/api/attach?${query}`, {
+      method: "POST",
+      headers: { "X-Vesper-Token": state.token, "Content-Type": "application/octet-stream" },
+      body: file,
+    });
+    const data = await reply.json().catch(() => ({}));
+    if (reply.status === 401) lock(data.error);
+    if (reply.status === 423) lockedUntilUnlocked(data.error);
+    return { ok: reply.ok, body: data };
+  } catch (error) {
+    return { ok: false, body: { error: "vesper ui is not answering: is it still running?" } };
+  }
+}
+
+async function attachFiles(files) {
+  for (const file of files) {
+    if (state.attach.files.length + state.attach.pending >= ATTACH_FILES) {
+      toast("Not added", `one request takes at most ${ATTACH_FILES} files`);
+      return;
+    }
+    if (file.size > ATTACH_MAX) {
+      toast("Not added", `${file.name} is over ${ATTACH_MAX / 1_000_000} MB`);
+      continue;
+    }
+    state.attach.pending += 1;
+    showAttachments();
+    // One at a time: the first file's answer names the batch the rest join.
+    const reply = await postFile(file);
+    state.attach.pending -= 1;
+    if (reply.ok) {
+      state.attach.batch = reply.body.batch;
+      state.attach.files.push(reply.body);
+    } else {
+      toast("Not added", reply.body.error || `${file.name} could not be added`);
+    }
+    showAttachments();
+  }
+  $("words").focus();
+}
+
+async function detach(file) {
+  state.attach.files = state.attach.files.filter((f) => f !== file);
+  showAttachments();
+  await call("/api/attach/remove", { batch: file.batch, name: file.name });
+}
+
+function clearAttachments() {
+  state.attach = { batch: null, files: [], pending: 0 };
+  showAttachments();
+}
+
+function showAttachments() {
+  const row = $("attached");
+  row.replaceChildren();
+  for (const file of state.attach.files) {
+    const chip = el("span", `attachment ${file.kind || ""}`);
+    const close = el("button", "remove", "×");
+    close.type = "button";
+    close.setAttribute("aria-label", `Remove ${file.name}`);
+    close.title = "Remove this file";
+    close.addEventListener("click", () => detach(file));
+    add(chip, el("span", "kind", (file.name.split(".").pop() || "").toUpperCase()),
+      el("span", "name", file.name), el("span", "size", sizeWords(file.size)), close);
+    row.append(chip);
+  }
+  if (state.attach.pending) {
+    row.append(el("span", "attachment adding", state.attach.pending === 1 ? "adding a file…" : `adding ${state.attach.pending} files…`));
+  }
+  row.hidden = !row.childElementCount;
+}
+
+function wireAttachments() {
+  const input = $("attach-input");
+  $("attach-button").addEventListener("click", () => input.click());
+  input.addEventListener("change", () => {
+    const files = [...input.files];
+    input.value = ""; // the same file may be chosen again
+    attachFiles(files);
+  });
+  // Dropped anywhere on the page. Only a drag that carries files is taken: text dragged within
+  // the page behaves as it always did.
+  const carriesFiles = (event) => event.dataTransfer && [...event.dataTransfer.types].includes("Files");
+  let depth = 0;
+  document.addEventListener("dragenter", (event) => {
+    if (!carriesFiles(event)) return;
+    depth += 1;
+    document.body.classList.add("dropping");
+  });
+  document.addEventListener("dragleave", (event) => {
+    if (!carriesFiles(event)) return;
+    depth = Math.max(0, depth - 1);
+    if (!depth) document.body.classList.remove("dropping");
+  });
+  document.addEventListener("dragover", (event) => {
+    if (carriesFiles(event)) event.preventDefault();
+  });
+  document.addEventListener("drop", (event) => {
+    if (!carriesFiles(event)) return;
+    event.preventDefault();
+    depth = 0;
+    document.body.classList.remove("dropping");
+    attachFiles([...event.dataTransfer.files]);
+  });
+}
+
 function wirePrompt() {
   const words = $("words");
   words.addEventListener("input", autosize);
@@ -690,9 +815,17 @@ function wirePrompt() {
   // with the request (core/provenance.py); the server drops anything no longer there.
   state.pasted = [];
   words.addEventListener("paste", (event) => {
+    // A pasted file (a screenshot, a file copied in Explorer) is attached, not typed in.
+    const files = event.clipboardData ? [...event.clipboardData.files] : [];
+    if (files.length) {
+      event.preventDefault();
+      attachFiles(files);
+      return;
+    }
     const text = event.clipboardData ? event.clipboardData.getData("text") : "";
     if (text && text.trim() && state.pasted.length < 20) state.pasted.push(text);
   });
+  wireAttachments();
   words.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
@@ -717,7 +850,12 @@ function wirePrompt() {
   $("prompt").addEventListener("submit", async (event) => {
     event.preventDefault();
     const text = words.value.trim();
-    if (!text) return;
+    const files = state.attach.files;
+    if (!text && !files.length) return;
+    if (state.attach.pending) {
+      toast("Not sent yet", "a file is still being added: send once its chip shows");
+      return;
+    }
     const pasted = state.pasted.filter((span) => text.includes(span.trim()));
     if (text.startsWith(":")) { // the prompt's colon commands, never a request (views.js)
       state.pasted = [];
@@ -735,6 +873,7 @@ function wirePrompt() {
       model: state.model || "automatic", // stays until changed: it is always in view
       client_id: onPhone() ? crypto.randomUUID() : undefined, // a retry here runs once (W13)
       pasted,
+      attached: files.length ? { batch: state.attach.batch, names: files.map((f) => f.name) } : undefined,
     };
     let reply = await call("/api/request", body);
     if (reply.status === 0 && onPhone()) { // the phone's connection blinked: once more, same name
@@ -746,9 +885,11 @@ function wirePrompt() {
       return;
     }
     fillSaid(turnFor(reply.body.rid), text, "ui", body.dry_run || body.fresh || body.offline || body.out
-      ? { dry_run: body.dry_run, fresh: body.fresh, offline: body.offline, deliver_to: body.out } : {});
+      ? { dry_run: body.dry_run, fresh: body.fresh, offline: body.offline, deliver_to: body.out } : {},
+    files.map((f) => f.name));
     words.value = "";
     state.pasted = []; // the next request's pastes are its own
+    clearAttachments(); // sent: the files are the request's now, kept for it on this machine
     $("opt-dry-run").checked = false; // one request's switches, as a command's flags are
     $("opt-fresh").checked = false;
     $("opt-out").value = "";
