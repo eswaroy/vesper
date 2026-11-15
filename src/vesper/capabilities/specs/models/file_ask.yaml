@@ -1,0 +1,114 @@
+# file.ask — answer a question about a document file the person names, from what the file says
+# (2026-11-14). Evidence for it: the attachments slice (eval/golden/attachments.yaml) found that
+# "summarize report.pdf" reached doc.convert by meaning and asked for a format, and that nothing
+# answered a question about a file; the owner asked for the page to take documents "just like
+# chatgpt and claude does" (documents/ui-next-level-plan.md, section 3).
+#
+# The file is read on this machine, the passages nearest the question go to a model with the
+# rule that every claim cites one, and the passages cited are shown beside the answer. Asked every
+# time (CONFIRM): the privacy rules can rate an identifier or a personal matter, never whether a
+# document is confidential. A file they do rate private is refused by every hosted rung at the
+# gate and read by the local model, or not at all. It answers in words and never acts.
+id: file.ask
+version: 1.0.0
+class: MODEL
+status: ACTIVE
+
+intent:
+  description: Answer my question about a document file I name, or summarise it, from what the file itself says
+  examples:
+    - summarize report.pdf
+    - what does section 3 of attention.pdf say about scaling
+    - explain the main argument of essay.docx
+    - who wrote D:/papers/attention.pdf
+    - what are the key points of notes.md
+    - what is thesis.pdf about
+    - give me an overview of proposal.docx
+    - what does the contract in D:/work/lease.pdf say about the deposit
+  anti_examples:
+    - convert report.pdf to word
+    - extract the text from this pdf
+    - compare plan-v1.docx and plan-v2.docx
+    - check the numbers in report.docx against sales.xlsx
+    - make study notes from arXiv 1706.03762
+    - what is in this screenshot D:/pictures/error.png
+    - rename report.pdf to its title
+    - what is a transformer
+    - summarize the french revolution
+  triggers:
+    # A reading verb or a question word, then one document file, with no sentence end
+    # between them (a dot only inside a name), the span as long as a path may be. Never two
+    # files (a comparison or a check of one against the other), never a web address (a
+    # paper's PDF is paper.fetch's and notes.compose's), and the verb is a word of its own
+    # ("verify the figures in summary.pdf" names a file, it does not ask for a summary):
+    # the registry's collision check found all three.
+    - regex: '(?is)^(?!.*\.(?:pdf|docx?|md|markdown|txt|rst|pptx?|ipynb|xlsx?|csv|json|py)\b.+\.(?:pdf|docx?|md|markdown|txt|rst|pptx?|ipynb|xlsx?|csv|json|py)\b)(?!.*https?://).*?\b(?:summari[sz]e|explain|outline|what|who|when|where|why|which|is|are|does|how (?:many|much|long)|tell me|give me (?:a|an) (?:summary|overview|outline) of)\s+(?:[^.\n]|\.(?=[^\s.])){0,300}?\.(?:pdf|docx|md|markdown|txt|rst|ipynb)\b'
+  anti_triggers:
+    # Only ever a request that names a document file: a question without one is a model's.
+    # Slide decks are left out until the owner says yes: the golden set's neg-28 records
+    # that nothing takes "summarise the key points of the slides in deck.pptx", and a
+    # recorded negative is flipped only with their approval. The handler reads a deck.
+    - regex: '(?is)^(?!.*\.(?:pdf|docx|md|markdown|txt|rst|ipynb)\b)'
+    # Two files are a comparison or a check of one against the other (doc.compare,
+    # doc.check_report, text.diff_and_merge, xlsx.reconcile), never a question about one.
+    - regex: '(?i)\.(?:pdf|docx?|md|markdown|txt|rst|pptx?|ipynb|xlsx?|csv|json|py)\b.+\.(?:pdf|docx?|md|markdown|txt|rst|pptx?|ipynb|xlsx?|csv|json|py)\b'
+    # What other capabilities do with a file is theirs: changing, moving, checking or filing it.
+    # A verb is a word of its own, never part of a file's name ("final-edit.pdf", "send.pdf").
+    - regex: '(?i)(?<![\w.-])(?:convert|rename|extract|compare|diff|merge|verify|open|delete|remove|move|copy|print|email|send|attach|translate|index|organi[sz]e|replace|append|edit|rewrite|fix|humani[sz]e)(?![\w-]|\.\w)'
+    - regex: '(?i)\b(?:add|include|put)\b.+\b(?:library|knowledge base)\b'
+    - regex: '(?i)\b(?:totals?|figures|numbers)\b.*\b(?:add up|agree|match|correct)\b|\bAI (?:tells|writing)\b|\bsigns of AI\b'
+    # A how-to is a question about doing something, not about what the file says.
+    - regex: '(?i)^\s*how\s+(?:do|can|could|should|would)\s+(?:i|you|we)\b'
+    # Notes, a deck or a new document made from a file are the composers' (notes.compose and
+    # the document writers), not an answer.
+    - regex: '(?i)(?<![\w.-])(?:make|create|write|draft|generate|compose|prepare)(?![\w-]|\.\w)'
+
+input_schema:
+  type: object
+  required: [document]
+  properties:
+    document: {type: string, format: file-path, must_exist: true, source: existing_path_in_request}
+    question: {type: string, source: request_text, default: ''}
+
+output_schema:
+  type: object
+  required: [answer, document, sources, note]
+  properties:
+    answer: {type: string, display: paragraph}
+    sources: {type: array, display: statements}
+    note: {type: string, display: paragraph}
+    document: {type: string, display: hidden}
+
+preconditions:
+  - file_exists: '{document}'
+
+side_effects: NETWORK          # passages of the file and the question go to a hosted model
+reversible: true               # nothing is changed anywhere
+confirmation: CONFIRM          # a document's confidentiality cannot be read by rule: asked each time
+requires_network: true
+egress: vesper.capabilities.models.fileask:egress
+requires_secrets: []
+max_sensitivity: NORMAL
+
+# Measured 2026-11-15, live, Gemini flash-lite, the three-page sample paper (2,471 characters,
+# all of it given), the one-shot command in a scratch home on AC, three questions: the
+# capability's own time 1,053, 1,091 and 1,391 ms. Three runs: a first number, not a p95; a
+# file near the 19,000-character budget will take longer and is not yet measured.
+cost_model:
+  money_usd: 0.0
+  latency_ms_p50: 1100
+  latency_ms_p95: 1400
+  runs_local: false
+
+verifier:
+  - output_matches_schema
+  - file_answer_holds
+
+handler:
+  type: python
+  entrypoint: vesper.capabilities.models.fileask:ask_file
+  sandbox: false
+  timeout_s: 60
+
+smoke_test:
+  skip: a model's answer cannot be checked without calling a model; every live answer is checked by this spec's verifier in the cascade

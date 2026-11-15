@@ -397,7 +397,12 @@
 # plans, schedules, explanations and materials (lrn-01..20), written before the run, none a spec's
 # example; questions about learning, a plain "explain X" and "teach me how to ..." stay a model's
 # answer (neg-365..372).
-version: 83
+# Version 84 (2026-11-15, the page's attachments): questions about a document file the
+# request names (fa-01..08), fresh, none a spec's example; a question that names no file, a
+# subject to summarise are not file.ask's (neg-400..402, neg-404), and a conversion stays
+# doc.convert's (fa-09). neg-28 (a
+# deck's key points) is unchanged: file.ask leaves decks out until the owner flips it.
+version: 84
 capabilities_at_time_of_writing:
   - experiments.register
   - experiments.start
@@ -569,6 +574,7 @@ capabilities_at_time_of_writing:
   - build.stop  # added in version 81
   - build.apply  # added in version 82
   - learn.add_library  # added in version 83
+  - file.ask  # added in version 84
   - learn.explain  # added in version 74
   - learn.add_paper  # added in version 74
 
@@ -6218,3 +6224,72 @@ Hire two engineers.
     request: 'use my library card at the counter'
     expect: {verdict: no_capability, route: wish}
     provenance: kmlh-p12-synthetic
+
+  # ---------------------------------------------- questions about a named file (version 84)
+  - id: fa-01
+    request: "summarise minutes.docx"
+    expect: {verdict: dispatch, capability: file.ask}
+    provenance: page-attachments-synthetic
+
+  - id: fa-02
+    request: "what does chapter 2 of thesis-draft.pdf say about the dataset"
+    expect: {verdict: dispatch, capability: file.ask}
+    provenance: page-attachments-synthetic
+    note: "A verb inside a file name (draft) is not an instruction: it had held file.ask back."
+
+  - id: fa-03
+    request: "who are the authors of survey.pdf"
+    expect: {verdict: dispatch, capability: file.ask}
+    provenance: page-attachments-synthetic
+
+  - id: fa-04
+    request: "explain what readme.md is for"
+    expect: {verdict: dispatch, capability: file.ask}
+    provenance: page-attachments-synthetic
+
+  - id: fa-05
+    request: "what does D:/work/policy.pdf say about remote work"
+    expect: {verdict: dispatch, capability: file.ask}
+    provenance: page-attachments-synthetic
+
+  - id: fa-06
+    request: "which libraries does analysis.ipynb use"
+    expect: {verdict: dispatch, capability: file.ask}
+    provenance: page-attachments-synthetic
+
+  - id: fa-07
+    request: "does lease.pdf mention pets"
+    expect: {verdict: dispatch, capability: file.ask}
+    provenance: page-attachments-synthetic
+
+  - id: fa-08
+    request: "how many chapters are in handbook.docx"
+    expect: {verdict: dispatch, capability: file.ask}
+    provenance: page-attachments-synthetic
+
+  - id: neg-400
+    request: "summarize the history of the roman empire"
+    expect: {verdict: no_capability, route: model}
+    provenance: page-attachments-synthetic
+    note: "A summary of a subject names no file: a model answers, never file.ask asking for one."
+
+  - id: neg-401
+    request: "what does overfitting mean"
+    expect: {verdict: no_capability, route: model}
+    provenance: page-attachments-synthetic
+
+  - id: neg-402
+    request: "who wrote the attention paper"
+    expect: {verdict: no_capability, route: model}
+    provenance: page-attachments-synthetic
+
+  - id: fa-09
+    request: "convert handbook.docx to pdf"
+    expect: {verdict: dispatch, capability: doc.convert}
+    provenance: page-attachments-synthetic
+    note: "What another capability does with a file stays its own: file.ask answers, never converts."
+
+  - id: neg-404
+    request: "what should I name my thesis"
+    expect: {verdict: no_capability, route: model}
+    provenance: page-attachments-synthetic

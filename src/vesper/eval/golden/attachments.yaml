@@ -2,14 +2,18 @@
 # names an attached file in the words (core/attachwords.py) and before any routing was looked
 # at: what the owner would type beside a file, and the capability that should take it.
 #
-# `capability: null` means nothing should dispatch: a question about what a document says has no
-# capability yet (file.ask is planned: documents/ui-next-level-plan.md, section 3), so it must
-# reach a model or the wish list, never a tool that does something else.
+# `capability: null` means nothing should dispatch: it must reach a model or the wish list,
+# never a tool that does something else.
+#
+# Version 2 (2026-11-15): file.ask now answers a question about a document, so the five cases
+# that ask one (att-30, 31, 34, 35, 37) expect it; version 1 expected nothing for them, because
+# nothing could. Those five expectations were changed after version 1 was scored (the others
+# were not), so read them as a record of what file.ask takes, not as an unseen measure.
 #
 # Routing only: an ACTION on an attached copy is refused by the file guards (the copy lives in
 # vesper's own folder), which this slice does not score. Synthetic, written by the session that
 # wrote the rule: an upper bound on the owner's own phrasing.
-version: 1
+version: 2
 cases:
   # a pointer word and one file
   - {id: att-01, words: "convert this to word", attached: [report.pdf], capability: doc.convert}
@@ -43,13 +47,13 @@ cases:
   - {id: att-27, words: "what changed between these", attached: [proposal-draft.docx, proposal-final.docx], capability: doc.compare}
   - {id: att-28, words: "check the numbers in the report against the spreadsheet", attached: [report.docx, sales.xlsx], capability: doc.check_report}
   - {id: att-29, words: "what changed between these", attached: [january.xlsx, february.xlsx], capability: xlsx.reconcile}
-  # nothing should dispatch
-  - {id: att-30, words: "what does section 3.2 say about scaling?", attached: [attention.pdf], capability: null}
-  - {id: att-31, words: "summarize this", attached: [report.pdf], capability: null}
+  # a question about the file (file.ask, from version 2), and what nothing should take
+  - {id: att-30, words: "what does section 3.2 say about scaling?", attached: [attention.pdf], capability: file.ask}
+  - {id: att-31, words: "summarize this", attached: [report.pdf], capability: file.ask}
   - {id: att-32, words: "translate this to telugu", attached: [letter.docx], capability: null}
   - {id: att-33, words: "delete this", attached: [old.pdf], capability: null}
-  - {id: att-34, words: "is this a good resume?", attached: [resume.pdf], capability: null}
-  - {id: att-35, words: "what is a transformer", attached: [paper.pdf], capability: null}
+  - {id: att-34, words: "is this a good resume?", attached: [resume.pdf], capability: file.ask}
+  - {id: att-35, words: "what is a transformer", attached: [paper.pdf], capability: file.ask}
   - {id: att-36, words: "thanks", attached: [photo.png], capability: null}
-  - {id: att-37, words: "who wrote this paper", attached: [attention.pdf], capability: null}
+  - {id: att-37, words: "who wrote this paper", attached: [attention.pdf], capability: file.ask}
   - {id: att-38, words: "fix the bugs in this", attached: [script.py], capability: null}
