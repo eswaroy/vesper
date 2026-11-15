@@ -517,10 +517,14 @@ def test_the_box_keeps_what_was_pasted_and_sends_what_is_still_there():
     page = (STATIC / "app.js").read_text(encoding="utf-8")
     assert 'words.addEventListener("paste", (event) => {' in page
     assert 'event.clipboardData.getData("text")' in page
-    assert page.count("clipboardData") == 2  # the paste event's own data, nowhere else
+    # The paste event's own data, nowhere else: every read sits inside the box's paste handler
+    # (a pasted file is attached there too, 2026-11-15).
+    handler = page.index('words.addEventListener("paste", (event) => {')
+    end = page.index("\n  });", handler)
+    assert page.count("clipboardData") == page[handler:end].count("clipboardData") == 4
     assert "clipboard.read" not in page  # the Copy button only writes: the page never reads it
     assert "const pasted = state.pasted.filter((span) => text.includes(span.trim()));" in page
-    assert "      pasted,\n    };" in page
+    assert "      pasted,\n      attached:" in page
     sent = page[page.index('let reply = await call("/api/request", body);') :]
     assert sent.index("state.pasted = []") > sent.index("if (!reply.ok)")
 
@@ -820,3 +824,119 @@ def test_the_orb_draws_only_while_it_moves_and_never_faster_than_the_sky():
     # Drawn once per size, then reused: the galaxy and the glass's inside.
     assert "ORB_TEX.has(key)" in _between(orb, "function orbGalaxy(px)", "\n}")
     assert "ORB_TEX.has(key)" in _between(orb, "function orbShell(px, detail)", "\n}")
+
+
+# ------------------------------------------------------------------ files for a request
+@pytest.fixture
+def attaching():
+    """A served page whose request path records what it was given (no session, no model)."""
+    hub, keys, ran = EventHub(), Keys(), []
+    done = threading.Event()
+
+    def run(session, text, **options):
+        ran.append((text, options))
+        done.set()
+        return SimpleNamespace(
+            trace_id="feedfacefeedface", status="answered", reply="ok",
+            route=SimpleNamespace(reason="a rule"), resolution=None,
+        )  # fmt: skip
+
+    app = App(hub=hub, keys=keys, runner=Inline(SimpleNamespace(vault=None)), cwd=Path.cwd(),
+              run=run)  # fmt: skip
+    server = PageServer(app).start()
+    try:
+        yield app, server, ran, done
+    finally:
+        server.stop()
+
+
+def _post_file(server, token, name, data, batch=""):
+    from urllib.parse import urlencode
+
+    conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=10)
+    query = urlencode({"name": name, **({"batch": batch} if batch else {})})
+    sent = {"Host": f"127.0.0.1:{server.port}", "Content-Type": "application/octet-stream"}
+    if token:
+        sent[access.TOKEN_HEADER] = token
+    conn.request("POST", f"/api/attach?{query}", body=data, headers=sent)
+    reply = conn.getresponse()
+    body = json.loads(reply.read() or b"{}")
+    conn.close()
+    return reply.status, body
+
+
+def test_a_file_dropped_on_the_page_is_named_in_the_request_and_read_where_it_was_kept(attaching):
+    from vesper.memory import uploads
+
+    app, server, ran, done = attaching
+    token = app.keys.token
+    status, first = _post_file(server, token, "C:/Users/someone/sales.csv", b"region,amount\n")
+    assert status == 200 and first["name"] == "sales.csv" and first["kind"] == "data"
+    status, second = _post_file(server, token, "notes.md", b"# hi", batch=first["batch"])
+    assert status == 200 and second["batch"] == first["batch"]
+    events = app.hub.subscribe()
+    attached = {"batch": first["batch"], "names": ["sales.csv"]}
+    reply, body = _call(server, "POST", "/api/request",
+                        {"text": "what columns does this have", "attached": attached},
+                        token=token)  # fmt: skip
+    assert reply.status == 202 and done.wait(5)
+    text, options = ran[0]
+    assert text == "what columns does sales.csv have"  # named where the words pointed
+    assert options["cwd"] == uploads.batch_dir(first["batch"])  # and read from where it is kept
+    shown = next(e for e in iter(lambda: events.get(timeout=5), None) if e["type"] == "request")
+    assert shown["attached"] == ["sales.csv"] and "cwd" not in shown["options"]
+    # The batch names the request that used it (for forget and purge), once the request ends.
+    links = uploads.batch_dir(first["batch"]) / uploads.LINKS
+    deadline = time.time() + 5
+    while time.time() < deadline and not links.exists():
+        time.sleep(0.05)
+    assert json.loads(links.read_text("utf-8")) == {"requests": ["feedfacefeedface"]}
+
+
+def test_files_alone_are_a_request_and_what_was_not_handed_is_refused(attaching):
+    app, server, ran, done = attaching
+    token = app.keys.token
+    _, kept = _post_file(server, token, "report.pdf", b"%PDF-1.7 x")
+    batch = kept["batch"]
+    for attached, why in [
+        ({"batch": batch, "names": ["other.pdf"]}, "not a file this page was handed"),
+        ({"batch": "../../data", "names": ["report.pdf"]}, "not a batch"),
+        ({"batch": batch, "names": "report.pdf"}, "a batch and its names"),
+        ({"batch": batch, "names": [f"f{i}.md" for i in range(11)]}, "at most 10 files"),
+    ]:
+        reply, body = _call(server, "POST", "/api/request", {"text": "summarize it",
+                            "attached": attached}, token=token)  # fmt: skip
+        assert reply.status == 400 and why in json.loads(body)["error"]
+    assert ran == []
+    reply, _ = _call(server, "POST", "/api/request",
+                     {"text": "", "attached": {"batch": batch, "names": ["report.pdf"]}},
+                     token=token)  # fmt: skip
+    assert reply.status == 202 and done.wait(5) and ran[0][0] == "report.pdf"
+
+
+def test_a_file_needs_the_pages_token_and_a_kind_vesper_reads(attaching, monkeypatch):
+    from vesper.memory import uploads
+
+    app, server, _, _ = attaching
+    assert _post_file(server, None, "report.pdf", b"%PDF-1.7 x")[0] == 401
+    status, body = _post_file(server, app.keys.token, "setup.exe", b"MZ" + bytes(8))
+    assert status == 400 and "Windows program" in body["error"]
+    status, body = _post_file(server, app.keys.token, "report.pdf", b"not a pdf")
+    assert status == 400 and "not a PDF by its bytes" in body["error"]
+    trashed: list[str] = []
+    monkeypatch.setattr(uploads, "_trash", trashed.append)  # never the real Recycle Bin
+    _, kept = _post_file(server, app.keys.token, "notes.md", b"# hi")
+    reply, _ = _call(server, "POST", "/api/attach/remove",
+                     {"batch": kept["batch"], "name": "notes.md"},
+                     token=app.keys.token)  # fmt: skip
+    assert reply.status == 200 and trashed == [str(uploads.batch_dir(kept["batch"]) / "notes.md")]
+
+
+def test_the_page_offers_files_by_button_drop_and_paste():
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert 'id="attach-button"' in page and 'id="attach-input"' in page and 'id="attached"' in page
+    assert 'document.addEventListener("drop"' in script
+    assert "event.clipboardData.files" in script
+    # bytes go only to this page's own server, with the page's token
+    assert "fetch(`/api/attach?${query}`" in script and '"X-Vesper-Token": state.token' in script
