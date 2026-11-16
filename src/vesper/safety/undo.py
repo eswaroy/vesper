@@ -277,13 +277,19 @@ class UndoJournal:
         # The Recycle Bin by default; tests pass a folder so they never fill the real one.
         self._trash = trash or _recycle
         self.directory.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(self.directory / "journal.sqlite", isolation_level=None)
+        from vesper.safety import ledger
+
+        # S1: every write to the journal is committed to its tamper-evident ledger, in the same
+        # transaction (ledger.LedgeredConnection).
+        self._db = sqlite3.connect(self.directory / "journal.sqlite", isolation_level=None,
+                                   factory=ledger.LedgeredConnection)  # fmt: skip
         self._db.row_factory = sqlite3.Row
         # A journal row must be on disk before the change it describes: full sync.
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=FULL")
         for statement in (*_SCHEMA, *operations.SCHEMA):
             self._db.execute(statement)
+        ledger.ensure(self._db, ledger.JOURNAL)
 
     @property
     def ledger(self) -> operations.Ledger:
