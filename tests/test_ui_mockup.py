@@ -22,13 +22,13 @@ def _between(text: str, start: str, end: str) -> str:
     return text[begin : text.index(end, begin + len(start))]
 
 
-NEW_SCRIPTS = ("evidence.js", "workbench.js", "history.js", "spaces.js")
+NEW_SCRIPTS = ("evidence.js", "workbench.js", "history.js", "spaces.js", "load.js")
 
 
 def test_the_new_scripts_build_elements_never_html_and_load_in_order():
-    page = _static("index.html")
-    names = ("views.js", "evidence.js", "workbench.js", "history.js", "spaces.js", "menu.js")
-    order = [page.index(f"/static/{name}") for name in names]
+    parts = _between(_static("load.js"), "const PAGE_PARTS = [", "];")  # run in this order
+    names = ("views", "evidence", "workbench", "history", "spaces", "menu")
+    order = [parts.index(f'"{name}"') for name in names]
     assert order == sorted(order)
     for name in NEW_SCRIPTS:
         script = _static(name)

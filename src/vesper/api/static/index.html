@@ -7,22 +7,9 @@
   <title>vesper</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
-  <script src="/static/spiral.js" defer></script>
-  <script src="/static/queue.js" defer></script>
-  <script src="/static/rich.js" defer></script>
-  <script src="/static/app.js" defer></script>
-  <script src="/static/views.js" defer></script>
-  <script src="/static/phoneviews.js" defer></script>
-  <script src="/static/today.js" defer></script>
-  <script src="/static/evidence.js" defer></script>
-  <script src="/static/workbench.js" defer></script>
-  <script src="/static/history.js" defer></script>
-  <script src="/static/shell.js" defer></script>
-  <script src="/static/spaces.js" defer></script>
-  <script src="/static/menu.js" defer></script>
-  <script src="/static/voice.js" defer></script>
-  <script src="/static/talk.js" defer></script>
-  <script src="/static/orb.js" defer></script>
+  <!-- The page's parts (app.js, views.js, menu.js, ...) are run by load.js, a few fetched at a
+       time and in their order, so a part lost on the way through the tailnet is asked for again. -->
+  <script src="/static/load.js" defer></script>
 </head>
 <body>
   <!-- The menu's icons (menu.js clones them through the template below): inline, so no script

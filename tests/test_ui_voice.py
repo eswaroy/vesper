@@ -597,8 +597,8 @@ def test_the_phones_page_talks_only_to_the_laptop_and_only_while_allowed():
 
     talk = (STATIC / "talk.js").read_text(encoding="utf-8")
     app_js = (STATIC / "app.js").read_text(encoding="utf-8")
-    page = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert '<script src="/static/talk.js" defer></script>' in page
+    loader = (STATIC / "load.js").read_text(encoding="utf-8")  # the page's parts
+    assert '"talk"' in loader[loader.index("const PAGE_PARTS = [") : loader.index("];")]
     assert "else wireTalk();" in app_js  # the phone's page only; the laptop keeps wireVoice
     for call in ('"/api/talk/start"', '"/api/talk/audio"', '"/api/talk/stop"'):
         assert call in talk
