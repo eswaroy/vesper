@@ -25,6 +25,7 @@ const VIEWS = {
   gaps: { title: "Wish list", open: () => showText("/api/gaps", "Wish list") },
   reports: { title: "Reports", open: showReports },
   proofs: { title: "Proofs", open: showProofs },
+  nightshift: { title: "Night shift", open: showNight },
   reminders: { title: "Reminders", open: () => showReminders(false) },
   google: { title: "Google", open: showGoogle },
   phone: { title: "Phone", open: showPhone, laptopOnly: true },
@@ -396,6 +397,7 @@ function showHelp() {
       [":why [id]", "why the last request (or that trace) went the way it did"],
       [":receipt [id]", "what the last request (or that trace) did, what left this computer, what it cost, and the way back"],
       [":proof", "is the record of what vesper did whole and signed, and has a planted decoy tried to leave"],
+      [":night", "the night shift: what it may do while the laptop is idle, and what it ran"],
       [":good / :bad", "rate the last answer or action"],
       [":gaps", "what you asked for that vesper cannot do yet"],
       [":models", "which models vesper can use"],
@@ -466,6 +468,44 @@ async function receipt(trace) {
     add(body, el("p", "note", "A signed copy, without your words, that anyone can check:"),
       add(el("p", "command-line"), el("code", "command", reply.body.export), copyButton(reply.body.export)));
   }
+}
+
+// ------------------------------------------------------------------ the night shift (S10)
+// Safe work while the laptop is plugged in and idle: what it may do, the conditions now, and
+// what ran, each run opening its receipt. Switching it on or off stays a typed command.
+async function showNight() {
+  const body = drawer("Night shift");
+  const reply = await get("/api/nightshift");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const n = reply.body;
+  body.replaceChildren();
+  if (!n.enabled) {
+    add(body, el("p", "headline", "Off."), el("p", "sub",
+      "Switched on, it runs the checks below while the laptop is plugged in and idle, and stops the moment you touch it."));
+  } else {
+    const now = n.now.why_not === null ? "It could run now."
+      : n.now.why_not === "in use" ? "Waiting: the computer is in use."
+      : n.now.why_not === "on battery" ? "Waiting: on battery." : "Done for tonight: its budget is spent.";
+    add(body, el("p", "headline", now), el("p", "sub",
+      `After ${n.idle_minutes} idle minutes on AC power, up to ${n.budget_minutes} minutes a night (${n.spent_minutes} spent tonight).`));
+  }
+  const tasks = el("table", "rows");
+  add(tasks, add(el("tr"), ...["task", "what it does", "last time"].map((h) => el("th", null, h))));
+  for (const t of n.tasks) tasks.append(add(el("tr"), el("td", null, t.name), el("td", null, t.says), el("td", null, t.last || "-")));
+  add(body, el("h3", null, "What it may do"), tasks,
+    el("p", "note", "Each reads, or writes only vesper's own stores. Nothing it does sends anything or needs a question."));
+  if (n.runs.length) {
+    const runs = el("table", "rows");
+    add(runs, add(el("tr"), ...["when", "task", "how it ended", ""].map((h) => el("th", null, h))));
+    for (const r of n.runs.slice().reverse()) {
+      const open = button("receipt", "secondary", () => receipt(r.trace));
+      runs.append(add(el("tr"), el("td", null, r.at), el("td", null, r.task),
+        el("td", r.found ? "warn" : null, r.found ? "found something" : r.outcome), add(el("td"), open)));
+    }
+    add(body, el("h3", null, "What ran this week"), runs);
+  }
+  add(body, el("p", "note", "Switching it and its budget stay at a terminal:"));
+  for (const command of n.commands) add(body, add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
 }
 
 // ------------------------------------------------------------------ Proofs (S1 and S2)
@@ -545,6 +585,8 @@ function colonCommand(line) {
     case "triggers": return VIEWS.triggers.open();
     case "proof":
     case "proofs": return VIEWS.proofs.open();
+    case "night":
+    case "nightshift": return VIEWS.nightshift.open();
     case "reminders": return showReminders(arg.toLowerCase() === "all");
     case "google":
     case "drafts": return VIEWS.google.open();
