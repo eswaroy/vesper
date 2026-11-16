@@ -91,15 +91,23 @@ async function call(path, body) {
   }
 }
 
+// What the owner's `tailscale serve` answers for a request lost on its way to vesper (measured
+// 2026-11-15: the lost ones never reached it). A read is asked for once more; a post never is,
+// since a post may start work.
+const DROPPED = new Set([502, 503, 504]);
+
 async function get(path) {
-  try {
-    const reply = await fetch(path, { headers: { "X-Vesper-Token": state.token } });
-    const data = await reply.json().catch(() => ({}));
-    if (reply.status === 401) lock(data.error);
-    if (reply.status === 423) lockedUntilUnlocked(data.error);
-    return { ok: reply.ok, status: reply.status, body: data };
-  } catch (error) {
-    return { ok: false, status: 0, body: { error: String(error) } };
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const reply = await fetch(path, { headers: { "X-Vesper-Token": state.token } });
+      if (DROPPED.has(reply.status) && attempt < 2) continue;
+      const data = await reply.json().catch(() => ({}));
+      if (reply.status === 401) lock(data.error);
+      if (reply.status === 423) lockedUntilUnlocked(data.error);
+      return { ok: reply.ok, status: reply.status, body: data };
+    } catch (error) {
+      return { ok: false, status: 0, body: { error: String(error) } };
+    }
   }
 }
 
@@ -1224,4 +1232,4 @@ function stickyNotice(title, body) {
   $("toasts").append(note);
 }
 
-document.addEventListener("DOMContentLoaded", start);
+// start() is called by load.js once every part of the page has run.

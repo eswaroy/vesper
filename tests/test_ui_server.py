@@ -13,6 +13,7 @@ import http.client
 import io
 import json
 import queue
+import re
 import shutil
 import socket
 import sys
@@ -356,8 +357,8 @@ def test_the_page_loads_nothing_from_anywhere_else_and_never_the_browsers_speech
 def test_the_sky_is_only_drawing_and_is_drawn_before_the_page_runs():
     """spiral.js reads nothing and sends nothing; it keeps still for reduced motion and draws
     at most 30 frames a second (measured: the handover, 4.3)."""
-    page = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert page.index('src="/static/spiral.js"') < page.index('src="/static/app.js"')
+    loader = (STATIC / "load.js").read_text(encoding="utf-8")  # the page's parts, in order
+    assert loader.index('"spiral"') < loader.index('"app"')
     sky = (STATIC / "spiral.js").read_text(encoding="utf-8")
     for sends in ("fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "EventSource",
                   "localStorage", "sessionStorage", "getUserMedia"):  # fmt: skip
@@ -790,9 +791,9 @@ def test_the_microphone_button_is_the_orb_and_grows_while_talking():
     button = _between(page, 'id="mic"', "</button>")
     assert 'aria-label="Voice"' in button and button.endswith("hidden>")
     assert '<div class="orb-big" id="orb-big" hidden aria-hidden="true"></div>' in page
-    scripts = [line.strip() for line in page.splitlines() if "<script src=" in line]
-    assert scripts[-2:] == ['<script src="/static/talk.js" defer></script>',
-                            '<script src="/static/orb.js" defer></script>']  # fmt: skip
+    loader = (STATIC / "load.js").read_text(encoding="utf-8")  # the page's parts, in order
+    parts = re.findall(r'"(\w+)"', _between(loader, "const PAGE_PARTS = [", "];"))
+    assert parts[-2:] == ["talk", "orb"]
     app = (STATIC / "app.js").read_text(encoding="utf-8")
     assert "if (window.vesperOrb) window.vesperOrb.seen(event);" in _between(
         app, "function dispatch(event)", "\n}")  # fmt: skip

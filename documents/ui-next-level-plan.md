@@ -446,6 +446,30 @@ One content surface, full-screen evidence and a clear return to the selected ans
 - Notifications remain content-free. Fetch names, sources and approval details only
   after authenticated app entry, never from lock-screen payloads.
 
+**The page arrives whole through the tailnet (2026-11-15, found by the owner).** After
+pairing, the phone said "Not connected" and never connected. Measured from this laptop
+through the tailnet address: the page asked for its 16 scripts at once (over HTTP/2 to
+`tailscale serve`), and Tailscale's hop to 127.0.0.1 answered an empty 502 for 2 to 5 of
+them per load, a different few each time. Asking for 8 or fewer at once never failed;
+12 at once lost 4 of 72 and 16 lost 14 of 96. A stand-in server counted exactly the
+requests that succeeded and saw no errors, so the lost ones never reached vesper. Sent
+straight to 127.0.0.1, vesper answered every burst. Tailscale's own log stream recorded
+nothing, so why its hop drops them is not known. The page had grown from 9 scripts to 16
+that day. When the lost script was one `begin()` calls into (`menu.js`), `begin()` stopped
+before `listen()`, and the bar kept its first words. Now `index.html` asks for
+`static/load.js` alone. That loader fetches the parts at most 4 at a time ahead (preload,
+nothing run) and runs each as its own script, in the order the tags ran them (`app.js`
+before the parts that add to its `HANDLERS` as they load). A part that does not arrive is
+asked for again under a fresh address, up to 4 times ahead and 4 when run. The page starts
+only after the last part has run, and a part that never arrives is said in the connection
+line ("Part of the page (menu.js) did not load: reload the page."). A read that comes back
+502, 503 or 504 is asked for once more; a post never is. Checked in headless Chrome:
+through the real tailnet path, 4 of 4 loads started with no part lost and no retry needed,
+and pairing then connected ("Laptop reachable, full session") in 0.1 s. On 127.0.0.1 the
+page connected in about 0.4 s, each script fetched once. Against a stand-in that drops
+`menu.js` once, it was asked again and ran in its place. Against one that always drops
+it, the page said so after 8 asks and started nothing.
+
 ## 12. Accessibility and language
 
 Target **WCAG 2.2 AA**, then verify the implementation; this plan is not conformance.
