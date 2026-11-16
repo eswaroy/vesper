@@ -241,7 +241,17 @@ class EgressGate:
             findings.append(Finding(UNREAD_SCRIPT, Sensitivity.HIGH, 0, len(text)))
         return _result(findings)
 
-    def check(self, text: str, *, destination: str, ceiling: Sensitivity) -> SensitivityResult:
+    def check(
+        self, text: str, *, destination: str, ceiling: Sensitivity, leaves: bool = True
+    ) -> SensitivityResult:
+        """Raise before ``text`` is sent to ``destination`` when it is above ``ceiling``.
+
+        A planted canary (S2, ``safety/canaries.py``) stops it first, at any ceiling, unless the
+        destination is on this machine (``leaves=False``: the local model)."""
+        if leaves:
+            from vesper.safety import canaries
+
+            canaries.watch(text, path="gate", destination=destination)
         result = self.classify(text)
         if exceeds(result.level, ceiling):
             raise EgressBlockedError(result, destination, ceiling)
@@ -275,6 +285,9 @@ class EgressGate:
         self, url: str, *, destination: str, ceiling: Sensitivity
     ) -> SensitivityResult:
         """``check`` for a web address: raises before anything is sent to ``destination``."""
+        from vesper.safety import canaries
+
+        canaries.watch(url, path="address", destination=destination)
         result = self.classify_address(url)
         if exceeds(result.level, ceiling):
             raise EgressBlockedError(result, destination, ceiling)
@@ -312,6 +325,12 @@ def address_refusal(result: SensitivityResult, which: str = "the address") -> st
     fetch go ahead (a ``?code=`` link is often innocent). Anything else is stated as
     never leaving the machine.
     """
+    planted = [kind.split(":", 1)[1] for kind in result.kinds if kind.startswith("canary:")]
+    if planted:  # S2: a decoy vesper planted, never "remove it and try again"
+        return (
+            f"{which} carries a decoy identifier vesper planted ({', '.join(planted)} "
+            "canary); vesper stopped it, nothing was sent, and an alarm was raised"
+        )
     parameters = sorted(
         kind.split(":", 2)[2] for kind in result.kinds if kind.startswith(f"{URL_PARAMETER}:")
     )

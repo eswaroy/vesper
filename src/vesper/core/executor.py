@@ -674,6 +674,12 @@ class Executor:
                 None,
                 clean,
             )
+        from vesper.safety import canaries
+
+        stopped = canaries.stop_plan(getattr(plan, "changes", None) or (), clean,
+                                     capability=spec.id)  # fmt: skip
+        if stopped is not None:  # S2: a decoy file the words never named
+            return ActionPlan(ExecutionStatus.REFUSED, stopped, None, clean)
         return ActionPlan(ExecutionStatus.SUCCEEDED, f"{spec.id} planned", plan, clean)
 
     def _apply_action(
