@@ -203,7 +203,8 @@ def settle(conn: Any, chain: Chain, after: int) -> None:
         return
     last: dict[tuple[str, str], str] = {}
     for table, ref, op in queued:
-        last[(str(table), str(ref))] = str(op)
+        if str(table) in chain.tables:  # only the chain's own fixed tables are ever read
+            last[(str(table), str(ref))] = str(op)
     deleted = [pair for pair, op in last.items() if op == "d"]
     _tombstone(conn, deleted)
     for (table, ref), op in last.items():
