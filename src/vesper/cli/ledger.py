@@ -158,9 +158,13 @@ def _sign_heads_now() -> None:
 
 def _check_receipt(args: argparse.Namespace) -> int:
     tolerant_stdout()
-    from vesper.safety import receipts
+    from vesper.safety import ledger, receipts
 
-    argv = [str(args.receipt)] + (["--fingerprint", args.fingerprint] if args.fingerprint else [])
+    # On this machine its own key is the one a receipt of vesper's must carry, said or not.
+    expected = args.fingerprint
+    if expected is None and (own := ledger.public_key()) is not None:
+        expected = ledger.fingerprint(own)
+    argv = [str(args.receipt)] + (["--fingerprint", expected] if expected else [])
     code = receipts.main(argv)
     if code != 0:
         return code

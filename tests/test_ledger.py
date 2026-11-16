@@ -464,3 +464,33 @@ def test_forget_keeps_a_snapshot_s_chain_whole_too(traces, tmp_path):
     snap = encryption.snapshot(path, backups, "before")
     retention.forget(path, ids[0], backups, tmp_path / "runs", [], trash=lambda p: None)
     assert verify_traces(snap).ok and verify_traces(snap).tombstones == 1
+
+
+def test_on_this_machine_a_receipt_signed_by_another_key_is_refused(home, capsys):
+    """check-receipt compares with this machine's own key when one exists, without being told."""
+    from vesper.cli.main import main
+
+    folder, trace_id = home
+    assert main(["ledger", "key", "new"]) == 0
+    target = folder / "receipt.json"
+    assert main(["trace", trace_id[:8], "--receipt", "--export", str(target)]) == 0
+    assert main(["ledger", "key", "new", "--replace"]) == 0  # this machine's key is another now
+    capsys.readouterr()
+    assert main(["ledger", "check-receipt", str(target)]) != 0
+    assert "different key" in capsys.readouterr().out
+
+
+def test_a_queued_name_outside_the_chain_is_never_read(traces):
+    """settle reads only the chain's own tables, whatever the queue says."""
+    from vesper.memory import sqlite as db
+
+    path, _, _ = traces
+    conn = db.connect(path)
+    conn.isolation_level = None
+    with db.transaction(conn):
+        mark = ledger.marker(conn)
+        conn.execute("INSERT INTO ledger_dirty (tbl, ref, op) VALUES ('sqlite_master', '1', 'w')")
+        before = ledger._last(conn)[0]
+        ledger.settle(conn, ledger.TRACES, mark)
+        assert ledger._last(conn)[0] == before
+    conn.close()
