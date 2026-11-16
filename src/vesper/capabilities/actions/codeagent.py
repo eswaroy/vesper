@@ -193,6 +193,10 @@ def plan_delegate(
         raise PlanError(f"its tracked files are {size // 1_048_576} MB, over the {MAX_REPO_MB} MB "
                         "a copy may take")  # fmt: skip
     found = reposcan.scan(top, tracked)
+    if any(f.kind == "canary" for f in found.findings):  # S2: never copied out with a canary
+        from vesper.safety import canaries
+
+        raise PlanError(canaries.stop_repository("code.delegate"))
     plan = DelegatePlan(top, base, task, len([s for s in status.splitlines() if s.strip()]),
                         [f.describe() for f in found.findings])  # fmt: skip
     plan.changes = [_change(plan)]

@@ -19,6 +19,17 @@ documents are written by rule from its evidence and verified (paths, commands, n
 the agent's copy and never sent; `learn.add_library`; `vesper knowledge questions` is the owner's
 held-out slice: **never read `data/eval/real-questions/`, never label it, never tune to it.** Every
 phase's code is built; the definition of done is the owner's (handover, "P12 evidence").
+**Signature capabilities (2026-11-16, `documents/signature-capabilities-plan.md`; running handover
+`documents/signature-capabilities-implementation.md`, read it first):** the owner answered Z1 yes, Z2 yes,
+Z3 yes after the leak test, Z4 no (S12 is not built), Z5 Downloads and Documents. **S2 canaries
+(`sig-s2-canaries`, `safety/canaries.py`, `vesper canaries`):** made-up values of every detector kind,
+planted only by the owner's command, matched exactly (not by the classifier) at every way out: the gate's
+`check`/`check_address` (`leaves=False` for the local model), `web.py`'s bodies (base64 and MIME
+unwrapped), `post_nothing`, MCP arguments and results, the coding agent's repository copy, and a decoy
+file in a plan nobody named (`Executor.plan_action`). A sighting is `CanarySighted` (an
+`EgressBlockedError`), a content-free line in `data/canaries/sightings.jsonl`, then once one
+`maintenance.canary_sighting` row and an alarm that quiet hours never hold. Never put a canary value in a
+test file: generate it.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

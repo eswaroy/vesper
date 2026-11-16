@@ -17,6 +17,7 @@ from vesper.cli import browser as browser_cli
 from vesper.cli import build as build_cli
 from vesper.cli import cache as cache_cli
 from vesper.cli import calendar as calendar_cli
+from vesper.cli import canaries as canaries_cli
 from vesper.cli import capabilities as capabilities_cli
 from vesper.cli import commitments as commitments_cli
 from vesper.cli import compare as compare_cli
@@ -100,6 +101,7 @@ def build_parser() -> argparse.ArgumentParser:
     calendar_cli.register(subparsers)
     capabilities_cli.register(subparsers)
     compare_cli.register(subparsers)
+    canaries_cli.register(subparsers)  # decoy identifiers watched for on every way out (S2)
     connectors_cli.register(subparsers)  # what each connected account lets vesper do (W02)
     contacts_cli.register(subparsers)
     conversations_cli.register(subparsers)

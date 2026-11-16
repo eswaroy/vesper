@@ -85,6 +85,13 @@ def _check(arguments: dict[str, Any], server: str) -> None:
                 walk(item)
 
     walk(arguments)
+    from vesper.safety import canaries
+
+    try:  # S2: a planted canary in what the server would be given
+        canaries.watch("\n".join(strings), path="mcp.call",
+                       destination=f"the {server} MCP server")  # fmt: skip
+    except canaries.CanarySighted as error:
+        raise PlanError(str(error)) from None
     found = gate.classify("\n".join(strings))
     if exceeds(found.level, Sensitivity.NORMAL):
         kinds = ", ".join(sorted(set(found.kinds))) or "private details"
