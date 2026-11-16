@@ -39,7 +39,9 @@ those tables any other way**, or `vesper ledger verify` reports it as tampering.
 tombstone entries (salt and id destroyed) and append a `forget` entry. Rows from before are sealed once
 (trace store migration 11; the journal's `user_version` 1). The head is signed with the owner's Ed25519
 key (`ledger_signing_key`, made only by `vesper ledger key new`); `vesper trace ID --receipt --export
-FILE` signs a receipt that `python -m vesper.safety.receipts FILE` checks with nothing but the file.
+FILE` signs a receipt that `python -m vesper.safety.receipts FILE` checks with nothing but the file. **On the page (owner's rule:
+every signature item is on `vesper ui` too):** the Proofs view (`api/views.proofs`, `:proof`) reads both;
+every change is a command to copy, never a button.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words

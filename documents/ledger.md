@@ -109,3 +109,9 @@ All numbers are **measured**, 2026-11-16, on AC power, synthetic data in a scrat
 
 **Not done on the owner's machine:** the first open of the real store seals it (once, a few
 seconds), and `vesper ledger key new` is the owner's command. Neither was run by this session.
+
+## On the page
+
+The **Proofs** view (`vesper ui`, menu > Insight, or `:proof`) runs the same check as
+`vesper ledger verify` when it is opened and shows the key's fingerprint. The receipt drawer
+offers the command that exports a signed copy. Making the key and exporting stay typed commands.
