@@ -9,6 +9,8 @@ Rules for changing this file (trace-instrumentation skill):
 """
 
 from vesper.memory.sqlite import Connection, transaction
+from vesper.safety.ledger import TRACES as _LEDGER_CHAIN
+from vesper.safety.ledger import schema as _ledger_schema
 
 EMBEDDING_DIM = 384  # bge-small-en-v1.5 (plan section 18)
 
@@ -268,6 +270,11 @@ _MIGRATION_10: tuple[str, ...] = (
     append_only_trigger_sql(_names(TRACE_COLUMNS)),
 )
 
+# S1 (2026-11-16): the tamper-evident ledger (safety/ledger.py): its tables, the append-only
+# guard on it, and the triggers that queue each written trace row for vesper's own writer.
+_MIGRATION_11: tuple[str, ...] = tuple(_ledger_schema(_LEDGER_CHAIN))
+LEDGER_VERSION = 11
+
 MIGRATIONS: tuple[tuple[str, ...], ...] = (
     _MIGRATION_1,
     _MIGRATION_2,
@@ -279,6 +286,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     _MIGRATION_8,
     _MIGRATION_9,
     _MIGRATION_10,
+    _MIGRATION_11,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -298,5 +306,11 @@ def migrate(conn: Connection) -> int:
         for statements in MIGRATIONS[current:]:
             for statement in statements:
                 conn.execute(statement)
+        if current < LEDGER_VERSION <= SCHEMA_VERSION:
+            # Once, as the ledger is made: rows from before it are committed as sealed. Never
+            # again: a later unrecorded row is a finding, not something to bless.
+            from vesper.safety import ledger
+
+            ledger.seal(conn, ledger.TRACES)
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     return SCHEMA_VERSION
