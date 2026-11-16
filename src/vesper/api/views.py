@@ -187,6 +187,62 @@ class Views:
             },
         )
 
+    # ------------------------------------------------------------ the night shift (S10)
+    def night(self) -> tuple[int, dict[str, Any]]:
+        """``vesper nightshift``, read-only: the switch, the conditions now, tonight's budget,
+        each task and what ran (each run's trace id opens its receipt). Switching it, and the
+        budget, stay typed commands."""
+        import time as clock
+
+        from vesper.jobs import nightshift
+
+        settings = nightshift.read_settings()
+        moment = nightshift.read_moment()
+        spent = nightshift.spent_tonight()
+        recent = nightshift.runs(since=clock.time() - 7 * 86_400)[-20:]
+        budget = f"vesper nightshift budget {settings['budget_minutes']}"
+        commands = (
+            ["vesper nightshift off", budget] if settings["enabled"] else ["vesper nightshift on"]
+        )
+        last = {}
+        for run in recent:
+            last[run["task"]] = run
+        return (
+            200,
+            {
+                "enabled": settings["enabled"],
+                "budget_minutes": settings["budget_minutes"],
+                "idle_minutes": settings["idle_minutes"],
+                "spent_minutes": round(spent / 60, 1),
+                "now": {
+                    "on_ac": moment.on_ac,
+                    "idle_minutes": None if moment.idle_s is None else round(moment.idle_s / 60),
+                    "why_not": nightshift.why_not(moment, settings, spent),
+                },  # fmt: skip
+                "tasks": [
+                    {
+                        "name": t.name,
+                        "says": t.says,
+                        "effect": t.effect,
+                        "last": (last.get(t.name) or {}).get("outcome"),
+                    }
+                    for t in nightshift.TASKS
+                ],
+                "runs": [
+                    {
+                        "at": clock.strftime("%Y-%m-%d %H:%M", clock.localtime(r["at"])),
+                        "task": r["task"],
+                        "outcome": r["outcome"],
+                        "seconds": r["seconds"],
+                        "found": nightshift._found_something(r.get("result")),
+                        "trace": (r.get("trace") or "")[:8],
+                    }
+                    for r in recent
+                ],  # fmt: skip
+                "commands": commands,
+            },
+        )
+
     # ------------------------------------------------------------ Memory and Library (UI4)
     def memory_space(self, *, phone: bool = False) -> tuple[int, dict[str, Any]]:
         """The Memory page: lines to review, accepted and rejected (api/spaces.py), each with

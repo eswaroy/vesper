@@ -809,7 +809,18 @@ ALARMS = (
     ("GitHub CI runs will not be watched", "start_github_alarm"),
     ("commitment risks will not be said", "start_commitment_alarm"),
     ("canary sightings will not be said", "start_canary_alarm"),
+    ("the night shift will not run", "start_night_shift"),
 )
+
+
+def start_night_shift(writer: Any, *, say: Any = None, page: Any = None,
+                      attention: Any = None) -> Any:  # fmt: skip
+    """S10 (``jobs/nightshift.py``): every front door runs the supervisor; it does nothing
+    until the owner types `vesper nightshift on`, reads that switch every 30 s (no restart), and
+    only one vesper process at a time runs tasks (an OS-released lock)."""
+    from vesper.jobs.nightshift import NightShift
+
+    return NightShift(writer).start()
 
 
 # ------------------------------------------------------------------ canaries (S2)

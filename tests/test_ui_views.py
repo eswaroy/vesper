@@ -814,3 +814,38 @@ def test_the_page_reaches_it_from_the_menu_the_palette_and_a_colon_command():
     assert '"proofs"' in menu_js and ":proof" in menu_js
     assert 'id="i-shield"' in index
     assert "showProofs" in views_js and "/api/proofs" in views_js
+
+
+# ------------------------------------------------------------------ the night shift (S10)
+def test_the_night_shift_view_reads_the_switch_the_tasks_and_what_ran(page):
+    from vesper.jobs import nightshift
+
+    app, _, _ = page
+    status, body = app.views.night()
+    assert status == 200 and body["enabled"] is False
+    assert body["commands"] == ["vesper nightshift on"]
+    assert {t["name"] for t in body["tasks"]} == {t.name for t in nightshift.TASKS}
+    nightshift.write_settings(enabled=True)
+    nightshift.log_run("ledger.verify", "done", 2.5, {"ok": True}, "0123456789abcdef" * 2)
+    body = app.views.night()[1]
+    assert body["enabled"] is True and "vesper nightshift off" in body["commands"]
+    assert body["runs"][-1]["trace"] == "01234567" and body["runs"][-1]["outcome"] == "done"
+    assert body["now"]["why_not"] in (None, "on battery", "in use", "tonight's budget is spent")
+
+
+def test_the_night_shift_menu_line_and_that_the_page_never_switches_it(page):
+    from vesper.api import menu, server, views
+    from vesper.jobs import nightshift
+
+    app, _, _ = page
+    assert menu.lines(app)["nightshift"] == {"text": "off", "tone": ""}
+    nightshift.write_settings(enabled=True)
+    nightshift.log_run("ledger.verify", "done", 1.0, {"ok": False}, "abcd" * 8)
+    line = menu.lines(app)["nightshift"]
+    assert "found something" in line["text"] and line["tone"] == "warn"
+    for module in (server, views):
+        assert "write_settings(" not in Path(module.__file__).read_text(encoding="utf-8")
+    static = Path(__file__).parents[1] / "src" / "vesper" / "api" / "static"
+    views_js = (static / "views.js").read_text(encoding="utf-8")
+    assert 'nightshift: { title: "Night shift"' in views_js and "/api/nightshift" in views_js
+    assert '"nightshift"' in (static / "menu.js").read_text(encoding="utf-8")

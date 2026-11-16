@@ -42,6 +42,13 @@ key (`ledger_signing_key`, made only by `vesper ledger key new`); `vesper trace 
 FILE` signs a receipt that `python -m vesper.safety.receipts FILE` checks with nothing but the file. **On the page (owner's rule:
 every signature item is on `vesper ui` too):** the Proofs view (`api/views.proofs`, `:proof`) reads both;
 every change is a command to copy, never a button.
+**S10 the night shift (`sig-s10-nightshift`, `jobs/nightshift.py`, `vesper nightshift`,
+`documents/nightshift.md`):** off until the owner types `vesper nightshift on`; only `TASKS` (reads or
+writes vesper's own stores, no network, no question; `check` before every start; a capability only via
+`capability_task`: TOOL, AUTO, offline, at most FILESYSTEM_READ, no required parameter), only on AC, after
+10 idle minutes (`GetLastInputInfo`), within 60 minutes a night, one process (the triggers' lock); each
+task a child in a job object, closed on input or unplugging (measured p50 172 ms); one
+`maintenance.night` row per run; the morning briefing says what ran; the page's Night shift view.
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
