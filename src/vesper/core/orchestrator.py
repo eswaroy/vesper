@@ -55,7 +55,7 @@ from vesper.core.router import FOLLOW_UP_REASON, LIBRARY_REASON, RECALL_REASON, 
 from vesper.core.shadow import ShadowRunner
 from vesper.jobs.queue import queueable, runs_as_job
 from vesper.memory.traces import TraceRecord, TraceStore, TraceWriter, request_hash
-from vesper.safety import operations
+from vesper.safety import canaries, operations
 from vesper.safety.confirm import (
     APPROVED,
     NO_TERMINAL,
@@ -1187,6 +1187,7 @@ def _traced(journal: Any, writer: Any, trace_id: str, *, submitted: bool) -> Non
         ledger.release_trace(trace_id)
 
 
+@canaries.recorded  # S2: a canary this request sighted becomes its row and an alarm
 @operations.releasing  # W03: a stop that unwinds the request lets its operation rows go
 def run_request(
     text: str,

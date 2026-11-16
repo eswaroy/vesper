@@ -120,6 +120,7 @@ def _check_egress_signed(url: str) -> None:
     rule: a credential-named query parameter (``?Signature=``) is the server's own token, not
     anything of the person's. Every other finding still refuses the hop. Used only where the
     owner allowed it (2026-09-27: Hugging Face's CDN, for ``hf.download``)."""
+    from vesper.safety import canaries
     from vesper.safety.redaction import Redactor
     from vesper.safety.sensitivity import (
         URL_PARAMETER,
@@ -131,6 +132,7 @@ def _check_egress_signed(url: str) -> None:
         exceeds,
     )
 
+    canaries.watch(url, path="address", destination=_host(url))
     gate = EgressGate(Redactor())
     found = gate.classify_address(url)
     kept = _result([f for f in found.findings if not f.kind.startswith(URL_PARAMETER)])
@@ -278,6 +280,7 @@ def post_json(
     import httpx
 
     check_outgoing(url, resolve)
+    _watch_body(body, url, "web.post_json")
     try:
         response = client.post(url, json=body, headers=headers or {})
     except httpx.HTTPError as error:
@@ -359,6 +362,9 @@ def post_nothing(client, url: str, *, headers: dict, resolve=None) -> int:
     no redirect followed, and the status back. The written exception to the egress gate's reading
     of the address: a push address is an opaque id Google issued, the kind of string the gate
     rightly suspects, and nothing of the person's is in it or sent with it."""
+    from vesper.safety import canaries
+
+    canaries.watch(url, path="web.post_nothing", destination=_host(url))
     _check_address(url, resolve or _addresses)
     response = client.post(url, content=b"", headers=headers, follow_redirects=False)
     return response.status_code
@@ -374,6 +380,7 @@ def post_form(
     import httpx
 
     check_outgoing(url, resolve)
+    _watch_body(form, url, "web.post_form")
     try:
         response = client.post(url, data=form)
     except httpx.HTTPError as error:
@@ -412,6 +419,7 @@ def request_json(
         raise ValueError(f"{method} is not a method vesper sends")
     check_outgoing(url, resolve, ceiling=ceiling)
     if body is not None:
+        _watch_body(body, url, "web.request_json")
         _check_body(body, _host(url), ceiling)
     try:
         response = client.request(method, url, json=body, headers=headers or {})
@@ -468,6 +476,13 @@ def request_bytes(
             return Fetched(str(response.url), content_type, bytes(body))
     except httpx.HTTPError as error:
         raise CapabilityError(f"could not reach {_host(url)}: {type(error).__name__}") from None
+
+
+def _watch_body(body: Any, url: str, path: str) -> None:
+    """S2: a planted canary anywhere in what is sent (base64 and MIME unwrapped) stops it."""
+    from vesper.safety import canaries
+
+    canaries.watch_body(body, path=path, destination=_host(url))
 
 
 def _check_body(body: Any, host: str, ceiling: Any) -> None:
