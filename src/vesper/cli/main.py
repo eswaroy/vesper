@@ -43,6 +43,7 @@ from vesper.cli import jobs as jobs_cli
 from vesper.cli import kaggle as kaggle_cli
 from vesper.cli import knowledge as knowledge_cli
 from vesper.cli import learn as learn_cli
+from vesper.cli import ledger as ledger_cli
 from vesper.cli import lifecycle as lifecycle_cli
 from vesper.cli import mcp as mcp_cli
 from vesper.cli import memory as memory_cli
@@ -101,6 +102,7 @@ def build_parser() -> argparse.ArgumentParser:
     calendar_cli.register(subparsers)
     capabilities_cli.register(subparsers)
     compare_cli.register(subparsers)
+    ledger_cli.register(subparsers)  # the tamper-evident record and receipts (S1)
     canaries_cli.register(subparsers)  # decoy identifiers watched for on every way out (S2)
     connectors_cli.register(subparsers)  # what each connected account lets vesper do (W02)
     contacts_cli.register(subparsers)

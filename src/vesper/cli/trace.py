@@ -16,6 +16,7 @@ read-only and writes no trace: looking is not a use.
 import argparse
 import json
 import time
+from pathlib import Path
 from typing import Any
 
 from vesper.cli.console import tolerant_stdout
@@ -37,6 +38,10 @@ def register(subparsers: Any) -> None:
         help="what one request did, what left the machine, what it cost and the real way back "
         "(the newest request when no id is given)",
     )  # fmt: skip
+    parser.add_argument(
+        "--export", metavar="FILE", type=Path,
+        help="with --receipt: write it, signed, to a new FILE anyone can check (S1)",
+    )  # fmt: skip
     parser.add_argument("--failures", action="store_true", help="requests that failed")
     parser.add_argument("--stats", action="store_true", help="per-capability statistics")
     parser.add_argument("--capability", metavar="ID", help="one capability (implies --stats)")
@@ -56,6 +61,9 @@ def _run(args: argparse.Namespace) -> int:
 
     if args.json and args.no_text and not (args.stats or args.capability):
         print("--json prints the stored columns, your words included; leave out --no-text.")
+        return 2
+    if args.export is not None and not args.receipt:
+        print("--export writes a receipt; add --receipt.")
         return 2
     if args.receipt and (args.json or args.stats or args.capability or args.failures):
         print("--receipt prints one request's receipt; leave out --json, --stats, --capability "
@@ -99,7 +107,8 @@ def _run(args: argparse.Namespace) -> int:
             return 0
         if args.receipt:
             journal = data_dir() / "undo" / "journal.sqlite"
-            return print_receipt(conn, args.trace_id, journal, show_text=show_text)
+            return print_receipt(conn, args.trace_id, journal, show_text=show_text,
+                                 export=args.export)  # fmt: skip
         if args.trace_id is None:
             rows = explorer.recent(conn, since, DEFAULT_RECENT)
             if not rows:
@@ -142,7 +151,8 @@ def print_explanation(conn: Any, prefix: str, journal: Any, *, show_text: bool =
     return 0
 
 
-def print_receipt(conn: Any, prefix: str | None, journal: Any, *, show_text: bool = True) -> int:
+def print_receipt(conn: Any, prefix: str | None, journal: Any, *, show_text: bool = True,
+                  export: Path | None = None) -> int:  # fmt: skip
     """One request's receipt (W02, memory/receipt.py): the newest request when ``prefix`` is
     None. Read-only, like every view here. Exit code."""
     from vesper.memory import explorer, receipt
@@ -164,7 +174,12 @@ def print_receipt(conn: Any, prefix: str | None, journal: Any, *, show_text: boo
             print(f"No trace starts with {prefix}.")
             return 1
     effects = receipt.journal_effects(journal, row["id"]) or []
-    print("\n".join(receipt.render(explorer.tree(conn, row), effects, show_text=show_text)))
+    lines = receipt.render(explorer.tree(conn, row), effects, show_text=show_text)
+    print("\n".join(lines))
+    if export is not None:  # S1: exactly the lines just shown, signed
+        from vesper.cli import ledger
+
+        return ledger.export(conn, row, lines, export)
     return 0
 
 
