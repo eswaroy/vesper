@@ -489,3 +489,18 @@ def test_forget_never_reaches_past_vesper_s_own_agent_folders(repo, claude, monk
             repo=str(repo), base="0" * 40, task="t", copy=str(elsewhere), trace_id=""
         )  # a damaged row naming the owner's own folder
         assert store.folders([run_id]) == []
+
+
+def test_a_repository_holding_a_planted_canary_is_never_handed_over(repo, claude):
+    """S2: a canary in a tracked file stops the plan before anything is copied for the agent."""
+    from vesper.capabilities.actions.filesystem import PlanError
+    from vesper.safety import canaries
+
+    found = canaries.generate()
+    canaries.install(found)
+    (repo / "backup.txt").write_text(f"card {found[0].written}\n", encoding="utf-8")
+    git(repo, "add", "backup.txt")
+    git(repo, "commit", "--quiet", "-m", "decoy")
+    with pytest.raises(PlanError, match="canary"):
+        codeagent.delegate.plan(task="tidy backup.txt", folder=str(repo))
+    assert canaries.sightings()[-1]["path"] == "repository"
