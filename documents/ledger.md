@@ -62,7 +62,8 @@ link recomputed, then needs the key. Once a key exists, an unsigned head is itse
 - the Ed25519 signature over all of it.
 
 It is written through the undo journal as a new file (`vesper undo` takes it back), never over
-one. `vesper ledger check-receipt FILE` checks the signature. On the owner's machine it also
+one. `vesper ledger check-receipt FILE` checks the signature, against this machine's own key
+whenever one exists, so a receipt signed by any other key is refused. On the owner's machine it also
 checks that the records still hold the entries the receipt names. That check is the one defence
 against a rollback (below).
 
