@@ -119,6 +119,21 @@ def never_the_owners_browser_bridge(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_ledger_key(monkeypatch):
+    """S1: the ledger's signing key is read from one in-memory vault per test, empty unless the
+    test makes a key; never the owner's Credential Manager (safety/ledger.py)."""
+    from fakes import InMemoryBackend
+    from vesper.safety import ledger
+    from vesper.safety.secrets import SecretsVault
+
+    vault = SecretsVault(InMemoryBackend())
+    monkeypatch.setattr(ledger, "vault_factory", lambda: vault)
+    ledger.forget_signer()
+    yield
+    ledger.forget_signer()
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_canaries(monkeypatch, tmp_path):
     """S2: the planted canaries, their sightings and their alarm are a scratch folder's and a
     recorder's, never the owner's (safety/canaries.py)."""

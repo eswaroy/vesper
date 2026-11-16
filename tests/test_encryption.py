@@ -79,7 +79,8 @@ def test_encryption_keeps_every_row_and_vector_then_bins_the_plaintext(tmp_path,
     report = encrypt_store(path, vault, tmp_path / "backups", trash=binned.append)
 
     assert db.is_encrypted(path)
-    assert [check.rows for check in report.tables] == [5, 5, 5]  # traces, embeddings, vectors
+    # traces, embeddings, vectors, then S1's ledger: one entry a row, and its head
+    assert [check.rows for check in report.tables] == [5, 5, 5, 5, 1]
     assert binned == [str(tmp_path / "traces.sqlite.plaintext")]
     assert not db.is_encrypted(report.snapshot)  # the pre-migration snapshot, as it was
     key = vault.require([db.KEY_NAME])[db.KEY_NAME]
@@ -90,6 +91,12 @@ def test_encryption_keeps_every_row_and_vector_then_bins_the_plaintext(tmp_path,
     with TraceWriter(path, key=key) as writer:  # and it keeps working as a store
         writer.submit(TraceRecord(entry_point="cli", raw_text="after encryption"))
         writer.flush()
+    with TraceStore(path, key=key) as store:  # S1: the ledger came across whole and goes on
+        from vesper.safety import ledger
+
+        report = ledger.verify(store._conn(), ledger.TRACES)
+        assert report.ok, report.problems
+        assert report.live == 6
 
 
 def test_a_copy_that_differs_is_never_swapped_in(tmp_path, vault, monkeypatch):

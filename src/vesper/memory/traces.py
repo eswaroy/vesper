@@ -457,15 +457,17 @@ class TraceWriter:
             except Exception:
                 self._count("failed")
                 logger.exception("trace %s could not be serialized", record.id)
+        from vesper.safety import ledger
+
         try:
-            with transaction(conn):
+            with transaction(conn), ledger.recorded(conn, ledger.TRACES):
                 conn.executemany(_INSERT_SQL, rows)
             written = rows
         except DbError:
             written = []  # retry one by one so a single bad row costs only itself
             for row in rows:
                 try:
-                    with transaction(conn):
+                    with transaction(conn), ledger.recorded(conn, ledger.TRACES):
                         conn.execute(_INSERT_SQL, row)
                     written.append(row)
                 except DbError as exc:
@@ -545,7 +547,9 @@ class TraceWriter:
             params.append(self._redactor.redact(encoded))
         if not assignments:
             return
-        with transaction(conn):
+        from vesper.safety import ledger
+
+        with transaction(conn), ledger.recorded(conn, ledger.TRACES):
             cursor = conn.execute(
                 f"UPDATE traces SET {', '.join(assignments)} WHERE id = ?",  # noqa: S608 - fixed fragments
                 (*params, trace_id),
@@ -987,9 +991,11 @@ class TraceStore:
         Vectors and embedding metadata go with it (database trigger). Later derived
         stores (cache entries, training rows) must be added here when they exist.
         """
+        from vesper.safety import ledger
+
         conn = self._conn()
         # The statement must start with DELETE: sqlite3 reports rowcount -1 for WITH ...
-        with transaction(conn):
+        with transaction(conn), ledger.recorded(conn, ledger.TRACES):
             cursor = conn.execute(
                 "DELETE FROM traces WHERE id IN ("
                 " WITH RECURSIVE tree(id) AS ("
