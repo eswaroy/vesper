@@ -21,14 +21,16 @@ def _between(text: str, start: str, end: str) -> str:
     return text[begin : text.index(end, begin + len(start))]
 
 
+def _runs_in_order(*names: str) -> bool:
+    """The page's parts run in load.js's order (index.html asks for load.js alone)."""
+    parts = _between(_static("load.js"), "const PAGE_PARTS = [", "];")
+    places = [parts.index(f'"{name}"') for name in names]
+    return places == sorted(places)
+
+
 # ------------------------------------------------------------------ answers worth reading
 def test_the_formatter_loads_before_the_page_and_builds_elements_never_html():
-    page = _static("index.html")
-    assert (
-        page.index("/static/queue.js")
-        < page.index("/static/rich.js")
-        < page.index("/static/app.js")
-    )
+    assert _runs_in_order("queue", "rich", "app")
     rich = _static("rich.js")
     for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "DOMParser", "document.write"):
         assert banned not in rich, banned
@@ -260,12 +262,7 @@ def test_an_answer_from_your_files_reads_its_excerpt_back_by_the_id_it_recorded(
 
 
 def test_the_three_levels_load_after_the_views_and_show_only_where_evidence_is():
-    page = _static("index.html")
-    assert (
-        page.index("/static/views.js")
-        < page.index("/static/evidence.js")
-        < page.index("/static/menu.js")
-    )
+    assert _runs_in_order("views", "evidence", "menu")
     levels = _static("evidence.js")
     for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "eval("):
         assert banned not in levels, banned
@@ -384,12 +381,7 @@ def test_history_is_read_only_and_offers_only_the_box():
     assert '$("words").value = words;' in reuse and "submit" not in reuse
     assert "item.private ? null : button(" in script  # private words are never put back
     assert 'history: { title: "History", open: () => showHistory() }' in _static("views.js")
-    page = _static("index.html")
-    assert (
-        page.index("/static/views.js")
-        < page.index("/static/history.js")
-        < page.index("/static/menu.js")
-    )
+    assert _runs_in_order("views", "history", "menu")
 
 
 def test_today_shows_every_capture_state_the_inbox_counts():

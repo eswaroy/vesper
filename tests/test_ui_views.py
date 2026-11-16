@@ -437,8 +437,8 @@ def test_the_bar_has_one_menu_button_and_no_row_of_views():
                       'aria-label="Menu"', 'id="menu-button"'):  # fmt: skip
         assert attribute in button
     assert 'id="tools"' not in page_html and "wireTools" not in _static("app.js")
-    assert '<script src="/static/menu.js" defer></script>' in page_html
-    assert page_html.index("/static/views.js") < page_html.index("/static/menu.js")
+    parts = _between(_static("load.js"), "const PAGE_PARTS = [", "];")  # the page's parts
+    assert parts.index('"views"') < parts.index('"menu"')
 
 
 def test_the_menu_lists_every_view_in_views_js_with_an_icon():
