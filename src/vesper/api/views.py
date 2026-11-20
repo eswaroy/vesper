@@ -213,6 +213,14 @@ class Views:
                 "commands": ["vesper adversary", "vesper adversary run",
                              "vesper eval --attacks --variants"]}  # fmt: skip
 
+    # ------------------------------------------------------------ anticipation (S11)
+    def anticipation(self) -> tuple[int, dict[str, Any]]:
+        """Whether reads run ahead, the model (how many requests it learned from, which reads it
+        predicts), and the runs: hits and wasted compute. Switching it stays typed."""
+        from vesper.core import anticipate
+
+        return 200, anticipate.overview()
+
     # ------------------------------------------------------------ the guard (S5)
     def guard(self) -> tuple[int, dict[str, Any]]:
         """Each guarded server's policy, the guarded calls of the last 7 days (server, tool,

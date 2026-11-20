@@ -30,6 +30,7 @@ const VIEWS = {
   exposure: { title: "Exposure", open: showExposure },
   truth: { title: "Answers that changed", open: showTruth },
   guard: { title: "Guard", open: showGuard },
+  anticipation: { title: "Ready before you ask", open: showAnticipation },
   reminders: { title: "Reminders", open: () => showReminders(false) },
   google: { title: "Google", open: showGoogle },
   phone: { title: "Phone", open: showPhone, laptopOnly: true },
@@ -406,6 +407,7 @@ function showHelp() {
       [":exposure", "where your card numbers, IDs, keys and passwords sit, and which places are risky"],
       [":truth", "earlier answers whose cited passages have changed since"],
       [":guard", "other agents' MCP tools through vesper's gate, record and undo"],
+      [":ahead", "reads vesper runs before you ask, and how often they were used"],
       [":good / :bad", "rate the last answer or action"],
       [":gaps", "what you asked for that vesper cannot do yet"],
       [":models", "which models vesper can use"],
@@ -476,6 +478,23 @@ async function receipt(trace) {
     add(body, el("p", "note", "A signed copy, without your words, that anyone can check:"),
       add(el("p", "command-line"), el("code", "command", reply.body.export), copyButton(reply.body.export)));
   }
+}
+
+// ------------------------------------------------------------------ anticipation (S11)
+// Reads vesper runs before you ask, predicted from your own habits by a linear model. Only pure
+// local reads, never on battery; the switch and the training stay typed commands.
+async function showAnticipation() {
+  const body = drawer("Ready before you ask");
+  const reply = await get("/api/anticipation");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const { on, model, report, commands } = reply.body;
+  body.replaceChildren();
+  add(body, el("p", "headline", on ? "On: when vesper is sure enough of your next request, and it is a pure local read, it runs it first." : "Off."),
+    el("p", "sub", "A small linear model of your own habits (time of day, what you just asked) picks the read. Only reads that change nothing and send nothing run ahead, never on battery; a result waits five minutes for your next request and is thrown away if unused."));
+  if (model) add(body, el("p", "note", `Learned from ${model.examples} requests; it may run ahead: ${model.capabilities.join(", ") || "nothing yet"}.`));
+  else add(body, el("p", "note", "Not trained yet."));
+  if (report.runs) add(body, el("p", "note", `${report.runs} run${report.runs === 1 ? "" : "s"} ahead: ${report.hits} used, ${report.wasted} wasted (${Math.round(report.wasted_ms)} ms of work).`));
+  for (const command of commands) add(body, add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
 }
 
 // ------------------------------------------------------------------ the guard (S5)
@@ -776,6 +795,7 @@ function colonCommand(line) {
     case "exposure": return VIEWS.exposure.open();
     case "truth": return VIEWS.truth.open();
     case "guard": return VIEWS.guard.open();
+    case "ahead": return VIEWS.anticipation.open();
     case "reminders": return showReminders(arg.toLowerCase() === "all");
     case "google":
     case "drafts": return VIEWS.google.open();
