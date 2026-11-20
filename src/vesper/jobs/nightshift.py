@@ -102,6 +102,8 @@ TASKS: tuple[NightTask, ...] = (
               "reads", DAY, "vesper.jobs.nighttasks:canary_selftest"),
     NightTask("corpus.reindex", "brought the index of your added folders up to date (no Drive)",
               "own_store", DAY, "vesper.jobs.nighttasks:corpus_reindex"),
+    NightTask("knowledge.selftest", "tested how well your library answers, chapter by chapter",
+              "own_store", DAY, "vesper.jobs.nighttasks:library_selftest"),
     NightTask("eval.golden", "scored the golden set (routing only; nothing recorded)",
               "own_store", 7 * DAY, "vesper.jobs.nighttasks:golden"),
 )  # fmt: skip

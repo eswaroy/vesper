@@ -12,8 +12,8 @@ memory of whoever builds it: read the checkpoint first, update it after every it
   stacked or not, and says which to merge first.
 - **Open PRs to `main`:** #117 (S2 and S1), #118 (`sig-ui-proofs`, S1 and S2 on the page).
 - **Built, PRs to open:** `sig-s10-nightshift` (S10), `sig-s4-autonomy` (S4), `sig-s6-exposure`
-  (S6), each stacked on the one before and based on `main`.
-- **Next step:** S9, the library's self-knowledge, on `sig-s9-selftest`.
+  (S6), `sig-s9-selftest` (S9), each stacked on the one before and based on `main`.
+- **Next step:** S8, truth maintenance, on `sig-s8-truth`.
 - **The owner's rule (2026-11-16): every item is also on the page (`vesper ui`).** A view reads
   state; anything that changes state or loosens safety is shown as the command to copy, never a
   button. Each item's PR includes its page part, checked in headless Chrome.
@@ -44,7 +44,7 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 | 1 | S10 night shift | `sig-s10-nightshift` | built, PR open |
 | 2 | S4 earned autonomy | `sig-s4-autonomy` | built |
 | 2 | S6 exposure map | `sig-s6-exposure` | built |
-| 2 | S9 library self-knowledge | `sig-s9-selftest` | next |
+| 2 | S9 library self-knowledge | `sig-s9-selftest` | built |
 | 3 | S8 truth maintenance | `sig-s8-truth` | |
 | 3 | S3 night adversary | `sig-s3-adversary` | |
 | 3 | S7 sealed envelopes | `sig-s7-envelopes` | |
@@ -239,3 +239,25 @@ view.
 - **Forget:** a scan is not a request's derived data. The report holds paths (the owner's own)
   and counts, in the private reports folder; the trace row holds counts only.
 - **Not checked live:** a scan of the owner's folders (their command).
+
+### S9, the library's measured self-knowledge (built 2026-11-20, `sig-s9-selftest`)
+
+Record: [library-selftest.md](library-selftest.md). `memory/knowledge/selftest.py`,
+`vesper knowledge selftest [run]`, the night task `knowledge.selftest`, the Library space.
+
+- **Built:**
+  - questions by rule from the stored text (definitions, numbered results, blanks), at most 20 a
+    chapter, chosen the same way every time;
+  - each run through `Library.find` and `knowledge_answer.shown_passages` (now the answer's own
+    function) and passed only when the shown passages hold the sentence;
+  - per-chapter text health (broken words, formulas that did not parse);
+  - flags, scores in the library's store, removed by trigger with their passage or source;
+  - a caveat on answers from a flagged chapter;
+  - the night task, the typed command with a content-free row, and the page section.
+- **Gate:**
+  - hand check: **met**, 30 of 30 agreements;
+  - damaged chapter flagged: **met** (29% broken; the clean two not; a broken index scores 0).
+- **Found while building:** the score alone cannot see a bad parse, since questions made from
+  damaged text find it. Text health was added for that, with its bar set from clean committed
+  documents (at most 5.4% of 654 chapters) rather than from the test.
+- **Not checked live:** the owner's library.
