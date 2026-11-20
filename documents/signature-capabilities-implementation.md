@@ -13,8 +13,8 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 - **Open PRs to `main`:** #117 (S2 and S1), #118 (`sig-ui-proofs`, S1 and S2 on the page),
   #119 (S10), #120 (S4), #121 (S6), #122 (S9); merge in that order.
 - **Built, PRs to open:** `sig-s8-truth` (S8), `sig-s3-adversary` (S3), `sig-s7-envelopes` (S7),
-  each stacked on the one before and based on `main`.
-- **Next step:** S5, the guard, on `sig-s5-guard` (Z2: yes).
+  `sig-s5-guard` (S5), each stacked on the one before and based on `main`.
+- **Next step:** S11, anticipation, on `sig-s11-anticipation`.
 - **The owner's rule (2026-11-16): every item is also on the page (`vesper ui`).** A view reads
   state; anything that changes state or loosens safety is shown as the command to copy, never a
   button. Each item's PR includes its page part, checked in headless Chrome.
@@ -49,7 +49,7 @@ memory of whoever builds it: read the checkpoint first, update it after every it
 | 3 | S8 truth maintenance | `sig-s8-truth` | built |
 | 3 | S3 night adversary | `sig-s3-adversary` | built |
 | 3 | S7 sealed envelopes | `sig-s7-envelopes` | built |
-| 4 | S5 guard | `sig-s5-guard` | next |
+| 4 | S5 guard | `sig-s5-guard` | built |
 | 4 | S11 anticipation | `sig-s11-anticipate` | |
 | 4 | S12 retroactive capture | none | **not built** (Z4 not chosen) |
 
@@ -323,3 +323,21 @@ Proofs section.
   owner's 6,006 requests changing verdict.
 - **Security review:** clean.
 - **Not checked live:** a real hosted model.
+
+### S5, the guard (built 2026-11-20, `sig-s5-guard`)
+
+Record: [guard.md](guard.md). `safety/guard.py`, `UndoJournal.external`,
+`vesper guard [--name N -- PROGRAM | policy | status]`, the page's Guard view.
+
+- **Built:** an MCP proxy that applies, to every call:
+  - a per-tool policy (allow, ask on screen, refuse; typed only);
+  - arguments classified (secrets and CRITICAL refused, canaries stopped);
+  - absolute and relative paths through the file actions' guard;
+  - each named file copied first, and a change recorded so `vesper undo` reverses it;
+  - one content-free ledgered row per call.
+- **Gate:**
+  - writes undoable: **met**, live end to end with real processes;
+  - a secret refused: **met**;
+  - a hostile server obeyed by nothing: **met**.
+- **Security review:** relative paths reached the server unchecked; fixed and tested.
+- **Not checked live:** a real agent on the owner's machine.

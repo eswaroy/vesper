@@ -29,6 +29,7 @@ const VIEWS = {
   autonomy: { title: "Earned autonomy", open: showAutonomy },
   exposure: { title: "Exposure", open: showExposure },
   truth: { title: "Answers that changed", open: showTruth },
+  guard: { title: "Guard", open: showGuard },
   reminders: { title: "Reminders", open: () => showReminders(false) },
   google: { title: "Google", open: showGoogle },
   phone: { title: "Phone", open: showPhone, laptopOnly: true },
@@ -404,6 +405,7 @@ function showHelp() {
       [":autonomy", "what has earned the right to run without asking, and the evidence"],
       [":exposure", "where your card numbers, IDs, keys and passwords sit, and which places are risky"],
       [":truth", "earlier answers whose cited passages have changed since"],
+      [":guard", "other agents' MCP tools through vesper's gate, record and undo"],
       [":good / :bad", "rate the last answer or action"],
       [":gaps", "what you asked for that vesper cannot do yet"],
       [":models", "which models vesper can use"],
@@ -474,6 +476,44 @@ async function receipt(trace) {
     add(body, el("p", "note", "A signed copy, without your words, that anyone can check:"),
       add(el("p", "command-line"), el("code", "command", reply.body.export), copyButton(reply.body.export)));
   }
+}
+
+// ------------------------------------------------------------------ the guard (S5)
+// Another agent's MCP server, through vesper: each call classified, files backed up so undo takes
+// a change back, every call recorded. Policies and starting a guard stay typed commands.
+async function showGuard() {
+  const body = drawer("Guard");
+  const reply = await get("/api/guard");
+  if (!reply.ok) return body.replaceChildren(el("p", "detail", reply.body.error || "not available"));
+  const { servers, calls, interrupted, commands } = reply.body;
+  body.replaceChildren();
+  add(body, el("p", "sub", "Point another agent (Claude Code, Codex) at a server through vesper guard: every call passes vesper's gate, files it changes are backed up so undo takes them back, and every call is recorded. A seatbelt for the tools routed through it, not a sandbox."));
+  const names = Object.keys(servers);
+  if (!names.length) add(body, el("p", "note", "No guarded server has a policy yet: every tool is asked about on this screen."));
+  for (const name of names) {
+    const s = servers[name];
+    add(body, el("h3", null, name), el("p", "sub", `Tools not listed: ${s.default}.`));
+    const tools = Object.entries(s.tools);
+    if (tools.length) add(body, list(tools, ([tool, chosen]) => [el("code", "command", tool), el("span", chosen === "refuse" ? "warn" : null, ` ${chosen}`)]));
+  }
+  add(body, el("h3", null, "Calls this week"));
+  if (!calls.length) add(body, el("p", "note", "None yet."));
+  else {
+    const table = el("table", "rows");
+    add(table, add(el("tr"), ...["when", "server", "tool", "outcome", "files changed"].map((h) => el("th", null, h))));
+    for (const c of calls) {
+      table.append(add(el("tr"), el("td", null, new Date(c.at * 1000).toLocaleString()), el("td", null, c.server || ""),
+        el("td", null, c.tool || ""), el("td", ["blocked", "declined"].includes(c.outcome) ? "warn" : null, c.outcome || ""),
+        el("td", null, String(c.changed || 0))));
+    }
+    add(body, table);
+  }
+  if (interrupted.length) {
+    add(body, el("p", "headline warn", `${interrupted.length} call${interrupted.length === 1 ? "" : "s"} never finished; the files as they were before are here:`));
+    for (const path of interrupted) add(body, add(el("p", "command-line"), el("code", "path", path)));
+  }
+  add(body, el("p", "note", "A change a guarded call made is taken back with undo, like any of vesper's. Policies and setting up a guard stay at a terminal:"));
+  for (const command of commands) add(body, add(el("p", "command-line"), el("code", "command", command), copyButton(command)));
 }
 
 // ------------------------------------------------------------------ truth maintenance (S8)
@@ -735,6 +775,7 @@ function colonCommand(line) {
     case "autonomy": return VIEWS.autonomy.open();
     case "exposure": return VIEWS.exposure.open();
     case "truth": return VIEWS.truth.open();
+    case "guard": return VIEWS.guard.open();
     case "reminders": return showReminders(arg.toLowerCase() === "all");
     case "google":
     case "drafts": return VIEWS.google.open();
