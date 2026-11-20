@@ -312,6 +312,19 @@ def _answer_with_model(
     cascade: CascadeResult | None = None
     status: Status = "failed"
     cost_check: CostCheck | None = None
+    sealed_attempts: tuple = ()
+    if exceeds(sensitivity.level, Sensitivity.NORMAL):
+        # S7: identifiers sealed by rule, the stand-in version to a hosted model, the answer
+        # restored here; only when the owner switched it on and the sealed text is NORMAL
+        sealed_answer, sealed_attempts = _answer_sealed(
+            record, messages, providers, answerer, gate, governor, breaker, show
+        )
+        if sealed_answer is not None:
+            cascade, cost_check = sealed_answer
+            record.cost_detail = cost_check.as_trace_detail()
+            _fill_outcome(record, "answered", cascade, "".join(shown), cost_check.allowed,
+                          cost_check)  # fmt: skip
+            return ModelAnswer("answered", cascade, messages, tuple(providers), answerer.shadow)
     if all(exceeds(sensitivity.level, p.max_sensitivity) for p in providers):
         # Refuse up front: no vault read, no network. The providers' own gate check
         # remains as defence in depth for every other caller.
@@ -354,10 +367,73 @@ def _answer_with_model(
         except KeyboardInterrupt:
             status = "cancelled"
     record.add_stage_latency("13_execution", (time.perf_counter() - stage) * 1000)
+    if sealed_attempts:  # a sealed call that was not shown: its hosts are still recorded
+        from dataclasses import replace as _replace
+
+        cascade = (
+            _replace(cascade, attempts=(*cascade.attempts, *sealed_attempts))
+            if cascade is not None
+            else CascadeResult(None, tuple(sealed_attempts), None, "", None)
+        )
 
     # Stage 16: outcome into the trace
     _fill_outcome(record, status, cascade, "".join(shown), providers, cost_check)
     return ModelAnswer(status, cascade, messages, tuple(providers), answerer.shadow)
+
+
+def _answer_sealed(
+    record: TraceRecord, messages: Sequence[dict[str, str]], providers: Sequence[Any],
+    answerer: ModelAnswerer, gate: EgressGate, governor: Any, breaker: Any,
+    show: Callable[[str], None],
+) -> tuple[tuple[CascadeResult, CostCheck] | None, tuple]:  # fmt: skip
+    """S7 (``safety/envelope.py``): ((cascade, cost check) when a sealed answer was restored and
+    shown, else None; the sealed call's attempts, so a call that was not shown is still traced).
+
+    Only when the owner switched envelopes on, a hosted rung is on the ladder, and every message,
+    once sealed, is rated NORMAL by the gate (a private subject never is). The hosted model's
+    answer is never streamed: it is restored on this machine first, and an answer holding a
+    stand-in that was never sent is not shown at all."""
+    from dataclasses import replace as _replace
+
+    from vesper.safety import envelope
+
+    if not envelope.is_on():
+        return None, ()
+    hosted = [p for p in providers if p.tier is not Tier.LOCAL]
+    if not hosted:
+        return None, ()
+    sealed = envelope.seal([m["content"] for m in messages], gate)
+    if not sealed.used:
+        return None, ()
+    if not sealed.may_leave:
+        record.decision_detail["envelope"] = sealed.as_trace_detail() | {"sent": False}
+        return None, ()
+    sealed_messages = tuple(
+        {**m, "content": content} for m, content in zip(messages, sealed.messages, strict=True)
+    )
+    cost_check = governor.check(hosted, sealed_messages)
+    if not cost_check.allowed:
+        record.decision_detail["envelope"] = sealed.as_trace_detail() | {"sent": False}
+        return None, ()
+    pieces: list[str] = []
+    cascade = run_cascade(
+        cost_check.allowed, sealed_messages, vault=answerer.vault, gate=gate,
+        client=answerer.client, on_text=pieces.append, breaker=breaker,
+        paid_max_tokens=cost_check.tokens_out_bound,
+    )  # fmt: skip
+    detail = sealed.as_trace_detail() | {"restored": 0, "invented": 0, "sent": True}
+    record.decision_detail["envelope"] = detail
+    if not cascade.answered:
+        return None, cascade.attempts
+    restored = envelope.restore(cascade.completion.text, sealed)
+    detail.update(restored=restored.replaced, invented=len(restored.invented))
+    if not restored.ok:  # a stand-in never sent: nothing of it is shown
+        return None, cascade.attempts
+    show(restored.text)
+    restored_cascade = _replace(
+        cascade, completion=_replace(cascade.completion, text=restored.text)
+    )
+    return (restored_cascade, cost_check), ()
 
 
 def _action_steps(spec: Any, registry: Any) -> tuple[str, ...]:

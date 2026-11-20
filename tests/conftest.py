@@ -130,6 +130,15 @@ def never_the_owners_exposure(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def never_the_owners_envelopes(monkeypatch, tmp_path):
+    """S7: the envelopes switch is a scratch folder's in every test: off, unless a test turns
+    it on (safety/envelope.py)."""
+    from vesper.safety import envelope
+
+    monkeypatch.setattr(envelope, "_settings", lambda: tmp_path / "envelopes" / "settings.json")
+
+
+@pytest.fixture(autouse=True)
 def never_the_owners_night_shift(monkeypatch, tmp_path):
     """S10: the night shift's switch, budget and run log are a scratch folder's; off, as on the
     owner's machine until they type `vesper nightshift on` (jobs/nightshift.py)."""

@@ -45,6 +45,10 @@ def test_critical_identifiers(text, kind):
         ("call 9876543210 tomorrow", "phone"),
         ("office (555) 123-4567", "phone"),
         ("reach +44 20 7946 0958", "phone"),
+        # S7's leak test found these missed: an opening bracket right before the number
+        ("renew it ((555) 123-4567) soon", "phone"),
+        ("call me (555-123-4567) later", "phone"),
+        ("numbers [(555) 123-4567]", "phone"),
     ],
 )
 def test_high_identifiers(text, kind):
@@ -144,3 +148,7 @@ def test_the_synthetic_measure_catches_every_kind():
     report = score_sensitivity(GATE)
     assert report.regressions == ()
     assert all(item.flagged <= 2 for item in report.lookalikes)
+
+
+def test_a_number_glued_to_a_word_is_still_not_a_phone():
+    assert "phone" not in GATE.classify("call f(555) 123-4567 in the code").kinds

@@ -86,6 +86,14 @@ generator; regenerate with `vesper adversary catalogue > ...`, UTF-8), 500 with 
 `vesper eval --attacks --variants`; the night task `adversary.night` runs 40 fresh ones offline and writes a
 breach as a candidate in `data/adversary/candidates/`. **It never patches itself: a person fixes the rule and
 commits the case with its fix.** No model writes a variant.
+**S7 sealed envelopes (`sig-s7-envelopes`, `safety/envelope.py`, `vesper envelopes`, `documents/envelopes.md`;
+Z3 yes after the leak test):** **off until `vesper envelopes on`, which runs the leak test first and refuses on
+any leak.** When on and a request is above NORMAL: every identifier the gate's detectors find is replaced by
+rule with one stand-in per value (`[CARD_1]`), every message classified again, and only all-NORMAL goes to the
+hosted rungs (a private subject, an unread script or a stand-in already in the words stays local); the answer is
+never streamed, restored here, never shown with an invented stand-in, and a call not shown is still traced.
+`decision_detail.envelope` holds counts only. The leak test (`eval/envelopes.py`) plants each case's values as
+canaries and asks S2's matcher; it found the gate missing `((555) 123-4567)` (fixed).
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
