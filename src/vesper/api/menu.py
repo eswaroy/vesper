@@ -351,6 +351,23 @@ def _interrupt() -> Row:
     return ("on" if on else "off"), on, f"vesper voice interrupt {'off' if on else 'on'}"
 
 
+def _capture() -> Row:
+    """S12: what is held is the truth of the switch and the voiceprint check together."""
+    from vesper.core import capture, speaker_id
+
+    if not capture.is_on():
+        return "off: nothing you say is held", False, "vesper voice capture on"
+    try:
+        voiceprint = speaker_id.load(key=speaker_id.store_key())
+    except Exception:  # noqa: BLE001 - a voiceprint that cannot be read checks nothing
+        voiceprint = None
+    if voiceprint is None or not voiceprint.wake_check:
+        return ("on, but nothing is held: it needs your voiceprint check", False,
+                "vesper voice owner on")  # fmt: skip
+    return ("on: the last 90 seconds in memory while listening, your voice only", True,
+            "vesper voice capture off")  # fmt: skip
+
+
 def _morning() -> Row:
     from vesper.core import alarms
 
@@ -511,6 +528,7 @@ SETTINGS: tuple[tuple[str, Callable[[], Row]], ...] = (
     ("Speaking voice", _voice),
     ("Only your voice wakes vesper", _owner),
     ("Interrupting vesper mid-sentence", _interrupt),
+    ("Noting what you just said", _capture),
     ("Telugu, spoken", _telugu),
     ("Morning briefing, spoken", _morning),
     ("Google Calendar alerts", _calendar_alerts),
