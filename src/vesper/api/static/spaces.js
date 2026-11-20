@@ -136,8 +136,27 @@ async function showLibrary() {
     if (gaps.length) body.append(list(gaps, (g) => [el("span", "when", new Date(g.asked_at * 1000).toLocaleDateString()), el("span", null, g.question)]));
     else body.append(el("p", "sub", "Your questions are shown on the laptop's page."));
   }
+  showTested(body, reply.body);
   add(body, el("p", "note", "Removing a source is typed:"),
     add(el("div", "copyline"), el("code", null, "vesper knowledge remove N"), copyButton("vesper knowledge remove N")));
+}
+
+// S9: how well vesper answers from each chapter, by test questions made by rule from the text
+// itself and marked by rule. The page only shows them: running them is typed, or the night shift.
+function showTested(body, { tested = [], flagged = 0 }) {
+  body.append(el("h3", null, tested.length
+    ? `How well it answers from each chapter${flagged ? ` (${flagged} flagged)` : ""}`
+    : "How well it answers from each chapter"));
+  if (!tested.length) {
+    body.append(el("p", "sub", "Not tested yet. Test questions are made from the text itself (definitions, numbered results, a hidden word) and asked through the same search an answer uses; no model writes or marks one."));
+  } else {
+    body.append(list(tested, (s) => [
+      el("span", s.flags.length ? "fact-text warn" : "fact-text", s.said),
+    ]));
+    body.append(el("p", "note", "These questions use the book's own words, so they are easier than yours: a low score is a sure sign of trouble, a high one is not proof."));
+  }
+  add(body, el("p", "note", "Run them now (the night shift also does, plugged in and idle):"),
+    add(el("div", "copyline"), el("code", null, "vesper knowledge selftest run"), copyButton("vesper knowledge selftest run")));
 }
 
 function numbered(items) { // its rows carry their own numbers: no bullets beside them
