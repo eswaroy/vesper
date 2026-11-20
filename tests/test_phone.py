@@ -930,7 +930,7 @@ def test_the_derived_stores_know_the_inbox():
     from vesper.safety import derived
 
     names = [store.name for store in derived.stores()]
-    assert "things captured on the phone" in names
+    assert "things captured on the phone or noted from your voice" in names  # S12
 
 
 def test_every_entry_list_knows_the_new_commands():

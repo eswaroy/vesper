@@ -59,6 +59,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from typing import Any
 
+from vesper.core import capture as capturing
 from vesper.core import corrections, feedback, languages, spokenwords, voiceturns
 from vesper.core.speech import clean_for_speech
 from vesper.core.voice import (
@@ -976,7 +977,8 @@ class _Frames:
 
     def __init__(self, frames: Iterable[Any], muted: Callable[[], bool], *,
                  barge: BargeIn | None = None,
-                 on_barge: Callable[[str], None] | None = None) -> None:  # fmt: skip
+                 on_barge: Callable[[str], None] | None = None,
+                 heard: Callable[[Any], None] | None = None) -> None:  # fmt: skip
         import collections
 
         self._source = frames
@@ -987,6 +989,9 @@ class _Frames:
         self.barge = barge
         self.on_barge = on_barge
         self._heard_until = 0.0  # after an interruption, vesper's echo tail is not muted
+        # Every block read (S12's buffer): never one dropped while vesper speaks, so vesper's
+        # own voice is never in it.
+        self.heard = heard
 
     def __iter__(self) -> Iterator[Any]:
         return self
@@ -1002,10 +1007,10 @@ class _Frames:
 
     def __next__(self) -> Any:
         if self._kept:
-            return self._kept.popleft()
+            return self._read(self._kept.popleft())
         for frame in self._frames:
             if time.monotonic() < self._heard_until or not self._muted():
-                return frame
+                return self._read(frame)
             if self.barge is not None:
                 rest = self.barge.feed(frame)
                 if rest is not None and self.on_barge is not None:
@@ -1017,6 +1022,11 @@ class _Frames:
                     self._heard_until = time.monotonic() + ECHO_TAIL_S + 0.5
         self.ended = True
         raise StopIteration
+
+    def _read(self, frame: Any) -> Any:
+        if self.heard is not None:
+            self.heard(frame)
+        return frame
 
 
 def _briefing() -> str:
@@ -1042,7 +1052,15 @@ class Conversation:
         barge: BargeIn | None = None, briefing: Callable[[], str] | None = None,
         rate: Callable[[int], str] | None = None,
         on_wake_miss: Callable[[float], None] | None = None,
+        capture: Any = None, note: Callable[[Any], str] | None = None,
     ) -> None:  # fmt: skip
+        # S12, "note what I just said": the last 90 seconds read, in memory only
+        # (core/capture.Recent; None: off, or no owner check to tell voices apart), and the front
+        # door's keeper of a note (core/capture.keep with its trace writer).
+        self.capture = capture
+        self.note = note
+        self._wake_mark: int | None = None  # where the phrase that woke vesper began
+        self._request_mark: int | None = None  # where the newest request heard awake began
         # The wake-word model fired but the words did not open with the wake word (2026-10-18):
         # told to the front door with the model's peak score only, never the words, so the owner
         # can see that vesper heard something and why it did not wake.
@@ -1065,7 +1083,8 @@ class Conversation:
         self.end_silence_ms = end_silence_ms
         self.hold_ms = hold_ms  # 0: words that end unfinished are handed on at once
         muted = speech.busy if mute_while_speaking else (lambda: False)
-        self.frames = _Frames(frames, muted, barge=barge, on_barge=self._barged)
+        self.frames = _Frames(frames, muted, barge=barge, on_barge=self._barged,
+                              heard=capture.add if capture is not None else None)  # fmt: skip
         self.wake = wake
         self.transcriber = transcriber
         self.speech = speech
@@ -1111,6 +1130,7 @@ class Conversation:
                 continue
             heard = self.transcriber.transcribe(audio)
             audio, heard, cut = self._hold(audio, heard, lambda h: strip_wake_word(h.text))
+            self._request_mark = self._mark_of(len(audio))
             del audio  # held only until it was transcribed
             text = strip_wake_word(heard.text)
             if not text:
@@ -1119,7 +1139,13 @@ class Conversation:
             if self.on_heard is not None:
                 self.on_heard(text, heard.confidence)
             self.handle(text, heard.confidence, cut, spoken=heard)
+        if self.capture is not None:
+            self.capture.clear()  # nothing outlives the listening
         return self.handled
+
+    def _mark_of(self, samples: int) -> int | None:
+        """Where a phrase of ``samples`` that just ended began, in the capture buffer."""
+        return self.capture.mark_back(samples) if self.capture is not None else None
 
     def _hold(self, audio: Any, heard: Any, words: Callable[[Any], str]) -> tuple[Any, Any, Any]:
         """Words that end unfinished wait for the rest (``voice.hold_for_more``): never a control
@@ -1156,7 +1182,8 @@ class Conversation:
 
         Words after the wake word are the first request ("vesper, open excel"), so nobody waits
         for "Yes?". A phrase that was not for vesper is dropped as soon as it is checked: never
-        shown or kept.
+        shown or kept. (S12, only when the owner has typed ``vesper voice capture on``: its sound
+        stays in memory for up to 90 seconds, untranscribed, in case they ask to note it.)
         """
         import collections
 
@@ -1189,6 +1216,7 @@ class Conversation:
                     self.wake.reset()
                     found, heard = self._opens_with_wake_word(list(recent))
                     if found is not None:
+                        self._wake_mark = self._mark_of(sum(len(f) for f in recent))
                         self._woken("", heard.confidence)
                     elif not self._refused_voice:
                         self._missed(peak)
@@ -1237,6 +1265,7 @@ class Conversation:
         if rest:  # "vesper, find a paper about [pause]": the request waits for the rest
             audio, heard, cut = self._hold(audio, heard, lambda h: after_wake_word(h.text) or "")
             rest = after_wake_word(heard.text) or rest
+        self._wake_mark = self._mark_of(len(audio))  # S12: the waking phrase is never noted
         del audio  # held only until transcribed
         self._woken(rest or "", heard.confidence, cut, heard)
 
@@ -1307,6 +1336,8 @@ class Conversation:
 
     def sleep(self, said: str = "") -> None:
         self.awake = False
+        if self.capture is not None:
+            self.capture.clear()  # S12: going to sleep forgets what was heard
         self.show("sleeping", "")
         self.speech.interrupt()  # going to sleep: no point finishing a now-stale backlog
         if said:
@@ -1318,6 +1349,12 @@ class Conversation:
         how its words were cut from the sound; a task carries it into its trace. ``spoken``
         (``speech.Heard``): what the language path made of it, and how long hearing took."""
         self.handled += 1
+        mark = self._wake_mark if self._wake_mark is not None else self._request_mark
+        self._wake_mark = None
+        kept = capturing.asked(text)
+        if kept is not None:  # "note what I just said", "forget what I just said": never a task
+            self._captured(kept, mark)
+            return
         language = getattr(spoken, "language", "en")
         if not self.box.choosing:
             correction = corrections.read(text)
@@ -1381,6 +1418,37 @@ class Conversation:
             runner.submit(words, unsure=unsure, heard=heard, language=language, turn=turn)
             self.speech.say(languages.phrase("on_it_more", language, ON_IT_MORE) if busy
                             else languages.phrase("on_it", language, ON_IT))  # fmt: skip
+
+    def _captured(self, kind: str, mark: int | None) -> None:
+        """S12. The words before ``mark`` (the phrase that asked), the owner's voice only, kept
+        by the front door; or the buffer forgotten. Said in counts, never the words."""
+        say = self.speech.say
+        held = self.capture if self.owner is not None else None
+        if kind == "forget":
+            if held is None:
+                say("Nothing is held: noting what you said is off.")
+                return
+            held.clear()
+            say("Cleared. Nothing you said before now is held.")
+            return
+        if held is None or self.note is None:
+            say("Noting what you just said is off. Type vesper voice capture on to switch it on; "
+                "it keeps only your own voice.")  # fmt: skip
+            return
+        if mark is None:
+            say("I couldn't tell where your request began, so I noted nothing.")
+            return
+        audio, asked = held.before(mark), held.after(mark)
+        held.clear()  # used once: what was heard is not kept for a second note
+        try:
+            noted = capturing.note(audio, self.transcriber, self.owner, reference=asked,
+                                   speech_from=self.floor.speech_from(self.silence))  # fmt: skip
+            said = self.note(noted)
+        except Exception as error:  # noqa: BLE001 - said; a note that fails never stops listening
+            said = f"I couldn't keep that note ({type(error).__name__}); nothing was kept."
+        finally:
+            del audio, asked
+        say(said)
 
     def _correct(self, correction: corrections.Correction, language: str) -> bool:
         """Fit a correction to the one request it can belong to; False when there is none and the
