@@ -101,6 +101,16 @@ and CRITICAL refused, canaries stopped), absolute and relative paths (read from 
 `filesystem._checked`, each named file copied before the call and a change recorded by `UndoJournal.external` so
 `vesper undo` reverses it, one content-free `guard.call` row (entry point `mcp`) per call. **A seatbelt for the
 tools routed through it, not a sandbox.**
+**S11 anticipation (`sig-s11-anticipate`, `core/anticipate.py`, `vesper anticipate`, `documents/anticipation.md`):**
+**off until `vesper anticipate on`, never on battery.** A multinomial logistic regression (time of day, weekend, the
+request just done; JSON, ids and numbers only; label: the capability asked within `HOLD_S` 5 min) predicts the next
+request; after `run_request` (`anticipate.afterwards`) a guess >= 0.5 runs ahead with `{}` **only through
+`Executor.execute(..., speculative=True)`, which refuses before a run folder anything not on the reviewed `AHEAD`
+list of pure reads AND passing the spec rule** (TOOL, AUTO, offline, <= FILESYSTEM_READ, no required parameter, no
+`undo_note`). The result is used once by the very next request of the same capability and `shape` (defaults
+filled, `WORDS_ONLY` dropped; a test reads each handler to prove it never reads them), else discarded as waste
+(`data/anticipate/runs.jsonl`); a served request records `decision_detail.anticipated`. The owner's 30 days: 0
+runs (too few pure reads to train). The night task `anticipate.train`; the page's "Ready before you ask".
 **Checkpoint 2026-11-09:** P0-P6, P8 (`core/humanize/`, a voice and clarity editor, facts locked,
 never aimed at detectors) and P9 (`jobs/build/kernel.py`, proven on stand-ins only, no real agent) are
 merged (#92-#100). P7 is on `kmlh-p7-profile`: `core/profilewords.py` proposes lines only from words
