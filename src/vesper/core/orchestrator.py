@@ -1961,9 +1961,25 @@ def run_request(
         else:
             # Stage 12: confirmation. The person's time is recorded, never budgeted.
             stage = time.perf_counter()
-            proceed, answer = settle_gate(
-                gate, pre_approved=pre_approved, ask=confirm, surface=where
-            )
+            # S4: a shape the owner promoted, every condition read again now, settles it without
+            # asking; anything that cannot be read asks (fail closed).
+            promotion = None
+            if action_plan is not None and gate.required:
+                from vesper.safety import autonomy
+
+                with contextlib.suppress(Exception):
+                    promotion = autonomy.earned_for(
+                        spec, gate, action_plan.changes, where.name, store._conn()
+                    )
+            if promotion is not None:
+                proceed, answer = True, autonomy.EARNED
+                record.decision_detail = (record.decision_detail or {}) | {"earned": {
+                    "promotion": promotion.id, "shape": promotion.shape.key,
+                    "cap": promotion.cap}}  # fmt: skip
+            else:
+                proceed, answer = settle_gate(
+                    gate, pre_approved=pre_approved, ask=confirm, surface=where
+                )
             if gate.required:
                 record.add_stage_latency("12_confirmation", (time.perf_counter() - stage) * 1000)
             if not proceed:

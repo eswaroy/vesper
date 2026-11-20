@@ -15,14 +15,14 @@ const MENU_GROUPS = [ // the mockups' destinations (2026-11-15): Knowledge, Work
   ["Knowledge", ["library", "memory", "learning"]],
   ["Work", ["projects", "builds", "research", "history"]],
   ["Activity", ["jobs", "agents", "undo", "gaps"]],
-  ["Manage", ["automation", "triggers", "nightshift", "accounts", "google", "phone", "models"]],
+  ["Manage", ["automation", "triggers", "autonomy", "nightshift", "accounts", "google", "phone", "models"]],
   ["Insight", ["reports", "proofs"]],
   ["", ["settings", "help"]],
 ];
 const MENU_ICONS = {
   today: "today", history: "history", memory: "memory", library: "library", projects: "folder", learning: "learn", research: "flask",
   builds: "build", automation: "bolt", accounts: "key", now: "dot", inbox: "stack", agents: "chip", briefing: "sunrise", reminders: "bell", jobs: "stack", undo: "undo", gaps: "star", triggers: "bolt",
-  google: "key", phone: "phone", models: "chip", reports: "chart", proofs: "shield", nightshift: "moon", settings: "gear", help: "help",
+  google: "key", phone: "phone", models: "chip", reports: "chart", proofs: "shield", nightshift: "moon", autonomy: "bolt", settings: "gear", help: "help",
 };
 // Views that read nothing for the menu say what they are instead.
 const MENU_WORDS = {
@@ -49,6 +49,7 @@ const COMMANDS = [
   { line: ":receipt", says: "what the last request did, what left, and the way back" },
   { line: ":proof", says: "is the record whole, and did anything planted try to leave" },
   { line: ":night", says: "the night shift: what ran while the laptop was idle" },
+  { line: ":autonomy", says: "what has earned the right to run without asking" },
   { line: ":good", says: "rate the last answer good" },
   { line: ":bad", says: "rate the last answer bad" },
   { line: ":ask ", says: "ask a hosted model directly (free tier: nothing private)", more: true },

@@ -187,6 +187,29 @@ class Views:
             },
         )
 
+    # ------------------------------------------------------------ earned autonomy (S4)
+    def autonomy(self) -> tuple[int, dict[str, Any]]:
+        """``vesper autonomy``, read-only: what runs without asking, what vesper offers with its
+        evidence and replay, and what is closest. Promoting is typed at a terminal only; no
+        route here promotes or demotes."""
+        from vesper.cli.trace import open_read_only
+        from vesper.safety import autonomy
+
+        session = self.session
+        session.writer.flush()
+        conn = open_read_only(session.store.db_path)
+        try:
+            shown = autonomy.overview(conn, session.registry)
+        finally:
+            conn.close()
+        keys = [row["key"] for row in shown["offered"]]
+        shown["commands"] = (
+            [f"vesper autonomy show {k}" for k in keys]
+            + [f"vesper autonomy promote {k}" for k in keys]
+            + [f"vesper autonomy demote {p['key']}" for p in shown["promoted"] if not p["demoted"]]
+        )
+        return 200, shown
+
     # ------------------------------------------------------------ the night shift (S10)
     def night(self) -> tuple[int, dict[str, Any]]:
         """``vesper nightshift``, read-only: the switch, the conditions now, tonight's budget,
