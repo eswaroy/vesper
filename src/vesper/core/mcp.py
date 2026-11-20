@@ -109,8 +109,9 @@ class StdioClient:
     """One MCP server, started for one task and stopped after it."""
 
     def __init__(self, command: str, args: Iterable[str] = (), *,
-                 timeout_s: float = CALL_TIMEOUT_S) -> None:  # fmt: skip
+                 timeout_s: float = CALL_TIMEOUT_S, cwd: Path | None = None) -> None:  # fmt: skip
         self.command, self.args, self.timeout_s = command, list(args), timeout_s
+        self.cwd = cwd  # where the server runs: its relative paths are read from here
         self.process: subprocess.Popen | None = None
         self._lines: list[bytes] = []
         self._ready = threading.Condition()
@@ -134,7 +135,7 @@ class StdioClient:
         try:
             self.process = subprocess.Popen(  # noqa: S603 - the owner's registered program, no shell
                 [str(program), *self.args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE, creationflags=_CREATE_NO_WINDOW,
+                stderr=subprocess.PIPE, creationflags=_CREATE_NO_WINDOW, cwd=self.cwd,
             )  # fmt: skip
         except OSError as problem:
             raise McpError(f"{program.name} could not start: {type(problem).__name__}") from None
